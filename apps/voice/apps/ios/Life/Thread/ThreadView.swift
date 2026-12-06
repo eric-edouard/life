@@ -6,7 +6,6 @@ import SwiftUI
 struct ThreadView: View {
     let thread: LifeThread
     @Binding var isInterviewShown: Bool
-    @State private var opening = OpeningScreen()
     /// The parts whose rest of asks shows, on their "Show N more" tap.
     @State private var showsMore: Set<OpeningPart> = []
     @State private var position = ScrollPosition()
@@ -21,6 +20,7 @@ struct ThreadView: View {
     @Environment(LifeStore.self) private var life
     @Environment(OnboardingStore.self) private var onboarding
 
+    private var opening: OpeningScreen { thread.opening }
     private var actions: BlockActions { BlockActions(say: { thread.ask($0, screen: life.asks.threadScreen) != nil }) }
 
     private static var greeting: String { "greeting" }
@@ -101,7 +101,7 @@ struct ThreadView: View {
         switch line {
         case .showEarlier:
             Button {
-                opening.showEarlier(of: timeline.dates, calendar: calendar)
+                thread.showEarlier(of: timeline.dates, calendar: calendar)
                 if let top = timeline.firstShown { thread.scroll.go(.row(top)) }
             } label: {
                 TintPill(title: "Show earlier")
@@ -139,7 +139,7 @@ struct ThreadView: View {
                     Group {
                         if let origin = turn.origin {
                             LateReplyView(late: entry, origin: origin, actions: actions) {
-                                opening.reveal(origin.at, calendar: calendar)
+                                thread.reveal(origin.at, calendar: calendar)
                                 thread.scroll.go(.row(origin.id))
                             }
                         } else {
@@ -154,19 +154,30 @@ struct ThreadView: View {
             ThreadTimeline(
                 entries: thread.entries, lateReplies: thread.lateReplies(to:), opening: opening, calendar: calendar)
         )
-        // At launch, or back after five minutes away, the screen opens clean; back sooner, nothing changes.
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .background { opening.left(at: life.now()) }
-            guard phase == .active, opening.came(at: life.now()) else { return }
-            showsMore = []
-            if let read = life.asks.items.value { opening.take(read, at: life.now()) }
-            thread.scroll.go(.follow(nil))
-            position.scrollTo(edge: .top)
+        // First launch, or back after five minutes away (relaunch included), opens clean; back sooner, the sitting
+        // continues (scrolled to the latest on relaunch). Record leaving on active -> inactive too so a force close
+        // straight from the app switcher keeps its time, without overwriting an earlier leave when returning.
+        .onChange(of: scenePhase, initial: true) { old, phase in
+            if old != phase, phase == .background || (old == .active && phase == .inactive) {
+                thread.left()
+            }
+            guard phase == .active else { return }
+            if thread.came() {
+                showsMore = []
+                if let read = life.asks.items.value { thread.takeOpening(read, at: life.now()) }
+                thread.scroll.go(.follow(nil))
+                position.scrollTo(edge: .top)
+            } else if !thread.opening.hasRows, let read = life.asks.items.value {
+                thread.takeOpening(read, at: life.now())
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+            if scenePhase == .active { thread.left() }
         }
         // A new ask lands at the bottom: after every row already there.
         .onChange(of: life.asks.items.value) {
             guard let read = life.asks.items.value else { return }
-            opening.take(read, at: max(life.now(), thread.entries.last?.at ?? .distantPast))
+            thread.takeOpening(read, at: max(life.now(), thread.entries.last?.at ?? .distantPast))
         }
     }
 

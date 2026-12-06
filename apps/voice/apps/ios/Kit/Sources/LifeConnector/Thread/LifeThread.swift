@@ -94,6 +94,8 @@ public struct LiveAnswer: Equatable, Sendable {
 @MainActor @Observable
 public final class LifeThread {
     public var scroll = ThreadScroll()
+    /// The current sitting's opening screen, persisted across launches so a relaunch follows the 5-minute rule.
+    public private(set) var opening: OpeningScreen
 
     /// The answer that just arrived on this phone. A history read or restored cache never pulses the edge.
     public private(set) var latestLandedAnswer: UUID?
@@ -141,6 +143,7 @@ public final class LifeThread {
         var known: [PhoneChange.Key: PhoneChange.Value]?
         var read: String?
         var readAt: Date?
+        var opening: OpeningScreen?
     }
 
     public init(
@@ -159,6 +162,7 @@ public final class LifeThread {
         changes = saved?.changes ?? []
         known = saved?.known ?? [:]
         if let read = saved?.read, let at = saved?.readAt { keptRead = (read, at) }
+        opening = saved?.opening?.acrossLaunch(at: now()) ?? OpeningScreen()
     }
 
     /// Another Life: nothing of the last one's conversation stays.
@@ -166,9 +170,46 @@ public final class LifeThread {
         epoch += 1
         (pending, wire, reacted, live, stopped, retried, changes, known) = ([], [], [:], [:], [], [], [], [:])
         scroll = ThreadScroll()
+        opening = OpeningScreen()
         latestLandedAnswer = nil
         keptRead = nil
         cache?.clear()
+    }
+
+    /// The app left the foreground: keeps the time across launches for the 5-minute rule.
+    public func left() {
+        opening.left(at: now())
+        save()
+    }
+
+    /// The app is in front again: true when the screen opened clean (first launch, or after `cleanAfter` away).
+    @discardableResult
+    public func came() -> Bool {
+        let before = opening
+        let isClean = opening.came(at: now())
+        if opening != before { save() }
+        return isClean
+    }
+
+    /// Feeds a read of the thread to the opening screen and saves if it changed.
+    public func takeOpening(_ read: ThreadRead, at now: Date) {
+        let before = opening
+        opening.take(read, at: now)
+        if opening != before { save() }
+    }
+
+    /// Show earlier: reveals one more local day and keeps it across a short relaunch.
+    public func showEarlier(of dates: [(at: Date, zone: String?)], calendar: Calendar) {
+        let before = opening
+        opening.showEarlier(of: dates, calendar: calendar)
+        if opening != before { save() }
+    }
+
+    /// Reveals a quoted question's hidden day and keeps it across a short relaunch.
+    public func reveal(_ date: Date, calendar: Calendar) {
+        let before = opening
+        opening.reveal(date, calendar: calendar)
+        if opening != before { save() }
     }
 
     /// The thread, oldest first: Life's record, then his asks it does not hold yet. A late reply of an agent is not in it
@@ -452,7 +493,8 @@ public final class LifeThread {
         wire = Array(wire.suffix(Self.kept))
         if let data = try? JSONEncoder().encode(
             Kept(
-                pending: pending, wire: wire, changes: changes, known: known, read: keptRead?.text, readAt: keptRead?.at
+                pending: pending, wire: wire, changes: changes, known: known, read: keptRead?.text,
+                readAt: keptRead?.at, opening: opening
             ))
         {
             cache?.store(String(decoding: data, as: UTF8.self), key: Self.key)

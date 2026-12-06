@@ -13,18 +13,18 @@ extension Calendar {
     }
 }
 
-/// The opening screen (the app v4 prototype, his yes of 26 Nov 2026; in three parts, his words of 4 Dec 2026). At launch,
-/// or back after `cleanAfter` or more in the background, the thread opens clean: Life's greeting, then each part of
-/// Life's `opening` (what waits on him now, Life's questions, what looks done) with its line, at most `cap` of its asks
-/// and a pill for the rest; his badge counts the first part (`ThreadRead.nowAsks`). What came before is one Show
-/// earlier away, a day at a time, and an earlier opening's greeting stays only as its time. Back sooner, nothing
-/// changes. Held for the launch only, never stored.
-public struct OpeningScreen: Equatable, Sendable {
+/// The opening screen (the app v4 prototype, his yes of 26 Nov 2026; in three parts, his words of 4 Dec 2026; across
+/// relaunches, his yes of 6 Dec 2026). On a first launch, or back after `cleanAfter` or more away (relaunch included),
+/// the thread opens clean: Life's greeting, then each part of Life's `opening` (what waits on him now, Life's
+/// questions, what looks done) with its line, at most `cap` of its asks and a pill for the rest; his badge counts the
+/// first part (`ThreadRead.nowAsks`). What came before is one Show earlier away, a day at a time, and an earlier
+/// opening's greeting stays only as its time. Back sooner (even after a force close), the sitting continues.
+public struct OpeningScreen: Codable, Equatable, Sendable {
     public static let cleanAfter: TimeInterval = 5 * 60
     public static let cap = 3
 
     /// One part of this opening as Life says it: its line, its first `cap` rows and the rest behind the pill.
-    public struct Part: Equatable, Sendable {
+    public struct Part: Codable, Equatable, Sendable {
         public let part: OpeningPart
         public let says: String
         public let top: [AskRow]
@@ -45,14 +45,21 @@ public struct OpeningScreen: Equatable, Sendable {
     /// card), each with when it came: the newest shows unfolded at the bottom of the thread, led by its context (the
     /// prototype's `bring`).
     public private(set) var brought: [Brought] = []
-    public struct Brought: Equatable, Sendable {
+    public struct Brought: Codable, Equatable, Sendable {
         public let ref: String
         public let at: Date
     }
-    private var hasRows = false
-    private var leftAt: Date?
+    public private(set) var hasRows = false
+    public private(set) var leftAt: Date?
 
     public init() {}
+
+    /// What survives a launch at `now`: only a sitting with a recorded time he left within `cleanAfter`. Anything older
+    /// (or with no recorded leave, such as a first launch or crash) starts fresh so the old sitting never flashes.
+    public func acrossLaunch(at now: Date) -> OpeningScreen {
+        guard let leftAt, now.timeIntervalSince(leftAt) < Self.cleanAfter else { return OpeningScreen() }
+        return self
+    }
 
     /// The app went to the background.
     public mutating func left(at now: Date) { leftAt = now }
@@ -133,7 +140,7 @@ public struct OpeningScreen: Equatable, Sendable {
 
 /// A row of a list of asks: one ask by ref, or the one row every voice to name folds into (a voice never counts in the
 /// badge).
-public enum AskRow: Hashable, Sendable {
+public enum AskRow: Codable, Hashable, Sendable {
     case ask(String)
     case voices
     /// Two or more guessed people, confirmed one after the other (his pick of 5 Dec 2026).
