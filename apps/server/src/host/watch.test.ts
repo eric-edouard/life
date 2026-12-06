@@ -204,13 +204,29 @@ test("lifelog down, the to-do minute still runs (1 Nov: 20 h of failed polls ran
   ];
   const timer = spyOn(globalThis, "setInterval");
   const cleared = spyOn(globalThis, "clearInterval");
+  // The file triggers it starts, and those it stops on its way out.
+  const started: string[] = [];
+  const stopped: string[] = [];
+  const triggers = spyOn(fileTrigger, "onFileChange").mockImplementation(
+    (t) => {
+      started.push(t.job);
+      return () => {
+        stopped.push(t.job);
+      };
+    }
+  );
   try {
     expect(await watch()).toBe(0);
     // Every minute on its own, until new code stops the watcher.
     expect(timer).toHaveBeenCalledWith(expect.any(Function), MIN);
     expect(cleared).toHaveBeenCalledWith(timer.mock.results[0]?.value);
+    // messages-arrived-stamp: a message archived starts withdrawal and today's units, stopped with the watcher.
+    expect(started).toEqual(
+      expect.arrayContaining(["watch.withdraw", "watch.today"])
+    );
+    expect(stopped).toEqual(expect.arrayContaining(started));
   } finally {
-    for (const s of [...spies, timer, cleared]) {
+    for (const s of [...spies, timer, cleared, triggers]) {
       s.mockRestore();
     }
     server.close();
