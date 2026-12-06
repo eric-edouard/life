@@ -14,12 +14,12 @@ import type {
   DeletionCopy,
   ThreadEntriesHolding,
 } from "../memory/delete-from-memory";
+import { isStoreBack } from "../memory/matters/matter-controls";
 import {
   iconNow,
   MATTER_ICON_PICKS,
   readLifeIcons,
 } from "../memory/matters/matter-icons";
-import { findMatter } from "../memory/matters/matter-store";
 import {
   MATTER_BOOK_READS,
   type MatterView,
@@ -361,7 +361,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
         new Set(items.flatMap((i) => (i.kind === "ask" ? [i.ref] : []))),
         (c) => !laterUntil(c.ref),
         (c) => lifesCheckItemOf(c, c.at ?? to, laterUntil, looks),
-        shownMoveEndsOf(readCorrections(), now, (m) => findMatter(m)?.rev).map(
+        shownMoveEndsOf(readCorrections(), now, isStoreBack, gone).map(
           endedMoveItemOf
         )
       );

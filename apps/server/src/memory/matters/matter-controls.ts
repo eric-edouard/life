@@ -1,11 +1,17 @@
 import { clock } from "../../core/clock";
 import type { Matter, MatterControl } from "../../records/matter-version";
 import { matterPolicyHash, matterRulesNow } from "../instructions";
-import { MATTER_VERSIONS } from "../memory-files";
+import { deletionsNow, MATTER_VERSIONS } from "../memory-files";
 import { subjectOfMatter } from "./matter-filter";
 import { applyControl, hisCloseOf } from "./matter-state";
 import { isActionable } from "./matter-steps";
-import { appendMatter, findMatter, matterVersionBefore } from "./matter-store";
+import {
+  appendMatter,
+  findMatter,
+  isMatterVersionDeleted,
+  matterVersionBefore,
+} from "./matter-store";
+import type { IsStoreBack } from "./move-ended";
 
 // His controls on a matter (handled, dismiss, snooze, defer, ends, reopen), each one version appended to the store with the
 // policy hash of his rules now. Apart from the store, which instructions read through folds (`matter-folds.ts`).
@@ -101,23 +107,62 @@ export function reopenMatterVersion(
   return done?.isWritten ? done.matter : undefined;
 }
 
+/** A matter's state as his Undo compares it: every field but when and by which rules it was written, and its version. */
+const stateOf = ({
+  at: _a,
+  nextLook: _n,
+  policyHash: _p,
+  rev: _r,
+  ...m
+}: Matter) => m;
+
 /**
- * His Undo of his Mark as done or Drop on a step of `matterId`: the version stored before the one his tap wrote (`rev`)
- * written again as the newest, so what that tap changed (its steps' endings, a close, its holder and wait cleared) is
- * back as it was. Only while his tap's version is still the live one (`moveEndToUndoOf`); undefined otherwise.
+ * The matter store before his tap wrote version `rev` of `matterId`, for his Undo: `before`, the version stored before it,
+ * and `isBack` when the live version already holds it again (an Undo that failed after putting it back). Undefined
+ * when there is none, when a deletion hides it (its words may be gone), or when the live version is neither: Life or he
+ * changed the matter since, and putting `before` back would undo that too.
  */
+export function matterBeforeTapOf(
+  matterId: string,
+  rev: number,
+  file = MATTER_VERSIONS
+) {
+  const before = matterVersionBefore(matterId, rev, file);
+  const live = findMatter(matterId, file);
+  if (!(before && live) || isMatterVersionDeleted(before, deletionsNow())) {
+    return;
+  }
+  if (live.rev === rev) {
+    return { before, isBack: false };
+  }
+  return Bun.deepEquals(stateOf(live), stateOf(before))
+    ? { before, isBack: true }
+    : undefined;
+}
+
+/**
+ * His Undo of his Mark as done or Drop on a step of `matterId`: the version before the one his tap wrote (`rev`) written
+ * again as the newest, so what that tap changed (its steps' endings, a close, its holder and wait cleared) is back as
+ * it was (`matterBeforeTapOf`); the live version when it already is. Undefined when it can't be.
+ */
+/** Whether the store can still go back to before his tap's version `rev` of `matter` (`matterBeforeTapOf`). */
+export const isStoreBack: IsStoreBack = (matter, rev) =>
+  Boolean(matterBeforeTapOf(matter, rev));
+
 export function restoreMatterBefore(
   matterId: string,
   rev: number,
   opts: { file?: string; now?: Date } = {}
 ): Matter | undefined {
   const file = opts.file ?? MATTER_VERSIONS;
-  const before = matterVersionBefore(matterId, rev, file);
-  if (findMatter(matterId, file)?.rev !== rev || !before) {
+  const tap = matterBeforeTapOf(matterId, rev, file);
+  if (!tap) {
     return undefined;
   }
-  return appendMatter(
-    { ...before, at: (opts.now ?? clock()).toISOString(), rev: rev + 1 },
-    file
-  );
+  return tap.isBack
+    ? findMatter(matterId, file)
+    : appendMatter(
+        { ...tap.before, at: (opts.now ?? clock()).toISOString() },
+        file
+      );
 }

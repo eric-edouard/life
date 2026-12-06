@@ -1,34 +1,42 @@
 import { HOUR } from "../../core/clock";
 import type { Correction } from "../../records/observation";
-import { reopenedAtOf } from "../retirements";
 
 // His Undo of his Mark as done or Drop on a your move card: the one rule for whether it may still be taken back, read by
-// `read_matter` (a step's `undo`) and by the writer (host's `undoMoveEnd`). Pure.
+// `read_thread` (its settled card), `read_matter` (a step's `undo`) and the writer (host's `undoMoveEnd`). Pure.
 
 export type MoveEnded = Extract<Correction, { kind: "move-ended" }>;
 
+/** Whether the matter store can still go back to before his tap's version `rev` of `matter` (`matterBeforeTapOf`). */
+export type IsStoreBack = (matter: string, rev: number) => boolean;
+
 /**
- * His latest Mark as done or Drop on your move card `ref` (`move-ended`) while his Undo may still take it back: none once a
- * later Reopen pins one of its steps (his Undo, or his Reopen of the matter), or once the matter store holds a version
- * newer than the one his tap wrote (`liveRev`, its live version's): putting back the one before would undo that too.
+ * His latest Mark as done or Drop on your move card `ref` (`move-ended`) while his Undo may still take it back: none once
+ * a later word of his on one of its steps settled it again (a Reopen: his Undo, or his Reopen of the matter; an
+ * `outdated`: lifting it would undo that word too), or once the matter store moved past his tap's version
+ * (`isStoreBack`). Its to-do items are checked by the writer, on his list as the ledger reads it.
  */
 export function moveEndToUndoOf(
   corrections: readonly Correction[],
   ref: string,
-  liveRev: number | undefined
+  isStoreBack: IsStoreBack
 ): MoveEnded | undefined {
-  const end = corrections.findLast(
-    (c): c is MoveEnded => c.kind === "move-ended" && c.ref === ref
+  const i = corrections.findLastIndex(
+    (c) => c.kind === "move-ended" && c.ref === ref
   );
-  if (!end) {
+  const end = corrections[i];
+  if (end?.kind !== "move-ended") {
     return undefined;
   }
-  const reopened = reopenedAtOf(corrections);
-  const isReopened = end.steps.some(
-    (s) => Date.parse(reopened.get(s) ?? "") >= Date.parse(end.at)
-  );
-  return isReopened ||
-    (end.matterRev !== undefined && liveRev !== end.matterRev)
+  const steps = new Set(end.steps);
+  const isSettledSince = corrections
+    .slice(i + 1)
+    .some(
+      (c) =>
+        (c.kind === "matter-reopened" && c.steps.some((s) => steps.has(s))) ||
+        (c.kind === "outdated" && c.observations.some((o) => steps.has(o)))
+    );
+  return isSettledSince ||
+    (end.matterRev !== undefined && !isStoreBack(end.matter, end.matterRev))
     ? undefined
     : end;
 }
@@ -37,17 +45,20 @@ export function moveEndToUndoOf(
 export const MOVE_UNDO_SHOWN_MS = HOUR;
 
 /**
- * His your move cards he ended within `MOVE_UNDO_SHOWN_MS` of `now` that his Undo may still take back (`moveEndToUndoOf`,
- * `revOf` the matter store's live version of a matter), newest last: the settled rows his opening screen keeps.
+ * His your move cards he ended within `MOVE_UNDO_SHOWN_MS` of `now` that his Undo may still take back
+ * (`moveEndToUndoOf`), none a deletion reached (`gone`: the card, its matter or a step), oldest first: the settled rows
+ * his opening screen keeps.
  */
 export const shownMoveEndsOf = (
   corrections: readonly Correction[],
   now: Date,
-  revOf: (matter: string) => number | undefined
+  isStoreBack: IsStoreBack,
+  gone: ReadonlySet<string>
 ) =>
   corrections.filter(
     (c): c is MoveEnded =>
       c.kind === "move-ended" &&
       now.getTime() - Date.parse(c.at) < MOVE_UNDO_SHOWN_MS &&
-      moveEndToUndoOf(corrections, c.ref, revOf(c.matter)) === c
+      ![c.ref, c.matter, ...c.steps].some((r) => gone.has(r)) &&
+      moveEndToUndoOf(corrections, c.ref, isStoreBack) === c
   );

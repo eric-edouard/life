@@ -8,6 +8,7 @@ import {
 } from "../memory/find-refs";
 import {
   endMatterSteps,
+  isStoreBack,
   recordMatterControl,
   reopenMatterVersion,
   restoreMatterBefore,
@@ -19,7 +20,7 @@ import {
 } from "../memory/matters/matter-steps";
 import { findMatter } from "../memory/matters/matter-store";
 import { type MatterView, readMatterBook } from "../memory/matters/matters";
-import { moveEndToUndoOf } from "../memory/matters/move-ended";
+import { type MoveEnded, moveEndToUndoOf } from "../memory/matters/move-ended";
 import {
   readCorrections,
   readLedger,
@@ -215,8 +216,12 @@ export async function endByHisWord(
         })
       : undefined;
   // His tap on a your move card: what it closed, for his Undo (`moveEndToUndoOf`).
+  // ponytail: a failure after the store or `outdated` write and before this line leaves that tap with no Undo; his
+  // Reopen still opens the matter. Write this first, with the store's version reserved, if it ever shows up.
+  // A Drop of items his list app can't put back (Google Tasks) has no Undo: none is offered.
+  const isUndoable = !(isDropped && items.length > 0 && !canRestoreTodoItems());
   const ended =
-    card && matterId && open.length > 0
+    card && matterId && open.length > 0 && isUndoable
       ? await recordCorrection({
           items,
           kind: "move-ended",
@@ -266,46 +271,27 @@ function storedEndOf(
  * skipped, so a retry after a failure finishes it.
  */
 export async function undoMoveEnd(ref: string) {
-  const corrections = readCorrections();
-  const pending = corrections.findLast(
-    (c) => c.kind === "move-ended" && c.ref === ref
-  );
-  const end =
-    pending?.kind === "move-ended" &&
-    moveEndToUndoOf(corrections, ref, findMatter(pending.matter)?.rev);
+  const end = moveEndToUndoOf(readCorrections(), ref, isStoreBack);
   if (!end) {
     return;
   }
-  const items = [...todoItemsOf(readLedger()).values()];
-  const toChange = end.items.filter((key) => {
-    const f = items.find((it) => it.key === key)?.fields;
-    const isBack = f && !f.deleted && !f.lost && (end.dropped || !f.completed);
-    if (isBack) {
-      return false;
-    }
-    const canChange =
-      f &&
-      !f.lost &&
-      (end.dropped
-        ? f.deleted && f.list && canRestoreTodoItems()
-        : f.completed && !f.deleted);
-    if (!canChange) {
-      throw new Error(
-        `Not done: "${f?.title ?? key}" changed on your list since; nothing was undone.`
-      );
-    }
-    return true;
-  });
+  const toChange = itemsToReopenOf(end);
+  // The store first: a sync append, refused (nothing written) when the matter moved since; a retry finds it back.
+  const restored =
+    end.matterRev === undefined
+      ? undefined
+      : restoreMatterBefore(end.matter, end.matterRev);
+  if (end.matterRev !== undefined && !restored) {
+    throw new Error(
+      "Not done: Life changed this matter since; nothing was undone."
+    );
+  }
   const note = `Undo of ${end.dropped ? "Drop" : "Mark as done"} (${ref}).`;
   const changed = await changeMatterTodoItems(
     toChange,
     note,
     end.dropped ? "restore" : "undone"
   );
-  const restored =
-    end.matterRev === undefined
-      ? undefined
-      : restoreMatterBefore(end.matter, end.matterRev);
   const reopened = await recordCorrection({
     kind: "matter-reopened",
     matter: end.matter,
@@ -313,6 +299,37 @@ export async function undoMoveEnd(ref: string) {
     steps: end.steps,
   });
   return [...changed, ...(restored ? [restored] : []), reopened];
+}
+
+/**
+ * The to-do items of his tap `end` his Undo changes back: each still as his tap left it (ticked, or removed when he
+ * dropped it, at or before his tap) and not lost. One already back is skipped (an Undo that failed partway, retried);
+ * any other change on his list since (ticked or removed again later, deleted, lost) refuses the Undo, nothing written.
+ */
+function itemsToReopenOf(end: MoveEnded) {
+  const items = [...todoItemsOf(readLedger()).values()];
+  const tapAt = Date.parse(end.at);
+  const isByTap = (at: string | undefined) => Date.parse(at ?? "") <= tapAt;
+  return end.items.filter((key) => {
+    const it = items.find((x) => x.key === key);
+    const f = it?.fields;
+    if (f && !f.deleted && !f.lost && (end.dropped || !f.completed)) {
+      return false;
+    }
+    const isAsLeft =
+      it &&
+      f &&
+      !f.lost &&
+      (end.dropped
+        ? f.deleted && f.list && isByTap(it.removedAt) && canRestoreTodoItems()
+        : f.completed && !f.deleted && isByTap(it.closedAt));
+    if (!isAsLeft) {
+      throw new Error(
+        `Not done: "${f?.title ?? key}" changed on your list since; nothing was undone.`
+      );
+    }
+    return true;
+  });
 }
 
 /**

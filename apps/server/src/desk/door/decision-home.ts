@@ -9,9 +9,9 @@ import { pinnedAssignmentsOf } from "../../host/move-read";
 import { agentForMatterOf } from "../../memory/matters/matter-list";
 import {
   isAwaitingHisWord,
-  type MatterView,
   matterFinderOf,
 } from "../../memory/matters/matter-steps";
+import type { MatterView } from "../../memory/matters/matters";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/who";
 import { dayNow } from "../../memory/zones";

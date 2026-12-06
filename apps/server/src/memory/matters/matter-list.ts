@@ -30,6 +30,7 @@ import {
   isHeldOf,
   type StandingAgent,
 } from "./held-matters";
+import { isStoreBack } from "./matter-controls";
 import { subjectOfMatter } from "./matter-filter";
 import { readOpenMatterHolders } from "./matter-folds";
 import { iconNow, readLifeIcons } from "./matter-icons";
@@ -40,7 +41,7 @@ import {
   matterOfSteps,
   matterPeopleOf,
 } from "./matter-steps";
-import { findMatter, readMattersForGate } from "./matter-store";
+import { readMattersForGate } from "./matter-store";
 import { dueAtOf } from "./matter-sweep";
 import {
   dismissedIdsOf,
@@ -626,12 +627,15 @@ export async function oneMatter<A, S = undefined>(
 
 /** A matter's steps as one matter's read gives them: who each is with as a party, and `undo` on one his Undo may still reopen (his Mark as done or Drop on its your move card, `moveEndToUndoOf`). */
 function stepsWithUndoOf(v: MatterView, people: People) {
-  const liveRev = findMatter(v.id)?.rev;
   const corrections = readCorrections();
+  const hasEnds = corrections.some(
+    (c) => c.kind === "move-ended" && c.matter === v.id
+  );
   return v.steps.map((s) => ({
     ...s,
     ...(s.with ? { with: people.partyOf(s.with) } : {}),
-    ...(moveEndToUndoOf(corrections, `move:${v.id}/${s.ref}`, liveRev)
+    ...(hasEnds &&
+    moveEndToUndoOf(corrections, `move:${v.id}/${s.ref}`, isStoreBack)
       ? { undo: { line: null } }
       : {}),
   }));

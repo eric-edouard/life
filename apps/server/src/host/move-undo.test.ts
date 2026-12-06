@@ -3,7 +3,10 @@ import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
-import { recordMatterControl } from "../memory/matters/matter-controls";
+import {
+  isStoreBack,
+  recordMatterControl,
+} from "../memory/matters/matter-controls";
 import { appendMatter, findMatter } from "../memory/matters/matter-store";
 import { moveEndToUndoOf } from "../memory/matters/move-ended";
 import {
@@ -11,6 +14,7 @@ import {
   LEDGER,
   MATTER_VERSIONS,
   readCorrections,
+  recordCorrection,
 } from "../memory/memory-files";
 import { action } from "../memory/record-fixtures";
 import { outdatedBy } from "../memory/retirements";
@@ -130,7 +134,7 @@ test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter
     steps: [ITEM, OBS],
     title: "Fix the gate",
   });
-  expect(moveEndToUndoOf(readCorrections(), REF, 2)).toBeDefined();
+  expect(moveEndToUndoOf(readCorrections(), REF, isStoreBack)).toBeDefined();
   // His opening screen keeps the card, settled, with its Undo.
   const shown = await readThread();
   expect("opening" in shown && shown.opening?.asks).toContainEqual(
@@ -174,7 +178,7 @@ test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter
   });
   expect(outdatedBy(readCorrections())).toEqual([]);
   // Taken back once: a second Undo has nothing to take back.
-  expect(moveEndToUndoOf(readCorrections(), REF, 3)).toBeUndefined();
+  expect(moveEndToUndoOf(readCorrections(), REF, isStoreBack)).toBeUndefined();
   const after = await readThread();
   expect(
     "opening" in after &&
@@ -195,9 +199,7 @@ test("undo-step-done: an item deleted from his list since, or a matter Life chan
 
   // A version newer than his tap's: putting back the one before would undo it too.
   recordMatterControl(M, { feedback: "useful", kind: "feedback" });
-  expect(
-    moveEndToUndoOf(readCorrections(), REF, findMatter(M)?.rev)
-  ).toBeUndefined();
+  expect(moveEndToUndoOf(readCorrections(), REF, isStoreBack)).toBeUndefined();
   await expect(undoAnswer(REF)).rejects.toThrow("has no answer of his to undo");
 });
 
@@ -207,4 +209,57 @@ test("undo-step-done: an item already back on his list is skipped, so an Undo th
   await undoAnswer(REF);
   expect(tick).toHaveBeenLastCalledWith([], expect.any(String), "undone");
   expect(findMatter(M)).toMatchObject({ state: "open" });
+});
+
+test("undo-step-done: a later word of his on its steps blocks his Undo, and one that failed after the store finishes on retry", async () => {
+  await tap();
+  ledger({ completed: true });
+  tick.mockRejectedValueOnce(new Error("list app down"));
+  await expect(undoAnswer(REF)).rejects.toThrow("list app down");
+  // The store went back first; the retry finds it back and finishes.
+  expect(findMatter(M)).toMatchObject({ rev: 3, state: "open" });
+  await undoAnswer(REF);
+  expect(findMatter(M)?.rev).toBe(3);
+  expect(readCorrections().at(-1)).toMatchObject({ kind: "matter-reopened" });
+
+  // Ended again, then marked outdated by his later word: lifting it would undo that word too.
+  rmSync(CORRECTIONS, { force: true });
+  await tap();
+  await recordCorrection({
+    kind: "outdated",
+    note: "his",
+    observations: [OBS],
+  });
+  expect(moveEndToUndoOf(readCorrections(), REF, isStoreBack)).toBeUndefined();
+});
+
+test("undo-step-done: his Undo of Drop puts its items back where his list can, and none is offered where it can't", async () => {
+  const drop = () =>
+    endByHisWord(
+      [now(ITEM, "todo_item")],
+      '"Drop" on "Fix the gate"',
+      undefined,
+      true,
+      M,
+      false,
+      {
+        ref: REF,
+        title: "Fix the gate",
+      }
+    );
+  const can = spyOn(todo, "canRestoreTodoItems").mockReturnValue(false);
+  await drop();
+  expect(readCorrections().some((c) => c.kind === "move-ended")).toBe(false);
+
+  rmSync(CORRECTIONS, { force: true });
+  can.mockReturnValue(true);
+  await drop();
+  ledger({ deleted: true });
+  await undoAnswer(REF);
+  expect(tick).toHaveBeenLastCalledWith(
+    [ITEM],
+    `Undo of Drop (${REF}).`,
+    "restore"
+  );
+  can.mockRestore();
 });
