@@ -9,6 +9,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   watch as watchFolder,
   writeFileSync,
 } from "node:fs";
@@ -291,13 +292,26 @@ const streamsOf = (
   ),
 ];
 
+/** Each wait file's name and when it last changed: what a saved wait moves. */
+const waitsStampOf = (folder: string) => {
+  try {
+    return readdirSync(folder)
+      .map((f) => `${f}:${statSync(join(folder, f)).mtimeMs}`)
+      .join("|");
+  } catch {
+    return "";
+  }
+};
+
 /**
- * A wait saved in `folder` from now on (armed before the waits are read, so none saved between is missed); `close` ends
- * it. No folder or no watch: it never resolves, and the deadline and the minute still come.
+ * A wait saved in `folder` from now on (armed before the tick reads the waits); `close` ends it. A watch starts hearing
+ * a moment after it is armed, so `saved()` also compares the folder with how it was when armed. No folder or no watch:
+ * it never resolves, and the deadline and the minute still come.
  */
 export function watchSaved(folder: string) {
+  const armed = waitsStampOf(folder);
   let close: () => void = () => undefined;
-  const saved = new Promise<"saved">((done) => {
+  const heard = new Promise<"saved">((done) => {
     try {
       const watcher = watchFolder(folder, () => done("saved"));
       watcher.on("error", () => watcher.close());
@@ -306,7 +320,13 @@ export function watchSaved(folder: string) {
       // No folder yet, or no watch.
     }
   });
-  return { close: () => close(), saved };
+  return {
+    close: () => close(),
+    saved: () =>
+      waitsStampOf(folder) === armed
+        ? heard
+        : Promise.resolve("saved" as const),
+  };
 }
 
 /**
@@ -531,7 +551,7 @@ async function watch() {
             poll(name, args, cursor, { signal, wait: HOLD_MS })
       ),
       Math.min(lastMatters + MATTERS_EVERY_MS, ...deadlines) - Date.now(),
-      saving.saved
+      saving.saved()
     );
     saving.close();
   }

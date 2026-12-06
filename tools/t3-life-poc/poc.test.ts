@@ -228,11 +228,10 @@ test("long-poll-wait: the wait ends on the first held poll's answer, aborting th
   // A wait saved after the watch was armed but before the hold began (while the tick read the waits) still ends it.
   const saving = watchSaved(folder);
   writeFileSync(join(folder, "thread.json"), "{}");
-  await Bun.sleep(100);
-  expect(await untilNews([held], 5000, saving.saved)).toBe("saved");
+  expect(await untilNews([held], 5000, saving.saved())).toBe("saved");
   saving.close();
   // No folder: no throw, the deadline still comes.
   const missing = watchSaved(join(folder, "none"));
-  expect(await untilNews([], 50, missing.saved)).toBe("due");
+  expect(await untilNews([], 50, missing.saved())).toBe("due");
   missing.close();
 });
