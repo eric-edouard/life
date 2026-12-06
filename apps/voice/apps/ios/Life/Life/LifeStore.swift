@@ -755,27 +755,21 @@ final class LifeStore {
     }
 
     /// His change of a draft sent: by hand, Life replaces the card with his exact text (ordered after any in-flight
-    /// matter hand-back); by words, its agent redoes it. Returns `false` when refused because another answer is
-    /// already running on the card so the caller keeps his edited text recoverable.
-    @discardableResult
-    func commitDraftEdit(_ text: String, for target: PairedLife? = nil) async -> Bool {
-        guard let edit = asks.draftEdit else { return false }
+    /// matter hand-back); by words, its agent redoes it. Never closes `asks.draftEdit` or clears `asks.draftEditWords`
+    /// until any in-flight hand-back finishes and the card is confirmed not busy, so a competing answer (before or
+    /// during hand-back) never erases the owner's edited text.
+    func commitDraftEdit(for target: PairedLife? = nil) async {
+        guard let edit = asks.draftEdit else { return }
+        let startPairing = asks.pairing
+        guard !state(of: .answer(ref: edit.ref)).isRunning else { return }
+        if case .byHand = edit.kind {
+            await asks.waitForMatterHandBack(edit.matter)
+        }
+        guard startPairing == asks.pairing, asks.draftEdit == edit else { return }
         let isBusy = state(of: .answer(ref: edit.ref)).isRunning
-        guard !isBusy else { return false }
-        let matter = edit.matter
-        guard let request = asks.commitDraftEdit(text, isCardBusy: isBusy) else { return true }
-        if request.edit != nil {
-            await asks.waitForMatterHandBack(matter)
-        }
-        guard !state(of: .answer(ref: request.ref)).isRunning else { return false }
-        let outcome = await answer(request, for: target, queueIfOutOfReach: true)
+        guard let request = asks.commitDraftEdit(isCardBusy: isBusy) else { return }
+        await answer(request, for: target, queueIfOutOfReach: true)
         asks.changeSettled(request.ref)
-        if case .failed(let failure, _) = outcome,
-            failure.reason == ActionState<ActionProof>.anotherAnswerRunningReason
-        {
-            return false
-        }
-        return true
     }
 
     /// His Later on an ask: until his own time, or (none) Life picks until when.

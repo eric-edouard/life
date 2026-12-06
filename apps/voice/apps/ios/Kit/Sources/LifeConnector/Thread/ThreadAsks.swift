@@ -133,6 +133,9 @@ public final class ThreadAsks {
     /// stops redrafting; leaving it unchanged hands it back; sending replaces the card with his exact text,
     /// `answer_decision` `edit`), or by saying what to change (`revise`: the card's agent redoes it in place).
     public private(set) var draftEdit: DraftEdit?
+    /// What he has typed or edited for `draftEdit`: the one source of truth for the field's visible text while editing
+    /// a draft, cleared only when cancelled or accepted for submission.
+    public var draftEditWords = ""
     /// His words on what to change, on their way, until Life's card carries them as `revision`.
     public private(set) var sentChange: SentChange?
     /// Who moves next on a matter, he (`true`) or Life: whether Life wrote it (`LifeStore.holdMatter`).
@@ -213,7 +216,9 @@ public final class ThreadAsks {
         (items, queued, caughtUp, taps, pushedCards, answeredAsks) = (
             ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:]
         )
-        (openedAskRef, naming, namingWords, namedVoice, draftEdit, sentChange) = (nil, nil, "", nil, nil, nil)
+        (openedAskRef, naming, namingWords, namedVoice, draftEdit, draftEditWords, sentChange) = (
+            nil, nil, "", nil, nil, "", nil
+        )
         shownRows = []
     }
 
@@ -476,6 +481,11 @@ public final class ThreadAsks {
     public func beginDraftEdit(_ edit: DraftEdit) {
         cancelDraftEdit()
         draftEdit = edit
+        draftEditWords =
+            switch edit.kind {
+            case .byHand(let originalText): originalText
+            case .byWords: ""
+            }
         let startPairing = pairing
         guard case .byHand = edit.kind, let matter = edit.matter else {
             draftEditTake = nil
@@ -514,7 +524,7 @@ public final class ThreadAsks {
     /// active and no newer edit on the same matter has taken over.
     public func cancelDraftEdit() {
         let (matter, take) = (draftEdit?.matter, draftEditTake)
-        (draftEdit, draftEditTake) = (nil, nil)
+        (draftEdit, draftEditTake, draftEditWords) = (nil, nil, "")
         guard let matter, let take else { return }
         let releaseToken = UUID()
         let release = Task { [weak self] in
@@ -544,10 +554,11 @@ public final class ThreadAsks {
 
     /// His text sent: by hand, the answer replacing the card with it; by words, what to change, kept as `sentChange`
     /// until `changeSettled`. Nil when empty, when another answer is already running on the card (`isCardBusy`, leaving
-    /// the edit open so his text is preserved), or when a hand edit is unchanged (handed back, as Cancel).
-    public func commitDraftEdit(_ text: String, isCardBusy: Bool = false) -> AnswerRequest? {
+    /// `draftEdit` and `draftEditWords` intact so his text is preserved), or when a hand edit is unchanged (handed
+    /// back, as Cancel).
+    public func commitDraftEdit(_ text: String? = nil, isCardBusy: Bool = false) -> AnswerRequest? {
         guard !isCardBusy, let edit = draftEdit else { return nil }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = (text ?? draftEditWords).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         switch edit.kind {
         case .byHand(let originalText):
@@ -560,10 +571,10 @@ public final class ThreadAsks {
             {
                 pendingMatterTakes[matter] = nil
             }
-            (draftEdit, draftEditTake) = (nil, nil)
+            (draftEdit, draftEditTake, draftEditWords) = (nil, nil, "")
             return .editing(edit.ref, to: trimmed)
         case .byWords:
-            (draftEdit, sentChange) = (nil, SentChange(ref: edit.ref, words: trimmed))
+            (draftEdit, draftEditWords, sentChange) = (nil, "", SentChange(ref: edit.ref, words: trimmed))
             return .revising(edit.ref, trimmed)
         }
     }

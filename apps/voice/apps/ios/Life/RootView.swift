@@ -125,13 +125,11 @@ struct RootView: View {
         .onChange(of: door.shown.count) { old, new in
             if new > old { dismissKeyboard() }
         }
-        // Sync draft hand-edit mode into the single persistent AskField.
+        // Focus the single persistent AskField when entering draft-edit mode, and dismiss keyboard when leaving it.
         .onChange(of: life.asks.draftEdit) { old, edit in
-            if let edit {
-                if case .byHand(let originalText) = edit.kind { text = originalText } else { text = "" }
+            if edit != nil {
                 isAsking = true
             } else if old != nil {
-                text = ""
                 isAsking = false
             }
         }
@@ -310,10 +308,20 @@ struct RootView: View {
     private var isResolvingOverlay: Bool { !ComposerOwner.current(door: door, life: life).canSend }
 
     private var askField: some View {
-        // While he names who an ask is about, the field searches his people and its Send names them (`nameTyped`).
+        // While naming or editing a draft, the field binds directly to `ThreadAsks`'s own state (`namingWords` /
+        // `draftEditWords`) so the visible text has one owner and is never cleared until accepted or cancelled.
         let isNaming = life.asks.naming != nil
+        let isEditingDraft = life.asks.draftEdit != nil
+        let fieldText: Binding<String> =
+            if isNaming {
+                Binding(get: { life.asks.namingWords }, set: { life.asks.namingWords = $0 })
+            } else if isEditingDraft {
+                Binding(get: { life.asks.draftEditWords }, set: { life.asks.draftEditWords = $0 })
+            } else {
+                $text
+            }
         return AskField(
-            text: isNaming ? Binding(get: { life.asks.namingWords }, set: { life.asks.namingWords = $0 }) : $text,
+            text: fieldText,
             attachments: $attachments, canAttach: !isNaming, isWorking: thread.isWorking && !isNaming,
             isSpeaking: $isSpeaking,
             isFocused: $isAsking,
@@ -384,23 +392,14 @@ struct RootView: View {
     }
 
     private func send() {
-        // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask.
+        // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; `draftEditWords`
+        // stays intact until `LifeStore.commitDraftEdit` confirms the card is not busy and accepts the commit.
         if let edit = life.asks.draftEdit {
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, !life.state(of: .answer(ref: edit.ref)).isRunning else { return }
-            isAsking = false
-            let submitted = text
-            let startPairing = life.asks.pairing
-            text = ""
+            guard !life.asks.draftEditWords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                !life.state(of: .answer(ref: edit.ref)).isRunning
+            else { return }
             let target = life.pairedLife
-            Task {
-                if await !life.commitDraftEdit(trimmed, for: target),
-                    startPairing == life.asks.pairing, text.isEmpty, life.asks.draftEdit == nil
-                {
-                    life.asks.beginDraftEdit(edit)
-                    text = submitted
-                }
-            }
+            Task { await life.commitDraftEdit(for: target) }
             return
         }
         // Wait until an opening Ask, Matter, or Profile overlay resolves before routing Send so words never leak into

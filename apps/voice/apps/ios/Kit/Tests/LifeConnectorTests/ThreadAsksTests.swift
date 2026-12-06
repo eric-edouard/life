@@ -438,18 +438,50 @@ private func cache() -> ReadCache {
     #expect(asks.caughtUp == nil)
 }
 
-/// Submitting a hand edit while another answer (e.g., a foreground notification Later) is already running on the card
-/// leaves the edit open and returns nil so the owner's edited text is never discarded.
-@MainActor @Test func committingDraftEditWhileAnotherAnswerRunsKeepsEditOpen() {
+/// Submitting a hand edit while another answer (e.g., a foreground notification Later) is already running — either
+/// before commit starts or starting during an in-flight matter hand-back — preserves the visible `draftEditWords`
+/// and keeps `draftEdit` open until the competing answer finishes and commit is accepted.
+@MainActor @Test func committingDraftEditWhileAnotherAnswerRunsKeepsEditOpen() async throws {
     let asks = ThreadAsks(cache: nil)
+    var releasePaused: CheckedContinuation<Bool, Never>?
+    var handBackStarted = false
+    asks.holdMatter = { _, isHis in
+        if !isHis, !handBackStarted {
+            handBackStarted = true
+            return await withCheckedContinuation { releasePaused = $0 }
+        }
+        return true
+    }
     let edit = ThreadAsks.DraftEdit(
         ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+
+    // Timing 1: competing answer already running when commit is attempted -> visible `draftEditWords` preserved.
     asks.beginDraftEdit(edit)
-    #expect(asks.commitDraftEdit("See you at 9", isCardBusy: true) == nil)
-    #expect(asks.draftEdit == edit)
-    // Once the competing answer finishes, the same text commits cleanly.
-    #expect(asks.commitDraftEdit("See you at 9", isCardBusy: false) == .editing("dec_1", to: "See you at 9"))
-    #expect(asks.draftEdit == nil)
+    #expect(asks.draftEditWords == "See you at 8")
+    asks.draftEditWords = "See you at 9"
+    #expect(asks.commitDraftEdit(isCardBusy: true) == nil)
+    #expect(asks.draftEdit == edit && asks.draftEditWords == "See you at 9")
+
+    // Timing 2: competing answer starts while waiting for an in-flight hand-back -> `draftEdit` never closes and
+    // `draftEditWords` still holds the exact submitted text (never reverted to originalText or cleared).
+    asks.cancelDraftEdit()
+    for _ in 0..<50 where !handBackStarted { try await Task.sleep(for: .milliseconds(10)) }
+    asks.beginDraftEdit(edit)
+    asks.draftEditWords = "See you at 10"
+    let busy = Holds()
+    let submit = Task { @MainActor () -> AnswerRequest? in
+        await asks.waitForMatterHandBack(edit.matter)
+        return asks.commitDraftEdit(isCardBusy: !busy.calls.isEmpty)
+    }
+    try await Task.sleep(for: .milliseconds(20))
+    busy.calls.append("later")
+    releasePaused?.resume(returning: true)
+    #expect(await submit.value == nil)
+    #expect(asks.draftEdit == edit && asks.draftEditWords == "See you at 10")
+
+    // Once the competing answer finishes, committing from `draftEditWords` succeeds and clears the field.
+    #expect(asks.commitDraftEdit(isCardBusy: false) == .editing("dec_1", to: "See you at 10"))
+    #expect(asks.draftEdit == nil && asks.draftEditWords.isEmpty)
 }
 
 /// "Change something…" goes through the Ask Life field: no matter held, his words go as `revise` and stay shown as on
