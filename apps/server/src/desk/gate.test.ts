@@ -6,7 +6,7 @@ import { clock, HOUR, iso } from "../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as deskRead from "../host/desk-read";
 import { deliveryOf, recordDelivered } from "../memory/decision-delivery";
-import { DECISIONS } from "../memory/decision-lines";
+import { DECISIONS, DELIVERED_NOTE_MAX } from "../memory/decision-lines";
 import { decisionsNow, requestDecision } from "../memory/decisions";
 import { replyHourOf } from "../memory/exchange-counts";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
@@ -522,35 +522,53 @@ test("a batch hold that ended is read against the moment now only, never held ag
 
 // Regression (gate-long-note, 6 Dec 2026): the model's send-back note ran 528 characters past the 500 the readings
 // allowed; the whole reading was thrown away, and a card it meant to send back reached him with no push.
-test("gate-long-note: a send-back note too long is cut, an empty one is none; the readings stand and send the card back", async () => {
+test("gate-long-note: a send-back note too long is clipped, an empty one is none; the readings stand and send the card back", async () => {
+  const desk = {
+    db: openDesk(join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")),
+    runtimes: {},
+  };
+  const ask = (n: number) =>
+    requestDecision("desk", {
+      agent: "agt_0123456789ab",
+      ask: `Pick a day ${n}`,
+      context: "A made-up reason to ask.",
+      deadline: iso(clock().getTime() + 48 * HOUR),
+      options: [
+        { id: "tue", label: "Tuesday" },
+        { id: "wed", label: "Wednesday" },
+      ],
+      question: `Which day suits you, ${n}?`,
+      recommended: "tue",
+      title: "Book the plumber",
+    });
   const note = "Say what the draft rests on. ".repeat(19);
+  expect(note.length).toBeGreaterThan(DELIVERED_NOTE_MAX);
+  const long = await ask(1);
   const begin = spyOn(run, "begin").mockResolvedValue({
     ask: async () => ({ ...fine, sendBack: note }),
     dir: "",
     end: () => undefined,
   } as never);
   try {
-    const card = {
-      context: "A made-up reason.",
-      deadline: iso(clock().getTime() + 48 * HOUR),
-      id: "dec_made_up",
-      options: [],
-      question: "Test?",
-      title: "a test",
-    };
-    const r = await readGate(card, [], 0, "local time 10:00");
-    expect(note.length).toBeGreaterThan(500);
-    expect(r?.sendBack?.length).toBe(500);
-    expect(r?.sendBack?.startsWith("Say what the draft rests on.")).toBe(true);
-    expect(verdict(r)).toBe("send_back");
+    await gateCards(desk);
+    const stored = decisionsNow().find((d) => d.id === long.id);
+    expect(deliveryOf(stored as never).state).toBe("sent_back");
+    expect(stored?.delivered?.verdict).toBe("send_back");
+    const kept = stored?.delivered?.note ?? "";
+    expect(kept.length).toBeLessThanOrEqual(DELIVERED_NOTE_MAX);
+    expect(kept.startsWith("Say what the draft rests on.")).toBe(true);
+    expect(kept.endsWith("…")).toBe(true);
+    // A blank note is none: the readings still stand.
+    const blank = await ask(2);
     begin.mockResolvedValue({
       ask: async () => ({ ...fine, sendBack: " " }),
       dir: "",
       end: () => undefined,
     } as never);
-    expect((await readGate(card, [], 0, "local time 10:00"))?.sendBack).toBe(
-      null
-    );
+    await gateCards(desk);
+    const delivered = decisionsNow().find((d) => d.id === blank.id)?.delivered;
+    expect(delivered?.readings).toMatchObject({ sendBack: null });
+    expect(delivered?.rules).not.toContain("failed: no push");
   } finally {
     begin.mockRestore();
   }

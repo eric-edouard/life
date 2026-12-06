@@ -9,7 +9,7 @@ import { recordArrivalHome } from "../memory/arrival-home";
 import { findAttentionMatter } from "../memory/attention-store";
 import { cardInstructionsOf } from "../memory/card-problems";
 import { deliveryOf, recordDelivered } from "../memory/decision-delivery";
-import type { Decision } from "../memory/decision-lines";
+import { DELIVERED_NOTE_MAX, type Decision } from "../memory/decision-lines";
 import { decisionsNow } from "../memory/decisions";
 import { draftWords, type StoredDraft } from "../memory/draft";
 import { readExchangeCounts, replyHourOf } from "../memory/exchange-counts";
@@ -20,6 +20,7 @@ import {
 } from "../memory/instructions";
 import { OWNER } from "../memory/read-truth";
 import { begin, readsOf } from "../memory/run";
+import { clip } from "../memory/units";
 import { dayNow, dayStart, zoneNow } from "../memory/zones";
 import { MAIN_QUESTION } from "./agent-questions";
 import type { Desk } from "./desk-store";
@@ -41,27 +42,20 @@ const DEADLINE_MARGIN = 3 * HOUR;
 /** How long a card is held for a better moment, by its urgency (high waits only under his `quiet`). */
 const HOLD_FOR = { high: 3 * HOUR, low: MAX_HOLD, normal: 3 * HOUR } as const;
 
-/** The longest send-back note the agent is handed. */
-const SEND_BACK_MAX = 500;
 export const GateReadings = z.object({
   canActNow: z.boolean(),
   /** `strong`: the card shows what it rests on; `weak`: a guess. Delivery needs `strong` (Nod's evidence rule). */
   evidence: z.enum(["strong", "weak"]),
   goodMoment: z.boolean(),
   importance: Level,
-  /** To the agent; a longer note is cut to `SEND_BACK_MAX`, an empty one is none: never a reason to lose the readings. */
+  /** To the agent; a longer note is clipped to what its `delivered` line keeps, an empty one is none: never a reason to lose the readings. */
   sendBack: z
     .string()
     .nullable()
     .default(null)
-    .transform((note) => {
-      if (!note?.trim()) {
-        return null;
-      }
-      return note.length > SEND_BACK_MAX
-        ? `${note.slice(0, SEND_BACK_MAX - 1)}…`
-        : note;
-    }),
+    .transform((note) =>
+      note?.trim() ? clip(note, DELIVERED_NOTE_MAX) : null
+    ),
   sensitive: z.boolean().default(false),
   urgency: Level,
 });
