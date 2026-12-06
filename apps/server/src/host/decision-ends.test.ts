@@ -53,7 +53,10 @@ const call = (ref: string, options: string[]) => {
   const result = answerWithResult(
     ref,
     { options },
-    { report: (s) => steps.push(s) }
+    {
+      reader: { clientId: "test", kind: "app" as const },
+      report: (s) => steps.push(s),
+    }
   );
   return { result, steps };
 };

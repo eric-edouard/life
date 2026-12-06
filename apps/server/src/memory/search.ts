@@ -304,8 +304,16 @@ function textCandidates(
   };
 }
 
-/** `from`/`to` (local days, both included) bound every section. Each ranks by meaning and by words, fused (`fuse`). */
-export async function search(words: string, asked: DayRange = {}) {
+/**
+ * `from`/`to` (local days, both included) bound every section. Each ranks by meaning and by words, fused (`fuse`). `d`
+ * is what its reader may not see (`hiddenFor`): the observations and units ranked here take it; the other sections
+ * still read the deletions themselves.
+ */
+export async function search(
+  words: string,
+  asked: DayRange = {},
+  d: Deletions = deletionsNow()
+) {
   // A replayed copy's search ends at its clock's day, asked or not: nothing later is found.
   const today = dayNow();
   const o =
@@ -329,14 +337,14 @@ export async function search(words: string, asked: DayRange = {}) {
       holds,
       !!vector
     ),
-    observations: observationCandidates(db, words, o, !!vector),
+    observations: observationCandidates(db, words, o, !!vector, d),
     summaries: textCandidates(
       db,
       spoken.map((h) => ({ id: h.ref, text: summaryTextOf(h) })),
       holds,
       !!vector
     ),
-    units: unitCandidates(db, words, o, !!vector, "AND"),
+    units: unitCandidates(db, words, o, !!vector, "AND", d),
   }));
   if (typeof candidates === "string") {
     return candidates;

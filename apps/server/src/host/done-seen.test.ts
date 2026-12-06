@@ -111,7 +111,11 @@ const answer = async (ref: string, options: string[], note?: string) => {
   const r = await answerWithResult(
     ref,
     { options, ...(note ? { note } : {}) },
-    { answerKey: "tap-1", report: (s) => steps.push(s) }
+    {
+      answerKey: "tap-1",
+      reader: { clientId: "test", kind: "app" as const },
+      report: (s) => steps.push(s),
+    }
   );
   return { r, steps };
 };

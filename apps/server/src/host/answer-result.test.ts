@@ -92,7 +92,11 @@ const call = (
   const result = answerWithResult(
     ref,
     { options, ...extra },
-    { ...(answerKey ? { answerKey } : {}), report: (s) => steps.push(s) }
+    {
+      reader: { clientId: "test", kind: "app" as const },
+      ...(answerKey ? { answerKey } : {}),
+      report: (s) => steps.push(s),
+    }
   );
   return { result, steps };
 };

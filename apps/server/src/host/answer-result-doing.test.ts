@@ -40,7 +40,15 @@ afterAll(() => {
 });
 
 const call = (ref: string, options: string[], answerKey: string) =>
-  answerWithResult(ref, { options }, { answerKey, report: () => undefined });
+  answerWithResult(
+    ref,
+    { options },
+    {
+      answerKey,
+      reader: { clientId: "test", kind: "app" as const },
+      report: () => undefined,
+    }
+  );
 
 /** A card whose one option does something beyond his answer (`adds`, `runs`): the proof holds its outcome line. */
 const doing = (flag: "adds" | "runs", need: object) =>

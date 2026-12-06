@@ -347,7 +347,10 @@ async function waitForChange(
  */
 export async function changeRegisteredAgent(
   { said, ...rest }: RegisteredAgentChange,
-  call: ToolCall = { report: () => undefined },
+  call: ToolCall = {
+    reader: { clientId: "life", kind: "app" },
+    report: () => undefined,
+  },
   limitMs = WAIT_MS,
   askLifeRef?: string
 ) {

@@ -71,6 +71,9 @@ test("search: an observation hit names the unit it comes from and who is in it",
     expect(hit).toEndWith(
       '(voice "Improving output prompts before advertising tests"; jerome, Bob)'
     );
+    // What its reader may not see is the snapshot it is handed, not one it reloads.
+    const hidden = { ...NO_DELETIONS, refs: new Set(["obs_1"]) };
+    expect(await search("beautify", {}, hidden)).not.toContain("- obs_1 ");
     // A handle held across a rebuild reads the new index (one held across a file swap failed).
     buildIndex(
       [{ ...o, text: "Jean will polish the prompt." }],
