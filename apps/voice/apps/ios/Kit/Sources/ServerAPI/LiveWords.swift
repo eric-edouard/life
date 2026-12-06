@@ -92,6 +92,9 @@ public final class LiveWords {
 
     /// What he has said so far in this run, word by word: the committed words, then the ones still changing.
     public private(set) var words: [LiveWord] = []
+    /// When the first word of a run showed, by run: what the phone's events time from his tap, untouched by the field
+    /// clearing its words.
+    public private(set) var firstWordShown: (run: Int, at: Date)?
     /// The stream stopped (no token, the socket or ElevenLabs failed): the Mac hears this run.
     public private(set) var hasFailed = false
 
@@ -363,12 +366,14 @@ public final class LiveWords {
             committed = [committed, said].filter { !$0.isEmpty }.joined(separator: " ")
             pending = ""
             words = Self.merged(words, with: committed, at: now)
+            if firstWordShown?.run != generation, !words.isEmpty { firstWordShown = (generation, now) }
             if ending != nil { settleWhenQuiet() }
         case .partial(let said):
             pending = said
             words = Self.merged(words, with: [committed, said].joined(separator: " "), at: now)
             // More words after the pause: the commit that takes them is still to come.
             quiet?.cancel()
+            if firstWordShown?.run != generation, !words.isEmpty { firstWordShown = (generation, now) }
         // Nothing left to commit, while words were still changing: those would be lost, so the Mac hears the run.
         case .nothingToCommit: pending.trimmingCharacters(in: .whitespaces).isEmpty ? settle(committed) : fail()
         case .failed: fail()

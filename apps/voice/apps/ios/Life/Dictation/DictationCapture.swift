@@ -168,16 +168,17 @@ final class DictationCapture {
 
     private func close() async throws -> Data {
         deadline?.cancel()
-        // Read before any await: once his words land, the field clears them.
-        let firstWord = liveRun == nil ? nil : LiveWords.shared.words.first.map { Self.ms(from: tapped, to: $0.at) }
         let heard: Result<Data, any Error>
         do { heard = .success(try await mic.stop()) } catch { heard = .failure(error) }
         // After the microphone's last samples have gone to the socket; it runs to its end even when nobody waits.
         if let run = liveRun {
-            let sync = sync
+            let (sync, tapped) = (sync, tapped)
             instantWords = Task {
                 let words = await LiveWords.shared.finish(run)
                 if words != nil { sync?.syncLiveWords() }
+                if let shown = LiveWords.shared.firstWordShown, shown.run == run {
+                    appEvent("dictation.live", ["firstWordMs": "\(Self.ms(from: tapped, to: shown.at))"])
+                }
                 return words
             }
         }
@@ -193,9 +194,7 @@ final class DictationCapture {
             // The open stretch stays capped, and the next launch closes and queues it: more left out, never less.
             _ = report(error)
         }
-        appEvent(
-            "dictation.closed",
-            ["seconds": "\(elapsed.components.seconds)", "firstWordMs": firstWord.map(String.init) ?? "none"])
+        appEvent("dictation.closed", ["seconds": "\(elapsed.components.seconds)"])
         return try heard.get()
     }
 

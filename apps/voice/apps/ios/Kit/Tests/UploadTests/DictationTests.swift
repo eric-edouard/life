@@ -735,3 +735,22 @@ private func tokenParam(of url: URL?) -> String? {
     try await until { stalled.cancelled == 1 }
     #expect(!live.hasWarmToken)
 }
+
+/// The first word's time belongs to its run: a word that comes only with the pause's commit counts, the field clearing
+/// its words keeps it, and the next run never reads it as its own.
+@MainActor @Test func aRunsFirstWordTimeIsItsOwnEvenWhenItComesAtThePause() async throws {
+    let fake = FakeLiveSocket()
+    let live = LiveWords(socket: fake.make, settleAfter: .milliseconds(50), finishWithin: .seconds(60))
+    live.begin { "token" }
+    try await until { fake.opened }
+    let run = live.run
+    let words = Task { await live.finish(run) }
+    try await until { fake.sent.contains { $0.contains(#""commit":true"#) } }
+    #expect(live.firstWordShown == nil)
+    fake.says("committed_transcript", "keys")
+    #expect(await words.value == "keys")
+    live.clear()
+    #expect(live.firstWordShown?.run == run)
+    live.begin { "token" }
+    #expect(live.firstWordShown?.run != live.run)
+}
