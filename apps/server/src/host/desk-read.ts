@@ -16,9 +16,9 @@ import { deletionsNow } from "../memory/memory-files";
 import {
   type AgentChange,
   type AgentStatus,
-  type EventFilter,
   isWokenOnlyByHisWords,
   type OpenedBy,
+  type WaitFilter,
 } from "../records/registered-agent";
 import {
   hasColumn,
@@ -231,7 +231,7 @@ export const isWaiting = (a: AgentRow, s: AssignmentRow) =>
   a.status === "active" && s.closed_at === null;
 
 export const filtersOf = (s: Pick<AssignmentRow, "wait_events">) =>
-  JSON.parse(s.wait_events) as EventFilter[];
+  JSON.parse(s.wait_events) as WaitFilter[];
 
 /** The agent wait an active agent still holds for this assignment, flagged when it is the default; none for an agent woken only by his words. */
 export const agentWaitOf = (a: AgentRow, s: AssignmentRow) =>

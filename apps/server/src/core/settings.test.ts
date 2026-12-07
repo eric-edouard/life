@@ -228,6 +228,7 @@ test("preferences-safety-not-settable: his preferences are only Life's pacing; n
     "minInterruptImpact",
     "ownPromiseWaitHours",
     "urgentWithinHours",
+    "wakeSettleSeconds",
   ]);
   for (const safety of [
     { sendGuard: false },

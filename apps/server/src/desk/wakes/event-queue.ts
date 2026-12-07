@@ -10,6 +10,10 @@ import {
 import { EVENT_CHANNELS, isOnOrAfter } from "../../host/event-channels";
 import { type Matchable, matcherOf } from "../../host/event-match";
 import type { People } from "../../memory/who";
+import {
+  type EventFilter,
+  eventFilterOf,
+} from "../../records/registered-agent";
 import type { Desk } from "../store/desk-store";
 
 // Queueing an agent's events (the desk's clock, `desk-clock.ts`, polls): the one insert, which assignment of each agent an
@@ -112,7 +116,8 @@ export function routeOf<
 
 /**
  * Each open assignment's wakes by `events`: those its wait wants (`matcherOf`), from after it was opened (by the event's
- * instant, else by its day against the local day it was opened): nothing before is new to it; one assignment per agent
+ * instant, else by its day against the local day it was opened), each filter read through `filterOf` (a call's,
+ * `callFilterOf`): nothing before is new to it; one assignment per agent
  * (`routeOf`). One already queued for the agent is refused by `queue`.
  */
 export function agentWakesOf<T>(
@@ -125,10 +130,14 @@ export function agentWakesOf<T>(
     eventId: string;
     matchable: Matchable;
     payload: T;
-  }[]
+  }[],
+  filterOf: (f: EventFilter) => EventFilter | null = (f) => f
 ) {
   const wakes = assignments.flatMap((s) => {
-    const matchers = filtersOf(s).flatMap((f) => matcherOf(f, people) ?? []);
+    const matchers = filtersOf(s).flatMap((w) => {
+      const f = filterOf(eventFilterOf(w));
+      return (f && matcherOf(f, people)) ?? [];
+    });
     return events.flatMap((e) =>
       isOnOrAfter(e, s.opened_at) &&
       matchers.some((isMatch) => isMatch(e.matchable))

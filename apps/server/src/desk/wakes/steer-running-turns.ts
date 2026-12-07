@@ -1,9 +1,11 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
+import { readPreferences } from "../../core/settings";
 import {
   type AssignmentRow,
   agentOf,
   type EventRow,
+  filtersOf,
   lastTurns,
   openAssignments,
   type TurnRow,
@@ -16,7 +18,12 @@ import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf, type SelectedEvent } from "../agent-turns/active-turns";
 import { selectQueuedEvents } from "../agent-turns/run-agent-turn";
 import { handEventsTo } from "../agent-turns/settle-agent-turn";
-import { eventLineOf, nextWakeOf, wakingEventsOf } from "../door/agent-wait";
+import {
+  eventLineOf,
+  nextWakeOf,
+  settleMsOf,
+  wakingEventsOf,
+} from "../door/agent-wait";
 import type { Desk } from "../store/desk-store";
 
 // A wake for a busy agent steers its running turn; it never queues (his ruling of 4 Dec 2026). What would wake an
@@ -51,7 +58,15 @@ export function assignmentWakeOf(
     payload: e.payload,
     received_at: e.receivedAt,
   }));
-  const d = isHeld && events.length === 0 ? null : nextWakeOf(s, turns, events);
+  const d =
+    isHeld && events.length === 0
+      ? null
+      : nextWakeOf(
+          s,
+          turns,
+          events,
+          settleMsOf(filtersOf(s), readPreferences().wakeSettleSeconds)
+        );
   if (!d) {
     return null;
   }
