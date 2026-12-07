@@ -14,7 +14,7 @@ import { isSendable, type StoredDraft } from "../draft";
 import * as draftSend from "../draft-send";
 import type { AgentQuestion } from "./agent-question-lines";
 import { DECISIONS } from "./agent-question-lines";
-import { settledBetween } from "./agent-question-state";
+import { lapsedBetween, settledBetween } from "./agent-question-state";
 import {
   agentQuestionsNow,
   answerAgentQuestion,
@@ -457,7 +457,7 @@ test("a lapse whose answer a late not-sent voided settles when it was voided, so
   // Still his past its deadline (card-past-deadline); lapsed for its asker.
   expect(d).toMatchObject({ notSent: { canRetry: false }, state: "open" });
   expect(
-    settledBetween(
+    lapsedBetween(
       agentQuestionsNow(later(2 * HOUR)),
       later(HOUR + 45_000),
       later(2 * HOUR)

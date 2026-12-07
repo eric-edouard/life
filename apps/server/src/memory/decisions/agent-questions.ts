@@ -49,6 +49,7 @@ import {
   withOutcomeOf,
 } from "./agent-question-state";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
+import { deliveryOf } from "./decision-delivery";
 import { previewOrShown } from "./decision-preview";
 import {
   decisionProblemOf,
@@ -111,11 +112,17 @@ export function agentQuestionsNow(now = clock()): AgentQuestion[] {
 }
 
 /**
- * Each open card past its deadline with a card asked after it on its matter, its subject or its draft's chat, whatever
- * that card's state, is `lapsed` for him too (`supersededBy`, the newest): his answer goes there. Before then it stays
- * his (his ruling of 7 Dec 2026). `list` is in asked order. Pure.
+ * Each open card past its deadline with a card asked after it on its matter, its step (`isOnMatter`) or its draft's
+ * chat is `lapsed` for him too (`supersededBy`, the newest): his answer goes there. Only a card that reached him
+ * (delivered, his thread shows it) takes its place, whatever its state since, and never one waiting its turn behind it
+ * in its chat (`contests`: the contest decides that one). Before then it stays his (his ruling of 7 Dec 2026). `list`
+ * is in asked order. Pure.
  */
-function withSupersededOf<D extends AgentQuestion>(list: D[], now: Date): D[] {
+export function withSupersededOf<D extends AgentQuestion>(
+  list: D[],
+  now: Date
+): D[] {
+  const byId = new Map<string, AgentQuestion>(list.map((d) => [d.id, d]));
   return list.map((d, i) => {
     if (d.state !== "open" || Date.parse(d.deadline) > now.getTime()) {
       return d;
@@ -123,8 +130,10 @@ function withSupersededOf<D extends AgentQuestion>(list: D[], now: Date): D[] {
     const next = list.findLast(
       (x, j) =>
         j > i &&
+        deliveryOf(x, now).state === "delivered" &&
+        heldNowOf(byId, x.contests)?.id !== d.id &&
         ((d.matter !== undefined && x.matter === d.matter) ||
-          (d.subject !== undefined && x.subject === d.subject) ||
+          (isOnMatter(d.subject) && x.subject === d.subject) ||
           isSameChat(x, d))
     );
     return next ? { ...d, state: "lapsed", supersededBy: next.id } : d;

@@ -21,8 +21,9 @@ import {
   sentIdsOf,
 } from "../memory/decisions/agent-question-lines";
 import {
-  askerStateOf,
   isPaidDecisionOf,
+  lapsedAtOf,
+  lapsedBetween,
   settledAtOf,
   settledBetween,
 } from "../memory/decisions/agent-question-state";
@@ -96,6 +97,42 @@ export const T3_THREAD_CHANGED = "t3_thread.changed";
 export const ASK_SPOKEN = "ask.spoken";
 /** His reaction on an agent's late reply (`thread-entries.ts`, `react`), to the assignment whose turn wrote it: the desk's event alone, facts only (the entry, the ask it follows, his reaction). */
 export const REPLY_REACTED = "reply.reacted";
+/**
+ * The cards of decision event `name` in [`from`, `to`), each with its instant: his change asked (a revision), a lapse
+ * (`lapsedBetween`: past its deadline it is still his, its lapse its asker's alone, heard even once he answered, so told
+ * with no answer of his), or a settling (`settledBetween`).
+ */
+function decisionsOfEventIn(
+  name: string,
+  all: AgentQuestion[],
+  from: Date,
+  to: Date
+): { at: string; d: AgentQuestion }[] {
+  if (name === DECISION_REVISION_ASKED) {
+    return all.flatMap((d) => {
+      const at = d.revision?.at;
+      return at && Date.parse(at) >= +from && Date.parse(at) < +to
+        ? [{ at, d }]
+        : [];
+    });
+  }
+  if (name === DECISION_LAPSED) {
+    return lapsedBetween(all, from, to).map((d) => {
+      const lapsed = {
+        ...d,
+        answer: undefined,
+        state: "lapsed" as const,
+        withdrawn: undefined,
+      };
+      return { at: lapsedAtOf(lapsed) ?? d.deadline, d: lapsed };
+    });
+  }
+  return settledBetween(all, from, to).map((d) => ({
+    at: d.answer?.at ?? settledAtOf(d) ?? d.deadline,
+    d,
+  }));
+}
+
 /** Each decision event: the state it reports and what it tells its asker. */
 const DECISION_EVENT_OF: Record<
   string,
@@ -109,7 +146,7 @@ const DECISION_EVENT_OF: Record<
   },
   [DECISION_LAPSED]: {
     about:
-      "A decision you asked lapsed unanswered at its deadline: take your `onSilence` option now. It stays his to answer until a newer card on its matter, subject or chat takes its place: his later answer comes as `decision.answered`.",
+      "A decision you asked lapsed unanswered at its deadline: take your `onSilence` option now. It stays his to answer until a newer card that reached him on its matter, step or chat takes its place: his later answer comes as `decision.answered`.",
     states: ["lapsed"],
   },
   [DECISION_REVISION_ASKED]: {
@@ -376,15 +413,9 @@ export function pollDecisions(
   const all = agentQuestionsNow(now);
   // Its own cards, and the cards that merged one of its own: their answer is its too.
   const isRevision = name === DECISION_REVISION_ASKED;
-  const revisedAt = (d: AgentQuestion) => Date.parse(d.revision?.at ?? "");
-  const settled = (
-    isRevision
-      ? all.filter((d) => revisedAt(d) >= +from && revisedAt(d) < +now)
-      : settledBetween(all, from, now)
-  ).filter(
-    (d) =>
-      // Past its deadline it is still his, but lapsed for its asker (`askerStateOf`).
-      states.includes(isRevision ? d.state : askerStateOf(d, now)) &&
+  const settled = decisionsOfEventIn(name, all, from, now).filter(
+    ({ d }) =>
+      states.includes(d.state) &&
       // His change is for the card's own asker alone: a merged card's asker never hears the holder's words.
       (isRevision
         ? d.asker === agent
@@ -392,9 +423,8 @@ export function pollDecisions(
   );
   return {
     cursor: decisionCursorOf(now),
-    events: settled.map((d) => {
+    events: settled.map(({ at, d }) => {
       const revision = isRevision ? d.revision : undefined;
-      const at = revision?.at ?? d.answer?.at ?? settledAtOf(d) ?? d.deadline;
       // A merged card's asker hears his answer, never the holder's words or its `onSilence`.
       const isOwn = d.asker === agent;
       return {

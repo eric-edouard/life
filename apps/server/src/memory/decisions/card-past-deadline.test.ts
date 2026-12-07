@@ -1,12 +1,13 @@
 import { beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { DAY } from "../../core/clock";
-import { DECISIONS } from "./agent-question-lines";
-import { askerStateOf, settledBetween } from "./agent-question-state";
+import { DAY, MIN } from "../../core/clock";
+import { type AgentQuestion, DECISIONS } from "./agent-question-lines";
+import { lapsedBetween, settledBetween } from "./agent-question-state";
 import {
   agentQuestionsNow,
   answerAgentQuestion,
   requestDecision,
+  withSupersededOf,
 } from "./agent-questions";
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");
@@ -26,59 +27,138 @@ const ask = (over = {}) => ({
 });
 const cardAt = (id: string, at: Date) =>
   agentQuestionsNow(at).find((d) => d.id === id);
+const idsOf = (list: AgentQuestion[]) => list.map((d) => d.id);
 
 beforeEach(() => rmSync(DECISIONS, { force: true }));
 
 // Regression card-past-deadline (7 Dec 2026): two cards he opened showed only "Out of date" once their deadline passed,
 // with nothing he could do. Past its deadline a card stays open for him (its asker alone takes its silence, then hears his
-// later answer), until a newer card on its matter, subject or chat takes its place; then his answer is refused with its id.
-test("card-past-deadline: past its deadline a card stays his; its asker hears the lapse, then his answer", async () => {
+// later answer), until a newer card that reached him takes its place on its matter, step or chat.
+test("card-past-deadline: past its deadline a card stays his; a poll after his late answer hears the lapse, then the answer", async () => {
   const { id } = await requestDecision("planner", ask(), NOW);
-  const past = cardAt(id, later(3 * DAY));
-  expect(past?.state).toBe("open");
-  expect(past && askerStateOf(past, later(3 * DAY))).toBe("lapsed");
-  expect(
-    settledBetween(agentQuestionsNow(later(3 * DAY)), NOW, later(3 * DAY)).map(
-      (d) => d.id
-    )
-  ).toEqual([id]);
-
-  // A card on another subject, with no subject of its own either, takes no one's place.
-  await requestDecision(
-    "planner",
-    ask({ title: "Renew the lease" }),
-    later(DAY)
-  );
-  expect(cardAt(id, later(3 * DAY))?.supersededBy).toBeUndefined();
-
+  expect(cardAt(id, later(3 * DAY))?.state).toBe("open");
   await answerAgentQuestion(id, ["yes"], undefined, { now: later(3 * DAY) });
-  const answered = agentQuestionsNow(later(4 * DAY));
-  expect(answered.find((d) => d.id === id)?.state).toBe("answered");
+  // One poll from before the deadline, after his answer: both events, the lapse at the deadline first.
+  const all = agentQuestionsNow(later(4 * DAY));
+  expect(idsOf(lapsedBetween(all, NOW, later(4 * DAY)))).toEqual([id]);
+  expect(idsOf(settledBetween(all, NOW, later(4 * DAY)))).toEqual([id]);
+  // Answered before its deadline: no lapse.
+  const early = await requestDecision(
+    "planner",
+    ask({ deadline: later(6 * DAY).toISOString() }),
+    later(4 * DAY)
+  );
+  await answerAgentQuestion(early.id, ["yes"], undefined, {
+    now: later(5 * DAY),
+  });
   expect(
-    settledBetween(answered, later(3 * DAY), later(4 * DAY)).map((d) => d.id)
-  ).toEqual([id]);
+    idsOf(
+      lapsedBetween(
+        agentQuestionsNow(later(9 * DAY)),
+        later(4 * DAY),
+        later(9 * DAY)
+      )
+    )
+  ).toEqual([]);
 });
 
-test("card-past-deadline: a newer card on its subject takes its place", async () => {
-  const old = await requestDecision(
-    "planner",
-    ask({ subject: "project:home" }),
-    NOW
+const asked = (id: string, over: Partial<AgentQuestion> = {}) =>
+  ({
+    at: NOW.toISOString(),
+    deadline: NOW.toISOString(),
+    id,
+    state: "open",
+    ...over,
+  }) as AgentQuestion;
+const supersededByOf = (list: AgentQuestion[]) =>
+  withSupersededOf(list, later(DAY)).map((d) => d.supersededBy ?? null);
+
+test("card-past-deadline: only a newer card on its matter, step or chat that reached him takes its place", () => {
+  const sentBack = {
+    at: NOW.toISOString(),
+    id: "dec_000000000002",
+    kind: "delivered",
+    schemaVersion: 3,
+    verdict: "send_back",
+  } as AgentQuestion["delivered"];
+  // No subject on either, or the same project: two separate asks.
+  expect(supersededByOf([asked("a"), asked("b")])).toEqual([null, null]);
+  expect(
+    supersededByOf([
+      asked("a", { subject: "project:home" }),
+      asked("b", { subject: "project:home" }),
+    ])
+  ).toEqual([null, null]);
+  // The same matter: the newer one takes its place, whatever its state since; one sent back never does.
+  expect(
+    supersededByOf([
+      asked("a", { matter: "matter_aaaaaaaaaaaa" }),
+      asked("b", { matter: "matter_aaaaaaaaaaaa", state: "answered" }),
+    ])
+  ).toEqual(["b", null]);
+  expect(
+    supersededByOf([
+      asked("a", { matter: "matter_aaaaaaaaaaaa" }),
+      asked("b", {
+        agent: "agt_0b0b",
+        ask: "an ask",
+        delivered: sentBack,
+        matter: "matter_aaaaaaaaaaaa",
+      } as Partial<AgentQuestion>),
+    ])
+  ).toEqual([null, null]);
+});
+
+const draftCard = (agent: string, at: Date) =>
+  requestDecision(
+    "desk",
+    {
+      agent,
+      context: "A made-up reason to ask.",
+      deadline: new Date(at.getTime() + 2 * DAY).toISOString(),
+      draft: {
+        channel: "whatsapp",
+        text: "See you at seven",
+        to: "Climbing group",
+      },
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "skip", label: "Skip" },
+      ],
+      question: "Send this to the group?",
+      title: "Reply to the group",
+    },
+    at,
+    () =>
+      Promise.resolve({
+        channel: "whatsapp",
+        chat: "120363@g.us",
+        text: "See you at seven",
+        to: "Climbing group",
+      })
   );
-  const newer = await requestDecision(
-    "planner",
-    ask({
-      changed: ["deadline"],
-      deadline: later(8 * DAY).toISOString(),
-      subject: "project:home",
-    }),
-    later(6 * DAY)
+
+test("card-past-deadline: a draft its holder keeps waiting stays waiting past the holder's deadline", async () => {
+  const held = await draftCard("agt_0a0a", NOW);
+  const waiting = await draftCard("agt_0b0b", NOW);
+  await requestDecision(
+    "desk",
+    { agent: "agt_0a0a", keep: waiting.id, why: "mine answers first" },
+    later(MIN)
   );
-  expect(cardAt(old.id, later(6 * DAY))).toMatchObject({
-    state: "lapsed",
-    supersededBy: newer.id,
+  expect(cardAt(held.id, later(3 * DAY))?.state).toBe("open");
+  expect(cardAt(waiting.id, later(3 * DAY))?.state).toBe("waiting");
+});
+
+test("card-past-deadline: its asker's new draft into its chat takes its place once its deadline passed, never before", async () => {
+  const old = await draftCard("agt_0a0a", NOW);
+  await expect(draftCard("agt_0a0a", later(DAY))).rejects.toThrow(
+    `${old.id} already asks a draft`
+  );
+  const newer = await draftCard("agt_0a0a", later(3 * DAY));
+  expect(cardAt(old.id, later(3 * DAY))).toMatchObject({
+    state: "withdrawn",
+    withdrawn: { replacedBy: newer.id },
   });
-  await expect(
-    answerAgentQuestion(old.id, ["yes"], undefined, { now: later(6 * DAY) })
-  ).rejects.toThrow(`replaced by ${newer.id}`);
+  expect(cardAt(newer.id, later(3 * DAY))?.state).toBe("open");
 });

@@ -344,21 +344,57 @@ export const settledAtOf = (d: AgentQuestion) => {
 };
 
 /**
- * The decisions answered, seen done, lapsed, or withdrawn for their asker (`isWithdrawnForIt`) in [`from`, `to`), by when
- * they settled (`settledAtOf`; the asker's own withdrawal is its own act). Half-open, so a poll's next window starts at
- * this one's end and none is seen twice or skipped.
+ * The decisions answered, seen done, or withdrawn for their asker (`isWithdrawnForIt`) in [`from`, `to`), by when they
+ * settled (`settledAtOf`; the asker's own withdrawal is its own act). Half-open, so a poll's next window starts at this
+ * one's end and none is seen twice or skipped. Lapses are `lapsedBetween`'s.
  */
 export const settledBetween = (list: AgentQuestion[], from: Date, to: Date) =>
+  between(
+    list.filter(
+      (d) =>
+        d.state === "answered" ||
+        d.state === "seen" ||
+        (d.state === "withdrawn" && isWithdrawnForIt(d.withdrawn))
+    ),
+    settledAtOf,
+    from,
+    to
+  );
+
+/** The cards of `list` whose instant (`atOf`) is in [`from`, `to`), by it. */
+const between = (
+  list: AgentQuestion[],
+  atOf: (d: AgentQuestion) => string | undefined,
+  from: Date,
+  to: Date
+) =>
   list
-    .map((d) => ({ at: Date.parse(settledAtOf(d) ?? ""), d }))
-    .filter(
-      ({ at, d }) =>
-        (d.state === "answered" ||
-          askerStateOf(d, to) === "lapsed" ||
-          d.state === "seen" ||
-          (d.state === "withdrawn" && isWithdrawnForIt(d.withdrawn))) &&
-        at >= from.getTime() &&
-        at < to.getTime()
-    )
+    .map((d) => ({ at: Date.parse(atOf(d) ?? ""), d }))
+    .filter(({ at }) => at >= from.getTime() && at < to.getTime())
     .toSorted((a, b) => a.at - b.at)
     .map((x) => x.d);
+
+/**
+ * When `d` lapsed for its asker: its deadline, reached before his answer, its withdrawal or its step seen done, whatever
+ * came after (a `not sent:` voiding his answer past it: then); none for a card that never reached him (held, sent back).
+ */
+export const lapsedAtOf = (d: AgentQuestion) => {
+  if (d.state === "held" || d.state === "sent_back") {
+    return;
+  }
+  const ended =
+    d.answer?.at ??
+    d.withdrawn?.at ??
+    (d.doneSeen?.state === "seen" ? d.doneSeen.at : undefined);
+  if (ended && Date.parse(ended) <= Date.parse(d.deadline)) {
+    return;
+  }
+  return d.notSent && d.notSent.at > d.deadline ? d.notSent.at : d.deadline;
+};
+
+/**
+ * The decisions that lapsed for their asker in [`from`, `to`) (`lapsedAtOf`), by when, his later answer or withdrawal
+ * included: a poll after both still hears the lapse first. Half-open like `settledBetween`.
+ */
+export const lapsedBetween = (list: AgentQuestion[], from: Date, to: Date) =>
+  between(list, lapsedAtOf, from, to);
