@@ -98,15 +98,15 @@ test("a row: the closer of its two levels, its last exchange, and needsYou from 
     levelOf: () => ({ personal: "faded" as const, work: "regular" as const }),
   };
   const ana = party("person:ana", "Ana");
+  const base = { ...ana, deepLink: "life://open?kind=person&ref=person%3Aana" };
   expect(rowOf(ana, standing, [matter(1)])).toEqual({
-    ...ana,
+    ...base,
     lastExchangeAt: "2026-11-18T10:00:00.000Z",
     level: "regular",
     needsYou: false,
   });
-  expect(
-    rowOf(ana, standing, [matter(1), matter(2, { needsYou: true })]).needsYou
-  ).toBe(true);
+  const two = [matter(1), matter(2, { needsYou: true })];
+  expect(rowOf(ana, standing, two).needsYou).toBe(true);
   // A matter that needs him but is someone else's is not hers.
   expect(
     rowOf(ana, { lastExchangeAt: () => undefined, levelOf: () => undefined }, [
@@ -115,7 +115,7 @@ test("a row: the closer of its two levels, its last exchange, and needsYou from 
         people: { owedTo: [party("person:bo", "Bo")] },
       }),
     ])
-  ).toEqual({ ...ana, needsYou: false });
+  ).toEqual({ ...base, needsYou: false });
 });
 
 test("`now` holds under PART_CHARS with hundreds of open matters, the top-ranked first, and counts the rest", () => {

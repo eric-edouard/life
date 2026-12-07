@@ -517,6 +517,10 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(LifeRefPage("org:acme/now") == .profile)
     #expect("\(LifeRefPage.profileRef(of: "org:acme/now"))/now" == "person:acme/now")
     #expect(LifeRefPage("person:maya", hasHeldAsk: true) == .ask)
+    // Explicit `kind=decision` (every server card deep link) opens `.ask` even on cold launch (`hasHeldAsk: false`),
+    // including guessed-person and new-matter cards whose refs look like people or matters.
+    #expect(LifeRefPage("person:inf_kit", kind: "decision", hasHeldAsk: false) == .ask)
+    #expect(LifeRefPage("matter_aaaaaaaaaaaa", kind: "decision", hasHeldAsk: false) == .ask)
     #expect(LifeRefPage("matter_lease") == .matter)
     // Slash-containing server ask refs stay `.ask`, while paginated evidence paths route directly to `.evidence`.
     #expect(LifeRefPage("fix:signed-out/line") == .ask)

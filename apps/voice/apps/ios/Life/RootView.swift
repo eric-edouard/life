@@ -187,9 +187,7 @@ struct RootView: View {
             capture.routeToOpen = nil
             dismissKeyboard()
             if case .decision(let pushId, let card, let origin, let client) = route {
-                door.closeAll(animated: false)
-                door.open(
-                    .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)), animated: false)
+                door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
             } else if case .appointment(_, let kept, let origin, let client) = route,
                 DecisionNotification.isOf(
                     life: origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID),
@@ -210,7 +208,7 @@ struct RootView: View {
         }
         .onChange(of: life.isOutOfReach) { if !life.isOutOfReach { Task { await flushOnReconnect() } } }
         // `life://pair?...` opens Pair inside Settings when already paired, else first-run onboarding;
-        // `life://open?ref=...` opens the matching full-screen Ask, Matter, or Profile view.
+        // `life://open?ref=...` or `life://open?screen=...` replaces any open modal/overlay directly with zero flash.
         .onOpenURL { url in
             let offer = PairOffer(link: url)
             switch LinkAction(url: url, isPairLink: offer != nil, isPairing: life.pairOffer?.phase == .pairing) {
@@ -222,6 +220,7 @@ struct RootView: View {
                 life.pairOffer = offer
                 if life.isPaired { door.open(.settings(.pair)) }
             case .open(let ref, let origin, let client, let kind):
+                guard life.isPaired else { return }
                 let isAllowed =
                     if origin != nil || client != nil {
                         DecisionNotification.isOf(
@@ -230,8 +229,11 @@ struct RootView: View {
                         true
                     }
                 if isAllowed {
-                    open(ref, origin: origin, client: client, kind: kind)
+                    open(ref, origin: origin, client: client, kind: kind, replaceAll: true)
                 }
+            case .screen(let screen):
+                guard life.isPaired else { return }
+                openScreen(screen)
             case .ignore: break
             }
         }
@@ -283,8 +285,8 @@ struct RootView: View {
                 prompt: prompt
             )
         case .matter(let presentation):
-            guard life.resolvedMatterPresentations.contains(presentation.id) else { return nil }
-            let title = presentation.title ?? "this matter"
+            guard life.matters[presentation.matterId]?.value != nil else { return nil }
+            let title = presentation.title ?? life.matters[presentation.matterId]?.value?.row.name ?? "this matter"
             return OverlayContext(
                 ref: presentation.matterId,
                 title: title,
@@ -367,27 +369,45 @@ struct RootView: View {
         await thread.sendWaiting(screen: life.asks.threadScreen)
     }
 
-    /// Opens any `life:` ref in its full-screen view (Matter, Person profile, or Ask).
+    /// Opens any `life:` ref in its full-screen view (Matter, Person profile, or Ask). External deep links pass
+    /// `replaceAll: true` so any open modal or stale overlay clears immediately with zero flash of the chat thread.
     private func open(
-        _ ref: String, name: String? = nil, origin: String? = nil, client: String? = nil, kind: String? = nil
+        _ ref: String, name: String? = nil, origin: String? = nil, client: String? = nil, kind: String? = nil,
+        replaceAll: Bool = false
     ) {
         dismissKeyboard()
-        switch LifeRefPage(ref, kind: kind, hasHeldAsk: life.asks.ask(ref) != nil) {
-        case .matter:
-            door.open(
+        let destination: OutsideThread =
+            switch LifeRefPage(ref, kind: kind, hasHeldAsk: life.asks.ask(ref) != nil) {
+            case .matter:
                 .matter(
                     MatterPresentation(
                         matterId: ref, title: name,
                         origin: origin ?? life.pairedOrigin?.absoluteString,
                         client: client ?? life.pairedClientID,
-                        pairing: life.asks.pairing)))
-        case .profile:
-            door.open(
+                        pairing: life.asks.pairing))
+            case .profile:
                 .profile(
                     ProfilePresentation(
-                        ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, client: client)))
-        case .ask: door.open(.ask(.ref(ref, origin: origin, client: client)))
-        case .evidence: door.open(.ask(.evidence(ref, origin: origin, client: client)))
+                        ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, client: client))
+            case .ask: .ask(.ref(ref, origin: origin, client: client))
+            case .evidence: .ask(.evidence(ref, origin: origin, client: client))
+            }
+        if replaceAll { door.replace(with: destination) } else { door.open(destination) }
+    }
+
+    /// Opens a top-level destination named by a `life://open?screen=<screen>` deep link directly with zero flash.
+    private func openScreen(_ screen: ScreenLink) {
+        dismissKeyboard()
+        switch screen {
+        case .thread:
+            door.closeAll(animated: false)
+            thread.scroll.go(.follow(nil))
+        case .pendant:
+            door.replace(with: .pendant)
+        case .voices:
+            door.replace(with: .ask(.voices()))
+        case .settings(let key):
+            door.replace(with: .settings(key))
         }
     }
 

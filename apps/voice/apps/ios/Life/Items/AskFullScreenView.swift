@@ -47,9 +47,22 @@ struct AskFullScreenView: View {
     @State private var isNotFound = false
     @State private var isUnreachable = false
     @State private var resolveError: String?
-    /// Evidence read (`life.fetch(ref)`) when a `life:` link (e.g. a message or episode from a notification) is not an
-    /// inbox ask.
-    @State private var fetchedLink = ReadState<LifeLinkRead>()
+
+    /// Ref backing an `.ref` or `.evidence` presentation, used to look up cached `LifeStore.links[ref]`.
+    private var linkRef: String? {
+        switch presentation.kind {
+        case .ref(let ref, _, _), .evidence(let ref, _, _): ref
+        default: nil
+        }
+    }
+
+    private var fetchedLink: ReadState<LifeLinkRead> {
+        linkRef.flatMap { life.links[$0] } ?? ReadState()
+    }
+
+    private var isEvidencePresentation: Bool {
+        if case .evidence = presentation.kind { true } else { false }
+    }
 
     @State private var words = ""
     @State private var isConfirmingUndo = false
@@ -92,9 +105,21 @@ struct AskFullScreenView: View {
         return DecisionNotification.isOf(life: origin, pairedWith: life.pairedOrigin)
     }
 
+    /// Active ask ref: falls back directly to cached `life.asks` / `cachedNotifiedAsk` on frame 0 before `onAppear`
+    /// runs so already-loaded asks render immediately with zero skeleton flash.
     private var activeRef: String? {
         guard isOriginAllowed, !isNotFound else { return nil }
-        return resolvedRef
+        if let resolvedRef { return resolvedRef }
+        switch presentation.kind {
+        case .ref(let ref, _, _):
+            let latest = life.asks.latestRef(from: ref)
+            return life.asks.ask(latest) != nil ? latest : nil
+        case .notification(let pushId, let kept, let origin, let client):
+            return life.cachedNotifiedAsk(
+                pushId: pushId, kept: kept, origin: origin, client: client, clearNaming: false)?.ref
+        default:
+            return nil
+        }
     }
 
     private var ask: ThreadAsk? { activeRef.flatMap { life.asks.ask(life.asks.latestRef(from: $0)) } }
@@ -208,38 +233,11 @@ struct AskFullScreenView: View {
                 FetchedLinkBody(read: fetched, paragraph: .threadBody)
                     .padding(.top, Metrics.Spacing.s)
             } else if fetchedLink.phase == .unreachable || isUnreachable {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    NoticeBlock(
-                        title: "Can’t reach your Mac",
-                        message: "It’ll open once your Mac answers."
-                    )
-                    Button("Try again") { Task { await resolveIfNeeded() } }
-                        .buttonStyle(.pill(.quiet))
-                        .disabled(isLoading)
-                }
-                .padding(.top, Metrics.Spacing.xl)
+                PageLoadNotice.unreachable(isDisabled: isLoading) { Task { await resolveIfNeeded() } }
             } else if case .failed(let message) = fetchedLink.phase {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    NoticeBlock(
-                        title: "Couldn’t open",
-                        message: message
-                    )
-                    Button("Try again") { Task { await resolveIfNeeded() } }
-                        .buttonStyle(.pill(.quiet))
-                        .disabled(isLoading)
-                }
-                .padding(.top, Metrics.Spacing.xl)
+                PageLoadNotice.failed(message, isDisabled: isLoading) { Task { await resolveIfNeeded() } }
             } else if let resolveError {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    NoticeBlock(
-                        title: "Couldn’t open",
-                        message: resolveError
-                    )
-                    Button("Try again") { Task { await resolveIfNeeded() } }
-                        .buttonStyle(.pill(.quiet))
-                        .disabled(isLoading)
-                }
-                .padding(.top, Metrics.Spacing.xl)
+                PageLoadNotice.failed(resolveError, isDisabled: isLoading) { Task { await resolveIfNeeded() } }
             } else if isSettled {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     NoticeBlock(
@@ -253,16 +251,7 @@ struct AskFullScreenView: View {
                 }
                 .padding(.top, Metrics.Spacing.xl)
             } else {
-                // The card's shape while Life reads it: title, what it says, its answers.
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    Text("Life's question is opening").font(.profileName)
-                    Text("What it asks and why, in a few lines of text, while Life reads it.").font(.threadBody)
-                    TintPill(title: "Answer")
-                }
-                .redacted(reason: .placeholder)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Opening")
-                .padding(.top, Metrics.Spacing.s)
+                PageLoadingSkeleton(kind: isEvidencePresentation ? .evidence : .ask)
             }
         }
     }
@@ -322,8 +311,9 @@ struct AskFullScreenView: View {
                 hasAsk: { life.asks.ask($0) != nil },
                 refresh: { await life.refreshItemsChecked() },
                 fetch: { target in
-                    await life.fetch(target, at: targetOrigin, clientID: client) { fetchedLink.apply($0) }
-                    return fetchedLink.value != nil || fetchedLink.hasFailed
+                    await life.fetch(target, at: targetOrigin, clientID: client)
+                    let state = life.links[target]
+                    return state?.value != nil || state?.hasFailed == true
                 }
             )
             applyResolution(result)

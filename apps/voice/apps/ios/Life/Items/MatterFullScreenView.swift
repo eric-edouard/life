@@ -20,7 +20,8 @@ struct MatterFullScreenView: View {
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
     @Environment(\.openURL) private var openURL
-    @State private var read = ReadState<Matter>()
+
+    private var read: ReadState<Matter> { life.matters[presentation.matterId] ?? ReadState() }
 
     private var topMeta: String {
         guard let matter = read.value else { return "Matter" }
@@ -47,26 +48,11 @@ struct MatterFullScreenView: View {
                 if let matter = read.value {
                     matterBody(matter)
                 } else if read.phase == .unreachable {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                        NoticeBlock(
-                            title: "Can’t reach your Mac",
-                            message: "It’ll open as soon as Life is back."
-                        )
-                        Button("Try again") { Task { await reread() } }
-                            .buttonStyle(.pill(.quiet))
-                    }
-                } else if case .failed = read.phase {
-                    NoticeBlock(title: "Life didn't open it.")
+                    PageLoadNotice.unreachable { Task { await reread() } }
+                } else if case .failed(let message) = read.phase {
+                    PageLoadNotice.failed(message) { Task { await reread() } }
                 } else {
-                    if let title = presentation.title, !title.isEmpty {
-                        Text(title)
-                            .font(.profileName)
-                            .foregroundStyle(Palette.fg)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spinner()
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, Metrics.Spacing.xl)
+                    PageLoadingSkeleton(kind: .matter, title: presentation.title)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -79,12 +65,6 @@ struct MatterFullScreenView: View {
         }
         .onChange(of: life.isOutOfReach) { _, isOutOfReach in
             if !isOutOfReach, read.value == nil { Task { await reread() } }
-        }
-        .onChange(of: read.value != nil, initial: true) { _, isResolved in
-            life.setMatterResolved(presentation.id, isResolved)
-        }
-        .onDisappear {
-            life.setMatterResolved(presentation.id, false)
         }
     }
 
@@ -300,10 +280,8 @@ struct MatterFullScreenView: View {
         {
             return
         }
-        await life.readMatter(
+        await life.refreshMatter(
             presentation.matterId, at: presentation.origin.flatMap(URL.init(string:)), clientID: presentation.client
-        ) {
-            read.apply($0)
-        }
+        )
     }
 }

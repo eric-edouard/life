@@ -16,7 +16,9 @@ struct ProfileFullScreenView: View {
 
     var body: some View {
         PageShell {
-            ProfileView(ref: presentation.ref, origin: presentation.origin, client: presentation.client)
+            ProfileView(
+                ref: presentation.ref, name: presentation.name, origin: presentation.origin, client: presentation.client
+            )
         }
     }
 }
@@ -25,6 +27,7 @@ struct ProfileFullScreenView: View {
 /// Life's reading of them (their situation, as the night wrote it); their details and how to reach them.
 struct ProfileView: View {
     let ref: String
+    var name: String? = nil
     var origin: String? = nil
     var client: String? = nil
     @Environment(LifeStore.self) private var life
@@ -35,10 +38,6 @@ struct ProfileView: View {
     private var read: PersonNow? { life.person[ref]?.value }
 
     private var isUnreachable: Bool { life.person[ref]?.phase == .unreachable }
-
-    private var isFailed: Bool {
-        if case .failed? = life.person[ref]?.phase { true } else { false }
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -57,18 +56,11 @@ struct ProfileView: View {
                 details(read.details)
                 reach(read.reach)
             } else if isUnreachable {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                    NoticeBlock(
-                        title: "Can’t reach your Mac",
-                        message: "It’ll open as soon as Life is back."
-                    )
-                    Button("Try again") { Task { await refresh() } }
-                        .buttonStyle(.pill(.quiet))
-                }
-            } else if isFailed {
-                NoticeBlock(title: "Life didn't open it.")
+                PageLoadNotice.unreachable { Task { await refresh() } }
+            } else if case .failed(let message)? = life.person[ref]?.phase {
+                PageLoadNotice.failed(message) { Task { await refresh() } }
             } else {
-                Spinner().frame(maxWidth: .infinity)
+                PageLoadingSkeleton(kind: .profile, title: name, party: life.parties.byRef[ref])
             }
         }
         .motion(Motion.standard, value: read != nil)
