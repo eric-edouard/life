@@ -117,6 +117,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - An answered card keeps the page it was asked on: its words, context and draft as he saw them, his pick ticked
   ("Sent" once Life saw it go) with the other answers off, and Undo only while its chat still allows it; no Edit,
   since no network lets Life change a sent message (his ask of 7 Dec 2026).
+- A card about who someone is (a person, a name, a voice) has Skip in Later's place: Skip goes to the next card and
+  this one waits until he says; its field asks "Who is this person?" (his ask of 7 Dec 2026).
 - A card's buttons are its options. One that needs a person, a name or a note asks for it on tap; one this build
   doesn't know opens "Tell the agent…". Its context is one link that opens a sheet (a `life:` link inside it opens
   there, with Back; a web link opens in Safari's view). Its needs are rows; a link shows its full host and opens only on

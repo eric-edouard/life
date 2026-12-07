@@ -187,6 +187,21 @@ import XCTest
     }
 }
 
+/// W2: a card about who someone is offers Skip, not Later; Skip leaves it open and answers nothing.
+@MainActor final class W2SkipAWhoCardTests: FlowTest {
+    func testSkipAWhoCard() {
+        launch("W2")
+        askLife("Who is this?")
+        tap(AID.askRow(Self.ask))
+        let skip = app.buttons["Skip"]
+        appears(skip, "Skip")
+        XCTAssertFalse(app.buttons["Later"].exists)
+        skip.tap()
+        vanishes(back, "the ask's page, left by Skip")
+        XCTAssertTrue(answers().isEmpty)
+    }
+}
+
 /// C16: an ask that goes outdated while open loses its answers: nothing can be sent.
 @MainActor final class C16OutdatedWhileOpenTests: FlowTest {
     func testOutdatedWhileOpen() {

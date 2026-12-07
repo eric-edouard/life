@@ -520,6 +520,14 @@ extension Decision {
         return likelyPeople.first
     }
 
+    /// A card that asks who someone is: no Later, only Skip to the next, so it waits until he says (his ask of 7 Dec 2026).
+    public var isAboutWho: Bool {
+        switch group {
+        case .guessedPerson, .name, .voice, .contactsCard, .samePerson, .atOrganization: true
+        case .ending, .newMatter, .yourMove, .agentQuestion, .fix, .unknown: false
+        }
+    }
+
     /// The words of the link that opens its context: the code's, by what it asks, never the agent's (the context
     /// sheet's table, decision 81); nil with no context, so a card with none has no link.
     public var contextLinkTitle: String? {

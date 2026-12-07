@@ -18,6 +18,8 @@ struct AskActionsSection: View {
     @Binding var isConfirmingUndo: Bool
     let answer: (String) -> Void
     let later: (Date?) -> Void
+    /// The next card, with no answer: Skip on a card about who someone is.
+    let skip: () -> Void
     let undo: () -> Void
     @Environment(LifeStore.self) private var life
 
@@ -98,9 +100,11 @@ struct AskActionsSection: View {
 
         AnswerPills(
             answers: (hasGuess ? [.init(id: Self.guess, label: "Yes")] : [])
-                + options.map { .init(id: $0.id, label: label($0, look: look)) },
+                + options.map { .init(id: $0.id, label: label($0, look: look)) }
+                + (check.isAboutWho ? [.init(id: AnswerPills.skip, label: UICopy.skip)] : []),
             recommended: hasGuess ? Self.guess : pick,
             sends: sends,
+            hasLater: !check.isAboutWho,
             isOneRow: look.isYesNo,
             busy: action.isRunning ? tappedPill : nil,
             busyLabel: isSend && action.isRunning ? (handedPassed ? "Confirming…" : UICopy.sending) : nil,
@@ -112,7 +116,7 @@ struct AskActionsSection: View {
             },
             disabled: disabled,
             identify: { id in options.contains { $0.id == id } ? AID.askAnswer(ask.ref, id) : nil },
-            say: answer,
+            say: { id in id == AnswerPills.skip ? skip() : answer(id) },
             laterChoices: LaterChoice.choices(now: life.now(), calendar: .current, isOnMatter: check.matter != nil),
             pickLater: { choice in
                 if let choice {

@@ -168,12 +168,7 @@ struct AskFullScreenView: View {
                     guard autoReturnToken != nil else { return }
                     try? await Task.sleep(for: .seconds(1))
                     guard !Task.isCancelled, !isConfirmingUndo, !isEditingThisDraft else { return }
-                    if let next = walk?.next(isOpen: isOpen) {
-                        (walk, tapped) = (next, nil)
-                        Motion.animate { open(next.ref) }
-                    } else {
-                        dismiss()
-                    }
+                    goOn()
                 }
                 .onChange(of: activeRef.map(life.asks.latestRef(from:)), initial: true) { _, latest in
                     guard let latest, latest != resolvedRef else { return }
@@ -459,6 +454,7 @@ struct AskFullScreenView: View {
                     isEditingThisDraft: isEditingThisDraft, isConfirmingUndo: $isConfirmingUndo,
                     answer: { id in answer(id, ask: ask) },
                     later: { until in later(ask, until: until) },
+                    skip: goOn,
                     undo: { undoTapped(ask) }
                 )
                 .id(ask.ref)
@@ -598,6 +594,16 @@ struct AskFullScreenView: View {
         tapped = AnswerPills.later
         let target = life.pairedLife
         Task { await life.later(ask.ref, until: until, for: target) }
+    }
+
+    /// The next card of his walk through them, else back to where he came from.
+    private func goOn() {
+        if let next = walk?.next(isOpen: isOpen) {
+            (walk, tapped) = (next, nil)
+            Motion.animate { open(next.ref) }
+        } else {
+            dismiss()
+        }
     }
 
     private func undoTapped(_ ask: ThreadAsk) {

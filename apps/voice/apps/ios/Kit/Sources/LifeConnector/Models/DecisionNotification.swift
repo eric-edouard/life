@@ -290,11 +290,13 @@ public struct DecisionNotification: Sendable, Equatable {
     }
 
     /// Up to 4 smart actions for the expanded notification: the recommended/main option first, then other eligible
-    /// one-tap options (in card order), then Reply… (when the card takes his own words, drafts included), then Later.
+    /// one-tap options (in card order), then Reply… (when the card takes his own words, drafts included), then Later
+    /// (never on a card about who someone is).
     public static func actions(_ check: Decision) -> [UNNotificationAction] {
         let maxActions = 4
-        let trailing: [UNNotificationAction] =
-            check.takesOwnWords ? [replyAction, laterAction] : [laterAction]
+        // A card about who someone is has no Later: it waits until he says.
+        let later = check.isAboutWho ? [] : [laterAction]
+        let trailing: [UNNotificationAction] = (check.takesOwnWords ? [replyAction] : []) + later
         let optionSlots = max(0, maxActions - trailing.count)
 
         let eligible = eligibleActions(check)

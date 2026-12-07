@@ -43,9 +43,11 @@ struct ItemRow: View {
                     }
                 }
             }
-            Button(UICopy.later) {
-                let target = life.pairedLife
-                Task { await life.later(ask.ref, for: target) }
+            if !check.isAboutWho {
+                Button(UICopy.later) {
+                    let target = life.pairedLife
+                    Task { await life.later(ask.ref, for: target) }
+                }
             }
         }
         Button("Copy") { UIPasteboard.general.string = title }
