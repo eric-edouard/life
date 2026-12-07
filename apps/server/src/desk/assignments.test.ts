@@ -768,12 +768,15 @@ test("independent cards on one assignment are all asked; a second on the same ma
         ...yesNo(),
         changed: ["deadline"],
       });
-      expect(pendingDecisionsOf(desk.db, onA()).map((d) => d.id)).toEqual([
-        next.id,
-      ]);
-      expect(agentQuestionsNow().find((d) => d.id === first.id)?.state).toBe(
-        "lapsed"
-      );
+      // Still his until the new card reaches him (card-past-deadline): then it takes its place.
+      const delivered = agentQuestionsNow(new Date(Date.now() + 15 * MIN));
+      expect(
+        pendingDecisionsOf(desk.db, onA(), delivered).map((d) => d.id)
+      ).toEqual([next.id]);
+      expect(delivered.find((d) => d.id === first.id)).toMatchObject({
+        state: "lapsed",
+        supersededBy: next.id,
+      });
     } finally {
       setSystemTime();
     }

@@ -12,6 +12,7 @@ import type { SourceEvent } from "../records/source";
 import { pollEvents } from "./event-poll";
 import {
   DECISION_ANSWERED,
+  DECISION_EVENTS,
   DECISION_LAPSED,
   DECISION_WITHDRAWN,
 } from "./events";
@@ -192,6 +193,120 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
     ]);
     expect((await poll("planner", withdrawn.cursor)).events).toEqual([]);
     expect((await poll("atlas", atlas.cursor)).events).toEqual([]);
+  } finally {
+    setSystemTime();
+    rmSync(DECISIONS, { force: true });
+  }
+});
+
+// Regression card-past-deadline: past its deadline a card stays his; a poll after his late Send hears the lapse first, as
+// it stood at the deadline (no answer, no send), then his answer with its send.
+test("card-past-deadline: a catch-up poll after his late Send hears the lapse at the deadline first, then the answer", async () => {
+  rmSync(DECISIONS, { force: true });
+  const start = new Date("2026-11-18T09:00:00.000Z");
+  const deadline = new Date(start.getTime() + HOUR).toISOString();
+  setSystemTime(start);
+  try {
+    const { id } = await requestDecision(
+      "planner",
+      {
+        context: "A made-up reason to ask.",
+        deadline,
+        draft: { channel: "whatsapp", text: "Friday works", to: "Kit" },
+        onSilence: "no",
+        options: [
+          { id: "send", label: "Send it", outgoing: true },
+          { id: "no", label: "Don't" },
+        ],
+        question: "Send Kit this?",
+        title: "Confirm Friday",
+      },
+      start,
+      () =>
+        Promise.resolve({
+          channel: "whatsapp",
+          chat: "155@s.whatsapp.net",
+          text: "Friday works",
+          to: "Kit",
+        })
+    );
+    const poll = (name: string, cursor: string | null) =>
+      pollEvents(
+        { arguments: {}, cursor, name },
+        "planner",
+        readerOf("planner")
+      );
+    const cursors = {
+      answered: (await poll(DECISION_ANSWERED, null)).cursor,
+      lapsed: (await poll(DECISION_LAPSED, null)).cursor,
+    };
+    setSystemTime(new Date(start.getTime() + 90 * 60_000));
+    await answerAgentQuestion(id, ["send"], undefined, {
+      deliver: () => Promise.resolve(["$event1"]),
+      via: "connector",
+    });
+    setSystemTime(new Date(start.getTime() + 2 * HOUR));
+    expect(DECISION_EVENTS[0]).toBe(DECISION_LAPSED);
+    const [lapse] = (await poll(DECISION_LAPSED, cursors.lapsed)).events;
+    expect(lapse).toMatchObject({
+      data: { at: deadline, id, onSilence: "no" },
+    });
+    expect(lapse?.data).not.toHaveProperty("answer");
+    expect(lapse?.data).not.toHaveProperty("send");
+    expect(
+      (await poll(DECISION_ANSWERED, cursors.answered)).events
+    ).toMatchObject([{ data: { id, send: { eventId: "$event1" } } }]);
+  } finally {
+    setSystemTime();
+    rmSync(DECISIONS, { force: true });
+  }
+});
+
+test("card-past-deadline: his late Send that was not sent never tells the lapse again", async () => {
+  rmSync(DECISIONS, { force: true });
+  const start = new Date("2026-11-18T09:00:00.000Z");
+  setSystemTime(start);
+  try {
+    const { id } = await requestDecision(
+      "planner",
+      {
+        context: "A made-up reason to ask.",
+        deadline: new Date(start.getTime() + HOUR).toISOString(),
+        draft: { channel: "whatsapp", text: "Friday works", to: "Kit" },
+        onSilence: "no",
+        options: [
+          { id: "send", label: "Send it", outgoing: true },
+          { id: "no", label: "Don't" },
+        ],
+        question: "Send Kit this?",
+        title: "Confirm Friday",
+      },
+      start,
+      () =>
+        Promise.resolve({
+          channel: "whatsapp",
+          chat: "155@s.whatsapp.net",
+          text: "Friday works",
+          to: "Kit",
+        })
+    );
+    const poll = (cursor: string | null) =>
+      pollEvents(
+        { arguments: {}, cursor, name: DECISION_LAPSED },
+        "planner",
+        readerOf("planner")
+      );
+    const first = await poll(null);
+    setSystemTime(new Date(start.getTime() + 2 * HOUR));
+    const lapsed = await poll(first.cursor);
+    expect(lapsed.events).toMatchObject([{ data: { id } }]);
+    setSystemTime(new Date(start.getTime() + 3 * HOUR));
+    await answerAgentQuestion(id, ["send"], undefined, {
+      deliver: () => Promise.reject(new Error("not sent: the bridge is off")),
+      via: "connector",
+    }).catch(() => undefined);
+    setSystemTime(new Date(start.getTime() + 4 * HOUR));
+    expect((await poll(lapsed.cursor)).events).toEqual([]);
   } finally {
     setSystemTime();
     rmSync(DECISIONS, { force: true });

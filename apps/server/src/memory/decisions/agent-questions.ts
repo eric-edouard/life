@@ -9,6 +9,7 @@ import {
   contestOfAskIn,
   heldNowOf,
   isPending,
+  isSameAsker,
   isSameChat,
   mergeWithdrawalsOf,
   revisionDeliveryOf,
@@ -49,6 +50,7 @@ import {
   withOutcomeOf,
 } from "./agent-question-state";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
+import { deliveryOf } from "./decision-delivery";
 import { previewOrShown } from "./decision-preview";
 import {
   decisionProblemOf,
@@ -82,28 +84,86 @@ export type EndByHisWord = (
   d: Omit<AgentQuestion, "state">
 ) => Promise<unknown>;
 
-/** Every decision with where it stands at `now`: open, waiting (on another card holding its chat), answered, seen (Life saw its step done, no answer of his), lapsed (its deadline passed) or withdrawn. */
+/** Every decision with where it stands at `now`: open (past its deadline too: his until he answers), waiting (on another card holding its chat), answered, seen (Life saw its step done, no answer of his), lapsed (a newer card took its place past its deadline: `supersededBy`) or withdrawn. */
 export function agentQuestionsNow(now = clock()): AgentQuestion[] {
   const matterNow = readMatterNow();
   const own = [...readAll().values()].map((d) => {
     const o = withOutcomeOf(d, now);
     return { ...o, matter: matterNow(o.matter), state: stateOf(o, now) };
   });
-  const byId = new Map(own.map((d) => [d.id, d]));
   const mergers = new Map(
     own.flatMap((d) => (d.merges ? [[d.merges, d] as const] : []))
   );
-  return own.map((d) => {
-    const held = heldNowOf(byId, d.contests);
-    const merger = mergers.get(d.id);
-    // A merge is final: the card it settled never lapses after it.
-    const isContested =
-      d.state === "open" || (merger !== undefined && d.state === "lapsed");
-    // A send running into its chat holds every card contesting there, however they chain.
-    const isSending = own.some((x) => isSendingOf(x) && isSameChat(x, d));
-    return d.contests && isContested
-      ? contestOf(d, held, merger, isSending, now)
-      : d;
+  // A card superseded holds no chat, and a card released may be superseded: settle both until nothing moves (each pass
+  // only lapses or releases, so at most one pass per card). ponytail: O(n²) worst case; one or two passes in practice.
+  let settled: AgentQuestion[] = own;
+  for (let pass = 0; pass <= own.length; pass += 1) {
+    const byId = new Map(settled.map((d) => [d.id, d]));
+    const next = withSupersededOf(
+      own.map((d) => contestedOf(d, byId, mergers, settled, now)),
+      now
+    );
+    const isSettled = next.every(
+      (d, i) =>
+        d.state === settled[i]?.state &&
+        d.supersededBy === settled[i]?.supersededBy
+    );
+    settled = next;
+    if (isSettled) {
+      break;
+    }
+  }
+  return settled;
+}
+
+/** Card `d` as its draft contest leaves it (`contestOf`): a merge settles it, whatever its deadline. */
+function contestedOf(
+  d: AgentQuestion,
+  byId: Map<string, AgentQuestion>,
+  mergers: Map<string, AgentQuestion>,
+  own: AgentQuestion[],
+  now: Date
+) {
+  if (!(d.contests && d.state === "open")) {
+    return d;
+  }
+  // A send running into its chat holds every card contesting there, however they chain.
+  const isSending = own.some((x) => isSendingOf(x) && isSameChat(x, d));
+  return contestOf(
+    d,
+    heldNowOf(byId, d.contests),
+    mergers.get(d.id),
+    isSending,
+    now
+  );
+}
+
+/**
+ * Each open card past its deadline its own asker asked again after, on its matter, its step (`isOnMatter`) or its
+ * draft's chat, is `lapsed` for him too (`supersededBy`, the newest): his answer goes there. Only a card that reached him
+ * (delivered, not waiting its turn in a chat, not withdrawn) takes its place, answered or lapsed since; another asker's card never
+ * does. Before then it stays his (his ruling of 7 Dec 2026). `list` is in asked order, its contests settled. Pure.
+ */
+export function withSupersededOf<D extends AgentQuestion>(
+  list: D[],
+  now: Date
+): D[] {
+  return list.map((d, i) => {
+    if (d.state !== "open" || Date.parse(d.deadline) > now.getTime()) {
+      return d;
+    }
+    const next = list.findLast(
+      (x, j) =>
+        j > i &&
+        isSameAsker(x, d) &&
+        x.state !== "waiting" &&
+        x.state !== "withdrawn" &&
+        deliveryOf(x, now).state === "delivered" &&
+        ((d.matter !== undefined && x.matter === d.matter) ||
+          (isOnMatter(d.subject) && x.subject === d.subject) ||
+          isSameChat(x, d))
+    );
+    return next ? { ...d, state: "lapsed", supersededBy: next.id } : d;
   });
 }
 
@@ -116,6 +176,9 @@ function readOpenDecision(id: string, now: Date, isWaitingToo = false) {
   const d = agentQuestionsNow(now).find((x) => x.id === id);
   if (!d) {
     throw new Error(`Not done: no decision ${id}.`);
+  }
+  if (d.supersededBy) {
+    throw new Error(`Not done: ${id} was replaced by ${d.supersededBy}.`);
   }
   if (!(d.state === "open" || (isWaitingToo && d.state === "waiting"))) {
     throw new Error(

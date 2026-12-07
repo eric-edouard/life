@@ -281,10 +281,18 @@ const closedCardOf = (
     rate: offers.has(d.id) ? { mark: offers.get(d.id)?.mark ?? null } : null,
     sent: sentAtOf(d),
     undo: undoOf(d),
-    withdrawn: d.withdrawn
-      ? { replacedBy: d.withdrawn.replacedBy ?? null, why: d.withdrawn.why }
-      : null,
+    withdrawn: closedWhyOf(d),
   };
+};
+
+/** Why a card closed without his answer, and the card that took its place when one did: withdrawn, or past its deadline with a newer card in its place (`supersededBy`). */
+const closedWhyOf = (d: AgentQuestion) => {
+  if (d.withdrawn) {
+    return { replacedBy: d.withdrawn.replacedBy ?? null, why: d.withdrawn.why };
+  }
+  return d.supersededBy
+    ? { replacedBy: d.supersededBy, why: "Replaced by a newer card" }
+    : null;
 };
 
 /**

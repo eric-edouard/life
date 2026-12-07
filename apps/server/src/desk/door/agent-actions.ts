@@ -36,6 +36,7 @@ import { waitChannelsOf } from "../../host/events";
 import { countsAsAskedOf } from "../../host/move-read";
 import { filterRefusalOf } from "../../host/wait-filters";
 import { communicationStylesOf } from "../../memory/communication-styles";
+import { askerStateOf } from "../../memory/decisions/agent-question-state";
 import {
   agentQuestionsNow,
   requestDecision,
@@ -500,7 +501,9 @@ export async function askDecision(
   const own = new Set(assignmentDecisionsOf(db, home, all).map((d) => d.id));
   const { instructions, problem, sourceVersions } = agentDecisionOf(
     ask,
-    all.filter((d) => d.state === "lapsed" || own.has(d.id)),
+    all
+      .map((d) => ({ ...d, state: askerStateOf(d, clock()) }))
+      .filter((d) => d.state === "lapsed" || own.has(d.id)),
     { isAsked: home.opened_by === "owner", matter, project }
   );
   if (problem) {
@@ -526,7 +529,11 @@ export async function askDecision(
     const open =
       onMatter &&
       pendingDecisionsOf(db, home).find(
-        (d) => d.matter === onMatter && d.id !== merging
+        // One past its deadline frees the slot: a new card on its matter takes its place (`supersededBy`).
+        (d) =>
+          d.matter === onMatter &&
+          d.id !== merging &&
+          askerStateOf(d, clock()) !== "lapsed"
       );
     if (open) {
       throw new Error(
