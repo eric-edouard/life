@@ -22,6 +22,7 @@ import {
 import {
   type AgentWait,
   AgentWaitAsk,
+  eventFilterOf,
   type WaitFilter,
 } from "../../records/registered-agent";
 import type { Desk } from "../store/desk-store";
@@ -74,11 +75,7 @@ export const settleMsOf = (filters: readonly WaitFilter[], seconds: number) => {
 /** His default settle (`wakeSettleSeconds`), as `nextWakeOf` takes it. */
 export const DEFAULT_SETTLE_MS = PREFERENCE_DEFAULTS.wakeSettleSeconds * SECOND;
 
-const standingKeyOf = ({
-  settle_seconds: _s,
-  standing: _t,
-  ...f
-}: WaitFilter) => JSON.stringify(f);
+const standingKeyOf = (f: WaitFilter) => JSON.stringify(eventFilterOf(f));
 
 /**
  * The filters `wait` stores, given the wait it replaces (`previous`): its own (one named again still standing), then

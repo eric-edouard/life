@@ -89,6 +89,38 @@ test("standing-watch: a standing filter stays through later waits until end_stan
     until: ahead(HOUR),
   });
   expect(filters()).toEqual([keyword]);
+  // Past 20 filters with its standing ones kept, the wait is refused and the old one stands.
+  await setWait(desk, on(desk, id), {
+    events: [whole],
+    reason: "he asked again",
+    until: ahead(HOUR),
+  });
+  const many = Array.from({ length: 20 }, (_, i) => ({
+    ...ANA,
+    text_matches: `word${i}`,
+  }));
+  expect(
+    await setWait(desk, on(desk, id), {
+      events: many,
+      reason: "too many",
+      until: ahead(HOUR),
+    })
+  ).toHaveProperty("error");
+  expect(filters()).toEqual([whole]);
+  // A filter's settle_seconds reaches the wake rule through set_wait.
+  await setWait(desk, on(desk, id), {
+    events: [{ ...ANA, settle_seconds: 600 }],
+    reason: "a chatty chat",
+    until: ahead(DAY),
+  });
+  advance(30 * MIN);
+  queue(desk.db, "message.received", [
+    { assignment: on(desk, id).id, eventId: "whatsapp:m2", payload: {} },
+  ]);
+  expect(
+    (assignmentWakeOf(desk.db, on(desk, id), () => false)?.at ?? 0) -
+      clock().getTime()
+  ).toBe(10 * MIN);
   // A matter's watch is strict: it takes the filter without the wait-only keys (`watchOfWait`).
   expect(
     watchOfWait({ events: [{ ...whole, settle_seconds: 600 }], reason: "r" })
