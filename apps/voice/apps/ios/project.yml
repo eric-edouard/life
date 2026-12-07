@@ -263,7 +263,9 @@ targets:
       - NotificationContent
       - Life/DesignSystem/LifeWords.swift
       - Life/DesignSystem/SelectableText.swift
+      - Life/DesignSystem/CardBlocks.swift
       - Life/DesignSystem/DraftBlock.swift
+      - Life/DesignSystem/Glass.swift
       - Life/DesignSystem/Glyphs.swift
       - Life/DesignSystem/Motion.swift
       - Life/DesignSystem/Typography.swift
@@ -305,8 +307,9 @@ targets:
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationViewController
           NSExtensionAttributes:
             UNNotificationExtensionCategory: [life.decision, life.decision.send]
-            UNNotificationExtensionInitialContentSizeRatio: 0.01
-            # The chat's head is a button: it opens the chat in its app.
+            UNNotificationExtensionDefaultContentHidden: true
+            UNNotificationExtensionInitialContentSizeRatio: 0.35
+            # The chat's head, copy buttons and links are interactive right inside the expanded notification.
             UNNotificationExtensionUserInteractionEnabled: true
     entitlements:
       path: NotificationContent/NotificationContent.entitlements

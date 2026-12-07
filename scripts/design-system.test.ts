@@ -9,6 +9,7 @@ import { repoFiles } from "@life/server/src/core/proc";
 // each file's count per rule; a file not listed may have none. A cap only goes down: lower it as a screen moves onto
 // the system, never raise it.
 const APP = "apps/voice/apps/ios/Life";
+const NOTIFICATION_CONTENT = "apps/voice/apps/ios/NotificationContent";
 // The system itself and the debug fixtures.
 const EXEMPT_DIRS = [`${APP}/DesignSystem/`, `${APP}/Fixtures/`];
 // The two drawings that paint the pendant (AGENTS.md's colour exception) and the previews.
@@ -68,7 +69,11 @@ test("a rule counts numbers drawn by hand, never a Metrics value", () => {
 });
 
 test("screens draw with the design system: each file's hand-drawn styling is at its cap", () => {
-  const screens = repoFiles(LIFE_CODE_DIR, [APP], [".swift"]).filter(
+  const screens = repoFiles(
+    LIFE_CODE_DIR,
+    [APP, NOTIFICATION_CONTENT],
+    [".swift"]
+  ).filter(
     (path) =>
       !(
         EXEMPT_DIRS.some((d) => path.startsWith(d)) ||
@@ -80,7 +85,9 @@ test("screens draw with the design system: each file's hand-drawn styling is at 
       .map(
         (path) =>
           [
-            path.slice(APP.length + 1),
+            path.startsWith(`${APP}/`)
+              ? path.slice(APP.length + 1)
+              : path.slice("apps/voice/apps/ios/".length),
             countsOf(readFileSync(join(LIFE_CODE_DIR, path), "utf8")),
           ] as const
       )

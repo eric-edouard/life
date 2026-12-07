@@ -7,8 +7,8 @@ public enum RatingMark: String, UnknownTolerant, Encodable, Sendable {
     case unknown
 }
 
-/// His answer to one check (`answer_decision`'s arguments).
-public struct AnswerRequest: Encodable, Sendable, Equatable {
+/// His answer to one decision (`answer_decision`'s arguments).
+public struct AnswerRequest: Codable, Sendable, Equatable {
     public var ref: String
     public var options: [String]
     public var note: String?
@@ -60,51 +60,50 @@ public struct AnswerRequest: Encodable, Sendable, Equatable {
 /// The versioned reads (`VersionedRead`) take `ifNot`, the version held: Life then answers only `{version, unchanged:
 /// true}` while nothing changed.
 public protocol LifeAPI: Sendable {
-    /// The card a push names, from the Life at `origin` (nil: the one paired now).
-    func readInbox(pushId: String, at origin: URL?) async throws -> String
+    /// The card a push names, from the Life at `(origin, clientID)` (nil: unconstrained on that axis).
+    func readInbox(pushId: String, at origin: URL?, clientID: String?) async throws -> String
     /// A page of his thread, newest 3 days first (`before`: the page `earlier` named); `ifNot` the version held.
     func readDesignCatalog(ifNot: String?) async throws -> String
     func readThread(before: String?, ifNot: String?) async throws -> String
-    /// What a `life:` link names, opened by its ref: Life's text, or a person's read as JSON (`LifeLinkRead`).
-    func fetch(_ ref: String) async throws -> String
+    /// What a `life:` link names, opened by its ref from the Life at `(origin, clientID)`.
+    func fetch(_ ref: String, at origin: URL?, clientID: String?) async throws -> String
     /// The pictures these ids name (a party's `picture.id`), at most 64 (`PictureCache`).
     func readPersonPictures(_ ids: [String]) async throws -> String
-    /// One part of a read by its ref (`person:<id>/now`, `…/latest/before/<day>`, `…/page`), as `fetch` opens it.
-    func readPart(_ ref: String) async throws -> String
-
-    /// A matter in full (`read_matter`), as `Matter`: its page.
-    func readMatter(_ id: String) async throws -> String
+    /// A matter in full (`read_matter`), as `Matter`: its page, from the Life at `(origin, clientID)`.
+    func readMatter(_ id: String, at origin: URL?, clientID: String?) async throws -> String
     /// His directory: everyone with a page, as `PeopleList` (`read_people_and_organizations` with no name).
     func readPeople() async throws -> String
     /// What he can turn on and where each stands (`read_integrations`), for the onboarding.
     func readIntegrations() async throws -> String
 
-    /// His answer, to the Life it was decided for (`origin`, a `PairedLife`'s) and no other.
+    /// His answer, to the Life it was decided for (`origin`, `clientID`, a `PairedLife`'s) and no other.
     func answerCheck(
-        _ answer: AnswerRequest, answerKey: String, at origin: URL, onProgress: @escaping @Sendable (Data) -> Void
+        _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String?,
+        onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
     /// An appointment Life added to his calendar, by its push's `pushId` or its own id (one of the two), from the Life at
-    /// `origin` (nil: the one paired now).
-    func readAppointment(_ key: AppointmentKey, at origin: URL?) async throws -> String
-    /// His Remove (`isOn` false) or Undo (`isOn` true) of one, from the Life at `origin`.
-    func changeAppointment(_ appointment: String, isOn: Bool, at origin: URL?) async throws -> String
+    /// `origin` and `clientID` (nil: the one paired now).
+    func readAppointment(_ key: AppointmentKey, at origin: URL?, clientID: String?) async throws -> String
+    /// His Remove (`isOn` false) or Undo (`isOn` true) of one, from the Life at `origin` and `clientID`.
+    func changeAppointment(_ appointment: String, isOn: Bool, at origin: URL?, clientID: String?) async throws -> String
     /// His halo settings saved (`change_setting` with `aura`): the settings as they now stand.
     func changeSetting(aura: AuraSetting) async throws -> String
     /// Who moves next on matter `id` (`correct_memory` `matter-holder`): he (`isHis`, his "I'm handling it") or Life
-    /// (his hand-back).
-    func holdMatter(_ id: String, isHis: Bool) async throws -> String
+    /// (his hand-back), bound to the pairing (`origin`, `clientID`) that acquired it.
+    func holdMatter(_ id: String, isHis: Bool, at origin: URL?, clientID: String?) async throws -> String
     /// His word that matter `id` is done, or dropped (`isDropped`: it won't be done): every open step ends
-    /// (`correct_memory` `outdated` with `matter`).
-    func closeMatter(_ id: String, isDropped: Bool) async throws -> String
+    /// (`correct_memory` `outdated` with `matter`), bound to `(origin, clientID)`.
+    func closeMatter(_ id: String, isDropped: Bool, at origin: URL?, clientID: String?) async throws -> String
     /// Ask Life (`ask_main_session`): his words, his Stop, his reaction or his presence. The lines of an ask stream to
     /// `onProgress`; the call ends on its answer.
     func askMainSession(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
-    /// A photo's or file's bytes kept on Life's Mac for his next ask (`POST /files`): Life's id for them.
-    func uploadFile(_ data: Data, type: String) async throws -> String
-    /// The bytes of a file an entry of his thread shows (`GET /files/<id>`).
-    func readFile(_ id: String) async throws -> Data
+    /// A photo's or file's bytes kept on Life's Mac for his next ask (`POST /files`), bound to `(origin, clientID)`:
+    /// Life's id for them.
+    func uploadFile(_ data: Data, type: String, at origin: URL?, clientID: String?) async throws -> String
+    /// The bytes of a file an entry of his thread shows (`GET /files/<id>`), bound to `(origin, clientID)`.
+    func readFile(_ id: String, at origin: URL?, clientID: String?) async throws -> Data
 }
 
 /// How `read_appointments` names one: by its push's id, or its own.
@@ -128,8 +127,8 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     /// Only the card a push names (none once answered), with the inbox's counts: what a notification reads.
-    public func readInbox(pushId: String, at origin: URL?) async throws -> String {
-        try await client.call("read_inbox", ["pushId": pushId], at: origin)
+    public func readInbox(pushId: String, at origin: URL?, clientID: String? = nil) async throws -> String {
+        try await client.call("read_inbox", ["pushId": pushId], at: origin, clientID: clientID)
     }
     public func readDesignCatalog(ifNot: String?) async throws -> String {
         try await client.call("read_design_catalog", ifNot.map { ["ifNot": $0] } ?? [:])
@@ -140,12 +139,15 @@ public struct MCPLifeAPI: LifeAPI {
         if let ifNot { arguments["ifNot"] = ifNot }
         return try await client.call("read_thread", arguments)
     }
-    public func fetch(_ ref: String) async throws -> String { try await client.call("fetch", ["id": ref]) }
+    public func fetch(_ ref: String, at origin: URL?, clientID: String? = nil) async throws -> String {
+        try await client.call("fetch", ["id": ref], at: origin, clientID: clientID)
+    }
     public func readPersonPictures(_ ids: [String]) async throws -> String {
         try await client.call("read_person_pictures", ["ids": ids])
     }
-    public func readPart(_ ref: String) async throws -> String { try await client.call("fetch", ["id": ref]) }
-    public func readMatter(_ id: String) async throws -> String { try await client.call("read_matter", ["id": id]) }
+    public func readMatter(_ id: String, at origin: URL?, clientID: String? = nil) async throws -> String {
+        try await client.call("read_matter", ["id": id], at: origin, clientID: clientID)
+    }
     public func readPeople() async throws -> String {
         try await client.call("read_people_and_organizations", [String: String]())
     }
@@ -154,38 +156,50 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func answerCheck(
-        _ answer: AnswerRequest, answerKey: String, at origin: URL, onProgress: @escaping @Sendable (Data) -> Void
+        _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String? = nil,
+        onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
-        try await client.call("answer_decision", answer, answerKey: answerKey, at: origin, onProgress: onProgress)
+        try await client.call(
+            "answer_decision", answer, answerKey: answerKey, at: origin, clientID: clientID, onProgress: onProgress)
     }
 
-    public func readAppointment(_ key: AppointmentKey, at origin: URL?) async throws -> String {
+    public func readAppointment(_ key: AppointmentKey, at origin: URL?, clientID: String? = nil) async throws -> String
+    {
         let arguments =
             switch key {
             case .pushId(let id): ["pushId": id]
             case .appointment(let id): ["appointment": id]
             }
-        return try await client.call("read_appointments", arguments, at: origin)
+        return try await client.call("read_appointments", arguments, at: origin, clientID: clientID)
     }
 
-    public func changeAppointment(_ appointment: String, isOn: Bool, at origin: URL?) async throws -> String {
+    public func changeAppointment(
+        _ appointment: String, isOn: Bool, at origin: URL?, clientID: String? = nil
+    ) async throws -> String {
         try await client.call(
-            "change_appointment", ["action": isOn ? "restore" : "remove", "appointment": appointment], at: origin)
+            "change_appointment", ["action": isOn ? "restore" : "remove", "appointment": appointment],
+            at: origin, clientID: clientID)
     }
 
     public func changeSetting(aura: AuraSetting) async throws -> String {
         try await client.call("change_setting", ["aura": aura])
     }
 
-    public func holdMatter(_ id: String, isHis: Bool) async throws -> String {
+    public func holdMatter(
+        _ id: String, isHis: Bool, at origin: URL? = nil, clientID: String? = nil
+    ) async throws -> String {
         let correction = ["kind": "matter-holder", "matter": id, "holder": isHis ? "owner" : "life"]
-        return try await client.call("correct_memory", MatterCorrection(correction: correction))
+        return try await client.call(
+            "correct_memory", MatterCorrection(correction: correction), at: origin, clientID: clientID)
     }
 
-    public func closeMatter(_ id: String, isDropped: Bool) async throws -> String {
+    public func closeMatter(
+        _ id: String, isDropped: Bool, at origin: URL? = nil, clientID: String? = nil
+    ) async throws -> String {
         var correction = ["kind": "outdated", "matter": id]
         if isDropped { correction["outcome"] = "dropped" }
-        return try await client.call("correct_memory", MatterCorrection(correction: correction))
+        return try await client.call(
+            "correct_memory", MatterCorrection(correction: correction), at: origin, clientID: clientID)
     }
 
     public func askMainSession(
@@ -195,11 +209,15 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call("ask_main_session", request, answerKey: answerKey, onProgress: onProgress)
     }
 
-    public func uploadFile(_ data: Data, type: String) async throws -> String {
-        try await client.uploadFile(data, type: type)
+    public func uploadFile(
+        _ data: Data, type: String, at origin: URL? = nil, clientID: String? = nil
+    ) async throws -> String {
+        try await client.uploadFile(data, type: type, at: origin, clientID: clientID)
     }
 
-    public func readFile(_ id: String) async throws -> Data { try await client.readFile(id) }
+    public func readFile(_ id: String, at origin: URL? = nil, clientID: String? = nil) async throws -> Data {
+        try await client.readFile(id, at: origin, clientID: clientID)
+    }
 }
 
 /// `correct_memory`'s arguments for a correction on a whole matter.

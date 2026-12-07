@@ -5,8 +5,9 @@ import UIKit
 /// What opens inside the full-screen Ask view (`OutsideThread.ask`).
 struct AskPresentation: Identifiable {
     enum Kind {
-        case ref(String)
-        case notification(pushId: String, kept: String?, origin: String?)
+        case ref(String, origin: String? = nil, client: String? = nil)
+        case evidence(String, origin: String? = nil, client: String? = nil)
+        case notification(pushId: String, kept: String?, origin: String?, client: String? = nil)
         case voices(selectedRef: String?)
         /// Guessed people, one card after the other: an answer moves on to the next still open.
         case people([String])
@@ -15,10 +16,16 @@ struct AskPresentation: Identifiable {
     let id = UUID()
     let kind: Kind
 
-    static func ref(_ ref: String) -> Self { Self(kind: .ref(ref)) }
+    static func ref(_ ref: String, origin: String? = nil, client: String? = nil) -> Self {
+        Self(kind: .ref(ref, origin: origin, client: client))
+    }
 
-    static func notification(pushId: String, kept: String?, origin: String?) -> Self {
-        Self(kind: .notification(pushId: pushId, kept: kept, origin: origin))
+    static func evidence(_ ref: String, origin: String? = nil, client: String? = nil) -> Self {
+        Self(kind: .evidence(ref, origin: origin, client: client))
+    }
+
+    static func notification(pushId: String, kept: String?, origin: String?, client: String? = nil) -> Self {
+        Self(kind: .notification(pushId: pushId, kept: kept, origin: origin, client: client))
     }
 
     static func people(_ refs: [String]) -> Self { Self(kind: .people(refs)) }
@@ -38,6 +45,11 @@ struct AskFullScreenView: View {
     @State private var resolvedRef: String?
     @State private var isLoading = false
     @State private var isNotFound = false
+    @State private var isUnreachable = false
+    @State private var resolveError: String?
+    /// Evidence read (`life.fetch(ref)`) when a `life:` link (e.g. a message or episode from a notification) is not an
+    /// inbox ask.
+    @State private var fetchedLink = ReadState<LifeLinkRead>()
 
     @State private var words = ""
     @State private var isConfirmingUndo = false
@@ -57,13 +69,41 @@ struct AskFullScreenView: View {
         return life.asks.draftEdit?.ref == ref
     }
 
+    private var notificationOrigin: String? {
+        switch presentation.kind {
+        case .ref(_, let origin, _), .evidence(_, let origin, _): origin
+        default: nil
+        }
+    }
+
+    private var notificationClient: String? {
+        switch presentation.kind {
+        case .ref(_, _, let client), .evidence(_, _, let client): client
+        default: nil
+        }
+    }
+
+    private var isOriginAllowed: Bool {
+        if let client = notificationClient {
+            return DecisionNotification.isOf(
+                life: notificationOrigin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID)
+        }
+        guard let origin = notificationOrigin else { return true }
+        return DecisionNotification.isOf(life: origin, pairedWith: life.pairedOrigin)
+    }
+
     private var activeRef: String? {
-        if let resolvedRef { return resolvedRef }
-        if case .ref(let ref) = presentation.kind { return ref }
-        return nil
+        guard isOriginAllowed, !isNotFound else { return nil }
+        return resolvedRef
     }
 
     private var ask: ThreadAsk? { activeRef.flatMap { life.asks.ask(life.asks.latestRef(from: $0)) } }
+
+    /// True when the notification or link is confirmed no longer waiting on the owner, including when a kept card was
+    /// removed by a subsequent authoritative thread reconciliation.
+    private var isSettled: Bool {
+        isNotFound || (activeRef.map { life.asks.isWithdrawn($0) } ?? false)
+    }
 
     private func isOpen(_ ref: String) -> Bool { life.asks.ask(ref)?.isAnswerable == true }
 
@@ -83,17 +123,20 @@ struct AskFullScreenView: View {
         switch presentation.kind {
         case .voices(let selectedRef):
             PageShell(trailingLabel: "Voices") {
-                VoicesFullScreenContent(initialRef: selectedRef)
+                VoicesFullScreenContent(presentationID: presentation.id, initialRef: selectedRef)
             }
             .onAppear { resignKeyboard() }
-        case .ref, .notification, .people:
+        case .ref, .evidence, .notification, .people:
             askShell
                 .onAppear {
                     resignKeyboard()
+                    let isCard: Bool =
+                        if case .evidence = presentation.kind { false } else { true }
+                    life.asks.registerOpenedAsk(id: presentation.id, isCard: isCard)
                     seedInitialAsk()
                 }
                 .onDisappear {
-                    if let ref = activeRef, life.asks.openedAskRef == ref { life.asks.openedAskRef = nil }
+                    life.asks.closeOpenedAsk(id: presentation.id)
                     if isEditingThisDraft { life.asks.cancelDraftEdit() }
                 }
                 .task(id: autoReturnToken) {
@@ -126,6 +169,11 @@ struct AskFullScreenView: View {
                 .task(id: presentation.id) {
                     await resolveIfNeeded()
                 }
+                .onChange(of: life.isOutOfReach) { wasOut, isOut in
+                    if wasOut && !isOut && (fetchedLink.isUnreachable || isUnreachable) {
+                        Task { await resolveIfNeeded() }
+                    }
+                }
         }
     }
 
@@ -142,9 +190,57 @@ struct AskFullScreenView: View {
         PageShell(
             trailingLabel: topRightMeta
         ) {
-            if let ask {
+            if !isOriginAllowed {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    NoticeBlock(
+                        title: "Already handled",
+                        message: "This ask is no longer waiting on you.",
+                        isSettled: true,
+                        mark: .tick
+                    )
+                    Button("Back to chat") { dismiss() }
+                        .buttonStyle(.pill(.quiet))
+                }
+                .padding(.top, Metrics.Spacing.xl)
+            } else if let ask {
                 askBody(ask)
-            } else if isNotFound {
+            } else if let fetched = fetchedLink.value {
+                FetchedLinkBody(read: fetched, paragraph: .threadBody)
+                    .padding(.top, Metrics.Spacing.s)
+            } else if fetchedLink.phase == .unreachable || isUnreachable {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    NoticeBlock(
+                        title: "Can’t reach your Mac",
+                        message: "It’ll open once your Mac answers."
+                    )
+                    Button("Try again") { Task { await resolveIfNeeded() } }
+                        .buttonStyle(.pill(.quiet))
+                        .disabled(isLoading)
+                }
+                .padding(.top, Metrics.Spacing.xl)
+            } else if case .failed(let message) = fetchedLink.phase {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    NoticeBlock(
+                        title: "Couldn’t open",
+                        message: message
+                    )
+                    Button("Try again") { Task { await resolveIfNeeded() } }
+                        .buttonStyle(.pill(.quiet))
+                        .disabled(isLoading)
+                }
+                .padding(.top, Metrics.Spacing.xl)
+            } else if let resolveError {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    NoticeBlock(
+                        title: "Couldn’t open",
+                        message: resolveError
+                    )
+                    Button("Try again") { Task { await resolveIfNeeded() } }
+                        .buttonStyle(.pill(.quiet))
+                        .disabled(isLoading)
+                }
+                .padding(.top, Metrics.Spacing.xl)
+            } else if isSettled {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     NoticeBlock(
                         title: "Already handled",
@@ -175,10 +271,20 @@ struct AskFullScreenView: View {
 
     private func seedInitialAsk() {
         switch presentation.kind {
-        case .ref(let ref):
-            open(ref)
-        case .notification(let pushId, let kept, let origin):
-            if let cached = life.cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin) {
+        case .ref(let ref, _, _):
+            if !isOriginAllowed {
+                isNotFound = true
+                life.asks.clearOpenedAsk(id: presentation.id)
+            } else if life.asks.ask(life.asks.latestRef(from: ref)) != nil {
+                open(ref)
+            }
+        case .evidence(_, _, _):
+            if !isOriginAllowed {
+                isNotFound = true
+                life.asks.clearOpenedAsk(id: presentation.id)
+            }
+        case .notification(let pushId, let kept, let origin, let client):
+            if let cached = life.cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client) {
                 open(cached.ref)
             } else {
                 isLoading = true
@@ -189,6 +295,7 @@ struct AskFullScreenView: View {
                 open(walk.ref)
             } else {
                 isNotFound = true
+                life.asks.clearOpenedAsk(id: presentation.id)
             }
         case .voices:
             break
@@ -197,24 +304,82 @@ struct AskFullScreenView: View {
 
     private func resolveIfNeeded() async {
         switch presentation.kind {
-        case .ref(let ref):
-            open(ref)
-            if life.asks.ask(ref) == nil {
-                isLoading = true
-                await life.refreshItems()
-                isLoading = false
-                if life.asks.ask(ref) == nil { isNotFound = true } else { open(ref) }
-            }
-        case .notification(let pushId, let kept, let origin):
-            isLoading = resolvedRef == nil
-            if let ref = await life.resolveNotifiedAsk(pushId: pushId, kept: kept, origin: origin) {
-                open(ref)
-                isNotFound = false
-            } else if resolvedRef == nil {
+        case .ref(let ref, let origin, let client), .evidence(let ref, let origin, let client):
+            if !isOriginAllowed {
                 isNotFound = true
+                return
+            }
+            let isEvidence: Bool
+            if case .evidence = presentation.kind { isEvidence = true } else { isEvidence = false }
+            let targetOrigin = origin.flatMap(URL.init(string:))
+            isLoading = true
+            let result = await LifeLinkRead.resolve(
+                ref: ref,
+                isEvidence: isEvidence,
+                origin: origin,
+                pairedOrigin: { life.pairedOrigin },
+                pairing: { life.asks.pairing },
+                hasAsk: { life.asks.ask($0) != nil },
+                refresh: { await life.refreshItemsChecked() },
+                fetch: { target in
+                    await life.fetch(target, at: targetOrigin, clientID: client) { fetchedLink.apply($0) }
+                    return fetchedLink.value != nil || fetchedLink.hasFailed
+                }
+            )
+            applyResolution(result)
+            isLoading = false
+        case .notification(let pushId, let kept, let origin, let client):
+            isLoading = resolvedRef == nil
+            let result = await life.resolveNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client)
+            switch result {
+            case .ask, .notFound:
+                applyResolution(result)
+            case .fetched, .unreachable, .failed, .stalePairing:
+                if resolvedRef == nil { applyResolution(result) }
             }
             isLoading = false
         case .voices, .people:
+            break
+        }
+    }
+
+    private func applyResolution(_ result: LifeLinkRead.Resolution) {
+        switch result {
+        case .ask(let found):
+            open(found)
+            isUnreachable = false
+            resolveError = nil
+            isNotFound = false
+        case .fetched:
+            if let fetched = fetchedLink.value, !fetched.isMissing {
+                if case .ref(let ref, _, _) = presentation.kind {
+                    life.asks.markOpenedAsEvidence(id: presentation.id, ref: ref)
+                } else if case .evidence(let ref, _, _) = presentation.kind {
+                    life.asks.markOpenedAsEvidence(id: presentation.id, ref: ref)
+                }
+            } else if fetchedLink.value?.isMissing == true {
+                life.asks.clearOpenedAsk(id: presentation.id)
+            } else {
+                life.asks.unresolveOpenedAsk(id: presentation.id)
+            }
+            isUnreachable = false
+            resolveError = nil
+            isNotFound = false
+        case .unreachable:
+            isUnreachable = true
+            resolveError = nil
+            isNotFound = false
+        case .failed(let message):
+            isUnreachable = false
+            resolveError = message
+            isNotFound = false
+        case .notFound:
+            resolvedRef = nil
+            life.asks.clearOpenedAsk(id: presentation.id)
+            isUnreachable = false
+            resolveError = nil
+            isNotFound = true
+        case .stalePairing:
             break
         }
     }
@@ -223,7 +388,7 @@ struct AskFullScreenView: View {
     private func open(_ ref: String) {
         let latest = life.asks.latestRef(from: ref)
         resolvedRef = latest
-        life.asks.openedAskRef = latest
+        life.asks.setOpenedAsk(id: presentation.id, ref: latest)
     }
 
     private func resignKeyboard() {
@@ -310,8 +475,10 @@ struct AskFullScreenView: View {
                 RatingRow(
                     picked: rated,
                     pick: { reaction in
+                        let target = life.pairedLife
                         Task {
-                            await life.answer(.rating(ask.ref, RatingMark.of(reaction)))
+                            await life.answer(
+                                .rating(ask.ref, RatingMark.of(reaction)), for: target, queueIfOutOfReach: true)
                             if case .succeeded = life.state(of: .answer(ref: ask.ref)) {
                                 rated = reaction
                             } else if life.asks.isQueued(ask.ref) {
@@ -355,7 +522,8 @@ struct AskFullScreenView: View {
             look.body { party in
                 guard let request = check.answer(naming: .person(party.ref)) else { return }
                 tapped = request.options.first
-                Task { await life.answer(request) }
+                let target = life.pairedLife
+                Task { await life.answer(request, for: target, queueIfOutOfReach: true) }
             }
         }
 
@@ -383,9 +551,15 @@ struct AskFullScreenView: View {
             PersonPickList(
                 suggested: suggested, others: others, newName: newName,
                 pick: { party in
-                    Task { await life.answerNaming(check, check.answer(naming: .person(party.ref)), who: party.name) }
+                    let target = life.pairedLife
+                    Task {
+                        await life.answerNaming(
+                            check, check.answer(naming: .person(party.ref)), who: party.name, for: target)
+                    }
                 },
-                create: { name in Task { await life.answerNaming(check, check.answer(naming: .name(name)), who: name) }
+                create: { name in
+                    let target = life.pairedLife
+                    Task { await life.answerNaming(check, check.answer(naming: .name(name)), who: name, for: target) }
                 }
             )
         }
@@ -400,7 +574,8 @@ struct AskFullScreenView: View {
             guard let guess = AskLook(check: check).guess, let request = check.answer(naming: .person(guess.ref))
             else { return }
             tapped = request.options.first
-            Task { await life.answer(request) }
+            let target = life.pairedLife
+            Task { await life.answer(request, for: target, queueIfOutOfReach: true) }
             return
         }
         guard let option = check.options.first(where: { $0.id == id }) else { return }
@@ -411,13 +586,16 @@ struct AskFullScreenView: View {
             return
         }
         tapped = option.id
+        let target = life.pairedLife
         Task {
             await life.answer(
                 AnswerRequest(
                     ref: ask.ref,
                     options: [option.id],
                     note: option.takes == .note ? words : nil
-                )
+                ),
+                for: target,
+                queueIfOutOfReach: true
             )
         }
     }
@@ -425,7 +603,8 @@ struct AskFullScreenView: View {
     /// His Later until `until` (none: Life picks); the ask stays open on its new state with Undo, never closed under him.
     private func later(_ ask: ThreadAsk, until: Date?) {
         tapped = AnswerPills.later
-        Task { await life.later(ask.ref, until: until) }
+        let target = life.pairedLife
+        Task { await life.later(ask.ref, until: until, for: target) }
     }
 
     private func undoTapped(_ ask: ThreadAsk) {
@@ -434,14 +613,15 @@ struct AskFullScreenView: View {
         } else {
             isConfirmingUndo = false
             tapped = nil
-            Task { await life.undo(ask.ref) }
+            let target = life.pairedLife
+            Task { await life.undo(ask.ref, for: target) }
         }
     }
 
     private func outcome(of ask: ThreadAsk) -> AnswerOutcome? {
         AnswerOutcome.of(
             life.state(of: .answer(ref: ask.ref)), option: keptCheck?.options.first { $0.id == tapped },
-            needs: keptCheck?.needs)
+            needs: keptCheck?.needs, doneSeenBy: keptCheck?.doneSeenBy)
     }
 
     private func itemState(of ask: ThreadAsk, outcome: AnswerOutcome?) -> ItemState {

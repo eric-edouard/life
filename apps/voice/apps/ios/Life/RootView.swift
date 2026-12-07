@@ -125,13 +125,11 @@ struct RootView: View {
         .onChange(of: door.shown.count) { old, new in
             if new > old { dismissKeyboard() }
         }
-        // Sync draft hand-edit mode into the single persistent AskField.
+        // Focus the single persistent AskField when entering draft-edit mode, and dismiss keyboard when leaving it.
         .onChange(of: life.asks.draftEdit) { old, edit in
-            if let edit {
-                if case .byHand(let originalText) = edit.kind { text = originalText } else { text = "" }
+            if edit != nil {
                 isAsking = true
             } else if old != nil {
-                text = ""
                 isAsking = false
             }
         }
@@ -142,8 +140,8 @@ struct RootView: View {
             if case .ask(let presentation) = door.topOverlay {
                 let topRef: String? =
                     switch presentation.kind {
-                    case .ref(let id): id
-                    default: life.asks.openedAskRef
+                    case .ref(let id, _, _), .evidence(let id, _, _): id
+                    default: life.asks.openedAsk(for: presentation.id) ?? life.asks.openedAskRef
                     }
                 if topRef == edit.ref { return }
             }
@@ -175,16 +173,26 @@ struct RootView: View {
         // flash of chat and zero keyboard autofocus.
         .onChange(of: capture.cardPushes) { Task { await life.refreshItems() } }
         .onChange(of: keptFileIDs, initial: true) { _, ids in life.dropFiles(except: ids) }
-        // Another Life: the tray's files are the last one's.
-        .onChange(of: life.pairedOrigin) { attachments = [] }
+        // Another pairing (even at the same URL): unsent words, attachments, open overlays, and confirmations belong to
+        // the last one.
+        .onChange(of: life.asks.pairing) {
+            text = ""
+            isAsking = false
+            attachments = []
+            dismissKeyboard()
+            door.closeAll(animated: false)
+        }
         .onChange(of: capture.routeToOpen, initial: true) {
             guard let route = capture.routeToOpen else { return }
             capture.routeToOpen = nil
             dismissKeyboard()
-            if case .decision(let pushId, let card, let origin) = route {
+            if case .decision(let pushId, let card, let origin, let client) = route {
                 door.closeAll(animated: false)
-                door.open(.ask(.notification(pushId: pushId, kept: card, origin: origin)), animated: false)
-            } else if case .appointment(_, let kept) = route,
+                door.open(
+                    .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)), animated: false)
+            } else if case .appointment(_, let kept, let origin, let client) = route,
+                DecisionNotification.isOf(
+                    life: origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID),
                 let url = kept.flatMap({ try? Appointment.parsed($0) })?.calendarURL()
             {
                 UIApplication.shared.open(url)
@@ -213,7 +221,17 @@ struct RootView: View {
                 toThread()
                 life.pairOffer = offer
                 if life.isPaired { door.open(.settings(.pair)) }
-            case .open(let ref): open(ref)
+            case .open(let ref, let origin, let client, let kind):
+                let isAllowed =
+                    if origin != nil || client != nil {
+                        DecisionNotification.isOf(
+                            life: origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID)
+                    } else {
+                        true
+                    }
+                if isAllowed {
+                    open(ref, origin: origin, client: client, kind: kind)
+                }
             case .ignore: break
             }
         }
@@ -222,7 +240,14 @@ struct RootView: View {
             \.openURL,
             OpenURLAction { url in
                 guard let ref = URL.lifeRef(url) else { return .systemAction }
-                open(ref, name: URL.lifeName(url))
+                let activeAskRef: String? =
+                    if case .ask(let presentation) = door.topOverlay {
+                        life.asks.openedAsk(for: presentation.id)
+                    } else {
+                        nil
+                    }
+                let kind = activeAskRef.flatMap { life.asks.ask($0)?.check?.linkKind(for: ref) }
+                open(ref, name: URL.lifeName(url), kind: kind)
                 return .handled
             }
         )
@@ -245,23 +270,20 @@ struct RootView: View {
         guard let top = door.topOverlay else { return nil }
         switch top {
         case .ask(let presentation):
-            let ref: String? =
-                life.asks.openedAskRef
-                ?? {
-                    if case .ref(let id) = presentation.kind { return id }
-                    return nil
-                }()
-            let ask = ref.flatMap { life.asks.ask($0) }
+            if life.asks.isOpenedAskSettled(id: presentation.id) { return nil }
+            guard let ref = life.asks.openedAsk(for: presentation.id) else { return nil }
+            let ask = life.asks.ask(ref)
             let check = ask?.check
             let title = check.map { AskLook(check: $0).title(fallback: ask?.title ?? "") } ?? ask?.title ?? "this ask"
             let prompt = check?.draft != nil ? "Ask Life to change this draft…" : "Ask about this…"
             return OverlayContext(
-                ref: ref ?? presentation.id.uuidString,
+                ref: ref,
                 title: title,
                 matter: check?.conversationMatter,
                 prompt: prompt
             )
         case .matter(let presentation):
+            guard life.resolvedMatterPresentations.contains(presentation.id) else { return nil }
             let title = presentation.title ?? "this matter"
             return OverlayContext(
                 ref: presentation.matterId,
@@ -270,6 +292,7 @@ struct RootView: View {
                 prompt: "Ask about \(title)…"
             )
         case .profile(let presentation):
+            guard life.person[presentation.ref]?.value != nil else { return nil }
             let title = presentation.name ?? life.parties.byRef[presentation.ref]?.name ?? "this person"
             return OverlayContext(
                 ref: presentation.ref,
@@ -282,17 +305,33 @@ struct RootView: View {
         }
     }
 
+    private var isResolvingOverlay: Bool { !ComposerOwner.current(door: door, life: life).canSend }
+
     private var askField: some View {
-        // While he names who an ask is about, the field searches his people and its Send names them (`nameTyped`).
+        // While naming or editing a draft, the field binds directly to `ThreadAsks`'s own state (`namingWords` /
+        // `draftEditWords`) so the visible text has one owner and is never cleared until accepted or cancelled.
         let isNaming = life.asks.naming != nil
+        let isEditingDraft = life.asks.draftEdit != nil
+        let fieldText: Binding<String> =
+            if isNaming {
+                Binding(get: { life.asks.namingWords }, set: { life.asks.namingWords = $0 })
+            } else if isEditingDraft {
+                Binding(get: { life.asks.draftEditWords }, set: { life.asks.draftEditWords = $0 })
+            } else {
+                $text
+            }
         return AskField(
-            text: isNaming ? Binding(get: { life.asks.namingWords }, set: { life.asks.namingWords = $0 }) : $text,
+            text: fieldText,
             attachments: $attachments, canAttach: !isNaming, isWorking: thread.isWorking && !isNaming,
             isSpeaking: $isSpeaking,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
             draftEdit: life.asks.draftEdit,
-            send: isNaming ? { Task { await life.nameTyped() } } : send,
+            send: isNaming
+                ? {
+                    let target = life.pairedLife
+                    Task { await life.nameTyped(for: target) }
+                } : send,
             stop: { Task { await thread.stop() } },
             cancelDraftEdit: { life.asks.cancelDraftEdit() }
         )
@@ -322,32 +361,50 @@ struct RootView: View {
     /// Back to the thread, nothing open over it.
     private func toThread() { door.closeAll() }
 
-    /// Sends queued card answers and offline typed asks once Life is reachable again (foreground or in-app reconnect).
+    /// Sends pending draft hand-backs, queued card answers, and offline typed asks once Life is reachable again.
     private func flushOnReconnect() async {
         await life.flushQueued()
         await thread.sendWaiting(screen: life.asks.threadScreen)
     }
 
     /// Opens any `life:` ref in its full-screen view (Matter, Person profile, or Ask).
-    private func open(_ ref: String, name: String? = nil) {
+    private func open(
+        _ ref: String, name: String? = nil, origin: String? = nil, client: String? = nil, kind: String? = nil
+    ) {
         dismissKeyboard()
-        switch LifeRefPage(ref) {
-        case .matter: door.open(.matter(MatterPresentation(matterId: ref, title: name)))
-        case .profile: door.open(.profile(ProfilePresentation(ref: ref, name: name)))
-        case .ask: door.open(.ask(.ref(ref)))
+        switch LifeRefPage(ref, kind: kind, hasHeldAsk: life.asks.ask(ref) != nil) {
+        case .matter:
+            door.open(
+                .matter(
+                    MatterPresentation(
+                        matterId: ref, title: name,
+                        origin: origin ?? life.pairedOrigin?.absoluteString,
+                        client: client ?? life.pairedClientID,
+                        pairing: life.asks.pairing)))
+        case .profile:
+            door.open(
+                .profile(
+                    ProfilePresentation(
+                        ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, client: client)))
+        case .ask: door.open(.ask(.ref(ref, origin: origin, client: client)))
+        case .evidence: door.open(.ask(.evidence(ref, origin: origin, client: client)))
         }
     }
 
     private func send() {
-        // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask.
-        if life.asks.draftEdit != nil {
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return }
-            isAsking = false
-            text = ""
-            Task { await life.commitDraftEdit(trimmed) }
+        // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the
+        // session and exact visible words at Send tap time so nothing entered after the tap is ever consumed or cleared.
+        if let submission = life.asks.captureDraftEditSubmission() {
+            guard !submission.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                !life.state(of: .answer(ref: submission.edit.ref)).isRunning
+            else { return }
+            let target = life.pairedLife
+            Task { await life.commitDraftEdit(submission, for: target) }
             return
         }
+        // Wait until an opening Ask, Matter, or Profile overlay resolves before routing Send so words never leak into
+        // the main chat or target a failed link.
+        guard !isResolvingOverlay else { return }
         // His photos and files go once Life's Mac holds every one (Send is off until then); with files, words about a
         // matter go to Life, not its conversation (`LifeThread.tell`).
         let files = attachments.compactMap(\.sent)

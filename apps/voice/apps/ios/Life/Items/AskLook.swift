@@ -111,8 +111,8 @@ struct AskLook {
     /// but his tap makes it look at once.
     func shows(_ option: Decision.Option) -> Bool {
         if check.group == .newMatter, option.id == "edit-goal" { return false }
-        // One quiet answer to a card: Later. A second put-off ("Not now", "Not yet") is never drawn.
-        if ["Not now", "Not yet"].contains(option.label) || option.id == "wait" { return false }
+        // One quiet answer to a card: Later. A second put-off ("Not now", "Not yet", "Later") is never drawn.
+        if option.isPutOff { return false }
         // Its Yes is Life's guess, drawn by the card; only "Someone else" stays beside it.
         if check.group == .contactsCard, option.takes != .person { return false }
         return true
@@ -120,7 +120,7 @@ struct AskLook {
 
     /// The answers drawn as pills: no put-off (Later is a pill of its own) and no person the card picks.
     var answers: [Decision.Option] {
-        check.options.filter { $0.icon != .later && $0.id != "not-now" && $0.takes != .person && shows($0) }
+        check.options.filter { $0.takes != .person && shows($0) }
     }
 
     /// A contacts card's guess of who it is, drawn as its "Yes".
@@ -135,10 +135,6 @@ private struct AskBody: View {
     let check: Decision
     let look: AskLook
     var pick: (Party) -> Void = { _ in }
-
-    private var specials: [Decision.Need] {
-        (check.needs ?? []).filter { [.link, .event, .apify].contains($0.kind) }
-    }
 
     var body: some View {
         // Nothing to show takes no room: an empty stack would still take its gap on the page.
@@ -168,7 +164,9 @@ private struct AskBody: View {
             if let identity = check.networkIdentity { NetworkIdentityRow(identity: identity) }
             if let said = check.said { SaidMessage(text: said.text, line: said.line().nilIfEmpty) }
         case .newMatter:
-            if let goal = check.goal { AskSentence(markdown: goal) }
+            if let goal = check.goal?.trimmingCharacters(in: .whitespacesAndNewlines), !goal.isEmpty {
+                MarkdownView(text: goal, paragraph: .body15, tone: Palette.fg)
+            }
         case .ending:
             if let since = check.since {
                 AskSentence(
@@ -185,61 +183,16 @@ private struct AskBody: View {
     }
 
     @ViewBuilder private var needsPart: some View {
-        if let code = check.payCode {
-            PayCodeBox(code: code)
-            let rows = check.shownNeedRows
-            if !rows.isEmpty { NeedRows(rows: rows) }
-        } else if let needs = check.needs, !needs.isEmpty {
-            ForEach(Array(specials.enumerated()), id: \.offset) { _, need in special(need) }
-            let rows = needs.filter { ![.link, .event, .apify].contains($0.kind) }.flatMap(\.rows)
-            ForEach(Array(rows.filter { $0.glyph == .amount }.enumerated()), id: \.offset) { _, row in
-                if case .copy(let figure, _)? = row.action {
-                    AmountBox(text: row.text, copy: figure)
-                } else {
-                    AmountBox(text: row.text)
-                }
-            }
-            let others = rows.filter { $0.glyph != .amount }
-            if !others.isEmpty { NeedRows(rows: others) }
-        }
-        if let app = check.bankApp { BankAppCard(app: app) }
-        if let foot { AskFoot(text: foot) }
-    }
-
-    @ViewBuilder private func special(_ need: Decision.Need) -> some View {
-        switch need.kind {
-        case .link:
+        CardNeedsView(check: check) { need in
             if case .open(let url, _)? = need.rows.first?.action {
                 LinkCard(url: url, line: need.rows.first?.text)
             } else {
                 NeedRows(rows: need.rows)
             }
-        case .event: EventBox(rows: need.rows)
-        case .apify: SpendLine(line: need.line)
-        default: EmptyView()
         }
+        if let app = check.bankApp { BankAppCard(app: app) }
+        if let foot = check.needsFoot { AskFoot(text: foot) }
     }
-
-    /// One muted line on what a tap leads to.
-    private var foot: String? {
-        if check.options.contains(where: { $0.adds == true }) {
-            return "Add: it goes in your calendar with these reminders."
-        }
-        if check.options.contains(where: { $0.runs == true }) { return "I search once and stop at the limit." }
-        if check.isPaymentLookedFor {
-            if check.doneSeen?.state == .maybe, let line = check.doneSeen?.line { return line }
-            return "I watch your bank and close this when the transfer shows."
-        }
-        return nil
-    }
-}
-
-extension String {
-    /// A title without the date as the server wrote it ("Parents' meeting, 2026-11-19 18:00"): the slot says when.
-    var withoutRawDate: String {
-        replacingOccurrences(of: #",?\s*\d{4}-\d{2}-\d{2}(\s+\d{2}:\d{2})?"#, with: "", options: .regularExpression)
-    }
-    var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
 /// The card's bank app (`Decision.bankApp`) as a link card: his tap tries its links in turn, the App Store page last.

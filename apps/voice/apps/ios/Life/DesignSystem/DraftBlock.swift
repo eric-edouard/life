@@ -166,12 +166,12 @@ struct DraftBlock: View {
         }
     }
 
-    /// The message a reply or a reaction is on, as Life stamped it: its sender as the network named them, one line of
-    /// its words, in the platform's quote (WhatsApp's with its bar).
+    /// The message a reply or a reaction is on, as Life stamped it: its sender as the network named them, and its
+    /// whole text, in the platform's quote (WhatsApp's with its bar).
     private func quote(_ quoted: Decision.Draft.Quoted) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(quoted.sender).font(.heading).foregroundStyle(look.bar)
-            Text(quoted.text).font(.line).lineLimit(1).opacity(0.9)
+            Text(quoted.text).font(.line).fixedSize(horizontal: false, vertical: true).opacity(0.9)
         }
         .padding(.horizontal, 9).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
         .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))
@@ -228,7 +228,8 @@ struct DraftBlock: View {
                             Date.FormatStyle(timeZone: calendar.atZone(thread.timeZone).timeZone).day().month(
                                 .abbreviated))
                 } ?? ""
-            Text("\(who)\(when) · \(thread.text)").font(.line).foregroundStyle(Palette.muted).lineLimit(1)
+            Text("\(who)\(when) · \(thread.text)").font(.line).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
         VStack(alignment: .leading, spacing: 6) {
             ForEach(sheet?.fields ?? [], id: \.label) { field in

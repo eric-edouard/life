@@ -4,14 +4,16 @@ import Foundation
 /// notifications go. One mapping for every kind Life sends (`core/push.ts`): its cards, the appointments it added, and
 /// the spoken asks it heard, answered or could not do, and the phone's own Pendant alerts.
 public enum NotificationRoute: Sendable, Equatable {
-    /// A new decision in Life's inbox (`kind` `decision.new`): its `pushId`, beside `aps` (`host/decision-push.ts`), and
-    /// the decision as the service extension kept it (JSON, under `decision`: `DecisionNotification.userInfoKey`) with the
-    /// Life it was read from (`decisionLife`, `DecisionNotification.lifeKey`), so a tap shows it before any read.
-    case decision(String, decision: String?, life: String?)
-    /// An appointment Life added to his calendar (`kind` `calendar.added`, category `life.calendar`): its `pushId`, which
-    /// `read_appointments` takes, and the appointment as the service extension kept it (JSON, under
-    /// `CalendarNotification.appointmentKey`); a tap opens Calendar on it, or the thread when none was kept.
-    case appointment(String, kept: String?)
+    /// A new decision in Life's inbox (`kind` `decision.new`): its `pushId`, beside `aps` (`host/decision-push.ts`),
+    /// and the decision as the service extension kept it (JSON, under `decision`: `DecisionNotification.userInfoKey`)
+    /// with the Life it was read from (`decisionLife`, `decisionClient`), so a tap shows it before any read only under
+    /// that exact pairing.
+    case decision(String, decision: String?, life: String?, client: String? = nil)
+    /// An appointment Life added to his calendar (`kind` `calendar.added`, category `life.calendar`): its `pushId`,
+    /// which `read_appointments` takes, and the appointment as the service extension kept it (JSON, under
+    /// `CalendarNotification.appointmentKey`) with its issuing pairing (`decisionLife`, `decisionClient`); a tap opens
+    /// Calendar on it only under that exact pairing, or the thread otherwise.
+    case appointment(String, kept: String?, life: String? = nil, client: String? = nil)
     /// A Pendant alert the phone posted itself (`IncidentNotifier`, `route` `pendant`): a tap opens the Pendant.
     case pendant
     /// Life's inbox, no card named: a spoken ask heard, answered or failed (`thread.heard`, `thread.answered`,
@@ -33,13 +35,22 @@ public enum NotificationRoute: Sendable, Equatable {
         } else if userInfo["route"] as? String == Self.pendantRoute {
             self = .pendant
         } else if kind == "calendar.added", let pushId = userInfo["pushId"] as? String {
-            self = .appointment(pushId, kept: userInfo["appointment"] as? String)
+            // Must match `DecisionNotification.lifeKey` and `pairingKey`.
+            self = .appointment(
+                pushId,
+                kept: userInfo["appointment"] as? String,
+                life: userInfo["decisionLife"] as? String,
+                client: userInfo["decisionClient"] as? String)
         } else if kind?.hasPrefix("thread.") == true {
             // A spoken ask heard, answered or not done (one id, so the answer replaces "heard"): Life's thread.
             self = .inbox
         } else if let pushId = userInfo["pushId"] as? String {
+            // Must match `DecisionNotification.userInfoKey`, `lifeKey`, and `pairingKey`.
             self = .decision(
-                pushId, decision: userInfo["decision"] as? String, life: userInfo["decisionLife"] as? String)
+                pushId,
+                decision: userInfo["decision"] as? String,
+                life: userInfo["decisionLife"] as? String,
+                client: userInfo["decisionClient"] as? String)
         } else {
             return nil
         }

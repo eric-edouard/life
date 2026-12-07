@@ -12,6 +12,52 @@ struct FillAsk {
     @MainActor func callAsFunction(_ words: String) { fill(words) }
 }
 
+/// Live identity of the surface currently owning the persistent composer (`AskField`): one source of truth for
+/// text/attachment cleanup, dictation reset, and attachment picker guards, distinguishing a loading Ask overlay from
+/// the main thread while preserving input across a loading-to-resolved transition on the same presentation.
+enum ComposerOwner: Equatable {
+    case thread
+    case ask(UUID, ref: String?)
+    case settled(UUID)
+    case matter(UUID, resolved: Bool)
+    case profile(UUID, resolved: Bool)
+    case naming(String)
+
+    @MainActor static func current(door: OutsideThreadDoor, life: LifeStore) -> Self {
+        if let naming = life.asks.naming { return .naming(naming) }
+        guard let top = door.topOverlay else { return .thread }
+        switch top {
+        case .ask(let presentation):
+            if life.asks.isOpenedAskSettled(id: presentation.id) { return .settled(presentation.id) }
+            return .ask(presentation.id, ref: life.asks.openedAsk(for: presentation.id))
+        case .matter(let presentation):
+            return .matter(presentation.id, resolved: life.resolvedMatterPresentations.contains(presentation.id))
+        case .profile(let presentation):
+            return .profile(presentation.id, resolved: life.person[presentation.ref]?.value != nil)
+        default: return .thread
+        }
+    }
+
+    /// False while an Ask, Matter, or Profile overlay is still loading or failed to resolve, so Send stays unlit and
+    /// blocked until the presentation can receive a follow-up.
+    var canSend: Bool {
+        switch self {
+        case .ask(_, ref: nil), .matter(_, resolved: false), .profile(_, resolved: false): false
+        default: true
+        }
+    }
+
+    /// True when `self` was a loading overlay that just resolved on the same presentation.
+    func resolvedInto(_ next: Self) -> Bool {
+        switch (self, next) {
+        case (.ask(let a, ref: nil), .ask(let b, ref: .some)): a == b
+        case (.matter(let a, resolved: false), .matter(let b, resolved: true)): a == b
+        case (.profile(let a, resolved: false), .profile(let b, resolved: true)): a == b
+        default: false
+        }
+    }
+}
+
 /// The one persistent field at the bottom of the app (chat, Ask, Matter, Profile): type, or hold the microphone to
 /// talk, then send. Adapts its placeholder to the open overlay, or joins a bar above the field when hand-editing a
 /// draft. While Life answers it stays open: empty, its keys are one Stop; with words, Send, which
@@ -35,6 +81,7 @@ struct AskField: View {
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @State private var dictationResetToken = 0
     private var isAttaching: Bool { canAttach && draftEdit == nil }
 
     private var hasBar: Bool { draftEdit != nil }
@@ -48,6 +95,13 @@ struct AskField: View {
         return contextPrompt ?? "Ask Life or hold to talk"
     }
 
+    private var owner: ComposerOwner { ComposerOwner.current(door: door, life: life) }
+
+    private var isDraftEditBusy: Bool {
+        guard let ref = draftEdit?.ref else { return false }
+        return life.state(of: .answer(ref: ref)).isRunning
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if let draftEdit { editBar(draftEdit) }
@@ -58,9 +112,11 @@ struct AskField: View {
             AskComposer(
                 prompt: prompt, text: $text, focused: isFocused,
                 keys: Composer.keys(
-                    isWorking: isWorking, isEditingDraft: draftEdit != nil, text: text,
-                    filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching),
-                send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil
+                    isWorking: isWorking, isEditingDraft: draftEdit != nil && !isDraftEditBusy, text: text,
+                    filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
+                    canSend: owner.canSend && !isDraftEditBusy),
+                send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil,
+                resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? ""):\(dictationResetToken)"
             )
             .identified(
                 draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
@@ -77,6 +133,13 @@ struct AskField: View {
         .motion(Motion.standard, value: draftEdit)
         .motion(Motion.standard, value: attachments)
         .motion(Motion.standard, value: isSpeaking)
+        .onChange(of: owner) { old, new in
+            if old != new, !old.resolvedInto(new) {
+                dictationResetToken += 1
+                if draftEdit == nil { text = "" }
+                attachments = []
+            }
+        }
     }
 
     /// The plus before the words: the system's menu of where a photo or file comes from (the camera, the screen he is on,
@@ -85,7 +148,15 @@ struct AskField: View {
         Menu {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button {
-                    door.open(.camera { image in add([AskAttachment.photo(image)].compactMap { $0 }) })
+                    let (startPairing, startOwner, target) = (
+                        life.asks.pairing, ComposerOwner.current(door: door, life: life), life.pairedLife
+                    )
+                    door.open(
+                        .camera { image in
+                            add(
+                                [AskAttachment.photo(image)].compactMap { $0 }, pairing: startPairing,
+                                owner: startOwner, target: target)
+                        })
                 } label: {
                     Label {
                         Text("Camera")
@@ -95,10 +166,15 @@ struct AskField: View {
                 }
             }
             Button {
+                let (startPairing, startOwner, target) = (
+                    life.asks.pairing, ComposerOwner.current(door: door, life: life), life.pairedLife
+                )
                 // The menu closes first, so the picture is the screen he was on, not the menu.
                 Task {
                     try? await Task.sleep(for: .milliseconds(400))
-                    add([AskAttachment.currentScreen()].compactMap { $0 })
+                    add(
+                        [AskAttachment.currentScreen()].compactMap { $0 }, pairing: startPairing,
+                        owner: startOwner, target: target)
                 }
             } label: {
                 Label {
@@ -108,9 +184,16 @@ struct AskField: View {
                 }
             }
             Button {
+                let (startPairing, startOwner, target) = (
+                    life.asks.pairing, ComposerOwner.current(door: door, life: life), life.pairedLife
+                )
                 door.open(
                     .photos(limit: AskAttachment.most - attachments.count) { items in
-                        Task { add(await AskAttachment.photos(items)) }
+                        Task {
+                            add(
+                                await AskAttachment.photos(items), pairing: startPairing, owner: startOwner,
+                                target: target)
+                        }
                     })
             } label: {
                 Label {
@@ -120,9 +203,14 @@ struct AskField: View {
                 }
             }
             Button {
+                let (startPairing, startOwner, target) = (
+                    life.asks.pairing, ComposerOwner.current(door: door, life: life), life.pairedLife
+                )
                 door.open(
                     .filesPicker(types: [.item]) { result in
-                        add(((try? result.get()) ?? []).compactMap(AskAttachment.file(at:)))
+                        add(
+                            ((try? result.get()) ?? []).compactMap(AskAttachment.file(at:)), pairing: startPairing,
+                            owner: startOwner, target: target)
                     })
             } label: {
                 Label {
@@ -141,16 +229,25 @@ struct AskField: View {
         .accessibilityLabel("Add photos or files")
     }
 
-    /// Takes what he picked, up to the most an ask carries, and starts each upload at once.
-    private func add(_ picked: [AskAttachment]) {
+    /// Takes what he picked, up to the most an ask carries, and starts each upload at once — dropping completions whose
+    /// captured pairing or live composer owner has already expired so an earlier pairing's or dismissed/loading card's
+    /// photo never lands in the main chat tray or uploads to a new Mac.
+    private func add(_ picked: [AskAttachment], pairing: Int, owner startOwner: ComposerOwner, target: PairedLife?) {
+        let currentOwner = ComposerOwner.current(door: door, life: life)
+        guard pairing == life.asks.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
+            return
+        }
         let taken = picked.prefix(AskAttachment.most - attachments.count)
         attachments.append(contentsOf: taken)
-        taken.forEach { upload($0.id) }
+        taken.forEach { upload($0.id, target: target) }
     }
 
     /// Sends one to Life's Mac; its tile shows how that went.
-    private func upload(_ id: AskAttachment.ID) {
+    private func upload(_ id: AskAttachment.ID) { upload(id, target: life.pairedLife) }
+
+    private func upload(_ id: AskAttachment.ID, target: PairedLife?) {
         guard let at = attachments.firstIndex(where: { $0.id == id }) else { return }
+        let startPairing = life.asks.pairing
         let attachment = attachments[at]
         guard attachment.data.count <= AskAttachment.largest else {
             attachments[at].failure = "Too large: Life takes files up to 25 MB."
@@ -161,13 +258,18 @@ struct AskField: View {
             let outcome: Result<ThreadFile, MCPError>
             do {
                 outcome = .success(
-                    try await life.upload(attachment.data, name: attachment.name, type: attachment.mime))
+                    try await life.upload(
+                        attachment.data, name: attachment.name, type: attachment.mime, for: target, keepLocal: false))
             } catch {
                 outcome = .failure(MCPError.of(error))
             }
-            guard let at = attachments.firstIndex(where: { $0.id == id }) else { return }
+            guard startPairing == life.asks.pairing, let at = attachments.firstIndex(where: { $0.id == id }) else {
+                return
+            }
             switch outcome {
-            case .success(let file): attachments[at].sent = file
+            case .success(let file):
+                life.keepLocalCopy(attachment.data, as: file)
+                attachments[at].sent = file
             case .failure(let failure): attachments[at].failure = failure.reason
             }
         }
@@ -176,8 +278,13 @@ struct AskField: View {
     private func editBar(_ edit: ThreadAsks.DraftEdit) -> some View {
         HStack(spacing: Metrics.Spacing.m) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(edit.kind == .byWords ? "Changing draft" : "Editing draft").font(.metaStrong)
-                    .foregroundStyle(Palette.muted)
+                Text(
+                    isDraftEditBusy
+                        ? "Another answer is running…"
+                        : edit.kind == .byWords ? "Changing draft" : "Editing draft"
+                )
+                .font(.metaStrong)
+                .foregroundStyle(isDraftEditBusy ? Palette.flag : Palette.muted)
                 Text(edit.title).font(.bodyStrong).lineLimit(1)
             }
             Spacer(minLength: 0)

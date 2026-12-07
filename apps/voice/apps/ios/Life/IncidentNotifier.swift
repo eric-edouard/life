@@ -29,10 +29,17 @@ final class IncidentNotifier: NSObject {
     var answer: ((Decision, AnswerRequest, PairedLife) async -> (word: String, line: String))?
     /// The card a notification names, as the Life paired now has it (`LifeStore.notifiedCard`), asked before any
     /// answer from it. Set by the app delegate.
-    var card: ((_ pushId: String, _ kept: String?, _ life: String?) async -> (check: Decision, life: PairedLife)?)?
-    /// His Remove of an appointment Life added, from its notification, by its id: whether Life removed it. Set by the app
-    /// delegate.
-    var removeAppointment: ((String) async -> Bool)?
+    var card:
+        (
+            (_ pushId: String, _ kept: String?, _ life: String?, _ client: String?) async -> (
+                check: Decision, life: PairedLife
+            )?
+        )?
+    /// His Remove of an appointment Life added, from its notification, by its id and issuing pairing `(life, client)`:
+    /// whether Life removed it. Set by the app delegate.
+    var removeAppointment: ((String, String?, String?) async -> Bool)?
+    /// Whether an appointment notification stamped with `(life, client)` belongs to the currently paired Life.
+    var canOpenAppointment: ((String?, String?) -> Bool)?
 
     /// Life's cards: Reply… (a decision's own words), the only action shown where the expanded notification isn't (the
     /// Watch, a collapsed one); the expanded one adds the card's one-tap answers (`NotificationContent`). Every answer
@@ -170,7 +177,8 @@ final class IncidentNotifier: NSObject {
 }
 
 extension IncidentNotifier: UNUserNotificationCenterDelegate {
-    /// On the main actor, as `didReceive`: a card's push also has the inbox read again.
+    /// On the main actor, as `didReceive`: a card's push also has the inbox read again, and still presents as a native
+    /// banner with sound and badge while Life is open.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
@@ -178,7 +186,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         case nil, .appointment?, .pendant?: break
         default: cardArrived?()
         }
-        return [.banner, .list, .sound]
+        return [.banner, .list, .sound, .badge]
     }
 
     /// On the main actor: iOS calls this method's completion when it returns, and UIKit throws (a crash) when that
@@ -203,15 +211,19 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let request = response.notification.request
         let kept = (request.content.userInfo[CalendarNotification.appointmentKey] as? String)
             .flatMap { try? Appointment.parsed($0) }
+        let life = request.content.userInfo[DecisionNotification.lifeKey] as? String
+        let client = request.content.userInfo[DecisionNotification.pairingKey] as? String
         guard response.actionIdentifier == CalendarNotification.remove else {
-            if let url = kept?.calendarURL() { await UIApplication.shared.open(url) }
+            if canOpenAppointment?(life, client) == true, let url = kept?.calendarURL() {
+                await UIApplication.shared.open(url)
+            }
             return
         }
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "appointment remove") { awake.end() }
         defer { awake.end() }
         var isRemoved = false
-        if let kept, let removeAppointment { isRemoved = await removeAppointment(kept.id) }
+        if let kept, let removeAppointment { isRemoved = await removeAppointment(kept.id, life, client) }
         let words = CalendarNotification.afterRemove(isRemoved: isRemoved, line: kept?.line() ?? request.content.body)
         let content = UNMutableNotificationContent()
         (content.title, content.body) = words
@@ -227,8 +239,10 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let request = response.notification.request
         // Never the kept card as it is: it may be another pairing's (`DecisionNotification.card`).
         let found: (check: Decision, life: PairedLife)? =
-            if case .decision(let pushId, let kept, let life)? = NotificationRoute(userInfo: request.content.userInfo) {
-                await card?(pushId, kept, life)
+            if case .decision(let pushId, let kept, let life, let client)? = NotificationRoute(
+                userInfo: request.content.userInfo)
+            {
+                await card?(pushId, kept, life, client)
             } else { nil }
         let check = found?.check
         let typed = (response as? UNTextInputNotificationResponse)?.userText

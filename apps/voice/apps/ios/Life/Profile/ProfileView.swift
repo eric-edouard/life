@@ -6,6 +6,8 @@ struct ProfilePresentation: Identifiable {
     let id = UUID()
     let ref: String
     let name: String?
+    var origin: String? = nil
+    var client: String? = nil
 }
 
 /// Full-screen Person profile wrapped in `PageShell`.
@@ -14,7 +16,7 @@ struct ProfileFullScreenView: View {
 
     var body: some View {
         PageShell {
-            ProfileView(ref: presentation.ref)
+            ProfileView(ref: presentation.ref, origin: presentation.origin, client: presentation.client)
         }
     }
 }
@@ -23,12 +25,16 @@ struct ProfileFullScreenView: View {
 /// Life's reading of them (their situation, as the night wrote it); their details and how to reach them.
 struct ProfileView: View {
     let ref: String
+    var origin: String? = nil
+    var client: String? = nil
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.openURL) private var openURL
     @State private var zoomScope = UUID()
 
     private var read: PersonNow? { life.person[ref]?.value }
+
+    private var isUnreachable: Bool { life.person[ref]?.phase == .unreachable }
 
     private var isFailed: Bool {
         if case .failed? = life.person[ref]?.phase { true } else { false }
@@ -50,6 +56,15 @@ struct ProfileView: View {
                 SituationView(parts: read.situation)
                 details(read.details)
                 reach(read.reach)
+            } else if isUnreachable {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                    NoticeBlock(
+                        title: "Can’t reach your Mac",
+                        message: "It’ll open as soon as Life is back."
+                    )
+                    Button("Try again") { Task { await refresh() } }
+                        .buttonStyle(.pill(.quiet))
+                }
             } else if isFailed {
                 NoticeBlock(title: "Life didn't open it.")
             } else {
@@ -57,7 +72,14 @@ struct ProfileView: View {
             }
         }
         .motion(Motion.standard, value: read != nil)
-        .task { await life.refreshPerson(ref) }
+        .task { await refresh() }
+        .onChange(of: life.isOutOfReach) { _, isOutOfReach in
+            if !isOutOfReach, read == nil { Task { await refresh() } }
+        }
+    }
+
+    private func refresh() async {
+        await life.refreshPerson(ref, at: origin.flatMap(URL.init(string:)), clientID: client)
     }
 
     /// Their running matters, each opening its full-screen Matter view.
@@ -69,7 +91,12 @@ struct ProfileView: View {
                         title: matter.name
                     ) {
                         door?.open(
-                            .matter(MatterPresentation(matterId: matter.id, title: matter.name)),
+                            .matter(
+                                MatterPresentation(
+                                    matterId: matter.id, title: matter.name,
+                                    origin: origin ?? life.pairedOrigin?.absoluteString,
+                                    client: client ?? life.pairedClientID,
+                                    pairing: life.asks.pairing)),
                             zoomFrom: zoomID(zoomScope, matter.id))
                     }
                     .pageZoomSource(zoomID(zoomScope, matter.id))

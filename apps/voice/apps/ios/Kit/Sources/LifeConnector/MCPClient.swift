@@ -32,10 +32,11 @@ public struct MCPClient: Sendable {
     /// Nil: the Life paired now.
     public func call(
         _ tool: String, _ arguments: some Encodable & Sendable = [String: String](), answerKey: String? = nil,
-        at origin: URL? = nil, onProgress: (@Sendable (Data) -> Void)? = nil
+        at origin: URL? = nil, clientID: String? = nil, onProgress: (@Sendable (Data) -> Void)? = nil
     ) async throws -> String {
         do {
-            return try await attempt(tool, arguments, answerKey: answerKey, at: origin, onProgress: onProgress)
+            return try await attempt(
+                tool, arguments, answerKey: answerKey, at: origin, clientID: clientID, onProgress: onProgress)
         } catch {
             // A call with no progress streamed is recorded here, whatever the tool (`life.call.failed`); one that acts
             // streams its steps, so its failure is its `life.action`'s, and recording both would count one twice.
@@ -49,13 +50,13 @@ public struct MCPClient: Sendable {
 
     private func attempt(
         _ tool: String, _ arguments: some Encodable & Sendable, answerKey: String?, at origin: URL?,
-        onProgress: (@Sendable (Data) -> Void)?
+        clientID: String?, onProgress: (@Sendable (Data) -> Void)?
     ) async throws -> String {
         let token = onProgress == nil ? nil : UUID().uuidString
         let body = try JSONEncoder().encode(
             Envelope(tool: tool, arguments: arguments, progressToken: token, answerKey: answerKey))
-        // One pairing for the whole call, its retry included: its URL and its bearer, never a later pairing's.
-        let pairing = try await session.pairing(at: origin)
+        // One pairing for the whole call, its retry included: its URL, clientID and bearer, never a later pairing's.
+        let pairing = try await session.pairing(at: origin, clientID: clientID)
         let url = pairing.origin.appending(path: "mcp")
         var bearer = try await session.bearer(of: pairing)
         for attempt in 0...1 {
@@ -79,9 +80,11 @@ public struct MCPClient: Sendable {
 
     private struct Unauthorized: Error {}
 
-    /// Keeps a photo's or file's bytes on Life's Mac (`POST /files`, the raw bytes): Life's id for them.
-    func uploadFile(_ data: Data, type: String) async throws -> String {
-        let data = try await files(method: "POST", path: "files", body: data, type: type)
+    /// Keeps a photo's or file's bytes on Life's Mac (`POST /files`, the raw bytes), bound to `(origin, clientID)` when
+    /// provided: Life's id for them.
+    func uploadFile(_ data: Data, type: String, at origin: URL? = nil, clientID: String? = nil) async throws -> String {
+        let data = try await files(
+            method: "POST", path: "files", body: data, type: type, at: origin, clientID: clientID)
         struct Kept: Decodable { let id: String }
         guard let kept = try? JSONDecoder().decode(Kept.self, from: data) else {
             throw MCPError.failed("Life's answer holds no file.")
@@ -89,14 +92,17 @@ public struct MCPClient: Sendable {
         return kept.id
     }
 
-    /// A file's bytes (`GET /files/<id>`), while an entry of his thread shows it.
-    func readFile(_ id: String) async throws -> Data {
-        try await files(method: "GET", path: "files/\(id)", body: nil, type: nil)
+    /// A file's bytes (`GET /files/<id>`), bound to `(origin, clientID)` when provided, while an entry of his thread
+    /// shows it.
+    func readFile(_ id: String, at origin: URL? = nil, clientID: String? = nil) async throws -> Data {
+        try await files(method: "GET", path: "files/\(id)", body: nil, type: nil, at: origin, clientID: clientID)
     }
 
     /// One exchange with Life's file door, with the pairing's bearer, again once with a fresh one after a 401.
-    private func files(method: String, path: String, body: Data?, type: String?) async throws -> Data {
-        let pairing = try await session.pairing(at: nil)
+    private func files(
+        method: String, path: String, body: Data?, type: String?, at origin: URL? = nil, clientID: String? = nil
+    ) async throws -> Data {
+        let pairing = try await session.pairing(at: origin, clientID: clientID)
         var bearer = try await session.bearer(of: pairing)
         for attempt in 0...1 {
             var request = URLRequest(url: pairing.origin.appending(path: path))

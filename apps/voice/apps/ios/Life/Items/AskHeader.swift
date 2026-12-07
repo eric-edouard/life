@@ -14,6 +14,7 @@ struct AskHeader: View {
     /// A step he ended (`ThreadAsk.ended`): drawn as its own settled block in place of `line`.
     var ended: ThreadAsk.Ended?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(LifeStore.self) private var life
     @State private var zoomScope = UUID()
 
     var body: some View {
@@ -23,7 +24,12 @@ struct AskHeader: View {
                 let matterName = check?.shownMatter?.name ?? keptCheck?.shownMatter?.name ?? "Matter"
                 MatterBreadcrumbLink(title: matterName) {
                     door?.open(
-                        .matter(MatterPresentation(matterId: matterId, title: matterName)),
+                        .matter(
+                            MatterPresentation(
+                                matterId: matterId, title: matterName,
+                                origin: life.pairedOrigin?.absoluteString,
+                                client: life.pairedClientID,
+                                pairing: life.asks.pairing)),
                         zoomFrom: zoomID(zoomScope))
                 }
                 .pageZoomSource(zoomID(zoomScope))

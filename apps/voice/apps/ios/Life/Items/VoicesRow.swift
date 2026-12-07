@@ -49,6 +49,7 @@ struct PeopleRow: View {
 /// Full-screen voice naming experience inside `AskFullScreenView`: plays one short clip at a time, offers Life's
 /// suggestion or person search (keyboard never opens unless the user explicitly taps "Someone else" / "Say who it is").
 struct VoicesFullScreenContent: View {
+    let presentationID: UUID
     var initialRef: String?
     @State private var selectedRef: String?
     @State private var clip = 0
@@ -66,75 +67,93 @@ struct VoicesFullScreenContent: View {
     private var isRunning: Bool { action.isRunning }
 
     var body: some View {
-        if let check = current {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    Text("Who is this?")
-                        .font(.header)
-                        .foregroundStyle(Palette.fg)
-                    Text(heard(check))
-                        .font(.line)
-                        .foregroundStyle(Palette.muted)
-                }
+        Group {
+            if let check = current {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                        Text("Who is this?")
+                            .font(.header)
+                            .foregroundStyle(Palette.fg)
+                        Text(heard(check))
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                    }
 
-                if let last = life.asks.namedVoice, last.ref != check.ref { lastLine(last) }
-                if hasHeld { heldLine }
-                if !check.clips.isEmpty { moment(check) }
+                    if let last = life.asks.namedVoice, last.ref != check.ref { lastLine(last) }
+                    if hasHeld { heldLine }
+                    if !check.clips.isEmpty { moment(check) }
 
-                let isNaming = life.asks.naming == check.ref
-                if !isNaming,
-                    let why = suggestion(check).flatMap({ guess in
-                        check.voiceGuesses?.first { $0.person.ref == guess.ref }?.why
-                    })
-                {
-                    Text(why)
-                        .font(.line)
-                        .foregroundStyle(Palette.muted)
-                }
+                    let isNaming = life.asks.naming == check.ref
+                    if !isNaming,
+                        let why = suggestion(check).flatMap({ guess in
+                            check.voiceGuesses?.first { $0.person.ref == guess.ref }?.why
+                        })
+                    {
+                        Text(why)
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                    }
 
-                if isNaming {
-                    naming(check)
-                } else {
-                    answers(check)
+                    if isNaming {
+                        naming(check)
+                    } else {
+                        answers(check)
+                    }
+                    // His last tap that did not go through, until he taps again.
+                    if case .failed(let failure, _) = action {
+                        Text(failure.line(checking: nil))
+                            .font(.line)
+                            .foregroundStyle(Palette.flag)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier(AID.askFailure(check.ref))
+                    }
                 }
-                // His last tap that did not go through, until he taps again.
-                if case .failed(let failure, _) = action {
-                    Text(failure.line(checking: nil))
-                        .font(.line)
-                        .foregroundStyle(Palette.flag)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier(AID.askFailure(check.ref))
+                .allowsHitTesting(!isRunning)
+                .motion(Motion.standard, value: life.asks.naming)
+                .motion(Motion.standard, value: check.ref)
+                .onChange(of: check.ref) { previous, _ in
+                    clip = 0
+                    if life.asks.naming == previous { life.asks.naming = nil }
+                    tapped = nil
                 }
+                // A name picked or typed (the list, or Ask Life's Send) leaves the people: the pill that opened them spins.
+                .onChange(of: life.asks.naming) { previous, current in
+                    if previous == check.ref, current == nil { tapped = namingPill(check) }
+                }
+                .onDisappear {
+                    if life.asks.naming == check.ref { life.asks.naming = nil }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    if hasHeld { heldLine }
+                    NoticeBlock(
+                        title: "All voices named",
+                        message: "Nothing left to name right now.",
+                        isSettled: true,
+                        mark: .tick
+                    )
+                    Button("Back to chat") { dismiss() }
+                        .buttonStyle(.pill(.quiet))
+                }
+                .padding(.top, Metrics.Spacing.l)
             }
-            .allowsHitTesting(!isRunning)
-            .motion(Motion.standard, value: life.asks.naming)
-            .motion(Motion.standard, value: check.ref)
-            .onChange(of: check.ref) { previous, _ in
-                clip = 0
-                if life.asks.naming == previous { life.asks.naming = nil }
-                tapped = nil
-            }
-            // A name picked or typed (the list, or Ask Life's Send) leaves the people: the pill that opened them spins.
-            .onChange(of: life.asks.naming) { previous, current in
-                if previous == check.ref, current == nil { tapped = namingPill(check) }
-            }
-            .onDisappear {
-                if life.asks.naming == check.ref { life.asks.naming = nil }
-            }
-        } else {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                if hasHeld { heldLine }
-                NoticeBlock(
-                    title: "All voices named",
-                    message: "Nothing left to name right now.",
-                    isSettled: true,
-                    mark: .tick
-                )
-                Button("Back to chat") { dismiss() }
-                    .buttonStyle(.pill(.quiet))
-            }
-            .padding(.top, Metrics.Spacing.l)
         }
+        .onAppear {
+            life.asks.registerOpenedAsk(id: presentationID)
+            if let ref = current?.ref {
+                life.asks.setOpenedAsk(id: presentationID, ref: ref)
+            } else {
+                life.asks.clearOpenedAsk(id: presentationID)
+            }
+        }
+        .onChange(of: current?.ref) { _, ref in
+            if let ref {
+                life.asks.setOpenedAsk(id: presentationID, ref: ref)
+            } else {
+                life.asks.clearOpenedAsk(id: presentationID)
+            }
+        }
+        .onDisappear { life.asks.closeOpenedAsk(id: presentationID) }
     }
 
     private func heard(_ check: Decision) -> String {
@@ -164,10 +183,13 @@ struct VoicesFullScreenContent: View {
                 Text(" · ").foregroundStyle(Palette.muted)
                 // Undo says it is working until Life has taken it back.
                 let isUndoing = life.state(of: .answer(ref: last.ref)).isRunning
-                Button(isUndoing ? UICopy.undoing : "Undo") { Task { await life.undo(last.ref) } }
-                    .foregroundStyle(isUndoing ? Palette.muted : Palette.fg)
-                    .disabled(isUndoing)
-                    .accessibilityIdentifier(AID.voicesUndo)
+                Button(isUndoing ? UICopy.undoing : "Undo") {
+                    let target = life.pairedLife
+                    Task { await life.undo(last.ref, for: target) }
+                }
+                .foregroundStyle(isUndoing ? Palette.muted : Palette.fg)
+                .disabled(isUndoing)
+                .accessibilityIdentifier(AID.voicesUndo)
             }
         }
         .font(.line)
@@ -197,7 +219,8 @@ struct VoicesFullScreenContent: View {
                 pill("It’s \(name)", .filled, id: "is-them") {
                     tapped = "is-them"
                     let option = check.options.first { $0.id == "is-them" }
-                    Task { await life.answerNaming(check, option.flatMap(check.answer), who: guess.name) }
+                    let target = life.pairedLife
+                    Task { await life.answerNaming(check, option.flatMap(check.answer), who: guess.name, for: target) }
                 }
             } else {
                 pill("Say who it is", .filled, id: "else") { startNaming(check) }
@@ -222,10 +245,13 @@ struct VoicesFullScreenContent: View {
         if id != "this-is" { tapped = id }
         switch id {
         case "this-is": startNaming(check)
-        case "later": Task { await life.later(check.ref) }
+        case "later":
+            let target = life.pairedLife
+            Task { await life.later(check.ref, for: target) }
         default:
             let option = check.options.first { $0.id == id }
-            Task { await life.answerNaming(check, option.flatMap(check.answer), who: nil) }
+            let target = life.pairedLife
+            Task { await life.answerNaming(check, option.flatMap(check.answer), who: nil, for: target) }
         }
     }
 
@@ -268,10 +294,15 @@ struct VoicesFullScreenContent: View {
             PersonPickList(
                 suggested: suggested, others: others, newName: newName,
                 pick: { party in
-                    Task { await life.answerNaming(check, check.answer(naming: .person(party.ref)), who: party.name) }
+                    let target = life.pairedLife
+                    Task {
+                        await life.answerNaming(
+                            check, check.answer(naming: .person(party.ref)), who: party.name, for: target)
+                    }
                 },
                 create: { name in
-                    Task { await life.answerNaming(check, check.answer(naming: .name(name)), who: name) }
+                    let target = life.pairedLife
+                    Task { await life.answerNaming(check, check.answer(naming: .name(name)), who: name, for: target) }
                 }
             )
         }

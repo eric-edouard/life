@@ -72,6 +72,11 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
             case start, decline
             case unknown
         }
+
+        /// Whether this option is a put-off already covered by the dedicated Later control.
+        public var isPutOff: Bool {
+            icon == .later || ["not-now", "wait"].contains(id) || ["Later", "Not now", "Not yet"].contains(label)
+        }
     }
 
     public struct Clip: Decodable, Sendable, Equatable {
@@ -662,6 +667,25 @@ extension Decision {
 
     /// Its draft goes to someone Life only guesses: the guess is asked beside it (`confirm`).
     public var isRecipientGuessed: Bool { !(confirm ?? []).isEmpty }
+
+    /// The `kind` Life recorded for `ref` in `lifeLinks`; shared by in-app card links and expanded notifications.
+    public func linkKind(for ref: String) -> String? {
+        lifeLinks?.first { $0.ref == ref }?.kind.rawValue
+    }
+
+    /// One muted line on what a tap leads to (calendar add, paid run, or payment verification including a `maybe`
+    /// candidate transfer); shared by the app and expanded notifications.
+    public var needsFoot: String? {
+        if options.contains(where: { $0.adds == true }) {
+            return "Add: it goes in your calendar with these reminders."
+        }
+        if options.contains(where: { $0.runs == true }) { return "I search once and stop at the limit." }
+        if isPaymentLookedFor {
+            if doneSeen?.state == .maybe, let line = doneSeen?.line { return line }
+            return "I watch your bank and close this when the transfer shows."
+        }
+        return nil
+    }
 }
 
 extension String {

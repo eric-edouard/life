@@ -54,7 +54,7 @@ public struct ReadState<Value: Sendable>: Sendable {
             value = new
             loadedAt = asked
             phase = .loaded
-        case .failed(.unreachable): phase = .unreachable
+        case .failed(.unreachable), .failed(.offline): phase = .unreachable
         case .failed(.notPaired): phase = .notPaired
         case .failed(let error): phase = .failed(error.reason)
         }
@@ -77,6 +77,10 @@ public struct ReadState<Value: Sendable>: Sendable {
         case .loading, .loaded, .notPaired: return false
         }
     }
+
+    /// A read tried with nothing to show because the phone is offline or the Mac is unreachable (auto-retries on
+    /// reconnect, unlike terminal connector refusals).
+    public var isUnreachable: Bool { value == nil && phase == .unreachable }
 
     /// A read tried, with nothing to show: it failed or the Mac was out of reach (never one not tried yet).
     public var hasFailed: Bool {
@@ -132,6 +136,23 @@ extension ReadState.Shown {
     }
 }
 
+/// Outcome of one serialized read pass in `ReadFlights.runChecked`.
+public enum ReadOutcome: Sendable, Equatable {
+    case succeeded
+    case unreachable
+    case failed(String)
+    case stalePairing
+
+    /// Maps an `MCPError` to its retryable connectivity vs terminal failure outcome: both `.unreachable` (Mac down)
+    /// and `.offline` (iPhone has no internet) are connectivity failures that retry automatically on reconnect.
+    public static func of(_ error: MCPError) -> ReadOutcome {
+        switch error {
+        case .unreachable, .offline: .unreachable
+        default: .failed(error.reason)
+        }
+    }
+}
+
 /// One read of each kind at a time, plus one more pass: a read asked while one of its kind runs never runs beside it
 /// (the later of two would not always land last, and an older read would win). It joins the pass queued after the
 /// running one, or queues it, and returns once that pass ended: several asks during one read make one more pass.
@@ -144,28 +165,83 @@ public final class ReadFlights {
         let pairing: Int
     }
     private let generation: PairingGeneration
-    /// Each kind's last pass in a pairing, running or queued.
-    private var last: [Flight: Task<Void, Never>] = [:]
+    /// Each kind's last pass in a pairing, running or queued, returning that pass's outcome.
+    private var last: [Flight: Task<ReadOutcome, Never>] = [:]
     /// The kinds whose last pass has not started yet.
     private var queued: Set<Flight> = []
 
     public init(generation: PairingGeneration) { self.generation = generation }
 
-    public func run(_ key: String, _ read: @escaping @MainActor () async -> Void) async {
+    @discardableResult
+    public func runChecked(_ key: String, _ read: @escaping @MainActor () async -> ReadOutcome) async -> ReadOutcome {
         let flight = Flight(key: key, pairing: generation.current)
         if queued.contains(flight), let pass = last[flight] { return await pass.value }
         let before = last[flight]
         queued.insert(flight)
         // Its own task: a screen that leaves cancels its wait, never the read that others wait on too.
         let pass = Task { [generation] in
-            await before?.value
+            _ = await before?.value
             queued.remove(flight)
-            guard generation.current == flight.pairing else { return }
-            await read()
+            guard generation.current == flight.pairing else { return ReadOutcome.stalePairing }
+            return await read()
         }
         last[flight] = pass
-        await pass.value
+        let outcome = await pass.value
         if last[flight] == pass { last[flight] = nil }
+        return outcome
+    }
+
+    public func run(_ key: String, _ read: @escaping @MainActor () async -> Void) async {
+        _ = await runChecked(key) {
+            await read()
+            return .succeeded
+        }
+    }
+}
+
+/// Serializes and coalesces `ReadState<Value>.Event` reads per `(key, pairing)` on top of `ReadFlights` and delivers
+/// each pass's events to every caller that started or joined that pass, so no view is left spinning.
+@MainActor
+public final class ReadFanout<Value: Sendable> {
+    private struct Flight: Hashable {
+        let key: String
+        let pairing: Int
+    }
+    private let flights: ReadFlights
+    private let generation: PairingGeneration
+    private var queuedWaiters: [Flight: [(ReadState<Value>.Event) -> Void]] = [:]
+
+    public init(flights: ReadFlights, generation: PairingGeneration) {
+        self.flights = flights
+        self.generation = generation
+    }
+
+    /// Number of callers waiting on a queued pass for `key` in the current pairing.
+    public func queuedCount(_ key: String) -> Int {
+        queuedWaiters[Flight(key: key, pairing: generation.current)]?.count ?? 0
+    }
+
+    public func run(
+        _ key: String,
+        deliver: @escaping (ReadState<Value>.Event) -> Void,
+        read: @escaping @MainActor () async -> ReadState<Value>.Event?
+    ) async {
+        let current = generation.current
+        queuedWaiters = queuedWaiters.filter { $0.key.pairing == current }
+        let flight = Flight(key: key, pairing: current)
+        queuedWaiters[flight, default: []].append(deliver)
+        await flights.run(key) { [self] in
+            let waiters = queuedWaiters.removeValue(forKey: flight) ?? []
+            guard !waiters.isEmpty, generation.current == current else { return }
+            for waiter in waiters { waiter(.started) }
+            guard let event = await read(), generation.current == current else { return }
+            for waiter in waiters { waiter(event) }
+        }
+        // If `flights.run` skipped the pass (pairing changed before it started), drop stale waiters immediately
+        // instead of retaining captured closures until another fetch runs.
+        if generation.current != current {
+            queuedWaiters.removeValue(forKey: flight)
+        }
     }
 }
 

@@ -23,7 +23,7 @@ struct AnswerView: View {
                     case .markdown(let text):
                         MarkdownView(text: text, isAnswer: true)
                             .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
-                        if let ref = unfolded[i] { LinkUnfold(ref: ref).transition(Motion.appears) }
+                        if let ref = unfolded[i] { LinkUnfold(ref: ref).id(ref).transition(Motion.appears) }
                     case .block(let block): BlockView(block: block, actions: actions)
                     }
                 }
@@ -40,8 +40,9 @@ struct AnswerView: View {
             openURL(url)
             return .handled
         }
-        // An ask opens only when Life holds it; any other ref unfolds.
-        if LifeRefPage(ref) != .ask || life?.asks.ask(ref) != nil {
+        // Resolve destination once: whole matters, profiles, held asks, and card refs (`dec_…`, even before
+        // the thread refresh lands) open full-screen; evidence unfolds inline.
+        if LifeRefPage.opensFullScreenFromAnswer(ref, hasHeldAsk: life?.asks.ask(ref) != nil) {
             openURL(url)
             return .handled
         }
@@ -61,6 +62,56 @@ struct SituationView: View {
     }
 }
 
+/// Renders a fetched `life:` link (`LifeLinkRead`); shared by inline `LinkUnfold` and full-screen `AskFullScreenView`.
+struct FetchedLinkBody: View {
+    let read: LifeLinkRead
+    var paragraph: TypeStep = .body15
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        switch read {
+        case .person(let name, let line):
+            Text(verbatim: [name, line].compactMap { $0 }.joined(separator: "\n"))
+                .font(paragraph)
+                .foregroundStyle(Palette.fg)
+        case .entries(let entries, let empty, let next):
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                if entries.isEmpty {
+                    Text(empty)
+                        .font(paragraph)
+                        .foregroundStyle(Palette.muted)
+                } else {
+                    ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                            if let heading = entry.heading {
+                                Text(verbatim: heading)
+                                    .font(paragraph)
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(Palette.fg)
+                            }
+                            Text(verbatim: entry.body)
+                                .font(paragraph)
+                                .foregroundStyle(Palette.fg)
+                        }
+                    }
+                }
+                if let next {
+                    if let ref = next.ref, let url = URL.lifeOpen(ref) {
+                        Button(next.label) { openURL(url) }
+                            .buttonStyle(.pill(.quiet))
+                    } else {
+                        Text(next.label)
+                            .font(paragraph)
+                            .foregroundStyle(Palette.muted)
+                    }
+                }
+            }
+        case .text(let text):
+            MarkdownView(text: text, paragraph: paragraph, tone: Palette.fg)
+        }
+    }
+}
+
 /// Compact inline preview for a non-matter, non-person, non-ask `life:` link.
 struct LinkUnfold: View {
     let ref: String
@@ -69,19 +120,40 @@ struct LinkUnfold: View {
 
     var body: some View {
         Group {
-            switch read.value {
-            case .person(let name, let line)?: Text([name, line].compactMap { $0 }.joined(separator: "\n"))
-            case .text(let text)?: MarkdownView(text: text)
-            case nil:
-                if case .failed = read.phase {
-                    Text("Life didn't open it.").font(.line).foregroundStyle(Palette.muted)
-                } else {
-                    Spinner().frame(maxWidth: .infinity)
+            if let value = read.value {
+                FetchedLinkBody(read: value)
+            } else if read.phase == .unreachable {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    Text("Can’t reach your Mac")
+                        .font(.body15)
+                        .foregroundStyle(Palette.muted)
+                    Button("Try again") { Task { await load() } }
+                        .buttonStyle(.pill(.quiet))
                 }
+            } else if case .failed(let message) = read.phase {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    Text(message)
+                        .font(.body15)
+                        .foregroundStyle(Palette.muted)
+                    Button("Try again") { Task { await load() } }
+                        .buttonStyle(.pill(.quiet))
+                }
+            } else {
+                Spinner().frame(maxWidth: .infinity)
             }
         }
-        .task {
-            await life.fetch(ref) { read.apply($0) }
+        .task(id: ref) {
+            read = ReadState()
+            await load()
         }
+        .onChange(of: life.isOutOfReach) { wasOut, isOut in
+            if wasOut && !isOut && read.isUnreachable {
+                Task { await load() }
+            }
+        }
+    }
+
+    private func load() async {
+        await life.fetch(ref) { read.apply($0) }
     }
 }

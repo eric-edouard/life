@@ -15,6 +15,10 @@ const askLook = readFileSync(
   "apps/voice/apps/ios/Life/Items/AskLook.swift",
   "utf8"
 );
+const decisionSwift = readFileSync(
+  "apps/voice/apps/ios/Kit/Sources/LifeConnector/Models/Decision.swift",
+  "utf8"
+);
 const paymentSwift = readFileSync(
   "apps/voice/apps/ios/Kit/Sources/LifeConnector/Models/Payment.swift",
   "utf8"
@@ -41,11 +45,11 @@ test('t3-life-poc briefs point agents to fetch("ask/decision")', () => {
 });
 
 test("decisionShownOf stays aligned with iOS option hiding, footers, and bank apps", () => {
-  // Put-off option rules in Swift (`AskLook.swift`).
-  expect(askLook).toContain(
-    '["Not now", "Not yet"].contains(option.label) || option.id == "wait"'
+  // Put-off option rules in Swift (`Decision.swift:isPutOff`, used by `AskLook.swift`).
+  expect(decisionSwift).toContain(
+    'icon == .later || ["not-now", "wait"].contains(id) || ["Later", "Not now", "Not yet"].contains(label)'
   );
-  expect(askLook).toContain('$0.icon != .later && $0.id != "not-now"');
+  expect(askLook).toContain("if option.isPutOff { return false }");
   expect(askLook).not.toContain("if option.looks == true");
 
   const base = {
@@ -60,6 +64,7 @@ test("decisionShownOf stays aligned with iOS option hiding, footers, and bank ap
   for (const opt of [
     { id: "a", label: "Not now" },
     { id: "b", label: "Not yet" },
+    { id: "d", label: "Later" },
     { id: "wait", label: "Hold" },
     { id: "not-now", label: "Skip" },
     { icon: "later" as const, id: "c", label: "Soon" },
@@ -101,8 +106,9 @@ test("decisionShownOf stays aligned with iOS option hiding, footers, and bank ap
       "payment",
     ],
   ];
+  expect(askLook).toContain("check.needsFoot");
   for (const [line, ask, doneSeenBy] of footers) {
-    expect(askLook).toContain(line);
+    expect(decisionSwift).toContain(line);
     expect(decisionShownOf(ask, undefined, doneSeenBy)).toContain(
       `Footer: ${line}`
     );

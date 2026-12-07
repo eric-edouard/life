@@ -24,6 +24,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
     private struct Pending {
         let deliver: (UNNotificationContent) -> Void
         let original: UNNotificationContent
+        let life: URL?
+        let client: String?
         let received = ContinuousClock.now
     }
     /// The push waiting for its words, behind `lock`: the read and iOS's time limit end on any thread.
@@ -36,33 +38,44 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         guard let pushId = request.content.userInfo["pushId"] as? String else {
             return contentHandler(request.content)
         }
-        lock.withLock { pending = Pending(deliver: contentHandler, original: request.content) }
-        // Read from the Life paired now and no other, and kept with that Life's origin: a tap after another pairing never
-        // takes it as this one's.
-        let paired = LifeToken().load()?.endpoint.origin
+        // Read from the Life paired now and no other, and kept with that Life's origin and clientID: if unpaired when
+        // the push arrives, stamp it as unpaired and deliver immediately so a subsequent pairing cannot enrich or
+        // authorize actions on an old push.
+        guard let endpoint = LifeToken().load()?.endpoint else {
+            return contentHandler(request.content.stamped(life: nil, client: DecisionNotification.unpairedStamp))
+        }
+        let paired = endpoint.origin
+        let clientID = endpoint.clientID
+        lock.withLock {
+            pending = Pending(deliver: contentHandler, original: request.content, life: paired, client: clientID)
+        }
         if request.content.categoryIdentifier == CalendarNotification.category {
             Task {
-                let read = try? await Self.api.readAppointment(.pushId(pushId), at: paired)
-                deliver { $0.written(byAppointment: read) }
+                let read = try? await Self.api.readAppointment(.pushId(pushId), at: paired, clientID: clientID)
+                deliver { $0.written(byAppointment: read, life: paired, client: clientID) }
             }
             return
         }
         Task {
             let read = await DecisionNotification.read(
                 pushId: pushId, pairedWith: paired, asksFaceID: AppGroup.asksFaceIDToSend,
-                readPush: { try await Self.api.readInbox(pushId: pushId, at: $0) })
-            finish(with: read?.card, life: read?.life, badge: read?.badge)
+                readPush: { try await Self.api.readInbox(pushId: pushId, at: $0, clientID: clientID) })
+            finish(with: read?.card, life: read?.life, client: clientID, badge: read?.badge)
         }
     }
 
-    override func serviceExtensionTimeWillExpire() { finish(with: nil, life: nil, badge: nil, timedOut: true) }
+    override func serviceExtensionTimeWillExpire() {
+        finish(with: nil, life: nil, client: nil, badge: nil, timedOut: true)
+    }
 
     /// Delivers once, whichever of the read and the time limit comes first: the card's words and the badge, or the push
     /// as it came.
     /// A push shown as it came is a `notification.fallback` event: why (`timedOut`: iOS's time limit, `unread`: no card
     /// came back; the library's own events say why) and after how long, read with `bun run events notification`. Kept
     /// before the push is delivered: iOS may end the extension right after.
-    private func finish(with card: DecisionNotification?, life: URL?, badge: Int?, timedOut: Bool = false) {
+    private func finish(
+        with card: DecisionNotification?, life: URL?, client: String?, badge: Int?, timedOut: Bool = false
+    ) {
         guard let held = take() else { return }
         if card == nil {
             AppEvents.record(
@@ -72,7 +85,9 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                     "ms": String(Int((ContinuousClock.now - held.received) / .milliseconds(1))),
                 ])
         }
-        held.deliver(card.map { held.original.written(by: $0, life: life, badge: badge) } ?? held.original)
+        held.deliver(
+            card.map { held.original.written(by: $0, life: life, client: client, badge: badge) }
+                ?? held.original.stamped(life: held.life, client: held.client))
     }
 
     /// Delivers the push as `write` makes it of what came, once; the time limit delivers it as it came.
@@ -91,23 +106,38 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
 }
 
 extension UNNotificationContent {
+    /// Stamps a fallback notification with the receipt-time pairing `(life, client)` so a same-Mac re-pair never
+    /// authorizes actions from an offline or timed-out push.
+    nonisolated fileprivate func stamped(life: URL?, client: String?) -> UNNotificationContent {
+        guard life != nil || client != nil, let content = mutableCopy() as? UNMutableNotificationContent else {
+            return self
+        }
+        content.userInfo[DecisionNotification.lifeKey] = life?.absoluteString
+        content.userInfo[DecisionNotification.pairingKey] = client
+        return content
+    }
+
     /// An appointment's push with its words ("Added to your calendar", then its title, day and time), the appointment
-    /// kept for Remove and Open in Calendar; as it came when Life's read failed.
-    nonisolated fileprivate func written(byAppointment read: String?) -> UNNotificationContent {
+    /// kept for Remove and Open in Calendar with its issuing pairing `(life, client)`; stamped fallback on read failure.
+    nonisolated fileprivate func written(
+        byAppointment read: String?, life: URL?, client: String?
+    ) -> UNNotificationContent {
         guard let read, let appointment = try? Appointment.parsed(read),
             let content = mutableCopy() as? UNMutableNotificationContent
-        else { return self }
+        else { return stamped(life: life, client: client) }
         content.title = CalendarNotification.added
         content.body = appointment.line()
         content.userInfo[CalendarNotification.appointmentKey] = read
+        content.userInfo[DecisionNotification.lifeKey] = life?.absoluteString
+        content.userInfo[DecisionNotification.pairingKey] = client
         return content
     }
 
     /// This push with the card's words, its matter's thread, the card kept for the expanded view and the answer, and the
     /// badge its read gave (`nil`: the app's own count stands).
-    nonisolated fileprivate func written(by card: DecisionNotification, life: URL?, badge: Int?)
-        -> UNNotificationContent
-    {
+    nonisolated fileprivate func written(
+        by card: DecisionNotification, life: URL?, client: String?, badge: Int?
+    ) -> UNNotificationContent {
         guard let content = mutableCopy() as? UNMutableNotificationContent else { return self }
         content.title = card.title
         content.subtitle = card.subtitle
@@ -116,6 +146,7 @@ extension UNNotificationContent {
         content.categoryIdentifier = card.category
         content.userInfo[DecisionNotification.userInfoKey] = card.card
         content.userInfo[DecisionNotification.lifeKey] = life?.absoluteString
+        content.userInfo[DecisionNotification.pairingKey] = client
         content.badge = badge.map { NSNumber(value: $0) }
         return content
     }

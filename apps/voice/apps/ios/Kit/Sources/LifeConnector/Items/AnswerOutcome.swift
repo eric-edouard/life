@@ -9,10 +9,14 @@ public struct AnswerOutcome: Sendable, Equatable {
     public let line: String
 
     /// Nil while the answer neither looks for a step done nor ended with something to say.
-    public static func of(_ action: ActionState<ActionProof>, option: Decision.Option?, needs: [Decision.Need]?)
-        -> Self?
-    {
-        if action.isRunning, option?.looks == true { return Self(state: .looking, line: "Looking in your bank…") }
+    public static func of(
+        _ action: ActionState<ActionProof>, option: Decision.Option?, needs: [Decision.Need]?,
+        doneSeenBy: Decision.DoneSeenBy? = nil
+    ) -> Self? {
+        if action.isRunning, option?.looks == true {
+            let line = doneSeenBy == .access ? "Checking your Mac…" : "Looking in your bank…"
+            return Self(state: .looking, line: line)
+        }
         guard case .succeeded(.answered(let result), _) = action else { return nil }
         let need = { (kind: Decision.Need.Kind) in needs?.first { $0.kind == kind }?.line }
         if let added = result.changed?.added, added.error == nil {

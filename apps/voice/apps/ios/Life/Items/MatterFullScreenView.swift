@@ -6,6 +6,9 @@ struct MatterPresentation: Identifiable {
     let id = UUID()
     let matterId: String
     let title: String?
+    let origin: String?
+    let client: String?
+    let pairing: Int
 }
 
 /// Full-screen Matter view in the same editorial grammar as `AskFullScreenView` (`PageShell`):
@@ -43,6 +46,15 @@ struct MatterFullScreenView: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                 if let matter = read.value {
                     matterBody(matter)
+                } else if read.phase == .unreachable {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                        NoticeBlock(
+                            title: "Can’t reach your Mac",
+                            message: "It’ll open as soon as Life is back."
+                        )
+                        Button("Try again") { Task { await reread() } }
+                            .buttonStyle(.pill(.quiet))
+                    }
                 } else if case .failed = read.phase {
                     NoticeBlock(title: "Life didn't open it.")
                 } else {
@@ -65,6 +77,15 @@ struct MatterFullScreenView: View {
         .onChange(of: life.asks.items.value?.version) {
             Task { await reread() }
         }
+        .onChange(of: life.isOutOfReach) { _, isOutOfReach in
+            if !isOutOfReach, read.value == nil { Task { await reread() } }
+        }
+        .onChange(of: read.value != nil, initial: true) { _, isResolved in
+            life.setMatterResolved(presentation.id, isResolved)
+        }
+        .onDisappear {
+            life.setMatterResolved(presentation.id, false)
+        }
     }
 
     /// Who moves next on it, and his "I'm handling it" or hand-back.
@@ -76,8 +97,10 @@ struct MatterFullScreenView: View {
             matterId: id, mover: matter.whoMovesNext, detail: detail(of: matter),
             isOpen: matter.isOpen, isBusy: state.isRunning, isDisabled: life.isOutOfReach, failureReason: failure
         ) {
+            let (startPairing, target) = (life.asks.pairing, life.pairedLife)
             Task {
-                await life.holdMatter(id, isHis: matter.control != .owner)
+                await life.holdMatter(id, isHis: matter.control != .owner, for: target)
+                guard startPairing == life.asks.pairing else { return }
                 await reread()
             }
         }
@@ -235,6 +258,7 @@ struct MatterFullScreenView: View {
         let id = matter.row.id
         let what = isDropped ? "Drop" : "Close"
         return QuietChip(title, isBusy: life.state(of: .matter(id)).isRunning) {
+            let target = life.pairedLife
             door?.open(
                 .confirm(
                     .init(
@@ -244,8 +268,10 @@ struct MatterFullScreenView: View {
                             : "Every open step ends as done, and its to-do items are ticked.",
                         action: isDropped ? "Drop it" : "Mark done"
                     ) {
+                        let startPairing = life.asks.pairing
                         Task {
-                            await life.closeMatter(id, isDropped: isDropped)
+                            await life.closeMatter(id, isDropped: isDropped, for: target)
+                            guard startPairing == life.asks.pairing else { return }
                             await reread()
                         }
                     }))
@@ -264,6 +290,20 @@ struct MatterFullScreenView: View {
     private func formatted(_ date: Date) -> String { date.relativeDay(now: life.now(), withTime: true) }
 
     private func reread() async {
-        await life.readMatter(presentation.matterId) { read.apply($0) }
+        guard life.asks.pairing == presentation.pairing else { return }
+        if let origin = presentation.origin, !DecisionNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
+            return
+        }
+        if let client = presentation.client,
+            !DecisionNotification.isOf(
+                life: presentation.origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID)
+        {
+            return
+        }
+        await life.readMatter(
+            presentation.matterId, at: presentation.origin.flatMap(URL.init(string:)), clientID: presentation.client
+        ) {
+            read.apply($0)
+        }
     }
 }

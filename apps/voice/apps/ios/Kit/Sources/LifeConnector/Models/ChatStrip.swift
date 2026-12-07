@@ -152,15 +152,25 @@ extension Decision {
         public let fields: [Field]
     }
 
-    /// Its mail sheet; nil for a chat's draft. The thread's line is `recent`'s, else the stamped quote; `To` keeps the
-    /// "~" of a recipient Life only guesses; `Cc` shows only when set.
+    /// Its mail sheet; nil for a chat's draft. Strips a repeated subject prefix from `draft.quoted` and keeps
+    /// whichever of the stored quote body or `recent` preview carries more body text (preserving `recent`'s timestamp
+    /// and time zone); `To` keeps the "~" of a recipient Life only guesses; `Cc` shows only when set.
     public var mailSheet: MailSheet? {
         guard let draft, draft.isMail else { return nil }
-        let thread =
-            draft.recent?.last.map {
+        let lastRecent = draft.recent?.last
+        let thread: MailSheet.Thread?
+        if let quoted = draft.quoted {
+            let quotedBody = Self.mailQuoteBody(quoted.text, subject: quoted.subject)
+            let recentBody = lastRecent?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let text = quotedBody.count >= recentBody.count ? quotedBody : recentBody
+            thread = MailSheet.Thread(
+                sender: lastRecent?.sender.name ?? quoted.sender,
+                at: lastRecent?.at, timeZone: lastRecent?.timeZone, text: text)
+        } else {
+            thread = lastRecent.map {
                 MailSheet.Thread(sender: $0.sender.name, at: $0.at, timeZone: $0.timeZone, text: $0.text ?? "")
             }
-            ?? draft.quoted.map { MailSheet.Thread(sender: $0.sender, at: nil, text: $0.text) }
+        }
         let fields: [(String, String?, Bool)] = [
             ("From", draft.from, false), ("To", (isRecipientGuessed ? "~ " : "") + draft.to, false),
             ("Cc", draft.cc, false), ("Subject", draft.subject, true),
@@ -170,6 +180,33 @@ extension Decision {
             fields: fields.compactMap { label, value, isBold in
                 value.map { MailSheet.Field(label: label, value: $0, isBold: isBold) }
             })
+    }
+
+    /// Drops a leading subject line (matching raw or `Re:`/`Fwd:`-stripped subject, or a single-line quote cut
+    /// mid-subject at the server's 300 UTF-16-unit boundary) while preserving short legacy body-only quotes.
+    private static func mailQuoteBody(_ text: String, subject: String?) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let subject = subject?.trimmingCharacters(in: .whitespacesAndNewlines), !subject.isEmpty else {
+            return trimmed
+        }
+        let lines = trimmed.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard let first = lines.first else { return "" }
+        let firstTrimmed = first.trimmingCharacters(in: .whitespaces)
+        let strippedFirst = stripReplyPrefix(firstTrimmed)
+        let strippedSubject = stripReplyPrefix(subject)
+        let clipped = strippedFirst.trimmingCharacters(in: CharacterSet(charactersIn: "…"))
+        let isClippedAtServerCutoff = lines.count == 1 && text.utf16.count >= 300
+        let isSubjectLine =
+            firstTrimmed == subject
+            || strippedFirst == strippedSubject
+            || (isClippedAtServerCutoff && !clipped.isEmpty && strippedSubject.hasPrefix(clipped))
+        guard isSubjectLine else { return trimmed }
+        return lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func stripReplyPrefix(_ line: String) -> String {
+        line.replacingOccurrences(
+            of: #"^(?:(?:re|fwd|fw)\s*:\s*)+"#, with: "", options: [.regularExpression, .caseInsensitive])
     }
 }
 

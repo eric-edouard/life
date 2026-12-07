@@ -128,13 +128,13 @@ export const drawnAs: Record<string, RegExp> = {
   "need kind: place": /\bNeedRows\(/,
   "need kind: qr": /\bPayCodeBox\(/,
   "need kind: text": /\bNeedRows\(/,
-  "option flag: adds": /\$0\.adds\b|changed\?\.added/,
-  "option flag: icon": /\$0\.icon\b/,
+  "option flag: adds": /\$0\.adds\b|changed\?\.added|AnswerOutcome\.of\(/,
+  "option flag: icon": /\$0\.icon\b|\.isPutOff\b/,
   "option flag: id": /\boption\.id\b/,
   "option flag: label": /\boption\.label\b/,
   // His look is drawn through Kit's `AnswerOutcome` ("Looking in your bank…") on the Ask screen.
   "option flag: looks": /\.looks\b|AnswerOutcome\.of\(/,
-  "option flag: runs": /\$0\.runs\b|changed\?\.ran/,
+  "option flag: runs": /\$0\.runs\b|changed\?\.ran|AnswerOutcome\.of\(/,
   // His three marks, drawn by the rating row; the mapping from its marks is `RatingMark.of`.
   "rating mark: bad": /\bRatingMark\.of\b/,
   "rating mark: good": /\bRatingMark\.of\b/,

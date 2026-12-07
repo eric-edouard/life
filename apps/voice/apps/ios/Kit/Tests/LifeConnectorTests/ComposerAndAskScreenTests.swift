@@ -21,6 +21,15 @@ import Testing
     #expect(keys("Look", files: [false]) == .send(isLit: false))
     // A send that takes no files (a matter's conversation) is lit by its words alone.
     #expect(keys("Look", files: [false], takes: false) == .send(isLit: true))
+    // An unresolved or offline overlay keeps Send unlit even with typed text or uploaded files, unless editing a draft.
+    #expect(
+        Composer.keys(
+            isWorking: false, isEditingDraft: false, text: "Look", filesUp: [true], takesFiles: true, canSend: false)
+            == .send(isLit: false))
+    #expect(
+        Composer.keys(
+            isWorking: false, isEditingDraft: true, text: "Look", filesUp: [], takesFiles: false, canSend: false)
+            == .send(isLit: true))
 }
 
 @Test func theWordsTakeTheirOwnRowOnceHeIsInTheFieldHoldsWordsOrDictates() {

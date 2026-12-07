@@ -133,21 +133,27 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Shortcuts and the Recording control may launch the app just to run an intent; it reaches capture here.
         let capture = capture
         AppDependencyManager.shared.add(dependency: capture)
-        capture.notifier.card = { [weak self] pushId, kept, life in
-            await self?.life.notifiedCard(pushId: pushId, kept: kept, life: life)
+        capture.notifier.card = { [weak self] pushId, kept, life, client in
+            await self?.life.notifiedCard(pushId: pushId, kept: kept, life: life, client: client)
         }
         capture.notifier.answer = { [weak self] check, request, life in
-            guard let self else { return ("Not answered.", "Open Life and try again.") }
-            await self.life.answer(request, for: life)
-            // Life's own words say how it went; a tap that is still running or never ran says so too.
-            let ended = self.life.state(of: .answer(ref: request.ref))
-            self.life.forget(.answer(ref: request.ref))
-            if let said = ended.heldAnswerWords(as: "Done") { return (said.isDone ? "Done" : "Not done", said.words) }
-            return ("Not answered.", "Open Life to check \(check.title).")
+            guard let self else { return ("Not sure.", "Open Life to check \(check.title) before trying again.") }
+            let ended = await self.life.answer(request, for: life, queueIfOutOfReach: false)
+            if self.life.pairedLife?.generation == life.generation {
+                self.life.forget(.answer(ref: request.ref))
+            }
+            return ended.notificationOutcome(for: check, request: request)
         }
-        capture.notifier.removeAppointment = { [weak self] id in
-            guard case .succeeded? = await self?.life.changeAppointment(id, isOn: false) else { return false }
+        capture.notifier.removeAppointment = { [weak self] id, life, client in
+            guard case .succeeded? = await self?.life.removeNotifiedAppointment(id, life: life, client: client) else {
+                return false
+            }
             return true
+        }
+        capture.notifier.canOpenAppointment = { [weak self] origin, client in
+            guard let self else { return false }
+            return DecisionNotification.isOf(
+                life: origin, client: client, pairedWith: self.life.pairedOrigin, clientID: self.life.pairedClientID)
         }
         let sync = sync
         AppDependencyManager.shared.add(dependency: sync)

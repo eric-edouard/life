@@ -17,26 +17,34 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// Awaited before each `read_person_pictures` answers: a test holds a call there.
     var picturesHeld: @Sendable () async -> Void = {}
 
-    func readInbox(pushId: String, at origin: URL?) async throws -> String { "{}" }
+    func readInbox(pushId: String, at origin: URL?, clientID: String?) async throws -> String { "{}" }
     func readDesignCatalog(ifNot: String?) async throws -> String { "{}" }
     func readThread(before: String?, ifNot: String?) async throws -> String { "{}" }
     /// What `fetch` answers: a test holds it, or fails it.
     var fetched: @Sendable () async throws -> String = { "" }
-    func fetch(_ ref: String) async throws -> String { try await fetched() }
+    var fetchedOrigins: [URL?] = []
+    func fetch(_ ref: String, at origin: URL?, clientID: String?) async throws -> String {
+        fetchedOrigins.append(origin)
+        return try await fetched()
+    }
     func readPersonPictures(_ ids: [String]) async throws -> String {
         pictureCalls.withLock { $0.append(ids) }
         await picturesHeld()
         if picturesDown.withLock({ $0 }) { throw MCPError.unreachable }
         return try wireText("life/read_person_pictures.json")
     }
-    func readPart(_ ref: String) async throws -> String { try wireText("life/read_people_and_organizations_now.json") }
     func readPeople() async throws -> String { try wireText("life/read_people_and_organizations.json") }
     func readIntegrations() async throws -> String { "[]" }
-    func readMatter(_ id: String) async throws -> String { try wireText("life/read_matter.json") }
-    func readAppointment(_ key: AppointmentKey, at origin: URL?) async throws -> String {
+    var matterOrigins: [URL?] = []
+    func readMatter(_ id: String, at origin: URL?, clientID: String?) async throws -> String {
+        matterOrigins.append(origin)
+        return try wireText("life/read_matter.json")
+    }
+    func readAppointment(_ key: AppointmentKey, at origin: URL?, clientID: String?) async throws -> String {
         try wireText("life/read_appointments.json")
     }
-    func changeAppointment(_ appointment: String, isOn: Bool, at origin: URL?) async throws -> String {
+    func changeAppointment(_ appointment: String, isOn: Bool, at origin: URL?, clientID: String?) async throws -> String
+    {
         try wireText("life/change_appointment_removed.json")
     }
 
@@ -47,11 +55,13 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func changeSetting(aura: AuraSetting) async throws -> String { "{}" }
     /// Each `matter-holder` correction asked: the matter, and whether he takes it.
     let holds = Mutex<[(String, Bool)]>([])
-    func holdMatter(_ id: String, isHis: Bool) async throws -> String {
+    func holdMatter(_ id: String, isHis: Bool, at origin: URL?, clientID: String?) async throws -> String {
         holds.withLock { $0.append((id, isHis)) }
         return #"{"done":[]}"#
     }
-    func closeMatter(_ id: String, isDropped: Bool) async throws -> String { #"{"done":[]}"# }
+    func closeMatter(_ id: String, isDropped: Bool, at origin: URL?, clientID: String?) async throws -> String {
+        #"{"done":[]}"#
+    }
     func askMainSession(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
@@ -60,11 +70,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         return try await asked(onProgress)
     }
 
-    func uploadFile(_ data: Data, type: String) async throws -> String { "file_1" }
-    func readFile(_ id: String) async throws -> Data { Data() }
+    func uploadFile(_ data: Data, type: String, at origin: URL?, clientID: String?) async throws -> String { "file_1" }
+    func readFile(_ id: String, at origin: URL?, clientID: String?) async throws -> Data { Data() }
 
     func answerCheck(
-        _ answer: AnswerRequest, answerKey: String, at origin: URL, onProgress: @escaping @Sendable (Data) -> Void
+        _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String?,
+        onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
         keys.withLock { $0.append(answerKey) }
         requests.withLock { $0.append(answer) }
@@ -357,9 +368,9 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
 
 @Test func aQueueHoldsOneAnswerPerAskInOrderAndAReplacementTakesItsPlace() {
     var queue = QueuedAnswers()
-    queue.add(AnswerRequest(ref: "a", options: ["send"]), key: "k1", origin: lifeA, at: at)
-    queue.add(AnswerRequest(ref: "b", options: ["send"]), key: "k2", origin: lifeA, at: at)
-    queue.add(AnswerRequest(ref: "a", options: ["later"]), key: "k3", origin: lifeA, at: at)
+    queue.add(AnswerRequest(ref: "a", options: ["send"]), key: "k1", origin: lifeA, clientID: "client-a", at: at)
+    queue.add(AnswerRequest(ref: "b", options: ["send"]), key: "k2", origin: lifeA, clientID: "client-a", at: at)
+    queue.add(AnswerRequest(ref: "a", options: ["later"]), key: "k3", origin: lifeA, clientID: "client-a", at: at)
     #expect(queue.entries.map(\.request.ref) == ["b", "a"])
     #expect(queue.entries.map(\.key) == ["k2", "k3"])
     #expect(queue.entries.last?.request.options == ["later"])
@@ -369,8 +380,8 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
 
 @Test func aQueueReplayedAfterACrashSendsEachAnswerOnceWithItsOwnKey() async throws {
     var queue = QueuedAnswers()
-    queue.add(AnswerRequest(ref: "a", options: ["send"]), key: "k1", origin: lifeA, at: at)
-    queue.add(AnswerRequest(ref: "b", options: ["done"]), key: "k2", origin: lifeA, at: at)
+    queue.add(AnswerRequest(ref: "a", options: ["send"]), key: "k1", origin: lifeA, clientID: "client-a", at: at)
+    queue.add(AnswerRequest(ref: "b", options: ["done"]), key: "k2", origin: lifeA, clientID: "client-a", at: at)
     // Kept on disk and read back, as a crash leaves it.
     var kept = try JSONDecoder().decode(QueuedAnswers.self, from: JSONEncoder().encode(queue))
     let life = FakeLife()

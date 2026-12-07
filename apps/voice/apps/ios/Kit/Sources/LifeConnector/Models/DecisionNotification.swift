@@ -25,18 +25,38 @@ public struct DecisionNotification: Sendable, Equatable {
     /// The card `pushId` names in a `read_inbox` reply, as its notification; nil when it is not open (or unreadable).
     /// `asksFaceID`: his setting that Send waits for Face ID, which only the phone can ask, so the Watch gets no Send.
     public static func of(pushId: String, inbox: String, asksFaceID: Bool) -> DecisionNotification? {
-        found(pushId: pushId, in: inbox).map { of($0.check, card: $0.card, asksFaceID: asksFaceID) }
+        if case .found(let check, let card) = find(pushId: pushId, in: inbox) {
+            return of(check, card: card, asksFaceID: asksFaceID)
+        }
+        return nil
     }
 
-    /// The card `pushId` names in a `read_inbox` reply, with its JSON as Life sent it.
-    private static func found(pushId: String, in inbox: String) -> (check: Decision, card: String)? {
+    private enum InboxLookup {
+        case found(check: Decision, card: String)
+        case notFound
+        case unreadableCard(String)
+        case unreadable(String)
+    }
+
+    /// Distinguishes an authoritative absence (valid `decisions` array without `pushId`) from an unreadable inbox reply
+    /// or a positively matched card this build cannot decode.
+    private static func find(pushId: String, in inbox: String) -> InboxLookup {
         guard
             let read = try? JSONSerialization.jsonObject(with: Data(inbox.utf8)) as? [String: Any],
-            let found = (read["decisions"] as? [[String: Any]])?.first(where: { $0["pushId"] as? String == pushId }),
-            let data = try? JSONSerialization.data(withJSONObject: found),
-            let check = try? LibraryStore.feedDecoder.decode(Decision.self, from: data)
-        else { return nil }
-        return (check, String(decoding: data, as: UTF8.self))
+            let decisions = read["decisions"] as? [[String: Any]]
+        else {
+            return .unreadable("Couldn’t read Life’s reply.")
+        }
+        guard let matched = decisions.first(where: { $0["pushId"] as? String == pushId }) else {
+            return .notFound
+        }
+        do {
+            let data = try JSONSerialization.data(withJSONObject: matched)
+            let check = try LibraryStore.feedDecoder.decode(Decision.self, from: data)
+            return .found(check: check, card: String(decoding: data, as: UTF8.self))
+        } catch {
+            return .unreadableCard("Couldn’t read this card.")
+        }
     }
 
     static func of(_ check: Decision, card: String, asksFaceID: Bool) -> DecisionNotification {
@@ -69,17 +89,30 @@ public struct DecisionNotification: Sendable, Equatable {
     public static let userInfoKey = "decision"
     /// Where it keeps the origin of the Life the decision was read from.
     public static let lifeKey = "decisionLife"
+    /// Where it keeps the nonsecret pairing identifier (`endpoint.clientID`) so two Mac Link Macs sharing a loopback
+    /// origin remain distinguishable.
+    public static let pairingKey = "decisionClient"
+    /// Sentinel written to `pairingKey` when the service extension receives a push while the phone is unpaired, so a
+    /// subsequent pairing to the same Mac never authorizes actions on that notification.
+    public static let unpairedStamp = "unpaired"
+
     /// The decision kept with its notification (`userInfo[userInfoKey]`, written by the service extension).
     public static func card(in userInfo: [AnyHashable: Any]) -> Decision? {
         (userInfo[userInfoKey] as? String).flatMap(check)
     }
 
-    /// The card a notification kept, if it is this push's and was read from the Life the phone is paired with now
-    /// (`life`, its `lifeKey`; `isOf`); nil otherwise, an older notification that names no Life included.
-    public static func check(_ card: String?, pushId: String, life: String?, pairedWith paired: URL?) -> Decision? {
-        guard let card, isOf(life: life, pairedWith: paired), let check = check(card),
-            check.pushId == pushId
-        else { return nil }
+    /// The card a notification kept, if it is this push's and was read from the pairing the phone holds now
+    /// (`life` and, when `clientID` is supplied, `client`); nil otherwise, including an older notification that lacks
+    /// `decisionClient` so the caller resolves `pushId` against the current Mac before using any card.
+    public static func check(
+        _ card: String?, pushId: String, life: String?, client: String? = nil,
+        pairedWith paired: URL?, clientID: String? = nil
+    ) -> Decision? {
+        let matches =
+            clientID != nil
+            ? isOf(life: life, client: client, pairedWith: paired, clientID: clientID)
+            : isOf(life: life, pairedWith: paired)
+        guard let card, matches, let check = check(card), check.pushId == pushId else { return nil }
         return check
     }
 
@@ -90,17 +123,77 @@ public struct DecisionNotification: Sendable, Equatable {
         life != nil && life == paired?.absoluteString
     }
 
-    /// The card a notification names, as the Life paired now has it: the one it kept (`check(_:pushId:life:pairedWith:)`),
-    /// else Life's own read of that card from that Life alone (`readPush`, `read_inbox` by its `pushId` at the origin it
-    /// is given, which no limit cuts off; a pushId of another Life names nothing there). Nil when it is not open there.
+    /// Whether an explicitly stamped notification (`life` or `client` present) disagrees with the current pairing
+    /// `(origin, clientID)`, including a pre-upgrade partial stamp (`life` present without `client`) when the phone
+    /// holds a `clientID`. Completely unstamped notifications (both nil) are not mismatched and still resolve `pushId`.
+    public static func isMismatchedStamp(
+        life: String?, client: String?, pairedWith origin: URL?, clientID: String?
+    ) -> Bool {
+        if client == unpairedStamp { return true }
+        let hasLife = life.map { !$0.isEmpty } ?? false
+        let hasClient = client.map { !$0.isEmpty } ?? false
+        if hasLife, life != origin?.absoluteString { return true }
+        if hasClient, clientID != nil, client != clientID { return true }
+        if hasLife, !hasClient, clientID != nil { return true }
+        return false
+    }
+
+    /// Outcome of resolving a notification's `pushId` against the current pairing.
+    public enum Lookup: Sendable, Equatable {
+        case found(Decision)
+        case notFound
+        /// The inbox positively contained `pushId`, but this build could not decode its `Decision` payload.
+        case unreadableCard(String)
+        case unreachable
+        case failed(String)
+    }
+
+    /// The card a notification names, preserving whether a miss was an authoritative absence (`.notFound`), an offline/
+    /// unreachable transport (`.unreachable`), or a connector failure (`.failed`). Rejects an explicitly mismatched
+    /// `(life, client)` stamp before any network read so a re-pair to the same Mac never answers an old notification.
+    public static func lookup(
+        pushId: String, kept: String?, life: String?, client: String? = nil,
+        pairedWith paired: URL?, clientID: String? = nil,
+        readPush: @Sendable (URL) async throws -> String
+    ) async -> Lookup {
+        if isMismatchedStamp(life: life, client: client, pairedWith: paired, clientID: clientID) {
+            return .notFound
+        }
+        if let check = check(kept, pushId: pushId, life: life, client: client, pairedWith: paired, clientID: clientID) {
+            return .found(check)
+        }
+        guard let paired else { return .notFound }
+        do {
+            let read = try await readPush(paired)
+            switch find(pushId: pushId, in: read) {
+            case .found(let check, _): return .found(check)
+            case .notFound: return .notFound
+            case .unreadableCard(let message): return .unreadableCard(message)
+            case .unreadable(let message): return .failed(message)
+            }
+        } catch {
+            switch ReadOutcome.of(MCPError.of(error)) {
+            case .unreachable: return .unreachable
+            case .failed(let message): return .failed(message)
+            case .succeeded, .stalePairing: return .notFound
+            }
+        }
+    }
+
+    /// The card a notification names, as the Life paired now has it (`lookup`): nil when absent, mismatched, or unread.
     /// The one door to a notification's card: opening it, and every answer from it, Send included.
     public static func card(
-        pushId: String, kept: String?, life: String?, pairedWith paired: URL?,
+        pushId: String, kept: String?, life: String?, client: String? = nil,
+        pairedWith paired: URL?, clientID: String? = nil,
         readPush: @Sendable (URL) async throws -> String
     ) async -> Decision? {
-        if let check = check(kept, pushId: pushId, life: life, pairedWith: paired) { return check }
-        guard let paired, let read = try? await readPush(paired) else { return nil }
-        return found(pushId: pushId, in: read)?.check
+        if case .found(let check) = await lookup(
+            pushId: pushId, kept: kept, life: life, client: client,
+            pairedWith: paired, clientID: clientID, readPush: readPush)
+        {
+            return check
+        }
+        return nil
     }
 
     /// The service extension's read of a push's card: from the Life paired when the push arrived (`paired`) and no other
@@ -121,26 +214,37 @@ public struct DecisionNotification: Sendable, Equatable {
         try? LibraryStore.feedDecoder.decode(Decision.self, from: Data(card.utf8))
     }
 
-    /// The card's answers that take one tap, as its notification's buttons (action id, his button's words): its one-tap
-    /// options and its Send. One that needs a person, a name or his words opens the card instead.
-    public static func buttons(_ check: Decision) -> [(id: String, label: String)] {
-        check.options.compactMap {
-            isOneTap($0, of: check)
-                ? ("\(optionPrefix)\($0.id)", $0.label) : isSend($0, of: check) ? (send, $0.label) : nil
+    /// Eligible non-put-off notification action pairs (`id`, `option`) in the card's display order: one source of truth
+    /// for `mainButton` and `actions`.
+    private static func eligibleActions(_ check: Decision) -> [(id: String, option: Decision.Option)] {
+        check.optionsInOrder.compactMap { opt in
+            guard !opt.isPutOff else { return nil }
+            if isOneTap(opt, of: check) {
+                return ("\(optionPrefix)\(opt.id)", opt)
+            }
+            if isSend(opt, of: check) {
+                return (send, opt)
+            }
+            return nil
         }
     }
 
     /// Needs nothing more than the tap, and acts on nothing outward.
-    /// A tap that is his word a step is done waits for Undo in the app, and a hand-over to an agent hands the goal only
-    /// the card shows: never a notification's button.
+    /// A tap that is his word a step is done waits for Undo in the app, a hand-over to an agent hands the goal only
+    /// the card shows, a voice card needs its audio clips, a name card's Organization opens the create sheet, and
+    /// `looks` actions are allowed only on explicit `.access` cards ("I'm at my Mac"): payment checks (whether
+    /// delivered as `.payment` or `.tap`) stay in the app so stale notifications never confirm live bank matches.
     public static func isOneTap(_ option: Decision.Option, of check: Decision) -> Bool {
-        option.takes == nil && option.outgoing != true && option.ends == nil
-            && !check.isHandOver(option)
+        check.group != .voice && option.takes == nil && option.outgoing != true && option.ends == nil
+            && (option.looks != true || check.doneSeenBy == .access)
+            && !check.isHandOver(option) && !check.createsOrganizationBySheet(option)
     }
 
-    /// Sends the card's draft, shown whole above it; never on a card that asks who its recipient is (`confirm`).
+    /// Sends the card's draft, shown whole above it; never on a card that asks who its recipient is (`confirm`) or
+    /// while its draft is being redone.
     private static func isSend(_ option: Decision.Option, of check: Decision) -> Bool {
         option.outgoing == true && option.takes == nil && check.draft != nil && !check.isRecipientGuessed
+            && !check.isRedoing
     }
 
     private static func sendOption(_ check: Decision) -> Decision.Option? {
@@ -157,38 +261,56 @@ public struct DecisionNotification: Sendable, Equatable {
     /// The send category's Send (the Watch shows it), for the phone or Watch unlocked; the expanded view builds its own
     /// from `buttons`.
     public static var sendAction: UNNotificationAction {
-        UNNotificationAction(identifier: send, title: "Send", options: [.authenticationRequired])
+        UNNotificationAction(
+            identifier: send, title: "Send", options: [.authenticationRequired],
+            icon: UNNotificationActionIcon(systemImageName: "paperplane"))
     }
 
     /// Later: the one word a button carries.
     public static var laterAction: UNNotificationAction {
-        UNNotificationAction(identifier: later, title: "Later", options: [])
+        UNNotificationAction(
+            identifier: later, title: "Later", options: [],
+            icon: UNNotificationActionIcon(systemImageName: "clock"))
     }
 
     /// Reply…: his own words, typed or dictated. A category's button, so the Watch shows it.
     public static var replyAction: UNTextInputNotificationAction {
         UNTextInputNotificationAction(
-            identifier: reply, title: "Reply…", options: [.authenticationRequired], textInputButtonTitle: "Tell",
-            textInputPlaceholder: "Your words")
+            identifier: reply, title: "Reply…", options: [.authenticationRequired],
+            icon: UNNotificationActionIcon(systemImageName: "text.bubble"),
+            textInputButtonTitle: "Tell", textInputPlaceholder: "Your words")
     }
 
     /// Use the same main option as the open card. If it needs input, never promote a different action to its place.
-    private static func mainButton(_ check: Decision) -> (id: String, label: String)? {
-        let option = check.recommended.map { id in check.options.first { $0.id == id } } ?? check.filled
-        guard let option, option.label != laterAction.title else { return nil }
-        let id = isSend(option, of: check) ? send : optionPrefix + option.id
-        return buttons(check).first { $0.id == id }
+    private static func mainButton(
+        _ check: Decision, among eligible: [(id: String, option: Decision.Option)]? = nil
+    ) -> (id: String, option: Decision.Option)? {
+        guard let targetId = check.recommended ?? check.filled?.id else { return nil }
+        return (eligible ?? eligibleActions(check)).first { $0.option.id == targetId }
     }
 
-    /// The main answer when eligible, then Later. Only a card that takes his words offers Reply instead.
+    /// Up to 4 smart actions for the expanded notification: the recommended/main option first, then other eligible
+    /// one-tap options (in card order), then Reply… (when the card takes his own words, drafts included), then Later.
     public static func actions(_ check: Decision) -> [UNNotificationAction] {
-        if let pick = mainButton(check) {
-            return [
-                UNNotificationAction(identifier: pick.id, title: pick.label, options: [.authenticationRequired]),
-                laterAction,
-            ]
+        let maxActions = 4
+        let trailing: [UNNotificationAction] =
+            check.takesOwnWords ? [replyAction, laterAction] : [laterAction]
+        let optionSlots = max(0, maxActions - trailing.count)
+
+        let eligible = eligibleActions(check)
+        let main = mainButton(check, among: eligible)
+        let ordered =
+            (main.map { [$0] } ?? [])
+            + eligible.filter { item in main.map { $0.id != item.id } ?? true }
+
+        let picked = ordered.prefix(optionSlots).map { id, opt in
+            var opts: UNNotificationActionOptions = [.authenticationRequired]
+            if opt.icon == .drop { opts.insert(.destructive) }
+            let symbol = id == send ? "paperplane" : opt.icon?.symbol
+            let icon = symbol.map { UNNotificationActionIcon(systemImageName: $0) }
+            return UNNotificationAction(identifier: id, title: opt.label, options: opts, icon: icon)
         }
-        return check.takesOwnWords ? [replyAction, laterAction] : [laterAction]
+        return picked + trailing
     }
 
     /// The answer a tapped action gives: one of `buttons`, or his words through `reply`; nil when the card can't be
@@ -230,6 +352,34 @@ public struct DecisionNotification: Sendable, Equatable {
             .compactMap(\.self).joined(separator: "\n")
     }
 
+    /// Whether a notification stamped with `life` and `client` belongs to the currently paired `(origin, clientID)`.
+    public static func isOf(life: String?, client: String?, pairedWith origin: URL?, clientID: String?) -> Bool {
+        guard isOf(life: life, pairedWith: origin), let client, !client.isEmpty, let clientID, !clientID.isEmpty else {
+            return false
+        }
+        return client == clientID
+    }
+
+    /// Builds the app's registered `life://open?ref=<ref>&life=<origin>&client=<clientID>[&kind=<kind>]` deep link for
+    /// a decoded `life:` ref. Requires both `life` and `client` so an older notification or another Mac Link pairing
+    /// sharing the same loopback origin never routes its ref into a different paired Life.
+    public static func deepLink(ref: String, life: String?, client: String?, kind: String? = nil) -> URL? {
+        guard !ref.isEmpty, let life, !life.isEmpty, let client, !client.isEmpty else { return nil }
+        var components = URLComponents()
+        components.scheme = "life"
+        components.host = "open"
+        var items = [
+            URLQueryItem(name: "ref", value: ref),
+            URLQueryItem(name: "life", value: life),
+            URLQueryItem(name: "client", value: client),
+        ]
+        if let kind, !kind.isEmpty {
+            items.append(URLQueryItem(name: "kind", value: kind))
+        }
+        components.queryItems = items
+        return components.url
+    }
+
     /// `text` on one line, cut at a word to at most `limit` characters with "…".
     static func clipped(_ text: String, to limit: Int) -> String {
         let line = text.split(whereSeparator: \.isNewline).joined(separator: " ")
@@ -243,21 +393,54 @@ public struct DecisionNotification: Sendable, Equatable {
 /// Asks opened from notifications, retained independently until a whole thread read asked after their tap.
 public struct PushedCards {
     private var held: [(ask: ThreadAsk, at: Date)] = []
+    /// Held or watched refs that an authoritative thread read asked after their tap confirmed are no longer open.
+    public private(set) var withdrawn: Set<String> = []
+    /// Latest authoritative whole-thread reconciliation (`asked` timestamp and the ask refs it contained), so a slower
+    /// targeted lookup started earlier cannot reopen a card that newer read already confirmed absent.
+    private var lastReconciled: (asked: Date, refs: Set<String>)?
 
     public init() {}
     public var asks: [ThreadAsk] { held.map(\.ask) }
 
-    public mutating func hold(_ ask: ThreadAsk, at: Date) {
+    /// Holds `ask` from a notification lookup started at `at`. Returns `false` and marks `ask.ref` withdrawn if an
+    /// authoritative thread read asked at or after `at` already reconciled without `ask.ref`.
+    @discardableResult
+    public mutating func hold(_ ask: ThreadAsk, at: Date) -> Bool {
+        if let existing = held.first(where: { $0.ask.ref == ask.ref }), at < existing.at {
+            return true
+        }
+        if let lastReconciled, !(lastReconciled.asked < at), !lastReconciled.refs.contains(ask.ref) {
+            withdrawn.insert(ask.ref)
+            return false
+        }
+        withdrawn.remove(ask.ref)
         held.removeAll { $0.ask.ref == ask.ref }
         held.append((ask, at))
+        return true
     }
 
-    public mutating func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
+    public mutating func pruneWithdrawn(keeping activeRefs: Set<String>) {
+        withdrawn = withdrawn.intersection(activeRefs)
+    }
+
+    public mutating func reconcile(
+        _ read: ThreadRead, asked: Date, scroll: inout ThreadScroll, watching: [String] = []
+    ) {
+        if lastReconciled == nil || !(asked < lastReconciled!.asked) {
+            lastReconciled = (asked: asked, refs: Set(read.asks.map(\.ref)))
+        }
+        withdrawn = withdrawn.filter { read.ask($0) == nil }
+        for item in held where !(asked < item.at) && read.ask(item.ask.ref) == nil {
+            withdrawn.insert(item.ask.ref)
+        }
         if case .focus(let ref) = scroll.target,
             held.contains(where: { $0.ask.ref == ref && !(asked < $0.at) }), read.ask(ref) == nil
         {
             scroll.go(.resumeFollowing)
         }
         held.removeAll { !(asked < $0.at) }
+        for ref in watching where read.ask(ref) == nil && !held.contains(where: { $0.ask.ref == ref }) {
+            withdrawn.insert(ref)
+        }
     }
 }

@@ -64,7 +64,6 @@ const wrappedArgument = /((?:systemName|systemImage):)\s*\n\s*/g;
 const comment = /\/\*[\s\S]*?\*\//g;
 const ignored =
   /\/(?:Fixtures|E2E)\/|(?:Previews?|Catalog(?:AdditionalSamples)?)\.swift$/;
-const LEGACY_APP_PREFIX = /^apps\/lifelog\/apps\/ios\/Lifelog\//;
 type Exception = (typeof exceptions)[number];
 
 test("system symbols and marks without a design only shrink", () => {
@@ -116,17 +115,14 @@ test("system symbols and marks without a design only shrink", () => {
   );
   if (base.success) {
     const before: Exception[] = JSON.parse(base.stdout.toString());
-    const norm = (p: string) =>
-      p.replace(LEGACY_APP_PREFIX, "apps/voice/apps/ios/Life/");
+    const countOf = (list: readonly Exception[], e: Exception) =>
+      list
+        .filter(
+          (x) => x.detail === e.detail && x.view === e.view && x.rule === e.rule
+        )
+        .reduce((sum, x) => sum + x.count, 0);
     for (const e of found) {
-      const old = before.find(
-        (x) =>
-          x.detail === e.detail &&
-          norm(x.file) === e.file &&
-          x.view === e.view &&
-          x.rule === e.rule
-      );
-      expect(e.count).toBeLessThanOrEqual(old?.count ?? 0);
+      expect(countOf(found, e)).toBeLessThanOrEqual(countOf(before, e));
     }
   }
 });
