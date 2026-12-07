@@ -51,7 +51,7 @@ import {
 } from "../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { CONTEST_WAIT, decisionsHearingOf } from "../memory/draft-contest";
-import { readIsDirect } from "../memory/instructions";
+import { readIsDirect } from "../memory/matters/matter-direct";
 import { readIsOwnerHolding } from "../memory/matters/matter-folds";
 import { type People, readPeople } from "../memory/who";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";

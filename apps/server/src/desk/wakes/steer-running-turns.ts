@@ -13,7 +13,7 @@ import {
 } from "../../host/desk-read";
 import { DECISION_ANSWERED, DECISION_REVISION_ASKED } from "../../host/events";
 import { moveOn } from "../../host/move-read";
-import { readIsDirect } from "../../memory/instructions";
+import { readIsDirect } from "../../memory/matters/matter-direct";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf, type SelectedEvent } from "../agent-turns/active-turns";

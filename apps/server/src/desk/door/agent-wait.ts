@@ -218,7 +218,9 @@ export function nextWakeOf(
   }
   // His answer to its decision, its lapse or its withdrawal, a card's contest (`draft.contested`, 10 minutes to act) and
   // his spoken ask, and the main session's question (its own cause): each wakes the agent at once.
-  const answer = events.find((e) => AT_ONCE.includes(e.name) || isDirect(e));
+  // His answer first; an event on what he said to handle directly is at once too, as an event (`causeOf`).
+  const answer =
+    events.find((e) => AT_ONCE.includes(e.name)) ?? events.find(isDirect);
   if (answer) {
     // Its retries spent (turns that never began drop nothing), his answer is tried again at the last retry's gap, never at once.
     const spent =

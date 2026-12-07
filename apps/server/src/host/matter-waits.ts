@@ -6,7 +6,7 @@ import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { MAX_PAGE } from "../memory/changes";
 import { sourceRefOf } from "../memory/deletions";
-import { readIsDirect } from "../memory/instructions";
+import { readIsDirect } from "../memory/matters/matter-direct";
 import { appendMatterEvent } from "../memory/matters/matter-events";
 import {
   MATTER_INDEX,
@@ -97,7 +97,8 @@ const PERSON_PREFIX = /^person:/;
 /**
  * The open matters with a watch, each with its compiled matcher and owner-hold flag. A filter naming no one Life knows
  * matches nothing. A matter he said to handle directly (`isDirect`, `readIsDirect`) also hears each message of its
- * people, watch or none, and so never closes by code: its agent reads every one.
+ * people, watch or none, and never closes by code: its agent reads every one. One wake a look (`matchesOf`, one event
+ * per matter), its first message cited: the worker reads the chat, so a second line of the same minute is in it.
  */
 export function openWatchesOf(
   matters: readonly MatterNow[],
@@ -106,7 +107,8 @@ export function openWatchesOf(
 ): Waiting[] {
   return matters.flatMap((m): Waiting[] => {
     const { watch } = m;
-    const direct = isDirect(m.id)
+    const isHandledDirectly = isDirect(m.id);
+    const direct = isHandledDirectly
       ? m.people.map((p) => ({ person: p.replace(PERSON_PREFIX, "") }))
       : [];
     if (m.lifecycle !== "open" || !(watch || direct.length > 0)) {
@@ -123,7 +125,7 @@ export function openWatchesOf(
     return [
       {
         canCloseByCode:
-          direct.length === 0 &&
+          !isHandledDirectly &&
           watch !== undefined &&
           isNarrowEndingWatch(watch),
         id: m.id,

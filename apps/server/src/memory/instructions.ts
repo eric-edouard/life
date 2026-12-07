@@ -10,7 +10,6 @@ import { isoDateTime } from "../records/fields";
 import { MatterMode } from "../records/matter-event";
 import { type HoldsDeleted, isGone } from "./deletions";
 import { readMatterNow } from "./matters/matter-folds";
-import { readOpenMattersIndexed } from "./matters/matter-index";
 import { deletionsNow, MEMORY } from "./memory-files";
 
 // What he wants of Life, in his words (an instruction: "never draft to my landlord", "keep it short"), each held to a
@@ -121,8 +120,11 @@ const scopesOf = (s: InstructionSubject) =>
   ]);
 
 /** Whether `i` is in force now among `all`: no later line replaces it and its `until` has not passed. */
-const isLiveOf = (i: Instruction, replaced: ReadonlySet<string>, now: Date) =>
-  !(replaced.has(i.id) || (i.until && Date.parse(i.until) <= now.getTime()));
+export const isLiveOf = (
+  i: Instruction,
+  replaced: ReadonlySet<string>,
+  now: Date
+) => !(replaced.has(i.id) || (i.until && Date.parse(i.until) <= now.getTime()));
 
 /** Every instruction in force now, oldest first: one he deleted (a `deleted` correction naming its id) is none. */
 export function instructionsNow(now = clock()) {
@@ -267,7 +269,7 @@ export function effectOf(
 /**
  * What his `direct` ("answer their messages directly", his decision of 7 Dec 2026) reads as where it holds over
  * `no-direct`: its matters interrupt (`offer`, `high-impact`), its cards go at once (`interrupt`), and its events wake
- * their agent at once (`readIsDirect`). Never a send: a card's draft still waits for his answer.
+ * their agent at once (`readIsDirect`, `matter-direct.ts`). Never a send: a card's draft still waits for his answer.
  */
 const DIRECT_MEANS: readonly Effect[] = ["interrupt", "offer", "high-impact"];
 
@@ -285,55 +287,6 @@ function withDirectOf(
   }
   const deciding = new Set(decidingOf(list, ["direct"]));
   return list.map((i) => (deciding.has(i) ? { ...i, effect: grant } : i));
-}
-
-/**
- * Whether his `direct` holds on a desk event, read once (a tick's): on its assignment's matter (merged ids followed;
- * its people and projects) or the event's own person, people, chat, source or matter. Without a `direct` line, false
- * at no cost. Its wake skips the settle (`nextWakeOf`); its matter's watch hears each message of its people
- * (`openWatchesOf`).
- */
-export function readIsDirect(now = clock()) {
-  if (!readInstructions().some((i) => i.effect === "direct")) {
-    return () => false;
-  }
-  const lines = instructionsNow(now).filter(
-    (i) => i.effect === "direct" || i.effect === "no-direct"
-  );
-  // ponytail: folds the matter log again beside `instructionsNow`'s, only while a `direct` line exists; share one fold if a tick feels it.
-  const matterNow = readMatterNow(deletionsNow());
-  const open = new Map(readOpenMattersIndexed().map((m) => [m.id, m]));
-  return (matter: string | null | undefined, payload = "{}") => {
-    const m = matter ? open.get(matterNow(matter)) : undefined;
-    const e = payloadSubjectOf(payload);
-    return isDirectOn(
-      instructionsOn(lines, {
-        channels: e.channels,
-        matter: m?.id ?? (e.matter && matterNow(e.matter)),
-        people: [...(m?.people ?? []), ...e.people],
-        projects: m?.projects,
-      })
-    );
-  };
-}
-
-/** Who and where a desk event is about, from its payload's facts (`person`, `people`, `chat`, `source`, `matter`). Pure. */
-function payloadSubjectOf(payload: string) {
-  let p: Record<string, unknown> = {};
-  try {
-    p = JSON.parse(payload) ?? {};
-  } catch {
-    // Not JSON: about nothing.
-  }
-  const text = (v: unknown) => (typeof v === "string" ? [v] : []);
-  return {
-    channels: [...text(p.chat), ...text(p.source)],
-    matter: typeof p.matter === "string" ? p.matter : undefined,
-    people: [
-      ...text(p.person),
-      ...(Array.isArray(p.people) ? p.people.flatMap(text) : []),
-    ],
-  };
 }
 
 /**

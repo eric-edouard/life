@@ -1,19 +1,23 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { clock } from "../../core/clock";
+import { clock, DAY, iso, MIN } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
-import { openWatchesOf } from "../../host/matter-waits";
+import { matchesOf, openWatchesOf } from "../../host/matter-waits";
 import {
   effectOf,
   INSTRUCTIONS,
+  instructionsOn,
   isDirectOn,
-  readIsDirect,
   recordInstruction,
 } from "../../memory/instructions";
 import { withOverridesOf } from "../../memory/matters/matter-delivery";
+import {
+  readIsDirect,
+  subjectOfMatterNow,
+} from "../../memory/matters/matter-direct";
 import { readPeople } from "../../memory/who";
 import type { MatterNow } from "../../records/matter-event";
-import { DEFAULT_SETTLE_MS } from "../door/agent-wait";
+import { DEFAULT_SETTLE_MS, nextWakeOf } from "../door/agent-wait";
 import { advance, on, setup } from "../test-desk";
 import { queue } from "./event-queue";
 import { assignmentWakeOf } from "./steer-running-turns";
@@ -169,4 +173,119 @@ test("direct-watch: a direct matter's watch hears each message of its people and
   expect(waiting[0]?.isMatch(fromAna as never)).toBe(true);
   expect(waiting[1]?.canCloseByCode).toBe(false);
   expect(waiting[1]?.triggers).toHaveLength(2);
+});
+
+test("direct-watch: one without people still never closes by code; one he holds wakes nothing; one wake a look", async () => {
+  const people = await readPeople();
+  const ending = {
+    ends: true,
+    expects: "the key",
+    since: at,
+    triggers: [{ chat: "Test Ana", from_me: false, text_matches: "key" }],
+  };
+  const m = (id: string, over: Partial<MatterNow>) =>
+    ({
+      control: "life",
+      id,
+      lastEventAt: at,
+      lifecycle: "open",
+      people: [],
+      ...over,
+    }) as unknown as MatterNow;
+  const [nobody] = openWatchesOf(
+    [m("matter_000000000004", { watch: ending as never })],
+    people,
+    () => true
+  );
+  expect(nobody?.canCloseByCode).toBe(false);
+  const message = (id: string, minute: number) => ({
+    matchable: {
+      channel: "whatsapp",
+      chat: "Test Ana",
+      fromMe: false,
+      people: ["person:test-ana"],
+      text: "ok",
+    },
+    source: {
+      at: iso(Date.parse(at) + minute * MIN),
+      channel: "whatsapp",
+      sourceRef: `msg:whatsapp|${id}`,
+    },
+  });
+  const both = [message("a1", 1), message("a2", 2)];
+  const watching = (control: string) =>
+    openWatchesOf(
+      [
+        m("matter_000000000005", {
+          control,
+          people: ["person:test-ana"],
+        } as never),
+      ],
+      people,
+      () => true
+    );
+  // One wake a look, citing the first line; the worker reads the chat for the second.
+  expect(
+    matchesOf(watching("life"), both).get("matter_000000000005")
+  ).toMatchObject({
+    sourceRef: "msg:whatsapp|a1",
+  });
+  expect(matchesOf(watching("owner"), both).size).toBe(0);
+});
+
+test("direct-channel: a direct chat or app holds on a matter in it, through the matter's own subject", () => {
+  const m = {
+    id: "matter_000000000006",
+    people: [],
+    primary: { at, channel: "whatsapp", ref: "msg:whatsapp|p1" },
+    projects: [],
+  } as unknown as MatterNow;
+  expect(
+    isDirectOn(
+      instructionsOn(
+        [line("direct", "channel:whatsapp")],
+        subjectOfMatterNow(m)
+      )
+    )
+  ).toBe(true);
+  expect(
+    isDirectOn(
+      instructionsOn([line("direct", "channel:mail")], subjectOfMatterNow(m))
+    )
+  ).toBe(false);
+});
+
+test("direct-wakes-at-once: his answer still outranks an earlier direct event; an expired direct line costs no read", () => {
+  const t0 = Date.parse(at);
+  const s = { opened_at: iso(t0 - DAY), wait_until: iso(t0 + DAY) };
+  const events = [
+    {
+      event_id: "d",
+      name: "message.received",
+      payload: "{}",
+      received_at: iso(t0),
+    },
+    {
+      event_id: "c",
+      name: "draft.contested",
+      payload: "{}",
+      received_at: iso(t0 + MIN),
+    },
+  ];
+  expect(
+    nextWakeOf(s, [], events, DEFAULT_SETTLE_MS, (e) => e.event_id === "d")
+  ).toMatchObject({
+    at: t0 + MIN,
+    cause: "answer",
+  });
+  recordInstruction({
+    effect: "direct",
+    said: "answer Kit directly today",
+    scope: "person:test-kit",
+    text: "Handle Kit directly today.",
+    until: iso(clock().getTime() - MIN),
+  });
+  expect(
+    readIsDirect()(null, JSON.stringify({ person: "person:test-kit" }))
+  ).toBe(false);
 });
