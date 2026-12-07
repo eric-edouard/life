@@ -436,6 +436,13 @@ import SwiftUI
                         .init(glyph: .note, text: "Invoice 214", action: .copy("214", label: "Copy")),
                     ])
                 },
+                Sample("CardNeedsView") {
+                    let check = Self.card(
+                        String(Self.cardJSON("whatsapp").dropLast())
+                            + #","needs":[{"kind":"amount","line":"180 €","value":"180"}]}"#
+                    )
+                    CardNeedsView(check: check) { _ in EmptyView() }
+                },
                 Sample("AmountBox") { AmountBox(text: "180 €", copy: "180") },
                 Sample("SpendLine") { SpendLine(line: "About 1 € more · 1 € so far") },
                 Sample("QRImage") { QRImage(text: "catalog sample").frame(width: 168, height: 168) },

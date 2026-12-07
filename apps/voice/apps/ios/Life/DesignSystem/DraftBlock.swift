@@ -18,11 +18,17 @@ struct DraftBlock: View {
     /// says nothing under it.
     /// On paper of its own (the notification); in an ask it sits on the thing's `tile` with no box.
     var isBoxed = true
+    /// The chat's own scroll, for a notification that cannot scroll; none on a page, which scrolls once, whole.
+    var maxChatHeight: CGFloat?
 
     @Environment(\.calendar) private var calendar
 
-    init?(check: Decision, delivery: DraftDelivery = .notSent, isBoxed: Bool = true) {
+    init?(
+        check: Decision, delivery: DraftDelivery = .notSent, isBoxed: Bool = true,
+        maxChatHeight: CGFloat? = nil
+    ) {
         guard let draft = check.draft else { return nil }
+        self.maxChatHeight = maxChatHeight
         (self.check, self.draft, self.delivery, self.isBoxed) = (
             check, draft, delivery, isBoxed
         )
@@ -45,6 +51,13 @@ struct DraftBlock: View {
             }
             if draft.isMail {
                 mail
+            } else if let maxChatHeight {
+                ViewThatFits(in: .vertical) {
+                    chat
+                    ScrollView { chat }.defaultScrollAnchor(.bottom)
+                }
+                .frame(maxHeight: maxChatHeight)
+                .fixedSize(horizontal: false, vertical: true)
             } else {
                 chat
             }
