@@ -45,6 +45,24 @@ import XCTest
     }
 }
 
+/// C1b: a draft card keeps one rhythm: its chips in one run under the draft, the answers 24 pt under them.
+@MainActor final class C1DraftRhythmTests: FlowTest {
+    func testTheDraftCardsRhythm() {
+        launch("C1")
+        appears(field, "the thread")
+        step(1)
+        tap(AID.askRow(Self.ask))
+        let send = element(AID.askAnswer(Self.ask, "send"))
+        appears(send, "Send")
+        // A chip's frame is its 44 pt tap area around its 32 pt capsule.
+        let edit = app.buttons["Edit"]
+        XCTAssertEqual(send.frame.minY - (edit.frame.maxY - 6), 24, accuracy: 1)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+}
+
 /// C3: not sent says why and allows a retry, which is a new tap with a new key.
 @MainActor final class C3NotSentTests: FlowTest {
     func testNotSent() {

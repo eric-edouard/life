@@ -123,7 +123,6 @@ struct AskActionsSection: View {
                 }
             }
         )
-        .padding(.top, Metrics.Spacing.s)
         if isPickingLater {
             HStack(spacing: Metrics.Spacing.s) {
                 DatePicker(UICopy.pickTime, selection: $laterPick, in: life.now()...)

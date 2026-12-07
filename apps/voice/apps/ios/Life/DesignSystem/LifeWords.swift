@@ -5,7 +5,7 @@ import SwiftUI
 // Life's words and its answer blocks, as components: Markdown in the app's type, then a document, a phrase, a place and a table.
 
 /// Markdown as `ContextMarkdown` reads it, drawn in the app's type. Its words are `SelectableText`, a run of text blocks
-/// to each view, so a long press selects in place across paragraphs, lists and quotes; a code block selects on its own
+/// to each view, so a long press selects in place across paragraphs and lists; a quote or code block selects on its own
 /// and a table's cells copy whole.
 struct MarkdownView: View {
     let text: String
@@ -47,7 +47,7 @@ struct MarkdownView: View {
         isAnswer ? catalog.number("answer.body.lineSpacing") : (paragraph ?? .body15).lineSpacing ?? 0
     }
 
-    /// The blocks in runs: text blocks together, each code block and table alone; each with its space before.
+    /// The blocks in runs: text blocks together, each quote, code block and table alone; each with its space before.
     private enum Run {
         case words([(ContextBlock, CGFloat)])
         case alone(ContextBlock, CGFloat)
@@ -61,7 +61,7 @@ struct MarkdownView: View {
             extra = 0
             switch block {
             case .space: extra = Metrics.Spacing.s
-            case .code, .table: runs.append(.alone(block, gap))
+            case .code, .table, .quote: runs.append(.alone(block, gap))
             default:
                 if case .words(let words)? = runs.last {
                     runs[runs.count - 1] = .words(words + [(block, gap)])
@@ -124,14 +124,14 @@ struct MarkdownView: View {
         case .list(let items):
             return list(items, faces: body, indent: 0)
         case .quote(let runs, let source):
-            let quote = runs.styled(body).styled(lineSpacing: lineSpacing, indent: Metrics.Spacing.m)
+            let quote = runs.styled(body).styled(lineSpacing: lineSpacing)
             if let source {
                 let step: TypeStep = isAnswer ? .threadCaption : .line
                 var faces = faces(step)
                 faces.body = step.resolved(catalog).uiFont(at: size, italic: true)
                 faces.color = UIColor(Palette.muted)
                 quote.append(NSAttributedString(string: "\n"))
-                quote.append(source.styled(faces).styled(lineSpacing: 0, indent: Metrics.Spacing.m, before: 2))
+                quote.append(source.styled(faces).styled(lineSpacing: 0, before: 2))
             }
             return quote
         case .code, .table, .space: return NSMutableAttributedString()
@@ -194,6 +194,13 @@ struct MarkdownView: View {
             .font(bodyStep)
             .foregroundStyle(tone)
             .textSelection(.enabled)
+        case .quote:
+            // A quote stands apart from Life's words: a quiet bar at its left, as on a matter's evidence.
+            SelectableText(text: paragraphs(of: block))
+                .padding(.leading, 2 + Metrics.Spacing.m)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(Palette.muted).frame(width: 2).accessibilityHidden(true)
+                }
         default: EmptyView()
         }
     }

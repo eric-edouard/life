@@ -132,7 +132,7 @@ struct QuietChip: View {
                 Text(title).font(.heading)
             }
             .foregroundStyle(color)
-            .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: 32)
+            .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: Metrics.chip)
             .background(Palette.tint, in: .capsule)
             .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
         }
