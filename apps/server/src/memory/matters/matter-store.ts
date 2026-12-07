@@ -18,6 +18,7 @@ import {
   shownKeyOf,
   sourceRefOf,
 } from "../deletions";
+import { matterOverridesNow } from "../instructions";
 import { deletionsNow, MATTER_LOG, MATTER_VERSIONS } from "../memory-files";
 import { appendMatterAsEvents, type CarriedBy } from "./matter-carry";
 import { markOffered, shouldInterrupt } from "./matter-delivery";
@@ -320,9 +321,10 @@ export function markOfferedForInbox(
 ): number {
   const at = now.toISOString();
   const { minInterruptImpact } = readPreferences();
+  const overrides = matterOverridesNow(now);
   return matters.filter(
     (m) =>
-      shouldInterrupt(m, now, minInterruptImpact) &&
+      shouldInterrupt(m, now, minInterruptImpact, overrides) &&
       appendMatter(markOffered(m, at), file, "code")
   ).length;
 }

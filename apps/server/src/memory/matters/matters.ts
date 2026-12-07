@@ -16,6 +16,7 @@ import type {
 import { Correction } from "../../records/observation";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { readHomeArrival } from "../home-arrival";
+import { matterOverridesNow } from "../instructions";
 import {
   CONTACT_PEOPLE,
   CORRECTIONS,
@@ -463,12 +464,13 @@ export const liveMatterBook = (records: MatterRecords, today: string) =>
 export function matterGatesOf(
   matters: readonly Matter[],
   now: Date,
-  minImpact?: Parameters<typeof matterGateOf>[2]
+  minImpact?: Parameters<typeof matterGateOf>[2],
+  overrides = matterOverridesNow(now)
 ): (matterId: string) => ReturnType<typeof matterGateOf> {
   const byId = new Map(matters.map((m) => [m.id, m]));
   return (matterId: string) => {
     const m = byId.get(matterId);
-    return m && matterGateOf(m, now, minImpact);
+    return m && matterGateOf(m, now, minImpact, overrides);
   };
 }
 

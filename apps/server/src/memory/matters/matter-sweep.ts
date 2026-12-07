@@ -6,11 +6,19 @@ import type { Engine } from "../../core/names";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
 import type { Matter } from "../../records/matter-version";
-import { matterPolicyHash, matterRulesNow } from "../instructions";
+import {
+  matterOverridesNow,
+  matterPolicyHash,
+  matterRulesNow,
+} from "../instructions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { readPeople } from "../who";
 import { recordMatterControl } from "./matter-controls";
-import { isMatterMoveHidden, shouldInterrupt } from "./matter-delivery";
+import {
+  isMatterMoveHidden,
+  type MatterOverrides,
+  shouldInterrupt,
+} from "./matter-delivery";
 import { isPolicyStale, subjectOfMatter } from "./matter-filter";
 import {
   defaultObserverReaders,
@@ -47,7 +55,11 @@ const RETRY_AFTER = DAY;
  */
 export function askLookOf(
   m: Matter,
-  { askWithinDays, minInterruptImpact }: SweepPreferences = PREFERENCE_DEFAULTS
+  {
+    askWithinDays,
+    minInterruptImpact,
+    overrides,
+  }: SweepPreferences = PREFERENCE_DEFAULTS
 ): number | undefined {
   const atMs = Date.parse(m.at);
   const looks = m.steps.flatMap((s) => {
@@ -56,7 +68,7 @@ export function askLookOf(
     }
     const look = Date.parse(s.due) - (askWithinDays + 1) * DAY;
     return look > atMs &&
-      !isMatterMoveHidden(m, new Date(look), minInterruptImpact)
+      !isMatterMoveHidden(m, new Date(look), minInterruptImpact, overrides)
       ? [look]
       : [];
   });
@@ -67,7 +79,7 @@ export function askLookOf(
 type SweepPreferences = Pick<
   typeof PREFERENCE_DEFAULTS,
   "askWithinDays" | "minInterruptImpact"
->;
+> & { overrides?: MatterOverrides };
 
 /** When an open matter is next due: its `nextLook` (else, a version stored before every open one carried one, its private recheck), or sooner the look before a step asks him (`askLookOf`). */
 export const dueAtOf = (m: Matter, prefs?: SweepPreferences) =>
@@ -209,7 +221,7 @@ export async function sweepMatters(
   const policyHashFor = (m: Matter) =>
     matterPolicyHash(subjectOfMatter(m), rules);
   const { only } = opts;
-  const prefs = readPreferences();
+  const prefs = { ...readPreferences(), overrides: matterOverridesNow(now) };
   const due = only
     ? matters.filter((m) => only.includes(m.id) && isWatched(m))
     : dueMatters(matters, {
