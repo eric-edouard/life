@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { agentOf } from "../../host/desk-read";
 import { pollMessages, readPeopleOnce, wakeDue } from "../desk-clock";
-import { EVENTS_SETTLE } from "../door/agent-wait";
+import { DEFAULT_SETTLE_MS } from "../door/agent-wait";
 import { advance, setup } from "../test-desk";
 
 // A deadline wake says since when to sweep; an event wake and a first turn do not. Made-up agent and chat.
@@ -33,7 +33,7 @@ test("an event wake says nothing of it", async () => {
   advance(HOUR);
   write();
   await pollMessages(desk, readPeopleOnce());
-  advance(EVENTS_SETTLE);
+  advance(DEFAULT_SETTLE_MS);
   await wakeDue(desk);
   const wake = fake.said.at(-1)?.message ?? "";
   expect(wake).toContain("Woken by the desk: event.");

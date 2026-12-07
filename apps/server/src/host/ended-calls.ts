@@ -7,6 +7,7 @@ import { overlappingPhoneCallsOf } from "../memory/naming-context";
 import { deletedReadOf, enabledSources, readySources } from "../memory/sources";
 import { callSpanOf } from "../memory/units";
 import type { People } from "../memory/who";
+import type { EventFilter } from "../records/registered-agent";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
 import {
@@ -19,6 +20,7 @@ import {
   pickedUpCallEndOf,
   recordingsOf,
 } from "../sources/voice-server-speech";
+import { EVENT_CHANNELS } from "./event-channels";
 import type { Matchable } from "./event-match";
 import {
   isGroupOf,
@@ -44,6 +46,32 @@ export interface CallPayload extends MessagePayload {
   until: string;
   video: boolean;
 }
+
+const EVENT_CHANNEL_NAMES = new Set(EVENT_CHANNELS.map((c) => c.name));
+
+/**
+ * The calls wait filter `f` hears, as a filter, or null for none (his decision of 7 Dec 2026: watching someone hears
+ * their calls): one naming a person hears that person's calls in any app, one naming a chat (and no person) that chat's,
+ * each within its window, whatever its words, side, account or group. Any other hears the calls its own keys let
+ * through: none with words, his own side or an account (a call has none). None for a quantity, a place, or only event
+ * channels. One rule for the desk's call wakes (`pollCalls`) and what a wait is shown to hear (`messageLineOf`). Pure.
+ */
+export const callFilterOf = (f: EventFilter): EventFilter | null => {
+  const apps = f.channels?.filter((n) => !EVENT_CHANNEL_NAMES.has(n));
+  if (f.quantity || f.latitude !== undefined || apps?.length === 0) {
+    return null;
+  }
+  const window = {
+    ...(f.after && { after: f.after }),
+    ...(f.before && { before: f.before }),
+  };
+  if (f.person || f.chat) {
+    return f.person
+      ? { person: f.person, ...window }
+      : { chat: f.chat, ...window };
+  }
+  return f.text_matches || f.from_me || f.account ? null : f;
+};
 
 /** A call as a filter sees it: who was on it, never who dialed; not his own message and no text. */
 export const callMatchableOf = (c: CallPayload): Matchable => ({

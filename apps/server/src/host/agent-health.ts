@@ -15,7 +15,7 @@ export interface Health {
   why: string[];
 }
 
-/** Queued events unheard this long: not listening (an event wakes its agent within 10 minutes, `nextWakeOf`). */
+/** Queued events unheard this long: not listening (an event wakes its agent within 20 minutes, `nextWakeOf`). */
 const DEAF_AFTER = 30 * MIN;
 const DEAF_BROKEN_AFTER = 2 * HOUR;
 /** A session held open elsewhere with wakes waiting this long: broken. */

@@ -30,7 +30,11 @@ import {
   wakeDue,
 } from "../desk-clock";
 import { finish, register, setWait, writeNotes } from "../door/agent-actions";
-import { BEGIN_WITHIN_MS, EVENTS_SETTLE, nextWakeOf } from "../door/agent-wait";
+import {
+  BEGIN_WITHIN_MS,
+  DEFAULT_SETTLE_MS,
+  nextWakeOf,
+} from "../door/agent-wait";
 import { type Desk, openDesk } from "../store/desk-store";
 import { ANA, advance, ahead, asgOf, on, setup, started } from "../test-desk";
 
@@ -762,7 +766,7 @@ test("an event wakes once its events stop coming for 5 minutes, at most 10 after
     ] as never;
   const dueAt = (turns: never[], ...afters: number[]) =>
     nextWakeOf(s, turns, afters.map(message))?.at;
-  expect(dueAt([], 0)).toBe(t0 + EVENTS_SETTLE);
+  expect(dueAt([], 0)).toBe(t0 + DEFAULT_SETTLE_MS);
   expect(dueAt([], 0, 3 * MIN)).toBe(t0 + 8 * MIN);
   expect(dueAt([], 0, 4 * MIN, 8 * MIN)).toBe(t0 + 10 * MIN);
   expect(dueAt(ended(2 * MIN), 0)).toBe(t0 + 8 * MIN);

@@ -120,15 +120,57 @@ export const hasMessageKeys = (f: EventFilter) =>
     f.chat || f.from_me || f.account !== undefined || f.is_group !== undefined
   );
 
+/**
+ * A filter of a registered agent's wait (never the connector's poll or a matter's watch): an `EventFilter` with how long
+ * its events must be quiet before they wake (`settle_seconds`, else his `wakeSettleSeconds`) and whether it stands
+ * (`standing`: kept by every later `set_wait` until `end_standing` or the work's end).
+ */
+export const WaitFilter = EventFilter.extend({
+  settle_seconds: z
+    .number()
+    .int()
+    .min(0)
+    .max(1200)
+    .optional()
+    .describe(
+      "How long events must be quiet before they wake you, in seconds (at most 20 minutes): longer for a chatty person or matter; the longest your wait names holds for all of it, else his default"
+    ),
+  standing: z
+    .literal(true)
+    .optional()
+    .describe(
+      'Keep this filter in every later wait until he lifts it (`end_standing`): his "watch this whole chat"'
+    ),
+}).strict();
+export type WaitFilter = z.infer<typeof WaitFilter>;
+
+/** A wait filter as the one matcher and a matter's watch take it: its `EventFilter` keys alone. Pure. */
+export const eventFilterOf = ({
+  settle_seconds: _s,
+  standing: _t,
+  ...f
+}: WaitFilter): EventFilter => f;
+
 /** What an active registered agent waits for: messages, and one deadline (`until`), with its reason. */
 export const AgentWait = z
   .object({
-    events: z.array(EventFilter).max(20),
+    events: z.array(WaitFilter).max(20),
     reason: z.string().min(1).max(200),
     until: z.iso.datetime(),
   })
   .strict();
 export type AgentWait = z.infer<typeof AgentWait>;
+
+/** An agent's `set_wait`: its new wait, and whether he lifted his standing watch (`end_standing`, never stored). */
+export const AgentWaitAsk = AgentWait.extend({
+  end_standing: z
+    .literal(true)
+    .optional()
+    .describe(
+      "Drop every standing filter not named again in `events`: he lifted a standing watch"
+    ),
+}).strict();
+export type AgentWaitAsk = z.infer<typeof AgentWaitAsk>;
 
 /** A link in a line he reads: a web address or a Life ref, bare or as Markdown. */
 const LINK = /https?:\/\/|www\.|life:|\]\(/i;

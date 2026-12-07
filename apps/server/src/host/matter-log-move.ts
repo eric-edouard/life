@@ -15,7 +15,7 @@ import { matterNowOfLegacy } from "../memory/matters/matter-legacy";
 import { isDerivedRefOf } from "../memory/refs";
 import type { MatterWatch } from "../records/matter-event";
 import type { Matter } from "../records/matter-version";
-import { EventFilter } from "../records/registered-agent";
+import { WaitFilter } from "../records/registered-agent";
 import { hasTable } from "./desk-shape";
 
 // What the matters' move into the log (#2443, E1, `migrateMatterLog`) reads of the desk, and what it reports: counts
@@ -62,7 +62,7 @@ export function readDeskWork(state: string) {
       .all();
     for (const a of open) {
       work.open.add(a.matter_id);
-      const events = EventFilter.array().safeParse(JSON.parse(a.wait_events));
+      const events = WaitFilter.array().safeParse(JSON.parse(a.wait_events));
       const watch =
         !a.wait_is_default &&
         a.wait_reason &&

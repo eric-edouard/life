@@ -22,6 +22,7 @@ import {
   assignmentOf,
   assignmentOfDecision,
   type EventRow,
+  filtersOf,
   isFull,
   openTurn,
   queuedEvents,
@@ -80,7 +81,7 @@ import {
 import { readLifeWork } from "../t3/life-work";
 import { FIRST_TURN_WAIT } from "../wakes/hand-out";
 import { recordSpendingStopDecision } from "../wakes/spending-stop";
-import { eventLineOf, waitOf } from "./agent-wait";
+import { eventLineOf, waitOf, withStandingOf } from "./agent-wait";
 import { decisionHomeOf } from "./decision-home";
 
 // What a registered agent does at the desk (the door's tools, `door-mcp.ts`, which checks it is active) and how one is
@@ -337,35 +338,42 @@ export async function setWait(
   afterCommit?: (cur: AssignmentRow) => void
 ) {
   const r = waitOf(input, at.getTime());
-  const { wait } = r;
-  if (!wait) {
+  if (!r.wait) {
     return r;
   }
+  const asked = r.wait;
   const channels = desk.channels ?? EVENT_CHANNELS;
   const lists = waitChannelsOf(desk.sources, channels);
-  for (const f of wait.events) {
+  for (const f of asked.events) {
     const refusal = filterRefusalOf(f, lists, channels);
     if (refusal) {
       return { error: refusal };
     }
   }
   const people = await readPeople();
-  const unknown = wait.events
+  const unknown = asked.events
     .map((f) => unknownInFilterOf(f, people))
     .find(Boolean);
   if (unknown) {
     return { error: unknown };
   }
+  // His standing filters carry over from the wait this one replaces, read in the commit (`withStandingOf`).
   let committed = s;
-  desk.db.transaction(() => {
+  const result = desk.db.transaction(() => {
     const cur = beforeCommit ? beforeCommit() : s;
     committed = cur;
-    writeWait(desk.db, cur.id, wait, false);
-    heard(desk, cur, "waited");
-    afterCommit?.(cur);
+    const merged = withStandingOf(filtersOf(cur), asked);
+    if ("wait" in merged) {
+      writeWait(desk.db, cur.id, merged.wait, false);
+      heard(desk, cur, "waited");
+      afterCommit?.(cur);
+    }
+    return merged;
   })();
-  writeMatterWatch(committed, wait, at);
-  return r;
+  if ("wait" in result) {
+    writeMatterWatch(committed, result.wait, at);
+  }
+  return result;
 }
 
 /** Closes assignment `s` with `outcome` (its agent ended when it has no other open), and withdraws its open card (the desk asked it, as `desk`). */

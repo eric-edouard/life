@@ -17,6 +17,8 @@ const FIELDS = {
   ownPromiseWaitHours: z.number().int().min(0).max(72),
   /** A card's push is time-sensitive this many hours before its deadline (`pushLevelOf`); 0 never by deadline alone. */
   urgentWithinHours: z.number().int().min(0).max(48),
+  /** How long new events must be quiet before they wake an agent (`nextWakeOf`); a wait's filter may ask longer (`settle_seconds`). */
+  wakeSettleSeconds: z.number().int().min(0).max(600),
 };
 
 /** As `settings.json` holds them: a key left out is its default, never written (`PREFERENCE_DEFAULTS`). */
@@ -30,6 +32,7 @@ export const PREFERENCE_DEFAULTS: Required<Preferences> = {
   minInterruptImpact: "medium",
   ownPromiseWaitHours: 3,
   urgentWithinHours: 3,
+  wakeSettleSeconds: 300,
 };
 
 const resettable = <T extends z.ZodType>(t: T) => t.nullable().optional();
@@ -42,6 +45,7 @@ export const PreferenceChange = z
     minInterruptImpact: resettable(FIELDS.minInterruptImpact),
     ownPromiseWaitHours: resettable(FIELDS.ownPromiseWaitHours),
     urgentWithinHours: resettable(FIELDS.urgentWithinHours),
+    wakeSettleSeconds: resettable(FIELDS.wakeSettleSeconds),
   })
   .strict();
 

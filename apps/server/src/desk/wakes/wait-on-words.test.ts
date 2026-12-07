@@ -6,7 +6,7 @@ import type { SourceEvent } from "../../records/source";
 import { FileEntry } from "../../records/unit";
 import { pollMessages, readPeopleOnce, wakeDue } from "../desk-clock";
 import { register, setWait } from "../door/agent-actions";
-import { EVENTS_SETTLE } from "../door/agent-wait";
+import { DEFAULT_SETTLE_MS } from "../door/agent-wait";
 import { advance, ahead, chatSource, on, setup } from "../test-desk";
 
 // An agent's wait may test a message's words (`text_matches`): a wake by a sender nobody knows, handing no text.
@@ -53,7 +53,7 @@ async function waitingOnWords() {
     }
     advance(10 * MIN);
     await pollMessages(s.desk, readPeopleOnce());
-    advance(EVENTS_SETTLE);
+    advance(DEFAULT_SETTLE_MS);
     await wakeDue(s.desk);
   };
   return { ...s, arrive, id, set };
