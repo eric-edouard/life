@@ -146,6 +146,8 @@ test("a delivered card's push: time-sensitive within 3 hours of its deadline, el
   } as const;
   expect(pushLevelOf(at(2), [quiet], now)).toBe("time-sensitive");
   expect(pushLevelOf(at(5), [], now)).toBe("active");
+  // A passed deadline is urgent no more (card-past-deadline): the card stays his, its asker already took its silence.
+  expect(pushLevelOf(at(-1), [], now)).toBe("active");
   expect(pushLevelOf(at(5), [quiet], now)).toBe("passive");
   // Later on the same scope, or later on a narrower one, his `interrupt` corrects his `quiet`; a later, broader `quiet`
   // holds over an older, narrower `interrupt`.

@@ -262,10 +262,18 @@ const closedCardOf = (
   sent: sentAtOf(d),
   title: d.title,
   undo: undoOf(d),
-  withdrawn: d.withdrawn
-    ? { replacedBy: d.withdrawn.replacedBy ?? null, why: d.withdrawn.why }
-    : null,
+  withdrawn: closedWhyOf(d),
 });
+
+/** Why a card closed without his answer, and the card that took its place when one did: withdrawn, or past its deadline with a newer card in its place (`supersededBy`). */
+const closedWhyOf = (d: AgentQuestion) => {
+  if (d.withdrawn) {
+    return { replacedBy: d.withdrawn.replacedBy ?? null, why: d.withdrawn.why };
+  }
+  return d.supersededBy
+    ? { replacedBy: d.supersededBy, why: "Replaced by a newer card" }
+    : null;
+};
 
 /**
  * `read_thread`: the thread's page of `PAGE_DAYS` days ending at `before` (none: now), oldest first: his entries (but

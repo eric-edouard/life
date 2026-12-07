@@ -95,6 +95,8 @@ export function pushLevelOf(
   if (
     urgentWithinHours > 0 &&
     c.deadline !== null &&
+    // A passed deadline is urgent no more: the card stays his, and its asker already took its silence.
+    Date.parse(c.deadline) > now.getTime() &&
     Date.parse(c.deadline) - now.getTime() <= urgentWithinHours * HOUR
   ) {
     return "time-sensitive";

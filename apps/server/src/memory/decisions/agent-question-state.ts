@@ -187,8 +187,26 @@ export const stateOf = (
   if (delivery === "held" || delivery === "sent_back") {
     return delivery;
   }
-  return Date.parse(d.deadline) <= now.getTime() ? "lapsed" : "open";
+  // Past its deadline it stays his to answer (his ruling of 7 Dec 2026): only its asker takes its silence (`askerStateOf`).
+  return "open";
 };
+
+/** Whether `d` is past its deadline unanswered: its asker took its silence, though it stays his to answer. */
+const isPastDeadlineOf = (
+  d: Pick<AgentQuestion, "deadline" | "state">,
+  now: Date
+) =>
+  (d.state === "open" || d.state === "waiting") &&
+  Date.parse(d.deadline) <= now.getTime();
+
+/**
+ * Where `d` stands for its asker at `now`: `lapsed` once past its deadline unanswered (take its `onSilence`), though it
+ * stays open for him until he answers or a newer card takes its place (`supersededBy`, then `lapsed` for him too).
+ */
+export const askerStateOf = (
+  d: Pick<AgentQuestion, "deadline" | "state">,
+  now: Date
+): AgentQuestionState => (isPastDeadlineOf(d, now) ? "lapsed" : d.state);
 
 export type Act = "add" | "end" | "look" | "run" | "send";
 
@@ -336,7 +354,7 @@ export const settledBetween = (list: AgentQuestion[], from: Date, to: Date) =>
     .filter(
       ({ at, d }) =>
         (d.state === "answered" ||
-          d.state === "lapsed" ||
+          askerStateOf(d, to) === "lapsed" ||
           d.state === "seen" ||
           (d.state === "withdrawn" && isWithdrawnForIt(d.withdrawn))) &&
         at >= from.getTime() &&

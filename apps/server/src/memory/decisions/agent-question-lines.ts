@@ -279,6 +279,8 @@ export type AgentQuestionState =
   | "waiting"
   | "withdrawn";
 export type AgentQuestion = Asked & {
+  /** A lapsed card's newer card on its matter, subject or chat, worked out when read: his answer goes there. */
+  supersededBy?: string;
   /** His answer's `adds` outcome (`added`). */
   added?: Added;
   answer?: Answered;

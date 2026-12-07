@@ -82,13 +82,16 @@ export type EndByHisWord = (
   d: Omit<AgentQuestion, "state">
 ) => Promise<unknown>;
 
-/** Every decision with where it stands at `now`: open, waiting (on another card holding its chat), answered, seen (Life saw its step done, no answer of his), lapsed (its deadline passed) or withdrawn. */
+/** Every decision with where it stands at `now`: open (past its deadline too: his until he answers), waiting (on another card holding its chat), answered, seen (Life saw its step done, no answer of his), lapsed (a newer card took its place past its deadline: `supersededBy`) or withdrawn. */
 export function agentQuestionsNow(now = clock()): AgentQuestion[] {
   const matterNow = readMatterNow();
-  const own = [...readAll().values()].map((d) => {
-    const o = withOutcomeOf(d, now);
-    return { ...o, matter: matterNow(o.matter), state: stateOf(o, now) };
-  });
+  const own = withSupersededOf(
+    [...readAll().values()].map((d) => {
+      const o = withOutcomeOf(d, now);
+      return { ...o, matter: matterNow(o.matter), state: stateOf(o, now) };
+    }),
+    now
+  );
   const byId = new Map(own.map((d) => [d.id, d]));
   const mergers = new Map(
     own.flatMap((d) => (d.merges ? [[d.merges, d] as const] : []))
@@ -107,6 +110,27 @@ export function agentQuestionsNow(now = clock()): AgentQuestion[] {
   });
 }
 
+/**
+ * Each open card past its deadline with a card asked after it on its matter, its subject or its draft's chat, whatever
+ * that card's state, is `lapsed` for him too (`supersededBy`, the newest): his answer goes there. Before then it stays
+ * his (his ruling of 7 Dec 2026). `list` is in asked order. Pure.
+ */
+function withSupersededOf<D extends AgentQuestion>(list: D[], now: Date): D[] {
+  return list.map((d, i) => {
+    if (d.state !== "open" || Date.parse(d.deadline) > now.getTime()) {
+      return d;
+    }
+    const next = list.findLast(
+      (x, j) =>
+        j > i &&
+        ((d.matter !== undefined && x.matter === d.matter) ||
+          (d.subject !== undefined && x.subject === d.subject) ||
+          isSameChat(x, d))
+    );
+    return next ? { ...d, state: "lapsed", supersededBy: next.id } : d;
+  });
+}
+
 /** Whether his answer to `d` started sending its draft and its outcome is not in: its chat is still held. */
 const isSendingOf = (d: AgentQuestion) =>
   d.state === "answered" && actDueOf(d) === "send" && !d.send;
@@ -116,6 +140,9 @@ function readOpenDecision(id: string, now: Date, isWaitingToo = false) {
   const d = agentQuestionsNow(now).find((x) => x.id === id);
   if (!d) {
     throw new Error(`Not done: no decision ${id}.`);
+  }
+  if (d.supersededBy) {
+    throw new Error(`Not done: ${id} was replaced by ${d.supersededBy}.`);
   }
   if (!(d.state === "open" || (isWaitingToo && d.state === "waiting"))) {
     throw new Error(

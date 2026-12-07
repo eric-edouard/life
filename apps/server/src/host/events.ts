@@ -21,6 +21,7 @@ import {
   sentIdsOf,
 } from "../memory/decisions/agent-question-lines";
 import {
+  askerStateOf,
   isPaidDecisionOf,
   settledAtOf,
   settledBetween,
@@ -108,7 +109,7 @@ const DECISION_EVENT_OF: Record<
   },
   [DECISION_LAPSED]: {
     about:
-      "A decision you asked lapsed unanswered at its deadline: take your `onSilence` option now.",
+      "A decision you asked lapsed unanswered at its deadline: take your `onSilence` option now. It stays his to answer until a newer card on its matter, subject or chat takes its place: his later answer comes as `decision.answered`.",
     states: ["lapsed"],
   },
   [DECISION_REVISION_ASKED]: {
@@ -382,7 +383,8 @@ export function pollDecisions(
       : settledBetween(all, from, now)
   ).filter(
     (d) =>
-      states.includes(d.state) &&
+      // Past its deadline it is still his, but lapsed for its asker (`askerStateOf`).
+      states.includes(isRevision ? d.state : askerStateOf(d, now)) &&
       // His change is for the card's own asker alone: a merged card's asker never hears the holder's words.
       (isRevision
         ? d.asker === agent

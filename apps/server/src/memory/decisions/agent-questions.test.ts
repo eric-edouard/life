@@ -52,14 +52,11 @@ const stateOf = (id: string, at = NOW) =>
 beforeEach(() => rmSync(DECISIONS, { force: true }));
 afterEach(() => setSystemTime());
 
-test("a decision is open until its deadline, then lapsed; an answer after it is refused", async () => {
+test("a decision is open until its deadline, then lapsed for its asker alone", async () => {
   const { id } = await requestDecision("planner", ask(), NOW);
   expect(id).toMatch(DECISION_ID);
   expect(stateOf(id)).toBe("open");
-  expect(stateOf(id, later(2 * DAY))).toBe("lapsed");
-  await expect(
-    answerAgentQuestion(id, ["yes"], undefined, { now: later(3 * DAY) })
-  ).rejects.toThrow("lapsed");
+  expect(stateOf(id, later(2 * DAY))).toBe("open");
 });
 
 test("the first answer stands; a second is refused", async () => {
@@ -245,7 +242,7 @@ test("his answer to a draft's outgoing option alone sends its exact text once, i
   });
 });
 
-test("nothing is sent for another option, his words added, the command line, a lapse, or a card asked before Life could send", async () => {
+test("nothing is sent for another option, his words added, the command line, or a card asked before Life could send", async () => {
   const deliver = () => Promise.reject(new Error("must not send"));
   const wait = await draftCard();
   await answerAgentQuestion(wait.id, ["wait"], undefined, {
@@ -264,8 +261,9 @@ test("nothing is sent for another option, his words added, the command line, a l
   ).rejects.toThrow("his own answer");
   // One open draft per chat: the next card waits for this one's answer.
   await answerAgentQuestion(cli.id, ["wait"], undefined, { deliver, now: NOW });
-  const lapsed = await draftCard();
-  expect(stateOf(lapsed.id, later(3 * DAY))).toBe("lapsed");
+  // Past its deadline it stays his to answer (card-past-deadline).
+  const pastDeadline = await draftCard();
+  expect(stateOf(pastDeadline.id, later(3 * DAY))).toBe("open");
   // A card stored without a resolved chat (asked before Life could send).
   appendFileSync(
     DECISIONS,
@@ -456,7 +454,8 @@ test("a lapse whose answer a late not-sent voided settles when it was voided, so
     via: "connector",
   });
   const [d] = agentQuestionsNow(later(HOUR + 60_000));
-  expect(d).toMatchObject({ notSent: { canRetry: false }, state: "lapsed" });
+  // Still his past its deadline (card-past-deadline); lapsed for its asker.
+  expect(d).toMatchObject({ notSent: { canRetry: false }, state: "open" });
   expect(
     settledBetween(
       agentQuestionsNow(later(2 * HOUR)),
