@@ -81,19 +81,27 @@ const standingKeyOf = ({
 }: WaitFilter) => JSON.stringify(f);
 
 /**
- * The filters `wait` stores, given the wait it replaces (`previous`): its own, then each standing filter of `previous`
- * it does not name again, unless `end_standing` (he lifted the watch). Refused past 20. Pure.
+ * The filters `wait` stores, given the wait it replaces (`previous`): its own (one named again still standing), then
+ * each standing filter of `previous` it does not name, unless `end_standing` (he lifted the watch). Refused past 20. Pure.
  */
 export function withStandingOf(
   previous: readonly WaitFilter[],
   wait: AgentWaitAsk
 ): { error: string } | { wait: AgentWait } {
+  const { end_standing: isEnding, ...rest } = wait;
+  const standing = new Set(
+    isEnding ? [] : previous.filter((f) => f.standing).map(standingKeyOf)
+  );
   const named = new Set(wait.events.map(standingKeyOf));
-  const kept = wait.end_standing
-    ? []
-    : previous.filter((f) => f.standing && !named.has(standingKeyOf(f)));
-  const { end_standing: _e, ...rest } = wait;
-  const events = [...wait.events, ...kept];
+  const kept = previous.filter(
+    (f) => standing.has(standingKeyOf(f)) && !named.has(standingKeyOf(f))
+  );
+  const events = [
+    ...wait.events.map((f) =>
+      standing.has(standingKeyOf(f)) ? { ...f, standing: true as const } : f
+    ),
+    ...kept,
+  ];
   return events.length > 20
     ? {
         error: `with your ${kept.length} standing filters kept, the wait holds over 20; drop some, or end_standing`,

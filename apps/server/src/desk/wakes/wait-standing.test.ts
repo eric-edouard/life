@@ -73,8 +73,9 @@ test("standing-watch: a standing filter stays through later waits until end_stan
     reason: "the quote",
     until: ahead(HOUR),
   });
+  // Named again without the flag, it still stands.
   await setWait(desk, on(desk, id), {
-    events: [keyword, whole],
+    events: [keyword, { chat: "Test Ana" }],
     reason: "the quote, again",
     until: ahead(HOUR),
   });
