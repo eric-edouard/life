@@ -148,6 +148,7 @@
     "tokens": 0
   },
   "steps": [],
+  "deepLink": "life://open?kind=matter&ref=matter_cccccccccccc",
   "needsYou": false,
   "nowDecisions": 0,
   "told": [],
@@ -222,7 +223,8 @@
       "networkIdentity": null,
       "contactsCard": null,
       "openingPart": "questions",
-      "pushId": "47c2deda3a5b51cd"
+      "pushId": "47c2deda3a5b51cd",
+      "deepLink": "life://open?kind=decision&ref=matter_cccccccccccc"
     }
   ]
 }

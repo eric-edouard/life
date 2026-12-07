@@ -146,3 +146,19 @@ test("navigating to another voice cannot leave the field naming the previous one
     ".onChange(of: check.ref) { previous, _ in\n                    clip = 0\n                    if life.asks.naming == previous { life.asks.naming = nil }"
   );
 });
+
+const MANUAL_REPLACE =
+  /door\.closeAll\(animated:\s*false\)\s*\n\s*door\.open\([^)\n]*(?:\n[^)\n]*)?animated:\s*false/;
+
+test("external deep links close open modals before opening the target (deep-link-behind-modal)", () => {
+  const root = code("RootView.swift").join("\n");
+  expect(root).toContain(
+    "open(ref, origin: origin, client: client, kind: kind, replaceAll: true)"
+  );
+  expect(root).toContain("if replaceAll { door.replace(with: destination) }");
+  expect(root).not.toMatch(MANUAL_REPLACE);
+  const door = code("Root/OutsideThread.swift").join("\n");
+  expect(door).toContain(
+    "func replace(with what: OutsideThread) {\n        closeAll(animated: false)\n        open(what, animated: false)\n    }"
+  );
+});

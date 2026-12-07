@@ -19,21 +19,14 @@ final class LifeStore {
     var designCatalog: DesignCatalog { designRead.value ?? .builtIn }
     /// A person's or organization's page, by ref: what their profile shows.
     private(set) var person: [String: ReadState<PersonNow>] = [:]
+    /// A matter's page, by id: what its full-screen view shows (cached across opens so deep links render immediately).
+    private(set) var matters: [String: ReadState<Matter>] = [:]
+    /// A `life:` link's fetched page, by ref: cached across opens so evidence deep links render immediately.
+    private(set) var links: [String: ReadState<LifeLinkRead>] = [:]
     /// His directory (`PeopleList`), for the person picker.
     private(set) var people = ReadState<PeopleList>()
     /// What Life reads and what it can connect (`read_integrations`): the onboarding asks its steps from it.
     private(set) var integrations = ReadState<IntegrationList>()
-    /// Mounted `MatterPresentation` IDs whose own read has resolved with a `Matter`, so `RootView` and `AskField`
-    /// only target a matter screen that actually loaded.
-    private(set) var resolvedMatterPresentations: Set<UUID> = []
-
-    func setMatterResolved(_ presentationID: UUID, _ isResolved: Bool) {
-        if isResolved {
-            resolvedMatterPresentations.insert(presentationID)
-        } else {
-            resolvedMatterPresentations.remove(presentationID)
-        }
-    }
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
 
@@ -280,15 +273,13 @@ final class LifeStore {
         }
     }
 
-    /// A matter's page (`read_matter`): serialized and coalesced per matter and pairing via `matterFetches` so every
-    /// mounted matter view receives the result, bound to `(origin, clientID)`.
-    func readMatter(
-        _ id: String, at origin: URL? = nil, clientID: String? = nil,
-        _ update: @escaping (ReadState<Matter>.Event) -> Void
-    ) async {
+    /// A matter's page (`read_matter`): serialized and coalesced per matter and pairing via `matterFetches`, cached in
+    /// `matters[id]` so returning or deep-linking renders immediately while refreshing, bound to `(origin, clientID)`.
+    func refreshMatter(_ id: String, at origin: URL? = nil, clientID: String? = nil) async {
         let targetOrigin = origin ?? pairedOrigin
         let targetClient = clientID ?? pairedClientID
-        await matterFetches.run("read_matter-\(id)", deliver: update) { [self] in
+        await matterFetches.run("read_matter-\(id)", deliver: { self.matters[id, default: ReadState()].apply($0) }) {
+            [self] in
             let (asked, pairing) = (now(), parties.generation.current)
             recordConnection(.started as ReadState<Matter>.Event, asked: asked)
             let event: ReadState<Matter>.Event
@@ -326,13 +317,10 @@ final class LifeStore {
     /// A `life:` link's page (`fetch`): serialized and coalesced per ref and pairing via `linkFetches` so every waiting
     /// view receives the result, bound to `(origin ?? pairedOrigin, clientID ?? pairedClientID)` at transport
     /// selection, and updating shared connection bookkeeping (`recordConnection`).
-    func fetch(
-        _ ref: String, at origin: URL? = nil, clientID: String? = nil,
-        _ update: @escaping (ReadState<LifeLinkRead>.Event) -> Void
-    ) async {
+    func fetch(_ ref: String, at origin: URL? = nil, clientID: String? = nil) async {
         let targetOrigin = origin ?? pairedOrigin
         let targetClient = clientID ?? pairedClientID
-        await linkFetches.run("fetch-\(ref)", deliver: update) { [self] in
+        await linkFetches.run("fetch-\(ref)", deliver: { self.links[ref, default: ReadState()].apply($0) }) { [self] in
             let (asked, pairing) = (now(), parties.generation.current)
             recordConnection(.started as ReadState<LifeLinkRead>.Event, asked: asked)
             guard
@@ -727,8 +715,8 @@ final class LifeStore {
         thread.startOver()
         asks.startOver()
         dropFiles(except: [])
-        (designRead, person, resolvedMatterPresentations, people, integrations) = (
-            ReadState(), [:], [], ReadState(), ReadState()
+        (designRead, person, matters, links, people, integrations) = (
+            ReadState(), [:], [:], [:], ReadState(), ReadState()
         )
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()

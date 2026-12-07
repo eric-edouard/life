@@ -47,9 +47,22 @@ struct AskFullScreenView: View {
     @State private var isNotFound = false
     @State private var isUnreachable = false
     @State private var resolveError: String?
-    /// Evidence read (`life.fetch(ref)`) when a `life:` link (e.g. a message or episode from a notification) is not an
-    /// inbox ask.
-    @State private var fetchedLink = ReadState<LifeLinkRead>()
+
+    /// Ref backing an `.ref` or `.evidence` presentation, used to look up cached `LifeStore.links[ref]`.
+    private var linkRef: String? {
+        switch presentation.kind {
+        case .ref(let ref, _, _), .evidence(let ref, _, _): ref
+        default: nil
+        }
+    }
+
+    private var fetchedLink: ReadState<LifeLinkRead> {
+        linkRef.flatMap { life.links[$0] } ?? ReadState()
+    }
+
+    private var isEvidencePresentation: Bool {
+        if case .evidence = presentation.kind { true } else { false }
+    }
 
     @State private var words = ""
     @State private var isConfirmingUndo = false
@@ -92,9 +105,21 @@ struct AskFullScreenView: View {
         return DecisionNotification.isOf(life: origin, pairedWith: life.pairedOrigin)
     }
 
+    /// Active ask ref: falls back directly to cached `life.asks` / `cachedNotifiedAsk` on frame 0 before `onAppear`
+    /// runs so already-loaded asks render immediately with zero skeleton flash.
     private var activeRef: String? {
         guard isOriginAllowed, !isNotFound else { return nil }
-        return resolvedRef
+        if let resolvedRef { return resolvedRef }
+        switch presentation.kind {
+        case .ref(let ref, _, _):
+            let latest = life.asks.latestRef(from: ref)
+            return life.asks.ask(latest) != nil ? latest : nil
+        case .notification(let pushId, let kept, let origin, let client):
+            return life.cachedNotifiedAsk(
+                pushId: pushId, kept: kept, origin: origin, client: client, clearNaming: false)?.ref
+        default:
+            return nil
+        }
     }
 
     private var ask: ThreadAsk? { activeRef.flatMap { life.asks.ask(life.asks.latestRef(from: $0)) } }
@@ -208,38 +233,11 @@ struct AskFullScreenView: View {
                 FetchedLinkBody(read: fetched, paragraph: .threadBody)
                     .padding(.top, Metrics.Spacing.s)
             } else if fetchedLink.phase == .unreachable || isUnreachable {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    NoticeBlock(
-                        title: "Can’t reach your Mac",
-                        message: "It’ll open once your Mac answers."
-                    )
-                    Button("Try again") { Task { await resolveIfNeeded() } }
-                        .buttonStyle(.pill(.quiet))
-                        .disabled(isLoading)
-                }
-                .padding(.top, Metrics.Spacing.xl)
+                PageLoadNotice.unreachable(isDisabled: isLoading) { Task { await resolveIfNeeded() } }
             } else if case .failed(let message) = fetchedLink.phase {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    NoticeBlock(
-                        title: "Couldn’t open",
-                        message: message
-                    )
-                    Button("Try again") { Task { await resolveIfNeeded() } }
-                        .buttonStyle(.pill(.quiet))
-                        .disabled(isLoading)
-                }
-                .padding(.top, Metrics.Spacing.xl)
+                PageLoadNotice.failed(message, isDisabled: isLoading) { Task { await resolveIfNeeded() } }
             } else if let resolveError {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    NoticeBlock(
-                        title: "Couldn’t open",
-                        message: resolveError
-                    )
-                    Button("Try again") { Task { await resolveIfNeeded() } }
-                        .buttonStyle(.pill(.quiet))
-                        .disabled(isLoading)
-                }
-                .padding(.top, Metrics.Spacing.xl)
+                PageLoadNotice.failed(resolveError, isDisabled: isLoading) { Task { await resolveIfNeeded() } }
             } else if isSettled {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     NoticeBlock(
@@ -253,16 +251,7 @@ struct AskFullScreenView: View {
                 }
                 .padding(.top, Metrics.Spacing.xl)
             } else {
-                // The card's shape while Life reads it: title, what it says, its answers.
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    Text("Life's question is opening").font(.profileName)
-                    Text("What it asks and why, in a few lines of text, while Life reads it.").font(.threadBody)
-                    TintPill(title: "Answer")
-                }
-                .redacted(reason: .placeholder)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Opening")
-                .padding(.top, Metrics.Spacing.s)
+                PageLoadingSkeleton(kind: isEvidencePresentation ? .evidence : .ask)
             }
         }
     }
@@ -322,8 +311,9 @@ struct AskFullScreenView: View {
                 hasAsk: { life.asks.ask($0) != nil },
                 refresh: { await life.refreshItemsChecked() },
                 fetch: { target in
-                    await life.fetch(target, at: targetOrigin, clientID: client) { fetchedLink.apply($0) }
-                    return fetchedLink.value != nil || fetchedLink.hasFailed
+                    await life.fetch(target, at: targetOrigin, clientID: client)
+                    let state = life.links[target]
+                    return state?.value != nil || state?.hasFailed == true
                 }
             )
             applyResolution(result)
@@ -399,7 +389,10 @@ struct AskFullScreenView: View {
 
     @ViewBuilder private func askBody(_ ask: ThreadAsk) -> some View {
         let check = ask.check
-        let look = check.map(AskLook.init)
+        // The card as Life has it, else as he was asked it (the read's), else as it stood when he tapped: answered, it
+        // keeps its shape with its controls off.
+        let card = check ?? ask.asked ?? keptCheck
+        let look = card.map(AskLook.init)
         let title = look?.title(fallback: ask.title) ?? ask.title
         let outcome = outcome(of: ask)
         let state = itemState(of: ask, outcome: outcome)
@@ -410,13 +403,13 @@ struct AskFullScreenView: View {
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             AskHeader(
-                check: check, keptCheck: keptCheck, look: look, title: title, state: state,
+                check: card, keptCheck: keptCheck, look: look, title: title, state: state,
                 line: stateBadgeLine(of: ask, look: look, outcome: outcome),
                 ended: endedBlock(of: ask, outcome: outcome))
 
             // What and why first: a draft's reason sits under its title, then the chat, all one scroll.
-            if let check, check.draft != nil,
-                let why = check.context?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+            if let card, card.draft != nil,
+                let why = card.context?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
             {
                 MarkdownView(text: why, paragraph: .threadBody, tone: Palette.fg)
             }
@@ -425,22 +418,22 @@ struct AskFullScreenView: View {
                 EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
             }
 
-            if let check, check.draft != nil {
+            if let card, card.draft != nil {
                 DraftChangeSection(
-                    ask: ask, check: check, action: action, isEditingThisDraft: isEditingThisDraft,
+                    ask: ask, check: card, action: action, isEditingThisDraft: isEditingThisDraft,
                     isAnswered: isAnswered, tapped: $tapped, quickEdits: $quickEdits)
                 if isShown {
-                    askExtras(ask: ask, check: check, look: look)
+                    askExtras(ask: ask, check: card, look: look)
                         .disabled(isAnswered || action.isRunning)
                 }
             } else if let check, isShown {
                 nonDraftLead(check: check, title: title)
                 askExtras(ask: ask, check: check, look: look)
                     .disabled(isAnswered || action.isRunning)
-            } else if let check = check ?? keptCheck, check.draft == nil, ask.state == .settled {
-                // A step he ended: what it was and what raised it, as the card showed it, its answers gone.
-                nonDraftLead(check: check, title: title)
-                AskLook(check: check).body { _ in }.disabled(true)
+            } else if let card {
+                // Answered: what it was and what raised it, as the card showed it, its answers off.
+                nonDraftLead(check: card, title: title)
+                AskLook(check: card).body { _ in }.disabled(true)
             } else {
                 if !ask.question.isEmpty, ask.question != title {
                     Text(ask.question)
@@ -456,13 +449,13 @@ struct AskFullScreenView: View {
 
             // Option A: primary Ask actions sit inline right beneath the draft / card, above the persistent AskField;
             // while he names who it is, the people to pick stand in their place.
-            if life.asks.naming == ask.ref, let check = check ?? keptCheck {
+            if life.asks.naming == ask.ref, let check = card {
                 naming(check)
             } else {
                 // Keyed by the card: going through people, the next one starts fresh (no Later menu left open).
                 AskActionsSection(
-                    ask: ask, check: check ?? keptCheck, action: action, tapped: tapped, words: words,
-                    isRedoing: (check ?? keptCheck)?.change(sent: life.asks.sentChange(ask.ref))?.state == .redoing,
+                    ask: ask, check: card, action: action, tapped: tapped, words: words,
+                    isRedoing: card?.change(sent: life.asks.sentChange(ask.ref))?.state == .redoing,
                     isEditingThisDraft: isEditingThisDraft, isConfirmingUndo: $isConfirmingUndo,
                     answer: { id in answer(id, ask: ask) },
                     later: { until in later(ask, until: until) },
@@ -652,13 +645,14 @@ struct AskFullScreenView: View {
         if tapped != nil, tapped != AnswerPills.later { return nil }
         if let outcome { return outcome.line }
         let waitingOn = look?.face.flatMap { face in if case .party(let party) = face { party.name } else { nil } }
-        return ask.standingLine(now: life.now(), recipient: ask.check?.draft?.to ?? keptTo, waitingOn: waitingOn)
+        return ask.standingLine(
+            now: life.now(), recipient: (ask.check ?? ask.asked)?.draft?.to ?? keptTo, waitingOn: waitingOn)
     }
 
     /// A step he ended, as its own block once his tap's pill is gone: what he picked, then what came of it, else when.
     private func endedBlock(of ask: ThreadAsk, outcome: AnswerOutcome?) -> ThreadAsk.Ended? {
         guard tapped == nil, outcome.map({ $0.state == .settled }) ?? true, !life.asks.isQueued(ask.ref),
-            var ended = ask.ended(now: life.now(), card: keptCheck)
+            var ended = ask.ended(now: life.now(), card: ask.check ?? ask.asked ?? keptCheck)
         else { return nil }
         ended.when = outcome?.line ?? ended.when
         return ended

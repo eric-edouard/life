@@ -115,28 +115,45 @@ struct AnswerPills: View {
     }
 }
 
-/// A draft's quick edits (the card's `edits`): up to three chips under the draft, at its trailing edge, muted. A tapped
-/// edit's chip goes (`ItemRow`); the round back arrow that would undo it needs the server (the lab's #1429).
-struct EditChips: View {
+/// A draft's quick edits (the card's `edits`): up to three chips under the draft, at its trailing edge, muted, then
+/// `more` (the draft's own Change and Edit chips) in the same flow. A tapped edit's chip goes (`ItemRow`); the round
+/// back arrow that would undo it needs the server (the lab's #1429). Its frame is the capsules', not their tap areas,
+/// so the space around it is the space he sees.
+struct EditChips<More: View>: View {
     let edits: [String]
     /// The chip just tapped: it shows a spinner while Life changes the draft.
     var busy: String?
     var pick: (String) -> Void = { _ in }
+    @ViewBuilder var more: More
+    @Environment(\.dynamicTypeSize) private var size
+
+    /// A tap area's margin past its capsule, on each side: none at accessibility sizes, where the capsule fills it.
+    private var margin: CGFloat { size.isAccessibilitySize ? 0 : (Metrics.tapTarget - Metrics.chip) / 2 }
 
     var body: some View {
-        // A chip is never broken: at large text sizes whole chips wrap to the next line.
-        RightFlow(spacing: Metrics.Spacing.s) {
+        // A chip is never broken: at large text sizes whole chips wrap to the next line, 8 pt under the last.
+        RightFlow(spacing: Metrics.Spacing.s, lineSpacing: Metrics.Spacing.s - 2 * margin) {
             ForEach(edits.prefix(3), id: \.self) { edit in
                 QuietChip(edit, isMuted: true, isBusy: edit == busy) { pick(edit) }.fixedSize()
             }
+            more
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.vertical, -margin)
+    }
+}
+
+extension EditChips where More == EmptyView {
+    init(edits: [String], busy: String? = nil, pick: @escaping (String) -> Void = { _ in }) {
+        self.init(edits: edits, busy: busy, pick: pick) { EmptyView() }
     }
 }
 
 /// Views in lines that wrap whole, each line flush right.
 private struct RightFlow: Layout {
     var spacing: CGFloat
+    /// Between lines.
+    var lineSpacing: CGFloat
 
     private func lines(_ subviews: Subviews, width: CGFloat) -> [[Int]] {
         var lines: [[Int]] = [[]]
@@ -161,7 +178,7 @@ private struct RightFlow: Layout {
             let total: CGFloat = sizes.map(\.width).reduce(0, +)
             widest = max(widest, total + spacing * CGFloat(max(row.count - 1, 0)))
         }
-        let gaps: CGFloat = spacing * CGFloat(max(rows.count - 1, 0))
+        let gaps: CGFloat = lineSpacing * CGFloat(max(rows.count - 1, 0))
         return CGSize(
             width: proposal.width ?? widest, height: heights.reduce(0, +) + gaps)
     }
@@ -175,7 +192,7 @@ private struct RightFlow: Layout {
                 subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
-            y += (sizes.map(\.height).max() ?? 0) + spacing
+            y += (sizes.map(\.height).max() ?? 0) + lineSpacing
         }
     }
 }

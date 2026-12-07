@@ -12,6 +12,8 @@ enum Metrics {
     static let countBadge: CGFloat = 18
     /// The smallest tap target.
     static let tapTarget: CGFloat = 44
+    /// A quiet chip's capsule (`QuietChip`), inside its `tapTarget`.
+    static let chip: CGFloat = 32
     /// A row of a list (a grouped inset card): the asks, the matters, the people.
     static let listRow: CGFloat = 60
     /// The height of Spending's bars, a day each.

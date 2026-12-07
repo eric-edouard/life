@@ -8,7 +8,7 @@ import {
   type RawRef,
 } from "../../records/matter-event";
 import { loneStepKeyOf, type Matter } from "../../records/matter-version";
-import type { EventFilter } from "../../records/registered-agent";
+import { eventFilterOf, type WaitFilter } from "../../records/registered-agent";
 import type { Deletions } from "../deletions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { isDerivedRefOf } from "../refs";
@@ -37,13 +37,14 @@ export type MatterPin = Extract<MatterEvent, { kind: "pin" }>["pin"];
 
 /** A desk wait (`AgentWait`) as a matter's watch: its message and payment filters (up to five), else none. Pure. */
 export function watchOfWait(wait: {
-  events: readonly EventFilter[];
+  events: readonly WaitFilter[];
   reason: string;
   until?: string | null;
 }) {
   const triggers = wait.events
     .filter((f) => !f.channels?.includes("places"))
-    .slice(0, 5);
+    .slice(0, 5)
+    .map(eventFilterOf);
   const parsed = MatterWatch.safeParse({
     ends: false,
     expects: wait.reason,

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { PUSH_ID } from "../../core/push";
 import { openAppointment, readsOnce } from "../../memory/find-refs";
 import { openById } from "../../memory/open-by-id";
+import { deepLinkOf } from "../../memory/refs";
 import { AppointmentId } from "../../records/appointment";
 import { isoDateTime } from "../../records/fields";
 import {
@@ -63,7 +64,8 @@ export function appointmentTools(server: McpServer) {
       if (!found) {
         throw new Error("No such appointment.");
       }
-      return found;
+      const deepLink = deepLinkOf(found.appointment);
+      return deepLink ? { ...found, deepLink } : found;
     }
   );
   tool(

@@ -1,3 +1,4 @@
+import LifeConnector
 import SwiftUI
 import UIKit
 
@@ -45,6 +46,121 @@ struct PageShell<Content: View>: View {
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition($position)
         .scrollsToBottomWithKeyboard($position)
+    }
+}
+
+/// Editorial loading skeleton shared by full-screen Ask, Evidence, Matter, and Profile pages when waiting for data:
+/// shows any already-known title or party immediately, with redacted placeholder lines underneath.
+struct PageLoadingSkeleton: View {
+    enum Kind { case ask, evidence, matter, profile }
+
+    let kind: Kind
+    var title: String? = nil
+    var party: Party? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            switch kind {
+            case .ask:
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    Text("Life's question is opening").font(.profileName)
+                    Text("What it asks and why, in a few lines of text, while Life reads it.").font(.threadBody)
+                    TintPill(title: "Answer")
+                }
+                .redacted(reason: .placeholder)
+            case .evidence:
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    Text("Opening from your memory").font(.profileName)
+                    Text("The details and context for this item are loading from Life right now.").font(.threadBody)
+                    Text("A second line of reading context while your Mac answers.").font(.threadBody)
+                }
+                .redacted(reason: .placeholder)
+            case .matter:
+                if let title, !title.isEmpty {
+                    Text(title)
+                        .font(.profileName)
+                        .foregroundStyle(Palette.fg)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Opening this matter")
+                        .font(.profileName)
+                        .redacted(reason: .placeholder)
+                }
+                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                    Text("Who moves next and where things stand").font(.line)
+                    Text("What this matter is about, its goal, and the latest steps from Life.").font(.threadBody)
+                    Text("Loading recent context and open items.").font(.threadBody)
+                }
+                .redacted(reason: .placeholder)
+            case .profile:
+                VStack(spacing: Metrics.Spacing.s) {
+                    if let party {
+                        Face(party: party, size: Metrics.profileFace)
+                        Text(party.name).font(.profileName).multilineTextAlignment(.center)
+                        if let line = party.line {
+                            Text(line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                        }
+                    } else {
+                        Circle()
+                            .fill(Palette.tint)
+                            .frame(width: Metrics.profileFace, height: Metrics.profileFace)
+                        if let title, !title.isEmpty {
+                            Text(title).font(.profileName).multilineTextAlignment(.center)
+                        } else {
+                            Text("Person Name")
+                                .font(.profileName)
+                                .redacted(reason: .placeholder)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                    Text("Where things stand with them and recent exchanges.").font(.threadBody)
+                    Text("Open matters, details, and how to reach them.").font(.threadBody)
+                }
+                .redacted(reason: .placeholder)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Opening")
+        .padding(.top, Metrics.Spacing.s)
+    }
+}
+
+/// Shared unreachable or failed notice with a quiet retry button, used across full-screen pages (`Ask`, `Matter`,
+/// `Profile`) when a read could not finish.
+struct PageLoadNotice: View {
+    let title: String
+    var message: String? = nil
+    var isDisabled = false
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            NoticeBlock(title: title, message: message)
+            Button("Try again", action: retry)
+                .buttonStyle(.pill(.quiet))
+                .disabled(isDisabled)
+        }
+        .padding(.top, Metrics.Spacing.xl)
+    }
+
+    static func unreachable(isDisabled: Bool = false, retry: @escaping () -> Void) -> Self {
+        Self(
+            title: "Can’t reach your Mac",
+            message: "It’ll open once your Mac answers.",
+            isDisabled: isDisabled,
+            retry: retry
+        )
+    }
+
+    static func failed(
+        _ message: String = "Life didn't open it.", isDisabled: Bool = false, retry: @escaping () -> Void
+    )
+        -> Self
+    {
+        Self(title: "Couldn’t open", message: message, isDisabled: isDisabled, retry: retry)
     }
 }
 

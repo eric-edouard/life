@@ -65,6 +65,9 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     /// removes a delivered notification for an open decision it couldn't decode.
     public let rawPushId: String?
     public private(set) var closed: Closed?
+    /// A closed card as he was asked it (its draft, context, options), so its page keeps the card's shape; nil on an
+    /// open one, or from a Life before 7 Dec 2026.
+    public let asked: Decision?
 
     public var id: String { ref }
 
@@ -73,8 +76,8 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
 
     /// A notification's open card, until the next whole thread read.
     public init(check: Decision) {
-        (ref, at, state, later, self.check, rawPushId, closed) = (
-            check.ref, check.at, .needsYou, nil, check, check.pushId, nil
+        (ref, at, state, later, self.check, rawPushId, closed, asked) = (
+            check.ref, check.at, .needsYou, nil, check, check.pushId, nil, nil
         )
     }
 
@@ -84,18 +87,22 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         at = try? c.decodeIfPresent(Date.self, forKey: .at)
         state = (try? c.decode(State.self, forKey: .state)) ?? .unknown
         later = try? c.decodeIfPresent(Date.self, forKey: .later)
-        // A read from before 5 Dec 2026 (a kept copy, or a Mac not yet rebuilt) has no `isOpen`: a whole `Decision` is open.
-        let isOpen = try c.decodeIfPresent(Bool.self, forKey: .isOpen)
-        let decodedCheck = isOpen != false ? try? c.decodeIfPresent(Decision.self, forKey: .decision) : nil
+        // A read from before 5 Dec 2026 (a kept copy, or a Mac not yet rebuilt) has no `isOpen`: a card waiting on him
+        // or his Later is open.
+        let isOpen =
+            try c.decodeIfPresent(Bool.self, forKey: .isOpen)
+            ?? [.needsYou, .later, .unknown].contains(state)
+        let decodedCheck = isOpen ? try? c.decodeIfPresent(Decision.self, forKey: .decision) : nil
         check = decodedCheck
         if let id = decodedCheck?.pushId {
             rawPushId = id
-        } else if isOpen != false {
+        } else if isOpen {
             rawPushId = (try? c.decodeIfPresent(PushIDOnly.self, forKey: .decision))?.pushId
         } else {
             rawPushId = nil
         }
-        closed = isOpen == true || decodedCheck != nil ? nil : try? c.decodeIfPresent(Closed.self, forKey: .decision)
+        closed = isOpen ? nil : try? c.decodeIfPresent(Closed.self, forKey: .decision)
+        asked = isOpen ? nil : try? c.decodeIfPresent(Decision.self, forKey: .decision)
     }
 
     /// The words of the ask: the card's title, open or closed.
@@ -325,7 +332,7 @@ public enum LifeRefPage: Sendable, Equatable {
     case matter, profile, ask, evidence
 
     public init(_ ref: String, kind: String? = nil, hasHeldAsk: Bool = false) {
-        if hasHeldAsk {
+        if hasHeldAsk || kind == "decision" {
             self = .ask
         } else if Self.isEvidencePath(ref) || Self.isEvidenceKind(kind) {
             self = .evidence

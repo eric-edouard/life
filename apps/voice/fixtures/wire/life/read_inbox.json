@@ -227,7 +227,8 @@
       },
       "contactsCard": null,
       "openingPart": "now",
-      "pushId": "a23260946067d0fe"
+      "pushId": "a23260946067d0fe",
+      "deepLink": "life://open?kind=decision&ref=dec_000000000001"
     },
     {
       "about": [],
@@ -292,7 +293,8 @@
       "confirm": [],
       "networkIdentity": null,
       "openingPart": "questions",
-      "pushId": "e17351fad95db35b"
+      "pushId": "e17351fad95db35b",
+      "deepLink": "life://open?kind=decision&ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122"
     },
     {
       "about": ["+33600000001"],
@@ -381,7 +383,8 @@
         }
       },
       "openingPart": "questions",
-      "pushId": "a789ea3107eed39b"
+      "pushId": "a789ea3107eed39b",
+      "deepLink": "life://open?kind=decision&ref=person%3Ainf_kit"
     },
     {
       "about": ["+33600000001"],
@@ -446,7 +449,8 @@
       "confirm": [],
       "networkIdentity": null,
       "openingPart": "questions",
-      "pushId": "87f3c9ef6bcd1334"
+      "pushId": "87f3c9ef6bcd1334",
+      "deepLink": "life://open?kind=decision&ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner"
     },
     {
       "said": null,
@@ -552,7 +556,8 @@
       "networkIdentity": null,
       "contactsCard": null,
       "openingPart": "now",
-      "pushId": "cdc5e5e8356ed8a6"
+      "pushId": "cdc5e5e8356ed8a6",
+      "deepLink": "life://open?kind=decision&ref=dec_000000000002"
     },
     {
       "said": null,
@@ -641,7 +646,8 @@
       "networkIdentity": null,
       "contactsCard": null,
       "openingPart": "now",
-      "pushId": "f0bf086db1fae378"
+      "pushId": "f0bf086db1fae378",
+      "deepLink": "life://open?kind=decision&ref=dec_000000000003"
     },
     {
       "about": [],
@@ -723,7 +729,8 @@
       "networkIdentity": null,
       "contactsCard": null,
       "openingPart": "done",
-      "pushId": "f686b7df91114fb8"
+      "pushId": "f686b7df91114fb8",
+      "deepLink": "life://open?kind=decision&ref=move%3Amatter_bbbbbbbbbbbb%2Fobs_000000000010"
     },
     {
       "said": {
@@ -795,7 +802,8 @@
       "networkIdentity": null,
       "contactsCard": null,
       "openingPart": "questions",
-      "pushId": "47c2deda3a5b51cd"
+      "pushId": "47c2deda3a5b51cd",
+      "deepLink": "life://open?kind=decision&ref=matter_cccccccccccc"
     },
     {
       "about": ["Sam"],
@@ -899,7 +907,8 @@
       "confirm": [],
       "networkIdentity": null,
       "openingPart": "now",
-      "pushId": "134bc106744b3159"
+      "pushId": "134bc106744b3159",
+      "deepLink": "life://open?kind=decision&ref=name%3Asam"
     },
     {
       "about": ["+33600000009"],
@@ -964,7 +973,8 @@
       "confirm": [],
       "networkIdentity": null,
       "openingPart": "now",
-      "pushId": "82723bbf297c00df"
+      "pushId": "82723bbf297c00df",
+      "deepLink": "life://open?kind=decision&ref=person%3Acon_lou"
     },
     {
       "about": [],
@@ -1054,7 +1064,8 @@
       "networkIdentity": null,
       "contactsCard": null,
       "openingPart": "questions",
-      "pushId": "0ec1de1a26d04e58"
+      "pushId": "0ec1de1a26d04e58",
+      "deepLink": "life://open?kind=decision&ref=voice%3Av1%7Eb9462232"
     }
   ],
   "counts": {

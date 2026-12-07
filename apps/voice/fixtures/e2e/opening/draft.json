@@ -11,7 +11,7 @@
         "asker": "planner",
         "at": "2026-11-18T10:00:00.000Z",
         "clips": [],
-        "context": "Jade asked about Saturday.",
+        "context": "Jade asked about Saturday.\n\n> Should I book? 8 or 8:30?\n\n*Jade, WhatsApp*",
         "deadline": "2026-11-18T09:00:00.000Z",
         "draft": {
           "channel": "whatsapp",

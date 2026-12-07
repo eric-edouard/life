@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { DAY, iso, MIN } from "../../core/clock";
+import { DAY, iso, MIN, SECOND } from "../../core/clock";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import {
   type AssignmentRow,
   type EventRow,
@@ -18,7 +19,12 @@ import {
   REPLY_REACTED,
   T3_THREAD_CHANGED,
 } from "../../host/events";
-import { AgentWait } from "../../records/registered-agent";
+import {
+  type AgentWait,
+  AgentWaitAsk,
+  eventFilterOf,
+  type WaitFilter,
+} from "../../records/registered-agent";
 import type { Desk } from "../store/desk-store";
 import { MAIN_QUESTION } from "./main-questions";
 
@@ -32,11 +38,6 @@ const WAIT_TO = 7 * DAY;
 const DEFAULT_WAIT = DAY;
 /** An event other than his answer wakes an agent once this has passed since its last turn. */
 const EVENT_GAP = 10 * MIN;
-/**
- * An event wakes an agent once its queue has been quiet this long (at most `EVENT_GAP` after the first), so a burst of
- * messages, or his own reply in the chat, is in before the agent drafts.
- */
-export const EVENTS_SETTLE = 5 * MIN;
 /** A failed turn is tried again after each of these, then the default wait stands. */
 export const RETRIES = [5 * MIN, 10 * MIN, 20 * MIN];
 /** An event is handed to this many turns that began and did not consume it (once, then again 3 times at most), then dropped. */
@@ -48,7 +49,7 @@ const at = (t: string) => new Date(t).getTime();
 
 /** A wait an agent asks for, or why it is refused (its shape, or `until` outside 5 minutes to 7 days from `now`). */
 export function waitOf(input: unknown, now: number) {
-  const parsed = AgentWait.safeParse(input);
+  const parsed = AgentWaitAsk.safeParse(input);
   if (!parsed.success) {
     return { error: z.prettifyError(parsed.error) };
   }
@@ -56,6 +57,53 @@ export function waitOf(input: unknown, now: number) {
   return ahead < WAIT_FROM || ahead > WAIT_TO
     ? { error: "until must be 5 minutes to 7 days ahead" }
     : { wait: parsed.data };
+}
+
+/**
+ * How long an assignment's events must be quiet before they wake it, so a burst of messages, or his own reply in the
+ * chat, is in before the agent drafts: the longest `settle_seconds` a filter of its wait names (an agent's ask for one
+ * chatty person or matter), for the whole wait, shorter or longer than his default; else his `wakeSettleSeconds`.
+ * `nextWakeOf` keeps its 10 minutes after the last turn (`EVENT_GAP`); at most 20 minutes, under agent health's
+ * not-listening alarm (`DEAF_AFTER`). Pure.
+ */
+export const settleMsOf = (filters: readonly WaitFilter[], seconds: number) => {
+  // ponytail: one settle per wait, not per event (the queue keeps no filter per event); per event once one wait mixes a chatty person with others.
+  const asked = filters.flatMap((f) => f.settle_seconds ?? []);
+  return (asked.length > 0 ? Math.max(...asked) : seconds) * SECOND;
+};
+
+/** His default settle (`wakeSettleSeconds`), as `nextWakeOf` takes it. */
+export const DEFAULT_SETTLE_MS = PREFERENCE_DEFAULTS.wakeSettleSeconds * SECOND;
+
+const standingKeyOf = (f: WaitFilter) => JSON.stringify(eventFilterOf(f));
+
+/**
+ * The filters `wait` stores, given the wait it replaces (`previous`): its own (one named again still standing), then
+ * each standing filter of `previous` it does not name, unless `end_standing` (he lifted the watch). Refused past 20. Pure.
+ */
+export function withStandingOf(
+  previous: readonly WaitFilter[],
+  wait: AgentWaitAsk
+): { error: string } | { wait: AgentWait } {
+  const { end_standing: isEnding, ...rest } = wait;
+  const standing = new Set(
+    isEnding ? [] : previous.filter((f) => f.standing).map(standingKeyOf)
+  );
+  const named = new Set(wait.events.map(standingKeyOf));
+  const kept = previous.filter(
+    (f) => standing.has(standingKeyOf(f)) && !named.has(standingKeyOf(f))
+  );
+  const events = [
+    ...wait.events.map((f) =>
+      standing.has(standingKeyOf(f)) ? { ...f, standing: true as const } : f
+    ),
+    ...kept,
+  ];
+  return events.length > 20
+    ? {
+        error: `with your ${kept.length} standing filters kept, the wait holds over 20; drop some, or end_standing`,
+      }
+    : { wait: { ...rest, events } };
 }
 
 /** A queued event as an agent reads it: its name and its facts. */
@@ -140,13 +188,14 @@ export const wakingEventsOf = <E extends Pick<EventRow, "name">>(
 /**
  * When an assignment's next turn is due and why, from its own turns and events, or null while its turn runs: a failed
  * turn's retry; else the soonest of his answer (at once, or, its retries spent, the last retry's gap after the last
- * failure), another event (5 minutes after the newest, at most 10 after the first, and 10 after its last turn) and its
+ * failure), another event (`settleMs` after the newest, at most 10 minutes or `settleMs` after the first, and 10 after its last turn) and its
  * deadline. Whether its agent's session runs another turn is the clock's to check.
  */
 export function nextWakeOf(
   s: Pick<AssignmentRow, "opened_at" | "wait_until">,
   turns: TurnRow[],
-  events: EventRow[]
+  events: EventRow[],
+  settleMs = DEFAULT_SETTLE_MS
 ) {
   const [last] = turns;
   if (last && !last.ended_at) {
@@ -181,7 +230,10 @@ export function nextWakeOf(
   const newest = Math.max(...events.map((e) => at(e.received_at)));
   const event = {
     at: Math.max(
-      Math.min(newest + EVENTS_SETTLE, at(first.received_at) + EVENT_GAP),
+      Math.min(
+        newest + settleMs,
+        at(first.received_at) + Math.max(EVENT_GAP, settleMs)
+      ),
       last?.ended_at ? at(last.ended_at) + EVENT_GAP : 0
     ),
     cause: "event",

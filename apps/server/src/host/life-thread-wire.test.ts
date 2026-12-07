@@ -125,7 +125,7 @@ beforeEach(async () => {
       }
     ),
     spyOn(await import("../memory/who"), "readPeople").mockResolvedValue(
-      {} as never
+      PEOPLE
     ),
     spyOn(
       await import("../memory/matters/matters"),
@@ -169,6 +169,9 @@ test("an open draft card, a sent iMessage draft with no Undo and a card that wen
   const settled = await thread();
   expect(JSON.stringify(settled)).toContain('"settled"');
   expect(JSON.stringify(settled)).toContain('"undo":null');
+  // Answered, it stays the card he was asked: its draft and the chat it went to, beside what came of it.
+  expect(JSON.stringify(settled)).toContain('"text":"Can you come Friday?"');
+  expect(JSON.stringify(settled)).toContain('"head":{"name":"Kit Moreau"');
   expectWire("read_thread_settled_imessage", settled, true);
   rmSync(DECISIONS, { force: true });
   const gone = await card("whatsapp", "Ask Kit");

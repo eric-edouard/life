@@ -494,8 +494,8 @@ test("an old open card shows only on the first page; after it closes it belongs 
   expect(closed.items.map((i) => i.ref)).toContain(id);
   // The closed copy keeps each option's icon, so his phone still tells a drop from a done once the card is gone.
   expect(closed.items.find((i) => i.ref === id)?.decision?.options).toEqual([
-    { id: "yes", label: "Yes" },
-    { icon: "drop", id: "no", label: "No" },
+    { id: "yes", label: "Yes", takes: null },
+    { icon: "drop", id: "no", label: "No", takes: null },
   ]);
 });
 

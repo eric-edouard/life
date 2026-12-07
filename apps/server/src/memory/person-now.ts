@@ -20,6 +20,7 @@ import {
   readPartRefOf,
 } from "./read-part";
 import { OWNER } from "./read-truth";
+import { deepLinkOf } from "./refs";
 import { chatOpenUrlOf, kindOf, sourceOf } from "./sources";
 import type { People } from "./who";
 import { unitLines } from "./words";
@@ -31,6 +32,7 @@ import { localDate } from "./zones";
 /** A matter row as the readers give it now (`matterRowsNowOf`, host): with its open checks that block him and `needsYou`. */
 export type MatterRowNow = MatterRow & {
   agent?: string;
+  deepLink?: string;
   nowDecisions: number;
   needsYou: boolean;
 };
@@ -43,6 +45,7 @@ export interface OpenNow {
 
 /** Someone on the list: the party, how close (none until judged), their last exchange with him, and whether anything with them needs him. */
 export type PersonRow = Party & {
+  deepLink?: string;
   lastExchangeAt?: string;
   level?: ClosenessLevel;
   needsYou: boolean;
@@ -71,8 +74,10 @@ export const rowOf = (
 ): PersonRow => {
   const l = standing.levelOf(party.ref);
   const last = standing.lastExchangeAt(party.ref);
+  const deepLink = deepLinkOf(party.ref);
   return {
     ...party,
+    ...(deepLink ? { deepLink } : {}),
     ...(last ? { lastExchangeAt: last } : {}),
     ...(l ? { level: closerOf(l) } : {}),
     needsYou: hasAsk || matters.some((m) => m.needsYou && isIn(m, party.ref)),

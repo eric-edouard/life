@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { deletionRefusalOf, lifeLinksOf, lifeRefsOf, parseRef } from "./refs";
+import {
+  askDeepLinkOf,
+  deepLinkOf,
+  deletionRefusalOf,
+  lifeLinksOf,
+  lifeRefsOf,
+  parseRef,
+} from "./refs";
 
 test("parseRef: one grammar, each kind from its ref", () => {
   const kind = (id: string) => {
@@ -108,4 +115,40 @@ test("a deletion refuses a person, a project or an area: his directory has its o
   expect(deletionRefusalOf("area:home")).toContain("change_directory_entry");
   expect(deletionRefusalOf("unit_0123456789ab")).toBeNull();
   expect(deletionRefusalOf("msg:whatsapp|m1")).toBeNull();
+});
+
+test("deepLinkOf derives kind from parseRef, accepts bare party refs, and refuses docs pages and malformed refs", () => {
+  expect(deepLinkOf("dec_0123456789ab")).toBe(
+    "life://open?kind=decision&ref=dec_0123456789ab"
+  );
+  expect(deepLinkOf("matter_0123456789ab")).toBe(
+    "life://open?kind=matter&ref=matter_0123456789ab"
+  );
+  expect(deepLinkOf("person:test-ana")).toBe(
+    "life://open?kind=person&ref=person%3Atest-ana"
+  );
+  expect(deepLinkOf("person:test-ana/now")).toBe(
+    "life://open?kind=person&ref=person%3Atest-ana%2Fnow"
+  );
+  expect(deepLinkOf("obs_0123456789ab")).toBe(
+    "life://open?kind=observation&ref=obs_0123456789ab"
+  );
+  expect(deepLinkOf("apt_0123456789ab")).toBe(
+    "life://open?kind=appointment&ref=apt_0123456789ab"
+  );
+  expect(deepLinkOf("ep_0123456789ab")).toBe(
+    "life://open?kind=episode&ref=ep_0123456789ab"
+  );
+  expect(deepLinkOf("ask/draft")).toBeNull();
+  expect(deepLinkOf("msg:nowhere|x")).toBeNull();
+  expect(deepLinkOf("")).toBeNull();
+  expect(askDeepLinkOf("fix:signed-out/line")).toBe(
+    "life://open?kind=decision&ref=fix%3Asigned-out%2Fline"
+  );
+  expect(askDeepLinkOf("dec_0123456789ab")).toBe(
+    "life://open?kind=decision&ref=dec_0123456789ab"
+  );
+  expect(askDeepLinkOf("person:inf_kit")).toBe(
+    "life://open?kind=decision&ref=person%3Ainf_kit"
+  );
 });

@@ -53,6 +53,7 @@ import {
   standingAgents,
 } from "./desk-read";
 import { type TurnTokens, tokensSince } from "./desk-turn-reads";
+import { callFilterOf } from "./ended-calls";
 import { EVENT_CHANNELS, type EventChannel } from "./event-channels";
 import { openDecisionsNow } from "./inbox";
 import { matterRowsNowOf } from "./matter-rows";
@@ -152,7 +153,7 @@ function messageLineOf(f: EventFilter, c: WakesOnContext): ListenLine[] {
     {
       ...(f.account ? { account: f.account } : {}),
       ...(apps ? { apps } : {}),
-      calls: !(f.text_matches || f.from_me || f.account),
+      calls: callFilterOf(f) !== null,
       ...(f.chat ? { chat: chatOf(f.chat, apps, c) } : {}),
       ...(f.from_me ? { fromHim: true as const } : {}),
       ...(f.is_group === undefined ? {} : { isGroup: f.is_group }),

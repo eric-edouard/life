@@ -2,6 +2,7 @@ import { decisionsOnMatterOf } from "../memory/decisions/decisions";
 import type { Decision } from "../memory/decisions/life-decisions";
 import { needsYouOf, openMatters } from "../memory/matters/matter-list";
 import { HOW_ASKED, isInboxDecision, nowCountOf } from "../memory/opening-part";
+import { deepLinkOf } from "../memory/refs";
 import { readPerson } from "../personal/person-parts";
 import {
   checkWithEventZones,
@@ -28,8 +29,10 @@ export const matterRowsNowOf = <
     const isYourMove = on.some(
       (c) => c.group === "your move" && !c[HOW_ASKED]?.isQuiet
     );
+    const deepLink = deepLinkOf(m.id);
     return {
       ...m,
+      ...(deepLink && { deepLink }),
       needsYou: needsYouOf(m, nowDecisions, isYourMove),
       nowDecisions,
     };

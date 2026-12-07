@@ -13,6 +13,7 @@ import { findMessage } from "../memory/find-refs";
 import { readFiles, showFiles } from "../memory/message-files";
 import { inboxOf, isInboxDecision } from "../memory/opening-part";
 import { readObservationSource } from "../memory/read-appointments";
+import { askDeepLinkOf } from "../memory/refs";
 import { withPayeeAccountsOf } from "../memory/your-move";
 import { readEventZone } from "../memory/zones";
 import {
@@ -132,6 +133,10 @@ export const unchangedOf = (version: string) => ({
   version,
 });
 
+/** Attaches each connector decision card's `deepLink` (`life://open?kind=decision&ref=…`), never on `read_thread`. */
+const withDecisionDeepLink = <C extends { ref?: string }>(c: C) =>
+  c.ref ? { ...c, deepLink: askDeepLinkOf(c.ref) } : c;
+
 /**
  * `read_inbox`: `limit` checks of his inbox, after the card `after` (else from the first), what blocks first, then most
  * pressing, with how many there are of each group and how many block, and the inbox's `version`: its order holds while
@@ -162,7 +167,7 @@ export async function readInbox(
     ? shown.filter((c) => c.pushId === o.pushId)
     : shown.slice(from, from + limit);
   return {
-    decisions: hisDecisionsOf(checks, o.his),
+    decisions: hisDecisionsOf(checks, o.his).map(withDecisionDeepLink),
     ...counts,
     version,
   };
@@ -188,7 +193,6 @@ export const hisDecisionsOf = <
 
 /** A matter's open asks as shown to this reader, oldest first. */
 export const matterDecisionsOf = (open: Decision[], id: string, his: boolean) =>
-  hisDecisionsOf(
-    decisionsOnMatterOf(open, id).map(checkWithEventZones),
-    his
-  ).toSorted(byAsked);
+  hisDecisionsOf(decisionsOnMatterOf(open, id).map(checkWithEventZones), his)
+    .map(withDecisionDeepLink)
+    .toSorted(byAsked);

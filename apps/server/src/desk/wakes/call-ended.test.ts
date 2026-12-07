@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { clock, DAY, HOUR, MIN, SECOND } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
 import { queuedEvents } from "../../host/desk-read";
-import { readEndedCalls } from "../../host/ended-calls";
+import { callFilterOf, readEndedCalls } from "../../host/ended-calls";
 import { readPeople } from "../../memory/who";
 import type { SourceEvent } from "../../records/source";
 import { ARCHIVE, archiveDb } from "../../sources/archived";
@@ -27,7 +27,7 @@ import {
   wakeDue,
 } from "../desk-clock";
 import { openAssignment } from "../door/agent-actions";
-import { EVENTS_SETTLE } from "../door/agent-wait";
+import { DEFAULT_SETTLE_MS } from "../door/agent-wait";
 import { openDesk, writeWait } from "../store/desk-store";
 import {
   ANA,
@@ -454,7 +454,7 @@ test("a message and the call that ended make one turn that says both", async () 
   await pollMessages(desk, readPeopleOnce());
   await poll();
   expect(queued()).toHaveLength(1);
-  advance(EVENTS_SETTLE);
+  advance(DEFAULT_SETTLE_MS);
   await wakeDue(desk);
   const said = fake.said.at(-1)?.message ?? "";
   expect(said).toContain("message.received");
@@ -479,7 +479,7 @@ test("two calls that ended make one wake that carries both", async () => {
   ]);
   await wakeDue(desk);
   expect(turns(agent)).toHaveLength(1);
-  advance(EVENTS_SETTLE);
+  advance(DEFAULT_SETTLE_MS);
   await wakeDue(desk);
   expect(turns(agent)).toHaveLength(2);
   expect(turns(agent).at(-1)?.cause).toBe("event");
@@ -529,4 +529,47 @@ test("recorded-call-woke-twice: a recorded call wakes its agent once as call.end
   expect(queuedEvents(desk.db, asgOf(desk, agent)).map((e) => e.name)).toEqual([
     "call.ended",
   ]);
+});
+
+// watch-hears-calls (his decision of 7 Dec 2026): an agent watching a chat or a person hears its calls, whatever words,
+// app or side its filter narrows its messages to. Agents watching for a word used to miss every call.
+test("watch-hears-calls: a wait on a chat's words hears that chat's call; a person's filter hears their calls in any app", async () => {
+  const { agent, calls, desk, heard, poll, queued } = await calling();
+  writeWait(
+    desk.db,
+    asgOf(desk, agent),
+    {
+      events: [{ ...ANA, channels: ["telegram"], text_matches: "quote" }],
+      reason: "the quote",
+      until: ahead(DAY),
+    },
+    false
+  );
+  calls.push(call(5));
+  heard({
+    conversations: [conversation("c1"), conversation("c2")],
+    jobs: [job("j1", 1), job("j2", 5)],
+    turns: [turn("j1", 0, 6), turn("j2", 0, 30, "c2")],
+  });
+  advance(60 * MIN);
+  await poll();
+  expect(queued().map((e) => e.event_id)).toEqual(["whatsapp:call5.ended"]);
+  const window = { after: at(0) };
+  expect(
+    callFilterOf({
+      ...window,
+      channels: ["whatsapp"],
+      from_me: false,
+      person: "Test Ana",
+      text_matches: "quote",
+    })
+  ).toEqual({ ...window, person: "Test Ana" });
+  // A filter on words alone, his own side, a quantity or only an event channel hears no call.
+  for (const f of [
+    { text_matches: "quote" },
+    { from_me: true },
+    { channels: ["payments"], person: "Test Ana" },
+  ]) {
+    expect(callFilterOf(f)).toBeNull();
+  }
 });

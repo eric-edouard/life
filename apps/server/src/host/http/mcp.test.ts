@@ -508,7 +508,8 @@ test("an agent asks a decision; only he answers it, through answer_decision; the
   };
   const asked = await call("request_decision", decision);
   expect(asked.isError).toBe(false);
-  const { cursor, id, shown } = JSON.parse(asked.content[0].text);
+  const { cursor, deepLink, id, shown } = JSON.parse(asked.content[0].text);
+  expect(deepLink).toBe(`life://open?kind=decision&ref=${id}`);
   expect(shown).toContain("Hidden on phone: [Not now]");
   const his = { agent: undefined };
   const inbox = async () =>

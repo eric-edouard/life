@@ -3,6 +3,7 @@
   "line": "where Test Ana works",
   "name": "Test Bakery",
   "ref": "person:test-bakery",
+  "deepLink": "life://open?kind=person&ref=person%3Atest-bakery",
   "needsYou": true,
   "communicationStyle": [],
   "decisions": [

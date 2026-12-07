@@ -4,28 +4,71 @@
     {
       "at": "2026-11-18T10:00:00.000Z",
       "decision": {
+        "said": null,
+        "since": null,
+        "about": [],
+        "agent": "agt_000000000001",
+        "asker": "desk",
+        "at": "2026-11-18T10:00:00.000Z",
+        "clips": [],
+        "context": "A made-up reason to ask.",
+        "deadline": "2026-11-18T10:00:00.000Z",
+        "draft": null,
+        "goal": null,
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": null,
+        "ask": "Pick a day for the plumber",
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "tue",
+            "label": "Tuesday",
+            "takes": null
+          },
+          {
+            "id": "wed",
+            "label": "Wednesday",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "tue",
+        "replaces": null,
+        "revised": null,
+        "revision": null,
+        "question": "Which day suits you?",
+        "ref": "dec_000000000002",
+        "ridesOn": {
+          "matterIds": [],
+          "matters": 0,
+          "observations": 0,
+          "pages": 0
+        },
+        "subject": null,
+        "title": "Book the plumber",
+        "confirm": [],
+        "networkIdentity": null,
         "answer": {
           "at": "2026-11-18T10:00:00.000Z",
           "note": null,
           "options": ["tue"]
         },
-        "ask": "Pick a day for the plumber",
-        "options": [
-          {
-            "id": "tue",
-            "label": "Tuesday"
-          },
-          {
-            "id": "wed",
-            "label": "Wednesday"
-          }
-        ],
-        "question": "Which day suits you?",
+        "lifeLinks": [],
         "rate": {
           "mark": "good"
         },
         "sent": null,
-        "title": "Book the plumber",
         "undo": {
           "line": null
         },
@@ -34,7 +77,7 @@
       "isOpen": false,
       "kind": "ask",
       "later": null,
-      "ref": "dec_000000000001",
+      "ref": "dec_000000000002",
       "state": "under_way",
       "timeZone": "Africa/Lagos"
     }

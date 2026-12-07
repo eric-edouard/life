@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { DAY, HOUR, MIN } from "../core/clock";
 import { type AgentRole, capabilitiesOf } from "../core/names";
 import { isOwnLife } from "../core/platform";
-import type { AgentStatus, EventFilter } from "../records/registered-agent";
+import type { AgentStatus, WaitFilter } from "../records/registered-agent";
 import { agentHealthOf, type Health, type HealthFacts } from "./agent-health";
 import { readClaudeAppListing } from "./claude-app-listing";
 import {
@@ -124,7 +124,7 @@ export type AgentRead = AgentNow & {
   /** The assignment it is read by (`currentAssignmentOf`); null when it holds none. */
   assignment: string | null;
   chatsSeen: Record<string, { name: string | null; source: string | null }>;
-  filters: EventFilter[];
+  filters: WaitFilter[];
 };
 
 /**

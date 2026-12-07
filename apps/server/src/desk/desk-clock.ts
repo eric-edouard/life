@@ -21,6 +21,7 @@ import {
   SPENDING_STOP,
 } from "../host/desk-read";
 import {
+  callFilterOf,
   callMatchableOf,
   canHearCalls,
   endedCallEventIdOf,
@@ -267,7 +268,8 @@ export async function pollCalls(
       eventId: `${call.id}.ended`,
       matchable: callMatchableOf(call),
       payload: call,
-    }))
+    })),
+    callFilterOf
   ).filter((w) => !isHandedTo.get(w.eventId, w.assignment));
   try {
     const heard = new Map(
