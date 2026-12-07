@@ -91,25 +91,29 @@ export function agentQuestionsNow(now = clock()): AgentQuestion[] {
     const o = withOutcomeOf(d, now);
     return { ...o, matter: matterNow(o.matter), state: stateOf(o, now) };
   });
-  const byId = new Map(own.map((d) => [d.id, d]));
   const mergers = new Map(
     own.flatMap((d) => (d.merges ? [[d.merges, d] as const] : []))
   );
-  const settled = withSupersededOf(
-    own.map((d) => contestedOf(d, byId, mergers, own, now)),
-    now
-  );
-  // A card waiting on one superseded here holds no chat any more: its contest settles again on the settled states.
-  const settledById = new Map(settled.map((d) => [d.id, d]));
-  // Released, it is past its deadline maybe: a newer card of its asker may have taken its place meanwhile.
-  return withSupersededOf(
-    settled.map((d, i) =>
-      d.state === "waiting" && own[i]
-        ? contestedOf(own[i], settledById, mergers, settled, now)
-        : d
-    ),
-    now
-  );
+  // A card superseded holds no chat, and a card released may be superseded: settle both until nothing moves (each pass
+  // only lapses or releases, so at most one pass per card). ponytail: O(n²) worst case; one or two passes in practice.
+  let settled: AgentQuestion[] = own;
+  for (let pass = 0; pass <= own.length; pass += 1) {
+    const byId = new Map(settled.map((d) => [d.id, d]));
+    const next = withSupersededOf(
+      own.map((d) => contestedOf(d, byId, mergers, settled, now)),
+      now
+    );
+    const isSettled = next.every(
+      (d, i) =>
+        d.state === settled[i]?.state &&
+        d.supersededBy === settled[i]?.supersededBy
+    );
+    settled = next;
+    if (isSettled) {
+      break;
+    }
+  }
+  return settled;
 }
 
 /** Card `d` as its draft contest leaves it (`contestOf`): a merge settles it, whatever its deadline. */

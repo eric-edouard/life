@@ -119,7 +119,7 @@ test("card-past-deadline: only its asker's newer card on its matter, step or cha
   ).toEqual([null, null]);
 });
 
-const draftCard = (agent: string, at: Date, over = {}) =>
+const draftCard = (agent: string, at: Date, over = {}, chat = "120363@g.us") =>
   requestDecision(
     "desk",
     {
@@ -144,7 +144,7 @@ const draftCard = (agent: string, at: Date, over = {}) =>
     () =>
       Promise.resolve({
         channel: "whatsapp",
-        chat: "120363@g.us",
+        chat,
         text: "See you at seven",
         to: "Climbing group",
       })
@@ -262,3 +262,44 @@ test("card-past-deadline: a redraft of a card past its deadline withdraws nothin
     supersededBy: redraft.id,
   });
 });
+
+test("card-past-deadline: its holder merges no waiting draft into a card past its deadline: it asks a new one", async () => {
+  const held = await draftCard("agt_0a0a", NOW);
+  const waiting = await draftCard("agt_0b0b", NOW);
+  await requestDecision(
+    "desk",
+    { agent: "agt_0a0a", keep: waiting.id, why: "mine answers first" },
+    later(MIN)
+  );
+  await expect(
+    draftCard("agt_0a0a", later(3 * DAY), { merges: waiting.id })
+  ).rejects.toThrow(`${held.id} is past its deadline`);
+  expect(cardAt(held.id, later(3 * DAY))?.state).toBe("open");
+});
+
+test("card-past-deadline: a release in one chat that replaces a card holding another chat releases that chat too", () =>
+  withStepMatter(async () => {
+    const chat2 = "120999@g.us";
+    const holder = await draftCard("agt_0a0a", NOW, onStep);
+    const kept = await draftCard("agt_0c0c", NOW);
+    await requestDecision(
+      "desk",
+      { agent: "agt_0a0a", keep: kept.id, why: "mine answers first" },
+      later(MIN)
+    );
+    await draftCard("agt_0b0b", NOW, onStep, chat2);
+    const holdersNewer = await draftCard("agt_0a0a", later(DAY), onStep, chat2);
+    await requestDecision(
+      "desk",
+      { agent: "agt_0b0b", keep: holdersNewer.id, why: "mine answers first" },
+      later(DAY + MIN)
+    );
+    await stepCard("agt_0b0b", later(3 * DAY));
+    const at = later(3 * DAY + 15 * MIN);
+    expect(cardAt(holdersNewer.id, at)?.state).toBe("open");
+    expect(cardAt(holder.id, at)).toMatchObject({
+      state: "lapsed",
+      supersededBy: holdersNewer.id,
+    });
+    expect(cardAt(kept.id, at)?.state).toBe("open");
+  }));

@@ -255,6 +255,12 @@ export function contestOfAskIn(
     return { at: now.toISOString(), replacing };
   }
   const merged = ask.merges ? waitingOnOf(all, ask.merges, by) : undefined;
+  // A merge withdraws the held card at once: past its deadline it stays his until a new card reaches him instead.
+  if (merged && Date.parse(merged.held.deadline) <= now.getTime()) {
+    throw new Error(
+      `Not done: ${merged.held.id} is past its deadline; ask a new card: it takes its place once he sees it.`
+    );
+  }
   const merging = merged ? [merged.held.id, merged.waiting.id] : [];
   if (revised) {
     merging.push(revised.id);
