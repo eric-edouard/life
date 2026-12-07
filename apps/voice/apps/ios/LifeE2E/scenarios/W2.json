@@ -1,0 +1,18 @@
+{
+  "name": "Skip a card about who someone is",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_thread": "e2e/opening/who.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [
+    "dec_000000000001"
+  ],
+  "text": "Who is this?"
+}
