@@ -41,6 +41,8 @@ export const EFFECTS = [
   "private",
   "high-impact",
   "low-impact",
+  "direct",
+  "no-direct",
 ] as const;
 /** A stored line's effects: `EFFECTS`, and `what-to-ask`, no longer asked for (the start migration turns each into `suppress`). */
 const STORED_EFFECTS = [...EFFECTS, "what-to-ask"] as const;
@@ -118,8 +120,11 @@ const scopesOf = (s: InstructionSubject) =>
   ]);
 
 /** Whether `i` is in force now among `all`: no later line replaces it and its `until` has not passed. */
-const isLiveOf = (i: Instruction, replaced: ReadonlySet<string>, now: Date) =>
-  !(replaced.has(i.id) || (i.until && Date.parse(i.until) <= now.getTime()));
+export const isLiveOf = (
+  i: Instruction,
+  replaced: ReadonlySet<string>,
+  now: Date
+) => !(replaced.has(i.id) || (i.until && Date.parse(i.until) <= now.getTime()));
 
 /** Every instruction in force now, oldest first: one he deleted (a `deleted` correction naming its id) is none. */
 export function instructionsNow(now = clock()) {
@@ -161,8 +166,10 @@ const MATTER_OVERRIDES: readonly Effect[] = [
   "private",
   "high-impact",
   "low-impact",
+  "direct",
+  "no-direct",
 ];
-/** His overrides of a matter's delivery (`offer`, `private`) and importance (`high-impact`, `low-impact`) in force now, applied at read (`withOverridesOf`). */
+/** His overrides of a matter's delivery (`offer`, `private`), importance (`high-impact`, `low-impact`) and pace (`direct`, `no-direct`) in force now, applied at read (`withOverridesOf`). */
 export const matterOverridesNow = (now = clock()) =>
   instructionsNow(now).filter(
     (i) => i.effect !== undefined && MATTER_OVERRIDES.includes(i.effect)
@@ -249,11 +256,37 @@ export function effectOf(
   list: readonly Ranked[],
   grant: Effect,
   refusal: Effect
-) {
-  const deciding = decidingOf(list, [grant, refusal]);
+): boolean | undefined {
+  const deciding: Ranked[] = decidingOf(
+    DIRECT_MEANS.includes(grant) ? withDirectOf(list, grant) : list,
+    [grant, refusal]
+  );
   return deciding.length === 0
     ? undefined
     : !deciding.some((i) => i.effect === refusal);
+}
+
+/**
+ * What his `direct` ("answer their messages directly", his decision of 7 Dec 2026) reads as where it holds over
+ * `no-direct`: its matters interrupt (`offer`, `high-impact`), its cards go at once (`interrupt`), and its events wake
+ * their agent at once (`readIsDirect`, `matter-direct.ts`). Never a send: a card's draft still waits for his answer.
+ */
+const DIRECT_MEANS: readonly Effect[] = ["interrupt", "offer", "high-impact"];
+
+/** Whether his `direct` holds among `list` (one subject's), over `no-direct` (`effectOf`). Pure. */
+export const isDirectOn = (list: readonly Ranked[]) =>
+  effectOf(list, "direct", "no-direct") === true;
+
+/** `list` with each deciding `direct` line read as `grant`, at its own time and scope, while `direct` holds. Pure. */
+function withDirectOf(
+  list: readonly Ranked[],
+  grant: Effect
+): readonly Ranked[] {
+  if (!isDirectOn(list)) {
+    return list;
+  }
+  const deciding = new Set(decidingOf(list, ["direct"]));
+  return list.map((i) => (deciding.has(i) ? { ...i, effect: grant } : i));
 }
 
 /**

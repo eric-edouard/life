@@ -13,6 +13,7 @@ import {
 } from "../../host/desk-read";
 import { DECISION_ANSWERED, DECISION_REVISION_ASKED } from "../../host/events";
 import { moveOn } from "../../host/move-read";
+import { readIsDirect } from "../../memory/matters/matter-direct";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf, type SelectedEvent } from "../agent-turns/active-turns";
@@ -26,19 +27,23 @@ import {
 } from "../door/agent-wait";
 import type { Desk } from "../store/desk-store";
 
+/** Whether his `direct` holds on an event of an assignment on `matter` (`readIsDirect`, read once a tick). */
+type IsDirect = ReturnType<typeof readIsDirect>;
+
 // A wake for a busy agent steers its running turn; it never queues (his ruling of 4 Dec 2026). What would wake an
 // assignment (`assignmentWakeOf`, the one rule the clock's `dueOf` reads too) goes into its agent's running turn.
 
 /**
  * When assignment `s` of agent `a` would next wake and why (`nextWakeOf`), as read now, with its rank: his answer 0, a
  * first turn 1, any other 2. Null before a move's commit, or while he holds its matter and nothing of his came
- * (`isOwnerHolding` read once a tick). The one wake rule: `dueOf` adds that `a` is free, `steerRunningTurns` reads it
+ * (`isOwnerHolding` and `isDirect` read once a tick). The one wake rule: `dueOf` adds that `a` is free, `steerRunningTurns` reads it
  * for a busy agent's other assignments.
  */
 export function assignmentWakeOf(
   db: Desk["db"],
   s: AssignmentRow,
-  isOwnerHolding: (matter: string | null) => boolean
+  isOwnerHolding: (matter: string | null) => boolean,
+  isDirect: IsDirect
 ) {
   const m = moveOn(db, s);
   if (m && !m.moved_at) {
@@ -65,7 +70,8 @@ export function assignmentWakeOf(
           s,
           turns,
           events,
-          settleMsOf(filtersOf(s), readPreferences().wakeSettleSeconds)
+          settleMsOf(filtersOf(s), readPreferences().wakeSettleSeconds),
+          (e) => isDirect(s.matter_id, e.payload)
         );
   if (!d) {
     return null;
@@ -131,6 +137,7 @@ function siblingWakesOf(
   db: Desk["db"],
   others: readonly AssignmentRow[],
   isOwnerHolding: (matter: string | null) => boolean,
+  isDirect: IsDirect,
   steered: ReadonlySet<string>
 ) {
   const now = clock().getTime();
@@ -143,7 +150,7 @@ function siblingWakesOf(
     return true;
   };
   const siblings = others.flatMap((s) => {
-    const d = assignmentWakeOf(db, s, isOwnerHolding);
+    const d = assignmentWakeOf(db, s, isOwnerHolding, isDirect);
     if (!d || d.cause === "retry" || d.at > now) {
       return [];
     }
@@ -199,13 +206,14 @@ export async function steerRunningTurns(desk: Desk) {
     return;
   }
   const isOwnerHolding = readIsOwnerHolding();
+  const isDirect = readIsDirect();
   const assignments = openAssignments(db);
   const handed = db.prepare<{ n: number }, [number, string]>(
     "select 1 as n from turn_input where turn_id = ? and source = 'event' and ref = ?"
   );
   for (const t of running) {
     // biome-ignore lint/performance/noAwaitInLoops: one turn's steer at a time, each handed in its own transaction
-    await steerTurn(desk, t, assignments, isOwnerHolding, (e) =>
+    await steerTurn(desk, t, assignments, isOwnerHolding, isDirect, (e) =>
       Boolean(handed.get(t.id, `${e.eventId}@${e.receivedAt}`))
     );
   }
@@ -217,6 +225,7 @@ async function steerTurn(
   t: Pick<TurnRow, "agent_id" | "assignment_id" | "id">,
   assignments: readonly AssignmentRow[],
   isOwnerHolding: (matter: string | null) => boolean,
+  isDirect: IsDirect,
   isHandedBefore: (e: SelectedEvent) => boolean
 ) {
   const { db } = desk;
@@ -241,6 +250,7 @@ async function steerTurn(
     db,
     assignments.filter((s) => s.agent_id === a.id && s.id !== t.assignment_id),
     isOwnerHolding,
+    isDirect,
     active.steeredFacts
   );
   if (events.length === 0 && siblings.length === 0) {

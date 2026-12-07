@@ -99,9 +99,8 @@ His rulings on the four lessons, built in the desk (`apps/server/src/desk/`):
 
 1. Burst wait: not one fixed value. His preference `wakeSettleSeconds` (through `change_setting`) replaces the desk's
    fixed settle; an agent may set another on a filter of its wait (`settle_seconds`, up to 20 minutes) for one chatty
-   person or matter, so nobody else waits for it. The default stays the desk's 5 minutes: the 90 s measured here was
-   the POC's, which had no settle at all, and the desk also keeps 10 minutes after an agent's last turn; 90 s is one
-   `change_setting` away.
+   person or matter, so nobody else waits for it. The default is 60 s (his later word of 7 Dec, told the 5-minute
+   reason: his own reply lands before the agent drafts); the desk still keeps 10 minutes after an agent's last turn.
 2. Standing watch: a filter an agent marks `standing` on his "watch this whole chat" stays in its wait across later
    `set_wait` calls until he lifts it (`end_standing`) or the work ends. An agent watching a person also hears that
    person's calls on any app by default.
@@ -109,3 +108,9 @@ His rulings on the four lessons, built in the desk (`apps/server/src/desk/`):
    lands late; the agent is now told what an empty `recordings` means, so it never says a transcript is missing.
 4. No copy button for drafts and no direct send: sends still go only as a card's draft he answers; the send guard is
    unchanged.
+5. Handle someone directly, in his words (his later word of 7 Dec): "start answering this person's messages
+   directly", to Ask Life or to his agent (which asks the main session), is one instruction, `direct`, on that person,
+   matter, chat or project (`record_instruction`). Where it holds, each of their messages wakes the agent at once (no
+   settle, no 10-minute gap), their matter's watch hears every message of its people, their matters are offered as high
+   impact and their cards delivered at once. "Slow down" or "stop" replaces the line; "not this matter" under a broader
+   one is `no-direct` there. Directly means no delay, never no approval: a send is still a card's draft he answers.

@@ -43,8 +43,12 @@ test("burst-settle: his wakeSettleSeconds reaches the desk's wake rule", async (
     { assignment: s.id, eventId: "whatsapp:m1", payload: {} },
   ]);
   const dueIn = () =>
-    (assignmentWakeOf(desk.db, on(desk, id), () => false)?.at ?? 0) -
-    clock().getTime();
+    (assignmentWakeOf(
+      desk.db,
+      on(desk, id),
+      () => false,
+      () => false
+    )?.at ?? 0) - clock().getTime();
   expect(dueIn()).toBe(DEFAULT_SETTLE_MS);
   const before = settings();
   setSettings({ ...before, preferences: { wakeSettleSeconds: 90 } });
@@ -118,8 +122,12 @@ test("standing-watch: a standing filter stays through later waits until end_stan
     { assignment: on(desk, id).id, eventId: "whatsapp:m2", payload: {} },
   ]);
   expect(
-    (assignmentWakeOf(desk.db, on(desk, id), () => false)?.at ?? 0) -
-      clock().getTime()
+    (assignmentWakeOf(
+      desk.db,
+      on(desk, id),
+      () => false,
+      () => false
+    )?.at ?? 0) - clock().getTime()
   ).toBe(10 * MIN);
   // A matter's watch is strict: it takes the filter without the wait-only keys (`watchOfWait`).
   expect(
