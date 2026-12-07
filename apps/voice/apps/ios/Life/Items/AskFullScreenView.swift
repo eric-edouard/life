@@ -159,9 +159,10 @@ struct AskFullScreenView: View {
                 .onChange(of: ask?.check?.draft?.text ?? keptCheck?.draft?.text) { old, new in
                     if let old, new != nil, old != new { Motion.animate { earlierDraft = old } }
                 }
-                .onChange(of: ask?.check?.ref, initial: true) {
-                    if let check = ask?.check { keptCheck = check }
-                    if let to = ask?.check?.draft?.to { keptTo = to }
+                // The card as Life has it, else as he was asked it: an answered card keeps its shape.
+                .onChange(of: (ask?.check ?? ask?.asked)?.ref, initial: true) {
+                    if let check = ask?.check ?? ask?.asked { keptCheck = check }
+                    if let to = (ask?.check ?? ask?.asked)?.draft?.to { keptTo = to }
                 }
                 .onChange(of: ask.map(hasRating) ?? false, initial: true) { _, showing in
                     if showing, let ref = ask?.ref { life.keepRatingOffered(on: ref) }
@@ -399,6 +400,8 @@ struct AskFullScreenView: View {
 
     @ViewBuilder private func askBody(_ ask: ThreadAsk) -> some View {
         let check = ask.check
+        // The card as Life has it, else as it was asked: answered, it keeps its shape with its controls off.
+        let card = check ?? keptCheck
         let look = check.map(AskLook.init)
         let title = look?.title(fallback: ask.title) ?? ask.title
         let outcome = outcome(of: ask)
@@ -415,8 +418,8 @@ struct AskFullScreenView: View {
                 ended: endedBlock(of: ask, outcome: outcome))
 
             // What and why first: a draft's reason sits under its title, then the chat, all one scroll.
-            if let check, check.draft != nil,
-                let why = check.context?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+            if let card, card.draft != nil,
+                let why = card.context?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
             {
                 MarkdownView(text: why, paragraph: .threadBody, tone: Palette.fg)
             }
@@ -425,22 +428,22 @@ struct AskFullScreenView: View {
                 EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
             }
 
-            if let check, check.draft != nil {
+            if let card, card.draft != nil {
                 DraftChangeSection(
-                    ask: ask, check: check, action: action, isEditingThisDraft: isEditingThisDraft,
+                    ask: ask, check: card, action: action, isEditingThisDraft: isEditingThisDraft,
                     isAnswered: isAnswered, tapped: $tapped, quickEdits: $quickEdits)
                 if isShown {
-                    askExtras(ask: ask, check: check, look: look)
+                    askExtras(ask: ask, check: card, look: look)
                         .disabled(isAnswered || action.isRunning)
                 }
             } else if let check, isShown {
                 nonDraftLead(check: check, title: title)
                 askExtras(ask: ask, check: check, look: look)
                     .disabled(isAnswered || action.isRunning)
-            } else if let check = check ?? keptCheck, check.draft == nil, ask.state == .settled {
-                // A step he ended: what it was and what raised it, as the card showed it, its answers gone.
-                nonDraftLead(check: check, title: title)
-                AskLook(check: check).body { _ in }.disabled(true)
+            } else if let card {
+                // Answered: what it was and what raised it, as the card showed it, its answers off.
+                nonDraftLead(check: card, title: title)
+                AskLook(check: card).body { _ in }.disabled(true)
             } else {
                 if !ask.question.isEmpty, ask.question != title {
                     Text(ask.question)

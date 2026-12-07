@@ -114,6 +114,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - A matter shows who moves next ("I'm handling it" / "Hand back") and closes or drops whole by his word; an ask's
   Mark as done ends its step alone. A step he ended keeps its page: a Done or Dropped block with when, then what it
   was and the words that raised it (his ask of 7 Dec 2026), and Undo while Life offers one.
+- An answered card keeps the page it was asked on: its words, context and draft as he saw them, his pick ticked
+  ("Sent" once Life saw it go) with the other answers off, and Undo only while its chat still allows it; no Edit,
+  since no network lets Life change a sent message (his ask of 7 Dec 2026).
 - A card's buttons are its options. One that needs a person, a name or a note asks for it on tap; one this build
   doesn't know opens "Tell the agent…". Its context is one link that opens a sheet (a `life:` link inside it opens
   there, with Back; a web link opens in Safari's view). Its needs are rows; a link shows its full host and opens only on

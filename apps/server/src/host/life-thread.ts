@@ -1,11 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { clock, DAY } from "../core/clock";
 import { readChangeStamp } from "../core/files";
+import { settings } from "../core/settings";
+import { type AccessStatuses, readAccessStatuses } from "../memory/access";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { actOutcomeOf } from "../memory/decisions/agent-question-state";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { rateOffersOf } from "../memory/decisions/decision-after-answer";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
+import { agentQuestionCheckOf } from "../memory/decisions/decisions";
 import {
   type Decision,
   LIFE_DECISIONS,
@@ -28,11 +31,13 @@ import {
 } from "../memory/matters/matters";
 import { type MoveEnded, shownMoveEndsOf } from "../memory/matters/move-ended";
 import { deletionsNow, readCorrections } from "../memory/memory-files";
+import { withNetworkIdentity } from "../memory/network-identity";
 import {
   isInboxDecision,
   type OpeningPart,
   openingPartOf,
 } from "../memory/opening-part";
+import { lifeLinksOf } from "../memory/refs";
 import { readPeople } from "../memory/who";
 import { dayNow, readEventZone } from "../memory/zones";
 import { answerIconOf } from "../records/answer-icon";
@@ -238,34 +243,49 @@ export const withMatterIcons = <
 const sentAtOf = (d: AgentQuestion) =>
   actOutcomeOf(d, "send")?.kind === "sent" ? { at: d.send?.at } : null;
 
-/** A card he no longer needs to answer, as the thread shows it: what was asked, his answer and what came of it, and his Undo while there is one. */
+/** What every closed card of one thread read is drawn with, read once. */
+interface ClosedCardReads {
+  access: AccessStatuses;
+  offers: ReturnType<typeof rateOffersOf>;
+  people: Awaited<ReturnType<typeof readPeople>>;
+}
+
+/** A card he no longer needs to answer, as the thread shows it: the card as he was asked it (`agentQuestionCheckOf`, its chat's head and who it goes to), then his answer and what came of it, and his Undo while there is one. */
 const closedCardOf = (
   d: AgentQuestion,
-  offers: ReturnType<typeof rateOffersOf>
-) => ({
-  answer: d.answer
-    ? {
-        at: d.answer.at,
-        note: d.answer.note ?? null,
-        options: d.answer.options,
-      }
-    : null,
-  ask: d.ask ?? null,
-  options: d.options.map((o) => ({
-    icon: answerIconOf(o),
-    id: o.id,
-    label: o.label,
-  })),
-  question: d.question,
-  /** "How am I doing?" on it (`rateOffersOf`): his mark so far, null when none; null when not asked. */
-  rate: offers.has(d.id) ? { mark: offers.get(d.id)?.mark ?? null } : null,
-  sent: sentAtOf(d),
-  title: d.title,
-  undo: undoOf(d),
-  withdrawn: d.withdrawn
-    ? { replacedBy: d.withdrawn.replacedBy ?? null, why: d.withdrawn.why }
-    : null,
-});
+  { access, offers, people }: ClosedCardReads
+) => {
+  const card = withNetworkIdentity(
+    checkWithEventZones({
+      ...agentQuestionCheckOf(d, access, settings().payments?.payWith),
+      confirm: [],
+    }),
+    new Map(),
+    people
+  );
+  return {
+    ...card,
+    answer: d.answer
+      ? {
+          at: d.answer.at,
+          note: d.answer.note ?? null,
+          options: d.answer.options,
+        }
+      : null,
+    lifeLinks: lifeLinksOf(card.context),
+    options: card.options.map((o) => {
+      const icon = answerIconOf(o);
+      return icon ? { ...o, icon } : o;
+    }),
+    /** "How am I doing?" on it (`rateOffersOf`): his mark so far, null when none; null when not asked. */
+    rate: offers.has(d.id) ? { mark: offers.get(d.id)?.mark ?? null } : null,
+    sent: sentAtOf(d),
+    undo: undoOf(d),
+    withdrawn: d.withdrawn
+      ? { replacedBy: d.withdrawn.replacedBy ?? null, why: d.withdrawn.why }
+      : null,
+  };
+};
 
 /**
  * `read_thread`: the thread's page of `PAGE_DAYS` days ending at `before` (none: now), oldest first: his entries (but
@@ -308,6 +328,11 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
     new Set<string>()
   );
   const looks = await matterLooks();
+  const closedReads = {
+    access: readAccessStatuses(),
+    offers,
+    people: await readPeople(),
+  };
   const laterUntil = readLaterUntil(now);
   const items = [
     ...entries
@@ -336,7 +361,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
         at: d.at,
         decision: check
           ? withMatterIcons(checkWithEventZones(check), looks)
-          : closedCardOf(d, offers),
+          : closedCardOf(d, closedReads),
         isOpen: Boolean(check),
         kind: "ask" as const,
         later: later ?? null,

@@ -159,6 +159,47 @@ export const decisionOfAgentQuestion = (
     : null,
 });
 
+/** An agent's card as he is asked it, open or answered (the thread's closed card is this card plus its state): its `riding`, the matters its step rides on. */
+export const agentQuestionCheckOf = (
+  d: AgentQuestion,
+  access: AccessStatuses,
+  payWith: PayWith = [],
+  riding: Iterable<MatterId> = []
+) => ({
+  ...NO_SAID,
+  about: [],
+  agent: d.agent ?? null,
+  asker: d.asker,
+  at: d.at,
+  clips: [],
+  context: d.context || null,
+  deadline: d.deadline,
+  draft: d.draft ?? null,
+  goal: null,
+  group: "agent question" as const,
+  // The gate's reading of what is at stake orders it (`inboxOrderOf`): only high moves it.
+  ...(d.delivered?.readings?.importance === "high"
+    ? { importance: "high" as const }
+    : {}),
+  isPlan: d.plan !== undefined,
+  kind: "agent question" as const,
+  likelyPeople: [],
+  links: d.links,
+  ...sessionOf(d),
+  onMatters: [],
+  onSilence: d.onSilence,
+  ...decisionOfAgentQuestion(d, access, payWith),
+  question: d.question,
+  ref: d.id,
+  ridesOn: {
+    ...ridingOf(riding),
+    observations: 0,
+    pages: 0,
+  },
+  subject: d.subject ?? null,
+  title: d.title,
+});
+
 /** His words the card `d` answered, when it `revises` the card he asked to change. */
 const revisedWordsOf = (d: Pick<AgentQuestion, "revises">) => {
   const r = d.revises ? readAll().get(d.revises)?.revision : undefined;
@@ -179,42 +220,12 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
             !c.matterSteps.has(d.subject))
       )
       .map((d) => ({
-        check: {
-          ...NO_SAID,
-          about: [],
-          agent: d.agent ?? null,
-          asker: d.asker,
-          at: d.at,
-          clips: [],
-          context: d.context || null,
-          deadline: d.deadline,
-          draft: d.draft ?? null,
-          goal: null,
-          group: "agent question",
-          // The gate's reading of what is at stake orders it (`inboxOrderOf`): only high moves it.
-          ...(d.delivered?.readings?.importance === "high"
-            ? { importance: "high" as const }
-            : {}),
-          isPlan: d.plan !== undefined,
-          kind: "agent question",
-          likelyPeople: [],
-          links: d.links,
-          ...sessionOf(d),
-          onMatters: [],
-          onSilence: d.onSilence,
-          ...decisionOfAgentQuestion(d, access, c.payWith),
-          question: d.question,
-          ref: d.id,
-          ridesOn: {
-            ...ridingOf(
-              isOnMatter(d.subject) ? c.mattersByStep.get(d.subject) : []
-            ),
-            observations: 0,
-            pages: 0,
-          },
-          subject: d.subject ?? null,
-          title: d.title,
-        },
+        check: agentQuestionCheckOf(
+          d,
+          access,
+          c.payWith,
+          isOnMatter(d.subject) ? c.mattersByStep.get(d.subject) : []
+        ),
         day: d.at,
         matter: d.matter,
       }));
