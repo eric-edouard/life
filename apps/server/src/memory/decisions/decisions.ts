@@ -4,12 +4,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_ASKER } from "../../core/names";
 import { secretIn } from "../../core/secret";
-import {
-  type PayWith,
-  readPreferences,
-  SETTINGS,
-  settings,
-} from "../../core/settings";
+import { type PayWith, SETTINGS, settings } from "../../core/settings";
 import { answerIconOf } from "../../records/answer-icon";
 import { KEEP_AT } from "../../records/unit";
 import { readContactStores } from "../../sources/contacts";
@@ -41,7 +36,6 @@ import { readMattersForGateNow } from "../matters/matter-store";
 import {
   MATTER_BOOK_READS,
   matterBookOf,
-  matterGatesOf,
   ownerStepsAgain,
   readMatterRecords,
 } from "../matters/matters";
@@ -75,7 +69,7 @@ import {
 } from "../voice-guesses";
 import { readPeople, readUnresolvedPeople } from "../who";
 import {
-  type MoveGate,
+  moveGateNow,
   readPlaces,
   yourMoveDecisionsOf,
   yourMoveStepsOf,
@@ -698,7 +692,6 @@ async function readChecks(
     pagedNow(people),
   ]);
   const today = dayNow();
-  const { askWithinDays, minInterruptImpact } = readPreferences();
   const storedMatters = readMattersForGateNow(deletionsNow(), people.refOf);
   const matters = matterBookOf(storedMatters, records, today);
   const ownerSteps = ownerStepsAgain(records, matters, today);
@@ -724,11 +717,7 @@ async function readChecks(
     people,
     unresolved,
   });
-  const ask: MoveGate = {
-    askWithinDays,
-    matterGateOf: matterGatesOf(storedMatters, clock(), minInterruptImpact),
-    today,
-  };
+  const ask = moveGateNow(storedMatters, today);
   const { nameContexts, titles, where } = await readSentences({
     lines,
     names: nameGroups,
@@ -740,7 +729,7 @@ async function readChecks(
   });
   const key = secretIn("pushIdKey");
   const checks = decisionsOf({
-    askWithinDays,
+    ...ask,
     atOrganizations: readAtOrganizationPairs(people),
     decisions,
     deleted: deletionsNow().refs,
@@ -760,7 +749,6 @@ async function readChecks(
     // Kept: shown, not retired, at or above KEEP_AT (what `observationStatusOf` calls active).
     kept,
     lines,
-    matterGateOf: ask.matterGateOf,
     matterRank: new Map(
       rankedMattersOf(matters.filter(isAwaitingHisWord), people.nameOf, today, {
         ...rankContextOf(people),
@@ -782,7 +770,6 @@ async function readChecks(
     places: readPlaces(),
     samePersons: samePersonPairsOf(people),
     titles,
-    today,
     voices,
     where: new Map([
       ...where,

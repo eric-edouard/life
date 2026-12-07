@@ -1,5 +1,4 @@
 import { clock } from "../../core/clock";
-import { readPreferences } from "../../core/settings";
 import type { MatterIconKey } from "../../records/matter-icon";
 import type { Matter } from "../../records/matter-version";
 import { isUnderway, type Project } from "../../records/truth";
@@ -23,7 +22,7 @@ import {
 } from "../situation-parts";
 import { nameKey } from "../units";
 import { meant, type People, readPeople } from "../who";
-import { isMoveHiddenOf, type MoveGate } from "../your-move";
+import { isMoveHiddenOf, type MoveGate, moveGateNow } from "../your-move";
 import { dayNow } from "../zones";
 import {
   type AgentHold,
@@ -47,7 +46,6 @@ import { dueAtOf } from "./matter-sweep";
 import {
   dismissedIdsOf,
   type MatterView,
-  matterGatesOf,
   nextStepNow,
   offerEndOf,
   readMatterBook,
@@ -508,19 +506,8 @@ export async function readHandOutMatters(
   const outIds = ids(ranked.filter(isOut));
   const waiting = waitingIdsOf(stored, clock());
   const owned = ownerHeldIdsOf(stored);
-  const today = dayNow();
-  const gateOf = matterGatesOf(
-    stored,
-    clock(),
-    readPreferences().minInterruptImpact
-  );
   const hidden = ids(
-    ranked.filter(
-      isMoveHiddenOf({
-        matterGateOf: gateOf,
-        today,
-      })
-    )
+    ranked.filter(isMoveHiddenOf(moveGateNow(stored, dayNow())))
   );
   return {
     facts: {
