@@ -445,6 +445,79 @@ private func cache() -> ReadCache {
     liveOnline = true
     await live.flushPendingHandBacks(origin: lifeA, clientID: "client-a")
     #expect(liveEvents.calls == ["m_1:true", "m_1:false", "m_1:true", "m_1:false"])
+
+    // Lost-reply hand-back decoded through `MatterHolderAnswer`: `{"done":[]}` confirms an already-released matter
+    // (removing the retry so a later manual hold is never undone), while `isWritten` stays false for acquiring holds.
+    #expect(!MatterHolderAnswer.isWritten(#"{"done":[]}"#))
+    #expect(MatterHolderAnswer.isConfirmed(#"{"done":[]}"#))
+    #expect(MatterHolderAnswer.isConfirmed(#"{"done":[{"id":"m_1","rev":2}]}"#))
+    #expect(!MatterHolderAnswer.isConfirmed("Not done: no matter m_1."))
+    let lostReplyCache = cache()
+    let lostReply = ThreadAsks(cache: lostReplyCache)
+    lostReply.pairingIdentity = { (lifeA, "client-a") }
+    var responses = [#"{"done":[{"id":"m_1","rev":1}]}"#, "network error", #"{"done":[]}"#]
+    let lostEvents = Holds()
+    lostReply.holdMatter = { matter, isHis in
+        let reply = responses.isEmpty ? #"{"done":[]}"# : responses.removeFirst()
+        lostEvents.calls.append("\(matter):\(isHis)")
+        return isHis ? MatterHolderAnswer.isWritten(reply) : MatterHolderAnswer.isConfirmed(reply)
+    }
+    lostReply.beginDraftEdit(edit)
+    for _ in 0..<50 where lostEvents.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    lostReply.cancelDraftEdit()
+    for _ in 0..<50 where lostEvents.calls.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+    await lostReply.flushPendingHandBacks(origin: lifeA, clientID: "client-a")
+    await lostReply.flushPendingHandBacks(origin: lifeA, clientID: "client-a")
+    #expect(lostEvents.calls == ["m_1:true", "m_1:false", "m_1:false"])
+}
+
+/// Overlapping foreground and reachability flushes with two pending matters (A and B) serialize cleanly so B is
+/// released exactly once even while A is paused in flight.
+@MainActor @Test func overlappingHandBackFlushesReleaseEachPendingMatterOnce() async throws {
+    let asks = ThreadAsks(cache: nil)
+    asks.pairingIdentity = { (lifeA, "client-a") }
+    var online = true
+    var pauseFirstFlush = false
+    var firstFlushPaused: CheckedContinuation<Bool, Never>?
+    let events = Holds()
+    asks.holdMatter = { matter, isHis in
+        events.calls.append("\(matter):\(isHis):\(online)")
+        if !isHis, online, pauseFirstFlush {
+            pauseFirstFlush = false
+            return await withCheckedContinuation { firstFlushPaused = $0 }
+        }
+        return online
+    }
+    let editA = ThreadAsks.DraftEdit(
+        ref: "dec_a", title: "A", matter: "m_a", kind: .byHand(originalText: "Text A"))
+    let editB = ThreadAsks.DraftEdit(
+        ref: "dec_b", title: "B", matter: "m_b", kind: .byHand(originalText: "Text B"))
+
+    // Acquire holds on A and B online, then disconnect and cancel both.
+    asks.beginDraftEdit(editA)
+    for _ in 0..<50 where events.calls.count < 1 { try await Task.sleep(for: .milliseconds(10)) }
+    online = false
+    asks.cancelDraftEdit()
+    for _ in 0..<50 where events.calls.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+    online = true
+    asks.beginDraftEdit(editB)
+    for _ in 0..<50 where events.calls.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
+    online = false
+    asks.cancelDraftEdit()
+    for _ in 0..<50 where events.calls.count < 4 { try await Task.sleep(for: .milliseconds(10)) }
+
+    // Reconnect and start two overlapping flushes with the first release paused.
+    online = true
+    pauseFirstFlush = true
+    let flush1 = Task { @MainActor in await asks.flushPendingHandBacks(origin: lifeA, clientID: "client-a") }
+    for _ in 0..<50 where firstFlushPaused == nil { try await Task.sleep(for: .milliseconds(10)) }
+    let flush2 = Task { @MainActor in await asks.flushPendingHandBacks(origin: lifeA, clientID: "client-a") }
+    await flush2.value
+    firstFlushPaused?.resume(returning: true)
+    await flush1.value
+
+    let onlineReleases = events.calls.filter { $0.hasSuffix(":false:true") }.sorted()
+    #expect(onlineReleases == ["m_a:false:true", "m_b:false:true"])
 }
 
 /// A pairing change (`startOver`) while an earlier hand-back is paused cancels any queued hand-back behind it so the

@@ -236,4 +236,10 @@ public struct MatterHolderAnswer: Decodable, Sendable {
     public static func isWritten(_ text: String) -> Bool {
         (try? JSONDecoder().decode(Self.self, from: Data(text.utf8)))?.done.isEmpty == false
     }
+
+    /// Whether Life confirmed the requested holder state — either by writing a revision (`done` non-empty) or by
+    /// confirming it was already in that state (`{"done":[]}`); unreadable or error replies return `false`.
+    public static func isConfirmed(_ text: String) -> Bool {
+        (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) != nil
+    }
 }

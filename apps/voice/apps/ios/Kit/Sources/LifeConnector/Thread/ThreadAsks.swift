@@ -182,6 +182,7 @@ public final class ThreadAsks {
     /// settled, like an agent's card Life still lists.
     private var answeredAsks: [String: ThreadAsk] = [:]
     private var isFlushing = false
+    private var isFlushingHandBacks = false
     /// Bumped by `startOver`: work begun under an earlier pairing (a flush, an answer's settling) touches nothing after.
     public private(set) var pairing = 0
     private let cache: ReadCache?
@@ -611,13 +612,18 @@ public final class ThreadAsks {
     }
 
     /// Retries any draft-edit hand-backs that failed while offline (including across app termination), bound to their
-    /// issuing `(origin, clientID)`.
+    /// issuing `(origin, clientID)`. Serialized so overlapping foreground and reachability flushes never replay a
+    /// completed hand-back.
     public func flushPendingHandBacks(origin: URL? = nil, clientID: String? = nil) async {
+        guard !isFlushingHandBacks else { return }
+        isFlushingHandBacks = true
+        defer { isFlushingHandBacks = false }
         let startPairing = pairing
         let currentOrigin = origin ?? pairingIdentity()?.origin
         let currentClientID = clientID ?? pairingIdentity()?.clientID
         for (matter, entry) in Array(pendingHandBacks) {
             guard startPairing == pairing else { return }
+            guard pendingHandBacks[matter] == entry else { continue }
             if let entryOrigin = entry.origin, let entryClient = entry.clientID {
                 guard entryOrigin == currentOrigin, entryClient == currentClientID else {
                     pendingHandBacks.removeValue(forKey: matter)

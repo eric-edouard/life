@@ -414,16 +414,21 @@ final class LifeStore {
     @discardableResult
     func holdMatter(_ id: String, isHis: Bool, for target: PairedLife? = nil) async -> Bool {
         guard let life = target ?? pairedLife, life.generation == parties.generation.current else { return false }
-        let (api, pairing, isWritten) = (api, actions.pairing, OSAllocatedUnfairLock(initialState: false))
+        let (api, pairing, succeeded) = (api, actions.pairing, OSAllocatedUnfairLock(initialState: false))
         await perform(.matter(id)) { [runner] in
             await runner.record(emit: $0) { _ in
                 let text = try await api.holdMatter(id, isHis: isHis, at: life.origin, clientID: life.clientID)
-                isWritten.withLock { $0 = MatterHolderAnswer.isWritten(text) }
+                // Acquiring a hold requires a written revision (so an editor never hands back a matter the owner
+                // already held manually); releasing succeeds on either a written revision or `{"done":[]}` (already
+                // released on a prior lost-reply attempt).
+                succeeded.withLock {
+                    $0 = isHis ? MatterHolderAnswer.isWritten(text) : MatterHolderAnswer.isConfirmed(text)
+                }
                 return text
             }
         }
         // Written on a Life paired before this one: nothing of it is this Life's to hand back.
-        return pairing == actions.pairing && isWritten.withLock { $0 }
+        return pairing == actions.pairing && succeeded.withLock { $0 }
     }
 
     /// His word that matter `id` is done, or dropped (`isDropped`): its open steps end. Bound to the pairing active
