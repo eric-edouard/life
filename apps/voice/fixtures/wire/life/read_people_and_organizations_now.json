@@ -6,6 +6,7 @@
     "id": "00000000000000000000000000000a01"
   },
   "ref": "person:test-ana",
+  "deepLink": "life://open?kind=person&ref=person%3Atest-ana",
   "needsYou": true,
   "communicationStyle": [],
   "decisions": [
@@ -66,7 +67,8 @@
       },
       "confirm": [],
       "openingPart": "questions",
-      "pushId": "666b54da6e5315ad"
+      "pushId": "666b54da6e5315ad",
+      "deepLink": "life://open?ref=at%3Aperson%3Atest-bakery%7Eperson%3Atest-ana%7Ebabe3050"
     }
   ],
   "details": [],

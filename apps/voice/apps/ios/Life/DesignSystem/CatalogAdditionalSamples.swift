@@ -12,6 +12,15 @@
                         Spinner(); Spinner(size: .small)
                     }
                 },
+                Sample("PageLoadingSkeleton") {
+                    PageLoadingSkeleton(kind: .ask)
+                    PageLoadingSkeleton(kind: .matter, title: "Renew the lease")
+                    PageLoadingSkeleton(kind: .profile, title: "Ana")
+                },
+                Sample("PageLoadNotice") {
+                    PageLoadNotice.unreachable {}
+                    PageLoadNotice.failed {}
+                },
                 Sample("TextLink") { TextLink.label("Settings") },
                 Sample("GroupedRowStyle") {
                     Button("Earlier") {}.buttonStyle(.groupedRow(at: 0, of: 2))

@@ -40,8 +40,8 @@ test("read_inbox: every open ask; counts by group, those that block, those due b
       counts: { "agent question": 2, "guessed person": 1 },
       deadlinesToday: 1,
       decisions: [
-        check("a", "agent question", now),
-        check("b", "guessed person"),
+        { ...check("a", "agent question", now), deepLink: "life://open?ref=a" },
+        { ...check("b", "guessed person"), deepLink: "life://open?ref=b" },
       ],
       now: 2,
       total: 3,
@@ -50,7 +50,10 @@ test("read_inbox: every open ask; counts by group, those that block, those due b
     // The next page, after the last card shown; one that left the inbox is refused (read from the start).
     const next = JSON.parse((await read({ after: "b" })).content[0].text);
     expect(next.decisions).toEqual([
-      check("c", "agent question", "2099-01-01T09:00:00.000Z"),
+      {
+        ...check("c", "agent question", "2099-01-01T09:00:00.000Z"),
+        deepLink: "life://open?ref=c",
+      },
     ]);
     expect((await read({ after: "gone" })).isError).toBe(true);
     // Nothing changed since his version: only that; another version: the inbox.
@@ -93,7 +96,7 @@ test("read_inbox with a pushId: that one card or none, the whole inbox's counts;
     expect(one).toEqual({
       counts: { "agent question": 1, "guessed person": 1 },
       deadlinesToday: 0,
-      decisions: [second],
+      decisions: [{ ...second, deepLink: "life://open?ref=b" }],
       now: 1,
       total: 2,
       version: expect.any(String),

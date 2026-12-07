@@ -23,6 +23,7 @@ import { placesOf } from "../../memory/places";
 import { area } from "../../memory/read-area-page";
 import { day } from "../../memory/read-day";
 import { offersOf } from "../../memory/read-person-page";
+import { deepLinkOf } from "../../memory/refs";
 import { runs } from "../../memory/run-log";
 import { searchInWorker } from "../../memory/search-in-worker";
 import { isToldLife } from "../../memory/sources";
@@ -265,7 +266,7 @@ export function buildServer(readsOnly = false) {
     "fetch",
     [
       "Open by id: a conversation or unit another tool cited (a page of turns), a matter (`matter_…`) or its thread (`<id>/thread`), an observation (`obs_…`), an appointment (`apt_…`), a message (`msg:<source>|<id>`), a file's reading (`file:<ref>`), payments (`payments-days:<from>/<to>`), a paid card's slip (`payment-slip:<id>`), a person's read part, or a page: `ask/<name>`, a card's part, or `ask/<tool>`, a tool's full answer and rules. A card's `life:<ref>` links are these refs. `at`/`until` cut a recording to a span. Each id's answer: `fetch(\"ask/fetch\")`.",
-      "Open by id: a conversation or a unit (chat, mail) another tool cited, in full (who spoke and the words, a page of turns at a time; an ask's `ref` (a turn) opens its conversation as it is now, 5 turns before his words), or a part of a read: the ref a person read ends with under Next reads (`person:ana/year/2024`), an ask page (`ask/<name>`: how to ask a card's part), a matter (`matter_…`), a matter's thread (`<matter id>/thread`, JSON: `thread`, its lines in time order, each with `at`, `day`, `kind` (message, call, voice, quote: the line a fact cites, with `channel`, `speaker` (a party), `facts` (the observations citing it), `open` (the link into its app) and a call's `span` (`at`, `until`: its recording's cut); moment (an episode); payment (`amount`, `currency`, `category`, `payment` id, its `episode`); event (an appointment Life added, `start`); todo_item; life (Life's change to his list)), `text` and `ref` (what `fetch` opens; a moment, a to-do item and Life's change carry `step` instead, their matter step's id); the newest 30 lines by whole days, `nextBefore` pages back with `<id>/thread/before/<day>`), an observation (`obs_…`), an appointment Life added to his calendar (`apt_…`, as `read_appointments` gives it), a message (`msg:<source>|<message id>`, as `read_chats` gives them), what Life read off a file (`file:<ref>`), or his payments of some days (`payments-days:<from>/<to>`, as `read_payments` shows them), or a paid payment card's slip (`payment-slip:<card id>`, JSON: `slips`, the images in his Photos that may be its bank's slip, each `{path, at, amount, savedBy?}`, and `why` when there are none yet), each opened with `id` alone (no `fromTurn`, no `limit`). A card's `life:<ref>` links are these refs. `at` and `until` cut a recording (a conversation, a voice unit or a turn ref, which then opens at their first turn) to that span, such as a call's exact one: the turns that overlap it, a turn crossing an edge kept to its words wholly inside (by the voice server's word timings; none without them).",
+      "Open by id: a conversation or a unit (chat, mail) another tool cited, in full (who spoke and the words, a page of turns at a time; an ask's `ref` (a turn) opens its conversation as it is now, 5 turns before his words), or a part of a read: the ref a person read ends with under Next reads (`person:ana/year/2024`), an ask page (`ask/<name>`: how to ask a card's part), a matter (`matter_…`), a matter's thread (`<matter id>/thread`, JSON: `thread`, its lines in time order, each with `at`, `day`, `kind` (message, call, voice, quote: the line a fact cites, with `channel`, `speaker` (a party), `facts` (the observations citing it), `open` (the link into its app) and a call's `span` (`at`, `until`: its recording's cut); moment (an episode); payment (`amount`, `currency`, `category`, `payment` id, its `episode`); event (an appointment Life added, `start`); todo_item; life (Life's change to his list)), `text` and `ref` (what `fetch` opens; a moment, a to-do item and Life's change carry `step` instead, their matter step's id); the newest 30 lines by whole days, `nextBefore` pages back with `<id>/thread/before/<day>`), an observation (`obs_…`), an appointment Life added to his calendar (`apt_…`, as `read_appointments` gives it), a message (`msg:<source>|<message id>`, as `read_chats` gives them), what Life read off a file (`file:<ref>`), or his payments of some days (`payments-days:<from>/<to>`, as `read_payments` shows them), or a paid payment card's slip (`payment-slip:<card id>`, JSON: `slips`, the images in his Photos that may be its bank's slip, each `{path, at, amount, savedBy?}`, and `why` when there are none yet), each opened with `id` alone (no `fromTurn`, no `limit`). A card's `life:<ref>` links are these refs. To link the owner straight into his Life app from outside Life, use the returned `deepLink` or `life://open?ref=<url-encoded ref>[&kind=<kind>]` (or a screen link: `life://open?screen=thread`, `pendant`, `settings`, or `voices`). `at` and `until` cut a recording (a conversation, a voice unit or a turn ref, which then opens at their first turn) to that span, such as a call's exact one: the turns that overlap it, a turn crossing an edge kept to its words wholly inside (by the voice server's word timings; none without them).",
     ],
     FetchArgs,
     (a) => openFetched(a, server)
@@ -476,9 +477,13 @@ export function buildServer(readsOnly = false) {
   tool(
     server,
     "read_observation",
-    "To check one fact a tool cited (obs_ id): the observation with its evidence (JSON): the observation and its status, source, speaker and quote, who it is about now, corrections, supersessions, the pages citing it, and how to read the source (`fetch`, `read_chats`).",
+    "To check one fact a tool cited (obs_ id): the observation with its evidence (JSON): the observation and its status, source, speaker and quote, who it is about now, corrections, supersessions, the pages citing it, its `deepLink` into the Life app, and how to read the source (`fetch`, `read_chats`).",
     z.object({ id: z.string().describe("obs_…") }),
-    ({ id }) => readObservation(id)
+    async ({ id }) => {
+      const obs = await readObservation(id);
+      const deepLink = deepLinkOf(id);
+      return deepLink ? { ...obs, deepLink } : obs;
+    }
   );
   tool(
     server,
@@ -537,7 +542,7 @@ export function buildServer(readsOnly = false) {
     "request_decision",
     [
       'Ask the owner a decision instead of mailing or messaging him: one card on his list (`read_inbox`, a push to his phone). The one way to send a message for him: its `draft`, sent when he picks its outgoing option (in his own app, by `answer_decision` once he approved the exact text in this chat). Before your first card, read its rules and self-check: `fetch("ask/decision")`. Or `withdraw` (a decision id you asked) or `keep`, with `why`. Returns its id, `shown` and, to an agent, a `cursor` for `read_new_events`. A chat another card holds, and what comes back: `fetch("ask/request_decision")`.',
-      "A draft into a chat another asker's open card holds waits on it (the result's `waits`): asked once that card settles, or after 10 minutes, replacing it (his Send withdraws it). Holding a chat yourself, `keep` a card waiting on yours (its id, with `why`), or ask one card for both with `merges` (its id). Returns its id, `shown` (what his phone actually renders, including any hidden buttons or footers), and to an agent a `cursor`: poll `read_new_events` from it for `decision.answered` (his answer) and `decision.lapsed` (no answer by the deadline: take `onSilence`). His card also shows in the nightly report.",
+      "A draft into a chat another asker's open card holds waits on it (the result's `waits`): asked once that card settles, or after 10 minutes, replacing it (his Send withdraws it). Holding a chat yourself, `keep` a card waiting on yours (its id, with `why`), or ask one card for both with `merges` (its id). Returns its id, `deepLink` (`life://open?…`, opens this card directly in the Life app), `shown` (what his phone actually renders, including any hidden buttons or footers), and to an agent a `cursor`: poll `read_new_events` from it for `decision.answered` (his answer) and `decision.lapsed` (no answer by the deadline: take `onSilence`). His card also shows in the nightly report.",
     ],
     DecisionRequest,
     async ({ keep, withdraw, why, ...ask }, agent) => {
@@ -547,7 +552,15 @@ export function buildServer(readsOnly = false) {
         agent ?? OWNER_ASKER,
         withdraw || keep ? { ...(keep ? { keep } : { withdraw }), why } : ask
       );
-      return cursor ? { ...asked, cursor } : asked;
+      const deepLink =
+        "id" in asked && typeof asked.id === "string"
+          ? deepLinkOf(asked.id)
+          : null;
+      return {
+        ...asked,
+        ...(deepLink ? { deepLink } : {}),
+        ...(cursor ? { cursor } : {}),
+      };
     },
     REVERSIBLE
   );

@@ -13,6 +13,7 @@ import { findMessage } from "../memory/find-refs";
 import { readFiles, showFiles } from "../memory/message-files";
 import { inboxOf, isInboxDecision } from "../memory/opening-part";
 import { readObservationSource } from "../memory/read-appointments";
+import { askDeepLinkOf } from "../memory/refs";
 import { withPayeeAccountsOf } from "../memory/your-move";
 import { readEventZone } from "../memory/zones";
 import {
@@ -113,8 +114,10 @@ export function checkWithEventZones<C extends Partial<Decision>>(c: C): C {
   };
   const draftOf = (draft: NonNullable<Decision["draft"]>) =>
     draft.recent ? { ...draft, recent: draft.recent.map(stamped) } : draft;
+  const deepLink = c.ref ? askDeepLinkOf(c.ref) : null;
   return {
     ...c,
+    ...(deepLink && { deepLink }),
     ...(c.clips?.length && { clips: c.clips.map(stamped) }),
     ...(c.said && { said: stamped(c.said) }),
     ...(c.since && { since: stamped(c.since) }),

@@ -84,7 +84,8 @@
             "name": "Kit Moreau",
             "ref": "person:inf_kit"
           }
-        }
+        },
+        "deepLink": "life://open?ref=dec_000000000001"
       },
       "isOpen": true,
       "kind": "ask",

@@ -15,8 +15,8 @@ import UniformTypeIdentifiers
 /// What may open over the thread: pages pushed over it (Ask, Matter, Profile — beneath the persistent `AskField`),
 /// modal sheets (Settings, Pendant, Pairing options — over `AskField`), confirmations, and iOS system pickers.
 enum OutsideThread {
-    /// Native Settings sheet, opened on Connection / Diagnostics / Backup / Pair (its root is inside the Pendant).
-    case settings(SettingsKey)
+    /// Native Settings sheet, opened at root (`nil`) or on Connection / Diagnostics / Backup / Pair.
+    case settings(SettingsKey?)
     /// Full-screen Ask view (pushed from a chat link, or opened immediately from a push notification).
     case ask(AskPresentation)
     /// Full-screen Matter view (from a chat link, ask breadcrumb, or profile).

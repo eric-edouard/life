@@ -19,3 +19,21 @@ import Testing
     #expect(LinkAction(url: URL(string: "life://open")!, isPairLink: false, isPairing: false) == .ignore)
     #expect(LinkAction(url: URL(string: "life://other")!, isPairLink: false, isPairing: false) == .ignore)
 }
+
+@Test func screenLinksNameTheirDestinationAndRefWinsWhenBothAreGiven() {
+    // Regression case: deep-link-behind-modal (external `life://open` links parse cleanly for direct replacement).
+    #expect(
+        LinkAction(url: URL(string: "life://open?screen=pendant")!, isPairLink: false, isPairing: false)
+            == .screen("pendant"))
+    #expect(
+        LinkAction(url: URL(string: "life://open?screen=settings/connection")!, isPairLink: false, isPairing: false)
+            == .screen("settings/connection"))
+    #expect(
+        LinkAction(url: URL(string: "life://open?screen=voices")!, isPairLink: false, isPairing: false)
+            == .screen("voices"))
+    #expect(LinkAction(url: URL(string: "life://open?screen=")!, isPairLink: false, isPairing: false) == .ignore)
+    #expect(
+        LinkAction(
+            url: URL(string: "life://open?ref=dec_0123456789ab&screen=pendant")!, isPairLink: false, isPairing: false)
+            == .open("dec_0123456789ab"))
+}

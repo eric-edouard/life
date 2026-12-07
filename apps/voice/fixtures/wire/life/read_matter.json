@@ -231,6 +231,7 @@
       }
     }
   ],
+  "deepLink": "life://open?kind=matter&ref=matter_aaaaaaaaaaaa",
   "needsYou": true,
   "nowDecisions": 1,
   "control": "life",
@@ -468,7 +469,8 @@
               "name": "Kit",
               "ref": "person:inf_kit"
             }
-          }
+          },
+          "deepLink": "life://open?ref=person%3Ainf_kit"
         }
       ],
       "head": {
@@ -491,7 +493,8 @@
       },
       "contactsCard": null,
       "openingPart": "now",
-      "pushId": "a23260946067d0fe"
+      "pushId": "a23260946067d0fe",
+      "deepLink": "life://open?ref=dec_000000000001"
     },
     {
       "about": [],
@@ -566,7 +569,8 @@
       "networkIdentity": null,
       "contactsCard": null,
       "openingPart": "done",
-      "pushId": "e52ca6decc8abd30"
+      "pushId": "e52ca6decc8abd30",
+      "deepLink": "life://open?ref=matter_aaaaaaaaaaaa"
     },
     {
       "about": [],
@@ -631,7 +635,8 @@
       "confirm": [],
       "networkIdentity": null,
       "openingPart": "questions",
-      "pushId": "e17351fad95db35b"
+      "pushId": "e17351fad95db35b",
+      "deepLink": "life://open?ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122"
     },
     {
       "about": ["+33600000001"],
@@ -720,7 +725,8 @@
         }
       },
       "openingPart": "questions",
-      "pushId": "a789ea3107eed39b"
+      "pushId": "a789ea3107eed39b",
+      "deepLink": "life://open?ref=person%3Ainf_kit"
     },
     {
       "about": ["+33600000001"],
@@ -785,7 +791,8 @@
       "confirm": [],
       "networkIdentity": null,
       "openingPart": "questions",
-      "pushId": "87f3c9ef6bcd1334"
+      "pushId": "87f3c9ef6bcd1334",
+      "deepLink": "life://open?ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner"
     }
   ]
 }

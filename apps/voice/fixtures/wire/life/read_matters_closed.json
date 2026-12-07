@@ -8,6 +8,7 @@
       "openedAt": "2026-10-05T10:00:00.000Z",
       "outcome": "probably_done",
       "status": "probably_done",
+      "deepLink": "life://open?kind=matter&ref=matter_eeeeeeeeeeee",
       "needsYou": false,
       "nowDecisions": 0
     },
@@ -25,9 +26,10 @@
       },
       "projects": ["Old shop"],
       "status": "done",
+      "deepLink": "life://open?kind=matter&ref=matter_dddddddddddd",
       "needsYou": false,
       "nowDecisions": 0
     }
   ],
-  "version": "5f52cbfdcebd6c91"
+  "version": "52444d8fb735af4b"
 }
