@@ -599,12 +599,11 @@ public final class ThreadAsks {
                 }
             }
             let identity = self.pairingIdentity()
+            self.pendingHandBacks[matter] = PendingHandBack(
+                matter: matter, origin: identity?.origin, clientID: identity?.clientID)
+            self.savePendingHandBacks()
             let released = await self.holdMatter(matter, false)
-            if !released, take.pairing == self.pairing, self.draftEdit?.matter != matter {
-                self.pendingHandBacks[matter] = PendingHandBack(
-                    matter: matter, origin: identity?.origin, clientID: identity?.clientID)
-                self.savePendingHandBacks()
-            } else if released, self.pendingHandBacks.removeValue(forKey: matter) != nil {
+            if released, take.pairing == self.pairing, self.pendingHandBacks.removeValue(forKey: matter) != nil {
                 self.savePendingHandBacks()
             }
         }
@@ -673,11 +672,10 @@ public final class ThreadAsks {
                 cancelDraftEdit()
                 return nil
             }
-            if let matter = edit.matter {
-                pendingHandBacks[matter] = nil
-                if let token = draftEditTake?.token, pendingMatterTakes[matter]?.token == token {
-                    pendingMatterTakes[matter] = nil
-                }
+            if let matter = edit.matter, let token = draftEditTake?.token,
+                pendingMatterTakes[matter]?.token == token
+            {
+                pendingMatterTakes[matter] = nil
             }
             (draftEdit, draftEditTake, draftEditWords) = (nil, nil, "")
             return .editing(edit.ref, to: trimmed)

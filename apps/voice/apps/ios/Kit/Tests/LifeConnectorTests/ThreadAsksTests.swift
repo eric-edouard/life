@@ -404,6 +404,47 @@ private func cache() -> ReadCache {
     // Subsequent flush is a no-op once confirmed.
     await relaunched.flushPendingHandBacks(origin: lifeA, clientID: "client-a")
     #expect(relaunchedEvents.calls == ["m_1:false"])
+
+    // Write-ahead persistence: pausing the release, reopening the draft while offline (both release and new hold fail),
+    // and committing offline leaves in-memory and relaunched reconnect flushing the exact same release once.
+    let kept2 = cache()
+    let live = ThreadAsks(cache: kept2)
+    live.pairingIdentity = { (lifeA, "client-a") }
+    var releasePaused: CheckedContinuation<Bool, Never>?
+    var pauseRelease = true
+    var liveOnline = true
+    let liveEvents = Holds()
+    live.holdMatter = { matter, isHis in
+        liveEvents.calls.append("\(matter):\(isHis)")
+        if !isHis, pauseRelease {
+            pauseRelease = false
+            return await withCheckedContinuation { releasePaused = $0 }
+        }
+        return liveOnline
+    }
+    live.beginDraftEdit(edit)
+    for _ in 0..<50 where liveEvents.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    liveOnline = false
+    live.cancelDraftEdit()
+    for _ in 0..<50 where releasePaused == nil { try await Task.sleep(for: .milliseconds(10)) }
+    // Reopen while release is in flight, then fail release + new hold, and commit offline.
+    live.beginDraftEdit(edit)
+    releasePaused?.resume(returning: false)
+    for _ in 0..<50 where liveEvents.calls.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
+    live.draftEditWords = "Offline edit"
+    #expect(live.commitDraftEdit() == .editing("dec_1", to: "Offline edit"))
+    // Both a cold relaunch and same-process reconnect flush the exact same release once.
+    let relaunched2 = ThreadAsks(cache: kept2)
+    let relaunched2Events = Holds()
+    relaunched2.holdMatter = { matter, isHis in
+        relaunched2Events.calls.append("\(matter):\(isHis)")
+        return true
+    }
+    await relaunched2.flushPendingHandBacks(origin: lifeA, clientID: "client-a")
+    #expect(relaunched2Events.calls == ["m_1:false"])
+    liveOnline = true
+    await live.flushPendingHandBacks(origin: lifeA, clientID: "client-a")
+    #expect(liveEvents.calls == ["m_1:true", "m_1:false", "m_1:true", "m_1:false"])
 }
 
 /// A pairing change (`startOver`) while an earlier hand-back is paused cancels any queued hand-back behind it so the
