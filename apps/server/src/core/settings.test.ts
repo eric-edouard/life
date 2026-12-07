@@ -3,9 +3,12 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AURA } from "./aura-fixture";
+import { readOwnerChanges } from "./owner-changes";
+import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
 import {
   changeSetting,
   readBackfillEngine,
+  readPreferences,
   readSettings,
   rereadSettings,
   SETTINGS,
@@ -214,5 +217,63 @@ test("a process that outlives a settings change reads the file again after rerea
   } finally {
     setSettings({ engine: before.engine ?? null });
     rereadSettings();
+  }
+});
+
+test("preferences-safety-not-settable: his preferences are only Life's pacing; no safety rule is a setting or a preference", () => {
+  expect(Object.keys(Preferences.shape).toSorted()).toEqual([
+    "askWithinDays",
+    "autoAddDaily",
+    "calendarReminderMinutes",
+    "minInterruptImpact",
+    "ownPromiseWaitHours",
+    "urgentWithinHours",
+  ]);
+  for (const safety of [
+    { sendGuard: false },
+    { preferences: { sendGuard: false } },
+    { preferences: { exactDraftSend: false } },
+    { preferences: { faceIdBeforeSend: "off" } },
+    { preferences: { askWithinDays: 31 } },
+    { preferences: { minInterruptImpact: "none" } },
+  ]) {
+    expect(SettingChange.safeParse(safety).success).toBe(false);
+  }
+  expect(
+    Settings.safeParse({ preferences: { sendGuard: false } }).success
+  ).toBe(false);
+});
+
+test("his change_setting sets a preference over the default, says what it was, and `null` puts the default back without writing it", () => {
+  const before = readSettings();
+  const lines = () => readOwnerChanges().map((c) => c.what);
+  try {
+    const set = changeSetting({ preferences: { askWithinDays: 5 } }, "test");
+    expect(set.preferences).toEqual({
+      ...PREFERENCE_DEFAULTS,
+      askWithinDays: 5,
+    });
+    expect(readSettings().preferences).toEqual({ askWithinDays: 5 });
+    expect(readPreferences().askWithinDays).toBe(5);
+    expect(lines()).toContain(
+      "preferences.askWithinDays set to 5 (was default 3)"
+    );
+    changeSetting({ preferences: { autoAddDaily: 0 } }, "test");
+    expect(readSettings().preferences).toEqual({
+      askWithinDays: 5,
+      autoAddDaily: 0,
+    });
+    changeSetting(
+      { preferences: { askWithinDays: null, autoAddDaily: null } },
+      "test"
+    );
+    expect(lines()).toContain(
+      "preferences.askWithinDays reset to default 3 (was 5)"
+    );
+    // Defaults are never frozen into his file: no key left, no `preferences`.
+    expect(readSettings()).toEqual(before);
+    expect(readPreferences()).toEqual(PREFERENCE_DEFAULTS);
+  } finally {
+    setSettings({ preferences: null });
   }
 });

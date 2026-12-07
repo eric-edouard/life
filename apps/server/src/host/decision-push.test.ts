@@ -165,6 +165,10 @@ test("a delivered card's push: time-sensitive within 3 hours of its deadline, el
   ).toBe("passive");
   expect(pushLevelOf(at(5), [interrupt], now)).toBe("time-sensitive");
   expect(pushLevelOf({ deadline: null }, [], now)).toBe("active");
+  // His `urgentWithinHours`: 6 breaks through sooner; 0 never by deadline alone, his `interrupt` still does.
+  expect(pushLevelOf(at(5), [], now, 6)).toBe("time-sensitive");
+  expect(pushLevelOf(at(2), [], now, 0)).toBe("active");
+  expect(pushLevelOf(at(2), [interrupt], now, 0)).toBe("time-sensitive");
 });
 
 test("a card that left the inbox (answered, withdrawn, lapsed) is removed from his phone; nothing changed is nothing", async () => {

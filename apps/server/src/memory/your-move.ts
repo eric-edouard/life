@@ -1,8 +1,9 @@
-import { daysBefore } from "../core/clock";
+import { clock, daysBefore } from "../core/clock";
 import { LIFE_ASKER } from "../core/names";
 import { parseIban } from "../core/redact";
-import type { PayWith } from "../core/settings";
+import { type PayWith, readPreferences } from "../core/settings";
 import { isoDate } from "../records/fields";
+import type { Matter } from "../records/matter-version";
 import { readAppointments } from "./appointments";
 import { locationOf, mapUrlsOf } from "./calendar-events";
 import { literalOf, type Quote } from "./decisions/decision-quotes";
@@ -23,6 +24,7 @@ import {
 import {
   dismissedIdsOf,
   type MatterView,
+  matterGatesOf,
   nextStepNow,
 } from "./matters/matters";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
@@ -45,9 +47,24 @@ type MoveStep = Pick<MatterStepNow, "at" | "day" | "kind" | "when" | "with">;
 
 /** How your-move cards and the hand-out gate open steps, with his day. */
 export interface MoveGate {
+  /** His `askWithinDays` (`askOfStep`); absent, its default. */
+  askWithinDays?: number;
   /** Each matter's matter gate (`matterGatesOf`): `hidden` or `quiet`. */
   matterGateOf?: (matter: string) => "hidden" | "quiet" | undefined;
   today: string;
+}
+
+/** His move gate today over the stored matters: each one's matter gate now, by his preferences read afresh. */
+export function moveGateNow(
+  stored: readonly Matter[],
+  today: string
+): MoveGate {
+  const { askWithinDays, minInterruptImpact } = readPreferences();
+  return {
+    askWithinDays,
+    matterGateOf: matterGatesOf(stored, clock(), minInterruptImpact),
+    today,
+  };
 }
 
 /** A matter as its steps are asked: its id and whether its next step waits on an event. */
@@ -64,7 +81,7 @@ type AskedMatter = Pick<MatterView, "id"> & {
 const askOf =
   (c: MoveGate, v: AskedMatter) =>
   (_s: Step & MoveStep, due: string | undefined) => {
-    const base = askOfStep(due, c.today);
+    const base = askOfStep(due, c.today, c.askWithinDays);
     const gate = c.matterGateOf?.(v.id);
     if (v.nextStep?.kind === "wait_event" || gate === "hidden") {
       return { ...base, isBlocking: false, isMoveHidden: true };

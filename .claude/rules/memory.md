@@ -117,10 +117,10 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 - What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts: `now`, `questions`,
   `done`, "Done, or still on?": ending checks, then every step of his not due). His inbox holds every open ask but an
   ending check (`isInboxDecision`) and a your move card the matter gate hides (his snooze or Later); a quiet one
-  (private, uncertain, low impact: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
+  (private, uncertain, below his `minInterruptImpact`: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
-  due within 3 days.
-- An agent's card pushes once, when the gate delivers it (`desk/wakes/gate.ts`); Life's own decisions push nothing. Time-sensitive only within 3 hours of its deadline, else per his `interrupt` or `quiet` instruction
+  due within his `askWithinDays` (3 by default).
+- An agent's card pushes once, when the gate delivers it (`desk/wakes/gate.ts`); Life's own decisions push nothing. Time-sensitive only within his `urgentWithinHours` (3 by default) of its deadline, else per his `interrupt` or `quiet` instruction
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
   refusal beating a grant), never for a sensitive subject; low importance or weak evidence only under
   his `interrupt`. None of his words go through Apple.

@@ -1,3 +1,4 @@
+import { PREFERENCE_DEFAULTS, type Preferences } from "../../core/preferences";
 import type { Matter } from "../../records/matter-version";
 import { isOpen, sourceVersionsOf } from "./matter-state";
 
@@ -23,12 +24,13 @@ type Gated = Shown &
 /**
  * How `m`'s move is gated: `hidden` (matter page only) while he snoozed it or deferred it by his Later and nothing about
  * it changed since (`hasChangedSinceShown`, whoever is told of the change); `quiet` (in his inbox, at its bottom, never
- * blocking, offered or handed out: his inbox is his to clean, his rule of 6 Dec 2026) when private, uncertain or low
- * impact; else none.
+ * blocking, offered or handed out: his inbox is his to clean, his rule of 6 Dec 2026) when private, uncertain or of
+ * an impact below his `minInterruptImpact`; else none.
  */
 export function matterGateOf(
   m: Gated,
-  now: Date
+  now: Date,
+  minImpact: MinImpact = PREFERENCE_DEFAULTS.minInterruptImpact
 ): "hidden" | "quiet" | undefined {
   if (
     (m.deferredAt && !hasChangedSinceShown(m)) ||
@@ -38,22 +40,36 @@ export function matterGateOf(
   }
   return m.delivery === "private" ||
     m.evidence === "uncertain" ||
-    m.impact === "low"
+    IMPACTS.indexOf(m.impact) < IMPACTS.indexOf(minImpact)
     ? "quiet"
     : undefined;
 }
 
+type MinImpact = NonNullable<Preferences["minInterruptImpact"]>;
+const IMPACTS: readonly MinImpact[] = ["low", "medium", "high"];
+
 /** Whether `m` never interrupts him (`matterGateOf` names a gate): no push, no wake, no offer. */
-export const isMatterMoveHidden = (m: Gated, now: Date) =>
-  matterGateOf(m, now) !== undefined;
+export const isMatterMoveHidden = (
+  m: Gated,
+  now: Date,
+  minImpact?: MinImpact
+) => matterGateOf(m, now, minImpact) !== undefined;
 
 /**
  * Server-enforced delivery gate: whether `m` interrupts the inbox or wakes an agent at `now`: open, not his to move
  * (`ownerHoldsSince`), not hidden (`isMatterMoveHidden`), and never offered before, its snooze just ended, or a
  * material change with new source versions (deferred: only that, never time alone).
  */
-export function shouldInterrupt(m: Matter, now: Date): boolean {
-  if (!isOpen(m) || m.ownerHoldsSince || isMatterMoveHidden(m, now)) {
+export function shouldInterrupt(
+  m: Matter,
+  now: Date,
+  minImpact?: MinImpact
+): boolean {
+  if (
+    !isOpen(m) ||
+    m.ownerHoldsSince ||
+    isMatterMoveHidden(m, now, minImpact)
+  ) {
     return false;
   }
   return (

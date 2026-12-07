@@ -2,7 +2,8 @@ import { clock, daysBefore, HOUR } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { SourceName } from "../../core/names";
-import { asksAnswererOf } from "../../core/settings";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import { asksAnswererOf, readPreferences } from "../../core/settings";
 import {
   type AssignmentRow,
   agentOf,
@@ -70,17 +71,19 @@ export function hasAnsweredOf(
   return events.some((e) => e.fromMe && e.at > after);
 }
 
-/** How long a wake on his own promise waits: he may still be doing it himself, with context an agent lacks (life#785). */
-export const OWN_PROMISE_WAIT = 3 * HOUR;
-
-/** Whether an arrival is his own commitment, its newest line his (`events` as `hasAnsweredOf` reads them), still within `OWN_PROMISE_WAIT` of its confirm at `now`: its wake waits for a later poll. */
+/**
+ * Whether an arrival is his own commitment, its newest line his (`events` as `hasAnsweredOf` reads them), still within
+ * his `ownPromiseWaitHours` of its confirm at `now`: its wake waits for a later poll, as he may still be doing it
+ * himself, with context an agent lacks (life#785).
+ */
 export const isOwnPromiseWaitingOf = (
   events: Pick<SourceEvent, "fromMe" | "id">[],
   f: Pick<ArrivalFacts, "at" | "id">,
-  now: Date
+  now: Date,
+  waitHours = PREFERENCE_DEFAULTS.ownPromiseWaitHours
 ) =>
   events.find((e) => e.id === f.id)?.fromMe === true &&
-  now.getTime() < Date.parse(f.at) + OWN_PROMISE_WAIT;
+  now.getTime() < Date.parse(f.at) + waitHours * HOUR;
 
 /** Extracts the raw message id from a canonical `msg:<source>|<id>` sourceRef (or returns the bare ref). */
 const rawMessageIdOf = (sourceRef: string | undefined) => {
@@ -272,9 +275,10 @@ function loadArrivalNews(
   ];
   const unitList = o.units ?? readUnitsOf([...new Set(days)]);
   const file = o.matterFile ?? MATTER_LOG;
+  const { minInterruptImpact } = readPreferences();
   const offerable = (
     o.storedMatters ?? readMattersForGateNow(deletionsNow(), refOf, file)
-  ).filter((m) => shouldInterrupt(m, now));
+  ).filter((m) => shouldInterrupt(m, now, minInterruptImpact));
   const isOut = isOutOf(
     instructionsNow(now),
     new Map(offerable.map((m) => [m.id, m]))
@@ -332,6 +336,7 @@ function classifyArrivalNews(
   const toMarkOffered: Matter[] = [];
   const newsWakes: MatterWake[] = [];
   const answerer = asksAnswererOf();
+  const { ownPromiseWaitHours } = readPreferences();
 
   for (const [i, { facts: f, matter: m }] of fresh.entries()) {
     const events = wrote[i] ?? [];
@@ -340,7 +345,7 @@ function classifyArrivalNews(
       continue;
     }
     if (
-      isOwnPromiseWaitingOf(events, f, opts.now) ||
+      isOwnPromiseWaitingOf(events, f, opts.now, ownPromiseWaitHours) ||
       opts.isOwnerHolding(m.id)
     ) {
       continue;
@@ -370,7 +375,7 @@ function classifyArrivalNews(
  * 1. Routes watch wakes (`watch` matches and `until` expiries from `host/matter-waits.ts`) to each matter's leased
  *    worker (`matter_work`).
  * 2. Routes observer-attached news to leased workers as facts-only `matter.woke` (`why: "news"`), respecting
- *    `ownerHoldsSince` / `control === "owner"`, `out` mode, chat replies, and `OWN_PROMISE_WAIT`.
+ *    `ownerHoldsSince` / `control === "owner"`, `out` mode, chat replies, and his `ownPromiseWaitHours`.
  * Unleased matters are never auto-assigned to a Personal agent: if `asksAnswererOf()` is set, unleased news goes to
  * `answerer_event`; otherwise the matter is marked offered and stays eligible for `handOutNext` (`WORKING_AT_ONCE`).
  */

@@ -4,7 +4,9 @@ import { clock, daysBefore, HOUR } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
+import { PREFERENCE_DEFAULTS } from "../core/preferences";
 import type { Push, PushLevel } from "../core/push";
+import { readPreferences } from "../core/settings";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
 import { decisionInstructionsOf } from "../memory/decisions/decision-problems";
@@ -30,8 +32,6 @@ import { inboxDecisionsNow } from "./inbox";
 export const SEEN = join(WATCH, "seen-decisions.json");
 /** A card not open for this many days is forgotten, so one that returns is new again. */
 const FORGET_DAYS = 30;
-/** How near its deadline a card's push is time-sensitive (iOS lets one through a Focus): the only time it is. */
-const URGENT_WITHIN = 3 * HOUR;
 
 /** The most `pushId`s one removal push carries: Apple's 4 KB payload. */
 const REMOVED_MAX = 100;
@@ -82,17 +82,20 @@ function gateStatesOf(now: Date) {
 }
 
 /**
- * A delivered card's push, the one rule: time-sensitive within 3 hours of its deadline; else raised by an `interrupt`
- * instruction on it, lowered by a `quiet` one (the one precedence, `effectOf`), active otherwise.
+ * A delivered card's push, the one rule: time-sensitive (iOS lets one through a Focus) within his `urgentWithinHours`
+ * of its deadline (0: never by its deadline alone); else raised by an `interrupt` instruction on it, lowered by a
+ * `quiet` one (the one precedence, `effectOf`), active otherwise.
  */
 export function pushLevelOf(
   c: { deadline: string | null },
   instructions: Parameters<typeof effectOf>[0],
-  now: Date
+  now: Date,
+  urgentWithinHours = PREFERENCE_DEFAULTS.urgentWithinHours
 ): PushLevel {
   if (
+    urgentWithinHours > 0 &&
     c.deadline !== null &&
-    Date.parse(c.deadline) - now.getTime() <= URGENT_WITHIN
+    Date.parse(c.deadline) - now.getTime() <= urgentWithinHours * HOUR
   ) {
     return "time-sensitive";
   }
@@ -110,6 +113,7 @@ export function pushLevelOf(
  */
 async function pushNew(open: Open[], whole: boolean, now = clock()) {
   const { projects, silent } = gateStatesOf(now);
+  const { urgentWithinHours } = readPreferences();
   const today = dayNow(now);
   const before = readJson<Seen>(SEEN);
   if (!(before || whole)) {
@@ -155,7 +159,8 @@ async function pushNew(open: Open[], whole: boolean, now = clock()) {
                 matter: c.matter?.id,
                 project: projects.get(c.ref),
               }),
-              now
+              now,
+              urgentWithinHours
             ),
             pushId: c.pushId,
           },

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { Matter } from "../../records/matter-version";
 import { Correction } from "../../records/observation";
 import { deletionsOf } from "../deletions";
@@ -126,6 +127,12 @@ test("look-1-asked-before-looked: the observer looks the night before his step a
   expect(new Date(dueAtOf(owed)).toISOString()).toBe(
     "2026-12-02T00:00:00.000Z"
   );
+  // preferences-ask-within-days: his `askWithinDays` of 2 asks a day later, so the look moves with it.
+  expect(
+    new Date(
+      dueAtOf(owed, { ...PREFERENCE_DEFAULTS, askWithinDays: 2 })
+    ).toISOString()
+  ).toBe("2026-12-03T00:00:00.000Z");
   // Looked at since: its own check again.
   const looked = { ...owed, at: "2026-12-02T05:00:00.000Z" };
   expect(new Date(dueAtOf(looked)).toISOString()).toBe(owed.nextLook);

@@ -462,12 +462,13 @@ export const liveMatterBook = (records: MatterRecords, today: string) =>
 /** Each matter's move gate by id (`matterGateOf`), for `decisions.ts` and `matter-list.ts` (one gate, no split-brain). */
 export function matterGatesOf(
   matters: readonly Matter[],
-  now: Date
+  now: Date,
+  minImpact?: Parameters<typeof matterGateOf>[2]
 ): (matterId: string) => ReturnType<typeof matterGateOf> {
   const byId = new Map(matters.map((m) => [m.id, m]));
   return (matterId: string) => {
     const m = byId.get(matterId);
-    return m && matterGateOf(m, now);
+    return m && matterGateOf(m, now, minImpact);
   };
 }
 

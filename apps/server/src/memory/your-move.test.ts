@@ -1,5 +1,6 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { daysBefore } from "../core/clock";
 import { writeWhole } from "../core/files";
 import type { DecisionInputs } from "./decisions/decision-context";
 import { decisionsOf, decisionsOnMatterOf } from "./decisions/decisions";
@@ -298,6 +299,27 @@ test("card sort: a matter-hidden matter is on its matter's page only, with no St
   expect(idsOf(card)).toEqual(["done", "not-now", "drop"]);
   // Not hidden: asked as before.
   expect(moves(solo)[0]?.[HOW_ASKED]?.isMoveHidden).toBe(false);
+});
+
+// Regression case preferences-ask-within-days: his step asked him 3 days ahead whatever he said; his `askWithinDays`
+// moves when it blocks his inbox, 0 only on its day.
+test("preferences-ask-within-days: his step blocks from his `askWithinDays` before its due day", () => {
+  const dueIn = (days: number) => ({
+    matters: [
+      {
+        ...MATTER,
+        openSteps: [{ ...OWN, when: daysBefore("2026-11-28", -days) }],
+      },
+    ],
+    today: "2026-11-28",
+  });
+  const blocks = (over: Partial<DecisionInputs>) =>
+    moves(over)[0]?.[HOW_ASKED]?.isBlocking;
+  expect(blocks(dueIn(5))).toBe(false);
+  expect(blocks({ ...dueIn(5), askWithinDays: 5 })).toBe(true);
+  expect(blocks({ ...dueIn(6), askWithinDays: 5 })).toBe(false);
+  expect(blocks({ ...dueIn(1), askWithinDays: 0 })).toBe(false);
+  expect(blocks({ ...dueIn(0), askWithinDays: 0 })).toBe(true);
 });
 
 // Regression case private-matter-never-in-inbox: a private matter's move was on its page only, so he could never clean it up.

@@ -27,6 +27,7 @@ import { parkAgentMatterWork } from "../store/desk-store";
 import { advance, asgOf, setup } from "../test-desk";
 import {
   hasAnsweredOf,
+  isOwnPromiseWaitingOf,
   leasedAssignmentOf,
   matterArrivalFactsOf,
   pollMatterWakes,
@@ -577,4 +578,18 @@ test("a stopped agent holds no news: unleased news goes to the answerer once, it
     own.mockRestore();
     setSettings({ desk: null });
   }
+});
+
+test("a wake on his own promise waits his `ownPromiseWaitHours`; 0 wakes at once", () => {
+  const f = { at: "2026-12-07T10:00:00.000Z", id: "m1" };
+  const events = [{ fromMe: true, id: "m1" }];
+  const at = (h: number) => new Date(Date.parse(f.at) + h * 60 * MIN);
+  expect(isOwnPromiseWaitingOf(events, f, at(2))).toBe(true);
+  expect(isOwnPromiseWaitingOf(events, f, at(3))).toBe(false);
+  expect(isOwnPromiseWaitingOf(events, f, at(5), 6)).toBe(true);
+  expect(isOwnPromiseWaitingOf(events, f, at(0), 0)).toBe(false);
+  // Someone else's line never waits.
+  expect(isOwnPromiseWaitingOf([{ fromMe: false, id: "m1" }], f, at(1))).toBe(
+    false
+  );
 });

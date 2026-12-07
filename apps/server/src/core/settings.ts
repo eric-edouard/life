@@ -12,6 +12,13 @@ import {
 import { recordOwnerChange } from "./owner-changes";
 import { LIFE_STATE_DIR } from "./paths";
 import { CLAUDE_HOME, HOME, isOwnLife } from "./platform";
+import {
+  PREFERENCE_DEFAULTS,
+  PreferenceChange,
+  Preferences,
+  preferenceChangeLineOf,
+  preferencesAfter,
+} from "./preferences";
 
 // What makes one install differ from another, in one file: who it serves, where its parts are, what is turned on.
 // Secrets are not here: they stay in the environment (`.env` for a checkout, the app passes them to the helper). A
@@ -308,6 +315,8 @@ export const Settings = z
       })
       .strict()
       .optional(),
+    /** His preferences (`core/preferences.ts`): only those he changed; the rest are `PREFERENCE_DEFAULTS` (`readPreferences`). */
+    preferences: Preferences.optional(),
     /** The folder holding his code repos, `~/` allowed: where a project's agent starts, in the repo it names (`change-registered-agent.ts`); never read into memory. */
     reposFolder: z.string().optional(),
     /** The sources he turned on, by name: no other is read, searched or shown. */
@@ -433,6 +442,12 @@ export function setSettings(
   read = next;
 }
 
+/** His preferences as the file holds them now, defaults filled in, read afresh: his `change_setting` applies without a restart. */
+export const readPreferences = (): Required<Preferences> => ({
+  ...PREFERENCE_DEFAULTS,
+  ...readSettings().preferences,
+});
+
 /** His monthly amount as the file holds it now, read afresh: his `change_setting` reaches the desk without a restart. */
 export const readMonthlyUsd = () => readSettings().budget?.monthlyUsd;
 
@@ -444,13 +459,14 @@ export const readBackfillEngine = (
   { backfillEngine, engine }: Settings = readSettings()
 ): Engine | undefined => backfillEngine ?? engine;
 
-/** What his word may change through `change_setting`: the monthly amount (question 22), in billed dollars, the edge's look (`Aura`), the apps he pays with (`PayWith`, the whole list), and the day the backfill reads from (his pick, its approval; `null` stops it). */
+/** What his word may change through `change_setting`: the monthly amount (question 22), in billed dollars, the edge's look (`Aura`), the apps he pays with (`PayWith`, the whole list), the day the backfill reads from (his pick, its approval; `null` stops it), and his preferences (`PreferenceChange`, a key at a time; `null` its default). Never a safety rule. */
 export const SettingChange = z
   .object({
     aura: Aura.optional(),
     backfillFrom: z.iso.date().nullable().optional(),
     monthlyUsd: z.number().positive().max(100_000).optional(),
     payWith: PayWith.optional(),
+    preferences: PreferenceChange.optional(),
   })
   .strict();
 
@@ -462,17 +478,19 @@ export function changeSetting(
   change: z.infer<typeof SettingChange>,
   allowedBy: string
 ) {
-  const { aura, backfillFrom, monthlyUsd, payWith } = change;
+  const { aura, backfillFrom, monthlyUsd, payWith, preferences } = change;
   if (
     aura === undefined &&
     backfillFrom === undefined &&
     monthlyUsd === undefined &&
-    payWith === undefined
+    payWith === undefined &&
+    preferences === undefined
   ) {
     throw new Error(
-      "Not done: name `monthlyUsd`, `aura`, `payWith` or `backfillFrom`."
+      "Not done: name `monthlyUsd`, `aura`, `payWith`, `backfillFrom` or `preferences`."
     );
   }
+  const before = readSettings().preferences;
   setSettings({
     ...(aura !== undefined && { aura }),
     ...(backfillFrom !== undefined && { backfillFrom }),
@@ -480,9 +498,22 @@ export function changeSetting(
     ...(payWith !== undefined && {
       payments: { ...readSettings().payments, payWith },
     }),
+    ...(preferences !== undefined && {
+      preferences: preferencesAfter(before, preferences),
+    }),
   });
-  for (const [ref, value] of Object.entries(change)) {
+  for (const [key, value] of Object.entries(preferences ?? {})) {
     if (value !== undefined) {
+      recordOwnerChange({
+        act: "setting",
+        allowedBy,
+        ref: `preferences.${key}`,
+        what: preferenceChangeLineOf(key as keyof Preferences, value, before),
+      });
+    }
+  }
+  for (const [ref, value] of Object.entries(change)) {
+    if (value !== undefined && ref !== "preferences") {
       recordOwnerChange({
         act: "setting",
         allowedBy,
@@ -496,6 +527,7 @@ export function changeSetting(
     backfillFrom: settings().backfillFrom ?? null,
     budget: settings().budget,
     payWith: settings().payments?.payWith,
+    preferences: { ...PREFERENCE_DEFAULTS, ...settings().preferences },
   };
 }
 

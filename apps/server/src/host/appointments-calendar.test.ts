@@ -627,3 +627,24 @@ test("a pre-upgrade unzoned event without lifeTiming still moves when reschedule
     to: appointmentDraft(a, false).to,
   });
 });
+
+test("his `calendarReminderMinutes` sets the popup on Life's events, 0 none; the default 30 keeps every event's hash", async () => {
+  agreed("2031-03-12 10:00", ["whatsapp|m1"]);
+  try {
+    await syncAppointments(NOW);
+    const [[id, first] = []] = [...events];
+    expect(first).toMatchObject({ reminders: ["popup:30m"] });
+    setSettings({ preferences: { calendarReminderMinutes: 0 } });
+    await syncAppointments(NOW);
+    // A change rewrites the event, with no reminder at all.
+    expect(events.get(id ?? "")).toMatchObject({ reminders: [] });
+    expect(events.get(id ?? "")?.props.lifeHash).not.toBe(
+      first?.props.lifeHash
+    );
+    setSettings({ preferences: null });
+    await syncAppointments(NOW);
+    expect(events.get(id ?? "")?.props.lifeHash).toBe(first?.props.lifeHash);
+  } finally {
+    setSettings({ preferences: null });
+  }
+});

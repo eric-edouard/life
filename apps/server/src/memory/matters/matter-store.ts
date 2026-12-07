@@ -1,6 +1,7 @@
 import { clock, DAY } from "../../core/clock";
 import { readAppended } from "../../core/files";
 import { log } from "../../core/log";
+import { readPreferences } from "../../core/settings";
 import {
   loneStepKeyOf,
   Matter,
@@ -318,9 +319,11 @@ export function markOfferedForInbox(
   matters = readMattersForGateNow(deletionsNow(), undefined, file)
 ): number {
   const at = now.toISOString();
+  const { minInterruptImpact } = readPreferences();
   return matters.filter(
     (m) =>
-      shouldInterrupt(m, now) && appendMatter(markOffered(m, at), file, "code")
+      shouldInterrupt(m, now, minInterruptImpact) &&
+      appendMatter(markOffered(m, at), file, "code")
   ).length;
 }
 
