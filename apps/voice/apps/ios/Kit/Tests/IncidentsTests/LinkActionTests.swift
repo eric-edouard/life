@@ -35,7 +35,7 @@ import Testing
             == .screen(.settings(nil)))
     #expect(
         LinkAction(url: URL(string: "life://open?screen=settings/connection")!, isPairLink: false, isPairing: false)
-            == .screen(.settings("connection")))
+            == .screen(.settings(.connection)))
     #expect(LinkAction(url: URL(string: "life://open?screen=")!, isPairLink: false, isPairing: false) == .ignore)
     #expect(LinkAction(url: URL(string: "life://open?screen=bogus")!, isPairLink: false, isPairing: false) == .ignore)
     #expect(

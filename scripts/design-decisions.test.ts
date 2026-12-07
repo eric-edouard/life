@@ -235,7 +235,7 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain("door.closeOverlays()");
     expect(rootView).not.toContain("ZoomBackdropBlur");
     expect(rootView).toContain(
-      ".ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)), animated: false"
+      "door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))"
     );
     const field = app("Field/AskField");
     expect(field).toContain("if let draftEdit {");

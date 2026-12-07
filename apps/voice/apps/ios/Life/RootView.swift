@@ -187,9 +187,7 @@ struct RootView: View {
             capture.routeToOpen = nil
             dismissKeyboard()
             if case .decision(let pushId, let card, let origin, let client) = route {
-                door.closeAll(animated: false)
-                door.open(
-                    .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)), animated: false)
+                door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
             } else if case .appointment(_, let kept, let origin, let client) = route,
                 DecisionNotification.isOf(
                     life: origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID),
@@ -408,8 +406,8 @@ struct RootView: View {
             door.replace(with: .pendant)
         case .voices:
             door.replace(with: .ask(.voices()))
-        case .settings(let rawKey):
-            door.replace(with: .settings(rawKey.flatMap(SettingsKey.init(rawValue:))))
+        case .settings(let key):
+            door.replace(with: .settings(key))
         }
     }
 

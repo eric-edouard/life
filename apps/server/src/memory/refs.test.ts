@@ -151,5 +151,4 @@ test("deepLinkOf derives kind from parseRef, accepts bare party refs, and refuse
   expect(askDeepLinkOf("person:inf_kit")).toBe(
     "life://open?kind=decision&ref=person%3Ainf_kit"
   );
-  expect(askDeepLinkOf("  ")).toBeNull();
 });

@@ -134,10 +134,8 @@ export const unchangedOf = (version: string) => ({
 });
 
 /** Attaches each connector decision card's `deepLink` (`life://open?kind=decision&ref=…`), never on `read_thread`. */
-const withDecisionDeepLink = <C extends { ref?: string }>(c: C) => {
-  const deepLink = c.ref ? askDeepLinkOf(c.ref) : null;
-  return deepLink ? { ...c, deepLink } : c;
-};
+const withDecisionDeepLink = <C extends { ref?: string }>(c: C) =>
+  c.ref ? { ...c, deepLink: askDeepLinkOf(c.ref) } : c;
 
 /**
  * `read_inbox`: `limit` checks of his inbox, after the card `after` (else from the first), what blocks first, then most

@@ -1,12 +1,6 @@
+import Incidents
 import LifeConnector
 import SwiftUI
-
-/// One part of the phone's settings, by the key Life's settings block names it with (`LiveSettingsBlock`); the last
-/// four are also pages of the Settings screen (`SettingsContent.destinationView`).
-enum SettingsKey: String, Hashable {
-    case needs, faceid, appear, aura, dictation, pendant, allows, help
-    case connection, diagnostics, backup, pair
-}
 
 /// Reusable native Settings root content (can be pushed inside `PendantView`'s `NavigationStack` or presented directly
 /// by `SettingsScreen` for deep-links like `life://pair` or offline Connection shortcuts).

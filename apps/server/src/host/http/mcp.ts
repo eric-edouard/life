@@ -552,13 +552,11 @@ export function buildServer(readsOnly = false) {
         agent ?? OWNER_ASKER,
         withdraw || keep ? { ...(keep ? { keep } : { withdraw }), why } : ask
       );
-      const deepLink =
-        !(withdraw || keep) && "id" in asked && typeof asked.id === "string"
-          ? askDeepLinkOf(asked.id)
-          : null;
       return {
         ...asked,
-        ...(deepLink ? { deepLink } : {}),
+        ...(!(withdraw || keep) && "id" in asked && typeof asked.id === "string"
+          ? { deepLink: askDeepLinkOf(asked.id) }
+          : {}),
         ...(cursor ? { cursor } : {}),
       };
     },
