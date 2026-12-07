@@ -101,8 +101,6 @@ enum TextLink {
 /// none, "Select", "Close 20") then its words, 13 / 600, on a `tint` capsule 32 high in a 44 tap area, no border;
 /// `isMuted` for a line that says where something came from, `iconTint` for Life's own mark in `ai`.
 struct QuietChip: View {
-    /// The capsule's height; its tap area is `Metrics.tapTarget`.
-    static let height: CGFloat = 32
     let title: String
     let symbol: String?
     var isMuted = false
@@ -134,7 +132,7 @@ struct QuietChip: View {
                 Text(title).font(.heading)
             }
             .foregroundStyle(color)
-            .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: Self.height)
+            .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: Metrics.chip)
             .background(Palette.tint, in: .capsule)
             .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
         }

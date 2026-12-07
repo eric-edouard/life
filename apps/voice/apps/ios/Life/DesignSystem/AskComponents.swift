@@ -127,7 +127,7 @@ struct EditChips<More: View>: View {
     @ViewBuilder var more: More
 
     /// A tap area's margin past its capsule, on each side.
-    private static var margin: CGFloat { (Metrics.tapTarget - QuietChip.height) / 2 }
+    private static var margin: CGFloat { (Metrics.tapTarget - Metrics.chip) / 2 }
 
     var body: some View {
         // A chip is never broken: at large text sizes whole chips wrap to the next line, 8 pt under the last.
