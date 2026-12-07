@@ -34,7 +34,7 @@ description: >
 - Direct, zero-fluff copy: never use em dashes (`—`) or en dashes (`–`) in user-facing UI text; control line breaks intentionally on centered titles/captions so words never dangle awkwardly; be explicit that Life on Mac lives in the menu bar.
 - Two or three useful follow-ups only under latest answer; no rotating empty-field suggestions.
 - Semantic blocks only: `document`, `items`, `phrase`, `pictures`, `place`, `question`, `settings`, `table`, `which_person`.
-- Cards: question or verb-first title, what/why/consequence, one full-width primary action, equal secondary pills, ≤3-word button labels, sentence case, never show agent/model/system names; a quoted message stands apart with a quiet muted bar at its left (his pick, 7 Dec 2026).
+- Cards: question or verb-first title, what/why/consequence, one full-width primary action, equal secondary pills, ≤3-word button labels, sentence case, never show agent/model/system names; a quoted message stands apart with a quiet muted bar at its left; a card's spacing is one rhythm: 8 pt within a group of controls, 12 pt from a draft to its chips (all in one right-aligned run), 24 pt between sections (his picks, 7 Dec 2026).
 - Drafts and sends stay native Swift (`DraftBlock`): exact displayed text, named chat, sent only on his outgoing-option tap.
 - Verify UI changes live on Simulator or device in both light and dark themes; stop any on-device automation runner (e.g. `@swmansion/argent` / `agent-device`) when done; never commit personal data or live screenshots to the repo.
 - Review UI/design changes with the owner before building; when proposing A/B/C design variants, make real structural differences (never alignment-only tweaks).

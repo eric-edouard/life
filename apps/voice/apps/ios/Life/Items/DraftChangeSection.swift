@@ -22,7 +22,7 @@ struct DraftChangeSection: View {
     }
 
     var body: some View {
-        // The draft and what changes it read as one group: 12 pt to its chips, 8 pt between their rows.
+        // The draft and what changes it read as one group: 12 pt to its chips, which flow in one right-aligned run.
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) { content }
     }
 
@@ -35,12 +35,7 @@ struct DraftChangeSection: View {
         if let draft = DraftBlock(check: check, delivery: delivery, isBoxed: false) {
             draft
         }
-        Group(subviews: controls(change)) { rows in
-            if !rows.isEmpty {
-                VStack(alignment: .trailing, spacing: Metrics.Spacing.s) { rows }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-        }
+        controls(change)
     }
 
     /// The chips under the draft: "Change something…" and Edit, and the card's quick edits.
@@ -50,15 +45,26 @@ struct DraftChangeSection: View {
         let isOpen = (ask.isAnswerable || isAnswering) && !life.asks.isQueued(ask.ref) && !isEditingThisDraft
         let canEdit = isOpen && check.canHandEdit && change?.state != .redoing
         let canChange = isOpen && check.canRevise && change?.state != .redoing
-        if canEdit || canChange {
+        let availableEdits = (check.edits ?? []).filter {
+            !quickEdits.used.contains($0) || ($0 == quickEdits.editing && life.thread.isWorking)
+        }
+        let edits = isOpen ? availableEdits : []
+        if canEdit || canChange || !edits.isEmpty {
             let title = AskLook(check: check).title(fallback: ask.title)
-            HStack(spacing: Metrics.Spacing.s) {
+            EditChips(edits: edits, busy: life.thread.isWorking ? quickEdits.editing : nil) { label in
+                quickEdits.editing = label
+                quickEdits.used.insert(label)
+                _ = life.thread.ask(
+                    label, screen: MainSessionScreen(open: ask.ref, tab: "thread"), tap: true,
+                    matter: check.conversationMatter)
+            } more: {
                 if canChange {
                     QuietChip("Change something…", isMuted: true) {
                         tapped = nil
                         life.asks.beginDraftEdit(
                             .init(ref: ask.ref, title: title, matter: check.conversationMatter, kind: .byWords))
                     }
+                    .fixedSize()
                 }
                 if canEdit, let text = check.draft?.text {
                     QuietChip("Edit", symbol: "pencil", isMuted: true) {
@@ -68,27 +74,12 @@ struct DraftChangeSection: View {
                                 ref: ask.ref, title: title, matter: check.conversationMatter,
                                 kind: .byHand(originalText: text)))
                     }
+                    .fixedSize()
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
             .disabled(isAnswering)
             .opacity(isAnswering ? Metrics.Opacity.dim : 1)
             .animation(Motion.standard, value: isAnswering)
-        }
-
-        let availableEdits = (check.edits ?? []).filter {
-            !quickEdits.used.contains($0) || ($0 == quickEdits.editing && life.thread.isWorking)
-        }
-        if isOpen, !availableEdits.isEmpty {
-            EditChips(edits: availableEdits, busy: life.thread.isWorking ? quickEdits.editing : nil) { label in
-                quickEdits.editing = label
-                quickEdits.used.insert(label)
-                _ = life.thread.ask(
-                    label, screen: MainSessionScreen(open: ask.ref, tab: "thread"), tap: true,
-                    matter: check.conversationMatter)
-            }
-            .disabled(isAnswering)
-            .opacity(isAnswering ? Metrics.Opacity.dim : 1)
         }
     }
 
