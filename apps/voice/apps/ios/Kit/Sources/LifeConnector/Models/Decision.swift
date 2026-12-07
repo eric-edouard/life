@@ -524,7 +524,7 @@ extension Decision {
     public var isAboutWho: Bool {
         switch group {
         case .guessedPerson, .name, .voice, .contactsCard, .samePerson, .atOrganization: true
-        default: false
+        case .ending, .newMatter, .yourMove, .agentQuestion, .fix, .unknown: false
         }
     }
 

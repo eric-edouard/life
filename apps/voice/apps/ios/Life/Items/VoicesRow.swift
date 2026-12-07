@@ -225,9 +225,9 @@ struct VoicesFullScreenContent: View {
             } else {
                 pill("Say who it is", .filled, id: "else") { startNaming(check) }
             }
-            // Life's own options, its labels as written, then Later: two to a line, an odd last one the full width.
+            // Life's own options, its labels as written, then Skip: two to a line, an odd last one the full width.
             let rest = check.options.filter { $0.id != "is-them" && (guess != nil || $0.id != "this-is") }
-            let quiet = rest.map { ($0.label, $0.id) } + [(UICopy.later, "later")]
+            let quiet = rest.map { ($0.label, $0.id) } + [(UICopy.skip, AnswerPills.skip)]
             Grid(horizontalSpacing: Metrics.Spacing.s, verticalSpacing: Metrics.Spacing.s) {
                 ForEach(Array(stride(from: 0, to: quiet.count, by: 2)), id: \.self) { i in
                     GridRow {
@@ -242,12 +242,18 @@ struct VoicesFullScreenContent: View {
     }
 
     private func answer(_ check: Decision, _ id: String) {
-        if id != "this-is" { tapped = id }
+        if id != "this-is", id != AnswerPills.skip { tapped = id }
         switch id {
         case "this-is": startNaming(check)
-        case "later":
-            let target = life.pairedLife
-            Task { await life.later(check.ref, for: target) }
+        case AnswerPills.skip:
+            // The next voice without answering this one: it stays until he says who it is.
+            let refs = asks.map(\.ref)
+            if let i = refs.firstIndex(of: check.ref), i + 1 < refs.count {
+                clip = 0
+                selectedRef = refs[i + 1]
+            } else {
+                dismiss()
+            }
         default:
             let option = check.options.first { $0.id == id }
             let target = life.pairedLife
