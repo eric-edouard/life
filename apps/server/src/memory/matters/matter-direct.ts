@@ -23,8 +23,11 @@ export const subjectOfMatterNow = (m: MatterNow): InstructionSubject =>
     id: m.id,
     people: m.people,
     projects: m.projects,
-    sources: m.sources ?? [m.primary],
-    ...(m.watch ? { wait: { events: m.watch.triggers } } : {}),
+    sources: (m.sources ?? [m.primary]).map(({ ref, ...r }) => ({
+      ...r,
+      sourceRef: ref,
+    })),
+    ...(m.watch ? { wait: { ...m.watch, events: m.watch.triggers } } : {}),
   });
 
 /**

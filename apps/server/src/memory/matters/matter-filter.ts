@@ -24,10 +24,8 @@ export const POLICY_LOOKBACK_DAYS = 14;
 export type { MatterBatchItem } from "./matter-candidates";
 /** Shared subject builder for per-matter scoped policy hashing (`instructionsOn`). */
 export const subjectOfMatter = (
-  m: Pick<MatterUpsert, "people" | "projects"> & {
+  m: Pick<MatterUpsert, "sources" | "wait" | "people" | "projects"> & {
     id: string;
-    sources: readonly { channel?: string }[];
-    wait?: { events: readonly { chat?: string; from_me?: boolean }[] };
   }
 ): InstructionSubject => ({
   channels: [
