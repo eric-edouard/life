@@ -111,15 +111,6 @@ func aQuoteKeepsItsSourceLineWhereverItIsWritten(markdown: String) throws {
     #expect(blocks == [.paragraph([Inline("Run it")])], "shown as its words, opening nothing")
 }
 
-@Test(arguments: [
-    ContextLink.life(ref: "msg:whatsapp|whatsapp:155@s.whatsapp.net/M#1", words: "Ana's #1 message"),
-    ContextLink.life(ref: "person:test-ana/year/2024", words: ""),
-    ContextLink.web(URL(string: "https://example.org/a?b=c#d")!),
-])
-func aLinkComesBackFromTheURLItsTextCarries(link: ContextLink) throws {
-    #expect(ContextLink(url: link.url) == link)
-}
-
 @Test func aQuoteInsideAListItemOrAQuoteReadsFormattedNeverAsItsSource() throws {
     let blocks = ContextMarkdown.blocks(
         """

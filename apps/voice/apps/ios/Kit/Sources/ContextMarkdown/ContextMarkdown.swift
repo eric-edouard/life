@@ -10,8 +10,6 @@ public enum ContextLink: Equatable, Sendable {
     case system(URL)
 
     private static let lifeScheme = "life:"
-    /// What stays as it is in the URL a `life:` link carries; everything else is percent-encoded, `#` included.
-    private static let kept = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
 
     /// The schemes the system opens (decision 81: a call, a mail, Maps); any other is never opened.
     private static let systemSchemes: Set<String> = ["tel", "mailto", "maps"]
@@ -32,28 +30,6 @@ public enum ContextLink: Equatable, Sendable {
             self = .web(url)
         } else {
             return nil
-        }
-    }
-
-    /// The link a tap gives back (`url`): a `life:` link carries its ref and words, each encoded, joined by `#`.
-    public init?(url: URL) {
-        let text = url.absoluteString
-        guard text.hasPrefix(Self.lifeScheme) else {
-            self.init(destination: text)
-            return
-        }
-        let parts = text.dropFirst(Self.lifeScheme.count).split(separator: "#", omittingEmptySubsequences: false)
-        let decoded = parts.map { String($0).removingPercentEncoding ?? String($0) }
-        self = .life(ref: decoded[0], words: decoded.count > 1 ? decoded[1] : "")
-    }
-
-    /// The URL a `Text` link carries, read back by `init(url:)`.
-    public var url: URL {
-        switch self {
-        case .web(let url), .system(let url): return url
-        case .life(let ref, let words):
-            let encode = { (text: String) in text.addingPercentEncoding(withAllowedCharacters: Self.kept) ?? "" }
-            return URL(string: Self.lifeScheme + encode(ref) + "#" + encode(words)) ?? URL(filePath: "/")
         }
     }
 }
@@ -288,9 +264,10 @@ public struct QuoteSource: Equatable, Sendable {
     public enum Channel: Sendable { case mail, heard, chat }
 
     private static let mails: Set<String> = ["mail", "gmail", "email"]
-    private static let heard: Set<String> = ["voice", "episode", "heard"]
+    private static let heard: Set<String> = ["voice", "pendant", "episode", "heard"]
     private static let chats: Set<String> = [
-        "whatsapp", "line", "imessage", "messages", "telegram", "signal", "messenger", "instagram", "sms",
+        "chat", "whatsapp", "line", "linkedin", "imessage", "messages", "telegram", "signal", "messenger", "instagram",
+        "sms",
     ]
 
     public init(_ source: [Inline]) {

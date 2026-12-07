@@ -244,7 +244,7 @@ import SwiftUI
             [
                 Sample("AnswerItalic", route: ("thread", 7)) {
                     // `*words*` and `_words_` read italic; a quote's `*source*` line, after a blank line or not, with its
-                    // channel's icon, and a chevron when it links the message.
+                    // channel's mark, and the open mark when it links the message.
                     AnswerView(
                         parts: AnswerPart.parts(
                             of:

@@ -203,7 +203,7 @@ struct MarkdownView: View {
 }
 
 /// Where a quote came from, under its bar: the channel's icon, who, where and when ("Relay Co, Mail, 7 Dec"), and a
-/// chevron when it opens the message (his ask of 7 Dec 2026).
+/// the `open` mark when it opens the message (his ask of 7 Dec 2026).
 struct QuoteSourceRow: View {
     let source: QuoteSource
     let step: TypeStep
@@ -212,7 +212,7 @@ struct QuoteSourceRow: View {
     var body: some View {
         if let link = source.link {
             Button {
-                openURL(link.url)
+                if let url = link.opening(name: source.words) { openURL(url) }
             } label: {
                 row(isOpening: true)
             }
@@ -302,6 +302,17 @@ extension URL {
     static func lifeName(_ url: URL) -> String? { url.fragment?.removingPercentEncoding }
 }
 
+extension ContextLink {
+    /// The URL a tap on this link opens: a web or system one as it is, one of Life's things as `life-open:` (`name`,
+    /// the words it was written under), the one scheme `RootView` and `AnswerView` read.
+    func opening(name: String) -> URL? {
+        switch self {
+        case .web(let url), .system(let url): url
+        case .life(let ref, _): .lifeOpen(ref, name: name)
+        }
+    }
+}
+
 /// Fonts for inline Markdown runs where Manrope's variable face ignores SwiftUI's presentation intents alone.
 struct InlineFonts {
     var bold: Font?
@@ -324,11 +335,11 @@ extension [Inline] {
                     ? faces.boldItalic : isBold ? faces.bold : run.isItalic ? faces.italic : faces.body
             if run.isStrikethrough { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             switch run.link {
-            case .web(let url), .system(let url):
-                attributes[.link] = url
+            case .web, .system:
+                attributes[.link] = run.link?.opening(name: run.text)
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
-            case .life(let ref, _):
-                attributes[.link] = URL.lifeOpen(ref, name: run.text)
+            case .life:
+                attributes[.link] = run.link?.opening(name: run.text)
                 attributes[.foregroundColor] = UIColor(Palette.ai)
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
             case nil: break
@@ -358,15 +369,15 @@ extension [Inline] {
                 if let italic = fonts.italic { piece.font = italic }
             }
             switch run.link {
-            case .web(let url), .system(let url):
-                piece.link = url
+            case .web, .system:
+                piece.link = run.link?.opening(name: run.text)
                 piece.underlineStyle = .single
-            case .life(let ref, _):
+            case .life:
                 piece.inlinePresentationIntent = .stronglyEmphasized
                 if let bold = fonts.bold { piece.font = bold }
                 piece.underlineStyle = .single
                 piece.foregroundColor = Palette.ai
-                piece.link = .lifeOpen(ref, name: run.text)
+                piece.link = run.link?.opening(name: run.text)
             case nil: break
             }
             text += piece
