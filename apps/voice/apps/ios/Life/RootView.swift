@@ -363,7 +363,7 @@ struct RootView: View {
 
     /// Sends queued card answers, pending draft hand-backs, and offline typed asks once Life is reachable again.
     private func flushOnReconnect() async {
-        await life.asks.flushPendingHandBacks()
+        await life.asks.flushPendingHandBacks(origin: life.pairedOrigin, clientID: life.pairedClientID)
         await life.flushQueued()
         await thread.sendWaiting(screen: life.asks.threadScreen)
     }

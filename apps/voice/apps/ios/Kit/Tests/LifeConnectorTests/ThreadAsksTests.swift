@@ -365,10 +365,12 @@ private func cache() -> ReadCache {
     #expect(events.calls == ["m_1:true", "m_1:false", "commit:See you at 9"])
 }
 
-/// Cancelling a held draft edit while offline keeps the hand-back pending under its original pairing and retries it
-/// on reconnect (`flushPendingHandBacks`) until the Mac confirms release.
+/// Cancelling a held draft edit while offline keeps the hand-back pending even across an offline reopen + second
+/// cancel and across app termination/relaunch, retrying on reconnect only for its original `(origin, clientID)`.
 @MainActor @Test func offlineCancelRetriesMatterHandBackOnReconnect() async throws {
-    let asks = ThreadAsks(cache: nil)
+    let kept = cache()
+    let asks = ThreadAsks(cache: kept)
+    asks.pairingIdentity = { (lifeA, "client-a") }
     let events = Holds()
     var reachable = true
     asks.holdMatter = { matter, isHis in
@@ -378,21 +380,30 @@ private func cache() -> ReadCache {
     let edit = ThreadAsks.DraftEdit(
         ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
 
-    // Acquire hold online, then disconnect and cancel.
+    // Acquire hold online, then disconnect, cancel, reopen offline (hold fails), and cancel again.
     asks.beginDraftEdit(edit)
     for _ in 0..<50 where events.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
     reachable = false
     asks.cancelDraftEdit()
     for _ in 0..<50 where events.calls.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(events.calls == ["m_1:true:true", "m_1:false:false"])
+    asks.beginDraftEdit(edit)
+    for _ in 0..<50 where events.calls.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
+    asks.cancelDraftEdit()
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(events.calls == ["m_1:true:true", "m_1:false:false", "m_1:true:false"])
 
-    // Reconnect and flush pending hand-backs -> Mac receives release cleanly.
-    reachable = true
-    await asks.flushPendingHandBacks()
-    #expect(events.calls == ["m_1:true:true", "m_1:false:false", "m_1:false:true"])
+    // Simulate app termination and cold-start relaunch before reconnect: persisted hand-back still flushes to Mac.
+    let relaunched = ThreadAsks(cache: kept)
+    let relaunchedEvents = Holds()
+    relaunched.holdMatter = { matter, isHis in
+        relaunchedEvents.calls.append("\(matter):\(isHis)")
+        return true
+    }
+    await relaunched.flushPendingHandBacks(origin: lifeA, clientID: "client-a")
+    #expect(relaunchedEvents.calls == ["m_1:false"])
     // Subsequent flush is a no-op once confirmed.
-    await asks.flushPendingHandBacks()
-    #expect(events.calls == ["m_1:true:true", "m_1:false:false", "m_1:false:true"])
+    await relaunched.flushPendingHandBacks(origin: lifeA, clientID: "client-a")
+    #expect(relaunchedEvents.calls == ["m_1:false"])
 }
 
 /// A pairing change (`startOver`) while an earlier hand-back is paused cancels any queued hand-back behind it so the
@@ -517,12 +528,15 @@ private func cache() -> ReadCache {
 }
 
 /// Changing the visible words OR cancelling and reopening the same draft while a pending submission awaits an
-/// in-flight hand-back aborts that stale submission, leaving the newer edit open and its words intact.
+/// in-flight hand-back aborts that stale submission, leaving the newer edit open, its words intact, and the matter
+/// held on the Mac so Life never redrafts underneath the open editor.
 @MainActor @Test func pendingDraftSubmissionAbortsIfWordsChangeOrEditReopensDuringHandBack() async throws {
     let asks = ThreadAsks(cache: nil)
+    let events = Holds()
     var releasePaused: CheckedContinuation<Bool, Never>?
     var pauseNextRelease = true
-    asks.holdMatter = { _, isHis in
+    asks.holdMatter = { matter, isHis in
+        events.calls.append("\(matter):\(isHis)")
         if !isHis, pauseNextRelease {
             pauseNextRelease = false
             return await withCheckedContinuation { releasePaused = $0 }
@@ -532,7 +546,8 @@ private func cache() -> ReadCache {
     let edit = ThreadAsks.DraftEdit(
         ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
 
-    // 1. Owner edits text during hand-back wait -> pending submission aborts and keeps the newer words open.
+    // 1. Owner edits text during hand-back wait -> production `waitForHandBackAndCommit` aborts, keeps the newer words
+    // open, and reacquires the matter hold so Life does not redraft underneath the open editor.
     asks.beginDraftEdit(edit)
     asks.cancelDraftEdit()
     for _ in 0..<50 where releasePaused == nil { try await Task.sleep(for: .milliseconds(10)) }
@@ -540,15 +555,16 @@ private func cache() -> ReadCache {
     asks.draftEditWords = "See you at 9"
     let firstTap = try #require(asks.captureDraftEditSubmission())
     let firstSubmit = Task { @MainActor () -> AnswerRequest? in
-        await asks.waitForMatterHandBack(firstTap.edit.matter)
-        return asks.commitDraftEdit(expectedSession: firstTap.session, expectedWords: firstTap.words)
+        await asks.waitForHandBackAndCommit(firstTap)
     }
     try await Task.sleep(for: .milliseconds(20))
     asks.draftEditWords = "See you at 10"
     releasePaused?.resume(returning: true)
     releasePaused = nil
     #expect(await firstSubmit.value == nil)
+    for _ in 0..<50 where events.calls.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
     #expect(asks.draftEdit == edit && asks.draftEditWords == "See you at 10")
+    #expect(events.calls == ["m_1:true", "m_1:false", "m_1:true"])
 
     // 2. Owner cancels and reopens the exact same draft during hand-back wait -> stale session aborts.
     pauseNextRelease = true
@@ -558,8 +574,7 @@ private func cache() -> ReadCache {
     asks.draftEditWords = "See you at 11"
     let secondTap = try #require(asks.captureDraftEditSubmission())
     let secondSubmit = Task { @MainActor () -> AnswerRequest? in
-        await asks.waitForMatterHandBack(secondTap.edit.matter)
-        return asks.commitDraftEdit(expectedSession: secondTap.session, expectedWords: secondTap.words)
+        await asks.waitForHandBackAndCommit(secondTap)
     }
     try await Task.sleep(for: .milliseconds(20))
     asks.cancelDraftEdit()

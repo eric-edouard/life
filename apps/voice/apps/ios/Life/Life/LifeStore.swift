@@ -142,6 +142,12 @@ final class LifeStore {
             asks.items.apply(.succeeded(value, kept.at))
         }
         asks.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
+        asks.pairingIdentity = { [weak self] in
+            guard let origin = self?.pairedOrigin, let clientID = self?.pairedClientID, !clientID.isEmpty else {
+                return nil
+            }
+            return (origin, clientID)
+        }
     }
 
     var isPaired: Bool { pairedOrigin != nil }
