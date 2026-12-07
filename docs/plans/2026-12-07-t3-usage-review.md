@@ -97,9 +97,11 @@ He mostly typed in a session; cards were the minority.
 
 His rulings on the four lessons, built in the desk (`apps/server/src/desk/`):
 
-1. Burst wait: not one fixed value. His preference `wakeSettleSeconds` (90 s by default, through `change_setting`)
-   replaces the desk's fixed 5-minute settle; an agent may set a longer one on a filter of its wait (`settle_seconds`)
-   for one chatty person or matter, so nobody else waits for it.
+1. Burst wait: not one fixed value. His preference `wakeSettleSeconds` (through `change_setting`) replaces the desk's
+   fixed settle; an agent may set another on a filter of its wait (`settle_seconds`, up to 20 minutes) for one chatty
+   person or matter, so nobody else waits for it. The default stays the desk's 5 minutes: the 90 s measured here was
+   the POC's, which had no settle at all, and the desk also keeps 10 minutes after an agent's last turn; 90 s is one
+   `change_setting` away.
 2. Standing watch: a filter an agent marks `standing` on his "watch this whole chat" stays in its wait across later
    `set_wait` calls until he lifts it (`end_standing`) or the work ends. An agent watching a person also hears that
    person's calls on any app by default.
