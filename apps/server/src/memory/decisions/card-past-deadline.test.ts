@@ -178,7 +178,7 @@ test("card-past-deadline: its asker's new draft into its chat is asked once its 
   expect(cardAt(old.id, reached)?.withdrawn).toBeUndefined();
 });
 
-test("card-past-deadline: a draft its holder kept is asked once a newer card of the holder's asker takes the holder's place", async () => {
+const withStepMatter = async (run: () => Promise<void>) => {
   const book = spyOn(
     await import("../matters/matters"),
     "readMatterBook"
@@ -194,7 +194,26 @@ test("card-past-deadline: a draft its holder kept is asked once a newer card of 
     "decisionRefsProblemOf"
   ).mockResolvedValue(undefined);
   try {
-    const onStep = { subject: "obs_000000000001" };
+    await run();
+  } finally {
+    book.mockRestore();
+    refs.mockRestore();
+  }
+};
+const onStep = { subject: "obs_000000000001" };
+const stepCard = (agent: string, at: Date) =>
+  requestDecision(
+    "desk",
+    {
+      ...ask(onStep),
+      agent,
+      deadline: new Date(at.getTime() + 2 * DAY).toISOString(),
+    },
+    at
+  );
+
+test("card-past-deadline: a draft its holder kept is asked once a newer card of the holder's asker takes the holder's place", () =>
+  withStepMatter(async () => {
     const held = await draftCard("agt_0a0a", NOW, onStep);
     const waiting = await draftCard("agt_0b0b", NOW);
     await requestDecision(
@@ -202,23 +221,44 @@ test("card-past-deadline: a draft its holder kept is asked once a newer card of 
       { agent: "agt_0a0a", keep: waiting.id, why: "mine answers first" },
       later(MIN)
     );
-    const { id: newer } = await requestDecision(
-      "desk",
-      {
-        ...ask(onStep),
-        agent: "agt_0a0a",
-        deadline: later(5 * DAY).toISOString(),
-      },
-      later(3 * DAY)
-    );
+    const { id: newer } = await stepCard("agt_0a0a", later(3 * DAY));
     const at = later(3 * DAY + 15 * MIN);
     expect(cardAt(held.id, at)).toMatchObject({
       state: "lapsed",
       supersededBy: newer,
     });
     expect(cardAt(waiting.id, at)?.state).toBe("open");
-  } finally {
-    book.mockRestore();
-    refs.mockRestore();
-  }
+  }));
+
+test("card-past-deadline: a kept draft released after its own asker's newer card reached him is replaced, never answerable", () =>
+  withStepMatter(async () => {
+    await draftCard("agt_0a0a", NOW, onStep);
+    const waiting = await draftCard("agt_0b0b", NOW, onStep);
+    await requestDecision(
+      "desk",
+      { agent: "agt_0a0a", keep: waiting.id, why: "mine answers first" },
+      later(MIN)
+    );
+    const { id: itsNewer } = await stepCard("agt_0b0b", later(3 * DAY));
+    await stepCard("agt_0a0a", later(3 * DAY + MIN));
+    const at = later(3 * DAY + 15 * MIN);
+    expect(cardAt(waiting.id, at)).toMatchObject({
+      state: "lapsed",
+      supersededBy: itsNewer,
+    });
+    await expect(
+      answerAgentQuestion(waiting.id, ["skip"], undefined, { now: at })
+    ).rejects.toThrow(`replaced by ${itsNewer}`);
+  }));
+
+test("card-past-deadline: a redraft of a card past its deadline withdraws nothing before it reaches him", async () => {
+  const old = await draftCard("agt_0a0a", NOW);
+  const redraft = await draftCard("agt_0a0a", later(3 * DAY), {
+    changed: ["edit:words"],
+  });
+  expect(cardAt(old.id, later(3 * DAY))?.state).toBe("open");
+  expect(cardAt(old.id, later(3 * DAY + 15 * MIN))).toMatchObject({
+    state: "lapsed",
+    supersededBy: redraft.id,
+  });
 });

@@ -101,10 +101,14 @@ export function agentQuestionsNow(now = clock()): AgentQuestion[] {
   );
   // A card waiting on one superseded here holds no chat any more: its contest settles again on the settled states.
   const settledById = new Map(settled.map((d) => [d.id, d]));
-  return settled.map((d, i) =>
-    d.state === "waiting" && own[i]
-      ? contestedOf(own[i], settledById, mergers, settled, now)
-      : d
+  // Released, it is past its deadline maybe: a newer card of its asker may have taken its place meanwhile.
+  return withSupersededOf(
+    settled.map((d, i) =>
+      d.state === "waiting" && own[i]
+        ? contestedOf(own[i], settledById, mergers, settled, now)
+        : d
+    ),
+    now
   );
 }
 

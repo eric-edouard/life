@@ -100,6 +100,12 @@ export function contestOf(
     : { ...d, replaces: held.id };
 }
 
+/** Whether `d` is `asker`'s own pending card past its deadline: a new card of its asker into its chat takes its place once it reaches him. */
+const isOwnPastDeadlineOf = (d: AgentQuestion, asker: Asker, now: Date) =>
+  isPending(d) &&
+  isSameAsker(d, asker) &&
+  Date.parse(d.deadline) <= now.getTime();
+
 /**
  * One open draft per chat, among `list`: the newest card of another asker holding the chat of `draft` (pending, or its
  * send running: `isSending`), which a new card of `asker`'s contests (it waits on it), if any. Throws when `asker`'s own
@@ -124,11 +130,7 @@ export function heldChatOf(
       ) &&
       isSameChat(d, { draft }) &&
       // Its asker's own card past its deadline: the new one takes its place once it reaches him (`withSupersededOf`).
-      !(
-        isPending(d) &&
-        isSameAsker(d, asker) &&
-        Date.parse(d.deadline) <= now.getTime()
-      )
+      !isOwnPastDeadlineOf(d, asker, now)
   );
   const blocking =
     same.find((d) => d.state === "waiting") ??
@@ -152,13 +154,17 @@ export function editReplacesOf(
   changed: readonly string[] | undefined,
   draft: StoredDraft | undefined,
   asker: Asker,
-  isSending: (d: AgentQuestion) => boolean
+  isSending: (d: AgentQuestion) => boolean,
+  now: Date
 ) {
   if (!isRedraftOf(changed)) {
     return;
   }
   const same = list.filter((d) => isSameChat(d, { draft }));
-  const pending = same.filter(isPending);
+  // Its own card past its deadline stays his until the redraft reaches him (`withSupersededOf`): never withdrawn here.
+  const pending = same.filter(
+    (d) => isPending(d) && !isOwnPastDeadlineOf(d, asker, now)
+  );
   const own = pending.filter((d) => isSameAsker(d, asker));
   return own.length > 0 &&
     own.length === pending.length &&
@@ -244,7 +250,7 @@ export function contestOfAskIn(
     ? revisedOf(all, ask.revises, ask.changed, by)
     : undefined;
   // A redraft takes the place of the cards into its chat at once (his yes of 25 Nov 2026, question 10).
-  const replacing = editReplacesOf(all, ask.changed, draft, by, isSending);
+  const replacing = editReplacesOf(all, ask.changed, draft, by, isSending, now);
   if (replacing && !revised) {
     return { at: now.toISOString(), replacing };
   }
