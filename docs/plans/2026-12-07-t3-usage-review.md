@@ -93,4 +93,17 @@ He mostly typed in a session; cards were the minority.
    sends by hand (4 withdrawn cards, two copy-paste asks), and twice told a session to send mail to a relative with no
    card. The second part changes the sends invariant, so it needs his ruling, not code.
 
-Next: file each change as an issue and measure the first on the live desk before building the others.
+## Decisions (7 Dec)
+
+His rulings on the four lessons, built in the desk (`apps/server/src/desk/`):
+
+1. Burst wait: not one fixed value. His preference `wakeSettleSeconds` (90 s by default, through `change_setting`)
+   replaces the desk's fixed 5-minute settle; an agent may set a longer one on a filter of its wait (`settle_seconds`)
+   for one chatty person or matter, so nobody else waits for it.
+2. Standing watch: a filter an agent marks `standing` on his "watch this whole chat" stays in its wait across later
+   `set_wait` calls until he lifts it (`end_standing`) or the work ends. An agent watching a person also hears that
+   person's calls on any app by default.
+3. Call transcripts: the desk already wakes on `call.ended` only once the call's words are in, and again if a recording
+   lands late; the agent is now told what an empty `recordings` means, so it never says a transcript is missing.
+4. No copy button for drafts and no direct send: sends still go only as a card's draft he answers; the send guard is
+   unchanged.
