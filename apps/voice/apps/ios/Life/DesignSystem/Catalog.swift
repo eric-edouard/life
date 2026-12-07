@@ -1,4 +1,5 @@
 import LifeConnector
+import ContextMarkdown
 import Library
 import SwiftUI
 
@@ -249,6 +250,13 @@ import SwiftUI
                             of:
                                 "Plain, *italic*, _also italic_ and ***bold italic***.\n\n> Moved to Friday.\n\n*Sam, mail, 3 Nov*\n\n> Fine by me.\n*Ana, chat, 4 Nov*\n\n> Confirm before Friday or it goes back.\n\n*[Relay Co, Mail, 7 Dec](life:msg:mail%7Cmail:x@example.com)*"
                         ), actions: BlockActions())
+                },
+                Sample("QuoteSourceRow", route: ("thread", 7)) {
+                    // Under a quote: where it came from, opening the message when linked.
+                    QuoteSourceRow(
+                        source: QuoteSource([
+                            Inline("Relay Co, Mail, 7 Dec", link: .life(ref: "msg:mail|mail:x@example.com", words: ""))
+                        ]), step: .line)
                 },
                 Sample("ThreadTurnQuestion", route: ("thread", 0)) {
                     section("His question: short, with a reaction, long, waiting, not sent") {

@@ -223,11 +223,19 @@ struct QuoteSourceRow: View {
         }
     }
 
+    private static func mark(_ channel: QuoteSource.Channel) -> Glyph.Mark {
+        switch channel {
+        case .mail: .mail
+        case .heard: .wave
+        case .chat: .bubble
+        }
+    }
+
     private func row(isOpening: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs + 2) {
-            if let symbol = source.symbol { Image(systemName: symbol).imageScale(.small).accessibilityHidden(true) }
+        HStack(spacing: Metrics.Spacing.xs + 2) {
+            if let channel = source.channel { Glyph(Self.mark(channel), size: 13) }
             Text(source.words).lineLimit(2)
-            if isOpening { Image(systemName: "chevron.right").imageScale(.small).fontWeight(.semibold) }
+            if isOpening { Glyph(.open, size: 13) }
         }
         .font(step)
         .foregroundStyle(Palette.muted)

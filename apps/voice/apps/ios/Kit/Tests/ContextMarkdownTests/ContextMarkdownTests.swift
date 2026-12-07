@@ -216,8 +216,8 @@ func aLinkComesBackFromTheURLItsTextCarries(link: ContextLink) throws {
 @Test func aQuoteSourceTakesItsChannelFromItsMessageElseItsWords() throws {
     let mail = QuoteSource([Inline("Relay Co, Mail, 7 Dec", link: .life(ref: "msg:mail|mail:x@example.com", words: ""))]
     )
-    #expect(mail.symbol == "envelope" && mail.link != nil && mail.words == "Relay Co, Mail, 7 Dec")
-    #expect(QuoteSource([Inline("whatsapp, 7 Sep")]).symbol == "bubble.left")
-    #expect(QuoteSource([Inline("an episode, 2 Dec")]).symbol == "waveform")
-    #expect(QuoteSource([Inline("7 Dec")]).link == nil && QuoteSource([Inline("7 Dec")]).symbol == nil)
+    #expect(mail.channel == .mail && mail.link != nil && mail.words == "Relay Co, Mail, 7 Dec")
+    #expect(QuoteSource([Inline("whatsapp, 7 Sep")]).channel == .chat)
+    #expect(QuoteSource([Inline("an episode, 2 Dec")]).channel == .heard)
+    #expect(QuoteSource([Inline("7 Dec")]).link == nil && QuoteSource([Inline("7 Dec")]).channel == nil)
 }

@@ -278,12 +278,14 @@ public enum ContextMarkdown {
 }
 
 /// Where a quote came from, as the line under it shows it: its words ("Relay Co, Mail, 7 Dec"), the message it opens
-/// (a `life:` link in them), and the channel's SF Symbol, from the message's source, else the channel its words name.
+/// (a `life:` link in them), and its channel, from the message's source, else the channel its words name.
 public struct QuoteSource: Equatable, Sendable {
     public let words: String
     public let link: ContextLink?
     /// Nil when neither names a channel ("7 Dec" alone).
-    public let symbol: String?
+    public let channel: Channel?
+
+    public enum Channel: Sendable { case mail, heard, chat }
 
     private static let mails: Set<String> = ["mail", "gmail", "email"]
     private static let heard: Set<String> = ["voice", "episode", "heard"]
@@ -300,13 +302,13 @@ public struct QuoteSource: Equatable, Sendable {
             ref.flatMap { $0.hasPrefix("msg:") ? $0.dropFirst(4).split(separator: "|").first.map(String.init) : nil }
             ?? words
         let tokens = Set(named.lowercased().split { !$0.isLetter }.map(String.init))
-        symbol =
+        channel =
             if !tokens.isDisjoint(with: Self.mails) {
-                "envelope"
+                .mail
             } else if !tokens.isDisjoint(with: Self.heard) {
-                "waveform"
+                .heard
             } else if ref?.hasPrefix("msg:") == true || !tokens.isDisjoint(with: Self.chats) {
-                "bubble.left"
+                .chat
             } else {
                 nil
             }
