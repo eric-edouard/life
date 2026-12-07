@@ -302,10 +302,7 @@ final class LifeStore {
                 guard pairing == parties.generation.current else { return nil }
                 event = .failed(MCPError.of(error))
             }
-            if case .failed(.notPaired) = event,
-                (targetOrigin == nil || targetOrigin == pairedOrigin),
-                (targetClient == nil || targetClient == pairedClientID)
-            {
+            if case .failed(.notPaired) = event, isCurrentPairing(origin: targetOrigin, clientID: targetClient) {
                 forgetPairing()
                 return nil
             }
@@ -345,10 +342,7 @@ final class LifeStore {
             else {
                 return nil
             }
-            if case .failed(.notPaired) = event,
-                (targetOrigin == nil || targetOrigin == pairedOrigin),
-                (targetClient == nil || targetClient == pairedClientID)
-            {
+            if case .failed(.notPaired) = event, isCurrentPairing(origin: targetOrigin, clientID: targetClient) {
                 forgetPairing()
             }
             recordConnection(event, asked: asked)
@@ -489,10 +483,7 @@ final class LifeStore {
                 return .succeeded
             } catch let error as MCPError {
                 guard pairing == parties.generation.current else { return .stalePairing }
-                if error == .notPaired,
-                    (origin == nil || origin == pairedOrigin),
-                    (clientID == nil || clientID == pairedClientID)
-                {
+                if error == .notPaired, isCurrentPairing(origin: origin, clientID: clientID) {
                     forgetPairing()
                 }
                 apply(.failed(error))
@@ -866,6 +857,11 @@ final class LifeStore {
     }
 
     // MARK: Pairing
+
+    /// Whether a `.notPaired` reply for `(origin, clientID)` applies to the active pairing.
+    private func isCurrentPairing(origin: URL?, clientID: String?) -> Bool {
+        (origin == nil || origin == pairedOrigin) && (clientID == nil || clientID == pairedClientID)
+    }
 
     /// Life no longer knows this phone (a read says so): nothing of it stays.
     private func forgetPairing() {

@@ -40,12 +40,8 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
 
     func didReceive(_ notification: UNNotification) {
         let content = notification.request.content
-        currentLife =
-            content.userInfo[DecisionNotification.lifeKey] as? String
-            ?? content.userInfo["cardLife"] as? String
-        currentClient =
-            content.userInfo[DecisionNotification.pairingKey] as? String
-            ?? content.userInfo["cardClient"] as? String
+        currentLife = content.userInfo[DecisionNotification.lifeKey] as? String
+        currentClient = content.userInfo[DecisionNotification.pairingKey] as? String
         let check = DecisionNotification.card(in: content.userInfo)
         currentCheck = check
         extensionContext?.notificationActions = check.map(DecisionNotification.actions) ?? []

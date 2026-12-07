@@ -1494,7 +1494,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         "\(LifeLinkRead.heading)\n\n(no message with id msg:deleted)", ref: "msg:deleted")
     #expect(missingMsg.isMissing)
     let foundMsg = LifeLinkRead(
-        "\(LifeLinkRead.heading)\n\nMessage msg:1 in Family\n2026-12-06 Alice: See you at 8", ref: "msg:1")
+        "\(LifeLinkRead.heading)\n\nMessage msg:1 in Family\n2026-12-06 Sender: See you at 8", ref: "msg:1")
     #expect(!foundMsg.isMissing)
 
     // Capturing `PairedLife` synchronously at tap time and re-pairing to another client at the same origin before the

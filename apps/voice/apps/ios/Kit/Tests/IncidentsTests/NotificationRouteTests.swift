@@ -50,7 +50,7 @@ import Testing
     // The appointment the service extension kept comes along with its issuing pairing, so the tap opens Calendar on it
     // only under that exact pairing.
     let kept = added.merging([
-        "appointment": "{\"id\":\"a1\"}", "cardLife": "http://127.0.0.1:4242", "cardClient": "client-a",
+        "appointment": "{\"id\":\"a1\"}", "decisionLife": "http://127.0.0.1:4242", "decisionClient": "client-a",
     ]) { $1 }
     #expect(
         NotificationRoute(userInfo: kept)

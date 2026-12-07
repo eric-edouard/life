@@ -98,7 +98,7 @@ public struct DecisionNotification: Sendable, Equatable {
 
     /// The decision kept with its notification (`userInfo[userInfoKey]`, written by the service extension).
     public static func card(in userInfo: [AnyHashable: Any]) -> Decision? {
-        (userInfo[userInfoKey] as? String ?? userInfo["card"] as? String).flatMap(check)
+        (userInfo[userInfoKey] as? String).flatMap(check)
     }
 
     /// The card a notification kept, if it is this push's and was read from the pairing the phone holds now

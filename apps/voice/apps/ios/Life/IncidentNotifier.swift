@@ -211,12 +211,8 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let request = response.notification.request
         let kept = (request.content.userInfo[CalendarNotification.appointmentKey] as? String)
             .flatMap { try? Appointment.parsed($0) }
-        let life =
-            request.content.userInfo[DecisionNotification.lifeKey] as? String
-            ?? request.content.userInfo["cardLife"] as? String
-        let client =
-            request.content.userInfo[DecisionNotification.pairingKey] as? String
-            ?? request.content.userInfo["cardClient"] as? String
+        let life = request.content.userInfo[DecisionNotification.lifeKey] as? String
+        let client = request.content.userInfo[DecisionNotification.pairingKey] as? String
         guard response.actionIdentifier == CalendarNotification.remove else {
             if canOpenAppointment?(life, client) == true, let url = kept?.calendarURL() {
                 await UIApplication.shared.open(url)
