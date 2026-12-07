@@ -437,7 +437,7 @@ import SwiftUI
                     ])
                 },
                 Sample("CardNeedsView") {
-                    let check = Self.card(
+                    let check: Decision = Self.fixture(
                         String(Self.cardJSON("whatsapp").dropLast())
                             + #","needs":[{"kind":"amount","line":"180 €","value":"180"}]}"#
                     )
