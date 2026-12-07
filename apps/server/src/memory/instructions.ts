@@ -10,6 +10,7 @@ import { isoDateTime } from "../records/fields";
 import { MatterMode } from "../records/matter-event";
 import { type HoldsDeleted, isGone } from "./deletions";
 import { readMatterNow } from "./matters/matter-folds";
+import { readOpenMattersIndexed } from "./matters/matter-index";
 import { deletionsNow, MEMORY } from "./memory-files";
 
 // What he wants of Life, in his words (an instruction: "never draft to my landlord", "keep it short"), each held to a
@@ -41,6 +42,8 @@ export const EFFECTS = [
   "private",
   "high-impact",
   "low-impact",
+  "direct",
+  "no-direct",
 ] as const;
 /** A stored line's effects: `EFFECTS`, and `what-to-ask`, no longer asked for (the start migration turns each into `suppress`). */
 const STORED_EFFECTS = [...EFFECTS, "what-to-ask"] as const;
@@ -161,8 +164,10 @@ const MATTER_OVERRIDES: readonly Effect[] = [
   "private",
   "high-impact",
   "low-impact",
+  "direct",
+  "no-direct",
 ];
-/** His overrides of a matter's delivery (`offer`, `private`) and importance (`high-impact`, `low-impact`) in force now, applied at read (`withOverridesOf`). */
+/** His overrides of a matter's delivery (`offer`, `private`), importance (`high-impact`, `low-impact`) and pace (`direct`, `no-direct`) in force now, applied at read (`withOverridesOf`). */
 export const matterOverridesNow = (now = clock()) =>
   instructionsNow(now).filter(
     (i) => i.effect !== undefined && MATTER_OVERRIDES.includes(i.effect)
@@ -249,11 +254,86 @@ export function effectOf(
   list: readonly Ranked[],
   grant: Effect,
   refusal: Effect
-) {
-  const deciding = decidingOf(list, [grant, refusal]);
+): boolean | undefined {
+  const deciding: Ranked[] = decidingOf(
+    DIRECT_MEANS.includes(grant) ? withDirectOf(list, grant) : list,
+    [grant, refusal]
+  );
   return deciding.length === 0
     ? undefined
     : !deciding.some((i) => i.effect === refusal);
+}
+
+/**
+ * What his `direct` ("answer their messages directly", his decision of 7 Dec 2026) reads as where it holds over
+ * `no-direct`: its matters interrupt (`offer`, `high-impact`), its cards go at once (`interrupt`), and its events wake
+ * their agent at once (`readIsDirect`). Never a send: a card's draft still waits for his answer.
+ */
+const DIRECT_MEANS: readonly Effect[] = ["interrupt", "offer", "high-impact"];
+
+/** Whether his `direct` holds among `list` (one subject's), over `no-direct` (`effectOf`). Pure. */
+export const isDirectOn = (list: readonly Ranked[]) =>
+  effectOf(list, "direct", "no-direct") === true;
+
+/** `list` with each deciding `direct` line read as `grant`, at its own time and scope, while `direct` holds. Pure. */
+function withDirectOf(
+  list: readonly Ranked[],
+  grant: Effect
+): readonly Ranked[] {
+  if (!isDirectOn(list)) {
+    return list;
+  }
+  const deciding = new Set(decidingOf(list, ["direct"]));
+  return list.map((i) => (deciding.has(i) ? { ...i, effect: grant } : i));
+}
+
+/**
+ * Whether his `direct` holds on a desk event, read once (a tick's): on its assignment's matter (merged ids followed;
+ * its people and projects) or the event's own person, people, chat, source or matter. Without a `direct` line, false
+ * at no cost. Its wake skips the settle (`nextWakeOf`); its matter's watch hears each message of its people
+ * (`openWatchesOf`).
+ */
+export function readIsDirect(now = clock()) {
+  if (!readInstructions().some((i) => i.effect === "direct")) {
+    return () => false;
+  }
+  const lines = instructionsNow(now).filter(
+    (i) => i.effect === "direct" || i.effect === "no-direct"
+  );
+  // ponytail: folds the matter log again beside `instructionsNow`'s, only while a `direct` line exists; share one fold if a tick feels it.
+  const matterNow = readMatterNow(deletionsNow());
+  const open = new Map(readOpenMattersIndexed().map((m) => [m.id, m]));
+  return (matter: string | null | undefined, payload = "{}") => {
+    const m = matter ? open.get(matterNow(matter)) : undefined;
+    const e = payloadSubjectOf(payload);
+    return isDirectOn(
+      instructionsOn(lines, {
+        channels: e.channels,
+        matter: m?.id ?? (e.matter && matterNow(e.matter)),
+        people: [...(m?.people ?? []), ...e.people],
+        projects: m?.projects,
+      })
+    );
+  };
+}
+
+/** Who and where a desk event is about, from its payload's facts (`person`, `people`, `chat`, `source`, `matter`). Pure. */
+function payloadSubjectOf(payload: string) {
+  let p: Record<string, unknown> = {};
+  try {
+    p = JSON.parse(payload) ?? {};
+  } catch {
+    // Not JSON: about nothing.
+  }
+  const text = (v: unknown) => (typeof v === "string" ? [v] : []);
+  return {
+    channels: [...text(p.chat), ...text(p.source)],
+    matter: typeof p.matter === "string" ? p.matter : undefined,
+    people: [
+      ...text(p.person),
+      ...(Array.isArray(p.people) ? p.people.flatMap(text) : []),
+    ],
+  };
 }
 
 /**

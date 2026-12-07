@@ -185,17 +185,25 @@ export const wakingEventsOf = <E extends Pick<EventRow, "name">>(
 ): E[] =>
   isOwnerHolding ? events.filter((e) => HIS_OWN.includes(e.name)) : events;
 
+const causeOf = (e: EventRow, isDirect: (e: EventRow) => boolean) => {
+  if (e.name === MAIN_QUESTION) {
+    return MAIN_QUESTION;
+  }
+  return AT_ONCE.includes(e.name) || !isDirect(e) ? "answer" : "event";
+};
+
 /**
  * When an assignment's next turn is due and why, from its own turns and events, or null while its turn runs: a failed
  * turn's retry; else the soonest of his answer (at once, or, its retries spent, the last retry's gap after the last
- * failure), another event (`settleMs` after the newest, at most 10 minutes or `settleMs` after the first, and 10 after its last turn) and its
+ * failure, and an event on someone or something he said to handle directly, `isDirect`), another event (`settleMs` after the newest, at most 10 minutes or `settleMs` after the first, and 10 after its last turn) and its
  * deadline. Whether its agent's session runs another turn is the clock's to check.
  */
 export function nextWakeOf(
   s: Pick<AssignmentRow, "opened_at" | "wait_until">,
   turns: TurnRow[],
   events: EventRow[],
-  settleMs = DEFAULT_SETTLE_MS
+  settleMs = DEFAULT_SETTLE_MS,
+  isDirect: (e: EventRow) => boolean = () => false
 ) {
   const [last] = turns;
   if (last && !last.ended_at) {
@@ -210,7 +218,7 @@ export function nextWakeOf(
   }
   // His answer to its decision, its lapse or its withdrawal, a card's contest (`draft.contested`, 10 minutes to act) and
   // his spoken ask, and the main session's question (its own cause): each wakes the agent at once.
-  const answer = events.find((e) => AT_ONCE.includes(e.name));
+  const answer = events.find((e) => AT_ONCE.includes(e.name) || isDirect(e));
   if (answer) {
     // Its retries spent (turns that never began drop nothing), his answer is tried again at the last retry's gap, never at once.
     const spent =
@@ -219,7 +227,7 @@ export function nextWakeOf(
         : 0;
     return {
       at: Math.max(at(answer.received_at), spent),
-      cause: answer.name === MAIN_QUESTION ? MAIN_QUESTION : "answer",
+      cause: causeOf(answer, isDirect),
     };
   }
   const deadline = { at: at(s.wait_until ?? s.opened_at), cause: "deadline" };

@@ -32,7 +32,7 @@ export const PREFERENCE_DEFAULTS: Required<Preferences> = {
   minInterruptImpact: "medium",
   ownPromiseWaitHours: 3,
   urgentWithinHours: 3,
-  wakeSettleSeconds: 300,
+  wakeSettleSeconds: 60,
 };
 
 const resettable = <T extends z.ZodType>(t: T) => t.nullable().optional();

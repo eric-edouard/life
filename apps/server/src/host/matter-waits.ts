@@ -6,6 +6,7 @@ import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { MAX_PAGE } from "../memory/changes";
 import { sourceRefOf } from "../memory/deletions";
+import { readIsDirect } from "../memory/instructions";
 import { appendMatterEvent } from "../memory/matters/matter-events";
 import {
   MATTER_INDEX,
@@ -91,35 +92,46 @@ const isNarrowEndingWatch = (w: MatterWatch) =>
     ...(w.who ? { who: w.who } : {}),
   }).success;
 
+const PERSON_PREFIX = /^person:/;
+
 /**
  * The open matters with a watch, each with its compiled matcher and owner-hold flag. A filter naming no one Life knows
- * matches nothing.
+ * matches nothing. A matter he said to handle directly (`isDirect`, `readIsDirect`) also hears each message of its
+ * people, watch or none, and so never closes by code: its agent reads every one.
  */
 export function openWatchesOf(
   matters: readonly MatterNow[],
-  people?: People
+  people?: People,
+  isDirect: (matter: string) => boolean = () => false
 ): Waiting[] {
   return matters.flatMap((m): Waiting[] => {
     const { watch } = m;
-    if (m.lifecycle !== "open" || !watch) {
+    const direct = isDirect(m.id)
+      ? m.people.map((p) => ({ person: p.replace(PERSON_PREFIX, "") }))
+      : [];
+    if (m.lifecycle !== "open" || !(watch || direct.length > 0)) {
       return [];
     }
+    const triggers = [...(watch?.triggers ?? []), ...direct];
     // Watches omit `from_me` for incoming replies; keep incoming-only by default while honoring explicit `from_me: true`.
-    const matchers = watch.triggers.flatMap(
+    const matchers = triggers.flatMap(
       (f) => matcherOf({ from_me: false, ...f }, people) ?? []
     );
-    if (matchers.length === 0 && watch.until === undefined) {
+    if (matchers.length === 0 && watch?.until === undefined) {
       return [];
     }
     return [
       {
-        canCloseByCode: isNarrowEndingWatch(watch),
+        canCloseByCode:
+          direct.length === 0 &&
+          watch !== undefined &&
+          isNarrowEndingWatch(watch),
         id: m.id,
         isMatch: (x) => matchers.some((f) => f(x)),
         isOwnerHeld: m.control === "owner",
-        since: watch.since,
-        triggers: watch.triggers,
-        ...(watch.until ? { until: watch.until } : {}),
+        since: watch?.since ?? m.openedAt ?? m.lastEventAt,
+        triggers,
+        ...(watch?.until ? { until: watch.until } : {}),
       },
     ];
   });
@@ -455,7 +467,8 @@ export async function lookForMatterWaits(
     const d = deletionsNow();
     const logMatters = readOpenMattersIndexed(d, logFile, indexFile);
     const people = opts.people ?? (await readPeople());
-    const waiting = openWatchesOf(logMatters, people);
+    const isDirect = readIsDirect(now);
+    const waiting = openWatchesOf(logMatters, people, (id) => isDirect(id));
     const kept = readJson<Cursor>(cursorFile);
     const seen = pruneRecord(kept?.seen, now);
     const claimedMap = pruneRecord(kept?.claimed, now);
@@ -491,7 +504,8 @@ export async function lookForMatterWaits(
     // The watches as they stand once the events are read: his control meanwhile (a Dismiss, his take) wins.
     const current = openWatchesOf(
       readOpenMattersIndexed(deletionsNow(), logFile, indexFile),
-      people
+      people,
+      (id) => isDirect(id)
     );
     const matched = matchesOf(
       current,
