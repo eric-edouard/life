@@ -95,10 +95,16 @@ export function agentQuestionsNow(now = clock()): AgentQuestion[] {
   const mergers = new Map(
     own.flatMap((d) => (d.merges ? [[d.merges, d] as const] : []))
   );
-  // ponytail: a card waiting on one superseded below keeps waiting until `CONTEST_WAIT`; settle contests again if that matters.
-  return withSupersededOf(
+  const settled = withSupersededOf(
     own.map((d) => contestedOf(d, byId, mergers, own, now)),
     now
+  );
+  // A card waiting on one superseded here holds no chat any more: its contest settles again on the settled states.
+  const settledById = new Map(settled.map((d) => [d.id, d]));
+  return settled.map((d, i) =>
+    d.state === "waiting" && own[i]
+      ? contestedOf(own[i], settledById, mergers, settled, now)
+      : d
   );
 }
 
@@ -127,7 +133,7 @@ function contestedOf(
 /**
  * Each open card past its deadline its own asker asked again after, on its matter, its step (`isOnMatter`) or its
  * draft's chat, is `lapsed` for him too (`supersededBy`, the newest): his answer goes there. Only a card that reached him
- * (delivered, not waiting its turn in a chat) takes its place, whatever its state since; another asker's card never
+ * (delivered, not waiting its turn in a chat, not withdrawn) takes its place, answered or lapsed since; another asker's card never
  * does. Before then it stays his (his ruling of 7 Dec 2026). `list` is in asked order, its contests settled. Pure.
  */
 export function withSupersededOf<D extends AgentQuestion>(
@@ -143,6 +149,7 @@ export function withSupersededOf<D extends AgentQuestion>(
         j > i &&
         isSameAsker(x, d) &&
         x.state !== "waiting" &&
+        x.state !== "withdrawn" &&
         deliveryOf(x, now).state === "delivered" &&
         ((d.matter !== undefined && x.matter === d.matter) ||
           (isOnMatter(d.subject) && x.subject === d.subject) ||

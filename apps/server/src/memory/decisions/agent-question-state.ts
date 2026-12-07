@@ -376,7 +376,7 @@ const between = (
 
 /**
  * When `d` lapsed for its asker: its deadline, reached before his answer, its withdrawal or its step seen done, whatever
- * came after (a `not sent:` voiding his answer past it: then); none for a card that never reached him (held, sent back).
+ * came after (an answer given by it and voided past it: then); none for a card that never reached him (held, sent back).
  */
 export const lapsedAtOf = (d: AgentQuestion) => {
   if (d.state === "held" || d.state === "sent_back") {
@@ -389,7 +389,14 @@ export const lapsedAtOf = (d: AgentQuestion) => {
   if (ended && Date.parse(ended) <= Date.parse(d.deadline)) {
     return;
   }
-  return d.notSent && d.notSent.at > d.deadline ? d.notSent.at : d.deadline;
+  // Answered at its deadline, it lapsed when that answer was voided after it (a `not sent:`, a `not_found`, his Undo):
+  // fixed once written, so a poll never hears it twice.
+  const deadline = Date.parse(d.deadline);
+  const voidedAt = d.voided
+    ?.filter((v) => Date.parse(v.answer.at) <= deadline)
+    .map((v) => v.notSent?.at ?? v.doneSeen?.at ?? v.undone?.at)
+    .find((at) => at && Date.parse(at) > deadline);
+  return voidedAt ?? d.deadline;
 };
 
 /**

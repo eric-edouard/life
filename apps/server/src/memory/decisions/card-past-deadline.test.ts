@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, MIN } from "../../core/clock";
 import { type AgentQuestion, DECISIONS } from "./agent-question-lines";
@@ -97,8 +97,9 @@ test("card-past-deadline: only its asker's newer card on its matter, step or cha
       asked("a", { matter: "matter_aaaaaaaaaaaa" }),
       asked("b", { agent: "agt_0b0b", matter: "matter_aaaaaaaaaaaa" }),
       asked("c", { matter: "matter_aaaaaaaaaaaa", state: "waiting" }),
+      asked("d", { matter: "matter_aaaaaaaaaaaa", state: "withdrawn" }),
     ])
-  ).toEqual([null, null, null]);
+  ).toEqual([null, null, null, null]);
   // Its asker on the same matter: the newer one takes its place, whatever its state since; one sent back never does.
   expect(
     supersededByOf([
@@ -118,11 +119,12 @@ test("card-past-deadline: only its asker's newer card on its matter, step or cha
   ).toEqual([null, null]);
 });
 
-const draftCard = (agent: string, at: Date) =>
+const draftCard = (agent: string, at: Date, over = {}) =>
   requestDecision(
     "desk",
     {
       agent,
+      ...over,
       ask: "Reply to the group",
       context: "A made-up reason to ask.",
       deadline: new Date(at.getTime() + 2 * DAY).toISOString(),
@@ -174,4 +176,49 @@ test("card-past-deadline: its asker's new draft into its chat is asked once its 
     supersededBy: newer.id,
   });
   expect(cardAt(old.id, reached)?.withdrawn).toBeUndefined();
+});
+
+test("card-past-deadline: a draft its holder kept is asked once a newer card of the holder's asker takes the holder's place", async () => {
+  const book = spyOn(
+    await import("../matters/matters"),
+    "readMatterBook"
+  ).mockResolvedValue([
+    {
+      id: "matter_aaaaaaaaaaaa",
+      open: true,
+      steps: [{ kind: "to_do", ref: "obs_000000000001" }],
+    },
+  ] as never);
+  const refs = spyOn(
+    await import("../find-refs"),
+    "decisionRefsProblemOf"
+  ).mockResolvedValue(undefined);
+  try {
+    const onStep = { subject: "obs_000000000001" };
+    const held = await draftCard("agt_0a0a", NOW, onStep);
+    const waiting = await draftCard("agt_0b0b", NOW);
+    await requestDecision(
+      "desk",
+      { agent: "agt_0a0a", keep: waiting.id, why: "mine answers first" },
+      later(MIN)
+    );
+    const { id: newer } = await requestDecision(
+      "desk",
+      {
+        ...ask(onStep),
+        agent: "agt_0a0a",
+        deadline: later(5 * DAY).toISOString(),
+      },
+      later(3 * DAY)
+    );
+    const at = later(3 * DAY + 15 * MIN);
+    expect(cardAt(held.id, at)).toMatchObject({
+      state: "lapsed",
+      supersededBy: newer,
+    });
+    expect(cardAt(waiting.id, at)?.state).toBe("open");
+  } finally {
+    book.mockRestore();
+    refs.mockRestore();
+  }
 });
