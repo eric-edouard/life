@@ -10,8 +10,6 @@ public enum ContextLink: Equatable, Sendable {
     case system(URL)
 
     private static let lifeScheme = "life:"
-    /// What stays as it is in the URL a `life:` link carries; everything else is percent-encoded, `#` included.
-    private static let kept = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
 
     /// The schemes the system opens (decision 81: a call, a mail, Maps); any other is never opened.
     private static let systemSchemes: Set<String> = ["tel", "mailto", "maps"]
@@ -32,28 +30,6 @@ public enum ContextLink: Equatable, Sendable {
             self = .web(url)
         } else {
             return nil
-        }
-    }
-
-    /// The link a tap gives back (`url`): a `life:` link carries its ref and words, each encoded, joined by `#`.
-    public init?(url: URL) {
-        let text = url.absoluteString
-        guard text.hasPrefix(Self.lifeScheme) else {
-            self.init(destination: text)
-            return
-        }
-        let parts = text.dropFirst(Self.lifeScheme.count).split(separator: "#", omittingEmptySubsequences: false)
-        let decoded = parts.map { String($0).removingPercentEncoding ?? String($0) }
-        self = .life(ref: decoded[0], words: decoded.count > 1 ? decoded[1] : "")
-    }
-
-    /// The URL a `Text` link carries, read back by `init(url:)`.
-    public var url: URL {
-        switch self {
-        case .web(let url), .system(let url): return url
-        case .life(let ref, let words):
-            let encode = { (text: String) in text.addingPercentEncoding(withAllowedCharacters: Self.kept) ?? "" }
-            return URL(string: Self.lifeScheme + encode(ref) + "#" + encode(words)) ?? URL(filePath: "/")
         }
     }
 }
@@ -274,5 +250,44 @@ public enum ContextMarkdown {
         Inline(
             text, isBold: style.isBold, isItalic: style.isItalic, isStrikethrough: style.isStrikethrough,
             link: style.link)
+    }
+}
+
+/// Where a quote came from, as the line under it shows it: its words ("Relay Co, Mail, 7 Dec"), the message it opens
+/// (a `life:` link in them), and its channel, from the message's source, else the channel its words name.
+public struct QuoteSource: Equatable, Sendable {
+    public let words: String
+    public let link: ContextLink?
+    /// Nil when neither names a channel ("7 Dec" alone).
+    public let channel: Channel?
+
+    public enum Channel: Sendable { case mail, heard, chat }
+
+    private static let mails: Set<String> = ["mail", "gmail", "email"]
+    private static let heard: Set<String> = ["voice", "pendant", "episode", "heard"]
+    private static let chats: Set<String> = [
+        "chat", "whatsapp", "line", "linkedin", "imessage", "messages", "telegram", "signal", "messenger", "instagram",
+        "sms",
+    ]
+
+    public init(_ source: [Inline]) {
+        words = source.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        link = source.lazy.compactMap(\.link).first
+        let ref: String? = if case .life(let ref, _)? = link { ref } else { nil }
+        // `msg:<source>|<id>` names its source; a unit's or a line's only its words do.
+        let named =
+            ref.flatMap { $0.hasPrefix("msg:") ? $0.dropFirst(4).split(separator: "|").first.map(String.init) : nil }
+            ?? words
+        let tokens = Set(named.lowercased().split { !$0.isLetter }.map(String.init))
+        channel =
+            if !tokens.isDisjoint(with: Self.mails) {
+                .mail
+            } else if !tokens.isDisjoint(with: Self.heard) {
+                .heard
+            } else if ref?.hasPrefix("msg:") == true || !tokens.isDisjoint(with: Self.chats) {
+                .chat
+            } else {
+                nil
+            }
     }
 }

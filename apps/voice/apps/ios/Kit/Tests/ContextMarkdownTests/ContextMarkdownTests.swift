@@ -111,15 +111,6 @@ func aQuoteKeepsItsSourceLineWhereverItIsWritten(markdown: String) throws {
     #expect(blocks == [.paragraph([Inline("Run it")])], "shown as its words, opening nothing")
 }
 
-@Test(arguments: [
-    ContextLink.life(ref: "msg:whatsapp|whatsapp:155@s.whatsapp.net/M#1", words: "Ana's #1 message"),
-    ContextLink.life(ref: "person:test-ana/year/2024", words: ""),
-    ContextLink.web(URL(string: "https://example.org/a?b=c#d")!),
-])
-func aLinkComesBackFromTheURLItsTextCarries(link: ContextLink) throws {
-    #expect(ContextLink(url: link.url) == link)
-}
-
 @Test func aQuoteInsideAListItemOrAQuoteReadsFormattedNeverAsItsSource() throws {
     let blocks = ContextMarkdown.blocks(
         """
@@ -210,4 +201,14 @@ func aLinkComesBackFromTheURLItsTextCarries(link: ContextLink) throws {
                     Inline("."),
                 ])
             ])
+}
+
+/// A quote's source line names its channel by an icon: a mail by its message ref, a chat or a recording by its words.
+@Test func aQuoteSourceTakesItsChannelFromItsMessageElseItsWords() throws {
+    let mail = QuoteSource([Inline("Relay Co, Mail, 7 Dec", link: .life(ref: "msg:mail|mail:x@example.com", words: ""))]
+    )
+    #expect(mail.channel == .mail && mail.link != nil && mail.words == "Relay Co, Mail, 7 Dec")
+    #expect(QuoteSource([Inline("whatsapp, 7 Sep")]).channel == .chat)
+    #expect(QuoteSource([Inline("an episode, 2 Dec")]).channel == .heard)
+    #expect(QuoteSource([Inline("7 Dec")]).link == nil && QuoteSource([Inline("7 Dec")]).channel == nil)
 }

@@ -7,7 +7,7 @@ struct Glyph: View {
         case search, mic, plus, photo, clip, send, close, fold, offline, mac, open, tick, bubble, calendar, pin, doc,
             person, undo, back,
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
-            shield, copy,
+            shield, copy, mail,
             settings
 
         fileprivate var path: (d: String, weight: CGFloat) {
@@ -37,6 +37,11 @@ struct Glyph: View {
             case .tick: ("m5 12.5 4.5 4.5L19 7.5", 2.2)
             case .copy: ("M9 9h11v11H9zM15 9V4H4v11h5", 1.8)
             case .bubble: ("M4 5.5h16v10H9l-5 4z", 1.8)
+            case .mail:
+                (
+                    "M5.5 5.5h13A2.5 2.5 0 0 1 21 8v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16V8a2.5 2.5 0 0 1 2.5-2.5ZM3.5 7.5l8.5 6 8.5-6",
+                    1.8
+                )
             case .calendar:
                 (
                     "M6.5 5.5h11a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17V8a2.5 2.5 0 0 1 2.5-2.5ZM4 10h16M8.5 3.5v4M15.5 3.5v4",

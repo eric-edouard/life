@@ -123,17 +123,9 @@ struct MarkdownView: View {
             return runs.styled(body).styled(lineSpacing: lineSpacing)
         case .list(let items):
             return list(items, faces: body, indent: 0)
-        case .quote(let runs, let source):
-            let quote = runs.styled(body).styled(lineSpacing: lineSpacing)
-            if let source {
-                let step: TypeStep = isAnswer ? .threadCaption : .line
-                var faces = faces(step)
-                faces.body = step.resolved(catalog).uiFont(at: size, italic: true)
-                faces.color = UIColor(Palette.muted)
-                quote.append(NSAttributedString(string: "\n"))
-                quote.append(source.styled(faces).styled(lineSpacing: 0, before: 2))
-            }
-            return quote
+        case .quote(let runs, _):
+            // Its source is its own row under it (`QuoteSourceRow`).
+            return runs.styled(body).styled(lineSpacing: lineSpacing)
         case .code, .table, .space: return NSMutableAttributedString()
         }
     }
@@ -194,15 +186,64 @@ struct MarkdownView: View {
             .font(bodyStep)
             .foregroundStyle(tone)
             .textSelection(.enabled)
-        case .quote:
-            // A quote stands apart from Life's words: a quiet bar at its left, as on a matter's evidence.
-            SelectableText(text: paragraphs(of: block))
-                .padding(.leading, 2 + Metrics.Spacing.m)
-                .overlay(alignment: .leading) {
-                    Capsule().fill(Palette.muted).frame(width: 2).accessibilityHidden(true)
-                }
+        case .quote(_, let source):
+            // A quote stands apart from Life's words: a quiet bar at its left, as on a matter's evidence; where it came
+            // from under it, opening the message when Life links it.
+            VStack(alignment: .leading, spacing: 0) {
+                SelectableText(text: paragraphs(of: block))
+                    .padding(.leading, 2 + Metrics.Spacing.m)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Palette.muted).frame(width: 2).accessibilityHidden(true)
+                    }
+                if let source { QuoteSourceRow(source: QuoteSource(source), step: isAnswer ? .threadCaption : .line) }
+            }
         default: EmptyView()
         }
+    }
+}
+
+/// Where a quote came from, under its bar: the channel's icon, who, where and when ("Relay Co, Mail, 7 Dec"), and a
+/// the `open` mark when it opens the message (his ask of 7 Dec 2026).
+struct QuoteSourceRow: View {
+    let source: QuoteSource
+    let step: TypeStep
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        if let link = source.link {
+            Button {
+                if let url = link.opening(name: source.words) { openURL(url) }
+            } label: {
+                row(isOpening: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the message")
+        } else {
+            row(isOpening: false)
+        }
+    }
+
+    private static func mark(_ channel: QuoteSource.Channel) -> Glyph.Mark {
+        switch channel {
+        case .mail: .mail
+        case .heard: .wave
+        case .chat: .bubble
+        }
+    }
+
+    private func row(isOpening: Bool) -> some View {
+        HStack(spacing: Metrics.Spacing.xs + 2) {
+            if let channel = source.channel { Glyph(Self.mark(channel), size: 13) }
+            Text(source.words).lineLimit(2)
+            if isOpening { Glyph(.open, size: 13) }
+        }
+        .font(step)
+        .foregroundStyle(Palette.muted)
+        .padding(.leading, 2 + Metrics.Spacing.m)
+        // A tappable one is a whole tap target tall; a plain one sits just under the quote.
+        .frame(minHeight: isOpening ? Metrics.tapTarget : nil, alignment: .leading)
+        .padding(.top, isOpening ? 0 : Metrics.Spacing.xs)
+        .contentShape(.rect)
     }
 }
 
@@ -261,6 +302,17 @@ extension URL {
     static func lifeName(_ url: URL) -> String? { url.fragment?.removingPercentEncoding }
 }
 
+extension ContextLink {
+    /// The URL a tap on this link opens: a web or system one as it is, one of Life's things as `life-open:` (`name`,
+    /// the words it was written under), the one scheme `RootView` and `AnswerView` read.
+    func opening(name: String) -> URL? {
+        switch self {
+        case .web(let url), .system(let url): url
+        case .life(let ref, _): .lifeOpen(ref, name: name)
+        }
+    }
+}
+
 /// Fonts for inline Markdown runs where Manrope's variable face ignores SwiftUI's presentation intents alone.
 struct InlineFonts {
     var bold: Font?
@@ -283,11 +335,11 @@ extension [Inline] {
                     ? faces.boldItalic : isBold ? faces.bold : run.isItalic ? faces.italic : faces.body
             if run.isStrikethrough { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             switch run.link {
-            case .web(let url), .system(let url):
-                attributes[.link] = url
+            case .web, .system:
+                attributes[.link] = run.link?.opening(name: run.text)
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
-            case .life(let ref, _):
-                attributes[.link] = URL.lifeOpen(ref, name: run.text)
+            case .life:
+                attributes[.link] = run.link?.opening(name: run.text)
                 attributes[.foregroundColor] = UIColor(Palette.ai)
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
             case nil: break
@@ -317,15 +369,15 @@ extension [Inline] {
                 if let italic = fonts.italic { piece.font = italic }
             }
             switch run.link {
-            case .web(let url), .system(let url):
-                piece.link = url
+            case .web, .system:
+                piece.link = run.link?.opening(name: run.text)
                 piece.underlineStyle = .single
-            case .life(let ref, _):
+            case .life:
                 piece.inlinePresentationIntent = .stronglyEmphasized
                 if let bold = fonts.bold { piece.font = bold }
                 piece.underlineStyle = .single
                 piece.foregroundColor = Palette.ai
-                piece.link = .lifeOpen(ref, name: run.text)
+                piece.link = run.link?.opening(name: run.text)
             case nil: break
             }
             text += piece

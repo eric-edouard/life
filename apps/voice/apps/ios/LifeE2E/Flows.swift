@@ -202,6 +202,27 @@ import XCTest
     }
 }
 
+/// Q1: a quote on a card says where it came from ("Relay Co, Mail, 7 Dec") under its bar, and opens the message.
+@MainActor final class Q1QuoteSourceTests: FlowTest {
+    func testAQuoteSaysWhereItCameFrom() {
+        launch("Q1")
+        // The card is the opening list's last: past its "Show 2 more".
+        let more = app.buttons["Show 2 more"]
+        appears(more, "the opening list's more")
+        more.tap()
+        let row = element(AID.askRow("dec_000000000019"))
+        appears(row, "the card in the opening list")
+        row.tap()
+        let source = app.buttons["Relay Co, Mail, 7 Dec"]
+        appears(source, "the quote's source, a button that opens the message")
+        let fetches = { self.calls().filter { $0["tool"] as? String == "fetch" }.count }
+        let before = fetches()
+        source.tap()
+        poll("the message read") { fetches() > before }
+        XCTAssertTrue(answers().isEmpty)
+    }
+}
+
 /// C16: an ask that goes outdated while open loses its answers: nothing can be sent.
 @MainActor final class C16OutdatedWhileOpenTests: FlowTest {
     func testOutdatedWhileOpen() {
