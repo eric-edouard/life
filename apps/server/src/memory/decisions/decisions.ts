@@ -191,11 +191,7 @@ export const agentQuestionCheckOf = (
   ...decisionOfAgentQuestion(d, access, payWith),
   question: d.question,
   ref: d.id,
-  ridesOn: {
-    ...ridingOf(riding),
-    observations: 0,
-    pages: 0,
-  },
+  ridesOn: { ...ridingOf(riding), observations: 0, pages: 0 },
   subject: d.subject ?? null,
   title: d.title,
 });
@@ -275,10 +271,7 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
           },
           day: closingSource?.at ?? m.at,
           matter: m.id,
-          quote: {
-            text: quote,
-            where: closingSource?.channel,
-          },
+          quote: { text: quote, where: closingSource?.channel },
         },
       ];
     }),
