@@ -492,7 +492,8 @@ export async function runMatterFixture(
     rejected.push(...res.rejected);
     for (const m of res.applied) {
       const prev = byId.get(m.id);
-      if (shouldInterrupt(m, now)) {
+      // The observer's own reading, scored without his overrides.
+      if (shouldInterrupt(m, now, undefined, [])) {
         const offered = markOffered(m, now.toISOString());
         byId.set(offered.id, offered);
         offerCounts.set(offered.id, (offerCounts.get(offered.id) ?? 0) + 1);

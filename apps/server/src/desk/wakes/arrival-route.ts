@@ -19,7 +19,7 @@ import {
 import { matterWorkOf } from "../../host/move-read";
 import { sourceRefOf } from "../../memory/deletions";
 import { wroteSince } from "../../memory/draft-send";
-import { instructionsNow } from "../../memory/instructions";
+import { instructionsNow, matterOverridesNow } from "../../memory/instructions";
 import {
   markOffered,
   shouldInterrupt,
@@ -276,9 +276,10 @@ function loadArrivalNews(
   const unitList = o.units ?? readUnitsOf([...new Set(days)]);
   const file = o.matterFile ?? MATTER_LOG;
   const { minInterruptImpact } = readPreferences();
+  const overrides = matterOverridesNow(now);
   const offerable = (
     o.storedMatters ?? readMattersForGateNow(deletionsNow(), refOf, file)
-  ).filter((m) => shouldInterrupt(m, now, minInterruptImpact));
+  ).filter((m) => shouldInterrupt(m, now, minInterruptImpact, overrides));
   const isOut = isOutOf(
     instructionsNow(now),
     new Map(offerable.map((m) => [m.id, m]))

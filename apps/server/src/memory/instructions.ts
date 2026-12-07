@@ -37,6 +37,10 @@ export const EFFECTS = [
   "budget",
   "suppress",
   "catch",
+  "offer",
+  "private",
+  "high-impact",
+  "low-impact",
 ] as const;
 /** A stored line's effects: `EFFECTS`, and `what-to-ask`, no longer asked for (the start migration turns each into `suppress`). */
 const STORED_EFFECTS = [...EFFECTS, "what-to-ask"] as const;
@@ -150,6 +154,18 @@ export const instructionsHolding = (holds: HoldsDeleted, now = clock()) =>
 export const matterRulesNow = (now = clock()) =>
   instructionsNow(now).filter(
     (i) => i.effect === "suppress" || i.effect === "catch" || i.effect === "out"
+  );
+
+const MATTER_OVERRIDES: readonly Effect[] = [
+  "offer",
+  "private",
+  "high-impact",
+  "low-impact",
+];
+/** His overrides of a matter's delivery (`offer`, `private`) and importance (`high-impact`, `low-impact`) in force now, applied at read (`withOverridesOf`). */
+export const matterOverridesNow = (now = clock()) =>
+  instructionsNow(now).filter(
+    (i) => i.effect !== undefined && MATTER_OVERRIDES.includes(i.effect)
   );
 
 /** Per-subject 16-hex SHA-256 over the live `suppress`/`catch` rules matching `subject` (`instructionsOn`). Pure when `rules` is given. */
