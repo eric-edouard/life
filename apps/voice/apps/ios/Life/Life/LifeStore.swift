@@ -142,15 +142,6 @@ final class LifeStore {
             asks.items.apply(.succeeded(value, kept.at))
         }
         asks.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
-        asks.holdMatterOutcome = { [weak self] in
-            await self?.holdMatterOutcome($0, isHis: $1) ?? .failed
-        }
-        asks.pairingIdentity = { [weak self] in
-            guard let origin = self?.pairedOrigin, let clientID = self?.pairedClientID, !clientID.isEmpty else {
-                return nil
-            }
-            return (origin, clientID)
-        }
     }
 
     var isPaired: Bool { pairedOrigin != nil }
@@ -416,27 +407,17 @@ final class LifeStore {
     /// to the new Mac.
     @discardableResult
     func holdMatter(_ id: String, isHis: Bool, for target: PairedLife? = nil) async -> Bool {
-        let outcome = await holdMatterOutcome(id, isHis: isHis, for: target)
-        return isHis ? outcome == .written : outcome != .failed
-    }
-
-    private func holdMatterOutcome(
-        _ id: String, isHis: Bool, for target: PairedLife? = nil
-    ) async -> MatterHoldOutcome {
-        guard let life = target ?? pairedLife, life.generation == parties.generation.current else { return .failed }
-        let (api, pairing, outcome) = (
-            api, actions.pairing, OSAllocatedUnfairLock(initialState: MatterHoldOutcome.failed)
-        )
+        guard let life = target ?? pairedLife, life.generation == parties.generation.current else { return false }
+        let (api, pairing, isWritten) = (api, actions.pairing, OSAllocatedUnfairLock(initialState: false))
         await perform(.matter(id)) { [runner] in
             await runner.record(emit: $0) { _ in
                 let text = try await api.holdMatter(id, isHis: isHis, at: life.origin, clientID: life.clientID)
-                outcome.withLock { $0 = MatterHolderAnswer.outcome(of: text) }
+                isWritten.withLock { $0 = MatterHolderAnswer.isWritten(text) }
                 return text
             }
         }
         // Written on a Life paired before this one: nothing of it is this Life's to hand back.
-        guard pairing == actions.pairing else { return .failed }
-        return outcome.withLock { $0 }
+        return pairing == actions.pairing && isWritten.withLock { $0 }
     }
 
     /// His word that matter `id` is done, or dropped (`isDropped`): its open steps end. Bound to the pairing active
@@ -836,13 +817,13 @@ final class LifeStore {
 
     // MARK: Offline
 
-    /// Back in reach, pending draft hand-backs go first, then queued answers (`ThreadAsks.flushAll`), then the asks
-    /// are read again. One ordered recovery entry point for both foreground refresh and reconnect.
+    /// Back in reach, his answers taken meanwhile go (`ThreadAsks.flush`), then the asks are read again.
     func flushQueued() async {
-        guard !isOutOfReach, let origin = pairedOrigin, let clientID = pairedClientID, !clientID.isEmpty else { return }
-        let hadQueued = !asks.queued.entries.isEmpty
+        guard !isOutOfReach, let origin = pairedOrigin, let clientID = pairedClientID, !clientID.isEmpty,
+            !asks.queued.entries.isEmpty
+        else { return }
         let generation = parties.generation
-        await asks.flushAll(origin: origin, clientID: clientID) { entry in
+        await asks.flush(origin: origin, clientID: clientID) { entry in
             let key = ActionKey.answer(ref: entry.request.ref)
             // Never overwrite an already-running answer's ownership token; return `.running` so `flush` retains it.
             if state(of: key).isRunning { return state(of: key) }
@@ -859,10 +840,8 @@ final class LifeStore {
             }
             return state(of: key)
         }
-        if hadQueued {
-            updateBadge()
-            await refreshItems()
-        }
+        updateBadge()
+        await refreshItems()
     }
 
     /// The count of asks waiting on him, once a read says it.
