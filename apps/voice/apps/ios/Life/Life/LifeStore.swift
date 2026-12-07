@@ -26,6 +26,9 @@ final class LifeStore {
     /// Mounted `MatterPresentation` IDs whose own read has resolved with a `Matter`, so `RootView` and `AskField`
     /// only target a matter screen that actually loaded.
     private(set) var resolvedMatterPresentations: Set<UUID> = []
+    /// Matter IDs known to be held manually by the owner (from `readMatter` or a manual "I'm handling it" tap), so a
+    /// lost-reply draft hold never hands back a matter the owner already held manually.
+    @ObservationIgnored private var manuallyHeldMatters: Set<String> = []
 
     func setMatterResolved(_ presentationID: UUID, _ isResolved: Bool) {
         if isResolved {
@@ -142,6 +145,10 @@ final class LifeStore {
             asks.items.apply(.succeeded(value, kept.at))
         }
         asks.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
+        asks.holdMatterOutcome = { [weak self] in
+            await self?.holdMatterOutcome($0, isHis: $1, isManual: false) ?? .failed
+        }
+        asks.isMatterManuallyHeld = { [weak self] in self?.manuallyHeldMatters.contains($0) == true }
         asks.pairingIdentity = { [weak self] in
             guard let origin = self?.pairedOrigin, let clientID = self?.pairedClientID, !clientID.isEmpty else {
                 return nil
@@ -303,6 +310,11 @@ final class LifeStore {
                 let matter = try Matter.parsed(text)
                 guard pairing == parties.generation.current else { return nil }
                 parties.remember(matter.parties, at: asked, pairing: pairing)
+                if matter.control == .owner {
+                    manuallyHeldMatters.insert(id)
+                } else {
+                    manuallyHeldMatters.remove(id)
+                }
                 event = .succeeded(matter, asked)
             } catch {
                 guard pairing == parties.generation.current else { return nil }
@@ -413,22 +425,31 @@ final class LifeStore {
     /// to the new Mac.
     @discardableResult
     func holdMatter(_ id: String, isHis: Bool, for target: PairedLife? = nil) async -> Bool {
-        guard let life = target ?? pairedLife, life.generation == parties.generation.current else { return false }
-        let (api, pairing, succeeded) = (api, actions.pairing, OSAllocatedUnfairLock(initialState: false))
+        let outcome = await holdMatterOutcome(id, isHis: isHis, for: target, isManual: true)
+        return isHis ? outcome == .written : outcome != .failed
+    }
+
+    private func holdMatterOutcome(
+        _ id: String, isHis: Bool, for target: PairedLife? = nil, isManual: Bool
+    ) async -> MatterHoldOutcome {
+        guard let life = target ?? pairedLife, life.generation == parties.generation.current else { return .failed }
+        let (api, pairing, outcome) = (
+            api, actions.pairing, OSAllocatedUnfairLock(initialState: MatterHoldOutcome.failed)
+        )
         await perform(.matter(id)) { [runner] in
             await runner.record(emit: $0) { _ in
                 let text = try await api.holdMatter(id, isHis: isHis, at: life.origin, clientID: life.clientID)
-                // Acquiring a hold requires a written revision (so an editor never hands back a matter the owner
-                // already held manually); releasing succeeds on either a written revision or `{"done":[]}` (already
-                // released on a prior lost-reply attempt).
-                succeeded.withLock {
-                    $0 = isHis ? MatterHolderAnswer.isWritten(text) : MatterHolderAnswer.isConfirmed(text)
-                }
+                outcome.withLock { $0 = MatterHolderAnswer.outcome(of: text) }
                 return text
             }
         }
         // Written on a Life paired before this one: nothing of it is this Life's to hand back.
-        return pairing == actions.pairing && succeeded.withLock { $0 }
+        guard pairing == actions.pairing else { return .failed }
+        let result = outcome.withLock { $0 }
+        if isManual, result != .failed {
+            if isHis { manuallyHeldMatters.insert(id) } else { manuallyHeldMatters.remove(id) }
+        }
+        return result
     }
 
     /// His word that matter `id` is done, or dropped (`isDropped`): its open steps end. Bound to the pairing active
@@ -828,13 +849,13 @@ final class LifeStore {
 
     // MARK: Offline
 
-    /// Back in reach, his answers taken meanwhile go (`ThreadAsks.flush`), then the asks are read again.
+    /// Back in reach, pending draft hand-backs go first, then queued answers (`ThreadAsks.flushAll`), then the asks
+    /// are read again. One ordered recovery entry point for both foreground refresh and reconnect.
     func flushQueued() async {
-        guard !isOutOfReach, let origin = pairedOrigin, let clientID = pairedClientID, !clientID.isEmpty,
-            !asks.queued.entries.isEmpty
-        else { return }
+        guard !isOutOfReach, let origin = pairedOrigin, let clientID = pairedClientID, !clientID.isEmpty else { return }
+        let hadQueued = !asks.queued.entries.isEmpty
         let generation = parties.generation
-        await asks.flush(origin: origin, clientID: clientID) { entry in
+        await asks.flushAll(origin: origin, clientID: clientID) { entry in
             let key = ActionKey.answer(ref: entry.request.ref)
             // Never overwrite an already-running answer's ownership token; return `.running` so `flush` retains it.
             if state(of: key).isRunning { return state(of: key) }
@@ -851,8 +872,10 @@ final class LifeStore {
             }
             return state(of: key)
         }
-        updateBadge()
-        await refreshItems()
+        if hadQueued {
+            updateBadge()
+            await refreshItems()
+        }
     }
 
     /// The count of asks waiting on him, once a read says it.
@@ -900,6 +923,7 @@ final class LifeStore {
         parties.startOver()
         actions.startOver(pairing: parties.generation.current)
         runningAnswers.removeAll()
+        manuallyHeldMatters.removeAll()
     }
 
     /// Registers this app with Life, has the pairing code approve it, then reads everything as the first proof. The

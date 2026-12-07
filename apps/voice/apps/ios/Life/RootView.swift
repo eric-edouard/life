@@ -361,9 +361,8 @@ struct RootView: View {
     /// Back to the thread, nothing open over it.
     private func toThread() { door.closeAll() }
 
-    /// Sends queued card answers, pending draft hand-backs, and offline typed asks once Life is reachable again.
+    /// Sends pending draft hand-backs, queued card answers, and offline typed asks once Life is reachable again.
     private func flushOnReconnect() async {
-        await life.asks.flushPendingHandBacks(origin: life.pairedOrigin, clientID: life.pairedClientID)
         await life.flushQueued()
         await thread.sendWaiting(screen: life.asks.threadScreen)
     }

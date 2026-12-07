@@ -98,16 +98,16 @@ private func cache() -> ReadCache {
     for _ in 0..<50 where holds.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
     try await Task.sleep(for: .milliseconds(20))
     asks.cancelDraftEdit()
-    try await Task.sleep(for: .milliseconds(20))
-    #expect(holds.calls == ["m_1:true"])
+    for _ in 0..<50 where holds.calls.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(holds.calls == ["m_1:true", "m_1:false"])
 
     reachable = true
     asks.beginDraftEdit(edit)
-    for _ in 0..<50 where holds.calls.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(holds.calls == ["m_1:true", "m_1:true"])
-    asks.cancelDraftEdit()
     for _ in 0..<50 where holds.calls.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
-    #expect(holds.calls == ["m_1:true", "m_1:true", "m_1:false"])
+    #expect(holds.calls == ["m_1:true", "m_1:false", "m_1:true"])
+    asks.cancelDraftEdit()
+    for _ in 0..<50 where holds.calls.count < 4 { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(holds.calls == ["m_1:true", "m_1:false", "m_1:true", "m_1:false"])
 }
 
 @MainActor private final class Holds {
@@ -389,8 +389,8 @@ private func cache() -> ReadCache {
     asks.beginDraftEdit(edit)
     for _ in 0..<50 where events.calls.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
     asks.cancelDraftEdit()
-    try await Task.sleep(for: .milliseconds(20))
-    #expect(events.calls == ["m_1:true:true", "m_1:false:false", "m_1:true:false"])
+    for _ in 0..<50 where events.calls.count < 4 { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(events.calls == ["m_1:true:true", "m_1:false:false", "m_1:true:false", "m_1:false:false"])
 
     // Simulate app termination and cold-start relaunch before reconnect: persisted hand-back still flushes to Mac.
     let relaunched = ThreadAsks(cache: kept)
@@ -518,6 +518,102 @@ private func cache() -> ReadCache {
 
     let onlineReleases = events.calls.filter { $0.hasSuffix(":false:true") }.sorted()
     #expect(onlineReleases == ["m_a:false:true", "m_b:false:true"])
+}
+
+/// Cold-launch recovery via `flushAll` sends a persisted hand-back BEFORE a newer persisted offline draft edit on the
+/// same matter, leaving the owner as the final holder on the Mac.
+@MainActor @Test func coldLaunchFlushAllOrdersHandBackBeforeNewerOfflineDraftEdit() async throws {
+    let kept = cache()
+    let beforeCrash = ThreadAsks(cache: kept)
+    beforeCrash.pairingIdentity = { (lifeA, "client-a") }
+    var online = true
+    let setupEvents = Holds()
+    beforeCrash.holdMatter = { matter, isHis in
+        setupEvents.calls.append("\(matter):\(isHis)")
+        return online
+    }
+    let edit = ThreadAsks.DraftEdit(
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+
+    // 1. Hold online, disconnect, cancel (persists pending hand-back), then queue a newer offline draft edit.
+    beforeCrash.beginDraftEdit(edit)
+    for _ in 0..<50 where setupEvents.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+    online = false
+    beforeCrash.cancelDraftEdit()
+    for _ in 0..<50 where setupEvents.calls.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+    beforeCrash.queue(.editing("dec_1", to: "See you at 9"), origin: lifeA, clientID: "client-a", at: at)
+
+    // 2. Cold launch restores BOTH queues and runs the single recovery entry point `flushAll`.
+    let relaunched = ThreadAsks(cache: kept)
+    var macHolder = "owner"
+    let macLog = Holds()
+    relaunched.holdMatterOutcome = { matter, isHis in
+        macHolder = isHis ? "owner" : "life"
+        macLog.calls.append("hold:\(matter):\(macHolder)")
+        return .written
+    }
+    await relaunched.flushAll(origin: lifeA, clientID: "client-a") { entry in
+        if entry.request.edit != nil {
+            macHolder = "owner"
+            macLog.calls.append("edit:\(entry.request.ref):owner")
+        }
+        return .succeeded(.recorded, steps: [])
+    }
+    #expect(macLog.calls == ["hold:m_1:life", "edit:dec_1:owner"])
+    #expect(macHolder == "owner")
+}
+
+/// Losing the reply to an initial hold reconciles on reconnect when Life was holding the matter, while protecting a
+/// matter the owner already held manually.
+@MainActor @Test func lostReplyOnInitialHoldReconcilesLifeHeldMatterAndProtectsManualHold() async throws {
+    let edit = ThreadAsks.DraftEdit(
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+
+    // Case 1: Matter was held by Life, Mac applied hold but reply was lost -> Cancel queues hand-back -> reconnect
+    // releases matter back to Life.
+    let keptLife = cache()
+    let lifeHeld = ThreadAsks(cache: keptLife)
+    lifeHeld.pairingIdentity = { (lifeA, "client-a") }
+    lifeHeld.isMatterManuallyHeld = { _ in false }
+    var lifeHolder = "life"
+    var online = true
+    lifeHeld.holdMatterOutcome = { _, isHis in
+        if isHis {
+            lifeHolder = "owner"
+            return .failed  // Mac applied the hold, reply lost on wire
+        }
+        if !online { return .failed }
+        lifeHolder = "life"
+        return .written
+    }
+    online = false
+    lifeHeld.beginDraftEdit(edit)
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(lifeHolder == "owner")
+    lifeHeld.cancelDraftEdit()
+    try await Task.sleep(for: .milliseconds(30))
+    online = true
+    await lifeHeld.flushPendingHandBacks(origin: lifeA, clientID: "client-a")
+    #expect(lifeHolder == "life")
+
+    // Case 2: Matter was ALREADY held manually by the owner -> reply to initial hold is lost -> Cancel does NOT hand
+    // it back, preserving the owner's manual hold.
+    let keptManual = cache()
+    let manualHeld = ThreadAsks(cache: keptManual)
+    manualHeld.pairingIdentity = { (lifeA, "client-a") }
+    manualHeld.isMatterManuallyHeld = { $0 == "m_1" }
+    var manualHolder = "owner"
+    manualHeld.holdMatterOutcome = { _, isHis in
+        if isHis { return .failed }
+        manualHolder = "life"
+        return .written
+    }
+    manualHeld.beginDraftEdit(edit)
+    try await Task.sleep(for: .milliseconds(20))
+    manualHeld.cancelDraftEdit()
+    try await Task.sleep(for: .milliseconds(30))
+    await manualHeld.flushPendingHandBacks(origin: lifeA, clientID: "client-a")
+    #expect(manualHolder == "owner")
 }
 
 /// A pairing change (`startOver`) while an earlier hand-back is paused cancels any queued hand-back behind it so the

@@ -226,20 +226,30 @@ private struct MatterCorrection: Encodable {
     let correction: [String: String]
 }
 
+/// Result of a `correct_memory` `matter-holder` call: whether the Mac wrote a new revision, confirmed the matter was
+/// already in that holder state (`{"done":[]}`), or failed / lost the reply.
+public enum MatterHoldOutcome: Sendable, Equatable {
+    case written
+    case alreadyInState
+    case failed
+}
+
 /// `correct_memory`'s answer to a `matter-holder` word: the revision Life wrote, none when it changed nothing (his take
 /// of a matter already his).
 public struct MatterHolderAnswer: Decodable, Sendable {
     private struct Revision: Decodable {}
     private let done: [Revision]
 
-    /// Whether the word moved the matter, from Life's answer `text`; unreadable, it did not.
-    public static func isWritten(_ text: String) -> Bool {
-        (try? JSONDecoder().decode(Self.self, from: Data(text.utf8)))?.done.isEmpty == false
+    /// Decodes Life's answer `text` into `.written`, `.alreadyInState` (`{"done":[]}`), or `.failed` (unreadable/error).
+    public static func outcome(of text: String) -> MatterHoldOutcome {
+        guard let parsed = try? JSONDecoder().decode(Self.self, from: Data(text.utf8)) else { return .failed }
+        return parsed.done.isEmpty ? .alreadyInState : .written
     }
+
+    /// Whether the word moved the matter, from Life's answer `text`; unreadable, it did not.
+    public static func isWritten(_ text: String) -> Bool { outcome(of: text) == .written }
 
     /// Whether Life confirmed the requested holder state — either by writing a revision (`done` non-empty) or by
     /// confirming it was already in that state (`{"done":[]}`); unreadable or error replies return `false`.
-    public static func isConfirmed(_ text: String) -> Bool {
-        (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) != nil
-    }
+    public static func isConfirmed(_ text: String) -> Bool { outcome(of: text) != .failed }
 }

@@ -155,10 +155,17 @@ public final class ThreadAsks {
     public private(set) var sentChange: SentChange?
     /// Who moves next on a matter, he (`true`) or Life: whether Life wrote it (`LifeStore.holdMatter`).
     @ObservationIgnored public var holdMatter: (String, Bool) async -> Bool = { _, _ in false }
+    /// Rich outcome variant wired by `LifeStore` so draft edits distinguish `.written` (editor acquired hold),
+    /// `.alreadyInState` (owner already held manually), and `.failed` (lost reply / unreachable).
+    @ObservationIgnored public var holdMatterOutcome: ((String, Bool) async -> MatterHoldOutcome)?
+    /// Whether the owner is already known to hold `matter` manually (from `readMatter` or a manual "I'm handling it"
+    /// tap), protecting manual holds when an edit's initial hold reply is lost on the wire.
+    @ObservationIgnored public var isMatterManuallyHeld: (String) -> Bool = { _ in false }
 
-    @ObservationIgnored private var draftEditTake: (token: UUID, pairing: Int, task: Task<Bool, Never>)?
-    @ObservationIgnored private var pendingMatterTakes: [String: (token: UUID, pairing: Int, task: Task<Bool, Never>)] =
-        [:]
+    @ObservationIgnored private var draftEditTake: (token: UUID, pairing: Int, task: Task<MatterHoldOutcome, Never>)?
+    @ObservationIgnored private var pendingMatterTakes:
+        [String: (token: UUID, pairing: Int, task: Task<MatterHoldOutcome, Never>)] =
+            [:]
     @ObservationIgnored private var pendingRelease: [String: (token: UUID, task: Task<Void, Never>)] = [:]
     @ObservationIgnored private var inFlightHandBacks:
         [String: (token: UUID, waiters: [CheckedContinuation<Void, Never>])] =
@@ -541,10 +548,15 @@ public final class ThreadAsks {
         acquireMatterHold(matter: matter, startPairing: startPairing)
     }
 
+    private func performHoldMatter(_ matter: String, isHis: Bool) async -> MatterHoldOutcome {
+        if let holdMatterOutcome { return await holdMatterOutcome(matter, isHis) }
+        return await holdMatter(matter, isHis) ? .written : .failed
+    }
+
     private func acquireMatterHold(matter: String, startPairing: Int) {
         let hasInFlightHandBack = inFlightHandBacks[matter] != nil
         let token = UUID()
-        let task = Task { [weak self] in
+        let task = Task<MatterHoldOutcome, Never> { [weak self] in
             if hasInFlightHandBack {
                 await self?.waitForMatterHandBack(matter)
                 guard let self, startPairing == self.pairing, self.draftEditTake?.token == token,
@@ -553,26 +565,30 @@ public final class ThreadAsks {
                     if let self, self.pendingMatterTakes[matter]?.token == token {
                         self.pendingMatterTakes[matter] = nil
                     }
-                    return false
+                    return .alreadyInState
                 }
             }
-            guard let self, startPairing == self.pairing else { return false }
-            let held = await self.holdMatter(matter, true)
-            if held {
+            guard let self, startPairing == self.pairing else { return .alreadyInState }
+            let outcome = await self.performHoldMatter(matter, isHis: true)
+            switch outcome {
+            case .written, .alreadyInState:
                 if self.pendingHandBacks.removeValue(forKey: matter) != nil {
                     self.savePendingHandBacks()
                 }
-            } else if self.pendingMatterTakes[matter]?.token == token {
-                self.pendingMatterTakes[matter] = nil
+            case .failed:
+                if self.pendingMatterTakes[matter]?.token == token {
+                    self.pendingMatterTakes[matter] = nil
+                }
             }
-            return held
+            return outcome
         }
         draftEditTake = (token, startPairing, task)
         pendingMatterTakes[matter] = (token, startPairing, task)
     }
 
     /// Leaves his edit: a matter its opening held goes back to Life, only if the pairing that acquired it is still
-    /// active and no newer edit on the same matter has taken over.
+    /// active and no newer edit on the same matter has taken over. A lost-reply hold (`.failed`) also reconciles via
+    /// hand-back unless the owner was already known to hold the matter manually.
     public func cancelDraftEdit() {
         let (matter, take) = (draftEdit?.matter, draftEditTake)
         draftEditSession = UUID()
@@ -585,7 +601,13 @@ public final class ThreadAsks {
             if self.pendingRelease[matter]?.token == releaseToken {
                 self.pendingRelease[matter] = nil
             }
-            guard acquired, !Task.isCancelled, take.pairing == self.pairing,
+            let shouldRelease: Bool =
+                switch acquired {
+                case .written: true
+                case .alreadyInState: false
+                case .failed: !self.isMatterManuallyHeld(matter)
+                }
+            guard shouldRelease, !Task.isCancelled, take.pairing == self.pairing,
                 self.draftEditTake?.token != take.token
             else {
                 return
@@ -603,12 +625,23 @@ public final class ThreadAsks {
             self.pendingHandBacks[matter] = PendingHandBack(
                 matter: matter, origin: identity?.origin, clientID: identity?.clientID)
             self.savePendingHandBacks()
-            let released = await self.holdMatter(matter, false)
-            if released, take.pairing == self.pairing, self.pendingHandBacks.removeValue(forKey: matter) != nil {
+            let outcome = await self.performHoldMatter(matter, isHis: false)
+            if outcome != .failed, take.pairing == self.pairing,
+                self.pendingHandBacks.removeValue(forKey: matter) != nil
+            {
                 self.savePendingHandBacks()
             }
         }
         pendingRelease[matter] = (releaseToken, release)
+    }
+
+    /// Single ordered recovery entry point for both foreground refresh and reconnect: flushes pending draft-edit
+    /// hand-backs first, then queued card answers, so an older hand-back never reverses a newer offline draft edit.
+    public func flushAll(
+        origin: URL, clientID: String, send: (QueuedAnswers.Entry) async -> ActionState<ActionProof>
+    ) async {
+        await flushPendingHandBacks(origin: origin, clientID: clientID)
+        await flush(origin: origin, clientID: clientID, send: send)
     }
 
     /// Retries any draft-edit hand-backs that failed while offline (including across app termination), bound to their
@@ -645,8 +678,8 @@ public final class ThreadAsks {
                     for waiter in inFlight.waiters { waiter.resume() }
                 }
             }
-            let released = await holdMatter(matter, false)
-            if released, startPairing == pairing {
+            let outcome = await performHoldMatter(matter, isHis: false)
+            if outcome != .failed, startPairing == pairing {
                 pendingHandBacks.removeValue(forKey: matter)
                 savePendingHandBacks()
             }
