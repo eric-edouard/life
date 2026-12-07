@@ -131,3 +131,12 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
         #expect(request.leavesOpen)
     }
 }
+
+/// An answered draft card stays the card he was asked: its draft and chat beside his answer and what came of it.
+@Test func anAnsweredCardKeepsTheCardHeWasAsked() throws {
+    let ask = try #require(decoded(ThreadRead.self, "read_thread_settled_imessage").asks.first)
+    #expect(ask.check == nil)
+    #expect(ask.closed?.sent != nil)
+    #expect(ask.asked?.draft?.text == "Can you come Friday?")
+    #expect(ask.asked?.head?.name == "Kit Moreau")
+}

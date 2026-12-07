@@ -6,30 +6,98 @@
     {
       "at": "2026-11-18T10:00:00.000Z",
       "decision": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:00:00.000Z",
+        "clips": [],
+        "context": "Nora asked about dinner.",
+        "deadline": "2026-11-18T09:00:00.000Z",
+        "draft": {
+          "channel": "imessage",
+          "text": "Yes, back by 7:30.",
+          "to": "Nora",
+          "chat": "nora@example.com",
+          "recent": [
+            {
+              "at": "2026-11-18T18:12:00.000Z",
+              "sender": {
+                "kind": "person",
+                "name": "Nora",
+                "ref": "person:nora"
+              },
+              "text": "Are you home for dinner?"
+            }
+          ]
+        },
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [
+          {
+            "ref": "person:nora",
+            "name": "Nora",
+            "kind": "person",
+            "line": "Your partner",
+            "picture": null
+          }
+        ],
+        "links": [],
+        "onMatters": [],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "send",
+            "label": "Send to Nora",
+            "outgoing": true,
+            "takes": null
+          },
+          {
+            "id": "wait",
+            "label": "Later",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "send",
+        "replaces": null,
+        "pushId": "push-dec_000000000001",
+        "question": "Send Nora the message?",
+        "ref": "dec_000000000001",
+        "title": "Reply to Nora",
+        "networkIdentity": {
+          "chat": "nora@example.com",
+          "handle": "nora@example.com",
+          "network": "iMessage",
+          "newest": null,
+          "openUrl": "sms:nora@example.com",
+          "shownName": "Nora",
+          "party": {
+            "kind": "person",
+            "name": "Nora",
+            "ref": "person:nora"
+          }
+        },
+        "openingPart": "now",
         "answer": {
           "at": "2026-11-18T10:00:00.000Z",
           "note": null,
           "options": ["send"]
         },
-        "ask": null,
-        "options": [
-          {
-            "id": "send",
-            "label": "Send to Nora"
-          },
-          {
-            "id": "wait",
-            "label": "Later"
-          }
-        ],
-        "question": "Send Nora the message?",
         "rate": {
           "mark": null
         },
         "sent": {
           "at": "2026-11-18T10:00:00.000Z"
         },
-        "title": "Reply to Nora",
         "undo": null,
         "withdrawn": null
       },

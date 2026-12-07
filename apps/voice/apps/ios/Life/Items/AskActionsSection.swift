@@ -31,6 +31,12 @@ struct AskActionsSection: View {
     private var isSend: Bool { check?.options.first { $0.id == tapped }?.outgoing == true }
     private var isConfirmed: Bool { tapped != nil && action.isConfirmed(isSend: isSend) }
     private var failure: ActionFailure? { if case .failed(let failure, _) = action { failure } else { nil } }
+    /// What he picked on a card answered before this screen opened: its pill stays, ticked, the others off.
+    private var picked: String? {
+        guard tapped == nil, !ask.isAnswerable else { return nil }
+        let answers = check.map { AskLook(check: $0).answers } ?? []
+        return ask.closed?.answer?.options.first { id in answers.contains { $0.id == id } }
+    }
 
     var body: some View {
         if !isConfirmed, let failure {
@@ -41,7 +47,9 @@ struct AskActionsSection: View {
                 .accessibilityIdentifier(AID.askFailure(ask.ref))
         }
 
-        if let check, ask.isAnswerable || isConfirmed, !life.asks.isQueued(ask.ref), !isEditingThisDraft {
+        if let check, ask.isAnswerable || isConfirmed || picked != nil, !life.asks.isQueued(ask.ref),
+            !isEditingThisDraft
+        {
             pills(check)
         }
 
@@ -96,9 +104,12 @@ struct AskActionsSection: View {
             isOneRow: look.isYesNo,
             busy: action.isRunning ? tappedPill : nil,
             busyLabel: isSend && action.isRunning ? (handedPassed ? "Confirming…" : UICopy.sending) : nil,
-            confirmed: isConfirmed && tappedPill != AnswerPills.later
-                ? tappedPill.map { id in (id: id, label: check.options.first { $0.id == id }?.doneLabel ?? "Done") }
-                : nil,
+            confirmed: (isConfirmed && tappedPill != AnswerPills.later ? tappedPill : picked).map { id in
+                let option = check.options.first { $0.id == id }
+                // A send Life never saw go keeps its own words, never "Sent".
+                let isUnsent = id == picked && option?.outgoing == true && ask.closed?.sent == nil
+                return (id: id, label: isUnsent ? option.map(look.label) ?? "Done" : option?.doneLabel ?? "Done")
+            },
             disabled: disabled,
             identify: { id in options.contains { $0.id == id } ? AID.askAnswer(ask.ref, id) : nil },
             say: answer,
