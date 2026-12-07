@@ -159,10 +159,9 @@ struct AskFullScreenView: View {
                 .onChange(of: ask?.check?.draft?.text ?? keptCheck?.draft?.text) { old, new in
                     if let old, new != nil, old != new { Motion.animate { earlierDraft = old } }
                 }
-                // The card as Life has it, else as he was asked it: an answered card keeps its shape.
-                .onChange(of: (ask?.check ?? ask?.asked)?.ref, initial: true) {
-                    if let check = ask?.check ?? ask?.asked { keptCheck = check }
-                    if let to = (ask?.check ?? ask?.asked)?.draft?.to { keptTo = to }
+                .onChange(of: ask?.check?.ref, initial: true) {
+                    if let check = ask?.check { keptCheck = check }
+                    if let to = ask?.check?.draft?.to { keptTo = to }
                 }
                 .onChange(of: ask.map(hasRating) ?? false, initial: true) { _, showing in
                     if showing, let ref = ask?.ref { life.keepRatingOffered(on: ref) }
@@ -400,9 +399,10 @@ struct AskFullScreenView: View {
 
     @ViewBuilder private func askBody(_ ask: ThreadAsk) -> some View {
         let check = ask.check
-        // The card as Life has it, else as it was asked: answered, it keeps its shape with its controls off.
-        let card = check ?? keptCheck
-        let look = check.map(AskLook.init)
+        // The card as Life has it, else as he was asked it (the read's), else as it stood when he tapped: answered, it
+        // keeps its shape with its controls off.
+        let card = check ?? ask.asked ?? keptCheck
+        let look = card.map(AskLook.init)
         let title = look?.title(fallback: ask.title) ?? ask.title
         let outcome = outcome(of: ask)
         let state = itemState(of: ask, outcome: outcome)
@@ -413,7 +413,7 @@ struct AskFullScreenView: View {
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             AskHeader(
-                check: check, keptCheck: keptCheck, look: look, title: title, state: state,
+                check: card, keptCheck: keptCheck, look: look, title: title, state: state,
                 line: stateBadgeLine(of: ask, look: look, outcome: outcome),
                 ended: endedBlock(of: ask, outcome: outcome))
 
@@ -459,13 +459,13 @@ struct AskFullScreenView: View {
 
             // Option A: primary Ask actions sit inline right beneath the draft / card, above the persistent AskField;
             // while he names who it is, the people to pick stand in their place.
-            if life.asks.naming == ask.ref, let check = check ?? keptCheck {
+            if life.asks.naming == ask.ref, let check = card {
                 naming(check)
             } else {
                 // Keyed by the card: going through people, the next one starts fresh (no Later menu left open).
                 AskActionsSection(
-                    ask: ask, check: check ?? keptCheck, action: action, tapped: tapped, words: words,
-                    isRedoing: (check ?? keptCheck)?.change(sent: life.asks.sentChange(ask.ref))?.state == .redoing,
+                    ask: ask, check: card, action: action, tapped: tapped, words: words,
+                    isRedoing: card?.change(sent: life.asks.sentChange(ask.ref))?.state == .redoing,
                     isEditingThisDraft: isEditingThisDraft, isConfirmingUndo: $isConfirmingUndo,
                     answer: { id in answer(id, ask: ask) },
                     later: { until in later(ask, until: until) },
@@ -655,13 +655,14 @@ struct AskFullScreenView: View {
         if tapped != nil, tapped != AnswerPills.later { return nil }
         if let outcome { return outcome.line }
         let waitingOn = look?.face.flatMap { face in if case .party(let party) = face { party.name } else { nil } }
-        return ask.standingLine(now: life.now(), recipient: ask.check?.draft?.to ?? keptTo, waitingOn: waitingOn)
+        return ask.standingLine(
+            now: life.now(), recipient: (ask.check ?? ask.asked)?.draft?.to ?? keptTo, waitingOn: waitingOn)
     }
 
     /// A step he ended, as its own block once his tap's pill is gone: what he picked, then what came of it, else when.
     private func endedBlock(of ask: ThreadAsk, outcome: AnswerOutcome?) -> ThreadAsk.Ended? {
         guard tapped == nil, outcome.map({ $0.state == .settled }) ?? true, !life.asks.isQueued(ask.ref),
-            var ended = ask.ended(now: life.now(), card: keptCheck)
+            var ended = ask.ended(now: life.now(), card: ask.check ?? ask.asked ?? keptCheck)
         else { return nil }
         ended.when = outcome?.line ?? ended.when
         return ended

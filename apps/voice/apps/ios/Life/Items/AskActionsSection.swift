@@ -34,7 +34,8 @@ struct AskActionsSection: View {
     /// What he picked on a card answered before this screen opened: its pill stays, ticked, the others off.
     private var picked: String? {
         guard tapped == nil, !ask.isAnswerable else { return nil }
-        return ask.closed?.answer?.options.first { id in check?.options.contains { $0.id == id } == true }
+        let answers = check.map { AskLook(check: $0).answers } ?? []
+        return ask.closed?.answer?.options.first { id in answers.contains { $0.id == id } }
     }
 
     var body: some View {
