@@ -754,7 +754,7 @@ test("a new agent's first turn ranks with his answers, ahead of older deadlines,
   expect(turns(id)).toHaveLength(1);
 });
 
-test("an event wakes once its events stop coming for 5 minutes, at most 10 after the first, and 10 after the last turn", () => {
+test("an event wakes once its events stop coming for his settle (60 s by default), at most 10 after the first, and 10 after the last turn", () => {
   // A burst of made-up messages: the agent drafts once it is in, not on its first line (withdrawn cards, 21 Nov 2026).
   const t0 = Date.parse("2026-11-20T10:00:00Z");
   const s = { opened_at: iso(t0 - DAY), wait_until: iso(t0 + DAY) };
@@ -767,7 +767,7 @@ test("an event wakes once its events stop coming for 5 minutes, at most 10 after
   const dueAt = (turns: never[], ...afters: number[]) =>
     nextWakeOf(s, turns, afters.map(message))?.at;
   expect(dueAt([], 0)).toBe(t0 + DEFAULT_SETTLE_MS);
-  expect(dueAt([], 0, 3 * MIN)).toBe(t0 + 8 * MIN);
-  expect(dueAt([], 0, 4 * MIN, 8 * MIN)).toBe(t0 + 10 * MIN);
+  expect(dueAt([], 0, 3 * MIN)).toBe(t0 + 4 * MIN);
+  expect(dueAt([], 0, 4 * MIN, 9.5 * MIN)).toBe(t0 + 10 * MIN);
   expect(dueAt(ended(2 * MIN), 0)).toBe(t0 + 8 * MIN);
 });
