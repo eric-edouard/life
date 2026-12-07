@@ -276,3 +276,39 @@ public enum ContextMarkdown {
             link: style.link)
     }
 }
+
+/// Where a quote came from, as the line under it shows it: its words ("Relay Co, Mail, 7 Dec"), the message it opens
+/// (a `life:` link in them), and the channel's SF Symbol, from the message's source, else the channel its words name.
+public struct QuoteSource: Equatable, Sendable {
+    public let words: String
+    public let link: ContextLink?
+    /// Nil when neither names a channel ("7 Dec" alone).
+    public let symbol: String?
+
+    private static let mails: Set<String> = ["mail", "gmail", "email"]
+    private static let heard: Set<String> = ["voice", "episode", "heard"]
+    private static let chats: Set<String> = [
+        "whatsapp", "line", "imessage", "messages", "telegram", "signal", "messenger", "instagram", "sms",
+    ]
+
+    public init(_ source: [Inline]) {
+        words = source.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        link = source.lazy.compactMap(\.link).first
+        let ref: String? = if case .life(let ref, _)? = link { ref } else { nil }
+        // `msg:<source>|<id>` names its source; a unit's or a line's only its words do.
+        let named =
+            ref.flatMap { $0.hasPrefix("msg:") ? $0.dropFirst(4).split(separator: "|").first.map(String.init) : nil }
+            ?? words
+        let tokens = Set(named.lowercased().split { !$0.isLetter }.map(String.init))
+        symbol =
+            if !tokens.isDisjoint(with: Self.mails) {
+                "envelope"
+            } else if !tokens.isDisjoint(with: Self.heard) {
+                "waveform"
+            } else if ref?.hasPrefix("msg:") == true || !tokens.isDisjoint(with: Self.chats) {
+                "bubble.left"
+            } else {
+                nil
+            }
+    }
+}
