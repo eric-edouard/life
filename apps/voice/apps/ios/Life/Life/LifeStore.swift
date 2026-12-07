@@ -317,19 +317,10 @@ final class LifeStore {
     /// A `life:` link's page (`fetch`): serialized and coalesced per ref and pairing via `linkFetches` so every waiting
     /// view receives the result, bound to `(origin ?? pairedOrigin, clientID ?? pairedClientID)` at transport
     /// selection, and updating shared connection bookkeeping (`recordConnection`).
-    func fetch(
-        _ ref: String, at origin: URL? = nil, clientID: String? = nil,
-        _ update: ((ReadState<LifeLinkRead>.Event) -> Void)? = nil
-    ) async {
+    func fetch(_ ref: String, at origin: URL? = nil, clientID: String? = nil) async {
         let targetOrigin = origin ?? pairedOrigin
         let targetClient = clientID ?? pairedClientID
-        await linkFetches.run(
-            "fetch-\(ref)",
-            deliver: { event in
-                self.links[ref, default: ReadState()].apply(event)
-                update?(event)
-            }
-        ) { [self] in
+        await linkFetches.run("fetch-\(ref)", deliver: { self.links[ref, default: ReadState()].apply($0) }) { [self] in
             let (asked, pairing) = (now(), parties.generation.current)
             recordConnection(.started as ReadState<LifeLinkRead>.Event, asked: asked)
             guard

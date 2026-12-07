@@ -325,7 +325,7 @@ public enum LifeRefPage: Sendable, Equatable {
     case matter, profile, ask, evidence
 
     public init(_ ref: String, kind: String? = nil, hasHeldAsk: Bool = false) {
-        if hasHeldAsk {
+        if hasHeldAsk || kind == "decision" {
             self = .ask
         } else if Self.isEvidencePath(ref) || Self.isEvidenceKind(kind) {
             self = .evidence

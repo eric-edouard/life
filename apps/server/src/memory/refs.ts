@@ -1,7 +1,12 @@
 import { DAY } from "../core/clock";
 import { SourceName } from "../core/names";
 import { AppointmentId } from "../records/appointment";
-import { EpisodeId, SUBJECT_PREFIX, UnitId } from "../records/fields";
+import {
+  EpisodeId,
+  SUBJECT_PREFIX,
+  SubjectRef,
+  UnitId,
+} from "../records/fields";
 import { LedgerEntry } from "../records/ledger-entry";
 import { MatterId } from "../records/matter";
 import { ObservationId } from "../records/observation";
@@ -180,15 +185,15 @@ export const lifeLinksOf = (context: string | null) =>
     return "error" in r ? [] : [{ kind: r.kind, ref }];
   });
 
-/** Bare directory person/org ref (`person:<id>`, no read part): valid iff `<ref>/now` parses as a person read part. */
-const BARE_PERSON = /^person:[^/\s]+$/;
-
 /**
- * Full `life://open?ref=…&kind=…` deep link that opens `ref` in the Life app, deriving `kind` from `parseRef` alone.
- * Returns `null` for malformed refs and for `ask/<page>` docs pages (which are not app items). Pure.
+ * Full `life://open?kind=…&ref=…` deep link that opens `ref` in the Life app, deriving `kind` from `SubjectRef` /
+ * `parseRef` alone. Returns `null` for malformed refs and for `ask/<page>` docs pages (which are not app items). Pure.
  */
 export function deepLinkOf(ref: string): string | null {
-  const parsed = parseRef(BARE_PERSON.test(ref) ? `${ref}/now` : ref);
+  if (SubjectRef.safeParse(ref).success) {
+    return `life://open?${new URLSearchParams({ kind: "person", ref }).toString()}`;
+  }
+  const parsed = parseRef(ref);
   if ("error" in parsed || parsed.kind === "ask") {
     return null;
   }
@@ -196,15 +201,16 @@ export function deepLinkOf(ref: string): string | null {
 }
 
 /**
- * Full `life://open?ref=…` deep link for an inbox ask/card ref (`dec_…`, `fix:…`, `move:…`, `obs_…`, etc.): omits
- * `kind` so non-`fetch` ask refs never pick up a fallback `conversation` or `observation` kind. Pure.
+ * Full `life://open?kind=decision&ref=…` deep link for any inbox ask/card ref (`dec_…`, `fix:…`, `move:…`, `obs_…`,
+ * `person:inf_…`, `matter_…` new-matter card): stamps `kind=decision` so the phone always routes it to `.ask` even on
+ * a cold launch before `ThreadAsks` has loaded. Pure.
  */
 export function askDeepLinkOf(ref: string): string | null {
   const trimmed = ref.trim();
   if (!trimmed || trimmed !== ref) {
     return null;
   }
-  return `life://open?${new URLSearchParams({ ref }).toString()}`;
+  return `life://open?${new URLSearchParams({ kind: "decision", ref }).toString()}`;
 }
 
 /** Why a deletion may not name a ref: a person, a project or an area is his directory's, and that has its own door. */

@@ -114,10 +114,8 @@ export function checkWithEventZones<C extends Partial<Decision>>(c: C): C {
   };
   const draftOf = (draft: NonNullable<Decision["draft"]>) =>
     draft.recent ? { ...draft, recent: draft.recent.map(stamped) } : draft;
-  const deepLink = c.ref ? askDeepLinkOf(c.ref) : null;
   return {
     ...c,
-    ...(deepLink && { deepLink }),
     ...(c.clips?.length && { clips: c.clips.map(stamped) }),
     ...(c.said && { said: stamped(c.said) }),
     ...(c.since && { since: stamped(c.since) }),
@@ -134,6 +132,12 @@ export const unchangedOf = (version: string) => ({
   unchanged: true as const,
   version,
 });
+
+/** Attaches each connector decision card's `deepLink` (`life://open?kind=decision&ref=…`), never on `read_thread`. */
+const withDecisionDeepLink = <C extends { ref?: string }>(c: C) => {
+  const deepLink = c.ref ? askDeepLinkOf(c.ref) : null;
+  return deepLink ? { ...c, deepLink } : c;
+};
 
 /**
  * `read_inbox`: `limit` checks of his inbox, after the card `after` (else from the first), what blocks first, then most
@@ -165,7 +169,7 @@ export async function readInbox(
     ? shown.filter((c) => c.pushId === o.pushId)
     : shown.slice(from, from + limit);
   return {
-    decisions: hisDecisionsOf(checks, o.his),
+    decisions: hisDecisionsOf(checks, o.his).map(withDecisionDeepLink),
     ...counts,
     version,
   };
@@ -191,7 +195,6 @@ export const hisDecisionsOf = <
 
 /** A matter's open asks as shown to this reader, oldest first. */
 export const matterDecisionsOf = (open: Decision[], id: string, his: boolean) =>
-  hisDecisionsOf(
-    decisionsOnMatterOf(open, id).map(checkWithEventZones),
-    his
-  ).toSorted(byAsked);
+  hisDecisionsOf(decisionsOnMatterOf(open, id).map(checkWithEventZones), his)
+    .map(withDecisionDeepLink)
+    .toSorted(byAsked);

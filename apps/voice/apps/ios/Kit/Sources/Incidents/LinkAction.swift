@@ -1,12 +1,40 @@
 import Foundation
 
+/// A top-level destination opened by a `life://open?screen=<screen>` link. Unknown names fail to parse so a bogus
+/// screen link never closes the owner's open screens.
+public enum ScreenLink: Equatable, Sendable {
+    case thread
+    case pendant
+    case voices
+    case settings(String?)
+
+    private static let settingsKeys: Set<String> = [
+        "needs", "faceid", "appear", "aura", "dictation", "pendant", "allows", "help",
+        "connection", "diagnostics", "backup", "pair",
+    ]
+
+    public init?(_ raw: String) {
+        switch raw {
+        case "thread": self = .thread
+        case "pendant": self = .pendant
+        case "voices": self = .voices
+        case "settings": self = .settings(nil)
+        default:
+            guard raw.hasPrefix("settings/") else { return nil }
+            let key = String(raw.dropFirst("settings/".count))
+            guard Self.settingsKeys.contains(key) else { return nil }
+            self = .settings(key)
+        }
+    }
+}
+
 /// What a link opened in the app does: a pairing link is asked, `life://open?ref=` opens a `life:` ref,
-/// `life://open?screen=` opens a top-level screen (`thread`, `pendant`, `settings`, `voices`), anything else, or a
-/// pairing link while one is in flight (one pairing at a time), does nothing.
+/// `life://open?screen=` opens a typed `ScreenLink`, anything else, or a pairing link while one is in flight (one
+/// pairing at a time), does nothing.
 public enum LinkAction: Equatable, Sendable {
     case pair
     case open(String, life: String? = nil, client: String? = nil, kind: String? = nil)
-    case screen(String)
+    case screen(ScreenLink)
     case ignore
 
     /// `isPairLink`: the link names a server or a Life to pair with (the app parses it); `isPairing`: a pairing is
@@ -22,7 +50,9 @@ public enum LinkAction: Equatable, Sendable {
                 let client = items.first(where: { $0.name == "client" })?.value.flatMap { $0.isEmpty ? nil : $0 }
                 let kind = items.first(where: { $0.name == "kind" })?.value.flatMap { $0.isEmpty ? nil : $0 }
                 self = .open(ref, life: life, client: client, kind: kind)
-            } else if let screen = items.first(where: { $0.name == "screen" })?.value, !screen.isEmpty {
+            } else if let raw = items.first(where: { $0.name == "screen" })?.value,
+                let screen = ScreenLink(raw)
+            {
                 self = .screen(screen)
             } else {
                 self = .ignore

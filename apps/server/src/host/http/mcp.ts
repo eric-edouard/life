@@ -23,7 +23,7 @@ import { placesOf } from "../../memory/places";
 import { area } from "../../memory/read-area-page";
 import { day } from "../../memory/read-day";
 import { offersOf } from "../../memory/read-person-page";
-import { deepLinkOf } from "../../memory/refs";
+import { askDeepLinkOf, deepLinkOf } from "../../memory/refs";
 import { runs } from "../../memory/run-log";
 import { searchInWorker } from "../../memory/search-in-worker";
 import { isToldLife } from "../../memory/sources";
@@ -553,8 +553,8 @@ export function buildServer(readsOnly = false) {
         withdraw || keep ? { ...(keep ? { keep } : { withdraw }), why } : ask
       );
       const deepLink =
-        "id" in asked && typeof asked.id === "string"
-          ? deepLinkOf(asked.id)
+        !(withdraw || keep) && "id" in asked && typeof asked.id === "string"
+          ? askDeepLinkOf(asked.id)
           : null;
       return {
         ...asked,

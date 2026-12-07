@@ -378,48 +378,38 @@ struct RootView: View {
         replaceAll: Bool = false
     ) {
         dismissKeyboard()
-        if replaceAll { door.closeAll(animated: false) }
-        let animated = !replaceAll
-        switch LifeRefPage(ref, kind: kind, hasHeldAsk: life.asks.ask(ref) != nil) {
-        case .matter:
-            door.open(
+        let destination: OutsideThread =
+            switch LifeRefPage(ref, kind: kind, hasHeldAsk: life.asks.ask(ref) != nil) {
+            case .matter:
                 .matter(
                     MatterPresentation(
                         matterId: ref, title: name,
                         origin: origin ?? life.pairedOrigin?.absoluteString,
                         client: client ?? life.pairedClientID,
-                        pairing: life.asks.pairing)),
-                animated: animated)
-        case .profile:
-            door.open(
+                        pairing: life.asks.pairing))
+            case .profile:
                 .profile(
                     ProfilePresentation(
-                        ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, client: client)),
-                animated: animated)
-        case .ask: door.open(.ask(.ref(ref, origin: origin, client: client)), animated: animated)
-        case .evidence: door.open(.ask(.evidence(ref, origin: origin, client: client)), animated: animated)
-        }
+                        ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, client: client))
+            case .ask: .ask(.ref(ref, origin: origin, client: client))
+            case .evidence: .ask(.evidence(ref, origin: origin, client: client))
+            }
+        if replaceAll { door.replace(with: destination) } else { door.open(destination) }
     }
 
     /// Opens a top-level destination named by a `life://open?screen=<screen>` deep link directly with zero flash.
-    private func openScreen(_ screen: String) {
+    private func openScreen(_ screen: ScreenLink) {
         dismissKeyboard()
-        door.closeAll(animated: false)
         switch screen {
-        case "thread":
+        case .thread:
+            door.closeAll(animated: false)
             thread.scroll.go(.follow(nil))
-        case "pendant":
-            door.open(.pendant, animated: false)
-        case "voices":
-            door.open(.ask(.voices()), animated: false)
-        case "settings":
-            door.open(.settings(nil), animated: false)
-        default:
-            if screen.hasPrefix("settings/"),
-                let key = SettingsKey(rawValue: String(screen.dropFirst("settings/".count)))
-            {
-                door.open(.settings(key), animated: false)
-            }
+        case .pendant:
+            door.replace(with: .pendant)
+        case .voices:
+            door.replace(with: .ask(.voices()))
+        case .settings(let rawKey):
+            door.replace(with: .settings(rawKey.flatMap(SettingsKey.init(rawValue:))))
         }
     }
 

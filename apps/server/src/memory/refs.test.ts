@@ -143,10 +143,13 @@ test("deepLinkOf derives kind from parseRef, accepts bare party refs, and refuse
   expect(deepLinkOf("msg:nowhere|x")).toBeNull();
   expect(deepLinkOf("")).toBeNull();
   expect(askDeepLinkOf("fix:signed-out/line")).toBe(
-    "life://open?ref=fix%3Asigned-out%2Fline"
+    "life://open?kind=decision&ref=fix%3Asigned-out%2Fline"
   );
   expect(askDeepLinkOf("dec_0123456789ab")).toBe(
-    "life://open?ref=dec_0123456789ab"
+    "life://open?kind=decision&ref=dec_0123456789ab"
+  );
+  expect(askDeepLinkOf("person:inf_kit")).toBe(
+    "life://open?kind=decision&ref=person%3Ainf_kit"
   );
   expect(askDeepLinkOf("  ")).toBeNull();
 });

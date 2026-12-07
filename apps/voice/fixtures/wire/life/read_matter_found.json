@@ -224,7 +224,7 @@
       "contactsCard": null,
       "openingPart": "questions",
       "pushId": "47c2deda3a5b51cd",
-      "deepLink": "life://open?ref=matter_cccccccccccc"
+      "deepLink": "life://open?kind=decision&ref=matter_cccccccccccc"
     }
   ]
 }

@@ -116,7 +116,8 @@ struct FetchedLinkBody: View {
 struct LinkUnfold: View {
     let ref: String
     @Environment(LifeStore.self) private var life
-    @State private var read = ReadState<LifeLinkRead>()
+
+    private var read: ReadState<LifeLinkRead> { life.links[ref] ?? ReadState() }
 
     var body: some View {
         Group {
@@ -143,7 +144,6 @@ struct LinkUnfold: View {
             }
         }
         .task(id: ref) {
-            read = ReadState()
             await load()
         }
         .onChange(of: life.isOutOfReach) { wasOut, isOut in
@@ -154,6 +154,6 @@ struct LinkUnfold: View {
     }
 
     private func load() async {
-        await life.fetch(ref) { read.apply($0) }
+        await life.fetch(ref)
     }
 }

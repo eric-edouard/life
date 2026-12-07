@@ -109,6 +109,12 @@ enum OutsideThread {
         withTransaction(transaction) { shown.append(Shown(what: what, zoomFrom: zoomFrom, closed: closed)) }
     }
 
+    /// Closes every open modal/overlay and opens `what` directly with zero animation (external deep links and pushes).
+    func replace(with what: OutsideThread) {
+        closeAll(animated: false)
+        open(what, animated: false)
+    }
+
     /// Pops every page, back to the thread.
     func closeOverlays(animated: Bool = true) {
         var transaction = Transaction()

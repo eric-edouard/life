@@ -105,9 +105,9 @@ test("a row: the closer of its two levels, its last exchange, and needsYou from 
     level: "regular",
     needsYou: false,
   });
-  expect(
-    rowOf(ana, standing, [matter(1), matter(2, { needsYou: true })]).needsYou
-  ).toBe(true);
+  const two = [matter(1), matter(2, { needsYou: true })];
+  expect(rowOf(ana, standing, two).needsYou).toBe(true);
+  // A matter that needs him but is someone else's is not hers.
   expect(
     rowOf(ana, { lastExchangeAt: () => undefined, levelOf: () => undefined }, [
       matter(3, {

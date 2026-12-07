@@ -469,8 +469,7 @@
               "name": "Kit",
               "ref": "person:inf_kit"
             }
-          },
-          "deepLink": "life://open?ref=person%3Ainf_kit"
+          }
         }
       ],
       "head": {
@@ -494,7 +493,7 @@
       "contactsCard": null,
       "openingPart": "now",
       "pushId": "a23260946067d0fe",
-      "deepLink": "life://open?ref=dec_000000000001"
+      "deepLink": "life://open?kind=decision&ref=dec_000000000001"
     },
     {
       "about": [],
@@ -570,7 +569,7 @@
       "contactsCard": null,
       "openingPart": "done",
       "pushId": "e52ca6decc8abd30",
-      "deepLink": "life://open?ref=matter_aaaaaaaaaaaa"
+      "deepLink": "life://open?kind=decision&ref=matter_aaaaaaaaaaaa"
     },
     {
       "about": [],
@@ -636,7 +635,7 @@
       "networkIdentity": null,
       "openingPart": "questions",
       "pushId": "e17351fad95db35b",
-      "deepLink": "life://open?ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122"
+      "deepLink": "life://open?kind=decision&ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122"
     },
     {
       "about": ["+33600000001"],
@@ -726,7 +725,7 @@
       },
       "openingPart": "questions",
       "pushId": "a789ea3107eed39b",
-      "deepLink": "life://open?ref=person%3Ainf_kit"
+      "deepLink": "life://open?kind=decision&ref=person%3Ainf_kit"
     },
     {
       "about": ["+33600000001"],
@@ -792,7 +791,7 @@
       "networkIdentity": null,
       "openingPart": "questions",
       "pushId": "87f3c9ef6bcd1334",
-      "deepLink": "life://open?ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner"
+      "deepLink": "life://open?kind=decision&ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner"
     }
   ]
 }
