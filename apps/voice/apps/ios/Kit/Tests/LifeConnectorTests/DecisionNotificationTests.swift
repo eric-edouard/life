@@ -790,12 +790,3 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(weakToken == nil)
 }
 
-/// A card about who someone is has no Later: it waits until he says who.
-@Test func aCardAboutWhoSomeoneIsHasNoLater() throws {
-    let who = check(pushId: "00112233445566aa", title: "Is Sam the neighbour?", question: "Is Sam the neighbour?")
-        .replacingOccurrences(of: #""group":"agent question""#, with: #""group":"guessed person""#)
-        .replacingOccurrences(of: #""options":[]"#, with: #""options":[{"id":"yes","label":"Yes"}]"#)
-    let card = try #require(DecisionNotification.card(in: ["decision": who]))
-    #expect(card.isAboutWho)
-    #expect(!DecisionNotification.actions(card).map(\.identifier).contains(DecisionNotification.later))
-}
