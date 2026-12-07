@@ -152,6 +152,14 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
         Self.isPending(status) && !(self == .location && status == .half)
     }
 
+    /// What is still left on the setup card: shown there, and not `done` (approved this sitting). The one count both the
+    /// folded row ("2 things left") and the open card read, so the row never opens on "You're all set".
+    public static func left(
+        _ accesses: [PhoneAccess], status: (PhoneAccess) -> Status, done: Set<PhoneAccess>
+    ) -> [PhoneAccess] {
+        accesses.filter { $0.isShownInCard(status($0)) && !done.contains($0) }
+    }
+
     /// The line under the title. `paired`: what the pendant says once paired ("battery 92%").
     public func line(_ status: Status, paired: String? = nil) -> String {
         switch (self, status) {

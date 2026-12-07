@@ -169,3 +169,12 @@ private func freshDefaults() -> UserDefaults {
     #expect(PhoneAccess.location.isShownInCard(.notAsked))
     #expect(PhoneAccess.notifications.isShownInCard(.half))
 }
+
+/// The folded "2 things left" row counts only what is still left: two approved this sitting keep their checkmarks on
+/// the card but are not left, so the row goes rather than opening on "You're all set".
+@Test func whatIsLeftLeavesOutWhatHeApprovedThisSitting() {
+    let all: [PhoneAccess] = [.notifications, .location, .microphone]
+    let status: (PhoneAccess) -> PhoneAccess.Status = { $0 == .microphone ? .allowed : .notAsked }
+    #expect(PhoneAccess.left(all, status: status, done: []) == [.notifications, .location])
+    #expect(PhoneAccess.left(all, status: status, done: [.notifications, .location]).isEmpty)
+}

@@ -54,6 +54,16 @@ struct OnboardingView: View {
         }
     }
 
+    /// Approved this sitting: its checkmark stays, but it is no longer left.
+    private var doneThisSitting: Set<PhoneAccess> {
+        completedThisSitting.union(pillStates.filter { $0.value == .approved }.keys)
+    }
+
+    /// What is truly left: the folded row's count and the open card's, one list.
+    private var leftAccesses: [PhoneAccess] {
+        PhoneAccess.left(OnboardingStore.activeAccesses, status: onboarding.status, done: doneThisSitting)
+    }
+
     private func displayedStatus(_ access: PhoneAccess) -> PhoneAccess.Status {
         if completedThisSitting.contains(access) || pillStates[access] == .approved {
             return .allowed
@@ -73,12 +83,10 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if isCompactByDefault {
                 // Returning user: keep "Set up your phone" cleanly isolated from interview turns.
-                if !displayedPendingAccesses.isEmpty {
-                    if isExpanded && !isSetupDismissed {
-                        setupCard.appears(Motion.arrives)
-                    } else {
-                        compactRow
-                    }
+                if isExpanded && !isSetupDismissed && !displayedPendingAccesses.isEmpty {
+                    setupCard.appears(Motion.arrives)
+                } else if !leftAccesses.isEmpty {
+                    compactRow
                 }
             } else {
                 ForEach(Array(turns.enumerated()), id: \.offset) { index, turn in
@@ -127,7 +135,7 @@ struct OnboardingView: View {
 
     /// Quiet single row for returning users with unfinished setup; same title as the expanded card.
     private var compactRow: some View {
-        let count = displayedPendingAccesses.count
+        let count = leftAccesses.count
         return ThreadItemRow(
             title: Onboarding.setUpPhone, state: .later,
             face: .symbol("slider.horizontal.3"),
@@ -261,10 +269,12 @@ struct OnboardingView: View {
 
     private var setupCard: some View {
         let pending = displayedPendingAccesses
-        let remaining = pending.filter { !completedThisSitting.contains($0) && pillStates[$0] != .approved }.count
-        let firstRemaining = pending.first { !completedThisSitting.contains($0) && pillStates[$0] != .approved }
+        let left = leftAccesses
+        let remaining = left.count
+        let firstRemaining = left.first
         return Group {
-            if showAllSet {
+            // Never "You're all set" over a step that is still left (one went back to pending since).
+            if showAllSet && left.isEmpty {
                 AllSetInlineCard(onDismiss: dismissSetupCard)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else {
@@ -499,10 +509,7 @@ struct OnboardingView: View {
             pillStates[access] = .approved
             if whyOpen == access { whyOpen = nil }
         }
-        let remaining = displayedPendingAccesses.filter {
-            !completedThisSitting.contains($0) && pillStates[$0] != .approved
-        }
-        if remaining.isEmpty {
+        if leftAccesses.isEmpty {
             try? await Task.sleep(for: .milliseconds(750))
             Motion.animate(Motion.setupAllSet) {
                 showAllSet = true
