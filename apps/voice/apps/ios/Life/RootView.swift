@@ -277,7 +277,10 @@ struct RootView: View {
             let ask = life.asks.ask(ref)
             let check = ask?.check
             let title = check.map { AskLook(check: $0).title(fallback: ask?.title ?? "") } ?? ask?.title ?? "this ask"
-            let prompt = check?.draft != nil ? "Ask Life to change this draft…" : "Ask about this…"
+            let prompt =
+                check?.draft != nil
+                ? "Ask Life to change this draft…"
+                : check?.isAboutWho == true ? "Who is this person?" : "Ask about this…"
             return OverlayContext(
                 ref: ref,
                 title: title,

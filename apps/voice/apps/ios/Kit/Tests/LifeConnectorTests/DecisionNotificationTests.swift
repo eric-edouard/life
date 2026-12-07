@@ -454,7 +454,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
                 #""options":[{"id":"media","label":"TV, video or music"},{"id":"ambient","label":"Background voice"}]"#
         )
     let voice = try #require(DecisionNotification.card(in: ["decision": voiceJson]))
-    #expect(DecisionNotification.actions(voice).map(\.identifier) == [DecisionNotification.later])
+    #expect(DecisionNotification.actions(voice).isEmpty)
 
     // Name card Organization requires the create sheet in the app; never offer or dispatch from a notification.
     let nameJson = check(pushId: "0123456789abcdef")
@@ -465,7 +465,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
                 #""options":[{"id":"who","label":"Name","takes":"person or name"},{"id":"organization","label":"Organization"}]"#
         )
     let nameCard = try #require(DecisionNotification.card(in: ["decision": nameJson]))
-    #expect(DecisionNotification.actions(nameCard).map(\.identifier) == [DecisionNotification.later])
+    #expect(DecisionNotification.actions(nameCard).isEmpty)
     #expect(
         DecisionNotification.answer(
             "option:organization", typed: nil, to: nameCard, in: DecisionNotification.category, asksFaceID: false)
@@ -788,4 +788,14 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(secondView.value == delivered)
     #expect(thirdView.value == delivered)
     #expect(weakToken == nil)
+}
+
+/// A card about who someone is has no Later: it waits until he says who.
+@Test func aCardAboutWhoSomeoneIsHasNoLater() throws {
+    let who = check(pushId: "00112233445566aa", title: "Is Sam the neighbour?", question: "Is Sam the neighbour?")
+        .replacingOccurrences(of: #""group":"agent question""#, with: #""group":"guessed person""#)
+        .replacingOccurrences(of: #""options":[]"#, with: #""options":[{"id":"yes","label":"Yes"}]"#)
+    let card = try #require(DecisionNotification.card(in: ["decision": who]))
+    #expect(card.isAboutWho)
+    #expect(!DecisionNotification.actions(card).map(\.identifier).contains(DecisionNotification.later))
 }
