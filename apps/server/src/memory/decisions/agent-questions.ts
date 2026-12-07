@@ -9,6 +9,7 @@ import {
   contestOfAskIn,
   heldNowOf,
   isPending,
+  isSameAsker,
   isSameChat,
   mergeWithdrawalsOf,
   revisionDeliveryOf,
@@ -86,43 +87,53 @@ export type EndByHisWord = (
 /** Every decision with where it stands at `now`: open (past its deadline too: his until he answers), waiting (on another card holding its chat), answered, seen (Life saw its step done, no answer of his), lapsed (a newer card took its place past its deadline: `supersededBy`) or withdrawn. */
 export function agentQuestionsNow(now = clock()): AgentQuestion[] {
   const matterNow = readMatterNow();
-  const own = withSupersededOf(
-    [...readAll().values()].map((d) => {
-      const o = withOutcomeOf(d, now);
-      return { ...o, matter: matterNow(o.matter), state: stateOf(o, now) };
-    }),
-    now
-  );
+  const own = [...readAll().values()].map((d) => {
+    const o = withOutcomeOf(d, now);
+    return { ...o, matter: matterNow(o.matter), state: stateOf(o, now) };
+  });
   const byId = new Map(own.map((d) => [d.id, d]));
   const mergers = new Map(
     own.flatMap((d) => (d.merges ? [[d.merges, d] as const] : []))
   );
-  return own.map((d) => {
-    const held = heldNowOf(byId, d.contests);
-    const merger = mergers.get(d.id);
-    // A merge is final: the card it settled never lapses after it.
-    const isContested =
-      d.state === "open" || (merger !== undefined && d.state === "lapsed");
-    // A send running into its chat holds every card contesting there, however they chain.
-    const isSending = own.some((x) => isSendingOf(x) && isSameChat(x, d));
-    return d.contests && isContested
-      ? contestOf(d, held, merger, isSending, now)
-      : d;
-  });
+  // ponytail: a card waiting on one superseded below keeps waiting until `CONTEST_WAIT`; settle contests again if that matters.
+  return withSupersededOf(
+    own.map((d) => contestedOf(d, byId, mergers, own, now)),
+    now
+  );
+}
+
+/** Card `d` as its draft contest leaves it (`contestOf`): a merge settles it, whatever its deadline. */
+function contestedOf(
+  d: AgentQuestion,
+  byId: Map<string, AgentQuestion>,
+  mergers: Map<string, AgentQuestion>,
+  own: AgentQuestion[],
+  now: Date
+) {
+  if (!(d.contests && d.state === "open")) {
+    return d;
+  }
+  // A send running into its chat holds every card contesting there, however they chain.
+  const isSending = own.some((x) => isSendingOf(x) && isSameChat(x, d));
+  return contestOf(
+    d,
+    heldNowOf(byId, d.contests),
+    mergers.get(d.id),
+    isSending,
+    now
+  );
 }
 
 /**
- * Each open card past its deadline with a card asked after it on its matter, its step (`isOnMatter`) or its draft's
- * chat is `lapsed` for him too (`supersededBy`, the newest): his answer goes there. Only a card that reached him
- * (delivered, his thread shows it) takes its place, whatever its state since, and never one waiting its turn behind it
- * in its chat (`contests`: the contest decides that one). Before then it stays his (his ruling of 7 Dec 2026). `list`
- * is in asked order. Pure.
+ * Each open card past its deadline its own asker asked again after, on its matter, its step (`isOnMatter`) or its
+ * draft's chat, is `lapsed` for him too (`supersededBy`, the newest): his answer goes there. Only a card that reached him
+ * (delivered, not waiting its turn in a chat) takes its place, whatever its state since; another asker's card never
+ * does. Before then it stays his (his ruling of 7 Dec 2026). `list` is in asked order, its contests settled. Pure.
  */
 export function withSupersededOf<D extends AgentQuestion>(
   list: D[],
   now: Date
 ): D[] {
-  const byId = new Map<string, AgentQuestion>(list.map((d) => [d.id, d]));
   return list.map((d, i) => {
     if (d.state !== "open" || Date.parse(d.deadline) > now.getTime()) {
       return d;
@@ -130,8 +141,9 @@ export function withSupersededOf<D extends AgentQuestion>(
     const next = list.findLast(
       (x, j) =>
         j > i &&
+        isSameAsker(x, d) &&
+        x.state !== "waiting" &&
         deliveryOf(x, now).state === "delivered" &&
-        heldNowOf(byId, x.contests)?.id !== d.id &&
         ((d.matter !== undefined && x.matter === d.matter) ||
           (isOnMatter(d.subject) && x.subject === d.subject) ||
           isSameChat(x, d))

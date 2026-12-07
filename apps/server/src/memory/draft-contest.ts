@@ -53,7 +53,7 @@ export const decisionsHearingOf = (
 };
 
 /** Whether `a` and `b` were asked by the same asker: every registered agent asks as `desk`, its own `agent` tells them apart. */
-const isSameAsker = (a: Asker, b: Asker) =>
+export const isSameAsker = (a: Asker, b: Asker) =>
   a.asker === b.asker && a.agent === b.agent;
 
 /** The chat `d`'s draft goes into, as a key (a mail or a new 1:1 chat has none). */
@@ -110,7 +110,8 @@ export function heldChatOf(
   draft: StoredDraft | undefined,
   asker: Asker,
   merging: string[],
-  isSending: (d: AgentQuestion) => boolean
+  isSending: (d: AgentQuestion) => boolean,
+  now: Date
 ) {
   const byId = new Map(list.map((d) => [d.id, d]));
   const same = list.filter(
@@ -121,7 +122,13 @@ export function heldChatOf(
       !(
         d.contests && merging.includes(heldNowOf(byId, d.contests)?.id ?? "")
       ) &&
-      isSameChat(d, { draft })
+      isSameChat(d, { draft }) &&
+      // Its asker's own card past its deadline: the new one takes its place once it reaches him (`withSupersededOf`).
+      !(
+        isPending(d) &&
+        isSameAsker(d, asker) &&
+        Date.parse(d.deadline) <= now.getTime()
+      )
   );
   const blocking =
     same.find((d) => d.state === "waiting") ??
@@ -135,28 +142,24 @@ export function heldChatOf(
 }
 
 /**
- * The cards a new card by `asker` into its draft's chat takes the place of at once: its asker's own pending cards there
- * (no agent withdraws another's card), on a redraft (`changed` says `edit:tap` or `edit:words`, `isRedraftOf`), or when
- * every one of them is past its deadline (its asker took their silence; card-past-deadline). None, so it is asked as any
- * card, otherwise, or while a send runs there, another asker's card is pending there, or it has none of its own there.
+ * The cards a redraft (`changed` says `edit:tap` or `edit:words`, `isRedraftOf`) by `asker` into its draft's chat
+ * takes the place of at once: its asker's own pending cards there (no agent withdraws another's card). None, so it is
+ * asked as any card, for a card that is no redraft, or while a send runs there, another asker's card is pending there,
+ * or it has none of its own there.
  */
 export function editReplacesOf(
   list: AgentQuestion[],
   changed: readonly string[] | undefined,
   draft: StoredDraft | undefined,
   asker: Asker,
-  isSending: (d: AgentQuestion) => boolean,
-  now: Date
+  isSending: (d: AgentQuestion) => boolean
 ) {
+  if (!isRedraftOf(changed)) {
+    return;
+  }
   const same = list.filter((d) => isSameChat(d, { draft }));
   const pending = same.filter(isPending);
   const own = pending.filter((d) => isSameAsker(d, asker));
-  const isPastDeadline = own.every(
-    (d) => Date.parse(d.deadline) <= now.getTime()
-  );
-  if (!(isRedraftOf(changed) || isPastDeadline)) {
-    return;
-  }
   return own.length > 0 &&
     own.length === pending.length &&
     !same.some(isSending)
@@ -241,7 +244,7 @@ export function contestOfAskIn(
     ? revisedOf(all, ask.revises, ask.changed, by)
     : undefined;
   // A redraft takes the place of the cards into its chat at once (his yes of 25 Nov 2026, question 10).
-  const replacing = editReplacesOf(all, ask.changed, draft, by, isSending, now);
+  const replacing = editReplacesOf(all, ask.changed, draft, by, isSending);
   if (replacing && !revised) {
     return { at: now.toISOString(), replacing };
   }
@@ -254,7 +257,7 @@ export function contestOfAskIn(
     // A revision keeps its card's place: "someone wrote since" still counts from the card he asked to change.
     at: revised?.at ?? now.toISOString(),
     claims: merged?.held.id ?? revised?.id,
-    contests: heldChatOf(all, draft, by, merging, isSending),
+    contests: heldChatOf(all, draft, by, merging, isSending, now),
     merged,
     replacing: revised && [revised],
     revised,

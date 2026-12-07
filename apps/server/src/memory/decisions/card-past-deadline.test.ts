@@ -64,6 +64,8 @@ test("card-past-deadline: past its deadline a card stays his; a poll after his l
 
 const asked = (id: string, over: Partial<AgentQuestion> = {}) =>
   ({
+    agent: "agt_0a0a",
+    asker: "desk",
     at: NOW.toISOString(),
     deadline: NOW.toISOString(),
     id,
@@ -73,7 +75,7 @@ const asked = (id: string, over: Partial<AgentQuestion> = {}) =>
 const supersededByOf = (list: AgentQuestion[]) =>
   withSupersededOf(list, later(DAY)).map((d) => d.supersededBy ?? null);
 
-test("card-past-deadline: only a newer card on its matter, step or chat that reached him takes its place", () => {
+test("card-past-deadline: only its asker's newer card on its matter, step or chat that reached him takes its place", () => {
   const sentBack = {
     at: NOW.toISOString(),
     id: "dec_000000000002",
@@ -89,7 +91,15 @@ test("card-past-deadline: only a newer card on its matter, step or chat that rea
       asked("b", { subject: "project:home" }),
     ])
   ).toEqual([null, null]);
-  // The same matter: the newer one takes its place, whatever its state since; one sent back never does.
+  // Another asker on the same matter asks something else; a card waiting its turn in a chat reached him not yet.
+  expect(
+    supersededByOf([
+      asked("a", { matter: "matter_aaaaaaaaaaaa" }),
+      asked("b", { agent: "agt_0b0b", matter: "matter_aaaaaaaaaaaa" }),
+      asked("c", { matter: "matter_aaaaaaaaaaaa", state: "waiting" }),
+    ])
+  ).toEqual([null, null, null]);
+  // Its asker on the same matter: the newer one takes its place, whatever its state since; one sent back never does.
   expect(
     supersededByOf([
       asked("a", { matter: "matter_aaaaaaaaaaaa" }),
@@ -100,7 +110,6 @@ test("card-past-deadline: only a newer card on its matter, step or chat that rea
     supersededByOf([
       asked("a", { matter: "matter_aaaaaaaaaaaa" }),
       asked("b", {
-        agent: "agt_0b0b",
         ask: "an ask",
         delivered: sentBack,
         matter: "matter_aaaaaaaaaaaa",
@@ -114,6 +123,7 @@ const draftCard = (agent: string, at: Date) =>
     "desk",
     {
       agent,
+      ask: "Reply to the group",
       context: "A made-up reason to ask.",
       deadline: new Date(at.getTime() + 2 * DAY).toISOString(),
       draft: {
@@ -150,15 +160,18 @@ test("card-past-deadline: a draft its holder keeps waiting stays waiting past th
   expect(cardAt(waiting.id, later(3 * DAY))?.state).toBe("waiting");
 });
 
-test("card-past-deadline: its asker's new draft into its chat takes its place once its deadline passed, never before", async () => {
+test("card-past-deadline: its asker's new draft into its chat is asked once its deadline passed, and takes its place once it reaches him", async () => {
   const old = await draftCard("agt_0a0a", NOW);
   await expect(draftCard("agt_0a0a", later(DAY))).rejects.toThrow(
     `${old.id} already asks a draft`
   );
   const newer = await draftCard("agt_0a0a", later(3 * DAY));
-  expect(cardAt(old.id, later(3 * DAY))).toMatchObject({
-    state: "withdrawn",
-    withdrawn: { replacedBy: newer.id },
+  // Not past the gate yet: the old one is still his, and nothing was withdrawn.
+  expect(cardAt(old.id, later(3 * DAY))?.state).toBe("open");
+  const reached = later(3 * DAY + 15 * MIN);
+  expect(cardAt(old.id, reached)).toMatchObject({
+    state: "lapsed",
+    supersededBy: newer.id,
   });
-  expect(cardAt(newer.id, later(3 * DAY))?.state).toBe("open");
+  expect(cardAt(old.id, reached)?.withdrawn).toBeUndefined();
 });

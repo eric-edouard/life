@@ -118,13 +118,19 @@ function decisionsOfEventIn(
   }
   if (name === DECISION_LAPSED) {
     return lapsedBetween(all, from, to).map((d) => {
+      // Told as it stood at its deadline: none of what his later answer did.
       const lapsed = {
         ...d,
+        added: undefined,
         answer: undefined,
+        doneSeen: undefined,
+        end: undefined,
+        ran: undefined,
+        send: undefined,
         state: "lapsed" as const,
         withdrawn: undefined,
       };
-      return { at: lapsedAtOf(lapsed) ?? d.deadline, d: lapsed };
+      return { at: lapsedAtOf(d) ?? d.deadline, d: lapsed };
     });
   }
   return settledBetween(all, from, to).map((d) => ({
@@ -146,7 +152,7 @@ const DECISION_EVENT_OF: Record<
   },
   [DECISION_LAPSED]: {
     about:
-      "A decision you asked lapsed unanswered at its deadline: take your `onSilence` option now. It stays his to answer until a newer card that reached him on its matter, step or chat takes its place: his later answer comes as `decision.answered`.",
+      "A decision you asked lapsed unanswered at its deadline: take your `onSilence` option now. It stays his to answer until its asker's newer card that reached him, on its matter, step or chat, takes its place: his later answer comes as `decision.answered`.",
     states: ["lapsed"],
   },
   [DECISION_REVISION_ASKED]: {
@@ -162,7 +168,13 @@ const DECISION_EVENT_OF: Record<
   },
 };
 /** The decision events, the one list (the connector's poll, the desk's wake at once). */
-export const DECISION_EVENTS = Object.keys(DECISION_EVENT_OF);
+/** The decision events in the order a poll queues them: a lapse first, so a catch-up poll hands an agent its silence before his late answer. */
+export const DECISION_EVENTS = [
+  DECISION_LAPSED,
+  DECISION_ANSWERED,
+  DECISION_REVISION_ASKED,
+  DECISION_WITHDRAWN,
+];
 /** How often an agent should poll when nothing is waiting. */
 const NEXT_POLL_MS = 30_000;
 /** How long a poll waits for its page's voice notes to be heard. */
