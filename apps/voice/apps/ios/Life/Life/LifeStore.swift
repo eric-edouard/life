@@ -26,9 +26,6 @@ final class LifeStore {
     /// Mounted `MatterPresentation` IDs whose own read has resolved with a `Matter`, so `RootView` and `AskField`
     /// only target a matter screen that actually loaded.
     private(set) var resolvedMatterPresentations: Set<UUID> = []
-    /// Matter IDs known to be held manually by the owner (from `readMatter` or a manual "I'm handling it" tap), so a
-    /// lost-reply draft hold never hands back a matter the owner already held manually.
-    @ObservationIgnored private var manuallyHeldMatters: Set<String> = []
 
     func setMatterResolved(_ presentationID: UUID, _ isResolved: Bool) {
         if isResolved {
@@ -146,9 +143,8 @@ final class LifeStore {
         }
         asks.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
         asks.holdMatterOutcome = { [weak self] in
-            await self?.holdMatterOutcome($0, isHis: $1, isManual: false) ?? .failed
+            await self?.holdMatterOutcome($0, isHis: $1) ?? .failed
         }
-        asks.isMatterManuallyHeld = { [weak self] in self?.manuallyHeldMatters.contains($0) == true }
         asks.pairingIdentity = { [weak self] in
             guard let origin = self?.pairedOrigin, let clientID = self?.pairedClientID, !clientID.isEmpty else {
                 return nil
@@ -310,11 +306,6 @@ final class LifeStore {
                 let matter = try Matter.parsed(text)
                 guard pairing == parties.generation.current else { return nil }
                 parties.remember(matter.parties, at: asked, pairing: pairing)
-                if matter.control == .owner {
-                    manuallyHeldMatters.insert(id)
-                } else {
-                    manuallyHeldMatters.remove(id)
-                }
                 event = .succeeded(matter, asked)
             } catch {
                 guard pairing == parties.generation.current else { return nil }
@@ -425,12 +416,12 @@ final class LifeStore {
     /// to the new Mac.
     @discardableResult
     func holdMatter(_ id: String, isHis: Bool, for target: PairedLife? = nil) async -> Bool {
-        let outcome = await holdMatterOutcome(id, isHis: isHis, for: target, isManual: true)
+        let outcome = await holdMatterOutcome(id, isHis: isHis, for: target)
         return isHis ? outcome == .written : outcome != .failed
     }
 
     private func holdMatterOutcome(
-        _ id: String, isHis: Bool, for target: PairedLife? = nil, isManual: Bool
+        _ id: String, isHis: Bool, for target: PairedLife? = nil
     ) async -> MatterHoldOutcome {
         guard let life = target ?? pairedLife, life.generation == parties.generation.current else { return .failed }
         let (api, pairing, outcome) = (
@@ -445,11 +436,7 @@ final class LifeStore {
         }
         // Written on a Life paired before this one: nothing of it is this Life's to hand back.
         guard pairing == actions.pairing else { return .failed }
-        let result = outcome.withLock { $0 }
-        if isManual, result != .failed {
-            if isHis { manuallyHeldMatters.insert(id) } else { manuallyHeldMatters.remove(id) }
-        }
-        return result
+        return outcome.withLock { $0 }
     }
 
     /// His word that matter `id` is done, or dropped (`isDropped`): its open steps end. Bound to the pairing active
@@ -923,7 +910,6 @@ final class LifeStore {
         parties.startOver()
         actions.startOver(pairing: parties.generation.current)
         runningAnswers.removeAll()
-        manuallyHeldMatters.removeAll()
     }
 
     /// Registers this app with Life, has the pairing code approve it, then reads everything as the first proof. The
