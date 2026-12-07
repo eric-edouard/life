@@ -27,7 +27,7 @@ type EventFields = Pick<Draft, "allDay" | "from" | "summary" | "to"> & {
   busy: boolean;
   description: string;
   location: string | null;
-  /** Its own reminders (`method:duration`) in place of the calendar's defaults. */
+  /** Its own reminders (`method:duration`) in place of the calendar's defaults; `[]` is none at all. */
   reminders?: string[];
 };
 
@@ -49,7 +49,9 @@ const flagsOf = (
     ? [`--location=${f.location ? redact(f.location) : ""}`]
     : []),
   `--transparency=${f.busy ? "busy" : "free"}`,
-  ...(f.reminders ?? []).map((r) => `--reminder=${r}`),
+  ...(f.reminders?.length === 0
+    ? ["--no-reminders"]
+    : (f.reminders ?? []).map((r) => `--reminder=${r}`)),
   ...Object.entries(props).map(([k, v]) => `--private-prop=${k}=${v}`),
 ];
 

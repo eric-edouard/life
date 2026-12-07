@@ -3,10 +3,11 @@ import { writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { Engine } from "../../core/names";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import { readPreferences } from "../../core/settings";
 import type { Matter } from "../../records/matter-version";
 import { matterPolicyHash, matterRulesNow } from "../instructions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
-import { ASK_WITHIN_DAYS } from "../opening-part";
 import { readPeople } from "../who";
 import { recordMatterControl } from "./matter-controls";
 import { isMatterMoveHidden, shouldInterrupt } from "./matter-delivery";
@@ -44,23 +45,35 @@ const RETRY_AFTER = DAY;
  * earliest open step's ask day still after the matter's version, as the UTC midnight before it (ahead of his night in
  * every zone), never while its card is hidden then. A look moves `at` past it, so it pulls once. Pure.
  */
-export function askLookOf(m: Matter): number | undefined {
+export function askLookOf(
+  m: Matter,
+  { askWithinDays, minInterruptImpact }: SweepPreferences = PREFERENCE_DEFAULTS
+): number | undefined {
   const atMs = Date.parse(m.at);
   const looks = m.steps.flatMap((s) => {
     if (!(s.due && isOwedByHim(s.kind)) || s.ending) {
       return [];
     }
-    const look = Date.parse(s.due) - (ASK_WITHIN_DAYS + 1) * DAY;
-    return look > atMs && !isMatterMoveHidden(m, new Date(look)) ? [look] : [];
+    const look = Date.parse(s.due) - (askWithinDays + 1) * DAY;
+    return look > atMs &&
+      !isMatterMoveHidden(m, new Date(look), minInterruptImpact)
+      ? [look]
+      : [];
   });
   return looks.length > 0 ? Math.min(...looks) : undefined;
 }
 
+/** His preferences the sweep's look before a step asks him reads (`askLookOf`); absent, their defaults. */
+type SweepPreferences = Pick<
+  typeof PREFERENCE_DEFAULTS,
+  "askWithinDays" | "minInterruptImpact"
+>;
+
 /** When an open matter is next due: its `nextLook` (else, a version stored before every open one carried one, its private recheck), or sooner the look before a step asks him (`askLookOf`). */
-export const dueAtOf = (m: Matter) =>
+export const dueAtOf = (m: Matter, prefs?: SweepPreferences) =>
   Math.min(
     Date.parse(m.nextLook ?? recheckOf(m)),
-    askLookOf(m) ?? Number.POSITIVE_INFINITY
+    askLookOf(m, prefs) ?? Number.POSITIVE_INFINITY
   );
 
 /**
@@ -79,6 +92,7 @@ export function dueMatters(
     cap?: number;
     now: Date;
     policyHashFor: (m: Matter) => string;
+    prefs?: SweepPreferences;
   }
 ): Matter[] {
   const nowMs = opts.now.getTime();
@@ -94,14 +108,14 @@ export function dueMatters(
     if (!isWatched(m)) {
       continue;
     }
-    const dueAt = dueAtOf(m);
+    const dueAt = dueAtOf(m, opts.prefs);
     const isNextLook = dueAt <= nowMs;
     if (isNextLook || isPolicyStale(m, opts.now, opts.policyHashFor)) {
       due.push({
         atMs: isNextLook ? dueAt : Date.parse(m.at),
         isNextLook,
         isOwedTonight:
-          (askLookOf(m) ?? Number.POSITIVE_INFINITY) <= nowMs ||
+          (askLookOf(m, opts.prefs) ?? Number.POSITIVE_INFINITY) <= nowMs ||
           dueAt <= owedBefore,
         m,
       });
@@ -144,9 +158,10 @@ function inspectedVersionOf(
   m: Matter,
   policyHash: string,
   now: Date,
-  isRejected: boolean
+  isRejected: boolean,
+  prefs: SweepPreferences
 ): Matter | undefined {
-  const isDue = dueAtOf(m) <= now.getTime();
+  const isDue = dueAtOf(m, prefs) <= now.getTime();
   if (!(isDue || m.policyHash !== policyHash)) {
     return undefined;
   }
@@ -194,12 +209,14 @@ export async function sweepMatters(
   const policyHashFor = (m: Matter) =>
     matterPolicyHash(subjectOfMatter(m), rules);
   const { only } = opts;
+  const prefs = readPreferences();
   const due = only
     ? matters.filter((m) => only.includes(m.id) && isWatched(m))
     : dueMatters(matters, {
         cap: opts.cap,
         now,
         policyHashFor,
+        prefs,
       });
 
   const applied: Matter[] = [];
@@ -248,7 +265,8 @@ export async function sweepMatters(
         lookedAt,
         policyHashFor(m),
         now,
-        isRejected
+        isRejected,
+        prefs
       );
       if (advanced) {
         record([advanced]);
@@ -257,7 +275,13 @@ export async function sweepMatters(
       failed.push(m.id);
       log("run.error", { ...errorOf(e), matter: m.id, step: "matter.sweep" });
       // A look that keeps throwing waits `RETRY_AFTER`, never taking the first slot every night.
-      const backedOff = inspectedVersionOf(lookedAt, m.policyHash, now, true);
+      const backedOff = inspectedVersionOf(
+        lookedAt,
+        m.policyHash,
+        now,
+        true,
+        prefs
+      );
       if (backedOff) {
         record([backedOff]);
       }

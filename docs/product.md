@@ -93,6 +93,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   or person opens full screen over the thread with a blurred backdrop, zoomed from the centre, swiped sideways to close,
   the thread's scroll kept.
 - A tapped card push opens its Ask at once: no flash of the chat, no keyboard.
+- He tunes Life's pacing by asking Ask Life (his preferences): how many days ahead a step he owes asks him, how near
+  a deadline a push breaks through, how long an agent waits on his own promise, the reminder on Life's appointments,
+  how many to-do items are added a day, and how important a matter must be to interrupt. Ask Life says the new value
+  and its default; "put it back" restores it. Safety never changes this way.
 - One field sits at the bottom everywhere but the Pendant and Settings. It is one line (+, words, keys); once he is in
   it or it holds words, the words take their own full-width row above +, microphone and Send. While Life answers, an
   empty field shows Stop; with words, Send steers the answer under way.

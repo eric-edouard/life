@@ -4,7 +4,12 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_ASKER } from "../../core/names";
 import { secretIn } from "../../core/secret";
-import { type PayWith, settings } from "../../core/settings";
+import {
+  type PayWith,
+  readPreferences,
+  SETTINGS,
+  settings,
+} from "../../core/settings";
 import { answerIconOf } from "../../records/answer-icon";
 import { KEEP_AT } from "../../records/unit";
 import { readContactStores } from "../../sources/contacts";
@@ -590,6 +595,8 @@ const CHECKS_READ = [
   PAGES,
   PERSON_PICTURES_INDEX,
   PROJECT_SITUATIONS,
+  // His preferences (`askWithinDays`, `minInterruptImpact`): a change shows in his inbox at once.
+  SETTINGS,
   ZONES,
 ];
 
@@ -691,6 +698,7 @@ async function readChecks(
     pagedNow(people),
   ]);
   const today = dayNow();
+  const { askWithinDays, minInterruptImpact } = readPreferences();
   const storedMatters = readMattersForGateNow(deletionsNow(), people.refOf);
   const matters = matterBookOf(storedMatters, records, today);
   const ownerSteps = ownerStepsAgain(records, matters, today);
@@ -717,7 +725,8 @@ async function readChecks(
     unresolved,
   });
   const ask: MoveGate = {
-    matterGateOf: matterGatesOf(storedMatters, clock()),
+    askWithinDays,
+    matterGateOf: matterGatesOf(storedMatters, clock(), minInterruptImpact),
     today,
   };
   const { nameContexts, titles, where } = await readSentences({
@@ -731,6 +740,7 @@ async function readChecks(
   });
   const key = secretIn("pushIdKey");
   const checks = decisionsOf({
+    askWithinDays,
     atOrganizations: readAtOrganizationPairs(people),
     decisions,
     deleted: deletionsNow().refs,

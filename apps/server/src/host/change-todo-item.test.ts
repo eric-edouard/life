@@ -123,6 +123,12 @@ test("the auto-add permission adds at most 3 in his day; the 4th is refused, yes
   expect(autoAddRefusal({ ...mine, actions: [yes, ...three] })).toContain(
     "3 today"
   );
+  // His `autoAddDaily`: 1 stops at the first; 0 pauses it, his yes still standing.
+  expect(
+    autoAddRefusal({ ...mine, actions: [yes, ...three.slice(0, 1)], daily: 1 })
+  ).toContain("1 today");
+  expect(autoAddRefusal({ ...mine, daily: 0 })).toContain("paused");
+  expect(autoAddRefusal({ ...mine, daily: 5 })).toBeUndefined();
   const yesterday = three.map((a) => ({
     ...a,
     at: "2026-10-20T10:00:00.000Z",

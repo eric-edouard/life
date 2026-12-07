@@ -7,8 +7,9 @@ import { oneAtATimeAcross } from "../core/lock";
 import { log } from "../core/log";
 import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
+import { PREFERENCE_DEFAULTS } from "../core/preferences";
 import { refuseOutwardInCopy } from "../core/replay";
-import { settings } from "../core/settings";
+import { readPreferences, settings } from "../core/settings";
 import {
   isAppointmentEvent,
   readAppointmentCalendar,
@@ -62,11 +63,12 @@ const agreedOf = (a: Planned) =>
 const citesOf = (a: Planned) =>
   isArrival(a) ? { messages: a.messages } : { observations: a.observations };
 
-/** One appointment as its event: marked `(Life)` and shown as free until confirmed. */
+/** One appointment as its event: marked `(Life)` and shown as free until confirmed, its popup `reminderMinutes` before (his `calendarReminderMinutes`). */
 export function appointmentDraft(
   a: Planned,
   isConfirmed: boolean,
-  published?: PublishedMeeting
+  published?: PublishedMeeting,
+  reminderMinutes = PREFERENCE_DEFAULTS.calendarReminderMinutes
 ) {
   const when = meetingTimeOf(a, published);
   const lines = [
@@ -94,6 +96,10 @@ export function appointmentDraft(
     place: a.place,
     summary: isConfirmed ? a.title : `(Life) ${a.title}`,
     text,
+    // Only another than the default is hashed: a change rewrites his events, the default keeps their hash.
+    ...(reminderMinutes !== PREFERENCE_DEFAULTS.calendarReminderMinutes && {
+      reminderMinutes,
+    }),
   };
   return { ...draft, hash: digest("sha1", JSON.stringify(draft), 12) };
 }
@@ -119,14 +125,19 @@ const occurrenceFrom = (
     ...(o.zone ? { zone: o.zone } : {}),
   };
 
+const reminderOf = (minutes: number) =>
+  minutes === 0 ? [] : [`popup:${minutes}m`];
+
 const fieldsOf = (d: AppointmentDraft) => ({
   ...d,
   // One he agreed in new lines is busy at once (his word of 21 Nov 2026); one Life only read is free until confirmed.
   busy: d.isConfirmed || d.agreed !== undefined,
   description: d.text,
   location: d.place,
-  // A reminder on screen only: a mail would come back into memory as a message.
-  reminders: ["popup:30m"],
+  // A reminder on screen only: a mail would come back into memory as a message. None is `[]`: no reminder at all.
+  reminders: reminderOf(
+    d.reminderMinutes ?? PREFERENCE_DEFAULTS.calendarReminderMinutes
+  ),
 });
 
 /** Appends one line to `appointment-events.jsonl`. */
@@ -270,6 +281,7 @@ const inTurn = oneAtATimeAcross(join(LIFE_STATE_DIR, "appointments.lock"));
 
 /** Brings his calendar in line with the appointments; null when it is not set up, or the night is rewriting its file. */
 async function sync(now: Date) {
+  const reminderMinutes = readPreferences().calendarReminderMinutes;
   const { appointmentsCalendar: appointments } = settings();
   if (!(appointments && isOn("appointmentsCalendar"))) {
     return null;
@@ -340,7 +352,12 @@ async function sync(now: Date) {
   };
   const { create, remove, update } = reconcile(
     list.map((a) =>
-      appointmentDraft(a, confirmed.has(a.id), published.get(a.id))
+      appointmentDraft(
+        a,
+        confirmed.has(a.id),
+        published.get(a.id),
+        reminderMinutes
+      )
     ),
     held,
     isKept

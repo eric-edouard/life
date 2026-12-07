@@ -51,6 +51,7 @@ export interface Where {
 
 /** Everything the checks are worked out from; `decisionsNow` reads it, `decisionsOf` is pure over it. */
 export interface DecisionInputs {
+  askWithinDays?: YourMoveInputs["askWithinDays"];
   /** The people of his directory who may be at an organization of it (`atOrganizationPairsOf`), worked out once by the reader. */
   atOrganizations: readonly AtOrganization[];
   /** The open decisions (`agentQuestionsNow`), each as asked by the agent holding it now, with its session (`HeldRead.cardHolders`). */

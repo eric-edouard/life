@@ -2,6 +2,7 @@ import { expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { realTime } from "../../core/clock";
 import { writeJson } from "../../core/files";
+import { changeSetting, setSettings } from "../../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voices from "../../sources/voice-speakers";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -53,6 +54,22 @@ test("the checks' key moves when a project's situation is written", async () => 
     expect((await decisionsAndKeyNow(null)).key).not.toBe(written);
   } finally {
     rmSync(path, { force: true });
+    queue.mockRestore();
+    locked.mockRestore();
+  }
+});
+
+// Regression case preferences-inbox-rereads: his inbox was kept under a key that never saw `settings.json`, so a
+// preference he changed (`askWithinDays`, `minInterruptImpact`) showed only once another file moved.
+test("preferences-inbox-rereads: the checks' key moves when he changes a preference", async () => {
+  const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
+  const locked = spyOn(lock, "isLocked").mockReturnValue(false);
+  try {
+    const { key } = await decisionsAndKeyNow(null);
+    changeSetting({ preferences: { askWithinDays: 7 } }, "test");
+    expect((await decisionsAndKeyNow(null)).key).not.toBe(key);
+  } finally {
+    setSettings({ preferences: null });
     queue.mockRestore();
     locked.mockRestore();
   }

@@ -1,4 +1,5 @@
 import { clock } from "../../core/clock";
+import { readPreferences } from "../../core/settings";
 import type { MatterIconKey } from "../../records/matter-icon";
 import type { Matter } from "../../records/matter-version";
 import { isUnderway, type Project } from "../../records/truth";
@@ -508,7 +509,11 @@ export async function readHandOutMatters(
   const waiting = waitingIdsOf(stored, clock());
   const owned = ownerHeldIdsOf(stored);
   const today = dayNow();
-  const gateOf = matterGatesOf(stored, clock());
+  const gateOf = matterGatesOf(
+    stored,
+    clock(),
+    readPreferences().minInterruptImpact
+  );
   const hidden = ids(
     ranked.filter(
       isMoveHiddenOf({
