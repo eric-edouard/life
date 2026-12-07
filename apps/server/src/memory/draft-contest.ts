@@ -249,17 +249,17 @@ export function contestOfAskIn(
   const revised = ask.revises
     ? revisedOf(all, ask.revises, ask.changed, by)
     : undefined;
-  // A redraft takes the place of the cards into its chat at once (his yes of 25 Nov 2026, question 10).
-  const replacing = editReplacesOf(all, ask.changed, draft, by, isSending, now);
-  if (replacing && !revised) {
-    return { at: now.toISOString(), replacing };
-  }
   const merged = ask.merges ? waitingOnOf(all, ask.merges, by) : undefined;
   // A merge withdraws the held card at once: past its deadline it stays his until a new card reaches him instead.
   if (merged && Date.parse(merged.held.deadline) <= now.getTime()) {
     throw new Error(
       `Not done: ${merged.held.id} is past its deadline; ask a new card: it takes its place once he sees it.`
     );
+  }
+  // A redraft takes the place of the cards into its chat at once (his yes of 25 Nov 2026, question 10).
+  const replacing = editReplacesOf(all, ask.changed, draft, by, isSending, now);
+  if (replacing && !revised) {
+    return { at: now.toISOString(), replacing };
   }
   const merging = merged ? [merged.held.id, merged.waiting.id] : [];
   if (revised) {

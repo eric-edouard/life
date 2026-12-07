@@ -274,6 +274,17 @@ test("card-past-deadline: its holder merges no waiting draft into a card past it
   await expect(
     draftCard("agt_0a0a", later(3 * DAY), { merges: waiting.id })
   ).rejects.toThrow(`${held.id} is past its deadline`);
+  // Nor as a redraft in another chat of its asker's.
+  await draftCard("agt_0a0a", later(2 * DAY), {}, "120999@g.us");
+  await expect(
+    draftCard(
+      "agt_0a0a",
+      later(3 * DAY),
+      { changed: ["edit:words"], merges: waiting.id },
+      "120999@g.us"
+    )
+  ).rejects.toThrow(`${held.id} is past its deadline`);
+  expect(cardAt(waiting.id, later(3 * DAY))?.state).toBe("waiting");
   expect(cardAt(held.id, later(3 * DAY))?.state).toBe("open");
 });
 
