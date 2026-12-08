@@ -5,7 +5,6 @@ import { errorOf } from "../../core/log-line";
 import { LIFE_ASKER } from "../../core/names";
 import { secretIn } from "../../core/secret";
 import { type PayWith, SETTINGS, settings } from "../../core/settings";
-import { answerIconOf } from "../../records/answer-icon";
 import { KEEP_AT } from "../../records/unit";
 import { readContactStores } from "../../sources/contacts";
 import { pushIdOf } from "../../sources/voice-server-push";
@@ -55,7 +54,7 @@ import { withNetworkIdentities } from "../network-identity";
 import { inboxOrderOf, type OpeningPart, openingPartOf } from "../opening-part";
 import { PERSON_PICTURES_INDEX } from "../party";
 import { rankContextOf, rankedMattersOf } from "../read-open-items";
-import { lifeLinksOf } from "../refs";
+import { shownCardOf } from "../refs";
 import {
   samePersonAsksOf,
   samePersonPairOf,
@@ -497,18 +496,12 @@ export const decisionsOf = (inputs: DecisionInputs): Decision[] => {
           quote
         );
         const card = {
-          ...check,
-          context,
-          lifeLinks: lifeLinksOf(context),
+          ...shownCardOf({ ...check, context }),
           matter:
             cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null,
           onMatters: check.ridesOn.matterIds.flatMap(
             (id) => cardMatterOf(byId.get(id)) ?? []
           ),
-          options: check.options.map((o) => {
-            const icon = answerIconOf(o);
-            return icon ? { ...o, icon } : o;
-          }),
         };
         return {
           ...withComplaintFields(card, inputs.fixing, basis, quote?.text),
