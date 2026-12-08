@@ -14,6 +14,7 @@ struct BlockView: View {
     let block: LifeBlock
     let actions: BlockActions
     @Environment(\.openURL) private var openURL
+    @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     @Environment(LifeStore.self) private var life
 
     var body: some View {
@@ -34,7 +35,7 @@ struct BlockView: View {
             PhraseBlock(text: phrase.text, mine: phrase.mine, lang: phrase.lang)
                 .contextMenu { copy([phrase.text]) }
         case .place(let place):
-            let opens = MapsApp.offered { (UIApplication.shared as any InstalledAppProbe).canOpenURL($0.probe) }
+            let opens = MapsApp.offered { isAppInstalled($0.probe, isEveryAppInstalled: isEveryAppInstalled) }
                 .compactMap { app in
                     app.url(for: place).map { url in PlaceBlock.Open(name: app.name) { openURL(url) } }
                 }
@@ -67,6 +68,16 @@ struct BlockView: View {
 /// deprecation, an error under warnings-as-errors, stays at this one call. Drop it when iOS offers a replacement.
 @MainActor protocol InstalledAppProbe { func canOpenURL(_ url: URL) -> Bool }
 extension UIApplication: InstalledAppProbe {}
+
+extension EnvironmentValues {
+    /// Every app counts as on the phone: the gallery's, to draw what each link shows on a simulator with none.
+    @Entry var isEveryAppInstalled = false
+}
+
+/// Whether an app taking `url` is on the phone (or `isEveryAppInstalled`).
+@MainActor func isAppInstalled(_ url: URL, isEveryAppInstalled: Bool) -> Bool {
+    isEveryAppInstalled || (UIApplication.shared as any InstalledAppProbe).canOpenURL(url)
+}
 
 /// A block's Copy, its lines one under another.
 private func copy(_ lines: [String], title: String = "Copy") -> some View {

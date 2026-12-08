@@ -366,10 +366,13 @@
         }
     }
     extension CatalogView {
-        /// The samples' open-in-app links.
-        private static let whatsApp = URL(string: "https://wa.me/") ?? URL(filePath: "/")
-        private static let telegram = URL(string: "https://t.me/") ?? URL(filePath: "/")
-        private static let line = URL(string: "line://") ?? URL(filePath: "/")
+        /// The samples' chat open links, as §9.2 sends them.
+        private static func chatOpen(_ label: String, _ url: String, fallback: String? = nil) -> ChatOpen {
+            ChatOpen(
+                label: label, url: URL(string: url) ?? URL(filePath: "/"), fallback: fallback.flatMap(URL.init(string:)))
+        }
+        private static let whatsApp = chatOpen("Open in WhatsApp", "whatsapp://send?phone=33600000000")
+        private static let telegram = chatOpen("Open in Telegram", "tg://resolve?domain=lena_moreau")
 
         /// Messaging's pieces over made-up chats (§10.7), each state a screen shows.
         var messagingSamples: [Sample] {
@@ -437,9 +440,7 @@
                                         subline: isTyping ? "WhatsApp" : "Telegram · Lena, Sara and 3 more",
                                         networks: isTyping ? ["whatsapp", "imessage"] : ["telegram"],
                                         isTyping: isTyping,
-                                        open: isTyping
-                                            ? ("Open in WhatsApp", Self.whatsApp, nil)
-                                            : ("Open in Telegram", Self.telegram, nil))
+                                        open: isTyping ? Self.whatsApp : Self.telegram)
                                 }
                         }
                         .frame(height: Metrics.listRow + Metrics.Spacing.l)
@@ -472,14 +473,14 @@
                     FileBubble(kind: .photo, name: "IMG_2042.jpg", look: whatsapp)
                     FileBubble(
                         kind: .photo, name: "IMG_2043.jpg", look: whatsapp, hasFailed: true,
-                        open: ("Open in WhatsApp", Self.whatsApp, nil))
+                        open: Self.whatsApp)
                     FileBubble(kind: .pdf, name: "Lease.pdf", size: 482_000, look: whatsapp, isMine: true)
                     FileBubble(
                         kind: .audio, name: "voice.ogg", look: whatsapp,
                         voice: ("Voice message, 0:08", "I'll be a bit late, start without me", Self.sampleVoice, 8))
                     FileBubble(
                         kind: .photo, name: "IMG_2044.jpg", look: whatsapp, isPresent: false,
-                        open: ("Open in WhatsApp", Self.whatsApp, nil))
+                        open: Self.whatsApp)
                 },
                 Sample("StickerView", route: ("messaging", 8)) {
                     HStack {
@@ -496,7 +497,7 @@
                 },
                 Sample("LoopingVideo", route: ("messaging", 9)) {
                     // A GIF's loop from its page's file; none in the gallery, so what it says when it can't play.
-                    LoopingVideo(url: URL(filePath: "/dev/null"), open: ("Open in WhatsApp", Self.whatsApp, nil))
+                    LoopingVideo(url: URL(filePath: "/dev/null"), open: Self.whatsApp)
                         .frame(width: Metrics.Chat.thumb, height: Metrics.Chat.sticker)
                 },
                 Sample("CallLine", route: ("messaging", 10)) {
@@ -520,12 +521,15 @@
                 },
                 Sample("UnreadDivider", route: ("messaging", 13)) { UnreadDivider() },
                 Sample("OpenInAppLink", route: ("messaging", 14)) {
-                    OpenInAppLink("Check in Telegram", url: Self.telegram)
+                    OpenInAppLink("Check in Telegram", url: Self.telegram.url)
                 },
                 Sample("ChatOpenLink", route: ("messaging", 15)) {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                        ChatOpenLink(open: ("Open in WhatsApp", Self.whatsApp, nil))
-                        ChatOpenLink(open: ("Open LINE", Self.line, nil))
+                        ChatOpenLink(open: Self.whatsApp)
+                        ChatOpenLink(
+                            open: Self.chatOpen(
+                                "Open in Instagram", "https://ig.me/m/lena.moreau", fallback: "instagram://direct-inbox"))
+                        ChatOpenLink(open: Self.chatOpen("Open LINE", "line://"))
                     }
                 },
             ]

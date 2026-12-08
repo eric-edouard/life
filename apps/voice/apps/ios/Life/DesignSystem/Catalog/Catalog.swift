@@ -73,8 +73,9 @@ import Wire
                     if page == "aura" { EdgeView(state: state, aura: aura) }
                 }
                 .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(Self.scheme)
+                .environment(\.isEveryAppInstalled, true)
             } else {
-                CatalogGallery(groups: groups, close: close)
+                CatalogGallery(groups: groups, close: close).environment(\.isEveryAppInstalled, true)
             }
         }
 

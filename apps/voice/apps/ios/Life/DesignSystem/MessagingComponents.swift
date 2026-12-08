@@ -199,9 +199,8 @@ struct ChatPageHead: ToolbarContent {
     /// The chat's networks: one, or a merged chat's.
     var networks: [String] = []
     var isTyping = false
-    /// The shown label ("Open in WhatsApp", "Open LINE") and the link that opens the chat there; nil: no app on the phone
-    /// takes it.
-    var open: (label: String, url: URL, fallback: URL?)?
+    /// Where the chat opens in its app; nil: no app on the phone takes it.
+    var open: ChatOpen?
     var openInfo: () -> Void = {}
 
     var body: some ToolbarContent {
@@ -454,35 +453,26 @@ struct UnreadDivider: View {
     }
 }
 
-/// "Open in <app>", or "Open <app>" when the link is only the app's root, for a chat or its file (§9.2): shown only when an app on the phone takes the chat (`canOpenURL` of the
-/// app's root, else of the link; its scheme is in `LSApplicationQueriesSchemes`). A tap opens the exact thread; an
-/// `https` link opens only in its app (`.universalLinksOnly`), never Safari, and when it can't, the app's root does.
+/// A chat's open link (`ChatOpen`, §9.2) in the one open-in-app look: shown only when an app on the phone takes it
+/// (`ChatOpen.isShown`, its scheme in `LSApplicationQueriesSchemes`). A tap opens the exact thread; an `https` link
+/// opens only in its app (`.universalLinksOnly`), never Safari, and when it can't, the app's root does.
 struct ChatOpenLink: View {
-    /// The server's shown label as is ("Open in WhatsApp" for the exact thread, "Open LINE" for only the app's root),
-    /// the link, and the app's root, which the server sends exactly when the link is `https` (§9.2).
-    let open: (label: String, url: URL, fallback: URL?)
+    let open: ChatOpen
+    @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
 
     var body: some View {
-        // `canOpenURL` of an `https` link is always true, so it says nothing installed: such a link shows only with its root.
-        if let probe = open.fallback ?? (Self.isUniversal(open.url) ? nil : open.url),
-            (UIApplication.shared as any InstalledAppProbe).canOpenURL(probe)
-        {
+        if open.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) }) {
             OpenInAppLink(open.label, url: open.url)
                 .environment(
                     \.openURL,
-                    OpenURLAction { url in
-                        Self.open(url, fallback: open.fallback)
+                    OpenURLAction { _ in
+                        UIApplication.shared.open(
+                            open.url, options: open.isUniversal ? [.universalLinksOnly: true] : [:]
+                        ) { isOpened in
+                            if !isOpened, let fallback = open.fallback { UIApplication.shared.open(fallback) }
+                        }
                         return .handled
                     })
         }
     }
-
-    /// Opens `url` in its app, else `fallback`. A custom scheme opens as is: `.universalLinksOnly` would refuse it.
-    private static func open(_ url: URL, fallback: URL?) {
-        UIApplication.shared.open(url, options: isUniversal(url) ? [.universalLinksOnly: true] : [:]) { isOpened in
-            if !isOpened, let fallback { UIApplication.shared.open(fallback) }
-        }
-    }
-
-    private static func isUniversal(_ url: URL) -> Bool { url.scheme == "https" || url.scheme == "http" }
 }

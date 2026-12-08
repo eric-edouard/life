@@ -28,8 +28,8 @@ struct FileBubble: View {
     var isPresent = true
     /// A voice note: "Voice message, 0:08", its words, its sound (its page's temp file) and its length in seconds.
     var voice: (line: String, transcript: String?, audio: URL?, seconds: Double)?
-    /// The app that holds the file, when the Mac doesn't: the shown label ("Open in WhatsApp") and its links.
-    var open: (label: String, url: URL, fallback: URL?)?
+    /// The app that holds the file, when the Mac doesn't.
+    var open: ChatOpen?
 
     @State private var image: UIImage?
 
@@ -114,7 +114,7 @@ private struct PlayDisc: View {
 private struct CouldntShow: View {
     let mark: Glyph.Mark
     let text: String
-    let open: (label: String, url: URL, fallback: URL?)?
+    let open: ChatOpen?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
@@ -299,7 +299,7 @@ private final class FrameRun {
 /// that holds it.
 struct LoopingVideo: View {
     let url: URL
-    var open: (label: String, url: URL, fallback: URL?)?
+    var open: ChatOpen?
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimated
     @State private var isPlayable: Bool?
 
