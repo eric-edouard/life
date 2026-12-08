@@ -3,6 +3,7 @@
 // `apify` need, and a run read back. Prices are Apify's own, per actor: a run's cost is what Apify bills (`usageTotalUsd`),
 // never a price of Life's.
 
+import { clock } from "../core/clock";
 import { refuseOutwardInCopy } from "../core/replay";
 
 const API = "https://api.apify.com/v2";
@@ -52,7 +53,15 @@ interface PricingInfo {
       }
     >;
   };
+  /** When this price takes effect: an actor lists its future prices too. */
+  startedAt?: string;
 }
+
+/** Of an actor's prices (oldest first), the one in force at `now`: the newest started by then. */
+export const priceInForceOf = (infos: PricingInfo[], now: Date) =>
+  infos.findLast(
+    (p) => !p.startedAt || Date.parse(p.startedAt) <= now.getTime()
+  );
 
 /** An actor's price at `tier`: what one event or result costs, and whether a run of it can be capped in dollars. */
 export interface ActorPrice {
@@ -161,7 +170,10 @@ export async function startRun(
     readTier(),
     askApify<{ pricingInfos?: PricingInfo[] }>(path),
   ]);
-  const cap = capOf(actorPriceOf(act.pricingInfos?.at(-1), tier), maxUsd);
+  const cap = capOf(
+    actorPriceOf(priceInForceOf(act.pricingInfos ?? [], clock()), tier),
+    maxUsd
+  );
   const run = await askApify<{ id: string }>(
     `${path}/runs?maxTotalChargeUsd=${cap}`,
     {
