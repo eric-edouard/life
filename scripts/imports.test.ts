@@ -8,6 +8,7 @@ import { repoFiles } from "@life/server/src/core/proc";
 // The rules on what the server's code imports and how it reads now and importance, from one read of it.
 
 const FROM = /\bfrom\s+"(\.{1,2}\/[^"]+)"/g;
+const SPEC = /\bfrom\s+"([^"]+)"/g;
 const NAMED = /import\s*\{([^}]*)\}\s*from\s*"([^"]+)"/g;
 const SPACE = /\s+/;
 const REMCTL = /"bin",\s*"remctl"/;
@@ -388,6 +389,27 @@ test("nothing outside the desk imports it", () => {
   ).toEqual([]);
 });
 
+// Claude Code runs a copy of the plugin (`~/.claude/plugins/cache/life/life/<version>/`), so it imports nothing outside its
+// folder but Claude Code's own types; the server reads only its wire contract, hooks/door.ts (its tests drive the other hooks too).
+test("the Claude plugin is self-contained, and the server imports only its door file", () => {
+  const PLUGIN = "apps/claude-plugin";
+  const outside = repoFiles(LIFE_CODE_DIR, [PLUGIN], [".ts"]).flatMap((f) =>
+    [...readFileSync(join(LIFE_CODE_DIR, f), "utf8").matchAll(SPEC)]
+      .map(([, spec = ""]) =>
+        spec.startsWith(".") ? join(dirname(f), spec) : spec
+      )
+      .filter((to) => to !== "claude-code" && !to.startsWith(`${PLUGIN}/`))
+      .map((to) => `${f} → ${to}`)
+  );
+  expect(outside).toEqual([]);
+  const intoPlugin = [...codeUnder("apps/server/src"), ...codeUnder("scripts")]
+    .flatMap(([f, text]) =>
+      [...text.matchAll(FROM)].map(([, spec = ""]) => join(dirname(f), spec))
+    )
+    .filter((to) => to.startsWith(`${PLUGIN}/`));
+  expect(new Set(intoPlugin)).toEqual(new Set([`${PLUGIN}/hooks/door`]));
+});
+
 // Test code never sits in a production folder (8 Dec 2026 architecture audit, theme 7): fixtures, fakes and harnesses
 // live in test-data/, the desk's own fakes in desk/test-support/, and no production file imports either.
 const TEST_CODE_NAME =
@@ -495,7 +517,6 @@ test("the push relay's modules import only what its container carries", () => {
     "node:",
     "zod",
   ];
-  const SPEC = /\bfrom\s+"([^"]+)"/g;
   expect(
     [
       "apps/server/src/core/clock.ts",

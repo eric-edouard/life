@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   callDoor,
-  DOOR,
   doorsDirOf,
   doorTools,
   type Fetch,
@@ -70,17 +69,13 @@ const readText = (path: string) => Bun.file(path).text();
 /** The plugin's lookup of session `ref`, from the door files. */
 const lookUp = (ref: string) => lookUpSession(readText, doors, ref);
 
-test("the plugin reaches his own Life's door", () => {
-  expect(DOOR).toBe(`http://127.0.0.1:${DOOR_PORT}`);
-});
-
 test("a session is an agent's only by its door file: no route answers without a key", async () => {
   const id = agentWithSession("sess-bakery-1");
   expect(await lookUp("sess-unknown")).toBeNull();
   expect(await lookUp("../sess-bakery-1")).toBeNull();
   const door = await lookUp("sess-bakery-1");
   expect(door?.agent).toBe(id);
-  expect(door?.url).toBe(`${DOOR}/mcp/${id}`);
+  expect(door?.url).toBe(`http://127.0.0.1:${DOOR_PORT}/mcp/${id}`);
   const keyless = await handle(
     new Request("http://127.0.0.1/session/sess-bakery-1")
   );
@@ -165,6 +160,22 @@ test("the send guard answers his turn's calls, and refuses when it can't be aske
   expect(await guardRefusalOf(down, door, "Bash", { command: "ls" })).toContain(
     "refused"
   );
+  // The guard is asked at the door the file names, whatever Life's port.
+  const asked: string[] = [];
+  const elsewhere = {
+    ...door,
+    url: `http://127.0.0.1:50002/mcp/${door.agent}`,
+  };
+  await guardRefusalOf(
+    (url, init) => {
+      asked.push(url);
+      return fetch(url, init);
+    },
+    elsewhere,
+    "Bash",
+    { command: "ls" }
+  );
+  expect(asked).toEqual([`http://127.0.0.1:50002/guard/${door.agent}`]);
   const wrongKey = { ...door, key: "0".repeat(64) };
   expect(
     await guardRefusalOf(fetch, wrongKey, "Bash", { command: "ls" })
