@@ -17,6 +17,8 @@ struct Integration: Decodable, Identifiable {
   /// The app whose own icon it wears, or the design's glyph (`imessage`, `claude`, `voice`…).
   let icon: String
   let id: String
+  /// Setup never offers it (Gmail, Apple Health, Payments, an export not imported): the server's call.
+  let isHiddenInSetup: Bool?
   let name: String
   /// On a messaging integration: true only when its bridge needs app keys or signing in on this Mac.
   let needsSignIn: Bool?

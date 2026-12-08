@@ -14,6 +14,7 @@ import {
   type IntegrationReads,
   integrationFactsOf,
   isDoneOf,
+  isHiddenInSetupOf,
   requirementsOf,
 } from "./integrations";
 
@@ -370,6 +371,19 @@ test("retired sources (git, github) are marked retired so new installs never see
   expect(sourceOf("git").retired).toBe(true);
   expect(sourceOf("github").retired).toBe(true);
   expect(sourceOf("imessage").retired).toBeUndefined();
+});
+
+test("setup leaves out Gmail, Apple Health and an export not imported; the server says so, never a client's list", () => {
+  const hidden = (name: string, on: string[] = []) =>
+    isHiddenInSetupOf(
+      sourceOf(name),
+      reads({ on: new Set(on) as IntegrationReads["on"] })
+    );
+  expect(hidden("gmail")).toBe(true);
+  expect(hidden("apple-health")).toBe(true);
+  expect(hidden("claude")).toBe(true);
+  expect(hidden("claude", ["claude"])).toBe(false);
+  expect(hidden("notes")).toBe(false);
 });
 
 test("fresh-source-omits-everything-range: howFarBackOf omits Everything when no source has an earliest date yet", () => {
