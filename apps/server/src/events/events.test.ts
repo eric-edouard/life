@@ -8,11 +8,7 @@ import { setSettings, settings } from "../core/settings";
 import { readPeople } from "../memory/who";
 import type { SourceEvent } from "../records/source";
 import { ARCHIVE, archiveDb } from "../sources/archived";
-import {
-  openBridged,
-  readEndedBridgedCalls,
-  readEndedLineCalls,
-} from "../sources/bridged";
+import { openBridged, readEndedBridgedCalls } from "../sources/bridged";
 import { toAppleS } from "../sources/imessage";
 import { NETWORKS } from "../sources/networks";
 import { copyWhatsapp, readEndedWhatsappCalls } from "../sources/whatsapp";
@@ -346,7 +342,12 @@ test("default LINE poll recovers a long call by hangup and keeps its chat partic
     add(8, start, "m.text", "old ordinary message");
     add(9, end, "m.text", "unrelated chat", false, "!elsewhere");
     add(10, pollAt + 1, "m.text", "after the poll");
-    const rows = readEndedLineCalls(
+    const line = NETWORKS.find((net) => net.name === "line");
+    if (!line) {
+      throw new Error("missing line network");
+    }
+    const rows = readEndedBridgedCalls(
+      line,
       new Date(pollAt - 7 * DAY),
       new Date(pollAt)
     );
@@ -385,6 +386,33 @@ test("default LINE poll recovers a long call by hangup and keeps its chat partic
     expect(poll(end)).toHaveLength(2);
     expect(poll(end + 7 * DAY)).toHaveLength(2);
     expect(poll(end + 7 * DAY + 1)).toEqual([]);
+  } finally {
+    db.close();
+    rmSync(archiveDb("line"), { force: true });
+    setSettings({ sources: on });
+  }
+});
+
+test("line-long-call-before-context-read-once: a long LINE call that began before the context window is read once", async () => {
+  const pollAt = Date.parse("2026-11-25T12:00:00Z");
+  const since = pollAt - 7 * DAY;
+  const contextStart = since - DAY;
+  const on = settings().sources;
+  const db = openBridged("line", ARCHIVE);
+  try {
+    setSettings({ sources: ["line"] });
+    const add = (id: number, instant: number, text: string) =>
+      db.run(
+        "insert into messages values (?, ?, '!team', 'Team', 'Test Ana', null, 1, ?, 'm.notice', ?, 0, ?)",
+        [id, String(id), iso(instant), text, iso(instant)]
+      );
+    add(1, since - 26 * HOUR, "Voice call (28h0s)");
+    add(2, contextStart + 2 * HOUR, "Missed voice call");
+    add(3, since + 3 * HOUR, "Missed voice call");
+    const people = await readPeople();
+    expect(readEndedCalls(people, undefined, pollAt).map((c) => c.id)).toEqual([
+      "line:!team/1",
+    ]);
   } finally {
     db.close();
     rmSync(archiveDb("line"), { force: true });

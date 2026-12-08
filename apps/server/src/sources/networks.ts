@@ -31,7 +31,7 @@ function metaCallOf(text: string): CallNotice | undefined {
 }
 
 /** LINE reports the whole call in one notice. A bare call label supplies no duration. */
-export function lineCallOf(text: string): CallNotice | undefined {
+function lineCallOf(text: string): CallNotice | undefined {
   const g = LINE_CALL.exec(text)?.groups;
   if (!g || (!g.missed && g.s === undefined)) {
     return;

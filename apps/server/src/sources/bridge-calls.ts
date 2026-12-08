@@ -177,6 +177,27 @@ function neededCallHistory(
   return new Map([...first].filter(([key]) => needed.has(key)));
 }
 
+/** One earlier notice: it extends its open chain, or closes the chain when the gap is a full context. */
+function extendChain(
+  event: SourceEvent,
+  notices: ReadonlyMap<string, CallNotice>,
+  open: Map<string, { at: number; chat: string }>,
+  keep: (event: SourceEvent) => void
+) {
+  const notice = notices.get(event.id);
+  const head = notice && open.get(callKey(event, notice));
+  if (!(notice && head)) {
+    return;
+  }
+  const at = Date.parse(event.at);
+  if (head.at - at >= CALL_CONTEXT) {
+    open.delete(callKey(event, notice));
+  } else {
+    keep(event);
+    head.at = at;
+  }
+}
+
 /** A full gap resets a room and call kind. Keep looking back only for chains that cross the first read edge. */
 export function earlierCallNotices(
   events: SourceEvent[],
@@ -186,6 +207,7 @@ export function earlierCallNotices(
   read: (from: Date, until: Date, chats: string[]) => SourceEvent[]
 ) {
   const earlier: SourceEvent[] = [];
+  const alreadyRead = new Set(events.map((e) => e.id));
   const open = neededCallHistory(events, notices, within);
   let edge = start;
   while (open.size) {
@@ -204,22 +226,12 @@ export function earlierCallNotices(
       new Date(edge),
       chats
     ).toReversed()) {
-      const notice = notices.get(event.id);
-      if (!notice) {
-        continue;
-      }
-      const key = callKey(event, notice);
-      const head = open.get(key);
-      if (!head) {
-        continue;
-      }
-      const at = Date.parse(event.at);
-      if (head.at - at >= CALL_CONTEXT) {
-        open.delete(key);
-      } else {
-        earlier.push(event);
-        head.at = at;
-      }
+      extendChain(event, notices, open, (e) => {
+        // A long call already read (it ended inside the window) still extends its chain, but is not read twice.
+        if (!alreadyRead.has(e.id)) {
+          earlier.push(e);
+        }
+      });
     }
     edge = lower;
   }
