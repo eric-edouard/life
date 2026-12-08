@@ -105,6 +105,7 @@ interface Fold {
   cards: Map<string, Card[]>;
   cursors: Map<string, ChangeCursor>;
   decisionsStamp: string;
+  deletions: Deletions;
   entries: Map<string, ChatEntry>;
   life: Record<string, ChatCursor>;
   marks: Record<string, ChatMarks>;
@@ -144,8 +145,13 @@ export function unreadOf(
   life: ChatCursor | undefined,
   d: Deletions
 ): Pick<ChatEntry, "mine" | "unread" | "unreadFrom"> {
+  let read: ChatMessage[] | undefined;
+  const rows = () => {
+    read ??= m.page(chat, {}, UNREAD_READ_MAX);
+    return read;
+  };
   const net = through?.mine ?? null;
-  const isLifeFurther = Boolean(life && (!net || isPast(life, net)));
+  const isLifeFurther = Boolean(life && (!net || isPastIn(rows, life, net)));
   const mine = isLifeFurther ? (life ?? null) : net;
   if (!through) {
     return { mine, unread: 0, unreadFrom: "network" };
@@ -155,9 +161,10 @@ export function unreadOf(
     return { mine, unread: through.unread, unreadFrom: "network" };
   }
   const { count, isAtBound } = incomingAfter(
-    chatMessagesShownOf(source, m.page(chat, {}, UNREAD_READ_MAX), d),
+    chatMessagesShownOf(source, rows(), d),
     mine,
-    !hasNetwork
+    !hasNetwork,
+    rows
   );
   if (through.unread !== null && through.unread < count) {
     return { mine, unread: through.unread, unreadFrom: "network" };
@@ -169,15 +176,29 @@ export function unreadOf(
   return { mine, unread: count, unreadFrom: from };
 }
 
-/** How many of `rows` (newest first) came from someone else after `bound`, or after his own newest with `isReplyABound`. */
+/**
+ * Whether `a` is past `b` in one chat: two rows of one millisecond by their places in the source's own order (`rows`,
+ * newest first: a bridged `…/10` is past `…/9`), else by `isPast`.
+ */
+function isPastIn(rows: () => ChatMessage[], a: ChatCursor, b: ChatCursor) {
+  if (Date.parse(a.at) !== Date.parse(b.at) || a.id === b.id) {
+    return isPast(a, b);
+  }
+  const ia = rows().findIndex((r) => r.id === a.id);
+  const ib = rows().findIndex((r) => r.id === b.id);
+  return ia >= 0 && ib >= 0 ? ia < ib : isPast(a, b);
+}
+
+/** How many of `shown` (newest first) came from someone else after `bound`, or after his own newest with `isReplyABound`. */
 function incomingAfter(
-  rows: ChatMessage[],
+  shown: ChatMessage[],
   bound: ChatCursor | null,
-  isReplyABound: boolean
+  isReplyABound: boolean,
+  rows: () => ChatMessage[]
 ) {
   let count = 0;
-  for (const r of rows) {
-    if (bound && !isPast({ at: r.at, id: r.id }, bound)) {
+  for (const r of shown) {
+    if (bound && !isPastIn(rows, r, bound)) {
       return { count, isAtBound: true };
     }
     if (isReplyABound && r.fromMe) {
@@ -298,6 +319,23 @@ function rekeyDrifted(
   }
 }
 
+/** Every kept chat's unread counted again over what he deleted now (its summary and read through as kept). */
+function recountUnread(
+  entries: Map<string, ChatEntry>,
+  messagingOf: MessagingOf,
+  at: FoldAt
+) {
+  for (const [ref, e] of entries) {
+    const m = messagingOf(e.source);
+    if (m) {
+      Object.assign(
+        e,
+        unreadOf(e.source, e.summary.chat, m, e.through, at.life[ref], at.d)
+      );
+    }
+  }
+}
+
 /** Re-reads the chats that moved, each source once; a chat no longer read leaves the fold. */
 function refoldMoved(
   entries: Map<string, ChatEntry>,
@@ -368,16 +406,22 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
     const decisionsStamp = deps.decisionsStamp();
     if (isWarm && fold) {
       const moved = movedSince(fold, sources, sync, marks, through.chats);
-      if (peopleStamp !== fold.peopleStamp) {
+      const isPeopleMoved = peopleStamp !== fold.peopleStamp;
+      if (isPeopleMoved) {
         rekeyDrifted(fold.entries, moved, messagingOf);
         fold.people = await deps.people();
       }
+      if (d !== fold.deletions) {
+        recountUnread(fold.entries, messagingOf, at);
+      }
       refoldMoved(fold.entries, sources, moved, at);
-      if (decisionsStamp !== fold.decisionsStamp) {
+      // A re-keyed chat's cards move with it: its source's chat key rule changed with the people stamp.
+      if (decisionsStamp !== fold.decisionsStamp || isPeopleMoved) {
         fold.cards = cardsByRef(deps.cards(), messagingOf);
       }
       Object.assign(fold, {
         decisionsStamp,
+        deletions: d,
         life: through.chats,
         marks,
         peopleStamp,
@@ -392,6 +436,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         ),
         cards: cardsByRef(deps.cards(), messagingOf),
         decisionsStamp,
+        deletions: d,
         life: through.chats,
         marks,
         people: await deps.people(),

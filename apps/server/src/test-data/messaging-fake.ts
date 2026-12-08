@@ -40,11 +40,21 @@ export interface FakeChat {
   name?: string;
 }
 
-const isAfter = (a: ChatCursor, b: ChatCursor) =>
-  a.at > b.at || (a.at === b.at && a.id > b.id);
+/** A bridged source's id order: by its stream as a number (`…/9` before `…/10`). */
+export const isBridgedIdAfter = (a: string, b: string) =>
+  Number(a.slice(a.lastIndexOf("/") + 1)) >
+  Number(b.slice(b.lastIndexOf("/") + 1));
 
-/** A fake source's messaging reads over `chats`, with `add` to write a message and `asked` the chats each `chatList` named. */
-export function fakeMessaging(chats: FakeChat[]) {
+/**
+ * A fake source's messaging reads over `chats`, with `add` to write a message and `asked` the chats each `chatList` named;
+ * one millisecond's rows tie by `isIdAfter` (text order unless told otherwise).
+ */
+export function fakeMessaging(
+  chats: FakeChat[],
+  isIdAfter = (a: string, b: string) => a > b
+) {
+  const isAfter = (a: ChatCursor, b: ChatCursor) =>
+    a.at > b.at || (a.at === b.at && isIdAfter(a.id, b.id));
   const rows: ChatMessage[] = [];
   const asked: string[][] = [];
   const throughs = new Map<string, Partial<ReadThrough>>();

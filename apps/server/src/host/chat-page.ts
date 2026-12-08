@@ -52,7 +52,31 @@ interface Read {
   stream: Stream;
 }
 
-const newestFirst = (a: Read, b: Read) => (isPast(a.m, b.m) ? -1 : 1);
+/**
+ * Each stream's rows (newest first, in its source's own order: only it knows how its ids tie, a bridged `…/10` is newer
+ * than `…/9`) merged newest first: the newest head next, a tie across streams by `isPast`.
+ */
+function mergeNewestFirst(lists: Read[][]): Read[] {
+  const heads = lists.map(() => 0);
+  const headOf = (i: number) => lists[i]?.[heads[i] ?? 0];
+  const out: Read[] = [];
+  for (;;) {
+    let best = -1;
+    for (let i = 0; i < lists.length; i += 1) {
+      const r = headOf(i);
+      const kept = headOf(best);
+      if (r && (!kept || isPast(r.m, kept.m))) {
+        best = i;
+      }
+    }
+    const next = headOf(best);
+    if (!next) {
+      return out;
+    }
+    out.push(next);
+    heads[best] = (heads[best] ?? 0) + 1;
+  }
+}
 const cursorOfRow = (m: ChatMessage): ChatCursor => ({ at: m.at, id: m.id });
 
 /** A page cursor, opaque: one `{at, id}`, or (a merged chat) one per member chat ref. */
@@ -123,7 +147,8 @@ function callStream(
                   (m) =>
                     (!before || isPast(before, m)) &&
                     (!after || isPast(m, after))
-                );
+                )
+                .sort((x, y) => (isPast(x, y) ? -1 : 1));
             },
             source: s.name,
           },
@@ -192,10 +217,10 @@ function pageOver(
             : EPOCH,
         };
   const callStreams = calls(range);
-  const all: Read[] = [
-    ...chatRows.flatMap(({ rows, s }) => rows.map((m) => ({ m, stream: s }))),
-    ...callStreams.flatMap((s) => s.read(at(s)).map((m) => ({ m, stream: s }))),
-  ].sort(newestFirst);
+  const all = mergeNewestFirst([
+    ...chatRows.map(({ rows, s }) => rows.map((m) => ({ m, stream: s }))),
+    ...callStreams.map((s) => s.read(at(s)).map((m) => ({ m, stream: s }))),
+  ]);
   const taken =
     direction === "before" ? all.slice(0, limit) : all.slice(-limit);
   const isEnd = all.length <= limit && full.length === 0;
@@ -404,10 +429,10 @@ function aroundPage(
     before: new Date(Date.parse(rows[0]?.at ?? FAR.toISOString()) + 1),
     since: new Date(rows.at(-1)?.at ?? EPOCH),
   });
-  const taken = [
-    ...rows.map((m) => ({ m, stream })),
-    ...callStreams.flatMap((s) => s.read({}).map((m) => ({ m, stream: s }))),
-  ].sort(newestFirst);
+  const taken = mergeNewestFirst([
+    rows.map((m) => ({ m, stream })),
+    ...callStreams.map((s) => s.read({}).map((m) => ({ m, stream: s }))),
+  ]);
   return { isEnd: false, streams: [...chats, ...callStreams], taken };
 }
 

@@ -5,7 +5,11 @@ import { OWNER_CHANGES } from "../core/owner-changes";
 import { cutOf, type Deletions, NO_DELETIONS } from "../memory/deletions";
 import type { SourceEvent } from "../records/source";
 import { writtenContactKeyOf } from "../sources/contacts";
-import { fakeMessaging, fakePeople } from "../test-data/messaging-fake";
+import {
+  fakeMessaging,
+  fakePeople,
+  isBridgedIdAfter,
+} from "../test-data/messaging-fake";
 import {
   type ChatReadDeps,
   chatFoldReader,
@@ -312,6 +316,25 @@ test("rows in one millisecond, a message and a call, page with no gap or duplica
     )
   );
   expect(paged).toEqual([whole, whole, whole]);
+});
+
+test("a bridged page with two rows in one millisecond pages with no gap or duplicate (stream compared as a number)", async () => {
+  line = fakeMessaging(
+    [{ chat: LINE, isGroup: true, members: ["@a", "@b"] }],
+    isBridgedIdAfter
+  );
+  const id = (n: number) => `line:${LINE}/${n}`;
+  line.add(LINE, { at: at(1), id: id(8), sender: "@a" });
+  line.add(LINE, { at: at(2), id: id(9), sender: "@a" });
+  line.add(LINE, { at: at(2), id: id(10), sender: "@b" });
+  const page = read();
+  const newest = [10, 9, 8].map((n) => `msg:line|${id(n)}`);
+  expect(
+    (await page({ chat: `chat:line|${LINE}` })).messages.map((m) => m.id)
+  ).toEqual(newest);
+  expect(await pagedIds(page, { chat: `chat:line|${LINE}` }, 2)).toEqual(
+    newest
+  );
 });
 
 test("a merged page reads one person's chats newest first, its calls once, each member with its own unread, newest and read point", async () => {

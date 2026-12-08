@@ -443,6 +443,67 @@ test("chat-fold-rekeys-drifted-chat: a WhatsApp `@lid` chat whose phone JID the 
   expect(refsOf(await list({}))).toEqual([chatRefOf("whatsapp", BEN)]);
 });
 
+test("chat-fold-rekeys-drifted-chat: a draft to a `@lid` chat moves to its phone-JID row when the bridge learns it", async () => {
+  const LID = "999@lid";
+  const lid = fakeMessaging([{ chat: LID, members: ["+33600000007"] }]);
+  lid.add(LID, { at: ago(0, -50), id: "l1", sender: "+33600000007" });
+  const phoneOf: Record<string, string> = {};
+  const keyOf = (k: string) => phoneOf[k] ?? k;
+  const stored = (k: string) =>
+    Object.keys(phoneOf).find((l) => phoneOf[l] === k) ?? k;
+  const r = lid.reads;
+  state.sources = [
+    {
+      ...source("whatsapp", wa),
+      messaging: {
+        ...r,
+        chatList: (since, before, options) =>
+          r
+            .chatList(since, before, { chats: options?.chats?.map(stored) })
+            .map((x) => ({ ...x, chat: keyOf(x.chat) })),
+        page: (chat, at, limit) => r.page(stored(chat), at, limit),
+        readChatKeyOf: () => keyOf,
+      },
+    },
+  ];
+  state.cards = [
+    {
+      draft: { channel: "whatsapp", chat: LID, text: "On my way", to: "Zoe" },
+      id: "dec_000000000009",
+      state: "open",
+    } as unknown as ReturnType<ChatReadDeps["cards"]>[number],
+  ];
+  const { list } = reader();
+  const drafts = (a: ChatListAnswer) =>
+    ("chats" in a ? a.chats : []).map((x) => [
+      x.ref,
+      x.draft?.decision ?? null,
+    ]);
+  expect(drafts(await list({}))).toEqual([
+    [chatRefOf("whatsapp", LID), "dec_000000000009"],
+  ]);
+  phoneOf[LID] = BEN;
+  state.peopleStamp = "s1";
+  expect(drafts(await list({}))).toEqual([
+    [chatRefOf("whatsapp", BEN), "dec_000000000009"],
+  ]);
+});
+
+test("chat-fold-deletion-recounts-unread: a message he deletes leaves a warm fold's unread, as a cold fold counts it", async () => {
+  wa.through(BEN, {});
+  wa.add(BEN, { at: ago(0, -9), id: "b2", sender: "+33600000001" });
+  const { list } = reader();
+  const unreadOf = (a: ChatListAnswer) =>
+    "chats" in a
+      ? a.chats.find((x) => x.ref === chatRefOf("whatsapp", BEN))?.unread
+      : -1;
+  expect(unreadOf(await list({}))).toBe(2);
+  state.deletions = { ...NO_DELETIONS, refs: new Set(["msg:whatsapp|b2"]) };
+  state.peopleStamp = "s-del";
+  expect(unreadOf(await list({}))).toBe(1);
+  expect(unreadOf(await reader().list({}))).toBe(1);
+});
+
 test("a read in Life writes chat-read-through.json only and moves that chat's unread alone", async () => {
   wa.through(BEN, {});
   wa.add(BEN, { at: ago(0, -9), id: "b2", sender: "+33600000001" });
