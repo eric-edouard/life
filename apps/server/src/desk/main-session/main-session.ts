@@ -9,7 +9,7 @@ import {
   MAIN_ASK,
   openTurn,
 } from "../../desk-store/desk-read";
-import { MOVE_REASONS } from "../../desk-store/move-read";
+import { MOVE_REASONS, moveOn } from "../../desk-store/move-read";
 import { lifeRefsOf } from "../../memory/refs";
 import {
   type AskFile,
@@ -24,6 +24,7 @@ import {
   roleStartBlockOf,
   standingAgentOf,
 } from "../assignments/role-agents";
+import { movedLinesOf } from "../moves/agent-moves";
 import {
   PrePromptCancelled,
   type RunEnd,
@@ -477,6 +478,9 @@ async function answerNow(
   }
   const { s } = main;
   const a = await runnableAgentOf(desk, main.a);
+  // His switch of its runtime: this turn is its first there, told the old session's delta, as a worker's (`movedLinesOf`).
+  const m = moveOn(db, s);
+  const move = m?.moved_at ? m.ask : null;
   const runtime = desk.runtimes[a.runtime];
   if (!runtime) {
     return failBeforeTurn(`no runtime ${a.runtime}`);
@@ -511,13 +515,21 @@ async function answerNow(
         }
         // A session gone or outgrown is made again, with his last exchanges; a brief changed in code reaches the same one.
         const isFresh = await freshenSession(db, runtime, a);
+        const moved = (
+          await movedLinesOf(desk, move, s, {
+            ...a,
+            session: isFresh ? null : a.session,
+          })
+        )
+          .map((l) => `${l}\n\n`)
+          .join("");
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
         }
         const run = await runtime.talk(
           mainAgentOf(a),
           isFresh ? null : a.session,
-          `${isFresh ? carriedOf(db, entry) : ""}${messageOf(db, ask, entry)}`,
+          `${moved}${isFresh ? carriedOf(db, entry) : ""}${messageOf(db, ask, entry)}`,
           heard.hear,
           signal
         );
@@ -537,6 +549,7 @@ async function answerNow(
           session: { link: run.link, ref: run.ref },
         };
       },
+      move,
       onDispatched: () => {
         // His words reached the session only now: a failure before keeps no retry key, so a retry asks again.
         asked();

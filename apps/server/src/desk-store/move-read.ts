@@ -39,9 +39,10 @@ export interface MoveRow {
   to_runtime: string | null;
 }
 
-/** Why a move failed after apply: its first turn never began, its holder was stopped, the matter closed, the agent he named ended, the runtime could not run, the desk was full. */
+/** Why a move failed after apply: its first turn never began, his next switch replaced it before any, its holder was stopped, the matter closed, the agent he named ended, the runtime could not run, the desk was full. */
 export type MoveFailure =
   | "not_started"
+  | "replaced"
   | "stopped"
   | "matter_closed"
   | "target_ended"
@@ -67,6 +68,7 @@ export const MOVE_REASONS = {
   full: "Too many agents are at work.",
   noHolder: "No agent holds this matter.",
   notStarted: (to: string) => `${to} did not start.`,
+  replaced: "It was switched again before it ran.",
   shape:
     "Name a matter with a runtime or an agent, or an agent with a runtime.",
   stopped: "The agent is stopped.",
@@ -108,6 +110,8 @@ function failureWordsOf(db: Database, m: MoveRow) {
       return MOVE_REASONS.notStarted(
         m.to_runtime ? runtimeWordOf(m.to_runtime) : toName
       );
+    case "replaced":
+      return MOVE_REASONS.replaced;
     case "stopped":
       return MOVE_REASONS.stopped;
     case "matter_closed":
