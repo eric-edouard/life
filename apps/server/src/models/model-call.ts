@@ -21,11 +21,11 @@ export function extractJson(text: string): unknown {
   }
   try {
     return JSON.parse(text.slice(start, end + 1));
-  } catch (e) {
+  } catch {
     const last = [...text.matchAll(FENCED)].at(-1)?.[1];
     try {
       return JSON.parse(last ?? "");
-    } catch {
+    } catch (e) {
       throw failureOf("not_json", (e as Error).message);
     }
   }
