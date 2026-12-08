@@ -75,11 +75,6 @@ const TOTAL_LINE_CAPS: Record<string, number> = {
   "apps/server/src/memory/units.ts": 852,
   "apps/server/src/memory/words.ts": 853,
   "apps/server/src/sources/voice-server.ts": 840,
-  "apps/voice/apps/ios/Kit/Sources/Capture/DrainCoordinator.swift": 1121, // #2349, #2458
-  "apps/voice/apps/ios/Kit/Sources/SourceStore/SourceStore.swift": 825, // #2344
-  "apps/voice/apps/ios/Kit/Tests/UploadTests/UploadTests.swift": 1124, // #2348
-  "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift": 819, // #2343
-  "apps/voice/apps/ios/Life/Onboarding/OnboardingFlowView.swift": 1022, // #2347
 };
 
 let code: Map<string, string> | undefined;
