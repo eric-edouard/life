@@ -61,7 +61,11 @@ struct PlaceAnswer: View {
     var body: some View {
         let opens = MapsApp.offered { isAppInstalled($0.probe, isEveryAppInstalled: isEveryAppInstalled) }
             .compactMap { app in
-                app.url(for: place).map { url in PlaceBlock.Open(name: app.name) { openURL(url) } }
+                app.url(for: place).map { url in
+                    PlaceBlock.Open(name: app.name, mark: app == .apple ? "link.applemaps" : "link.googlemaps") {
+                        openURL(url)
+                    }
+                }
             }
         PlaceBlock(name: place.name, address: place.address, opens: opens)
             .contextMenu {

@@ -104,17 +104,20 @@ enum TextLink {
 struct QuietChip: View {
     let title: String
     let symbol: String?
+    /// An app's own mark from the asset catalogue (a maps app's), before the title.
+    var mark: String?
     var isMuted = false
     var isBusy = false
     var iconTint: Color?
     let action: () -> Void
 
     init(
-        _ title: String, symbol: String? = nil, isMuted: Bool = false, isBusy: Bool = false, iconTint: Color? = nil,
-        action: @escaping () -> Void
+        _ title: String, symbol: String? = nil, mark: String? = nil, isMuted: Bool = false, isBusy: Bool = false,
+        iconTint: Color? = nil, action: @escaping () -> Void
     ) {
         self.title = title
         self.symbol = symbol
+        self.mark = mark
         self.isMuted = isMuted
         self.isBusy = isBusy
         self.iconTint = iconTint
@@ -129,6 +132,9 @@ struct QuietChip: View {
                 } else if let symbol {
                     Image(systemName: symbol).font(.lineStrong).foregroundStyle(iconTint ?? color).accessibilityHidden(
                         true)
+                } else if let mark {
+                    Image(mark).resizable().scaledToFit().frame(width: Metrics.Chat.badge, height: Metrics.Chat.badge)
+                        .clipShape(.rect(cornerRadius: Metrics.Chat.badge / 4)).accessibilityHidden(true)
                 }
                 Text(title).font(.heading)
             }

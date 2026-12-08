@@ -188,11 +188,11 @@ struct ChatListRow: View {
     }
 }
 
-/// A chat page's head in the navigation bar (§10.4): its face or faces over the name and a subline (the network and
-/// who is in it, or "typing…" in `ai`), on the page's leading edge, a tap opening the chat's info; its `ChatOpenLink` on
-/// its own line under them, so no link ever cuts the name short. On no glass of its own. A merged chat shows its
-/// networks' marks in the subline.
-struct ChatPageHead: ToolbarContent {
+/// A chat page's head in the navigation bar (§10.4): its face, or a group's faces, beside the name over a subline (the
+/// network and who is in it, or "typing…" in `ai`), on the bar's leading edge and fitted to its height, a tap opening the
+/// chat's info. On no glass of its own. A merged chat shows its networks' marks in the subline. A page takes it with
+/// `chatPageHead(_:)`, which puts its `ChatOpenLink` on the page under the bar, where a tap reaches it.
+struct ChatPageHead: View {
     let faces: [Party]
     let name: String
     /// "Telegram · Lena, Sara and 3 more".
@@ -204,40 +204,48 @@ struct ChatPageHead: ToolbarContent {
     var open: ChatOpen?
     var openInfo: () -> Void = {}
 
-    var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                head
-                // Room under it for its tap frame, which reaches past its words.
-                if let open { ChatOpenLink(open: open).padding(.bottom, Metrics.Spacing.m) }
-            }
-            .fixedSize()
-        }
-        .sharedBackgroundVisibility(.hidden)
-    }
-
-    private var head: some View {
+    var body: some View {
         Button(action: openInfo) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+            HStack(spacing: Metrics.Spacing.s) {
                 if faces.count > 1 {
-                    StackedFaces(parties: faces)
+                    StackedFaces(parties: faces, size: Metrics.Chat.headFace)
                 } else if let party = faces.first {
                     Face(party: party, size: Metrics.Chat.headFace)
                 }
-                Text(name).font(.rowTitle).foregroundStyle(Palette.fg).lineLimit(1)
-                HStack(spacing: Metrics.Spacing.xs) {
-                    if networks.count > 1 {
-                        ForEach(networks, id: \.self) { NetworkMark(network: $0, size: Metrics.Chat.badge / 4 * 3) }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(name).font(.rowTitle).foregroundStyle(Palette.fg).lineLimit(1)
+                    HStack(spacing: Metrics.Spacing.xs) {
+                        if networks.count > 1 {
+                            ForEach(networks, id: \.self) { NetworkMark(network: $0, size: Metrics.Chat.badge / 4 * 3) }
+                        }
+                        Text(isTyping ? "typing…" : subline).font(.meta)
+                            .foregroundStyle(isTyping ? Palette.ai : Palette.muted).lineLimit(1)
+                            .contentTransition(.opacity)
                     }
-                    Text(isTyping ? "typing…" : subline).font(.meta)
-                        .foregroundStyle(isTyping ? Palette.ai : Palette.muted).lineLimit(1)
-                        .contentTransition(.opacity)
+                    .motion(Motion.standard, value: isTyping)
                 }
-                .motion(Motion.standard, value: isTyping)
             }
         }
         .buttonStyle(.plain)
         .accessibilityHint("Shows the chat's details")
+    }
+}
+
+extension View {
+    /// A chat page under its head: the head in the bar's leading slot, its open link the first line under the bar,
+    /// 24 pt above the messages. Never in the bar itself: what reaches past the bar's frame takes no taps.
+    func chatPageHead(_ head: ChatPageHead) -> some View {
+        toolbar {
+            ToolbarItem(placement: .topBarLeading) { head }.sharedBackgroundVisibility(.hidden)
+        }
+        .safeAreaBar(edge: .top, spacing: 0) {
+            if let open = head.open {
+                ChatOpenLink(open: open)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Metrics.Spacing.l)
+                    .padding(.top, Metrics.Spacing.s).padding(.bottom, Metrics.Spacing.xl)
+            }
+        }
     }
 }
 
@@ -460,35 +468,37 @@ struct UnreadDivider: View {
 /// A chat's open link (`ChatOpen`, §9.2) in the one open-in-app look: shown only when an app on the phone takes it
 /// (`ChatOpen.isShown`, its scheme in `LSApplicationQueriesSchemes`). A tap opens the exact thread; an `https` link
 /// opens only in its app (`.universalLinksOnly`), never Safari, and when it can't, the app's root does. When nothing
-/// opens (the app gone since, or the gallery's every-app pretence), a quiet line takes its place: `ai` only opens.
-/// Laid out at its words, its 44 pt tap frame reaching past them, so it sits on the 8 pt rhythm under what it follows.
+/// opens (the app gone since, or the gallery's every-app pretence), a quiet line under it names the app, until the
+/// phone comes back to Life (he may have installed it meanwhile).
 struct ChatOpenLink: View {
     let open: ChatOpen
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isMissing = false
 
     var body: some View {
-        if isMissing {
-            Text("The app isn't on this phone").font(.meta).foregroundStyle(Palette.muted)
-        } else if open.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) }) {
-            OpenInAppLink(open.label, url: open.url)
-                .buttonStyle(.plain)
-                .environment(
-                    \.openURL,
-                    OpenURLAction { _ in
-                        Task { isMissing = !(await Self.opens(open)) }
-                        return .handled
-                    }
-                )
-                .padding(.vertical, -reach)
+        if open.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) }) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                OpenInAppLink(open.label, url: open.url)
+                    .buttonStyle(.plain)
+                    .environment(
+                        \.openURL,
+                        OpenURLAction { _ in
+                            Task {
+                                isMissing = !(await Self.opens(open))
+                                if isMissing { AccessibilityNotification.Announcement(missing).post() }
+                            }
+                            return .handled
+                        }
+                    )
+                if isMissing { Text(missing).font(.meta).foregroundStyle(Palette.muted).appears(Motion.fade) }
+            }
+            .motion(Motion.standard, value: isMissing)
+            .onChange(of: scenePhase) { _, phase in if phase == .active { isMissing = false } }
         }
     }
 
-    /// How far the tap frame runs past the words, above and below.
-    private var reach: CGFloat {
-        max(0, (Metrics.tapTarget - TypeStep.lineStrong.uiFont(at: typeSize).lineHeight) / 2)
-    }
+    private var missing: String { "\(open.appName) isn't on this phone" }
 
     /// Opens the link, else its app's root; false when neither opens.
     private static func opens(_ open: ChatOpen) async -> Bool {

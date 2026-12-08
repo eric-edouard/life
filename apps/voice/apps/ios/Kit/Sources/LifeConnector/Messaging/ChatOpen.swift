@@ -15,6 +15,13 @@ public struct ChatOpen: Decodable, Sendable, Equatable {
         self.fallback = fallback
     }
 
+    /// The app it opens in, read off the label ("WhatsApp" from "Open in WhatsApp", "LINE" from "Open LINE"): what a
+    /// tap nothing took names ("WhatsApp isn't on this phone").
+    public var appName: String {
+        for prefix in ["Open in ", "Open "] where label.hasPrefix(prefix) { return String(label.dropFirst(prefix.count)) }
+        return label
+    }
+
     /// An `https` link opens only in its app (`.universalLinksOnly`), never Safari; a custom scheme opens as is.
     public var isUniversal: Bool { url.scheme == "https" || url.scheme == "http" }
 

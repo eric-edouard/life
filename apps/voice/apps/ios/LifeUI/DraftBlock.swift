@@ -144,7 +144,7 @@ public struct DraftBlock: View {
                 .modifier(DeliveryLineStyle())
         case .mayHaveGone:
             // Never sent again from here: he checks the chat itself.
-            VStack(alignment: .trailing, spacing: 0) {
+            VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
                 Label {
                     Text("May have gone")
                 } icon: {

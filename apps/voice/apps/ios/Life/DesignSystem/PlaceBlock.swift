@@ -7,6 +7,8 @@ struct PlaceBlock: View {
     struct Open: Identifiable {
         var id: String { name }
         let name: String
+        /// The app's mark in the asset catalogue.
+        var mark: String?
         let run: () -> Void
     }
 
@@ -31,7 +33,7 @@ struct PlaceBlock: View {
             }
             if !opens.isEmpty {
                 FlowLayout(spacing: Metrics.Spacing.s) {
-                    ForEach(opens) { open in QuietChip(open.name, action: open.run) }
+                    ForEach(opens) { open in QuietChip(open.name, mark: open.mark, action: open.run) }
                 }
                 .padding(.leading, Metrics.disc + Metrics.Spacing.m)
             }

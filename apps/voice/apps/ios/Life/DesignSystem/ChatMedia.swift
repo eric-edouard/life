@@ -36,7 +36,7 @@ struct FileBubble: View {
     var body: some View {
         Group {
             if !isPresent {
-                bubble { CouldntShow(mark: kind.mark, text: "Not on your Mac", open: open) }
+                bubble { CouldntShow(text: "Not on your Mac", open: open) }
             } else if kind == .photo || kind == .video {
                 media
             } else {
@@ -66,8 +66,7 @@ struct FileBubble: View {
             } else if hasFailed {
                 bubble {
                     CouldntShow(
-                        mark: kind.mark, text: kind == .video ? "Couldn't load the video" : "Couldn't load the photo",
-                        open: open)
+                        text: kind == .video ? "Couldn't load the video" : "Couldn't load the photo", open: open)
                 }
             } else {
                 Spinner()
@@ -84,7 +83,7 @@ struct FileBubble: View {
             if let voice {
                 VoiceNote(
                     line: voice.line, transcript: voice.transcript, audio: voice.audio, seconds: voice.seconds,
-                    look: look)
+                    look: look, tone: isMine ? .sent : .theirs)
             } else {
                 HStack(spacing: Metrics.Spacing.s) {
                     Glyph(kind.mark).frame(width: Metrics.disc, height: Metrics.disc)
@@ -99,28 +98,29 @@ struct FileBubble: View {
     }
 }
 
-/// A video's play mark on its thumb: `on` on `fg`, read on any picture in either theme.
+/// A video's play mark on its thumb: a white mark on clear glass, as Photos draws it. It sits on the picture, not the
+/// page, so it is the same in both themes.
 private struct PlayDisc: View {
     var body: some View {
-        Glyph(.play, size: Metrics.Chat.playDisc / 2).foregroundStyle(Palette.on)
+        Glyph(.play, size: Metrics.Chat.playDisc / 2).foregroundStyle(.white)
             .frame(width: Metrics.Chat.playDisc, height: Metrics.Chat.playDisc)
-            .background(Palette.fg.opacity(0.85), in: .circle)
+            .glassEffect(.clear, in: .circle)
+            .environment(\.colorScheme, .dark)
             .accessibilityHidden(true)
     }
 }
 
-/// A file Life can't show (its thumb unread, a video that won't play, one the Mac never got): its mark, what went
-/// wrong, and the app that holds it (`ChatOpenLink`) when there is one. Photos, videos and loops say it the same way, in
-/// one compact bubble.
+/// A file Life can't show (its thumb unread, a video that won't play, one the Mac never got): the alert mark, never one
+/// that looks as if it plays, what went wrong, and the app that holds it (`ChatOpenLink`) when there is one. Photos,
+/// videos and loops say it the same way, in one compact bubble.
 private struct CouldntShow: View {
-    let mark: Glyph.Mark
     let text: String
     let open: ChatOpen?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             HStack(spacing: Metrics.Spacing.xs) {
-                Glyph(mark, size: Metrics.Chat.badge)
+                Glyph(.alert, size: Metrics.Chat.badge)
                 Text(text).font(.lineStrong)
             }
             if let open { ChatOpenLink(open: open) }
@@ -137,6 +137,7 @@ private struct VoiceNote: View {
     let audio: URL?
     let seconds: Double
     let look: ChatLook
+    let tone: BubbleTone
     @Environment(PlaybackStore.self) private var playback
 
     private var id: String { audio?.absoluteString ?? "" }
@@ -156,9 +157,12 @@ private struct VoiceNote: View {
                             playback.play(audio, id: id)
                         }
                     } label: {
+                        // The bubble's ink as the disc, so it stands off the bubble as plainly as its words do
+                        // (`ChatColoursTests`), in either theme; the mark in the page's own colour or the sent fill.
                         Glyph(isPlaying ? .pause : .play, size: Metrics.Chat.badge)
+                            .foregroundStyle(tone == .sent ? look.sent : AnyShapeStyle(Palette.on))
                             .frame(width: Metrics.disc, height: Metrics.disc)
-                            .background(look.quoteTint, in: .circle)
+                            .background(look.ink(tone), in: .circle)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(isPlaying ? "Pause" : "Play")
@@ -310,7 +314,7 @@ struct LoopingVideo: View {
             case true?: LoopingPlayer(url: url, isPlaying: playsAnimated)
             case false?:
                 MessageBubble(tone: .theirs, look: .of(nil)) {
-                    CouldntShow(mark: .play, text: "Couldn't play the video", open: open)
+                    CouldntShow(text: "Couldn't play the video", open: open)
                 }
                 .font(.line)
             case nil: Color.clear

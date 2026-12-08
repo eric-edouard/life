@@ -134,10 +134,12 @@ extension View {
 }
 
 /// What leaves Life for the app that holds a chat or its file ("Open in WhatsApp", "Check in WhatsApp"): `ai` words and
-/// the open mark, one look wherever it shows, in a full tap target.
+/// the open mark, one look wherever it shows. Laid out at its words, its 44 pt tap frame reaching past them, so it sits on
+/// the 8 pt rhythm under what it follows.
 public struct OpenInAppLink: View {
     public let title: String
     public let url: URL
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(_ title: String, url: URL) { (self.title, self.url) = (title, url) }
 
@@ -152,5 +154,13 @@ public struct OpenInAppLink: View {
             .contentShape(.rect)
         }
         .accessibilityLabel(title)
+        .accessibilityHint("Opens another app")
+        .accessibilityAddTraits(.isLink)
+        .padding(.vertical, -reach)
+    }
+
+    /// How far the tap frame runs past the words, above and below.
+    private var reach: CGFloat {
+        max(0, (Metrics.tapTarget - TypeStep.lineStrong.uiFont(at: typeSize).lineHeight) / 2)
     }
 }

@@ -430,21 +430,28 @@
                 },
                 Sample("ChatPageHead", route: ("messaging", 3)) {
                     ForEach([false, true], id: \.self) { isTyping in
+                        // As a chat page draws it: the head in the bar, its link under it, 24 pt above the messages.
                         NavigationStack {
-                            Color.clear
-                                .containerBackground(Palette.bg, for: .navigation)
-                                .navigationBarTitleDisplayMode(.inline)
-                                .toolbar {
-                                    ChatPageHead(
-                                        faces: isTyping ? [ana] : group,
-                                        name: isTyping ? "Lena Moreau" : "Climbing Sundays",
-                                        subline: isTyping ? "WhatsApp" : "Telegram · Lena, Sara and 3 more",
-                                        networks: isTyping ? ["whatsapp", "imessage"] : ["telegram"],
-                                        isTyping: isTyping,
-                                        open: isTyping ? Self.whatsApp : Self.telegram)
+                            ScrollView {
+                                MessageBubble(tone: .theirs, look: isTyping ? whatsapp : .of("telegram")) {
+                                    Text("We start at 10")
                                 }
+                                .font(.line).messageSide(isMine: false)
+                                .padding(.horizontal, Metrics.Spacing.l)
+                            }
+                            .scrollDisabled(true)
+                            .containerBackground(Palette.bg, for: .navigation)
+                            .navigationBarTitleDisplayMode(.inline)
+                            .chatPageHead(
+                                ChatPageHead(
+                                    faces: isTyping ? [ana] : group,
+                                    name: isTyping ? "Lena Moreau" : "Climbing Sundays",
+                                    subline: isTyping ? "WhatsApp" : "Telegram · Lena, Sara and 3 more",
+                                    networks: isTyping ? ["whatsapp", "imessage"] : ["telegram"],
+                                    isTyping: isTyping,
+                                    open: isTyping ? Self.whatsApp : Self.telegram))
                         }
-                        .frame(height: Metrics.listRow * 2)
+                        .frame(height: Metrics.listRow * 3)
                     }
                 },
                 Sample("PlatformFilterBar", route: ("messaging", 4)) {
@@ -522,7 +529,7 @@
                 Sample("UnreadDivider", route: ("messaging", 13)) { UnreadDivider() },
                 Sample("OpenInAppLink", route: ("messaging", 14)) {
                     // Its one use besides `ChatOpenLink`: a draft that may have gone, checked in its chat.
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                         Text("May have gone").font(.meta).foregroundStyle(Palette.flag)
                         OpenInAppLink("Check in Telegram", url: Self.telegram.url)
                     }

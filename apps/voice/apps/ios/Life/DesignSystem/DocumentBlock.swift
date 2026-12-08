@@ -1,7 +1,7 @@
 import LifeUI
 import SwiftUI
 
-/// A document Life shows (an invoice): its title, its lines, its total, printed on light paper.
+/// A document Life shows (an invoice): its title, its lines, its total, on the `paper` fill, dark or light with the theme.
 struct DocumentBlock: View {
     let title: String
     let lines: [String]
@@ -17,11 +17,10 @@ struct DocumentBlock: View {
                     Text(kind.prefix(1).uppercased() + kind.dropFirst()).font(.heading).foregroundStyle(Palette.muted)
                 }
             }
-            ForEach(lines, id: \.self) { Text($0).font(.codeBlock) }
+            ForEach(lines, id: \.self) { Text($0).font(.line) }
             if let total { Text(total).font(.rowTitle) }
         }
         .padding(Metrics.Spacing.l).frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(Palette.fg).background(Palette.paper, in: .rect(cornerRadius: Metrics.Radius.block))
-        .environment(\.colorScheme, .light)
     }
 }
