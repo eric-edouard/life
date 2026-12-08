@@ -39,6 +39,14 @@ import Testing
     pages.cameBack(at: away + 600)
     #expect(pages.selectedTab == .messaging)
 
+    // A modal (the pendant, settings) has no tab of its own: after 5 minutes he is back on Life, the modal on top.
+    pages.closeAll(in: .messaging)
+    pages.wentAway(at: away)
+    pages.replace(with: .settings)
+    pages.cameBack(at: away + 600)
+    #expect(pages.selectedTab == .life)
+    #expect(pages.modals.count == 1)
+
     // A tab chosen before he left is no link: after 5 minutes he is back on Life.
     pages.closeAll(in: .messaging)
     pages.wentAway(at: away)

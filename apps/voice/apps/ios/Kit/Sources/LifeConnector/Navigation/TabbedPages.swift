@@ -81,12 +81,12 @@ public final class TabbedPages<Page: TabbedPage> {
     }
 
     /// A link or a push: closes every modal and the target tab's pages, selects it, then opens `what`. A modal target
-    /// closes Life's pages, where it is opened from, and keeps Messaging's and the selected tab.
+    /// closes Life's pages, where it is opened from, and keeps Messaging's and the selected tab; it has no tab of its own,
+    /// so it is no launch tab's target.
     public func replace(with what: Page) {
         let tab = what.isPushed ? what.tab ?? .life : .life
         close(shown.filter { !$0.what.isPushed || $0.tab == tab })
-        if what.isPushed { selectedTab = tab }
-        linkedTab = selectedTab
+        if what.isPushed { selectedTab = tab; linkedTab = tab }
         open(what)
     }
 
