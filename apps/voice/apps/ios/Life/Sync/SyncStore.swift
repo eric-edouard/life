@@ -339,7 +339,7 @@ final class SyncStore {
         var changed = true
         do {
             changed = try await driver.run(capture.status)
-            (pull, tokenRefused) = (PullHealth(), false)
+            reached()
             backUp()
         } catch {
             noteFailure(error)
@@ -368,7 +368,7 @@ final class SyncStore {
     private func pull(wait: Int) async throws {
         guard let driver = setUp() else { return }
         let changed = try await driver.pull(wait: wait)
-        (pull, tokenRefused) = (PullHealth(), false)
+        reached()
         if changed {
             await readState()
         } else {
@@ -377,7 +377,14 @@ final class SyncStore {
         }
     }
 
+    /// The Mac answered: the pull is healthy and his Mac is up (`IncidentNotifier.synced`).
+    private func reached() {
+        (pull, tokenRefused) = (PullHealth(), false)
+        capture.notifier.synced(failure: nil, hasPath: true)
+    }
+
     private func noteFailure(_ error: any Error, isPull: Bool = true, isAsked: Bool = false) {
+        capture.notifier.synced(failure: error, hasPath: path.network != .none)
         if error.isOfflineOrCancelled {
             if isPull { pull.failed(error, isAsked: isAsked) }
             return
