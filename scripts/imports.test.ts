@@ -194,6 +194,11 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
     "apps/server/src/sources/whatsapp-source.ts",
   ]);
   expect(running(MATRIX_SEND)).toEqual(["apps/server/src/sources/matrix.ts"]);
+  // Each other send is wired into its source's descriptor alone.
+  expect(importers(["gmailSend"], "gmail")).toEqual([
+    "apps/server/src/sources/mail-sources.ts",
+  ]);
+  expect(importers(["messagesAppSend"], "messages-app")).toEqual([]);
   // The one iMessage send: only messages-app.ts tells Messages to send.
   expect(running(MESSAGES_APP)).toEqual([
     "apps/server/src/sources/messages-app.ts",
