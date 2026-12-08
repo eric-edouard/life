@@ -14,7 +14,7 @@ import {
   rawSnapshot,
 } from "../backup";
 import { Sha256, sha256Hex } from "../config";
-import { getJob } from "../jobs";
+import { getJob } from "../job-results";
 import type { Services } from "../services";
 import {
   ApiError,

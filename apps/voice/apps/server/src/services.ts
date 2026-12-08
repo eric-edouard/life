@@ -94,7 +94,7 @@ export function services(
     macAble: () => mac.able(),
     macStuckSince: () => mac.stuckSince(),
   });
-  // A transcript stored, by whichever path (jobs.ts `complete`, after its turns and grouping): its
+  // A transcript stored, by whichever path (job-results.ts `complete`, after its turns and grouping): its
   // conversation's voices are read, its clean turns are cut and recognized, the phone hears of it,
   // and its state moves. The 5-minute sweeps catch what a crash cut off.
   worker.onCompleted(async (job) => {

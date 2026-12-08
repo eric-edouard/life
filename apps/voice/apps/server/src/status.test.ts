@@ -18,7 +18,7 @@ import {
 } from "./diagnostics";
 import { idle } from "./dictation";
 import { record } from "./events";
-import type { Job } from "./jobs";
+import type { Job } from "./job-results";
 import { services } from "./services";
 import { setSwitches } from "./switches";
 import { OWNER_TOKEN, testConfig, testDb } from "./testing";
