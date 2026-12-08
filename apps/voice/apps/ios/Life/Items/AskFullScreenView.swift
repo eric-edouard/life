@@ -453,6 +453,7 @@ struct AskFullScreenView: View {
                     isRedoing: card?.change(sent: life.asks.sentChange(ask.ref))?.state == .redoing,
                     isEditingThisDraft: isEditingThisDraft, isConfirmingUndo: $isConfirmingUndo,
                     answer: { id in answer(id, ask: ask) },
+                    answerPicks: { ids in answerPicks(ids, ask: ask) },
                     later: { until in later(ask, until: until) },
                     skip: goOn,
                     undo: { undoTapped(ask) }
@@ -587,6 +588,13 @@ struct AskFullScreenView: View {
                 queueIfOutOfReach: true
             )
         }
+    }
+
+    /// His Done on a multi-select card: every option he ticked, in one answer.
+    private func answerPicks(_ ids: [String], ask: ThreadAsk) {
+        tapped = AskActionsSection.donePicks
+        let target = life.pairedLife
+        Task { await life.answer(AnswerRequest(ref: ask.ref, options: ids), for: target, queueIfOutOfReach: true) }
     }
 
     /// His Later until `until` (none: Life picks); the ask stays open on its new state with Undo, never closed under him.

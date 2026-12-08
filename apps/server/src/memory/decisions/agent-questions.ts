@@ -44,6 +44,7 @@ import {
   type Act,
   actDueOf,
   actOfOption,
+  isPlainNoOf,
   isRevisingOf,
   readAll,
   stateOf,
@@ -492,7 +493,13 @@ function answerProblemOf(
     (options.length === 0 &&
       !note &&
       "pick an option or give his words as `note`.") ||
-    (d.plan && new Set(options).size > 1 && "a plan card takes one pick.") ||
+    (!d.multiSelect &&
+      new Set(options).size > 1 &&
+      "this card takes one pick.") ||
+    (d.multiSelect &&
+      options.length > 1 &&
+      picked.some(isPlainNoOf) &&
+      "its plain no is picked alone.") ||
     (acts.includes("send") &&
       isRevisingOf(d, now) &&
       "he asked to change its draft: the new one comes first.") ||

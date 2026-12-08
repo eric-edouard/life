@@ -81,7 +81,7 @@ import {
   doneSeenByOf,
   doneSeenShownOf,
 } from "./agent-question-lines";
-import { isRevisingOf, readAll } from "./agent-question-state";
+import { isPlainNoOf, isRevisingOf, readAll } from "./agent-question-state";
 import { agentQuestionsNow, isOnMatter } from "./agent-questions";
 import { fixingOf, withComplaintFields } from "./complaint-decisions";
 import { notSentOf } from "./decision-after-answer";
@@ -140,11 +140,17 @@ export const decisionOfAgentQuestion = (
   doneSeenBy: doneSeenByOf(d),
   edits: d.edits ?? null,
   gathered: d.gathered ?? null,
+  multiSelect: d.multiSelect ?? false,
   needs: needsShownOf(d.needs, access, payWith),
   notSent: notSentOf(d),
   options: d.options.map((o) => {
     const role = d.plan && planRoleOf(o.id);
-    return { ...o, ...(role ? { role } : {}), takes: o.takes ?? null };
+    return {
+      ...o,
+      ...(role ? { role } : {}),
+      ...(d.multiSelect && isPlainNoOf(o) ? { plainNo: true } : {}),
+      takes: o.takes ?? null,
+    };
   }),
   plan: d.plan ?? null,
   recommended: d.recommended ?? null,

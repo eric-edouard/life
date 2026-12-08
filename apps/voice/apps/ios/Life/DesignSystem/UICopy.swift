@@ -4,6 +4,7 @@ enum UICopy {
     static let deleted = "Deleted for both of you"
     static let keep = "Keep it"
     static let later = "Later"
+    static let done = "Done"
     static let skip = "Skip"
     static func openChat(_ app: String) -> String { "Open in \(app)" }
     static let queued = "Goes when you’re back"

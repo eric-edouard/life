@@ -50,6 +50,8 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
         /// His pick of it, alone and with no words, is his word that the card's step or matter is done: Life writes an
         /// `outdated` correction no code unsays, so the phone holds it for Undo wherever the card is shown.
         public let ends: Ends?
+        /// On a multi-select card, its plain no: one tap that answers alone, never ticked with others.
+        public let plainNo: Bool?
 
         public enum Ends: String, UnknownTolerant, Sendable {
             case step, matter
@@ -408,6 +410,9 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
     /// The ask this card belongs to (`read_thread`'s `ask`), and the option Life suggests (its id).
     public let ask: String?
     public let recommended: String?
+    /// He may tick several options and send them together with Done (`multiSelect`); its plain no stays one tap.
+    public let multiSelect: Bool?
+    public var isMultiSelect: Bool { multiSelect == true }
     /// A redraft: the older card this one took the place of, and what changed (`changed`).
     public let replacedBy: String?
     /// A draft card's quick edits, a few words each ("More concise"): a tap redrafts (`MainSessionRequest.tap`).

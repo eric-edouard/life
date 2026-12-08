@@ -161,13 +161,15 @@ const PLAIN_NO_IDS = new Set([
   "stop",
 ]);
 
+/** Whether an option is the card's plain no: his drop, never ticked with others on a multi-select card. */
+export const isPlainNoOf = (o: Pick<z.infer<typeof Option>, "icon" | "id">) =>
+  PLAIN_NO_IDS.has(o.id) || (!!o.icon && DROP_ICONS.includes(o.icon));
+
 /** Every card can be dropped for good (his ask of 8 Dec 2026): one its asker gave no plain no gets Life's "Drop". */
 const withDropOf = <D extends { options: z.infer<typeof Option>[] }>(
   d: D
 ): D =>
-  d.options.some(
-    (o) => PLAIN_NO_IDS.has(o.id) || (o.icon && DROP_ICONS.includes(o.icon))
-  )
+  d.options.some(isPlainNoOf)
     ? d
     : {
         ...d,

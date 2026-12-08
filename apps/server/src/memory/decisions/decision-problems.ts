@@ -153,17 +153,26 @@ function answersProblemOf(ask: z.infer<typeof Ask>) {
     (o) => o.id === (ask.recommended ?? ask.options[0]?.id)
   );
   const rest = ask.options.filter((o) => o !== first);
+  const most = ask.multiSelect ? 4 : 3;
+  const wordy = (o: { label: string }) =>
+    o.label.trim().split(WHITESPACE).length > 5;
   return (
-    (ask.options.length > 3 &&
-      'at most 3 options: his own words, "Tell the agent…", are always the card\'s last answer (fetch("ask/options"))') ||
+    multiSelectProblemOf(ask) ||
+    (ask.options.length > most &&
+      `at most ${most} options: his own words, "Tell the agent…", are always the card's last answer (fetch("ask/options"))`) ||
     (new Set(labels).size !== labels.length && "option labels repeat") ||
     (ask.options.some((o) => TELL.test(o.label.trim())) &&
       'no option is "Tell the agent…": his own words are always the card\'s last answer (fetch("ask/options"))') ||
     (ask.options.some((o) => AGENT_CONTROL.test(o.label.trim())) &&
       "no option controls the agent (stop, pause, restart): that is his agent sheet's, and a pick of it only says the word") ||
-    ((first?.label.trim() ?? "").split(WHITESPACE).length > 5 &&
+    (ask.multiSelect &&
+      ask.options.some(wordy) &&
+      "each option's `label` is at most five words") ||
+    (first &&
+      wordy(first) &&
       "the recommended option's `label` is at most five words") ||
-    (rest.some((o) => o.label.trim().length > SHARED_ROW_CHARS) &&
+    (!ask.multiSelect &&
+      rest.some((o) => o.label.trim().length > SHARED_ROW_CHARS) &&
       `an option other than the recommended one is at most ${SHARED_ROW_CHARS} characters: they share the row below it`) ||
     (ask.options.some((o) => o.icon && isLifeActIcon(o.icon)) &&
       'the icons send, add_to_calendar, done and agent are Life\'s: it draws them on the options it acts on (fetch("ask/options"))') ||
@@ -173,6 +182,19 @@ function answersProblemOf(ask: z.infer<typeof Ask>) {
       'an `ends` option closes the step or matter: no icon (Life draws done), or `drop` or `no` (fetch("ask/options"))') ||
     (ask.options.some((o) => o.icon && (o.outgoing || o.adds || o.looks)) &&
       'an `outgoing`, `adds` or `looks` option has no `icon`: Life draws its own (fetch("ask/options"))')
+  );
+}
+
+/** A multi-select card is a choice among things: no draft, plan or option Life acts on (each is one pick's act). */
+function multiSelectProblemOf(ask: z.infer<typeof Ask>) {
+  return (
+    ask.multiSelect &&
+    (ask.draft !== undefined ||
+      ask.plan !== undefined ||
+      ask.options.some(
+        (o) => o.outgoing || o.ends || o.looks || o.adds || o.runs || o.takes
+      )) &&
+    'a `multiSelect` card has no `draft`, no `plan` and no option mark: ask those on a card of their own (fetch("ask/options"))'
   );
 }
 
