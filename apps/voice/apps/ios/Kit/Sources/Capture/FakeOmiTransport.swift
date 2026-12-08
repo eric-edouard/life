@@ -187,7 +187,8 @@
                 clear()
             }
             guard id == ringID else { return notify(.ack(status: 11)) }
-            guard to >= read, to <= write else { return notify(.ack(status: 10)) }
+            // Idempotent (caps 0x04): a sequence already freed is a success that frees nothing.
+            guard to <= write else { return notify(.ack(status: 10)) }
             free(below: to)
             notify(.ack(status: 0))
         }
