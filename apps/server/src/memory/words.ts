@@ -20,6 +20,7 @@ import {
   turnsOverlapping,
   type VoiceTurn,
 } from "../sources/voice-server/voice-turns";
+import { callSpanOf } from "./call-line";
 import { PAGE, readChats, readWhoChats } from "./chat-events";
 import { communicationStylesOf } from "./communication-styles";
 import { deletedWordsOf } from "./deletions";
@@ -55,7 +56,6 @@ import { dayUnitId } from "./unit-ids";
 import {
   type Built,
   builtFor,
-  callSpanOf,
   clip,
   conversationKeyOf,
   isFrozen,

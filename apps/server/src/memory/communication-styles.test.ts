@@ -52,7 +52,10 @@ test("Life's output, the agent's reports, calls and bulk mail are never writing 
     msg(1, true, { text: "kept" }),
     msg(2, true, { chat: lifeChat(), text: "life brief" }),
     msg(3, true, { source: "agent", text: "agent report" }),
-    msg(4, false, { phoneCall: { seconds: 30, video: false }, text: "" }),
+    msg(4, false, {
+      phoneCall: { history: null, seconds: 30, video: false },
+      text: "",
+    }),
     msg(5, false, { bulk: true, source: "mail", text: "newsletter" }),
   ]);
   expect(chat.map((m) => m.text)).toEqual(["kept"]);

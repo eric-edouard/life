@@ -1,17 +1,11 @@
 import { DAY, HOUR, MIN } from "../core/clock";
 import { redact } from "../core/redact";
 import { chatGroups, type SourceEvent } from "../records/source";
+import { callLine, callWindowsOf } from "./call-line";
 import type { DetailLine } from "./details";
 import { OWNER, projectPeopleAndChatsOf, type Truth } from "./read-truth";
 import { sourceOf } from "./sources";
-import {
-  callLine,
-  callWindowsOf,
-  chatPerson,
-  clip,
-  holdsName,
-  UNKNOWN,
-} from "./units";
+import { chatPerson, clip, holdsName, UNKNOWN } from "./units";
 import type { People } from "./who";
 import { messageLine } from "./words";
 import { offsetAt, time } from "./zones";

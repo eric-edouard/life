@@ -33,7 +33,6 @@ export const whatsappSource: Descriptor = {
   group: isWhatsappGroup,
   // A 1:1 chat's handle: its phone, else its `@lid` (read as its phone where the bridge knows it).
   handleOf: (key: string) => phoneOf(key) ?? whatsappHandleOf(key),
-  hasTwoCallRecords: true,
   incoming: (from?: number) => incomingArchived("whatsapp", "id", from),
   integration: network.integration,
   kind: "chat",
