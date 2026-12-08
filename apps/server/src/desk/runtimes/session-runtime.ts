@@ -67,6 +67,8 @@ interface Kept {
 /** One adapter process on one session (`open`): a prompt at a time on it, until `close`. */
 export interface Connection {
   close: () => Promise<void>;
+  /** Compacts the session through its runtime's own compaction, on a process opened for it (`Open`'s `isCompact`): resolves once compacted, rejects when it did not. */
+  compact?: () => Promise<void>;
   /** Settles when the adapter's process is gone. */
   exited: Promise<void>;
   /** Sets what holds on every request of the session (`Agent.inForce`), set before each prompt. */
@@ -256,8 +258,8 @@ export function turnSlot<T extends ActiveTurnBase>(
 /** What the one runtime reads of a runtime's host row: whether it can run, a session's state when no run of the desk holds it, its link, its open on his Mac, its listing in his app. */
 export interface SessionRow {
   block: () => Promise<string | undefined>;
-  /** The prompt that compacts a session (Claude's `/compact`); none: the runtime has no `compact`. */
-  compactPrompt?: string;
+  /** Whether its sessions compact on Life's ask (`Connection.compact`); else the runtime has no `compact`. */
+  canCompact?: boolean;
   continueOnMac?: (a: Agent, ref: string) => Promise<void>;
   link: (ref: string) => string;
   listInApp?: (a: Agent, ref: string) => Promise<void>;
@@ -269,7 +271,7 @@ export interface SessionRow {
 /**
  * Opens a process on session `resume` (none: a new one) for agent `a`; `opening.kill` kills it while it opens. `isAsk`:
  * it answers the owner (`talk`), so it thinks at an ask's effort when the agent names none, and re-renders standing
- * instructions fresh on every open. `isCompact`: it runs only Life's own compaction (`SessionRow.compactPrompt`).
+ * instructions fresh on every open. `isCompact`: it runs only Life's own compaction (`Connection.compact`).
  */
 export type Open = (
   a: Agent,
@@ -509,36 +511,33 @@ export function sessionRuntime(
     };
   }
 
-  /** The kept session on `ref` while its talk runs. */
+  /** The kept session on `ref` while its talk runs; never a compaction run (`isCompact`), which takes no words. */
   const answeringOn = (ref: string) =>
-    [...kept.values()].find((k) => k.ref === ref && k.isPrompting && k.c);
+    [...kept.values()].find(
+      (k) => k.ref === ref && k.isPrompting && !k.isCompact && k.c
+    );
 
   const runtime: Runtime = {
     block: row.block,
     async cancel(ref) {
       await answeringOn(ref)?.c?.stop();
     },
-    compact:
-      row.compactPrompt === undefined
-        ? undefined
-        : async (a, ref) => {
-            const prompt = row.compactPrompt as string;
-            // An idle kept process on it is let go first; one answering refuses (`keptOf`).
-            const k = await keptOf(a, ref, { isAsk: true, isCompact: true });
-            try {
-              // Its standing instructions ride on the session's own prompt: nothing goes before the command.
-              const end = await promptOn(
-                k,
-                { ...a, inForce: undefined },
-                prompt
-              ).ended;
-              if (!end.ok) {
-                throw new Error(end.why ?? "it did not compact");
-              }
-            } finally {
-              await closeKept(k);
+    compact: row.canCompact
+      ? async (a, ref) => {
+          // An idle kept process on it is let go first; one answering refuses (`keptOf`).
+          const k = await keptOf(a, ref, { isAsk: true, isCompact: true });
+          try {
+            if (!k.c?.compact || k.isPrompting || kept.get(a.id) !== k) {
+              throw new SessionLive(`session ${k.ref} is answering or closed`);
             }
-          },
+            k.isPrompting = true;
+            clearTimeout(k.timer);
+            await k.c.compact();
+          } finally {
+            await closeKept(k);
+          }
+        }
+      : undefined,
     continueOnMac:
       row.continueOnMac &&
       (async (a, ref) => {

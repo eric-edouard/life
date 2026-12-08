@@ -7,7 +7,7 @@ import { linesOf } from "../../core/files";
 import { log } from "../../core/log";
 import { AGENT_ACTS, LIFE_CODE_DIR } from "../../core/paths";
 import { cliEnv, HOME } from "../../core/platform";
-import { exec, firstLine, readLoginEnv, readProgram } from "../../core/proc";
+import { exec, firstLine, readLoginEnv } from "../../core/proc";
 import {
   claudeExchangesOf,
   codexExchangesOf,
@@ -31,15 +31,15 @@ import {
 
 export type SessionState = "running" | "idle" | "gone";
 
-/** `Runtime.block` for a CLI: why `<program> --version` fails, none when it answers. */
-export async function readCliBlock(program: string) {
-  const r = await exec([readProgram(program), "--version"], {
-    env: cliEnv(),
+/** Codex's `Runtime.block`: why `<program> login status` fails in the home its sessions run on (his, or Life's own for a second Life), none once signed in. */
+export async function readCodexBlock(program: string, isOwn: boolean) {
+  const r = await exec([program, "login", "status"], {
+    env: { ...cliEnv(), ...(isOwn ? {} : { CODEX_HOME }) },
     timeout: 5000,
   });
   return r.code === 0
     ? undefined
-    : `${program} --version failed: ${r.stderr.slice(-200) || r.code}`;
+    : `codex login status: ${(r.stdout + r.stderr).trim().slice(-200) || r.code}`;
 }
 
 /** Keys Life holds behind his yes (his word of 22 Nov 2026): an agent reaches their service only through a card he answered. */

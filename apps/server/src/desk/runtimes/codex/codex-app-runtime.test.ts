@@ -13,7 +13,7 @@ import { CODEX_HOME } from "../../../models/providers/codex";
 import { readsOf } from "../connector-reads";
 import { type Agent, READS_SERVER, type Update } from "../contract";
 import { doorOf } from "../door-keys";
-import { CODEX_GUARD_KEY } from "../host-sessions";
+import { CODEX_GUARD_KEY, readCodexBlock } from "../host-sessions";
 import {
   approvalReplyOf,
   codexAppRuntime,
@@ -55,7 +55,12 @@ beforeAll(() => {
   writeFileSync(
     fakeCodex,
     `#!${process.execPath}
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
+if (process.argv[2] === "login") {
+  const isOut = existsSync(${JSON.stringify(join(fakeDir, "signed-out"))});
+  console.log(isOut ? "Not logged in" : "Logged in using ChatGPT");
+  process.exit(isOut ? 1 : 0);
+}
 const log = ${JSON.stringify(logFile)};
 let threadCounter = 0;
 let turnCounter = 0;
@@ -124,6 +129,17 @@ process.stdin.on("data", (chunk) => {
       send({ method: "item/agentMessage/delta", params: { delta: "codex:" + text, itemId: "i1", threadId: msg.params.threadId, turnId } });
       send({ method: "thread/tokenUsage/updated", params: { threadId: msg.params.threadId, tokenUsage: { last: { cachedInputTokens: 10, cacheWriteInputTokens: 0, inputTokens: 60, outputTokens: 8, reasoningOutputTokens: 3, totalTokens: 68 }, modelContextWindow: 200000, total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId } });
       send({ method: "turn/completed", params: { threadId: msg.params.threadId, turn: { error: null, id: turnId, status: "completed" } } });
+    } else if (msg.method === "thread/compact/start") {
+      send({ id: msg.id, result: {} });
+      const t = { threadId: msg.params.threadId, turnId: "compact_" + msg.params.threadId };
+      if (existsSync(${JSON.stringify(join(fakeDir, "compact-hangs"))})) continue;
+      if (existsSync(${JSON.stringify(join(fakeDir, "compact-fails"))})) {
+        send({ method: "turn/completed", params: { threadId: t.threadId, turn: { error: { message: "Test: compaction failed" }, id: t.turnId, status: "failed" } } });
+        continue;
+      }
+      send({ method: "turn/started", params: { threadId: t.threadId, turn: { id: t.turnId, status: "inProgress" } } });
+      send({ method: "item/completed", params: { item: { id: "c1", type: "contextCompaction" }, ...t } });
+      send({ method: "turn/completed", params: { threadId: t.threadId, turn: { error: null, id: t.turnId, status: "completed" } } });
     } else if (msg.method === "turn/steer") {
       send({ id: msg.id, result: {} });
     } else if (msg.method === "thread/unsubscribe") {
@@ -485,4 +501,63 @@ test("a steer goes into the running turn by `turn/steer`, even right after launc
     ["turn/steer", expect.stringMatching(TURN_ID), "news two"],
   ]);
   await rt.stop(s.ref);
+});
+
+test("Codex is blocked while its home is signed out (`codex login status`), and compacts a thread by `thread/compact/start` once its compaction item came", async () => {
+  const rt = codexAppRuntime(false, 5000, 5000, {
+    readProgram: () => fakeCodex,
+  });
+  expect(await rt.block()).toBeUndefined();
+  const signedOut = join(fakeDir, "signed-out");
+  writeFileSync(signedOut, "");
+  try {
+    expect(await rt.block()).toContain("Not logged in");
+  } finally {
+    rmSync(signedOut);
+  }
+  writeFileSync(logFile, "");
+  const s = await rt.start(agent, "hello");
+  await s.ended;
+  await rt.compact?.(agent, s.ref);
+  const methods = readFileSync(logFile, "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => (JSON.parse(l) as { msg: { method?: string } }).msg.method);
+  expect(methods).toContain("thread/compact/start");
+  await rt.stop(s.ref);
+});
+
+test("a Codex compaction that fails says why, and one stopped while it runs ends at once", async () => {
+  const rt = codexAppRuntime(false, 5000, 5000, {
+    readProgram: () => fakeCodex,
+  });
+  const s = await rt.start(agent, "hello");
+  await s.ended;
+  const fails = join(fakeDir, "compact-fails");
+  writeFileSync(fails, "");
+  try {
+    await expect(rt.compact?.(agent, s.ref)).rejects.toThrow(
+      "Test: compaction failed"
+    );
+  } finally {
+    rmSync(fails);
+  }
+  const hangs = join(fakeDir, "compact-hangs");
+  writeFileSync(hangs, "");
+  try {
+    const compacting = rt.compact?.(agent, s.ref);
+    await Bun.sleep(100);
+    await rt.stop(s.ref);
+    await expect(compacting).rejects.toThrow("cancelled");
+  } finally {
+    rmSync(hangs);
+  }
+});
+
+test("Codex's sign-in check runs in the home its sessions run on: his, or Life's own for a second Life", async () => {
+  const probe = join(fakeDir, "login-probe");
+  writeFileSync(probe, '#!/bin/sh\necho "home=$CODEX_HOME"\nexit 1\n');
+  chmodSync(probe, 0o755);
+  expect(await readCodexBlock(probe, false)).toContain(`home=${CODEX_HOME}`);
+  expect(await readCodexBlock(probe, true)).toBe("codex login status: home=");
 });

@@ -364,6 +364,11 @@ export const piOpenOf =
         isProviderError: false,
         logged: { error: c.stop ?? "ended" },
       });
+      // What it was asked and never answered (a compaction, a steer) fails: nothing waits on a gone process.
+      for (const answer of answers.values()) {
+        answer({ error: "pi exited", success: false, type: "response" });
+      }
+      answers.clear();
     });
     const loadExtension = ask({ type: "get_commands" }).then((listed) => {
       if (
@@ -430,8 +435,16 @@ export const piOpenOf =
     const steer = async (text: string) =>
       turns.current !== undefined &&
       (await ask({ message: text, type: "steer" })).success === true;
+    /** pi's own compaction (its `compact` command), between runs. */
+    const compact = async () => {
+      const r = await ask({ type: "compact" });
+      if (r.success !== true) {
+        throw new Error(r.error ?? "it did not compact");
+      }
+    };
     return {
       close,
+      compact,
       exited,
       inForce,
       isInForceOnEveryRequest: true,

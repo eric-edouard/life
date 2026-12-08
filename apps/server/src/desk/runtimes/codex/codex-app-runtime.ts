@@ -20,7 +20,7 @@ import {
   codexHooksBody,
   guardEnv,
   loginEnvLess,
-  readCliBlock,
+  readCodexBlock,
   readCodexExchanges,
   readCodexHooksTrust,
   readCodexSessionFolder,
@@ -339,6 +339,30 @@ function handleNotification(
   }
 }
 
+/** Life's compaction under way on a thread (`compact`): its turn's end settles it, compacted once its item came. */
+type Compacting = PromiseWithResolvers<void> & { isCompacted: boolean };
+
+/** What a notice between turns tells compaction `c`: its item, then its turn's end. */
+function heardCompaction(
+  c: Compacting,
+  method: string,
+  params: Record<string, unknown>
+) {
+  const item = params.item as { type?: string } | undefined;
+  if (method === "item/completed" && item?.type === "contextCompaction") {
+    c.isCompacted = true;
+  } else if (method === "turn/completed") {
+    const turn = params.turn as
+      | { error?: { message?: string } | null; status?: string }
+      | undefined;
+    if (c.isCompacted && turn?.status === "completed") {
+      c.resolve();
+    } else {
+      c.reject(new Error(turn?.error?.message ?? "it did not compact"));
+    }
+  }
+}
+
 /** A cancelled turn's end. */
 const CANCELLED = {
   end: { ok: false, why: "cancelled" },
@@ -372,6 +396,7 @@ const openOf =
       server.request,
       silentWithin
     );
+    let compacting: Compacting | undefined;
     const ear = {
       onExit: () => {
         turns.current?.resolve({
@@ -379,6 +404,7 @@ const openOf =
           isProviderError: false,
           logged: { error: "exited" },
         });
+        compacting?.reject(new Error("codex app-server exited"));
         gone.resolve();
       },
       onNotice: (method: string, params: Record<string, unknown>) => {
@@ -387,6 +413,9 @@ const openOf =
           handleNotification(method, params, turn);
           onNotified(method, params, turn);
           return;
+        }
+        if (compacting) {
+          heardCompaction(compacting, method, params);
         }
         // The thread's lifetime totals, replayed by `thread/resume` before its first turn.
         const total = (
@@ -402,6 +431,8 @@ const openOf =
     /** Lets the thread go: unsubscribed, the server kept for the others. */
     const close = () => {
       isClosed = true;
+      // A compaction stopped (his ask, its deadline) hears no more of its thread: it ends here.
+      compacting?.reject(new Error("cancelled"));
       if (ref) {
         server.release(ref);
       }
@@ -524,8 +555,23 @@ const openOf =
         );
     };
 
+    /** Codex's own compaction of the thread (`thread/compact/start`), between turns. */
+    const compact = async () => {
+      const c = { ...Promise.withResolvers<void>(), isCompacted: false };
+      // Settled by a notice, the server's exit or `close`, whichever comes first; awaited below.
+      c.promise.catch(() => undefined);
+      compacting = c;
+      try {
+        await server.request("thread/compact/start", { threadId: ref });
+        await c.promise;
+      } finally {
+        compacting = undefined;
+      }
+    };
+
     return {
       close,
+      compact,
       exited: gone.promise,
       inForce: (text: string) => {
         inForce = text;
@@ -538,8 +584,9 @@ const openOf =
   };
 
 /** Codex's host row (`SessionRow`). */
-const codexSessionRow = (isOwn: boolean): SessionRow => ({
-  block: () => readCliBlock("codex"),
+const codexSessionRow = (isOwn: boolean, program: string): SessionRow => ({
+  block: () => readCodexBlock(program, isOwn),
+  canCompact: true,
   link: (ref) => `codex://threads/${ref}`,
   readExchanges: (ref) => readCodexExchanges(ref, isOwn),
   readSessionFolder: (ref) => readCodexSessionFolder(ref, isOwn),
@@ -562,7 +609,7 @@ export const codexAppRuntime = (
   );
   return {
     ...sessionRuntime(
-      codexSessionRow(isOwn),
+      codexSessionRow(isOwn, (deps.readProgram ?? readProgram)("codex")),
       openOf(isOwn, launchWithin, pause, serverOf, deps.silentWithin),
       keepWarm
     ),
