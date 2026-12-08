@@ -1,13 +1,20 @@
 import SwiftUI
 
-/// A place as a wide tile: a pin, its name over its address, "Maps" on the right; a tap opens Maps.
+/// A place as a wide tile: a pin, its name over its address, then a quiet chip for each maps app it opens in (Apple
+/// Maps, Google Maps: whichever the phone has, both when it has both).
 struct PlaceBlock: View {
+    struct Open: Identifiable {
+        var id: String { name }
+        let name: String
+        let run: () -> Void
+    }
+
     let name: String
     let address: String
-    var tap: () -> Void = {}
+    var opens: [Open] = []
 
     var body: some View {
-        Button(action: tap) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             HStack(spacing: Metrics.Spacing.m) {
                 Glyph(.pin)
                     .foregroundStyle(Palette.muted)
@@ -20,14 +27,17 @@ struct PlaceBlock: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text("Maps").font(.meta).foregroundStyle(Palette.faint)
             }
-            .foregroundStyle(Palette.fg)
-            .padding(.vertical, Metrics.Spacing.m)
-            .padding(.horizontal, Metrics.Spacing.l)
-            .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
-            .contentShape(.rect)
+            if !opens.isEmpty {
+                FlowLayout(spacing: Metrics.Spacing.s) {
+                    ForEach(opens) { open in QuietChip(open.name, action: open.run) }
+                }
+                .padding(.leading, Metrics.disc + Metrics.Spacing.m)
+            }
         }
-        .buttonStyle(.plain)
+        .foregroundStyle(Palette.fg)
+        .padding(.vertical, Metrics.Spacing.m)
+        .padding(.horizontal, Metrics.Spacing.l)
+        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
     }
 }

@@ -358,7 +358,9 @@ import SwiftUI
                     PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
                 },
                 Sample("PlaceBlock", route: ("asks", 8), model: .place) {
-                    PlaceBlock(name: "Café Lune", address: "12 Rue Neuve, Lille")
+                    PlaceBlock(
+                        name: "Café Lune", address: "12 Rue Neuve, Lille",
+                        opens: [.init(name: "Apple Maps") {}, .init(name: "Google Maps") {}])
                 },
                 Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
                 Sample("LiveSettingsBlock", model: .settings) { settings },

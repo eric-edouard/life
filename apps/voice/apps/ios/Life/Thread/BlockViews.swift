@@ -35,19 +35,15 @@ struct BlockView: View {
             PhraseBlock(text: phrase.text, mine: phrase.mine, lang: phrase.lang)
                 .contextMenu { copy([phrase.text]) }
         case .place(let place):
-            PlaceBlock(
-                name: place.name, address: place.address,
-                tap: { if let url = maps(place, at: "https://maps.apple.com/", key: "q") { openURL(url) } }
-            )
-            .contextMenu {
-                if let url = maps(place, at: "https://maps.apple.com/", key: "q") {
-                    Button("Open in Apple Maps") { openURL(url) }
+            let opens = MapsApp.offered { (UIApplication.shared as any InstalledAppProbe).canOpenURL($0.probe) }
+                .compactMap { app in
+                    app.url(for: place).map { url in PlaceBlock.Open(name: app.name) { openURL(url) } }
                 }
-                if let url = maps(place, at: "https://www.google.com/maps/search/", key: "api=1&query") {
-                    Button("Open in Google Maps") { openURL(url) }
+            PlaceBlock(name: place.name, address: place.address, opens: opens)
+                .contextMenu {
+                    ForEach(opens) { open in Button("Open in \(open.name)", action: open.run) }
+                    copy([place.name, place.address], title: "Copy address")
                 }
-                copy([place.name, place.address], title: "Copy address")
-            }
         case .question(let q):
             if let say = actions.say {
                 QuestionBlock(answers: q.answers, recommended: q.recommended, say: { _ = say($0) })
@@ -67,11 +63,11 @@ struct BlockView: View {
     }
 }
 
-/// A place's search link in a maps app: `key` its query's name (Google's takes `api=1` first).
-private func maps(_ place: LifeBlock.Place, at base: String, key: String) -> URL? {
-    let query = "\(place.name), \(place.address)".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
-    return query.flatMap { URL(string: base + "?" + key + "=" + $0) }
-}
+/// Whether an app answering a URL scheme is on the phone. `canOpenURL` is deprecated in iOS 27 ("prefer attempting to
+/// open"), but nothing else says what is installed, which a place's maps chips need; asked through this protocol so the
+/// deprecation, an error under warnings-as-errors, stays at this one call. Drop it when iOS offers a replacement.
+@MainActor protocol InstalledAppProbe { func canOpenURL(_ url: URL) -> Bool }
+extension UIApplication: InstalledAppProbe {}
 
 /// A block's Copy, its lines one under another.
 private func copy(_ lines: [String], title: String = "Copy") -> some View {

@@ -188,3 +188,36 @@ public enum AnswerPart: Equatable, Sendable {
         return parts
     }
 }
+
+/// A maps app a place opens in: Apple Maps and Google Maps, each offered when it is on the phone.
+public enum MapsApp: CaseIterable, Sendable {
+    case apple, google
+
+    public var name: String {
+        switch self {
+        case .apple: "Apple Maps"
+        case .google: "Google Maps"
+        }
+    }
+
+    /// The scheme `canOpenURL` asks about (listed in the app's `LSApplicationQueriesSchemes`).
+    public var probe: URL {
+        switch self {
+        case .apple: URL(string: "maps://")!
+        case .google: URL(string: "comgooglemaps://")!
+        }
+    }
+
+    /// The place searched by its name and address in this app.
+    public func url(for place: LifeBlock.Place) -> URL? {
+        var parts = URLComponents(string: self == .apple ? "https://maps.apple.com/" : "comgooglemaps://")
+        parts?.queryItems = [URLQueryItem(name: "q", value: "\(place.name), \(place.address)")]
+        return parts?.url
+    }
+
+    /// The apps to offer, in this order; with neither on the phone, Apple Maps, which opens in the browser.
+    public static func offered(isInstalled: (MapsApp) -> Bool) -> [MapsApp] {
+        let installed = allCases.filter(isInstalled)
+        return installed.isEmpty ? [.apple] : installed
+    }
+}

@@ -119,6 +119,8 @@ targetTemplates:
         # Limited Photos access: don't offer to pick more photos on every launch.
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         CFBundleDevelopmentRegion: en
+        # A place opens in the maps apps the phone has (`MapsApp.offered`).
+        LSApplicationQueriesSchemes: [maps, comgooglemaps]
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
 targets:

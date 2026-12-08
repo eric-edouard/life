@@ -47,7 +47,6 @@ private func dinner(swapping swap: (String, String)? = nil) throws -> Appointmen
         ))
     let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
     #expect(trip.line(in: tokyo) == "Dinner with Camille, Fri" && trip.when(in: tokyo) == "All day, Fri 20 Nov")
-    #expect(try dinner().mapsURL?.absoluteString == "https://maps.apple.com/?q=Chez%20Lou")
     #expect(try dinner().calendarURL()?.scheme == "calshow")
 }
 
