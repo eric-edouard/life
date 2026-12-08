@@ -93,6 +93,7 @@ import {
   isSessionElsewhere,
   matterCodingRepoOf,
 } from "./t3/coding-worktree";
+import { tellLiveLifeWork } from "./t3/life-work-live";
 import { pollT3Threads } from "./t3/t3-thread";
 import { pollMatterWakes } from "./wakes/arrival-route";
 import {
@@ -711,6 +712,10 @@ export async function tick(desk: Desk, isPollDue = true) {
     // Each `t3` call is bounded (`t3-seat.ts`); a failure never holds the tick.
     await pollT3Threads(desk).catch((error: unknown) =>
       log("desk.t3", { ...errorOf(error), ok: false })
+    );
+    // Life work he asked to hear about, once it runs where it changed; a failure never holds the tick.
+    await tellLiveLifeWork(desk).catch((error: unknown) =>
+      log("desk.life_work", { ...errorOf(error), ok: false })
     );
     await endAgentsOnOverMatters(desk, people);
     await endAgentsWithoutDecision(desk);

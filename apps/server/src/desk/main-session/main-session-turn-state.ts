@@ -9,7 +9,7 @@ import type {
   MainSessionLine,
 } from "../../records/main-session-wire";
 import type { Desk } from "../store/desk-store";
-import { react } from "./thread-entries";
+import { askEntryOf, react } from "./thread-entries";
 
 // A running turn of his words on the main session (`main-session.ts`), as its door's acts read it: his words (the one
 // gate, `hisWordsIn`), its acts in order, its thread entry and the durable refs of what it asks of the desk.
@@ -52,6 +52,18 @@ export const hisWordsIn = (
   turn: number | undefined,
   said: string
 ) => hisWordOf(desk, turn, said).verbatim;
+
+/** His thread entry holding `said` (`hisWordsIn`'s find): the turn's own ask, or one steered into it. */
+export function hisWordsEntryOf(
+  desk: Desk,
+  turn: number | undefined,
+  said: string
+) {
+  const { ask } = hisWordOf(desk, turn, said);
+  return ask.startsWith("entry:")
+    ? Number(ask.slice("entry:".length))
+    : askEntryOf(desk.db, ask.slice("ask:".length))?.id;
+}
 
 /** `hisWordsIn`'s find: his words holding `said`, as he said them, and whether any of them were spoken. */
 function hisWordOf(desk: Desk, turn: number | undefined, said: string) {

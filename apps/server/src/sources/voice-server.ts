@@ -116,10 +116,7 @@ export interface VoiceConversation {
   turns: (VoiceTurn & { marks: string[] })[];
 }
 
-/**
- * What the status snapshot reads of the voice server's `GET /status`: the Pendant and the phone as the phone last reported them.
- * The contract leaves both objects untyped, so every field here may be absent or null.
- */
+/** What Life reads of the voice server's `GET /status`: the Pendant and the phone as last reported, every field may be absent or null (untyped in the contract). */
 export const VoiceServerStatus = z.object({
   pendant: z
     .object({
@@ -133,6 +130,7 @@ export const VoiceServerStatus = z.object({
   phoneHeartbeat: z
     .object({
       backlog: z.object({ pages: z.number().nullish() }).nullish(),
+      build: z.object({ executableUUID: z.string().nullish() }).nullish(),
       focus: z.boolean().nullish(),
       observedAt: z.string().nullish(),
       onCall: z.boolean().nullish(),

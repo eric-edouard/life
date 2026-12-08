@@ -69,13 +69,20 @@ await step("checkout", async () => {
   }
 });
 // What the build reads: the iOS app's tree and Life's fonts (`assets/fonts`, absent from commits before they moved
-// there), the devices it is signed for and Xcode; written after a build finished.
+// there), the Life work its kept record names (`life-work-shipped.json`), the devices it is signed for and Xcode;
+// written after a build finished.
 const key = [
   (
     await $`git -C ${tree} rev-parse ${"HEAD:apps/voice/apps/ios"}`.text()
   ).trim(),
   (
     await $`git -C ${tree} rev-parse ${"HEAD:assets/fonts"}`
+      .nothrow()
+      .quiet()
+      .text()
+  ).trim(),
+  (
+    await $`git -C ${tree} rev-parse ${"HEAD:apps/server/src/desk/t3/life-work-shipped.json"}`
       .nothrow()
       .quiet()
       .text()
@@ -103,7 +110,7 @@ if (isBuilt) {
       build("LifeWatch", watchUdid, "-allowProvisioningDeviceRegistration")
     );
   }
-  const kept = await archive(products, "*/*.dSYM", sha);
+  const kept = await archive(products, "*/*.dSYM", sha, tree);
   console.log(`dSYMs kept for ${sha}:`, kept.binaries);
   await Bun.write(keyFile, key);
 }

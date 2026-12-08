@@ -38,15 +38,15 @@ export const openEntry = (db: Desk["db"], ask: MainSessionAsk) => {
 /**
  * An entry with no words of his that follows his ask `entry` while it stands (not deleted): `checked`, its words and
  * the refs it cites, already checked (`checkedTextOf`); `assignment`, the agent whose running desk turn wrote it (his
- * reaction on it reaches that assignment), none for the asks answerer's. Whether it was written.
+ * reaction on it reaches that assignment), none for the asks answerer's. Its id, or null when not written.
  */
 export const followEntry = (
   db: Desk["db"],
   entry: number,
   checked: { refs: string[]; text: string },
   assignment: string | null = null
-) =>
-  db.run(
+) => {
+  const r = db.run(
     "insert into thread_entry (asked_at, answer, refs, answered_at, follows, turn_id) select ?1, ?2, ?3, ?1, id, (select id from turn where assignment_id = ?5 and ended_at is null) from thread_entry where id = ?4 and deleted_at is null",
     [
       clock().toISOString(),
@@ -55,7 +55,9 @@ export const followEntry = (
       entry,
       assignment,
     ]
-  ).changes > 0;
+  );
+  return r.changes > 0 ? Number(r.lastInsertRowid) : null;
+};
 
 interface StoredEntry {
   answer: string | null;

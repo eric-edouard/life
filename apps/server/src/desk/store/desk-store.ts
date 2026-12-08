@@ -317,6 +317,13 @@ create table if not exists life_work_handoff (
   handed_at text not null,
   error text
 );
+create table if not exists life_work_follow (
+  id text primary key,
+  what text not null,
+  entry integer not null,
+  asked_at text not null,
+  told_at text
+);
 ${MOVE_TABLES}`;
 
 /** The desk: its store, the runtimes it drives by name, and the message sources it polls (all that are on, unless a test gives its own). */

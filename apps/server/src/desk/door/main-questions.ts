@@ -163,7 +163,7 @@ export async function answerQuestion(
       return false;
     }
     // Its `turn_id`, the agent's desk turn that wrote it (none from its own session on the Mac): his reaction on it reaches that assignment (`react`).
-    return q.entry !== null && followEntry(db, q.entry, checked, s.id);
+    return q.entry !== null && followEntry(db, q.entry, checked, s.id) !== null;
   })();
   if (isWritten) {
     log("desk.turn", { entry: q.entry, what: "question.late_reply" });

@@ -112,7 +112,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 - Life work (`desk.lifeWork`, `desk/t3/life-work.ts`): only while set, and never a second Life's, the main
   session, on his words reporting a bug in Life or asking a feature of it, sends them to one of his two T3 threads
   working on Life's code (`hand_life_work`: `ui` for look and screens only, else `core`), once per ask; so does the
-  caretaker, for a complaint whose cause is in Life's code. Life sends and is done: one row per ask (`life_work_handoff`, so a turn re-run after a restart never sends it again), no wake; he follows it in T3.
+  caretaker, for a complaint whose cause is in Life's code. Life sends once: one row per ask (`life_work_handoff`, so a turn re-run after a restart never sends it again), no wake; on his yes (`follow_life_work`, the main session's on his words) it tells him once it is live, by what the running code and the phone's build carry (`life-work-shipped.json`), never by reading T3 or GitHub; he follows it in T3.
 - An agent changes a project's repo only on a card he approved, never writes its notes there, and never starts a
   session of its own. The Personal agent may draft to a project's work contacts until it has an agent.
 - The night, the watcher, the connector and recorded content never start an agent.

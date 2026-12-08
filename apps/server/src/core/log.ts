@@ -42,6 +42,7 @@ type LogKind =
   | "desk.runtime_fallback"
   | "desk.session_open"
   | "desk.session_taken_back"
+  | "desk.life_work"
   | "desk.t3"
   | "desk.store_step"
   | "desk.turn"
