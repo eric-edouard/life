@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { DAY } from "../core/clock";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
+import { SCHEMA } from "../desk-store/desk-schema";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
@@ -348,22 +349,11 @@ test("a registered agent's asker: not yet without a desk, queued then woken as t
   const { id } = await card("desk", "agt_0123456789ab");
   setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
   rmSync(dirname(DESK_STORE), { force: true, recursive: true });
-  // Only the tables the answer's reader asks, and the columns it reads.
   mkdirSync(dirname(DESK_STORE), { recursive: true });
   const db = new Database(DESK_STORE, { create: true, strict: true });
+  db.run(SCHEMA);
   db.run(
-    "create table assignment (id text, agent_id text, closed_at text, opened_at text, matter_id text)"
-  );
-  db.run("create table anchor (assignment_id text, step text)");
-  db.run("create table decision_owner (decision_id text, assignment_id text)");
-  db.run(
-    "insert into assignment values ('asg_test', 'agt_0123456789ab', null, '2026-11-18T08:00:00.000Z', null)"
-  );
-  db.run(
-    "create table event (assignment_id text, event_id text, name text, payload text, received_at text)"
-  );
-  db.run(
-    "create table turn (agent_id text, assignment_id text, cause text, started_at text, ended_at text)"
+    "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_test', 'agt_0123456789ab', '2026-11-18T08:00:00.000Z', 'owner', 'NOTES.md', '2026-11-19T08:00:00.000Z')"
   );
   try {
     const r = await call(id, ["wait"]).result;

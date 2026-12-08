@@ -1,14 +1,11 @@
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
-import { existsSync, readdirSync, utimesSync } from "node:fs";
-import { dirname } from "node:path";
+import { utimesSync } from "node:fs";
 import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
-import { openReadOnly } from "../../core/sqlite";
 import {
   agentOf,
   assignmentOf,
   resolveNotesPath,
 } from "../../desk-store/desk-read";
-import { isOldShape } from "../../desk-store/desk-shape";
 import {
   assignmentOnMatter,
   latestMoveOf,
@@ -25,8 +22,7 @@ import * as readMatters from "../../memory/matters/matter-list";
 import type { AgentChange } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { wakeDue } from "../desk-clock";
-import { type Desk, openDesk } from "../store/desk-writes";
-import { stepMoves } from "../store/store-step";
+import type { Desk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import {
   ANA,
@@ -534,48 +530,6 @@ test("a matter that closes before the commit fails the move, and its old holder,
   await advanceMoves(desk);
   expect(phaseOf(desk).move).toBeUndefined();
   expect(agentOf(desk.db, old)?.status).toBe("ended");
-});
-
-test("the store step gives a store of the shape before moves its tables, behind a dated copy; openDesk refuses it before", () => {
-  const { dir, path, desk } = setup();
-  desk.db.run("drop table move");
-  desk.db.run("drop table runtime_block");
-  desk.db.run("alter table turn drop column move");
-  desk.db.run(
-    "insert into turn (agent_id, assignment_id, cause, started_at) values ('agt_000000000001', 'asg_000000000001', 'start', ?)",
-    [clock().toISOString()]
-  );
-  desk.db.close();
-  expect(() => openDesk(path)).toThrow();
-  expect(stepMoves(path, dir)).toBe("migrated");
-  const store = openReadOnly(path);
-  expect(isOldShape(store)).toBe(false);
-  expect(
-    store
-      .query<{ name: string }, []>(
-        "select name from sqlite_master where name in ('move', 'runtime_block', 'move_by_assignment', 'move_by_agent') order by name"
-      )
-      .all()
-      .map((r) => r.name)
-  ).toEqual(["move", "move_by_agent", "move_by_assignment", "runtime_block"]);
-  expect(store.query("select cause, move from turn").all()).toEqual([
-    { cause: "start", move: null },
-  ]);
-  const copies = () =>
-    readdirSync(dirname(path)).filter((f) =>
-      f.startsWith("desk-before-moves-")
-    );
-  const shape = () =>
-    openReadOnly(path)
-      .query("select type, name, sql from sqlite_master order by name")
-      .all();
-  expect(copies()).toHaveLength(1);
-  // A second run changes nothing: same shape, no second copy.
-  const before = shape();
-  expect(stepMoves(path, dir)).toBe("in shape");
-  expect(shape()).toEqual(before);
-  expect(copies()).toHaveLength(1);
-  expect(existsSync(path)).toBe(true);
 });
 
 test("a move's delta lists the files changed and commands run with their newest outcome, then the newest exchanges, within the receiving runtime's share of its window", () => {

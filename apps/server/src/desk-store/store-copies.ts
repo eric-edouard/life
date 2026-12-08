@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { resolveNotesPath } from "./desk-read";
-import { isBeforeAssignments } from "./desk-shape";
+import { hasTable } from "./desk-shape";
 
 // Work on copies of the desk's store, never the live one: a restore's staged copy, before it is moved in.
 
@@ -19,7 +19,7 @@ export function rehomeRestoredDeskNotes(
   }
   const db = new Database(store);
   try {
-    if (isBeforeAssignments(db)) {
+    if (!hasTable(db, "assignment")) {
       return;
     }
     const rows = db

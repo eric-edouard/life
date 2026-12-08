@@ -5,6 +5,7 @@ import { dirname } from "node:path";
 import { DAY } from "../core/clock";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
+import { SCHEMA } from "../desk-store/desk-schema";
 import { decisionAnswerEventIdOf } from "../events/events";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
@@ -69,20 +70,14 @@ test("Undo before its agent acted: the answer is withdrawn and the card open aga
   setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
   mkdirSync(dirname(DESK_STORE), { recursive: true });
   const db = new Database(DESK_STORE, { create: true, strict: true });
-  db.run(
-    "create table event (assignment_id text, event_id text, name text, payload text, received_at text, consumed_at text, dropped_at text)"
-  );
-  db.run(
-    "create table turn (id integer primary key, assignment_id text, model text, search_usd real, stopped_spending integer)"
-  );
-  db.run(
-    "create table turn_input (turn_id integer, source text, ref text, handed_at text, applied_at text)"
-  );
+  db.run(SCHEMA);
   db.run(
     "insert into event values ('asg_test', ?, 'decision.answered', '{}', '2026-11-18T09:00:00.000Z', null, null)",
     [decisionAnswerEventIdOf(read(id))]
   );
-  db.run("insert into turn (id, assignment_id) values (1, 'asg_test')");
+  db.run(
+    "insert into turn (id, agent_id, assignment_id, cause, started_at) values (1, 'agt_test', 'asg_test', 'answer', '2026-11-18T09:00:00.000Z')"
+  );
   db.run(
     "insert into turn_input select 1, 'event', event_id || '@' || received_at, received_at, received_at from event"
   );

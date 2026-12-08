@@ -22,21 +22,7 @@ import { codexAppRuntime } from "./runtimes/codex-app-runtime";
 import type { Runtime } from "./runtimes/contract";
 import { piRuntime } from "./runtimes/pi-runtime";
 import { type Desk, openDesk, postReportLine } from "./store/desk-writes";
-import {
-  stepDecisionTables,
-  stepFallbackModel,
-  stepFollowsAndStops,
-  stepGithubWaits,
-  stepMatterIds,
-  stepMatterWork,
-  stepMoves,
-  stepRoleCheck,
-  stepRoles,
-  stepStore,
-  stepTurnInput,
-  stepTurnModel,
-  stepTurnSearchCost,
-} from "./store/store-step";
+import { runStoreSteps } from "./store/store-step";
 
 // The desk's helper, `life desk`: its own process (Life.app's supervisor keeps it while `desk` is set), its own lock in
 // `MACHINE_DIR`, its own store and its door; never the memory lock. Off, it returns before any of them.
@@ -105,45 +91,23 @@ export async function desk() {
 }
 
 /**
- * The desk opened as its helper opens it, under its lock: the store brought to its shape (each step once), turns a
+ * The desk opened as its helper opens it, under its lock: the store brought to its shape (`runStoreSteps`), turns a
  * restart cut ended, each one-off project's handoff held, then its door. The helper's loop and the replay's one event
  * (`replay-desk.ts`) both start here.
  */
 export async function openDeskHelper(): Promise<Desk> {
   await hold("desk");
-  // The store's shape, before anything opens it. A refusal or a failure leaves the desk off, saying why, and the helper
-  // idle until the app starts it again (its next start, or a change of his settings): one try per start, never a loop.
+  // The store's shape, before anything opens it. A failure leaves the desk parked, saying why, and the helper idle until
+  // the app starts it again (its next start, or a change of his settings): one try per start, never a loop.
   try {
-    log("desk.store_step", { done: stepStore() });
-    log("desk.store_step", { done: stepRoles(), step: "roles" });
-    log("desk.store_step", { done: stepTurnModel(), step: "turn-model" });
-    log("desk.store_step", { done: stepMatterIds(), step: "matter ids" });
-    log("desk.store_step", { done: stepMoves(), step: "moves" });
-    log("desk.store_step", { done: stepRoleCheck(), step: "role check" });
-    log("desk.store_step", {
-      done: stepTurnSearchCost(),
-      step: "turn search cost",
-    });
-    log("desk.store_step", {
-      done: stepFollowsAndStops(),
-      step: "follows and stops",
-    });
-    log("desk.store_step", {
-      done: stepGithubWaits(),
-      step: "github waits",
-    });
-    log("desk.store_step", {
-      done: stepFallbackModel(),
-      step: "fallback model",
-    });
-    log("desk.store_step", { done: stepTurnInput(), step: "turn input" });
-    log("desk.store_step", {
-      done: stepDecisionTables(),
-      step: "decision tables",
-    });
-    log("desk.store_step", { done: stepMatterWork(), step: "matter work" });
+    runStoreSteps();
   } catch (error) {
-    log("desk.store_step", { ...errorOf(error), ok: false });
+    // The Agents status card turns red on it, and the nightly report mails it (`desk-card.ts`).
+    log("run.error", {
+      ...errorOf(error),
+      command: "desk",
+      step: "store_step",
+    });
     console.error(`${clock().toISOString()} desk: ${String(error)}`);
     await new Promise(() => setInterval(() => undefined, HOUR));
   }

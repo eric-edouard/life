@@ -223,7 +223,7 @@ test("matter-wire-v2: a matter's work is its matter_work row: agent, lease and l
   const id = "matter_00000000aa04";
   storedMatter(id);
   const desk = new Database(":memory:");
-  // The desk's own table (`MATTER_WORK_TABLE`, desk/store) as `readDesk` hands it: host reads, never imports, the desk.
+  // The desk's own table (`matter_work`, `desk-store/desk-schema.ts`) as `readDesk` hands it: host reads, never imports, the desk.
   desk.run(
     "create table matter_work (matter_id text primary key, agent_id text not null, session text, lease text not null, last_result text, last_turn_at text)"
   );

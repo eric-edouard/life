@@ -320,6 +320,6 @@ export async function snapshot(now = clock()) {
     crashCard(r.errorsToday, r.t),
     truthCard(r),
     ...outputCards(r),
-    deskCard(r.t),
+    deskCard(r.t, r.errorsToday),
   ];
 }

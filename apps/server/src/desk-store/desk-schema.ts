@@ -5,46 +5,9 @@
 // on (`handed_work`): never `memory/`, since Life's own words are never read back as his life. Per-matter worker state
 // lives in `matter_work` (one row per leased `matter_id`). A new table needs no store step: `SCHEMA` makes it on open.
 
-/** At most one active or stopped agent of each role: the fresh schema's, `stepRoles`' and `stepRoleCheck`'s. */
-export const ONE_AGENT_PER_ROLE =
-  "create unique index if not exists one_agent_per_role on agent (role) where role is not null and status in ('active', 'stopped')";
-
-/** A move's tables (`desk/door/agent-moves.ts`, the store step `stepMoves`): its row, each runtime's last block, and each agent on pi by the fallback (`desk/runtime-fallback.ts`). */
-export const MOVE_TABLES = `
-create table if not exists move (
-  ask text primary key,
-  agent_id text not null,
-  assignment_id text,
-  to_agent text,
-  to_runtime text,
-  from_runtime text,
-  from_model text,
-  from_effort text,
-  from_session text,
-  from_link text,
-  asked_at text not null,
-  moved_at text,
-  failed_at text,
-  failed text
-);
-create index if not exists move_by_assignment on move (assignment_id);
-create index if not exists move_by_agent on move (agent_id);
-create table if not exists runtime_block (
-  runtime text primary key,
-  why text,
-  checked_at text not null
-);
-create table if not exists runtime_fallback (
-  agent_id text primary key,
-  from_runtime text not null,
-  from_model text,
-  from_effort text,
-  at text not null
-);
-`;
-
-/** The agents' table: its role is code's one list (`AgentRole`), never a check here, so a new role needs no store step. */
-export const AGENT_TABLE = `
+/** The store's whole shape: `openDesk` runs it on every open, and the shape check (`desk-shape.ts`) derives each table's columns from it. */
+export const SCHEMA = `
+-- An agent's role is code's one list (\`AgentRole\`), never a check here, so a new role needs no store step.
 create table if not exists agent (
   id text primary key,
   brief text not null,
@@ -63,61 +26,9 @@ create table if not exists agent (
   outcome text,
   stopped_at text
 );
-`;
-
-/** The agents' indexes (`stepRoleCheck` makes them again on the rebuilt table). */
-export const AGENT_INDEXES = `
-${ONE_AGENT_PER_ROLE};
+create unique index if not exists one_agent_per_role on agent (role) where role is not null and status in ('active', 'stopped');
 create index if not exists agent_by_project on agent (project);
 create index if not exists agent_by_status on agent (status, ended_at);
-`;
-
-/**
- * What each turn was handed, one row a thing (the turn-input ledger): `event`, a queued event (`ref` its
- * `event_id@received_at` on the turn's assignment), at its wake or steered in (`handEventsTo`); `step`, a matter step its
- * packet showed (`matterRecordOf`). `applied_at`: when the turn took it in: an event at once, except his words steered
- * in, applied by the refusal that makes the worker read them (`applyRefusal`); a step once the turn ends unfailed. Kept
- * once settled: an event's rows are how many turns it was handed (`handedCountOf`), a step's what the assignment was
- * shown (`handedSteps`).
- */
-/** Who asked each decision, and the spending stops' decisions (`stepDecisionTables` moved them from `card`). */
-export const DECISION_TABLES = `create table if not exists decision_owner (
-  decision_id text primary key,
-  assignment_id text not null
-);
-create table if not exists spending_stop_decision (
-  decision_id text primary key,
-  assignment_id text not null,
-  turn_id integer not null,
-  approve_option text not null,
-  asked_at text not null
-);
-create index if not exists spending_stop_decision_by_assignment on spending_stop_decision (assignment_id, turn_id);`;
-
-export const TURN_INPUT_TABLE = `create table if not exists turn_input (
-  turn_id integer not null,
-  source text not null check (source in ('event', 'step')),
-  ref text not null,
-  handed_at text not null,
-  applied_at text,
-  primary key (turn_id, source, ref)
-);
-create index if not exists turn_input_by_ref on turn_input (source, ref);`;
-
-/** Per-matter desk work (`#2443`, `stepMatterWork`): binds live worker state directly by `matter_id`. */
-export const MATTER_WORK_TABLE = `create table if not exists matter_work (
-  matter_id text primary key,
-  agent_id text not null,
-  session text,
-  lease text not null default 'idle' check (lease in ('idle', 'running', 'parked')),
-  last_result text,
-  last_turn_at text
-);
-create index if not exists matter_work_by_agent on matter_work (agent_id, lease);`;
-
-export const SCHEMA = `
-${AGENT_TABLE}
-${AGENT_INDEXES}
 create table if not exists assignment (
   id text primary key,
   agent_id text not null,
@@ -186,7 +97,17 @@ create table if not exists turn (
 create index if not exists turn_by_agent on turn (agent_id, id);
 create index if not exists turn_by_assignment on turn (assignment_id, id);
 create index if not exists turn_by_ended on turn (ended_at);
-${TURN_INPUT_TABLE}
+-- What each turn was handed, one row a thing (the turn-input ledger): an \`event\` (\`ref\` its \`event_id@received_at\`) or a
+-- matter \`step\` its packet showed; \`applied_at\` when the turn took it in (\`handEventsTo\`, \`applyRefusal\`, \`matterRecordOf\`).
+create table if not exists turn_input (
+  turn_id integer not null,
+  source text not null check (source in ('event', 'step')),
+  ref text not null,
+  handed_at text not null,
+  applied_at text,
+  primary key (turn_id, source, ref)
+);
+create index if not exists turn_input_by_ref on turn_input (source, ref);
 create table if not exists cursor (name text primary key, value text not null);
 create table if not exists anchor (
   assignment_id text not null,
@@ -212,7 +133,18 @@ create table if not exists agent_change (
   applied_at text not null
 );
 create index if not exists agent_change_by_applied on agent_change (applied_at);
-${DECISION_TABLES}
+create table if not exists decision_owner (
+  decision_id text primary key,
+  assignment_id text not null
+);
+create table if not exists spending_stop_decision (
+  decision_id text primary key,
+  assignment_id text not null,
+  turn_id integer not null,
+  approve_option text not null,
+  asked_at text not null
+);
+create index if not exists spending_stop_decision_by_assignment on spending_stop_decision (assignment_id, turn_id);
 create table if not exists main_question (
   id text primary key,
   assignment_id text not null,
@@ -268,7 +200,16 @@ create table if not exists quiet_line (
   at text not null,
   rev text not null
 );
-${MATTER_WORK_TABLE}
+-- Per-matter desk work (#2443): live worker state bound directly by \`matter_id\`.
+create table if not exists matter_work (
+  matter_id text primary key,
+  agent_id text not null,
+  session text,
+  lease text not null default 'idle' check (lease in ('idle', 'running', 'parked')),
+  last_result text,
+  last_turn_at text
+);
+create index if not exists matter_work_by_agent on matter_work (agent_id, lease);
 -- A matter's coding step in T3 Code (\`desk/t3/t3-thread.ts\`): its one thread, Life's last send, and what Life last saw of it.
 create table if not exists t3_thread (
   assignment_id text primary key,
@@ -293,4 +234,33 @@ create table if not exists life_work_follow (
   asked_at text not null,
   told_at text
 );
-${MOVE_TABLES}`;
+create table if not exists move (
+  ask text primary key,
+  agent_id text not null,
+  assignment_id text,
+  to_agent text,
+  to_runtime text,
+  from_runtime text,
+  from_model text,
+  from_effort text,
+  from_session text,
+  from_link text,
+  asked_at text not null,
+  moved_at text,
+  failed_at text,
+  failed text
+);
+create index if not exists move_by_assignment on move (assignment_id);
+create index if not exists move_by_agent on move (agent_id);
+create table if not exists runtime_block (
+  runtime text primary key,
+  why text,
+  checked_at text not null
+);
+create table if not exists runtime_fallback (
+  agent_id text primary key,
+  from_runtime text not null,
+  from_model text,
+  from_effort text,
+  at text not null
+);`;
