@@ -1,6 +1,13 @@
 import { clock, MIN } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
+import {
+  type ChannelEvent,
+  EVENT_CHANNELS,
+  type EventChannel,
+  isOnOrAfter,
+} from "../events/event-channels";
+import { matcherOf } from "../events/event-match";
 import { nextAccessStepOf } from "../memory/access";
 import {
   type AgentQuestion,
@@ -15,13 +22,6 @@ import {
 import { accessOf, amountOf, isToPayee, payeeNamesOf } from "../memory/needs";
 import { dayStart, localDate } from "../memory/zones";
 import type { EventFilter } from "../records/registered-agent";
-import {
-  type ChannelEvent,
-  EVENT_CHANNELS,
-  type EventChannel,
-  isOnOrAfter,
-} from "./event-channels";
-import { matcherOf } from "./event-match";
 import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 
 // Life seeing a card's step done itself (`doneSeenBy`, the asks contract): the card's filter, built from its needs, is

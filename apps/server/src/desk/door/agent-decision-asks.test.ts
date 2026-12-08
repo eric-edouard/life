@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { DESK_AGENT } from "../../core/names";
-import { assignmentOf, type EventRow } from "../../host/desk-read";
+import { assignmentOf, type EventRow } from "../../desk-store/desk-read";
 import {
   agentQuestionsNow,
   requestDecision,

@@ -29,12 +29,12 @@ import {
   readNotes,
   resolveNotesPath,
   siblingOn,
-} from "../../host/desk-read";
-import { EVENT_CHANNELS } from "../../host/event-channels";
-import { unknownInFilterOf } from "../../host/event-match";
-import { waitChannelsOf } from "../../host/events";
-import { countsAsAskedOf } from "../../host/move-read";
-import { filterRefusalOf } from "../../host/wait-filters";
+} from "../../desk-store/desk-read";
+import { countsAsAskedOf } from "../../desk-store/move-read";
+import { EVENT_CHANNELS } from "../../events/event-channels";
+import { unknownInFilterOf } from "../../events/event-match";
+import { waitChannelsOf } from "../../events/events";
+import { filterRefusalOf } from "../../events/wait-filters";
 import { communicationStylesOf } from "../../memory/communication-styles";
 import { askerStateOf } from "../../memory/decisions/agent-question-state";
 import {

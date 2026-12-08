@@ -9,7 +9,7 @@ import {
   type TurnRow,
   turnModelOf,
   turnOf,
-} from "../../host/desk-read";
+} from "../../desk-store/desk-read";
 import type { TurnOutcome } from "../../records/registered-agent";
 import {
   PrePromptCancelled,

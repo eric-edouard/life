@@ -2,6 +2,24 @@ import { clock } from "../core/clock";
 import { DEFAULT_RADIUS_M } from "../core/distance";
 import { holder } from "../core/lock";
 import { capabilitiesOf, type SourceName } from "../core/names";
+import {
+  type AssignmentRow,
+  anchorsOf,
+  assignmentOf,
+  assignmentOfDecision,
+  type DeskRead,
+  decisionOwnersOf,
+  handOutsSince,
+  heldByAgents,
+  openAssignments,
+  readDesk,
+  reportLinesSince,
+  standingAgents,
+} from "../desk-store/desk-read";
+import { type TurnTokens, tokensSince } from "../desk-store/desk-turn-reads";
+import { liveMatterWorks } from "../desk-store/move-read";
+import { callFilterOf } from "../events/ended-calls";
+import { EVENT_CHANNELS, type EventChannel } from "../events/event-channels";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { decisionsHearingOf } from "../memory/draft-contest";
 import {
@@ -38,26 +56,8 @@ import {
 } from "./agents-now";
 import { readIsLifePluginOn } from "./claude-app-listing";
 import { healthRowsOf, peopleRowsOf } from "./desk-health";
-import {
-  type AssignmentRow,
-  anchorsOf,
-  assignmentOf,
-  assignmentOfDecision,
-  type DeskRead,
-  decisionOwnersOf,
-  handOutsSince,
-  heldByAgents,
-  openAssignments,
-  readDesk,
-  reportLinesSince,
-  standingAgents,
-} from "./desk-read";
-import { type TurnTokens, tokensSince } from "./desk-turn-reads";
-import { callFilterOf } from "./ended-calls";
-import { EVENT_CHANNELS, type EventChannel } from "./event-channels";
 import { openDecisionsNow } from "./inbox";
 import { matterRowsNowOf } from "./matter-rows";
-import { liveMatterWorks } from "./move-read";
 
 // "What are my agents doing?": every registered agent as read now, as one typed answer (`readRegisteredAgents`) that
 // the connector (`read_registered_agents`), the nightly report and his apps (through the connector) share; and the Agents

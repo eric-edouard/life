@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { APP_FOLDERS } from "../../core/platform";
-import { NOT_MIGRATED } from "../../host/desk-shape";
+import { NOT_MIGRATED } from "../../desk-store/desk-shape";
 import { openDesk, SCHEMA } from "./desk-store";
 import { stepDecisionTables } from "./store-step";
 

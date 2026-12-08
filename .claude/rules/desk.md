@@ -2,6 +2,8 @@
 paths:
   - "apps/server/src/desk/**"
   - "apps/server/src/host/**"
+  - "apps/server/src/events/**"
+  - "apps/server/src/desk-store/**"
   - "apps/server/src/memory/arrival-*.ts"
   - "apps/claude-plugin/**"
 ---

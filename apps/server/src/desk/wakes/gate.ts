@@ -7,7 +7,7 @@ import {
   assignmentOfDecision,
   lastTurns,
   MAIN_ASK,
-} from "../../host/desk-read";
+} from "../../desk-store/desk-read";
 import { ownerMomentNow } from "../../host/owner-state";
 import { recordArrivalHome } from "../../memory/arrival-home";
 import {

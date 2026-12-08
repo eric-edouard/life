@@ -8,7 +8,7 @@ import {
   MAIN_ASK,
   openTurn,
   type TurnRow,
-} from "../../host/desk-read";
+} from "../../desk-store/desk-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { drivenTurnOf, refusedStepAt } from "../agent-turns/active-turns";
 import type { Desk } from "../store/desk-store";

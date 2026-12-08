@@ -1,10 +1,14 @@
 import { clock } from "../core/clock";
 import { DESK_AGENT } from "../core/names";
 import { off } from "../core/outputs";
+import {
+  agentInRole,
+  complaintReceiptOf,
+  readDesk,
+} from "../desk-store/desk-read";
 import { stageOf } from "../memory/complaint-record";
 import type { Complaint } from "../records/ledger-entry";
 import { ask } from "./asks";
-import { agentInRole, complaintReceiptOf, readDesk } from "./desk-read";
 import { openDecisionsNow } from "./inbox";
 
 // His complaint: his words through Ask Life (the main session's `complain`), one ask of the desk in the ledger per

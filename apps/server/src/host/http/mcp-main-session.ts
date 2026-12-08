@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { errorOf } from "../../core/log-line";
 import { off } from "../../core/outputs";
 import { asksAnswererOf } from "../../core/settings";
+import { hasAskFiles } from "../../desk-store/ask-files";
 import { BLOCKS } from "../../records/answer-blocks";
 import {
   isAskOf,
@@ -11,7 +12,6 @@ import {
   type MainSessionLine,
   OutsideAnswer,
 } from "../../records/main-session-wire";
-import { hasAskFiles } from "../ask-files";
 import { DOOR_PORT, MAIN_SESSION_PATH } from "./http";
 import { localKey } from "./local-key";
 import { hisOnly, REVERSIBLE, tool } from "./mcp-tool";

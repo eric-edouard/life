@@ -4,9 +4,9 @@ import { HOUR } from "../../core/clock";
 import { DESK_AGENT } from "../../core/names";
 import { PUSH_ID } from "../../core/push";
 import { setSettings } from "../../core/settings";
+import { agentInRole } from "../../desk-store/desk-read";
+import { ASK_SPOKEN } from "../../events/events";
 import { ask, asksFor } from "../../host/asks";
-import { agentInRole } from "../../host/desk-read";
-import { ASK_SPOKEN } from "../../host/events";
 import { LEDGER } from "../../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../../sources/voice-server/voice-server-push";

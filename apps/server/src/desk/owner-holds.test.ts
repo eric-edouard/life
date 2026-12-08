@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
-import { ASK_SPOKEN } from "../host/events";
+import { ASK_SPOKEN } from "../events/events";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { recordMatterControl } from "../memory/matters/matter-controls";
 import { shouldInterrupt } from "../memory/matters/matter-delivery";

@@ -10,9 +10,12 @@ import {
   openAssignments,
   type TurnRow,
   turnOf,
-} from "../../host/desk-read";
-import { DECISION_ANSWERED, DECISION_REVISION_ASKED } from "../../host/events";
-import { moveOn } from "../../host/move-read";
+} from "../../desk-store/desk-read";
+import { moveOn } from "../../desk-store/move-read";
+import {
+  DECISION_ANSWERED,
+  DECISION_REVISION_ASKED,
+} from "../../events/events";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import { readIsOutMatter } from "../../memory/matters/matter-list";

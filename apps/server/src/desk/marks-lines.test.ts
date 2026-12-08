@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY } from "../core/clock";
-import type { AssignmentRow } from "../host/desk-read";
+import type { AssignmentRow } from "../desk-store/desk-read";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
   answerAgentQuestion,

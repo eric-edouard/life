@@ -8,9 +8,9 @@ import { DESK_AGENT } from "../../core/names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
+import { currentAssignmentOf, eventHeard } from "../../desk-store/desk-read";
+import { ASK_SPOKEN } from "../../events/events";
 import { ask as recordAsk } from "../../host/asks";
-import { currentAssignmentOf, eventHeard } from "../../host/desk-read";
-import { ASK_SPOKEN } from "../../host/events";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { AgentWait } from "../../records/registered-agent";
 import { type Desk, openDesk } from "../store/desk-store";

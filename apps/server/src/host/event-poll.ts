@@ -4,17 +4,13 @@ import { clock, HOUR, MIN } from "../core/clock";
 import { fileAt, onFileChange } from "../core/file-trigger";
 import { DESK_WRITTEN } from "../core/paths";
 import { asksAnswererOf } from "../core/settings";
-import { decode, encode } from "../memory/changes";
-import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import { hiddenFor, type Reader } from "../memory/visibility";
-import { MESSAGES_ARRIVED } from "../sources/archived";
-import { askFilePathOf, askFilesOf, isAskSqlOf } from "./ask-files";
+import { askFilePathOf, askFilesOf, isAskSqlOf } from "../desk-store/ask-files";
+import { readDesk } from "../desk-store/desk-read";
 import {
   channelEventTypes,
   isChannelEvent,
   pollChannelEvents,
-} from "./channel-events-poll";
-import { readDesk } from "./desk-read";
+} from "../events/channel-events-poll";
 import {
   ARRIVAL_CONFIRMED,
   type ArrivalFacts,
@@ -24,7 +20,11 @@ import {
   type PollParams,
   pollDecisions,
   pollMessagesReceived,
-} from "./events";
+} from "../events/events";
+import { decode, encode } from "../memory/changes";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import { hiddenFor, type Reader } from "../memory/visibility";
+import { MESSAGES_ARRIVED } from "../sources/archived";
 import { conversationAroundOf, decisionsAroundOf } from "./life-thread";
 
 // `events/poll`'s one dispatcher (`pollEvents`), and its `ask.received` (his T3 trial, his yes of 4 Dec 2026): his asks to Life, for the one paired agent that answers them

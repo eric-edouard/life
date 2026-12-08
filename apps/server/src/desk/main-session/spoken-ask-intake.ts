@@ -8,8 +8,8 @@ import {
   assignmentOf,
   currentAssignmentOf,
   handedCountOf,
-} from "../../host/desk-read";
-import { ASK_SPOKEN } from "../../host/events";
+} from "../../desk-store/desk-read";
+import { ASK_SPOKEN } from "../../events/events";
 import { askOf, LEDGER, parseLedgerEntry } from "../../memory/memory-files";
 import { isSpokenAsk, type LedgerEntry } from "../../records/ledger-entry";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";

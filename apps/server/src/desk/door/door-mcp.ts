@@ -8,6 +8,17 @@ import { recordOwnerChange } from "../../core/owner-changes";
 import { isOwnLife } from "../../core/platform";
 import { changeSetting, SettingChange } from "../../core/settings";
 import {
+  type AssignmentRow,
+  agentOf,
+  assignmentOf,
+  currentAssignmentOf,
+  openAssignmentsOf,
+  openTurn,
+} from "../../desk-store/desk-read";
+import { HANDED_KINDS } from "../../desk-store/desk-turn-reads";
+import { shortNameOf } from "../../desk-store/move-read";
+import { EVENT_CHANNELS } from "../../events/event-channels";
+import {
   removeAppointment,
   restoreAppointment,
 } from "../../host/appointments-calendar";
@@ -26,23 +37,12 @@ import { correctByHisWord } from "../../host/correct-matter";
 import { deleteFromMemoryAndTodoItems } from "../../host/deletion-door";
 import { designCatalogAt } from "../../host/design-catalog-store";
 import {
-  type AssignmentRow,
-  agentOf,
-  assignmentOf,
-  currentAssignmentOf,
-  openAssignmentsOf,
-  openTurn,
-} from "../../host/desk-read";
-import { HANDED_KINDS } from "../../host/desk-turn-reads";
-import { EVENT_CHANNELS } from "../../host/event-channels";
-import {
   DOORS,
   READ_ONLY,
   type ToolCall,
   tool,
   WRITES,
 } from "../../host/http/mcp-tool";
-import { shortNameOf } from "../../host/move-read";
 import { requestDecision } from "../../memory/decisions/agent-questions";
 import { DecisionPreview } from "../../memory/decisions/decision-preview";
 import {

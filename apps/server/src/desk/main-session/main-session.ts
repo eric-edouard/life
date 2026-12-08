@@ -2,14 +2,14 @@ import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { asksAnswererOf } from "../../core/settings";
-import { askFilesOf } from "../../host/ask-files";
+import { askFilesOf } from "../../desk-store/ask-files";
 import {
   agentOf,
   assignmentOf,
   MAIN_ASK,
   openTurn,
-} from "../../host/desk-read";
-import { MOVE_REASONS } from "../../host/move-read";
+} from "../../desk-store/desk-read";
+import { MOVE_REASONS } from "../../desk-store/move-read";
 import { lifeRefsOf } from "../../memory/refs";
 import {
   type AskFile,

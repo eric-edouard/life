@@ -1,6 +1,5 @@
 import { clock } from "../../core/clock";
 import { DESK_AGENT } from "../../core/names";
-import { ask as recordAsk } from "../../host/asks";
 import {
   type AssignmentRow,
   agentOf,
@@ -8,10 +7,11 @@ import {
   openAssignmentOfMatter,
   openAssignmentsOf,
   readNotes,
-} from "../../host/desk-read";
-import type { HandedKind } from "../../host/desk-turn-reads";
+} from "../../desk-store/desk-read";
+import type { HandedKind } from "../../desk-store/desk-turn-reads";
+import { shortNameOf } from "../../desk-store/move-read";
+import { ask as recordAsk } from "../../host/asks";
 import { conversationAroundOf } from "../../host/life-thread";
-import { shortNameOf } from "../../host/move-read";
 import { requestDecision } from "../../memory/decisions/agent-questions";
 import { readMatterNow } from "../../memory/matters/matter-folds";
 import type {

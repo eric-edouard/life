@@ -2,6 +2,13 @@ import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
 import { DAY, iso } from "../core/clock";
 import { setSettings } from "../core/settings";
+import { EVENT_CHANNELS, type EventChannel } from "../events/event-channels";
+import { matcherOf } from "../events/event-match";
+import {
+  DECISION_ANSWERED,
+  decisionCursorOf,
+  pollDecisions,
+} from "../events/events";
 import {
   DECISIONS,
   doneSeenByOf,
@@ -25,9 +32,6 @@ import { money } from "../payments/money";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
 import { lookForDone, lookForPaymentsDone, readSeenDone } from "./done-seen";
-import { EVENT_CHANNELS, type EventChannel } from "./event-channels";
-import { matcherOf } from "./event-match";
-import { DECISION_ANSWERED, decisionCursorOf, pollDecisions } from "./events";
 
 // A payment card (the asks contract, step 1): Life looks in his accounts for the amount on his "I've paid", and while
 // the card is open. Made-up payees, accounts and payments throughout.

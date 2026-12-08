@@ -8,8 +8,8 @@ import {
   HIS_ASK_CAUSES,
   openTurn,
   SPENDING_STOP,
-} from "../../host/desk-read";
-import { assignmentTurnsOf } from "../../host/desk-turn-reads";
+} from "../../desk-store/desk-read";
+import { assignmentTurnsOf } from "../../desk-store/desk-turn-reads";
 import { budgetOf, monthBudgetOf, spendingStopOf } from "../../host/spending";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { deliveryOf } from "../../memory/decisions/decision-delivery";

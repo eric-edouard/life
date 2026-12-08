@@ -9,6 +9,11 @@ import { DESK_STORE, DESK_WRITTEN } from "../core/paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../core/platform";
 import { setSettings } from "../core/settings";
+import { askFilePathOf } from "../desk-store/ask-files";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as channels from "../events/channel-events-poll";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as events from "../events/events";
 import {
   DECISIONS,
   DECISIONS_VERSION,
@@ -22,12 +27,7 @@ import { recordDelivered } from "../memory/decisions/decision-delivery";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as visibility from "../memory/visibility";
 import { MESSAGES_ARRIVED } from "../sources/archived";
-import { askFilePathOf } from "./ask-files";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as channels from "./channel-events-poll";
 import { pollEvents, pollEventsHeld } from "./event-poll";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as events from "./events";
 
 // `ask.received`: every ask of his still waiting (asked within 30 min), on every poll, for the answerer alone, each with
 // his words, the talk and cards just before, and his screen. A made-up thread.

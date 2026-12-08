@@ -11,7 +11,7 @@ import { join } from "node:path";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
-import { agentInRole } from "../../host/desk-read";
+import { agentInRole } from "../../desk-store/desk-read";
 import { hisOwnWordsOf } from "../../records/main-session-wire";
 import { register } from "../door/agent-actions";
 import { openDesk } from "../store/desk-store";

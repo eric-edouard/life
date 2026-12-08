@@ -8,7 +8,7 @@ import { LIVE, OVERLAPS, overlapArgs, turnRef } from "./voice-turns";
 
 // Whether the words of a stretch of speech are in, by the voice server's own signals and spans (the contract's `endedOnSilence`
 // and `closed`, the states and pages of its recordings), never a timing rule of Life's: the hearing (`host/hear.ts`)
-// and the desk's calls (`host/events.ts`, `desk/desk-clock.ts`) both ask here.
+// and the desk's calls (`events/events.ts`, `desk/desk-clock.ts`) both ask here.
 
 /** Whether the voice server says nobody spoke for `RECORDING_ENDS_ON_SILENCE_AFTER` after a recording (the contract's `endedOnSilence`). */
 export const endedOnSilence = (store: Store, jobId: string) =>

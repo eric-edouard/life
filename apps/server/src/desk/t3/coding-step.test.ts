@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { clock, DAY, MIN } from "../../core/clock";
 import { DESK_WORKTREES, LIFE_STATE_DIR } from "../../core/paths";
 import { gitOut } from "../../core/proc";
-import { MATTER_HANDED_BACK } from "../../host/events";
+import { MATTER_HANDED_BACK } from "../../events/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { MATTER_LOG } from "../../memory/memory-files";
 import type { Matter } from "../../records/matter-version";

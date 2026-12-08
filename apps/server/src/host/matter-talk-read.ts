@@ -1,15 +1,15 @@
 import type { Database } from "bun:sqlite";
+import { readDesk } from "../desk-store/desk-read";
+import {
+  type MatterWorkLease,
+  type MatterWorkRow,
+  matterWorkOf,
+} from "../desk-store/move-read";
 import { instructionsFor, modeOf } from "../memory/instructions";
 import { subjectOfMatter } from "../memory/matters/matter-filter";
 import { readMatterByIdIndexed } from "../memory/matters/matter-index";
 import { matterOfNow } from "../memory/matters/matter-legacy";
 import type { MatterMode, MatterNow } from "../records/matter-event";
-import { readDesk } from "./desk-read";
-import {
-  type MatterWorkLease,
-  type MatterWorkRow,
-  matterWorkOf,
-} from "./move-read";
 
 // What a matter's conversation adds to `read_matter` (plan step 6, "The matter and its seat"): his words told to its
 // workers, read from the desk by the matter's id, never a scan of the ledger; and the matter as `MatterNow` reads it

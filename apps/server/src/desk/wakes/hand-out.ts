@@ -1,5 +1,5 @@
 import { HOUR } from "../../core/clock";
-import type { AssignmentRow } from "../../host/desk-read";
+import type { AssignmentRow } from "../../desk-store/desk-read";
 import {
   type HandOutFacts,
   type HandOutMatter,

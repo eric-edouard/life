@@ -14,16 +14,16 @@ import { DESK_STORE } from "../../core/paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
-import { agentsNow } from "../../host/agents-now";
-import { ask, asksFor } from "../../host/asks";
-import { complainThroughAskLife } from "../../host/complaints";
 import {
   agentInRole,
   beingFixedOf,
   complaintReceiptOf,
   complaintsAtWork,
   currentAssignmentOf,
-} from "../../host/desk-read";
+} from "../../desk-store/desk-read";
+import { agentsNow } from "../../host/agents-now";
+import { ask, asksFor } from "../../host/asks";
+import { complainThroughAskLife } from "../../host/complaints";
 import { COMPLAINTS, stageOf } from "../../memory/complaint-record";
 import type { AgentQuestionState } from "../../memory/decisions/agent-question-lines";
 import { LEDGER, readLedger } from "../../memory/memory-files";

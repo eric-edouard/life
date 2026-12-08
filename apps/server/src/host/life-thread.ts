@@ -2,6 +2,15 @@ import type { Database } from "bun:sqlite";
 import { clock, DAY } from "../core/clock";
 import { readChangeStamp } from "../core/files";
 import { settings } from "../core/settings";
+import { shownAskFilesOf } from "../desk-store/ask-files";
+import { quietLineOf, quietLineRefOf, readDesk } from "../desk-store/desk-read";
+import { hasColumn } from "../desk-store/desk-shape";
+import {
+  estimateOf,
+  HANDED_END,
+  type HandedKind,
+} from "../desk-store/desk-turn-reads";
+import { decisionAnswerEventMatchOf } from "../events/events";
 import { type AccessStatuses, readAccessStatuses } from "../memory/access";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { actOutcomeOf } from "../memory/decisions/agent-question-state";
@@ -43,11 +52,6 @@ import { dayNow, readEventZone } from "../memory/zones";
 import { answerIconOf } from "../records/answer-icon";
 import type { Correction } from "../records/observation";
 import { undoOf } from "./answer-undo";
-import { shownAskFilesOf } from "./ask-files";
-import { quietLineOf, quietLineRefOf, readDesk } from "./desk-read";
-import { hasColumn } from "./desk-shape";
-import { estimateOf, HANDED_END, type HandedKind } from "./desk-turn-reads";
-import { decisionAnswerEventMatchOf } from "./events";
 import {
   answerVersionOf,
   checkWithEventZones,

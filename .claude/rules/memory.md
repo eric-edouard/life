@@ -4,6 +4,7 @@ paths:
   - "apps/server/src/personal/**"
   - "apps/server/src/records/**"
   - "apps/server/src/host/**"
+  - "apps/server/src/desk-store/**"
   - "apps/server/src/desk/store/store-step*.ts"
   - "prompts/**"
 ---
@@ -92,7 +93,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 - A renamed value the models return keeps its prompt's version; cached outputs are backfilled.
 - Not a rename: a new recipe for new units only. A migration may drop lines of a day's episode file.
 - No migration: an optional field old lines truly lack, on a latest-line-wins file or where lacking it is true.
-- The desk's store (`desk.sqlite`) changes shape only by a step in `desk/store/store-step.ts`, run by `desk/desk-helper.ts` at
+- The desk's store (`desk.sqlite`) changes shape only by a step in `desk/store/store-step.ts` (which ones it still needs: `desk-store/desk-shape.ts`), run by `desk/desk-helper.ts` at
   its start, behind a dated copy, in one transaction, never on the app's state from a checkout (`isAppState`); each is
   deleted once run. `openDesk` never migrates. A new table needs no step: `SCHEMA` makes it.
 - A store step that spreads old state over turns writes nothing on an open turn (it may still end, fail or be cut);

@@ -1,5 +1,5 @@
-import { openAssignments, readCursor } from "../../host/desk-read";
-import { MATTER_HANDED_BACK } from "../../host/events";
+import { openAssignments, readCursor } from "../../desk-store/desk-read";
+import { MATTER_HANDED_BACK } from "../../events/events";
 import {
   readMatterNow,
   readOpenMatterHolders,

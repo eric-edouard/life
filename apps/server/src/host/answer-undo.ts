@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { clock } from "../core/clock";
+import { handedCountOf, readDesk } from "../desk-store/desk-read";
+import { decisionAnswerEventIdOf } from "../events/events";
 import {
   type AgentQuestion,
   eventIdsOf,
@@ -18,8 +20,6 @@ import {
 import { unsendDraft, unsendLineOf } from "../memory/draft-send";
 import { forgetTaps, oneAnswerAtATime } from "./answer-result";
 import { undoMoveEnd } from "./correct-matter";
-import { handedCountOf, readDesk } from "./desk-read";
-import { decisionAnswerEventIdOf } from "./events";
 
 // After his answer to a card (`answer_decision`'s `undo` and `rate`): his Undo, which takes the answer back while it did
 // nothing outside Life, and his mark on how Life did. One answer or Undo on a card at a time (`oneAnswerAtATime`).

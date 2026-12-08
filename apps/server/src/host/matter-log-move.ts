@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { openReadOnly } from "../core/sqlite";
+import { hasTable } from "../desk-store/desk-shape";
 import type { Deletions } from "../memory/deletions";
 import type { CarryOutcome } from "../memory/matters/matter-carry";
 import { watchOfWait } from "../memory/matters/matter-carry";
@@ -16,7 +17,6 @@ import { isDerivedRefOf } from "../memory/refs";
 import type { MatterWatch } from "../records/matter-event";
 import type { Matter } from "../records/matter-version";
 import { WaitFilter } from "../records/registered-agent";
-import { hasTable } from "./desk-shape";
 
 // What the matters' move into the log (#2443, E1, `migrateMatterLog`) reads of the desk, and what it reports: counts
 // only, never a matter's words. Deleted with the step once it ran on his install.

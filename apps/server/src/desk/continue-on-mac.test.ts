@@ -5,10 +5,10 @@ import { clock, HOUR, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
 import { DESK_AGENT } from "../core/names";
 import { untilAnswers } from "../core/proc";
+import { agentChangeOf, agentInRole, agentOf } from "../desk-store/desk-read";
 import { agentsNow } from "../host/agents-now";
 import { ask } from "../host/asks";
 import { requested } from "../host/change-todo-item";
-import { agentChangeOf, agentInRole, agentOf } from "../host/desk-read";
 import {
   TERMINAL_ENTRYPOINT,
   TERMINAL_SESSIONS,

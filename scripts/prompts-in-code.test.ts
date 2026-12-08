@@ -19,7 +19,7 @@ const LONG = 300;
  */
 const STILL_IN_CODE: Record<string, number> = {
   "apps/server/src/desk/door/door-mcp.ts": 8,
-  "apps/server/src/host/events.ts": 2,
+  "apps/server/src/events/events.ts": 2,
   "apps/server/src/host/http/mcp-action-log.ts": 2,
   "apps/server/src/host/http/mcp-answer-decision.ts": 1,
   "apps/server/src/host/http/mcp-main-session.ts": 2,

@@ -1,7 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY } from "../core/clock";
+import { agentOf, HOLD_DAYS, heldByAgents } from "../desk-store/desk-read";
 import { agentsNow } from "../host/agents-now";
-import { agentOf, HOLD_DAYS, heldByAgents } from "../host/desk-read";
 import { tick } from "./desk-clock";
 import { register } from "./door/agent-actions";
 import { setup, started } from "./test-support/test-desk";

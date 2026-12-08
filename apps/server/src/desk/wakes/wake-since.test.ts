@@ -1,6 +1,6 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
-import { agentOf } from "../../host/desk-read";
+import { agentOf } from "../../desk-store/desk-read";
 import { pollMessages, readPeopleOnce, wakeDue } from "../desk-clock";
 import { DEFAULT_SETTLE_MS } from "../door/agent-wait";
 import { advance, setup } from "../test-support/test-desk";

@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY, MIN } from "../core/clock";
 import { setSettings } from "../core/settings";
-import { openTurn } from "../host/desk-read";
+import { openTurn } from "../desk-store/desk-read";
 import { toldOnMatterOf } from "../host/matter-talk-read";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";

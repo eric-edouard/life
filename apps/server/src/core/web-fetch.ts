@@ -1,7 +1,7 @@
 import { htmlTextOf } from "./html-text";
 
 // A public page as text, one way for everyone who fetches one: a pi agent's `web_fetch` (`desk/runtimes/web-tools.ts`)
-// and the desk's `pages` event channel (`host/event-channels.ts`), which compares what it gives between reads.
+// and the desk's `pages` event channel (`events/event-channels.ts`), which compares what it gives between reads.
 
 /** The most a fetch reads of a body. */
 const FETCH_BYTES = 2_000_000;

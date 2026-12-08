@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 import { appendJsonl } from "../../core/files";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { askFilePathOf, sweepAskFiles } from "../../host/ask-files";
+import { askFilePathOf, sweepAskFiles } from "../../desk-store/ask-files";
 import { askFileRoutes } from "../../host/http/ask-files-routes";
 import { CORRECTIONS } from "../../memory/memory-files";
 import { MainSessionAsk } from "../../records/main-session-wire";

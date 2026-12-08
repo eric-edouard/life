@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
-import { agentInRole } from "../../host/desk-read";
+import { agentInRole } from "../../desk-store/desk-read";
 import { AURA } from "../../test-data/aura-fixture";
 import {
   askedOf,

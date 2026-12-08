@@ -1,13 +1,13 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, iso, MIN } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
+import { pollChannelEvents } from "../events/channel-events-poll";
+import type { CallPayload } from "../events/ended-calls";
+import { paymentsChannelOf, placesChannelOf } from "../events/event-channels";
 import { NO_DELETIONS } from "../memory/deletions";
 import type { Payment } from "../payments/contract";
 import type { Stay } from "../sources/voice-server/voice-places";
 import { PAYMENTS_FIXTURE } from "../test-data/payments-fixture";
-import { pollChannelEvents } from "./channel-events-poll";
-import type { CallPayload } from "./ended-calls";
-import { paymentsChannelOf, placesChannelOf } from "./event-channels";
 import { listEvents } from "./event-poll";
 
 // The connector's calls, payments and arrivals: each polls past its cursor, once per event, by the same filters as a

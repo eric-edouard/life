@@ -6,8 +6,8 @@ import { clock, MIN } from "../../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
 import { setSettings } from "../../core/settings";
-import { type AssignmentRow, queuedEvents } from "../../host/desk-read";
-import { ARRIVAL_CONFIRMED, MATTER_HANDED_BACK } from "../../host/events";
+import { type AssignmentRow, queuedEvents } from "../../desk-store/desk-read";
+import { ARRIVAL_CONFIRMED, MATTER_HANDED_BACK } from "../../events/events";
 import { MATTER_WOKE, type MatterWake } from "../../host/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/deletions";
 import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";

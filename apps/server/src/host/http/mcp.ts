@@ -10,6 +10,13 @@ import { isOn } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { PUSH_ID } from "../../core/push";
 import { changeSetting, SettingChange } from "../../core/settings";
+import {
+  DECISION_ANSWERED,
+  DECISION_LAPSED,
+  decisionCursorOf,
+  EVENTS,
+  PollParams,
+} from "../../events/events";
 import { changeFeed, MAX_PAGE, readObservation } from "../../memory/changes";
 import { requestDecision } from "../../memory/decisions/agent-questions";
 import { DecisionRequest } from "../../memory/decisions/decision-request";
@@ -62,13 +69,6 @@ import {
   recordHisCorrection,
 } from "../correct-matter";
 import { listEvents, pollEvents, pollEventsHeld } from "../event-poll";
-import {
-  DECISION_ANSWERED,
-  DECISION_LAPSED,
-  decisionCursorOf,
-  EVENTS,
-  PollParams,
-} from "../events";
 import {
   matterDecisionsOf,
   openDecisionsNow,

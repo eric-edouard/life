@@ -6,9 +6,9 @@ import {
   anchorsOf,
   filtersOf,
   openAssignments,
-} from "../../host/desk-read";
-import { EVENT_CHANNELS, isOnOrAfter } from "../../host/event-channels";
-import { type Matchable, matcherOf } from "../../host/event-match";
+} from "../../desk-store/desk-read";
+import { EVENT_CHANNELS, isOnOrAfter } from "../../events/event-channels";
+import { type Matchable, matcherOf } from "../../events/event-match";
 import type { People } from "../../memory/who";
 import {
   type EventFilter,

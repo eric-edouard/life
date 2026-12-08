@@ -4,7 +4,7 @@ import {
   isFull,
   runtimeOf,
   standingAgents,
-} from "../host/desk-read";
+} from "../desk-store/desk-read";
 import { selectWorkerOf } from "../memory/matters/held-matters";
 import { briefText } from "../models/prompt-parts";
 import { insertAgent, openAssignment, register } from "./door/agent-actions";

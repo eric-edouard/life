@@ -12,7 +12,8 @@ const LAYERS = [
   ["records"],
   ["models", "sources", "todo-list", "payments", "web-search", "apify"],
   ["memory"],
-  ["personal"],
+  ["personal", "events"],
+  ["desk-store"],
   ["host"],
   ["desk"],
 ];

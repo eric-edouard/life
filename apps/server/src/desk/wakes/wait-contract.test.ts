@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
 import { take } from "../../core/lock";
-import { flagsOf } from "../../host/agents-now";
 import {
   agentOf,
   agentWaitOf,
@@ -12,8 +11,9 @@ import {
   heldByAgents,
   holderOf,
   openTurn,
-} from "../../host/desk-read";
-import { DECISION_ANSWERED, DECISION_LAPSED } from "../../host/events";
+} from "../../desk-store/desk-read";
+import { DECISION_ANSWERED, DECISION_LAPSED } from "../../events/events";
+import { flagsOf } from "../../host/agents-now";
 import {
   agentQuestionsNow,
   answerAgentQuestion,

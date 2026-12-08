@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { clock, DAY, MIN } from "../core/clock";
 import { DESK_AGENT_FOLDERS, DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
+import { agentOf, currentAssignmentOf, modelOf } from "../desk-store/desk-read";
 import { changeRegisteredAgent } from "../host/change-registered-agent";
-import { agentOf, currentAssignmentOf, modelOf } from "../host/desk-read";
 import {
   agentLinesOnProjects,
   readActiveAgentOf,

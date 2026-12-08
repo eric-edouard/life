@@ -9,14 +9,14 @@ import {
 import { rmSync } from "node:fs";
 import { clock, DAY, MIN } from "../../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test reads the registered agents from its own desk
-import * as deskRead from "../../host/desk-read";
+import * as deskRead from "../../desk-store/desk-read";
 import {
   DECISION_ANSWERED,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
   decisionCursorOf,
   pollDecisions,
-} from "../../host/events";
+} from "../../events/events";
 import { readRegisteredAgents } from "../../host/registered-agents";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import {

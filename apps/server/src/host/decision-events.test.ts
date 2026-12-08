@@ -1,6 +1,12 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { HOUR } from "../core/clock";
+import {
+  DECISION_ANSWERED,
+  DECISION_EVENTS,
+  DECISION_LAPSED,
+  DECISION_WITHDRAWN,
+} from "../events/events";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
@@ -10,12 +16,6 @@ import {
 import type { Reader } from "../memory/visibility";
 import type { SourceEvent } from "../records/source";
 import { pollEvents } from "./event-poll";
-import {
-  DECISION_ANSWERED,
-  DECISION_EVENTS,
-  DECISION_LAPSED,
-  DECISION_WITHDRAWN,
-} from "./events";
 
 // Decision events through the connector's one dispatcher (`pollEvents`): his answer, a lapse or a withdrawal wakes only
 // the agent that asked.

@@ -5,6 +5,7 @@ import { dirname } from "node:path";
 import { DAY } from "../core/clock";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
+import { decisionAnswerEventIdOf } from "../events/events";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
@@ -15,7 +16,6 @@ import {
 import { withdrawAnswer } from "../memory/decisions/decision-after-answer";
 import { laterPartFailed } from "../sources/contract";
 import { undoAnswer, undoOf } from "./answer-undo";
-import { decisionAnswerEventIdOf } from "./events";
 
 // His Undo (`undoAnswer`): made-up cards and chats throughout.
 

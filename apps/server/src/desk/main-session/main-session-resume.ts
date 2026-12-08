@@ -1,6 +1,6 @@
 import { clock } from "../../core/clock";
 import { asksAnswererOf } from "../../core/settings";
-import { askFilesOf } from "../../host/ask-files";
+import { askFilesOf } from "../../desk-store/ask-files";
 import { ASK_KEPT_FOR, WAITING_ASKS } from "../../host/event-poll";
 import { type Desk, readSpokenAsksCursor } from "../store/desk-store";
 import { askMainSession } from "./main-session";

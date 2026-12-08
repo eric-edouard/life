@@ -1,7 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, iso, MIN, SECOND } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
-import { filtersOf } from "../../host/desk-read";
+import { filtersOf } from "../../desk-store/desk-read";
 import { watchOfWait } from "../../memory/matters/matter-carry";
 import { setWait } from "../door/agent-actions";
 import { DEFAULT_SETTLE_MS, nextWakeOf, settleMsOf } from "../door/agent-wait";

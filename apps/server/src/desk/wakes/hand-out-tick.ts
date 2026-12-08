@@ -5,8 +5,8 @@ import {
   heldByAgents,
   readCursor,
   standingAgents,
-} from "../../host/desk-read";
-import { hasLiveMatterLease } from "../../host/move-read";
+} from "../../desk-store/desk-read";
+import { hasLiveMatterLease } from "../../desk-store/move-read";
 import { monthBudgetOf } from "../../host/spending";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { intentionsNow } from "../../memory/instructions";

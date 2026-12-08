@@ -8,14 +8,14 @@ import {
   agentOf,
   openAssignmentOfMatter,
   openAssignments,
-} from "../../host/desk-read";
-import { ARRIVAL_CONFIRMED, type ArrivalFacts } from "../../host/events";
+} from "../../desk-store/desk-read";
+import { matterWorkOf } from "../../desk-store/move-read";
+import { ARRIVAL_CONFIRMED, type ArrivalFacts } from "../../events/events";
 import {
   MATTER_WOKE,
   type MatterWake,
   readMatterWakes,
 } from "../../host/matter-waits";
-import { matterWorkOf } from "../../host/move-read";
 import { sourceRefOf } from "../../memory/deletions";
 import { wroteSince } from "../../memory/draft-send";
 import { instructionsNow, matterOverridesNow } from "../../memory/instructions";

@@ -3,7 +3,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { DESK_AGENT } from "../core/names";
 import { isOwnLife } from "../core/platform";
-import { sweepAskFiles } from "../host/ask-files";
+import { sweepAskFiles } from "../desk-store/ask-files";
 import {
   type AgentRow,
   type AssignmentRow,
@@ -19,7 +19,7 @@ import {
   openTurn,
   readCursor,
   SPENDING_STOP,
-} from "../host/desk-read";
+} from "../desk-store/desk-read";
 import {
   callFilterOf,
   callMatchableOf,
@@ -27,9 +27,9 @@ import {
   endedCallEventIdOf,
   heardCallsOf,
   readEndedCalls,
-} from "../host/ended-calls";
-import { isOnOrAfter } from "../host/event-channels";
-import { matcherOf } from "../host/event-match";
+} from "../events/ended-calls";
+import { isOnOrAfter } from "../events/event-channels";
+import { matcherOf } from "../events/event-match";
 import {
   CALL_ENDED,
   DECISION_ANSWERED,
@@ -42,7 +42,7 @@ import {
   messageMatchableOf,
   pollDecisions,
   readMessageEvents,
-} from "../host/events";
+} from "../events/events";
 import { monthBudgetOf } from "../host/spending";
 import { MAX_PAGE } from "../memory/changes";
 import {

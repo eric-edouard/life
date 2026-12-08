@@ -6,6 +6,16 @@ import { DESK_AGENT } from "../core/names";
 import { off } from "../core/outputs";
 import { git } from "../core/proc";
 import { expand, settings } from "../core/settings";
+import {
+  agentChangeOf,
+  holderOf,
+  modelOf,
+  readDesk,
+  readStartFacts,
+  runtimeOf,
+  standingAgents,
+} from "../desk-store/desk-read";
+import { holderOfMatter } from "../desk-store/move-read";
 import { matterOfSteps } from "../memory/matters/matter-steps";
 import { readMatterBook } from "../memory/matters/matters";
 import { recordCorrection } from "../memory/memory-files";
@@ -17,17 +27,7 @@ import { GoalText } from "../records/matter";
 import { AgentChange } from "../records/registered-agent";
 import { ask } from "./asks";
 import { requested } from "./change-todo-item";
-import {
-  agentChangeOf,
-  holderOf,
-  modelOf,
-  readDesk,
-  readStartFacts,
-  runtimeOf,
-  standingAgents,
-} from "./desk-read";
 import type { ToolCall } from "./http/mcp-tool";
-import { holderOfMatter } from "./move-read";
 
 // His word about a registered agent, from a chat (`change_registered_agent`): one ask of the desk (`DESK_AGENT`) in
 // the ledger, with the change it names (`after.agentChange`). The connector starts nothing: the desk applies it within a

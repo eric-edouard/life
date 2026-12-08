@@ -9,8 +9,8 @@ import {
   agentOf,
   currentAssignmentOf,
   runtimeOf,
-} from "../host/desk-read";
-import { parkedSessionOf, runtimeFallbackOf } from "../host/move-read";
+} from "../desk-store/desk-read";
+import { parkedSessionOf, runtimeFallbackOf } from "../desk-store/move-read";
 import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
 import { insertAgent, openAssignment } from "./door/agent-actions";
 import { movedLinesOf, writeRuntimeBlocks } from "./door/agent-moves";

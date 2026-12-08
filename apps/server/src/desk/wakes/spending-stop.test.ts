@@ -1,7 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { setSettings } from "../../core/settings";
-import { MAIN_ASK } from "../../host/desk-read";
+import { MAIN_ASK } from "../../desk-store/desk-read";
 import { register } from "../door/agent-actions";
 import { on, setup } from "../test-support/test-desk";
 import { spendingStopInTurn } from "./spending-stop";

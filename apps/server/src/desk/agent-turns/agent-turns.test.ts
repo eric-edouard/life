@@ -9,7 +9,7 @@ import {
   openTurn,
   queuedEvents,
   turnOf,
-} from "../../host/desk-read";
+} from "../../desk-store/desk-read";
 import {
   answerAgentQuestion,
   requestDecision,

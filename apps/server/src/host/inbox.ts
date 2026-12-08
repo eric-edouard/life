@@ -1,5 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { digest } from "../core/hash";
+import {
+  agentOf,
+  beingFixedOf,
+  complaintsAtWork,
+  decisionOwnersOf,
+  heldByAgents,
+  heldStampOf,
+  readDesk,
+} from "../desk-store/desk-read";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { NO_LONGER_OPEN } from "../memory/decisions/answer-decision";
 import {
@@ -16,15 +25,6 @@ import { readObservationSource } from "../memory/read-appointments";
 import { askDeepLinkOf } from "../memory/refs";
 import { withPayeeAccountsOf } from "../memory/your-move";
 import { readEventZone } from "../memory/zones";
-import {
-  agentOf,
-  beingFixedOf,
-  complaintsAtWork,
-  decisionOwnersOf,
-  heldByAgents,
-  heldStampOf,
-  readDesk,
-} from "./desk-read";
 import { monthBudgetOf } from "./spending";
 
 // The open checks as every reader sees them (the connector, the app's answers, pushes, the nightly report, the status, the CLI):

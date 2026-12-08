@@ -1,5 +1,5 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { agentOf, openTurn } from "../../host/desk-read";
+import { agentOf, openTurn } from "../../desk-store/desk-read";
 import { trackActiveTurn } from "../agent-turns/active-turns";
 import { watchTurnRun } from "../agent-turns/settle-agent-turn";
 import { wakeDue } from "../desk-clock";
