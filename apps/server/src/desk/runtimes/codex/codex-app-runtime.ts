@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { errorOf, fromModel } from "../../../core/log-line";
 import { RULES_HEADING } from "../../../core/names";
-import { isOwnLife } from "../../../core/platform";
+import { HOME, isOwnLife } from "../../../core/platform";
 import { readProgram } from "../../../core/proc";
 import {
   CODEX_AGENT_OFF,
@@ -70,6 +72,37 @@ export const SECOND_LIFE_CODEX = {
   web_search: "disabled",
 };
 
+/**
+ * The main session's Codex on his own Life, kept small like Claude's (`MAIN_SESSION_TOOLS`, `settingSources: []`):
+ * none of his plugins, apps or extra features (hooks stay: the send guard), project docs, skills or MCP servers
+ * (`mcpServersOffOf`); its shell and the web stay (his word of 8 Dec 2026). His own `~/.codex/AGENTS.md` still loads:
+ * the shared server runs on his Codex home, and no thread setting leaves it out (tried live, 8 Dec 2026).
+ */
+export const MAIN_SESSION_CODEX = {
+  features: Object.fromEntries(
+    CODEX_OFF.filter((f) => f !== "hooks").map((f) => [f, false])
+  ),
+  project_doc_max_bytes: 0,
+  skills: { bundled: { enabled: false }, include_instructions: false },
+};
+
+/** Each MCP server his Codex config (`config.toml` in `home`) names, turned off for one thread; none when it names none or can't be read. */
+export function mcpServersOffOf(home = join(HOME, ".codex")) {
+  try {
+    const config = Bun.TOML.parse(
+      readFileSync(join(home, "config.toml"), "utf8")
+    ) as { mcp_servers?: Record<string, unknown> };
+    return Object.fromEntries(
+      Object.keys(config.mcp_servers ?? {}).map((name) => [
+        name,
+        { enabled: false },
+      ])
+    );
+  } catch {
+    return {};
+  }
+}
+
 /** Formats Life's hooks (the send guard, the outside-result notice) + `hooks.state` for `codex app-server -c hooks=...` so `CODEX_GUARD_KEY` matches. */
 export function codexHooksArgOf(
   trust: Record<string, { trusted_hash?: string }>
@@ -122,7 +155,9 @@ export async function codexServerSpecOf(
 /** Agent `a`'s thread params on the shared server: its door, model, folder, rules, and its tools' agent. */
 export function codexThreadParamsOf(a: Agent, isOwn: boolean) {
   const reads = hostReadsOf(a, isOwn);
+  const isSlim = isOwn && a.isMainSession;
   const mcpServers: Record<string, unknown> = {
+    ...(isSlim ? mcpServersOffOf() : {}),
     desk: {
       http_headers: { Authorization: `Bearer ${a.door.key}` },
       url: a.door.url,
@@ -148,6 +183,7 @@ export function codexThreadParamsOf(a: Agent, isOwn: boolean) {
           },
         }
       : { ...SECOND_LIFE_CODEX, shell_environment_policy: agentEnv }),
+    ...(isSlim ? MAIN_SESSION_CODEX : {}),
     mcp_servers: mcpServers,
     // The thread compacts past an agent's window (Codex's own: near its model's, 500k on Sol).
     model_auto_compact_token_limit: AGENT_CONTEXT_TOKENS,

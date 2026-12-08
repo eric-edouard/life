@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import {
   chmodSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -20,6 +21,8 @@ import {
   codexHooksArgOf,
   codexServerSpecOf,
   codexThreadParamsOf,
+  MAIN_SESSION_CODEX,
+  mcpServersOffOf,
   SECOND_LIFE_CODEX,
 } from "./codex-app-runtime";
 import { codexServerOf } from "./codex-server";
@@ -560,4 +563,28 @@ test("Codex's sign-in check runs in the home its sessions run on: his, or Life's
   chmodSync(probe, 0o755);
   expect(await readCodexBlock(probe, false)).toContain(`home=${CODEX_HOME}`);
   expect(await readCodexBlock(probe, true)).toBe("codex login status: home=");
+test("the main session's Codex on his own Life is slim: his MCP servers off, no plugins, apps, project docs or skills; hooks, shell and the web stay; a worker's thread keeps his setup", () => {
+  const home = join(fakeDir, "codex-home");
+  mkdirSync(home, { recursive: true });
+  writeFileSync(
+    join(home, "config.toml"),
+    '[mcp_servers.made_up]\ncommand = "made-up"\n\n[mcp_servers.other_made_up]\nurl = "http://127.0.0.1:1"\n'
+  );
+  expect(mcpServersOffOf(home)).toEqual({
+    made_up: { enabled: false },
+    other_made_up: { enabled: false },
+  });
+  expect(mcpServersOffOf(join(fakeDir, "no-home"))).toEqual({});
+  expect(MAIN_SESSION_CODEX.features).not.toHaveProperty("hooks");
+  expect(MAIN_SESSION_CODEX.features).toMatchObject({ plugins: false });
+  const main = codexThreadParamsOf({ ...agent, isMainSession: true }, true)
+    .config as Record<string, unknown>;
+  expect(main).toMatchObject(MAIN_SESSION_CODEX);
+  expect(main).not.toHaveProperty("web_search");
+  const worker = codexThreadParamsOf(agent, true).config as Record<
+    string,
+    unknown
+  >;
+  expect(worker).not.toHaveProperty("skills");
+  expect(worker).not.toHaveProperty("project_doc_max_bytes");
 });
