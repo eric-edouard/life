@@ -49,13 +49,7 @@ import {
   outgoingProblemOf,
   pageHintOf,
 } from "./decision-problems";
-import {
-  Ask,
-  draftPartsRefusalOf,
-  Keep,
-  styleDigestProblemOf,
-  Withdrawal,
-} from "./decision-request";
+import { Ask, draftPartsRefusalOf, Keep, Withdrawal } from "./decision-request";
 
 // The decisions: a question an agent puts to him, as one card: a title and a question of one line each, the exact
 // draft he approves when there is one, 2 or 3 options (the recommended one first; older lines hold up to 4), its
@@ -396,8 +390,7 @@ async function askCard(
     );
   }
   const ask = parsed.data;
-  const refusal =
-    draftPartsRefusalOf(ask.draft, typed) ?? styleDigestProblemOf(ask, typed);
+  const refusal = draftPartsRefusalOf(ask.draft, typed);
   if (refusal) {
     throw new Error(refusal);
   }

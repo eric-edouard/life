@@ -279,7 +279,7 @@ outside the lock, schemaVersion 3, by `kind`:
   days after `at`, in UTC), `onSilence` (an option id, never an outgoing or `ends` one, or null), `contests` (Life's stamp:
   the open card of another asker that held the draft's chat when asked, which this one waits on, `memory/draft-contest.ts`),
   `merges` (the waiting card this one, the holder's, asks for both: that card is withdrawn for it, worked out when read),
-  `plan` and `gathered` (on any card, optional: the steps after his yes, each `{text, by, when?, channel?}`, and `{text}`, the line its source chip shows; plan cards before 25 Nov 2026 have options `start` and `decline`). `ask`, `recommended` (every agent's card since 25 Nov 2026: its imperative line, the recommended option's id; cards before 3 Dec 2026 may also hold `follow`, suggested next asks never shown, ignored), `edits` (a draft's quick changes), `changed` (what changed on a subject asked again unanswered), `instructions` (the ids of his instructions in force when asked), `sourceVersions` (the desk's fingerprint of its matter's cited sources when asked, since 3 Dec 2026); cards before them have none, which is true of them. A `draft` needs
+  `plan` and `gathered` (on any card, optional: the steps after his yes, each `{text, by, when?, channel?}`, and `{text}`, the line its source chip shows; plan cards before 25 Nov 2026 have options `start` and `decline`). `ask`, `recommended` (every agent's card since 25 Nov 2026: its imperative line, the recommended option's id; cards before 3 Dec 2026 may also hold `follow`, suggested next asks never shown, ignored), `edits` (a draft's quick changes), `changed` (what changed on a subject asked again unanswered), `instructions` (the ids of his instructions in force when asked), `sourceVersions` (the desk's fingerprint of its matter's cited sources when asked, since 3 Dec 2026); cards before them have none, which is true of them. `origin: "typed"` (Life's stamp, since 9 Dec 2026): his typed card, typed in Messaging on his phone, written only when the connector's `typed` part came from his phone's token (`isHisPhone`), never from an asker's field; it decides that only his phone answers the card, that it is never pushed nor in any inbox (delivered silently in its ask's own append), and that it preempts an agent's draft only at his Send. A `draft` needs
   exactly one outgoing option; a draft with `sendBlocked` none, alone on its card. A payment card adds `needs` (typed facts he needs in hand, `memory/needs.ts`; one is an
   `amount`; an access card's one is `access`, `{steps: [{text, check, freeGb?}]}`), `doneSeenBy` (`payment`, `access` or `tap`: who sees the step done), `looks` on an option (his pick of it alone makes
   Life look for the step done) and `takes: "note"` on an option (it needs his words). An `ends` option needs a subject on an open matter: for `step`, one of its open steps.
@@ -846,6 +846,13 @@ ids, `notify` `on`, `quiet` or `off`; an unset mark is absent. `seq` rises with 
 same lock: `{seq, chats: {<chat ref>: {at, id}}}`, where Life read a chat through, kept only past the network's own.
 Keys are chat refs as written, folded through their source's `readChatKeyOf` when read. State: never rebuilt, migrated by
 hand or exported away.
+
+## The connector's sign-ins (not in memory/)
+
+`LIFE_STATE_DIR/oauth/state.json` (a secret, written whole by `host/http/oauth.ts`): `clients` (`{<client id>: {name,
+redirects, phone?}}`; `phone: true` when a pairing a Mac-link phone proved signed it in (`spendPairing`), cleared only
+by the client's removal, carried as the `phone` claim on its tokens), the signing `key`, the live `pairing`, `refresh` (each refresh token's `{agent?, client, expires, uses?}`), and
+`phoneIds` (the endpoint ids of the phones that proved a pairing code).
 
 ## The desk's store (not in memory/)
 

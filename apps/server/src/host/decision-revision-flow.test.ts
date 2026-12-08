@@ -42,7 +42,6 @@ const card = (asker: string, more: object = {}) =>
       ],
       question: "Send this to Niran?",
       recommended: "send",
-      styleDigest: "none",
       title: "Stone deposit: settle on the quote",
       ...more,
     } as never,
@@ -94,7 +93,6 @@ test("his change goes to the card's own asker, and its revision takes the card's
       changed: ["edit:words"],
       draft: { ...draft, text: "สวัสดีครับ ..." },
       revises: id,
-      styleDigest: "none",
     })
   ).id;
   const all = agentQuestionsNow();

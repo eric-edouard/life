@@ -138,7 +138,6 @@ const draftCard = (agent: string, at: Date, over = {}, chat = "120363@g.us") =>
         { id: "skip", label: "Skip" },
       ],
       question: "Send this to the group?",
-      styleDigest: "none",
       title: "Reply to the group",
     },
     at,

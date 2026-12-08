@@ -35,7 +35,6 @@ const card = () =>
       onSilence: "wait",
       options: OPTIONS,
       question: "Send Kit the message?",
-      styleDigest: "none",
       title: "Ask Kit",
     },
     undefined,

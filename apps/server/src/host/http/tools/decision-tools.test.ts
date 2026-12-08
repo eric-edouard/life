@@ -68,7 +68,10 @@ test("typed-card-only-from-his-app: asked only by his phone's token, never by an
   // `origin` is Life's stamp alone; `typed` comes alone.
   const forged = await call(
     "request_decision",
-    { ...typedRequestOf({ draft: typedDraft }, new Date()), origin: "typed" },
+    {
+      ...typedRequestOf({ draft: typedDraft, name: "Mai Tran" }, new Date()),
+      origin: "typed",
+    },
     PLAIN
   );
   expect(forged).toMatchObject({ isError: true });
@@ -95,7 +98,11 @@ test("typed-card-only-from-his-app: asked only by his phone's token, never by an
       { icon: "drop", id: "drop", label: "Don't send" },
     ],
     origin: "typed",
+    // The chat as he knows it, never the phone's chat key.
+    question: "Send this to Mai Tran?",
+    title: "To Mai Tran",
   });
+  expect(resolved).toHaveBeenCalledTimes(1);
 });
 
 test("typed-card-only-from-his-app: his open typed card is answered from his phone alone, never another app on his token or the command line", async () => {
@@ -122,26 +129,6 @@ test("typed-card-only-from-his-app: his open typed card is answered from his pho
   expect(sends).toHaveBeenCalledTimes(1);
 });
 
-test("a draft card the main session asks as the owner, with no typed flag, must carry its styleDigest", async () => {
-  const card = {
-    context: "A made-up reason to ask.",
-    deadline: new Date(Date.now() + DAY).toISOString(),
-    draft: typedDraft,
-    options: [
-      { id: "send", label: "Send it", outgoing: true },
-      { id: "no", label: "Not now" },
-    ],
-    question: "Send Mai this?",
-    title: "Answer Mai",
-  };
-  await expect(requestDecision(OWNER_ASKER, card)).rejects.toThrow(
-    "communication style"
-  );
-  expect(
-    await requestDecision(OWNER_ASKER, { ...card, styleDigest: "none" })
-  ).toHaveProperty("id");
-});
-
 test("typed-preempts-at-answer: his typed card asked leaves an agent's open draft in the chat open; his Send withdraws it with today's reason", async () => {
   const agentCard = await requestDecision("planner", {
     context: "A made-up reason to ask.",
@@ -152,7 +139,6 @@ test("typed-preempts-at-answer: his typed card asked leaves an agent's open draf
       { id: "wait", label: "Wait" },
     ],
     question: "Tell Mai you are late?",
-    styleDigest: "none",
     title: "Answer Mai",
   });
   const { ref } = JSON.parse((await askTyped(PHONE)).content[0]?.text ?? "{}");
@@ -183,13 +169,12 @@ test("his typed card never takes the place of the main session's card past its d
       { id: "wait", label: "Wait" },
     ],
     question: "Tell Mai you are late?",
-    styleDigest: "none",
     title: "Answer Mai",
   });
   const now = new Date(Date.now() + 90 * 60_000);
   const typed = await requestDecision(
     OWNER_ASKER,
-    typedRequestOf({ draft: typedDraft }, now),
+    typedRequestOf({ draft: typedDraft, name: "Mai Tran" }, now),
     now,
     readChat,
     { typed: true }

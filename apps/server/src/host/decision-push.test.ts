@@ -294,7 +294,7 @@ test("typed-card-never-pushes: his typed card is asked and silently delivered in
   const draft = { channel: "whatsapp", text: "On my way", to: "Mai" };
   const { id } = await requestDecision(
     OWNER_ASKER,
-    typedRequestOf({ draft }, now),
+    typedRequestOf({ draft, name: "Mai Tran" }, now),
     now,
     () =>
       Promise.resolve({ ...draft, chat: "166@s.whatsapp.net", to: "Mai Tran" }),

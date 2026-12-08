@@ -66,7 +66,6 @@ const card = (agent: string, over = {}) => ({
   ],
   question: "Send this to the group?",
   recommended: "send",
-  styleDigest: "none",
   title: "Reply to the group",
   ...over,
 });

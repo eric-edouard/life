@@ -12,6 +12,7 @@ import {
   typedRequestOf,
 } from "../../../memory/decisions/decision-request";
 import type { MessageDraft } from "../../../memory/draft";
+import { resolveDraft } from "../../../memory/draft-send";
 import { askDeepLinkOf } from "../../../memory/refs";
 import type { MainSessionAct } from "../../../records/main-session-wire";
 import { ConnectorDraft, withDraftFilesOf } from "../../draft-files";
@@ -170,11 +171,13 @@ async function askTypedCard(
   // One instant: the deadline is an hour from the same `now` `requestDecision` checks it against.
   const now = clock();
   const draft = withDraftFilesOf(typed.draft, undefined) as MessageDraft;
+  // The chat resolved first, so the card names it as he knows it ("To Mai"), never the phone's chat key; read once.
+  const stored = await resolveDraft(draft, now);
   const { id } = await requestDecision(
     OWNER_ASKER,
-    typedRequestOf({ draft }, now),
+    typedRequestOf({ draft, name: stored.to }, now),
     now,
-    undefined,
+    () => Promise.resolve(stored),
     { typed: true }
   );
   // What his phone shows of it: the draft as Life stored it (the chat's name, the files as read).

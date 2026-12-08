@@ -94,19 +94,6 @@ export function draftPartsRefusalOf(
   }
 }
 
-/**
- * Why a card's draft is refused for its style (chats-tab spec §7.3): every draft but his typed card's (`isTyped`)
- * carries the `styleDigest` its asker read, the main session's too. ponytail: its presence only, until the styles'
- * reads give each chat's digest (PR B step 8), which then must equal it.
- */
-export const styleDigestProblemOf = (
-  ask: Pick<z.infer<typeof Ask>, "draft" | "styleDigest">,
-  isTyped = false
-) =>
-  ask.draft && !isTyped && ask.styleDigest === undefined
-    ? "Not asked: the chat's communication style changed or was not read: read it with `read_chats` (`chat`) and draft with it."
-    : undefined;
-
 /** Why a typed card (or a part only it carries) is refused to anyone but his phone's Life app. */
 export const TYPED_ONLY_REFUSAL =
   "Not asked: a typed card is asked only from his phone's Life app.";
@@ -121,12 +108,16 @@ const TYPED_DEADLINE_MS = HOUR;
 const TYPED_NAME_MAX = 60;
 
 /**
- * His typed card, whole, from his phone's draft (`typed.draft`, `to` its chat as his phone names it) at `now`, the one
- * instant its asker read (`requestDecision` takes the same): "Send this to Mai?", Send (outgoing) or a plain "Don't
- * send", dropped on silence an hour later. The chat's name on one line and clipped. Pure.
+ * His typed card, whole, from his phone's draft (`typed.draft`) and its chat's name as Life resolved it (`typed.name`,
+ * never the phone's raw chat key) at `now`, the one instant its asker read (`requestDecision` takes the same): "Send
+ * this to Mai?", Send (outgoing) or a plain "Don't send", dropped on silence an hour later. The name on one line and
+ * clipped. Pure.
  */
-export function typedRequestOf(typed: { draft: MessageDraft }, now: Date) {
-  const flat = typed.draft.to.replace(/\s+/g, " ").trim();
+export function typedRequestOf(
+  typed: { draft: MessageDraft; name: string },
+  now: Date
+) {
+  const flat = typed.name.replace(/\s+/g, " ").trim();
   const name =
     flat.length > TYPED_NAME_MAX
       ? `${flat.slice(0, TYPED_NAME_MAX - 1)}…`
@@ -193,8 +184,6 @@ export const Ask = z
       .string()
       .regex(/^dec_[0-9a-f]{12}$/)
       .optional(),
-    /** With a `draft`: the digest of the communication style you drafted it with, as your read of its chat or person gave it (`"none"` when they have none); required of every draft but his typed card's (`styleDigestProblemOf`). */
-    styleDigest: z.string().min(1).max(80).optional(),
     /** A matter's id or a step's (it rides on that matter: listed while the matter is open; an id is stored as its newest step), or `project:<id>` or `area:<id>`; none for a task with neither. */
     subject: z.string().min(1).optional(),
     title: oneLine(80),

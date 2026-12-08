@@ -20,7 +20,6 @@ const card = {
     { id: "wait", label: "Wait" },
   ],
   question: "Ask Kit to come Friday?",
-  styleDigest: "none",
   title: "Fix the boiler",
 };
 /** Life's reading of the draft's chat, made up: Kit's one WhatsApp chat, its last message `text`. */
