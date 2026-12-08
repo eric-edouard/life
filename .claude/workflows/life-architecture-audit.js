@@ -1,0 +1,95 @@
+export const meta = {
+  name: 'life-architecture-audit',
+  description: 'Deep read-only audit of Life architecture, folders and debt per area, adversarially verified, then synthesized',
+  phases: [
+    { title: 'Audit', detail: 'one auditor per area' },
+    { title: 'Verify', detail: 'one skeptic per area tries to refute the top findings' },
+    { title: 'Synthesize', detail: 'cross-area picture, ratings, fix themes' },
+  ],
+}
+
+// Re-run (Claude Code): check out origin/main detached in a fresh worktree, then run the saved workflow
+// `life-architecture-audit` with args {root: "<that worktree>", previous: "docs/plans/<date>-architecture-audit/report.md"}.
+// Save the synthesis as docs/plans/<date>-architecture-audit/report.md. 17 agents: 8 auditors, 8 skeptics, 1 synthesis.
+const ROOT = args.root
+const PREVIOUS = args.previous
+const COMMON = `You audit the Life repo, READ ONLY, at ${ROOT} (a detached worktree of origin/main; never edit, commit, push, run bun install, or run the full check; reading, rg, wc, git log/blame and running a single small test file are fine). Start from AGENTS.md, docs/architecture.md (its "The code" layers), docs/glossary.md, .claude/rules/one-way.md and the rule file for your area. The project's standard: one way to do each thing, dependencies point one way, names from the glossary, files under 800 lines, negative technical debt, the best architecture over minimizing migrations.
+
+Judge your area for: (1) architecture: is the shape right, are the responsibilities and boundaries clear, does data flow one way; (2) folder architecture: does the folder layout say what the code does, are files in the folder they belong to, are there grab-bag folders or misplaced files; (3) debt and spaghetti: tangled control flow, god files/functions, circular or sideways dependencies, duplicated logic (two ways to do one thing), dead code, legacy/compat paths left behind, boolean-flag soup, functions with many params threaded through layers, names that disagree with the glossary, comments that excuse complexity (ponytail notes that have outgrown their ceiling).
+
+Be concrete and evidence-based: every finding cites file:line and what you read there. Prefer fewer, deeper findings over many shallow ones (aim 6 to 12), ranked by how much they hurt. Measure where you can (file sizes, fan-in/fan-out via rg import counts, function lengths). Name real strengths too. Give the area a rating out of 10 (10 = clean shape a new engineer grasps in an hour) with a one-line reason. Personal data rule: never quote the owner's personal data; this repo has none, keep it that way.`
+
+const AREAS = [
+  { key: 'capture', scope: 'Capture: how data enters Life. apps/server/src/sources/ (every source, the contract, archive, imports, sends per source), apps/server/src/apify, web-search, payments, todo-list. Rule files: .claude/rules/sources.md, acts-and-sends.md. Check the source contract: is adding a source one obvious path, or does each source wire itself in several places?' },
+  { key: 'voice', scope: 'Voice capture: apps/voice/apps/server (the voice server: pendant pipeline, transcription, chapters), apps/voice/apps/mac-quiet, apps/voice/apps/identity, and their contract with Life (apps/voice/apps/server/openapi.json, apps/server/src/host/voice.ts). Read apps/voice/AGENTS.md. Check the boundary: does Life only use the REST contract, does the voice server reach into Life beyond core/?' },
+  { key: 'memory', scope: 'Memory pipeline: apps/server/src/memory/ EXCLUDING memory/matters/ (units, episodes, observations, people, area pages, deletions, corrections, drafts and sends, decisions, reads). Rule files: .claude/rules/memory.md, derived.md. It is ~52k lines: map its sub-areas first, then judge whether memory/ is one folder doing too many jobs (flat folder of many files?) and where the seams should be.' },
+  { key: 'matters', scope: 'Matters: apps/server/src/memory/matters/ (matter log, index, folds, steps, legacy, list, arrival, sweep, reread) and how desk wakes and the phone read them. Matters were recently rebuilt (log, index, legacy carry-over, migrations): look hard for legacy/compat paths left behind, two stores, and fold logic duplicated across files.' },
+  { key: 'agents', scope: 'Agents (the desk): apps/server/src/desk/ (wakes, runtimes claude/codex/pi, door, main session, send guard, assignments, store and its steps). Rule file: .claude/rules/desk.md, docs/tasks.md. ~22k lines. Check the dispatcher shape, runtime abstraction (one interface, three implementations, or leaks), and the wake rules.' },
+  { key: 'host', scope: 'The host shell and foundations: apps/server/src/host/ (~30k lines: http, cli, integrations, schedule, reports, corrections, backfill), apps/server/src/core/, records/, models/, personal/. Check whether host/ is a grab-bag, whether records/ and core/ hold only what they should, and the layer rule from docs/architecture.md (scripts/imports.test.ts).' },
+  { key: 'ios', scope: 'The iPhone app and other clients: apps/voice/apps/ios (Life app, Kit packages, Widgets, Watch, NotificationContent/Service, LifeE2E), plus apps/mac (Swift) at a lighter level. ~71k lines of Swift. Read the life-design skill rules only as needed. Check view/model separation, Kit module boundaries, giant views, duplicated wire models, state management, and folder layout.' },
+  { key: 'plugin', scope: 'Extension points ("plugin system"): apps/claude-plugin (the Life plugin for Claude), the desk door (apps/server/src/desk/door/), the connector MCP (apps/server/src/host/http/mcp*.ts and its tools), personal add-ons (apps/server/src/personal/), skills, and how a new integration/agent/tool is added. Also apps/design, apps/edge, scripts/ and tools/ briefly. Check: is there one clear extension contract per kind, or ad-hoc wiring; are connector tools defined once.' },
+]
+
+const FINDINGS = {
+  type: 'object',
+  properties: {
+    area: { type: 'string' },
+    rating: { type: 'number' },
+    ratingWhy: { type: 'string' },
+    shape: { type: 'string', description: '3-6 sentences: what the area is, how it is shaped today, the folder layout verdict' },
+    strengths: { type: 'array', items: { type: 'string' } },
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'area-N' },
+          title: { type: 'string' },
+          kind: { type: 'string', enum: ['architecture', 'folders', 'spaghetti', 'duplication', 'layering', 'dead-or-legacy', 'naming', 'size', 'tests'] },
+          severity: { type: 'string', enum: ['high', 'medium', 'low'] },
+          evidence: { type: 'string', description: 'file:line citations and what is there' },
+          fix: { type: 'string', description: 'the target shape, concretely' },
+          effort: { type: 'string', enum: ['S', 'M', 'L', 'XL'] },
+        },
+        required: ['id', 'title', 'kind', 'severity', 'evidence', 'fix', 'effort'],
+      },
+    },
+  },
+  required: ['area', 'rating', 'ratingWhy', 'shape', 'strengths', 'findings'],
+}
+
+const VERDICTS = {
+  type: 'object',
+  properties: {
+    verdicts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          holds: { type: 'boolean' },
+          note: { type: 'string', description: 'why it holds or not; corrected evidence or fix if the original was off' },
+        },
+        required: ['id', 'holds', 'note'],
+      },
+    },
+    missed: { type: 'array', items: { type: 'string' }, description: 'up to 3 serious issues the auditor missed, with file:line' },
+    ratingFair: { type: 'number', description: 'your own rating out of 10' },
+  },
+  required: ['verdicts', 'missed', 'ratingFair'],
+}
+
+const results = await pipeline(
+  AREAS,
+  a => agent(`${COMMON}\n\nYour area: ${a.scope}`, { label: `audit:${a.key}`, phase: 'Audit', schema: FINDINGS }),
+  (r, a) => r && agent(`${COMMON}\n\nYou are a skeptic. Another auditor reported these findings on the area "${a.key}" (${a.scope}). For EACH finding, go to the cited code and try to refute it: is the evidence real and current, is it really debt (or a deliberate, documented decision in AGENTS.md/docs/design/philosophy.md/rule files), is the proposed fix the right shape? Default to holds=false when the evidence does not check out. Then name up to 3 serious issues they missed, and give your own rating.\n\nFindings:\n${JSON.stringify(r, null, 1)}`, { label: `verify:${a.key}`, phase: 'Verify', schema: VERDICTS })
+      .then(v => ({ ...r, verify: v })),
+)
+
+const areas = results.filter(Boolean)
+log(`${areas.length}/${AREAS.length} areas audited and verified`)
+
+phase('Synthesize')
+const synthesis = await agent(`${COMMON}\n\nYou synthesize a verified architecture audit of the whole repo. Below are per-area audits, each with a skeptic's verdicts (drop findings with holds=false; use the skeptic's corrected notes; include the skeptic's "missed" items as findings if credible). Produce Markdown:\n1. One table: area | auditor rating | skeptic rating | final rating /10 | one-line why.\n2. Overall rating /10 and a 5-line overall picture (the repo-wide shape, the top structural problems that cross areas).\n3. Cross-cutting themes (patterns repeated across areas: e.g. flat mega-folders, legacy paths, duplicated folds, naming drift), each with the areas and citations.\n4. Per area: verified findings ranked, each one line: [severity][effort] title: fix (file refs).\n5. A proposed fix plan grouped into independent workstreams that could each be a PR train, ordered by value/risk, noting which touch strict paths (desk/, host/http/, send paths, memory writers, migrations, prompts/) and which need the owner's OK (migrations of stored data).\n${PREVIOUS ? `6. Since the last audit (read ${ROOT}/${PREVIOUS}): per area its old and new rating, which of its findings are fixed, still open or worse.\n` : ''}Be direct; no filler.\n\n${JSON.stringify(areas, null, 1)}`, { label: 'synthesize', phase: 'Synthesize' })
+
+return { synthesis, areas }
