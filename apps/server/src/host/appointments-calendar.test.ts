@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { appendJsonl } from "../core/files";
-import { pushIdOf } from "../core/push";
+import { pushIdOf } from "../core/push-id";
 import { setSettings } from "../core/settings";
 import { readAppointmentEvents } from "../memory/appointments";
 import { APPOINTMENT_EVENTS, readReplyPath } from "../memory/memory-files";

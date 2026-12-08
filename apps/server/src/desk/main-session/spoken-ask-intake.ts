@@ -2,7 +2,7 @@ import { clock, HOUR } from "../../core/clock";
 import { readLines } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { pushIdOf } from "../../core/push";
+import { pushIdOf } from "../../core/push-id";
 import {
   type AssignmentRow,
   assignmentOf,

@@ -4,7 +4,7 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { APP_MACHINE_DIR } from "../../core/platform";
-import { pushIdOf } from "../../core/push";
+import { pushIdOf } from "../../core/push-id";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import { readVoiceServerStatus } from "../../sources/voice-server/voice-server-status";
 import { checkedTextOf } from "../main-session/main-session-lines";

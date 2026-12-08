@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
 import { clock, DAY } from "../core/clock";
 import { onFileChange } from "../core/file-trigger";
-import { pushIdOf } from "../core/push";
+import { pushIdOf } from "../core/push-id";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { requestDecision } from "../memory/decisions/agent-questions";
 import { recordDelivered } from "../memory/decisions/decision-delivery";

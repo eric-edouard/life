@@ -8,7 +8,7 @@ import { log } from "../core/log";
 import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { PREFERENCE_DEFAULTS } from "../core/preferences";
-import { pushIdOf } from "../core/push";
+import { pushIdOf } from "../core/push-id";
 import { refuseOutwardInCopy } from "../core/replay";
 import { readPreferences, settings } from "../core/settings";
 import {

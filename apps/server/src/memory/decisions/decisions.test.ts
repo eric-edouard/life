@@ -2,7 +2,7 @@ import { expect, setSystemTime, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clock, DAY } from "../../core/clock";
-import { pushIdOf } from "../../core/push";
+import { pushIdOf } from "../../core/push-id";
 import type { Correction } from "../../records/observation";
 import type { AgentHold } from "../matters/held-matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions

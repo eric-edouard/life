@@ -395,7 +395,8 @@ test("every model call is made in a known file, and every memory call goes throu
 });
 
 // The push relay deploys alone (`apps/voice/apps/server/push-relay/Dockerfile` copies five files), so its two modules
-// import nothing of the server but Life's clock and push schema, plus node, zod, and the app's project.yml for the topic.
+// import nothing of the server but Life's clock and push schema, plus node, zod, and the app's project.yml for the topic;
+// the clock and push schema themselves import only node and zod (`pushIdOf` lives in `core/push-id.ts` for that).
 test("the push relay's modules import only what its container carries", () => {
   const allowed = [
     "@life/server/src/core/clock",
@@ -408,6 +409,8 @@ test("the push relay's modules import only what its container carries", () => {
   const SPEC = /\bfrom\s+"([^"]+)"/g;
   expect(
     [
+      "apps/server/src/core/clock.ts",
+      "apps/server/src/core/push.ts",
       "apps/voice/apps/server/src/apns-request.ts",
       "apps/voice/apps/server/src/push-relay.ts",
     ].flatMap((f) =>

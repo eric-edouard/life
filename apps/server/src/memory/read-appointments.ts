@@ -1,5 +1,5 @@
 import { clock, DAY, iso } from "../core/clock";
-import { pushIdOf } from "../core/push";
+import { pushIdOf } from "../core/push-id";
 import { redact } from "../core/redact";
 import type { AppointmentEvent } from "../records/appointment";
 import type { SourceEvent } from "../records/source";
