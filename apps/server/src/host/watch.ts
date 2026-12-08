@@ -10,7 +10,6 @@ import { rotateProcessLogs } from "../core/service";
 import { readSettings, setSettings, settings } from "../core/settings";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
-import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { recordSignIns } from "../memory/decisions/fix-decisions";
 import { gather } from "../memory/gather";
 import {
@@ -46,7 +45,7 @@ import { lastSeen, openStore, poll, type Store } from "../sources/voice-server";
 import { voiceServerMissing } from "../sources/voice-server-call";
 import { syncAppointments } from "./appointments-calendar";
 import { afterLinked } from "./bridges";
-import { pushNewDecisionsIfChanged } from "./decision-push";
+import { DECISIONS_TRIGGER, pushNewDecisionsIfChanged } from "./decision-push";
 import { describePhotos } from "./describe-photos";
 import { lookForAccessDone, lookForPaymentsDone } from "./done-seen";
 import { HEALTH, type Health, polling, readHealth } from "./health";
@@ -564,10 +563,11 @@ export async function watch(): Promise<number> {
     setInterval(appointmentsEvery, APPOINTMENTS_EVERY),
   ];
   const stops = [
-    // A new decision pushes at once; the minute look also opens a card waiting past `CONTEST_WAIT`, which writes no line.
+    // A new decision pushes at once, and so does his correction that settles a card (a guessed person named): its removal
+    // reaches his phone at once. The minute look also opens a card waiting past `CONTEST_WAIT`, which writes no line.
     onFileChange({
       debounceMs: DECISIONS_SETTLE_MS,
-      ...fileAt(DECISIONS),
+      ...DECISIONS_TRIGGER,
       fallbackMs: MIN,
       job: "watch.decisions",
       run: pushNewDecisionsIfChanged,
