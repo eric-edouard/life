@@ -20,7 +20,6 @@ import type { Matter } from "../../records/matter-version";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";
 import { seedMatters } from "../../test-data/test-matters";
-import { readPeopleOnce } from "../desk-clock";
 import { insertAgent, openAssignment } from "../door/agent-actions";
 import { readWorkerBrief } from "../role-agents";
 import { type Desk, parkAgentMatterWork } from "../store/desk-writes";
@@ -33,9 +32,10 @@ import {
   pollMatterWakes,
   routeMatterWakes,
 } from "./arrival-route";
+import { readPeopleOnce } from "./desk-polls";
 import { queue } from "./event-queue";
 import { pollHandBacks } from "./hand-back";
-import { assignmentWakeOf, readIsHeld } from "./steer-running-turns";
+import { assignmentWakeOf, readIsHeld } from "./wake-rule";
 
 /** Every agent of desk `d`, oldest first: what a wake must never add to. */
 const agentIdsOf = (d: Desk) =>

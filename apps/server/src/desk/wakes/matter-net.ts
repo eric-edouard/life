@@ -22,7 +22,7 @@ import type { ReadPeople } from "./event-queue";
 
 // Retired as a waker (#2443, C2): embedding wide-net (`matter.related`) wakes are removed (candidate lookup by meaning
 // lives in `memory/matters/matter-candidates.ts`; open watches live in `host/matter-waits.ts`). Only the over-matter
-// assignment closer remains here so `desk-clock.ts` releases leases once their matter closes (in log or legacy store).
+// assignment closer remains here so the tick (`desk-tick.ts`) releases leases once their matter closes (in log or legacy store).
 
 /** An assignment the desk closes on its matter, and the outcome it closes with (`endOutcomeOf`). */
 interface MatterEnd {

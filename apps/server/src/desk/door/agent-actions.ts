@@ -80,7 +80,7 @@ import {
 import { readLifeWork } from "../t3/life-work";
 import { FIRST_TURN_WAIT } from "../wakes/hand-out";
 import { recordSpendingStopDecision } from "../wakes/spending-stop";
-import { eventLineOf, waitOf, withStandingOf } from "./agent-wait";
+import { eventLineOf, waitOf, withStandingOf } from "../wakes/wake-rule";
 import { decisionHomeOf } from "./decision-home";
 
 // What a registered agent does at the desk (the door's tools, `door-mcp.ts`, which checks it is active) and how one is

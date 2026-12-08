@@ -17,10 +17,9 @@ import {
 } from "../../memory/matters/matter-direct";
 import { readPeople } from "../../memory/who";
 import type { MatterNow } from "../../records/matter-event";
-import { DEFAULT_SETTLE_MS, nextWakeOf } from "../door/agent-wait";
 import { advance, on, setup } from "../test-support/test-desk";
 import { queue } from "./event-queue";
-import { assignmentWakeOf } from "./steer-running-turns";
+import { assignmentWakeOf, DEFAULT_SETTLE_MS, nextWakeOf } from "./wake-rule";
 
 // His decisions of 7 Dec 2026: the settle is 60 s by default, and "answer this person's messages directly" is one
 // instruction (`direct`) that wakes the agent at once on each of their messages, offers their matters and delivers

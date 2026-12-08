@@ -22,19 +22,9 @@ import {
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { LOCK } from "../../memory/memory-lock";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
-import {
-  pollAnswers,
-  pollMessages,
-  readPeopleOnce,
-  tick,
-  wakeDue,
-} from "../desk-clock";
+import { pollAnswers } from "../decisions/answer-poll";
+import { tick } from "../desk-tick";
 import { finish, register, setWait, writeNotes } from "../door/agent-actions";
-import {
-  BEGIN_WITHIN_MS,
-  DEFAULT_SETTLE_MS,
-  nextWakeOf,
-} from "../door/agent-wait";
 import { type Desk, openDesk } from "../store/desk-writes";
 import {
   ANA,
@@ -45,6 +35,9 @@ import {
   setup,
   started,
 } from "../test-support/test-desk";
+import { pollMessages, readPeopleOnce } from "./desk-polls";
+import { wakeDue } from "./wake-due";
+import { BEGIN_WITHIN_MS, DEFAULT_SETTLE_MS, nextWakeOf } from "./wake-rule";
 
 /** Whether the hold rule holds matter `id`, whose newest step is at `at` (the start of time by default). */
 const holds = (desk: Desk, id: string, at = "") =>

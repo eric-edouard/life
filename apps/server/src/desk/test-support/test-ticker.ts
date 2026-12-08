@@ -1,4 +1,4 @@
-import { tick } from "../desk-clock";
+import { tick } from "../desk-tick";
 import type { Desk } from "../store/desk-writes";
 
 /**

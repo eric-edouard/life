@@ -2,6 +2,7 @@ import { clock, MIN } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { agentOf, assignmentOf } from "../../desk-store/desk-read";
+import { MAIN_QUESTION } from "../../events/events";
 import { checkedTextOf } from "../main-session/main-session-lines";
 import { blankDeletedThreadEntries } from "../main-session/thread-deletions";
 import { followEntry } from "../main-session/thread-entries";
@@ -14,9 +15,6 @@ import { queue } from "../wakes/event-queue";
 // `set_wait` are refused while his words are unread (`refusalOf`). A reply past `QUESTION_WAIT`, once the main
 // session answered from the record, lands in his thread as an entry that follows his ask (`follows`, v4.1); a question
 // stays answerable until a turn of its assignment that began after it ends, in the store across a restart of the helper.
-
-/** The event a question queues, and its turn's cause. */
-export const MAIN_QUESTION = "main_question";
 
 /** How long the main session waits for a question's reply: past it, it answers from the record and the reply comes later. */
 export const QUESTION_WAIT = MIN;

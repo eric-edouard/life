@@ -8,10 +8,10 @@ import {
 import type { EventFilter } from "../../records/registered-agent";
 import type { Stay } from "../../sources/voice-server/voice-places";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
-import { readPeopleOnce, wakeDue } from "../desk-clock";
 import { register, setWait } from "../door/agent-actions";
 import { advance, ahead, asgOf, on, setup } from "../test-support/test-desk";
-import { pollChannels } from "./event-queue";
+import { pollChannels, readPeopleOnce } from "./desk-polls";
+import { wakeDue } from "./wake-due";
 
 // An agent's wait on the places channel: a made-up arrival near the place it names wakes it once, and a wake hands its
 // time and coordinates, never the place's name.

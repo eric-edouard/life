@@ -4,10 +4,14 @@ import { setSettings, settings } from "../../core/settings";
 import { filtersOf } from "../../desk-store/desk-read";
 import { watchOfWait } from "../../memory/matters/matter-carry";
 import { setWait } from "../door/agent-actions";
-import { DEFAULT_SETTLE_MS, nextWakeOf, settleMsOf } from "../door/agent-wait";
 import { ANA, advance, ahead, on, setup } from "../test-support/test-desk";
 import { queue } from "./event-queue";
-import { assignmentWakeOf } from "./steer-running-turns";
+import {
+  assignmentWakeOf,
+  DEFAULT_SETTLE_MS,
+  nextWakeOf,
+  settleMsOf,
+} from "./wake-rule";
 
 // His decisions of 7 Dec 2026 on an agent's wait: the burst settle is his preference, a filter may ask longer for one
 // chatty person or matter, and a filter he asked to stand stays until he lifts it. Made-up chats only.

@@ -8,17 +8,16 @@ import {
   lastTurns,
   openTurn,
   queuedEvents,
+  selectQueuedEvents,
   turnOf,
 } from "../../desk-store/desk-read";
+import { MAIN_QUESTION } from "../../events/events";
 import {
   answerAgentQuestion,
   requestDecision,
 } from "../../memory/decisions/agent-questions";
 import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
-import { wakeDue } from "../desk-clock";
 import { openAssignment, register, setWait } from "../door/agent-actions";
-import { BEGIN_WITHIN_MS, MAX_HANDED, nextWakeOf } from "../door/agent-wait";
-import { MAIN_QUESTION } from "../door/main-questions";
 import { SessionLive } from "../runtimes/contract";
 import { openDesk, recordHandedWork } from "../store/desk-writes";
 import {
@@ -29,6 +28,8 @@ import {
   on,
   setup,
 } from "../test-support/test-desk";
+import { wakeDue } from "../wakes/wake-due";
+import { BEGIN_WITHIN_MS, MAX_HANDED, nextWakeOf } from "../wakes/wake-rule";
 import {
   endLostTurns,
   endTurnsCutByRestart,
@@ -40,7 +41,6 @@ import {
   claimAgentTurn,
   revalidateSelectedEvents,
   runAgentTurn,
-  selectQueuedEvents,
 } from "./run-agent-turn";
 import {
   markTurnBegun,
@@ -545,7 +545,7 @@ test("finishLaunchedTurn stops and skips recordSession when fenced/cancelled dur
   expect(agentOf(desk.db, id)?.session).toBeNull();
   expect(fake.stopped).toEqual([]);
 
-  // Without custom `cancel`, `finishLaunchedTurn` stops `session.ref` via `runtime.stop` (matching `desk-clock.ts`).
+  // Without custom `cancel`, `finishLaunchedTurn` stops `session.ref` via `runtime.stop` (matching `wake-due.ts`).
   const id2 = register(desk, { brief: "Test 2", runtime: "fake" });
   const a2 = agentOf(desk.db, id2);
   const s2 = currentAssignmentOf(desk.db, id2);

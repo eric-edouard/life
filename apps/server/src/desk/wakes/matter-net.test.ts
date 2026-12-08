@@ -21,11 +21,12 @@ import {
   recordCorrection,
 } from "../../memory/memory-files";
 import type { SourceEvent } from "../../records/source";
-import { pollMessages, readPeopleOnce, tick } from "../desk-clock";
+import { tick } from "../desk-tick";
 import { openAssignment, register, setWait } from "../door/agent-actions";
 import { type Desk, openDesk, saveCursor } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { asgOf, type on } from "../test-support/test-desk";
+import { pollMessages, readPeopleOnce } from "./desk-polls";
 import {
   endAgentsOnOverMatters,
   endOutcomeOf,

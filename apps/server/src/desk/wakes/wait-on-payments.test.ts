@@ -6,7 +6,6 @@ import type { Messaging } from "../../events/events";
 import type { Payment, PaymentsBackend } from "../../payments/contract";
 import type { EventFilter } from "../../records/registered-agent";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
-import { readPeopleOnce, wakeDue } from "../desk-clock";
 import { openAssignment, register, setWait } from "../door/agent-actions";
 import { writeWait } from "../store/desk-writes";
 import {
@@ -17,7 +16,8 @@ import {
   on,
   setup,
 } from "../test-support/test-desk";
-import { pollChannels } from "./event-queue";
+import { pollChannels, readPeopleOnce } from "./desk-polls";
+import { wakeDue } from "./wake-due";
 
 // An agent's wait on the payments channel: a made-up money app's payments wake it once, by amount or by words, and a
 // wake hands their facts, never the merchant or the note.

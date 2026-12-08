@@ -4,9 +4,7 @@ import { appendJsonl } from "../../core/files";
 import { FILES } from "../../memory/memory-files";
 import type { SourceEvent } from "../../records/source";
 import { FileEntry } from "../../records/unit";
-import { pollMessages, readPeopleOnce, wakeDue } from "../desk-clock";
 import { register, setWait } from "../door/agent-actions";
-import { DEFAULT_SETTLE_MS } from "../door/agent-wait";
 import {
   advance,
   ahead,
@@ -14,6 +12,9 @@ import {
   on,
   setup,
 } from "../test-support/test-desk";
+import { pollMessages, readPeopleOnce } from "./desk-polls";
+import { wakeDue } from "./wake-due";
+import { DEFAULT_SETTLE_MS } from "./wake-rule";
 
 // An agent's wait may test a message's words (`text_matches`): a wake by a sender nobody knows, handing no text.
 

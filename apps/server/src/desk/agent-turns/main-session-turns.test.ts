@@ -10,7 +10,6 @@ import {
 import { MAIN_SESSION_PATH } from "../../host/http/http";
 import { localKey } from "../../host/http/local-key";
 import { register } from "../door/agent-actions";
-import { BEGIN_WITHIN_MS } from "../door/agent-wait";
 import { doorFetch } from "../door/desk-door";
 import {
   askMainSession,
@@ -21,6 +20,7 @@ import { askEntryOf, openEntry } from "../main-session/thread-entries";
 import { sessionRuntime } from "../runtimes/session-runtime";
 import { openDesk } from "../store/desk-writes";
 import { advance, setup } from "../test-support/test-desk";
+import { BEGIN_WITHIN_MS } from "../wakes/wake-rule";
 import {
   endLostTurns,
   endTurnsCutByRestart,

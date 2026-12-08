@@ -18,15 +18,15 @@ import {
 import { answerRevisionOf } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { closeWithdrawing, stopOpenRun } from "../door/agent-actions";
+import type { RunEnd, Runtime } from "../runtimes/contract";
+import type { Desk } from "../store/desk-writes";
 import {
   BEGIN_WITHIN_MS,
   failuresOf,
   isBeginLate,
   isHoldingHisWords,
   RETRIES,
-} from "../door/agent-wait";
-import type { RunEnd, Runtime } from "../runtimes/contract";
-import type { Desk } from "../store/desk-writes";
+} from "../wakes/wake-rule";
 import { activeTurnOf, isWatchedTurn } from "./active-turns";
 import { closeTurnInTx, settleAgentTurn } from "./settle-agent-turn";
 

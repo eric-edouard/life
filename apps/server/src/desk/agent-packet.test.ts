@@ -11,11 +11,11 @@ import { projectSituationPath } from "../memory/situation-parts";
 import { readPeople } from "../memory/who";
 import { promptNameOf } from "../models/prompt-parts";
 import type { SourceEvent } from "../records/source";
-import { wakeDue } from "./desk-clock";
 import { openAssignment, readPacket, register } from "./door/agent-actions";
 import { type Desk, openDesk, writeWait } from "./store/desk-writes";
 import { fakeRuntime } from "./test-support/fake-runtime";
 import { matterView, on, withMatters } from "./test-support/test-desk";
+import { wakeDue } from "./wakes/wake-due";
 
 // An agent on a matter is handed its projects' context. Made-up people, chats, projects and matters.
 

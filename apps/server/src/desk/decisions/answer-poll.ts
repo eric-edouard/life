@@ -1,0 +1,124 @@
+import { DESK_AGENT } from "../../core/names";
+import {
+  assignmentOf,
+  assignmentOfDecision,
+  readCursor,
+} from "../../desk-store/desk-read";
+import {
+  DECISION_ANSWERED,
+  DECISION_EVENTS,
+  DECISION_REVISION_ASKED,
+  DRAFT_CONTESTED,
+  DRAFT_KEPT,
+  decisionAnswerEventIdOf,
+  pollDecisions,
+} from "../../events/events";
+import { answerRevisionOf } from "../../memory/decisions/agent-question-lines";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { CONTEST_WAIT, decisionsHearingOf } from "../../memory/draft-contest";
+import { deleteStaleDecisionAnswers } from "../agent-turns/recover-agent-turns";
+import { type Desk, saveCursor } from "../store/desk-writes";
+import { queue } from "../wakes/event-queue";
+
+// His answers to the agents' cards, polled into their queues each tick (`desk-tick.ts`).
+
+/**
+ * Queues his answers to the agents' decisions, their lapses and their withdrawals (for them), for the open assignment
+ * that owns each (`assignmentOfDecision`) and the one whose card it merged (`merges`), whatever its agent's status (a
+ * stopped holder, or one a move is leaving, reads it at its next wake), in the transaction that saves each cursor: read
+ * through `pollDecisions`, as the desk (every registered agent asks as it). Then each card's contest, facts only:
+ * `draft.contested` to the holder of the card a card waits on, `draft.kept` to the waiting card's own (once each,
+ * `queue`).
+ */
+export function pollAnswers({ db }: Desk) {
+  const reads = DECISION_EVENTS.map((name) => ({
+    name,
+    read: pollDecisions(name, readCursor(db, name), DESK_AGENT),
+  }));
+  // Read after the polls, so every decision they return is known.
+  const all = agentQuestionsNow();
+  const cards = new Map(all.map((d) => [d.id, d]));
+  const wakesOf = (
+    ids: (string | undefined)[],
+    eventId: string,
+    payload: unknown
+  ) =>
+    ids.flatMap((id) => {
+      const card = id ? cards.get(id) : undefined;
+      const assignment = card && assignmentOfDecision(db, card);
+      return assignment && assignmentOf(db, assignment)?.closed_at === null
+        ? [{ assignment, eventId, payload }]
+        : [];
+    });
+  for (const { name, read } of reads) {
+    db.transaction(() => {
+      if (name === DECISION_ANSWERED) {
+        // Supersede any stale unconsumed earlier-revision answer rows when a card was undone and re-answered.
+        for (const e of read.events) {
+          const card = cards.get(e.data.id);
+          if (card && answerRevisionOf(card) > 0) {
+            deleteStaleDecisionAnswers(
+              db,
+              card.id,
+              decisionAnswerEventIdOf(card)
+            );
+          }
+        }
+      }
+      queue(
+        db,
+        name,
+        read.events.flatMap((e) => {
+          const card = cards.get(e.data.id);
+          const deliveryId =
+            name === DECISION_ANSWERED && card
+              ? decisionAnswerEventIdOf(card)
+              : e.eventId;
+          // His change of a card is for its own agent alone (`pollDecisions`).
+          const [, ...merged] =
+            card && name !== DECISION_REVISION_ASKED
+              ? decisionsHearingOf(card, all)
+              : [];
+          return [
+            ...wakesOf([e.data.id], deliveryId, e.data),
+            // The merged card's agent hears his answer, never the holder's words or its `onSilence`.
+            ...wakesOf(
+              merged.map((m) => m.id),
+              deliveryId,
+              { ...e.data, onSilence: null, question: undefined }
+            ),
+          ];
+        })
+      );
+      saveCursor(db, name, read.cursor);
+    })();
+  }
+  const waiting = [...cards.values()].filter((d) => d.state === "waiting");
+  // A keep is heard even when its card settled before this poll.
+  const kept = [...cards.values()].filter((d) => d.kept);
+  db.transaction(() => {
+    queue(
+      db,
+      DRAFT_CONTESTED,
+      waiting.flatMap((d) =>
+        d.kept
+          ? []
+          : wakesOf([d.contests], `${d.id}.${DRAFT_CONTESTED}`, {
+              asker: d.agent ?? d.asker,
+              channel: d.draft?.channel,
+              chat: d.draft?.chat,
+              held: d.contests,
+              id: d.id,
+              until: new Date(Date.parse(d.at) + CONTEST_WAIT).toISOString(),
+            })
+      )
+    );
+    queue(
+      db,
+      DRAFT_KEPT,
+      kept.flatMap((d) =>
+        wakesOf([d.id], `${d.id}.${DRAFT_KEPT}`, { held: d.contests, id: d.id })
+      )
+    );
+  })();
+}

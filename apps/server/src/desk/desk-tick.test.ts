@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { MIN } from "../core/clock";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import { tickOnWrites } from "./desk-ticks";
+import { tickOnWrites } from "./desk-tick";
 
 // Regression case: desk-ticks-on-his-answer. His answer started its turn only at the clock's next tick (p50 4 s).
 

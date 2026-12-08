@@ -26,13 +26,13 @@ import type { SourceEvent } from "../../records/source";
 import { TOP_AT } from "../../records/unit";
 import { seedMatters } from "../../test-data/test-matters";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
-import { wakeDue } from "../desk-clock";
 import { askDecision, finish, register, setWait } from "../door/agent-actions";
 import { doorFetch } from "../door/desk-door";
 import { refuseAtDoor } from "../door/turn-refusal";
 import { askMainSession } from "../main-session/main-session";
 import { doorOf } from "../runtimes/door-keys";
 import { type Desk, openDesk } from "../store/desk-writes";
+import { wakeDue } from "../wakes/wake-due";
 import { fakeRuntime } from "./fake-runtime";
 
 export type TestDesk = ReturnType<typeof setup>;

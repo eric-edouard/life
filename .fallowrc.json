@@ -86,6 +86,10 @@
         "patterns": ["apps/server/src/desk/store/**"]
       },
       {
+        "name": "wake-rule",
+        "patterns": ["apps/server/src/desk/wakes/wake-rule.ts"]
+      },
+      {
         "name": "desk",
         "patterns": ["apps/server/src/desk/**"]
       }
@@ -199,6 +203,17 @@
         ]
       },
       {
+        "from": "wake-rule",
+        "allow": [
+          "core",
+          "records",
+          "memory",
+          "events",
+          "desk-store",
+          "desk-store-writes"
+        ]
+      },
+      {
         "from": "desk",
         "allow": [
           "core",
@@ -215,7 +230,8 @@
           "events",
           "desk-store",
           "desk-store-writes",
-          "runtime-contract"
+          "runtime-contract",
+          "wake-rule"
         ]
       }
     ]

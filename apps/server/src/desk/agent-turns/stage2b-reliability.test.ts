@@ -9,6 +9,7 @@ import {
   eventHeard,
   openTurn,
   SPENDING_STOP,
+  selectQueuedEvents,
   turnOf,
 } from "../../desk-store/desk-read";
 import {
@@ -25,7 +26,7 @@ import {
 } from "../../memory/decisions/agent-questions";
 import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
 import { recordDelivered } from "../../memory/decisions/decision-delivery";
-import { pollAnswers, wakeDue } from "../desk-clock";
+import { pollAnswers } from "../decisions/answer-poll";
 import { askDecision, register, setWait } from "../door/agent-actions";
 import { askAssignment, readQuestion } from "../door/main-questions";
 import { refusalOf } from "../door/turn-refusal";
@@ -36,6 +37,7 @@ import { type Connection, sessionRuntime } from "../runtimes/session-runtime";
 import { openDesk } from "../store/desk-writes";
 import { advance, on, setup } from "../test-support/test-desk";
 import { spendingStopInTurn } from "../wakes/spending-stop";
+import { wakeDue } from "../wakes/wake-due";
 import { trackActiveTurn } from "./active-turns";
 import {
   closeAssignment,
@@ -45,7 +47,7 @@ import {
   stopAndSettleOpenTurn,
   stopWithdrawn,
 } from "./recover-agent-turns";
-import { claimAgentTurn, selectQueuedEvents } from "./run-agent-turn";
+import { claimAgentTurn } from "./run-agent-turn";
 import { markTurnBegun, settleAgentTurn } from "./settle-agent-turn";
 
 // Stage 2B execution reliability regressions (#1976): durable ask/handoff receipts, durable turn-input membership

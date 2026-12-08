@@ -2444,14 +2444,14 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [desk-gate](#desk-gate) | v3 | On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateDecisions`, `desk/desk-clock.ts`). |
+| [desk-gate](#desk-gate) | v3 | On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateDecisions`, `desk/desk-tick.ts`). |
 
 #### desk-gate
 
 | | |
 |---|---|
 | File | [prompts/desk-gate.v3.md](../prompts/desk-gate.v3.md), v3 |
-| Used when | On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateDecisions`, `desk/desk-clock.ts`). |
+| Used when | On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateDecisions`, `desk/desk-tick.ts`). |
 | Called from | [apps/server/src/desk/wakes/gate.ts](../apps/server/src/desk/wakes/gate.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the card (title, question, draft, options), the owner's instructions, now, its state and wait. |

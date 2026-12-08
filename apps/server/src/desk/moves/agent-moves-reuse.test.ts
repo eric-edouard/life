@@ -11,7 +11,6 @@ import {
 import { PARKED_FOR, parkedSessionOf } from "../../desk-store/move-read";
 import type { AgentChange } from "../../records/registered-agent";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
-import { wakeDue } from "../desk-clock";
 import {
   openAssignment,
   register,
@@ -29,6 +28,7 @@ import {
   toDo,
   withBook,
 } from "../test-support/test-desk";
+import { wakeDue } from "../wakes/wake-due";
 import { advanceMoves, applyHandOver } from "./agent-moves";
 
 // Lossless runtime switches: reusing an idle prior session on the target runtime, falling back to fresh when gone or

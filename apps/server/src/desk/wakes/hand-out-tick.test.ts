@@ -23,7 +23,7 @@ import {
   readHandOutMatters,
 } from "../../memory/matters/matter-list";
 import { readCorrections, recordCorrection } from "../../memory/memory-files";
-import { pollAnswers, readPeopleOnce, wakeDue } from "../desk-clock";
+import { pollAnswers } from "../decisions/answer-poll";
 import {
   askDecision,
   finish,
@@ -45,10 +45,12 @@ import {
   withBook,
   withMatters,
 } from "../test-support/test-desk";
+import { readPeopleOnce } from "./desk-polls";
 import { queue } from "./event-queue";
 import { NO_DECISION_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
 import { endAgentsWithoutDecision, handOutNext } from "./hand-out-tick";
 import { endAgentsOnOverMatters, MATTER_DONE_OUTCOME } from "./matter-net";
+import { wakeDue } from "./wake-due";
 
 // The hand-out's step of the tick, over a fake runtime and a made-up book of matters.
 
