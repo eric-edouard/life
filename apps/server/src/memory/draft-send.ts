@@ -545,15 +545,29 @@ export function wroteSince(
     })
   );
   return cards.map(({ draft, since }) => {
-    const send = sources.find((s) => s.name === draft.channel)?.send;
-    const keys = new Set(
+    const events = read.has(draft.channel) ? read.get(draft.channel) : [];
+    const keys = events && keysOrLog(draft, sources);
+    return keys
+      ? events
+          ?.filter((e) => keys.has(e.chat) && e.at > since.toISOString())
+          .toSorted((a, b) => a.at.localeCompare(b.at))
+      : undefined;
+  });
+}
+
+/** A draft's chat under each of its keys (`keysOf`), or `undefined` when its source can't tell now (logged). */
+function keysOrLog(
+  draft: Pick<StoredDraft, "channel" | "chat">,
+  sources: Descriptor[]
+) {
+  const send = sources.find((s) => s.name === draft.channel)?.send;
+  try {
+    return new Set(
       draft.chat ? (send?.keysOf?.(draft.chat) ?? [draft.chat]) : []
     );
-    const events = read.has(draft.channel) ? read.get(draft.channel) : [];
-    return events
-      ?.filter((e) => keys.has(e.chat) && e.at > since.toISOString())
-      .toSorted((a, b) => a.at.localeCompare(b.at));
-  });
+  } catch (error) {
+    log("source.read", { ...errorOf(error), ok: false, source: draft.channel });
+  }
 }
 
 /** A source's events since `since`, or `undefined` when it can't be read now (logged). */
@@ -561,7 +575,7 @@ function readOrLog(s: ChatSource, since: Date) {
   try {
     return readRaw(s, since);
   } catch (error) {
-    log("draft.read", { ...errorOf(error), ok: false, source: s.name });
+    log("source.read", { ...errorOf(error), ok: false, source: s.name });
   }
 }
 
