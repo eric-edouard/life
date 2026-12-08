@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import type { SourceName } from "../core/names";
 import type { IntegrationTerms } from "../records/integration";
 import type { SourceEvent, SourceFile } from "../records/source";
+import type { Network } from "./networks";
 
 // The source contract: what Life knows about each source, in one descriptor. Each reader exports its descriptor; the
 // registry (`memory/sources.ts`) lists them in cut order. Code asks a source's kind or what it can do, never its name.
@@ -136,6 +137,8 @@ export interface MessageAt {
 }
 
 export type Descriptor = {
+  /** The bridge network it sends or reads through (`NETWORKS`); none for a source on no bridge. */
+  bridge?: Network;
   /** How many days back `chats --chat` reads it. */
   chatDays?: number;
   /** Whether a chat is a group, told by its id: then every other chat is 1:1, whatever handles one person wrote from. */
@@ -165,7 +168,7 @@ export type Descriptor = {
   isWorkTracker?: true;
   /** Imported from exports: its conversations' units are read only once the import step kept them (the `not-kept` rule). */
   imported?: boolean;
-  /** Its terms as an integration (`records/integration.ts`); none for a source that needs nothing of him (Told Life, Agents) or one a network's entry holds (`NETWORKS`). */
+  /** Its terms as an integration (`records/integration.ts`), a bridged source's its network's; none only for Told Life and Agents. */
   integration?: IntegrationTerms;
   /**
    * Its app exists only on the Mac (`platform.ts`): elsewhere it is never read, or, with a `store`, read from the

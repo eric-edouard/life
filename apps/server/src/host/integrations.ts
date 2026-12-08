@@ -110,20 +110,17 @@ export async function readIntegrationReads(now: Date) {
 }
 export type IntegrationReads = Awaited<ReturnType<typeof readIntegrationReads>>;
 
-/** What a source takes as an integration: its network's requirements first (its keys, its sign-in), else its own terms. */
+/** What a source takes as an integration: its own terms', then its bridge's (its keys, its sign-in). */
 export function requirementsOf(d: Descriptor): readonly Requirement[] {
-  const n = NETWORKS.find((net) => net.name === d.name) as Network | undefined;
-  if (!n) {
-    return d.integration?.requirements ?? [];
-  }
+  const n = d.bridge;
   return [
-    ...n.integration.requirements,
-    ...(n.appKeys
+    ...(d.integration?.requirements ?? []),
+    ...(n?.appKeys
       ? [{ kind: "key" as const, name: n.name, opens: n.appKeys.opens }]
       : []),
-    ...(n.readByItsApp
-      ? []
-      : [{ kind: "sign_in" as const, with: "network" as const }]),
+    ...(n && !n.readByItsApp
+      ? [{ kind: "sign_in" as const, with: "network" as const }]
+      : []),
   ];
 }
 
@@ -502,7 +499,7 @@ const linesOf = (o: {
   return { ...(backfill ? { backfill } : {}), ...(holds ? { holds } : {}) };
 };
 
-/** Each messaging network as an integration: each is a source by name, its own entry holding its terms. */
+/** Each messaging network as an integration: each bridged source, in NETWORKS order, its terms its network's. */
 export const networkIntegrationsOf = (
   reads: IntegrationReads,
   linesFor: (d: Descriptor) => {
@@ -510,25 +507,23 @@ export const networkIntegrationsOf = (
     holds?: string;
   } = () => ({})
 ) =>
-  NETWORKS.map((n) => ({ d: SOURCES.find((s) => s.name === n.name), n }))
-    .filter(
-      (x): x is { d: Descriptor; n: Network } =>
-        x.d !== undefined && appHere(x.d)
-    )
-    .map(({ d, n }) => {
-      const bridge = reads.bridges.get(n.name);
-      return integrationOf({
-        ...linesFor(d),
-        bridgeLinked: bridge?.signedIn === true,
-        facts: integrationFactsOf(d, reads),
-        group: "messaging",
-        icon: n.name,
-        id: `network:${n.name}`,
-        name: n.label,
-        ...(bridge?.needsSignIn ? { needsSignIn: true as const } : {}),
-        terms: n.integration,
-      });
+  NETWORKS.flatMap((n) =>
+    SOURCES.filter((d) => d.bridge === n && appHere(d))
+  ).map((d) => {
+    const n = d.bridge as Network;
+    const bridge = reads.bridges.get(n.name);
+    return integrationOf({
+      ...linesFor(d),
+      bridgeLinked: bridge?.signedIn === true,
+      facts: integrationFactsOf(d, reads),
+      group: "messaging",
+      icon: n.name,
+      id: `network:${n.name}`,
+      name: n.label,
+      ...(bridge?.needsSignIn ? { needsSignIn: true as const } : {}),
+      terms: d.integration as IntegrationTerms,
     });
+  });
 
 /** The AI's facts, from its engine check and terms: the keys he makes first, then what its terms ask. */
 export function aiFactsOf(
@@ -667,7 +662,11 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
     terms: GOOGLE_TERMS,
   });
   const sources = SOURCES.filter(
-    (d) => d.integration && appHere(d) && !(d.retired && !reads.on.has(d.name))
+    (d) =>
+      d.integration &&
+      !d.bridge &&
+      appHere(d) &&
+      !(d.retired && !reads.on.has(d.name))
   ).map((d) =>
     integrationOf({
       ...linesFor(d),

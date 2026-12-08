@@ -651,10 +651,12 @@ export function readEndedLineCalls(since: Date, through: Date) {
 export const bridgedSource = (network: Network): Descriptor => {
   const { chatLinkOf, label, name } = network;
   return {
+    bridge: network,
     capturesOnItsOwn: true,
     chatDays: 7,
     chatLinkOf,
     incoming: (from?: number) => incomingArchived(name, "eventId", from),
+    integration: network.integration,
     kind: "chat",
     label,
     messageAt: (id) => readArchivedMessageAt(name, id),

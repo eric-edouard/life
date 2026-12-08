@@ -2,6 +2,7 @@ import { HOUR } from "../core/clock";
 import { incomingArchived, readArchivedMessageAt } from "./archived";
 import type { Descriptor } from "./contract";
 import { matrixSend } from "./matrix";
+import { networkNamed } from "./networks";
 import {
   copyWhatsapp,
   isWhatsappGroup,
@@ -22,7 +23,10 @@ import {
 
 // WhatsApp as a source: read from the archive's copy of its app store, sent through its bridge.
 
+const network = networkNamed("whatsapp");
+
 export const whatsappSource: Descriptor = {
+  bridge: network,
   capturesOnItsOwn: true,
   chatDays: 7,
   chatLinkOf: whatsappLinkOf,
@@ -31,6 +35,7 @@ export const whatsappSource: Descriptor = {
   handleOf: (key: string) => phoneOf(key) ?? whatsappHandleOf(key),
   hasTwoCallRecords: true,
   incoming: (from?: number) => incomingArchived("whatsapp", "id", from),
+  integration: network.integration,
   kind: "chat",
   label: "WhatsApp",
   macOnly: true,

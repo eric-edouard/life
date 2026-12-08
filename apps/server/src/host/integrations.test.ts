@@ -1,8 +1,9 @@
 import { expect, spyOn, test } from "bun:test";
 import { Engine } from "../core/names";
-import { SOURCES } from "../memory/sources";
+import { appHere, SOURCES } from "../memory/sources";
 import { providerOf } from "../models/llm";
 import type { IntegrationTerms } from "../records/integration";
+import type { Descriptor } from "../sources/contract";
 import { NETWORKS } from "../sources/networks";
 import type { HoldingSource } from "./backfill";
 import { integrationHealthOf } from "./integration-health";
@@ -15,6 +16,7 @@ import {
   integrationFactsOf,
   isDoneOf,
   isHiddenInSetupOf,
+  networkIntegrationsOf,
   requirementsOf,
 } from "./integrations";
 
@@ -45,25 +47,26 @@ const sourceOf = (name: string) => {
   return d;
 };
 
-test("every source, network and engine that needs something of him carries its terms, each with a privacy line", () => {
+test("every source but Told Life and Agents carries its terms, a bridged one's its network's, each with a privacy line", () => {
   const terms: IntegrationTerms[] = [];
-  // The networks are their own entries; Told Life and the agent's ledger need nothing of him.
   const needsNothing = new Set(["told-life", "agent"]);
-  const networkNames = new Set<string>(NETWORKS.map((n) => n.name));
   for (const d of SOURCES) {
-    if (needsNothing.has(d.name) || networkNames.has(d.name)) {
+    if (needsNothing.has(d.name)) {
       expect(d.integration).toBeUndefined();
       continue;
     }
-    if (d.integration) {
-      terms.push(d.integration);
-    } else {
+    if (!d.integration) {
       throw new Error(`${d.name} has no integration`);
     }
+    if (d.bridge) {
+      expect(d.integration).toBe(d.bridge.integration);
+    }
+    terms.push(d.integration);
   }
-  for (const n of NETWORKS) {
-    terms.push(n.integration);
-  }
+  // Every network is one source's bridge.
+  expect(SOURCES.filter((d) => d.bridge).map((d) => d.bridge)).toEqual(
+    expect.arrayContaining([...NETWORKS])
+  );
   for (const engine of Engine.options) {
     terms.push(providerOf(engine).integration);
   }
@@ -72,6 +75,17 @@ test("every source, network and engine that needs something of him carries its t
     expect(t.value.ask.length).toBeGreaterThan(0);
     expect(t.value.answer.length).toBeGreaterThan(0);
   }
+});
+
+test("each network is one messaging row, in NETWORKS order, with its network's terms", () => {
+  const rows = networkIntegrationsOf(reads());
+  const here = NETWORKS.filter((n) =>
+    appHere(SOURCES.find((d) => d.name === n.name) as Descriptor)
+  );
+  expect(rows.map((r) => r.id)).toEqual(here.map((n) => `network:${n.name}`));
+  expect(rows.map((r) => r.privacy)).toEqual(
+    here.map((n) => n.integration.privacy)
+  );
 });
 
 test("a network's requirements: its app keys first, then signing in on the Mac", () => {

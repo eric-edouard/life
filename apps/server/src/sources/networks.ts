@@ -180,6 +180,10 @@ export const NETWORKS = [
   string,
   unknown
 >)[];
+/** The network named `name`: one of NETWORKS, by its typed name. */
+export const networkNamed = (name: Network["name"]): Network =>
+  NETWORKS.find((n) => n.name === name) as Network;
+
 // The literal entries keep their names typed; a network with no calls has no `callOf`.
 export type Network = (typeof NETWORKS)[number] & {
   appKeys?: {
