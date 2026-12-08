@@ -87,7 +87,9 @@ struct AskActionsSection: View {
     /// What he ticked on a multi-select card: his own ticks, else the recommended one; once answered, his answer.
     private func ticked(_ check: Decision) -> Set<String> {
         if let answered = ask.closed?.answer?.options, !ask.isAnswerable { return Set(answered) }
-        return ticked ?? Set([check.recommended].compactMap { $0 })
+        // The recommended one comes ticked only when it is a row he can untick (never the plain no or a hidden one).
+        let rows = AskLook(check: check).answers.filter { $0.plainNo != true }.map(\.id)
+        return ticked ?? Set([check.recommended].compactMap { $0 }.filter(rows.contains))
     }
 
     /// A multi-select card's options, each ticked or not by his tap, one to a line, before Done.
@@ -124,7 +126,7 @@ struct AskActionsSection: View {
         let look = AskLook(check: check)
         if check.isMultiSelect { toggles(check, look: look) }
         let options = check.isMultiSelect ? look.answers.filter { $0.plainNo == true } : look.answers
-        let multi = check.isMultiSelect ? [AnswerPills.Answer(id: Self.donePicks, label: UICopy.done)] : []
+        let multi = check.isMultiSelect ? [AnswerPills.Answer(id: Self.donePicks, label: "Done")] : []
         let hasGuess = look.guess != nil
         let pick =
             check.isMultiSelect ? Self.donePicks : check.recommended ?? (options.count > 1 ? options.first?.id : nil)
@@ -159,7 +161,7 @@ struct AskActionsSection: View {
             busy: action.isRunning ? tappedPill : nil,
             busyLabel: isSend && action.isRunning ? (handedPassed ? "Confirming…" : UICopy.sending) : nil,
             confirmed: (isConfirmed && tappedPill != AnswerPills.later ? tappedPill : picked).map { id in
-                if id == Self.donePicks { return (id: id, label: UICopy.done) }
+                if id == Self.donePicks { return (id: id, label: "Done") }
                 let option = check.options.first { $0.id == id }
                 // A send Life never saw go keeps its own words, never "Sent".
                 let isUnsent = id == picked && option?.outgoing == true && ask.closed?.sent == nil

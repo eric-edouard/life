@@ -67,4 +67,18 @@ test("a multi-select card takes several picks, its plain no alone; any other car
       readChat
     )
   ).rejects.toThrow("multiSelect");
+  await expect(
+    requestDecision(
+      "planner",
+      ask({
+        ...pick,
+        options: [
+          ...pick.options.slice(0, 3),
+          { icon: "drop", id: "drop", label: "Drop" },
+        ],
+        recommended: "drop",
+      }),
+      NOW
+    )
+  ).rejects.toThrow("plain no");
 });

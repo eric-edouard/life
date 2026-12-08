@@ -14,6 +14,7 @@ import { findMatter } from "../matters/matter-store";
 import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "../needs";
 import { lifeRefsOf } from "../refs";
 import type { AgentQuestion } from "./agent-question-lines";
+import { isPlainNoOf } from "./agent-question-state";
 import {
   type Ask,
   DROP_ICONS,
@@ -198,12 +199,13 @@ function labelLengthProblemOf(ask: z.infer<typeof Ask>) {
 function multiSelectProblemOf(ask: z.infer<typeof Ask>) {
   return (
     ask.multiSelect &&
-    (ask.draft !== undefined ||
+    (ask.options.some((o) => o.id === ask.recommended && isPlainNoOf(o)) ||
+      ask.draft !== undefined ||
       ask.plan !== undefined ||
       ask.options.some(
         (o) => o.outgoing || o.ends || o.looks || o.adds || o.runs || o.takes
       )) &&
-    'a `multiSelect` card has no `draft`, no `plan` and no option mark: ask those on a card of their own (fetch("ask/options"))'
+    'a `multiSelect` card has no `draft`, no `plan` and no option mark, and its `recommended` is never its plain no: ask those on a card of their own (fetch("ask/options"))'
   );
 }
 

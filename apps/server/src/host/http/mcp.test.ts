@@ -155,7 +155,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "read_resource_samples()",
     "read_spending(month)",
     "read_thread(before,ifNot)",
-    "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,needs,onSilence,options,plan,question,recommended,revises,subject,title,why,withdraw)",
+    "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,question,recommended,revises,subject,title,why,withdraw)",
     "search(from,query,to)",
     "tell_life(asked,said)",
   ]);
