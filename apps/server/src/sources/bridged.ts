@@ -38,12 +38,7 @@ import {
   userOn,
   withBridgeDb,
 } from "./matrix";
-import {
-  type CallNotice,
-  lineCallOf,
-  NETWORKS,
-  type Network,
-} from "./networks";
+import { type CallNotice, NETWORKS, type Network } from "./networks";
 
 // A network bridged on his local homeserver (LINE, Instagram, Messenger: docs/use/bridges.md), read from Life's own archive. The
 // homeserver keeps every event, a deleted message's text included (`redaction_retention_period: null`): the buffer the
@@ -497,9 +492,22 @@ function bridgeFiles(files: string | null, bridge: string) {
   );
 }
 
+const NOTICE = "type like '%notice%'";
+/** Upper bound on a call's length, so a poll never scans unbounded history. */
+const MAX_CALL = 2 * DAY;
+
+/** When the call a notice says ended: an end notice at its own time, a whole call (LINE) its length after. */
+const callEndOf = (call: CallNotice | undefined, at: number) => {
+  if (call?.ends) {
+    return at;
+  }
+  return call?.seconds ? at + call.seconds * SECOND : undefined;
+};
+
 /**
- * Bridged calls ending inside `[since, through]` (including long calls whose start predates `since`),
- * paired with their start notices and recent participant context in those chats.
+ * Bridged calls ending inside `[since, through]` (a long call's start before `since` included), with their notices and a
+ * day of context in those chats. The notices that end a call are scanned from `MAX_CALL` back; the latest-version and
+ * cutover rules apply to them as to their context.
  */
 export function readEndedBridgedCalls(
   { callOf, name: bridge }: Network,
@@ -515,58 +523,70 @@ export function readEndedBridgedCalls(
   if (!existsSync(file)) {
     return [];
   }
-  const chats = new Set<string>();
+  const contextStart = since.getTime() - DAY;
   const sinceIso = since.toISOString();
   const throughIso = through.toISOString();
+  let earliest = contextStart;
+  const chats = new Set<string>();
+  const versions: number[] = [];
   const db = openReadOnly(file);
   try {
     return db.transaction(() => {
       const candidates = db.query<
-        { chat: string; text: string },
+        { at: string; chat: string; text: string; version: number },
         [string, string]
       >(
-        `select distinct chat, text from messages
-         where type like '%notice%' and at between ?1 and ?2`
+        `select rowid as version, at, chat, text from messages where ${NOTICE} and at between ?1 and ?2`
       );
-      for (const row of candidates.iterate(sinceIso, throughIso)) {
-        if (callOf(row.text)?.ends) {
+      const scanFrom = new Date(since.getTime() - MAX_CALL).toISOString();
+      for (const row of candidates.iterate(scanFrom, throughIso)) {
+        const start = Date.parse(row.at);
+        const end = callEndOf(callOf(row.text), start);
+        if (
+          end !== undefined &&
+          end >= since.getTime() &&
+          end <= through.getTime()
+        ) {
+          earliest = Math.min(earliest, start);
           chats.add(row.chat);
+          versions.push(row.version);
         }
       }
-      if (!chats.size) {
+      if (!versions.length) {
         return [];
       }
       const notices = new Map<string, CallNotice>();
       const history = asReadOf(readHomeserverRooms(synapse));
-      const scanStart = since.getTime() - DAY;
-      const readWindow = (
+      const read = (
         from: Date,
         to: Date | undefined,
-        chatList: readonly string[],
-        noticesOnly: boolean
-      ) => {
-        const rows = `${LATEST_VERSIONS}
-          and m.chat in (select value from json_each(?2))
-          ${noticesOnly ? "and m.type like '%notice%'" : ""}
-          and m.at <= ?3
-          and ${history}`;
-        return readArchived<Row & { type: string }>(
+        condition: string,
+        bindings: string[]
+      ) =>
+        readArchived<Row & { type: string }>(
           bridge,
           `select id, chat, chatName, sender, fromMe, at, type, deleted,
-             case when type like '%notice%' then text else '' end as text from (${rows})`,
+             case when ${NOTICE} then text else '' end as text
+           from (${LATEST_VERSIONS} ${condition} and ${history})`,
           from,
           db,
           (s) => s,
           collectNotice(bridge, callOf, notices, false),
           to,
-          [JSON.stringify(chatList), throughIso]
+          bindings
         );
-      };
-      const events = readWindow(
-        new Date(scanStart),
+      const events = read(
+        new Date(earliest),
         undefined,
-        [...chats],
-        false
+        `and m.rowid in (select value from json_each(?2)
+          union all select rowid from messages where chat in (select value from json_each(?3))
+            and at between ?4 and ?5)`,
+        [
+          JSON.stringify(versions),
+          JSON.stringify([...chats]),
+          new Date(contextStart).toISOString(),
+          throughIso,
+        ]
       );
       if (!notices.size) {
         return [];
@@ -575,76 +595,20 @@ export function readEndedBridgedCalls(
         events,
         notices,
         (e) => e.at >= sinceIso && e.at <= throughIso,
-        scanStart,
-        (from, to, chatList) => readWindow(from, to, chatList, true)
+        contextStart,
+        (from, to, chatList) =>
+          read(
+            from,
+            to,
+            `and m.${NOTICE} and m.chat in (select value from json_each(?2)) and m.at <= ?3`,
+            [JSON.stringify(chatList), throughIso]
+          )
       );
       return withCalls([...earlier, ...events], notices);
     })();
   } finally {
     db.close();
   }
-}
-
-const LINE_NOTICE = "type like '%notice%'";
-/** Upper bound on a LINE call's length so desk polls never scan unbounded history. */
-const MAX_LINE_CALL = 2 * DAY;
-
-/** LINE stores the start and length together. Scan bounded notice bodies for hangups, then read identities in those chats. */
-export function readEndedLineCalls(since: Date, through: Date) {
-  const contextStart = since.getTime() - DAY;
-  const scanFrom = new Date(since.getTime() - MAX_LINE_CALL).toISOString();
-  let earliest = contextStart;
-  const db = openReadOnly(archiveDb("line"));
-  const chats = new Set<string>();
-  const versions: number[] = [];
-  try {
-    const notices = db.query<
-      { at: string; chat: string; text: string; version: number },
-      [string, string]
-    >(
-      `select m.rowid as version, m.at, m.chat, m.text from messages m where ${LINE_NOTICE} and m.at between ?1 and ?2`
-    );
-    for (const row of notices.iterate(scanFrom, through.toISOString())) {
-      const call = lineCallOf(row.text);
-      if (!call?.seconds) {
-        continue;
-      }
-      const start = Date.parse(row.at);
-      const end = start + call.seconds * SECOND;
-      if (end >= since.getTime() && end <= through.getTime()) {
-        earliest = Math.min(earliest, start);
-        chats.add(row.chat);
-        versions.push(row.version);
-      }
-    }
-  } finally {
-    db.close();
-  }
-  if (!versions.length) {
-    return [];
-  }
-  // Latest-version and cutover rules apply to the call itself as well as to its usual eight days of sender context.
-  const rows = `${LATEST_VERSIONS}
-    and m.rowid in (select value from json_each(?2)
-      union all select rowid from messages where chat in (select value from json_each(?3))
-        and at between ?4 and ?5)
-    and ${asReadOf(readHomeserverRooms())}`;
-  return readArchived(
-    "line",
-    `select id, chat, chatName, sender, fromMe, at, deleted,
-       case when ${LINE_NOTICE} then text else '' end as text from (${rows})`,
-    new Date(earliest),
-    ARCHIVE,
-    (sender) => sender,
-    (r) => ({ files: [], phoneCall: lineCallOf(r.text) }),
-    undefined,
-    [
-      JSON.stringify(versions),
-      JSON.stringify([...chats]),
-      new Date(contextStart).toISOString(),
-      through.toISOString(),
-    ]
-  );
 }
 
 /** A bridged network as a source: its archive's copy, its reading and newest. */
@@ -668,9 +632,7 @@ export const bridgedSource = (network: Network): Descriptor => {
     ...("callOf" in network
       ? {
           readEnded: (since: Date, through: Date) =>
-            name === "line"
-              ? readEndedLineCalls(since, through)
-              : readEndedBridgedCalls(network, since, through),
+            readEndedBridgedCalls(network, since, through),
         }
       : {}),
     // A chat the bridge copied is its room; one an earlier import or export copied is not the bridge's.

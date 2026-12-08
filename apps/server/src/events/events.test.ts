@@ -8,11 +8,7 @@ import { setSettings, settings } from "../core/settings";
 import { readPeople } from "../memory/who";
 import type { SourceEvent } from "../records/source";
 import { ARCHIVE, archiveDb } from "../sources/archived";
-import {
-  openBridged,
-  readEndedBridgedCalls,
-  readEndedLineCalls,
-} from "../sources/bridged";
+import { openBridged, readEndedBridgedCalls } from "../sources/bridged";
 import { toAppleS } from "../sources/imessage";
 import { NETWORKS } from "../sources/networks";
 import { copyWhatsapp, readEndedWhatsappCalls } from "../sources/whatsapp";
@@ -346,7 +342,12 @@ test("default LINE poll recovers a long call by hangup and keeps its chat partic
     add(8, start, "m.text", "old ordinary message");
     add(9, end, "m.text", "unrelated chat", false, "!elsewhere");
     add(10, pollAt + 1, "m.text", "after the poll");
-    const rows = readEndedLineCalls(
+    const line = NETWORKS.find((net) => net.name === "line");
+    if (!line) {
+      throw new Error("missing line network");
+    }
+    const rows = readEndedBridgedCalls(
+      line,
       new Date(pollAt - 7 * DAY),
       new Date(pollAt)
     );
