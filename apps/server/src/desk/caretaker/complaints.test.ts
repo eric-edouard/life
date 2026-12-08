@@ -32,11 +32,11 @@ import { wakeDue } from "../desk-clock";
 import { readPacket, rulesOf } from "../door/agent-actions";
 import { doorFetch } from "../door/desk-door";
 import { doorOf } from "../door/door-keys";
-import { fakeRuntime } from "../runtimes/fake-runtime";
 import { closeAssignmentRow, type Desk, openDesk } from "../store/desk-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as t3Seat from "../t3/t3-seat";
-import { markAllHanded } from "../test-desk";
+import { fakeRuntime } from "../test-support/fake-runtime";
+import { markAllHanded } from "../test-support/test-desk";
 import { caretakerBriefOf } from "./caretaker-brief";
 import { receiveComplaints } from "./complaint-intake";
 

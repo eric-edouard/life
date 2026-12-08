@@ -16,7 +16,12 @@ import {
   readSpokenAsksCursor,
   saveSpokenAsksCursor,
 } from "../store/desk-store";
-import { asgOf, callDoorOf, markHanded, setup } from "../test-desk";
+import {
+  asgOf,
+  callDoorOf,
+  markHanded,
+  setup,
+} from "../test-support/test-desk";
 import {
   CUT_BY_RESTART,
   NOT_SURE,

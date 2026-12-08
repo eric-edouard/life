@@ -1,4 +1,10 @@
 import { expect, spyOn, test } from "bun:test";
+import {
+  about,
+  inputs,
+  line,
+  nameRow,
+} from "../../test-data/decisions-test-inputs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as files from "../memory-files";
 import type { People } from "../who";
@@ -7,7 +13,6 @@ import * as words from "../words";
 import type { DecisionInputs } from "./decision-context";
 import { readSentences } from "./decision-sentences";
 import { decisionsOf } from "./decisions";
-import { about, inputs, line, nameRow } from "./decisions-test-inputs";
 
 // A guess's quote in its context (`withQuoteOf`): literal, and linked only to a unit read. Made-up people.
 

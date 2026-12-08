@@ -3,7 +3,7 @@ import { HOUR } from "../core/clock";
 import { agentOf } from "../host/desk-read";
 import { wakeDue } from "./desk-clock";
 import { setWait } from "./door/agent-actions";
-import { advance, ahead, on, setup, started } from "./test-desk";
+import { advance, ahead, on, setup, started } from "./test-support/test-desk";
 
 afterEach(() => {
   setSystemTime();

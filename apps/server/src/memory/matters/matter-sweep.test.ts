@@ -7,6 +7,7 @@ import { appendJsonl } from "../../core/files";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { Matter } from "../../records/matter-version";
 import { Correction } from "../../records/observation";
+import { seedMatters } from "../../test-data/test-matters";
 import { deletionsOf } from "../deletions";
 import { matterPolicyHash, matterRulesNow } from "../instructions";
 import { CORRECTIONS } from "../memory-files";
@@ -22,7 +23,6 @@ import {
   SWEEP_NIGHTS,
   sweepMatters,
 } from "./matter-sweep";
-import { seedMatters } from "./test-matters";
 
 const dirs: string[] = [];
 const tempFile = () => {

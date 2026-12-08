@@ -3,7 +3,7 @@ import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { agentOf } from "../../host/desk-read";
 import { pollMessages, readPeopleOnce, wakeDue } from "../desk-clock";
 import { DEFAULT_SETTLE_MS } from "../door/agent-wait";
-import { advance, setup } from "../test-desk";
+import { advance, setup } from "../test-support/test-desk";
 
 // A deadline wake says since when to sweep; an event wake and a first turn do not. Made-up agent and chat.
 

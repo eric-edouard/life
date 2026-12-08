@@ -8,9 +8,9 @@ import { recordMatterControl } from "../memory/matters/matter-controls";
 import { shouldInterrupt } from "../memory/matters/matter-delivery";
 import { readIsOwnerHolding } from "../memory/matters/matter-folds";
 import { findMatter } from "../memory/matters/matter-store";
-import { seedMatters } from "../memory/matters/test-matters";
 import { MATTER_LOG } from "../memory/memory-files";
 import type { Matter } from "../records/matter-version";
+import { seedMatters } from "../test-data/test-matters";
 import { wakeDue } from "./desk-clock";
 import { askDecision, register } from "./door/agent-actions";
 import {
@@ -29,7 +29,7 @@ import {
   setup,
   started,
   withMatters,
-} from "./test-desk";
+} from "./test-support/test-desk";
 
 // Who moves next on a matter (plan step 6): his "I'm handling it" or his own send holds it; only his hand-back frees it.
 // While he holds it, its agent wakes on his own words alone. A worker never proposes or finishes past his unread words.

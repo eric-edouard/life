@@ -350,6 +350,24 @@ test("nothing outside the desk imports it", () => {
   ).toEqual([]);
 });
 
+// Test code never sits in a production folder (8 Dec 2026 architecture audit, theme 7): fixtures, fakes and harnesses
+// live in test-data/, the desk's own fakes in desk/test-support/, and no production file imports either.
+const TEST_CODE_NAME =
+  /^(?:test|fake)-|-(?:test|fake)-|-(?:fixtures?|harness)\.ts$/;
+const TEST_CODE_DIR = /^apps\/server\/src\/(?:test-data|desk\/test-support)\//;
+const TEST_CODE_IMPORT = /from\s+"[^"]*\/(?:test-data|test-support)\//;
+test("test fixtures, fakes and harnesses live in test-data/ or desk/test-support/, and no production file imports them", () => {
+  const production = [...texts()].filter(([f]) => !TEST_CODE_DIR.test(f));
+  expect(
+    production
+      .filter(
+        ([f, text]) =>
+          TEST_CODE_NAME.test(basename(f)) || TEST_CODE_IMPORT.test(text)
+      )
+      .map(([f]) => f)
+  ).toEqual([]);
+});
+
 test("no two of the server's files share a name, a capability's contract.ts and backend.ts aside", () => {
   const names = [...texts().keys()]
     .map((f) => basename(f))

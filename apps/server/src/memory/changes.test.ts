@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { appendJsonl, readLineCount } from "../core/files";
 import { AGENT_WORD } from "../core/names";
 import { isListed, LedgerEntry } from "../records/ledger-entry";
+import { action } from "../test-data/record-fixtures";
 import {
   changeFeed,
   feedPage,
@@ -13,7 +14,6 @@ import {
   matchesFilter,
 } from "./changes";
 import { LEDGER } from "./memory-files";
-import { action } from "./record-fixtures";
 
 /** A feed source of `lines` as they are now. */
 const asSource = (s: { lines: string[]; name: string }) =>

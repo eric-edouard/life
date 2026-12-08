@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
+import { decision, inputs, line } from "../../test-data/decisions-test-inputs";
 import { decisionsOf } from "./decisions";
-import { decision, inputs, line } from "./decisions-test-inputs";
 
 // What he deleted never comes back as a card (docs/glossary.md, "deletion"): not the card itself, not one on its step.
 

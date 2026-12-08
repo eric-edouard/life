@@ -4,8 +4,8 @@ import { rmSync } from "node:fs";
 import { recordMatterControl } from "../memory/matters/matter-controls";
 import { appendMatterEvent } from "../memory/matters/matter-events";
 import { MATTER_INDEX } from "../memory/matters/matter-index";
-import { seedMatters } from "../memory/matters/test-matters";
 import { MATTER_LOG } from "../memory/memory-files";
+import { seedMatters } from "../test-data/test-matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as deskRead from "./desk-read";
 import { readMatterTalk } from "./matter-talk-read";

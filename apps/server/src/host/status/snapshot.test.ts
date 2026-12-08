@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { DAY, HOUR, MIN } from "../../core/clock";
-import { voiceServer } from "../../sources/store-fixtures";
+import { voiceServer } from "../../test-data/store-fixtures";
 import { quietestAt, toneOf } from "../integration-health";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as macAccess from "../mac-access";

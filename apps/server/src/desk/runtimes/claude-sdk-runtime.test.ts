@@ -18,7 +18,7 @@ import { AGENT_ACTS } from "../../core/paths";
 import { readSettings, rereadSettings, setSettings } from "../../core/settings";
 import { readOpenSessionRecords } from "../../host/open-session-records";
 import { doorOf } from "../door/door-keys";
-import { fakeQueryFactory } from "./claude-fake-query";
+import { fakeQueryFactory } from "../test-support/claude-fake-query";
 import {
   claudeQueryOptionsOf,
   isClaudeNewEnough,

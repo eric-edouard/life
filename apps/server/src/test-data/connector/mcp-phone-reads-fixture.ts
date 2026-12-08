@@ -1,8 +1,8 @@
 import type { DecisionInputs } from "../../memory/decisions/decision-context";
 import { nameGroupsOf } from "../../memory/decisions/decision-sentences";
-import { nameRow } from "../../memory/decisions/decisions-test-inputs";
 import { networkIdentityOf } from "../../memory/network-identity";
 import { partyOf } from "../../memory/party";
+import { nameRow } from "../decisions-test-inputs";
 
 // The made-up records behind the phone's reads (`mcp-phone-reads.test.ts`).
 

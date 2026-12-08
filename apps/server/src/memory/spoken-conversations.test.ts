@@ -1,14 +1,14 @@
 import { afterAll, expect, test } from "bun:test";
 import { MIN } from "../core/clock";
+import { apply } from "../sources/voice-server/voice-feed";
+import { readSpokenTurns } from "../sources/voice-server/voice-server-conversations";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceServer,
   voiceStore,
-} from "../sources/store-fixtures";
-import { apply } from "../sources/voice-server/voice-feed";
-import { readSpokenTurns } from "../sources/voice-server/voice-server-conversations";
+} from "../test-data/store-fixtures";
 import {
   CONVERSATION_PART_CHARS,
   isSummarised,

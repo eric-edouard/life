@@ -9,7 +9,7 @@ import {
   voiceStore as store,
   turnFixture,
   voiceServer,
-} from "../store-fixtures";
+} from "../../test-data/store-fixtures";
 import { apply, ownerSpoke, Page, poll } from "./voice-feed";
 import { visits } from "./voice-places";
 import { conversationsWith } from "./voice-server-conversations";

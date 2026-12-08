@@ -15,8 +15,8 @@ import { recordDelivered } from "../memory/decisions/decision-delivery";
 import { CORRECTIONS } from "../memory/memory-files";
 import { HOW_ASKED } from "../memory/opening-part";
 import { Correction } from "../records/observation";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import { estimateOf } from "./desk-turn-reads";
-import { expectWire } from "./http/wire-fixture";
 import {
   itemStateOf,
   readThread,

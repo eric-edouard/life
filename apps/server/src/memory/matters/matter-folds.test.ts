@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MatterUpsert } from "../../records/matter-version";
+import { seedMatters } from "../../test-data/test-matters";
 import { deletionsOf, NO_DELETIONS } from "../deletions";
 import { CORRECTIONS, MATTER_LOG, recordCorrection } from "../memory-files";
 import { appendMatterEvent } from "./matter-events";
@@ -10,7 +11,6 @@ import { readMatterNow } from "./matter-folds";
 import { applyUpsert } from "./matter-state";
 import { readMattersNow } from "./matter-store";
 import { laterUntilOf } from "./matters";
-import { seedMatters } from "./test-matters";
 
 const dirs: string[] = [];
 const tempFile = () => {

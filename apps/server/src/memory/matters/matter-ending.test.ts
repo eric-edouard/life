@@ -4,8 +4,8 @@ import {
   MatterResolve,
   MatterUpsert,
 } from "../../records/matter-version";
+import { afterHisControl } from "../../test-data/test-matters";
 import { applyResolve, applyUpsert, recheckOf } from "./matter-state";
-import { afterHisControl } from "./test-matters";
 
 // How Life ends a matter it watches: a close rests on something newer than what raised it; a matter it holds
 // "probably done" is asked about only on a later look; his own word drops Life's marks.

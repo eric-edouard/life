@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
+import { seedMatters } from "../../test-data/test-matters";
 import { recheckOf } from "../matters/matter-state";
 import { findMatter } from "../matters/matter-store";
 import { laterUntilOf } from "../matters/matters";
-import { seedMatters } from "../matters/test-matters";
 import { CORRECTIONS, MATTER_LOG, readCorrections } from "../memory-files";
 import { answerDecision, liftLaterOf } from "./answer-decision";
 import type { InboxDecision } from "./decisions";

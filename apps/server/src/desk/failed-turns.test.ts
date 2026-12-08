@@ -4,7 +4,7 @@ import { logEvents, logFileOf } from "../core/log";
 import { currentAssignmentOf } from "../host/desk-read";
 import { DECISION_ANSWERED } from "../host/events";
 import { wakeDue } from "./desk-clock";
-import { advance, asgOf, setup } from "./test-desk";
+import { advance, asgOf, setup } from "./test-support/test-desk";
 
 // A failed turn, its retries and what it drops (the wait contract, W11): a try counts only for a turn that began.
 // Made-up agents and events, over the fake runtime.

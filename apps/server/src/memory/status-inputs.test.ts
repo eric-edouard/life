@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
 import type { Observation } from "../records/observation";
+import { madeBy } from "../test-data/record-fixtures";
 import { pageDiffs, readObservation } from "./changes";
 import { withSpans } from "./index-rows";
 import { buildIndex } from "./index-writer";
@@ -30,7 +31,6 @@ import {
   settle,
   shownBody,
 } from "./page-format";
-import { madeBy } from "./record-fixtures";
 import { readReaderStatusInputs } from "./status-inputs";
 
 // With an add-on off its sections are frozen (hidden by readers, kept in the file) and what only they cite is hidden

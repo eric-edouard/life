@@ -13,13 +13,13 @@ import { DESK_WORKTREES, LIFE_STATE_DIR } from "../../core/paths";
 import { gitOut } from "../../core/proc";
 import { MATTER_HANDED_BACK } from "../../host/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
-import { seedMatters } from "../../memory/matters/test-matters";
 import { MATTER_LOG } from "../../memory/memory-files";
 import type { Matter } from "../../records/matter-version";
+import { seedMatters } from "../../test-data/test-matters";
 import { wakeDue } from "../desk-clock";
 import { register, setWait } from "../door/agent-actions";
 import type { Agent } from "../runtimes/contract";
-import { advance, ahead, asgOf, on, setup } from "../test-desk";
+import { advance, ahead, asgOf, on, setup } from "../test-support/test-desk";
 import { pollHandBacks } from "../wakes/hand-back";
 import { codingFolderOf } from "./coding-worktree";
 

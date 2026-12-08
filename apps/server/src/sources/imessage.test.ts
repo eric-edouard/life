@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { HOUR } from "../core/clock";
+import { imessageFixture } from "../test-data/store-fixtures";
 import { handleKey } from "./contacts";
 import {
   fromAppleNs,
@@ -10,7 +11,6 @@ import {
   textFromAttributedBody,
   toAppleNs,
 } from "./imessage";
-import { imessageFixture } from "./store-fixtures";
 
 test("Apple nanosecond dates round-trip", () => {
   const d = new Date("2026-10-10T12:00:00.000Z");

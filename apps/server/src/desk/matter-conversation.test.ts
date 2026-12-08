@@ -16,11 +16,11 @@ import { deliveryOf } from "../memory/decisions/decision-delivery";
 import * as draftSend from "../memory/draft-send";
 import { EDITED_BY_HAND, editDraftByHand } from "../memory/hand-edit";
 import { findMatter } from "../memory/matters/matter-store";
-import { seedMatters } from "../memory/matters/test-matters";
 import { MATTER_LOG } from "../memory/memory-files";
 import type { MainSessionLine } from "../records/main-session-wire";
 import type { Matter } from "../records/matter-version";
 import type { Descriptor } from "../sources/contract";
+import { seedMatters } from "../test-data/test-matters";
 import { askDecision } from "./door/agent-actions";
 import { refusalOf } from "./door/turn-refusal";
 import {
@@ -37,7 +37,7 @@ import {
   setup,
   started,
   withMatters,
-} from "./test-desk";
+} from "./test-support/test-desk";
 
 // The matter's conversation and its draft (plan step 6), replayed on a made-up dispute over a flat's deposit: his words
 // reach the matter's worker by id, his asked-for changes reach every redraft, his hand edit is the draft sent as shown,

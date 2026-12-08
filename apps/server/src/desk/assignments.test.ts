@@ -51,7 +51,7 @@ import {
   setup,
   started,
   withMatters,
-} from "./test-desk";
+} from "./test-support/test-desk";
 import { agentWakesOf, routeOf, type WakeWhy } from "./wakes/event-queue";
 import { steerRunningTurns } from "./wakes/steer-running-turns";
 

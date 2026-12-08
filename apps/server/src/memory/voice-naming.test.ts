@@ -5,14 +5,14 @@ import { join } from "node:path";
 import { MIN } from "../core/clock";
 import { stamp } from "../models/llm";
 import type { SourceEvent } from "../records/source";
+import { apply } from "../sources/voice-server/voice-feed";
+import { openStore } from "../sources/voice-server/voice-store";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceServer,
-} from "../sources/store-fixtures";
-import { apply } from "../sources/voice-server/voice-feed";
-import { openStore } from "../sources/voice-server/voice-store";
+} from "../test-data/store-fixtures";
 import { readConversationSummaryWork } from "./conversation-summaries";
 import type { NamingInput } from "./naming-evidence";
 import { READS, readReplies, storeReply } from "./read-replies";

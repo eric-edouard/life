@@ -262,7 +262,7 @@ test("notification shows one eligible main answer, Later, and the full draft", (
 });
 
 test("the edge draws the saved aura on both bands and holds its phase while still", async () => {
-  const { AURA } = await import("../../../apps/server/src/core/aura-fixture");
+  const { AURA } = await import("../../server/src/test-data/aura-fixture");
   const aura = { ...AURA, colour: 6 };
   const html = EdgeView({ aura, landed: true, state: "working" });
   for (const part of [

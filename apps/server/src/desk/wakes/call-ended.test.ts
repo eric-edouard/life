@@ -11,16 +11,16 @@ import { readPeople } from "../../memory/who";
 import type { SourceEvent } from "../../records/source";
 import { ARCHIVE, archiveDb } from "../../sources/archived";
 import { toAppleS } from "../../sources/imessage";
+import { apply, Page } from "../../sources/voice-server/voice-feed";
+import { openStore } from "../../sources/voice-server/voice-store";
+import { copyWhatsapp, WHATSAPP } from "../../sources/whatsapp";
 import {
   conversation,
   pageFixture,
   proto,
   turnFixture,
   whatsappFixture,
-} from "../../sources/store-fixtures";
-import { apply, Page } from "../../sources/voice-server/voice-feed";
-import { openStore } from "../../sources/voice-server/voice-store";
-import { copyWhatsapp, WHATSAPP } from "../../sources/whatsapp";
+} from "../../test-data/store-fixtures";
 import {
   pollCalls,
   pollMessages,
@@ -38,7 +38,7 @@ import {
   chatSource,
   setup,
   T0,
-} from "../test-desk";
+} from "../test-support/test-desk";
 
 // The wait contract's call.ended: a call with an agent's people wakes it once its words are in, by the voice server's signals.
 // Made-up chat, calls and recordings; the watcher's store is a fresh one in a temp folder.

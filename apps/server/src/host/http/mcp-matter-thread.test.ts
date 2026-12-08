@@ -1,8 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { byAsked } from "../../memory/decisions/decisions";
-import { madeUpPartyOf } from "./mcp-phone-reads-fixture";
-import { rpc, token } from "./mcp-test-harness";
-import { expectWire } from "./wire-fixture";
+import { madeUpPartyOf } from "../../test-data/connector/mcp-phone-reads-fixture";
+import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 
 // A matter's thread (`<matter id>/thread`, `readMatterThread`), as the phone reads it through `fetch`.
 

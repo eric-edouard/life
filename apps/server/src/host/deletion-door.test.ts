@@ -22,7 +22,6 @@ import {
   UNITS,
 } from "../memory/memory-files";
 import { writePassages } from "../memory/passages";
-import { unit } from "../memory/record-fixtures";
 import { deletedReadOf, tablesOf } from "../memory/sources";
 import { writeUnits } from "../memory/unit-writer";
 import { chatHits, fetchOf, transcripts } from "../memory/words";
@@ -35,15 +34,16 @@ import {
 } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
+import { apply } from "../sources/voice-server/voice-feed";
+import { openStore, WATCH } from "../sources/voice-server/voice-store";
+import { turnRef } from "../sources/voice-server/voice-turns";
+import { unit } from "../test-data/record-fixtures";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceServer,
-} from "../sources/store-fixtures";
-import { apply } from "../sources/voice-server/voice-feed";
-import { openStore, WATCH } from "../sources/voice-server/voice-store";
-import { turnRef } from "../sources/voice-server/voice-turns";
+} from "../test-data/store-fixtures";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 
 // A deletion end to end, on made-up data: a voice turn's words cut in a recorded conversation, previewed, refused on a

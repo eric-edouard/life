@@ -17,11 +17,11 @@ import { agentOf, assignmentOf } from "../../host/desk-read";
 import { T3_THREAD_CHANGED } from "../../host/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
-import { seedMatters } from "../../memory/matters/test-matters";
 import { MATTER_LOG } from "../../memory/memory-files";
 import type { Matter } from "../../records/matter-version";
+import { seedMatters } from "../../test-data/test-matters";
 import { register } from "../door/agent-actions";
-import { asgOf, setup } from "../test-desk";
+import { asgOf, setup } from "../test-support/test-desk";
 import { readT3Seat, type T3 } from "./t3-seat";
 import { codeInT3, pollT3Threads, readT3ThreadOf } from "./t3-thread";
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { rpc, token } from "./mcp-test-harness";
+import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 
 // Which reads come as data (`core/data-tag.ts`): an agent's, never his own app's, which the phone parses as JSON.
 

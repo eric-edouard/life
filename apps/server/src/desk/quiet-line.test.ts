@@ -4,7 +4,14 @@ import { agentsNow } from "../host/agents-now";
 import { assignmentOf, quietLineOf, readNotes } from "../host/desk-read";
 import { register } from "./door/agent-actions";
 import { askAssignment } from "./door/main-questions";
-import { ANA, advance, ahead, callDoorOf, on, setup } from "./test-desk";
+import {
+  ANA,
+  advance,
+  ahead,
+  callDoorOf,
+  on,
+  setup,
+} from "./test-support/test-desk";
 
 // An agent's quiet line (the owner's decisions of 28 Nov 2026, ticket 31), over a fake runtime and made-up projects.
 

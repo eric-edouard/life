@@ -8,7 +8,7 @@ import {
   pageFixture,
   voiceStore as store,
   turnFixture,
-} from "../store-fixtures";
+} from "../../test-data/store-fixtures";
 import { apply, Page } from "./voice-feed";
 import { pickedUpCallEndOf, recordingsOf } from "./voice-server-speech";
 import { openStore, storeFiles } from "./voice-store";

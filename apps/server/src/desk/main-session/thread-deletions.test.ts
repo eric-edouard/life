@@ -14,17 +14,17 @@ import {
 } from "../../memory/instructions";
 import { CORRECTIONS, readCorrections } from "../../memory/memory-files";
 import { Correction } from "../../records/observation";
+import { apply } from "../../sources/voice-server/voice-feed";
+import { openStore, WATCH } from "../../sources/voice-server/voice-store";
+import { turnRef } from "../../sources/voice-server/voice-turns";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceServer,
-} from "../../sources/store-fixtures";
-import { apply } from "../../sources/voice-server/voice-feed";
-import { openStore, WATCH } from "../../sources/voice-server/voice-store";
-import { turnRef } from "../../sources/voice-server/voice-turns";
+} from "../../test-data/store-fixtures";
 import { openDesk } from "../store/desk-store";
-import { askedOf, setup } from "../test-desk";
+import { askedOf, setup } from "../test-support/test-desk";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 
 // His deletion reaches the Life thread's entries, agents' quiet lines and his instructions (v4.1, bundle J): the preview lists them, the

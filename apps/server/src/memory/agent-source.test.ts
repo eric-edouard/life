@@ -5,10 +5,10 @@ import { appendJsonl } from "../core/files";
 import { AGENT_WORD } from "../core/names";
 import { LedgerEntry } from "../records/ledger-entry";
 import { KEEP_AT } from "../records/unit";
+import { action } from "../test-data/record-fixtures";
 import { newestAgent, readAgent } from "./agent-source";
 import { importanceOf } from "./episodes";
 import { LEDGER } from "./memory-files";
-import { action } from "./record-fixtures";
 import { messageUnits } from "./units";
 import { chatLines } from "./words";
 

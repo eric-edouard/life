@@ -18,7 +18,7 @@ import {
 import { readPeople } from "../../memory/who";
 import type { MatterNow } from "../../records/matter-event";
 import { DEFAULT_SETTLE_MS, nextWakeOf } from "../door/agent-wait";
-import { advance, on, setup } from "../test-desk";
+import { advance, on, setup } from "../test-support/test-desk";
 import { queue } from "./event-queue";
 import { assignmentWakeOf } from "./steer-running-turns";
 

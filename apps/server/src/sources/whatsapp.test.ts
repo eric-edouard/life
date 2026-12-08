@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { DAY, HOUR } from "../core/clock";
+import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import {
   archiveCheckpointPath,
   incomingArchived,
@@ -18,7 +19,6 @@ import {
 } from "./archived";
 import { toAppleS } from "./imessage";
 import { BRIDGES } from "./matrix";
-import { proto, whatsappFixture } from "./store-fixtures";
 import {
   copyWhatsapp,
   openWhatsapp,

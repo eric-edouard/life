@@ -1,7 +1,7 @@
 import { expect, setSystemTime, spyOn, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { pushIdOf } from "../../core/push-id";
-import { rpc, token } from "./mcp-test-harness";
+import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 
 // `read_inbox` over made-up checks: its counts, its pages, its version and a push's one card.
 

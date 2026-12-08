@@ -2,10 +2,10 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Unit } from "../records/unit";
+import { unit as unitFixture } from "../test-data/record-fixtures";
 import { buildIndex } from "./index-writer";
 import { INDEX } from "./memory-files";
 import { chatUnitsFor, readPersonUnits } from "./person-units";
-import { unit as unitFixture } from "./record-fixtures";
 
 // Made-up people and chats only.
 

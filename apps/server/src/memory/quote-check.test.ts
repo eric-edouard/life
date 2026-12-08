@@ -9,9 +9,16 @@ import {
   type Unresolved,
 } from "../records/observation";
 import type { Unit } from "../records/unit";
+import {
+  inferred,
+  madeBy,
+  people,
+  said,
+  unit,
+  verdict,
+} from "../test-data/record-fixtures";
 import { buildIndex } from "./index-writer";
 import { locate, parseObservations, type Source } from "./quote-check";
-import { inferred, people, said, unit, verdict } from "./record-fixtures";
 import { areaLookup } from "./tags";
 import { aboutNow, chatHandles, foldsOf, namedIn, renamed } from "./who";
 
@@ -399,12 +406,6 @@ test("a fact whose subjects changed since it was written is marked refiled", () 
   ).toEqual([true, false]);
 });
 
-const madeBy = {
-  engine: "claude" as const,
-  model: "sonnet",
-  prompt: "memory-extract.v1",
-  run: "r1",
-};
 const SHOP = "shop";
 const ctx = {
   areas: areaLookup([{ id: SHOP, name: "Shop" }]),
@@ -690,10 +691,9 @@ test("case agent-report-closes-only: an agent's line is kept only as news closin
 });
 
 test("the observation schema refuses records a later reader could not trust", () => {
-  const [good] = parseObservations(
-    { observations: [obs({})] },
-    ctx
-  ).observations;
+  const {
+    observations: [good],
+  } = parseObservations({ observations: [obs({})] }, ctx);
   expect(Observation.safeParse(good).success).toBe(true);
   for (const bad of [
     { ...good, id: "obs_nothex" },

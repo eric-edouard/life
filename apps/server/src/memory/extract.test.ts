@@ -4,6 +4,7 @@ import type { Extracted, Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import type { VoiceConversation } from "../sources/voice-server/voice-turns";
+import { ledger, madeBy, unit, verdict } from "../test-data/record-fixtures";
 import {
   byDays,
   closedConversations,
@@ -18,7 +19,6 @@ import {
 } from "./extract";
 import { episodesNow, isCurrent, standingReadings } from "./memory-files";
 import { locate } from "./quote-check";
-import { ledger, madeBy, unit, verdict } from "./record-fixtures";
 import { type Built, linesHashOf, messageUnits } from "./units";
 import { episodeNow } from "./who";
 

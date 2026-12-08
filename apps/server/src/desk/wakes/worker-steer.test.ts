@@ -4,7 +4,7 @@ import { trackActiveTurn } from "../agent-turns/active-turns";
 import { watchTurnRun } from "../agent-turns/settle-agent-turn";
 import { wakeDue } from "../desk-clock";
 import { openAssignment, register, setWait } from "../door/agent-actions";
-import { ANA, ahead, finishAtDoor, on, setup } from "../test-desk";
+import { ANA, ahead, finishAtDoor, on, setup } from "../test-support/test-desk";
 import { steerRunningTurns } from "./steer-running-turns";
 
 // A wake for a busy worker steers its running turn; it never queues (his ruling of 4 Dec 2026): what came for its own

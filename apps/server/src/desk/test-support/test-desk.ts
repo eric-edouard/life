@@ -2,38 +2,38 @@ import { expect, onTestFinished, setSystemTime, spyOn } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clock, DAY, HOUR, iso } from "../core/clock";
+import { clock, DAY, HOUR, iso } from "../../core/clock";
 import {
   agentOf,
   currentAssignmentOf,
   handedCountOf,
   openTurn,
-} from "../host/desk-read";
-import type { Messaging } from "../host/events";
-import { answerAgentQuestion } from "../memory/decisions/agent-questions";
-import { seedMatters } from "../memory/matters/test-matters";
+} from "../../host/desk-read";
+import type { Messaging } from "../../host/events";
+import { answerAgentQuestion } from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
-import * as memoryFiles from "../memory/memory-files";
-import { CORRECTIONS, MATTER_LOG } from "../memory/memory-files";
-import { OWNER } from "../memory/read-truth";
-import { dayNow } from "../memory/zones";
+import * as memoryFiles from "../../memory/memory-files";
+import { CORRECTIONS, MATTER_LOG } from "../../memory/memory-files";
+import { OWNER } from "../../memory/read-truth";
+import { dayNow } from "../../memory/zones";
 import type {
   MainSessionAsk,
   MainSessionLine,
-} from "../records/main-session-wire";
-import { Matter } from "../records/matter-version";
-import type { Observation } from "../records/observation";
-import type { SourceEvent } from "../records/source";
-import { TOP_AT } from "../records/unit";
-import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
-import { wakeDue } from "./desk-clock";
-import { askDecision, finish, register, setWait } from "./door/agent-actions";
-import { doorFetch } from "./door/desk-door";
-import { doorOf } from "./door/door-keys";
-import { refuseAtDoor } from "./door/turn-refusal";
-import { askMainSession } from "./main-session/main-session";
-import { fakeRuntime } from "./runtimes/fake-runtime";
-import { type Desk, openDesk } from "./store/desk-store";
+} from "../../records/main-session-wire";
+import { Matter } from "../../records/matter-version";
+import type { Observation } from "../../records/observation";
+import type { SourceEvent } from "../../records/source";
+import { TOP_AT } from "../../records/unit";
+import { seedMatters } from "../../test-data/test-matters";
+import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
+import { wakeDue } from "../desk-clock";
+import { askDecision, finish, register, setWait } from "../door/agent-actions";
+import { doorFetch } from "../door/desk-door";
+import { doorOf } from "../door/door-keys";
+import { refuseAtDoor } from "../door/turn-refusal";
+import { askMainSession } from "../main-session/main-session";
+import { type Desk, openDesk } from "../store/desk-store";
+import { fakeRuntime } from "./fake-runtime";
 
 export type TestDesk = ReturnType<typeof setup>;
 
@@ -304,7 +304,7 @@ export const matterView = (
 
 /** Runs `f` while the matter book holds `views` (`readMatterBook`). */
 export async function withMatters<T>(views: unknown[], f: () => Promise<T>) {
-  const matters = await import("../memory/matters/matters");
+  const matters = await import("../../memory/matters/matters");
   const book = spyOn(matters, "readMatterBook").mockResolvedValue(
     views as never
   );

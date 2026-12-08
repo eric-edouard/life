@@ -3,6 +3,8 @@ import { rmSync } from "node:fs";
 import { Organization, Person } from "../records/truth";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as contacts from "../sources/contacts";
+import { about, inputs } from "../test-data/decisions-test-inputs";
+import { said } from "../test-data/record-fixtures";
 import {
   atOrganizationPairOf,
   atOrganizationPairsOf,
@@ -10,10 +12,8 @@ import {
 } from "./at-organization";
 import { answerDecision } from "./decisions/answer-decision";
 import { decisionsOf, type InboxDecision } from "./decisions/decisions";
-import { about, inputs } from "./decisions/decisions-test-inputs";
 import { CORRECTIONS, readCorrections } from "./memory-files";
 import { openingPartOf } from "./opening-part";
-import { said } from "./record-fixtures";
 
 // Made-up people: someone of his directory whose Contacts card names an organization of his directory (life#874).
 

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
+import { decision, inputs } from "../../test-data/decisions-test-inputs";
 import type { DecisionInputs } from "./decision-context";
 import { decisionsOf } from "./decisions";
-import { decision, inputs } from "./decisions-test-inputs";
 
 test("a registered agent's card opens its holder's session, never the link it was asked with; another ask opens its first link", () => {
   const asked = {

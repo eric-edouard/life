@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { DAY, HOUR } from "../../core/clock";
-import { seedMatters } from "../matters/test-matters";
+import { seedMatters } from "../../test-data/test-matters";
 import { DECISIONS, DECISIONS_VERSION } from "./agent-question-lines";
 import {
   agentQuestionsNow,

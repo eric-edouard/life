@@ -5,11 +5,6 @@ import { readReplyPath, ZONES } from "../memory/memory-files";
 import { readAppointmentSheet } from "../memory/read-appointments";
 import { noteZone, noteZones } from "../memory/zones";
 import {
-  readPublishedMeeting,
-  removeAppointment,
-  syncAppointments,
-} from "./appointments-calendar";
-import {
   ARRIVAL_AT,
   agreed,
   events,
@@ -19,7 +14,12 @@ import {
   readNightAppointments as runNight,
   useAppointmentCalendar,
   writeNightAppointments,
-} from "./appointments-calendar-test-harness";
+} from "../test-data/appointments-calendar-test-harness";
+import {
+  readPublishedMeeting,
+  removeAppointment,
+  syncAppointments,
+} from "./appointments-calendar";
 
 useAppointmentCalendar();
 

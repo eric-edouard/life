@@ -8,14 +8,14 @@ import { buildIndex, reindexUnits } from "../../memory/index-writer";
 import { INDEX, situationPath, UNITS } from "../../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as party from "../../memory/party";
-import { madeBy, unit } from "../../memory/record-fixtures";
 import { promptNameNow } from "../../memory/situation-parts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "../../memory/sources";
 import { readPeople } from "../../memory/who";
-import { madeUpInbox } from "./mcp-phone-reads-fixture";
-import { rpc, token } from "./mcp-test-harness";
-import { expectWire } from "./wire-fixture";
+import { madeUpInbox } from "../../test-data/connector/mcp-phone-reads-fixture";
+import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../test-data/connector/wire-fixture";
+import { madeBy, unit } from "../../test-data/record-fixtures";
 
 // The phone's people reads, as real answers (`wire-fixture.ts`), over test-data's Test Ana and Test Bakery.
 

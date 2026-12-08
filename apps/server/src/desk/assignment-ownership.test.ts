@@ -20,7 +20,13 @@ import {
 } from "./door/agent-actions";
 import { start } from "./door/agent-changes";
 import { endWhenIdle, moveAssignment } from "./store/desk-store";
-import { advance, pastFirstDecision, setup, toDo, withBook } from "./test-desk";
+import {
+  advance,
+  pastFirstDecision,
+  setup,
+  toDo,
+  withBook,
+} from "./test-support/test-desk";
 
 // The debt verdict on PR 3 (#810, 21 Nov 2026): an agent and its assignments are not one thing. Each test is one of its
 // findings, made up.

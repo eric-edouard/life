@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { writeJson } from "../core/files";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { dayNow } from "../memory/zones";
-import { expectWire } from "./http/wire-fixture";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import { matterTurnsOf, readSpending } from "./spending-read";
 
 // `read_spending` on made-up day files of a month long past, today and the month's agents and matters mocked: the

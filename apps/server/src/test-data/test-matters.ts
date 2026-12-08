@@ -1,12 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Matter, MatterControl } from "../../records/matter-version";
-import { deletionsNow, MATTER_LOG } from "../memory-files";
-import { appendMatterAsEvents } from "./matter-carry";
-import { recordMatterControl } from "./matter-controls";
-import { projectMatterLog } from "./matter-events";
-import { matterOfNow } from "./matter-legacy";
+import { appendMatterAsEvents } from "../memory/matters/matter-carry";
+import { recordMatterControl } from "../memory/matters/matter-controls";
+import { projectMatterLog } from "../memory/matters/matter-events";
+import { matterOfNow } from "../memory/matters/matter-legacy";
+import { deletionsNow, MATTER_LOG } from "../memory/memory-files";
+import type { Matter, MatterControl } from "../records/matter-version";
 
 /**
  * Tests only: `matters` (whole, as a test builds them) written into the matter log at `file` as the migration moved

@@ -12,10 +12,15 @@ import { readRegisteredAgents } from "../host/registered-agents";
 import { CORRECTIONS } from "../memory/memory-files";
 import { register } from "./door/agent-actions";
 import { start } from "./door/agent-changes";
-import { fakeRuntime } from "./runtimes/fake-runtime";
 import { type Desk, openDesk, saveCursor } from "./store/desk-store";
-import { matterView, on, waitAssignments, withMatters } from "./test-desk";
-import { ticking } from "./test-ticker";
+import { fakeRuntime } from "./test-support/fake-runtime";
+import {
+  matterView,
+  on,
+  waitAssignments,
+  withMatters,
+} from "./test-support/test-desk";
+import { ticking } from "./test-support/test-ticker";
 
 // The matter he chose (life#826), kept on its assignment (`matter_id`): a made-up store at the desk's own path, where
 // the connector reads it, and two made-up matters sharing one step.

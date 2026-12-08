@@ -4,6 +4,7 @@ import { Episode } from "../records/episode";
 import { ReadReply } from "../records/read-reply";
 import { eventKey, type SourceEvent } from "../records/source";
 import { Person } from "../records/truth";
+import { said } from "../test-data/record-fixtures";
 import { episodeText } from "./doubts";
 import { MENTIONS, mentionsPath, READ_REPLIES } from "./memory-files";
 import {
@@ -16,7 +17,6 @@ import {
 } from "./mentions";
 import { READS, storeReply } from "./read-replies";
 import { OWNER } from "./read-truth";
-import { said } from "./record-fixtures";
 import { tiesNow } from "./ties";
 import { dayUnitId } from "./unit-ids";
 import { foldsOf, placementOf } from "./who";

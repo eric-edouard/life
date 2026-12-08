@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { testWorkspace } from "../../../../../scripts/test-workspace";
 import { buildServer } from "../../host/http/mcp";
+import { fakePiProvider, RECORD } from "../test-support/fake-pi-provider";
 import { READS_SERVER } from "./contract";
-import { fakePiProvider, RECORD } from "./fake-pi-provider";
 import lifeExtension, {
   configOfEnv,
   contextOf,

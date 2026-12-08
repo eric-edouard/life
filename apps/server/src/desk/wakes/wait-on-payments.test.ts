@@ -3,13 +3,20 @@ import { clock, HOUR, MIN } from "../../core/clock";
 import { queuedEvents } from "../../host/desk-read";
 import { paymentsChannelOf } from "../../host/event-channels";
 import type { Messaging } from "../../host/events";
-import { PAYMENTS_FIXTURE } from "../../payments/backend-fixture";
 import type { Payment, PaymentsBackend } from "../../payments/contract";
 import type { EventFilter } from "../../records/registered-agent";
+import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import { readPeopleOnce, wakeDue } from "../desk-clock";
 import { openAssignment, register, setWait } from "../door/agent-actions";
 import { writeWait } from "../store/desk-store";
-import { advance, ahead, asgOf, chatSource, on, setup } from "../test-desk";
+import {
+  advance,
+  ahead,
+  asgOf,
+  chatSource,
+  on,
+  setup,
+} from "../test-support/test-desk";
 import { pollChannels } from "./event-queue";
 
 // An agent's wait on the payments channel: a made-up money app's payments wake it once, by amount or by words, and a

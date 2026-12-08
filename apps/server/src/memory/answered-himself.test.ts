@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { DAY, MIN } from "../core/clock";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
+import { seedMatters } from "../test-data/test-matters";
 import { withdrawDraftsAnsweredInChat } from "./answered-himself";
 import { DECISIONS } from "./decisions/agent-question-lines";
 import { settledBetween } from "./decisions/agent-question-state";
@@ -14,7 +15,6 @@ import {
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
 import { findMatter } from "./matters/matter-store";
-import { seedMatters } from "./matters/test-matters";
 import { MATTER_LOG } from "./memory-files";
 
 // His own send answers a card (`answered-himself.ts`): his message in its draft's chat, or his mail to its recipients,

@@ -23,7 +23,7 @@ import {
   on,
   setup,
   withMatters,
-} from "../test-desk";
+} from "../test-support/test-desk";
 import { askDecision, finish, openAssignment, register } from "./agent-actions";
 import { nextWakeOf } from "./agent-wait";
 import {

@@ -1,10 +1,13 @@
-import type { Correction } from "../../records/observation";
-import type { AgentHold } from "../matters/held-matters";
-import { partyOf } from "../party";
-import { guessTestOf, latestInUseOf } from "../ref-kinds";
-import type { GuessedQueueItem } from "../voice-guesses";
-import type { DecisionInputs } from "./decision-context";
-import { type NameRow, nameGroupsOf } from "./decision-sentences";
+import type { DecisionInputs } from "../memory/decisions/decision-context";
+import {
+  type NameRow,
+  nameGroupsOf,
+} from "../memory/decisions/decision-sentences";
+import type { AgentHold } from "../memory/matters/held-matters";
+import { partyOf } from "../memory/party";
+import { guessTestOf, latestInUseOf } from "../memory/ref-kinds";
+import type { GuessedQueueItem } from "../memory/voice-guesses";
+import type { Correction } from "../records/observation";
 
 type Input = Partial<Omit<DecisionInputs, "people">> & {
   corrections?: Correction[];

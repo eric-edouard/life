@@ -6,6 +6,10 @@ import { setSettings, settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import { readImessage } from "../sources/imessage";
 import { copyNotes, readAppleNotes } from "../sources/notes";
+import { apply } from "../sources/voice-server/voice-feed";
+import { readConversations } from "../sources/voice-server/voice-turns";
+import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
+import { unit } from "../test-data/record-fixtures";
 import {
   conversation,
   imessageFixture,
@@ -16,10 +20,7 @@ import {
   voiceServer,
   voiceStore,
   whatsappFixture,
-} from "../sources/store-fixtures";
-import { apply } from "../sources/voice-server/voice-feed";
-import { readConversations } from "../sources/voice-server/voice-turns";
-import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
+} from "../test-data/store-fixtures";
 import { LIFE_MAIL } from "./email";
 import { batchLines } from "./exchanges";
 import { readSearchedTexts } from "./index-writer";
@@ -27,7 +28,6 @@ import { communicationStylePath } from "./memory-files";
 import { passagesOf, writePassages } from "./passages";
 import type { Truth } from "./read-truth";
 import { OWNER } from "./read-truth";
-import { unit } from "./record-fixtures";
 import type { Tables } from "./sources";
 import {
   type Built,

@@ -17,7 +17,7 @@ import { BUSY } from "./continue-on-mac";
 import { tick, wakeDue } from "./desk-clock";
 import { register } from "./door/agent-actions";
 import { applyAgentChanges } from "./door/agent-changes";
-import { advance, setup } from "./test-desk";
+import { advance, setup } from "./test-support/test-desk";
 
 // His tap "Continue on your Mac" (22 Nov 2026): refused while a turn runs; while open there the desk holds its wakes;
 // once he closes it, they resume on their own. Made-up agents, sessions and Terminal record (this test's own).

@@ -7,6 +7,7 @@ import { OWNER_DATA_DIR } from "../core/paths";
 import { promptNameOf } from "../models/prompt-parts";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
+import { madeBy, unit as unitFixture } from "../test-data/record-fixtures";
 import { noMatterDecisionsByPartyOf } from "./decisions/decisions";
 import type { Decision } from "./decisions/life-decisions";
 import {
@@ -40,7 +41,6 @@ import { type Reach, reachOf } from "./reach";
 import { PART_CHARS } from "./read-part";
 import { person } from "./read-person-page";
 import { OWNER } from "./read-truth";
-import { madeBy, unit as unitFixture } from "./record-fixtures";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "./sources";
 

@@ -44,7 +44,7 @@ import {
   toDo,
   withBook,
   withMatters,
-} from "../test-desk";
+} from "../test-support/test-desk";
 import { queue } from "./event-queue";
 import { NO_DECISION_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
 import { endAgentsWithoutDecision, handOutNext } from "./hand-out-tick";

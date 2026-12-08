@@ -13,7 +13,12 @@ import * as openByIdModule from "../../memory/open-by-id";
 import { BLOCKS, blockGuideOf } from "../../records/answer-blocks";
 import { openAssignment, register } from "../door/agent-actions";
 import { ownAssignmentOf } from "../role-agents";
-import { askedOf, callDoorOf, setup, type TestDesk } from "../test-desk";
+import {
+  askedOf,
+  callDoorOf,
+  setup,
+  type TestDesk,
+} from "../test-support/test-desk";
 import { readMainBrief } from "./main-session-prompt";
 
 // Ask Life's answers: Markdown with Life's blocks, each checked before his phone draws it; and an ask through an act

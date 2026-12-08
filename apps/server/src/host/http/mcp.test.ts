@@ -12,16 +12,8 @@ import { setSettings, settings } from "../../core/settings";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { placesOf } from "../../memory/places";
 import { readToldLife, TOLD_LIFE } from "../../memory/told-life";
-import {
-  conversation,
-  pageFixture,
-  turnFixture,
-  voiceStore,
-} from "../../sources/store-fixtures";
 import { apply } from "../../sources/voice-server/voice-feed";
 import type { Stay } from "../../sources/voice-server/voice-places";
-import { hisDecisionsOf } from "../inbox";
-import { buildServer } from "./mcp";
 import {
   mcpConnector as connector,
   ISSUER,
@@ -32,7 +24,15 @@ import {
   SECONDS,
   token,
   verify,
-} from "./mcp-test-harness";
+} from "../../test-data/connector/mcp-test-harness";
+import {
+  conversation,
+  pageFixture,
+  turnFixture,
+  voiceStore,
+} from "../../test-data/store-fixtures";
+import { hisDecisionsOf } from "../inbox";
+import { buildServer } from "./mcp";
 import { isHisRead, NOT_HIS, withinBudgetOf } from "./mcp-tool";
 
 const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="life:read offline_access"`;

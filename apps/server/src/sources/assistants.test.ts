@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { claudeExport } from "../test-data/store-fixtures";
 import {
   conversationsOf,
   exportsDir,
@@ -13,7 +14,6 @@ import {
   readAssistant,
   readImportedConversation,
 } from "./assistants";
-import { claudeExport } from "./store-fixtures";
 
 // Made-up exports in the published shapes: claude.ai's chat_messages, ChatGPT's mapping tree.
 

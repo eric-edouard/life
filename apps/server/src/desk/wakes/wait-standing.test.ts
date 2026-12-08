@@ -5,7 +5,7 @@ import { filtersOf } from "../../host/desk-read";
 import { watchOfWait } from "../../memory/matters/matter-carry";
 import { setWait } from "../door/agent-actions";
 import { DEFAULT_SETTLE_MS, nextWakeOf, settleMsOf } from "../door/agent-wait";
-import { ANA, advance, ahead, on, setup } from "../test-desk";
+import { ANA, advance, ahead, on, setup } from "../test-support/test-desk";
 import { queue } from "./event-queue";
 import { assignmentWakeOf } from "./steer-running-turns";
 

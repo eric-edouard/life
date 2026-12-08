@@ -4,8 +4,8 @@ import { writeJson } from "../core/files";
 import { AGENT_WORD } from "../core/names";
 import { notifyArgs, WINDOWS } from "../core/platform";
 import type { Decision } from "../memory/decisions/life-decisions";
-import { action, madeBy } from "../memory/record-fixtures";
 import { entryLine, LedgerEntry } from "../records/ledger-entry";
+import { action, madeBy } from "../test-data/record-fixtures";
 import { HEALTH } from "./health";
 import {
   actFailedReport,

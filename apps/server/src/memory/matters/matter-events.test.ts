@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MatterEvent } from "../../records/matter-event";
 import { Matter } from "../../records/matter-version";
+import { seedMatters } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../deletions";
 import { recordMatterControl } from "./matter-controls";
 import {
@@ -16,7 +17,6 @@ import {
 import { matterNowOfLegacy } from "./matter-legacy";
 import type { MatterStepNow } from "./matter-steps";
 import { matterPhaseOf } from "./matters";
-import { seedMatters } from "./test-matters";
 
 const ID = "matter_00000000000a";
 const RAW = "msg:whatsapp|w1";

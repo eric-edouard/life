@@ -4,16 +4,6 @@ import { join } from "node:path";
 import { clock, DAY } from "../../core/clock";
 import { pushIdOf } from "../../core/push-id";
 import type { Correction } from "../../records/observation";
-import type { AgentHold } from "../matters/held-matters";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as matters from "../matters/matters";
-import { OBSERVATIONS, UNITS } from "../memory-files";
-import { locked } from "../memory-lock";
-import { openingPartOf } from "../opening-part";
-import type { GuessedQueueItem } from "../voice-guesses";
-import type { DecisionInputs } from "./decision-context";
-import { shownStepsOf } from "./decision-sentences";
-import { decisionsNow, decisionsOf, decisionsOnMatterOf } from "./decisions";
 import {
   about,
   DANA_ID,
@@ -24,7 +14,17 @@ import {
   nameRow,
   stepsOf,
   voice,
-} from "./decisions-test-inputs";
+} from "../../test-data/decisions-test-inputs";
+import type { AgentHold } from "../matters/held-matters";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as matters from "../matters/matters";
+import { OBSERVATIONS, UNITS } from "../memory-files";
+import { locked } from "../memory-lock";
+import { openingPartOf } from "../opening-part";
+import type { GuessedQueueItem } from "../voice-guesses";
+import type { DecisionInputs } from "./decision-context";
+import { shownStepsOf } from "./decision-sentences";
+import { decisionsNow, decisionsOf, decisionsOnMatterOf } from "./decisions";
 import { decisionsText } from "./decisions-text";
 import type { Decision } from "./life-decisions";
 

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, setSystemTime, spyOn } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { setSettings, settings } from "../core/settings";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as google from "../host/google-calendar";
 import { appointments, readAppointments } from "../memory/appointments";
 import {
   APPOINTMENT_EVENTS,
@@ -16,8 +18,6 @@ import type { ReadReply } from "../records/read-reply";
 import * as sourceCalendar from "../sources/google-calendar-events";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../sources/voice-server/voice-server-push";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as google from "./google-calendar";
 // The arrival path on made-up data: a fake calendar, made-up replies, nothing reaches Google or a phone.
 export const NOW = new Date("2031-03-10T09:00:00Z");
 export const ARRIVAL_AT = "2031-03-10T08:00:00.000Z";

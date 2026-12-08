@@ -2,12 +2,12 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, HOUR, iso, MIN } from "../../core/clock";
 import { queuedEvents } from "../../host/desk-read";
 import { paymentsChannelOf, placesChannelOf } from "../../host/event-channels";
-import { PAYMENTS_FIXTURE } from "../../payments/backend-fixture";
 import type { EventFilter } from "../../records/registered-agent";
 import type { Stay } from "../../sources/voice-server/voice-places";
+import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import { readPeopleOnce, wakeDue } from "../desk-clock";
 import { register, setWait } from "../door/agent-actions";
-import { advance, ahead, asgOf, on, setup } from "../test-desk";
+import { advance, ahead, asgOf, on, setup } from "../test-support/test-desk";
 import { pollChannels } from "./event-queue";
 
 // An agent's wait on the places channel: a made-up arrival near the place it names wakes it once, and a wake hands its

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Observation } from "../records/observation";
+import { holdOn, inputs } from "../test-data/decisions-test-inputs";
 import { decisionsOf } from "./decisions/decisions";
-import { holdOn, inputs } from "./decisions/decisions-test-inputs";
 import {
   type MatterRecords,
   matterReadingsOf,

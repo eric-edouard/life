@@ -1,9 +1,9 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { untilAnswers } from "../../core/proc";
+import { setupPiRuntime } from "../test-support/test-pi-runtime";
 import type { Update } from "./contract";
 import type { PiRow } from "./pi-connection";
 import { piRuntime } from "./pi-runtime";
-import { setupPiRuntime } from "./test-pi-runtime";
 
 setDefaultTimeout(30_000);
 

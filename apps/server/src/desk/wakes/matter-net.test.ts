@@ -23,9 +23,9 @@ import {
 import type { SourceEvent } from "../../records/source";
 import { pollMessages, readPeopleOnce, tick } from "../desk-clock";
 import { openAssignment, register, setWait } from "../door/agent-actions";
-import { fakeRuntime } from "../runtimes/fake-runtime";
 import { type Desk, openDesk, saveCursor } from "../store/desk-store";
-import { asgOf, type on } from "../test-desk";
+import { fakeRuntime } from "../test-support/fake-runtime";
+import { asgOf, type on } from "../test-support/test-desk";
 import {
   endAgentsOnOverMatters,
   endOutcomeOf,

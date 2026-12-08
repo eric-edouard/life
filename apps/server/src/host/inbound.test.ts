@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { tasksOf } from "../memory/memory-files";
-import { action } from "../memory/record-fixtures";
 import { LedgerEntry } from "../records/ledger-entry";
+import { action } from "../test-data/record-fixtures";
 import type { Snapshot } from "../todo-list/backend";
 import type { TodoItem } from "../todo-list/contract";
 import { autoAddRefusal } from "./change-todo-item";

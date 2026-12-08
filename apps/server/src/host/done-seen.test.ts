@@ -22,12 +22,12 @@ import { openById } from "../memory/open-by-id";
 import { localDate } from "../memory/zones";
 import type { Payment } from "../payments/contract";
 import { money } from "../payments/money";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
 import { lookForDone, lookForPaymentsDone, readSeenDone } from "./done-seen";
 import { EVENT_CHANNELS, type EventChannel } from "./event-channels";
 import { matcherOf } from "./event-match";
 import { DECISION_ANSWERED, decisionCursorOf, pollDecisions } from "./events";
-import { expectWire } from "./http/wire-fixture";
 
 // A payment card (the asks contract, step 1): Life looks in his accounts for the amount on his "I've paid", and while
 // the card is open. Made-up payees, accounts and payments throughout.

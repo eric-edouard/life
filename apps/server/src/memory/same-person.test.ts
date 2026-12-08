@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { Person } from "../records/truth";
+import { about, inputs } from "../test-data/decisions-test-inputs";
+import { inferred, said } from "../test-data/record-fixtures";
 import { decisionsOf } from "./decisions/decisions";
-import { about, inputs } from "./decisions/decisions-test-inputs";
-import { inferred, said } from "./record-fixtures";
 import {
   samePersonAsksOf,
   samePersonPairOf,

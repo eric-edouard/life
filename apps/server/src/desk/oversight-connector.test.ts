@@ -6,9 +6,9 @@ import { changeRegisteredAgent } from "../host/change-registered-agent";
 import { agentOf, openAssignmentOfMatter } from "../host/desk-read";
 import { matterWorkOf } from "../host/move-read";
 import { register } from "./door/agent-actions";
-import { on, waitAssignments } from "./test-desk";
-import { NO_ONE, setupOversight } from "./test-oversight";
-import { ticking } from "./test-ticker";
+import { on, waitAssignments } from "./test-support/test-desk";
+import { NO_ONE, setupOversight } from "./test-support/test-oversight";
+import { ticking } from "./test-support/test-ticker";
 
 const { desk, folder } = setupOversight();
 

@@ -4,8 +4,8 @@ import { dirname } from "node:path";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import type { PausedImport } from "../../host/paused-imports";
-import { fakeRuntime } from "../runtimes/fake-runtime";
 import { closeAssignmentRow, type Desk, openDesk } from "../store/desk-store";
+import { fakeRuntime } from "../test-support/fake-runtime";
 import { receivePausedImports } from "./complaint-intake";
 
 // The caretaker's intake of an export Life cannot read: one event per paused import, ever, its payload facts only.

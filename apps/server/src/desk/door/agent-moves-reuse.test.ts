@@ -12,9 +12,17 @@ import { PARKED_FOR, parkedSessionOf } from "../../host/move-read";
 import type { AgentChange } from "../../records/registered-agent";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import { wakeDue } from "../desk-clock";
-import { fakeRuntime } from "../runtimes/fake-runtime";
 import type { Desk } from "../store/desk-store";
-import { ANA, advance, ahead, on, setup, toDo, withBook } from "../test-desk";
+import { fakeRuntime } from "../test-support/fake-runtime";
+import {
+  ANA,
+  advance,
+  ahead,
+  on,
+  setup,
+  toDo,
+  withBook,
+} from "../test-support/test-desk";
 import { openAssignment, register, setWait, writeNotes } from "./agent-actions";
 import { advanceMoves, applyHandOver } from "./agent-moves";
 

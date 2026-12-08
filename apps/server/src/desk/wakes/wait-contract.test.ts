@@ -36,7 +36,15 @@ import {
   nextWakeOf,
 } from "../door/agent-wait";
 import { type Desk, openDesk } from "../store/desk-store";
-import { ANA, advance, ahead, asgOf, on, setup, started } from "../test-desk";
+import {
+  ANA,
+  advance,
+  ahead,
+  asgOf,
+  on,
+  setup,
+  started,
+} from "../test-support/test-desk";
 
 /** Whether the hold rule holds a matter of one step, `step`, whose newest step is at `at` (the start of time by default). */
 const holds = (desk: Desk, step: string, at = "") =>

@@ -8,7 +8,7 @@ import { localKey } from "../../host/http/local-key";
 import type { MainSessionLine } from "../../records/main-session-wire";
 import { register } from "../door/agent-actions";
 import { doorFetch } from "../door/desk-door";
-import { setup, type TestDesk } from "../test-desk";
+import { setup, type TestDesk } from "../test-support/test-desk";
 import { askMainSession, stopMainSession } from "./main-session";
 import {
   answerOutside,

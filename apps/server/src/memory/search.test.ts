@@ -8,14 +8,15 @@ import { Correction, type Observation } from "../records/observation";
 import type { ReadReply } from "../records/read-reply";
 import { SUMMARY_READ } from "../records/read-reply";
 import type { Unit } from "../records/unit";
+import { apply } from "../sources/voice-server/voice-feed";
+import { readSpokenTurns } from "../sources/voice-server/voice-server-conversations";
+import { openStore, storeFiles } from "../sources/voice-server/voice-store";
+import { madeBy } from "../test-data/record-fixtures";
 import {
   conversation,
   pageFixture,
   turnFixture,
-} from "../sources/store-fixtures";
-import { apply } from "../sources/voice-server/voice-feed";
-import { readSpokenTurns } from "../sources/voice-server/voice-server-conversations";
-import { openStore, storeFiles } from "../sources/voice-server/voice-store";
+} from "../test-data/store-fixtures";
 import { currentSummaries } from "./conversation-summaries";
 import { cutOf, type Deletions, NO_DELETIONS } from "./deletions";
 import { buildIndex, reindexUnits } from "./index-writer";
@@ -28,7 +29,6 @@ import {
 import { heldLines } from "./read-person-page";
 import { READS, storeReply } from "./read-replies";
 import { OWNER } from "./read-truth";
-import { madeBy } from "./record-fixtures";
 import { readSituationsOf, search, shownVoiceHitsOf } from "./search";
 import { turnKey } from "./units";
 

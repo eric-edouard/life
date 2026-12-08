@@ -5,8 +5,13 @@ import { RegisteredAgentChange } from "../host/change-registered-agent";
 import { agentOf } from "../host/desk-read";
 import type { AgentChange } from "../records/registered-agent";
 import { register } from "./door/agent-actions";
-import { matterView, toDo, withBook, withMatters } from "./test-desk";
-import { setupOversight } from "./test-oversight";
+import {
+  matterView,
+  toDo,
+  withBook,
+  withMatters,
+} from "./test-support/test-desk";
+import { setupOversight } from "./test-support/test-oversight";
 
 const { applied, desk, folder, nextWords } = setupOversight();
 const personal = register(desk, {

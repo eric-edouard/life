@@ -21,9 +21,9 @@ import * as readMatters from "../../memory/matters/matter-list";
 import type { AgentChange } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { wakeDue } from "../desk-clock";
-import { fakeRuntime } from "../runtimes/fake-runtime";
 import { type Desk, openDesk } from "../store/desk-store";
 import { stepMoves } from "../store/store-step";
+import { fakeRuntime } from "../test-support/fake-runtime";
 import {
   ANA,
   advance,
@@ -34,7 +34,7 @@ import {
   toDo,
   withBook,
   withMatters,
-} from "../test-desk";
+} from "../test-support/test-desk";
 import {
   askDecision,
   hasAsked,

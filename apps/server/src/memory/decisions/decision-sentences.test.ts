@@ -3,6 +3,12 @@ import { rmSync, writeFileSync } from "node:fs";
 import type { Unit } from "../../records/unit";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceSpeakers from "../../sources/voice-server/voice-speakers";
+import {
+  inputs,
+  line,
+  nameRow,
+  stepsOf,
+} from "../../test-data/decisions-test-inputs";
 import { cutOf } from "../deletions";
 import { CORRECTIONS } from "../memory-files";
 import { holdsName } from "../units";
@@ -15,7 +21,6 @@ import {
   readNameContexts,
 } from "./decision-sentences";
 import { decisionsOf } from "./decisions";
-import { inputs, line, nameRow, stepsOf } from "./decisions-test-inputs";
 
 const people = {
   nameOf: (r: string) => r.replace("unknown:", ""),

@@ -2,11 +2,11 @@ import { expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { readSettings, setSettings } from "../core/settings";
+import { madeBy, unit, verdict } from "../test-data/record-fixtures";
 import { EPISODES_PROMPT, episodes } from "./episodes";
 import { gather } from "./gather";
 import { appendVerdicts, EPISODES, MEMORY } from "./memory-files";
 import { loadTruth } from "./read-truth";
-import { madeBy, unit, verdict } from "./record-fixtures";
 
 // Regression case: empty-reread-keeps-day
 test("empty-reread-keeps-day: a reread whose reply judges none of its new units fails and leaves the stored day as it was (#1852)", async () => {

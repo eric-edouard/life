@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { SourceEvent } from "../records/source";
+import { unit as unitFixture } from "../test-data/record-fixtures";
 import { buildIndex } from "./index-writer";
 import { INDEX, UNITS } from "./memory-files";
 import {
@@ -12,7 +13,6 @@ import {
   readNetworkIdentities,
   withNetworkIdentity,
 } from "./network-identity";
-import { unit as unitFixture } from "./record-fixtures";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "./sources";
 

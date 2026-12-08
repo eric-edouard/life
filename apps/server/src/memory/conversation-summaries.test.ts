@@ -7,14 +7,14 @@ import { MIN } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { stamp } from "../models/llm";
 import { Correction } from "../records/observation";
+import { apply } from "../sources/voice-server/voice-feed";
+import { openStore } from "../sources/voice-server/voice-store";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceServer,
-} from "../sources/store-fixtures";
-import { apply } from "../sources/voice-server/voice-feed";
-import { openStore } from "../sources/voice-server/voice-store";
+} from "../test-data/store-fixtures";
 import {
   conversationSummaries,
   conversationSummaryPart,
