@@ -23,6 +23,8 @@ final class LifeStore {
     private(set) var matters: [String: ReadState<Matter>] = [:]
     /// A `life:` link's fetched page, by ref: cached across opens so evidence deep links render immediately.
     private(set) var links: [String: ReadState<LifeLinkRead>] = [:]
+    /// The most pages `matters` and `links` each keep: past it, the one read longest ago goes.
+    private static let pagesKept = 40
     /// His directory (`PeopleList`), for the person picker.
     private(set) var people = ReadState<PeopleList>()
     /// What Life reads and what it can connect (`read_integrations`): the onboarding asks its steps from it.
@@ -278,7 +280,10 @@ final class LifeStore {
     func refreshMatter(_ id: String, at origin: URL? = nil, clientID: String? = nil) async {
         let targetOrigin = origin ?? pairedOrigin
         let targetClient = clientID ?? pairedClientID
-        await matterFetches.run("read_matter-\(id)", deliver: { self.matters[id, default: ReadState()].apply($0) }) {
+        await matterFetches.run("read_matter-\(id)", deliver: {
+            self.matters[id, default: ReadState()].apply($0)
+            ReadState.trim(&self.matters, to: Self.pagesKept, keeping: id)
+        }) {
             [self] in
             let (asked, pairing) = (now(), parties.generation.current)
             recordConnection(.started as ReadState<Matter>.Event, asked: asked)
@@ -320,7 +325,10 @@ final class LifeStore {
     func fetch(_ ref: String, at origin: URL? = nil, clientID: String? = nil) async {
         let targetOrigin = origin ?? pairedOrigin
         let targetClient = clientID ?? pairedClientID
-        await linkFetches.run("fetch-\(ref)", deliver: { self.links[ref, default: ReadState()].apply($0) }) { [self] in
+        await linkFetches.run("fetch-\(ref)", deliver: {
+            self.links[ref, default: ReadState()].apply($0)
+            ReadState.trim(&self.links, to: Self.pagesKept, keeping: ref)
+        }) { [self] in
             let (asked, pairing) = (now(), parties.generation.current)
             recordConnection(.started as ReadState<LifeLinkRead>.Event, asked: asked)
             guard
