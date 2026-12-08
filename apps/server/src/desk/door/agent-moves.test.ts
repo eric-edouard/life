@@ -3,15 +3,19 @@ import { existsSync, readdirSync, utimesSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
 import { openReadOnly } from "../../core/sqlite";
-import { agentOf, assignmentOf, resolveNotesPath } from "../../host/desk-read";
-import { isOldShape } from "../../host/desk-shape";
+import {
+  agentOf,
+  assignmentOf,
+  resolveNotesPath,
+} from "../../desk-store/desk-read";
+import { isOldShape } from "../../desk-store/desk-shape";
 import {
   assignmentOnMatter,
   latestMoveOf,
   MOVE_REASONS,
   movedInOf,
   movePhaseOf,
-} from "../../host/move-read";
+} from "../../desk-store/move-read";
 import {
   agentQuestionsNow,
   recordDoneSeen,

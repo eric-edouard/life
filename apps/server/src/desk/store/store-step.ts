@@ -6,7 +6,7 @@ import { isAppState } from "../../core/platform";
 import { commitPaths } from "../../core/proc";
 import { settings } from "../../core/settings";
 import { openWritable } from "../../core/sqlite";
-import { agentHomeOf, filtersOf } from "../../host/desk-read";
+import { agentHomeOf, filtersOf } from "../../desk-store/desk-read";
 import {
   GITHUB_WAIT_ROWS,
   hasColumn,
@@ -23,7 +23,7 @@ import {
   isBeforeTurnInput,
   isBeforeTurnModel,
   isBeforeTurnSearchCost,
-} from "../../host/desk-shape";
+} from "../../desk-store/desk-shape";
 import { backUpDb } from "../../host/export";
 import type { EventFilter } from "../../records/registered-agent";
 import {

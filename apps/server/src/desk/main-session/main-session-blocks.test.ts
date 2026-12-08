@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { setSettings } from "../../core/settings";
-import { agentInRole } from "../../host/desk-read";
+import { agentInRole } from "../../desk-store/desk-read";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as inbox from "../../host/inbox";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions

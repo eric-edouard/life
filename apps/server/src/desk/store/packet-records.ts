@@ -10,7 +10,7 @@ import {
   openAssignments,
   readNotes,
   resolveNotesPath,
-} from "../../host/desk-read";
+} from "../../desk-store/desk-read";
 import { toldOnMatterOf } from "../../host/matter-talk-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { isPending } from "../../memory/draft-contest";

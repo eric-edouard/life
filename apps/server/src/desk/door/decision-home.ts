@@ -4,8 +4,8 @@ import {
   assignmentOf,
   openAssignments,
   standingAgents,
-} from "../../host/desk-read";
-import { pinnedAssignmentsOf } from "../../host/move-read";
+} from "../../desk-store/desk-read";
+import { pinnedAssignmentsOf } from "../../desk-store/move-read";
 import { agentForMatterOf } from "../../memory/matters/matter-list";
 import {
   isAwaitingHisWord,

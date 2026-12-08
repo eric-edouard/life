@@ -10,13 +10,13 @@ import {
   openTurn,
   SPENDING_STOP,
   turnOf,
-} from "../../host/desk-read";
+} from "../../desk-store/desk-read";
 import {
   DECISION_ANSWERED,
   decisionAnswerEventIdOf,
   decisionCursorOf,
   pollDecisions,
-} from "../../host/events";
+} from "../../events/events";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,

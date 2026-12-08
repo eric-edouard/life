@@ -1,5 +1,16 @@
 import type { Database } from "bun:sqlite";
 import { clock, daysBefore } from "../core/clock";
+import {
+  anchorsOf,
+  assignmentOf,
+  type DeskRead,
+  readDesk,
+} from "../desk-store/desk-read";
+import {
+  sessionTurnsOf,
+  stepTurnsOf,
+  turnsEndedIn,
+} from "../desk-store/desk-turn-reads";
 import { matterFinderOf } from "../memory/matters/matter-steps";
 import { readMatterBook } from "../memory/matters/matters";
 import {
@@ -12,8 +23,6 @@ import {
 } from "../memory/spends";
 import { readPeople } from "../memory/who";
 import { dayNow, dayRange } from "../memory/zones";
-import { anchorsOf, assignmentOf, type DeskRead, readDesk } from "./desk-read";
-import { sessionTurnsOf, stepTurnsOf, turnsEndedIn } from "./desk-turn-reads";
 import type { RegisteredAgents } from "./registered-agents";
 import {
   billedOf,

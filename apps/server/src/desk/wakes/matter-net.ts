@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { readChangeStamp } from "../../core/files";
-import { anchorsOf, openAssignments } from "../../host/desk-read";
+import { anchorsOf, openAssignments } from "../../desk-store/desk-read";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import { projectMatterLog } from "../../memory/matters/matter-events";
 import {

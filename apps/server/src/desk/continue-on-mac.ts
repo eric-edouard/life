@@ -9,7 +9,7 @@ import {
   agentInRole,
   agentOf,
   openTurn,
-} from "../host/desk-read";
+} from "../desk-store/desk-read";
 import {
   hasLeftOf,
   readOpenSessionRecords,

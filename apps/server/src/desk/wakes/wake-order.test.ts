@@ -1,8 +1,8 @@
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { DAY, HOUR, MIN } from "../../core/clock";
-import { agentOf } from "../../host/desk-read";
-import { DECISION_ANSWERED, DRAFT_CONTESTED } from "../../host/events";
+import { agentOf } from "../../desk-store/desk-read";
+import { DECISION_ANSWERED, DRAFT_CONTESTED } from "../../events/events";
 import {
   answerAgentQuestion,
   requestDecision,

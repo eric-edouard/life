@@ -9,6 +9,7 @@ import { DESK_STORE, LIFE_STATE_DIR } from "../core/paths";
 import { slashed } from "../core/platform";
 import { settings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
+import { COMPLAINT_RECEIVED } from "../events/events";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import type { BeingFixed } from "../memory/decisions/life-decisions";
 import type { AgentHold, StandingAgent } from "../memory/matters/held-matters";
@@ -26,7 +27,6 @@ import {
   isOldShape,
   NOT_MIGRATED,
 } from "./desk-shape";
-import { COMPLAINT_RECEIVED } from "./events";
 
 // Every read of the desk's store (`LIFE_STATE_DIR/desk/desk.sqlite`), its rows' shapes and the rules worked out from
 // them: the desk reads through these, and host reads the store read-only (`readDesk`), so the desk off or its store

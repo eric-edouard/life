@@ -10,11 +10,11 @@ import {
   openTurn,
   type TurnRow,
   turnOf,
-} from "../../host/desk-read";
+} from "../../desk-store/desk-read";
 import {
   decisionAnswerEventIdOf,
   decisionAnswerEventMatchOf,
-} from "../../host/events";
+} from "../../events/events";
 import { answerRevisionOf } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { closeWithdrawing, stopOpenRun } from "../door/agent-actions";

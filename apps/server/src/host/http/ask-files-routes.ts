@@ -1,8 +1,12 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import {
+  liveAskFileOf,
+  MAX_ASK_FILE_BYTES,
+  storeAskFile,
+} from "../../desk-store/ask-files";
+import { readDesk } from "../../desk-store/desk-read";
 import { deletionsNow } from "../../memory/memory-files";
-import { liveAskFileOf, MAX_ASK_FILE_BYTES, storeAskFile } from "../ask-files";
-import { readDesk } from "../desk-read";
 import { isGoneOf } from "../life-thread";
 import type { Verify } from "./auth";
 import { text } from "./http";

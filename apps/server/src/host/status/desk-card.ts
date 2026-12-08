@@ -1,6 +1,6 @@
 import { holder } from "../../core/lock";
+import { readDesk } from "../../desk-store/desk-read";
 import { agentsNow } from "../agents-now";
-import { readDesk } from "../desk-read";
 import { type Card, firstOf } from "./card";
 
 // The status card "Agents": the desk's helper and its registered agents, read from its store read-only (no matter

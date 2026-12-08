@@ -160,8 +160,8 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
             == client(AppointmentChange.Result.self))
     #expect(try quoted("records/truth.ts", /status: z\.enum\(\[([^\]]*)\]/) == client(ProjectStatus.self))
     #expect(
-        try quoted("host/desk-turn-reads.ts", /HANDED_KINDS = \[([^\]]*)\]/)
-            .union(quoted("host/desk-turn-reads.ts", /type HandedKind = ([^;]*);/))
+        try quoted("desk-store/desk-turn-reads.ts", /HANDED_KINDS = \[([^\]]*)\]/)
+            .union(quoted("desk-store/desk-turn-reads.ts", /type HandedKind = ([^;]*);/))
             == client(ThreadWireEntry.Handed.Kind.self))
     // `wait_decision` is worked out when read (`nextStepNow`), never stored.
     #expect(
@@ -195,9 +195,9 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     #expect(
         try quoted("records/matter-event.ts", /MatterEventBy = z\.enum\(\[([^\]]*)\]/).union(["legacy"])
             == client(Matter.Closed.Proof.self))
-    #expect(try quoted("host/move-read.ts", /MatterWorkLease = ([^;]*);/) == client(Matter.Work.Lease.self))
+    #expect(try quoted("desk-store/move-read.ts", /MatterWorkLease = ([^;]*);/) == client(Matter.Work.Lease.self))
     #expect(
-        try quoted("host/desk-read.ts", /(?s)export type DeskRead<T> =(.*?value: T \});/)
+        try quoted("desk-store/desk-read.ts", /(?s)export type DeskRead<T> =(.*?value: T \});/)
             == client(RegisteredAgents.Desk.self))
     #expect(try quoted("host/registered-agents.ts", /helper: ([^;]*);/) == client(RegisteredAgents.Helper.self))
     #expect(try quoted("host/registered-agents.ts", /broken\?: ([^;]*);/) == client(WakeLine.Broken.self))

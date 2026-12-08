@@ -1,6 +1,6 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock } from "../../core/clock";
-import { heldByAgents } from "../../host/desk-read";
+import { heldByAgents } from "../../desk-store/desk-read";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { matterFinderOf } from "../../memory/matters/matter-steps";
 import { dismissedIdsOf } from "../../memory/matters/matters";

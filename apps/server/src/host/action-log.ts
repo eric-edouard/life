@@ -2,6 +2,7 @@ import { AgentAct } from "../core/agent-acts";
 import { readAppended, rowsOf } from "../core/files";
 import { readOwnerChanges } from "../core/owner-changes";
 import { AGENT_ACTS } from "../core/paths";
+import { agentChangeOf, readDesk } from "../desk-store/desk-read";
 import { readAppointments } from "../memory/appointments";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { type Deletions, isCut, isGone } from "../memory/deletions";
@@ -17,7 +18,6 @@ import { AppointmentEvent } from "../records/appointment";
 import { isListed, stands } from "../records/ledger-entry";
 import type { Correction } from "../records/observation";
 import { AgentChange } from "../records/registered-agent";
-import { agentChangeOf, readDesk } from "./desk-read";
 
 // The action log (after Nod's `usage_get`): what Life did on the owner's word, each act with the words of his that
 // allowed it, newest first. Read from the records each act already keeps, never stored again: the ledger's (a to-do

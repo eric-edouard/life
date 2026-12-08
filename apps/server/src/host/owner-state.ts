@@ -1,12 +1,12 @@
 import { clock, iso, MIN } from "../core/clock";
 import { settings } from "../core/settings";
+import { readDesk } from "../desk-store/desk-read";
 import { localTime, time } from "../memory/zones";
 import { readCalendarEvents } from "../sources/google-calendar-events";
 import { whereAt } from "../sources/voice-server/voice-places";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { readVoiceServerStatus } from "../sources/voice-server/voice-server-status";
 import { newestTurn } from "../sources/voice-server/voice-store";
-import { readDesk } from "./desk-read";
 
 // What he is doing now, in place of fixed quiet hours (the v4 plan, verdict 12): one line from the signals Life has,
 // for wherever Life chooses a moment (the gate first). Each signal read on its own; one that can't be read is left out,

@@ -16,7 +16,7 @@ import {
   modelOf,
   type TurnRow,
   turnOf,
-} from "../../host/desk-read";
+} from "../../desk-store/desk-read";
 import { inForceOf } from "../../memory/instructions";
 import type { TurnOutcome } from "../../records/registered-agent";
 import { commitAgentFiles, rulesOf, stopOpenRun } from "../door/agent-actions";

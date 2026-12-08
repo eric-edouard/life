@@ -1,13 +1,13 @@
 import { Database } from "bun:sqlite";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as deskRead from "../desk-store/desk-read";
 import { recordMatterControl } from "../memory/matters/matter-controls";
 import { appendMatterEvent } from "../memory/matters/matter-events";
 import { MATTER_INDEX } from "../memory/matters/matter-index";
 import { MATTER_LOG } from "../memory/memory-files";
 import { seedMatters } from "../test-data/test-matters";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as deskRead from "./desk-read";
 import { readMatterTalk } from "./matter-talk-read";
 
 afterEach(() => {

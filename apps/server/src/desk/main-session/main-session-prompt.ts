@@ -5,8 +5,8 @@ import {
   OWNER_DATA_DIR,
   selfCommandOf,
 } from "../../core/paths";
-import { askFilesLineOf } from "../../host/ask-files";
-import { estimateOf, HANDED_KINDS } from "../../host/desk-turn-reads";
+import { askFilesLineOf } from "../../desk-store/ask-files";
+import { estimateOf, HANDED_KINDS } from "../../desk-store/desk-turn-reads";
 import { isGoneOf } from "../../host/life-thread";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { deliveredAtOf } from "../../memory/decisions/decision-delivery";

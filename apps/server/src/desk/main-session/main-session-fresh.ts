@@ -1,5 +1,5 @@
 import { clock, HOUR, MIN } from "../../core/clock";
-import { isAskSqlOf } from "../../host/ask-files";
+import { isAskSqlOf } from "../../desk-store/ask-files";
 import { AGENT_CONTEXT_TOKENS } from "../../models/llm";
 import type { Runtime } from "../runtimes/contract";
 import type { Desk } from "../store/desk-store";

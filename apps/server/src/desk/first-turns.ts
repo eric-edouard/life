@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "../core/paths";
-import type { AgentRow, AssignmentRow } from "../host/desk-read";
+import type { AgentRow, AssignmentRow } from "../desk-store/desk-read";
 import { instructionsFor, modeOf } from "../memory/instructions";
 import { subjectOfMatter } from "../memory/matters/matter-filter";
 import { findMatter } from "../memory/matters/matter-store";

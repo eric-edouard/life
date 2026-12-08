@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, HOUR, iso } from "../../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as deskRead from "../../host/desk-read";
+import * as deskRead from "../../desk-store/desk-read";
 import {
   DECISIONS,
   DELIVERED_NOTE_MAX,

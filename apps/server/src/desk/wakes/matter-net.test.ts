@@ -5,14 +5,14 @@ import { join } from "node:path";
 import { clock, DAY, MIN } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { DESK_AGENT } from "../../core/names";
-import { asksFor } from "../../host/asks";
 import {
   agentOf,
   currentAssignmentOf,
   queuedEvents,
-} from "../../host/desk-read";
-import type { Messaging } from "../../host/events";
-import { hasLiveMatterLease } from "../../host/move-read";
+} from "../../desk-store/desk-read";
+import { hasLiveMatterLease } from "../../desk-store/move-read";
+import type { Messaging } from "../../events/events";
+import { asksFor } from "../../host/asks";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import {

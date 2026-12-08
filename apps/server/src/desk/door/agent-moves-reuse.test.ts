@@ -7,8 +7,8 @@ import {
   handedSteps,
   openTurn,
   resolveNotesPath,
-} from "../../host/desk-read";
-import { PARKED_FOR, parkedSessionOf } from "../../host/move-read";
+} from "../../desk-store/desk-read";
+import { PARKED_FOR, parkedSessionOf } from "../../desk-store/move-read";
 import type { AgentChange } from "../../records/registered-agent";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import { wakeDue } from "../desk-clock";

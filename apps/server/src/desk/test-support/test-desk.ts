@@ -8,8 +8,8 @@ import {
   currentAssignmentOf,
   handedCountOf,
   openTurn,
-} from "../../host/desk-read";
-import type { Messaging } from "../../host/events";
+} from "../../desk-store/desk-read";
+import type { Messaging } from "../../events/events";
 import { answerAgentQuestion } from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
 import * as memoryFiles from "../../memory/memory-files";

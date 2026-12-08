@@ -1,7 +1,10 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, HOUR, iso, MIN } from "../../core/clock";
-import { queuedEvents } from "../../host/desk-read";
-import { paymentsChannelOf, placesChannelOf } from "../../host/event-channels";
+import { queuedEvents } from "../../desk-store/desk-read";
+import {
+  paymentsChannelOf,
+  placesChannelOf,
+} from "../../events/event-channels";
 import type { EventFilter } from "../../records/registered-agent";
 import type { Stay } from "../../sources/voice-server/voice-places";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";

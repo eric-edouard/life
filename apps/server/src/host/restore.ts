@@ -17,11 +17,11 @@ import { sha256Of } from "../core/hash";
 import { DESK_STORE, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { expand, SETTINGS } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
+import { notesOutsideOf, resolveNotesPath } from "../desk-store/desk-read";
+import { isBeforeAssignments } from "../desk-store/desk-shape";
 import { ARCHIVED } from "../memory/sources";
 import { ARCHIVE, archiveDb } from "../sources/archived";
 import { storeFiles } from "../sources/voice-server/voice-store";
-import { notesOutsideOf, resolveNotesPath } from "./desk-read";
-import { isBeforeAssignments } from "./desk-shape";
 import {
   FORMAT,
   linesIn,

@@ -1,5 +1,5 @@
 import { clock } from "../../core/clock";
-import { REPLY_REACTED } from "../../host/events";
+import { REPLY_REACTED } from "../../events/events";
 import type {
   MainSessionAsk,
   MainSessionScreen,

@@ -15,7 +15,7 @@ import {
   openAssignmentsOf,
   openTurn,
   resolveNotesPath,
-} from "../../host/desk-read";
+} from "../../desk-store/desk-read";
 import {
   assignmentOnMatter,
   type MatterOfRefs,
@@ -30,7 +30,7 @@ import {
   runtimeWordOf,
   shortNameOf,
   unfinishedMoves,
-} from "../../host/move-read";
+} from "../../desk-store/move-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { oneMatter } from "../../memory/matters/matter-list";
 import { isAwaitingHisWord } from "../../memory/matters/matter-steps";

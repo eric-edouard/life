@@ -1,6 +1,5 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, iso, MIN } from "../core/clock";
-import { agentsNow, agentsOnSteps } from "../host/agents-now";
 import {
   agentOf,
   assignmentOf,
@@ -8,7 +7,8 @@ import {
   decisionOwnersOf,
   openAssignments,
   readStartFacts,
-} from "../host/desk-read";
+} from "../desk-store/desk-read";
+import { agentsNow, agentsOnSteps } from "../host/agents-now";
 import { decisionHoldersOf } from "../host/inbox";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { wakeDue } from "./desk-clock";

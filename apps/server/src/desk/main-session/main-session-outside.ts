@@ -1,6 +1,6 @@
 import { clock, DAY, MIN, realTime } from "../../core/clock";
 import { log } from "../../core/log";
-import { isAskSqlOf } from "../../host/ask-files";
+import { isAskSqlOf } from "../../desk-store/ask-files";
 import { shownEntryOf } from "../../host/life-thread";
 import { lifeRefsOf } from "../../memory/refs";
 import type {

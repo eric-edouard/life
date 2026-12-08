@@ -5,7 +5,7 @@ import {
   type AssignmentRow,
   agentOf,
   type TurnRow,
-} from "../../host/desk-read";
+} from "../../desk-store/desk-read";
 import { shownEntryOf } from "../../host/life-thread";
 import {
   appendMatterEvent,

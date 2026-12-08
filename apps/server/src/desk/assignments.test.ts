@@ -15,7 +15,7 @@ import {
   handedSteps,
   openTurn,
   queuedEvents,
-} from "../host/desk-read";
+} from "../desk-store/desk-read";
 import {
   agentQuestionsNow,
   answerAgentQuestion,

@@ -30,6 +30,7 @@ import { slashed } from "../core/platform";
 import { execOk } from "../core/proc";
 import { SECRET_DIRS, SECRETS } from "../core/secret";
 import { openReadOnly } from "../core/sqlite";
+import { notesOutsideOf } from "../desk-store/desk-read";
 import {
   EXCHANGE_COUNTS,
   INDEX,
@@ -42,7 +43,6 @@ import { LOCK, locked } from "../memory/memory-lock";
 import { ARCHIVED } from "../memory/sources";
 import { ARCHIVE, archiveDb } from "../sources/archived";
 import { storeFiles, WATCH } from "../sources/voice-server/voice-store";
-import { notesOutsideOf } from "./desk-read";
 import { isEmpty } from "./init";
 
 // A whole copy of what Life holds, as a folder (`stage`): `bun life export <dir>`, the app's Export…, and the folder

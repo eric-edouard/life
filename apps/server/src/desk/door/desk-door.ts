@@ -1,7 +1,7 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { clock, MIN } from "../../core/clock";
 import { same } from "../../core/secret";
-import { agentOf } from "../../host/desk-read";
+import { agentOf } from "../../desk-store/desk-read";
 import { DOOR_PORT, MAIN_SESSION_PATH, text } from "../../host/http/http";
 import { keyRefusal } from "../../host/http/local-key";
 import { buildServer } from "../../host/http/mcp";

@@ -1,7 +1,7 @@
 import { clock, MIN } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
-import { agentOf, assignmentOf } from "../../host/desk-read";
+import { agentOf, assignmentOf } from "../../desk-store/desk-read";
 import { checkedTextOf } from "../main-session/main-session-lines";
 import { blankDeletedThreadEntries } from "../main-session/thread-deletions";
 import { followEntry } from "../main-session/thread-entries";

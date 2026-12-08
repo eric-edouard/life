@@ -1,5 +1,12 @@
 import { clock, MIN } from "../core/clock";
 import { LIFE_ASKER, OWNER_ASKER } from "../core/names";
+import {
+  assignmentOf,
+  assignmentOfDecision,
+  eventHeard,
+  readDesk,
+} from "../desk-store/desk-read";
+import { decisionAnswerEventIdOf } from "../events/events";
 import { atOrganizationPairOf } from "../memory/at-organization";
 import {
   type AgentQuestion,
@@ -55,14 +62,7 @@ import {
 } from "./correct-matter";
 import { runApifyByHisWord } from "./decision-apify-run";
 import { addEventByHisWord } from "./decision-event-calendar";
-import {
-  assignmentOf,
-  assignmentOfDecision,
-  eventHeard,
-  readDesk,
-} from "./desk-read";
 import { lookForDone } from "./done-seen";
-import { decisionAnswerEventIdOf } from "./events";
 import type { ToolCall } from "./http/mcp-tool";
 import { openDecisionOf } from "./inbox";
 

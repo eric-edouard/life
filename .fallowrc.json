@@ -66,6 +66,14 @@
         "patterns": ["apps/server/src/personal/**"]
       },
       {
+        "name": "events",
+        "patterns": ["apps/server/src/events/**"]
+      },
+      {
+        "name": "desk-store",
+        "patterns": ["apps/server/src/desk-store/**"]
+      },
+      {
         "name": "host",
         "patterns": ["apps/server/src/host/**"]
       },
@@ -133,6 +141,25 @@
         ]
       },
       {
+        "from": "events",
+        "allow": ["core", "models", "sources", "payments", "memory", "records"]
+      },
+      {
+        "from": "desk-store",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "memory",
+          "personal",
+          "records",
+          "events"
+        ]
+      },
+      {
         "from": "host",
         "allow": [
           "core",
@@ -143,7 +170,9 @@
           "apify",
           "memory",
           "personal",
-          "records"
+          "records",
+          "events",
+          "desk-store"
         ]
       },
       {
@@ -159,7 +188,9 @@
           "memory",
           "personal",
           "records",
-          "host"
+          "host",
+          "events",
+          "desk-store"
         ]
       }
     ]

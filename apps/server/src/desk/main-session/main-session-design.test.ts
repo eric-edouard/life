@@ -8,8 +8,8 @@ import {
   OWNER_DATA_DIR,
 } from "../../core/paths";
 import { setSettings } from "../../core/settings";
+import { agentInRole } from "../../desk-store/desk-read";
 import { designCatalogAt } from "../../host/design-catalog-store";
-import { agentInRole } from "../../host/desk-read";
 import { askedOf, callDoorOf, setup } from "../test-support/test-desk";
 import { readMainBrief } from "./main-session-prompt";
 

@@ -2,9 +2,6 @@ import type { Database } from "bun:sqlite";
 import { DAY, HOUR, MIN } from "../core/clock";
 import { type AgentRole, capabilitiesOf } from "../core/names";
 import { isOwnLife } from "../core/platform";
-import type { AgentStatus, WaitFilter } from "../records/registered-agent";
-import { agentHealthOf, type Health, type HealthFacts } from "./agent-health";
-import { readClaudeAppListing } from "./claude-app-listing";
 import {
   type AgentRow,
   type AssignmentRow,
@@ -20,9 +17,12 @@ import {
   quietLineOf,
   readNotes,
   type TurnRow,
-} from "./desk-read";
-import { CALL_ENDED, MESSAGE_RECEIVED } from "./events";
-import { runtimeBlocksOf, runtimeFallbackOf } from "./move-read";
+} from "../desk-store/desk-read";
+import { runtimeBlocksOf, runtimeFallbackOf } from "../desk-store/move-read";
+import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
+import type { AgentStatus, WaitFilter } from "../records/registered-agent";
+import { agentHealthOf, type Health, type HealthFacts } from "./agent-health";
+import { readClaudeAppListing } from "./claude-app-listing";
 import {
   OPEN_IN_WORDS,
   type OpenSessionRecord,

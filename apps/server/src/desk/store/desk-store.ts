@@ -12,16 +12,19 @@ import {
   assignmentOfDecision,
   handedCountOf,
   readCursor,
-} from "../../host/desk-read";
-import { isOldShape, NOT_MIGRATED } from "../../host/desk-shape";
-import { HANDED_KINDS, type HandedKind } from "../../host/desk-turn-reads";
-import type { EventChannel } from "../../host/event-channels";
-import type { Messaging } from "../../host/events";
+} from "../../desk-store/desk-read";
+import { isOldShape, NOT_MIGRATED } from "../../desk-store/desk-shape";
+import {
+  HANDED_KINDS,
+  type HandedKind,
+} from "../../desk-store/desk-turn-reads";
+import type { EventChannel } from "../../events/event-channels";
+import type { Messaging } from "../../events/events";
 import {
   ASK_SPOKEN,
   COMPLAINT_RECEIVED,
   IMPORT_PAUSED,
-} from "../../host/events";
+} from "../../events/events";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { askPlaceOf } from "../../memory/memory-files";
 import type { LedgerEntry } from "../../records/ledger-entry";

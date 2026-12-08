@@ -1,8 +1,8 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, HOUR, MIN } from "../../core/clock";
-import { queuedEvents } from "../../host/desk-read";
-import { paymentsChannelOf } from "../../host/event-channels";
-import type { Messaging } from "../../host/events";
+import { queuedEvents } from "../../desk-store/desk-read";
+import { paymentsChannelOf } from "../../events/event-channels";
+import type { Messaging } from "../../events/events";
 import type { Payment, PaymentsBackend } from "../../payments/contract";
 import type { EventFilter } from "../../records/registered-agent";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";

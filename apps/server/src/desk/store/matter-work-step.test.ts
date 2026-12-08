@@ -12,13 +12,13 @@ import { join } from "node:path";
 import { clock, HOUR, iso } from "../../core/clock";
 import { gitOut } from "../../core/proc";
 import { openWritable } from "../../core/sqlite";
-import { agentOf, openTurn } from "../../host/desk-read";
+import { agentOf, openTurn } from "../../desk-store/desk-read";
 import {
   hasLiveMatterLease,
   holderOfMatter,
   liveMatterWorks,
   matterWorkOf,
-} from "../../host/move-read";
+} from "../../desk-store/move-read";
 import {
   claimAgentTurn,
   rollbackUnstartedTurn,

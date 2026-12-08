@@ -9,9 +9,9 @@ import {
 import { rmSync } from "node:fs";
 import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
+import { agentOf, assignmentOf } from "../../desk-store/desk-read";
+import { ASK_SPOKEN, DECISION_ANSWERED } from "../../events/events";
 import { answerWithResult } from "../../host/answer-result";
-import { agentOf, assignmentOf } from "../../host/desk-read";
-import { ASK_SPOKEN, DECISION_ANSWERED } from "../../host/events";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions

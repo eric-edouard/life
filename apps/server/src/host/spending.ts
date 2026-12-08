@@ -6,6 +6,8 @@ import { type LogEvent, log, logDays, logEvents } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { readMonthlyUsd, settings } from "../core/settings";
+import { readDesk } from "../desk-store/desk-read";
+import { turnsEndedIn } from "../desk-store/desk-turn-reads";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { decidingOf, instructionsFor } from "../memory/instructions";
 import { assembleRuns } from "../memory/run-log";
@@ -21,8 +23,6 @@ import {
 import { dayNow, dayRanges, windowRanges } from "../memory/zones";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { readVoiceSpending } from "../sources/voice-server/voice-server-spending";
-import { readDesk } from "./desk-read";
-import { turnsEndedIn } from "./desk-turn-reads";
 
 // Model spending rolled up by his local day (decision 83): `LIFE_STATE_DIR/spending/<day>.json`, written whole by the
 // night for closed days that have none, never edited, so ten years of spending outlive the log's year. A day is read

@@ -7,7 +7,7 @@ import {
   filtersOf,
   handedCountOf,
   type TurnRow,
-} from "../../host/desk-read";
+} from "../../desk-store/desk-read";
 import {
   ASK_SPOKEN,
   DECISION_ANSWERED,
@@ -18,7 +18,7 @@ import {
   MATTER_HANDED_BACK,
   REPLY_REACTED,
   T3_THREAD_CHANGED,
-} from "../../host/events";
+} from "../../events/events";
 import {
   type AgentWait,
   AgentWaitAsk,

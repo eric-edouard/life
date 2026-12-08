@@ -1,12 +1,12 @@
 import { clock } from "../core/clock";
 import { log } from "../core/log";
 import { BUILT_IN_RUNTIME } from "../core/names";
-import { type AgentRow, agentOf, openTurn } from "../host/desk-read";
+import { type AgentRow, agentOf, openTurn } from "../desk-store/desk-read";
 import {
   type ParkedSession,
   runtimeBlocksOf,
   unfinishedMoves,
-} from "../host/move-read";
+} from "../desk-store/move-read";
 import { type Desk, forgetShownSteps } from "./store/desk-store";
 
 // The runtime fallback (the owner's word of 22 Nov 2026: a new user may have no Claude or Codex, and everything must

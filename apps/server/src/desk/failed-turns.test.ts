@@ -1,8 +1,8 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
-import { currentAssignmentOf } from "../host/desk-read";
-import { DECISION_ANSWERED } from "../host/events";
+import { currentAssignmentOf } from "../desk-store/desk-read";
+import { DECISION_ANSWERED } from "../events/events";
 import { wakeDue } from "./desk-clock";
 import { advance, asgOf, setup } from "./test-support/test-desk";
 

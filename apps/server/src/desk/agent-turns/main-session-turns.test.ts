@@ -6,7 +6,7 @@ import {
   currentAssignmentOf,
   MAIN_ASK,
   turnOf,
-} from "../../host/desk-read";
+} from "../../desk-store/desk-read";
 import { MAIN_SESSION_PATH } from "../../host/http/http";
 import { localKey } from "../../host/http/local-key";
 import { register } from "../door/agent-actions";

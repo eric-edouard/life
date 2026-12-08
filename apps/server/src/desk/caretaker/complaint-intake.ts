@@ -7,8 +7,8 @@ import {
   complaintReceiptOf,
   complaintsAtWork,
   readCursor,
-} from "../../host/desk-read";
-import { COMPLAINT_RECEIVED, IMPORT_PAUSED } from "../../host/events";
+} from "../../desk-store/desk-read";
+import { COMPLAINT_RECEIVED, IMPORT_PAUSED } from "../../events/events";
 import { pausedImportsNow } from "../../host/paused-imports";
 import { recordComplaints } from "../../memory/complaint-record";
 import {

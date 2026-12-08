@@ -1,5 +1,5 @@
 import { readRun } from "../../apify/backend";
-import type { AssignmentRow } from "../../host/desk-read";
+import type { AssignmentRow } from "../../desk-store/desk-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import type { Desk } from "../store/desk-store";
 import { assignmentDecisionsOf } from "./agent-actions";

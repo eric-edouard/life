@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { clock, DAY } from "../../core/clock";
 import { setSettings } from "../../core/settings";
-import { agentInRole } from "../../host/desk-read";
+import { agentInRole } from "../../desk-store/desk-read";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as inbox from "../../host/inbox";
 import { readCorrections } from "../../memory/memory-files";

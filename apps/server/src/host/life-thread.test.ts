@@ -5,6 +5,7 @@ import { dirname } from "node:path";
 import { appendJsonl } from "../core/files";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
+import { estimateOf } from "../desk-store/desk-turn-reads";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
   answerAgentQuestion,
@@ -16,7 +17,6 @@ import { CORRECTIONS } from "../memory/memory-files";
 import { HOW_ASKED } from "../memory/opening-part";
 import { Correction } from "../records/observation";
 import { expectWire } from "../test-data/connector/wire-fixture";
-import { estimateOf } from "./desk-turn-reads";
 import {
   itemStateOf,
   readThread,

@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { DESK_AGENT } from "../../core/names";
-import { queuedEvents } from "../../host/desk-read";
-import type { Messaging } from "../../host/events";
+import { queuedEvents } from "../../desk-store/desk-read";
+import type { Messaging } from "../../events/events";
 import {
   DECISIONS,
   DECISIONS_VERSION,

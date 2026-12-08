@@ -4,6 +4,18 @@ import { readJson, writeJson } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
+import {
+  EVENT_CHANNELS,
+  type EventChannel,
+  isOnOrAfter,
+  SEEN_FOR,
+} from "../events/event-channels";
+import { type Matchable, matcherOf } from "../events/event-match";
+import {
+  type Messaging,
+  messageMatchableOf,
+  readMessageEvents,
+} from "../events/events";
 import { MAX_PAGE } from "../memory/changes";
 import { sourceRefOf } from "../memory/deletions";
 import { readIsDirect } from "../memory/matters/matter-direct";
@@ -17,18 +29,6 @@ import { type People, readPeople } from "../memory/who";
 import { type MatterNow, MatterWatch } from "../records/matter-event";
 import type { MatterSource } from "../records/matter-version";
 import type { EventFilter } from "../records/registered-agent";
-import {
-  EVENT_CHANNELS,
-  type EventChannel,
-  isOnOrAfter,
-  SEEN_FOR,
-} from "./event-channels";
-import { type Matchable, matcherOf } from "./event-match";
-import {
-  type Messaging,
-  messageMatchableOf,
-  readMessageEvents,
-} from "./events";
 
 // The one watch loop (#2443, docs/glossary.md "matter watch"): on the watcher's minute, new messages and event-channel
 // events (payments, conversations) are tested against every open matter's watch in the matter log by the one shared

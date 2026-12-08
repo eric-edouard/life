@@ -20,8 +20,8 @@ import {
   currentAssignmentOf,
   handedSteps,
   heldByAgents,
-} from "../../host/desk-read";
-import { isOldShape, NOT_MIGRATED } from "../../host/desk-shape";
+} from "../../desk-store/desk-read";
+import { isOldShape, NOT_MIGRATED } from "../../desk-store/desk-shape";
 import { AgentWait } from "../../records/registered-agent";
 import {
   MOVE_TABLES,

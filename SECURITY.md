@@ -142,7 +142,7 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude or Codex subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
-  call lines do (who, when, how long; no content), so nothing new leaves the Mac. His Ask Life words go with the refs on his screen and his phone changes since his last ask (each permission's state, his Thread, Appearance and Face ID before Send settings, and the screen he last opened: Settings, Connection, Diagnostics, a profile or the pendant; names from a closed list, no content), and when he wrote words sent late (his yes of 30 Nov 2026). The photos and files he attaches to an ask (his ask of 5 Dec 2026) go with it, as he sent them, to whoever answers it: the main session's model provider, or the paired asks answerer and its provider; they are kept on the Mac beside the desk's store (`host/ask-files.ts`) only while an entry of his thread shows them, and his deletion of that entry removes them at the desk's next poll. With the `apple-health` source on,
+  call lines do (who, when, how long; no content), so nothing new leaves the Mac. His Ask Life words go with the refs on his screen and his phone changes since his last ask (each permission's state, his Thread, Appearance and Face ID before Send settings, and the screen he last opened: Settings, Connection, Diagnostics, a profile or the pendant; names from a closed list, no content), and when he wrote words sent late (his yes of 30 Nov 2026). The photos and files he attaches to an ask (his ask of 5 Dec 2026) go with it, as he sent them, to whoever answers it: the main session's model provider, or the paired asks answerer and its provider; they are kept on the Mac beside the desk's store (`desk-store/ask-files.ts`) only while an entry of his thread shows them, and his deletion of that entry removes them at the desk's next poll. With the `apple-health` source on,
   that text includes each day's Apple Health lines (sleep and workouts). With the `photos` source on, it includes each
   day's photo lines: times, Apple's place and address, coordinates to 10 m, scene words, the words Apple found in the
   photos, the names Apple's People gives, his captions and, with `describePhotos` on, Life's own one-paragraph description of each
@@ -176,7 +176,7 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   anyone. Life's
   main session then runs no turn. Off: unset `desk.asksAnsweredBy`.
 - To a paired agent that polls the connector's `call.ended`, `payment.booked`, `stay.arrived` or
-  `conversation.recorded` (his yes of 4 Dec 2026; `host/channel-events-poll.ts`, `voiceChannelOf`, `host/event-channels.ts`): the facts
+  `conversation.recorded` (his yes of 4 Dec 2026; `events/channel-events-poll.ts`, `voiceChannelOf`, `events/event-channels.ts`): the facts
   a desk wake hands, which its reads already give (`fetch`, `read_payments`, `read_places_visited`, `read_day`): a
   call's chat, who was on it, its span and turn refs; a payment's amount, currency, EUR, category and day; an
   arrival's time and coordinates; a recorded conversation's id, span, who was on it and first turn's ref. Never words,

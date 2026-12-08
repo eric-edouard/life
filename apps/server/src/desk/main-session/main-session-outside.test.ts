@@ -2,7 +2,7 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
 import { setSettings } from "../../core/settings";
-import { agentInRole } from "../../host/desk-read";
+import { agentInRole } from "../../desk-store/desk-read";
 import { MAIN_SESSION_PATH } from "../../host/http/http";
 import { localKey } from "../../host/http/local-key";
 import type { MainSessionLine } from "../../records/main-session-wire";

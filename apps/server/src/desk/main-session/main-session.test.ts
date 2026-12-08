@@ -5,8 +5,6 @@ import { clock } from "../../core/clock";
 import { DESK_AGENT, OWNER_ASKER } from "../../core/names";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { ask } from "../../host/asks";
-import { requested } from "../../host/change-todo-item";
 import {
   agentChangeOf,
   agentInRole,
@@ -14,10 +12,12 @@ import {
   agentWaitOf,
   currentAssignmentOf,
   openTurn,
-} from "../../host/desk-read";
+} from "../../desk-store/desk-read";
+import { MOVE_REASONS } from "../../desk-store/move-read";
+import { ask } from "../../host/asks";
+import { requested } from "../../host/change-todo-item";
 import { MAIN_SESSION_PATH } from "../../host/http/http";
 import { localKey } from "../../host/http/local-key";
-import { MOVE_REASONS } from "../../host/move-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import {
   askPageOf,

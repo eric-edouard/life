@@ -11,6 +11,11 @@ import { DAY } from "../core/clock";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { HOME } from "../core/platform";
 import {
+  DECISION_ANSWERED,
+  decisionCursorOf,
+  pollDecisions,
+} from "../events/events";
+import {
   ACCESS_STATUSES,
   type AccessStatuses,
   readAccessStatuses,
@@ -24,7 +29,6 @@ import type { InboxDecision } from "../memory/decisions/decisions";
 import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 import { answerWithResult } from "./answer-result";
 import { lookAtMac, lookForAccessDone } from "./done-seen";
-import { DECISION_ANSWERED, decisionCursorOf, pollDecisions } from "./events";
 import { TCC_DB } from "./mac-access";
 
 // An access card (his decision of 28 Nov 2026): one card of steps Life ticks itself from the Mac's statuses, read by
