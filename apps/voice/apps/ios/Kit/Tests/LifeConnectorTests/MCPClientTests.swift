@@ -270,6 +270,7 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     #expect(sent.method == "POST" && sent.url.path.hasSuffix("/files") && sent.body == Data("abc".utf8))
     #expect(header(sent, "content-type") == "image/jpeg" && header(sent, "authorization") == "Bearer access-2")
     #expect(try await mcp.readFile("file_a") == Data("abc".utf8))
+    #expect(try #require(seen.withLock { $0.last }).url.absoluteString.hasSuffix("/files/file_a"))
     await #expect(throws: MCPError.failed("Life no longer has this file.")) { try await mcp.readFile("file_b") }
     // A card's file, by the card and its place in the draft.
     #expect(try await mcp.readCardFile("dec_000000000001", index: 1) == Data("pdf".utf8))
@@ -281,4 +282,33 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
 
 private func header(_ seen: Seen, _ name: String) -> String? {
     seen.headers.first { $0.key.lowercased() == name }?.value
+}
+
+/// A chat file goes through the file door with its form as a real query (never a percent-encoded `?` in the path), at
+/// 60 s: a first `playable` may transcode for longer than a read's 10 s. An iCloud-offloaded file is gone (410).
+@Test func aChatFileCarriesItsFormAsAQueryAtSixtySecondsAndAnOffloadedOneIsGone() async throws {
+    let seen = Mutex<Seen?>(nil)
+    let mcp = client(host: newHost()) { request in
+        seen.withLock { $0 = request }
+        return request.url.path.hasSuffix("/chat-files/cf_offloaded")
+            ? .json(#"{"reason":"On iCloud, not on this Mac"}"#, status: 410) : Reply(chunks: [Data("jpg".utf8)])
+    }
+    #expect(try await mcp.readChatFile("cf_abc", form: .thumb) == Data("jpg".utf8))
+    let sent = try #require(seen.withLock { $0 })
+    #expect(sent.url.path.hasSuffix("/chat-files/cf_abc"))
+    #expect(sent.url.query == "form=thumb")
+    #expect(sent.timeout == 60)
+    await #expect(throws: MCPError.gone) { try await mcp.readChatFile("cf_offloaded", form: .full) }
+}
+
+/// A read may take its own timeout (the held poll waits longer than a read's 10 s); every other read keeps the 10 s.
+@Test func aReadTakesItsOwnTimeout() async throws {
+    let timeouts = Mutex<[TimeInterval]>([])
+    let mcp = client(host: newHost()) { request in
+        timeouts.withLock { $0.append(request.timeout) }
+        return .json(resultMessage("ok"))
+    }
+    _ = try await mcp.call("read_new_events", ["wait": 50000], timeout: 65)
+    _ = try await mcp.call("read_inbox")
+    #expect(timeouts.withLock { $0 } == [65, MCPClient.readTimeoutSeconds])
 }
