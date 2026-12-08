@@ -119,4 +119,14 @@ class LifeWireTest {
         assertEquals(listOf(null, "👍"), listOf(draft.text, draft.reaction))
         assertTrue(draft.isShownWhole)
     }
+
+    @Test fun aReactionToAFileAloneShowsTheFileAndAnUndrawnQuoteFieldKeepsTheSendOff() {
+        val photo = cardWith(
+            """"reaction":"👍","onMessage":"m1","quoted":{"sender":"Kit","text":"","file":{"kind":"photo","name":"boat.jpg"}}""",
+        ).draft!!
+        assertEquals("boat.jpg", photo.quoted?.words)
+        assertTrue(photo.isShownWhole)
+        val later = cardWith(""""reaction":"👍","onMessage":"m1","quoted":{"sender":"Kit","text":"ok","place":"x"}""").draft!!
+        assertTrue(!later.isShownWhole)
+    }
 }

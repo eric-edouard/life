@@ -133,7 +133,18 @@ data class Draft(
     val sendBlocked: String?,
     val isShownWhole: Boolean,
 ) {
-    @Serializable data class Quoted(val sender: String, val subject: String? = null, val text: String)
+    @Serializable data class Quoted(
+        val sender: String,
+        val subject: String? = null,
+        val text: String,
+        val file: QuotedFile? = null,
+    ) {
+        /** Its words, or its file's name when it is a file alone. */
+        val words get() = text.ifEmpty { file?.name.orEmpty() }
+    }
+
+    /** A quoted message's first file: its name is what is drawn. */
+    @Serializable data class QuotedFile(val name: String)
 
     companion object {
         /** Fields drawn verbatim, and fields only about the chat (never sent): anything else keeps the send off. */
@@ -142,10 +153,14 @@ data class Draft(
             "chat", "people", "recent", "onMessage",
         )
 
+        /** The quote's fields drawn: one added on the wire keeps the send off until it is drawn here. */
+        private val quotedDrawn = setOf("sender", "subject", "text", "file")
+
         fun of(o: JsonObject): Draft {
             fun field(name: String) = (o[name] as? JsonPrimitive)?.contentOrNull
             val quoted = (o["quoted"] as? JsonObject)?.let { runCatching { LifeAPI.json.decodeFromJsonElement<Quoted>(it) }.getOrNull() }
-            val unknown = o.filterValues { it !is JsonNull }.keys - drawn
+            val unknown = o.filterValues { it !is JsonNull }.keys - drawn +
+                ((o["quoted"] as? JsonObject)?.filterValues { it !is JsonNull }?.keys.orEmpty() - quotedDrawn)
             // A reply names the message it answers: drawn only through its quote.
             val isReplyUnquoted = field("onMessage") != null && quoted == null
             return Draft(

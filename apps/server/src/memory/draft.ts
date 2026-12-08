@@ -157,13 +157,17 @@ export const sizeWords = (n: number) =>
   n < 1e6 ? `${Math.ceil(n / 1e3)} kB` : `${(n / 1e6).toFixed(1)} MB`;
 
 /** The draft as lines of words, for the nightly report: to and text first, then each other part it holds. */
+/** A quoted message's words, or its file's name when it is a file alone. */
+export const quotedWordsOf = (q: NonNullable<StoredDraft["quoted"]>) =>
+  q.text || q.file?.name || "";
+
 export const draftWords = (d: StoredDraft) => [
   `Draft to ${d.to}${d.text ? `: "${d.text}"` : ""}`,
   ...(d.translation ? [`Translation: "${d.translation}"`] : []),
   ...(d.files ?? []).map((f) => `File ${f.name} (${sizeWords(f.size)})`),
   ...(d.quoted
     ? [
-        `${d.reaction ? `Reaction ${d.reaction} to` : "Reply to"} ${d.quoted.sender}: "${d.quoted.text}"`,
+        `${d.reaction ? `Reaction ${d.reaction} to` : "Reply to"} ${d.quoted.sender}: "${quotedWordsOf(d.quoted)}"`,
       ]
     : []),
   ...(d.mentions

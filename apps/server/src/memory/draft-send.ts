@@ -321,8 +321,8 @@ async function readWhere(
     ...(mail && found.chatName ? { subject: redact(found.chatName) } : {}),
     // A reaction's message is shown whole (it is all he sees); a reply's, its first 300 characters.
     text: draft.reaction
-      ? redact(found.text)
-      : redact(found.text).slice(0, 300),
+      ? redact(messageWordsOf(found.text))
+      : redact(messageWordsOf(found.text)).slice(0, 300),
     // Its first file, as a recent message's: a photo sent alone is all there is of it.
     ...(!mail && found.files?.[0]
       ? { file: await recentFileOf(found.files[0]) }

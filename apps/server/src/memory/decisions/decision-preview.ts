@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { z } from "zod";
-import { type StoredDraft, sizeWords } from "../draft";
+import { quotedWordsOf, type StoredDraft, sizeWords } from "../draft";
 import { type HisMail, readHisMailTo } from "../draft-send";
 import { needLineOf } from "../needs";
 import { doneSeenByOf } from "./agent-question-lines";
@@ -97,7 +97,9 @@ const draftLinesOf = (d: StoredDraft) => [
     (m) =>
       `  ${m.sender.name}, ${m.at.slice(0, 16)}: ${m.text ?? m.file?.name ?? ""}`
   ),
-  ...(d.quoted ? [`  replying to ${d.quoted.sender}: ${d.quoted.text}`] : []),
+  ...(d.quoted
+    ? [`  replying to ${d.quoted.sender}: ${quotedWordsOf(d.quoted)}`]
+    : []),
   ...(d.from ? [`  From: ${d.from}`] : []),
   ...(d.cc ? [`  Cc: ${d.cc}`] : []),
   ...(d.subject ? [`  Subject: ${d.subject}`] : []),

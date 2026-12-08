@@ -267,7 +267,7 @@ outside the lock, schemaVersion 3, by `kind`:
   gives it (replied to, or reacted to); `mentions` (`[{name, sender}]`, each an `@name` of `text`, in order); for mail,
   `from`, `subject`, `cc`, with addresses as `to`. What Life stamps when asked: `chat`, the chat key it resolved (none
   on cards asked before Life could send, which send nothing); `files`, each as `{path (its real path), name, size, mime,
-  sha256}`, in order; `quoted` as `{sender, text}`, and for mail `subject` (the message `onMessage` names, redacted: a reply's first 300 characters, a reaction's whole); `recent`, the
+  sha256}`, in order; `quoted` as `{sender, text, file?}` (`file` as `recent`'s: a chat message's first file), and for mail `subject` (the message `onMessage` names, redacted: a reply's first 300 characters, a reaction's whole); `recent`, the
   chat's last 3 messages within 90 days before the card was asked, oldest first, each `{at, sender (a party), text?, file?: {kind, name, size?}}`
   (redacted; a mail's: the one message it replies to, its first body line, since Mail's thread key can mix threads; empty for a new chat or mail; cards asked
   before 21 Nov 2026 have none, which is true of them); `people`, how many people a group chat holds, him included, as its
