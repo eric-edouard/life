@@ -3,8 +3,9 @@ import type { Tool } from "@modelcontextprotocol/server";
 import { setSettings, settings } from "../../core/settings";
 import { askPageOf } from "../../memory/decisions/decision-request";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
-import { buildServer, peopleAndOrganizationsPage } from "./mcp";
+import { buildServer } from "./mcp";
 import { toolPageOf } from "./mcp-tool";
+import { peopleAndOrganizationsPage } from "./tools/memory-read-tools";
 
 test("read_people_and_organizations' page tells only of the parts whose add-on is on", () => {
   const was = settings().personal ?? null;

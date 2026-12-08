@@ -45,9 +45,10 @@ export interface ToolCall {
   report: (step: Record<string, unknown>) => void;
 }
 
-/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the door's agent). */
+/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the door's agent); `server`, the server it called. */
 export interface Caller extends ToolCall {
   agent?: string;
+  server: LifeServer;
 }
 
 /** A tool's work: its arguments and its caller. */
@@ -57,18 +58,31 @@ export type Tool<S extends z.ZodObject> = (
 ) => Promise<string | Record<string, unknown> | readonly unknown[] | null>;
 
 /**
- * One tool: its `name`, `says` (its description whole, or what it is for then its page, `toolPageOf`), its `input`, its
- * `access` (never a default: a tool is never a write by omission), `isData` (its answers are data, wrapped as such where
- * they are made, `asDataOf`; by default each read an agent makes, his own app's staying plain JSON) and its `run`.
+ * One tool: its `name`, `says` (its description whole, or what it is for then its page, `toolPageOf`, made when it is
+ * registered when it reads live settings), its `input`, its `access` (never a default: a tool is never a write by
+ * omission), `isData` (its answers are data, wrapped as such where they are made, `asDataOf`; by default each read an
+ * agent makes, his own app's staying plain JSON), `isOffered` (false: not registered, as while its source or output is
+ * off) and its `run`.
  */
 export interface ToolDefinition<S extends z.ZodObject> {
   access: keyof typeof ANNOTATIONS;
   input: S;
   isData?: boolean;
+  isOffered?: () => boolean;
   name: string;
   run: Tool<S>;
-  says: string | readonly [says: string, page: string];
+  says: string | readonly [says: string, page: string | (() => string)];
 }
+
+/** One of the connector's tools (`host/http/tools/`), whatever its input: `surfaces`, the servers it is on (`reads`: a read alone). */
+export interface ConnectorTool extends ToolDefinition<z.ZodObject> {
+  surfaces: readonly ("connector" | "reads")[];
+}
+
+/** `def` as its family lists it, its `run` typed by its own `input`. */
+export const connectorTool = <S extends z.ZodObject>(
+  def: ToolDefinition<S> & Pick<ConnectorTool, "surfaces">
+): ConnectorTool => def;
 
 const respond = (body: string, isError: boolean) => ({
   content: [{ text: body, type: "text" as const }],
@@ -246,30 +260,38 @@ export const toolPageOf = (server: LifeServer, id: string) =>
   id.startsWith("ask/") ? server.pages.get(id.slice(4)) : undefined;
 
 /**
- * Registers one tool (`ToolDefinition`); on the reads-only server, only a read. Each call logs
+ * Registers one tool (`ToolDefinition`), unless it is not offered or not on this server's `mode` (a connector tool's
+ * `surfaces`); a tool that is not a read on the reads-only server is a mistake, thrown. Each call logs
  * who asked (OAuth client, agent claim), its arguments' names, whether the tool only reads (`read`), and what surfaced
  * without its text: length, cited ids, error and, for an error, its class (`refused`), and the steps it reported with
  * their ms.
  */
 export function tool<S extends z.ZodObject>(
   server: LifeServer,
-  {
+  def: ToolDefinition<S> & Partial<Pick<ConnectorTool, "surfaces">>
+) {
+  const {
     access,
     input: inputSchema,
     isData,
+    isOffered,
     name,
     run,
     says: description,
-  }: ToolDefinition<S>
-) {
-  if (server.mode === "reads" && access !== "read") {
+    surfaces,
+  } = def;
+  const on: readonly LifeServer["mode"][] = surfaces ?? [server.mode];
+  if (access !== "read" && on.includes("reads")) {
+    throw new Error(`${name} is not a read: never on the reads-only server.`);
+  }
+  if (!on.includes(server.mode) || isOffered?.() === false) {
     return;
   }
   const annotations = ANNOTATIONS[access];
   const [says, page] =
     typeof description === "string" ? [description] : description;
   if (page) {
-    server.pages.set(name, page);
+    server.pages.set(name, typeof page === "string" ? page : page());
   }
   // An agent's reads on the reads-only server stay within `READ_BUDGET`; his own app's are whole.
   const readsBudget =
@@ -293,6 +315,7 @@ export function tool<S extends z.ZodObject>(
       const agent = agentIn(ctx.http?.authInfo);
       const caller: Caller = {
         agent,
+        server,
         ...(typeof key === "string" ? { answerKey: key } : {}),
         reader: readerOf(ctx.http?.authInfo),
         report: (step) => {
@@ -376,3 +399,6 @@ export const IfNot = z
   .describe(
     "The `version` of your last answer: when nothing changed since, only `{version, unchanged: true}`"
   );
+
+/** A day an argument names. */
+export const Day = z.iso.date().describe("YYYY-MM-DD");

@@ -1,6 +1,6 @@
 // Each kind of check (`decisions.ts`): its group, and for Life's own guesses their title, context and options. An option's
 // label is his app's button, a few words for him, and what his answer must carry is `takes`: a model answering for him
-// (`answer_decision`, `host/http/mcp-answer-decision.ts`) picks an option by its label.
+// (`answer_decision`, `host/http/tools/decision-tools.ts`) picks an option by its label.
 
 import type { z } from "zod";
 import type { DecisionGroup } from "../../core/names";

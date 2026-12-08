@@ -3,7 +3,7 @@ import { setSettings, settings } from "../../core/settings";
 import type { MainSessionLine } from "../../records/main-session-wire";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { localKey } from "./local-key";
-import { askDesk } from "./mcp-main-session";
+import { askDesk } from "./tools/agent-tools";
 
 // `ask_main_session`'s relay against a made-up desk on a port of its own (never the live door): the key it shows, each
 // streamed line reported, the answer returned, presence (or Stop, or a reaction) as JSON, a desk gone or silent answering an error.

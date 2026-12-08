@@ -6,7 +6,7 @@ import { forward } from "../../sources/voice-server/voice-corrections";
 import { voiceServer } from "../../test-data/store-fixtures";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as inbox from "../inbox";
-import { correct } from "./mcp";
+import { correct } from "./tools/his-word-tools";
 
 const server = voiceServer({
   "/conversations/c1/title": () => ({ id: "c1" }),

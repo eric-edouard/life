@@ -32,8 +32,9 @@ export const AGENT_POST_SIGNATURE =
   "— Posted by an AI agent for this account, not reviewed before posting.";
 
 /**
- * His connector's tools that write (registered with `readOnlyHint` false, `host/http/mcp.ts`; its test checks): the send
- * guard refuses them to an agent on any server but its desk door, so an agent never writes as him.
+ * His connector's tools that write (each definition in `host/http/tools/` whose `access` is not `read`, on or off; a
+ * test in `host/http/mcp.test.ts` checks this mirror exactly): the send guard refuses them to an agent on any server but
+ * its desk door, so an agent never writes as him. A mirror, not an import: the guard is bundled alone (`send-guard-hook.ts`).
  */
 export const CONNECTOR_WRITES = [
   "answer_ask",

@@ -1,0 +1,92 @@
+import { z } from "zod";
+import { isOn } from "../../../core/outputs";
+import { readObservation } from "../../../memory/changes";
+import type { LedgerEntry } from "../../../records/ledger-entry";
+import { entryLine } from "../../../records/ledger-entry";
+import { ObservationId } from "../../../records/observation";
+import { openItemsNow, openOf, sectionsOf } from "../../../todo-list/backend";
+import { Change } from "../../../todo-list/contract";
+import {
+  AskedChange,
+  AutoAdded,
+  autoAddTodoItem,
+  changeAskedTodoItem,
+} from "../../change-todo-item";
+import { connectorTool } from "../mcp-tool";
+
+// The to-do list's tools, only while it is on (`isOn("todoList")`): off, the connector offers none. Their names say
+// what they do whatever the backend (a rename forces a costly reconnect: renames ship in one batch).
+
+const ChangeTodoItemArgs = Change.extend({
+  obs: ObservationId.optional().describe(
+    "Instead of `said`, for an add only (his auto-add permission): the obs_ id of his own spoken to-do or promise. Life checks it and quotes it; at most 3 a day, off once he undoes one."
+  ),
+  said: AskedChange.shape.said.optional(),
+});
+
+/** Does what the owner asked for in a chat, through `changeTodoItem`: the one line saying what changed. A failed action is an error to the client (it was also emailed to him). */
+async function changeTodoItemAsked({
+  obs,
+  said,
+  ...change
+}: z.infer<typeof ChangeTodoItemArgs>) {
+  if (obs && said) {
+    throw new Error("Not done: pass `said` or `obs`, not both.");
+  }
+  let done: LedgerEntry;
+  if (obs) {
+    const autoAdded = AutoAdded.safeParse(change);
+    if (!autoAdded.success) {
+      throw new Error(
+        "Not done: with `obs`, only an add, with title, list, due and section."
+      );
+    }
+    done = await autoAddTodoItem(await readObservation(obs), autoAdded.data);
+  } else if (said) {
+    done = await changeAskedTodoItem(
+      { ...change, said, why: "asked in a chat" },
+      "connector"
+    );
+  } else {
+    throw new Error(
+      "Not done: pass his own words as `said` (or, for an add, `obs`)."
+    );
+  }
+  const line = entryLine(done);
+  if (done.result === "failed") {
+    throw new Error(line);
+  }
+  return line;
+}
+
+export const TODO_LIST_TOOLS = [
+  connectorTool({
+    access: "reversible",
+    input: ChangeTodoItemArgs,
+    isOffered: () => isOn("todoList"),
+    name: "change_todo_item",
+    run: (a) => changeTodoItemAsked(a),
+    says: [
+      "Change the owner's to-do list (his to-dos in Apple Reminders or Google Tasks, whichever this install uses), only for what he explicitly asked (in this chat, or an ask), or, for an add only, with `obs`, a to-do or promise he said aloud (his auto-add permission): add, edit, done, undone (ticked back open), remove or restore (back into `list`); undo one with its inverse. A change the app cannot do (Google Tasks: restore, a section, urgent, an alarm) is refused, saying so.",
+      "`target` is an item's id as `read_open_todo_items` gives it (all but add). Logged in Life's history; `read_day` shows it.",
+    ].join(" "),
+    surfaces: ["connector"],
+  }),
+  connectorTool({
+    access: "read",
+    input: z.object({
+      list: z.string().optional().describe("A list's name"),
+    }),
+    isOffered: () => isOn("todoList"),
+    name: "read_open_todo_items",
+    run: async ({ list }) => {
+      const [items, sections] = await Promise.all([
+        openItemsNow(list),
+        sectionsOf(list),
+      ]);
+      return { sections, todoItems: items.map(openOf) };
+    },
+    says: "To find an item's id or a list before `change_todo_item`, or when he asks what is on his list (due on a day: `read_day`). His open to-do items (JSON), of one list or all: each one's id, title, notes, due, list and section, and every list's sections (none in Google Tasks), empty ones too.",
+    surfaces: ["connector", "reads"],
+  }),
+];
