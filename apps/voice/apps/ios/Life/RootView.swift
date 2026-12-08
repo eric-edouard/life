@@ -156,8 +156,13 @@ struct RootView: View {
             .environment(devVariants)
         #endif
         .outsideThreadDoor(door)
+        // An answer may have changed the design or settled a card (his words naming a guessed person).
         .onChange(of: thread.latestLandedAnswer) {
-            Task { await life.refreshDesignCatalog() }
+            Task {
+                async let design: Void = life.refreshDesignCatalog()
+                async let asks: Void = life.refreshItems()
+                _ = await (design, asks)
+            }
         }
         .environment(\.windowSizeClass, sizeClass)
         .preferredColorScheme(appearance.scheme)

@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { clock, daysBefore, HOUR } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
@@ -7,12 +7,14 @@ import { errorOf } from "../core/log-line";
 import { PREFERENCE_DEFAULTS } from "../core/preferences";
 import type { Push, PushLevel } from "../core/push";
 import { readPreferences } from "../core/settings";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
 import { decisionInstructionsOf } from "../memory/decisions/decision-problems";
 import type { InboxDecision } from "../memory/decisions/decisions";
 import type { StoredDraft } from "../memory/draft";
 import { effectOf } from "../memory/instructions";
+import { CORRECTIONS, MEMORY } from "../memory/memory-files";
 import { isLocked } from "../memory/memory-lock";
 import { decisionSubjectOf } from "../memory/voice-guesses";
 import { dayNow } from "../memory/zones";
@@ -208,8 +210,16 @@ const pushNewAgentQuestions = () =>
     false
   );
 
+/** What makes the watcher look at once (`onFileChange`): a decision line, or his correction that settles a card (a
+ * guessed person named), so its removal reaches his phone in a moment, not at the minute's look. */
+export const DECISIONS_TRIGGER = {
+  dir: MEMORY,
+  named: (n: string) =>
+    n === basename(DECISIONS) || n === basename(CORRECTIONS),
+};
+
 /**
- * On a new decision line (the watcher's trigger on `DECISIONS`, `onFileChange`) and every minute: `pushNewDecisions`, whose inbox is read again only when what it is read from changed (`decisionsNow`),
+ * On a new decision line or his correction (`DECISIONS_TRIGGER`) and every minute: `pushNewDecisions`, whose inbox is read again only when what it is read from changed (`decisionsNow`),
  * a run's end, a desk start and a new day included. A run holding the memory lock (a night's writes are half done) is not
  * read: only a new open decision still pushes, from the decisions' lines; the run's end shows as the next full look.
  */

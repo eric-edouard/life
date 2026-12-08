@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { appendFileSync, rmSync } from "node:fs";
 import { clock, DAY } from "../core/clock";
-import { fileAt, onFileChange } from "../core/file-trigger";
+import { onFileChange } from "../core/file-trigger";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { requestDecision } from "../memory/decisions/agent-questions";
 import { recordDelivered } from "../memory/decisions/decision-delivery";
@@ -9,12 +9,13 @@ import { recordDelivered } from "../memory/decisions/decision-delivery";
 import * as checks from "../memory/decisions/decisions";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
 import { seedMatters } from "../memory/matters/test-matters";
-import { MATTER_LOG } from "../memory/memory-files";
+import { CORRECTIONS, MATTER_LOG } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../memory/memory-lock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerPush from "../sources/voice-server-push";
 import {
+  DECISIONS_TRIGGER,
   pushLevelOf,
   pushNewDecisions,
   pushNewDecisionsIfChanged,
@@ -55,6 +56,7 @@ const clean = () => {
   rmSync(DECISIONS, { force: true });
   rmSync(INSTRUCTIONS, { force: true });
   rmSync(MATTER_LOG, { force: true });
+  rmSync(CORRECTIONS, { force: true });
 };
 beforeEach(() => {
   clean();
@@ -299,7 +301,7 @@ test("a new decision line pushes at once through its trigger, once", async () =>
     debounceMs: 50,
     fallbackMs: 60_000,
     job: "watch.decisions",
-    ...fileAt(DECISIONS),
+    ...DECISIONS_TRIGGER,
     run: pushNewDecisionsIfChanged,
   });
   try {
@@ -454,4 +456,36 @@ test("an agent's card with no matter pushes under its project's instructions, as
       },
     ],
   ]);
+});
+
+// Regression case `guessed-person-gone-at-once`: his word naming a guessed person (a same-person correction, through
+// Ask Life) settled its card, but his phone kept showing it until the minute's look.
+test("his correction that settles a card removes it from his phone at once, through the same trigger", async () => {
+  open = cards(2, "person");
+  await pushNewDecisionsIfChanged();
+  const stop = onFileChange({
+    debounceMs: 50,
+    fallbackMs: 60_000,
+    job: "watch.decisions",
+    ...DECISIONS_TRIGGER,
+    run: pushNewDecisionsIfChanged,
+  });
+  try {
+    await Bun.sleep(150);
+    open = cards(1, "person");
+    appendFileSync(
+      CORRECTIONS,
+      `${JSON.stringify({ at: clock().toISOString(), from: "person:inf_kit", kind: "same-person", schemaVersion: 1, to: "person:kit" })}\n`
+    );
+    const end = Date.now() + 1000;
+    while (push.mock.calls.length === 0 && Date.now() < end) {
+      // biome-ignore lint/performance/noAwaitInLoops: waiting on a real watch
+      await Bun.sleep(10);
+    }
+    expect(push.mock.calls).toEqual([
+      [{ kind: "decisions.removed", removed: [card(2).pushId] }],
+    ]);
+  } finally {
+    stop();
+  }
 });
