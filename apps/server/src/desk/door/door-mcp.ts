@@ -153,7 +153,7 @@ export function doorServer(desk: Desk, id: string) {
   const door = <S extends z.ZodObject>({
     run,
     ...def
-  }: Omit<ToolDefinition<S>, "run"> & {
+  }: Omit<ToolDefinition<S>, "isHisOnly" | "run"> & {
     run: (
       args: z.infer<S>,
       s: AssignmentRow,
