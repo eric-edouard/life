@@ -94,7 +94,7 @@ export const isEmpty = (dir: string) =>
   !existsSync(dir) || readdirSync(dir).length === 0;
 
 /** Whether `data` holds an owner's truth: Life is set up there. */
-export const started = (data = OWNER_DATA_DIR) =>
+export const isSetUp = (data = OWNER_DATA_DIR) =>
   existsSync(join(data, "truth", "people.yaml"));
 
 /** Where `data` really is: a link's target, so a new install fills that and never replaces the link itself. */

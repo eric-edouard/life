@@ -218,7 +218,7 @@ export function rowsIn(path: string) {
 }
 
 /** A data folder's commit, or null when it is no repo. */
-export const headOf = async (data: string) =>
+export const readDataHead = async (data: string) =>
   existsSync(join(data, ".git"))
     ? (await execOk(["git", "-C", data, "rev-parse", "HEAD"])).trim()
     : null;
@@ -226,7 +226,7 @@ export const headOf = async (data: string) =>
 /** What a staged folder holds: lines per JSONL file of his data, rows per table of each store, the data's commit. */
 export async function inventory(dir: string) {
   return {
-    head: await headOf(join(dir, "data")),
+    head: await readDataHead(join(dir, "data")),
     lines: linesIn(join(dir, "data")),
     rows: Object.fromEntries(
       filesUnder(dir)

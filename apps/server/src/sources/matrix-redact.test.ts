@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { deleteLineOf, redact } from "./matrix-redact";
+import { deleteLineOf, redactMatrixEvent } from "./matrix-redact";
 
 // A made-up room and event.
 
@@ -29,17 +29,17 @@ test("a redaction is put as him, and reported deleted only once the bridge's rec
   }) as never);
   const at = { confirmMs: 1000, homeserver: "http://hs.test", token: "t" };
   let checks = 0;
-  await redact("!room", "$event", at, () => {
+  await redactMatrixEvent("!room", "$event", at, () => {
     checks += 1;
     return checks > 1;
   });
   expect(calls).toEqual([
     "http://hs.test/_matrix/client/v3/rooms/!room/redact/%24event/undo-%24event",
   ]);
-  await expect(redact("!room", "$event", at, () => false)).rejects.toThrow(
-    "may not be deleted"
-  );
-  await expect(redact(undefined, "$event", at, () => true)).rejects.toThrow(
-    "not deleted"
-  );
+  await expect(
+    redactMatrixEvent("!room", "$event", at, () => false)
+  ).rejects.toThrow("may not be deleted");
+  await expect(
+    redactMatrixEvent(undefined, "$event", at, () => true)
+  ).rejects.toThrow("not deleted");
 });

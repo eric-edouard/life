@@ -29,6 +29,11 @@ const SECRET_COMPARE = /timingSafeEqual/;
 const UTC_DAY = /toISOString\(\)\.slice\(0, ?10\)/;
 const LINE_BREAK = /\r?\n/;
 const DESK_IMPORT = /from "[^"]*\/desk\//;
+// `export function x` or `export const x = (…) =>`, async or generic included.
+// The one name still exported twice, renamed in its own strict-path PR (#2555); it leaves this list then.
+const SHARED_EXPORT_NAMES = ["readsOf"];
+const EXPORTED_FUNCTION =
+  /^export (?:async )?function (\w+)|^export const (\w+)\s*=\s*(?:async\s*)?(?:<[^>]*>\s*)?\(/gm;
 // A type-only import of the Claude SDK starts nothing; every other mention of it counts.
 const SDK_TYPES =
   /^(?:import|export)\s+type\s+(?:\{[^{};]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s+"@anthropic-ai\/claude-agent-sdk";?/gm;
@@ -52,7 +57,7 @@ const MODEL_CALL_FILES = [
 ];
 // Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines).
 const CAPS: Record<string, number> = {
-  "apps/server/src/memory/units.test.ts": 1152,
+  "apps/server/src/memory/units.test.ts": 1147,
   "apps/voice/apps/server/src/jobs.test.ts": 1102,
   "apps/voice/apps/server/src/people.test.ts": 988,
   "apps/voice/apps/server/src/people.ts": 1177,
@@ -61,10 +66,11 @@ const CAPS: Record<string, number> = {
 
 /**
  * Files over 800 total lines (blanks and comments included) that pre-date the total-line guard: server files that still
- * pass Biome's non-blank rule (so NOT in `biome.json`'s override), and, since 6 Dec 2026, scripts and Swift, each with
- * its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
+ * pass Biome's non-blank rule (so NOT in `biome.json`'s override), and, since 6 Dec 2026, scripts and Swift (since 8 Dec,
+ * Kotlin, Python, the designs app, the edge and Windows' setup page too), each with its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
+  "apps/server/src/host/windows/setup/setup.js": 1038, // #2556
   "apps/server/src/memory/memory-files.ts": 825,
   "apps/server/src/memory/units.ts": 852,
   "apps/server/src/memory/words.ts": 853,
@@ -74,7 +80,6 @@ const TOTAL_LINE_CAPS: Record<string, number> = {
   "apps/voice/apps/ios/Kit/Tests/UploadTests/UploadTests.swift": 1124, // #2348
   "apps/voice/apps/ios/Life/DesignSystem/Pieces.swift": 819, // #2343
   "apps/voice/apps/ios/Life/Onboarding/OnboardingFlowView.swift": 1022, // #2347
-  "scripts/install-phone-ota.ts": 842, // #2341
 };
 
 let code: Map<string, string> | undefined;
@@ -315,14 +320,20 @@ test("a file over 800 lines never grows: its cap in CAPS is its length, lowered 
   expect(totalCapEntries).toEqual(
     Object.entries(TOTAL_LINE_CAPS).map(([path, cap]) => [path, cap, true])
   );
-  const swift = repoFiles(LIFE_CODE_DIR, ["apps"], [".swift"]).map(
-    (f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const
-  );
+  // Beyond `codeOf`: Swift, Kotlin and Python anywhere in apps/, the designs app, the edge and Windows' setup page.
+  const others = [
+    ...repoFiles(LIFE_CODE_DIR, ["apps"], [".swift", ".kt", ".py"]),
+    ...repoFiles(
+      LIFE_CODE_DIR,
+      ["apps/design", "apps/edge", "apps/server/src/host/windows/setup"],
+      [".ts", ".tsx", ".js"]
+    ),
+  ].map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const);
   const uncappedOver = [
     ...[...codeOf()].filter(
       ([f]) => !(f.startsWith("apps/server/src/") && f.endsWith(".test.ts"))
     ),
-    ...swift,
+    ...others,
   ]
     .filter(([f]) => !(f in CAPS || f in TOTAL_LINE_CAPS))
     .flatMap(([f, text]) => {
@@ -352,6 +363,16 @@ test("no two of the server's files share a name, a capability's contract.ts and 
     .map((f) => basename(f))
     .filter((n) => n !== "contract.ts" && n !== "backend.ts");
   expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
+});
+
+// One concept, one name (AGENTS.md): two different `spendingStopOf` exports slipped past until review (#2026).
+test("no two of the server's files export a function of the same name", () => {
+  const names = [...texts()].flatMap(([, text]) => [
+    ...new Set([...text.matchAll(EXPORTED_FUNCTION)].map((m) => m[1] ?? m[2])),
+  ]);
+  expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual(
+    SHARED_EXPORT_NAMES
+  );
 });
 
 // 19 Nov 2026: a night's spend missed two of its steps, and no call said what it read. Each memory call goes through

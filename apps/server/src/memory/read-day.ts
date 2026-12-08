@@ -22,7 +22,7 @@ import {
   COLUMNS,
   CURRENT,
   episodeLine,
-  line,
+  observationLine,
   type Row,
   type UnitRow,
   unitLine,
@@ -332,7 +332,7 @@ export async function readDayParts(
       .slice(0, DAY_FACTS);
     const of = shownEpisode(byEpisode, new Set(episodes));
     const observationsOf = (m: Episode | undefined) =>
-      facts.filter((f) => of(f.unit) === m).map(line);
+      facts.filter((f) => of(f.unit) === m).map(observationLine);
     return {
       actions,
       born,

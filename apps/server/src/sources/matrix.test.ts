@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { takesWordsOf } from "./chat-takes";
 import {
   BRIDGES,
-  blockOf,
+  bridgeBlockOf,
   ghostOf,
   hasStates,
   matrixSend,
@@ -23,15 +23,17 @@ test("a bridge that isn't set up or running is a reason it is blocked, never a t
 });
 
 test("a bridge is blocked only when never linked or in a state it won't leave by itself", () => {
-  expect(blockOf("whatsapp", [])).toContain("not linked");
+  expect(bridgeBlockOf("whatsapp", [])).toContain("not linked");
   expect(
-    blockOf("whatsapp", [{ state: { state_event: "CONNECTED" } }])
+    bridgeBlockOf("whatsapp", [{ state: { state_event: "CONNECTED" } }])
   ).toBeUndefined();
   expect(
-    blockOf("whatsapp", [{ state: { state_event: "TRANSIENT_DISCONNECT" } }])
+    bridgeBlockOf("whatsapp", [
+      { state: { state_event: "TRANSIENT_DISCONNECT" } },
+    ])
   ).toBeUndefined();
   expect(
-    blockOf("whatsapp", [
+    bridgeBlockOf("whatsapp", [
       {
         state: {
           message: "logged out on the phone",
@@ -121,7 +123,7 @@ test("a bridge just started has logins with no state yet: not settled until each
   expect(hasStates([{ state: { state_event: "CONNECTED" } }, {}])).toBe(false);
   expect(hasStates([{ state: { state_event: "" } }])).toBe(false);
   expect(hasStates([{ state: { state_event: "BAD_CREDENTIALS" } }])).toBe(true);
-  expect(hasStates([])).toBe(true); // not linked is settled: blockOf says so
+  expect(hasStates([])).toBe(true); // not linked is settled: bridgeBlockOf says so
 });
 
 /** A made-up homeserver: answers a join (or refuses it) and a send, and keeps each request. */

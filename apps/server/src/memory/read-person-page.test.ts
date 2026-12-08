@@ -5,12 +5,12 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Unit } from "../records/unit";
-import { baseOf, monthsOf } from "../test-data/person-read";
+import { baseOf, yearMonthsOf } from "../test-data/person-read";
 import { buildIndex } from "./index-writer";
 import { heardEvidence, heldLines } from "./read-person-page";
 
 const years = [2023, 2024];
-const months = monthsOf(years);
+const months = yearMonthsOf(years);
 const base = baseOf(years);
 const OBS_DAY = /^- obs (\S+) /;
 test("someone only heard has no parts: their read is their evidence as data, paged back with `nextBefore` until none is older", () => {

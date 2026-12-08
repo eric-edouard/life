@@ -14,7 +14,7 @@ import type { People } from "./who";
 
 // The situations' one set of rules (docs/glossary.md: situation): a person's, a project's and a matter's are written by
 // their own steps (`situations.ts`, `project-situations.ts`, `matter-situations.ts`) as Markdown parts to him ("you"),
-// checked here when written (`partsOf`) and read here (`situationPartsNow`).
+// checked here when written (`situationPartsOf`) and read here (`situationPartsNow`).
 
 /** Where each project underway stands (`project-situations.ts`), one file per project, apart from the people's. */
 export const PROJECT_SITUATIONS = join(MEMORY, "project-situations");
@@ -161,7 +161,7 @@ function wordsByRefOf(input: unknown, shown: ReadonlySet<string>) {
  * (`NOT_ALLOWED`). A reply with no such part is a failed call: it throws, so the last situation stays and the next night
  * retries.
  */
-export function partsOf(
+export function situationPartsOf(
   reply: unknown,
   shown: ReadonlySet<string>,
   input: unknown,
@@ -193,7 +193,7 @@ const WHITESPACE = /\s+/;
 /**
  * The parts, in order, that fit `maxWords` together, the prompt's "never more than" (4 of 10 project situations ran
  * over on 5 Dec 2026): a part that would run over is left out whole, never cut, so a checked quote or link stays as
- * checked. None fits: a failed call, like `partsOf`'s.
+ * checked. None fits: a failed call, like `situationPartsOf`'s.
  */
 export const withinWords = (parts: SituationPart[], maxWords: number) => {
   let words = 0;

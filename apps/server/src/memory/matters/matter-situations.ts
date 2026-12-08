@@ -15,9 +15,9 @@ import {
   MATTER_SITUATIONS,
   matterSituationPath,
   MATTER_SITUATION_PROMPT as PROMPT,
-  partsOf,
   promptNameNow,
   readStoredSituation,
+  situationPartsOf,
 } from "../situation-parts";
 import { clip } from "../units";
 import type { People } from "../who";
@@ -192,7 +192,7 @@ export async function matterSituations(
           built: step.now.toISOString(),
           inputs: m.inputs,
           madeBy: step.madeBy(PROMPT),
-          parts: partsOf(reply, new Set(shown), input, 150),
+          parts: situationPartsOf(reply, new Set(shown), input, 150),
           schemaVersion: 2,
           shown,
           subject: m.v.id,

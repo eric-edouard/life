@@ -150,7 +150,7 @@ export const yourMoveStepsOf = (
   });
 
 /** The place each observation an appointment was read from is at, by the observation's id; one at two places has none. Pure. */
-export function placesOf(
+export function observationPlacesOf(
   appointments: readonly { observations: string[]; place: string | null }[]
 ) {
   const at = new Map<string, string | null>();
@@ -164,9 +164,9 @@ export function placesOf(
   );
 }
 
-/** The places of the night's appointments (`placesOf`). */
+/** The places of the night's appointments (`observationPlacesOf`). */
 export const readPlaces = () =>
-  placesOf(readAppointments()?.appointments ?? []);
+  observationPlacesOf(readAppointments()?.appointments ?? []);
 
 type Step = Pick<
   MatterStepNow,

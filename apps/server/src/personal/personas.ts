@@ -263,7 +263,7 @@ interface Recording extends Sampled {
 const TURN_CHARS = 120;
 
 /** His recorded conversation-days among `units` (stored, not dropped, people as of today) where one of `refs` spoke. */
-export const recordingsOf = (units: Unit[], refs: Set<string>) =>
+export const personaRecordingsOf = (units: Unit[], refs: Set<string>) =>
   units.flatMap((u): Recording[] =>
     kindOf(u.source) === "voice" && u.people.some((p) => refs.has(p))
       ? [
@@ -523,7 +523,7 @@ export async function personas({ events, failed }: WithPeople) {
             (e) => e.chatName ?? e.chat
           )
         : [];
-    const recordings = recordingsOf(units, refs);
+    const recordings = personaRecordingsOf(units, refs);
     const days = personaWindowOf({ groups, recordings, writing, written });
     return Object.values(days).some((list) => list.length > 0)
       ? [{ ...days, ref, refs }]

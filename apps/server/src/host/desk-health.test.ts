@@ -7,7 +7,7 @@ import type { AgentStatus } from "../records/registered-agent";
 import { Organization, Person } from "../records/truth";
 import {
   activeOnIdleMatterOf,
-  coverageOf,
+  agentCoverageOf,
   decisionOnIdleMatterOf,
   heldByTwoOf,
   lastNeedsYouOf,
@@ -148,7 +148,7 @@ test("coverage counts the matters to do and those an active agent holds, then na
     isHis: (id) => id !== "v",
     isParked: (id) => id === "p",
   };
-  const rows = coverageOf([...matters, wait], facts);
+  const rows = agentCoverageOf([...matters, wait], facts);
   expect(rows).toEqual([
     {
       name: "Agent coverage",

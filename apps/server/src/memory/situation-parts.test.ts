@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { partsOf, withinWords } from "./situation-parts";
+import { situationPartsOf, withinWords } from "./situation-parts";
 
 const A = "ep_aaaaaaaaaaaa";
 const B = "ep_bbbbbbbbbbbb";
@@ -33,9 +33,9 @@ test("a reply keeps only parts resting on what the call was shown, and nothing a
     part("![a photo](life:ep_aaaaaaaaaaaa)"),
     { markdown: "No cites at all." },
   ];
-  expect(partsOf({ parts: [...kept, ...dropped] }, shown, input, 150)).toEqual(
-    kept
-  );
+  expect(
+    situationPartsOf({ parts: [...kept, ...dropped] }, shown, input, 150)
+  ).toEqual(kept);
 });
 
 // obs_e86284b772a5: 660,000 was cited to episodes holding 640,000; the figure was only in the page's words.
@@ -56,14 +56,19 @@ test("case obs_e86284b772a5: a number stands only on the words of what its part 
     part("Offered at 640,000 [then](life:ep_aaaaaaaaaaaa).", [C]),
     part("As of 2026-12-06 nothing moved.", [C]),
   ];
-  expect(partsOf({ parts }, seen, both, 150)).toEqual(parts.slice(1));
+  expect(situationPartsOf({ parts }, seen, both, 150)).toEqual(parts.slice(1));
 });
 
 test("a reply with no part kept is a failed call: it throws, so the last situation stays", () => {
   expect(() =>
-    partsOf({ parts: [part("Cites nothing shown.", [B])] }, shown, input, 150)
+    situationPartsOf(
+      { parts: [part("Cites nothing shown.", [B])] },
+      shown,
+      input,
+      150
+    )
   ).toThrow();
-  expect(() => partsOf("not json", shown, input, 150)).toThrow();
+  expect(() => situationPartsOf("not json", shown, input, 150)).toThrow();
 });
 
 test("a reading over its words keeps the parts that fit, in order, each whole: a checked quote is never cut", () => {

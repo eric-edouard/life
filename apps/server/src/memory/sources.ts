@@ -60,7 +60,7 @@ import {
 import { matrixSend } from "../sources/matrix";
 import { messagesAppSend } from "../sources/messages-app";
 import { NETWORKS, type Network } from "../sources/networks";
-import { copyNotes, newestNote, readNotes } from "../sources/notes";
+import { copyNotes, newestNote, readAppleNotes } from "../sources/notes";
 import {
   copyPhone,
   isPhoneGroup,
@@ -324,7 +324,7 @@ const LISTED: Descriptor[] = [
     macOnly: true,
     name: "notes",
     newest: newestNote,
-    read: (since, before) => readNotes(since, undefined, before),
+    read: (since, before) => readAppleNotes(since, undefined, before),
     silentAfter: 7 * 24 * HOUR,
     store: {
       app: "Notes",

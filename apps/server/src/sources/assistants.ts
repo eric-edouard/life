@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { log } from "../core/log";
 import { OWNER_DATA_DIR } from "../core/paths";
-import { keysOf, ShapeReport, shapeOf } from "../core/shape-report";
+import { ShapeReport, shapeKeysOf, shapeOf } from "../core/shape-report";
 import type { SourceEvent } from "../records/source";
 import { type Holding, isWithin, type Newest } from "./contract";
 
@@ -277,7 +277,7 @@ export function parsedExport(source: Assistant, json: unknown) {
       .map((c) => ({ ...c, messages: c.messages.filter((m) => m.fromMe) }));
   } catch {
     // biome-ignore lint/style/useErrorCause: the parser's own error can quote the export's words; its shape alone leaves
-    throw shapeOf("assistant-export", { keys: keysOf(json) });
+    throw shapeOf("assistant-export", { keys: shapeKeysOf(json) });
   }
 }
 

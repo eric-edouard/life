@@ -125,7 +125,7 @@ export function checkWithEventZones<C extends Partial<Decision>>(c: C): C {
 }
 
 /** A connector read's `version`: a short digest of what it answers from (the inbox's list, the matters' answer). */
-export const versionOf = (text: string) => digest("sha256", text, 16);
+export const answerVersionOf = (text: string) => digest("sha256", text, 16);
 
 /** A versioned read's answer when the caller already holds its `version` (`ifNot`). */
 export const unchangedOf = (version: string) => ({
@@ -159,7 +159,9 @@ export async function readInbox(
   // The answer's own version, never the key's: under the lock a card can change under the same files' stamp (life#779),
   // and the counts change with his day (what is due today) while the cards stay the same.
   const counts = inboxOf(shown);
-  const version = versionOf(JSON.stringify([shown, counts.deadlinesToday]));
+  const version = answerVersionOf(
+    JSON.stringify([shown, counts.deadlinesToday])
+  );
   if (o.ifNot === version) {
     return unchangedOf(version);
   }

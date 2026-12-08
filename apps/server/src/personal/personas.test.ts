@@ -22,11 +22,11 @@ import {
   groupDaysOf,
   personaBlock,
   personaLines,
+  personaRecordingsOf,
   personaShownOf,
   personaWindowOf,
   readingsOf,
   readPersona,
-  recordingsOf,
   sampleOf,
   shownDaysOf,
   spokenOf,
@@ -216,7 +216,7 @@ test("his recordings with someone: the voice units they spoke in, a chapter weig
       title: "Lunch",
       ...extra,
     }) as Unit;
-  const got = recordingsOf(
+  const got = personaRecordingsOf(
     [
       unit("a", ["person:me", "person:dad"]),
       unit("b", ["person:me", "person:ana"]),
@@ -321,7 +321,7 @@ test("an old chapter is read by its words while lifelog holds its turns, by its 
     });
   try {
     const { days, recorded } = await spokenOf(
-      recordingsOf(
+      personaRecordingsOf(
         [chapter("c1", "heard"), chapter("gone", "gone")],
         new Set(["unknown:Plumber"])
       ),

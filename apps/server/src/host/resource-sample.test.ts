@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readResourceSamples } from "../memory/run-log";
-import { groupsOf, parsePs, systemOf } from "./resource-sample";
+import { parsePs, resourceGroupsOf, systemOf } from "./resource-sample";
 
 // As `ps -Eaxww` shows them: the arguments, then the environment.
 const PS = `
@@ -30,7 +30,7 @@ const PS = `
 `;
 
 test("a process counts under its nearest named program, an agent's tools under the agent; a program that only names one of Life's is left out", () => {
-  expect(groupsOf(parsePs(PS))).toEqual({
+  expect(resourceGroupsOf(parsePs(PS))).toEqual({
     "agent.agt_0a0a0a0a0a0a": [36, 220],
     "bridge.whatsapp": [0.2, 20],
     embedder: [10, 100],

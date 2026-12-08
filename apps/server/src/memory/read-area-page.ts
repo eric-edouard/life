@@ -1,6 +1,6 @@
 import {
   latest,
-  line,
+  observationLine,
   pageAndLatest,
   type UnitRow,
   unitLine,
@@ -49,7 +49,11 @@ export async function area(
   );
   return withIndex((db) => [
     ...(project ? [`${projectHeaderOf(project)}; in area ${id}`, ""] : []),
-    ...pageAndLatest(db, text, latest(db, "where o.area = ?", id).map(line)),
+    ...pageAndLatest(
+      db,
+      text,
+      latest(db, "where o.area = ?", id).map(observationLine)
+    ),
     ...(agents.length > 0 ? ["", "Agents:", ...agents] : []),
   ]);
 }

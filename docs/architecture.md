@@ -71,7 +71,7 @@ flowchart LR
 - **Situations** (`situation-parts.ts`, the one place for their rules): the page he sees when opening someone, a project
   or a matter, written by the night's model as Markdown parts to him ("you"), the shape its own (a sentence, a list, a
   dated list), each part citing what it rests on; asks, the next step, a status, reach and details are code's, drawn live
-  beside it, so the reading never goes wrong when a matter moves. Checked when written (`partsOf`: every cite and
+  beside it, so the reading never goes wrong when a matter moves. Checked when written (`situationPartsOf`: every cite and
   `life:` link among what the call was shown, every quote found word for word, no heading, fenced block, image or web
   address; a reply with none kept fails and the last reading stays), read through `situationPartsNow` (the prompt's
   variant in force, hidden until redone after a deletion it was shown). A tap reads the stored file; it never runs a
