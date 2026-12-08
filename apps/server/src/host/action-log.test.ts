@@ -8,6 +8,7 @@ import { appendJsonl } from "../core/files";
 import { OWNER_CHANGES } from "../core/owner-changes";
 import { AGENT_ACTS, DESK_STORE } from "../core/paths";
 import { changeSetting, setSettings } from "../core/settings";
+import { SCHEMA } from "../desk-store/desk-schema";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
   answerAgentQuestion,
@@ -234,21 +235,15 @@ test("what his agents did beyond reading is an act, with the words he gave its a
   rmSync(dirname(DESK_STORE), { force: true, recursive: true });
   mkdirSync(dirname(DESK_STORE), { recursive: true });
   const db = new Database(DESK_STORE, { create: true, strict: true });
-  // Only the columns the act's reader asks, and those the store's shape check looks for.
-  db.run("create table agent (id text, name text, role text)");
-  db.run("create table move (id text)");
-  db.run("create table assignment (id text, said text, matter_id text)");
+  db.run(SCHEMA);
   db.run(
-    "create table turn (id integer primary key, agent_id text, assignment_id text, session text, started_at text, model text, search_usd real, stopped_spending integer, move text)"
+    "insert into agent (id, name, brief, runtime, folder, status, created_at) values ('agt_0a', 'Garden', '', 'claude', '', 'active', ''), ('agt_0b', null, '', 'claude', '', 'active', '')"
   );
   db.run(
-    "insert into agent (id, name) values ('agt_0a', 'Garden'), ('agt_0b', null)"
+    "insert into assignment (id, said, matter_id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_1', 'fix the gate page', null, '', '', 'owner', '', ''), ('asg_2', null, 'mat_9', '', '', 'owner', '', ''), ('asg_3', 'older ask', null, '', '', 'owner', '', '')"
   );
   db.run(
-    "insert into assignment values ('asg_1', 'fix the gate page', null), ('asg_2', null, 'mat_9'), ('asg_3', 'older ask', null)"
-  );
-  db.run(
-    "insert into turn (agent_id, assignment_id, session, started_at) values ('agt_0a', 'asg_3', 's1', '2026-12-03T08:00:00.000Z'), ('agt_0a', 'asg_1', 's1', '2026-12-03T09:00:00.000Z'), ('agt_0b', 'asg_2', 's2', '2026-12-03T09:00:00.000Z')"
+    "insert into turn (agent_id, assignment_id, session, started_at, cause) values ('agt_0a', 'asg_3', 's1', '2026-12-03T08:00:00.000Z', 'start'), ('agt_0a', 'asg_1', 's1', '2026-12-03T09:00:00.000Z', 'start'), ('agt_0b', 'asg_2', 's2', '2026-12-03T09:00:00.000Z', 'start')"
   );
   db.close();
   const act = (session: string, at: string, tool: string, target: string) => ({

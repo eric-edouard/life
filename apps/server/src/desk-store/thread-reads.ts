@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { deletionsNow } from "../memory/memory-files";
 import { isAskSqlOf } from "./ask-files";
-import { hasColumn } from "./desk-shape";
+import { hasTable } from "./desk-shape";
 import { HANDED_END, type HandedKind } from "./desk-turn-reads";
 
 // The desk store's reads behind his thread: his thread entries and their handed work, the asks waiting on the
@@ -174,7 +174,7 @@ export const isQuietLineDeleted = (line: {
 
 /** Assignment `id`'s quiet line (docs/glossary.md): what its agent last said it does now and when it expects the work done; none before it gave one, or once a deletion named it. */
 export function quietLineOf(db: Database, id: string) {
-  if (!hasColumn(db, "quiet_line", "rev")) {
+  if (!hasTable(db, "quiet_line")) {
     return;
   }
   const line = db
@@ -196,7 +196,7 @@ export function quietLineOf(db: Database, id: string) {
 
 /** Every quiet line's words, by assignment; none in a store the desk has not opened since quiet lines came. */
 export const quietLinesOf = (db: Database) =>
-  hasColumn(db, "quiet_line", "rev")
+  hasTable(db, "quiet_line")
     ? db
         .query<{ assignment_id: string; doing: string; rev: string }, []>(
           "select assignment_id, doing, rev from quiet_line order by assignment_id"

@@ -12,7 +12,7 @@ import {
   openAssignmentOfMatter,
   type TurnRow,
 } from "./desk-read";
-import { hasColumn, hasTable } from "./desk-shape";
+import { hasTable } from "./desk-shape";
 
 // A move's reads of the desk's store (decision 78; its transitions are `desk/door/agent-moves.ts`'s): its row, where it
 // stands (`movePhaseOf`, worked out, never stored), its turns, the sentences the phone shows, and what the fold leaves.
@@ -229,7 +229,7 @@ export function parkedBeforeOf(db: Database, agentId: string) {
 /** The runtime agent `agentId` fell back to pi from (`runtime_fallback`, `desk/runtime-fallback.ts`), if it did and is not back yet. */
 export const runtimeFallbackOf = (db: Database, agentId: string) =>
   // A store the desk hasn't opened since the table came has none yet.
-  hasColumn(db, "runtime_fallback", "agent_id")
+  hasTable(db, "runtime_fallback")
     ? (db
         .query<{ from_runtime: string }, [string]>(
           "select from_runtime from runtime_fallback where agent_id = ?"

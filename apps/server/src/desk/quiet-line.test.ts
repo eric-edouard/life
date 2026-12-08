@@ -378,7 +378,7 @@ test("paused set_wait and queued write_notes cannot overwrite after handover, St
   }
 });
 
-test.each(["missing table", "missing revision", "current query failure"])(
+test.each(["missing table", "current query failure"])(
   "agent reads a quiet line with %s",
   (shape) => {
     const { desk, dir } = setup();
@@ -392,15 +392,7 @@ test.each(["missing table", "missing revision", "current query failure"])(
       expect(() => lineOf(desk.db, id)).toThrow("no such column: doing");
       return;
     }
-    if (shape === "missing table") {
-      desk.db.run("drop table quiet_line");
-    } else {
-      desk.db.run("alter table quiet_line drop column rev");
-      desk.db.run(
-        "insert into quiet_line (assignment_id, doing, at) values (?, 'Old line', ?)",
-        [on(desk, id).id, clock().toISOString()]
-      );
-    }
+    desk.db.run("drop table quiet_line");
     expect(lineOf(desk.db, id)).toEqual({ doing: null, eta: null });
   }
 );

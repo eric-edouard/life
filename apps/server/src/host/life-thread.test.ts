@@ -5,6 +5,7 @@ import { dirname } from "node:path";
 import { appendJsonl } from "../core/files";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
+import { SCHEMA } from "../desk-store/desk-schema";
 import { estimateOf } from "../desk-store/desk-turn-reads";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
@@ -33,41 +34,13 @@ beforeEach(async () => {
   setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
   rmSync(dirname(DESK_STORE), { force: true, recursive: true });
   mkdirSync(dirname(DESK_STORE), { recursive: true });
-  // Only the tables the thread reads, as the desk's store has them.
   db = new Database(DESK_STORE, { create: true, strict: true });
+  db.run(SCHEMA);
   db.run(
-    "create table thread_entry (id integer primary key, ask_key text unique, asked_at text not null, words text, screen text, turn_id integer, answer text, error text, refs text not null default '[]', reactions text not null default '[]', answered_at text, deleted_at text, follows integer)"
+    "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_a', 'agt_a', '', 'owner', '', ''), ('asg_b', 'agt_b', '', 'owner', '', ''), ('asg_p', 'agt_p', '', 'owner', '', '')"
   );
   db.run(
-    "create table thread_entry_file (entry_id integer, position integer, file_id text, name text, type text)"
-  );
-  db.run(
-    "create table handed_work (entry_id integer, assignment_id text, kind text, handed_at text)"
-  );
-  db.run(
-    "create table event (assignment_id text, event_id text, name text, payload text, received_at text, consumed_at text, dropped_at text)"
-  );
-  db.run(
-    "create table turn_input (turn_id integer, source text, ref text, handed_at text, applied_at text)"
-  );
-  db.run(
-    "create table turn (id integer primary key, assignment_id text, started_at text, ended_at text, move integer, model text, search_usd real, stopped_spending integer)"
-  );
-  db.run(
-    "create table assignment (id text primary key, agent_id text, closed_at text, matter_id text)"
-  );
-  db.run("create table move (id integer primary key)");
-  db.run(
-    "create table agent (id text primary key, project text, role text, status text, created_at text)"
-  );
-  db.run(
-    "create table quiet_line (assignment_id text primary key, doing text, eta text, at text, rev text)"
-  );
-  db.run(
-    "insert into assignment (id, agent_id) values ('asg_a', 'agt_a'), ('asg_b', 'agt_b'), ('asg_p', 'agt_p')"
-  );
-  db.run(
-    "insert into agent (id, project, status, created_at) values ('agt_a', null, 'active', ''), ('agt_b', null, 'active', ''), ('agt_p', null, 'active', '')"
+    "insert into agent (id, project, status, created_at, brief, runtime, folder) values ('agt_a', null, 'active', '', '', 'claude', ''), ('agt_b', null, 'active', '', '', 'claude', ''), ('agt_p', null, 'active', '', '', 'claude', '')"
   );
   spies.push(
     spyOn(await import("./inbox"), "openDecisionsNow").mockResolvedValue([]),
@@ -288,7 +261,7 @@ test("an entry carries its handed work (kind, estimate, whether it runs, its mat
   );
   // The reply's agent finished its first turn after the hand-over; the research is still going.
   db.run(
-    "insert into turn (assignment_id, started_at, ended_at) values ('asg_b', ?, ?)",
+    "insert into turn (agent_id, assignment_id, cause, started_at, ended_at) values ('agt_b', 'asg_b', 'start', ?, ?)",
     [new Date(Date.now() - 40_000).toISOString(), new Date().toISOString()]
   );
   const page = (await readThread()) as {
@@ -314,7 +287,7 @@ test("a project's handed work runs until its assignment closes, and shows its ag
   );
   // Its first look ended: a project still runs.
   db.run(
-    "insert into turn (assignment_id, started_at, ended_at) values ('asg_p', ?, ?)",
+    "insert into turn (agent_id, assignment_id, cause, started_at, ended_at) values ('agt_p', 'asg_p', 'start', ?, ?)",
     [at, new Date().toISOString()]
   );
   const eta = new Date(Date.parse(at) + 7_200_000).toISOString();
@@ -377,12 +350,6 @@ test("a project's handed work runs until its assignment closes, and shows its ag
   const hidden = await handed();
   expect(hidden?.doing).toBeNull();
   expect(hidden?.estimateMs).not.toBe(7_200_000);
-  db.run("alter table quiet_line drop column rev");
-  expect(await handed()).toMatchObject({
-    doing: null,
-    estimateMs: fallback,
-    running: true,
-  });
   db.run("drop table quiet_line");
   expect(await handed()).toMatchObject({
     doing: null,
@@ -442,9 +409,10 @@ test("How am I doing? shows on the first card he answered in the app that day, w
   await answerAgentQuestion(id, ["tue"], undefined, { now, via: "connector" });
   rateDecision(id, "good", now);
   // The asker's turn has not taken his answer yet.
-  db.run("insert into event (event_id, name) values (?, 'decision.answered')", [
-    `${id}.answered`,
-  ]);
+  db.run(
+    "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_a', ?, 'decision.answered', '{}', '')",
+    [`${id}.answered`]
+  );
   const page = (await readThread()) as {
     items: { decision: { rate?: unknown }; ref?: string; state?: string }[];
   };

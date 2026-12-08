@@ -93,9 +93,11 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 - A renamed value the models return keeps its prompt's version; cached outputs are backfilled.
 - Not a rename: a new recipe for new units only. A migration may drop lines of a day's episode file.
 - No migration: an optional field old lines truly lack, on a latest-line-wins file or where lacking it is true.
-- The desk's store (`desk.sqlite`) changes shape only by a step in `desk/store/store-step.ts` (which ones it still needs: `desk-store/desk-shape.ts`), run by `desk/desk-helper.ts` at
-  its start, behind a dated copy, in one transaction, never on the app's state from a checkout (`isAppState`); each is
-  deleted once run. `openDesk` never migrates. A new table needs no step: `SCHEMA` makes it.
+- The desk's store (`desk.sqlite`) changes shape only by a step appended to `STORE_STEPS` (`desk/store/store-step.ts`),
+  run in order by `runStoreSteps` at the helper's start, each behind a dated copy, in one transaction, never on the app's
+  state from a checkout (`isAppState`); each is deleted once run. `openDesk` never migrates. A new table needs no step:
+  `SCHEMA` makes it. A step's new columns go in `SCHEMA`: a store whose columns differ is refused (`isOldShape`, derived
+  from `SCHEMA`, `desk-store/desk-shape.ts`) until it runs. A failed step parks the helper and turns the Agents card red.
 - A store step that spreads old state over turns writes nothing on an open turn (it may still end, fail or be cut);
   its test's fixture has an open turn and asserts it got only its own rows.
 

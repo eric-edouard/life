@@ -20,7 +20,7 @@ import {
   type OpenedBy,
   type WaitFilter,
 } from "../records/registered-agent";
-import { isBeforeAssignments, isOldShape, NOT_MIGRATED } from "./desk-shape";
+import { hasTable, isOldShape, NOT_MIGRATED } from "./desk-shape";
 
 // Every read of the desk's store (`LIFE_STATE_DIR/desk/desk.sqlite`), its rows' shapes and the rules worked out from
 // them: the desk reads through these, and host reads the store read-only (`readDesk`), so the desk off or its store
@@ -672,21 +672,21 @@ export const reportLinesSince = (db: Database, since: string) =>
     .all(since);
 
 /**
- * Each assignment's notes file kept outside `state` (his agents repo, `desk.agentsRepo`), read from the store at `path`
- * of the new shape: what an export carries beside Life's state and a restore puts back (`stage`, `restore`). None for a
- * store of the old shape.
+ * Each assignment's notes file kept outside `state` (his agents repo, `desk.agentsRepo`), read from the store at `path`:
+ * what an export carries beside Life's state and a restore puts back (`stage`, `restore`). None for a store without
+ * assignments.
  */
 export function notesOutsideOf(path: string, state: string) {
   const db = openReadOnly(path);
   try {
-    return isBeforeAssignments(db)
-      ? []
-      : db
+    return hasTable(db, "assignment")
+      ? db
           .query<Pick<AssignmentRow, "id" | "notes_path">, []>(
             "select id, notes_path from assignment"
           )
           .all()
-          .filter((s) => pathInside(state, s.notes_path) === null);
+          .filter((s) => pathInside(state, s.notes_path) === null)
+      : [];
   } finally {
     db.close();
   }
