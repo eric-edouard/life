@@ -34,6 +34,7 @@ import type {
   DeletionCopy,
   ThreadEntriesHolding,
 } from "../memory/delete-from-memory";
+import { bubblesOf } from "../memory/draft";
 import { isStoreBack } from "../memory/matters/matter-controls";
 import {
   iconNow,
@@ -609,7 +610,7 @@ export function decisionsAroundOf(at: string) {
       draft: d.draft
         ? {
             channel: d.draft.channel ?? null,
-            text: d.draft.text ?? null,
+            text: bubblesOf(d.draft).join("\n") || null,
             to: d.draft.to,
           }
         : null,

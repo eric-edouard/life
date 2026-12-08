@@ -15,7 +15,7 @@ import { resolveDraft } from "./draft-send";
 import { CORRECTIONS } from "./memory-files";
 
 // A forward (D11): a typed card into the target chat whose words and files Life copies from the message it names when the
-// card is asked, only while they are still what his preview showed.
+// card is asked, only while they are still what his preview showed. And an edit: his own message's new text.
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 const dir = mkdtempSync(join(tmpdir(), "forward-"));
@@ -155,6 +155,57 @@ test("a forward with files into a chat that takes none is refused with words; a 
       noFiles,
     ])
   ).toMatchObject({ text: "Boat leaves at 7" });
+});
+
+test("a forward or an edit into a chat whose bridge is off is refused, never stored for him to copy unchecked", async () => {
+  const off = chatSource("line", () => [room]);
+  const blocked = {
+    ...off,
+    send: { ...off.send, block: async () => "line's bridge isn't on this Mac" },
+  } as Descriptor;
+  source = message({ files: undefined, text: "Boat leaves at 8" });
+  await expect(
+    resolveDraft(forward(forwardDigestOf("Boat leaves at 7", [])), NOW, [
+      whatsapp,
+      blocked,
+    ])
+  ).rejects.toThrow("his to copy and send himself: text only");
+  await expect(
+    resolveDraft(
+      {
+        channel: "line",
+        replacesMessage: "ln-1",
+        text: "Boat at 7",
+        to: "!kit:life.local",
+      },
+      NOW,
+      [blocked]
+    )
+  ).rejects.toThrow("his to copy and send himself: text only");
+});
+
+test("an edit names his own message still in the chat: anyone else's, or one gone, is refused", async () => {
+  const line = chatSource("line", () => [
+    room,
+    { ...room, fromMe: true, id: "mine" },
+  ]);
+  const edit = (replacesMessage: string) =>
+    resolveDraft(
+      {
+        channel: "line",
+        replacesMessage,
+        text: "Boat at 7",
+        to: "!kit:life.local",
+      },
+      NOW,
+      [line]
+    );
+  expect(await edit("mine")).toMatchObject({
+    replacesMessage: "mine",
+    text: "Boat at 7",
+  });
+  await expect(edit("ln-1")).rejects.toThrow("isn't a message of his");
+  await expect(edit("gone")).rejects.toThrow("isn't a message of his");
 });
 
 test("agent card with bubbles refused, and forwards or replacesMessage on a card that is not typed", async () => {

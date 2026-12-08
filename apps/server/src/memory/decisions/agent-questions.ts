@@ -150,7 +150,7 @@ export function withSupersededOf<D extends AgentQuestion>(
 }
 
 /** Whether his answer to `d` started sending its draft and its outcome is not in: its chat is still held. */
-const isSendingOf = (d: AgentQuestion) =>
+export const isSendingOf = (d: AgentQuestion) =>
   d.state === "answered" && actDueOf(d) === "send" && !d.send;
 
 /** Decision `id` while it is open (`isWaitingToo`: or waiting); throws otherwise. */

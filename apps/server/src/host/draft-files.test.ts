@@ -71,6 +71,44 @@ test("the sweep keeps a file copied a minute ago and one a card holds, and remov
   expect(existsSync(sent)).toBe(false);
 });
 
+test("an answered card holds its files only while its send is in flight; a non-send answer, sent back or lapsed one holds none", async () => {
+  setSystemTime(at(-2 * 60 * MIN));
+  const paths = await Promise.all(
+    ["sending", "dropped", "sent-back", "lapsed"].map((n) =>
+      uploaded(`${n} photo`, `${n}.jpg`)
+    )
+  );
+  setSystemTime(at(MIN));
+  const answered = (path: string, option: string) =>
+    ({
+      answer: { at: NOW.toISOString(), options: [option] },
+      draft: { channel: "line", chat: "!kit:life.local", files: [{ path }] },
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { id: "drop", label: "Drop" },
+      ],
+      state: "answered",
+    }) as unknown as AgentQuestion;
+  const [sending, dropped, sentBack, lapsed] = paths as [
+    string,
+    string,
+    string,
+    string,
+  ];
+  expect(
+    sweepDraftFiles(() => [
+      answered(sending, "send"),
+      answered(dropped, "drop"),
+      card(sentBack, "sent_back"),
+      card(lapsed, "lapsed"),
+    ])
+  ).toBe(3);
+  expect(existsSync(sending)).toBe(true);
+  expect(existsSync(dropped)).toBe(false);
+  expect(existsSync(sentBack)).toBe(false);
+  expect(existsSync(lapsed)).toBe(false);
+});
+
 test("a bad upload id is refused, and an agent naming an upload is refused", async () => {
   const bad = ConnectorDraft.safeParse({
     channel: "line",

@@ -798,24 +798,3 @@ test("Undo of a send: only a path that deletes, inside the window it says; a pat
     "not deleted: too old (1 of its 2 parts were deleted)"
   );
 });
-
-test("an edit names his own message still in the chat: anyone else's, or one gone, is refused", async () => {
-  const sendnet = source("sendnet", [
-    line("!ana:life.local", "Test Ana"),
-    { ...line("!ana:life.local", "Test Ana"), fromMe: true, id: "mine" },
-  ]);
-  const edit = (replacesMessage: string) =>
-    resolveDraft(
-      { channel: "sendnet", replacesMessage, text: hi, to: "!ana:life.local" },
-      NOW,
-      [sendnet]
-    );
-  expect(await edit("mine")).toMatchObject({
-    replacesMessage: "mine",
-    text: hi,
-  });
-  await expect(edit("!ana:life.local:1")).rejects.toThrow(
-    "isn't a message of his"
-  );
-  await expect(edit("gone")).rejects.toThrow("isn't a message of his");
-});

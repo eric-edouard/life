@@ -3,6 +3,7 @@ import { digest } from "../core/hash";
 import { decode, encode } from "../memory/changes";
 import { chatMessagesShownOf } from "../memory/chat-deletions";
 import { messageRefOf } from "../memory/deletions";
+import { bubblesOf } from "../memory/draft";
 import type { ChatMarks } from "../records/chat-mark";
 import {
   type ChatMessage,
@@ -144,9 +145,11 @@ export function chatRowNameOf(e: ChatEntry, people: ChatPeople) {
     : (e.summary.name ?? (e.summary.members.join(", ") || e.summary.chat));
 }
 
-/** A card's draft as words: its text, else its reaction. */
-export const draftWordsOf = (card: Card) =>
-  card.draft?.text ?? card.draft?.reaction ?? "";
+/** A card's draft as bubbles of words: its own (`bubblesOf`), else its reaction alone. */
+export const draftBubblesOf = (card: Card) => {
+  const bubbles = card.draft ? bubblesOf(card.draft) : [];
+  return bubbles.length > 0 ? bubbles : [card.draft?.reaction ?? ""];
+};
 
 /** A chat's open card, newest first: the list's draft. */
 const rowDraftOf = (cards: Card[] | undefined) => {
@@ -154,7 +157,7 @@ const rowDraftOf = (cards: Card[] | undefined) => {
   if (!card) {
     return null;
   }
-  const words = draftWordsOf(card);
+  const words = draftBubblesOf(card).join(" ");
   return {
     by: "agent" as const,
     decision: card.id,

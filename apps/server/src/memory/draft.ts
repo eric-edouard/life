@@ -71,6 +71,8 @@ export const MessageDraft = z
     to: oneLine(400),
     /** Plain translation of `text` into the owner's memory language when `text` is in another language he reads with effort; shown beneath the draft, never sent. */
     translation: z.string().min(1).max(4000).optional(),
+    /** `translation` for `bubbles`: one per bubble, in its order. */
+    translations: z.array(z.string().min(1).max(4000)).min(2).max(6).optional(),
   })
   .strict();
 
@@ -161,7 +163,7 @@ function kindProblemOf(d: MessageDraft, mail: boolean) {
     : "a mail draft needs `from` and `subject`";
 }
 
-/** What breaks a draft's words: it needs some, `bubbles` or `text` (an edit its new `text`), a `translation` beside `text`. */
+/** What breaks a draft's words: it needs some, `bubbles` or `text` (an edit its new `text`), a `translation` beside `text`, `translations` one per bubble. */
 function wordsProblemOf(d: MessageDraft): string | undefined {
   if (d.replacesMessage && !d.text) {
     return "a `replacesMessage` draft needs its new `text`";
@@ -174,6 +176,9 @@ function wordsProblemOf(d: MessageDraft): string | undefined {
   }
   if (d.translation && !d.text) {
     return "`translation` goes with `text` only";
+  }
+  if (d.translations && d.translations.length !== d.bubbles?.length) {
+    return "`translations` goes with `bubbles`, one per bubble";
   }
 }
 
@@ -228,6 +233,9 @@ export const draftWords = (d: StoredDraft) => [
       : ""
   }`,
   ...(d.translation ? [`Translation: "${d.translation}"`] : []),
+  ...(d.translations
+    ? [`Translations: ${d.translations.map((t) => `"${t}"`).join(", ")}`]
+    : []),
   ...(d.files ?? []).map((f) => `File ${f.name} (${sizeWords(f.size)})`),
   ...(d.quoted
     ? [

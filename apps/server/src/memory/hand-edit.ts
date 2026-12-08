@@ -12,7 +12,7 @@ import {
 } from "./decisions/agent-question-lines";
 import { readAll } from "./decisions/agent-question-state";
 import { agentQuestionsNow } from "./decisions/agent-questions";
-import { StoredDraft } from "./draft";
+import { bubblesOf, StoredDraft } from "./draft";
 import { recordMatterControl } from "./matters/matter-controls";
 
 // His hand edit of a draft (plan step 6, "The matter and its seat"): his own text, or his dictation into the draft, becomes
@@ -49,7 +49,11 @@ export function openAgentQuestionOf(id: string, now: Date) {
 export function editDraftByHand(id: string, text: string, now = clock()) {
   const d = openAgentQuestionOf(id, now);
   const { draft } = d;
-  if (!(draft?.text && text.trim()) || draft.files || draft.reaction) {
+  if (
+    !(draft && bubblesOf(draft).length === 1 && text.trim()) ||
+    draft.files ||
+    draft.reaction
+  ) {
     throw new Error(
       "Not done: only one text draft can be edited by hand, into words."
     );

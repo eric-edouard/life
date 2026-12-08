@@ -317,7 +317,8 @@ const archiveOnlyOf = (send: SendPath): SendPath => ({
 /**
  * A text draft into a chat whose send path is blocked now (`block`, why): his to copy and send himself, its chat read
  * from the archive alone (the bridge that holds its rooms or opens new ones isn't there), stored with `sendBlocked`, so
- * Life never sends it (`isSendable`). Anything but text needs the bridge: refused.
+ * Life never sends it (`isSendable`). Anything but text needs the bridge: refused, a forward (its digest unchecked
+ * here) and an edit (it would be stored as a new message) included.
  */
 async function draftToCopyOf(
   draft: MessageDraft,
@@ -326,7 +327,14 @@ async function draftToCopyOf(
   block: string,
   now: Date
 ): Promise<StoredDraft> {
-  if (draft.files || draft.reaction || draft.onMessage || draft.mentions) {
+  if (
+    draft.files ||
+    draft.reaction ||
+    draft.onMessage ||
+    draft.mentions ||
+    draft.forwards ||
+    draft.replacesMessage
+  ) {
     throw new Error(
       `Not done: ${block}, so the draft is his to copy and send himself: text only.`
     );

@@ -113,9 +113,32 @@ test("bubbles are a draft's words in place of its text, the mentions of the firs
       "chat"
     )
   ).toContain("its new `text` alone");
+  // A bubbles draft carries its translations, one per bubble; never `translation`.
+  const translations = ["Salut @Ana", "A 19h"];
   expect(
-    draftWords(StoredDraft.parse({ bubbles: ["A", "B"], to: "Test Ana" }))[0]
-  ).toBe('Draft to Test Ana: "A", "B"');
+    draftProblemOf({ bubbles, to: "x", translations }, "chat")
+  ).toBeUndefined();
+  expect(
+    draftProblemOf({ bubbles, to: "x", translation: "Salut" }, "chat")
+  ).toContain("`translation` goes with `text` only");
+  expect(
+    draftProblemOf(
+      { bubbles: [...bubbles, "Bye"], to: "x", translations },
+      "chat"
+    )
+  ).toContain("one per bubble");
+  expect(draftProblemOf(chat({ translations }), "chat")).toContain(
+    "one per bubble"
+  );
+  expect(
+    draftWords(
+      StoredDraft.parse({
+        bubbles: ["A", "B"],
+        to: "Test Ana",
+        translations: ["a", "b"],
+      })
+    ).slice(0, 2)
+  ).toEqual(['Draft to Test Ana: "A", "B"', 'Translations: "a", "b"']);
 });
 
 test("the report words a draft in lines: to and text, then its file, the message quoted, mentions and mail's parts", () => {

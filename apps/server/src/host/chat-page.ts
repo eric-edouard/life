@@ -13,7 +13,7 @@ import type { ChatEntry, ChatFoldNow } from "./chat-fold";
 import {
   chatPictureOf,
   chatRowNameOf,
-  draftWordsOf,
+  draftBubblesOf,
   personOfChat,
 } from "./chat-list";
 import { chatOf, isPast, readIdOf } from "./chat-marks";
@@ -406,7 +406,7 @@ function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
     .at(0);
   return card
     ? {
-        bubbles: [draftWordsOf(card)],
+        bubbles: draftBubblesOf(card),
         by: "agent" as const,
         decision: card.id,
         onMessage: card.draft?.onMessage ?? null,

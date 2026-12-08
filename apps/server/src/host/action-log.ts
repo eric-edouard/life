@@ -7,6 +7,7 @@ import { agentChangeOf, readDesk } from "../desk-store/desk-read";
 import { readAppointments } from "../memory/appointments";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { type Deletions, isCut, isGone } from "../memory/deletions";
+import { bubblesOf } from "../memory/draft";
 import { readInstructions } from "../memory/instructions";
 import {
   APPOINTMENT_EVENTS,
@@ -160,7 +161,7 @@ const cardActs = (): Act[] =>
             {
               act: "sent",
               at: d.send.at,
-              what: `to ${d.draft?.to ?? "?"}: ${d.draft?.text ?? "(a file)"}`,
+              what: `to ${d.draft?.to ?? "?"}: ${(d.draft && bubblesOf(d.draft).join(" ")) || "(a file)"}`,
             },
           ]
         : [];

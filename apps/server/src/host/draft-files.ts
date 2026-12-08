@@ -14,7 +14,10 @@ import { clock, DAY, HOUR } from "../core/clock";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { askFilePathOf } from "../desk-store/ask-files";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
-import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import {
+  agentQuestionsNow,
+  isSendingOf,
+} from "../memory/decisions/agent-questions";
 import { MAX_FILES, MessageDraft } from "../memory/draft";
 
 // Draft files: the files his phone uploads (`POST /files`, the desk's ask-files) that his card's draft names as
@@ -118,12 +121,15 @@ export function withDraftFilesOf(
   };
 }
 
-/** Whether a card still needs its draft's files: open, sending, or voided by a `not sent` under 7 days old. */
+/**
+ * Whether a card still needs its draft's files: pending (open, held, waiting; one a `not sent` voided only for 7
+ * days), or answered and its send not ended. Answered any other way, sent back, lapsed, seen or withdrawn, it doesn't.
+ */
 function isHoldingFiles(d: AgentQuestion, now: Date) {
   if (d.state === "answered") {
-    return !d.send;
+    return isSendingOf(d);
   }
-  if (d.state === "withdrawn" || d.state === "seen") {
+  if (!(d.state === "open" || d.state === "held" || d.state === "waiting")) {
     return false;
   }
   return !d.notSent || now.getTime() - Date.parse(d.notSent.at) < NOT_SENT_FOR;
