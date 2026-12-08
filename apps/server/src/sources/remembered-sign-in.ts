@@ -4,14 +4,14 @@ import { readJson } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { SECRETS, writePrivate, writeSecret } from "../core/secret";
+import { BRIDGES } from "./matrix-homeserver";
 import {
-  BRIDGES,
   type LoginStep,
   readLogins,
   signInOf,
   startLogin,
   submitLoginStep,
-} from "./matrix";
+} from "./matrix-login";
 import { NETWORKS, type Network } from "./networks";
 
 // A network that remembers its sign-in form (`remembersForm`, LINE's email and password): Life keeps his answers to it

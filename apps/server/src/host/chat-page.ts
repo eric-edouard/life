@@ -1,0 +1,590 @@
+import { z } from "zod";
+import type { FilePart } from "../core/chat-file-token";
+import { byInstant } from "../core/clock";
+import { decode, encode } from "../memory/changes";
+import { chatMessagesShownOf, replyShownOf } from "../memory/chat-deletions";
+import { messageRefOf } from "../memory/deletions";
+import { chatRefOf } from "../memory/refs";
+import { enabledSources } from "../memory/sources";
+import { ChatCursor, type ChatMessage } from "../records/chat-message";
+import type { SourceEvent } from "../records/source";
+import { writtenContactKeyOf } from "../sources/contacts";
+import type { Descriptor, MessagingReads } from "../sources/contract";
+import type { ChatEntry, ChatFoldNow } from "./chat-fold";
+import {
+  chatPictureOf,
+  chatRowNameOf,
+  draftWordsOf,
+  personOfChat,
+} from "./chat-list";
+import { chatOf, isPast, readIdOf } from "./chat-marks";
+
+// A chat page (glossary, `read_chat_page`): one chat's history, or one person's 1:1 chats merged (a merged chat), newest
+// first, paged by `(at, id)` keysets. A 1:1 chat's Phone & FaceTime calls (a source's `callsWith`, never its name) merge
+// in by `at` as a second ordered stream over the same range, so one cursor bounds both. What he deleted is applied here
+// (`chatMessagesShownOf`), after the cursors are taken from the rows as read, so a dropped message never breaks paging.
+
+const LIMIT_MAX = 60;
+// Past any message, and still an ISO instant that sorts as text (the archives compare `at` as text).
+const FAR = new Date("9999-12-31T00:00:00.000Z");
+const EPOCH = new Date(0);
+
+/** A source whose calls merge into 1:1 chat pages (glossary "calls with"). */
+export type CallSource = Pick<Descriptor, "callsWith" | "name">;
+
+/** What `read_chat_page` asks: exactly one of `chat` or `person`, at most one of `before`, `after` or `around`. */
+export interface ChatPageRequest {
+  after?: string | null;
+  around?: string | null;
+  before?: string | null;
+  chat?: string | null;
+  limit?: number;
+  person?: string | null;
+}
+
+/** One stream of a page: a member chat, or the calls. */
+interface Stream {
+  key: string;
+  read: (at: { after?: ChatCursor; before?: ChatCursor }) => ChatMessage[];
+  source: string;
+}
+
+/** A row as read, with the stream it came from. */
+interface Read {
+  m: ChatMessage;
+  stream: Stream;
+}
+
+/**
+ * Each stream's rows (newest first, in its source's own order: only it knows how its ids tie, a bridged `…/10` is newer
+ * than `…/9`) merged newest first: the newest head next, a tie across streams by `isPast`.
+ */
+function mergeNewestFirst(lists: Read[][]): Read[] {
+  const heads = lists.map(() => 0);
+  const headOf = (i: number) => lists[i]?.[heads[i] ?? 0];
+  const out: Read[] = [];
+  for (;;) {
+    let best = -1;
+    for (let i = 0; i < lists.length; i += 1) {
+      const r = headOf(i);
+      const kept = headOf(best);
+      if (r && (!kept || isPast(r.m, kept.m))) {
+        best = i;
+      }
+    }
+    const next = headOf(best);
+    if (!next) {
+      return out;
+    }
+    out.push(next);
+    heads[best] = (heads[best] ?? 0) + 1;
+  }
+}
+const cursorOfRow = (m: ChatMessage): ChatCursor => ({ at: m.at, id: m.id });
+
+/** A page cursor, opaque (`encode`d): one `{at, id}`, or (a merged chat) one per member chat ref. */
+const PageCursor = z.union([ChatCursor, z.record(z.string(), ChatCursor)]);
+function cursorOfPage(
+  cursor: string | null | undefined
+): ((key: string) => ChatCursor | undefined) | undefined {
+  if (!cursor) {
+    return undefined;
+  }
+  const c = decode(cursor, PageCursor);
+  return "at" in c && typeof c.at === "string"
+    ? () => c as ChatCursor
+    : (key) => (c as Record<string, ChatCursor>)[key];
+}
+
+/** A call as its chat page shows it: a call line. */
+const callMessageOf = (e: SourceEvent, chat: string): ChatMessage => ({
+  at: e.at,
+  call: {
+    missed: e.phoneCall?.seconds === 0,
+    seconds: e.phoneCall?.seconds ?? null,
+    video: Boolean(e.phoneCall?.video),
+  },
+  chat,
+  deleted: null,
+  delivery: null,
+  edited: null,
+  files: [],
+  fromMe: e.fromMe,
+  id: e.id,
+  kind: "call",
+  link: null,
+  reactions: [],
+  replyTo: null,
+  sender: e.sender,
+  senderName: e.chatName ?? null,
+  sticker: null,
+  text: "",
+});
+
+/**
+ * The calls stream of a 1:1 page: each call source's calls with the contact keys of `handles`, over `[since, before)`,
+ * raw (deletions are applied with the page's).
+ */
+function callStream(
+  callSources: CallSource[],
+  keys: string[],
+  chat: string,
+  range: () => { before: Date; since: Date }
+): Stream[] {
+  if (keys.length === 0) {
+    return [];
+  }
+  return callSources.flatMap((s) =>
+    s.callsWith
+      ? [
+          {
+            key: `calls:${s.name}`,
+            read: ({ after, before }) => {
+              const r = range();
+              return (s.callsWith?.(keys, r.since, r.before) ?? [])
+                .map((e) => callMessageOf(e, chat))
+                .filter(
+                  (m) =>
+                    (!before || isPast(before, m)) &&
+                    (!after || isPast(m, after))
+                )
+                .sort((x, y) => (isPast(x, y) ? -1 : 1));
+            },
+            source: s.name,
+          },
+        ]
+      : []
+  );
+}
+
+/** The contact key a 1:1 chat's one handle is written under, as a call's is: none for a group or a handle with none. */
+const contactKeyOfChat = (e: ChatEntry | undefined, s: MessagingSourceOf) =>
+  e && !e.summary.isGroup && e.summary.members.length === 1
+    ? writtenContactKeyOf(
+        e.summary.members[0] as string,
+        Boolean(s.hasPhoneHandles)
+      )
+    : undefined;
+type MessagingSourceOf = ChatFoldNow["sources"][number];
+
+/**
+ * A page over several streams, keyset per stream (`cursorOf`): before (newest first, the default) or after a cursor. The
+ * chat streams are read first; the calls' range is then what the chat rows span, to the end where a stream ran out.
+ */
+function pageOver(
+  chats: Stream[],
+  calls: (range: { before: Date; since: Date }) => Stream[],
+  cursorOf: ((key: string) => ChatCursor | undefined) | undefined,
+  direction: "before" | "after",
+  limit: number
+) {
+  const at = (s: Stream) => {
+    const c = cursorOf?.(s.key);
+    return c ? { [direction]: c } : {};
+  };
+  const chatRows = chats.map((s) => ({ rows: s.read(at(s)), s }));
+  const full = chatRows.filter((x) => x.rows.length >= limit);
+  const plus1 = (iso: string) => new Date(Date.parse(iso) + 1);
+  const cursors = chats.flatMap((s) => cursorOf?.(s.key) ?? []);
+  const range =
+    direction === "before"
+      ? {
+          before: cursors.length
+            ? plus1(
+                cursors
+                  .map((c) => c.at)
+                  .sort(byInstant)
+                  .at(-1) as string
+              )
+            : FAR,
+          since: full.length
+            ? new Date(
+                full
+                  .map((x) => x.rows.at(-1)?.at as string)
+                  .sort(byInstant)
+                  .at(-1) as string
+              )
+            : EPOCH,
+        }
+      : {
+          before: full.length
+            ? plus1(
+                full
+                  .map((x) => x.rows[0]?.at as string)
+                  .sort(byInstant)[0] as string
+              )
+            : FAR,
+          since: cursors.length
+            ? new Date(cursors.map((c) => c.at).sort(byInstant)[0] as string)
+            : EPOCH,
+        };
+  const callStreams = calls(range);
+  const all = mergeNewestFirst([
+    ...chatRows.map(({ rows, s }) => rows.map((m) => ({ m, stream: s }))),
+    ...callStreams.map((s) => s.read(at(s)).map((m) => ({ m, stream: s }))),
+  ]);
+  const taken =
+    direction === "before" ? all.slice(0, limit) : all.slice(-limit);
+  const isEnd = all.length <= limit && full.length === 0;
+  return { isEnd, streams: [...chats, ...callStreams], taken };
+}
+
+/** Each stream's cursor after `taken`: its own row at `pick` (oldest or newest) taken, else the page's boundary row. */
+function cursorsAfter(
+  streams: Stream[],
+  taken: Read[],
+  pick: "oldest" | "newest"
+): Record<string, ChatCursor> {
+  const boundary = pick === "oldest" ? taken.at(-1) : taken[0];
+  if (!boundary) {
+    return {};
+  }
+  return Object.fromEntries(
+    streams.map((s) => {
+      const own = taken.filter((r) => r.stream === s);
+      const row = (pick === "oldest" ? own.at(-1) : own[0]) ?? boundary;
+      return [s.key, cursorOfRow(row.m)];
+    })
+  );
+}
+
+/** One chat reaction list as a page shows it: per emoji, how many, whether his, who. */
+function reactionsOf(m: ChatMessage, nameOf: (handle: string) => string) {
+  return [...Map.groupBy(m.reactions, (r) => r.key)].map(([key, list]) => ({
+    count: list.length,
+    key,
+    mine: list.some((r) => r.fromMe),
+    names: list.map((r) => (r.fromMe ? "You" : nameOf(r.sender))),
+  }));
+}
+
+/**
+ * The files `shown` keeps of `stored` (the message as read), as a page names them: each by its part (sealed into a chat
+ * file token by the connector), no Mac path. A part numbers the stored files, as each source's `fileOf` does, so a
+ * sibling file he deleted never shifts it.
+ */
+const filesOf = (stored: ChatMessage, shown: ChatMessage) => {
+  const others = stored.files
+    .filter((f) => f.kind !== "sticker")
+    .map((f) => f.ref);
+  return shown.files.map(({ path: _, ref, ...f }) => {
+    const part: FilePart =
+      f.kind === "sticker" ? "sticker" : { file: others.indexOf(ref) };
+    return { ...f, part };
+  });
+};
+
+/** The page's view of one member chat. */
+interface Member {
+  entry: ChatEntry | undefined;
+  key: string;
+  m: MessagingReads;
+  ref: string;
+  source: MessagingSourceOf;
+}
+
+function memberOf(fold: ChatFoldNow, ref: string): Member {
+  const { chat, source } = chatOf(ref);
+  const s = fold.sources.find((x) => x.name === source);
+  const m = fold.messagingOf(source);
+  if (!(s && m)) {
+    throw new Error(`Not done: "${ref}" is no chat Messaging reads.`);
+  }
+  const key = m.readChatKeyOf()(chat);
+  const canonical = chatRefOf(source, key);
+  return {
+    entry: fold.entries.get(canonical),
+    key,
+    m,
+    ref: canonical,
+    source: s,
+  };
+}
+
+/** The quote of the message `shown` replies to: gone ("Deleted") when he deleted it, else its shown text, its sender and kind. */
+function replyOf(
+  fold: ChatFoldNow,
+  member: Member,
+  taken: Read[],
+  parentId: string
+) {
+  const source = member.source.name;
+  const parent =
+    taken.find((r) => r.m.id === parentId)?.m ??
+    member.m
+      .page(member.key, { around: parentId }, 1)
+      .find((p) => p.id === parentId);
+  const quote = replyShownOf(source, parentId, parent, fold.deletions);
+  const id = messageRefOf(source, parentId);
+  if ("gone" in quote) {
+    return { gone: true as const, id };
+  }
+  return {
+    id,
+    kind: parent?.kind ?? null,
+    preview: quote.preview,
+    senderName: parent?.fromMe ? "You" : (parent?.senderName ?? null),
+  };
+}
+
+/** Who wrote a message, as Life knows them: none for his own. */
+function senderOf(fold: ChatFoldNow, m: ChatMessage, source: string) {
+  if (m.fromMe) {
+    return null;
+  }
+  const ref = fold.people.resolve(m.sender, source as Descriptor["name"]);
+  const party = ref ? fold.people.partyOf(ref) : undefined;
+  return {
+    name: party?.name ?? m.senderName ?? m.sender,
+    picture: party?.picture ?? null,
+    ref,
+  };
+}
+
+/** Each message as its page shows it (newest first): deletions applied, quotes, reactions, senders, his hidden ones. */
+function shownOf(fold: ChatFoldNow, taken: Read[], pageChat: string) {
+  const nameOf = (source: string) => (handle: string) => {
+    const person = fold.people.resolve(handle, source as Descriptor["name"]);
+    return person ? fold.people.partyOf(person).name : handle;
+  };
+  return taken.flatMap(({ m, stream }) => {
+    const [shown] = chatMessagesShownOf(stream.source, [m], fold.deletions);
+    if (!shown) {
+      return [];
+    }
+    const isCall = stream.key.startsWith("calls:");
+    const chat = isCall ? pageChat : stream.key;
+    const parentId = isCall ? null : shown.replyTo;
+    return [
+      {
+        at: shown.at,
+        call: shown.call,
+        chat,
+        deleted: shown.deleted,
+        delivery: shown.delivery,
+        edited: shown.edited,
+        files: filesOf(m, shown),
+        fromMe: shown.fromMe,
+        hidden: (fold.marks[chat]?.hidden ?? []).includes(shown.id),
+        id: messageRefOf(stream.source, shown.id),
+        kind: shown.kind,
+        link: shown.link,
+        reactions: reactionsOf(shown, nameOf(stream.source)),
+        replyTo: parentId
+          ? replyOf(fold, memberOf(fold, chat), taken, parentId)
+          : null,
+        sender: senderOf(fold, shown, stream.source),
+        sticker: shown.sticker,
+        text: shown.text,
+      },
+    ];
+  });
+}
+
+/** A member chat as a merged page's header names it (each with its own read point, `mine`). */
+const mergedOf = (member: Member) => {
+  const e = member.entry;
+  const last = e?.summary.last;
+  return {
+    last: last && {
+      at: last.at,
+      id: messageRefOf(member.source.name, last.id),
+    },
+    lastIncoming: e?.summary.lastIncoming
+      ? {
+          at: e.summary.lastIncoming.at,
+          id: messageRefOf(member.source.name, e.summary.lastIncoming.id),
+        }
+      : null,
+    mine: e?.mine ? messageRefOf(member.source.name, e.mine.id) : null,
+    ref: member.ref,
+    unread: e?.unread ?? 0,
+  };
+};
+
+/** The open card of the newest of `members` that has one, as a page shows it. */
+function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
+  const card = members
+    .flatMap((x) => fold.cards.get(x.ref)?.at(-1) ?? [])
+    .at(0);
+  return card
+    ? {
+        bubbles: [draftWordsOf(card)],
+        by: "agent" as const,
+        decision: card.id,
+        onMessage: card.draft?.onMessage ?? null,
+      }
+    : null;
+}
+
+/** A page centred on one message (`around`, a message ref of that chat's source) of one chat, with the calls of the range it spans. */
+function aroundPage(
+  members: Member[],
+  chats: Stream[],
+  calls: (range: { before: Date; since: Date }) => Stream[],
+  around: string,
+  limit: number
+): ReturnType<typeof pageOver> {
+  const [member] = members;
+  const [stream] = chats;
+  if (!(member && stream) || members.length > 1) {
+    throw new Error("Not done: around takes one chat.");
+  }
+  const id = readIdOf(around, member.source.name);
+  const rows = member.m.page(member.key, { around: id }, limit);
+  const callStreams = calls({
+    before: new Date(Date.parse(rows[0]?.at ?? FAR.toISOString()) + 1),
+    since: new Date(rows.at(-1)?.at ?? EPOCH),
+  });
+  const taken = mergeNewestFirst([
+    rows.map((m) => ({ m, stream })),
+    ...callStreams.map((s) => s.read({}).map((m) => ({ m, stream: s }))),
+  ]);
+  return { isEnd: false, streams: [...chats, ...callStreams], taken };
+}
+
+/** The page's chat: one chat's name, picture and what it takes, or a person's, with each member chat (merged). */
+function headerOf(
+  fold: ChatFoldNow,
+  request: ChatPageRequest,
+  members: Member[]
+) {
+  const [head] = members;
+  const e = head?.entry;
+  const networkReach = fold.reach.get(head?.source.name ?? "") ?? {
+    state: "ok" as const,
+  };
+  if (request.person) {
+    const party = fold.people.partyOf(request.person);
+    return {
+      isGroup: false,
+      members: 2,
+      merged: members.map(mergedOf),
+      name: party.name,
+      networkReach,
+      person: request.person,
+      picture: party.picture ?? null,
+      ref: null,
+      sendVia: members.map((x) => x.ref),
+    };
+  }
+  return {
+    isGroup: Boolean(e?.summary.isGroup),
+    members: (e?.summary.members.length ?? 0) + 1,
+    name: e ? chatRowNameOf(e, fold.people) : (head?.key ?? ""),
+    networkReach,
+    picture: e ? chatPictureOf(e, fold) : null,
+    ref: head?.ref ?? null,
+    takes: head?.source.send?.takes(head.key) ?? null,
+  };
+}
+
+/** One chat's read points as message refs: his (the later of the network's and Life's), and theirs; none on a merged page. */
+function readThroughOf(member: Member | undefined) {
+  const e = member?.entry;
+  const refOf = (id: string | null | undefined) =>
+    member && id ? messageRefOf(member.source.name, id) : null;
+  return {
+    delivered: refOf(e?.through?.delivered),
+    mine: refOf(e?.mine?.id),
+    theirs: refOf(e?.through?.theirs),
+  };
+}
+
+/**
+ * A page's cursors and whether it is the chat's start: `earlier` past its oldest row, `later` past its newest, none where
+ * nothing is left that way. One chat's streams share one keyset, so its cursor is the page's own end row, which bounds
+ * every stream; a merged page's has one per stream.
+ */
+function endsOf(
+  page: ReturnType<typeof pageOver>,
+  single: boolean,
+  direction: "before" | "after" | "around",
+  hasBefore: boolean
+) {
+  const cursorAt = (pick: "oldest" | "newest") => {
+    const end = pick === "oldest" ? page.taken.at(-1) : page.taken[0];
+    if (!end) {
+      return null;
+    }
+    return single
+      ? encode(cursorOfRow(end.m))
+      : encode(cursorsAfter(page.streams, page.taken, pick));
+  };
+  const isStart = direction === "before" && page.isEnd;
+  const hasNewer =
+    direction === "around" ||
+    (direction === "before" && hasBefore) ||
+    (direction === "after" && !page.isEnd);
+  return {
+    earlier: isStart ? null : cursorAt("oldest"),
+    isStart,
+    later: hasNewer ? cursorAt("newest") : null,
+  };
+}
+
+/** The page's chats: the one asked, or the person's 1:1 chats, newest first. */
+const membersOf = (fold: ChatFoldNow, request: ChatPageRequest) =>
+  request.chat
+    ? [memberOf(fold, request.chat)]
+    : [...fold.entries.values()]
+        .filter((e) => personOfChat(e, fold.people) === request.person)
+        .sort((a, b) => byInstant(b.summary.last.at, a.summary.last.at))
+        .map((e) => memberOf(fold, e.ref));
+
+/**
+ * A chat page (`read_chat_page`), over the fold `readFold` keeps and each source in `callSources` with calls: one chat
+ * (`chat`) or one person's 1:1 chats merged (`person`), before, after or around a message, at most 60.
+ */
+export function chatPageReader(
+  readFold: () => Promise<ChatFoldNow>,
+  callSources: () => CallSource[] = () =>
+    enabledSources().filter((d) => d.callsWith)
+) {
+  return async (request: ChatPageRequest) => {
+    if (Boolean(request.chat) === Boolean(request.person)) {
+      throw new Error("Not done: name exactly one of chat or person.");
+    }
+    const limit = Math.min(request.limit ?? 50, LIMIT_MAX);
+    const fold = await readFold();
+    const members = membersOf(fold, request);
+    const pageChat = members[0]?.ref ?? "";
+    const keys = [
+      ...new Set(
+        members.flatMap((x) => contactKeyOfChat(x.entry, x.source) ?? [])
+      ),
+    ];
+    const chats: Stream[] = members.map((x) => ({
+      key: x.ref,
+      read: (at) => x.m.page(x.key, at, limit),
+      source: x.source.name,
+    }));
+    const calls = (range: { before: Date; since: Date }) =>
+      callStream(callSources(), keys, pageChat, () => range);
+    let direction: "before" | "after" | "around" = "before";
+    if (request.around) {
+      direction = "around";
+    } else if (request.after) {
+      direction = "after";
+    }
+    const page =
+      direction === "around"
+        ? aroundPage(members, chats, calls, request.around ?? "", limit)
+        : pageOver(
+            chats,
+            calls,
+            cursorOfPage(request[direction]),
+            direction,
+            limit
+          );
+    const single = members.length === 1;
+    const ends = endsOf(page, single, direction, Boolean(request.before));
+    return {
+      chat: headerOf(fold, request, members),
+      draft: pageDraftOf(fold, members),
+      ...ends,
+      messages: shownOf(fold, page.taken, pageChat),
+      readThrough: readThroughOf(single ? members[0] : undefined),
+    };
+  };
+}

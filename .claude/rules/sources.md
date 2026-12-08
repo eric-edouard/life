@@ -19,7 +19,7 @@ Moved from the root `AGENTS.md`.
   read-only; only the apps of enabled sources are kept open (`keptStores`). The bridges' homeserver is the buffer
   before the archive's copy: its `redaction_retention_period` stays null, its rooms are never purged and its database is
   never made again (the copy counts its event numbers) (his OK of the
-  new archive files `line.sqlite`, `instagram.sqlite`, 29 Oct 2026; `screen.sqlite`, 4 Nov 2026; the table `phone_calls` in `whatsapp.sqlite`, his "any architectural change" for calls, 5 Nov 2026; `phone.sqlite`, table `calls`, 10 Nov 2026; `messenger.sqlite`, his ask for the Messenger bridge, 14 Nov 2026; `github.sqlite`, the issues and comments of the repos he listed, 19 Nov 2026, kept but no longer copied (GitHub left, 30 Nov 2026); `gmail.sqlite`, a full, append-only copy of each mailbox he signs in with Google, his "Archive, full copy", 28 Nov 2026; one-time migration of bridged Matrix-shaped archives to drop `unique (chat, eventId, text, deleted)` on `messages` so `A -> B -> A` edit reverts append cleanly, 2 Dec 2026; the same for `whatsapp.sqlite`'s `unique (chat, id, type, text, media)`, 8 Dec 2026).
+  new archive files `line.sqlite`, `instagram.sqlite`, 29 Oct 2026; `screen.sqlite`, 4 Nov 2026; the table `phone_calls` in `whatsapp.sqlite`, his "any architectural change" for calls, 5 Nov 2026; `phone.sqlite`, table `calls`, 10 Nov 2026; `messenger.sqlite`, his ask for the Messenger bridge, 14 Nov 2026; `github.sqlite`, the issues and comments of the repos he listed, 19 Nov 2026, kept but no longer copied (GitHub left, 30 Nov 2026); `gmail.sqlite`, a full, append-only copy of each mailbox he signs in with Google, his "Archive, full copy", 28 Nov 2026; one-time migration of bridged Matrix-shaped archives to drop `unique (chat, eventId, text, deleted)` on `messages` so `A -> B -> A` edit reverts append cleanly, 2 Dec 2026; the same for `whatsapp.sqlite`'s `unique (chat, id, type, text, media)`, 8 Dec 2026; the index `messages_by_chat_at` on `whatsapp.sqlite`'s `messages`, for a chat's page, his "new archive tables: yes", 8 Dec 2026; the same index on every Matrix-shaped store, the tables `reactions` and `stickers` in each bridged store and `message_details` in each bridged store and `whatsapp.sqlite`, his "new archive tables: yes", 8 Dec 2026).
 
 - **An archive table of versions never puts a unique key on a field an edit changes** (text, media): an edit reverted (`A -> B -> A`) is a new version; dedupe against the message's latest version in code (#1928).
 
@@ -34,3 +34,18 @@ Moved from the root `AGENTS.md`.
   (`voice-server/voice-server-contract.test.ts` checks them against `apps/voice/apps/server/openapi.json`).
 
 - **Every desk-polled archive reader must bound `m.at`:** never pass `new Date(0)` or scan unindexed `messages` without a lower time bound (e.g. `CALL_CONTEXT` or a bounded max call age).
+  One exemption: the gateway's Messaging reads over the `(chat, at)` index (the chat fold's cold `chatList`, a chat
+  page's calls range, `host/chat-fold.ts`, `host/chat-page.ts`). A desk-polled reader is never exempt.
+
+- **Stores another app holds open are read by stat, never a watch:** chat.db and ChatStorage (`inPlaceFiles`, the
+  `-wal` beside each) change in place while imagent and WhatsApp keep them open, so a watch never hears them;
+  `chat-sync` reads their stat every 500 ms (`core/file-trigger.ts`), as Reminders' store is read.
+
+- **Chat rows never enter `messages`:** an `m.reaction` or `m.sticker` (and its redaction) goes to `reactions` or
+  `stickers`, a version's details to `message_details` (`sources/bridged-details.ts`, `sources/whatsapp-details.ts`).
+  `messages`' readers have no type filter, so a row there would reach units and arrive as `message.received`.
+
+- **Only the archive process copies.** Another process asks for one store's copy by rewriting
+  `ARCHIVE/copy-now/<source>.stamp` (`COPY_NOW_DIR`, a copy ask); the archive loop copies that store alone, at most once
+  a second (asks inside it coalesce into one copy after it). A copy says what it wrote (`Copied`): `messages` touch
+  `MESSAGES_ARRIVED`, chat rows alone `CHATS_CHANGED` (no unit build wakes).

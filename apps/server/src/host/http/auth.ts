@@ -1,4 +1,5 @@
 import { type JWTVerifyGetKey, jwtVerify } from "jose";
+import { text } from "./http";
 
 // The owner's sign-in, for the connector (/mcp, a Bearer token): Life's own issuer
 // (`oauth.ts`) issues the tokens for Life's resource; this checks them.
@@ -56,3 +57,16 @@ export function ownerTokens({
   };
 }
 export type Verify = ReturnType<typeof ownerTokens>;
+
+/** Whether a request's `Authorization` header is his own app's token (no agent claim): none when it is, else its 401 or 403. */
+export async function isHis(verify: Verify, header: string | undefined) {
+  const auth = await verify(
+    header?.startsWith("Bearer ") ? header.slice(7) : ""
+  );
+  if ("refusal" in auth) {
+    return auth.refusal === "forbidden"
+      ? text("forbidden", 403)
+      : text("unauthorized", 401);
+  }
+  return auth.extra?.agent ? text("his app's token only", 403) : undefined;
+}

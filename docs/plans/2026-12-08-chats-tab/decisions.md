@@ -1,0 +1,54 @@
+# Messaging tab: owner's decisions (8 Dec 2026)
+
+- Name: **Messaging** (the tab). "Inbox" stays his asks.
+- Amend the dated picks: "one thread, no tab bar" (23 Nov), "never an endless scroll" (28 Nov), "reactions only 👎 👍 🤩 👀" in the Messaging tab.
+- "Go to full conversation": handle both beautifully, open in Life's Messaging tab or in the real app. The real app's thread is always one tap away and looks good.
+- A chat = one conversation on one app, or one person merged across apps: **both, a setting**.
+- Email is **not** in the list.
+- Calls show **inside** a conversation only.
+- Unread and mark read: wanted (investigate how it works).
+- Mute, archive, pin: all.
+- Media gallery: no.
+- Stickers and GIFs: render as well as possible; no sending.
+- Link previews: yes. Forward and copy: yes. Typing indicators: yes, wherever possible. "Edited" labels: yes.
+- Messages others deleted: shown muted and small under "deleted".
+- New chat or group: not for now. Multiple accounts per platform: parked. iPad and Duo layout: not yet.
+- Quick draft suggestions: build.
+- Group pictures: the group's own image when there is one, else stacked avatars (cap, then "+N").
+- Someone writes while he types: update the thread at once; a send after the thread moved is blocked with a clear explanation, then it flows on (fresh agent draft; his manual edit kept as his draft).
+- "Not sent": make it look good.
+- Bridge down or Mac asleep: a global toast; actions and the send button muted.
+- Languages: Life should know which languages he speaks and which he wants translated; build it if missing.
+- Notifications: user-configurable per platform, chat and person. The flow that matters: the real app notifies the message; when a draft is ready, Life notifies "Draft for X is ready: <draft text>". Tapping opens that chat with the draft, straight there with a loading state, never the last or default screen.
+
+## Second round (8 Dec 2026)
+
+- New archive tables for reactions, replies, read state, stickers, typing: **yes**.
+- Sending: what he types becomes his own card, Send is his answer; it replaces an agent's open draft in that chat: **yes**.
+- Face ID on send: **a user preference**.
+- Several messages in a row send as he goes (reopens the 28 Nov batch parking): **yes**.
+- Drafts: **no monthly cap**; draft only when contextually needed.
+- Translating his text into theirs through his model provider: **OK**; prefer an on-device iOS model where it can.
+- Voice notes: **transcribe**, show the transcript nicely, and while playing color the words live as the playhead moves (as in voice naming).
+- Search across all chats: **yes, make it look nice**.
+
+## Overnight run (8 Dec 2026)
+
+- Screens that pass the UI review pass (fresh reviewer + design critic, light and dark) count as approved for the overnight build; he may redo any in the morning.
+- Every PR merges to main on its Gemini debt verdict, phone PRs included.
+- The spec, the amended design picks and the new SECURITY.md lines are approved by the Gemini plan review; he reads the summary in the morning email.
+- Batching: 4 PRs (Mac data, Mac acts, phone list/search/thread, phone rest), one plan review over the spec, in-workflow adversarial checks, one Gemini verdict per PR, gate once per PR, one phone install at the end.
+
+## Start and open decisions (8 Dec 2026, evening)
+
+- The overnight GO comes from the "Triage Open Issues" thread once audit wave 2 has merged (his instruction there). Then: fetch, rebase on origin/main, re-read architecture.md, glossary.md, .claude/rules/ and docs/plans/2026-12-08-architecture-audit/report.md, and build on the new seams.
+- Run 0's open decisions (open-questions.md §3), unanswered when he went to bed: take the conservative defaults. Read receipts and typing sent to networks are off by default behind a switch; mute, pin, archive and mark-unread are Life-only; no deletion of the WhatsApp duplicates (query fix only); outgoing translation is on-device by default, his provider one tap away; his languages become structured on his truth/ entry and Person.language becomes a list (truth writes only through changeDirectoryEntry; the backfill of 18 entries waits for his OK in the morning).
+- Waits on him: granting Accessibility through the new setup step (built behind a live test), the Telegram re-login, and his OK on turning contacts' language into a list.
+
+## Third round (8 Dec 2026, night)
+
+- His languages (his truth, his words "this is my truth"): he speaks **English and French** fluently, no translation needed. **Thai is translated.** Rule: translate anything not English or French into his memory language. Write it to his truth/ entry through changeDirectoryEntry once the languages field exists (PR B), quoting his words.
+- iMessage connector setup on the Mac: a nice onboarding step for the Accessibility (and Automation) permission platform-imessage needs, baked into the iMessage connector setup.
+- Contacts' language becomes a list of any languages; the 18 existing values carry over (his OK, 8 Dec night).
+- Communication styles, 100% of drafts, kept fresh (his word). Today: agents get the style in their packet (desk/door/agent-actions.ts, matters/matter-list.ts) and are told to draft "as he writes to that person", but nothing checks it; styles exist only for people with a page and a 1:1 chat or mail (none for groups); refreshed nightly, a person at most weekly, 200 calls a night. Build in PR B: every draft and quick suggestion is written with the style by construction (a test fails without it); a style per group chat (how he writes there); a style made on demand when a draft needs one that doesn't exist; refresh on events (his sent or hand-edited drafts first, then a debounced count of new messages) instead of weekly only.
+- Multi-bubble drafts (8 Dec night): when his communication style with someone is several short messages in a row, the draft is several bubbles (style-driven, not a fixed count) on one card, all shown as drafts. Send sends them in order, 1 s apart, each bubble turning from draft to sent as it goes. Each bubble is sent exactly as shown, once. If a send fails or someone writes mid-sequence, the rest stay unsent with the clear "Not sent" state. Edit-as-is, quick suggestions and translation work per bubble. PR B (draft shape, send loop) and PR D (UI).

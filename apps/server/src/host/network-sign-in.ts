@@ -1,15 +1,15 @@
 import { z } from "zod";
 import { clock, MIN } from "../core/clock";
 import { WINDOWS } from "../core/platform";
+import { REFUSED } from "../sources/matrix-homeserver";
 import {
   isBridgeAdded,
   type LoginStep,
-  REFUSED,
   readLogins,
   signInOf,
   startLogin,
   submitLoginStep,
-} from "../sources/matrix";
+} from "../sources/matrix-login";
 import { NETWORKS, type Network } from "../sources/networks";
 import { rememberForm } from "../sources/remembered-sign-in";
 import { pendingAppKeys } from "./app-keys";

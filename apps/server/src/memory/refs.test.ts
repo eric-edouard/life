@@ -156,3 +156,23 @@ test("deepLinkOf derives kind from parseRef, accepts bare party refs, and refuse
     "life://open?kind=decision&ref=person%3Ainf_kit"
   );
 });
+
+test("chat-ref-parses-as-chat: a chat ref is a chat, never a conversation, and a card's link to it is tagged chat", () => {
+  expect(parseRef("chat:whatsapp|x")).toEqual({
+    chat: "x",
+    id: "chat:whatsapp|x",
+    kind: "chat",
+    source: "whatsapp",
+  });
+  // The chat key may hold anything after the first |.
+  expect(parseRef("chat:line|!a|b:life.local")).toMatchObject({
+    chat: "!a|b:life.local",
+    kind: "chat",
+  });
+  expect(parseRef("chat:nowhere|x")).toMatchObject({
+    error: expect.stringContaining("not a chat ref"),
+  });
+  expect(lifeLinksOf("[Ben](life:chat:whatsapp|x)")).toEqual([
+    { kind: "chat", ref: "chat:whatsapp|x" },
+  ]);
+});

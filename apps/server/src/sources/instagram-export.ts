@@ -21,7 +21,7 @@ import {
   readBridged,
 } from "./bridged";
 import type { ExportDoor } from "./contract";
-import { BRIDGES, readHomeserverRooms } from "./matrix";
+import { BRIDGES, readHomeserverRooms } from "./matrix-homeserver";
 import { networkNamed } from "./networks";
 
 // Instagram's own export of his account (Meta's "Download your information", JSON), brought into the Instagram

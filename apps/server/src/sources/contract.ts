@@ -1,5 +1,14 @@
 import { existsSync } from "node:fs";
+import type { FilePart } from "../core/chat-file-token";
 import type { SourceName } from "../core/names";
+import type {
+  ChangeCursor,
+  ChatCursor,
+  ChatFile,
+  ChatMessage,
+  ChatSummary,
+  ReadThrough,
+} from "../records/chat-message";
 import type { IntegrationTerms } from "../records/integration";
 import type { SourceEvent, SourceFile } from "../records/source";
 import type { Network } from "./networks";
@@ -26,8 +35,17 @@ export interface Newest {
 }
 
 /**
+ * What one copy of a store wrote: `messages`, the new rows of its `copies` table (versions, with their files); `chatRows`,
+ * the rows beside them only a chat page reads (chat reactions, stickers, message details), 0 for a store with none.
+ */
+export interface Copied {
+  chatRows: number;
+  messages: number;
+}
+
+/**
  * An app's own store the archive copies (`archive.ts`), because the app wipes what is deleted or ages out. `app` writes
- * it and is kept running: closed, it receives nothing. `copy` copies what is new and says how many versions (none for a
+ * it and is kept running: closed, it receives nothing. `copy` copies what is new and says what it wrote (none for a
  * store Life no longer copies, which stays in the archive and its exports); `copies` is the table each copy is a row of.
  * `deleted`: what the app deletes is kept in the archive's `deleted` view, `media` its column that names a copied file.
  */
@@ -35,8 +53,8 @@ export interface AppStore {
   /** The app that writes it, kept open; none for a bridge (the bridges' one job keeps it running). */
   app?: string;
   copies: string;
-  /** Copies what is new into the archive and counts it (a chat's > 0 marks `MESSAGES_ARRIVED`), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
-  copy?: () => number | Promise<number>;
+  /** Copies what is new into the archive (a chat's `messages` mark `MESSAGES_ARRIVED`, its `chatRows` `CHATS_CHANGED`), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
+  copy?: () => Copied | Promise<Copied>;
   deleted?: { media?: string };
 }
 /**
@@ -124,10 +142,70 @@ export interface NewRow {
   row: number;
 }
 
-/** A picture someone shows on a source (a person picture, `docs/glossary.md`), by the handles Life reads them as. */
+/** A picture someone shows on a source (a person picture, `docs/glossary.md`), by the handles Life reads them as; a group chat's own image (a chat picture) by its `chat` key. */
 export interface Picture {
   bytes: Uint8Array;
+  chat?: string;
   handles: string[];
+}
+
+/**
+ * A chat source's reads for Messaging (glossary "messaging reads"): its chats and their pages, read live or from the
+ * archive. Every read bounds `at` or reads through a `(chat, …)` index (`messaging-query-plans.test.ts`). Ids are the ids
+ * `read` gives; chats are canonical keys (`readChatKeyOf`).
+ */
+export interface MessagingReads {
+  /**
+   * Rows past `from` in every table a chat page reads (messages, reactions, stickers, details, edit versions): the chats
+   * they moved and the messages, each by its read id and chat. Not `incoming`, which gives only a message's first row and
+   * feeds agents.
+   */
+  changed: (from: ChangeCursor) => {
+    chats: string[];
+    messages: { chat: string; id: string }[];
+    to: ChangeCursor;
+  };
+  /**
+   * Each chat's newest message, name, group flag and members, newest first: chats whose newest message is at or after
+   * `since` and before `before`, plus every chat in `chats` whatever its age.
+   */
+  chatList: (
+    since: Date,
+    before?: Date,
+    options?: { chats?: string[] }
+  ) => ChatSummary[];
+  /**
+   * The chat a homeserver room is (`/sync`): a bridged source answers for its portal rooms, WhatsApp for its bridge's.
+   * None for a room it doesn't own.
+   */
+  chatOfRoom?: (room: string) => string | undefined;
+  /** The file a chat file token names, read now; none when the message or that part is gone. */
+  fileOf: (chat: string, id: string, part: FilePart) => ChatFile | undefined;
+  /**
+   * For a store that changes rows in place (iMessage, native WhatsApp): one fingerprint per chat with messages in the
+   * last 7 days, read live, over receipts, unread counts, edits and unsends. None where every change is a new row.
+   */
+  inPlace?: () => Map<string, string>;
+  /** The store files whose change means `inPlace` may have moved, read by stat (the apps hold them open). */
+  inPlaceFiles?: string[];
+  /**
+   * One chat's messages newest first: strictly before or after an `(at, id)` cursor, the newest without one, or centred
+   * on the message `around` (a read id).
+   */
+  page: (
+    chat: string,
+    at: { after?: ChatCursor; around?: string; before?: ChatCursor },
+    limit: number
+  ) => ChatMessage[];
+  /**
+   * The chat key rule read once: the canonical key of any key a chat is stored or drafted under (WhatsApp folds a `@lid`
+   * to its phone JID; else itself). Read it once per call and apply it to every key.
+   */
+  readChatKeyOf: () => (key: string) => string;
+  /** Read through, live from the network's own store, of each chat given (canonical keys). */
+  readThrough: (chats: string[]) => Map<string, ReadThrough>;
+  /** Every text version of one message, oldest first, each with its edit's instant; empty when it was never edited. */
+  versions: (chat: string, id: string) => { at: string; text: string }[];
 }
 
 /** When a message was written, by its id: its versions' first and last instants, which its source's `read` then reads. */
@@ -176,6 +254,11 @@ export type Descriptor = {
   bridge?: Network;
   /** How many days back `chats --chat` reads it. */
   chatDays?: number;
+  /**
+   * A source with calls but no messaging reads (glossary "calls with"): its 1:1 calls in `[since, before)` whose other
+   * party's contact key (`writtenContactKeyOf`) is one of `keys`, raw (the host applies deletions).
+   */
+  callsWith?: (keys: string[], since: Date, before: Date) => SourceEvent[];
   /** Whether a chat is a group, told by its id: then every other chat is 1:1, whatever handles one person wrote from. */
   group?: (chat: string) => boolean;
   /** The handle a 1:1 chat's key holds (who wrote a fact that predates `speakerFrom`). */
@@ -199,6 +282,8 @@ export type Descriptor = {
   capturesOnItsOwn?: true;
   /** What keeps it from being read now (a permission, an app never opened, a part not set up); nothing when it can be. */
   missing?: () => string | undefined;
+  /** Its chats as Messaging reads them (glossary "messaging reads"); none for a source Messaging doesn't list. */
+  messaging?: MessagingReads;
   /** How `bun life import` brings in its own export; none for a source without one. */
   exports?: ExportDoor;
   /** Imported from exports: its conversations' units are read only once the import step kept them (the `not-kept` rule). */

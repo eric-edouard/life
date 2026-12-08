@@ -782,6 +782,26 @@ full-text table `unit_search` (title, a chapter's or repo-day's summary, verdict
 episodes' day files (`readEpisodesWith`, `memory/person-episodes.ts`). Delete it (with its
 `-wal` and `-shm` files) any time. Agents read it, and the pages, through `bun life memory search|fetch|day|person|area|topics|decisions|chats|places` (read-only).
 
+## The archive's chat rows (not in memory/)
+
+Beside each chat archive's `messages` (`archive/<source>.sqlite`), appended by the archive process only, read only by
+the chat page; nothing of them reaches units (`sources/memory-reads-unchanged.test.ts`):
+
+- `reactions` (bridged stores): one row per version of a chat reaction, `{chat, eventId, onEventId, sender, fromMe, key,
+  at, removed, seenAt}`, unique `(chat, eventId, removed)`: added, then `removed = 1` for its redaction; removed whenever
+  such a row exists, whatever the order. WhatsApp's and iMessage's are read live, never copied.
+- `stickers` (bridged stores): one row per version of a sticker (an `m.sticker`, never a `messages` row), `{chat,
+  eventId, stream, sender, fromMe, at, alt, file, removed, seenAt}`, `file` JSON `{url, mime, name, size, w, h}`, unique
+  `(chat, eventId, removed)` as `reactions`.
+- `message_details` (bridged and WhatsApp stores): one row per message version that carries details or is an edit,
+  `{chat, eventId|id, stream, editedAt, replyTo, kind, preview, thumbnail, seenAt}`; `stream` the version's own order
+  (a bridged event's stream ordering; WhatsApp: the archive rowid of the message's first version), `editedAt` an edit's
+  own time (bridged), `kind` `gif` or `voice` (bridged; WhatsApp's is its row's type), `preview` JSON `{url, title,
+  description, image}`. Read per field by `stream`, never by rowid; no unique key, every write deduped
+  (`insertDetails`, `sources/archived.ts`).
+
+The one-time backfill (bridged) and fill (WhatsApp) of these rows keep their cursors in `LIFE_STATE_DIR/archive-<source>-details.json`.
+
 ## The open-matter index (not in memory/)
 
 `derived/memory/matter-index.json` (`memory/matters/matter-index.ts`): the matter log's open and closing matters as
@@ -806,13 +826,26 @@ the action log, which finds each line's turn by session and instant. Never rewri
 
 ## The owner changes (not in memory/)
 
-`LIFE_STATE_DIR/owner-changes.jsonl`, append-only, one line per change to his settings or his directory:
-`{act: "setting"|"directory", what, ref, allowedBy, at, schemaVersion: 1}`, `ref` the setting's key or the file of
-`truth/` written, `allowedBy` his words (`said`), his app's tap, or his answer to a card. Written only inside
-`changeSetting` (`core/settings.ts`), `changeDirectoryEntry` (`host/change-directory-entry.ts`) and, for his phone's
+`LIFE_STATE_DIR/owner-changes.jsonl`, append-only, one line per change to his settings, his directory or his chat marks:
+`{act: "setting"|"directory"|"chat-marks", what, ref, allowedBy, at, schemaVersion: 1}`, `ref` the setting's key, the
+file of `truth/` written or the chat marks' scopes, `allowedBy` his words (`said`), his app's tap ("his tap in <the
+app's OAuth client name>"), or his answer to a card. Written only inside `changeSetting` (`core/settings.ts`),
+`changeDirectoryEntry` (`host/change-directory-entry.ts`), `changeChatMarks` (`host/chat-marks.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` door, through
 `recordOwnerChange` (`core/owner-changes.ts`); read only by the action log (`host/action-log.ts`). Never rewritten or
 migrated.
+
+## Chat marks (not in memory/)
+
+`LIFE_STATE_DIR/chat-marks.json`, written whole by its one writer, `changeChatMarks` (`host/chat-marks.ts`; schema
+`records/chat-mark.ts`): `{seq, changed: [{seq, scope}], chats: {<chat ref>: {pinned?, mutedUntil?, archived?,
+markedUnread?, hidden?, notify?}}, people: {<person ref>: {notify}}, sources: {<source>: {notify}}}`. `pinned` is an
+order (1 the top), `mutedUntil` an instant or `"always"` (a past instant reads as unmuted), `hidden` at most 500 read
+ids, `notify` `on`, `quiet` or `off`; an unset mark is absent. `seq` rises with each write and `changed` keeps its last
+200 scopes. At most 4,000 chats carry a mark. `LIFE_STATE_DIR/chat-read-through.json`, by the same writer under the
+same lock: `{seq, chats: {<chat ref>: {at, id}}}`, where Life read a chat through, kept only past the network's own.
+Keys are chat refs as written, folded through their source's `readChatKeyOf` when read. State: never rebuilt, migrated by
+hand or exported away.
 
 ## The desk's store (not in memory/)
 

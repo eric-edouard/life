@@ -8,7 +8,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { readSettings, setSettings } from "../core/settings";
-import { BRIDGES, readLogins } from "../sources/matrix";
+import { BRIDGES } from "../sources/matrix-homeserver";
+import { readLogins } from "../sources/matrix-login";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { refuseBridgesOn } from "./bridges";
 import { HOLD, NetworkSignIn, signInToNetwork } from "./network-sign-in";

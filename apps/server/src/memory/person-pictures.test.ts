@@ -60,15 +60,21 @@ test("person-pictures-carry-over-on-error: a failing source preserves its earlie
   const contactId = pictureIdOf(jpg(2));
   const goneId = pictureIdOf(jpg(3));
   const { kept, people } = mergeFailedPictureSources(
-    { "person:anna": [{ id: waId, source: "whatsapp" }] },
     {
-      "person:anna": [
-        { id: contactId, source: "contacts" },
-        { id: goneId, source: "contacts" },
-        { id: waId, source: "whatsapp" },
-      ],
-      // Regression case person-pictures-carry-over-current: merged or removed since, so its pictures go.
-      "person:merged": [{ id: contactId, source: "contacts" }],
+      chats: {},
+      people: { "person:anna": [{ id: waId, source: "whatsapp" }] },
+    },
+    {
+      chats: {},
+      people: {
+        "person:anna": [
+          { id: contactId, source: "contacts" },
+          { id: goneId, source: "contacts" },
+          { id: waId, source: "whatsapp" },
+        ],
+        // Regression case person-pictures-carry-over-current: merged or removed since, so its pictures go.
+        "person:merged": [{ id: contactId, source: "contacts" }],
+      },
     },
     new Set(["contacts"]),
     (file) => file === pictureFileOf(contactId),
@@ -83,4 +89,49 @@ test("person-pictures-carry-over-on-error: a failing source preserves its earlie
   expect(kept.has(pictureFileOf(waId))).toBe(true);
   expect(kept.has(pictureFileOf(contactId))).toBe(true);
   expect(kept.has(pictureFileOf(goneId))).toBe(false);
+});
+
+const GROUP = "chat:whatsapp|120363000000000001@g.us";
+const OTHER_GROUP = "chat:line|!family:life.local";
+
+test("a group chat's own picture is kept as a chat picture by its chat ref, never placed on a person", () => {
+  const { chats, files, index } = personPicturesOf(
+    [],
+    [
+      {
+        pictures: [
+          { bytes: jpg(4), chat: "120363000000000001@g.us", handles: [] },
+          { bytes: jpg(5), handles: ["+15550001"] },
+        ],
+        source: "whatsapp",
+      },
+    ],
+    { ownerOfCard: () => undefined, resolve: () => "person:anna" }
+  );
+  expect(chats).toEqual({ [GROUP]: pictureIdOf(jpg(4)) });
+  expect(index).toEqual({
+    "person:anna": [{ id: pictureIdOf(jpg(5)), source: "whatsapp" }],
+  });
+  // The same 216 px JPEG under its digest id as a person's.
+  expect(files.has(pictureIdOf(jpg(4)))).toBe(true);
+});
+
+test("a group whose picture is removed loses its entry; a source failing for a pass keeps its group pictures and files", () => {
+  const lineId = pictureIdOf(jpg(6));
+  const waId = pictureIdOf(jpg(7));
+  const previous = {
+    chats: { [GROUP]: waId, [OTHER_GROUP]: lineId },
+    people: {},
+  };
+  // LINE failed this pass, WhatsApp read fine and no longer shows its group's picture.
+  const { chats, kept } = mergeFailedPictureSources(
+    { chats: {}, people: {} },
+    previous,
+    new Set(["line"]),
+    () => true,
+    () => false
+  );
+  expect(chats).toEqual({ [OTHER_GROUP]: lineId });
+  expect(kept.has(pictureFileOf(lineId))).toBe(true);
+  expect(kept.has(pictureFileOf(waId))).toBe(false);
 });

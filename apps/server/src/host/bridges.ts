@@ -1,4 +1,6 @@
+import { randomBytes } from "node:crypto";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -6,43 +8,51 @@ import {
   renameSync,
   rmSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { stringify } from "yaml";
 import { forgetCached } from "../core/cached";
 import { oneAtATimeAcross } from "../core/lock";
+import type { SourceName } from "../core/names";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { bundledBridge, WINDOWS } from "../core/platform";
 import { execOk, untilAnswers } from "../core/proc";
-import { writeSecret } from "../core/secret";
+import { SECRETS, writePrivate, writeSecret } from "../core/secret";
 import { keepRunning } from "../core/service";
 import { readSettings, setSettings, settings } from "../core/settings";
 import { forgetSignIn } from "../memory/decisions/fix-decisions";
+import { dayNow } from "../memory/zones";
 import {
   BRIDGES,
-  type CookieStep,
-  cookieValues,
   HOMESERVER_URL,
-  hasStates,
-  isBridgeAdded,
-  type LoginStep,
   OWNER,
-  readBlock,
-  readLogins,
   readOwnerAccount,
   readYaml,
   SERVER,
+} from "../sources/matrix-homeserver";
+import {
+  type CookieStep,
+  cookieValues,
+  hasStates,
+  isBridgeAdded,
+  type LoginStep,
+  readBlock,
+  readLogins,
   startLogin,
   submitLoginStep,
   unlinkBridge,
-} from "../sources/matrix";
+} from "../sources/matrix-login";
 import { NETWORKS, type Network } from "../sources/networks";
 import { pastedValues } from "../sources/pasted-request";
 import { forgetForm, rememberForm } from "../sources/remembered-sign-in";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
 import { messagingStatus } from "./messaging-status";
+import {
+  isPortalJoinGateOpen,
+  type PortalJoins,
+  readPortalJoins,
+} from "./portal-joins";
 import { hasChrome, signInWithChrome } from "./sign-in-browser";
 
 // `bun life bridge [status]|add|link|remove [network]` (docs/use/bridges.md): the one way to set up and remove a bridge;
@@ -58,8 +68,9 @@ const PYTHON = join(VENV, "python");
 const HOMESERVER_YAML = join(SYNAPSE_DIR, "homeserver.yaml");
 const PORT = Number(new URL(HOMESERVER_URL).port);
 
+// 0600, whole or not at all: a bridge's config carries the double-puppet token, the homeserver's its own secrets.
 const writeYaml = (path: string, value: unknown) =>
-  writeFileSync(path, stringify(value, { indent: 2 }));
+  writePrivate(path, stringify(value, { indent: 2 }));
 
 /** The config with each key set (a dotted path), the rest kept. */
 export function withKeys(config: unknown, values: Record<string, unknown>) {
@@ -83,15 +94,80 @@ export function withKeys(config: unknown, values: Record<string, unknown>) {
 const isAdded = (n: Network) => isBridgeAdded(n.name);
 
 /**
- * A bridge's config with catch-up on: what came in while it was signed out or stopped is bridged once it is back (up to
- * 500 messages a chat). A chat first seen keeps the bridge's own initial count (50): a chat begun while signed out
- * would lose its messages at 0 (`docs/use/bridges.md`).
+ * A bridge's config as Life keeps it (`healBridges`, the add path). Catch-up on: what came in while it was signed out or
+ * stopped is bridged once it is back (up to 500 messages a chat); a chat first seen keeps the bridge's own initial count
+ * (50), since a chat begun while signed out would lose its messages at 0 (`docs/use/bridges.md`). Double puppeting on
+ * only while the portal joins gate is open and lists `network` (it joins his account to every portal of that network):
+ * the token as this homeserver's secret, his real-app tags and mutes bridged after a room's creation too. Otherwise the
+ * gate closes: the secret removed, both flags back to the bridges' default, so a pass then a fail leaves the config as it
+ * was. The example's `example.com` entry stays: no account lives there, so mautrix never uses it.
  */
-export const withCatchUp = (config: unknown) =>
-  withKeys(config, {
+export function bridgeConfigOf(
+  config: unknown,
+  {
+    asToken,
+    gate,
+    network,
+  }: { asToken: string | null; gate: PortalJoins; network: SourceName }
+) {
+  const on = Boolean(
+    asToken && isPortalJoinGateOpen(gate) && gate.doublePuppet.includes(network)
+  );
+  const had = (config as { double_puppet?: { secrets?: object } }).double_puppet
+    ?.secrets;
+  const kept = Object.fromEntries(
+    Object.entries(had ?? {}).filter(([server]) => server !== SERVER)
+  );
+  return withKeys(config, {
     "backfill.enabled": true,
     "backfill.max_catchup_messages": 500,
+    "bridge.mute_only_on_create": !on,
+    "bridge.tag_only_on_create": !on,
+    ...(on || had
+      ? {
+          "double_puppet.secrets": on
+            ? { ...kept, [SERVER]: `as_token:${asToken}` }
+            : kept,
+        }
+      : {}),
   });
+}
+
+/**
+ * The double-puppet token, the registration listed on the homeserver, while the gate is open for any network; none,
+ * and the registration unlisted, otherwise. The registration (`SECRETS.doublePuppet`) is made once: no pushes (empty
+ * `url`), his user alone, not exclusive, tokens random and never printed.
+ */
+export function doublePuppetTokenOf(gate: PortalJoins) {
+  const on = isPortalJoinGateOpen(gate) && gate.doublePuppet.length > 0;
+  if (on && !existsSync(SECRETS.doublePuppet)) {
+    writeYaml(SECRETS.doublePuppet, {
+      as_token: randomBytes(32).toString("hex"),
+      hs_token: randomBytes(32).toString("hex"),
+      id: "life-doublepuppet",
+      namespaces: {
+        users: [
+          { exclusive: false, regex: `^${OWNER.replaceAll(".", "\\.")}$` },
+        ],
+      },
+      rate_limited: false,
+      sender_localpart: "life-doublepuppet",
+      url: null,
+    });
+  }
+  setRegistration(SECRETS.doublePuppet, on);
+  return on ? String(readYaml(SECRETS.doublePuppet).as_token) : null;
+}
+
+/** Writes a bridge's changed config: once a day, its last state kept first beside it (`config.yaml.<date>`, 0600). */
+export function writeBridgeConfig(path: string, config: unknown) {
+  const dated = `${path}.${dayNow()}`;
+  if (existsSync(path) && !existsSync(dated)) {
+    copyFileSync(path, dated);
+    chmodSync(dated, 0o600);
+  }
+  writeYaml(path, config);
+}
 
 /**
  * The one job's program: the homeserver and every added bridge (a folder holding its config, run as `./bridge`), each
@@ -140,7 +216,7 @@ export function syncBundledBridge(built: string, bin: string): boolean {
 
 /**
  * The daily heal, when the homeserver is set up: each added bridge updated from the app's bundled binary when it differs,
- * its config given catch-up (`withCatchUp`), the one job restarted, then each added bridge answering with its
+ * its config made what Life keeps (`bridgeConfigOf`), the one job restarted, then each added bridge answering with its
  * logins' states (`hasStates`). A restart makes each bridge check its login
  * anew, so one that hung while saying CONNECTED (LINE, 5 Nov 2026) is running again or shows why not on the status
  * snapshot.
@@ -150,15 +226,17 @@ export async function healBridges() {
     return;
   }
   await inBridgeTurn(async () => {
+    const gate = readPortalJoins();
+    const asToken = doublePuppetTokenOf(gate);
     for (const n of NETWORKS.filter(isAdded)) {
       const built = bundledBridge(n.name);
       if (built && existsSync(built)) {
         syncBundledBridge(built, join(BRIDGES, n.name, "bridge"));
       }
       const config = readYaml(configPath(n));
-      const caughtUp = withCatchUp(config);
-      if (!Bun.deepEquals(config, caughtUp)) {
-        writeYaml(configPath(n), caughtUp);
+      const kept = bridgeConfigOf(config, { asToken, gate, network: n.name });
+      if (!Bun.deepEquals(config, kept)) {
+        writeBridgeConfig(configPath(n), kept);
       }
     }
     await restartBridges();
@@ -278,20 +356,21 @@ async function addHomeserver() {
   );
 }
 
-/** The registrations the homeserver loads, one per bridge. */
-function setRegistration(network: string, on: boolean) {
+/** The registrations the homeserver loads (`path`, one registration file), the one writer of its list. */
+function setRegistration(path: string, on: boolean) {
   const c = readYaml(HOMESERVER_YAML);
-  const path = join(BRIDGES, network, "registration.yaml");
-  const files = ((c.app_service_config_files ?? []) as string[]).filter(
-    (f) => f !== path
-  );
+  const listed = (c.app_service_config_files ?? []) as string[];
+  const files = listed.filter((f) => f !== path);
+  if (listed.includes(path) === on) {
+    return;
+  }
   writeYaml(HOMESERVER_YAML, {
     ...c,
     app_service_config_files: on ? [...files, path] : files,
   });
 }
 
-/** Its config, the first time: this homeserver, SQLite, him as its admin, catch-up on. */
+/** Its config, the first time: this homeserver, SQLite, him as its admin, kept as `bridgeConfigOf` says. */
 async function writeConfig(n: Network, bin: string, dir: string) {
   const config = configPath(n);
   await execOk([bin, "-c", config, "-e"], { cwd: dir });
@@ -299,29 +378,37 @@ async function writeConfig(n: Network, bin: string, dir: string) {
     Record<string, Record<string, unknown>>
   >;
   const appservice = c.appservice ?? {};
+  const gate = readPortalJoins();
   writeYaml(
     config,
-    withCatchUp({
-      ...c,
-      appservice: {
-        ...appservice,
-        address: `http://127.0.0.1:${appservice.port}`,
-        public_address: undefined,
+    bridgeConfigOf(
+      {
+        ...c,
+        appservice: {
+          ...appservice,
+          address: `http://127.0.0.1:${appservice.port}`,
+          public_address: undefined,
+        },
+        bridge: { ...c.bridge, permissions: { [OWNER]: "admin" } },
+        database: {
+          ...c.database,
+          type: "sqlite3-fk-wal",
+          uri: `file:${n.name}.db?_txlock=immediate`,
+        },
+        homeserver: {
+          ...c.homeserver,
+          address: HOMESERVER_URL,
+          domain: SERVER,
+        },
       },
-      bridge: { ...c.bridge, permissions: { [OWNER]: "admin" } },
-      database: {
-        ...c.database,
-        type: "sqlite3-fk-wal",
-        uri: `file:${n.name}.db?_txlock=immediate`,
-      },
-      homeserver: { ...c.homeserver, address: HOMESERVER_URL, domain: SERVER },
-    })
+      { asToken: doublePuppetTokenOf(gate), gate, network: n.name }
+    )
   );
   await execOk(
     [bin, "-g", "-c", config, "-r", join(dir, "registration.yaml")],
     { cwd: dir }
   );
-  setRegistration(n.name, true);
+  setRegistration(join(BRIDGES, n.name, "registration.yaml"), true);
 }
 
 /** Why a messaging network can't be added on Windows, the CLI's line and the sign-in's alike. */
@@ -602,7 +689,7 @@ async function remove(n: Network) {
     rmSync(join(BRIDGES, n.name), { force: true, recursive: true });
     forgetForm(n.name);
     if (existsSync(HOMESERVER_YAML)) {
-      setRegistration(n.name, false);
+      setRegistration(join(BRIDGES, n.name, "registration.yaml"), false);
       await restartBridges();
     }
     if (!n.readByItsApp) {

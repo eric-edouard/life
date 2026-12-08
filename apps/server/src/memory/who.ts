@@ -465,7 +465,7 @@ export const decisionOwnerOf =
   };
 
 /** The bridge's map of WhatsApp lids to phones while WhatsApp is a source he turned on; a store it cannot read is logged, and no lid reads as a phone. */
-function lidPhonesNow() {
+export function lidPhonesNow() {
   if (!isSourceOn("whatsapp")) {
     return new Map<string, string>();
   }

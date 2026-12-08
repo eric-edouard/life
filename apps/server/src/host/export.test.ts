@@ -12,15 +12,26 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
+import { CHAT_FILES } from "../core/chat-file-token";
 import { sha256Of } from "../core/hash";
-import { LIFE_STATE_DIR, PROJECT_WORK_FOLDERS } from "../core/paths";
+import {
+  CHAT_CHANGES,
+  CHAT_CHANGES_WRITTEN,
+  LIFE_STATE_DIR,
+  PROJECT_WORK_FOLDERS,
+} from "../core/paths";
 import { SECRETS, writeSecret } from "../core/secret";
+import { CHAT_SEARCH, indexChatsOnce } from "../memory/chat-search-index";
+import { NO_DELETIONS } from "../memory/deletions";
 import { PASSAGES } from "../memory/memory-files";
 import { isLocked, LOCK } from "../memory/memory-lock";
 import { writePassages } from "../memory/passages";
 import { DESCRIPTIONS } from "../sources/photo-descriptions";
+import { CHAT_MARKS, CHAT_READ_THROUGH } from "./chat-marks";
+import { openChatChanges } from "./chat-sync";
 import { rowsIn, stage, stateInDataOf } from "./export";
+import { PORTAL_JOINS } from "./portal-joins";
 
 const SECRET = /oauth|local\.key|\.bak$/;
 
@@ -63,6 +74,16 @@ test("an export holds everything with its checksum and counts, and never a secre
       { notes: () => [] }
     );
     expect(existsSync(PASSAGES)).toBe(true);
+    indexChatsOnce([], NO_DELETIONS);
+    expect(existsSync(CHAT_SEARCH)).toBe(true);
+    mkdirSync(CHAT_FILES, { recursive: true });
+    writeFileSync(join(CHAT_FILES, "made-up.jpg"), "jpeg");
+    openChatChanges(CHAT_CHANGES).close();
+    writeFileSync(CHAT_CHANGES_WRITTEN, "");
+    // Messaging's state: kept.
+    for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, PORTAL_JOINS]) {
+      writeFileSync(f, "{}");
+    }
 
     // A one-off project's work folder: what a project made, exported apart from the filters.
     const project = join(PROJECT_WORK_FOLDERS, "bakery-page");
@@ -104,6 +125,20 @@ test("an export holds everything with its checksum and counts, and never a secre
       paths.some((p) => p.startsWith("state/memory/passages.sqlite"))
     ).toBe(false);
     expect(m.counts.rows["state/memory/passages.sqlite"]).toBeUndefined();
+    // The chat search index is rebuildable: never exported.
+    expect(paths.some((p) => p.startsWith("state/chat-search.sqlite"))).toBe(
+      false
+    );
+    expect(paths.some((p) => p.startsWith("state/chat-files/"))).toBe(false);
+    // chat-sync's changes and their stamp are rebuilt: never exported.
+    expect(paths.some((p) => p.startsWith("state/chat-changes."))).toBe(false);
+    expect(paths).toEqual(
+      expect.arrayContaining(
+        [CHAT_MARKS, CHAT_READ_THROUGH, PORTAL_JOINS].map(
+          (f) => `state/${basename(f)}`
+        )
+      )
+    );
     for (const f of m.files.slice(0, 20)) {
       // biome-ignore lint/performance/noAwaitInLoops: a few files
       expect(await sha256Of(join(dir, f.path))).toBe(f.sha256);

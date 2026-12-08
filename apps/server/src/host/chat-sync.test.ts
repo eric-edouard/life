@@ -1,0 +1,491 @@
+import { Database } from "bun:sqlite";
+import { afterEach, expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { IndexedSource } from "../memory/chat-search-index";
+import type { SyncAnswer } from "../sources/matrix-homeserver";
+import { fakeMessaging } from "../test-data/messaging-fake";
+import {
+  applySyncAnswer,
+  type ChatSyncDeps,
+  changedPass,
+  expireTyping,
+  inPlacePass,
+  joinInvitedPortals,
+  openChatChanges,
+  parseJoinProofArgs,
+  startChatSync,
+  TYPING_MS,
+} from "./chat-sync";
+import {
+  portalJoinsAfter,
+  readPortalJoins,
+  recordPortalJoinProof,
+} from "./portal-joins";
+
+// `chat-sync`: Matrix `/sync` typing and receipts as facts, copy asks (never a copy), rooms to chats through each
+// source's `chatOfRoom`, its producers on their own timers, the portal joins gate. Made-up sources, rooms and people.
+
+const dirs: string[] = [];
+const stops: (() => void)[] = [];
+afterEach(() => {
+  for (const s of stops.splice(0)) {
+    s();
+  }
+  for (const d of dirs.splice(0)) {
+    rmSync(d, { force: true, recursive: true });
+  }
+});
+
+const OWNER = "@owner:life.local";
+const MAI = "@line_mai:life.local";
+
+/** A LINE-like source claiming `!line-room`, and a WhatsApp-like one claiming `!wa-room` by its JID. */
+function made(more: Partial<ChatSyncDeps> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "chat-sync-"));
+  dirs.push(dir);
+  const asked: string[] = [];
+  const line = fakeMessaging([{ chat: "!line-room", members: [MAI] }]);
+  const wa = fakeMessaging([
+    { chat: "66800000001@s.whatsapp.net", members: ["66800000001"] },
+  ]);
+  const claiming = (
+    f: ReturnType<typeof fakeMessaging>,
+    room: string,
+    chat: string
+  ) => ({
+    ...f.reads,
+    chatOfRoom: (r: string) => {
+      asked.push(r);
+      return r === room ? chat : undefined;
+    },
+  });
+  const sources: IndexedSource[] = [
+    { messaging: claiming(line, "!line-room", "!line-room"), name: "line" },
+    {
+      messaging: claiming(wa, "!wa-room", "66800000001@s.whatsapp.net"),
+      name: "whatsapp",
+    },
+  ];
+  let now = Date.parse("2026-12-09T10:00:00.000Z");
+  const joins: string[] = [];
+  const deps: ChatSyncDeps = {
+    copyNowDir: join(dir, "copy-now"),
+    index: () => ({ isDone: true }),
+    invited: () => ["!line-room", "!bot-dm", "!wa-room"],
+    join: (room) => {
+      joins.push(room);
+      return Promise.resolve();
+    },
+    namesOf: (_room, users) => users.map((u) => (u === MAI ? "Mai" : u)),
+    now: () => now,
+    owner: OWNER,
+    path: join(dir, "chat-changes.sqlite"),
+    portalJoins: join(dir, "portal-joins.json"),
+    reaches: () => Promise.resolve(new Map()),
+    sources: () => sources,
+    stamp: join(dir, "chat-changes.stamp"),
+    sync: () => new Promise(() => undefined),
+    ...more,
+  };
+  return {
+    asked,
+    deps,
+    dir,
+    joins,
+    later: (ms: number) => {
+      now += ms;
+    },
+    line,
+    wa,
+  };
+}
+
+const rowsOf = (path: string) => {
+  const db = new Database(path, { readonly: true });
+  try {
+    return db
+      .query<
+        {
+          changes: string;
+          chat: string | null;
+          readThrough: string | null;
+          typing: string | null;
+        },
+        []
+      >("select chat, changes, typing, readThrough from changes order by seq")
+      .all()
+      .map((r) => ({
+        changes: JSON.parse(r.changes) as string[],
+        chat: r.chat,
+        ...(r.typing ? { typing: JSON.parse(r.typing) as string[] } : {}),
+        ...(r.readThrough ? { readThrough: JSON.parse(r.readThrough) } : {}),
+      }));
+  } finally {
+    db.close();
+  }
+};
+
+const typingIn = (room: string, users: string[]): SyncAnswer["rooms"] => ({
+  join: {
+    [room]: {
+      ephemeral: {
+        events: [{ content: { user_ids: users }, type: "m.typing" }],
+      },
+    },
+  },
+});
+
+test("chat-sync-never-copies: a /sync timeline event in a LINE portal asks LINE's copy alone, by its stamp", () => {
+  const m = made();
+  const db = openChatChanges(m.deps.path);
+  applySyncAnswer(db, m.deps, {
+    next_batch: "b1",
+    rooms: {
+      join: { "!line-room": { timeline: { events: [{ event_id: "$1" }] } } },
+    },
+  });
+  db.close();
+  expect(readdirSync(m.deps.copyNowDir)).toEqual(["line.stamp"]);
+});
+
+test("rooms to chats: every source's chatOfRoom is asked; LINE's room gives its chat ref, WhatsApp's its JID ref, an unknown room nothing", () => {
+  const m = made();
+  const db = openChatChanges(m.deps.path);
+  applySyncAnswer(db, m.deps, {
+    next_batch: "b1",
+    rooms: {
+      join: {
+        ...typingIn("!line-room", [MAI])?.join,
+        ...typingIn("!wa-room", ["@whatsapp_66800000001:life.local"])?.join,
+        ...typingIn("!unknown", [MAI])?.join,
+      },
+    },
+  });
+  db.close();
+  expect(m.asked).toContain("!unknown");
+  expect(rowsOf(m.deps.path).map((r) => r.chat)).toEqual([
+    "chat:line|!line-room",
+    "chat:whatsapp|66800000001@s.whatsapp.net",
+  ]);
+  expect(existsSync(m.deps.stamp)).toBe(true);
+});
+
+test("typing: a ghost typing is one typing row and one fact naming them, never him; an empty list clears it; 15 s unrenewed it lapses by itself", () => {
+  const m = made();
+  const db = openChatChanges(m.deps.path);
+  applySyncAnswer(db, m.deps, {
+    next_batch: "b1",
+    rooms: typingIn("!line-room", [MAI, OWNER]),
+  });
+  expect(db.query("select chat, names from typing").all()).toEqual([
+    { chat: "chat:line|!line-room", names: '["Mai"]' },
+  ]);
+  applySyncAnswer(db, m.deps, {
+    next_batch: "b2",
+    rooms: typingIn("!line-room", []),
+  });
+  expect(db.query("select * from typing").all()).toEqual([]);
+  applySyncAnswer(db, m.deps, {
+    next_batch: "b3",
+    rooms: typingIn("!line-room", [MAI]),
+  });
+  m.later(TYPING_MS - 1);
+  expireTyping(db, m.deps);
+  m.later(1);
+  expireTyping(db, m.deps);
+  db.close();
+  expect(rowsOf(m.deps.path).map((r) => r.typing)).toEqual([
+    ["Mai"],
+    [],
+    ["Mai"],
+    [],
+  ]);
+});
+
+test("a receipt in a joined room is one receipt fact with its read points as message refs", () => {
+  const m = made();
+  m.line.through("!line-room", {
+    delivered: "!line-room/7",
+    theirs: "!line-room/6",
+  });
+  const db = openChatChanges(m.deps.path);
+  applySyncAnswer(db, m.deps, {
+    next_batch: "b1",
+    rooms: {
+      join: {
+        "!line-room": {
+          ephemeral: { events: [{ content: {}, type: "m.receipt" }] },
+        },
+      },
+    },
+  });
+  db.close();
+  expect(rowsOf(m.deps.path)).toEqual([
+    {
+      changes: ["receipt"],
+      chat: "chat:line|!line-room",
+      readThrough: {
+        delivered: "msg:line|!line-room/7",
+        theirs: "msg:line|!line-room/6",
+      },
+    },
+  ]);
+});
+
+test("restart: next_batch is stored after each answer, and the next start's first /sync passes it", async () => {
+  const sinces: (string | undefined)[] = [];
+  let answered = false;
+  const sync = (since: string | undefined) => {
+    sinces.push(since);
+    if (answered) {
+      return new Promise<undefined>(() => undefined);
+    }
+    answered = true;
+    return Promise.resolve({ next_batch: "batch-7" });
+  };
+  const m = made({ sync });
+  stops.push(startChatSync(m.deps));
+  await Bun.sleep(50);
+  stops.pop()?.();
+  stops.push(startChatSync(m.deps));
+  await Bun.sleep(50);
+  expect(sinces).toEqual([undefined, "batch-7", "batch-7"]);
+});
+
+test("timers: a network reach read that never ends and a long index build don't delay typing from a /sync answer", async () => {
+  let slices = 0;
+  let answer: (a: SyncAnswer) => void = () => undefined;
+  const first = new Promise<SyncAnswer>((resolve) => {
+    answer = resolve;
+  });
+  let calls = 0;
+  const m = made({
+    index: () => {
+      slices += 1;
+      // 20,000 rows, 500 a slice.
+      return { isDone: slices >= 40 };
+    },
+    reaches: () => new Promise(() => undefined),
+    sync: () => {
+      calls += 1;
+      return calls === 1 ? first : new Promise(() => undefined);
+    },
+  });
+  stops.push(startChatSync(m.deps));
+  const sent = performance.now();
+  answer({ next_batch: "b1", rooms: typingIn("!line-room", [MAI]) });
+  while (rowsOf(m.deps.path).length === 0 && performance.now() - sent < 1000) {
+    // biome-ignore lint/performance/noAwaitInLoops: waits on the row
+    await Bun.sleep(10);
+  }
+  expect(rowsOf(m.deps.path).map((r) => r.typing)).toEqual([["Mai"]]);
+  expect(performance.now() - sent).toBeLessThan(1000);
+});
+
+test("changed: a source's first pass only records where it ends; a message after it is one message fact with its newest", () => {
+  const m = made();
+  m.line.add("!line-room", {
+    at: "2026-12-09T09:00:00.000Z",
+    id: "!line-room/1",
+  });
+  const db = openChatChanges(m.deps.path);
+  const [line] = m.deps.sources();
+  changedPass(db, m.deps, [line as IndexedSource]);
+  expect(rowsOf(m.deps.path)).toEqual([]);
+  m.line.add("!line-room", {
+    at: "2026-12-09T10:00:00.000Z",
+    id: "!line-room/2",
+  });
+  changedPass(db, m.deps, [line as IndexedSource]);
+  expect(db.query("select newest from changes").all()).toEqual([
+    {
+      newest: JSON.stringify({
+        at: "2026-12-09T10:00:00.000Z",
+        id: "msg:line|!line-room/2",
+      }),
+    },
+  ]);
+  db.close();
+});
+
+test("in place: a chat with no stored fingerprint only records; moved read points are a receipt with them; moved text alone an edit; nothing moved, nothing", () => {
+  const m = made();
+  const prints = new Map([["chat-a", "p1"]]);
+  const f = fakeMessaging([{ chat: "chat-a", members: ["a"] }]);
+  const s: IndexedSource = {
+    messaging: { ...f.reads, inPlace: () => new Map(prints) },
+    name: "imessage",
+  };
+  const db = openChatChanges(m.deps.path);
+  inPlacePass(db, m.deps, s);
+  expect(rowsOf(m.deps.path)).toEqual([]);
+  prints.set("chat-a", "p2");
+  f.through("chat-a", { theirs: "g-5" });
+  inPlacePass(db, m.deps, s);
+  prints.set("chat-a", "p3");
+  inPlacePass(db, m.deps, s);
+  inPlacePass(db, m.deps, s);
+  db.close();
+  expect(rowsOf(m.deps.path)).toEqual([
+    {
+      changes: ["receipt"],
+      chat: "chat:imessage|chat-a",
+      readThrough: { delivered: null, theirs: "msg:imessage|g-5" },
+    },
+    { changes: ["edit"], chat: "chat:imessage|chat-a" },
+  ]);
+});
+
+test("imessage-stat-trigger: a row committed through a writer that holds its WAL open runs changed within the stat interval", async () => {
+  const m = made();
+  const store = join(m.dir, "store", "chat.db");
+  mkdirSync(join(m.dir, "store"));
+  const writer = new Database(store);
+  writer.run("pragma journal_mode = wal");
+  writer.run("create table message (id integer primary key)");
+  const f = fakeMessaging([{ chat: "chat-a", members: ["a"] }]);
+  const s: IndexedSource = {
+    messaging: {
+      ...f.reads,
+      inPlace: () => new Map(),
+      inPlaceFiles: [store, `${store}-wal`],
+    },
+    name: "imessage",
+  };
+  stops.push(startChatSync({ ...m.deps, sources: () => [s] }));
+  await Bun.sleep(100);
+  f.add("chat-a", { at: "2026-12-09T10:00:00.000Z", id: "g-1" });
+  writer.run("insert into message default values");
+  const wrote = performance.now();
+  while (rowsOf(m.deps.path).length === 0 && performance.now() - wrote < 1500) {
+    // biome-ignore lint/performance/noAwaitInLoops: waits on the row
+    await Bun.sleep(20);
+  }
+  writer.close();
+  expect(rowsOf(m.deps.path)).toEqual([
+    { changes: ["message"], chat: "chat:imessage|chat-a" },
+  ]);
+});
+
+test("portal-joins-wait-for-proof: no file, no pass or a failure joins nothing; after the pass each invited portal is joined once, an invite no source claims never", async () => {
+  const m = made();
+  const joined = new Set<string>();
+  joinInvitedPortals(m.deps, joined);
+  recordPortalJoinProof(
+    { kind: "proof-room", room: "!p1" },
+    m.deps.portalJoins
+  );
+  joinInvitedPortals(m.deps, joined);
+  recordPortalJoinProof(
+    { kind: "fail", why: "made-up session lost" },
+    m.deps.portalJoins
+  );
+  joinInvitedPortals(m.deps, joined);
+  expect(m.joins).toEqual([]);
+  recordPortalJoinProof(
+    { at: "2026-12-09T10:00:00.000Z", kind: "pass" },
+    m.deps.portalJoins
+  );
+  joinInvitedPortals(m.deps, joined);
+  joinInvitedPortals(m.deps, joined);
+  await Bun.sleep(0);
+  expect(m.joins).toEqual(["!line-room", "!wa-room"]);
+});
+
+test("portal-joins-invite-before-cursor: an invite older than the stored next_batch is joined once the gate opens, and a failed join is tried again", async () => {
+  const answers: ((a: SyncAnswer) => void)[] = [];
+  let fails = 1;
+  const joins: string[] = [];
+  const m = made({
+    invited: () => ["!line-room"],
+    join: (room) => {
+      joins.push(room);
+      if (fails > 0) {
+        fails -= 1;
+        return Promise.reject(new Error("made-up refusal"));
+      }
+      return Promise.resolve();
+    },
+    sync: () => new Promise<SyncAnswer>((resolve) => answers.push(resolve)),
+  });
+  stops.push(startChatSync(m.deps));
+  const answer = async (next_batch: string) => {
+    while (answers.length === 0) {
+      // biome-ignore lint/performance/noAwaitInLoops: waits on the loop's next /sync
+      await Bun.sleep(5);
+    }
+    answers.shift()?.({ next_batch });
+    await Bun.sleep(10);
+  };
+  // The invite came before b1: no later answer lists it.
+  await answer("b1");
+  expect(joins).toEqual([]);
+  recordPortalJoinProof(
+    { at: "2026-12-09T10:00:00.000Z", kind: "pass" },
+    m.deps.portalJoins
+  );
+  await answer("b2");
+  await answer("b3");
+  expect(joins).toEqual(["!line-room", "!line-room"]);
+});
+
+test("the gate's one writer: a pass turns double puppeting on LinkedIn alone, a network is widened or narrowed one at a time, a failure turns it all off", () => {
+  const m = made();
+  expect(readPortalJoins(m.deps.portalJoins)).toEqual({
+    doublePuppet: [],
+    failedWhy: null,
+    passedAt: null,
+    proofRooms: [],
+  });
+  const passed = recordPortalJoinProof(
+    { at: "2026-12-09T10:00:00.000Z", kind: "pass" },
+    m.deps.portalJoins
+  );
+  expect(passed.doublePuppet).toEqual(["linkedin"]);
+  const wider = portalJoinsAfter(passed, {
+    kind: "double-puppet",
+    network: "messenger",
+    on: true,
+  });
+  expect(wider.doublePuppet).toEqual(["linkedin", "messenger"]);
+  expect(
+    portalJoinsAfter(wider, {
+      kind: "double-puppet",
+      network: "messenger",
+      on: false,
+    }).doublePuppet
+  ).toEqual(["linkedin"]);
+  expect(portalJoinsAfter(wider, { kind: "fail", why: "x" })).toMatchObject({
+    doublePuppet: [],
+    failedWhy: "x",
+    passedAt: null,
+  });
+});
+
+test("join-proof's arguments: the room first or after --pass, --fail's why never taken for the room", () => {
+  expect(parseJoinProofArgs(["!proof:life.local"])).toEqual({
+    isPass: false,
+    room: "!proof:life.local",
+    why: undefined,
+  });
+  expect(parseJoinProofArgs(["!proof:life.local", "--pass"])).toEqual({
+    isPass: true,
+    room: "!proof:life.local",
+    why: undefined,
+  });
+  expect(parseJoinProofArgs(["--fail", "made-up why"])).toEqual({
+    isPass: false,
+    room: undefined,
+    why: "made-up why",
+  });
+  expect(parseJoinProofArgs(["--fail"])).toBeUndefined();
+  expect(parseJoinProofArgs([])).toBeUndefined();
+});

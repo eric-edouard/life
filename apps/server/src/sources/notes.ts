@@ -420,7 +420,7 @@ export const notesSource: Descriptor = {
   store: {
     app: "Notes",
     copies: "versions",
-    copy: copyNotes,
+    copy: () => ({ chatRows: 0, messages: copyNotes() }),
     deleted: {},
   },
 };

@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { BRIDGES } from "../../sources/matrix";
+import { BRIDGES } from "../../sources/matrix-homeserver";
 import { inputs } from "../../test-data/decisions-test-inputs";
 import { decisionsOf } from "./decisions";
 import {

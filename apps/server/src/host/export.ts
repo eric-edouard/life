@@ -15,10 +15,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join, relative } from "node:path";
+import { CHAT_FILES } from "../core/chat-file-token";
 import { clock } from "../core/clock";
 import { sha256Of } from "../core/hash";
 import { pathInside } from "../core/path-inside";
 import {
+  CHAT_CHANGES,
+  CHAT_CHANGES_WRITTEN,
   DESK_STORE,
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
@@ -30,6 +33,7 @@ import { execOk } from "../core/proc";
 import { SECRET_DIRS, SECRETS } from "../core/secret";
 import { copyDb, openReadOnly } from "../core/sqlite";
 import { notesOutsideOf } from "../desk-store/desk-read";
+import { CHAT_SEARCH } from "../memory/chat-search-index";
 import {
   EXCHANGE_COUNTS,
   INDEX,
@@ -55,7 +59,7 @@ export const FORMAT = 1;
 export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
 
 /**
- * In Life's state but never exported: rebuilt (the index, passages, vectors, the exchange counts, the mentions, the recorded days), the watcher's store (copied whole on its own) and the
+ * In Life's state but never exported: rebuilt (the index, passages, vectors, the exchange counts, the mentions, the recorded days, the chat search index, the chat files' cache, `chat-sync`'s changes and their stamp), the watcher's store (copied whole on its own) and the
  * secrets.
  */
 const KEPT_OUT = [
@@ -66,6 +70,10 @@ const KEPT_OUT = [
   EXCHANGE_COUNTS,
   MENTIONS,
   RECORDED_DAYS,
+  CHAT_SEARCH,
+  CHAT_FILES,
+  CHAT_CHANGES,
+  CHAT_CHANGES_WRITTEN,
   ...Object.values(SECRETS),
   ...Object.values(SECRET_DIRS),
 ].map((p) => pathIn(LIFE_STATE_DIR, p));

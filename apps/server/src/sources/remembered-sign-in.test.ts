@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { HOUR, MIN } from "../core/clock";
 import { untilAnswers } from "../core/proc";
 import { SECRETS } from "../core/secret";
-import { BRIDGES } from "./matrix";
+import { BRIDGES } from "./matrix-homeserver";
 import { NETWORKS, type Network } from "./networks";
 import {
   forgetForm,

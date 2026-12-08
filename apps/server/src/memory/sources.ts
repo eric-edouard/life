@@ -93,7 +93,7 @@ export type Archived = Descriptor & { store: AppStore };
  */
 export const ARCHIVED = SOURCES.filter((s): s is Archived => Boolean(s.store));
 /** The archived sources he turned on that this system copies: no other app is opened, and a Mac-only one only on the Mac. */
-type CopyingStore = Archived & {
+export type CopyingStore = Archived & {
   store: AppStore & { copy: NonNullable<AppStore["copy"]> };
 };
 export const keptStores = (on = settings().sources) =>

@@ -25,8 +25,8 @@ import type { Matchable } from "./event-match";
 import {
   isGroupOf,
   isWaitable,
+  type ListenedSource,
   type MessagePayload,
-  type Messaging,
   messagePayloadOf,
 } from "./events";
 
@@ -86,11 +86,11 @@ export const callMatchableOf = (c: CallPayload): Matchable => ({
 /** The chat apps that are on, readable and waitable: where calls are, whether or not they say what came after a row (the phone's don't). */
 const chatSources = () =>
   readySources().filter(
-    (s): s is Descriptor & { kind: "chat"; read: Messaging["read"] } =>
+    (s): s is Descriptor & { kind: "chat"; read: ListenedSource["read"] } =>
       s.kind === "chat" && isWaitable(s)
   );
 
-type CallSource = Pick<Messaging, "name" | "read"> & {
+type CallSource = Pick<ListenedSource, "name" | "read"> & {
   readEnded?: (since: Date, through: Date) => SourceEvent[];
 };
 

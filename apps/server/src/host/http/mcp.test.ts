@@ -127,6 +127,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "answer_decision(edit,name,note,options,person,rate,ref,revise,undo,until)",
     "ask_main_session(catalog,files,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
     "change_appointment(action,appointment)",
+    "change_chat_marks(archived,chats,hide,markedUnread,mutedUntil,notify,person,pinned,source,unhide)",
     "change_directory_entry(action,aliases,area,domains,goal,handles,id,kind,language,name,number,people,pictureFrom,projects,relation,repos,said,status,text)",
     "change_registered_agent(action,agent,effort,folder,model,name,runtime,said,step)",
     "change_setting(aura,backfillFrom,monthlyUsd,payWith,preferences,said)",
@@ -137,6 +138,8 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "read_action_log(before,limit)",
     "read_appointments(appointment,pushId)",
     "read_area_page(name)",
+    "read_chat_list(archived,before,ifNot,limit,merged,sources)",
+    "read_chat_page(after,around,before,chat,limit,person)",
     "read_chats(before,chat,from,to,who)",
     "read_day(date)",
     "read_design_catalog(ifNot)",
@@ -146,6 +149,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "read_matter(id)",
     "read_matters(area,before,ifNot,noProject,person,project,state)",
     "read_memory_changes(about,cursor,limit,run,since,types)",
+    "read_message_versions(message)",
     "read_new_events(arguments,cursor,event,limit)",
     "read_observation(id)",
     "read_open_todo_items(list)",
@@ -159,6 +163,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "read_thread(before,ifNot)",
     "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,previewed,question,recommended,revises,subject,title,why,withdraw)",
     "search(from,query,to)",
+    "search_chat_messages(before,chat,limit,q,sources)",
     "tell_life(asked,said)",
   ]);
   // Clients see each tool's real schema, though `tool()` validates the arguments itself.

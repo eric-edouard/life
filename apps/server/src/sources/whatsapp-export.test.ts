@@ -13,8 +13,8 @@ import { ShapeReport } from "../core/shape-report";
 import { incomingArchived } from "./archived";
 import { openWhatsapp, readWhatsapp } from "./whatsapp";
 import {
-  chatNameOf,
   copyWhatsappExport,
+  exportChatNameOf,
   importWhatsappExports,
   isWhatsappExport,
   parseWhatsappExport,
@@ -90,9 +90,9 @@ test("the day and month order comes from the data, else day first", () => {
 test("the other person is the file's name, else the one other sender", () => {
   expect(read(IOS_CHAT, OTHER).chatName).toBe(OTHER);
   expect(read(IOS_CHAT).chatName).toBe(OTHER);
-  expect(chatNameOf(`/tmp/WhatsApp Chat with ${OTHER}.txt`)).toBe(OTHER);
-  expect(chatNameOf(`/tmp/WhatsApp Chat - ${OTHER}`)).toBe(OTHER);
-  expect(chatNameOf("/tmp/_chat.txt")).toBeUndefined();
+  expect(exportChatNameOf(`/tmp/WhatsApp Chat with ${OTHER}.txt`)).toBe(OTHER);
+  expect(exportChatNameOf(`/tmp/WhatsApp Chat - ${OTHER}`)).toBe(OTHER);
+  expect(exportChatNameOf("/tmp/_chat.txt")).toBeUndefined();
 });
 
 test("a copy is named by its own bytes and the chat's name, and the same bytes are kept once", () => {

@@ -45,6 +45,14 @@ the archive's media copy); Life copies none, and a description outlives its file
 
 Mail he sent only to his own addresses, and every message of a chat with himself, are marked: his words to Life, to keep.
 
+Read through (where a chat was read up to, `readThrough`) comes live from each network's own store: iMessage's chat.db
+and WhatsApp's ChatStorage (read by stat, since their apps hold them open), and for a bridged network his own account
+on the homeserver: the read receipts it holds (`m.read`), his tags (`m.favourite` pinned, `m.lowpriority` archived),
+`m.marked_unread` and a room push rule that does not notify (muted). His own receipts, tags and mutes reach the
+homeserver only once double puppeting is on for that network (`bridgeConfigOf`, per network after the portal joins
+proof, LinkedIn first); until then a bridged chat's unread is bounded by his own newest message. A chat with no message
+in the last 30 days shows read: no network read through is asked of it, unless marked in Life.
+
 The calendar is not a source: the agent reads it. Nor are his payments: with the `payments` setting, `read_day` and
 `read_payments` read them from his money app (`money tx`, `apps/server/src/payments/`) and place each one in his day,
 at read time, and the desk reads them for agents' waits; no model reads them. Its Payments row in the menu bar reads the money app's last good bank sync (`money status`, local) and goes red, into the health mail, after 12 hours without one; the money app's own watcher, outside Life, does the syncing. (The Past calendar and the appointments are Life's output, `docs/tasks.md`; of its

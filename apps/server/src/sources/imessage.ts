@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Plist, readKeyedArchive } from "../core/bplist";
+import { type Plist, readBplist, readKeyedArchive } from "../core/bplist";
 import { isThere } from "../core/files";
 import { HOME } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
@@ -69,6 +69,12 @@ export function textFromAttributedBody(blob: Uint8Array | null): string {
   }
   return bytes.subarray(i, i + length).toString("utf8");
 }
+
+/** A message's text as `read` gives it, the one text path every iMessage reader shares: its `text`, else its archived attributed string. */
+export const imessageTextOf = (r: {
+  attributedBody: Uint8Array | null;
+  text: string | null;
+}) => r.text ?? textFromAttributedBody(r.attributedBody);
 
 interface Row {
   attributedBody: Uint8Array | null;
@@ -147,7 +153,7 @@ export function readImessage(
         id: messageIdOf(r.guid),
         sender: r.fromMe === 1 ? "me" : (r.sender ?? "unknown"),
         source: "imessage" as const,
-        text: r.text ?? textFromAttributedBody(r.attributedBody),
+        text: imessageTextOf(r),
       };
     });
   } finally {
@@ -257,4 +263,46 @@ export function readSharedPictures(dir = NICKNAMES): Picture[] {
       ? [{ bytes: readFileSync(file), handles: [handle] }]
       : [];
   });
+}
+
+/** A group's photo guid in its `chat.properties` plist; none when it has none or the plist doesn't read. */
+function groupPhotoGuidOf(properties: Uint8Array) {
+  let plist: Plist;
+  try {
+    plist = readBplist(properties);
+  } catch {
+    return;
+  }
+  const guid = (plist as { groupPhotoGuid?: Plist }).groupPhotoGuid;
+  return typeof guid === "string" ? guid : undefined;
+}
+
+/**
+ * Each group's own photo (a chat picture): a group chat (`style` 43) whose `properties` name a `groupPhotoGuid`, that
+ * attachment's file, by the chat's `chat_identifier`, the chat key Messaging reads use. None without the store.
+ */
+export function readImessageChatPictures(path = DB): Picture[] {
+  if (!isThere(path)) {
+    return [];
+  }
+  const db = openReadOnly(path);
+  try {
+    const file = db.query<{ filename: string | null }, [string]>(
+      "select filename from attachment where guid = ?"
+    );
+    return db
+      .query<{ chat: string; properties: Uint8Array }, []>(
+        "select chat_identifier as chat, properties from chat where style = 43 and properties is not null"
+      )
+      .all()
+      .flatMap((c) => {
+        const guid = groupPhotoGuidOf(c.properties);
+        const photo = guid && file.get(guid)?.filename?.replace(TILDE, HOME);
+        return photo && existsSync(photo)
+          ? [{ bytes: readFileSync(photo), chat: c.chat, handles: [] }]
+          : [];
+      });
+  } finally {
+    db.close();
+  }
 }

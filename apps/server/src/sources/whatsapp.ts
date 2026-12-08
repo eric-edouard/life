@@ -1,5 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { constants, copyFileSync, existsSync, mkdirSync } from "node:fs";
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { clock, DAY, SECOND } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
@@ -12,6 +18,7 @@ import {
   archiveCheckpointPath,
   archiveDb,
   insertAll,
+  messageDetailsOf,
   newestArchived,
   openArchive,
   phoneMap,
@@ -19,16 +26,22 @@ import {
   readArchived,
 } from "./archived";
 import { PHONE_WRITTEN } from "./contacts";
-import { sourceFile } from "./contract";
+import { type Copied, type Picture, sourceFile } from "./contract";
 import { fromAppleS, toAppleS } from "./imessage";
 import {
   BRIDGES,
   ghostOf,
   ghostPicturesOf,
-  isBridgeAdded,
   localpartOf,
   withBridgeDb,
-} from "./matrix";
+} from "./matrix-homeserver";
+import { isBridgeAdded } from "./matrix-login";
+import { copyWhatsappDetails, fillWhatsappDetails } from "./whatsapp-details";
+import {
+  hasPhoneCallsTable,
+  type WhatsappRow,
+  whatsappReadSqlOf,
+} from "./whatsapp-window";
 
 // The Mac app's own store, opened read-only by its copy into the archive.
 export const WHATSAPP = join(
@@ -38,33 +51,8 @@ export const WHATSAPP = join(
 
 // WhatsApp from Life's own archive.
 
-// Type 6 is a group event (JSON, ids), 7 a link (its media is the preview), 8 a document (its text is the file name),
-// 14 the "deleted" placeholder, 59 a call (its details in `phone_calls`, the latest copy). Channels and status posts are not conversations.
-// A message is deleted when a placeholder shares its chat, time and author (the archive's `deleted` view, read here from
-// the placeholders once: going through the view for each message took 1.3 s for 90 days, this 10 ms).
-// Of a message's versions, the latest with a text or a file, else the latest. A store the archive has not opened since
-// it learned calls (Life just updated) has no `phone_calls` yet: its calls read with no details until it does.
-const sqlOf = (
-  db: Database
-) => `with gone as materialized (select chat, at, fromMe from messages where type = 14)
-  select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type,
-    iif(m.type = 8, '', m.text) as text, iif(m.type = 8, m.text, '') as name, iif(m.type = 7, '', m.media) as media,
-    exists (select 1 from gone g where g.chat is m.chat and g.at = m.at and g.fromMe = m.fromMe) as deleted,
-    ${
-      db.query("select 1 from sqlite_master where name = 'phone_calls'").get()
-        ? `iif(m.type = 59, (select c.details from phone_calls c where c.chat is m.chat and c.id = m.id
-      order by c.seenAt desc limit 1))`
-        : "null"
-    } as call
-  from messages m
-  where m.at >= ? and m.type not in (6, 14)
-    and m.chat not like '%@newsletter' and m.chat not like '%@broadcast'
-    and m.rowid = (select x.rowid from messages x
-      where x.chat is m.chat and x.id = m.id and x.type not in (6, 14)
-      order by x.text <> '' or x.media <> '' desc, x.rowid desc limit 1)`;
-
 /** What WhatsApp sends a photo, video, voice note and GIF as: their type even when the file was never downloaded. */
-const SENT_AS: Record<number, string> = {
+export const SENT_AS: Record<number, string> = {
   1: "image/jpeg",
   2: "video/mp4",
   3: "audio/ogg",
@@ -102,7 +90,7 @@ export function phoneCallOf(details: Uint8Array): {
 }
 
 /** WhatsApp senders are `<lid>@lid` now; the address book knows the phone behind each. */
-const phonesOfLids = (dir: string) =>
+export const phonesOfLids = (dir: string) =>
   phoneMap(
     join(dir, "ContactsV2.sqlite"),
     "select ZLID as key, ZPHONENUMBER as phone from ZWAADDRESSBOOKCONTACT where ZLID <> '' and ZPHONENUMBER <> ''"
@@ -138,11 +126,25 @@ export function whatsappChatKeysOf(
   if (!phone) {
     return [chat];
   }
-  const lids = [...readLidPhones(bridges), ...phonesOfLids(whatsapp)].flatMap(
+  const lids = [...readWhatsappLidPhones(bridges, whatsapp)].flatMap(
     ([lid, p]) => (p === phone ? [lid] : [])
   );
   return [...new Set([chat, ...lids])];
 }
+
+/** The phone each `@lid` is, from the address book and the bridge (the bridge's word wins): one map, so a `@lid` is one phone's. */
+export const readWhatsappLidPhones = (bridges = BRIDGES, whatsapp = WHATSAPP) =>
+  new Map([...phonesOfLids(whatsapp), ...readLidPhones(bridges)]);
+
+/** The chat a key is read under, the reverse of `whatsappChatKeysOf` over the same `lids`: a `@lid`'s phone JID when its phone is known, else itself. */
+export const whatsappChatKeyOf = (key: string, lids: Map<string, string>) => {
+  const phone = key.endsWith("@lid") ? lids.get(key) : undefined;
+  return phone ? whatsappJidOf(phone) : key;
+};
+
+/** A phone's WhatsApp id: `<digits>@s.whatsapp.net`. */
+const whatsappJidOf = (phone: string) =>
+  `${phone.replace(/\D/g, "")}@s.whatsapp.net`;
 
 /** Whether a chat is a group: a group's id is `…@g.us`. */
 export const isWhatsappGroup = (chat: string) => chat.endsWith("@g.us");
@@ -168,7 +170,7 @@ export function readWhatsappPushName(handle: string, source = WHATSAPP) {
   const ids = handle.endsWith("@lid")
     ? [handle]
     : [
-        `${phone.slice(1)}@s.whatsapp.net`,
+        whatsappJidOf(phone),
         ...[...phonesOfLids(source)].flatMap(([lid, p]) =>
           p === phone ? [lid] : []
         ),
@@ -275,23 +277,53 @@ export function whatsappGhostOf(sender: string) {
 }
 
 /** A sender as Life reads it from a WhatsApp id (`phones` from `phonesOfLids`): its phone when known, else the id. */
-const senderOf = (phones: Map<string, string>) => (jid: string) =>
+export const senderOf = (phones: Map<string, string>) => (jid: string) =>
   phones.get(jid) ?? phoneOf(jid) ?? jid;
 
 /**
- * The pictures WhatsApp people show, as the bridge keeps them, each by Life's sender: a ghost's id (a phone's digits
- * or `lid-<n>`, `whatsappGhostOf`) read back as its WhatsApp id. None while the bridge isn't added.
+ * The pictures WhatsApp shows: people's as the bridge keeps them, each by Life's sender (a ghost's id, a phone's digits
+ * or `lid-<n>`, `whatsappGhostOf`, read back as its WhatsApp id), none while the bridge isn't added; and each group's
+ * own (`readWhatsappChatPictures`).
  */
-export function readWhatsappPictures(whatsapp = WHATSAPP) {
+export function readWhatsappPictures(whatsapp = WHATSAPP): Picture[] {
+  const groups = readWhatsappChatPictures(whatsapp);
   if (!isBridgeAdded("whatsapp")) {
-    return [];
+    return groups;
   }
   const sender = senderOf(phonesOfLids(whatsapp));
-  return ghostPicturesOf("whatsapp", (id) => [
-    sender(
-      id.startsWith("lid-") ? `${id.slice(4)}@lid` : `${id}@s.whatsapp.net`
-    ),
-  ]);
+  return [
+    ...ghostPicturesOf("whatsapp", (id) => [
+      sender(id.startsWith("lid-") ? `${id.slice(4)}@lid` : whatsappJidOf(id)),
+    ]),
+    ...groups,
+  ];
+}
+
+/**
+ * Each group's own picture (a chat picture) as the Mac app keeps it: `ZWAPROFILEPICTUREITEM`'s file for an `@g.us`
+ * id (a path under the app's container), by that id, the group's chat key. None without the app's store.
+ */
+export function readWhatsappChatPictures(whatsapp = WHATSAPP): Picture[] {
+  const file = join(whatsapp, "ChatStorage.sqlite");
+  if (!existsSync(file)) {
+    return [];
+  }
+  const db = openReadOnly(file);
+  try {
+    return db
+      .query<{ chat: string; path: string }, []>(
+        "select ZJID as chat, ZPATH as path from ZWAPROFILEPICTUREITEM where ZJID like '%@g.us' and ZPATH is not null order by Z_PK"
+      )
+      .all()
+      .flatMap((r) => {
+        const picture = join(whatsapp, r.path);
+        return existsSync(picture)
+          ? [{ bytes: readFileSync(picture), chat: r.chat, handles: [] }]
+          : [];
+      });
+  } finally {
+    db.close();
+  }
 }
 
 /** Messages since `since` as events, oldest first. The sender is `+<phone>` when known, else the WhatsApp id. */
@@ -302,9 +334,7 @@ function readWhatsappMessages(
   before?: Date
 ): SourceEvent[] {
   const phones = phonesOfLids(whatsapp);
-  return readArchived<
-    Row & { call: Uint8Array | null; media: string; name: string; type: number }
-  >("whatsapp", sqlOf, since, {
+  return readArchived<WhatsappRow>("whatsapp", whatsappReadSqlOf, since, {
     archive,
     before,
     // The archive keeps a copy of each file under media/.
@@ -325,11 +355,6 @@ function readWhatsappMessages(
     sender: senderOf(phones),
   });
 }
-
-const hasPhoneCallsTable = (db: Database) =>
-  Boolean(
-    db.query("select 1 from sqlite_master where name = 'phone_calls'").get()
-  );
 
 /** SQL selecting call ids that appear in exactly one non-null chat across type-59 messages and `phone_calls`. */
 const uniqueCallChatsSql = (hasCalls: boolean, idsParam: string) =>
@@ -559,6 +584,8 @@ export const WHATSAPP_SCHEMA = `create table if not exists messages (
     id text not null, chat text, chatName text, sender text, senderName text, fromMe integer,
     at text not null, type integer not null, text text not null, media text not null, seenAt text not null);
   create index if not exists messages_by_id on messages (chat, id);
+  create index if not exists messages_by_chat_at on messages (chat, at);
+  ${messageDetailsOf("id")};
   drop view if exists deleted;
   create view deleted as
     select m.*, d.seenAt as deletedSeenAt from messages m
@@ -607,14 +634,17 @@ function nativeWindowStartMs(
   return Math.min(now, anchor) - WINDOW_S * SECOND;
 }
 
-/** Copies new and changed messages (and their media) into the archive. Returns how many versions were new. */
+/**
+ * Copies new and changed messages (and their media) into the archive, with their details (`sources/whatsapp-details.ts`):
+ * those of the rows it read, then, on a routine pass, a slice of the one-time fill of the older ones.
+ */
 export function copyWhatsapp(
   source = WHATSAPP,
   dir = ARCHIVE,
   now = clock().getTime(),
   isFull = false,
   checkpointPath = archiveCheckpointPath("whatsapp", dir)
-): number {
+): Copied {
   const archive = openWhatsapp(dir);
   const whatsapp = openReadOnly(join(source, "ChatStorage.sqlite"));
   try {
@@ -721,11 +751,14 @@ export function copyWhatsapp(
         copyFileSync(from, to, constants.COPYFILE_FICLONE);
       }
     }
+    const chatRows =
+      copyWhatsappDetails(whatsapp, archive, since, seenAt) +
+      (isFull ? 0 : fillWhatsappDetails(whatsapp, archive, dir, seenAt));
     // Only a completed routine/initial native copy advances the checkpoint (never an explicit older-backup import).
     if (!isFull) {
       writeJson(checkpointPath, { completedAt: now });
     }
-    return added;
+    return { chatRows, messages: added };
   } finally {
     whatsapp.close();
     archive.close();

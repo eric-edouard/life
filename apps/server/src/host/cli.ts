@@ -39,6 +39,7 @@ import {
   changeAskedTodoItem,
   setAutoAdd,
 } from "./change-todo-item";
+import { chatSyncCommand } from "./chat-sync";
 import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";
 import { applyGoogleConnectDefaults, connectGoogle } from "./connect-google";
@@ -256,6 +257,8 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log(`${done.id} ${done.result}: ${entryLine(done)}`);
     return done.result === "failed" ? 1 : 0;
   },
+  /** `chat-sync` (host/chat-sync.ts): Messaging's live facts for his app, kept running by the app on the Mac; `join-proof` and `double-puppet` change the portal joins gate by hand. */
+  "chat-sync": () => chatSyncCommand(process.argv.slice(3)),
   /** What this computer is, as JSON for setup's first step: its line and whether it can hear his voice itself (host/computer.ts). */
   computer: () => computerCommand(),
   /** Puts Life on this Mac's tailnet name: `connect` for his own devices, `connect --public` for ChatGPT and Claude.ai too. */

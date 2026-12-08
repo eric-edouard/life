@@ -443,5 +443,8 @@ export const screenSource: Descriptor = {
   newest: newestScreen,
   read: readScreen,
   silentAfter: 24 * HOUR,
-  store: { copies: "events", copy: () => copyScreen() },
+  store: {
+    copies: "events",
+    copy: () => ({ chatRows: 0, messages: copyScreen() }),
+  },
 };

@@ -1,0 +1,230 @@
+import type { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
+import { digest } from "../core/hash";
+import { openReadOnly } from "../core/sqlite";
+import type {
+  ChangeCursor,
+  ChatCursor,
+  ChatFile,
+  ChatMessage,
+  ChatSummary,
+} from "../records/chat-message";
+
+// What every chat reader (`bridged-chats.ts`, `whatsapp-chats.ts`, `imessage-chats.ts`) shares: paging one chat by its
+// `(at, id)` keyset in either direction or around a message, a message's versions, a file's kind, a fingerprint, a
+// store read whole in one read-only transaction, the rows past a change cursor, the list's order.
+
+/** How many rows of one table a `changed` call reads past its cursor: the next call reads on from there. */
+export const CHANGED_SLICE = 5000;
+
+/** `read` over the SQLite file at `file`, read-only and in one transaction (one consistent read); `none` when absent. */
+export function withReadOnlyDb<T>(
+  file: string,
+  read: (db: Database) => T,
+  none: T
+): T {
+  if (!existsSync(file)) {
+    return none;
+  }
+  const db = openReadOnly(file);
+  try {
+    return db.transaction(() => read(db))();
+  } finally {
+    db.close();
+  }
+}
+
+const CREATE_TABLE = /create table if not exists (\w+)/;
+
+/**
+ * Reads an archive no copier has opened since Life learned `schema`'s tables (`create table if not exists …`
+ * statements; a stale export-only archive, a removed bridge's) as if each were empty: each one missing gets an empty temp
+ * table of its shape, in this read-only connection only.
+ */
+export function withMissingTablesEmpty(db: Database, schema: string) {
+  const isTable = db.query<unknown, [string]>(
+    "select 1 from sqlite_master where type = 'table' and name = ?"
+  );
+  for (const statement of schema.split(";")) {
+    const name = CREATE_TABLE.exec(statement)?.[1];
+    if (name && !isTable.get(name)) {
+      db.run(statement.replace("create table", "create temp table"));
+    }
+  }
+}
+
+/** The next rows of `table` past `from`'s, `columns` beside their rowid; `to` moves on to the last one read. */
+export function readRowsPast<R>(
+  db: Database,
+  table: string,
+  columns: string,
+  from: ChangeCursor,
+  to: ChangeCursor
+): R[] {
+  const rows = db
+    .query<R & { row: number }, [number]>(
+      `select rowid as row, ${columns} from ${table} where rowid > ? order by rowid limit ${CHANGED_SLICE}`
+    )
+    .all(from[table] ?? 0);
+  to[table] = rows.at(-1)?.row ?? from[table] ?? 0;
+  return rows;
+}
+
+/** `changed`'s messages from each read id to its chat. */
+export const changedMessagesOf = (byId: ReadonlyMap<string, string>) =>
+  [...byId].map(([id, chat]) => ({ chat, id }));
+
+/** The chats with a message (in any of `tables`) in `[since, before)`. */
+export const readChatsActive = (
+  db: Database,
+  tables: string[],
+  since: Date,
+  before: Date | undefined
+) =>
+  db
+    .query<{ chat: string }, [string, string | null]>(
+      tables
+        .map(
+          (t) =>
+            `select chat from ${t} where chat is not null and at >= ?1 and (?2 is null or at < ?2) group by chat`
+        )
+        .join(" union ")
+    )
+    .all(since.toISOString(), before?.toISOString() ?? null)
+    .map((r) => r.chat);
+
+/** The chat list: each chat's summary, newest last message first. */
+export const chatListOf = (
+  chats: Iterable<string>,
+  summaryOf: (chat: string) => ChatSummary[]
+) =>
+  [...chats]
+    .flatMap(summaryOf)
+    .sort((a, b) => b.last.at.localeCompare(a.last.at));
+
+/** One side of a chat's keyset: `before` newest first, `after` oldest first; `isInclusive` takes the cursor's row too. */
+export interface PageSide {
+  cursor?: ChatCursor;
+  direction: "before" | "after";
+  isInclusive: boolean;
+  limit: number;
+}
+
+/**
+ * A chat's page from its reader's one keyset read (`readSide`), newest first: before or after a cursor, the newest
+ * without one, or centred on `around` (half before it, it included, half after), found by `cursorOf`.
+ */
+export function pageOf(
+  at: { after?: ChatCursor; around?: string; before?: ChatCursor },
+  limit: number,
+  readSide: (side: PageSide) => ChatMessage[],
+  cursorOf: (id: string) => ChatCursor | undefined
+): ChatMessage[] {
+  if (at.around !== undefined) {
+    const cursor = cursorOf(at.around);
+    if (!cursor) {
+      return [];
+    }
+    const older = readSide({
+      cursor,
+      direction: "before",
+      isInclusive: true,
+      limit: Math.ceil(limit / 2),
+    });
+    const newer = readSide({
+      cursor,
+      direction: "after",
+      isInclusive: false,
+      limit: Math.floor(limit / 2),
+    });
+    return [...newer.toReversed(), ...older];
+  }
+  if (at.after) {
+    return readSide({
+      cursor: at.after,
+      direction: "after",
+      isInclusive: false,
+      limit,
+    }).toReversed();
+  }
+  return readSide({
+    cursor: at.before,
+    direction: "before",
+    isInclusive: false,
+    limit,
+  });
+}
+
+/**
+ * Two ordered streams of one side (messages and, bridged, stickers) as one, `limit` rows: newest first `before`,
+ * oldest first `after`, an `at` tie ordered by `keyOf` (a bridged stream compared as a number, never as text).
+ */
+export function mergedSide<T extends { at: string }>(
+  streams: T[][],
+  direction: PageSide["direction"],
+  keyOf: (row: T) => number | string,
+  limit: number
+) {
+  const sign = direction === "before" ? -1 : 1;
+  return streams
+    .flat()
+    .sort((a, b) => {
+      if (a.at !== b.at) {
+        return sign * (a.at < b.at ? -1 : 1);
+      }
+      const [x, y] = [keyOf(a), keyOf(b)];
+      if (x === y) {
+        return 0;
+      }
+      return sign * (x < y ? -1 : 1);
+    })
+    .slice(0, limit);
+}
+
+/** A message's text versions, oldest first: empty ones (a deletion's) left out, consecutive repeats collapsed (A→B→A is 3). */
+export function textVersionsOf<T extends { text: string }>(rows: T[]) {
+  return rows.filter(
+    (r, i, all) => r.text !== "" && r.text !== all[i - 1]?.text
+  );
+}
+
+/** A file's kind on the chat page, from its type and what the network says it is (a GIF, a voice note). */
+export function chatFileKindOf(
+  mime: string,
+  is: { gif?: boolean; sticker?: boolean; voice?: boolean } = {}
+): ChatFile["kind"] {
+  if (is.sticker) {
+    return "sticker";
+  }
+  if (is.gif || mime === "image/gif") {
+    return "gif";
+  }
+  if (is.voice) {
+    return "voice";
+  }
+  if (mime.startsWith("image/")) {
+    return "photo";
+  }
+  return mime.startsWith("video/") ? "video" : "file";
+}
+
+/** A message's kind from its files' (the first decides), else a link or text. */
+export const kindOfFiles = (
+  files: ChatFile[],
+  hasLink: boolean
+): ChatMessage["kind"] => files[0]?.kind ?? (hasLink ? "link" : "text");
+
+/** A fingerprint of what `inPlace` reads of one chat: any change in the parts moves it. */
+export const fingerprintOf = (parts: unknown) =>
+  digest("sha256", JSON.stringify(parts), 16);
+
+/**
+ * The parts of a read id `<source>:<chat>/<id>` (`archivedMessageId`): its chat key and the id in it. A chat key holds no
+ * `/` (a room, a JID, an export's `export:<hex>`); an id may (a WhatsApp export row's `export:<hex>/<ms>/<n>`).
+ */
+export const idPartsOf = (source: string, id: string) => {
+  const at = id.indexOf("/", source.length + 1);
+  return id.startsWith(`${source}:`) && at > source.length + 1
+    ? { chat: id.slice(source.length + 1, at), key: id.slice(at + 1) }
+    : undefined;
+};

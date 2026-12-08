@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as clock from "./clock";
-import { fileAt, onFileChange } from "./file-trigger";
+import { fileAt, foldersOf, onFileChange } from "./file-trigger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as files from "./files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -766,4 +766,15 @@ test("a heard change settles its full wait: a run asked for later, or a fallback
   // No run before its 1 s settle ends.
   expect((runs[1]?.[0] ?? 0) - changedAt).toBeGreaterThanOrEqual(950);
   expect(runs[1]?.[1]).toBe(false);
+});
+
+test("foldersOf: one trigger per folder, naming only that folder's files", () => {
+  const folders = foldersOf(["/a/x.jsonl", "/b/y.db", "/a/z.jsonl"]);
+  expect(folders.map((f) => f.dir)).toEqual(["/a", "/b"]);
+  const [a, b] = folders;
+  expect(["x.jsonl", "y.db", "z.jsonl"].filter((n) => a?.named(n))).toEqual([
+    "x.jsonl",
+    "z.jsonl",
+  ]);
+  expect(["x.jsonl", "y.db"].filter((n) => b?.named(n))).toEqual(["y.db"]);
 });

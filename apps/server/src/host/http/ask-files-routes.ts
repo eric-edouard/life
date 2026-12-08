@@ -15,31 +15,21 @@ import { MAX_FILES } from "../../memory/draft";
 import { readVerifiedFile } from "../../memory/draft-send";
 import { deletionsNow } from "../../memory/memory-files";
 import { isGoneOf } from "../life-thread";
-import type { Verify } from "./auth";
+import { isHis, type Verify } from "./auth";
 import { text } from "./http";
 
 // Ask Life's files on the connector (his ask of 5 Dec 2026), his app's token only, never a paired agent's: `POST /files`
 // keeps the body's bytes (up to 25 MiB, its own cap before Life's 256 KiB one) and answers `{id, size}`, which his
 // next `ask_main_session` names in `files`; `GET /files/<id>` gives back the bytes of a file an entry of his thread
 // still shows, as a download; `GET /files/<card>/<n>` the bytes of a card's draft's file `n` (his ask of 8 Dec 2026),
-// only as stamped when asked and while his deletion hides neither the card nor its step. The only routes beside `/mcp` that take his token (.claude/rules/acts-and-sends.md, "Life
+// only as stamped when asked and while his deletion hides neither the card nor its step. With `/chat-files`
+// (`chat-files-routes.ts`), the only routes beside `/mcp` that take his token (.claude/rules/acts-and-sends.md, "Life
 // serves no page").
 
 const ID = /^file_[0-9a-f]{64}$/;
 
 /** `/files` behind `verify`: his own app's token (no agent claim), else 401 or 403. */
 export function askFileRoutes(verify: Verify) {
-  const isHis = async (header: string | undefined) => {
-    const auth = await verify(
-      header?.startsWith("Bearer ") ? header.slice(7) : ""
-    );
-    if ("refusal" in auth) {
-      return auth.refusal === "forbidden"
-        ? text("forbidden", 403)
-        : text("unauthorized", 401);
-    }
-    return auth.extra?.agent ? text("his app's token only", 403) : undefined;
-  };
   return new Hono()
     .post(
       "/files",
@@ -48,7 +38,7 @@ export function askFileRoutes(verify: Verify) {
         onError: () => text("over 25 MiB", 413),
       }),
       async (c) => {
-        const refused = await isHis(c.req.header("authorization"));
+        const refused = await isHis(verify, c.req.header("authorization"));
         if (refused) {
           return refused;
         }
@@ -60,7 +50,7 @@ export function askFileRoutes(verify: Verify) {
       }
     )
     .get("/files/:id", async (c) => {
-      const refused = await isHis(c.req.header("authorization"));
+      const refused = await isHis(verify, c.req.header("authorization"));
       if (refused) {
         return refused;
       }
@@ -79,7 +69,7 @@ export function askFileRoutes(verify: Verify) {
       return downloadOf(Bun.file(file.path), file.name, file.type);
     })
     .get("/files/:card/:n", async (c) => {
-      const refused = await isHis(c.req.header("authorization"));
+      const refused = await isHis(verify, c.req.header("authorization"));
       if (refused) {
         return refused;
       }

@@ -1,7 +1,7 @@
 import { takesProblemOf } from "./chat-takes";
 import type { ChatTakes, Outgoing } from "./contract";
 
-// What a bridge's room takes, and a draft as the event it becomes (`matrixSend`, `sources/matrix.ts`): both pure.
+// What a bridge's room takes, and a draft as the event it becomes (`matrixSend`, `sources/matrix-send.ts`): both pure.
 
 /**
  * What a room takes, as its bridge states it in the room's `com.beeper.room_features` event (mautrix's `RoomFeatures`,

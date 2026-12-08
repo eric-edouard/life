@@ -25,7 +25,7 @@ import {
   COMPLAINT_RECEIVED,
   decisionAnswerEventMatchOf,
   IMPORT_PAUSED,
-  type Messaging,
+  type ListenedSource,
 } from "../../events/events";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { askPlaceOf } from "../../memory/memory-files";
@@ -43,7 +43,7 @@ export interface Desk {
   /** The wide net's embedder (`matter-net.ts`); none given: voice's (`embedderNow`), null: none. */
   embedder?: Embedder | null;
   runtimes: Record<string, Runtime>;
-  sources?: Messaging[];
+  sources?: ListenedSource[];
 }
 
 /**

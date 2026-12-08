@@ -21,15 +21,27 @@ import { APP_MACHINE_DIR, MACHINE_DIR } from "./platform";
 export const SECRETS = {
   /** A new install's backup password, minted by `init` (`host/backup.ts`). */
   backupKey: join(LIFE_STATE_DIR, "backup.key"),
+  /** The key a chat file token is sealed with (`chatFileTokenOf`, `core/chat-file-token.ts`); it never leaves the Mac. */
+  chatFileKey: join(LIFE_STATE_DIR, "chat-file.key"),
   /** The desk's key: each registered agent's door key is derived from it (`desk/door/desk-door.ts`). */
   deskKey: join(LIFE_STATE_DIR, "desk", "desk.key"),
+  /**
+   * The homeserver's double-puppet registration (`host/bridges.ts`, `doublePuppetTokenOf`): its `as_token` sends as him on
+   * every network double puppeting is on for, so it lives here and in those bridges' configs only, each written 0600.
+   */
+  doublePuppet: join(
+    MACHINE_DIR,
+    "bridges",
+    "doublepuppet",
+    "registration.yaml"
+  ),
   /** gog's keyring password for the helper, which has no shell profile (`core/gog.ts`): made at the first `bun life connect-google`, or kept from a shell by `bun life gog-keyring`. */
   gogKeyring: join(LIFE_STATE_DIR, "gog-keyring"),
   localKey: join(LIFE_STATE_DIR, "local.key"),
   /** The Mac's key on the Mac link (`host/http/mac-link.ts`), made at the first pairing: the iPhone app dials this Mac by its public half. */
   macLinkKey: join(LIFE_STATE_DIR, "mac-link.key"),
   /**
-   * His account on the bridges' homeserver (`sources/matrix.ts`): `{password, token}`, written when `bun life bridge`
+   * His account on the bridges' homeserver (`sources/matrix-homeserver.ts`): `{password, token}`, written when `bun life bridge`
    * sets the homeserver up. Beside the homeserver, which every install on this Mac shares (`MACHINE_DIR`).
    */
   matrix: join(MACHINE_DIR, "bridges", "owner.json"),
@@ -70,7 +82,7 @@ export const SECRET_DIRS = {
 export const writeSecret = (name: Secret, text: string) =>
   writePrivate(SECRETS[name], text);
 
-/** Writes `path`, a secret file (`SECRETS`, or one in a folder `SECRET_DIRS` names), as `writeSecret` does. */
+/** Writes `path`, a secret file (`SECRETS`, one in a folder `SECRET_DIRS` names, or a file that may carry one: a bridge's config), as `writeSecret` does. */
 export function writePrivate(path: string, text: string) {
   mkdirSync(dirname(path), { mode: 0o700, recursive: true });
   // Its own temporary name: two processes writing at once never rename each other's.
@@ -126,7 +138,7 @@ const KEY = /^[0-9a-f]{64}$/;
  * is), so no reader ever sees half a key or an empty one.
  */
 export function secretIn(
-  name: "deskKey" | "localKey" | "macLinkKey" | "pushIdKey",
+  name: "chatFileKey" | "deskKey" | "localKey" | "macLinkKey" | "pushIdKey",
   path = SECRETS[name]
 ): string {
   if (existsSync(path)) {

@@ -5,7 +5,12 @@ import { basename, dirname } from "node:path";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as fileTrigger from "../core/file-trigger";
 import { appendJsonl } from "../core/files";
-import { DESK_STORE, DESK_WRITTEN } from "../core/paths";
+import {
+  CHAT_CHANGES,
+  CHAT_CHANGES_WRITTEN,
+  DESK_STORE,
+  DESK_WRITTEN,
+} from "../core/paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../core/platform";
 import { setSettings } from "../core/settings";
@@ -27,6 +32,8 @@ import { recordDelivered } from "../memory/decisions/decision-delivery";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as visibility from "../memory/visibility";
 import { MESSAGES_ARRIVED } from "../sources/archived";
+import { CHAT_MARKS } from "./chat-marks";
+import { openChatChanges, recordChatChanges } from "./chat-sync";
 import { pollEvents, pollEventsHeld } from "./event-poll";
 
 // `ask.received`: every ask of his still waiting (asked within 30 min), on every poll, for the answerer alone, each with
@@ -551,3 +558,65 @@ test(
   },
   2 * LONG_HOLD_MS
 );
+
+// chat-changed-wakes-on-stamp: `chat-sync` holds `chat-changes.sqlite` open, so its `-wal` is never heard; it rewrites a
+// stamp after each commit, and his app's held `chat.changed` poll wakes on it (or on the marks or the decisions).
+test("chat-changed-wakes-on-stamp: a commit through a held-open WAL then the stamp answers the held poll within 1 s; no stamp, no wake; never an agent's", async () => {
+  const OWNER_READER = { kind: "owner" } as const;
+  for (const end of ["", "-wal", "-shm"]) {
+    rmSync(`${CHAT_CHANGES}${end}`, { force: true });
+  }
+  const writer = openChatChanges(CHAT_CHANGES);
+  const deps = { now: () => Date.now(), stamp: CHAT_CHANGES_WRITTEN };
+  const chatChanged = (cursor: string | null, wait?: number) =>
+    pollEventsHeld(
+      { arguments: {}, cursor, name: "chat.changed", wait },
+      undefined,
+      OWNER_READER,
+      new AbortController().signal
+    );
+  try {
+    const start = await chatChanged(null);
+    // No stamp: the commit alone (its WAL held open) wakes nothing before the deadline.
+    const quietFrom = performance.now();
+    const quiet = chatChanged(start.cursor, 800);
+    await Bun.sleep(200);
+    writer.run(
+      "insert into changes (at, chat, source, changes) values ('2026-12-09T10:00:00.000Z', 'chat:line|!a', 'line', '[\"message\"]')"
+    );
+    const waited = await quiet;
+    expect(performance.now() - quietFrom).toBeGreaterThan(780);
+    expect(waited.events.map((e) => e.data)).toEqual([
+      expect.objectContaining({ changes: ["message"] }),
+    ]);
+    // Read at its deadline: its files were the stamp, the marks and the decisions, never the -wal.
+    const watched = triggers.slice(-2);
+    const isWatched = (file: string) =>
+      watched.some((t) => t.dir === dirname(file) && t.named(basename(file)));
+    expect(
+      [CHAT_CHANGES_WRITTEN, CHAT_MARKS, DECISIONS, `${CHAT_CHANGES}-wal`].map(
+        isWatched
+      )
+    ).toEqual([true, true, true, false]);
+    const hold = chatChanged(waited.cursor, LONG_HOLD_MS);
+    await Bun.sleep(200);
+    const wrote = performance.now();
+    recordChatChanges(writer, deps, [
+      { changes: ["receipt"], chat: "chat:line|!a", source: "line" },
+    ]);
+    const r = await hold;
+    expect(performance.now() - wrote).toBeLessThan(1000);
+    expect(r.events.map((e) => e.data)).toEqual([
+      expect.objectContaining({ changes: ["receipt"], chat: "chat:line|!a" }),
+    ]);
+    await expect(
+      pollEvents(
+        { arguments: {}, cursor: null, name: "chat.changed" },
+        "t3-test",
+        T3_TEST
+      )
+    ).rejects.toThrow("his own app's");
+  } finally {
+    writer.close();
+  }
+});

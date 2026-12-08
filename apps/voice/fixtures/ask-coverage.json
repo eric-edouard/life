@@ -134,8 +134,8 @@
     },
     {
       "kind": "decision line: delivered",
-      "lacks": ["fixture", "view"],
-      "reason": "no server test writes a fixture with it yet; awaiting the owner's design approval (design lab, PR #1410)",
+      "lacks": ["view"],
+      "reason": "no server test writes a fixture with it yet (the fixtures' \"delivered\" is read_chat_page's readThrough key, which the string match counts); awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {

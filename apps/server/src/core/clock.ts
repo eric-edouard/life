@@ -86,3 +86,7 @@ export const readEndOf = (before?: Date) =>
  */
 export const isMeasuredCopy = () =>
   Boolean(process.env.LIFE_NOW) || isReplayedCopy();
+
+/** Order stored instants (any offset) by the moment they name, never as strings. */
+export const byInstant = (a: string, b: string) =>
+  Date.parse(a) - Date.parse(b);

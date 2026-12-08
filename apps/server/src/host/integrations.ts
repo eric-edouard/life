@@ -70,45 +70,60 @@ const newestOf = async () =>
     )
   );
 
-/** What the integration facts read, each cached (the snapshot's reads hold the same, under the same cache keys). */
-export async function readIntegrationReads(now: Date) {
-  const revision = readGoogleConsentRevision();
-  const [failingStores, bridgeChecks, life, newest, turn, mac, google] =
-    await Promise.all([
-      cached("failing", 15_000, async () => new Map(await archiveFailing())),
-      latestBridgeChecks(),
-      cached("voice-server", 30_000, () => safe(readVoiceServerStatus)),
-      newestOf(),
-      cached("turn", 3000, () => safe(newestTurn)),
-      // What each source still lacks and Full Disk Access: each a disk read, so read once per window.
-      cached("integration mac", 5000, () => ({
-        fullDiskAccess: readFullDiskAccess(),
-        missing: new Map(SOURCES.map((d) => [d.name as string, d.missing?.()])),
-        on: new Set(enabledSources().map((d) => d.name as string)),
-      })),
-      // Who is signed in with Google: gog's own list, read once per 5 minutes and no accounts when it fails.
-      readGoogleAccounts(),
-    ]);
-  // Only while Google is set: one cheap read per service per working account proves Google granted what gog asked for
-  // (his consent screen lets him untick any, #1667); its answers are dropped. Keep them 6 hours, unless the
-  // accounts, validity or consent revision change.
-  const accountsShortOfGrant = isGoogleSet(mac.on)
-    ? await readAccountsShortOfGrant(google, revision)
-    : [];
+/**
+ * What a messaging network's integration facts read, each cached: the bridge checks, the archive's failing stores and
+ * each source's read state. No Google, voice server or AI reads, so a process that only needs the networks calls no
+ * one else.
+ */
+export async function readNetworkIntegrationReads(now: Date) {
+  const [failingStores, bridgeChecks, newest, mac] = await Promise.all([
+    cached("failing", 15_000, async () => new Map(await archiveFailing())),
+    latestBridgeChecks(),
+    newestOf(),
+    // What each source still lacks and Full Disk Access: each a disk read, so read once per window.
+    cached("integration mac", 5000, () => ({
+      fullDiskAccess: readFullDiskAccess(),
+      missing: new Map(SOURCES.map((d) => [d.name as string, d.missing?.()])),
+      on: new Set(enabledSources().map((d) => d.name as string)),
+    })),
+  ]);
   return {
     ...mac,
-    accountsShortOfGrant,
     bridges: bridgeChecks,
     failingStores,
-    google,
-    life,
     newest,
     now,
     t: now.getTime(),
-    turn,
   };
 }
+
+/** What the integration facts read, each cached (the snapshot's reads hold the same, under the same cache keys). */
+export async function readIntegrationReads(now: Date) {
+  const revision = readGoogleConsentRevision();
+  const [network, life, turn, google] = await Promise.all([
+    readNetworkIntegrationReads(now),
+    cached("voice-server", 30_000, () => safe(readVoiceServerStatus)),
+    cached("turn", 3000, () => safe(newestTurn)),
+    // Who is signed in with Google: gog's own list, read once per 5 minutes and no accounts when it fails.
+    readGoogleAccounts(),
+  ]);
+  // Only while Google is set: one cheap read per service per working account proves Google granted what gog asked for
+  // (his consent screen lets him untick any, #1667); its answers are dropped. Keep them 6 hours, unless the
+  // accounts, validity or consent revision change.
+  const accountsShortOfGrant = isGoogleSet(network.on)
+    ? await readAccountsShortOfGrant(google, revision)
+    : [];
+  return { ...network, accountsShortOfGrant, google, life, turn };
+}
 export type IntegrationReads = Awaited<ReturnType<typeof readIntegrationReads>>;
+/**
+ * What an integration's facts read: a messaging network's need only `readNetworkIntegrationReads`; Google's accounts
+ * and the voice server's reads, absent there, read as not signed in and not heard.
+ */
+export type FactReads = Awaited<
+  ReturnType<typeof readNetworkIntegrationReads>
+> &
+  Partial<Pick<IntegrationReads, "google" | "life" | "turn">>;
 
 /** What a source takes as an integration: its own terms', then its bridge's (its keys, its sign-in). */
 export function requirementsOf(d: Descriptor): readonly Requirement[] {
@@ -147,7 +162,7 @@ function isEngineDoneOf(
 export function isDoneOf(
   r: Requirement,
   name: string,
-  reads: IntegrationReads
+  reads: FactReads
 ): boolean {
   switch (r.kind) {
     case "permission":
@@ -155,14 +170,14 @@ export function isDoneOf(
     case "sign_in":
       // Google is done once one of his accounts still works; Claude's is the engine check's (`isEngineDoneOf`).
       return r.with === "google"
-        ? reads.google.some((a) => a.valid)
+        ? reads.google?.some((a) => a.valid) === true
         : r.with !== "network" || reads.bridges.get(name)?.signedIn !== false;
     case "key":
       return reads.bridges.get(name)?.needsKeys !== true;
     case "device":
       return r.what === "phone"
         ? !reads.missing.get(name)
-        : !reads.life.ok || Boolean(reads.life.value.pendant);
+        : !reads.life?.ok || Boolean(reads.life.value.pendant);
     default:
       return true;
   }
@@ -175,7 +190,7 @@ export const isHiddenInSetupOf = (d: Descriptor, r: IntegrationReads) =>
 /** An integration's facts, from its registry entry and the reads: the one builder the snapshot and the list share. */
 export function integrationFactsOf(
   d: Descriptor,
-  r: IntegrationReads
+  r: FactReads
 ): IntegrationFacts {
   const base = {
     missing: r.missing.get(d.name),
@@ -189,7 +204,7 @@ export function integrationFactsOf(
     const pendant = pendantOf(r);
     // Silence counts from the start of his waking hours at the earliest (a night is not silence).
     const woke = wokeAt(r.now, systemZone())?.toISOString();
-    const spokeAt = r.turn.ok ? (r.turn.value ?? null) : null;
+    const spokeAt = r.turn?.ok ? (r.turn.value ?? null) : null;
     return {
       ...base,
       heardAt: spokeAt && woke && woke > spokeAt ? woke : spokeAt,
@@ -198,7 +213,7 @@ export function integrationFactsOf(
       phoneSilent:
         !!pendant?.knownAt &&
         r.t - Date.parse(pendant.knownAt) > PHONE_SILENT_MS,
-      readable: r.turn.ok,
+      readable: r.turn?.ok === true,
       recording: pendant?.recording === "recording",
       silentAfter: woke ? d.silentAfter : Number.POSITIVE_INFINITY,
     };
@@ -225,8 +240,8 @@ export function integrationFactsOf(
 }
 
 /** The Pendant, as the voice server last heard from the phone. */
-const pendantOf = (r: IntegrationReads) =>
-  r.life.ok ? r.life.value.pendant : undefined;
+const pendantOf = (r: FactReads) =>
+  r.life?.ok ? r.life.value.pendant : undefined;
 
 /** A range "How far back" offers the AI's integration: its first day, its label, and what reading from it costs. */
 export interface HowFarBackChoice {

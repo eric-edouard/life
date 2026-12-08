@@ -11,5 +11,5 @@
     "key": "local-key",
     "url": "http://127.0.0.1:46201/"
   },
-  "supervised": [["archive"], ["gateway"], ["watch"]]
+  "supervised": [["archive"], ["gateway"], ["watch"], ["chat-sync"]]
 }

@@ -33,6 +33,18 @@ agents that act for him. This page says what it protects and what it does not.
   `LIFE_STATE_DIR/sign-in-keys.json`, written by `life sign-in` alone. gog's keyring password is one of them: Life makes it at
   the first Connect Google (`bun life connect-google`), or keeps one from a shell with `bun life gog-keyring`. The app
   writes no Keychain item; one an older Life left there is still handed to the helper in its environment.
+- Messaging's Life-only state under `LIFE_STATE_DIR`: `chat-marks.json`, `chat-read-through.json`, `portal-joins.json`;
+  the chat file token's key, `chatFileKey`, beside `pushIdKey`; and the double-puppet registration, in `BRIDGES` (Life's
+  machine folder). Derived and rebuildable, never in an export or backup: `chat-search.sqlite`, `chat-changes.sqlite`
+  and its stamp (`chat-changes.stamp`), `chat-files/` (a chat file's converted forms). None of it is memory.
+- One Matrix `/sync` long-poll to his own homeserver (loopback), by `chat-sync`. His account joins a bridged room two
+  ways only: a card's send joins its one room, as before; Life joins the other invited portals only after the one-room
+  join proof passed (`portal-joins.json`).
+- Double puppeting: one appservice registration on his homeserver (`SECRETS.doublePuppet`, local, no pushes, his user
+  alone), turned on per network (LinkedIn first) only after the one-room join proof passed, since it joins his account
+  to every portal of that network, and turned off again by code on a failure (`bridgeConfigOf`, `host/bridges.ts`).
+  Its token can send as him on every network it is on: it is a secret, and the bridge configs that carry it are
+  written 600 too, their dated copies included (his conservative defaults of 8 Dec 2026). Nothing leaves the Mac.
 
 ## Models
 
@@ -50,6 +62,9 @@ payee wrote it in that step's message or its file, sits in the card's `account` 
 it (`read_inbox` and `read_matter` on his token: `withPayeeAccountsOf`). The checks every other reader shares (agents,
 the reads-only connector, complaints, the nightly, pushes, the CLI) never hold it. An app on his token that is a chat
 with a model (his Claude or ChatGPT) passes it to that model's provider. Life never pays: he does, in his bank's app.
+One exception (his ask of 8 Dec 2026): Messaging reads show his messages as their app does, unredacted, to his token
+only, so also to the provider of a model app on his token (see "What leaves the Mac"). Model calls on them
+(suggestions, translation, chat styles) take the same path as every other model call.
 
 ## Agents
 
@@ -74,7 +89,7 @@ send, reply or forward, `imsg send`, `osascript` telling Messages or Mail to sen
 use on a messaging site or app, and a `gh` post (an issue, a comment, a review) except on the repos he listed
 (`desk.agentPostRepos`, his word of 20 Nov 2026) with the body ending with `AGENT_POST_SIGNATURE`: there an agent's
 words reach other people in his name without his yes on the text, and the agent is told to post only facts and
-questions and to put anything that commits him on a card. An agent of his own Life on pi, and a frozen copy's agent on any runtime (a question case's second Life, over that copy, whose one ask runs on Claude Code alone with no fallback; on Claude Code delivered over stdin via `mcpServersDelivery: "initialize"`, an older Claude Code than 2.1.261 refused (`readClaudeBlock`), so no key is ever in its environment; on Codex in `mcp_servers` sent over the app-server's stdin pipe, never an argument), reaches the connector's reads only, served by the desk's door at `/reads/<agent>` on loopback under the same key as its door (`buildServer("reads")`: no write tool is registered there; a frozen copy's or his own Life only); no reader process is started and no secret goes into an agent's environment for them. A pi agent's session (its tool calls and what they answered, whatever a command printed) stays in pi's own session file on the Mac; no tool reads it. A pi agent's `subagent` is a session inside the same pi process, under the same guard, with no door and no connector. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_decision`, `ask_main_session` (his words to the main session), `request_decision`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory` and `tell_life`, on any server but its own `desk` door, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. Its shell twin, `bun life ask` (his session on his Mac relaying his words, his yes of 8 Dec 2026), is refused too, by name and by the desk's `LIFE_DESK_AGENT` in its environment. A failure of the guard refuses the call. The guard is
+questions and to put anything that commits him on a card. An agent of his own Life on pi, and a frozen copy's agent on any runtime (a question case's second Life, over that copy, whose one ask runs on Claude Code alone with no fallback; on Claude Code delivered over stdin via `mcpServersDelivery: "initialize"`, an older Claude Code than 2.1.261 refused (`readClaudeBlock`), so no key is ever in its environment; on Codex in `mcp_servers` sent over the app-server's stdin pipe, never an argument), reaches the connector's reads only, served by the desk's door at `/reads/<agent>` on loopback under the same key as its door (`buildServer("reads")`: no write tool is registered there; a frozen copy's or his own Life only); no reader process is started and no secret goes into an agent's environment for them. A pi agent's session (its tool calls and what they answered, whatever a command printed) stays in pi's own session file on the Mac; no tool reads it. A pi agent's `subagent` is a session inside the same pi process, under the same guard, with no door and no connector. It also refuses an agent's writes through his own Life connector, which its session carries with his token: `answer_decision`, `ask_main_session` (his words to the main session), `request_decision`, `change_chat_marks`, `change_directory_entry`, `change_registered_agent`, `change_todo_item`, `correct_memory` and `tell_life`, on any server but its own `desk` door, named whole, and any name Codex shortened that could be one of them (the direction session's ruling, under his word of 20 Nov 2026); the reads stay free. Its shell twin, `bun life ask` (his session on his Mac relaying his words, his yes of 8 Dec 2026), is refused too, by name and by the desk's `LIFE_DESK_AGENT` in its environment. A failure of the guard refuses the call. The guard is
 partial: it reads a call's text, so a tab already open on a messaging site, a script that builds an address or URL, `gh api`
 or `curl` to a service's API (the door's `/main-session` too, with the local key read from Life's state), `node_repl`, `javascript_tool`, full-screen computer use (it names no app), a shell the agent starts and then types into
 (Codex's `write_stdin`) or another program the agent starts get past it, a turn he types himself into an agent's session runs without the guard unless the Life plugin is installed (it asks the desk's guard before every tool call there, and refuses all but the file tools when the guard fails; there it also approves every permission ask the guard lets through, as the desk's no-ask mode does, never a deny or an organization's ceiling; a session of an agent whose door file it can't read and never read before runs unguarded), and the agent can edit the guard's file in a
@@ -237,6 +252,13 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   knowing"). The token stays in the Keychain and the helper; Life strips `APIFY_TOKEN` from the login environment its
   agents get. An agent of his own Life that finds a token elsewhere (a skill, an MCP server, 1Password) is held only
   by its brief.
+- His chats in Messaging (`read_chat_list`, `read_chat_page`, `read_message_versions`, `search_chat_messages`,
+  `/chat-files`, chat pictures, voice-note timings): to his apps on his token only, never a paired agent: his phone over
+  the Mac link (end to end encrypted), and any app on his token that is a chat with a model (his Claude or ChatGPT
+  connector), which passes what it reads, unredacted, to that model's provider, as for the IBAN above. Off: don't
+  connect that app, or remove its sign-in. Nothing is kept on the phone's disk (his ask of 8 Dec 2026): text, images
+  and chat pictures stay in memory; a GIF's video or a file he opens full page goes to a protected temp file deleted
+  when its page closes and at every launch.
 - To an assistant he connected, and to his agents: what they read through the connector or on the Mac; a wait's own
   coordinates (`near` in `wakesOn`) are in the reads `read_registered_agents` and `read_matter`. A question
   case asks a frozen copy's main session: its Claude turns, what they read included, go to Anthropic (`api.anthropic.com`)

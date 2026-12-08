@@ -134,6 +134,10 @@ export const LIFE_STATE_DIR = real(
 export const DESK_STORE = join(LIFE_STATE_DIR, "desk", "desk.sqlite");
 /** Rewritten empty by the desk once it stored an ask or an arrival for the asks answerer: a held `events/poll`'s signal (a watch never hears SQLite's WAL). No content. */
 export const DESK_WRITTEN = join(LIFE_STATE_DIR, "desk", "written.stamp");
+/** Chat changes (`host/chat-changes.ts`): `chat-sync`'s one file of `chat.changed` facts; rebuildable, never exported. */
+export const CHAT_CHANGES = join(LIFE_STATE_DIR, "chat-changes.sqlite");
+/** Rewritten by `chat-sync` after each commit to `CHAT_CHANGES`, as `DESK_WRITTEN` is: the held poll's signal. No content. */
+export const CHAT_CHANGES_WRITTEN = join(LIFE_STATE_DIR, "chat-changes.stamp");
 /** Agents' acts beyond reading, one line each (`core/agent-acts.ts`). */
 export const AGENT_ACTS = join(LIFE_STATE_DIR, "desk", "agent-acts.jsonl");
 /** Where an agent started with no folder runs: a folder of its own, `<agt_…>`, made by the desk. */

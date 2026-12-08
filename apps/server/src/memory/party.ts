@@ -14,26 +14,40 @@ export const PICTURE_PX = 216;
 /** A kept picture's file in `PERSON_PICTURES`, by its id and size (an older full-size file of the same id is never taken for it). */
 export const pictureFileOf = (id: string) => `${id}-${PICTURE_PX}.jpg`;
 
-/** Each person's pictures, by their ref as placed when kept: Contacts' first, then each source's. */
-const PictureIndex = z.object({
+/**
+ * The index of kept pictures: each person's, by their ref as placed when kept (Contacts' first, then each source's), and
+ * each group chat's own image (a chat picture), by its chat ref (`chat:<source>|<chat key>`).
+ */
+const PictureIndexFile = z.object({
+  chats: z.record(z.string(), z.string()).optional(),
   people: z.record(
     z.string(),
     z.array(z.object({ id: z.string(), source: z.string() }))
   ),
 });
-export type PictureIndex = z.infer<typeof PictureIndex>["people"];
+export type PictureIndex = z.infer<typeof PictureIndexFile>["people"];
+/** Each group chat's own picture id, by its chat ref. */
+export type ChatPictureIndex = Record<string, string>;
 
-/** The pictures each person shows, as last kept; none before the first keeping, or while an older index's shape stands (rebuilt within the hour). */
-export function readPictureIndex(): PictureIndex {
+/** The index as last kept; none before the first keeping, or while an older index's shape stands (rebuilt within the hour). */
+function readIndexFile() {
   try {
-    return (
-      PictureIndex.safeParse(
-        JSON.parse(readFileSync(PERSON_PICTURES_INDEX, "utf8"))
-      ).data?.people ?? {}
-    );
+    return PictureIndexFile.safeParse(
+      JSON.parse(readFileSync(PERSON_PICTURES_INDEX, "utf8"))
+    ).data;
   } catch {
-    return {};
+    return null;
   }
+}
+
+/** The pictures each person shows, as last kept. */
+export function readPictureIndex(): PictureIndex {
+  return readIndexFile()?.people ?? {};
+}
+
+/** Each group chat's own picture, as last kept (glossary "chat picture"). */
+export function readChatPictureIndex(): ChatPictureIndex {
+  return readIndexFile()?.chats ?? {};
 }
 
 /** His picks in his directory (`pictureFrom`), by ref: the one place a pick can be written. */

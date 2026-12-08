@@ -1,0 +1,474 @@
+import { clock, DAY } from "../core/clock";
+import { readFileStamp } from "../core/files";
+import { chatMessagesShownOf } from "../memory/chat-deletions";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import type { Deletions } from "../memory/deletions";
+import { openCardsByChat } from "../memory/draft-contest";
+import { deletionsNow } from "../memory/memory-files";
+import { type Party, readChatPictureIndex } from "../memory/party";
+import { peopleStampOf } from "../memory/people-stamp";
+import { chatRefOf } from "../memory/refs";
+import { enabledSources } from "../memory/sources";
+import { readPeople } from "../memory/who";
+import type { ChatMarks } from "../records/chat-mark";
+import type {
+  ChangeCursor,
+  ChatCursor,
+  ChatMessage,
+  ChatSummary,
+  ReadThrough,
+} from "../records/chat-message";
+import type { Descriptor, MessagingReads } from "../sources/contract";
+import { readSyncState, type SyncState } from "./chat-changes";
+import {
+  chatOf,
+  isPast,
+  type MessagingOf,
+  readChatMarks,
+  readChatReadThrough,
+  readOnceEach,
+} from "./chat-marks";
+
+// The chat fold (glossary "chat row"): every chat of every source with messaging reads, folded once per process over all
+// time and kept, so pinned, muted and marked-unread chats that went quiet are always in it and a chat list page is a
+// slice. A miss re-reads only the chats that moved: each source's own `changed` past the fold's cursor (read by the
+// gateway itself, so the list moves while `chat-sync` is down), `chat-sync`'s in-place facts, and the chats whose marks
+// or read-through changed. Its stamp moves with any of them, a card, the people stamp or a network reach; typing never.
+
+/** How long a chat stays recent: older ones show read (no network read through is asked of them), unless marked in Life. */
+const RECENT_MS = 30 * DAY;
+/** How many of a chat's newest messages count its unread where the network keeps no count. */
+export const UNREAD_READ_MAX = 100;
+/** A cold fold reads every chat, whatever its age (the gateway's list read over the `(chat, at)` index, `sources.md`). */
+const EPOCH = new Date(0);
+
+/** A source Messaging lists: one he turned on with messaging reads. */
+export type MessagingSource = Pick<
+  Descriptor,
+  "group" | "handleOf" | "hasPhoneHandles" | "label" | "name" | "send"
+> & { messaging: MessagingReads };
+
+/** Who people are and what they show, as the chat reads need it (`readPeople`'s). */
+export interface ChatPeople {
+  partyOf: (ref: string) => Party;
+  resolve: (handle: string, from?: Descriptor["name"]) => string | null;
+}
+
+/** Which bound won a chat's unread: the network's read point or count, Life's read-through, or his own newest message. */
+export type UnreadFrom = "network" | "life" | "his reply";
+
+/** One chat as the fold keeps it: its summary as read, the network's read through, its unread, where he read it up to. */
+export interface ChatEntry {
+  /** The later of the network's read point for him and Life's read-through. */
+  mine: ChatCursor | null;
+  ref: string;
+  source: string;
+  summary: ChatSummary;
+  through: ReadThrough | undefined;
+  unread: number;
+  unreadFrom: UnreadFrom;
+}
+
+/** What the chat reads read beside the sources' messaging reads, each injectable for tests. */
+export interface ChatReadDeps {
+  cards: () => ReturnType<typeof agentQuestionsNow>;
+  chatPictures: () => Record<string, string>;
+  decisionsStamp: () => string;
+  deletions: () => Deletions;
+  now: () => Date;
+  people: () => Promise<ChatPeople>;
+  peopleStamp: () => string;
+  sources: () => MessagingSource[];
+  sync: (after: number, sources: readonly string[]) => SyncState;
+}
+
+export const chatReadDepsNow: ChatReadDeps = {
+  cards: () => agentQuestionsNow(),
+  chatPictures: readChatPictureIndex,
+  decisionsStamp: () => JSON.stringify(readFileStamp(DECISIONS) ?? null),
+  deletions: () => deletionsNow(),
+  now: clock,
+  people: readPeople,
+  peopleStamp: () => peopleStampOf(),
+  sources: () =>
+    enabledSources().filter((d): d is Descriptor & MessagingSource =>
+      Boolean(d.messaging)
+    ),
+  sync: (after, sources) => readSyncState(after, sources),
+};
+
+export type Card = ReturnType<typeof agentQuestionsNow>[number];
+
+/** The fold kept per process, with what it was folded at. */
+interface Fold {
+  cards: Map<string, Card[]>;
+  cursors: Map<string, ChangeCursor>;
+  decisionsStamp: string;
+  deletions: Deletions;
+  entries: Map<string, ChatEntry>;
+  life: Record<string, ChatCursor>;
+  marks: Record<string, ChatMarks>;
+  people: ChatPeople;
+  peopleStamp: string;
+  sources: string;
+  syncSeq: number;
+}
+
+/** The chats a source's rows past `from` moved, read to its end, and where it ends now. */
+export function drainChanged(m: MessagingReads, from: ChangeCursor) {
+  const chats = new Set<string>();
+  let at = from;
+  for (;;) {
+    const next = m.changed(at);
+    for (const c of next.chats) {
+      chats.add(c);
+    }
+    if (JSON.stringify(next.to) === JSON.stringify(at)) {
+      return { chats, to: at };
+    }
+    // ponytail: a cold fold drains every row once per process (CHANGED_SLICE at a time); a source end read if it's slow.
+    at = next.to;
+  }
+}
+
+/**
+ * A chat's unread (§3.5): the incoming messages after the later of the network's read through and Life's, capped by the
+ * network's count when it keeps one; where it keeps none, his own newest message bounds it (a reply means he read what
+ * came before). Reads the chat's newest messages only when Life read further or the network keeps no count.
+ */
+export function unreadOf(
+  source: string,
+  chat: string,
+  m: MessagingReads,
+  through: ReadThrough | undefined,
+  life: ChatCursor | undefined,
+  d: Deletions
+): Pick<ChatEntry, "mine" | "unread" | "unreadFrom"> {
+  let read: ChatMessage[] | undefined;
+  const rows = () => {
+    read ??= m.page(chat, {}, UNREAD_READ_MAX);
+    return read;
+  };
+  const net = through?.mine ?? null;
+  const isLifeFurther = Boolean(life && (!net || isPastIn(rows, life, net)));
+  const mine = isLifeFurther ? (life ?? null) : net;
+  if (!through) {
+    return { mine, unread: 0, unreadFrom: "network" };
+  }
+  const hasNetwork = through.unread !== null || through.mine !== null;
+  if (hasNetwork && !isLifeFurther && through.unread !== null) {
+    return { mine, unread: through.unread, unreadFrom: "network" };
+  }
+  const { count, isAtBound } = incomingAfter(
+    chatMessagesShownOf(source, rows(), d),
+    mine,
+    !hasNetwork,
+    rows
+  );
+  if (through.unread !== null && through.unread < count) {
+    return { mine, unread: through.unread, unreadFrom: "network" };
+  }
+  let from: UnreadFrom = hasNetwork ? "network" : "his reply";
+  if (isAtBound) {
+    from = isLifeFurther ? "life" : "network";
+  }
+  return { mine, unread: count, unreadFrom: from };
+}
+
+/**
+ * Whether `a` is past `b` in one chat: two rows of one millisecond by their places in the source's own order (`rows`,
+ * newest first: a bridged `…/10` is past `…/9`), else by `isPast`.
+ */
+function isPastIn(rows: () => ChatMessage[], a: ChatCursor, b: ChatCursor) {
+  if (Date.parse(a.at) !== Date.parse(b.at) || a.id === b.id) {
+    return isPast(a, b);
+  }
+  const ia = rows().findIndex((r) => r.id === a.id);
+  const ib = rows().findIndex((r) => r.id === b.id);
+  return ia >= 0 && ib >= 0 ? ia < ib : isPast(a, b);
+}
+
+/** How many of `shown` (newest first) came from someone else after `bound`, or after his own newest with `isReplyABound`. */
+function incomingAfter(
+  shown: ChatMessage[],
+  bound: ChatCursor | null,
+  isReplyABound: boolean,
+  rows: () => ChatMessage[]
+) {
+  let count = 0;
+  for (const r of shown) {
+    if (bound && !isPastIn(rows, r, bound)) {
+      return { count, isAtBound: true };
+    }
+    if (isReplyABound && r.fromMe) {
+      break;
+    }
+    count += r.fromMe ? 0 : 1;
+  }
+  return { count, isAtBound: false };
+}
+
+/** Each open card by its chat ref as its source names the chat now (a WhatsApp draft to a `@lid` lands on its phone-JID row). */
+function cardsByRef(cards: Card[], messagingOf: MessagingOf) {
+  const byRef = new Map<string, Card[]>();
+  for (const [key, list] of openCardsByChat(cards)) {
+    const at = key.indexOf(" ");
+    const source = key.slice(0, at);
+    const chat = key.slice(at + 1);
+    const ref = chatRefOf(
+      source,
+      messagingOf(source)?.readChatKeyOf()(chat) ?? chat
+    );
+    byRef.set(ref, [...(byRef.get(ref) ?? []), ...list]);
+  }
+  return byRef;
+}
+
+/** Folds `summaries` of one source into `entries`: each with the network's read through (recent or marked) and its unread. */
+function foldSummaries(
+  entries: Map<string, ChatEntry>,
+  source: MessagingSource,
+  summaries: ChatSummary[],
+  at: FoldAt
+) {
+  const m = source.messaging;
+  const wanted = summaries.filter(
+    (s) =>
+      at.now.getTime() - Date.parse(s.last.at) < RECENT_MS ||
+      at.isMarked(chatRefOf(source.name, s.chat))
+  );
+  const throughs =
+    wanted.length > 0
+      ? m.readThrough(wanted.map((s) => s.chat))
+      : new Map<string, ReadThrough>();
+  for (const summary of summaries) {
+    const ref = chatRefOf(source.name, summary.chat);
+    const through = throughs.get(summary.chat);
+    entries.set(ref, {
+      ref,
+      source: source.name,
+      summary,
+      through,
+      ...unreadOf(source.name, summary.chat, m, through, at.life[ref], at.d),
+    });
+  }
+}
+
+/** The refs whose value differs between two maps. */
+const refsDiffering = (
+  a: Record<string, unknown>,
+  b: Record<string, unknown>
+) =>
+  [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
+    (ref) => JSON.stringify(a[ref]) !== JSON.stringify(b[ref])
+  );
+
+/** What a fold reads at each call: the time, deletions, and the chats Life marked or read (their network read through is asked). */
+interface FoldAt {
+  d: Deletions;
+  isMarked: (ref: string) => boolean;
+  life: Record<string, ChatCursor>;
+  now: Date;
+}
+
+/** Each source's chats that moved since the fold: its own rows past its cursor (moved on), chat-sync's facts, and the chats whose marks or read-through changed. */
+function movedSince(
+  fold: Fold,
+  sources: MessagingSource[],
+  sync: SyncState,
+  marks: Record<string, ChatMarks>,
+  life: Record<string, ChatCursor>
+) {
+  const moved = new Map(
+    sources.map((s) => [s.name as string, new Set<string>()])
+  );
+  for (const s of sources) {
+    const changed = drainChanged(s.messaging, fold.cursors.get(s.name) ?? {});
+    fold.cursors.set(s.name, changed.to);
+    for (const c of changed.chats) {
+      moved.get(s.name)?.add(c);
+    }
+  }
+  for (const ref of [
+    ...sync.moved.map((x) => x.chat),
+    ...refsDiffering(fold.marks, marks),
+    ...refsDiffering(fold.life, life),
+  ]) {
+    const { chat, source } = chatOf(ref);
+    moved.get(source)?.add(chat);
+  }
+  return moved;
+}
+
+/**
+ * The chats whose key their source's rule names otherwise now (a WhatsApp `@lid` the bridge has learnt the phone JID of):
+ * each dropped and its key now added to `moved`, so one chat never stands as two rows.
+ */
+function rekeyDrifted(
+  entries: Map<string, ChatEntry>,
+  moved: Map<string, Set<string>>,
+  messagingOf: MessagingOf
+) {
+  for (const [ref, e] of entries) {
+    const key = messagingOf(e.source)?.readChatKeyOf()(e.summary.chat);
+    if (key !== undefined && key !== e.summary.chat) {
+      entries.delete(ref);
+      moved.get(e.source)?.add(key);
+    }
+  }
+}
+
+/** Every kept chat's unread counted again over what he deleted now (its summary and read through as kept). */
+function recountUnread(
+  entries: Map<string, ChatEntry>,
+  messagingOf: MessagingOf,
+  at: FoldAt
+) {
+  for (const [ref, e] of entries) {
+    const m = messagingOf(e.source);
+    if (m) {
+      Object.assign(
+        e,
+        unreadOf(e.source, e.summary.chat, m, e.through, at.life[ref], at.d)
+      );
+    }
+  }
+}
+
+/** Re-reads the chats that moved, each source once; a chat no longer read leaves the fold. */
+function refoldMoved(
+  entries: Map<string, ChatEntry>,
+  sources: MessagingSource[],
+  moved: Map<string, Set<string>>,
+  at: FoldAt
+) {
+  for (const s of sources) {
+    const chats = [...(moved.get(s.name) ?? [])];
+    if (chats.length > 0) {
+      const summaries = s.messaging.chatList(at.now, undefined, { chats });
+      const found = new Set(summaries.map((x) => x.chat));
+      for (const chat of chats.filter((c) => !found.has(c))) {
+        entries.delete(chatRefOf(s.name, chat));
+      }
+      foldSummaries(entries, s, summaries, at);
+    }
+  }
+}
+
+/** Every chat of every source, whatever its age, and each source's end: a cold fold. */
+function foldWhole(sources: MessagingSource[], named: string[], at: FoldAt) {
+  const entries = new Map<string, ChatEntry>();
+  const cursors = new Map<string, ChangeCursor>();
+  for (const s of sources) {
+    cursors.set(s.name, drainChanged(s.messaging, {}).to);
+    const chats = named
+      .map(chatOf)
+      .filter((r) => r.source === s.name)
+      .map((r) => r.chat);
+    foldSummaries(
+      entries,
+      s,
+      s.messaging.chatList(EPOCH, undefined, { chats }),
+      at
+    );
+  }
+  return { cursors, entries };
+}
+
+/**
+ * The fold, kept per process (the gateway keeps one, read by its chat list and its chat pages) and brought up to date on each call: a cold fold reads every source whole;
+ * a warm one only the chats that moved, and people and cards only when their stamps moved.
+ */
+export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
+  let fold: Fold | undefined;
+  return async () => {
+    const now = deps.now();
+    const sources = deps.sources();
+    const byName = new Map(sources.map((s) => [s.name as string, s]));
+    const messagingOf = readOnceEach((name) => byName.get(name)?.messaging);
+    const marks = readChatMarks(now, messagingOf).chats;
+    const through = readChatReadThrough(messagingOf);
+    const d = deps.deletions();
+    const names = JSON.stringify(sources.map((s) => s.name));
+    const at: FoldAt = {
+      d,
+      isMarked: (ref) => ref in marks || ref in through.chats,
+      life: through.chats,
+      now,
+    };
+    const isWarm = fold?.sources === names;
+    const sync = deps.sync(
+      isWarm && fold ? fold.syncSeq : Number.MAX_SAFE_INTEGER,
+      sources.map((s) => s.name)
+    );
+    const peopleStamp = deps.peopleStamp();
+    const decisionsStamp = deps.decisionsStamp();
+    if (isWarm && fold) {
+      const moved = movedSince(fold, sources, sync, marks, through.chats);
+      const isPeopleMoved = peopleStamp !== fold.peopleStamp;
+      if (isPeopleMoved) {
+        rekeyDrifted(fold.entries, moved, messagingOf);
+        fold.people = await deps.people();
+      }
+      if (d !== fold.deletions) {
+        recountUnread(fold.entries, messagingOf, at);
+      }
+      refoldMoved(fold.entries, sources, moved, at);
+      // A re-keyed chat's cards move with it: its source's chat key rule changed with the people stamp.
+      if (decisionsStamp !== fold.decisionsStamp || isPeopleMoved) {
+        fold.cards = cardsByRef(deps.cards(), messagingOf);
+      }
+      Object.assign(fold, {
+        decisionsStamp,
+        deletions: d,
+        life: through.chats,
+        marks,
+        peopleStamp,
+        syncSeq: sync.seq,
+      });
+    } else {
+      fold = {
+        ...foldWhole(
+          sources,
+          [...Object.keys(marks), ...Object.keys(through.chats)],
+          at
+        ),
+        cards: cardsByRef(deps.cards(), messagingOf),
+        decisionsStamp,
+        deletions: d,
+        life: through.chats,
+        marks,
+        people: await deps.people(),
+        peopleStamp,
+        sources: names,
+        syncSeq: sync.seq,
+      };
+    }
+    return {
+      cards: fold.cards,
+      deletions: d,
+      entries: fold.entries,
+      marks,
+      messagingOf,
+      people: fold.people,
+      pictures: deps.chatPictures(),
+      reach: sync.reach,
+      sources,
+      /** What the version is keyed on: every input the rows are folded from, typing never among them. */
+      stamp: JSON.stringify([
+        names,
+        [...fold.cursors],
+        through.seq,
+        marks,
+        peopleStamp,
+        decisionsStamp,
+        sync.seq,
+        [...sync.reach],
+      ]),
+    };
+  };
+}
+export type ChatFoldNow = Awaited<
+  ReturnType<ReturnType<typeof chatFoldReader>>
+>;

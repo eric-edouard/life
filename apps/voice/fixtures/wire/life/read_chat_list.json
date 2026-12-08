@@ -1,0 +1,55 @@
+{
+  "archivedCount": 0,
+  "chats": [
+    {
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T09:13:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3",
+        "kind": "sticker",
+        "preview": "😊 Sticker",
+        "senderName": null
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T09:13:00.000Z",
+        "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": null,
+      "name": "Ben",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "id": "p_ben"
+      },
+      "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network"
+    }
+  ],
+  "earlier": null,
+  "networkReach": [
+    {
+      "label": "WhatsApp",
+      "source": "whatsapp",
+      "state": "ok",
+      "unread": 0
+    }
+  ],
+  "unreadChats": 0,
+  "version": "v_2144d3cf0ee9"
+}
