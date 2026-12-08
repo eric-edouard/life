@@ -15,12 +15,14 @@ import {
 import {
   changeRegisteredAgent,
   RegisteredAgentChange,
+  WAIT_MS,
 } from "../../change-registered-agent";
 import { readRegisteredAgents } from "../../registered-agents";
 import { withAgentSpending } from "../../spending-read";
 import { DOOR_PORT, MAIN_SESSION_PATH } from "../http";
 import { localKey } from "../local-key";
-import { connectorTool, hisOnly } from "../mcp-tool";
+import { connectorTool } from "../mcp-tool";
+import { connectorWriteOf, sharedWrite } from "./shared-write";
 
 // The connector's agents: what his agents are doing (`read_registered_agents`) and his ask of the desk
 // (`change_registered_agent`). And Ask Life (his decisions of 21 Nov 2026): `ask_main_session`, his app's token only. It hands his words
@@ -103,6 +105,50 @@ const BLOCK_KINDS = Object.keys(BLOCKS)
   .map((kind) => `\`${kind}\``)
   .join(", ");
 
+/**
+ * His word about his registered agents, as an ask of the desk; at the door, never on the main session itself, nor
+ * opening an agent on his Mac (his app's alone). Kept as the main session's act only when the desk did or took it: an
+ * unconfirmed change is said in words alone.
+ */
+export const CHANGE_REGISTERED_AGENT = sharedWrite({
+  access: "write",
+  input: RegisteredAgentChange,
+  isHisOnly: true,
+  name: "change_registered_agent",
+  run: async ({ said, ...change }, caller) => {
+    if (caller.surface === "door") {
+      if (change.agent === caller.agent) {
+        throw new Error("Not done: the main session never changes itself.");
+      }
+      if (change.action === "continue_on_mac") {
+        throw new Error("Not done: only his app opens an agent on his Mac.");
+      }
+    }
+    const words = caller.hisWords(said);
+    const done = await changeRegisteredAgent(
+      { ...change, said: words },
+      caller,
+      WAIT_MS,
+      caller.askLifeRefOf("change_registered_agent", { change, words })
+    );
+    if (["started", "done", "asked"].includes(done.state)) {
+      caller.acted({
+        agent: caller.agentNameOf(done.agent),
+        kind: "agent",
+        told: words,
+      });
+    }
+    return done;
+  },
+  says: [
+    'His token only, his ask of the desk: start on a matter (`step`; his words its goal), start an agent on a project or as the Personal agent (`role` `personal`, one at most; his words its brief), `stop` or `resume` one, `re_point`, `rename`, `change_model`, `continue_on_mac` (his app only). The desk acts within seconds; returns what it did or why not. Each change: `fetch("ask/change_registered_agent")`.',
+    [
+      "Start on a matter (`step`: the matter's id or a step's; it goes to the agent that takes it: its project's, else the Personal agent; his words, verbatim, are its goal, saved as his), or start a new agent on a project (in `folder`, else its project's repo, else a folder of its own) or as the Personal agent (`role` `personal`, one at most), with `name`, `runtime`, `model`, `effort`, else the desk's defaults, his words its brief; `stop` or `resume` one; `re_point` it to another",
+      "subject (`role` `personal`: an agent he started becomes the Personal agent, refused while another is); `rename` it (`name`); `change_model`; `continue_on_mac` (his app only). Recorded as his ask of the desk, which acts within seconds; returns what it did or why not.",
+    ].join(" "),
+  ],
+});
+
 export const AGENT_TOOLS = [
   connectorTool({
     access: "read",
@@ -120,30 +166,18 @@ export const AGENT_TOOLS = [
     ],
     surfaces: ["connector", "reads"],
   }),
-  connectorTool({
-    access: "write",
-    input: RegisteredAgentChange,
-    name: "change_registered_agent",
-    run: hisOnly((a, call) => changeRegisteredAgent(a, call)),
-    says: [
-      'His token only, his ask of the desk: start on a matter (`step`; his words its goal), start an agent on a project or as the Personal agent (`role` `personal`, one at most; his words its brief), `stop` or `resume` one, `re_point`, `rename`, `change_model`, `continue_on_mac` (his app only). The desk acts within seconds; returns what it did or why not. Each change: `fetch("ask/change_registered_agent")`.',
-      [
-        "Start on a matter (`step`: the matter's id or a step's; it goes to the agent that takes it: its project's, else the Personal agent; his words, verbatim, are its goal, saved as his), or start a new agent on a project (in `folder`, else its project's repo, else a folder of its own) or as the Personal agent (`role` `personal`, one at most), with `name`, `runtime`, `model`, `effort`, else the desk's defaults, his words its brief; `stop` or `resume` one; `re_point` it to another",
-        "subject (`role` `personal`: an agent he started becomes the Personal agent, refused while another is); `rename` it (`name`); `change_model`; `continue_on_mac` (his app only). Recorded as his ask of the desk, which acts within seconds; returns what it did or why not.",
-      ].join(" "),
-    ],
-    surfaces: ["connector"],
-  }),
+  connectorWriteOf(CHANGE_REGISTERED_AGENT),
   connectorTool({
     access: "reversible",
     input: MainSessionAskFields.omit({ answer: true, key: true }),
+    isHisOnly: true,
     name: "ask_main_session",
-    run: hisOnly(async (ask, call) => {
+    run: async (ask, call) => {
       // Each line is a step of the call's log, named by its kind, never its words.
       return await askDesk({ ...ask, key: call.answerKey }, (line) =>
         call.report({ ...line, step: line.kind })
       );
-    }),
+    },
     says: [
       "His app's token only: Ask Life. His `words` (with any `files`, `screen`, `catalog`) to Life's main session, or with `matter` to that matter's worker; an ask while one runs waits its turn. Progress streams as JSON lines; returns `reply` or `error`. Without `words`: `stop` the running ask, or `react` on one of Life's entries. It acts on his words when he asks (his agents, cards, a matter done, a correction, a complaint) and never sends: anything outward is a card he taps. Arguments, stream and reply: `fetch(\"ask/ask_main_session\")`.",
       [

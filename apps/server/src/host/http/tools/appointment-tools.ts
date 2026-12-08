@@ -8,9 +8,37 @@ import {
   removeAppointment,
   restoreAppointment,
 } from "../../appointments-calendar";
-import { connectorTool, hisOnly } from "../mcp-tool";
+import { connectorTool } from "../mcp-tool";
+import { connectorWriteOf, sharedWrite } from "./shared-write";
 
 // The appointments Life added to his calendar: `read_appointments` (the event sheet) and his Remove or Undo.
+
+// His Remove or Undo of one, on his own tap or words.
+export const CHANGE_APPOINTMENT = sharedWrite({
+  access: "reversible",
+  connector: { omit: ["said"] },
+  door: {
+    fields: { said: z.string().min(1).max(8000) },
+  },
+  input: z.object({
+    action: z.enum(["remove", "restore"]),
+    appointment: AppointmentId,
+    said: z.string().min(1).max(8000).optional(),
+  }),
+  isHisOnly: true,
+  name: "change_appointment",
+  run: async ({ action, appointment, said }, caller) => {
+    caller.hisWords(said);
+    const done = await (action === "remove"
+      ? removeAppointment(appointment)
+      : restoreAppointment(appointment));
+    if (done.result !== "failed") {
+      caller.acted({ kind: "done" });
+    }
+    return done;
+  },
+  says: "His Remove or Undo of an appointment Life added to his calendar, only on his own tap or words: `remove` deletes its event (already gone counts) and Life never writes it again; `restore` lifts that and writes it again. `result`: `removed`, `restored`, or `failed` with its `reason` (then nothing changed).",
+});
 
 export const APPOINTMENT_TOOLS = [
   connectorTool({
@@ -34,19 +62,5 @@ export const APPOINTMENT_TOOLS = [
     says: "One appointment Life keeps in his calendar (an event it added, marked `(Life)`), by its push's `pushId` (16 hex) or its id (`apt_…`), JSON: `appointment`, `pushId`, `title`, `startsAt` and `endsAt` (instants, or days when `allDay`; the end exclusive), `where`, `link` (a meeting link copied from the messages), `from` (the message it was read from: `chat`, `message` ref, `sender` (a party), `at`, `text`; null when Life can't open it), `matterId`, `addedAt` (its first event), `removedAt` (when he removed it; null while it is in his calendar).",
     surfaces: ["connector", "reads"],
   }),
-  connectorTool({
-    access: "reversible",
-    input: z.object({
-      action: z.enum(["remove", "restore"]),
-      appointment: AppointmentId,
-    }),
-    name: "change_appointment",
-    run: hisOnly(({ action, appointment }) =>
-      action === "remove"
-        ? removeAppointment(appointment)
-        : restoreAppointment(appointment)
-    ),
-    says: "His Remove or Undo of an appointment Life added to his calendar, only on his own tap or words: `remove` deletes its event (already gone counts) and Life never writes it again; `restore` lifts that and writes it again. `result`: `removed`, `restored`, or `failed` with its `reason` (then nothing changed).",
-    surfaces: ["connector"],
-  }),
+  connectorWriteOf(CHANGE_APPOINTMENT),
 ];

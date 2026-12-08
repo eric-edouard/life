@@ -10,11 +10,11 @@ import {
   readMatterPins,
 } from "../memory/matters/matters";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
+import { correct } from "../test-data/connector/correct-at-connector";
 import { seedMatters } from "../test-data/test-matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as todo from "./change-todo-item";
 import { closedStepOf, correctByHisWord, endByHisWord } from "./correct-matter";
-import { correct } from "./http/tools/his-word-tools";
 
 // 19 Nov 2026 (review C, B7 and R1): the phone decided which steps were open and sent only its obs_ ones, so a
 // matter's to-do items stayed open while it said "Marked as done", and one of to-do items only was refused.

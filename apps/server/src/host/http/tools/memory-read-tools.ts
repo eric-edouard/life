@@ -18,13 +18,7 @@ import { isoDateTime } from "../../../records/fields";
 import { readPublishedMeeting } from "../../appointments-calendar";
 import { readPeopleAndOrganizations } from "../../matter-rows";
 import { agentLinesOnProjects } from "../../registered-agents";
-import {
-  connectorTool,
-  Day,
-  hisOnly,
-  type LifeServer,
-  toolPageOf,
-} from "../mcp-tool";
+import { connectorTool, Day, type LifeServer, toolPageOf } from "../mcp-tool";
 
 // The connector's reads of his memory: search, open by id, a day, people and organizations, an area, chats, places,
 // one observation, and the pictures people show. People's pictures leave the Mac for any app he paired, never for a
@@ -218,8 +212,9 @@ export const MEMORY_READ_TOOLS = [
     input: z.object({
       ids: z.array(z.string().regex(PICTURE_ID)).min(1).max(MAX_IDS),
     }),
+    isHisOnly: true,
     name: "read_person_pictures",
-    run: hisOnly(async (a) => readPersonPictures(a.ids)),
+    run: async (a) => readPersonPictures(a.ids),
     says: `His token only. The pictures people and organizations show (JSON), by the picture ids a party carries (\`picture.id\`, in \`read_matters\`, \`read_matter\`, \`read_inbox\`), at most ${MAX_IDS}: \`pictures\` (\`id\`, \`mime\`, \`data\`: a 216 px JPEG as base64) and \`missing\` (ids with no picture now: read the party again).`,
     surfaces: ["connector"],
   }),

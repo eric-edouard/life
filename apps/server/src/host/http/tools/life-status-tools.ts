@@ -7,7 +7,7 @@ import { designCatalogAt } from "../../design-catalog-store";
 import { unchangedOf } from "../../inbox";
 import { integrationsNow } from "../../integrations";
 import { lifeStatus } from "../../status/life";
-import { connectorTool, hisOnly, IfNot } from "../mcp-tool";
+import { connectorTool, IfNot } from "../mcp-tool";
 
 // The connector's reads of Life itself: its status, its runs and memory changes, what it did on his word
 // (`read_action_log`, `host/action-log.ts`, each act with the words of his that allowed it), and the design catalog;
@@ -86,8 +86,9 @@ export const LIFE_STATUS_TOOLS = [
   connectorTool({
     access: "read",
     input: z.object({}),
+    isHisOnly: true,
     name: "read_integrations",
-    run: hisOnly(() => integrationsNow()),
+    run: () => integrationsNow(),
     says: [
       "His token only. What he can turn on and where each stands, for his app's setup and onboarding (JSON array): each one's group, name, what leaves the computer, its requirements in order, `state` and `why`, and the AI's `howFarBack` choices (picked with `change_setting {backfillFrom}`). Fields: `fetch(\"ask/read_integrations\")`.",
       [
@@ -101,8 +102,9 @@ export const LIFE_STATUS_TOOLS = [
   connectorTool({
     access: "read",
     input: z.object({}),
+    isHisOnly: true,
     name: "read_resource_samples",
-    run: hisOnly(async () => readResourceSamples()),
+    run: async () => readResourceSamples(),
     says: [
       "His token only. What loads his Mac, for his app, not questions about his life (JSON): the last hour's samples, one a minute, and `latest`: CPU and memory per group of Life's processes, load, free memory, swap, disk, battery, power, thermal; null where its tool failed. Fields: `fetch(\"ask/read_resource_samples\")`.",
       "His token only. What loads his Mac, for his app, not for questions about his life (JSON): `hour`, the last hour's samples at one a minute, oldest first, and `latest`. A sample: `time`; `procs`, per group of Life's processes (`life.<command>`, `voice.<helper>`, `embedder`, `describer`, `homeserver`, `bridge.<network>`, `agent.<id>`) `[cpu %, rss MB]`; `load` (1, 5, 15 min), `memFree` (%), `swapMb`, `diskFreeGb`, `battery` (%), `power` (`ac`, `battery`), `thermal` (`nominal` or a warning level); any of them null when its tool failed.",

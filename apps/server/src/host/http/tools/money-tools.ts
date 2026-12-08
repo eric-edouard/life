@@ -2,7 +2,7 @@ import { z } from "zod";
 import { paymentsOf } from "../../../memory/payments-read";
 import { payments } from "../../../payments/backend";
 import { readSpending } from "../../spending-read";
-import { connectorTool, Day, hisOnly } from "../mcp-tool";
+import { connectorTool, Day } from "../mcp-tool";
 
 // The connector's money: his payments, only while they are on (`payments()`: off, the connector offers no such tool),
 // and Life's model spending (decision 83), his token only: metadata only (amounts, tokens, providers, kinds, the names
@@ -28,8 +28,9 @@ export const MONEY_TOOLS = [
   connectorTool({
     access: "read",
     input: z.object({ month: z.string().regex(MONTH).optional() }),
+    isHisOnly: true,
     name: "read_spending",
-    run: hisOnly(({ month }) => readSpending(month)),
+    run: ({ month }) => readSpending(month),
     says: [
       'His token only. What Life costs, for his app, not questions about his life (JSON), in one `month` (default his current one): `billed` dollars and `equivalent` plan tokens at list price, two bases never added; by day, provider, kind and top matters. Fails when a day or the desk can\'t be read. Fields: `fetch("ask/read_spending")`.',
       [

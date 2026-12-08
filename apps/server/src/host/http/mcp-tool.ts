@@ -32,12 +32,6 @@ const ANNOTATIONS = {
 export const NOT_HIS =
   "Not done: this app was paired as an agent, and an agent's words are not his.";
 
-/** `run` for his own token alone: a paired agent's call is refused (`NOT_HIS`). */
-export const hisOnly =
-  <S extends z.ZodObject>(run: Tool<S>): Tool<S> =>
-  (args, caller) =>
-    caller.agent ? Promise.reject(new Error(NOT_HIS)) : run(args, caller);
-
 /** What a call carries beside its arguments: `report` sends one step of an action as it passes (a `notifications/progress` message; nothing without a progress token), `answerKey` is the app's key for one tap (`_meta` `life/answerKey`) and `reader` who its answer is handed to (`readerOf`). */
 export interface ToolCall {
   answerKey?: string;
@@ -61,13 +55,14 @@ export type Tool<S extends z.ZodObject> = (
  * One tool: its `name`, `says` (its description whole, or what it is for then its page, `toolPageOf`, made when it is
  * registered when it reads live settings), its `input`, its `access` (never a default: a tool is never a write by
  * omission), `isData` (its answers are data, wrapped as such where they are made, `asDataOf`; by default each read an
- * agent makes, his own app's staying plain JSON), `isOffered` (false: not registered, as while its source or output is
- * off) and its `run`.
+ * agent makes, his own app's staying plain JSON), `isHisOnly` (his own token alone: a paired agent's call is refused,
+ * `NOT_HIS`), `isOffered` (false: not registered, as while its source or output is off) and its `run`.
  */
 export interface ToolDefinition<S extends z.ZodObject> {
   access: keyof typeof ANNOTATIONS;
   input: S;
   isData?: boolean;
+  isHisOnly?: true;
   isOffered?: () => boolean;
   name: string;
   run: Tool<S>;
@@ -274,6 +269,7 @@ export function tool<S extends z.ZodObject>(
     access,
     input: inputSchema,
     isData,
+    isHisOnly,
     isOffered,
     name,
     run,
@@ -367,6 +363,9 @@ export function tool<S extends z.ZodObject>(
             throw new Error(
               `Invalid arguments: ${z.prettifyError(parsed.error)}`
             );
+          }
+          if (isHisOnly && agent) {
+            throw new Error(NOT_HIS);
           }
           return run(parsed.data as z.infer<S>, caller);
         },
