@@ -217,6 +217,13 @@ test("read_chat_list says sendsFromHere only to his phone's token (the `phone` c
     (await call("read_chat_list", {}, phone)).content[0].text
   );
   expect(fromPhone.owner).toEqual({ sendsFromHere: true });
+  // Paired again as his phone (same client), a cached version from before is no longer current.
+  const before = await answerOf("read_chat_list", {});
+  const again = JSON.parse(
+    (await call("read_chat_list", { ifNot: before.version }, phone)).content[0]
+      .text
+  );
+  expect(again.owner).toEqual({ sendsFromHere: true });
 });
 
 test("chat-list-offered-with-no-source: with no messaging source only read_chat_list is offered, and it answers no chats", async () => {

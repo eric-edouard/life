@@ -346,6 +346,8 @@ export type ChatListAnswer =
       chats: ChatRow[];
       earlier: string | null;
       networkReach: ListedReach[];
+      /** `sendsFromHere`: whether the asking app may send and act (his phone's `phone` claim); else it shows "Pair again". */
+      owner: { sendsFromHere: boolean };
       unreadChats: number;
       version: string;
     };
@@ -364,13 +366,17 @@ function networkReachOf(fold: ChatFoldNow): ListedReach[] {
 /**
  * The chat list (`read_chat_list`): a page of rows in list order, `earlier` the cursor past its last, the version its
  * inputs make (`unchanged` when it is `ifNot`). `unreadChats` (the tab's badge) counts every row, every source, with
- * unread or marked unread, neither muted nor archived in Life; `archivedCount` the rows archived in Life.
+ * unread or marked unread, neither muted nor archived in Life; `archivedCount` the rows archived in Life. Whether the
+ * asking app is his phone is in the version too: pairing again turns sending on without any chat changing.
  */
 export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
-  return async (request: ChatListRequest): Promise<ChatListAnswer> => {
+  return async (
+    request: ChatListRequest,
+    isHisPhone: boolean
+  ): Promise<ChatListAnswer> => {
     const fold = await readFold();
     const { ifNot: _, ...asked } = request;
-    const version = `v_${digest("sha256", JSON.stringify([fold.stamp, asked]), 12)}`;
+    const version = `v_${digest("sha256", JSON.stringify([fold.stamp, asked, isHisPhone]), 12)}`;
     if (request.ifNot === version) {
       return { unchanged: true, version };
     }
@@ -394,6 +400,7 @@ export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
       chats: page.map((r) => r.row),
       earlier: from.length > limit && lastKey ? cursorOf(lastKey) : null,
       networkReach: networkReachOf(fold),
+      owner: { sendsFromHere: isHisPhone },
       unreadChats: live.filter(
         (r) => (r.unread > 0 || r.marks.markedUnread) && !r.marks.mutedUntil
       ).length,

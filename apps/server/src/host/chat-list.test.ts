@@ -11,7 +11,11 @@ import {
   chatFoldReader,
   type MessagingSource,
 } from "./chat-fold";
-import { type ChatListAnswer, chatListReader } from "./chat-list";
+import {
+  type ChatListAnswer,
+  type ChatListRequest,
+  chatListReader,
+} from "./chat-list";
 import {
   CHAT_MARKS,
   CHAT_READ_THROUGH,
@@ -131,7 +135,8 @@ afterEach(() => {
 
 const reader = () => {
   const fold = chatFoldReader(deps);
-  return { fold, list: chatListReader(fold) };
+  const read = chatListReader(fold);
+  return { fold, list: (r: ChatListRequest) => read(r, false) };
 };
 const mark = (c: Parameters<typeof changeChatMarks>[0]) =>
   changeChatMarks(c, { clientId: "phone" }, messagingOf);
