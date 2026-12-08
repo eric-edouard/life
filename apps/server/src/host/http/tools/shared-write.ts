@@ -3,6 +3,7 @@ import { clock } from "../../../core/clock";
 import { OWNER_ASKER } from "../../../core/names";
 import { decisionCursorOf } from "../../../events/events";
 import { requestDecision } from "../../../memory/decisions/agent-questions";
+import { askedOrPreviewOf } from "../../../memory/decisions/decision-preview";
 import type { DecisionRequest } from "../../../memory/decisions/decision-request";
 import { askDeepLinkOf } from "../../../memory/refs";
 import type { MainSessionAct } from "../../../records/main-session-wire";
@@ -85,17 +86,30 @@ export const inputAt = (input: z.ZodObject, at?: SurfaceInput) =>
         .extend(at.fields ?? {})
     : input;
 
-/** A card asked from the connector: his token's as his own (`owner`), a paired agent's as its, with a `cursor` for its answer. */
+/**
+ * A card asked from the connector: his token's as his own (`owner`), at once; a paired agent's as its, previewed first
+ * like any agent's (asked only when repeated unchanged with its preview's digest, `previewed`), with a `cursor` for its
+ * answer. A withdraw or keep is never previewed.
+ */
 async function askCardAtConnector(
   agent: string | undefined,
-  { keep, withdraw, why, ...ask }: Card
+  { keep, withdraw, why, ...ask }: Card,
+  previewed: string | undefined
 ) {
   // Taken before the ask, so its answer is past the cursor.
   const cursor = agent && decisionCursorOf(clock());
-  const asked = await requestDecision(
-    agent ?? OWNER_ASKER,
-    withdraw || keep ? { ...(keep ? { keep } : { withdraw }), why } : ask
+  const asked = await askedOrPreviewOf(
+    requestDecision(
+      agent ?? OWNER_ASKER,
+      withdraw || keep ? { ...(keep ? { keep } : { withdraw }), why } : ask,
+      undefined,
+      undefined,
+      agent ? { seen: previewed ?? null } : undefined
+    )
   );
+  if ("preview" in asked) {
+    return asked;
+  }
   return {
     ...asked,
     ...(!(withdraw || keep) && "id" in asked && typeof asked.id === "string"
@@ -111,7 +125,7 @@ export const connectorCallerOf = (call: Caller): WriteCaller => ({
   acted: () => undefined,
   // No desk here to read its name from: its id.
   agentNameOf: (agent) => agent ?? "A new agent",
-  askCard: (ask) => askCardAtConnector(call.agent, ask),
+  askCard: (ask, previewed) => askCardAtConnector(call.agent, ask, previewed),
   askLifeRefOf: () => undefined,
   hisWords: (said) => said ?? "",
   isSpoken: () => false,

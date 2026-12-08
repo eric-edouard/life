@@ -10,6 +10,7 @@ import { CONNECTOR_WRITES } from "../../core/names";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { placesOf } from "../../memory/places";
 import { readToldLife, TOLD_LIFE } from "../../memory/told-life";
 import { apply } from "../../sources/voice-server/voice-feed";
@@ -156,7 +157,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "read_resource_samples()",
     "read_spending(month)",
     "read_thread(before,ifNot)",
-    "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,question,recommended,revises,subject,title,why,withdraw)",
+    "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,previewed,question,recommended,revises,subject,title,why,withdraw)",
     "search(from,query,to)",
     "tell_life(asked,said)",
   ]);
@@ -492,7 +493,9 @@ test("with the actions output off, the connector offers no Reminders tool", asyn
   }
 });
 
-test("an agent asks a decision; only he answers it, through answer_decision; the agent is told by its own event, another agent is not", async () => {
+// Regression case paired-agent-card-previewed: a paired agent's card was asked at once, with no preview, no self-check
+// and no check of his own mail to its recipients, while a desk agent's was previewed (his word of 22 Nov 2026).
+test("a paired agent's card is previewed before it is asked; only he answers it, through answer_decision; the agent is told by its own event, another agent is not", async () => {
   rmSync(DECISIONS, { force: true });
   const call = async (name: string, args: object, over = {}) =>
     (await rpc(await token(over), "tools/call", { arguments: args, name })).json
@@ -507,11 +510,27 @@ test("an agent asks a decision; only he answers it, through answer_decision; the
     question: "Send Kit the signed quote?",
     title: "He asked for it by Friday.",
   };
-  const asked = await call("request_decision", decision);
+  const first = await call("request_decision", decision);
+  expect(first.isError).toBe(false);
+  const {
+    asked: isAsked,
+    preview,
+    previewed,
+  } = JSON.parse(first.content[0].text);
+  expect(isAsked).toBe(false);
+  expect(preview).toContain("Hidden on phone: [Not now]");
+  expect(agentQuestionsNow()).toEqual([]);
+  const changed = await call("request_decision", {
+    ...decision,
+    previewed: "not its digest",
+  });
+  expect(JSON.parse(changed.content[0].text).asked).toBe(false);
+  expect(agentQuestionsNow()).toEqual([]);
+  const asked = await call("request_decision", { ...decision, previewed });
   expect(asked.isError).toBe(false);
-  const { cursor, deepLink, id, shown } = JSON.parse(asked.content[0].text);
+  const { cursor, deepLink, id } = JSON.parse(asked.content[0].text);
   expect(deepLink).toBe(`life://open?kind=decision&ref=${id}`);
-  expect(shown).toContain("Hidden on phone: [Not now]");
+  expect(cursor).toBeString();
   const his = { agent: undefined };
   const inbox = async () =>
     JSON.parse((await call("read_inbox", {})).content[0].text).decisions;
@@ -586,6 +605,7 @@ test("his own app asks a decision as the owner, with no cursor, and answers it i
   expect(asked.isError).toBe(false);
   const reply = JSON.parse(asked.content[0].text);
   expect(reply.cursor).toBeUndefined();
+  expect(reply.shown).toContain("Hidden on phone: [Not now]");
   const [listed] = JSON.parse(
     (await call("read_inbox", {})).content[0].text
   ).decisions;
