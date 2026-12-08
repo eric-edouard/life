@@ -12,6 +12,10 @@ import {
 } from "../../sources/matrix";
 import { NETWORKS } from "../../sources/networks";
 import { readPin } from "../../sources/remembered-sign-in";
+import {
+  type PhonePushFailing,
+  readPhonePushFailing,
+} from "../../sources/voice-server/voice-server-push";
 import type { Need } from "../needs";
 
 // The fix asks (the v4 plan, bundle E): what is broken and needs him, written by code from a fixed list, never by a
@@ -89,15 +93,27 @@ const signInFixOf = (n: SignIn): Fix => {
 };
 
 /**
- * The fix asks, the one list (pure): each network he must sign in, and the month's amount when its pace
+ * The fix asks, the one list (pure): his phone getting no pushes (`phonePush`), each network he must sign in, and the month's amount when its pace
  * would pass it before the month ends and it is not passed yet (asked once: his answer is a Later to the next month).
  */
 export function fixesOf(
   signIns: readonly SignIn[],
   budget: MonthBudget | undefined,
-  month: string
+  month: string,
+  phonePush?: PhonePushFailing
 ): Fix[] {
   return [
+    ...(phonePush
+      ? [
+          {
+            context: `Since ${phonePush.since.slice(0, 10)}, none of Life's notifications reached your phone (${phonePush.reason}), so new cards came silently. Opening Life on your phone gives it a fresh address; this goes once one reaches it.`,
+            options: ["later"] as const,
+            question: "Open Life on your phone once.",
+            ref: `fix:phone-push/${phonePush.since}`,
+            title: "Notifications don't reach your phone",
+          },
+        ]
+      : []),
     ...signIns.map(signInFixOf),
     ...(budget && !budget.isPassed && budget.projected > budget.monthly
       ? [
@@ -167,9 +183,14 @@ export async function recordSignIns() {
   writeSignIns(signInsOf(readStoredSignIns(), reads));
 }
 
-/** The fix asks now (`fixesOf`), read only: the sign-ins the watcher stored, the month's spending host read (`budget`) and the PIN of a sign-in it started (`readPin`). */
+/** The fix asks now (`fixesOf`), read only: whether the last push reached his phone, the sign-ins the watcher stored, the month's spending host read (`budget`) and the PIN of a sign-in it started (`readPin`). */
 export const fixesNow = (budget: MonthBudget | undefined, today: string) =>
-  fixesOf(withPins(readStoredSignIns()), budget, today.slice(0, 7));
+  fixesOf(
+    withPins(readStoredSignIns()),
+    budget,
+    today.slice(0, 7),
+    readPhonePushFailing()
+  );
 
 /**
  * Each signed-out network with the PIN the watcher got for it, read now: a PIN lasts 2 minutes, less than the bridges'

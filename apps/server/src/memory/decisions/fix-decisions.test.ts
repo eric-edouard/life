@@ -153,3 +153,20 @@ test("the last good sign-in survives a restart: a failed first read keeps the st
     }
   }
 });
+
+// 5-8 Dec 2026: the voice server took every card's push and sent none (no phone token), and nothing told him.
+test("his phone getting no pushes is a fix ask, first, gone once one reaches it", () => {
+  const failing = { reason: "no_token", since: "2026-12-05T16:31:28.000Z" };
+  const [first] = fixesOf(
+    [{ label: "WhatsApp", name: "whatsapp", state: "signed-out" }],
+    undefined,
+    "2026-12",
+    failing
+  );
+  expect(first).toMatchObject({
+    ref: "fix:phone-push/2026-12-05T16:31:28.000Z",
+    title: "Notifications don't reach your phone",
+  });
+  expect(first?.context).toContain("Since 2026-12-05");
+  expect(fixesOf([], undefined, "2026-12")).toEqual([]);
+});

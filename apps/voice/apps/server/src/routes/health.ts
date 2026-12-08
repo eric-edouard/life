@@ -33,7 +33,7 @@ import {
   Pipeline,
   status,
 } from "../status";
-import { ApiError, json, router, Stored, sizeLimit } from "./common";
+import { ApiError, json, Notified, router, Stored, sizeLimit } from "./common";
 
 const MAX_EVENT_BYTES = 8 * 1024;
 const LiveStatus = z
@@ -140,7 +140,7 @@ export function healthRoutes(
           "a name or a count: a `kind` from `core/push.ts` (Life's contract) and its `pushId`, 16 hex, " +
           "which the phone routes on and rewrites the notification from; `level` is Apple's interruption " +
           "level (`passive` makes no sound). Words and a badge are refused. Sent once, recorded as an " +
-          "`apns.*` event of kind `notice`; `stored` is true even when no push is sent: no push token yet.",
+          "`apns.*` event of kind `notice`; `stored` is true even when no push is sent; `sent` says whether Apple took it.",
         method: "post",
         path: "/notifications",
         request: {
@@ -153,11 +153,16 @@ export function healthRoutes(
             required: true,
           },
         },
-        responses: { 200: json(Stored, "Sent, or recorded as skipped") },
+        responses: {
+          200: json(
+            Notified,
+            "Sent, or recorded as skipped (`sent` false, with its `reason`)"
+          ),
+        },
       }),
       async (c) => {
-        await s.notice(c.req.valid("json"));
-        return c.json({ stored: true }, 200);
+        const answer = await s.notice(c.req.valid("json"));
+        return c.json({ ...answer, stored: true }, 200);
       }
     )
     .openapi(

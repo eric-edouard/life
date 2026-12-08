@@ -3632,7 +3632,7 @@
     },
     "/notifications": {
       "post": {
-        "description": "A push to the phone that another app of the owner's asks for (Life: each card, the cards that left its inbox, an appointment it added, each voice ask it heard). Ids only, never a word, a name or a count: a `kind` from `core/push.ts` (Life's contract) and its `pushId`, 16 hex, which the phone routes on and rewrites the notification from; `level` is Apple's interruption level (`passive` makes no sound). Words and a badge are refused. Sent once, recorded as an `apns.*` event of kind `notice`; `stored` is true even when no push is sent: no push token yet.",
+        "description": "A push to the phone that another app of the owner's asks for (Life: each card, the cards that left its inbox, an appointment it added, each voice ask it heard). Ids only, never a word, a name or a count: a `kind` from `core/push.ts` (Life's contract) and its `pushId`, 16 hex, which the phone routes on and rewrites the notification from; `level` is Apple's interruption level (`passive` makes no sound). Words and a badge are refused. Sent once, recorded as an `apns.*` event of kind `notice`; `stored` is true even when no push is sent; `sent` says whether Apple took it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3783,7 +3783,7 @@
         },
         "responses": {
           "200": {
-            "description": "Sent, or recorded as skipped",
+            "description": "Sent, or recorded as skipped (`sent` false, with its `reason`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3791,9 +3791,15 @@
                   "properties": {
                     "stored": {
                       "type": "boolean"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "sent": {
+                      "type": "boolean"
                     }
                   },
-                  "required": ["stored"]
+                  "required": ["stored", "sent"]
                 }
               }
             }

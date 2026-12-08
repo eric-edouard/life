@@ -514,3 +514,22 @@ test("only a chat's audio is heard: mail's keeps no audio file to read, a chat k
     "t:p",
   ]);
 });
+
+// Review of #2600: offline, a Gmail file was fetched, failed and marked tried, so it waited for the night.
+test("offline, a Gmail file waits for the network: nothing read, nothing marked tried", async () => {
+  const gmail = await import("../sources/gmail-archive");
+  const fetch = spyOn(gmail, "readGmailFileBytes");
+  const online = spyOn(models, "isOnline").mockResolvedValue(false);
+  const pdf: SourceFile = {
+    mime: "application/pdf",
+    name: "Valuation.pdf",
+    ref: "gmail:g9#1",
+  };
+  try {
+    expect(await describeFilesOnArrival([event(pdf)])).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    fetch.mockRestore();
+    online.mockRestore();
+  }
+});

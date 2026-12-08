@@ -489,11 +489,13 @@ export async function describeFilesOnArrival(events: SourceEvent[]) {
     triedOnArrival
   );
   const online = due.length > 0 && (await isOnline());
-  // Offline, only what code reads: a photo waits for its model.
+  // Offline, only what code reads on this Mac: a photo waits for its model, a Gmail file for the network.
   const read = online
     ? due
     : due.flatMap((e) => {
-        const files = e.files.filter((f) => !f.mime.startsWith("image/"));
+        const files = e.files.filter(
+          (f) => !(f.mime.startsWith("image/") || isGmailFileRef(f.ref))
+        );
         return files.length > 0 ? [{ ...e, files }] : [];
       });
   if (read.length === 0) {

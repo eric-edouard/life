@@ -342,10 +342,13 @@ test("private-matter-never-in-inbox: a quiet matter's card is in his inbox, afte
   expect(openingPartOf(loud as Decision)).toBe("now");
   expect(idsOf(quiet)).toEqual(["done", "not-now", "drop"]);
   // After every other card, however long it waited.
-  const order = inboxOrderOf([
-    { ...(quiet as Decision), day: "2026-01-01", ref: "quiet" },
-    { ...(loud as Decision), day: "2026-11-01", ref: "loud" },
-  ]);
+  const order = inboxOrderOf(
+    [
+      { ...(quiet as Decision), day: "2026-01-01", ref: "quiet" },
+      { ...(loud as Decision), day: "2026-11-01", ref: "loud" },
+    ],
+    new Date("2026-11-01")
+  );
   expect(order.map((c) => c.ref)).toEqual(["loud", "quiet"]);
   // Under "Still yours to do?", the matter's latest evidence, linked: newer than the step it asks.
   const [told] = moves({

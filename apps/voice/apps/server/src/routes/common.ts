@@ -62,6 +62,11 @@ export const json = <T extends z.ZodType>(schema: T, description: string) => ({
 });
 export const notFound = json(ApiError, "No such job or transcript");
 export const Stored = z.object({ stored: z.boolean() });
+// A notice's answer: `sent` once Apple took it, else `reason` (`no_token`: the phone has given no token, or Apple's own).
+export const Notified = Stored.extend({
+  reason: z.string().optional(),
+  sent: z.boolean(),
+});
 // transcript.ts `timedWords`: what the phone lights while the words play.
 export const TimedWords = z
   .array(z.tuple([z.int(), z.int(), z.int()]))
