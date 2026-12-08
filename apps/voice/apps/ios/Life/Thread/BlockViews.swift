@@ -63,7 +63,6 @@ struct BlockView: View {
     }
 }
 
-/// A place's search link in a maps app: `key` its query's name (Google's takes `api=1` first).
 /// Whether an app answering a URL scheme is on the phone. `canOpenURL` is deprecated in iOS 27 ("prefer attempting to
 /// open"), but nothing else says what is installed, which a place's maps chips need; asked through this protocol so the
 /// deprecation, an error under warnings-as-errors, stays at this one call. Drop it when iOS offers a replacement.

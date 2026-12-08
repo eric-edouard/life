@@ -29,7 +29,7 @@ struct PlaceBlock: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if !opens.isEmpty {
-                HStack(spacing: Metrics.Spacing.s) {
+                FlowLayout(spacing: Metrics.Spacing.s) {
                     ForEach(opens) { open in QuietChip(open.name, action: open.run) }
                 }
                 .padding(.leading, Metrics.disc + Metrics.Spacing.m)

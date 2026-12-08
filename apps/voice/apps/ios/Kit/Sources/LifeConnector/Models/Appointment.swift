@@ -88,13 +88,6 @@ public struct Appointment: Decodable, Sendable, Equatable, Identifiable, ParsedR
             allDay ? start.flatMap { local.date(from: utc.dateComponents([.year, .month, .day], from: $0)) } : start
         return opens.flatMap { URL(string: "calshow:\(Int($0.timeIntervalSinceReferenceDate))") }
     }
-
-    /// Apple Maps on its place, by name.
-    public var mapsURL: URL? {
-        guard let place = `where`, var parts = URLComponents(string: "https://maps.apple.com/") else { return nil }
-        parts.queryItems = [URLQueryItem(name: "q", value: place)]
-        return parts.url
-    }
 }
 
 /// What `change_appointment` returns: removed, restored, or failed with Life's reason (then nothing changed).
