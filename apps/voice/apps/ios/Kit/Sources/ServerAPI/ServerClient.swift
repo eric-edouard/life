@@ -78,6 +78,9 @@ public struct ServerClient: Sendable {
             macLink: { pairing.macLink }, isCurrent: isCurrent, heard: heard)
     }
 
+    /// No server and no token: every request throws `notPaired`. What runs before the phone is paired holds it.
+    public static let unpaired = ServerClient(server: { nil }, token: { nil })
+
     // MARK: Plumbing
 
     func lower(_ id: UUID) -> String { id.uuidString.lowercased() }

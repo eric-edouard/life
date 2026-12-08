@@ -81,7 +81,7 @@ struct ReadAlong: View {
         isFetching = true
         failed = false
         fetch = Task {
-            let file = await ClipAudio.file(job)
+            let file = await playback.clipFile(job)
             isFetching = false
             guard !Task.isCancelled else { return }
             guard let file,

@@ -35,20 +35,22 @@ final class AppleHealthReader {
         return try await HKHealthStore().statusForAuthorizationRequest(toShare: [], read: readTypes) == .unnecessary
     }
 
-    func start() {
+    /// Sends every hour to the server `client` gives then (`SyncStore.client`).
+    func start(client: @escaping () -> ServerClient?) {
         guard Self.isAvailable, task == nil else { return }
         task = Task {
             while !Task.isCancelled {
-                await sync()
+                await sync(client())
                 do { try await Task.sleep(for: .seconds(3600)) } catch { return }
             }
         }
     }
 
     /// ponytail: deletions and arrivals over seven days late stay unsent; upgrade to anchored queries and tombstones.
-    func sync() async {
+    /// Sends what Health has past each kind's acknowledged end to `client`; nothing when not paired (nil).
+    func sync(_ client: ServerClient?) async {
         guard Self.isAvailable, UIApplication.shared.isProtectedDataAvailable,
-            DeviceToken.paired != nil, !isSyncing,
+            let client, !isSyncing,
             lastStarted.map({ $0.duration(to: .now) >= .seconds(3600) }) ?? true
         else { return }
         isSyncing = true
@@ -65,7 +67,7 @@ final class AppleHealthReader {
                     let measurements = try await readMeasurements(type: type, from: from)
                     for chunk in AppleHealthMeasurement.chunksOf(measurements) {
                         try Task.checkCancellation()
-                        try await ServerClient.production.addAppleHealth(chunk)
+                        try await client.addAppleHealth(chunk)
                         if let end = chunk.last?.endAt {
                             UserDefaults.standard.set(max(syncedThrough ?? end, end), forKey: key)
                         }

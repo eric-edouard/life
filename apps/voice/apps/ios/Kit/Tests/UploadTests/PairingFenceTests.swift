@@ -71,6 +71,32 @@ private final class PairingStubProtocol: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 }
 
+/// Regression case pairing-fence-unpaired-client-nil: an unpaired phone gets no client, so nothing is sent; a client
+/// handed out before a new pairing refuses without a request.
+@Test func unpairedFenceHandsOutNoClientAndAnOldClientRefuses() async throws {
+    let fence = PairingFence()
+    #expect(fence.client(nil) == nil)
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [NoRequestProtocol.self]
+    let pairing = ServerClient.PinnedPairing(server: try #require(URL(string: "https://mac-c.test")), token: "token-c")
+    let client = try #require(fence.client(pairing, session: URLSession(configuration: config)))
+    fence.advance()
+    await #expect(throws: CancellationError.self) { _ = try await client.feed(since: nil, wait: 0) }
+    #expect(NoRequestProtocol.started.withLock { $0 } == 0)
+}
+
+/// Counts every request that reaches the network, and fails it.
+private final class NoRequestProtocol: URLProtocol, @unchecked Sendable {
+    static let started = Mutex(0)
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        Self.started.withLock { $0 += 1 }
+        client?.urlProtocol(self, didFailWithError: URLError(.cancelled))
+    }
+    override func stopLoading() {}
+}
+
 @Test func pinnedClientAndServerStateResetIsolatePairingsWhilePullIsInFlight() async throws {
     let dir = FileManager.default.temporaryDirectory.appending(path: "voice-pair-fence-\(UUID())")
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -103,12 +129,12 @@ private final class PairingStubProtocol: URLProtocol, @unchecked Sendable {
     config.protocolClasses = [PairingStubProtocol.self]
     let session = URLSession(configuration: config)
 
-    let pairingGen = Mutex(0)
+    let fence = PairingFence()
     let macA = ServerClient.PinnedPairing(server: try #require(URL(string: "https://mac-a.test")), token: "token-a")
     let macB = ServerClient.PinnedPairing(server: try #require(URL(string: "https://mac-b.test")), token: "token-b")
     #expect(macA.serverID != macB.serverID)
 
-    let clientA = ServerClient.pinned(macA, session: session) { pairingGen.withLock { $0 } == 0 }
+    let clientA = try #require(fence.client(macA, session: session))
     let uploaderA = try Uploader(source: source, scanner: scanner, client: clientA, directory: uploadDir)
     let driverA = Driver(library: library, client: clientA, capture: nil)
 
@@ -123,8 +149,8 @@ private final class PairingStubProtocol: URLProtocol, @unchecked Sendable {
     let inFlightA = Task { try await driverA.pull(wait: 0) }
     for await _ in startedStream { break }
 
-    // Pair with Mac B: bump generation, reset server-owned state, build Mac B's pinned driver.
-    pairingGen.withLock { $0 += 1 }
+    // Pair with Mac B: advance the fence, reset server-owned state, build Mac B's pinned driver.
+    fence.advance()
     try await library.resetServerState()
     try await uploaderA.resetServerState()
     #expect(try await library.feedCursor() == nil)
@@ -152,7 +178,7 @@ private final class PairingStubProtocol: URLProtocol, @unchecked Sendable {
     #expect(PairingStubProtocol.records.withLock { $0.count } == beforeCount)
 
     // Mac B's pinned driver pulls cleanly from cursor nil with Mac B's token.
-    let clientB = ServerClient.pinned(macB, session: session) { pairingGen.withLock { $0 } == 1 }
+    let clientB = try #require(fence.client(macB, session: session))
     let driverB = Driver(library: library, client: clientB, capture: nil)
     #expect(try await driverB.pull(wait: 0))
     #expect(try await library.feedCursor() == "1")
@@ -169,7 +195,7 @@ private final class PairingStubProtocol: URLProtocol, @unchecked Sendable {
         try await clientB.putPack(source: "dev1", name: "p2", file: packFile, sha256: "def")
     }
     for await _ in rawStartedStream { break }
-    pairingGen.withLock { $0 += 1 }
+    fence.advance()
     PairingStubProtocol.holdHost.withLock { $0 = nil }
     rawReleaseCont.finish()
     await #expect(throws: CancellationError.self) { try await inFlightRaw.value }

@@ -96,7 +96,8 @@ public final class Dictation {
 
     /// Opens the microphone, asking for it the first time; the field sets it once its environment is known.
     public var begin: Begin
-    private let words: @Sendable (Data) async throws -> String
+    /// Asks the Mac for a run's words; the field sets it with `begin`.
+    public var words: @Sendable (Data) async throws -> String
     private let refused: @MainActor () -> Bool
     /// The current run; a task of any other changes nothing.
     private var run = 0

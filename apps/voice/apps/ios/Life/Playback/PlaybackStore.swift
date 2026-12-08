@@ -103,6 +103,9 @@ final class PlaybackStore {
         if phraseID == id { stop() }
     }
 
+    /// A voice's cut on the phone (`ClipAudio`), fetched from the paired server when it isn't yet.
+    func clipFile(_ job: UUID) async -> URL? { await ClipAudio.file(job, client: sync?.client) }
+
     /// Plays `file` from `start` seconds, and for `length` seconds when given (a clip is a span of its job's audio).
     /// `id` names the recording for whoever shows where it is (`playingID`).
     @discardableResult func play(

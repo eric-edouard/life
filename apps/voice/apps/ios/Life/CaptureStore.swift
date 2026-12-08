@@ -120,8 +120,9 @@ final class CaptureStore {
         transport = CoreBluetoothTransport(restoreIdentifier: "pendant")
     }
 
-    /// Starts capture. Call once at launch, in the foreground or a background relaunch.
-    func start() {
+    /// Starts capture. Call once at launch, in the foreground or a background relaunch. Health reports go to the server
+    /// `client` gives when each is sent (`SyncStore.client`).
+    func start(client: @escaping @Sendable () -> ServerClient?) {
         notifier.open = { [weak self] in self?.routeToOpen = $0 }
         notifier.cardArrived = { [weak self] in self?.cardPushes += 1 }
         // Pause or Resume on the Watch, through the same request as Shortcuts: pending until the Pendant confirms.
@@ -141,7 +142,7 @@ final class CaptureStore {
                 return
             }
         #endif
-        health.start()
+        health.start(client: client)
         startTransport()
     }
 

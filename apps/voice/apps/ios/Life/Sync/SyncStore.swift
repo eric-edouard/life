@@ -62,8 +62,10 @@ final class SyncStore {
     @ObservationIgnored private var driverServerID: String?
     /// Whether `driver` was built with a capture half (`capture.sourceStore != nil`).
     @ObservationIgnored private var driverHasCapture = false
-    /// Monotonic pairing generation fenced into each `Driver`'s pinned `ServerClient`.
-    @ObservationIgnored private nonisolated let pairingGeneration = Mutex(0)
+    /// Fences every client handed out (`client`, each `Driver`'s) to the pairing it was built under.
+    @ObservationIgnored private nonisolated let fence = PairingFence()
+    /// Instant dictation's one stream: one microphone at a time.
+    @ObservationIgnored let liveWords = LiveWords()
     /// The driver's derived-audio worker, for playback.
     @ObservationIgnored private var worker: DerivedAudioWorker?
     /// The one task that runs and pulls (`loop`).
@@ -100,6 +102,16 @@ final class SyncStore {
     #endif
 
     // MARK: Status
+
+    /// The paired server's client, pinned to this pairing and refused once it changes; nil until paired. Take one per
+    /// piece of work: a client kept past a new pairing refuses.
+    nonisolated var client: ServerClient? { fence.client(DeviceToken.pinned, session: Self.session) }
+
+    /// The Mac's words for a dictation's audio (`Dictation.words`).
+    nonisolated func dictationWords(_ audio: Data) async throws -> String {
+        guard let client else { throw ServerClient.ClientError.notPaired }
+        return try await client.dictationWords(audio)
+    }
 
     /// Since when the owner has been dictating to the Mac, as the feed last said.
     var macDictatingSince: Date? { feed.mac?.dictatingSince }
@@ -286,8 +298,8 @@ final class SyncStore {
         try await pairing.pair { DeviceToken.pair($0) }
         let afterServerID = DeviceToken.pinned?.serverID
         // Fence out any in-flight pull, run, or backup started under the old pairing before touching state.
-        pairingGeneration.withLock { $0 += 1 }
-        LiveWords.shared.dropToken()
+        fence.advance()
+        liveWords.dropToken()
         polling?.cancel()
         current?.cancel()
         backingUp?.cancel()
@@ -414,13 +426,13 @@ final class SyncStore {
     /// Keeps one pre-minted ElevenLabs token ready in RAM while active with instant dictation on, or drops it when off.
     func syncLiveWords() {
         guard isPaired, switches?.dictationHeard == .instant, switches?.transcription == true else {
-            LiveWords.shared.dropToken()
+            liveWords.dropToken()
             return
         }
         guard feed.switches?.dictationHeard == .instant, feed.switches?.transcription == true,
-            !tokenRefused, !pull.hasFailed, UIApplication.shared.applicationState != .background
+            !tokenRefused, !pull.hasFailed, UIApplication.shared.applicationState != .background, let client
         else { return }
-        LiveWords.shared.warm { try await ServerClient.production.liveWordsToken() }
+        liveWords.warm { try await client.liveWordsToken() }
     }
 
     /// The raw backup sends up to 64 MB at a time: only on Wi-Fi or a wire, or while charging.
@@ -462,22 +474,15 @@ final class SyncStore {
             return driver
         }
         guard let library else { return nil }
-        let client: ServerClient =
-            if let pinned {
-                ServerClient.pinnedProduction(
-                    pinned,
-                    isCurrent: { [weak self, gen = pairingGeneration.withLock { $0 }] in
-                        self?.pairingGeneration.withLock { $0 } == gen
-                    },
-                    heard: { [weak self] error, at in
-                        Task { @MainActor in
-                            guard let self else { return }
-                            self.capture.notifier.heard(error, hasPath: self.path.network != .none, at: at)
-                        }
-                    })
-            } else {
-                ServerClient.production
-            }
+        let client =
+            fence.client(
+                pinned, session: Self.makeSession(),
+                heard: { [weak self] error, at in
+                    Task { @MainActor in
+                        guard let self else { return }
+                        self.capture.notifier.heard(error, hasPath: self.path.network != .none, at: at)
+                    }
+                }) ?? .unpaired
         guard wantsCapture, let source else {
             driver = Driver(library: library, client: client, capture: nil, event: appEvent)
             driverDeviceID = deviceID
@@ -513,36 +518,20 @@ final class SyncStore {
     }
 }
 
-extension ServerClient {
-    /// The paired server, authorized with this phone's device token, both read on every request so a new pairing
-    /// takes effect at once.
-    nonisolated static let production: ServerClient = {
-        let server: @Sendable () -> URL? = { DeviceToken.paired }
-        #if DEBUG
-            if OfflineProtocol.isRequested || OfflineProtocol.isFlaky {
-                let configuration = URLSessionConfiguration.ephemeral
-                configuration.protocolClasses = [OfflineProtocol.self]
-                return ServerClient(
-                    server: server, session: URLSession(configuration: configuration), token: DeviceToken.read)
-            }
-        #endif
-        return ServerClient(server: server, token: DeviceToken.read, macLink: { DeviceToken.macLink })
-    }()
+extension SyncStore {
+    /// The session `client` sends on: the one for this launch, as each driver makes its own (`makeSession`).
+    private nonisolated static let session = makeSession()
 
-    /// A production client pinned to one pairing's credentials and fenced by `isCurrent`.
-    nonisolated static func pinnedProduction(
-        _ pairing: PinnedPairing, isCurrent: @escaping @Sendable () -> Bool,
-        heard: @escaping @Sendable ((any Error)?, Date) -> Void
-    ) -> ServerClient {
+    /// A client's session. In DEBUG, `-offline` or `-serverFlaky` fail every request (`OfflineProtocol`).
+    private nonisolated static func makeSession() -> URLSession {
         #if DEBUG
             if OfflineProtocol.isRequested || OfflineProtocol.isFlaky {
                 let configuration = URLSessionConfiguration.ephemeral
                 configuration.protocolClasses = [OfflineProtocol.self]
-                return ServerClient.pinned(
-                    pairing, session: URLSession(configuration: configuration), isCurrent: isCurrent, heard: heard)
+                return URLSession(configuration: configuration)
             }
         #endif
-        return ServerClient.pinned(pairing, isCurrent: isCurrent, heard: heard)
+        return MacLinkURLProtocol.makeURLSession()
     }
 }
 
