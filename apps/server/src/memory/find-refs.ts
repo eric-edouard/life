@@ -111,12 +111,27 @@ export async function findTurn(
     : miss(`no turn ${id}: the voice server no longer has it`);
 }
 
+/** Why a ref of a kind read elsewhere is never fetched. */
+const NOT_FETCHED = {
+  chat: (id: string) => `a chat (${id}) is read in Messaging, not fetched`,
+  decision: (id: string) =>
+    `a decision (${id}) is his to answer in Life, not to fetch`,
+  episode: (id: string) => `an episode (${id}) is read through its day's units`,
+};
+const isNotFetched = (
+  ref: Ref
+): ref is Extract<Ref, { kind: keyof typeof NOT_FETCHED }> =>
+  ref.kind in NOT_FETCHED;
+
 /** Whether `ref` names something that exists, by its kind's reader. */
 export async function findRef(
   ref: Ref,
   reads: SharedReads,
   open = openStore
 ): Promise<Found<Hit>> {
+  if (isNotFetched(ref)) {
+    return miss(NOT_FETCHED[ref.kind](ref.id));
+  }
   switch (ref.kind) {
     case "ask": {
       const page = askPageOf(ref.id);
@@ -141,12 +156,6 @@ export async function findRef(
         : miss("payments are off");
     case "slip":
       return findSlip(ref.card);
-    case "decision":
-      return miss(
-        `a decision (${ref.id}) is his to answer in Life, not to fetch`
-      );
-    case "episode":
-      return miss(`an episode (${ref.id}) is read through its day's units`);
     case "file": {
       const file = readFiles().get(ref.file);
       return file ? hit({ file, kind: "file" }) : miss(`no file ${ref.file}`);

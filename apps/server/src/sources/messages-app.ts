@@ -28,6 +28,7 @@ import {
   textFromAttributedBody,
   toAppleNs,
 } from "./imessage";
+import { imessageMessaging } from "./imessage-chats";
 
 // The one iMessage send: Messages.app does it, told by osascript (the only place Life names that app,
 // `scripts/imports.test.ts`), and Life reads chat.db to see that it went. One macOS grant: Automation, Life →
@@ -287,6 +288,7 @@ export const imessageSource: Descriptor = {
   label: "iMessage",
   macOnly: true,
   messageAt: (id) => readImessageAt(id),
+  messaging: imessageMessaging(),
   missing: () => unreadable(DB, FULL_DISK),
   name: "imessage",
   newest: newestImessage,

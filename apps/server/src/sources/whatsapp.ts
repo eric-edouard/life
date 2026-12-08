@@ -46,7 +46,7 @@ export const WHATSAPP = join(
 // WhatsApp from Life's own archive.
 
 /** What WhatsApp sends a photo, video, voice note and GIF as: their type even when the file was never downloaded. */
-const SENT_AS: Record<number, string> = {
+export const SENT_AS: Record<number, string> = {
   1: "image/jpeg",
   2: "video/mp4",
   3: "audio/ogg",
@@ -84,7 +84,7 @@ export function phoneCallOf(details: Uint8Array): {
 }
 
 /** WhatsApp senders are `<lid>@lid` now; the address book knows the phone behind each. */
-const phonesOfLids = (dir: string) =>
+export const phonesOfLids = (dir: string) =>
   phoneMap(
     join(dir, "ContactsV2.sqlite"),
     "select ZLID as key, ZPHONENUMBER as phone from ZWAADDRESSBOOKCONTACT where ZLID <> '' and ZPHONENUMBER <> ''"
@@ -257,7 +257,7 @@ export function whatsappGhostOf(sender: string) {
 }
 
 /** A sender as Life reads it from a WhatsApp id (`phones` from `phonesOfLids`): its phone when known, else the id. */
-const senderOf = (phones: Map<string, string>) => (jid: string) =>
+export const senderOf = (phones: Map<string, string>) => (jid: string) =>
   phones.get(jid) ?? phoneOf(jid) ?? jid;
 
 /**

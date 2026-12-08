@@ -20,6 +20,7 @@ import {
   whatsappLinkOf,
   whatsappRoomOf,
 } from "./whatsapp";
+import { whatsappMessaging } from "./whatsapp-chats";
 import { whatsappExportDoor } from "./whatsapp-export";
 
 // WhatsApp as a source: read from the archive's copy of its app store, sent through its bridge.
@@ -41,6 +42,7 @@ export const whatsappSource: Descriptor = {
   label: "WhatsApp",
   macOnly: true,
   messageAt: (id) => readArchivedMessageAt("whatsapp", id),
+  messaging: whatsappMessaging(),
   name: "whatsapp",
   newest: newestWhatsapp,
   pictures: () => readWhatsappPictures(),

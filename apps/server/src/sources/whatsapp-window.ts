@@ -21,12 +21,13 @@ export const hasPhoneCallsTable = (db: Database) =>
 // Only the (chat, id) pairs `touched` names are ranked: a pair with no version in the range can't have its chosen
 // version there. Of a pair's versions, the latest with a text or a file, else the latest, ranked in one window (a
 // correlated subquery per row took 51 s over a row copied 13,059 times). A message is deleted when a placeholder shares
-// its chat, time and author (the archive's `deleted` view, joined here from the placeholders once).
+// its chat, time and author (the archive's `deleted` view), joined here once from the placeholders of the chats touched.
 function windowSqlOf(db: Database, touched: string, chosen: string) {
   const hasCalls = hasPhoneCallsTable(db);
-  return `with gone as materialized (select distinct chat, at, fromMe from messages where type = 14),
-  touched as materialized (select distinct chat, id from messages
+  return `with touched as materialized (select distinct chat, id from messages
     where type not in (6, 14) and chat not like '%@newsletter' and chat not like '%@broadcast' and ${touched}),
+  gone as materialized (select distinct chat, at, fromMe from messages
+    where type = 14 and chat in (select chat from touched)),
   ranked as (select m.*, row_number() over (
       partition by m.chat, m.id order by (m.text <> '' or m.media <> '') desc, m.rowid desc) as n
     from touched t join messages m on m.chat = t.chat and m.id = t.id
@@ -53,54 +54,67 @@ function windowSqlOf(db: Database, touched: string, chosen: string) {
 export const whatsappReadSqlOf = (db: Database) =>
   windowSqlOf(db, "at >= ?1", "m.at >= ?1");
 
-/** A page's cursor: the oldest message of the page before. */
+/** A page's cursor: a message's instant and id. */
 interface PageCursor {
   at: string;
   id: string;
 }
 
-/**
- * A page of the chat kept under the keys `?2` (JSON), newest first, `?5` messages: only the pairs with a version at or
- * after the lower bound `?1` (and, before a cursor, at or before its `at`, `?3`) are ranked; a chosen version tied on the
- * cursor's `at` is compared on `id` (`?4`).
- */
-export const whatsappPageSqlOf = (db: Database, isBefore: boolean) =>
-  `${windowSqlOf(
-    db,
-    `chat in (select value from json_each(?2)) and at >= ?1${isBefore ? " and at <= ?3" : ""}`,
-    `m.at >= ?1${isBefore ? " and (m.at < ?3 or (m.at = ?3 and m.id < ?4))" : ""}`
-  )}
-  order by m.at desc, m.id desc limit ?5`;
+/** Which side of a cursor a page reads: `before` newest first, `after` oldest first; `isInclusive` takes the cursor's message too. */
+export interface WhatsappPageSide {
+  cursor?: PageCursor;
+  direction: "before" | "after";
+  isInclusive?: boolean;
+}
 
 /**
- * Up to `limit` messages of the chat kept under `keys`, newest first, before `before` (an `at` tie compared on `id`).
- * Only the rows above a lower bound are ranked: the `at` of the `3 × limit`-th row before the cursor (versions and
- * placeholders inflate rows), doubled while ranking leaves fewer than `limit` messages, none once the chat has no more.
+ * A page of the chat kept under the keys `?2` (JSON), `?5` messages from the cursor (`?3` its `at`, `?4` its id, an `at`
+ * tie compared on `id`): only the pairs with a version between the cursor and the far bound `?1` are ranked.
+ */
+export const whatsappPageSqlOf = (db: Database, side: WhatsappPageSide) => {
+  const isBefore = side.direction === "before";
+  const far = isBefore ? "at >= ?1" : "at <= ?1";
+  const op = isBefore ? "<" : ">";
+  const tie = `${op}${side.isInclusive ? "=" : ""}`;
+  return `${windowSqlOf(
+    db,
+    `chat in (select value from json_each(?2)) and ${far}${side.cursor ? ` and at ${op}= ?3` : ""}`,
+    `m.${far}${side.cursor ? ` and (m.at ${op} ?3 or (m.at = ?3 and m.id ${tie} ?4))` : ""}`
+  )}
+  order by ${isBefore ? "m.at desc, m.id desc" : "m.at, m.id"} limit ?5`;
+};
+
+/**
+ * Up to `limit` messages of the chat kept under `keys` from a cursor (newest first `before`, oldest first `after`). Only
+ * the rows up to a far bound are ranked: the `at` of the `3 × limit`-th row from the cursor (versions and placeholders
+ * inflate rows), doubled while ranking leaves fewer than `limit` messages, none once the chat has no more.
  */
 export function readWhatsappPage(
   db: Database,
   keys: string[],
   limit: number,
-  before?: PageCursor
+  side: WhatsappPageSide = { direction: "before" }
 ): WhatsappRow[] {
+  const isBefore = side.direction === "before";
   const probe = db.query<{ at: string }, [string, string | null, number]>(
-    `select at from messages where chat in (select value from json_each(?1))${before ? " and at <= ?2" : ""}
-     order by at desc limit 1 offset ?3`
+    `select at from messages where chat in (select value from json_each(?1))${
+      side.cursor ? ` and at ${isBefore ? "<=" : ">="} ?2` : ""
+    } order by at ${isBefore ? "desc" : "asc"} limit 1 offset ?3`
   );
   const page = db.query<WhatsappRow, (string | number | null)[]>(
-    whatsappPageSqlOf(db, Boolean(before))
+    whatsappPageSqlOf(db, side)
   );
   const json = JSON.stringify(keys);
   for (let reach = 3 * limit; ; reach *= 2) {
-    const lo = probe.get(json, before?.at ?? null, reach - 1)?.at;
+    const far = probe.get(json, side.cursor?.at ?? null, reach - 1)?.at;
     const rows = page.all(
-      lo ?? "",
+      far ?? (isBefore ? "" : "\uffff"),
       json,
-      before?.at ?? null,
-      before?.id ?? null,
+      side.cursor?.at ?? null,
+      side.cursor?.id ?? null,
       limit
     );
-    if (rows.length >= limit || lo === undefined) {
+    if (rows.length >= limit || far === undefined) {
       return rows;
     }
   }

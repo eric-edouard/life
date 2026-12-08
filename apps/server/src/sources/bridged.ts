@@ -90,12 +90,20 @@ interface Content {
   url?: string;
 }
 
-/** His side on this bridge: his own account, and the ghosts of his logins (his messages from his phone). */
-function hisIds(bridge: string) {
-  return new Set([
-    OWNER,
-    ...loginIdsOf(bridge).map((id) => ghostOf(bridge, localpartOf(id))),
-  ]);
+/**
+ * A bridge as its homeserver shows it: its bot, its ghosts' common start (`@<template before its {{.}}>`), and his side
+ * (`mine`: his own account, and the ghosts of his logins, his messages from his phone).
+ */
+export function bridgeContextOf(bridge: string) {
+  const { appservice } = configOf(bridge);
+  return {
+    bot: userOn(`${appservice?.bot?.username}`),
+    mine: new Set([
+      OWNER,
+      ...loginIdsOf(bridge).map((id) => ghostOf(bridge, localpartOf(id))),
+    ]),
+    prefix: ghostOf(bridge, "").slice(0, -`:${SERVER}`.length),
+  };
 }
 
 /**
@@ -281,11 +289,7 @@ export function copyBridged(
   if (!(existsSync(synapse) && isBridgeAdded(bridge))) {
     return { chatRows: 0, messages: 0 };
   }
-  const { appservice } = configOf(bridge);
-  const bot = userOn(`${appservice?.bot?.username}`);
-  // The ghosts' common start: `@<template before its {{.}}>`.
-  const prefix = ghostOf(bridge, "").slice(0, -`:${SERVER}`.length);
-  const mine = hisIds(bridge);
+  const { bot, mine, prefix } = bridgeContextOf(bridge);
   const archive = openBridged(bridge, dir);
   const hs = openReadOnly(synapse);
   try {

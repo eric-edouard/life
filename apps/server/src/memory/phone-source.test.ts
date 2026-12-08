@@ -5,12 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY, HOUR } from "../core/clock";
 import { SourceEvent } from "../records/source";
+import { writtenContactKeyOf } from "../sources/contacts";
 import { toAppleS } from "../sources/imessage";
 import {
   copyPhone,
   isPhoneGroup,
   readEndedPhoneCalls,
   readPhone,
+  readPhoneCallsWith,
 } from "../sources/phone";
 import { chatDays } from "./closeness";
 import { chatPerson, textOf } from "./units";
@@ -206,4 +208,22 @@ test("joined participants define groups, Contacts only name handles, unresolved 
   } finally {
     db.close();
   }
+});
+
+test("callsWith: a 1:1 call whose handle has the contact key asked, however the key's number was written; none for another", () => {
+  const { add, dir, source } = fixture();
+  add(1);
+  copyPhone(source, dir);
+  const read = (keys: string[]) =>
+    readPhoneCallsWith(keys, since, new Date("2027-01-01T00:00:00Z"), {
+      contacts: new Map(),
+      dir,
+    }).map((c) => c.chat);
+  // `+1 555 000 0001` keys by its last digits, as an iMessage chat written that way does.
+  expect(read([writtenContactKeyOf("+1 555 000 0001") as string])).toEqual([
+    "+15550000001",
+  ]);
+  expect(
+    read(["ana@example.com", writtenContactKeyOf("+15550000002") as string])
+  ).toEqual([]);
 });

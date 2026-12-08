@@ -137,9 +137,9 @@ test("the window reads the old query's rows: the whole read, a 10-minute since a
     [2, { at: at(55), id: "E2" }],
     [10, { at: at(52), id: "L1" }],
   ] as const) {
-    expect(readWhatsappPage(db, keys, limit, before)).toEqual(
-      oldPage(db, keys, limit, before)
-    );
+    expect(
+      readWhatsappPage(db, keys, limit, { cursor: before, direction: "before" })
+    ).toEqual(oldPage(db, keys, limit, before));
   }
 });
 
@@ -162,7 +162,7 @@ test("a before page in a big group ranks only the rows above its lower bound, an
   const before = { at: at(9990), id: "M09990" };
   const steps = plan(
     db,
-    whatsappPageSqlOf(db, true),
+    whatsappPageSqlOf(db, { cursor: before, direction: "before" }),
     at(9900),
     JSON.stringify([GROUP]),
     before.at,
@@ -173,7 +173,10 @@ test("a before page in a big group ranks only the rows above its lower bound, an
   expect(steps.join("\n")).toContain(
     "messages_by_chat_at (chat=? AND at>? AND at<?)"
   );
-  const page = readWhatsappPage(db, [GROUP], 20, before);
+  const page = readWhatsappPage(db, [GROUP], 20, {
+    cursor: before,
+    direction: "before",
+  });
   expect(page).toHaveLength(20);
   expect(page).toEqual(oldPage(db, [GROUP], 20, before));
   expect(page[0]).toMatchObject({ id: "M09989", text: "edit 99" });

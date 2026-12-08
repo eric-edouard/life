@@ -144,6 +144,32 @@ export function addChatRowOf(e: MatrixEvent, ctx: Ctx, rows: ChatRows) {
   return true;
 }
 
+/** An original's kind beside text: a GIF (or a looped video), a voice note, else none. */
+function kindOf(
+  content: DetailsContent,
+  info: DetailsContent["info"]
+): string | null {
+  if (info?.["fi.mau.gif"] || info?.["fi.mau.loop"]) {
+    return "gif";
+  }
+  return content["org.matrix.msc3245.voice"] ? "voice" : null;
+}
+
+/** A link preview as the details row keeps it (JSON), none without one. */
+const previewOf = (
+  link:
+    | NonNullable<DetailsContent["com.beeper.linkpreviews"]>[number]
+    | undefined
+) =>
+  link
+    ? JSON.stringify({
+        description: link["og:description"] ?? null,
+        image: link["og:image"] ?? null,
+        title: link["og:title"] ?? null,
+        url: link.matched_url ?? link["og:url"] ?? null,
+      })
+    : null;
+
 /**
  * A message version's details row (`messageDetailsOf("eventId")`'s columns), none when it carries none and is no edit.
  * `e` is the version's event, `original` the message's. An edit (`m.replace`) never repeats the reply or the kind, so
@@ -161,22 +187,11 @@ export function versionDetailsOf(
   const replyTo = isEdit
     ? null
     : (content["m.relates_to"]?.["m.in_reply_to"]?.event_id ?? null);
-  let kind: string | null = null;
-  if (!isEdit && (info?.["fi.mau.gif"] || info?.["fi.mau.loop"])) {
-    kind = "gif";
-  } else if (!isEdit && content["org.matrix.msc3245.voice"]) {
-    kind = "voice";
-  }
-  const link = (shown["com.beeper.linkpreviews"] ??
-    content["com.beeper.linkpreviews"])?.[0];
-  const preview = link
-    ? JSON.stringify({
-        description: link["og:description"] ?? null,
-        image: link["og:image"] ?? null,
-        title: link["og:title"] ?? null,
-        url: link.matched_url ?? link["og:url"] ?? null,
-      })
-    : null;
+  const kind = isEdit ? null : kindOf(content, info);
+  const preview = previewOf(
+    (shown["com.beeper.linkpreviews"] ??
+      content["com.beeper.linkpreviews"])?.[0]
+  );
   const thumbnail = info?.thumbnail_url ?? null;
   if (!(isEdit || replyTo || kind || preview || thumbnail)) {
     return;

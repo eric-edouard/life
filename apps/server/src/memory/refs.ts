@@ -24,6 +24,7 @@ import { isDay } from "./zones";
 export type Ref = { id: string } & (
   | { kind: "appointment" }
   | { kind: "ask" }
+  | { chat: string; kind: "chat"; source: SourceName }
   | { kind: "decision" }
   | { kind: "conversation" }
   | { kind: "episode" }
@@ -43,6 +44,9 @@ const LIFE = "life:";
 /** A matter's thread: `<matter or step id>/thread[/before/<day>]` (`readMatterThread`). */
 const THREAD = /^([^/]+)\/thread(?:\/before\/([^/]+))?$/;
 const MESSAGE = "msg:";
+/** A chat ref (glossary): `chat:<source>|<chat key>`, as Messaging, the connector and links name a chat. */
+const CHAT = "chat:";
+const SOURCED = /^(?:msg|chat):/;
 const FILE = "file:";
 /** His payments of some days, as `read_payments` shows them: `payments-days:<from>/<to>`, real days, `to` included, a year at most. */
 const PAYMENTS = "payments-days:";
@@ -91,8 +95,8 @@ export function parseRef(id: string): Ref | { error: string } {
     const read = parseReadPartRef(id);
     return "error" in read ? read : { id, kind: "person", read: read.ref };
   }
-  if (id.startsWith(MESSAGE)) {
-    return parseMessageRef(id);
+  if (SOURCED.test(id)) {
+    return parseSourcedRef(id);
   }
   const thread = THREAD.exec(id);
   if (thread) {
@@ -150,13 +154,25 @@ function parseThreadRef(
   return { id, kind: "matter", thread: { before, matter } };
 }
 
-/** A message ref: `msg:<source>|<id>` (`eventKey`), split at the first `|`, so the message id may hold anything. */
-function parseMessageRef(id: string): Ref | { error: string } {
+/**
+ * A message ref, `msg:<source>|<id>` (`eventKey`), or a chat ref, `chat:<source>|<chat key>`: split at the first `|`, so
+ * the id or key may hold anything.
+ */
+function parseSourcedRef(id: string): Ref | { error: string } {
+  const isChat = id.startsWith(CHAT);
   const at = id.indexOf("|");
-  const source = SourceName.safeParse(id.slice(MESSAGE.length, at));
-  return at > 0 && source.success && at < id.length - 1
-    ? { id, kind: "message", message: id.slice(at + 1), source: source.data }
-    : { error: `"${id}" is not a message ref (msg:<source>|<message id>)` };
+  const source = SourceName.safeParse(
+    id.slice((isChat ? CHAT : MESSAGE).length, at)
+  );
+  if (!(at > 0 && source.success && at < id.length - 1)) {
+    return isChat
+      ? { error: `"${id}" is not a chat ref (chat:<source>|<chat key>)` }
+      : { error: `"${id}" is not a message ref (msg:<source>|<message id>)` };
+  }
+  const rest = id.slice(at + 1);
+  return isChat
+    ? { chat: rest, id, kind: "chat", source: source.data }
+    : { id, kind: "message", message: rest, source: source.data };
 }
 
 /** The `life:` destinations of a Markdown text's links and images (the phone opens both), as a Markdown reader finds them (never in code), percent-decoded, each once; a `life://` deep link is the app's, never a ref. */

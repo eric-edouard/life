@@ -11,7 +11,7 @@ import {
   newestArchived,
   openArchive,
 } from "./archived";
-import { handleKey, readContacts } from "./contacts";
+import { handleKey, readContacts, writtenContactKeyOf } from "./contacts";
 import type { Descriptor } from "./contract";
 import { fromAppleS } from "./imessage";
 
@@ -171,10 +171,30 @@ function readCalls(
   }
 }
 
+/**
+ * The 1:1 calls in `[since, before)` whose other party's contact key is one of `keys` (`callsWith`): raw, as `read`
+ * gives them; the host applies deletions and merges them into that contact's chat page.
+ */
+export function readPhoneCallsWith(
+  keys: string[],
+  since: Date,
+  before: Date,
+  options: Parameters<typeof readPhone>[2] = {}
+) {
+  const wanted = new Set(keys);
+  return readPhone(since, before, options).filter((call) => {
+    const key = isPhoneGroup(call.chat)
+      ? undefined
+      : writtenContactKeyOf(call.chat, true);
+    return key !== undefined && wanted.has(key);
+  });
+}
+
 export const newestPhone = () =>
   newestArchived("phone", "select at from calls order by at desc limit 1");
 
 export const phoneSource: Descriptor = {
+  callsWith: (keys, since, before) => readPhoneCallsWith(keys, since, before),
   capturesOnItsOwn: true,
   chatDays: 7,
   group: isPhoneGroup,
