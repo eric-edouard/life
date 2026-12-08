@@ -21,6 +21,9 @@ const LAYERS = [
 export const isDesignFile = (f: string) =>
   f.startsWith("docs/design/") || BRAND_FILE.test(f);
 
+/** The phone app and its Kit: a push touching them compiles the app even before landing (main broke twice, #2539). */
+export const isPhoneFile = (f: string) => f.startsWith("apps/voice/apps/ios/");
+
 /** The design checks' tests. */
 export const DESIGN_TESTS = [
   "./apps/design/",

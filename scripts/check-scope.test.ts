@@ -1,5 +1,21 @@
 import { expect, test } from "bun:test";
-import { DESIGN_TESTS, scopedSteps, testsOfAll } from "./check-scope";
+import {
+  DESIGN_TESTS,
+  isPhoneFile,
+  scopedSteps,
+  testsOfAll,
+} from "./check-scope";
+
+test("a push touching the phone app or its Kit compiles the phone (#2539)", () => {
+  expect(
+    [
+      "apps/voice/apps/ios/Life/Sync/SyncStore.swift",
+      "apps/voice/apps/ios/Kit/Sources/A.swift",
+      "apps/voice/apps/mac-quiet/A.swift",
+      "apps/server/src/core/clock.ts",
+    ].map(isPhoneFile)
+  ).toEqual([true, true, false, false]);
+});
 
 test("a push runs the tests of what it touches, and more when unsure", () => {
   expect(

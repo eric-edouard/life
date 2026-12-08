@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import process from "node:process";
 import { hold } from "@life/server/src/core/lock";
-import { scopedSteps, testsOfAll } from "./check-scope";
+import { isPhoneFile, scopedSteps, testsOfAll } from "./check-scope";
 import {
   hasPassed,
   readCleanTree,
@@ -113,6 +113,11 @@ let steps: Record<string, string[]> = {
   ],
 };
 
+const xcodebuild = [
+  "sh",
+  "-c",
+  `cd '${ios}' && xcodegen generate --quiet && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${process.cwd()}/.build/DerivedData' -skipPackagePluginValidation -quiet build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO`,
+];
 // The phone, the Mac helper and Life.app build on a Mac only, and only when a branch touches them or what they
 // read; otherwise the gate says it skipped them. The Android app is parked: its own gradle build, outside the gate.
 const macSteps: Record<string, string[]> = {
@@ -156,11 +161,7 @@ const macSteps: Record<string, string[]> = {
     ".build/mac-quiet",
     "--quiet",
   ],
-  xcodebuild: [
-    "sh",
-    "-c",
-    `cd '${ios}' && xcodegen generate --quiet && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${process.cwd()}/.build/DerivedData' -skipPackagePluginValidation -quiet build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO`,
-  ],
+  xcodebuild,
 };
 // The phone's, the helper's and Life.app's Swift, and what they read from the server (its wire fixtures and openapi.json).
 const SWIFT =
@@ -245,8 +246,14 @@ if (passed) {
     ),
   ];
 } else {
+  // A push touching the phone compiles it once, landing or not: a Swift error otherwise reaches main's next OTA.
+  if (process.platform === "darwin" && files.some(isPhoneFile)) {
+    steps.xcodebuild = xcodebuild;
+  }
   for (const name of Object.keys(macSteps)) {
-    console.log(`- ${name}: skipped, ${why}`);
+    if (!steps[name]) {
+      console.log(`- ${name}: skipped, ${why}`);
+    }
   }
 }
 
@@ -255,7 +262,8 @@ await rm("derived/check", { force: true, recursive: true });
 
 // Wall-clock limits, so no step holds the machine-wide lock for good: about four times the slowest run seen on the
 // loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov).
-const limitMinutes = (name: string) => (name === "swift builds" ? 30 : 10);
+const limitMinutes = (name: string) =>
+  ["swift builds", "xcodebuild"].includes(name) ? 30 : 10;
 const started = performance.now();
 const procs = Object.entries(steps).map(([name, cmd]) => ({
   name,

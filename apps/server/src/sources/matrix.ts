@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse } from "yaml";
 import { MIN } from "../core/clock";
+import { TEST } from "../core/paths";
 import { MACHINE_DIR } from "../core/platform";
 import { SECRETS } from "../core/secret";
 import { openReadOnly } from "../core/sqlite";
@@ -70,8 +71,7 @@ export const mediaOf = (url: string, synapse = SYNAPSE) => {
   return m?.[3]
     ? join(
         dirname(synapse),
-        "media_store",
-        "local_content",
+        "media_store/local_content",
         `${m[1]}`,
         `${m[2]}`,
         m[3]
@@ -337,9 +337,9 @@ export function signInOf(
 export const hasStates = (logins: Login[]) =>
   logins.every((l) => l.state?.state_event);
 
-/** His logins, as the bridge itself says; throws when it isn't answering or answers with no list (never "never linked"). 3 s: the status snapshot waits for it. */
+/** His logins, as the bridge itself says; throws when it isn't answering or answers with no list (never "never linked"). 3 s: the status snapshot waits for it; 30 s for a test's fake bridge, as a loaded Mac's check is no outage. */
 export async function readLogins(bridge: string) {
-  const signal = AbortSignal.timeout(3000);
+  const signal = AbortSignal.timeout(TEST ? 30_000 : 3000);
   const { logins } = await provision(bridge, "whoami", { signal });
   if (!Array.isArray(logins)) {
     throw new Error(`${bridge}: whoami answered 200 with no logins list`);

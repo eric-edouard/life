@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Glob } from "bun";
 
 // The thread is continuous (docs/design/philosophy.md, "The thread"): nothing draws over it except `OutsideThread`'s
-// cases, presented from one file. A sheet, cover, alert, dialog, popover, inspector or file panel anywhere else under
+// cases, presented from one file. A sheet, cover, alert, dialog, popover, inspector, file panel, photo picker or Quick Look anywhere else under
 // the iPhone app fails here, and so does a layer in the views that hold the thread beyond its fixed frame.
 // The thread is only turns: ThreadView's scroll content draws the turn list (his turns, Life's brought asks, the
 // notices) and the opening screen, nothing beside them, and the opening's waiting list only while no conversation is on
@@ -13,7 +13,7 @@ import { Glob } from "bun";
 const APP = join(import.meta.dir, "../apps/voice/apps/ios/Life");
 const DOOR = "Root/OutsideThread.swift";
 const PRESENTS =
-  /\.(sheet|fullScreenCover|popover|alert|confirmationDialog|inspector|fileImporter|fileExporter)\s*\(/;
+  /\.(sheet|fullScreenCover|popover|alert|confirmationDialog|inspector|fileImporter|fileExporter|photosPicker|quickLookPreview)\s*\(/;
 const LAYERS = /\.(overlay|safeAreaInset|safeAreaBar)\s*[({]/;
 const NOTICES = /\bNotices\(\)/;
 /** A line that only closes, continues or binds: no child of the block. */
