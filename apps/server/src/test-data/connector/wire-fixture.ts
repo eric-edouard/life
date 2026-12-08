@@ -2,9 +2,9 @@ import { expect } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// The phone's fixtures: what Life's tools say on made-up data is `apps/voice/fixtures/wire/life/<name>.json`, every file
-// there written by a test through here, and Kit's `LifeConnector` tests and the E2E flows read the same files (the
-// flows' hand-made reads are `fixtures/e2e/`). `WRITE_WIRE=1` rewrites them (then `bun run fix`). Ids and instants made
+// The phone's and Life.app's fixtures: what Life's tools and the Mac app's reads say on made-up data is
+// `apps/voice/fixtures/wire/life/<name>.json`, every file there written by a test through here, and Kit's `LifeConnector`
+// tests, Life.app's `LifeAppWireTests` and the E2E flows read the same files (the flows' hand-made reads are `fixtures/e2e/`). `WRITE_WIRE=1` rewrites them (then `bun run fix`). Ids and instants made
 // when a test ran are numbered by their first appearance (`isMadeNow`), so a fixture is the same every run.
 const LIFE_WIRE = join(import.meta.dir, "../../../../voice/fixtures/wire/life");
 

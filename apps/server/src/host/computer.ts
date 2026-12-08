@@ -93,11 +93,24 @@ export async function computerOf() {
     machineOf(),
     exec(["/usr/bin/sw_vers", "-productVersion"]),
   ]);
-  const chip: string = machine.chip_type ?? "";
+  return macComputerOf(machine, version.stdout, free);
+}
+
+/** A Mac's `life computer` answer from what `system_profiler` and `sw_vers` said and its free space. Pure. */
+export function macComputerOf(
+  machine: {
+    chip_type?: string;
+    machine_name?: string;
+    physical_memory?: string;
+  },
+  macosVersion: string,
+  free: string
+) {
+  const chip = machine.chip_type ?? "";
   const capable = isCapable({
     chip,
     gigabytes: Number.parseInt(machine.physical_memory ?? "", 10),
-    macosMajor: Number.parseInt(version.stdout.trim(), 10),
+    macosMajor: Number.parseInt(macosVersion.trim(), 10),
   });
   return {
     capable,

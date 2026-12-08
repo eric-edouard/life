@@ -1,0 +1,15 @@
+{
+  "nightlyEveryMinutes": 30,
+  "owner": {
+    "email": "owner@example.com",
+    "name": "Test Owner"
+  },
+  "phonePaired": false,
+  "restartAfterSeconds": 5,
+  "started": true,
+  "status": {
+    "key": "local-key",
+    "url": "http://127.0.0.1:46201/"
+  },
+  "supervised": [["archive"], ["gateway"], ["watch"]]
+}

@@ -271,7 +271,7 @@ export interface Integration {
 }
 
 /** One integration built from its terms and facts, its state decided once (`integrationHealthOf`). */
-function integrationOf(o: {
+export function integrationOf(o: {
   backfill?: string;
   bridgeLinked?: boolean;
   facts: IntegrationFacts;

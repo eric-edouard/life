@@ -1,5 +1,5 @@
 import Foundation
-import os
+import LifeAppWire
 
 /// Life's helper: the compiled binary in the bundle (`Contents/Helpers/life`), run with its files (`LIFE_CODE_DIR`), the
 /// owner's data and Life's state under Application Support (Life keeps its secrets there, `SECRETS`), and any secret an
@@ -138,91 +138,6 @@ enum Helper {
   }
 }
 
-/// The helper's `app` answer: what the app knows about this Mac without reading Life's files.
-struct Info: Decodable {
-  struct Owner: Decodable {
-    let name: String
-    let email: String?
-    let phone: String?
-  }
-
-  let started: Bool
-  /// The owner's persisted name, email and phone from truth/people.yaml once started.
-  let owner: Owner?
-  /// No phone paired means setup never finished: the app opens its window.
-  let phonePaired: Bool
-  /// How often the nightly's due work runs, and how long a stopped helper command waits before it starts again.
-  let nightlyEveryMinutes: Int
-  let restartAfterSeconds: Int
-  /// The helper commands the host keeps running, each as its arguments (`supervisedOf`, host/supervised.ts).
-  let supervised: [[String]]
-  let status: Status
-}
-
-/// What this computer is (`life computer`): its line for setup's first step, whether it can hear his voice itself, and which languages local speech handles.
-struct Computer: Decodable {
-  let line: String
-  let capable: Bool
-  let localLanguages: [String]?
-}
-
-/// The gateway's status reads on this Mac (`apps/server/src/host/http/status-reads.ts`, the local port) and the key
-/// that opens them.
-struct Status: Decodable {
-  let url: String
-  let key: String
-
-  /// One read, decoded: nil while the gateway doesn't answer.
-  func read<T: Decodable>(_ path: String) async -> T? {
-    guard let url = URL(string: url + path) else { return nil }
-    var req = URLRequest(url: url)
-    req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-    guard let (data, res) = try? await URLSession.shared.data(for: req),
-      (res as? HTTPURLResponse)?.statusCode == 200
-    else { return nil }
-    do {
-      return try JSONDecoder.life().decode(T.self, from: data)
-    } catch {
-      // The gateway answered in a shape the app doesn't know: an update of one without the other.
-      Logger(subsystem: "app.life.mac", category: "status").error("\(path): \(error)")
-      return nil
-    }
-  }
-
-  /// Every integration, in the order a user meets them: what the setup window and the menu show.
-  func integrations() async -> [Integration]? { await read("status/integrations") }
-
-  /// One local messaging sign-in step (`POST /network/sign-in` on `LOCAL_PORT`, never `/mcp`).
-  /// Uses a 900 s timeout so first-time Synapse setup (`uv venv` + `uv pip install`) and held waits never time out early.
-  func signInToNetwork(_ request: SignInRequest) async throws -> SignInReply {
-    guard let endpoint = URL(string: url + "network/sign-in") else {
-      throw NetworkSignInError.unreachable
-    }
-    var req = URLRequest(url: endpoint)
-    req.httpMethod = "POST"
-    req.timeoutInterval = 900
-    req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    req.httpBody = try JSONEncoder().encode(request)
-    let data: Data
-    let res: URLResponse
-    do {
-      (data, res) = try await URLSession.shared.data(for: req)
-    } catch {
-      throw NetworkSignInError.unreachable
-    }
-    let status = (res as? HTTPURLResponse)?.statusCode ?? 0
-    if status == 200 {
-      return try SignInReply.parsed(data)
-    }
-    struct ErrorBody: Decodable { let error: String? }
-    if let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error, !message.isEmpty {
-      throw NetworkSignInError.refused(message)
-    }
-    throw NetworkSignInError.unreachable
-  }
-}
-
 /// The app's few secrets, as generic passwords under `service`.
 enum Keychain {
   /// "Life" only for a build signed by a team (a release): an ad-hoc or unsigned dev build gets its own service, so
@@ -267,17 +182,4 @@ enum Keychain {
     return out
   }
 
-}
-
-extension JSONDecoder {
-  /// Life's instants: ISO 8601, with milliseconds or without.
-  static func life() -> JSONDecoder {
-    let d = JSONDecoder()
-    d.dateDecodingStrategy = .custom { decoder in
-      let s = try decoder.singleValueContainer().decode(String.self)
-      if let at = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(s) { return at }
-      return try Date.ISO8601FormatStyle().parse(s)
-    }
-    return d
-  }
 }

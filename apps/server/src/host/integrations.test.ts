@@ -5,6 +5,7 @@ import { providerOf } from "../models/llm";
 import type { IntegrationTerms } from "../records/integration";
 import type { Descriptor } from "../sources/contract";
 import { NETWORKS } from "../sources/networks";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import type { HoldingSource } from "./backfill";
 import { integrationHealthOf } from "./integration-health";
 import {
@@ -14,6 +15,7 @@ import {
   howFarBackOf,
   type IntegrationReads,
   integrationFactsOf,
+  integrationOf,
   isDoneOf,
   isHiddenInSetupOf,
   networkIntegrationsOf,
@@ -471,4 +473,81 @@ test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked 
     linkedSpy.mockRestore();
     loginsSpy.mockRestore();
   }
+});
+
+test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app decodes them (its LifeAppWireTests read this fixture)", () => {
+  const terms = providerOf("openrouter").integration;
+  const ai = integrationOf({
+    facts: aiFactsOf(
+      {
+        claudeFound: true,
+        claudeSignedIn: true,
+        credits: 5,
+        host: "openrouter.ai",
+        keys: [
+          {
+            name: "OPENROUTER_API_KEY",
+            opens: "https://openrouter.ai",
+            set: true,
+          },
+        ],
+        online: true,
+      },
+      terms
+    ),
+    group: "ai",
+    howFarBack: howFarBackOf({
+      engine: "openrouter",
+      picked: "2025-11-28",
+      sources: [
+        {
+          holding: holding(48_000, "2014-05-02T00:00:00.000Z"),
+          name: "whatsapp",
+        },
+      ],
+      today: "2026-11-28",
+    }),
+    icon: "openrouter",
+    id: "ai",
+    name: "OpenRouter",
+    terms,
+  });
+  const source = (name: string) => {
+    const d = sourceOf(name);
+    return integrationOf({
+      facts: integrationFactsOf(d, reads()),
+      group: "sources",
+      icon: d.name,
+      id: `source:${d.name}`,
+      isHiddenInSetup: isHiddenInSetupOf(d, reads()),
+      name: d.label,
+      terms: d.integration as IntegrationTerms,
+    });
+  };
+  const telegram = networkIntegrationsOf(
+    reads({
+      bridges: new Map([
+        [
+          "telegram",
+          {
+            needsKeys: true,
+            needsSignIn: true,
+            ok: false,
+            signedIn: false,
+            text: "needs your app keys",
+          },
+        ],
+      ]),
+    }),
+    () => ({
+      backfill: "reading 2019, about 3 hours left",
+      holds: "48,000 messages since 2014",
+    })
+  ).filter((i) => i.id === "network:telegram");
+  expectWire("status_integrations", [
+    ai,
+    source("notes"),
+    source("gmail"),
+    ...telegram,
+  ]);
 });

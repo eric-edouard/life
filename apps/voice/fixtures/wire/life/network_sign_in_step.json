@@ -1,0 +1,23 @@
+{
+  "status": "step",
+  "step": {
+    "fallbackFlow": "phone",
+    "fields": [
+      {
+        "id": "network.api_id",
+        "name": "api_id",
+        "type": "number"
+      },
+      {
+        "id": "network.api_hash",
+        "name": "api_hash",
+        "type": "password"
+      }
+    ],
+    "instructions": "Telegram needs your own keys from https://my.telegram.org. Log in with your phone number, then open API development tools.",
+    "loginId": "app_keys",
+    "opens": "https://my.telegram.org",
+    "stepId": "app_keys",
+    "type": "app_keys"
+  }
+}
