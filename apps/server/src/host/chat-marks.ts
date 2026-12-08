@@ -22,7 +22,8 @@ import { clientNameOf } from "./http/oauth";
 // `changeChatMarks`, under one cross-process lock. `chat-marks.json` holds the marks; `chat-read-through.json` where Life
 // read each chat through, apart so a chat opened never rewrites the marks (nor wakes the held poll waiting on them).
 // Each mark he sets is one owner change naming the app that set it; a read and an unhide are none. Stored keys are chat
-// refs as written, folded through their source's `chatKeyOf` when read.
+// refs folded through their source's `chatKeyOf` when read; a write folds the stored keys and its own refs first, so a
+// key that drifted (a WhatsApp `@lid` now known by its phone JID) merges into its chat and a mark under it can be undone.
 
 export const CHAT_MARKS = join(LIFE_STATE_DIR, "chat-marks.json");
 export const CHAT_READ_THROUGH = join(LIFE_STATE_DIR, "chat-read-through.json");
@@ -326,7 +327,7 @@ function readThroughAfter(
 function marksAfter(before: ChatMarksFile, c: ChatMarksChange): ChatMarksFile {
   checkChange(c);
   const after: ChatMarksFile = structuredClone(before);
-  const refs = (c.chats ?? []).map((x) => x.chat);
+  const refs = [...new Set((c.chats ?? []).map((x) => x.chat))];
   for (const ref of refs) {
     after.chats[ref] = chatMarksAfter(
       after.chats[ref] ?? {},
@@ -357,7 +358,9 @@ function marksAfter(before: ChatMarksFile, c: ChatMarksChange): ChatMarksFile {
 
 /** The scopes `c` names: its chats as listed, or its one person or network. */
 const scopesOf = (c: ChatMarksChange) =>
-  c.chats?.map((x) => x.chat) ?? [c.person ?? c.source ?? ""];
+  c.chats
+    ? [...new Set(c.chats.map((x) => x.chat))]
+    : [c.person ?? c.source ?? ""];
 
 /** Writes `after` with its `seq` raised and its scopes in `changed`, and one owner change per mark he set, naming `app`. */
 function writeMarks(after: ChatMarksFile, c: ChatMarksChange, app: string) {
@@ -389,21 +392,32 @@ export function changeChatMarks(
   messagingOf: MessagingOf = messagingNow
 ) {
   return inTurn(() => {
-    const before = readMarksFile();
-    const after = marksAfter(before, change);
-    const advances = advancesOf(change, messagingOf);
+    // Stored keys and the change's refs both as their sources name the chats now, so the write lands on the keys a read shows.
+    const c: ChatMarksChange = change.chats
+      ? {
+          ...change,
+          chats: change.chats.map((x) => ({
+            ...x,
+            chat: foldedRefOf(x.chat, messagingOf),
+          })),
+        }
+      : change;
+    const before = readChatMarks(clock(), messagingOf);
+    const after = marksAfter(before, c);
+    const advances = advancesOf(c, messagingOf);
     // Every read that can throw runs before the first write, so the change lands whole or not at all.
+    const kept = readChatReadThrough(messagingOf);
     const through =
       advances.length > 0
-        ? readThroughAfter(readReadThroughFile(), advances, messagingOf)
-        : readReadThroughFile();
+        ? readThroughAfter(kept, advances, messagingOf)
+        : kept;
     if (
       JSON.stringify([before.chats, before.people, before.sources]) !==
       JSON.stringify([after.chats, after.people, after.sources])
     ) {
       writeMarks(
         after,
-        change,
+        c,
         clientNameOf(by.clientId) ?? `the app ${by.clientId}`
       );
     }
@@ -411,7 +425,7 @@ export function changeChatMarks(
       writeJson(CHAT_READ_THROUGH, through);
     }
     return Promise.resolve({
-      marks: scopesOf(change).map((scope) => ({
+      marks: scopesOf(c).map((scope) => ({
         scope,
         ...((after.chats[scope] ??
           after.people[scope] ??

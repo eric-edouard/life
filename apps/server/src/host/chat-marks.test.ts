@@ -19,6 +19,7 @@ import {
 const BEN = "chat:whatsapp|33600000001@s.whatsapp.net";
 const ANA = "chat:whatsapp|33600000002@s.whatsapp.net";
 const MAI = "chat:line|!mai:life.local";
+const CAI = "chat:whatsapp|33600000003@s.whatsapp.net";
 const LID = "chat:whatsapp|9000@lid";
 const PHONE = { clientId: "phone-client" };
 const CLAUDE = { clientId: "claude-client" };
@@ -112,7 +113,7 @@ test("exactly one scope; hide and unhide take one chat; a person or a network ta
 test("several chats are one write: one seq, one changed entry each; pinned 1 over three pins 1, 2, 3 and moves the old first to 4", async () => {
   await change({ chats: [{ chat: MAI }], pinned: 1 });
   const answer = await change({
-    chats: [{ chat: BEN }, { chat: ANA }, { chat: LID }],
+    chats: [{ chat: BEN }, { chat: ANA }, { chat: CAI }],
     pinned: 1,
   });
   const file = marksFile();
@@ -121,12 +122,12 @@ test("several chats are one write: one seq, one changed entry each; pinned 1 ove
     { scope: MAI, seq: 1 },
     { scope: BEN, seq: 2 },
     { scope: ANA, seq: 2 },
-    { scope: LID, seq: 2 },
+    { scope: CAI, seq: 2 },
   ]);
   expect(answer.marks.map((m) => [m.scope, m.pinned])).toEqual([
     [BEN, 1],
     [ANA, 2],
-    [LID, 3],
+    [CAI, 3],
   ]);
   expect(file.chats[MAI].pinned).toBe(4);
   // A refusal of any chat writes nothing.
@@ -292,12 +293,52 @@ test("each write raises seq and keeps at most 200 changed entries", async () => 
   expect(file.changed[0]).toEqual({ scope: BEN, seq: 6 });
 });
 
+/** The same source before its @lid map knew Ben's phone JID: the @lid is its own key. */
+const beforeLidMap = () =>
+  ({ ...fake, chatKeyOf: (key: string) => key }) as MessagingReads;
+
 test("stored keys fold through chatKeyOf at read: marks under a @lid apply to its phone-JID chat", async () => {
-  await change({ chats: [{ chat: LID }], markedUnread: true, pinned: 2 });
+  await changeChatMarks(
+    { chats: [{ chat: LID }], markedUnread: true, pinned: 2 },
+    PHONE,
+    beforeLidMap
+  );
   await change({ chats: [{ chat: BEN }], pinned: 1 });
   expect(readChatMarks(new Date(), messagingOf).chats).toEqual({
     [BEN]: { markedUnread: true, pinned: 1 },
   });
+});
+
+test("whatsapp-lid-key-drift: marks stored under a @lid are undone through the phone-JID ref", async () => {
+  await changeChatMarks(
+    {
+      archived: true,
+      chats: [{ chat: LID }],
+      markedUnread: true,
+      mutedUntil: "always",
+      pinned: 1,
+    },
+    PHONE,
+    beforeLidMap
+  );
+  await changeChatMarks(
+    { chats: [{ chat: LID }], hide: ["msg:whatsapp|m1"] },
+    PHONE,
+    beforeLidMap
+  );
+  await change({ chats: [{ chat: ANA }], pinned: 1 });
+  await change({
+    archived: false,
+    chats: [{ chat: BEN }],
+    markedUnread: false,
+    mutedUntil: null,
+    pinned: null,
+  });
+  await change({ chats: [{ chat: BEN }], unhide: ["msg:whatsapp|m1"] });
+  expect(readChatMarks(new Date(), messagingOf).chats).toEqual({
+    [ANA]: { pinned: 1 },
+  });
+  expect(Object.keys(marksFile().chats)).toEqual([ANA]);
 });
 
 test("two concurrent changes both land", async () => {
