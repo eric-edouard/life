@@ -97,8 +97,8 @@ The design data (`apps/voice/fixtures/design/`, one JSON file per connector read
   by Life's server tests alone, through `wire-fixture.ts` (`WRITE_WIRE=1` with the tests that import it); the E2E
   flows' hand-made reads are in `fixtures/e2e/` (`scripts/e2e-asks.test.ts` checks their asks).
 - Every action on Life (an answer, a start, stop, resume, model, his edit of a matter) runs in `LifeActions` and shows
-  as an `ActionState` in `LifeStore.actions` (`ActionBook`, one pairing's: a new pairing empties it, and a late event of
-  an earlier one's action applies nothing; an answer's repeats go only while its pairing holds): running with the steps
+  as an `ActionState` in `LifeStore.runs` (Kit's `ActionRuns` over an `ActionBook`, one pairing's: a new pairing empties it, and a late event of
+  an earlier one's action applies nothing; an answer's repeats go only while its pairing holds; `AnswerRoute` decides whether an answer is refused, queued or sent): running with the steps
   as they stream, succeeded with proof, failed with its step, reason and whether a retry is allowed. Only the server ends one; past its `limitSeconds` it is late, never
   failed. An answer carries one `life/answerKey` (made at his tap, kept while the same tap repeats after a dropped
   connection, new after any result Life gave or for another answer to the same card), so Life sends nothing twice: a repeat of an answered card's same answer gets its first result under any key. Every action ends with one `life.action` event (steps with their seconds, limit, late, outcome): read it with `bun run events life.action` to see where a slow one spent its time; a call that streams no progress ends with one `life.call.failed` (tool, kind), and a Mac link the Mac dropped with `maclink.dropped` then `maclink.redialed` (the Mac's id prefix), read with `bun run events life.call` or `bun run events maclink`. How a card draws (its options, context, needs, pay code, bank app, `doneSeen`) is in `docs/product.md` ("The
