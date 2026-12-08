@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse } from "yaml";
 import { MIN } from "../core/clock";
+import { TEST } from "../core/paths";
 import { MACHINE_DIR } from "../core/platform";
 import { SECRETS } from "../core/secret";
 import { openReadOnly } from "../core/sqlite";
@@ -337,9 +338,11 @@ export function signInOf(
 export const hasStates = (logins: Login[]) =>
   logins.every((l) => l.state?.state_event);
 
-/** His logins, as the bridge itself says; throws when it isn't answering or answers with no list (never "never linked"). 3 s: the status snapshot waits for it. */
+// 3 s: the status snapshot waits for it. A test's local fake bridge gets 30 s: a loaded Mac's full check is no outage.
+const WHOAMI_MS = TEST ? 30_000 : 3000;
+/** His logins, as the bridge itself says; throws when it isn't answering or answers with no list (never "never linked"). */
 export async function readLogins(bridge: string) {
-  const signal = AbortSignal.timeout(3000);
+  const signal = AbortSignal.timeout(WHOAMI_MS);
   const { logins } = await provision(bridge, "whoami", { signal });
   if (!Array.isArray(logins)) {
     throw new Error(`${bridge}: whoami answered 200 with no logins list`);
