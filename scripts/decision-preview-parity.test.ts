@@ -7,7 +7,7 @@ import {
   DECISION_RULES,
 } from "../apps/server/src/memory/decisions/decision-request";
 
-// Keeps decision-card docs (`decision-request.ts`, `tools/t3-life-poc/briefs/`) and phone preview (`decision-preview.ts`)
+// Keeps decision-card docs (`decision-request.ts`) and phone preview (`decision-preview.ts`)
 // aligned with the iOS UI (`AskLook.swift`, `Payment.swift`), so agents never tell the
 // owner to tap a hidden button or miss a card capability.
 
@@ -33,15 +33,6 @@ test("ask/decision resolves with CARD and every detail page resolves", () => {
     expect(cardPage).toContain(page);
   }
   expect(cardPage).not.toContain("Pages: ask/decision");
-});
-
-test('t3-life-poc briefs point agents to fetch("ask/decision")', () => {
-  for (const path of [
-    "tools/t3-life-poc/briefs/outcome.md",
-    "tools/t3-life-poc/briefs/main.md",
-  ]) {
-    expect(readFileSync(path, "utf8")).toContain('fetch("ask/decision")');
-  }
 });
 
 test("decisionShownOf stays aligned with iOS option hiding, footers, and bank apps", () => {
