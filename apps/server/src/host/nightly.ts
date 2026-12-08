@@ -287,7 +287,7 @@ async function runNightlyMatterSweep(now: Date) {
     );
   // A matter resting only on mail Mail since moved to junk or trash closes (case junked-mail-closes-matter).
   try {
-    if (enabledSources().some((s) => s.name === "mail")) {
+    if (isSourceOn("mail")) {
       closeJunkedMatters(readOpenMattersIndexed(), readSkippedMail, {
         at: now.toISOString(),
       });
