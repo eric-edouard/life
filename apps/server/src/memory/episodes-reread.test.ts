@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { readSettings, setSettings } from "../core/settings";
-import { episodes } from "./episodes";
+import { EPISODES_PROMPT, episodes } from "./episodes";
 import { gather } from "./gather";
 import { appendVerdicts, EPISODES, MEMORY } from "./memory-files";
 import { loadTruth } from "./read-truth";
@@ -52,6 +52,20 @@ test("empty-reread-keeps-day: a reread whose reply judges none of its new units 
       built: [{ messages: [], text: "Booked dinner.", unit: a }],
     };
     expect(await episodes(evidence)).toMatchObject({ failed: 1, read: 0 });
+    expect(await Bun.file(path).text()).toBe(previous);
+    // Nor a reply judging only a unit it was shown as already judged.
+    const b = { ...a, id: "unit_0000000000a2" };
+    appendVerdicts([
+      verdict(b, { madeBy: { ...madeBy, prompt: EPISODES_PROMPT } }),
+    ]);
+    ask.mockResolvedValue({
+      verdicts: [{ id: b.id, importance: 2, reason: "r", type: "news" }],
+    });
+    const both = {
+      ...evidence,
+      built: [a, b].map((u) => ({ messages: [], text: "Booked.", unit: u })),
+    };
+    expect(await episodes(both)).toMatchObject({ failed: 1, read: 0 });
     expect(await Bun.file(path).text()).toBe(previous);
   } finally {
     ask.mockRestore();

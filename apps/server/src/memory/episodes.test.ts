@@ -54,6 +54,7 @@ test("a day's reply is checked: verdicts and episodes for its own units only, pe
     areas: areaLookup([{ id: "shop", name: "Shop" }]),
     before: [] as Episode[],
     day: "2026-10-15",
+    deleted: new Set<string>(),
     earlier: new Set(["ep_00000000000e", "ep_00000000000f"]),
     hidden: new Set(["ep_00000000000f"]),
     madeBy,
@@ -186,14 +187,29 @@ test("a day's reply is checked: verdicts and episodes for its own units only, pe
     parseDay({ episodes: [{ ...readAgain, id: "ep_00000000000f" }] }, ctx)
       .episodes[0]?.id
   ).toBe("ep_00000000000f");
-  // Regression case: reread-keeps-episode-ids. A new episode takes the id of the day's line it shares most units with,
-  // by an older prompt or deleted, so a deleted one stays deleted however its units changed (#1852); never one shown.
-  const gone = episode({ id: "ep_0000000000d0", madeBy, units: [U1, U3] });
+  // Regression case: reread-keeps-episode-ids. A new episode takes the id of the day's older-prompt line it shares
+  // most units with, never one shown; a deleted one only when it also starts when that one did, so it stays deleted
+  // while another episode on a shared unit (a chat's day) stands (#1852).
+  const start = parseDay({ episodes: [readAgain] }, ctx).episodes[0]?.start;
+  const prior = episode({
+    id: "ep_0000000000d0",
+    madeBy,
+    start,
+    units: [U1, U3],
+  });
   const shownOne = episode({ id: "ep_00000000000e", units: [U1] });
-  expect(
-    parseDay({ episodes: [readAgain] }, { ...ctx, before: [shownOne, gone] })
-      .episodes[0]?.id
-  ).toBe(gone.id);
+  const take = (deleted: string[], at = start) =>
+    parseDay(
+      { episodes: [readAgain] },
+      {
+        ...ctx,
+        before: [shownOne, { ...prior, start: at ?? null }],
+        deleted: new Set(deleted),
+      }
+    ).episodes[0]?.id;
+  expect(take([])).toBe(prior.id);
+  expect(take([prior.id])).toBe(prior.id);
+  expect(take([prior.id], "2026-10-15T08:00:00.000Z")).not.toBe(prior.id);
   // 29 Oct: the model put the recording kind in `type` for 198 of a day's 370 units; each is kept, read as nothing.
   const kindAsType = parseDay(
     {
@@ -241,6 +257,7 @@ test("health and photo episodes survive alone; activity importance stays capped;
         areas: new Map(),
         before: [],
         day: "2026-10-15",
+        deleted: new Set<string>(),
         earlier: new Set(),
         hidden: new Set(),
         madeBy,
