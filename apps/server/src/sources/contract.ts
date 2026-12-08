@@ -164,8 +164,6 @@ export type Descriptor = {
   capturesOnItsOwn?: true;
   /** What keeps it from being read now (a permission, an app never opened, a part not set up); nothing when it can be. */
   missing?: () => string | undefined;
-  /** Its threads are a work tracker's (issues, pull requests), not a conversation: never an arrival; an agent waits on them instead. */
-  isWorkTracker?: true;
   /** Imported from exports: its conversations' units are read only once the import step kept them (the `not-kept` rule). */
   imported?: boolean;
   /** Its terms as an integration (`records/integration.ts`), a bridged source's its network's; none only for Told Life and Agents. */
@@ -185,7 +183,7 @@ export type Descriptor = {
   hasPhoneHandles?: true;
   /** The pictures its people show (a bridge's ghosts' avatars, the photos shared through Messages); none without. */
   pictures?: () => Picture[];
-  /** No longer offered to new installs (kept only to read existing archives/units when already turned on). */
+  /** No longer offered to new installs (kept only to read existing archives/units when already turned on): nothing new comes, so never an arrival nor a wait. */
   retired?: true;
   /** How a card's draft goes into one of its chats (`memory/draft-send.ts`); a source without it sends nothing. */
   send?: SendPath;

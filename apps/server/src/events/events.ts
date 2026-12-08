@@ -725,9 +725,9 @@ export async function pollMessagesReceived(
   };
 }
 
-/** Whether a source can wake a desk wait: a listened app, or a chat app whose calls end (`call.ended`); never GitHub, stored only. */
+/** Whether a source can wake a desk wait: a listened app, or a chat app whose calls end (`call.ended`); never a retired one (GitHub), which gets nothing new. */
 export const isWaitable = (s: Descriptor) =>
-  isListened(s) || (s.kind === "chat" && !s.isWorkTracker);
+  isListened(s) || (s.kind === "chat" && !s.retired);
 
 /**
  * The channels a wait may name: those Life knows (every app that can wake one, and the event channels) and those on

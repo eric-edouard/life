@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY, HOUR, iso } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
+import { sourceOf } from "../memory/sources";
 import { readPeople } from "../memory/who";
 import type { SourceEvent } from "../records/source";
 import { ARCHIVE, archiveDb } from "../sources/archived";
@@ -16,6 +17,7 @@ import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { callMatchableOf, readEndedCalls } from "./ended-calls";
 import { matcherOf } from "./event-match";
 import {
+  isWaitable,
   MESSAGE_RECEIVED,
   type Messaging,
   pollMessagesReceived,
@@ -187,6 +189,11 @@ test("an app not on, an unknown person or an unknown event is refused", async ()
       sources
     )
   ).rejects.toMatchObject({ code: -32_023 });
+});
+
+test("a retired chat source (GitHub) gets nothing new, so no wait names it; a live chat app can", () => {
+  expect(isWaitable(sourceOf("github"))).toBe(false);
+  expect(isWaitable(sourceOf("whatsapp"))).toBe(true);
 });
 
 test("his own message in a group: no person, however many others wrote in the same poll", async () => {
