@@ -23,6 +23,7 @@ import {
   receivePausedImports,
 } from "./caretaker/complaint-intake";
 import { pollAnswers } from "./decisions/answer-poll";
+import { gateDecisions } from "./decisions/gate";
 import { applyAgentChanges } from "./door/agent-changes";
 import { compactMainSession } from "./main-session/main-session";
 import { readMainBrief } from "./main-session/main-session-prompt";
@@ -41,7 +42,6 @@ import {
   pollMessages,
   readPeopleOnce,
 } from "./wakes/desk-polls";
-import { gateDecisions } from "./wakes/gate";
 import { pollHandBacks } from "./wakes/hand-back";
 import {
   endAgentsWithoutDecision,

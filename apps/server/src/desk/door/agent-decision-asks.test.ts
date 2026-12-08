@@ -13,6 +13,7 @@ import {
   closeAssignment,
   endTurnsCutByRestart,
 } from "../agent-turns/recover-agent-turns";
+import { askDecision } from "../decisions/decision-asks";
 import { firstTurnOf } from "../first-turns";
 import { react } from "../main-session/thread-entries";
 import { openDesk } from "../store/desk-writes";
@@ -25,7 +26,7 @@ import {
   withMatters,
 } from "../test-support/test-desk";
 import { nextWakeOf } from "../wakes/wake-rule";
-import { askDecision, finish, openAssignment, register } from "./agent-actions";
+import { finish, openAssignment, register } from "./agent-actions";
 import {
   answerQuestion,
   askAssignment,

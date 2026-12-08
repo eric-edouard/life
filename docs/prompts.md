@@ -2199,7 +2199,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [main-session](#main-session) | v2 | The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session/main-session-prompt.ts`). |
 | [main-session-steer](#main-session-steer) | v1 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `desk/main-session/main-session-prompt.ts`). |
 | [setup-interview](#setup-interview) | v1 | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `desk/main-session/main-session-prompt.ts`). |
-| [spending-stop](#spending-stop) | v1 | Inside a turn that reached its assignment's spending stop (`desk/wakes/spending-stop.ts`). |
+| [spending-stop](#spending-stop) | v1 | Inside a turn that reached its assignment's spending stop (`desk/decisions/spending-stop.ts`). |
 | [t3-thread-opening](#t3-thread-opening) | v1 | Each T3 thread Life opens for a coding step (`desk/t3/t3-thread.ts`). |
 | [worker-brief](#worker-brief) | v1 | When the desk registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `desk/role-agents.ts`). |
 
@@ -2386,8 +2386,8 @@ Setup interview: {{owner}}'s answer to Life's setup question. Look up each perso
 | | |
 |---|---|
 | File | [prompts/spending-stop.v1.md](../prompts/spending-stop.v1.md), v1 |
-| Used when | Inside a turn that reached its assignment's spending stop (`desk/wakes/spending-stop.ts`). |
-| Called from | [apps/server/src/desk/wakes/spending-stop.ts](../apps/server/src/desk/wakes/spending-stop.ts) |
+| Used when | Inside a turn that reached its assignment's spending stop (`desk/decisions/spending-stop.ts`). |
+| Called from | [apps/server/src/desk/decisions/spending-stop.ts](../apps/server/src/desk/decisions/spending-stop.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fills: what the work spent, its stop, the next stop, the two option ids. |
 | Parts | none |
@@ -2452,7 +2452,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 |---|---|
 | File | [prompts/desk-gate.v3.md](../prompts/desk-gate.v3.md), v3 |
 | Used when | On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateDecisions`, `desk/desk-tick.ts`). |
-| Called from | [apps/server/src/desk/wakes/gate.ts](../apps/server/src/desk/wakes/gate.ts) |
+| Called from | [apps/server/src/desk/decisions/gate.ts](../apps/server/src/desk/decisions/gate.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the card (title, question, draft, options), the owner's instructions, now, its state and wait. |
 | Parts | none |

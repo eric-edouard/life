@@ -11,12 +11,8 @@ import {
 import { agentsNow, agentsOnMatter } from "../host/agents-now";
 import { decisionHoldersOf } from "../host/inbox";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
-import {
-  askDecision,
-  openAssignment,
-  register,
-  withdrawOpenDecisions,
-} from "./door/agent-actions";
+import { askDecision, withdrawOpenDecisions } from "./decisions/decision-asks";
+import { openAssignment, register } from "./door/agent-actions";
 import { start } from "./door/agent-changes";
 import { endWhenIdle, moveAssignment } from "./store/desk-writes";
 import {

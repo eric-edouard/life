@@ -26,6 +26,7 @@ import { readPeople } from "../../memory/who";
 import { dayNow } from "../../memory/zones";
 import { AgentChange, hasFixedSubject } from "../../records/registered-agent";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
+import { withdrawOpenDecisions } from "../decisions/decision-asks";
 import { applyHandOver, type HandOverFacts } from "../moves/agent-moves";
 import { continueOnMac } from "../moves/continue-on-mac";
 import { startBlockOf } from "../runtimes/runtime-fallback";
@@ -36,12 +37,7 @@ import {
   saveCursor,
   unparkAgentMatterWork,
 } from "../store/desk-writes";
-import {
-  openAssignment,
-  register,
-  withdrawOpenDecisions,
-  writeSubject,
-} from "./agent-actions";
+import { openAssignment, register, writeSubject } from "./agent-actions";
 
 // His word about his registered agents (`change_registered_agent`): each is an ask of the desk (`DESK_AGENT`) in the
 // ledger, read here every tick from the desk's own cursor and applied once, in code. What was done, or why not, is the

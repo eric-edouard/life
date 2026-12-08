@@ -21,7 +21,7 @@ import type { MainSessionLine } from "../records/main-session-wire";
 import type { Matter } from "../records/matter-version";
 import type { Descriptor } from "../sources/contract";
 import { seedMatters } from "../test-data/test-matters";
-import { askDecision } from "./door/agent-actions";
+import { askDecision } from "./decisions/decision-asks";
 import { refusalOf } from "./door/turn-refusal";
 import {
   CHANGE_ASKED,
