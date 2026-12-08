@@ -121,9 +121,12 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 - Life gives an agent a brief, the door and the send guard, nothing else (on pi also the connector's reads at the door,
   `pi-subagent.ts`, `web_search`). The rest is its runtime's permissions and his rules.
 - An agent of his own Life is one of his sessions in full (`readLoginEnv`, `permissionMode: "bypassPermissions"` on Claude, `approvalPolicy: "never"` + `sandbox: "danger-full-access"` on Codex), held back only
-  by the send guard (`desk/door/send-guard.ts`, `claude-query-options.ts`'s `hooks.PreToolUse`, `codex-app-runtime.ts`'s startup `-c hooks=...` + `readCodexHooksTrust`, `pi-extension.ts`): no send outside a card's draft,
+  by the send guard (`desk/runtimes/send-guard.ts`, `claude-query-options.ts`'s `hooks.PreToolUse`, `codex-app-runtime.ts`'s startup `-c hooks=...` + `readCodexHooksTrust`, `pi-extension.ts`): no send outside a card's draft,
   none of his connector's writes (`CONNECTOR_WRITES`) but at the `desk` door. No agent starts without it.
   A `bun life` command that writes as him (like `ask`) gets its own refusal there, beside its connector twin.
+- `desk/runtimes/` is the layer every runtime shares (the contract, `sessionRuntime`, the send guard, the door's keys,
+  the runtime fallback), with one folder per runtime below it: `claude/`, `codex/`, `pi/`. `desk/moves/` is where an
+  agent or its session changes where it runs (`agent-moves.ts`, `continue-on-mac.ts`).
 - A second Life's agent (`isOwnLife` false) gets its door alone: none of his settings, tools or environment
   (`claude-query-options.ts`, `codex-app-runtime.ts`, `pi-runtime.ts`), never in his Claude or Codex app; a Codex one runs in Life's own Codex home.
   A frozen copy's agent (a question case's, `isSecondLifeReading`) also gets the connector's reads of that copy.
@@ -183,7 +186,7 @@ not. One over an hour old (`SPOKEN_ASK_FRESH`) or already received never runs (`
 - Never resume a Claude session a live process holds: the wake waits (`isSessionOpen`, `host-sessions.ts`). One
   session, one process. Life's own warm process (a kept session) is let go the moment another holds it.
 - Each fresh Claude session is listed in his app's sidebar once (`listInApp`); the import starts no process.
-- It comes to the front only on his "Continue on your Mac" (`desk/continue-on-mac.ts`), guard loaded.
+- It comes to the front only on his "Continue on your Mac" (`desk/moves/continue-on-mac.ts`), guard loaded.
 - A holder quiet 10 minutes when a wake is due (the main session: always) is ended (`takeBackIfLeft`).
 
 ## Hearing a conversation

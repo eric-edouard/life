@@ -69,23 +69,23 @@ import {
   receiveComplaints,
   receivePausedImports,
 } from "./caretaker/complaint-intake";
-import { takeBackIfLeft, takeBackMainIfLeft } from "./continue-on-mac";
 import { readPacket } from "./door/agent-actions";
 import { applyAgentChanges } from "./door/agent-changes";
-import {
-  advanceMoves,
-  movedLinesOf,
-  writeRuntimeBlocks,
-} from "./door/agent-moves";
 import { eventLineOf, STARTS_PER_TICK } from "./door/agent-wait";
 import { compactMainSession } from "./main-session/main-session";
 import { readMainBrief } from "./main-session/main-session-prompt";
 import { receiveSpokenAsks } from "./main-session/spoken-ask-intake";
 import { blankDeletedThreadEntries } from "./main-session/thread-deletions";
+import {
+  advanceMoves,
+  movedLinesOf,
+  writeRuntimeBlocks,
+} from "./moves/agent-moves";
+import { takeBackIfLeft, takeBackMainIfLeft } from "./moves/continue-on-mac";
 import { resumedRecordOf } from "./packet-records";
 import { standUp } from "./role-agents";
-import { blockOf, runnableAgentOf } from "./runtime-fallback";
 import { PrePromptCancelled } from "./runtimes/contract";
+import { blockOf, runnableAgentOf } from "./runtimes/runtime-fallback";
 import { type Desk, saveCursor } from "./store/desk-writes";
 import {
   codingFolderOf,

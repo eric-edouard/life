@@ -12,12 +12,12 @@ import {
 } from "./desk-read";
 import { hasTable } from "./desk-shape";
 
-// A move's reads of the desk's store (decision 78; its transitions are `desk/door/agent-moves.ts`'s): its row, where it
+// A move's reads of the desk's store (decision 78; its transitions are `desk/moves/agent-moves.ts`'s): its row, where it
 // stands (`movePhaseOf`, worked out, never stored), its turns, the sentences the phone shows, and what the fold leaves.
 // A part of host's desk reads, as `desk-read.ts`'s.
 
 /**
- * A move (decision 78, `desk/door/agent-moves.ts`): his `hand_over` ask, the agent it moves from (a matter move) or switches
+ * A move (decision 78, `desk/moves/agent-moves.ts`): his `hand_over` ask, the agent it moves from (a matter move) or switches
  * (a runtime switch), the matter's assignment (none: a switch), where to (a runtime, or the agent he named; a made
  * agent's id once committed), what a switch's rollback restores, when it was asked and committed, and why it failed
  * after apply (`MoveFailure`). Its phase is worked out when read (`movePhaseOf`).
@@ -224,7 +224,7 @@ export function parkedBeforeOf(db: Database, agentId: string) {
   return last?.why_ended === "fallback" ? last : null;
 }
 
-/** The runtime agent `agentId` fell back to pi from (`runtime_fallback`, `desk/runtime-fallback.ts`), if it did and is not back yet. */
+/** The runtime agent `agentId` fell back to pi from (`runtime_fallback`, `desk/runtimes/runtime-fallback.ts`), if it did and is not back yet. */
 export const runtimeFallbackOf = (db: Database, agentId: string) =>
   // A store the desk hasn't opened since the table came has none yet.
   hasTable(db, "runtime_fallback")

@@ -37,7 +37,7 @@ export const SECRETS = {
   networkForms: join(MACHINE_DIR, "bridges", "sign-in-forms.json"),
   /** Life's own sign-in: its key, the apps and their tokens. */
   oauth: join(LIFE_STATE_DIR, "oauth", "state.json"),
-  /** A pi session's launch in Terminal (`continue_on_mac`): Life's part of its environment, deleted by the launcher as it reads it (`desk/runtimes/pi-terminal.ts`). */
+  /** A pi session's launch in Terminal (`continue_on_mac`): Life's part of its environment, deleted by the launcher as it reads it (`desk/runtimes/pi/pi-terminal.ts`). */
   piTerminalLaunch: join(LIFE_STATE_DIR, "desk", "pi", "terminal-launch.json"),
   /** The key a card's push id is made with (`pushIdOf`, `core/push-id.ts`); it never leaves the Mac. */
   pushIdKey: join(LIFE_STATE_DIR, "push-id.key"),
@@ -58,7 +58,7 @@ type Secret = keyof typeof SECRETS;
 
 /** Every folder of secret files, each written only by `writePrivate` and left out of an export like `SECRETS`. */
 export const SECRET_DIRS = {
-  /** The door files, each agent session's door key (`desk/door/door-keys.ts`): the door rewrites them at its start. */
+  /** The door files, each agent session's door key (`desk/runtimes/door-keys.ts`): the door rewrites them at its start. */
   deskDoors: join(LIFE_STATE_DIR, "desk", "doors"),
 };
 

@@ -26,7 +26,6 @@ import {
   HIS_WORDS,
   MAX_HANDED,
 } from "../door/agent-wait";
-import { doorOf } from "../door/door-keys";
 import { MAIN_QUESTION } from "../door/main-questions";
 import {
   type Run,
@@ -35,6 +34,7 @@ import {
   SessionLive,
   type Usage,
 } from "../runtimes/contract";
+import { doorOf } from "../runtimes/door-keys";
 import {
   closeAssignmentRow,
   type Desk,

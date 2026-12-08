@@ -24,12 +24,12 @@ import {
   roleStartBlockOf,
   standingAgentOf,
 } from "../role-agents";
-import { runnableAgentOf } from "../runtime-fallback";
 import {
   PrePromptCancelled,
   type RunEnd,
   type Runtime,
 } from "../runtimes/contract";
+import { runnableAgentOf } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
 import {
   carriedOf,

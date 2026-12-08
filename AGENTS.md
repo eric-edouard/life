@@ -105,7 +105,7 @@ doc named.
 - **Content never runs Life's code**, and Life's own output never re-enters memory. Model calls see no tools and no
   instruction files; words only choose a wake as `desk.md` lists, never become an instruction.
 - **Life starts and wakes his registered agents, and nothing else of Life does.** The desk is the one dispatcher; an
-  agent's only limit from Life is the send guard (`desk/door/send-guard.ts`). Every spoken ask ends with something he sees.
+  agent's only limit from Life is the send guard (`desk/runtimes/send-guard.ts`). Every spoken ask ends with something he sees.
   `desk.md`, `SECURITY.md` "Agents".
 - **Life acts in one place**: his one to-do list backend through `changeTodoItem`, his calendar's Life events, and a
   card's event or Apify run on his pick. `acts-and-sends.md`.

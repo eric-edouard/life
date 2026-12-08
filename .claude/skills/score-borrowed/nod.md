@@ -8,7 +8,7 @@ where the pass gave only a range; check the file before relying on one.
 ## What Nod is, next to Life
 
 Nod runs pi in process through its SDK (pi 1.5.2 with two patches) and hangs most of its mechanisms on SDK hooks.
-Life runs pi 1.6.0 as an RPC process with an extension loaded into it (`desk/runtimes/pi-extension.ts`). Almost
+Life runs pi 1.6.0 as an RPC process with an extension loaded into it (`desk/runtimes/pi/pi-extension.ts`). Almost
 everything below that Life wants can live in that extension or in the desk, so nothing here argues for the SDK.
 Nod's strongest idea is a split: a model proposes structured fields, and code decides. Its weakest parts, from
 the owner's seat, are its dials: settings pages, free-text rules with no scope or end, and status lines that show

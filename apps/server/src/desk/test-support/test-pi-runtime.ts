@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { routingOf } from "../../models/routers";
 import type { Agent } from "../runtimes/contract";
-import { compactionOf, piRowOf } from "../runtimes/pi-runtime";
+import { compactionOf, piRowOf } from "../runtimes/pi/pi-runtime";
 import { fakePiProvider } from "./fake-pi-provider";
 
 // The pi runtime over a real pi (the pinned one, run as the helper runs it) and a made-up provider that answers by the

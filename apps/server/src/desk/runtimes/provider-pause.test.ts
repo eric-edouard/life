@@ -2,9 +2,9 @@ import { afterAll, expect, setSystemTime, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claudeTurnOutcomeOf } from "./claude-sdk-runtime";
-import { isCodexProviderError } from "./codex-app-runtime";
-import { isPiProviderError } from "./pi-connection";
+import { claudeTurnOutcomeOf } from "./claude/claude-sdk-runtime";
+import { isCodexProviderError } from "./codex/codex-app-runtime";
+import { isPiProviderError } from "./pi/pi-connection";
 import { isProviderFailure, providerPause } from "./provider-pause";
 
 afterAll(() => setSystemTime());

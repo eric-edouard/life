@@ -23,12 +23,12 @@ import {
   receiveOutsideStep,
 } from "../main-session/main-session-outside";
 import { isReadingThisLife } from "../runtimes/connector-reads";
+import { keyOf, writeDoorFile } from "../runtimes/door-keys";
 import { readSendFacts } from "../runtimes/host-sessions";
+import { type SendFacts, sendRefusalOf } from "../runtimes/send-guard";
 import type { Desk } from "../store/desk-writes";
 import { spendingStopInTurn } from "../wakes/spending-stop";
-import { keyOf, writeDoorFile } from "./door-keys";
 import { doorServer } from "./door-mcp";
-import { type SendFacts, sendRefusalOf } from "./send-guard";
 
 // The door (the desk spec, 5.2): the desk's HTTP server for its registered agents, on loopback only, at `/mcp/<agt_…>`
 // (its MCP tools in `door-mcp.ts`). An agent is known by its key alone, `HMAC(deskKey, its id)` (`door-keys.ts`):

@@ -31,7 +31,7 @@ import { complaintOf, isComplaint } from "../../records/ledger-entry";
 import { wakeDue } from "../desk-clock";
 import { readPacket, rulesOf } from "../door/agent-actions";
 import { doorFetch } from "../door/desk-door";
-import { doorOf } from "../door/door-keys";
+import { doorOf } from "../runtimes/door-keys";
 import { closeAssignmentRow, type Desk, openDesk } from "../store/desk-writes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as t3Seat from "../t3/t3-seat";

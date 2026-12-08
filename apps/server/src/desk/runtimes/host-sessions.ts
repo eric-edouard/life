@@ -17,14 +17,14 @@ import { readOpenSessionRecords } from "../../host/open-session-records";
 import { mailedTo } from "../../host/report";
 import { CODEX_HOME } from "../../models/providers/codex";
 import { readOwnMailAddresses } from "../../sources/mail";
+import type { Agent } from "./contract";
+import { SPENDING_STOPS_DIR } from "./plan-spending";
 import {
   SEND_FACTS_ENV,
   SEND_GUARD_HOOK,
   type SendFacts,
   SPENDING_STOPS_ENV,
-} from "../door/send-guard";
-import type { Agent } from "./contract";
-import { SPENDING_STOPS_DIR } from "./plan-spending";
+} from "./send-guard";
 
 // Host-side session, environment, and send-guard helpers shared across the desk's runtimes (`claude-sdk-runtime.ts`,
 // `codex-app-runtime.ts`, `pi-runtime.ts`) and door (`desk-door.ts`).
@@ -67,7 +67,7 @@ const SEND_GUARD = ["js", "ts"]
       "server",
       "src",
       "desk",
-      "door",
+      "runtimes",
       `send-guard-hook.${e}`
     )
   )

@@ -22,6 +22,8 @@ import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "../../memory/sources";
 import { AgentWait } from "../../records/registered-agent";
+import { doorOf } from "../runtimes/door-keys";
+import { sendRefusalOf } from "../runtimes/send-guard";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import {
@@ -32,8 +34,6 @@ import {
 } from "../test-support/test-desk";
 import { readPacket, register } from "./agent-actions";
 import { doorFetch } from "./desk-door";
-import { doorOf } from "./door-keys";
-import { sendRefusalOf } from "./send-guard";
 
 // The door: an agent is known by its key alone; its tools reach the desk's actions. Made-up agents and briefs.
 

@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COMPILE_FLAGS } from "./helper";
+import { BUNDLES, COMPILE_FLAGS } from "./helper";
 
 // How Life is compiled (`COMPILE_FLAGS`): a binary started in an agent's folder reads none of that folder's `.env` or
 // `bunfig.toml`. Compiled for real, since the default (Bun reads both) is Bun's, not ours.
@@ -33,4 +34,15 @@ test("a compiled Life started in a folder with its own .env never reads it", asy
   } finally {
     await rm(dir, { force: true, recursive: true });
   }
+});
+
+// A bundle's source is a string path: a wrong one fails only when the app is built, and then no agent starts guarded.
+test("every bundle the helper builds has its source", () => {
+  const missing = BUNDLES.filter(
+    (at) =>
+      !existsSync(
+        join(import.meta.dir, "..", "apps", "server", "src", `${at}.ts`)
+      )
+  );
+  expect(missing).toEqual([]);
 });

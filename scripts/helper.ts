@@ -22,10 +22,10 @@ export const COMPILE_FLAGS = [
 ];
 const PI = join("node_modules", "@earendil-works", "pi-coding-agent");
 /** Life's own bundles the helper runs as separate processes: the send guard's hook, its pi extension and its Terminal launcher. */
-const BUNDLES = [
-  "desk/door/send-guard-hook",
-  "desk/runtimes/pi-extension",
-  "desk/runtimes/pi-terminal",
+export const BUNDLES = [
+  "desk/runtimes/send-guard-hook",
+  "desk/runtimes/pi/pi-extension",
+  "desk/runtimes/pi/pi-terminal",
 ];
 
 /**

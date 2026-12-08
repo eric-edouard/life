@@ -23,7 +23,7 @@ import { AGENTS_GROUP } from "../host/claude-app-listing";
 import { DOOR_PORT } from "../host/http/http";
 import { openAssignment, register } from "./door/agent-actions";
 import { doorFetch, writeDoorFiles } from "./door/desk-door";
-import { DOORS_DIR, writeDoorFile } from "./door/door-keys";
+import { DOORS_DIR, writeDoorFile } from "./runtimes/door-keys";
 import { type Desk, openDesk } from "./store/desk-writes";
 import { fakeRuntime } from "./test-support/fake-runtime";
 

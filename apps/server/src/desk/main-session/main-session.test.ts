@@ -36,9 +36,9 @@ import { wakeDue } from "../desk-clock";
 import { openAssignment, register, rulesOf } from "../door/agent-actions";
 import { applyAgentChanges } from "../door/agent-changes";
 import { doorFetch } from "../door/desk-door";
-import { doorOf } from "../door/door-keys";
 import { ownAssignmentOf } from "../role-agents";
 import { SessionLive } from "../runtimes/contract";
+import { doorOf } from "../runtimes/door-keys";
 import { openDesk } from "../store/desk-writes";
 import {
   askedOf,
