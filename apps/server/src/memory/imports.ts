@@ -1,9 +1,11 @@
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { digest } from "../core/hash";
 import { hold, release } from "../core/lock";
+import { OWNER_DATA_DIR } from "../core/paths";
 import { readBackfillEngine } from "../core/settings";
 import { isPromptVersion } from "../models/prompt-parts";
 import type { MadeBy } from "../records/fields";
@@ -297,10 +299,12 @@ export const exportSourceOf = (path: string) =>
 export const NOT_AN_EXPORT =
   "That is no export Life reads: a claude.ai or ChatGPT export, an Instagram export (unzipped), a WhatsApp chat's .txt (or the folder holding it), or a Life export. Nothing was kept.";
 
-/** What a door reads an export with: his names in truth/ for his own side, and Life's zone now. */
+/** What a door reads an export with: his names in truth/ for his own side (none before `init`: a dry run needs no Life), and Life's zone now. */
 const exportContextNow = async (): Promise<ExportContext> => ({
   atWall: wallClockAt(clock().toISOString()),
-  ownerNames: ownerNamesOf(await loadTruth()),
+  ownerNames: existsSync(join(OWNER_DATA_DIR, "truth", "people.yaml"))
+    ? ownerNamesOf(await loadTruth())
+    : [],
 });
 
 /** Whether importing a source's export reaches memory now (judged, or its files described, then collected), so it runs as a step; else it is only kept, for its source's own reader. */

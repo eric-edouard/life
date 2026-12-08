@@ -38,7 +38,7 @@ import {
   userOn,
   withBridgeDb,
 } from "./matrix";
-import { type CallNotice, type Network } from "./networks";
+import type { CallNotice, Network } from "./networks";
 
 // A network bridged on his local homeserver (LINE, Instagram, Messenger: docs/use/bridges.md), read from Life's own archive. The
 // homeserver keeps every event, a deleted message's text included (`redaction_retention_period: null`): the buffer the

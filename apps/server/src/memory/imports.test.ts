@@ -4,12 +4,15 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendJsonl } from "../core/files";
+import { holder } from "../core/lock";
+import { OWNER_DATA_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
 import { Imported } from "../records/observation";
 import {
@@ -17,7 +20,14 @@ import {
   exportsDir,
   readAssistantExport,
 } from "../sources/assistants";
-import { dryRun, exportSourceOf, importFolder, parseJudged } from "./imports";
+import {
+  dryImportFolder,
+  dryRun,
+  exportSourceOf,
+  importFolder,
+  keepExport,
+  parseJudged,
+} from "./imports";
 import { IMPORTED } from "./memory-files";
 
 beforeEach(() =>
@@ -81,9 +91,111 @@ test("importFolder routes each export to its source's door", () => {
   });
   writeFileSync(join(instagram, "_chat.txt"), "");
   const nothing = mkdtempSync(join(tmpdir(), "nothing-"));
+  const chatgpt = folderWith([chatgptConversation("c1", "Ada moves.")]);
   expect(
-    [claude, chat, instagram, nothing].map((p) => exportSourceOf(p)?.name)
-  ).toEqual(["claude", "whatsapp", "instagram", undefined]);
+    [claude, chatgpt, chat, instagram, nothing].map(
+      (p) => exportSourceOf(p)?.name
+    )
+  ).toEqual(["claude", "chatgpt", "whatsapp", "instagram", undefined]);
+});
+
+// A .txt whose lines are no chat Life reads.
+const unreadableTxt = (name: string) => {
+  const file = join(mkdtempSync(join(tmpdir(), "txt-")), name);
+  writeFileSync(file, "Shopping list\nmilk\nbread\n");
+  return file;
+};
+const quiet = () => [
+  spyOn(console, "log").mockImplementation(() => undefined),
+  spyOn(console, "error").mockImplementation(() => undefined),
+];
+
+test("a dry run of a WhatsApp export Life can't read exits 2", async () => {
+  const file = unreadableTxt("_chat.txt");
+  const source = exportSourceOf(file);
+  const spies = quiet();
+  try {
+    expect(source?.name).toBe("whatsapp");
+    expect(source && (await dryImportFolder(file, source))).toBe(2);
+  } finally {
+    for (const s of spies) {
+      s.mockRestore();
+    }
+  }
+});
+
+test("instagram-dry-before-init: an Instagram dry run needs no truth/", async () => {
+  // Two made-up chats: the name in both is his.
+  const folder = mkdtempSync(join(tmpdir(), "instagram-"));
+  for (const [other, id] of [
+    ["Bo Test", "bo_10001"],
+    ["Cy Test", "cy_10002"],
+  ] as const) {
+    const dir = join(folder, "your_instagram_activity/messages/inbox", id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "message_1.json"),
+      JSON.stringify({
+        messages: [
+          {
+            content: "Hi",
+            sender_name: other,
+            timestamp_ms: 1_772_442_900_000,
+          },
+        ],
+        participants: [{ name: other }, { name: "Sam Test" }],
+        title: other,
+      })
+    );
+  }
+  const people = join(OWNER_DATA_DIR, "truth", "people.yaml");
+  renameSync(people, `${people}.away`);
+  const spies = quiet();
+  try {
+    const source = exportSourceOf(folder);
+    expect(source?.name).toBe("instagram");
+    expect(source && (await dryImportFolder(folder, source))).toBe(0);
+  } finally {
+    renameSync(`${people}.away`, people);
+    for (const s of spies) {
+      s.mockRestore();
+    }
+  }
+});
+
+const ctx = { atWall: () => "2026-03-02T09:15:00.000Z", ownerNames: [] };
+
+test("keeping an export releases the archive lock when its door throws", async () => {
+  const failing = {
+    exports: {
+      isExport: () => true,
+      keep: () => {
+        throw new Error("disk full");
+      },
+      writesArchive: true as const,
+    },
+    label: "Made up",
+    name: "made-up",
+  };
+  await expect(keepExport("/nowhere", failing as never, ctx)).rejects.toThrow(
+    "disk full"
+  );
+  expect(holder("archive")).toBeNull();
+});
+
+test("a WhatsApp .txt Life can't read, not named as WhatsApp's, is refused and not kept", async () => {
+  const file = unreadableTxt("notes.txt");
+  const source = exportSourceOf(file);
+  const spies = quiet();
+  try {
+    expect(source?.name).toBe("whatsapp");
+    const done = source && (await keepExport(file, source, ctx));
+    expect(done?.isRefused).toBe(true);
+  } finally {
+    for (const s of spies) {
+      s.mockRestore();
+    }
+  }
 });
 
 // ChatGPT's own shape: a tree of messages, his the `user` ones.
