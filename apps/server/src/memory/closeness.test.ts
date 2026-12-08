@@ -394,7 +394,7 @@ test.each([
       [
         {
           ...msg("+1", "2026-10-01T10:00:00.000Z", false),
-          phoneCall: { seconds, video: false },
+          phoneCall: { history: null, seconds, video: false },
           text: "",
         },
       ],

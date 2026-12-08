@@ -65,11 +65,13 @@ export const SourceEvent = z
     // self-chat's messages are marked by `chatDay` (units.ts), which knows whose a chat is.
     marked: z.literal(true).optional(),
     // A phone call event of its chat (including call-only chats): its length once it ended (0: not picked up),
-    // none when no end was seen. Its text is the line Life writes for it (`callLine`, units.ts).
+    // none when no end was seen. Its text is the line Life writes for it (`callLine`, call-line.ts).
     phoneCall: z
       .object({
         // He picked it up on another device (WhatsApp): its length (`seconds`, 0) is not known here.
         answeredElsewhere: z.literal(true).optional(),
+        // A second record of the call (WhatsApp's call history); null when its reader has one but it is missing.
+        // Its span is then the two records' shared part, and its line says when they disagree (`callSpanOf`).
         history: z
           .object({ at: isoDateTime, seconds: z.number().nonnegative() })
           .nullable()

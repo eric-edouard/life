@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import { iso, MIN } from "../core/clock";
 import type { SourceEvent } from "../records/source";
-import { callLine, callSpanOf, callWindowsOf, messageUnits } from "./units";
+import { callLine, callSpanOf, callWindowsOf } from "./call-line";
+import { messageUnits } from "./units";
 import { dayStart } from "./zones";
 
 test("conflicting call clocks keep both possible windows and the same stored unit hash", () => {
   const at = "2026-10-09T10:00:00.000Z";
-  const phoneCall = { seconds: 60, video: false };
+  const phoneCall = { history: null, seconds: 60, video: false };
   const history = { at: "2026-10-09T11:00:00.000Z", seconds: 60 };
   const event: SourceEvent = {
     at,

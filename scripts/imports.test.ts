@@ -70,7 +70,6 @@ const CAPS: Record<string, number> = {
 const TOTAL_LINE_CAPS: Record<string, number> = {
   "apps/server/src/host/windows/setup/setup.js": 1038, // #2556
   "apps/server/src/memory/memory-files.ts": 825,
-  "apps/server/src/memory/units.ts": 848,
   "apps/server/src/memory/words.ts": 852,
 };
 

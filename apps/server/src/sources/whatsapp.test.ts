@@ -198,6 +198,10 @@ test("hangup recovery reads one archived call and bounded participant context in
   expect(read().filter((e) => !e.fromMe)).toMatchObject([
     { id: "whatsapp:120@g.us/incoming-call", sender: "+66600000001" },
   ]);
+  // A context call row has no details here: its second record is missing (null), so its line stays "timing unverified".
+  expect(
+    read().find((e) => e.id === "whatsapp:120@g.us/incoming-call")?.phoneCall
+  ).toEqual({ history: null, video: false });
 
   // A copy in a second chat without a phone_calls blob makes the native id ambiguous in both readers.
   add(6, "call", 59, null, (2 * 365 * DAY) / 1000);
@@ -269,7 +273,7 @@ test("one malformed WhatsApp call protobuf leaves valid candidates readable in b
         dir,
         source
       ).find((e) => e.id === "whatsapp:120@g.us/good")?.phoneCall
-    ).toEqual({ video: false });
+    ).toMatchObject({ history: { seconds: 30 }, video: false });
   } finally {
     wa.close();
   }

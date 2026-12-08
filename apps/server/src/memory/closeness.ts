@@ -7,13 +7,14 @@ import { Closeness, ClosenessLevel } from "../records/observation";
 import { chatGroups, type SourceEvent } from "../records/source";
 import { speakerTurns } from "../sources/voice-server/voice-speakers";
 import { type Store, withStore } from "../sources/voice-server/voice-store";
+import { isAnsweredCall } from "./call-line";
 import { CLOSENESS, writtenPeople } from "./memory-files";
 import { meContext } from "./model-context";
 import { OWNER, type Truth } from "./read-truth";
 import { readCloseness } from "./ref-kinds";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "./run";
 import { kindOf, safely, tables } from "./sources";
-import { chatPerson, isAnsweredCall, isLifeOutput } from "./units";
+import { chatPerson, isLifeOutput } from "./units";
 import { meant, type People, readPeople, voicePersonOf } from "./who";
 import { dayNow, localDate } from "./zones";
 

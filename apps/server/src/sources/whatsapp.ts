@@ -518,9 +518,10 @@ export function readEndedWhatsappCalls(
     (r) => ({
       files: [],
       ...(r.type === CALL && {
-        phoneCall: r.call
-          ? { ...phoneCallOf(r.call), history: history.get(r.id) }
-          : { video: false },
+        phoneCall: {
+          ...(r.call ? phoneCallOf(r.call) : { video: false }),
+          history: history.get(r.id) ?? null,
+        },
       }),
     }),
     new Date(through.getTime() + 1),

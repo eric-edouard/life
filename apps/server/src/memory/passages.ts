@@ -13,7 +13,6 @@ import {
   isSearched,
   kindOf,
   readySources,
-  sourceOf,
   type Tables,
   tables,
 } from "./sources";
@@ -37,12 +36,12 @@ create table if not exists passages (id text primary key, unit text, source text
 create index if not exists passages_dates on passages(source, start, end);
 create table if not exists coverage (source text, start text, end text, primary key(source,start));`;
 
-/** Cache a call with two records (`hasTwoCallRecords`) as text. An observed outcome conflict survives without its exact window. */
+/** Cache a call with two records (`phoneCall.history`) as text. An observed outcome conflict survives without its exact window. */
 function passageEvent(e: SourceEvent): SourceEvent {
   const { phoneCall, ...message } = e;
-  return phoneCall && sourceOf(e.source).hasTwoCallRecords
-    ? { ...message, text: textOf(e, false) }
-    : { ...e, text: textOf(e) };
+  return phoneCall?.history === undefined
+    ? { ...e, text: textOf(e) }
+    : { ...message, text: textOf(e, false) };
 }
 
 /** A chat's consecutive messages, anchored after a natural silence; writing a neighboring day keeps the same cuts. */

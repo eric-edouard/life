@@ -75,7 +75,7 @@ test("an exchange belongs to the local month it starts in; the present month and
 
 test("a month of calls only is no month; what a month was shown decides its key", () => {
   const call = msg("2026-09-03T12:00:00.000Z", false, "audio call, 4 min", {
-    phoneCall: { seconds: 240, video: false },
+    phoneCall: { history: null, seconds: 240, video: false },
   });
   expect(monthCallsOf([call], "Ann", span)).toEqual([]);
   const said = msg("2026-09-03T13:00:00.000Z", true, "sorry, I missed you");

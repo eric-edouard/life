@@ -84,7 +84,7 @@ test("a quote found on another line of its exchange moves there and is counted",
 test("a move stays inside its exchange; an exchange the batch does not hold is missing; a call line carries no move; a reply that is not one throws", () => {
   const call: SourceEvent = {
     ...msg(3, false, ""),
-    phoneCall: { seconds: 0, video: false },
+    phoneCall: { history: null, seconds: 0, video: false },
   };
   // Two exchanges: lines 0 to 1, then 2 to 3.
   const batch = [...talk, call];
