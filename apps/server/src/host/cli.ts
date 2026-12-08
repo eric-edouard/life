@@ -52,6 +52,7 @@ import { stage } from "./export";
 import { gateway } from "./gateway";
 import { connectorOrigin, phonePairProblemOf } from "./http/http";
 import { macLinkAddress } from "./http/mac-link";
+import { askDesk } from "./http/mcp-main-session";
 import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
 import {
@@ -174,6 +175,33 @@ const commands: Record<string, () => number | Promise<number>> = {
   },
   /** Keeps every WhatsApp message before a delete wipes it: `archive [--once]`, `archive deleted [days]`, `archive whatsapp <folder>`. */
   archive: () => archiveCommand(process.argv.slice(3)),
+  /**
+   * His words to Life's main session, relayed verbatim by his session on his Mac (his yes of 8 Dec 2026), the same path as
+   * his phone's Ask Life (`askDesk`): `ask '<his words>' [--matter <id>]`. Prints each line it streams, then its answer, as
+   * JSON lines. Refused under the desk (`LIFE_DESK_AGENT`): Life's own agents never ask as him.
+   */
+  async ask() {
+    const { values, positionals } = parseArgs({
+      allowPositionals: true,
+      args: process.argv.slice(3),
+      options: { matter: { type: "string" } },
+    });
+    const words = positionals.join(" ").trim();
+    if (process.env.LIFE_DESK_AGENT) {
+      console.error("refused: Life's own agents never ask as him");
+      return 2;
+    }
+    if (!words) {
+      console.error("usage: bun life ask '<his words>' [--matter <id>]");
+      return 2;
+    }
+    const answer = await askDesk(
+      { words, ...(values.matter && { matter: values.matter }) },
+      (line) => console.log(JSON.stringify(line))
+    );
+    console.log(JSON.stringify(answer));
+    return "kind" in answer && answer.kind === "reply" ? 0 : 1;
+  },
   /**
    * Where each ask's time went: `asks [--from d] [--to d]` (local days, `--to` inclusive), one line per ask, in the order recorded, each instant as
    * the time since the one before it (apps/server/src/host/asks.ts `timings`).
