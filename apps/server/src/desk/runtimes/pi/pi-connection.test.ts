@@ -240,3 +240,39 @@ test("pi: each assistant message_start is the run's next step", () => {
   start("assistant");
   expect(c.step).toBe("2");
 });
+
+test("Life's compaction of an idle session is pi's own `compact` command: done on its success, failed on its error", async () => {
+  const seenFile = join(dir, "compact-asked.log");
+  const script = `
+    import { appendFileSync, readFileSync } from "node:fs";
+    import { createInterface } from "node:readline";
+    const rl = createInterface({ input: process.stdin });
+    rl.on("line", (raw) => {
+      const m = JSON.parse(raw);
+      appendFileSync(${JSON.stringify(seenFile)}, m.type + "\\n");
+      if (m.type === "get_commands") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } }));
+      } else if (m.type === "prompt") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true }));
+        console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop" } }));
+        console.log(JSON.stringify({ type: "agent_settled" }));
+      } else if (m.type === "compact") {
+        // Each compaction is its own process: the count is the log's.
+        const compactions = readFileSync(${JSON.stringify(seenFile)}, "utf8").split("compact").length - 1;
+        console.log(JSON.stringify(compactions === 1
+          ? { id: m.id, type: "response", command: "compact", success: true, data: { summary: "Test summary" } }
+          : { id: m.id, type: "response", command: "compact", success: false, error: "Nothing to compact" }));
+      }
+    });
+    rl.on("close", () => process.exit(0));
+  `;
+  const pi = piRuntime({ ...fakePiRow(script), canCompact: true });
+  const run = await pi.start(agent, "Hi.");
+  await run.ended;
+  await pi.compact?.(agent, run.ref);
+  await expect(pi.compact?.(agent, run.ref)).rejects.toThrow(
+    "Nothing to compact"
+  );
+  expect(readFileSync(seenFile, "utf8")).toContain("compact");
+  await pi.stop(run.ref);
+});

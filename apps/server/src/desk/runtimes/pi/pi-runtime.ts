@@ -425,6 +425,7 @@ export function piRowOf(
           [!process.env[KEY], `pi needs ${KEY}`],
         ].find(([isMissing]) => isMissing)?.[1] as string | undefined
       ),
+    canCompact: true,
     continueOnMac: isOwn
       ? async (a, ref) => {
           const run = runOfMode(a, ref, false, false);

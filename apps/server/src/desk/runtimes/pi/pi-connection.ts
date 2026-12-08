@@ -430,8 +430,16 @@ export const piOpenOf =
     const steer = async (text: string) =>
       turns.current !== undefined &&
       (await ask({ message: text, type: "steer" })).success === true;
+    /** pi's own compaction (its `compact` command), between runs. */
+    const compact = async () => {
+      const r = await ask({ type: "compact" });
+      if (r.success !== true) {
+        throw new Error(r.error ?? "it did not compact");
+      }
+    };
     return {
       close,
+      compact,
       exited,
       inForce,
       isInForceOnEveryRequest: true,

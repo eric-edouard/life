@@ -9,7 +9,7 @@ import {
 import { errorOf, fromModel } from "../../../core/log-line";
 import { isOwnLife, WINDOWS } from "../../../core/platform";
 import { readProgram } from "../../../core/proc";
-import type { Run, Runtime, Update, Usage } from "../contract";
+import type { Runtime, Update, Usage } from "../contract";
 import {
   continueInClaudeApp,
   listInClaudeApp,
@@ -443,7 +443,7 @@ const openOf =
       }
     })();
 
-    const prompt = (message: string, onUpdate?: (u: Update) => void): Run => {
+    const prompt = (message: string, onUpdate?: (u: Update) => void) => {
       spending.begin();
       const { begun, ended, step, turn } = turns.begin(onUpdate, {
         calls: 0,
@@ -458,18 +458,16 @@ const openOf =
         session_id: ref,
         type: "user",
       });
-      // A compaction run that wrote no boundary did not compact.
-      return {
-        begun,
-        ended: isCompact
-          ? ended.then((end) =>
-              end.ok && !turn.isCompacted
-                ? { ok: false, why: "it did not compact" }
-                : end
-            )
-          : ended,
-        step,
-      };
+      return { begun, ended, step, turn };
+    };
+
+    /** Claude's own compaction (`/compact`), only on a process opened for it (`isCompact`): one that wrote no boundary did not compact. */
+    const compact = async () => {
+      const { ended, turn } = prompt("/compact");
+      const end = await ended;
+      if (!(end.ok && turn.isCompacted)) {
+        throw new Error(end.why ?? "it did not compact");
+      }
     };
 
     const stop = async () => {
@@ -512,6 +510,7 @@ const openOf =
 
     return {
       close,
+      ...(isCompact ? { compact } : {}),
       exited,
       inForce: (text: string) => {
         inForce = text;
@@ -526,7 +525,7 @@ const openOf =
 /** Claude Code's host row (`SessionRow`). */
 const claudeSessionRow = (isOwn: boolean): SessionRow => ({
   block: () => readClaudeBlock(readProgram("claude")),
-  compactPrompt: "/compact",
+  canCompact: true,
   continueOnMac: isOwn && !WINDOWS ? continueInClaudeApp : undefined,
   link: (ref) => `claude://claude.ai/epitaxy/local_${ref}`,
   listInApp: isOwn && !WINDOWS ? listInClaudeApp : undefined,
