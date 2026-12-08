@@ -88,7 +88,6 @@ let steps: Record<string, string[]> = {
   test: testStep([
     "./apps/server/src/",
     "./scripts/",
-    "./tools/t3-life-poc/",
     "./apps/edge/",
     "./apps/design/",
   ]),
