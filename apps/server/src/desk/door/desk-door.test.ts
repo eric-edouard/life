@@ -24,7 +24,12 @@ import * as sources from "../../memory/sources";
 import { AgentWait } from "../../records/registered-agent";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { doorToolsOf, matterView, on, withMatters } from "../test-support/test-desk";
+import {
+  doorToolsOf,
+  matterView,
+  on,
+  withMatters,
+} from "../test-support/test-desk";
 import { readPacket, register } from "./agent-actions";
 import { doorFetch } from "./desk-door";
 import { doorOf } from "./door-keys";
