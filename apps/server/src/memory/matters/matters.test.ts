@@ -237,6 +237,14 @@ describe("matterBookOf", () => {
     const [stranger] = matterBookOf([fromMessage], baseRecords(), "2026-12-02");
     expect(stranger?.openSteps).toHaveLength(1);
     expect(stranger?.hasOwnOpenStep).toBe(false);
+    const turn = "job_1:7@2026-12-01T09:00:00Z";
+    const fromVoice = baseMatter({
+      sources: [{ at: "2026-12-01T09:00:00.000Z", sourceRef: turn }],
+      steps: [{ due: "2026-12-04", kind: "to_do", ref: turn }],
+    });
+    const [spoken] = matterBookOf([fromVoice], baseRecords(), "2026-12-02");
+    expect(spoken?.openSteps).toHaveLength(1);
+    expect(spoken?.hasOwnOpenStep).toBe(false);
     const fromHisAsk = baseMatter({
       sources: [
         { at: "2026-12-01T09:00:00.000Z", sourceRef: "ask_000000000001" },

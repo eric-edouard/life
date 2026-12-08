@@ -43,6 +43,7 @@ import {
   successorsOf,
 } from "../re-read-succession";
 import { OWNER, TRUTH } from "../read-truth";
+import { parseRef } from "../refs";
 import {
   agentReportsRetiredOf,
   isAgentReportSpeaker,
@@ -604,6 +605,12 @@ export function matterPhaseOf(
   };
 }
 
+const HIS_OWN_RECORD_KINDS = new Set(["conversation", "matter", "payments"]);
+const isHisOwnRecordRef = (ref: string) => {
+  const r = parseRef(ref);
+  return !("error" in r) && HIS_OWN_RECORD_KINDS.has(r.kind);
+};
+
 function projectMatter(
   m: Matter,
   resolved: MatterReading | null,
@@ -613,13 +620,14 @@ function projectMatter(
   const steps = resolveSteps(m, resolved);
   const { open, openSteps, status } = matterPhaseOf(m, steps, today);
   // Roles from the steps as they end on his card (`resolveSteps`), never the book's view, which never saw the endings
-  // (case card-contradicts-itself). A step with no record is Life's own, made from the matter's source: his when that
-  // source is his own record (his ask, a payment, a to-do item); one made from a message has no known speaker, so an
-  // unknown sender's matter never reads as his and waits for his Start (#2276).
+  // (case card-contradicts-itself). A step with no record is Life's own, made from the matter's source: his only when
+  // that source is his own record (his ask, a payment, a to-do item); one made from anything else (a message, a voice
+  // turn, a unit, a file) has no known speaker, so an unknown sender's matter never reads as his and waits for his
+  // Start (#2276).
   const roles = rolesOf(
     steps,
     (ref) =>
-      rec.speakerOf.get(ref) ?? (ref.startsWith("msg:") ? undefined : OWNER),
+      rec.speakerOf.get(ref) ?? (isHisOwnRecordRef(ref) ? OWNER : undefined),
     rec.refOf
   );
   const extraWith = m.people.filter(
