@@ -60,7 +60,7 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     /// Until when his Later holds it.
     public let later: Date?
     /// The open card, while it can be answered.
-    public let check: Decision?
+    public let decision: Decision?
     /// Raw `pushId` preserved when an open decision failed to decode on this build, so notification cleanup never
     /// removes a delivered notification for an open decision it couldn't decode.
     public let rawPushId: String?
@@ -75,9 +75,9 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     private struct PushIDOnly: Decodable { let pushId: String? }
 
     /// A notification's open card, until the next whole thread read.
-    public init(check: Decision) {
-        (ref, at, state, later, self.check, rawPushId, closed, asked) = (
-            check.ref, check.at, .needsYou, nil, check, check.pushId, nil, nil
+    public init(decision: Decision) {
+        (ref, at, state, later, self.decision, rawPushId, closed, asked) = (
+            decision.ref, decision.at, .needsYou, nil, decision, decision.pushId, nil, nil
         )
     }
 
@@ -92,9 +92,9 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         let isOpen =
             try c.decodeIfPresent(Bool.self, forKey: .isOpen)
             ?? [.needsYou, .later, .unknown].contains(state)
-        let decodedCheck = isOpen ? try? c.decodeIfPresent(Decision.self, forKey: .decision) : nil
-        check = decodedCheck
-        if let id = decodedCheck?.pushId {
+        let decodedDecision = isOpen ? try? c.decodeIfPresent(Decision.self, forKey: .decision) : nil
+        decision = decodedDecision
+        if let id = decodedDecision?.pushId {
             rawPushId = id
         } else if isOpen {
             rawPushId = (try? c.decodeIfPresent(PushIDOnly.self, forKey: .decision))?.pushId
@@ -106,12 +106,12 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
     }
 
     /// The words of the ask: the card's title, open or closed.
-    public var title: String { check?.title ?? closed?.title ?? "" }
-    public var question: String { check?.question ?? closed?.question ?? "" }
+    public var title: String { decision?.title ?? closed?.title ?? "" }
+    public var question: String { decision?.question ?? closed?.question ?? "" }
     /// Whether he can answer it now.
-    public var isAnswerable: Bool { state == .needsYou && check != nil }
+    public var isAnswerable: Bool { state == .needsYou && decision != nil }
     /// The card's push ID while still open (`needs_you`), preserved even if this build could not decode its `Decision`.
-    public var openPushId: String? { state == .needsYou ? (check?.pushId ?? rawPushId) : nil }
+    public var openPushId: String? { state == .needsYou ? (decision?.pushId ?? rawPushId) : nil }
     /// This ask as he left it once his answer (`request`, at `at`) went through: settled, in place, with what he
     /// picked and when, until Life's read says otherwise.
     public func answered(_ request: AnswerRequest, at: Date) -> Self {
@@ -120,10 +120,10 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         ask.closed =
             closed
             ?? Closed(
-                title: title, ask: nil, question: question, context: check?.context, options: check?.options,
+                title: title, ask: nil, question: question, context: decision?.context, options: decision?.options,
                 answer: .init(at: at, note: request.note, options: request.options),
                 rate: nil,
-                sent: check?.options.contains { $0.outgoing == true && request.options.contains($0.id) } == true
+                sent: decision?.options.contains { $0.outgoing == true && request.options.contains($0.id) } == true
                     ? Closed.Sent(at: at) : nil,
                 undo: nil, withdrawn: nil)
         return ask
@@ -289,7 +289,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         byRef = Dictionary(asks.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    public var parties: [Party] { asks.flatMap { $0.check?.parties ?? [] } }
+    public var parties: [Party] { asks.flatMap { $0.decision?.parties ?? [] } }
     public func ask(_ ref: String) -> ThreadAsk? { byRef[ref] }
     /// What waits on him right now (the opening screen's `now` part), still answerable: the round button's count and the
     /// app's badge (his ask of 26 Nov 2026: the badge counts only what needs him now, never every open ask).
@@ -297,7 +297,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         (opening?.parts.first { $0.part == .now }?.refs ?? []).compactMap(ask).filter(\.isAnswerable)
     }
     /// The voices he can name now: they fold into one row of the opening screen's questions (`AskRow.voices`).
-    public var voices: [ThreadAsk] { asks.filter { $0.isAnswerable && $0.check?.group == .voice } }
+    public var voices: [ThreadAsk] { asks.filter { $0.isAnswerable && $0.decision?.group == .voice } }
 }
 
 /// His answers taken while Life was out of reach, kept to go in order when it is back: each with the key of its tap and
@@ -343,7 +343,7 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
 }
 
 /// The full-screen page a `life:` ref opens, by its explicit `kind` when carried (e.g. an observation ref labeled
-/// `matter` in `check.lifeLinks`), else by its server grammar (`refs.ts`): evidence paths (`/thread`, `person:<id>/…`,
+/// `matter` in `decision.lifeLinks`), else by its server grammar (`refs.ts`): evidence paths (`/thread`, `person:<id>/…`,
 /// `msg:`, `file:`, `payments-days:`, `payment-slip:`) open `.evidence` directly via `fetch`, whole matters open
 /// `.matter`, whole people open `.profile`, and everything else (including slash-containing ask refs like `fix:…/…`
 /// and `move:…/…`) opens `.ask`.

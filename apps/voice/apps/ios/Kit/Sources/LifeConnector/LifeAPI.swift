@@ -77,7 +77,7 @@ public protocol LifeAPI: Sendable {
     func readIntegrations() async throws -> String
 
     /// His answer, to the Life it was decided for (`origin`, `clientID`, a `PairedLife`'s) and no other.
-    func answerCheck(
+    func answerDecision(
         _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String?,
         onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
@@ -155,7 +155,7 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call("read_integrations", [String: String]())
     }
 
-    public func answerCheck(
+    public func answerDecision(
         _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String? = nil,
         onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {

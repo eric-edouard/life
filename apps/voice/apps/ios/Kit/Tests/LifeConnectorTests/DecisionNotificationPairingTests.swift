@@ -237,8 +237,8 @@ import Testing
     // network lookup (zero reads). Only an unstamped notification (nil client) falls back to the current Mac.
     let sharedHost = "maclink-shared.test"
     let sharedOrigin = testURL("https://\(sharedHost)")
-    let keptCard = check(pushId: "push-shared")
-    let openAsk = ThreadAsk(check: try #require(DecisionNotification.card(in: ["decision": keptCard])))
+    let keptCard = decisionJSON(pushId: "push-shared")
+    let openAsk = ThreadAsk(decision: try #require(DecisionNotification.card(in: ["decision": keptCard])))
     asks.hold(openAsk, at: epoch)
     #expect(
         asks.notifiedAsk(
@@ -291,11 +291,11 @@ import Testing
     #expect(unpairedAnswer == nil && readCountOnUnpaired.withLock { $0 } == 0)
 
     // Unstamped notification (extension timed out: nil life/client) still resolves `pushId` against the current Mac.
-    let unstampedCheck = await DecisionNotification.card(
+    let unstampedDecision = await DecisionNotification.card(
         pushId: "push-shared", kept: nil, life: nil, client: nil,
         pairedWith: sharedOrigin, clientID: "client-b",
         readPush: { _ in inbox([keptCard]) })
-    #expect(unstampedCheck?.pushId == "push-shared")
+    #expect(unstampedDecision?.pushId == "push-shared")
 
     let sharedStore = MemoryStore(
         LifeCredentials(
@@ -378,7 +378,7 @@ import Testing
     let unreadableThread = try ThreadRead.parsed(
         #"{"items":[{"kind":"ask","ref":"dec_future","state":"needs_you","isOpen":true,"decision":{"pushId":"push-future","unexpected":true}}]}"#
     )
-    #expect(unreadableThread.asks.first?.check == nil)
+    #expect(unreadableThread.asks.first?.decision == nil)
     #expect(unreadableThread.asks.first?.openPushId == "push-future")
     #expect(
         LifeLinkRead.finalizeNotificationMiss(
@@ -403,7 +403,7 @@ import Testing
     // Opening a kept notification for a card already withdrawn on the Mac: once the parallel thread read reconciles
     // without that card, `asks.ask(ref)` becomes nil and `asks.isWithdrawn(ref)` becomes true so the full-screen view
     // settles to "Already handled" instead of sticking on the opening skeleton.
-    let keptCardJSON = check(pushId: "withdrawn", title: "Send update", question: "Send it?")
+    let keptCardJSON = decisionJSON(pushId: "withdrawn", title: "Send update", question: "Send it?")
     let withdrawnAsks = ThreadAsks(cache: nil)
     let opened = withdrawnAsks.notifiedAsk(
         pushId: "withdrawn", kept: keptCardJSON, origin: sharedOrigin.absoluteString, client: "client-b",
@@ -422,7 +422,7 @@ import Testing
     let liveAsks = ThreadAsks(cache: nil)
     let overlayID = UUID()
     liveAsks.registerOpenedAsk(id: overlayID)
-    let liveCard = check(pushId: "live", title: "Live card", question: "Still open?")
+    let liveCard = decisionJSON(pushId: "live", title: "Live card", question: "Still open?")
     let liveOpened = liveAsks.notifiedAsk(
         pushId: "live", kept: liveCard, origin: sharedOrigin.absoluteString, client: "client-b",
         pairedWith: sharedOrigin, clientID: "client-b", at: epoch)
@@ -464,8 +464,8 @@ import Testing
     raceAsks.registerOpenedAsk(id: raceOverlayID)
     raceAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
     raceAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
-    let lateCheck = try #require(DecisionNotification.check(liveCard))
-    #expect(!raceAsks.hold(ThreadAsk(check: lateCheck), at: epoch.addingTimeInterval(1)))
+    let lateDecision = try #require(DecisionNotification.decision(liveCard))
+    #expect(!raceAsks.hold(ThreadAsk(decision: lateDecision), at: epoch.addingTimeInterval(1)))
     #expect(raceAsks.ask("dec_live") == nil)
     #expect(raceAsks.isWithdrawn("dec_live"))
 
@@ -474,8 +474,8 @@ import Testing
     let twoTapAsks = ThreadAsks(cache: nil)
     twoTapAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
     twoTapAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
-    #expect(twoTapAsks.hold(ThreadAsk(check: lateCheck), at: epoch.addingTimeInterval(3)))
-    #expect(twoTapAsks.hold(ThreadAsk(check: lateCheck), at: epoch.addingTimeInterval(1)))
+    #expect(twoTapAsks.hold(ThreadAsk(decision: lateDecision), at: epoch.addingTimeInterval(3)))
+    #expect(twoTapAsks.hold(ThreadAsk(decision: lateDecision), at: epoch.addingTimeInterval(1)))
     #expect(twoTapAsks.ask("dec_live") != nil && !twoTapAsks.isWithdrawn("dec_live"))
 
     // Clearing a settled overlay drops the composer's matter context even if an old cached card remains in `items`,
@@ -672,7 +672,7 @@ import Testing
     namingAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(12)))
     namingAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(12), scroll: &scroll)
     namingAsks.setOpenedAsk(id: namingOverlayID, ref: "dec_live")
-    namingAsks.startNaming(lateCheck)
+    namingAsks.startNaming(lateDecision)
     namingAsks.namingWords = "Al"
     #expect(namingAsks.naming == "dec_live" && namingAsks.namingWords == "Al")
     namingAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(13)))
@@ -683,7 +683,7 @@ import Testing
     // another card's active naming session.
     namingAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(14)))
     namingAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(14), scroll: &scroll)
-    namingAsks.startNaming(lateCheck)
+    namingAsks.startNaming(lateDecision)
     namingAsks.namingWords = "Bo"
     let pureRef = namingAsks.cachedNotifiedAskRef(
         pushId: "live", kept: liveCard, origin: sharedOrigin.absoluteString, client: "client-b",

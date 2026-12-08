@@ -34,7 +34,7 @@ final class IncidentNotifier: NSObject {
     var card:
         (
             (_ pushId: String, _ kept: String?, _ life: String?, _ client: String?) async -> (
-                check: Decision, life: PairedLife
+                decision: Decision, life: PairedLife
             )?
         )?
     /// His Remove of an appointment Life added, from its notification, by its id and issuing pairing `(life, client)`:
@@ -278,30 +278,30 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
     private func answer(_ response: UNNotificationResponse) async {
         let request = response.notification.request
         // Never the kept card as it is: it may be another pairing's (`DecisionNotification.card`).
-        let found: (check: Decision, life: PairedLife)? =
+        let found: (decision: Decision, life: PairedLife)? =
             if case .decision(let pushId, let kept, let life, let client)? = NotificationRoute(
                 userInfo: request.content.userInfo)
             {
                 await card?(pushId, kept, life, client)
             } else { nil }
-        let check = found?.check
+        let decision = found?.decision
         let typed = (response as? UNTextInputNotificationResponse)?.userText
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "decision answer") { awake.end() }
         defer { awake.end() }
         let result: (word: String, line: String)
-        if let found, let check, let answer,
+        if let found, let decision, let answer,
             let answering = DecisionNotification.answer(
-                response.actionIdentifier, typed: typed, to: check, in: request.content.categoryIdentifier,
+                response.actionIdentifier, typed: typed, to: decision, in: request.content.categoryIdentifier,
                 asksFaceID: AppGroup.asksFaceIDToSend)
         {
-            result = await answer(check, answering, found.life)
+            result = await answer(decision, answering, found.life)
         } else {
             result = ("Open it to answer.", "This answer can't be given from the notification.")
         }
         let content = UNMutableNotificationContent()
         content.title = result.word
-        content.subtitle = check?.title ?? ""
+        content.subtitle = decision?.title ?? ""
         content.body = result.line
         // Still opens its card when tapped; the card itself is not kept, so it offers no answers again.
         content.userInfo = request.content.userInfo.filter { $0.key as? String != DecisionNotification.userInfoKey }

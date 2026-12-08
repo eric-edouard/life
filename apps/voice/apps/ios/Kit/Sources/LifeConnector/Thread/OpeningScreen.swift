@@ -118,7 +118,7 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
         // Voices that come on a later read (a slow naming-queue read) still show once, in Life's questions.
         if !shown.contains(.voices), let questions = opening.parts.first(where: { $0.part == .questions }),
             questions.refs.contains(where: {
-                read.ask($0)?.isAnswerable == true && read.ask($0)?.check?.group == .voice
+                read.ask($0)?.isAnswerable == true && read.ask($0)?.decision?.group == .voice
             })
         {
             let had = parts.first { $0.part == .questions }
@@ -135,7 +135,7 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
         brought += (opening.parts.first { $0.part == .now }?.refs ?? []).filter { ref in
             let ask = read.ask(ref)
             return !shown.contains(.ask(ref)) && !broughtRefs.contains(ref) && ask?.isAnswerable == true
-                && ask?.check?.group != .yourMove
+                && ask?.decision?.group != .yourMove
         }.map { Brought(ref: $0, at: now) }
     }
 
@@ -171,7 +171,7 @@ public enum AskRow: Codable, Hashable, Sendable {
     /// `refs` as rows: every voice folded into one `voices` row and two or more guessed people into one `people` row,
     /// each where the first one stood; a ref `ask` lacks is kept (its row draws nothing until it reads).
     public static func rows(of refs: [String], ask: (String) -> ThreadAsk?) -> [AskRow] {
-        func group(_ ref: String) -> DecisionGroup? { ask(ref)?.check?.group }
+        func group(_ ref: String) -> DecisionGroup? { ask(ref)?.decision?.group }
         // Only the open ones fold: a settled guess keeps its own row.
         let people = refs.filter { group($0) == .guessedPerson && ask($0)?.isAnswerable == true }
         return refs.reduce(into: []) { rows, ref in

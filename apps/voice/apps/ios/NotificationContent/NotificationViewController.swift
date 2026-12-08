@@ -17,7 +17,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     private var lastMeasuredWidth: CGFloat = 0
     private var currentLife: String?
     private var currentClient: String?
-    private var currentCheck: Decision?
+    private var currentDecision: Decision?
     private static let maxExpandedHeight: CGFloat = 520
 
     override func viewDidLoad() {
@@ -42,11 +42,11 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         let content = notification.request.content
         currentLife = content.userInfo[DecisionNotification.lifeKey] as? String
         currentClient = content.userInfo[DecisionNotification.pairingKey] as? String
-        let check = DecisionNotification.card(in: content.userInfo)
-        currentCheck = check
-        extensionContext?.notificationActions = check.map(DecisionNotification.actions) ?? []
+        let decision = DecisionNotification.card(in: content.userInfo)
+        currentDecision = decision
+        extensionContext?.notificationActions = decision.map(DecisionNotification.actions) ?? []
         let view = NotificationCardView(
-            check: check,
+            decision: decision,
             fallbackTitle: content.title,
             fallbackSubtitle: content.subtitle,
             fallbackBody: content.body
@@ -77,7 +77,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         if let ref = URL.lifeRef(url) {
             guard
                 let deep = DecisionNotification.deepLink(
-                    ref: ref, life: currentLife, client: currentClient, kind: currentCheck?.linkKind(for: ref))
+                    ref: ref, life: currentLife, client: currentClient, kind: currentDecision?.linkKind(for: ref))
             else {
                 extensionContext?.performNotificationDefaultAction()
                 return

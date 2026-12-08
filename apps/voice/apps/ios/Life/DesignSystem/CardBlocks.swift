@@ -321,19 +321,19 @@ struct AskFoot: View {
 /// renders QR pay codes, events, paid runs, amounts, and ordinary need rows in one place, delegating link presentation
 /// to the caller (`LinkCard` in the app, `NeedRows` in the extension).
 struct CardNeedsView<LinkContent: View>: View {
-    let check: Decision
+    let decision: Decision
     @ViewBuilder let link: (Decision.Need) -> LinkContent
 
     private var specials: [Decision.Need] {
-        (check.needs ?? []).filter { [.link, .event, .apify].contains($0.kind) }
+        (decision.needs ?? []).filter { [.link, .event, .apify].contains($0.kind) }
     }
 
     var body: some View {
-        if let code = check.payCode {
+        if let code = decision.payCode {
             PayCodeBox(code: code)
-            let rows = check.shownNeedRows
+            let rows = decision.shownNeedRows
             if !rows.isEmpty { NeedRows(rows: rows) }
-        } else if let needs = check.needs, !needs.isEmpty {
+        } else if let needs = decision.needs, !needs.isEmpty {
             ForEach(Array(specials.enumerated()), id: \.offset) { _, need in
                 switch need.kind {
                 case .link: link(need)

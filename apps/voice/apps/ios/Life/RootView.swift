@@ -253,7 +253,7 @@ struct RootView: View {
                     } else {
                         nil
                     }
-                let kind = activeAskRef.flatMap { life.asks.ask($0)?.check?.linkKind(for: ref) }
+                let kind = activeAskRef.flatMap { life.asks.ask($0)?.decision?.linkKind(for: ref) }
                 open(ref, name: URL.lifeName(url), kind: kind)
                 return .handled
             }
@@ -280,16 +280,17 @@ struct RootView: View {
             if life.asks.isOpenedAskSettled(id: presentation.id) { return nil }
             guard let ref = life.asks.openedAsk(for: presentation.id) else { return nil }
             let ask = life.asks.ask(ref)
-            let check = ask?.check
-            let title = check.map { AskLook(check: $0).title(fallback: ask?.title ?? "") } ?? ask?.title ?? "this ask"
+            let decision = ask?.decision
+            let title =
+                decision.map { AskLook(decision: $0).title(fallback: ask?.title ?? "") } ?? ask?.title ?? "this ask"
             let prompt =
-                check?.draft != nil
+                decision?.draft != nil
                 ? "Ask Life to change this draft…"
-                : check?.isAboutWho == true ? "Who is this person?" : "Ask about this…"
+                : decision?.isAboutWho == true ? "Who is this person?" : "Ask about this…"
             return OverlayContext(
                 ref: ref,
                 title: title,
-                matter: check?.conversationMatter,
+                matter: decision?.conversationMatter,
                 prompt: prompt
             )
         case .matter(let presentation):

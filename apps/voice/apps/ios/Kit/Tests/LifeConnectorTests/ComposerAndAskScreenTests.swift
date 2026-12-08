@@ -91,7 +91,7 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
     let inbox = try decoder.decode(Inbox.self, from: Data(wireText("life/read_inbox.json").utf8))
-    let step = ThreadAsk(check: try #require(inbox.decisions.first { $0.group == .yourMove }))
+    let step = ThreadAsk(decision: try #require(inbox.decisions.first { $0.group == .yourMove }))
     let line = { (pick: String) in
         step.answered(AnswerRequest(ref: step.ref, options: [pick]), at: now.addingTimeInterval(-60))
             .standingLine(now: now, recipient: nil, waitingOn: nil) ?? ""
@@ -99,7 +99,7 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     #expect(line("drop").hasPrefix("Dropped · "))
     #expect(line("done").hasPrefix("Done · "))
     #expect(step.answered(AnswerRequest(ref: step.ref, options: ["drop"]), at: now).ended(now: now)?.isDropped == true)
-    #expect(step.answered(AnswerRequest(ref: step.ref, options: ["drop"]), at: now).check == step.check)
+    #expect(step.answered(AnswerRequest(ref: step.ref, options: ["drop"]), at: now).decision == step.decision)
     // Life's closed copy alone, once the card is gone: its options and his answer still say Dropped.
     let closed = try ask(
         "settled",
@@ -117,11 +117,12 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
         Decision.context(withWhy.closed?.context, beyond: [withWhy.title, withWhy.question])
             == "> Can you call before Friday?\n\n*Ben, 17 Nov*")
     #expect(
-        step.answered(AnswerRequest(ref: step.ref, options: ["done"]), at: now).closed?.context == step.check?.context)
+        step.answered(AnswerRequest(ref: step.ref, options: ["done"]), at: now).closed?.context
+            == step.decision?.context)
 }
 
 @Test func aCardsContextLeavesOutWhatTheScreenAlreadySays() throws {
-    func check(context: String) throws -> Decision {
+    func decision(context: String) throws -> Decision {
         let fields: [String: Any] = [
             "ref": "dec_1", "group": "agent question", "title": "Book the movers", "question": "Book them?",
             "asker": "a",
@@ -130,8 +131,8 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
         return try JSONDecoder().decode(Decision.self, from: JSONSerialization.data(withJSONObject: fields))
     }
     let shown = ["Book the movers", "Book them?"]
-    let context = try check(context: "\n Book the movers \n\nThey quoted 300.\n\nbook them?")
+    let context = try decision(context: "\n Book the movers \n\nThey quoted 300.\n\nbook them?")
     #expect(context.contextBeyond(shown) == "They quoted 300.")
-    #expect(try check(context: "Book them?").contextBeyond(shown) == nil)
-    #expect(try check(context: "  ").contextBeyond(shown) == nil)
+    #expect(try decision(context: "Book them?").contextBeyond(shown) == nil)
+    #expect(try decision(context: "  ").contextBeyond(shown) == nil)
 }

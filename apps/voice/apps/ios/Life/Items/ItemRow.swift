@@ -14,7 +14,7 @@ struct ItemRow: View {
     @Environment(\.isInThread) private var isInThread
     @State private var row = UUID()
 
-    private var look: AskLook? { ask.check.map(AskLook.init) }
+    private var look: AskLook? { ask.decision.map(AskLook.init) }
 
     private var title: String {
         isOnTheirMatter && !ask.question.isEmpty ? ask.question : look?.title(fallback: ask.title) ?? ask.title
@@ -22,7 +22,7 @@ struct ItemRow: View {
 
     private var lead: String? {
         guard isBrought else { return nil }
-        return ask.check?.context.map { words in
+        return ask.decision?.context.map { words in
             let line = words.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.contains("\n") else { return line }
             return (line.hasSuffix(".") ? String(line.dropLast()) : line) + ":"
@@ -33,8 +33,9 @@ struct ItemRow: View {
     /// needs more than the tap.
     @ViewBuilder private var menu: some View {
         Button("Open") { door?.open(.ask(.ref(ask.ref))) }
-        if let check = ask.check, ask.isAnswerable, !life.isOutOfReach {
-            ForEach(check.options.filter { $0.ends != nil && $0.takes == nil && $0.outgoing != true }, id: \.id) { o in
+        if let decision = ask.decision, ask.isAnswerable, !life.isOutOfReach {
+            ForEach(decision.options.filter { $0.ends != nil && $0.takes == nil && $0.outgoing != true }, id: \.id) {
+                o in
                 Button(o.label) {
                     let target = life.pairedLife
                     Task {
@@ -43,7 +44,7 @@ struct ItemRow: View {
                     }
                 }
             }
-            if !check.isAboutWho {
+            if !decision.isAboutWho {
                 Button(UICopy.later) {
                     let target = life.pairedLife
                     Task { await life.later(ask.ref, for: target) }

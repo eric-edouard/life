@@ -42,13 +42,13 @@ import Testing
         "draft":{"to":"Maya","channel":"WhatsApp","text":"Thursday works"},\
         "options":[{"id":"send","label":"Send","outgoing":true}]}
         """
-    let check = try #require(DecisionNotification.check(raw))
-    let request = AnswerRequest(ref: check.ref, options: ["send"])
+    let decision = try #require(DecisionNotification.decision(raw))
+    let request = AnswerRequest(ref: decision.ref, options: ["send"])
 
     // Uncertain send (`may_have_gone` / `pending`): `.failed` with `mayHaveHappened: true`.
     let uncertain = ActionState<ActionProof>.failed(
         ActionFailure(reason: "Life isn't sure if this sent.", retry: .no, mayHaveHappened: true), steps: [])
-    let uncertainResult = uncertain.notificationOutcome(for: check, request: request)
+    let uncertainResult = uncertain.notificationOutcome(for: decision, request: request)
     #expect(uncertainResult.word == "May have gone.")
     #expect(uncertainResult.line.contains("WhatsApp"))
 
@@ -57,36 +57,36 @@ import Testing
     confirmedStep.passedAt = .now
     let lostAfterConfirm = ActionState<ActionProof>.failed(
         ActionFailure(reason: "Connection lost.", retry: .allowed, isSameTap: true), steps: [confirmedStep])
-    let confirmedResult = lostAfterConfirm.notificationOutcome(for: check, request: request)
+    let confirmedResult = lostAfterConfirm.notificationOutcome(for: decision, request: request)
     #expect(confirmedResult.word == "Sent.")
     #expect(confirmedResult.line == "Sent to Maya.")
 
     // Re-paired before any outcome landed (`.idle`): never tells him to retry blindly.
-    let unknownResult = ActionState<ActionProof>.idle.notificationOutcome(for: check, request: request)
+    let unknownResult = ActionState<ActionProof>.idle.notificationOutcome(for: decision, request: request)
     #expect(unknownResult.word == "Not sure.")
     #expect(unknownResult.line.contains("before trying again"))
 
     // Second Send tap while the first send is still running (awaiting handoff, or handed and awaiting confirmation):
     // never reports "Not sent.".
     let awaitingHandoff = ActionState<ActionProof>.running(steps: [], limit: nil)
-        .notificationOutcome(for: check, request: request)
+        .notificationOutcome(for: decision, request: request)
     #expect(awaitingHandoff.word == "Sending…")
 
     var handedStep = ActionStep(id: "handed")
     handedStep.passedAt = .now
     let awaitingConfirm = ActionState<ActionProof>.running(steps: [handedStep], limit: nil)
-        .notificationOutcome(for: check, request: request)
+        .notificationOutcome(for: decision, request: request)
     #expect(awaitingConfirm.word == "Sending…")
 
     // Later already in flight when the owner taps Send: returns `anotherAnswerRunning` -> "Not sent.", never "Sending…".
-    let conflict = ActionState<ActionProof>.anotherAnswerRunning.notificationOutcome(for: check, request: request)
+    let conflict = ActionState<ActionProof>.anotherAnswerRunning.notificationOutcome(for: decision, request: request)
     #expect(conflict.word == "Not sent.")
     #expect(conflict.line.contains("Another answer is still running"))
 
     // Calendar addition (`changed.added.error`) or Apify run (`changed.ran.error`) that failed after Life recorded the
     // answer must report "Not done" with Life's reason, never "Done".
-    let addCheck = try #require(
-        DecisionNotification.check(
+    let addDecision = try #require(
+        DecisionNotification.decision(
             """
             {"ref":"dec_cal","pushId":"0123456789abcdef","group":"agent question","title":"Dentist",\
             "question":"Add to calendar?","asker":"life","clips":[],"likelyPeople":[],"links":[],\
@@ -99,12 +99,12 @@ import Testing
                 + #"{"decision":"dec_cal","options":["add"],"state":"answered","added":{"error":"Calendar denied."}}}"#)
                 .utf8))
     let calOutcome = ActionState<ActionProof>.succeeded(.answered(addedError), steps: [])
-        .notificationOutcome(for: addCheck, request: AnswerRequest(ref: "dec_cal", options: ["add"]))
+        .notificationOutcome(for: addDecision, request: AnswerRequest(ref: "dec_cal", options: ["add"]))
     #expect(calOutcome.word == "Not done")
     #expect(calOutcome.line == "Your answer was recorded. Calendar denied.")
 
-    let runCheck = try #require(
-        DecisionNotification.check(
+    let runDecision = try #require(
+        DecisionNotification.decision(
             """
             {"ref":"dec_run","pushId":"0123456789abcdef","group":"agent question","title":"Flight search",\
             "question":"Run search?","asker":"life","clips":[],"likelyPeople":[],"links":[],\
@@ -117,14 +117,14 @@ import Testing
                 + #"{"decision":"dec_run","options":["run"],"state":"answered","ran":{"error":"Apify limit reached."}}}"#)
                 .utf8))
     let runOutcome = ActionState<ActionProof>.succeeded(.answered(ranError), steps: [])
-        .notificationOutcome(for: runCheck, request: AnswerRequest(ref: "dec_run", options: ["run"]))
+        .notificationOutcome(for: runDecision, request: AnswerRequest(ref: "dec_run", options: ["run"]))
     #expect(runOutcome.word == "Not done")
     #expect(runOutcome.line == "Your answer was recorded. Apify limit reached.")
 
     // "I'm at my Mac" on an access card when permission is still missing (`doneSeen.state = "not_found"`): uses
     // `AnswerOutcome.of` so the notification shows "Asked on your Mac" instead of "Done".
-    let accessCheck = try #require(
-        DecisionNotification.check(
+    let accessDecision = try #require(
+        DecisionNotification.decision(
             """
             {"ref":"dec_access","pushId":"0123456789abcdef","group":"fix","title":"Give Life Contacts access",\
             "question":"At your Mac?","asker":"life","doneSeenBy":"access","clips":[],"likelyPeople":[],"links":[],\
@@ -136,13 +136,13 @@ import Testing
             #"{"ref":"dec_access","kind":"agent question","send":null,"start":null,"doneSeen":{"state":"not_found","line":"Asked on your Mac"}}"#
                 .utf8))
     let accessOutcome = ActionState<ActionProof>.succeeded(.answered(accessPending), steps: [])
-        .notificationOutcome(for: accessCheck, request: AnswerRequest(ref: "dec_access", options: ["at-mac"]))
+        .notificationOutcome(for: accessDecision, request: AnswerRequest(ref: "dec_access", options: ["at-mac"]))
     #expect(accessOutcome.word == "Still open")
     #expect(accessOutcome.line == "Asked on your Mac")
 
     // Running "I'm at my Mac" access check shows access progress, never "Looking in your bank…".
     let runningAccess = ActionState<ActionProof>.running(steps: [], limit: nil)
-        .notificationOutcome(for: accessCheck, request: AnswerRequest(ref: "dec_access", options: ["at-mac"]))
+        .notificationOutcome(for: accessDecision, request: AnswerRequest(ref: "dec_access", options: ["at-mac"]))
     #expect(runningAccess.word == "Under way")
     #expect(runningAccess.line == "Checking your Mac…")
 }
