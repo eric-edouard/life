@@ -22,7 +22,8 @@ import { text } from "./http";
 // keeps the body's bytes (up to 25 MiB, its own cap before Life's 256 KiB one) and answers `{id, size}`, which his
 // next `ask_main_session` names in `files`; `GET /files/<id>` gives back the bytes of a file an entry of his thread
 // still shows, as a download; `GET /files/<card>/<n>` the bytes of a card's draft's file `n` (his ask of 8 Dec 2026),
-// only as stamped when asked and while his deletion hides neither the card nor its step. The only routes beside `/mcp` that take his token (.claude/rules/acts-and-sends.md, "Life
+// only as stamped when asked and while his deletion hides neither the card nor its step. With `/chat-files`
+// (`chat-files-routes.ts`), the only routes beside `/mcp` that take his token (.claude/rules/acts-and-sends.md, "Life
 // serves no page").
 
 const ID = /^file_[0-9a-f]{64}$/;

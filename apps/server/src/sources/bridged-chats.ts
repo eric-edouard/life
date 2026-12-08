@@ -1,5 +1,5 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
-import type { FilePart } from "../core/chat-file";
+import type { FilePart } from "../core/chat-file-token";
 import {
   type ChatFile,
   type ChatMessage,

@@ -15,6 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join, relative } from "node:path";
+import { CHAT_FILES } from "../core/chat-file-token";
 import { clock } from "../core/clock";
 import { sha256Of } from "../core/hash";
 import { pathInside } from "../core/path-inside";
@@ -56,7 +57,7 @@ export const FORMAT = 1;
 export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
 
 /**
- * In Life's state but never exported: rebuilt (the index, passages, vectors, the exchange counts, the mentions, the recorded days), the watcher's store (copied whole on its own) and the
+ * In Life's state but never exported: rebuilt (the index, passages, vectors, the exchange counts, the mentions, the recorded days, the chat search index, the chat files' cache), the watcher's store (copied whole on its own) and the
  * secrets.
  */
 const KEPT_OUT = [
@@ -68,6 +69,7 @@ const KEPT_OUT = [
   MENTIONS,
   RECORDED_DAYS,
   CHAT_SEARCH,
+  CHAT_FILES,
   ...Object.values(SECRETS),
   ...Object.values(SECRET_DIRS),
 ].map((p) => pathIn(LIFE_STATE_DIR, p));

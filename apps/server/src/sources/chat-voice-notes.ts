@@ -18,6 +18,21 @@ const NO_AUDIO =
   /Error opening input files: Invalid data found when processing input|Output file does not contain any stream/;
 
 /**
+ * ffmpeg on `input`, written to `out` with `args` (its output options), killed past `timeout` ms: its exit, output and
+ * whether the timeout killed it. `ffmpeg`, the program (a test's fake).
+ */
+export const ffmpegInto = (
+  input: string,
+  args: string[],
+  out: string,
+  timeout: number,
+  ffmpeg = "ffmpeg"
+) =>
+  exec([ffmpeg, "-loglevel", "error", "-y", "-i", input, ...args, out], {
+    timeout,
+  });
+
+/**
  * The file at `path` as Ogg Opus bytes; `null` when ffmpeg says it holds no audio (never asked again); nothing on any
  * other failure, ffmpeg missing or timed out included (logged, asked again later). macOS's afconvert lists Ogg Opus
  * but cannot write it (20 Nov 2026), hence ffmpeg.
@@ -27,19 +42,11 @@ export async function toOggOpus(path: string, mime: string) {
     return Bun.file(path).bytes();
   }
   const out = `${path}.ogg`;
-  const made = await exec(
-    [
-      "ffmpeg",
-      "-loglevel",
-      "error",
-      "-y",
-      "-i",
-      path,
-      "-vn",
-      "-ac",
-      "1",
-    ].concat(["-c:a", "libopus", "-b:a", "32k", "-f", "ogg", out]),
-    { timeout: 120_000 }
+  const made = await ffmpegInto(
+    path,
+    ["-vn", "-ac", "1", "-c:a", "libopus", "-b:a", "32k", "-f", "ogg"],
+    out,
+    120_000
   );
   if (made.code !== 0) {
     log("file.read", { cmd: "ffmpeg", error: made.stderr.trim().slice(-200) });

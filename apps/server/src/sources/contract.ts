@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import type { FilePart } from "../core/chat-file";
+import type { FilePart } from "../core/chat-file-token";
 import type { SourceName } from "../core/names";
 import type {
   ChangeCursor,

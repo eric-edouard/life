@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { FilePart } from "../core/chat-file";
+import type { FilePart } from "../core/chat-file-token";
 import { clock } from "../core/clock";
 import {
   type ChatFile,

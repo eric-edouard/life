@@ -67,6 +67,11 @@ test("tools/list gives the connector's tools in their families' order", async ()
     "read_appointments",
     "change_appointment",
     "read_spending",
+    "read_chat_list",
+    "read_chat_page",
+    "read_message_versions",
+    "search_chat_messages",
+    "change_chat_marks",
     "read_new_events",
   ]);
 });

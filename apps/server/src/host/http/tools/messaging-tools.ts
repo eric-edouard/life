@@ -1,0 +1,246 @@
+import { z } from "zod";
+import { chatFileTokenOf, type FilePart } from "../../../core/chat-file-token";
+import { chatVersionsShownOf } from "../../../memory/chat-deletions";
+import {
+  chatsNamedOf,
+  searchChatIndex,
+} from "../../../memory/chat-search-index";
+import { messageRefOf } from "../../../memory/deletions";
+import { chatRefOf, parseRef } from "../../../memory/refs";
+import { ChatMarksChange } from "../../../records/chat-mark";
+import { ChatCursor } from "../../../records/chat-message";
+import { idPartsOf } from "../../../sources/chat-reads";
+import {
+  type ChatReadDeps,
+  chatFoldReader,
+  chatReadDepsNow,
+} from "../../chat-fold";
+import { chatListReader, chatRowsOf } from "../../chat-list";
+import { changeChatMarks, chatOf } from "../../chat-marks";
+import { chatPageReader } from "../../chat-page";
+import { connectorTool, IfNot } from "../mcp-tool";
+
+// Messaging's reads and his chat marks (the Messaging tab), his token only: any of his apps, never a paired agent
+// (`isHisOnly`; agents keep `read_chats`). Offered while a messaging source is on, but `read_chat_list`, always there so
+// his phone's first read answers "no chats yet" rather than an unknown tool. A page's files go out as chat file tokens
+// (`core/chat-file-token.ts`), never a Mac path; `/chat-files` serves them. One fold kept per process, read by the list,
+// the pages and search (`chatFoldReader`).
+
+const SEARCH_MAX = 30;
+const ChatRef = z.string().startsWith("chat:");
+const MessageRef = z.string().startsWith("msg:");
+
+/** A message ref's source and read id; refused with words when `ref` is none. */
+function messageOf(ref: string) {
+  const r = parseRef(ref);
+  if ("error" in r || r.kind !== "message") {
+    throw new Error(`Not done: "${ref}" is not a message ref.`);
+  }
+  return { id: r.message, source: r.source as string };
+}
+
+type PageMessage = Awaited<
+  ReturnType<ReturnType<typeof chatPageReader>>
+>["messages"][number];
+
+/** A page's message with each file, link image and sticker as a chat file token sealed under `key`. */
+function sealedOf(m: PageMessage, key?: string) {
+  const { files, link, sticker } = m;
+  let seal = (_: FilePart) => "";
+  if (files.length > 0 || link?.hasImage || sticker) {
+    const { id, source } = messageOf(m.id);
+    const { chat } = chatOf(m.chat);
+    seal = (p) => chatFileTokenOf({ c: chat, i: id, p, s: source }, key);
+  }
+  return {
+    ...m,
+    files: files.map(({ part, ...f }) => ({ ...f, token: seal(part) })),
+    link: link && {
+      description: link.description,
+      image: link.hasImage ? seal("preview") : null,
+      title: link.title,
+      url: link.url,
+    },
+    sticker: sticker && { ...sticker, token: seal("sticker") },
+  };
+}
+
+const encode = (c: ChatCursor) =>
+  Buffer.from(JSON.stringify(c)).toString("base64url");
+const decode = (cursor: string) =>
+  ChatCursor.parse(
+    JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"))
+  );
+
+/** The Messaging tools over `deps` (his live sources by default); `key`, the chat file key (a test's). */
+export function messagingToolsOf(
+  deps: ChatReadDeps = chatReadDepsNow,
+  key?: string
+) {
+  const readFold = chatFoldReader(deps);
+  const readList = chatListReader(readFold);
+  const readPage = chatPageReader(readFold);
+  const isOffered = () => deps.sources().length > 0;
+  const messagingOf = (source: string) =>
+    deps.sources().find((s) => s.name === source)?.messaging;
+  return [
+    connectorTool({
+      access: "read",
+      input: z.object({
+        archived: z.boolean().optional(),
+        before: z.string().nullish(),
+        ifNot: IfNot.nullish(),
+        limit: z.int().min(1).max(100).optional(),
+        merged: z.boolean().optional(),
+        sources: z.array(z.string()).nullish(),
+      }),
+      isHisOnly: true,
+      name: "read_chat_list",
+      run: (a) => readList(a),
+      says: [
+        'His token only. His chats on every app but mail, as Messaging lists them. Fields: `fetch("ask/read_chat_list")`.',
+        "His chats on every messaging app but mail, newest first (pinned first), as the Messaging tab lists them: each row's last message, unread, marks and open draft; `networkReach` per app. `merged`: one row per person. Paged by `earlier`. With no messaging source on: no chats.",
+      ],
+      surfaces: ["connector"],
+    }),
+    connectorTool({
+      access: "read",
+      input: z.object({
+        after: z.string().nullish(),
+        around: MessageRef.nullish(),
+        before: z.string().nullish(),
+        chat: ChatRef.nullish(),
+        limit: z.int().min(1).max(60).optional(),
+        person: z.string().startsWith("person:").nullish(),
+      }),
+      isHisOnly: true,
+      isOffered,
+      name: "read_chat_page",
+      run: async (a) => {
+        const page = await readPage(a);
+        return {
+          ...page,
+          messages: page.messages.map((m) => sealedOf(m, key)),
+        };
+      },
+      says: [
+        "His token only. One chat's messages, or one person's chats merged. Fields: `fetch(\"ask/read_chat_page\")`.",
+        "One chat's messages (`chat`), or one person's 1:1 chats merged (`person`), newest first, before or after a cursor or `around` a message: text, files (as tokens for `/chat-files`), reactions, replies, edits, deletions by their sender, calls, read points and the chat's open draft.",
+      ],
+      surfaces: ["connector"],
+    }),
+    connectorTool({
+      access: "read",
+      input: z.object({ message: MessageRef }),
+      isHisOnly: true,
+      isOffered,
+      name: "read_message_versions",
+      run: ({ message }) => {
+        const { id, source } = messageOf(message);
+        const m = messagingOf(source);
+        if (!m) {
+          throw new Error(`Not done: ${source} is not on in Messaging.`);
+        }
+        const versions = m.versions(idPartsOf(source, id)?.chat ?? "", id);
+        return Promise.resolve({
+          versions: chatVersionsShownOf(source, id, versions, deps.deletions()),
+        });
+      },
+      says: "His token only. An edited chat message's texts, oldest first.",
+      surfaces: ["connector"],
+    }),
+    connectorTool({
+      access: "read",
+      input: z.object({
+        before: z.string().nullish(),
+        chat: ChatRef.nullish(),
+        limit: z.int().min(1).max(SEARCH_MAX).optional(),
+        q: z.string().min(1),
+        sources: z.array(z.string()).nullish(),
+      }),
+      isHisOnly: true,
+      isOffered,
+      name: "search_chat_messages",
+      run: async ({ before, chat, limit, q, sources }) => {
+        const fold = await readFold();
+        const isAsked = (s: string) => !sources || sources.includes(s);
+        const rows = new Map(
+          chatRowsOf(fold, false).flatMap((r) =>
+            r.ref && isAsked(r.source) ? [[r.ref, r] as const] : []
+          )
+        );
+        const headOf = (ref: string, source: string, name: string) => {
+          const row = rows.get(ref);
+          return {
+            name: row?.name ?? name,
+            picture: row?.picture ?? null,
+            ref,
+            source,
+          };
+        };
+        const found = searchChatIndex(
+          q,
+          fold.sources.filter((s) => isAsked(s.name)),
+          fold.deletions,
+          {
+            ...(before ? { before: decode(before) } : {}),
+            ...(chat ? { chat: chatOf(chat) } : {}),
+          },
+          limit ?? SEARCH_MAX
+        );
+        return {
+          chats: chatsNamedOf(q, [...rows.values()]).map((r) =>
+            headOf(r.ref as string, r.source, r.name)
+          ),
+          earlier: found.earlier && encode(found.earlier),
+          hits: found.hits.flatMap(({ message: m, snippet, source }) => {
+            const ref = chatRefOf(source, m.chat);
+            // His hidden messages are never hits.
+            return fold.marks[ref]?.hidden?.includes(m.id)
+              ? []
+              : [
+                  {
+                    chat: headOf(ref, source, m.chat),
+                    message: {
+                      at: m.at,
+                      fromMe: m.fromMe,
+                      id: messageRefOf(source, m.id),
+                      senderName: m.fromMe ? "You" : m.senderName,
+                      snippet,
+                    },
+                  },
+                ];
+          }),
+        };
+      },
+      says: [
+        'His token only. Searches his chat messages. Fields: `fetch("ask/search_chat_messages")`.',
+        "His chat messages holding every word of `q`, newest first, each with its chat and a snippet (matches between \\u0002 and \\u0003), and up to 5 chats named like `q`. Narrow by `sources` or one `chat`; page by `earlier`.",
+      ],
+      surfaces: ["connector"],
+    }),
+    connectorTool({
+      access: "reversible",
+      input: ChatMarksChange,
+      isHisOnly: true,
+      isOffered,
+      name: "change_chat_marks",
+      run: (change, caller) =>
+        changeChatMarks(
+          change,
+          {
+            clientId:
+              caller.reader.kind === "app" ? caller.reader.clientId : "",
+          },
+          messagingOf
+        ),
+      says: [
+        'His token only. Life-only chat marks: pin, mute, archive, hide. Fields: `fetch("ask/change_chat_marks")`.',
+        "On his tap. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify`. Exactly one scope. Each mark is one line in his action log naming the app.",
+      ],
+      surfaces: ["connector"],
+    }),
+  ];
+}
+
+export const MESSAGING_TOOLS = messagingToolsOf();

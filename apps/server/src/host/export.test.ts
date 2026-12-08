@@ -13,6 +13,7 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
+import { CHAT_FILES } from "../core/chat-file-token";
 import { sha256Of } from "../core/hash";
 import { LIFE_STATE_DIR, PROJECT_WORK_FOLDERS } from "../core/paths";
 import { SECRETS, writeSecret } from "../core/secret";
@@ -67,6 +68,8 @@ test("an export holds everything with its checksum and counts, and never a secre
     expect(existsSync(PASSAGES)).toBe(true);
     indexChatsOnce([], NO_DELETIONS);
     expect(existsSync(CHAT_SEARCH)).toBe(true);
+    mkdirSync(CHAT_FILES, { recursive: true });
+    writeFileSync(join(CHAT_FILES, "made-up.jpg"), "jpeg");
 
     // A one-off project's work folder: what a project made, exported apart from the filters.
     const project = join(PROJECT_WORK_FOLDERS, "bakery-page");
@@ -112,6 +115,7 @@ test("an export holds everything with its checksum and counts, and never a secre
     expect(paths.some((p) => p.startsWith("state/chat-search.sqlite"))).toBe(
       false
     );
+    expect(paths.some((p) => p.startsWith("state/chat-files/"))).toBe(false);
     for (const f of m.files.slice(0, 20)) {
       // biome-ignore lint/performance/noAwaitInLoops: a few files
       expect(await sha256Of(join(dir, f.path))).toBe(f.sha256);

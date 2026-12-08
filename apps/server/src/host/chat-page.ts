@@ -1,4 +1,4 @@
-import type { FilePart } from "../core/chat-file";
+import type { FilePart } from "../core/chat-file-token";
 import { chatMessagesShownOf, replyShownOf } from "../memory/chat-deletions";
 import { messageRefOf } from "../memory/deletions";
 import { chatRefOf } from "../memory/refs";

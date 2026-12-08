@@ -9,6 +9,7 @@ import { MAX_POLL_WAIT_MS } from "../../events/events";
 import { VOICE_URL } from "../../sources/voice-server/voice-server-call";
 import { askFileRoutes } from "./ask-files-routes";
 import { ownerTokens } from "./auth";
+import { chatFileRoutes } from "./chat-files-routes";
 import { connector, HEADERS, LOCAL_PORT, PUBLIC_PORT } from "./http";
 import { keyRefusal } from "./local-key";
 import { startMacLinkOnceKeyed } from "./mac-link";
@@ -175,7 +176,7 @@ export const voiceAddressOf = ({
 
 /**
  * The connector's parts: its issuer, /mcp (behind Life's own tokens) and Life's brand, bodies up to 256 KiB; Ask Life's
- * files (`/files`, his token, up to 25 MiB); and the voice server's routes under `/voice` (`voiceAddressOf`).
+ * files (`/files`, his token, up to 25 MiB); a chat message's files (`/chat-files`, his token); and the voice server's routes under `/voice` (`voiceAddressOf`).
  */
 export function publicPortRoutes(
   voice = voiceAddressOf({ own: isOwnLife(), set: settings().voice?.url })
@@ -194,6 +195,7 @@ export function publicPortRoutes(
   }
   // Ask Life's files keep their own cap, so they come before Life's own.
   app.route("/", askFileRoutes(verify));
+  app.route("/", chatFileRoutes(verify));
   return app
     .use(bodyLimit({ maxSize: BODY }))
     .route("/", life.app)

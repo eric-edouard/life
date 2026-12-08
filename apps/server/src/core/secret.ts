@@ -21,6 +21,8 @@ import { APP_MACHINE_DIR, MACHINE_DIR } from "./platform";
 export const SECRETS = {
   /** A new install's backup password, minted by `init` (`host/backup.ts`). */
   backupKey: join(LIFE_STATE_DIR, "backup.key"),
+  /** The key a chat file token is sealed with (`chatFileTokenOf`, `core/chat-file-token.ts`); it never leaves the Mac. */
+  chatFileKey: join(LIFE_STATE_DIR, "chat-file.key"),
   /** The desk's key: each registered agent's door key is derived from it (`desk/door/desk-door.ts`). */
   deskKey: join(LIFE_STATE_DIR, "desk", "desk.key"),
   /** gog's keyring password for the helper, which has no shell profile (`core/gog.ts`): made at the first `bun life connect-google`, or kept from a shell by `bun life gog-keyring`. */
@@ -126,7 +128,7 @@ const KEY = /^[0-9a-f]{64}$/;
  * is), so no reader ever sees half a key or an empty one.
  */
 export function secretIn(
-  name: "deskKey" | "localKey" | "macLinkKey" | "pushIdKey",
+  name: "chatFileKey" | "deskKey" | "localKey" | "macLinkKey" | "pushIdKey",
   path = SECRETS[name]
 ): string {
   if (existsSync(path)) {

@@ -1,0 +1,285 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+import type { AuthInfo } from "@modelcontextprotocol/server";
+import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import { chatFileOf } from "../../../core/chat-file-token";
+import { OWNER_CHANGES } from "../../../core/owner-changes";
+import { CHAT_SEARCH, indexChatsOnce } from "../../../memory/chat-search-index";
+import { type Deletions, NO_DELETIONS } from "../../../memory/deletions";
+import { chatRefOf } from "../../../memory/refs";
+import { expectWire } from "../../../test-data/connector/wire-fixture";
+import { fakeMessaging, fakePeople } from "../../../test-data/messaging-fake";
+import type { ChatReadDeps, MessagingSource } from "../../chat-fold";
+import { CHAT_MARKS, CHAT_READ_THROUGH } from "../../chat-marks";
+import { lifeServerOf, NOT_HIS, tool } from "../mcp-tool";
+import { messagingToolsOf } from "./messaging-tools";
+
+// The Messaging tools (host/http/tools/messaging-tools.ts) on made-up chats: his token only, every app on it served;
+// a page's files as sealed chat file tokens; search never answers his hidden messages; and with no messaging source,
+// only the chat list, empty. Each answer is the wire fixture Kit decodes.
+
+const KEY = "33".repeat(32);
+const BEN = "33600000001@s.whatsapp.net";
+const id = (n: string) => `whatsapp:${BEN}/${n}`;
+const AT = "2026-12-09T09:12:00.000Z";
+
+let wa: ReturnType<typeof fakeMessaging>;
+let sources: MessagingSource[];
+let deletions: Deletions;
+
+const deps: ChatReadDeps = {
+  cards: () => [],
+  chatPictures: () => ({}),
+  decisionsStamp: () => "d0",
+  deletions: () => deletions,
+  now: () => new Date("2026-12-09T12:00:00.000Z"),
+  people: () =>
+    Promise.resolve(
+      fakePeople(
+        { "+33600000001": "person:ben" },
+        { "person:ben": { name: "Ben", picture: "p_ben" } }
+      )
+    ),
+  peopleStamp: () => "s0",
+  sources: () => sources,
+  sync: (_after, names) => ({
+    moved: [],
+    reach: new Map(names.map((n) => [n, { state: "ok" as const }])),
+    seq: 0,
+  }),
+};
+
+beforeEach(() => {
+  deletions = NO_DELETIONS;
+  wa = fakeMessaging([{ chat: BEN, members: ["+33600000001"] }]);
+  wa.add(BEN, {
+    at: "2026-12-09T09:10:00.000Z",
+    fromMe: true,
+    id: id("1"),
+    sender: "me",
+    text: "Dinner on friday?",
+  });
+  wa.add(BEN, {
+    at: AT,
+    files: [
+      {
+        kind: "photo",
+        mime: "image/jpeg",
+        name: "IMG_1.jpg",
+        path: "/made/up/IMG_1.jpg",
+        present: true,
+        ref: `${id("2")}#1`,
+        size: 182_000,
+      },
+    ],
+    id: id("2"),
+    kind: "photo",
+    link: {
+      description: "A table for two",
+      hasImage: true,
+      title: "Chez Made-up",
+      url: "https://example.com",
+    },
+    sender: "+33600000001",
+    senderName: "Ben",
+    text: "See you at dinner at 8",
+  });
+  wa.add(BEN, {
+    at: "2026-12-09T09:13:00.000Z",
+    id: id("3"),
+    kind: "sticker",
+    sender: "+33600000001",
+    sticker: { alt: "😊", animated: true, format: "lottie" },
+    text: "",
+  });
+  sources = [
+    {
+      label: "WhatsApp",
+      messaging: {
+        ...wa.reads,
+        versions: (_chat, m) =>
+          m === id("2")
+            ? [
+                { at: AT, text: "See you at 8" },
+                {
+                  at: "2026-12-09T09:14:00.000Z",
+                  text: "See you at dinner at 8",
+                },
+              ]
+            : [],
+      },
+      name: "whatsapp",
+    },
+  ];
+});
+afterEach(() => {
+  for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, OWNER_CHANGES, CHAT_SEARCH]) {
+    rmSync(f, { force: true });
+  }
+});
+
+const META = {
+  "io.modelcontextprotocol/clientCapabilities": {},
+  "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+  "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+};
+const HIS_APP: AuthInfo = {
+  clientId: "made-up-claude-connector",
+  extra: {},
+  scopes: [],
+  token: "t",
+};
+const AGENT: AuthInfo = { ...HIS_APP, extra: { agent: "agt_madeup" } };
+
+/** A connector of the Messaging tools over `deps`, and one call to it as `auth`. */
+async function call(
+  name: string,
+  args: Record<string, unknown>,
+  auth = HIS_APP
+) {
+  const server = lifeServerOf(
+    "connector",
+    new McpServer({ name: "test", version: "1" })
+  );
+  for (const t of messagingToolsOf(deps, KEY)) {
+    tool(server, t);
+  }
+  const res = await createMcpHandler(() => server.mcp).fetch(
+    new Request("https://life.example.test/mcp", {
+      body: JSON.stringify({
+        id: 1,
+        jsonrpc: "2.0",
+        method: name === "tools/list" ? name : "tools/call",
+        params:
+          name === "tools/list"
+            ? { _meta: META }
+            : { _meta: META, arguments: args, name },
+      }),
+      headers: {
+        accept: "application/json, text/event-stream",
+        "content-type": "application/json",
+        "mcp-method": name === "tools/list" ? name : "tools/call",
+        ...(name === "tools/list" ? {} : { "mcp-name": name }),
+        "mcp-protocol-version": "2026-07-28",
+      },
+      method: "POST",
+    }),
+    { authInfo: auth }
+  );
+  const body = await res.text();
+  const data = body.split("\n").find((l) => l.startsWith("data:"));
+  const parsed = JSON.parse(data ? data.slice(5) : body);
+  if (!parsed.result) {
+    throw new Error(body);
+  }
+  return parsed.result;
+}
+
+const answerOf = async (name: string, args: Record<string, unknown>) => {
+  const r = await call(name, args);
+  expect(r.isError, r.content?.[0]?.text).toBe(false);
+  return JSON.parse(r.content[0].text);
+};
+
+/** An answer with each sealed token as one placeholder (each seal takes a fresh IV). */
+const steadyTokens = (a: unknown) =>
+  JSON.parse(JSON.stringify(a).replace(/cf_[\w-]+/g, "cf_token"));
+
+const ARGS: Record<string, Record<string, unknown>> = {
+  change_chat_marks: {
+    chats: [{ chat: chatRefOf("whatsapp", BEN) }],
+    pinned: 1,
+  },
+  read_chat_list: {},
+  read_chat_page: { chat: chatRefOf("whatsapp", BEN) },
+  read_message_versions: { message: `msg:whatsapp|${id("2")}` },
+  search_chat_messages: { q: "dinner" },
+};
+
+test("messaging-his-only: every Messaging tool refuses an agent's token and serves any app on his token, a model's connector included", async () => {
+  for (const [name, args] of Object.entries(ARGS)) {
+    // biome-ignore lint/performance/noAwaitInLoops: one tool at a time, each its own server
+    const agent = await call(name, args, AGENT);
+    expect(agent.isError).toBe(true);
+    expect(agent.content[0].text).toBe(NOT_HIS);
+    const his = await call(name, args);
+    expect(his.isError, name).toBe(false);
+  }
+});
+
+test("chat-list-offered-with-no-source: with no messaging source only read_chat_list is offered, and it answers no chats", async () => {
+  sources = [];
+  const listed = await call("tools/list", {});
+  expect(listed.tools.map((t: { name: string }) => t.name)).toEqual([
+    "read_chat_list",
+  ]);
+  const answer = await answerOf("read_chat_list", {});
+  expect(answer).toMatchObject({
+    archivedCount: 0,
+    chats: [],
+    earlier: null,
+    networkReach: [],
+    unreadChats: 0,
+  });
+  expectWire("read_chat_list_no_source", answer);
+});
+
+test("read_chat_page gives every file, link image and sticker as a sealed token naming its message and part, never a Mac path", async () => {
+  const page = await answerOf("read_chat_page", ARGS.read_chat_page as never);
+  const text = JSON.stringify(page);
+  expect(text).not.toContain("/made/up");
+  const [sticker, photo] = page.messages;
+  const named = (t: string) => chatFileOf(t, KEY);
+  expect(named(photo.files[0].token)).toEqual({
+    c: BEN,
+    i: id("2"),
+    p: { file: 0 },
+    s: "whatsapp",
+  });
+  expect(photo.files[0]).not.toContainKey("part");
+  expect(named(photo.link.image)?.p).toBe("preview");
+  expect(photo.link).not.toContainKey("hasImage");
+  expect(named(sticker.sticker.token)?.p).toBe("sticker");
+  // Sealed under another key, a token opens to nothing.
+  expect(chatFileOf(photo.files[0].token, "44".repeat(32))).toBeUndefined();
+  expectWire("read_chat_page", steadyTokens(page));
+  expectWire("read_chat_list", await answerOf("read_chat_list", {}));
+});
+
+test("read_message_versions gives an edited message's texts oldest first, none once he deleted it", async () => {
+  const versions = await answerOf(
+    "read_message_versions",
+    ARGS.read_message_versions as never
+  );
+  expect(versions.versions.map((v: { text: string }) => v.text)).toEqual([
+    "See you at 8",
+    "See you at dinner at 8",
+  ]);
+  expectWire("read_message_versions", versions);
+  deletions = { ...NO_DELETIONS, refs: new Set([`msg:whatsapp|${id("2")}`]) };
+  expect(
+    await answerOf("read_message_versions", ARGS.read_message_versions as never)
+  ).toEqual({ versions: [] });
+});
+
+test("search_chat_messages never answers his hidden messages; change_chat_marks answers the marks now", async () => {
+  indexChatsOnce(sources, NO_DELETIONS);
+  const found = await answerOf("search_chat_messages", { q: "dinner" });
+  expect(
+    found.hits.map((h: { message: { id: string } }) => h.message.id)
+  ).toEqual([`msg:whatsapp|${id("2")}`, `msg:whatsapp|${id("1")}`]);
+  expect(found.hits[0].chat).toMatchObject({
+    name: "Ben",
+    ref: chatRefOf("whatsapp", BEN),
+  });
+  expectWire("search_chat_messages", found);
+  const marks = await answerOf("change_chat_marks", {
+    chats: [{ chat: chatRefOf("whatsapp", BEN) }],
+    hide: [`msg:whatsapp|${id("2")}`],
+  });
+  expectWire("change_chat_marks", marks);
+  const after = await answerOf("search_chat_messages", { q: "dinner" });
+  expect(
+    after.hits.map((h: { message: { id: string } }) => h.message.id)
+  ).toEqual([`msg:whatsapp|${id("1")}`]);
+});

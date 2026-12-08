@@ -41,6 +41,7 @@ export const CONNECTOR_WRITES = [
   "answer_decision",
   "ask_main_session",
   "change_appointment",
+  "change_chat_marks",
   "change_directory_entry",
   "change_registered_agent",
   "change_setting",

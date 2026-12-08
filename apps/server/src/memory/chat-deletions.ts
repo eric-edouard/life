@@ -1,4 +1,5 @@
-import type { ChatMessage } from "../records/chat-message";
+import type { FilePart } from "../core/chat-file-token";
+import type { ChatFile, ChatMessage } from "../records/chat-message";
 import {
   blankCuts,
   cutsOn,
@@ -46,6 +47,23 @@ export const chatMessagesShownOf = (
       },
     ];
   });
+
+/**
+ * The file a chat file token names, as he may see it now: none once its message is gone, the file deleted on its own, or
+ * (a link preview's image) its message cut, as `chatMessagesShownOf` drops the link. Pure.
+ */
+export const chatFileShownOf = (
+  source: string,
+  id: string,
+  file: ChatFile,
+  part: FilePart,
+  d: Deletions
+): ChatFile | undefined =>
+  isMessageGone(source, id, d) ||
+  isGone(fileRefOf(file.ref), d) ||
+  (part === "preview" && cutsOf(source, id, d).length > 0)
+    ? undefined
+    : file;
 
 /** A message's versions as he may see them: none once it is gone or cut (a cut's digest matches only the text it was made on). Pure. */
 export const chatVersionsShownOf = <V>(

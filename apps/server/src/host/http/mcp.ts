@@ -14,6 +14,7 @@ import { HIS_WORD_TOOLS } from "./tools/his-word-tools";
 import { LIFE_STATUS_TOOLS } from "./tools/life-status-tools";
 import { MATTER_TOOLS } from "./tools/matter-tools";
 import { MEMORY_READ_TOOLS } from "./tools/memory-read-tools";
+import { MESSAGING_TOOLS } from "./tools/messaging-tools";
 import { MONEY_TOOLS } from "./tools/money-tools";
 import { TODO_LIST_TOOLS } from "./tools/todo-list-tools";
 
@@ -41,6 +42,7 @@ export const CONNECTOR_TOOLS = [
   ...TODO_LIST_TOOLS,
   ...APPOINTMENT_TOOLS,
   ...MONEY_TOOLS,
+  ...MESSAGING_TOOLS,
   ...EVENT_TOOLS,
 ];
 

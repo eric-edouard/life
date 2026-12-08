@@ -8,4 +8,4 @@ Logs are in `derived/log/YYYY-MM-DD.jsonl`; their `email.sent` lines are what ke
 
 **State, not rebuildable: keep it.** `settings.json` (the engine, `bun life engine`), `memory/nightly.json`, `memory/backup.json` (the schedule's tries), `memory/backfill.json` (the backfill range and how far it read), `watch/cursor.json` (where the watcher is in the voice server's feed), `chat-marks.json` and `chat-read-through.json` (his chat marks and where Life read each chat through: one writer, `changeChatMarks`).
 
-**Rebuildable and never exported (`KEPT_OUT`, `host/export.ts`):** `chat-search.sqlite`, the chat search index (`memory/chat-search-index.ts`): delete it and the next passes rebuild it in slices from each messaging source's own cursor.
+**Rebuildable and never exported (`KEPT_OUT`, `host/export.ts`):** `chat-search.sqlite`, the chat search index (`memory/chat-search-index.ts`): delete it and the next passes rebuild it in slices from each messaging source's own cursor; `chat-files/`, a chat file's thumbnails, playable and Lottie forms (`host/http/chat-files-routes.ts`), least recently served evicted past 2 GB, made again on the next ask.

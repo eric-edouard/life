@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { type Plist, readBplist, readKeyedArchive } from "../core/bplist";
-import type { FilePart } from "../core/chat-file";
+import type { FilePart } from "../core/chat-file-token";
 import { clock } from "../core/clock";
 import { HOME } from "../core/platform";
 import {
