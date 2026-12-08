@@ -38,6 +38,7 @@ import {
 import { type Copied, type Descriptor, isWithin, sourceFile } from "./contract";
 import {
   BRIDGES,
+  chatPicturesOf,
   configOf,
   ghostOf,
   ghostPicturesOf,
@@ -681,7 +682,10 @@ export const bridgedSource = (network: Network): Descriptor => {
     name,
     newest: () =>
       newestArchived(name, "select at from messages order by at desc limit 1"),
-    pictures: () => (isBridgeAdded(name) ? ghostPicturesOf(name) : []),
+    pictures: () =>
+      isBridgeAdded(name)
+        ? [...ghostPicturesOf(name), ...chatPicturesOf(name)]
+        : [],
     read: (since, before) => readBridged(network, since, before),
     ...("callOf" in network
       ? {

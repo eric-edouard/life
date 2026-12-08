@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { FULL, synapseWith } from "../test-data/matrix-homeserver-fixture";
 import {
   BRIDGES,
+  chatPicturesOf,
   ghostOf,
   readHomeserverRooms,
   roomFeaturesOf,
@@ -74,4 +75,31 @@ test("a bridge's ghost is its username template over a localpart; the default te
   expect(ghostOf("plain", "u1")).toBe("@plain_u1:life.local");
   rmSync(join(BRIDGES, "ghosted"), { force: true, recursive: true });
   rmSync(join(BRIDGES, "plain"), { force: true, recursive: true });
+});
+
+test("a bridge's group portals give their avatars as chat pictures by room; a DM's, a roomless or a missing file gives none", () => {
+  const bridges = join(BRIDGES, "..", `cp-${crypto.randomUUID()}`);
+  expect(chatPicturesOf("line", bridges)).toEqual([]);
+  mkdirSync(join(bridges, "line"), { recursive: true });
+  const synapse = join(bridges, "synapse", "homeserver.db");
+  const media = join(bridges, "synapse", "media_store/local_content/ab/cd");
+  mkdirSync(media, { recursive: true });
+  writeFileSync(join(media, "group"), "group-image");
+  writeFileSync(join(media, "dm"), "dm-image");
+  const db = new Database(join(bridges, "line", "line.db"));
+  db.run(
+    "create table portal (id text, mxid text, room_type text not null default '', avatar_mxc text)"
+  );
+  db.run(`insert into portal values
+    ('g1', '!club:life.local', 'group_dm', 'mxc://life.local/abcdgroup'),
+    ('d1', '!sam:life.local', 'dm', 'mxc://life.local/abcddm'),
+    ('g2', null, '', 'mxc://life.local/abcdgroup'),
+    ('g3', '!gone:life.local', '', 'mxc://life.local/abcdgone'),
+    ('g4', '!plain:life.local', '', '')`);
+  db.close();
+  const pictures = chatPicturesOf("line", bridges, synapse);
+  expect(
+    pictures.map((p) => [p.chat, Buffer.from(p.bytes).toString()])
+  ).toEqual([["!club:life.local", "group-image"]]);
+  rmSync(bridges, { force: true, recursive: true });
 });

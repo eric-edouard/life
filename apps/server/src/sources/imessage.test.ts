@@ -1,5 +1,8 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { HOUR } from "../core/clock";
 import { imessageFixture } from "../test-data/store-fixtures";
 import { handleKey } from "./contacts";
@@ -8,6 +11,7 @@ import {
   imessageLinkOf,
   incomingImessage,
   readImessage,
+  readImessageChatPictures,
   textFromAttributedBody,
   toAppleNs,
 } from "./imessage";
@@ -97,4 +101,41 @@ test("a read a millisecond wide holds the message at its start: the bounds keep 
     path,
   });
   expect(read.map((e) => e.text)).toEqual(["hello"]);
+});
+
+test("a group's photo is its properties' groupPhotoGuid attachment, by its chat key; a 1:1, a photoless group or a missing file gives none", () => {
+  const dir = mkdtempSync(join(tmpdir(), "imessage-groups-"));
+  const path = join(dir, "chat.db");
+  expect(readImessageChatPictures(path)).toEqual([]);
+  writeFileSync(join(dir, "photo.jpg"), "group-photo");
+  // A made-up `chat.properties`, written by `plutil -convert binary1`: {groupPhotoGuid: "at_0_GROUP-PHOTO"}.
+  const properties = Buffer.from(
+    "YnBsaXN0MDDRAQJeZ3JvdXBQaG90b0d1aWRfEBBhdF8wX0dST1VQLVBIT1RPCAsaAAAAAAAAAQEAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAC0=",
+    "base64"
+  );
+  const db = new Database(path);
+  db.run(
+    "create table chat (ROWID integer primary key, chat_identifier text, style integer, properties blob)"
+  );
+  db.run("create table attachment (guid text, filename text)");
+  const chat = db.query(
+    "insert into chat (chat_identifier, style, properties) values (?, ?, ?)"
+  );
+  chat.run("chat100", 43, properties);
+  chat.run("+15550001111", 45, properties);
+  chat.run("chat200", 43, null);
+  chat.run("chat300", 43, Buffer.from("not a plist"));
+  db.run("insert into attachment values ('at_0_GROUP-PHOTO', ?)", [
+    join(dir, "photo.jpg"),
+  ]);
+  db.close();
+  expect(
+    readImessageChatPictures(path).map((p) => [
+      p.chat,
+      Buffer.from(p.bytes).toString(),
+    ])
+  ).toEqual([["chat100", "group-photo"]]);
+  rmSync(join(dir, "photo.jpg"));
+  expect(readImessageChatPictures(path)).toEqual([]);
+  rmSync(dir, { force: true, recursive: true });
 });

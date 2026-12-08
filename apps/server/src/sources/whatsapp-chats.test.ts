@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { archivedMessageId } from "./archived";
@@ -8,6 +8,7 @@ import { toAppleS } from "./imessage";
 import {
   openWhatsapp,
   readWhatsapp,
+  readWhatsappChatPictures,
   readWhatsappLidPhones,
   whatsappChatKeyOf,
   whatsappChatKeysOf,
@@ -348,4 +349,28 @@ test("whatsapp-lid-one-phone: a @lid the bridge and the address book map to two 
       expect(whatsappChatKeyOf(key, lids)).toBe(chat);
     }
   }
+});
+
+test("a WhatsApp group's own picture is its profile picture item's file, by its @g.us id; a person's or a pathless item gives none", () => {
+  const source = mkdtempSync(join(tmpdir(), "wa-groups-"));
+  const db = new Database(join(source, "ChatStorage.sqlite"));
+  db.run(
+    "create table ZWAPROFILEPICTUREITEM (Z_PK integer, ZJID text, ZPATH text)"
+  );
+  db.run(`insert into ZWAPROFILEPICTUREITEM values
+    (1, '120@g.us', 'Media/Profile/120-1.thumb'),
+    (2, '155@s.whatsapp.net', 'Media/Profile/155-1.thumb'),
+    (3, '121@g.us', null),
+    (4, '122@g.us', 'Media/Profile/122-1.thumb')`);
+  db.close();
+  mkdirSync(join(source, "Media/Profile"), { recursive: true });
+  writeFileSync(join(source, "Media/Profile/120-1.thumb"), "group-image");
+  writeFileSync(join(source, "Media/Profile/155-1.thumb"), "person-image");
+  expect(
+    readWhatsappChatPictures(source).map((p) => [
+      p.chat,
+      Buffer.from(p.bytes).toString(),
+    ])
+  ).toEqual([["120@g.us", "group-image"]]);
+  rmSync(source, { force: true, recursive: true });
 });

@@ -106,6 +106,36 @@ export function ghostPicturesOf(
   return pictures;
 }
 
+/**
+ * The pictures a bridge's group chats show (chat pictures): each non-DM portal's avatar the homeserver keeps, by its
+ * room, the chat key bridged reads use. A portal's `room_type` tells a group from a DM (a bridge sets a DM's avatar
+ * too). None when the bridge isn't on this Mac.
+ */
+export function chatPicturesOf(
+  bridge: string,
+  bridges = BRIDGES,
+  synapse = SYNAPSE
+): Picture[] {
+  return (
+    withBridgeDb(
+      bridge,
+      (db) =>
+        db
+          .query<{ room: string; url: string }, []>(
+            "select mxid as room, avatar_mxc as url from portal where mxid is not null and room_type != 'dm' and avatar_mxc like 'mxc://%'"
+          )
+          .all()
+          .flatMap((r) => {
+            const file = mediaOf(r.url, synapse);
+            return file && existsSync(file)
+              ? [{ bytes: readFileSync(file), chat: r.room, handles: [] }]
+              : [];
+          }),
+      bridges
+    ) ?? []
+  );
+}
+
 /** The homeserver's database opened for `read`; none when it isn't on this Mac. */
 export function withHomeserver<T>(synapse: string, read: (hs: Database) => T) {
   if (!existsSync(synapse)) {

@@ -1,5 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { constants, copyFileSync, existsSync, mkdirSync } from "node:fs";
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { clock, DAY, SECOND } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
@@ -20,7 +26,7 @@ import {
   readArchived,
 } from "./archived";
 import { PHONE_WRITTEN } from "./contacts";
-import { type Copied, sourceFile } from "./contract";
+import { type Copied, type Picture, sourceFile } from "./contract";
 import { fromAppleS, toAppleS } from "./imessage";
 import {
   BRIDGES,
@@ -275,17 +281,49 @@ export const senderOf = (phones: Map<string, string>) => (jid: string) =>
   phones.get(jid) ?? phoneOf(jid) ?? jid;
 
 /**
- * The pictures WhatsApp people show, as the bridge keeps them, each by Life's sender: a ghost's id (a phone's digits
- * or `lid-<n>`, `whatsappGhostOf`) read back as its WhatsApp id. None while the bridge isn't added.
+ * The pictures WhatsApp shows: people's as the bridge keeps them, each by Life's sender (a ghost's id, a phone's digits
+ * or `lid-<n>`, `whatsappGhostOf`, read back as its WhatsApp id), none while the bridge isn't added; and each group's
+ * own (`readWhatsappChatPictures`).
  */
-export function readWhatsappPictures(whatsapp = WHATSAPP) {
+export function readWhatsappPictures(whatsapp = WHATSAPP): Picture[] {
+  const groups = readWhatsappChatPictures(whatsapp);
   if (!isBridgeAdded("whatsapp")) {
-    return [];
+    return groups;
   }
   const sender = senderOf(phonesOfLids(whatsapp));
-  return ghostPicturesOf("whatsapp", (id) => [
-    sender(id.startsWith("lid-") ? `${id.slice(4)}@lid` : whatsappJidOf(id)),
-  ]);
+  return [
+    ...ghostPicturesOf("whatsapp", (id) => [
+      sender(id.startsWith("lid-") ? `${id.slice(4)}@lid` : whatsappJidOf(id)),
+    ]),
+    ...groups,
+  ];
+}
+
+/**
+ * Each group's own picture (a chat picture) as the Mac app keeps it: `ZWAPROFILEPICTUREITEM`'s file for an `@g.us`
+ * id (a path under the app's container), by that id, the group's chat key. None without the app's store.
+ */
+export function readWhatsappChatPictures(whatsapp = WHATSAPP): Picture[] {
+  const file = join(whatsapp, "ChatStorage.sqlite");
+  if (!existsSync(file)) {
+    return [];
+  }
+  const db = openReadOnly(file);
+  try {
+    return db
+      .query<{ chat: string; path: string }, []>(
+        "select ZJID as chat, ZPATH as path from ZWAPROFILEPICTUREITEM where ZJID like '%@g.us' and ZPATH is not null order by Z_PK"
+      )
+      .all()
+      .flatMap((r) => {
+        const picture = join(whatsapp, r.path);
+        return existsSync(picture)
+          ? [{ bytes: readFileSync(picture), chat: r.chat, handles: [] }]
+          : [];
+      });
+  } finally {
+    db.close();
+  }
 }
 
 /** Messages since `since` as events, oldest first. The sender is `+<phone>` when known, else the WhatsApp id. */
