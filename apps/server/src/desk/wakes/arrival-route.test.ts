@@ -6,7 +6,7 @@ import { clock, MIN } from "../../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
 import { setSettings } from "../../core/settings";
-import { queuedEvents } from "../../host/desk-read";
+import { type AssignmentRow, queuedEvents } from "../../host/desk-read";
 import { ARRIVAL_CONFIRMED, MATTER_HANDED_BACK } from "../../host/events";
 import { MATTER_WOKE, type MatterWake } from "../../host/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/deletions";
@@ -35,6 +35,7 @@ import {
 } from "./arrival-route";
 import { queue } from "./event-queue";
 import { pollHandBacks } from "./hand-back";
+import { assignmentWakeOf, readIsHeld } from "./steer-running-turns";
 
 // Unified `matter.woke` routing (#2443, C2): watch matches, `until` expiries, and observer news route facts-only wakes
 // to the worker holding the matter's `matter_work` lease, respecting `ownerHoldsSince` / `control === "owner"`.
@@ -412,6 +413,49 @@ test("an arrival about someone under his out mode wakes no worker and is marked 
   expect(
     readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state)
   ).toEqual(["offered"]);
+});
+
+// Regression case: out-mode-pauses-handed-out-wakes
+test("out-mode-pauses-handed-out-wakes: under his out mode a handed-out assignment wakes only on his words; one he started still wakes (#2302)", () => {
+  const s = setup();
+  const kitId = "matter_00000000c402";
+  seedMatters([
+    arrivalMatterOf(
+      "whatsapp|whatsapp:12",
+      ["person:test-kit"],
+      clock().toISOString(),
+      0,
+      kitId
+    ),
+  ]);
+  const handed = openAssignment(s.desk, "agt_handed", {
+    matter: kitId,
+    openedBy: "desk",
+  });
+  const started = openAssignment(s.desk, "agt_started", {
+    matter: kitId,
+    openedBy: "owner",
+  });
+  const rowOf = (id: string) => {
+    const row = s.desk.db
+      .query<AssignmentRow, [string]>("select * from assignment where id = ?")
+      .get(id);
+    if (!row) {
+      throw new Error(`no assignment ${id}`);
+    }
+    return row;
+  };
+  const wakes = (id: string) =>
+    assignmentWakeOf(s.desk.db, rowOf(id), readIsHeld(), () => false) !== null;
+  // Each first turn is due.
+  expect([wakes(handed), wakes(started)]).toEqual([true, true]);
+  recordInstruction({
+    effect: "out",
+    said: "Leave everything about Kit to my other assistant",
+    scope: "person:test-kit",
+    text: "Life does nothing unasked about Kit.",
+  });
+  expect([wakes(handed), wakes(started)]).toEqual([false, true]);
 });
 
 test("he answered after an arrival's newest line: no worker wakes; a line of his before it, or none, still wakes", async () => {
