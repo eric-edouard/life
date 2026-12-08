@@ -9,7 +9,6 @@ import { RULES_HEADING } from "../../core/names";
 import { cliEnv } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { settings } from "../../core/settings";
-import { AGENT_CONTEXT_TOKENS } from "../../models/llm";
 import { readClaudeAuthStatus } from "../../models/providers/claude";
 import {
   SEND_GUARD_HOOK,
@@ -24,7 +23,12 @@ import {
 } from "./claude-result-hook";
 import { denyPreToolUse } from "./claude-turn-hooks";
 import { hostReadsOf, isSecondLifeReading } from "./connector-reads";
-import { type Agent, READS_SERVER, SILENT_MODEL_MS } from "./contract";
+import {
+  AGENT_CONTEXT_TOKENS,
+  type Agent,
+  READS_SERVER,
+  SILENT_MODEL_MS,
+} from "./contract";
 import { loginEnvLess, readSendFacts, replayProxyOf } from "./host-sessions";
 import { pruneResults } from "./tool-results";
 

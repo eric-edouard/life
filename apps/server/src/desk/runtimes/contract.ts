@@ -16,6 +16,16 @@ export const DOOR_KEY_ENV = "LIFE_DESK_KEY";
  */
 export const SILENT_MODEL_MS = 30_000;
 
+/**
+ * The context a desk agent's session holds before it compacts, on every runtime (the owner's word of 4 Dec 2026: 300k,
+ * not 200k). What derives from an agent's window (pi's compaction, a tool result kept out, a move's delta) reads it.
+ */
+export const AGENT_CONTEXT_TOKENS = 300_000;
+
+/** An agent's window on a model of `modelWindow` tokens: `AGENT_CONTEXT_TOKENS`, or the model's own when smaller. */
+export const agentWindowOf = (modelWindow: number) =>
+  Math.min(modelWindow, AGENT_CONTEXT_TOKENS);
+
 /** Every this many tool calls of a turn's own thread, `Agent.inForce` is said again (Claude, Codex), so a long turn keeps his context fresh. */
 export const IN_FORCE_EVERY = 20;
 

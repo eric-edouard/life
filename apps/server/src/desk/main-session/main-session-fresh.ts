@@ -1,7 +1,6 @@
 import { clock, HOUR, MIN } from "../../core/clock";
 import { isAskSqlOf } from "../../desk-store/ask-files";
-import { AGENT_CONTEXT_TOKENS } from "../../models/llm";
-import type { Runtime } from "../runtimes/contract";
+import { AGENT_CONTEXT_TOKENS, type Runtime } from "../runtimes/contract";
 import type { Desk } from "../store/desk-store";
 
 // The main session's size rules: a big session quiet for a while is compacted in the background (his yes, 6 Dec 2026), so
