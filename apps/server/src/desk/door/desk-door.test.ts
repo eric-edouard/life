@@ -204,6 +204,42 @@ test("an agent's card comes back as its preview, asked only when repeated unchan
   expect(JSON.parse(done.text ?? "{}").id).toMatch(DECISION_ID);
 });
 
+// Each door tool declares its access and data-ness (`tool()`): its reads alone are read-only, and their answers come as
+// data, but `read_packet`, Life's own contract with the agent.
+test("a worker's door marks only its reads read-only, and wraps their answers as data but its packet", async () => {
+  const id = agent();
+  const { key } = doorOf(id);
+  const res = await fetchDoor(
+    new Request(`http://127.0.0.1/mcp/${id}`, {
+      body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "tools/list" }),
+      headers: {
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${key}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+    })
+  );
+  const data = (await res.text())
+    .split("\n")
+    .find((l) => l.startsWith("data:"));
+  const { tools } = JSON.parse(data?.slice(5) ?? "{}").result as {
+    tools: { annotations: { readOnlyHint: boolean }; name: string }[];
+  };
+  for (const t of tools) {
+    expect([t.name, t.annotations.readOnlyHint]).toEqual([
+      t.name,
+      t.name.startsWith("read_"),
+    ]);
+  }
+  const asked = await askCard(id, key, planAsk("Test: data?"));
+  const decision = JSON.parse(asked.text ?? "{}").id as string;
+  const read = await call(id, key, "read_decision", { decision });
+  expect(read.text).toStartWith('<life-data from="read_decision"');
+  const packet = await call(id, key, "read_packet", {});
+  expect(packet.text).not.toContain("<life-data");
+});
+
 // No plan card (his yes of 25 Nov 2026): an agent may wait or finish with no card, whoever opened its assignment.
 test("a new agent may wait or finish with no card", async () => {
   const id = agent();

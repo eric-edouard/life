@@ -12,7 +12,7 @@ import {
   requestDecision,
 } from "../../memory/decisions/agent-questions";
 import { buildServer } from "./mcp";
-import { tool } from "./mcp-tool";
+import { lifeServerOf, tool } from "./mcp-tool";
 
 // `report` (`mcp-tool.ts`) relies on the SDK upgrading to SSE when a handler notifies; only 2026-07-28 exists.
 
@@ -50,7 +50,7 @@ test("answer_decision streams its plan and steps on a progress token, and a repe
           }) as never
       )
   );
-  const handler = createMcpHandler(() => buildServer());
+  const handler = createMcpHandler(() => buildServer().mcp);
   const call = async (meta: object) => {
     const res = await handler.fetch(
       new Request("https://life.example.test/mcp", {
@@ -115,14 +115,23 @@ test("answer_decision streams its plan and steps on a progress token, and a repe
 });
 
 test("the mcp.call line keeps a run of one step (a streamed answer's words) as one entry with its count", async () => {
-  const server = new McpServer({ name: "test", version: "1" });
-  tool(server, "repeat", "A made-up tool.", z.object({}), (_a, _g, call) => {
-    for (const step of ["plan", "words", "words", "words", "done"]) {
-      call.report({ step });
-    }
-    return Promise.resolve("ok");
+  const server = lifeServerOf(
+    "connector",
+    new McpServer({ name: "test", version: "1" })
+  );
+  tool(server, {
+    access: "read",
+    input: z.object({}),
+    name: "repeat",
+    run: (_a, call) => {
+      for (const step of ["plan", "words", "words", "words", "done"]) {
+        call.report({ step });
+      }
+      return Promise.resolve("ok");
+    },
+    says: "A made-up tool.",
   });
-  await createMcpHandler(() => server).fetch(
+  await createMcpHandler(() => server.mcp).fetch(
     new Request("https://life.example.test/mcp", {
       body: JSON.stringify({
         id: 1,

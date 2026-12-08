@@ -12,25 +12,21 @@ import { dayNow } from "../../memory/zones";
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
 // The connector (`mcp.ts`) and the desk's door (`desk/door/door-mcp.ts`) both register theirs through `tool()`.
 
-export const READ_ONLY = {
-  destructiveHint: false,
-  openWorldHint: false,
-  readOnlyHint: true,
-};
-// `correct_memory`, `change_directory_entry` and `change_todo_item` stay on the `life:read` token: one owner, checked by `sub`. `correct_memory` is destructive (a merge
-// of two people is hard to undo), so clients ask first.
-export const WRITES = {
+// How a tool's access shows to clients (MCP's annotations). `correct_memory`, `change_directory_entry` and `change_todo_item`
+// stay on the `life:read` token: one owner, checked by `sub`. A `write` is destructive (a merge of two people is hard to
+// undo), so clients ask first; a `reversible` write (`change_todo_item`: his own Reminders, a remove goes to Recently
+// Deleted, and Life's ledger) loses nothing and is easy to undo: not destructive, so an agent uses it unattended.
+const WRITES = {
   destructiveHint: true,
   idempotentHint: false,
   openWorldHint: false,
   readOnlyHint: false,
 };
-
-/**
- * `change_todo_item` writes, but only his own Reminders (a remove goes to Recently Deleted) and Life's ledger, and
- * nothing it does is lost or hard to undo: not destructive, so an agent uses it unattended.
- */
-export const REVERSIBLE = { ...WRITES, destructiveHint: false };
+const ANNOTATIONS = {
+  read: { destructiveHint: false, openWorldHint: false, readOnlyHint: true },
+  reversible: { ...WRITES, destructiveHint: false },
+  write: WRITES,
+};
 
 /** What an agent's token may not write: his own words (`tell_life`), his answer to a check, his Remove of an appointment. */
 export const NOT_HIS =
@@ -39,8 +35,8 @@ export const NOT_HIS =
 /** `run` for his own token alone: a paired agent's call is refused (`NOT_HIS`). */
 export const hisOnly =
   <S extends z.ZodObject>(run: Tool<S>): Tool<S> =>
-  (args, agent, call) =>
-    agent ? Promise.reject(new Error(NOT_HIS)) : run(args, agent, call);
+  (args, caller) =>
+    caller.agent ? Promise.reject(new Error(NOT_HIS)) : run(args, caller);
 
 /** What a call carries beside its arguments: `report` sends one step of an action as it passes (a `notifications/progress` message; nothing without a progress token), `answerKey` is the app's key for one tap (`_meta` `life/answerKey`) and `reader` who its answer is handed to (`readerOf`). */
 export interface ToolCall {
@@ -49,12 +45,30 @@ export interface ToolCall {
   report: (step: Record<string, unknown>) => void;
 }
 
-/** A tool's work: its arguments, the caller's agent (its grant's agent claim), none for a plain app, and its call. */
+/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the door's agent). */
+export interface Caller extends ToolCall {
+  agent?: string;
+}
+
+/** A tool's work: its arguments and its caller. */
 export type Tool<S extends z.ZodObject> = (
   args: z.infer<S>,
-  agent: string | undefined,
-  call: ToolCall
+  caller: Caller
 ) => Promise<string | Record<string, unknown> | readonly unknown[] | null>;
+
+/**
+ * One tool: its `name`, `says` (its description whole, or what it is for then its page, `toolPageOf`), its `input`, its
+ * `access` (never a default: a tool is never a write by omission), `isData` (its answers are data, wrapped as such where
+ * they are made, `asDataOf`; by default each read an agent makes, his own app's staying plain JSON) and its `run`.
+ */
+export interface ToolDefinition<S extends z.ZodObject> {
+  access: keyof typeof ANNOTATIONS;
+  input: S;
+  isData?: boolean;
+  name: string;
+  run: Tool<S>;
+  says: string | readonly [says: string, page: string];
+}
 
 const respond = (body: string, isError: boolean) => ({
   content: [{ text: body, type: "text" as const }],
@@ -85,7 +99,7 @@ async function answer(
   }
 }
 
-/** The most a read gives an agent on the door's reads (`READERS`), in characters: about 8k tokens, a fraction of its context. */
+/** The most a read gives an agent on the reads-only server (`mode` `reads`), in characters: about 8k tokens, a fraction of its context. */
 const READ_BUDGET = 30_000;
 
 /**
@@ -202,55 +216,65 @@ const unchecked = (s: z.ZodObject) => ({
   "~standard": { ...s["~standard"], validate: (value: unknown) => ({ value }) },
 });
 
-/** The servers built for his own Life's main session and agents on pi, and a frozen copy's (`buildServer(true)`, `isSecondLifeReading`): a tool that is not `READ_ONLY` is never theirs, and a read stays within `READ_BUDGET`. */
-export const READERS = new WeakSet<McpServer>();
-
 /**
- * The desk's doors (`desk/door/door-mcp.ts`): in a replayed copy their writes are its agents' own state (a card, a wait, a
+ * A server of Life's tools and its `mode`: `connector`, his apps' and paired agents'; `reads`, the connector's reads
+ * alone, for his own Life's main session and agents on pi and a frozen copy's (`buildServer("reads")`,
+ * `isSecondLifeReading`): a tool that is not a `read` is never theirs, and a read stays within `READ_BUDGET`; `door`, a
+ * desk agent's (`desk/door/door-mcp.ts`): in a replayed copy its writes are its agents' own state (a card, a wait, a
  * note), so they run there as well as being kept as intents; a write at the connector is only kept, never done.
+ * `pages`: each tool's page, its full answer and argument rules, opened with `fetch("ask/<tool>")`: kept out of its
+ * description, so a client loads it only for a tool it uses.
  */
-export const DOORS = new WeakSet<McpServer>();
+export interface LifeServer {
+  mcp: McpServer;
+  mode: "connector" | "door" | "reads";
+  pages: Map<string, string>;
+}
 
-/** A read by his own app: his token (no agent claim), on the full server (the reads-only one serves the desk's agents at the door). */
-export const isHisRead = (server: McpServer, agent?: string) =>
-  !(agent || READERS.has(server));
+/** A new server of `mode`, over `mcp`, with no page yet. */
+export const lifeServerOf = (
+  mode: LifeServer["mode"],
+  mcp: McpServer
+): LifeServer => ({ mcp, mode, pages: new Map() });
 
-/** Each tool's page, its full answer and argument rules, opened with `fetch("ask/<tool>")`: kept out of its description, so a client loads it only for a tool it uses. */
-const PAGES = new WeakMap<McpServer, Map<string, string>>();
+/** A read by his own app: his token (no agent claim), on the connector (the reads-only server serves agents). */
+export const isHisRead = (server: LifeServer, agent?: string) =>
+  server.mode === "connector" && !agent;
 
 /** The page `fetch("ask/<tool>")` opens; none for another id. */
-export const toolPageOf = (server: McpServer, id: string) =>
-  id.startsWith("ask/") ? PAGES.get(server)?.get(id.slice(4)) : undefined;
+export const toolPageOf = (server: LifeServer, id: string) =>
+  id.startsWith("ask/") ? server.pages.get(id.slice(4)) : undefined;
 
 /**
- * Registers one tool, its description given whole or as what it is for then its page (`toolPageOf`); `isData`: its answers are data, wrapped as such where they are made (`asDataOf`); by default each
- * read an agent makes (a reads-only server's, `READERS`, or a paired agent's token), his own app's staying plain JSON. Each call logs
+ * Registers one tool (`ToolDefinition`); on the reads-only server, only a read. Each call logs
  * who asked (OAuth client, agent claim), its arguments' names, whether the tool only reads (`read`), and what surfaced
  * without its text: length, cited ids, error and, for an error, its class (`refused`), and the steps it reported with
  * their ms.
  */
 export function tool<S extends z.ZodObject>(
-  server: McpServer,
-  name: string,
-  description: string | readonly [says: string, page: string],
-  inputSchema: S,
-  run: Tool<S>,
-  annotations = READ_ONLY,
-  isData?: boolean
+  server: LifeServer,
+  {
+    access,
+    input: inputSchema,
+    isData,
+    name,
+    run,
+    says: description,
+  }: ToolDefinition<S>
 ) {
-  if (READERS.has(server) && annotations !== READ_ONLY) {
+  if (server.mode === "reads" && access !== "read") {
     return;
   }
+  const annotations = ANNOTATIONS[access];
   const [says, page] =
     typeof description === "string" ? [description] : description;
   if (page) {
-    PAGES.set(server, (PAGES.get(server) ?? new Map()).set(name, page));
+    server.pages.set(name, page);
   }
-  // An agent's reads at the door stay within `READ_BUDGET`; his own app's are whole.
-  const readsBudget = READERS.has(server)
-    ? READ_BUDGET
-    : Number.POSITIVE_INFINITY;
-  server.registerTool(
+  // An agent's reads on the reads-only server stay within `READ_BUDGET`; his own app's are whole.
+  const readsBudget =
+    server.mode === "reads" ? READ_BUDGET : Number.POSITIVE_INFINITY;
+  server.mcp.registerTool(
     name,
     {
       annotations,
@@ -266,7 +290,9 @@ export function tool<S extends z.ZodObject>(
       // Every step reported, with its ms from the call's start: where a slow action spent its time; a run of one step (a
       // streamed answer's `words`) is one entry with its `count`.
       const steps: { count?: number; ms: number; step: unknown }[] = [];
-      const call: ToolCall = {
+      const agent = agentIn(ctx.http?.authInfo);
+      const caller: Caller = {
+        agent,
         ...(typeof key === "string" ? { answerKey: key } : {}),
         reader: readerOf(ctx.http?.authInfo),
         report: (step) => {
@@ -296,9 +322,8 @@ export function tool<S extends z.ZodObject>(
           }
         },
       };
-      const agent = agentIn(ctx.http?.authInfo);
       const isDataCall =
-        isData ?? (annotations === READ_ONLY && !isHisRead(server, agent));
+        isData ?? (access === "read" && !isHisRead(server, agent));
       const isReplayed = isReplayedCopy();
       const parsed = inputSchema.safeParse(
         isReplayed && annotations.readOnlyHint
@@ -311,7 +336,7 @@ export function tool<S extends z.ZodObject>(
           // door's runs, inside the copy, whose outward exits all refuse (`refuseOutwardInCopy`).
           if (isReplayed && !annotations.readOnlyHint) {
             recordIntent({ agent, args, tool: name });
-            if (!DOORS.has(server)) {
+            if (server.mode !== "door") {
               return Promise.resolve(RECORDED);
             }
           }
@@ -320,7 +345,7 @@ export function tool<S extends z.ZodObject>(
               `Invalid arguments: ${z.prettifyError(parsed.error)}`
             );
           }
-          return run(parsed.data as z.infer<S>, agent, call);
+          return run(parsed.data as z.infer<S>, caller);
         },
         readsBudget,
         isDataCall ? name : undefined
@@ -328,7 +353,7 @@ export function tool<S extends z.ZodObject>(
       await sent;
       const body = result.content.map((c) => c.text).join("");
       log("mcp.call", {
-        ...callerOf(ctx.http?.authInfo, call.reader),
+        ...callerOf(ctx.http?.authInfo, caller.reader),
         args: isMeasuredCopy() ? cut(args) : argNamesOf(args),
         chars: body.length,
         error: result.isError,
