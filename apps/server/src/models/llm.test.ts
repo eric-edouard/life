@@ -41,7 +41,12 @@ test("a model reply: bare or fenced JSON, and a self-correction's last object wi
       '```json\n{"a": 1}\n```\n\nCorrection: `a` is wrong.\n\n```json\n{"a": 2}\n```'
     )
   ).toEqual({ a: 2 });
-  expect(() => extractJson("no json")).toThrow();
+  // Regression case cli-reply-not-json: a CLI's unparseable reply logged SyntaxError where a router's logged not_json.
+  for (const text of ["no json", "{not json}"]) {
+    expect(() => extractJson(text)).toThrow(
+      expect.objectContaining({ name: "not_json" })
+    );
+  }
 });
 
 test("LIFE_LLM: engine/model[/effort] on a copy of the data, refused on his own", () => {
