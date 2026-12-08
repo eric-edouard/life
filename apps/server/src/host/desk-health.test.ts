@@ -13,7 +13,6 @@ import {
   lastNeedsYouOf,
   needsYouRowOf,
   peopleRowsOf,
-  splitAnchorsOf,
   stoppedOnRunningOf,
 } from "./desk-health";
 
@@ -41,15 +40,15 @@ const agent = (id: string, status: string, steps: string[]) => ({
 });
 const hold = (
   agentId: string,
-  step: string,
+  matterId: string,
   over: Partial<AgentHold> = {}
 ) => ({
   agent: agentId,
   closedAt: null,
+  matterId,
   openedBy: "owner" as const,
   outcome: null,
   status: "active" as AgentStatus,
-  step,
   whyNotStarted: null,
   ...over,
 });
@@ -74,29 +73,13 @@ test("an active agent whose matter is not running is an oddity; a stopped one, o
 
 test("a matter held by two agents, active or stopped, is an oddity; an ended one does not count", () => {
   const two = heldByTwoOf(book, [
-    hold("agt_1", "obs_a"),
-    hold("agt_2", "obs_a", { status: "stopped" }),
-    hold("agt_3", "obs_b"),
-    hold("agt_4", "obs_b", { closedAt: "2026-11-10T09:00:00.000Z" }),
+    hold("agt_1", "a"),
+    hold("agt_2", "a", { status: "stopped" }),
+    hold("agt_3", "b"),
+    hold("agt_4", "b", { closedAt: "2026-11-10T09:00:00.000Z" }),
   ]);
   expect(two).toEqual([
     { name: "Desk health · Matter a", relation: "held by agt_1 and agt_2" },
-  ]);
-});
-
-test("an agent whose anchors no one matter holds all of is an oddity; one ended is not", () => {
-  const rows = splitAnchorsOf(
-    [
-      agent("agt_1", "waiting", ["obs_a", "obs_b"]),
-      agent("agt_2", "stopped", ["obs_a"]),
-      agent("agt_3", "ended", ["obs_a", "obs_b"]),
-      agent("agt_4", "waiting", ["obs_gone"]),
-    ],
-    find
-  );
-  expect(rows.map((r) => r.name)).toEqual([
-    "Desk health · agt_1",
-    "Desk health · agt_4",
   ]);
 });
 
@@ -136,8 +119,8 @@ test("coverage counts the matters to do and those an active agent holds, then na
   const ids = (...x: string[]) => new Set(x);
   const matters = ["p", "x", "h", "s", "r", "v", "n"].map((id) => matter(id));
   const HOLDS: Record<string, AgentHold> = {
-    h: hold("agt_1", "obs_h"),
-    s: hold("agt_2", "obs_s", { status: "stopped" }),
+    h: hold("agt_1", "h"),
+    s: hold("agt_2", "s", { status: "stopped" }),
   };
   const facts: HandOutFacts = {
     agentFor: (v) => (v.id === "n" ? undefined : "agt_1"),
@@ -204,7 +187,6 @@ test("an agent on the matter he chose, sharing its step with a done one, is at w
     matter: { id: "chosen" },
   };
   expect(activeOnIdleMatterOf([on], tied)).toEqual([]);
-  expect(splitAnchorsOf([on], tied)).toEqual([]);
   expect(
     decisionOnIdleMatterOf(
       [

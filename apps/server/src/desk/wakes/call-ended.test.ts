@@ -490,8 +490,8 @@ test("two calls that ended make one wake that carries both", async () => {
 test("a call the agent's own wait and its matter's both want wakes the matter's, once, poll after poll", async () => {
   const { agent, calls, desk, heard, poll, queued } = await calling();
   const matter = openAssignment(desk, agent, {
+    matter: "obs_test_call",
     openedBy: "owner",
-    steps: ["obs_test_call"],
   });
   writeWait(
     desk.db,

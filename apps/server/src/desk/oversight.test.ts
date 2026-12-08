@@ -9,7 +9,7 @@ import { changeRegisteredAgent } from "../host/change-registered-agent";
 import {
   readActiveAgentOf,
   readAgentSection,
-  readAgentsOnSteps,
+  readAgentsOnMatter,
   readRegisteredAgents,
 } from "../host/registered-agents";
 import { deskCard } from "../host/status/desk-card";
@@ -49,24 +49,31 @@ test("his word starts a worker, named, in its own folder, with no role", async (
 });
 
 test("his word on a matter gives it to the agent that takes it; a bad start is refused, saying why", async () => {
-  const matter = "obs_00000000a1f1";
-  await withMatters([matterView("matter_00000000a1f1", [matter])], async () => {
-    const given = await applied({ action: "start", steps: [matter] });
+  const step = "obs_00000000a1f1";
+  const matter = "matter_00000000a1f1";
+  await withMatters([matterView(matter, [step])], async () => {
+    const given = await applied({ action: "start", matter, steps: [step] });
     expect(given).toMatchObject({ agent_id: worker, error: null });
     const s = desk.db
       .query<{ opened_by: string; said: string | null }, [string]>(
-        "select s.opened_by, s.said from assignment s join anchor n on n.assignment_id = s.id where n.step = ?"
+        "select opened_by, said from assignment where matter_id = ?"
       )
       .get(matter);
     expect(s).toMatchObject({ opened_by: "owner" });
     expect(s?.said).toStartWith("Test: change");
     // Again: the agent that holds it answers.
     expect(
-      (await applied({ action: "start", steps: [matter] }))?.agent_id
+      (await applied({ action: "start", matter, steps: [step] }))?.agent_id
     ).toBe(worker);
     // A matter the book does not hold has no agent to take it.
     expect(
-      (await applied({ action: "start", steps: ["obs_00000000a1fe"] }))?.error
+      (
+        await applied({
+          action: "start",
+          matter: "matter_00000000a1fe",
+          steps: ["obs_00000000a1fe"],
+        })
+      )?.error
     ).toStartWith("no agent takes this matter");
   });
   expect(
@@ -131,7 +138,14 @@ test("his word stops, resumes, re-points, renames and changes the model of an ag
     "name a matter (`step`)"
   );
   expect(
-    (await applied({ action: "re_point", agent, steps: [STEP] }))?.error
+    (
+      await applied({
+        action: "re_point",
+        agent,
+        matter: "matter_00000000a001",
+        steps: [STEP],
+      })
+    )?.error
   ).toBeNull();
 
   // His name for it titles its sessions; a rename with no name is refused.
@@ -212,7 +226,7 @@ test("what his agents are doing: each with its matter, status, wait, link and am
     const r = await readRegisteredAgents();
     expect(r.desk).toBe("ok");
     expect(r.helper).toBe("not running");
-    const onMatter = r.agents.find((a) => a.steps[0] === STEP);
+    const onMatter = r.agents.find((a) => a.steps[0] === "matter_00000000a001");
     expect(onMatter).toMatchObject({
       matter: { id: "matter_00000000a001", name: "Test bakery order" },
       model: "other",
@@ -223,18 +237,12 @@ test("what his agents are doing: each with its matter, status, wait, link and am
       link: "fake://p",
     });
 
-    expect(
-      readAgentsOnSteps([STEP, "obs_00000000a999"], people)[0]
-    ).toMatchObject({
-      id: onMatter?.id,
-      status: "waiting",
-    });
-    // A matter's agent is the one an open assignment anchors on it.
-    expect(readActiveAgentOf()([STEP])).toBe(onMatter?.id);
-    expect(readActiveAgentOf()(["obs_00000000a999"])).toBeUndefined();
-    expect(readAgentsOnSteps([STEP], people).map((a) => a.id)).toEqual([
-      onMatter?.id ?? "",
+    expect(readAgentsOnMatter("matter_00000000a001", people)).toMatchObject([
+      { id: onMatter?.id, status: "waiting" },
     ]);
+    // A matter's agent is the one holding it.
+    expect(readActiveAgentOf()("matter_00000000a001")).toBe(onMatter?.id);
+    expect(readActiveAgentOf()("matter_00000000a999")).toBeUndefined();
     // Its packet opens with its matter as read now: its goal and next step first.
     expect(
       JSON.parse(
@@ -298,7 +306,7 @@ test("the desk off breaks no read: each says so, and his word is refused", async
   // A desk that is off costs no read of the book.
   expect(read).not.toHaveBeenCalled();
   read.mockRestore();
-  expect(readAgentsOnSteps([STEP], people)).toEqual([]);
+  expect(readAgentsOnMatter("matter_00000000a001", people)).toEqual([]);
   expect(deskCard(clock().getTime())).toMatchObject({
     tone: "idle",
     word: "off",
@@ -324,7 +332,7 @@ test("its store unreadable, the reads say so and the report still has its sectio
   expect((await readAgentSection(clock().toISOString())).rows).toEqual([
     { name: "Desk", relation: "its store could not be read" },
   ]);
-  expect(readAgentsOnSteps([STEP], people)).toEqual([]);
+  expect(readAgentsOnMatter("matter_00000000a001", people)).toEqual([]);
   expect(deskCard(clock().getTime())).toMatchObject({
     tone: "bad",
     word: "unreadable",

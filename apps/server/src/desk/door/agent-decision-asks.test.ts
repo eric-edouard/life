@@ -173,7 +173,7 @@ test("his mode on the matter: `tell` refuses a draft, `out` refuses a card Life 
   const agent = register(desk, { brief: "Test brief", runtime: "fake" });
   const s = assignmentOf(
     desk.db,
-    openAssignment(desk, agent, { openedBy: "desk", steps: ["obs_test_kit"] })
+    openAssignment(desk, agent, { matter: "obs_test_kit", openedBy: "desk" })
   );
   if (!s) {
     throw new Error("no assignment");
@@ -251,7 +251,7 @@ test("his mode allows what it allows: `tell` a card without a draft, `out` a car
   });
   const byDesk = assignmentOf(
     desk.db,
-    openAssignment(desk, agent, { openedBy: "desk", steps: ["obs_test_kit"] })
+    openAssignment(desk, agent, { matter: "obs_test_kit", openedBy: "desk" })
   );
   if (!byDesk) {
     throw new Error("no assignment");
@@ -267,7 +267,7 @@ test("his mode allows what it allows: `tell` a card without a draft, `out` a car
   });
   const asked = assignmentOf(
     desk.db,
-    openAssignment(desk, agent, { openedBy: "owner", steps: ["obs_test_kit"] })
+    openAssignment(desk, agent, { matter: "obs_test_kit", openedBy: "owner" })
   );
   if (!asked) {
     throw new Error("no assignment");
@@ -285,7 +285,6 @@ test("the first turn names his mode on its matter: prepare and tell, nothing for
     openAssignment(desk, agent, {
       matter: "mat_test_kit",
       openedBy: "desk",
-      steps: ["obs_test_kit"],
     })
   );
   if (!s) {
@@ -314,7 +313,7 @@ test("his `no-drafts` refuses a draft to that person; the same subject unanswere
   const agent = register(desk, { brief: "Test brief", runtime: "fake" });
   const s = assignmentOf(
     desk.db,
-    openAssignment(desk, agent, { openedBy: "desk", steps: ["obs_test_kit"] })
+    openAssignment(desk, agent, { matter: "obs_test_kit", openedBy: "desk" })
   );
   if (!s) {
     throw new Error("no assignment");
@@ -375,8 +374,8 @@ test("a matter whose card lapsed unanswered is asked again, by any agent, only o
     const s = assignmentOf(
       desk.db,
       openAssignment(desk, agent, {
+        matter: "obs_test_deposit",
         openedBy: "desk",
-        steps: ["obs_test_deposit"],
       })
     );
     if (!s) {
@@ -440,8 +439,8 @@ test("an assignment woken on an arrival that needs nothing finishes with no card
   const { desk } = setup();
   const agent = register(desk, { brief: "Test brief", runtime: "fake" });
   const id = openAssignment(desk, agent, {
+    matter: "obs_test_thanks",
     openedBy: "desk",
-    steps: ["obs_test_thanks"],
   });
   const s = assignmentOf(desk.db, id);
   if (!s) {

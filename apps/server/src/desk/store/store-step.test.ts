@@ -4,8 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openWritable } from "../../core/sqlite";
 import { isOldShape } from "../../desk-store/desk-shape";
+import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { openDesk } from "./desk-writes";
-import { runStoreSteps, type StoreStep } from "./store-step";
+import {
+  runStoreSteps,
+  runtimeProfilesStep,
+  type StoreStep,
+} from "./store-step";
 
 // A made-up registry over a fresh store in a temp folder, never his.
 
@@ -89,4 +94,90 @@ test("the old shape is derived from the schema: a column gone is old, a table go
   expect(isOldShape(db)).toBe(true);
   db.close();
   expect(() => openDesk(path)).toThrow("not migrated");
+});
+
+test("the runtime-profiles step binds an anchor-only assignment to its step's matter and drops the project fields", () => {
+  const { dir, path } = fresh();
+  const log = join(dir, "matter-log.jsonl");
+  const matter = "matter_00000000d201";
+  const at = "2026-12-01T09:00:00.000Z";
+  for (const e of [
+    {
+      at,
+      goal: "The deposit is returned",
+      kind: "opened",
+      origin: "inferred",
+      people: [],
+      primary: { at, ref: "msg:gmail|d201" },
+      projects: [],
+    },
+    {
+      at,
+      kind: "step",
+      owes: "owner",
+      refs: [{ at, ref: "msg:gmail|d202" }],
+      stepKind: "todo_item",
+      text: "Ask for the deposit",
+    },
+  ]) {
+    expect(
+      appendMatterEvent(
+        { by: "code", matterId: matter, ...e } as Parameters<
+          typeof appendMatterEvent
+        >[0],
+        { file: log }
+      ).refused
+    ).toBeUndefined();
+  }
+  const db = openWritable(path, 5000, { strict: true });
+  db.run("alter table agent add column project text");
+  db.run("create index agent_by_project on agent (project)");
+  db.run("create table project_handoff (project text primary key)");
+  db.run(
+    "insert into agent (id, brief, runtime, folder, status, role, created_at) values ('agt_a', 'b', 'fake', '/', 'active', 'personal', ?), ('agt_b', 'b', 'fake', '/', 'active', null, ?)",
+    [at, at]
+  );
+  for (const [id, agent, anchor] of [
+    ["asg_mapped", "agt_a", "msg:gmail|d202"],
+    ["asg_unmapped", "agt_b", "obs_00000000d299"],
+    ["asg_intention", "agt_b", "ins_00000000d201"],
+  ] as const) {
+    db.run(
+      "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values (?, ?, ?, 'desk', '', ?)",
+      [id, agent, at, at]
+    );
+    db.run(
+      "insert into anchor (assignment_id, step, added_at) values (?, ?, ?)",
+      [id, anchor, at]
+    );
+  }
+  expect(isOldShape(db)).toBe(true);
+  db.close();
+  runStoreSteps(path, dir, [runtimeProfilesStep(log)]);
+  const after = openWritable(path, 5000, { strict: true });
+  expect(isOldShape(after)).toBe(false);
+  expect(after.query("select id, role from agent order by id").all()).toEqual([
+    { id: "agt_a", role: null },
+    { id: "agt_b", role: null },
+  ]);
+  expect(
+    after
+      .query("select 1 from sqlite_master where name = 'project_handoff'")
+      .get()
+  ).toBeNull();
+  expect(
+    after
+      .query(
+        "select s.id, s.matter_id, (select group_concat(step) from anchor where assignment_id = s.id) anchors from assignment s order by s.id"
+      )
+      .all()
+  ).toEqual([
+    { anchors: "ins_00000000d201", id: "asg_intention", matter_id: null },
+    { anchors: null, id: "asg_mapped", matter_id: matter },
+    { anchors: "obs_00000000d299", id: "asg_unmapped", matter_id: null },
+  ]);
+  expect(
+    after.query("select matter_id, agent_id, lease from matter_work").all()
+  ).toEqual([{ agent_id: "agt_a", lease: "idle", matter_id: matter }]);
+  after.close();
 });

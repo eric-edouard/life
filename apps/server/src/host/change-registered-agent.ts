@@ -8,7 +8,6 @@ import { git } from "../core/proc";
 import { expand, settings } from "../core/settings";
 import {
   agentChangeOf,
-  holderOf,
   modelOf,
   readDesk,
   readStartFacts,
@@ -250,16 +249,12 @@ function startResult(
 }
 
 function isSubjectHeldOf(
-  db: Parameters<typeof holderOf>[0],
+  db: Parameters<typeof holderOfMatter>[0],
   change: AgentChange
 ) {
-  if (change.matter) {
-    return holderOfMatter(db, change.matter) !== null;
-  }
-  if (change.steps) {
-    return holderOf(db, change.steps, change.matter) !== null;
-  }
-  return standingAgents(db).length > 0;
+  return change.matter
+    ? holderOfMatter(db, change.matter) !== null
+    : standingAgents(db).length > 0;
 }
 
 /** A start: reports each stage once as its fact appears, ends at the last, a refusal, or the limit. */

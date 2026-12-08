@@ -5,7 +5,7 @@ import { writeJson } from "../core/files";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { dayNow } from "../memory/zones";
 import { expectWire } from "../test-data/connector/wire-fixture";
-import { matterTurnsOf, readSpending } from "./spending-read";
+import { readSpending } from "./spending-read";
 
 // `read_spending` on made-up day files of a month long past, today and the month's agents and matters mocked: the
 // phone's fixture (`read_spending`).
@@ -96,7 +96,7 @@ test("read_spending: a past month's days as held, billed and equivalent apart by
   const read = spyOn(desk, "readDesk").mockReturnValue({
     state: "ok",
     value: {
-      anchors: [["asg_000000000001", { steps: ["obs_000000000001"] }]],
+      matters: [["asg_000000000001", "matter_000000000001"]],
       turns: [
         {
           agent_id: "agt_000000000001",
@@ -170,46 +170,4 @@ test("read_spending: a past month's days as held, billed and equivalent apart by
       spy.mockRestore();
     }
   }
-});
-
-test("a matter's turns are its assignments' whose anchors name it: an anchor shared with another matter goes by the finder's one rule", () => {
-  const turn = (assignment_id: string) => ({
-    agent_id: "agt_000000000001",
-    assignment_id,
-    cost_usd: null,
-    ended_at: "2026-11-10T10:00:00.000Z",
-    model: "claude:opus",
-    runtime: "claude",
-    search_usd: null,
-    tokens_cached: 0,
-    tokens_in: 100,
-    tokens_out: 0,
-  });
-  const anchors: Record<string, string[]> = {
-    asg_000000000001: ["obs_shared", "obs_a"],
-    asg_000000000002: ["obs_shared"],
-  };
-  // The finder: both anchors name A; the shared one alone names B (fewer steps), unless he chose A.
-  const find = (refs: readonly string[], prefer?: string) =>
-    refs.includes("obs_a") || prefer === "matter_a"
-      ? { id: "matter_a", name: "A" }
-      : { id: "matter_b", name: "B" };
-  const turns = [turn("asg_000000000001"), turn("asg_000000000002")];
-  const of = (id: string) =>
-    matterTurnsOf(
-      turns,
-      (a) => ({
-        prefer: a === chosen ? "matter_a" : undefined,
-        steps: anchors[a] ?? [],
-      }),
-      find,
-      id
-    ).map((t) => t.assignment_id);
-  let chosen = "";
-  expect(of("matter_a")).toEqual(["asg_000000000001"]);
-  expect(of("matter_b")).toEqual(["asg_000000000002"]);
-  // He chose A for the second: its turns are A's, as the nightly's token rows count them.
-  chosen = "asg_000000000002";
-  expect(of("matter_a")).toEqual(["asg_000000000001", "asg_000000000002"]);
-  expect(of("matter_b")).toEqual([]);
 });

@@ -189,7 +189,7 @@ test("wait-shown-as-his-move: a matter waiting on an event never asks him; its c
 });
 
 test("an active agent working on it holds it; an agent waiting on him shows his move; a stopped agent, a closed try or the desk off still shows it; Start only where an agent could take it", () => {
-  const held = { heldByAgents: [holdOn(WAIT.ref)] };
+  const held = { heldByAgents: [holdOn(MATTER.id)] };
   expect(moves(held)).toEqual([]);
   const waits = moves({
     ...held,
@@ -200,11 +200,11 @@ test("an active agent working on it holds it; an agent waiting on him shows his 
   expect(waits.map(idsOf)).toEqual([["done", "not-now", "drop"]]);
   // A stopped agent's open assignment can't work on it: his move shows, with no Start (it is still held).
   expect(
-    moves({ heldByAgents: [holdOn(WAIT.ref, { status: "stopped" })] }).map(
+    moves({ heldByAgents: [holdOn(MATTER.id, { status: "stopped" })] }).map(
       idsOf
     )
   ).toEqual([["done", "not-now", "drop"]]);
-  const closed = [holdOn(WAIT.ref, { closedAt: "2026-10-22T00:00:00Z" })];
+  const closed = [holdOn(MATTER.id, { closedAt: "2026-10-22T00:00:00Z" })];
   expect(moves({ heldByAgents: closed }).map(idsOf)).toEqual([
     ["done", "start", "not-now", "drop"],
   ]);

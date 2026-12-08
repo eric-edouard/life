@@ -4,10 +4,10 @@ import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
 import {
   agentOf,
   assignmentOf,
+  openAssignmentOfMatter,
   resolveNotesPath,
 } from "../../desk-store/desk-read";
 import {
-  assignmentOnMatter,
   latestMoveOf,
   MOVE_REASONS,
   movedInOf,
@@ -71,8 +71,8 @@ async function holding() {
   const old = register(t.desk, {
     brief: "Test brief: the boiler",
     folder: t.dir,
+    matter: MATTER.id,
     runtime: "fake",
-    steps: [STEP],
   });
   await wakeDue(t.desk);
   await setWait(t.desk, on(t.desk, old), {
@@ -90,7 +90,7 @@ function move(
   c: Omit<AgentChange, "action">,
   ask = "entry_test_move",
   blocked?: string,
-  matter?: string
+  matter: string | undefined = MATTER.id
 ) {
   return desk.db.transaction(() => {
     const r = applyHandOver(
@@ -114,7 +114,7 @@ function move(
 
 /** Who holds the matter now (with who he moved it from) and where its newest move stands, from the desk's rows. */
 function phaseOf(desk: Desk) {
-  const s = assignmentOnMatter(desk.db, { steps: [STEP] }, () => undefined);
+  const s = openAssignmentOfMatter(desk.db, MATTER.id);
   const holder = s && agentOf(desk.db, s.agent_id);
   const m = s && latestMoveOf(desk.db, { assignment: s.id });
   return {
@@ -290,29 +290,6 @@ test("a turn running on what moves past 10 minutes is stopped, and the matter mo
   });
 });
 
-// Verdict (decision 78, PR A): with no assignment chosen for the asked matter, one sharing a step but chosen for another
-// matter was taken.
-test("a move or a read of a matter never takes an assignment of another matter sharing its step", async () => {
-  const { assignment, desk } = await holding();
-  // The finder: the assignment's chosen matter takes a tie while it is a live matter; otherwise the step is matter A's.
-  const matterOf = (_refs: readonly string[], prefer?: string) =>
-    prefer === "matter_00000000000b" ? prefer : "matter_00000000000a";
-  const heldOn = (id: string) =>
-    assignmentOnMatter(desk.db, { id, steps: [STEP] }, matterOf)?.id ?? null;
-  desk.db.run("update assignment set matter_id = ? where id = ?", [
-    "matter_00000000000b",
-    assignment,
-  ]);
-  expect(heldOn("matter_00000000000a")).toBeNull();
-  expect(heldOn("matter_00000000000b")).toBe(assignment);
-  // A matter re-grouped away (its chosen id gone) or none chosen: found by its anchors.
-  desk.db.run("update assignment set matter_id = ? where id = ?", [
-    "matter_0000000000ff",
-    assignment,
-  ]);
-  expect(heldOn("matter_00000000000a")).toBe(assignment);
-});
-
 test("a moved matter stays with its new agent: the fold leaves it, and its new holder asks its plan first", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, desk, old } = await holding();
@@ -397,8 +374,8 @@ test("the old holder is kept until the move is done: a rollback finds it active,
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, desk, old, other } = await holding();
     const second = openAssignment(desk, old, {
+      matter: "matter_00000000a079",
       openedBy: "owner",
-      steps: ["obs_00000000a079"],
     });
     move(desk, { runtime: "other", steps: [STEP] });
     await advanceMoves(desk);
@@ -507,9 +484,9 @@ test("after a move, a card seen done before it does not count as asked, and a de
 
 // Confirming round (decision 78, PR A): the move found the open matter, but its new agent was named after a smaller,
 // closed matter sharing the step.
-test("a matter's new agent is named after the open matter the move found, never a closed one sharing its step", async () => {
+test("a matter's new agent is named after its matter, never a closed one sharing its step", async () => {
   const views = [
-    { ...matterView("matter_00000000000a", [STEP, "obs_00000000a079"]) },
+    { ...matterView(MATTER.id, [STEP, "obs_00000000a079"]) },
     { ...matterView("matter_00000000000b", [STEP]), open: false },
   ];
   await withMatters(views, async () => {
@@ -518,7 +495,7 @@ test("a matter's new agent is named after the open matter the move found, never 
     await advanceMoves(desk);
     const to = assignmentOf(desk.db, assignment)?.agent_id ?? "";
     expect(to).not.toBe(old);
-    expect(agentOf(desk.db, to)?.name).toBe("Matter matter_00000000000a");
+    expect(agentOf(desk.db, to)?.name).toBe(`Matter ${MATTER.id}`);
   });
 });
 

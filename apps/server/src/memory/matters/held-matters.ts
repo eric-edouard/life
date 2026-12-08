@@ -2,25 +2,22 @@ import type { AgentRole } from "../../core/names";
 import type { AgentStatus, OpenedBy } from "../../records/registered-agent";
 
 // Which matters registered agents hold, and which worker profile takes a matter (#2443, docs/tasks.md): the rules,
-// pure, for the hand-out (`handOutOf`), Start, and the new matter check alike. Keyed directly by `matterId` (with
-// legacy step-ref fallback until D1 removes step-ref callers). The facts come from the desk's store (host's
+// pure, for the hand-out (`handOutOf`), Start, and the new matter check alike. Keyed by `matterId` alone. The facts come from the desk's store (host's
 // `heldByAgents`, `standingAgents`), which memory cannot read.
 
 /** How the desk ends an agent whose matter looks over (no longer running) on a model's reading: it holds nothing after. */
 export const MATTER_OVER_OUTCOME = "its matter looks over";
 
-/** One matter assignment hold, as a fact: bound directly by `matterId` (legacy `step` kept optional for D1 callers). */
+/** One matter assignment hold, as a fact: bound by `matterId`. */
 export interface AgentHold {
   /** The agent's id (`agt_…`). */
   agent: string;
   closedAt: string | null;
-  /** The matter this hold binds directly (`assignment.matter_id`). */
-  matterId?: string | null;
+  /** The matter this hold binds (`assignment.matter_id`). */
+  matterId: string;
   openedBy: OpenedBy;
   outcome: string | null;
   status: AgentStatus;
-  /** Legacy step-ref anchor (for unmigrated rows and D1 callers before cleanup). */
-  step?: string | null;
   whyNotStarted: string | null;
 }
 
@@ -31,35 +28,17 @@ const isHolding = (h: AgentHold, newest: string) =>
     (h.whyNotStarted === null || h.openedBy === "desk") &&
     newest <= h.closedAt);
 
-/**
- * The test of "an agent holds this matter", over `holds`: the first hold that holds it, or undefined. Keyed directly
- * by `matterId` (`v.id`), falling back to legacy step anchors only when no direct `matterId` hold matches. Pure.
- */
+/** The test of "an agent holds this matter", over `holds`: the first hold of `v.id` that holds it, or undefined. Pure. */
 export function isHeldOf(holds: readonly AgentHold[]) {
-  const byMatter = Map.groupBy(
-    holds.filter((h): h is AgentHold & { matterId: string } =>
-      Boolean(h.matterId)
-    ),
-    (h) => h.matterId
-  );
-  const byStep = Map.groupBy(
-    holds.filter((h): h is AgentHold & { step: string } => Boolean(h.step)),
-    (h) => h.step
-  );
+  const byMatter = Map.groupBy(holds, (h) => h.matterId);
   return (v: {
     id?: string;
-    steps: readonly { at: string; ref: string }[];
+    steps: readonly { at: string }[];
   }): AgentHold | undefined => {
     const newest = v.steps.at(-1)?.at ?? "";
-    const direct = v.id
+    return v.id
       ? (byMatter.get(v.id) ?? []).find((h) => isHolding(h, newest))
       : undefined;
-    if (direct) {
-      return direct;
-    }
-    return v.steps
-      .flatMap((s) => byStep.get(s.ref) ?? [])
-      .find((h) => isHolding(h, newest));
   };
 }
 

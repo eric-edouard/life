@@ -13,7 +13,6 @@ create table if not exists agent (
   brief text not null,
   runtime text not null,
   folder text not null,
-  project text,
   model text,
   effort text,
   session text,
@@ -27,7 +26,6 @@ create table if not exists agent (
   stopped_at text
 );
 create unique index if not exists one_agent_per_role on agent (role) where role is not null and status in ('active', 'stopped');
-create index if not exists agent_by_project on agent (project);
 create index if not exists agent_by_status on agent (status, ended_at);
 create table if not exists assignment (
   id text primary key,
@@ -109,6 +107,8 @@ create table if not exists turn_input (
 );
 create index if not exists turn_input_by_ref on turn_input (source, ref);
 create table if not exists cursor (name text primary key, value text not null);
+-- An assignment's anchors: the standing intention it was opened on (\`ins_…\`) and the steps its cards asked on. A matter's
+-- assignment is bound by \`matter_id\` alone, never by anchors.
 create table if not exists anchor (
   assignment_id text not null,
   step text not null,

@@ -89,9 +89,9 @@ test("the quiet line: the door's set_wait and write_notes write it when given `d
   const caretaker = register(t.desk, {
     brief: "Test: the caretaker",
     folder: t.dir,
+    matter: "obs_000000000001",
     role: "caretaker",
     runtime: "fake",
-    steps: ["obs_000000000001"],
   });
   await callDoorOf(t, caretaker, "write_notes", {
     doing: "Fixing the complaint",

@@ -34,11 +34,12 @@ test("a stopped agent stays stopped when another starts; a stopped agent on a ma
   expect(agentOf(desk.db, a)?.status).toBe("stopped");
   // A stopped agent on a matter is handed over to the agent his Start gives the matter to.
   const step = "obs_00000000a2a1";
+  const matter = "matter_00000000a2a1";
   const m = await startedOn({});
-  await applied({ action: "re_point", agent: m, steps: [step] });
+  await applied({ action: "re_point", agent: m, matter, steps: [step] });
   await stopped(m);
-  await withMatters([matterView("matter_00000000a2a1", [step])], async () => {
-    expect(await startedOn({ steps: [step] })).toBe(worker);
+  await withMatters([matterView(matter, [step])], async () => {
+    expect(await startedOn({ matter, steps: [step] })).toBe(worker);
   });
   expect(agentOf(desk.db, m)?.outcome).toBe(`replaced by ${worker}`);
 });
@@ -46,7 +47,12 @@ test("a stopped agent stays stopped when another starts; a stopped agent on a ma
 test("a stopped agent re-pointed onto a matter stays stopped; resume clears its stop time", async () => {
   const c = await startedOn({ name: "Test other" });
   await stopped(c);
-  await applied({ action: "re_point", agent: c, steps: ["obs_00000000a2b1"] });
+  await applied({
+    action: "re_point",
+    agent: c,
+    matter: "matter_00000000a2b1",
+    steps: ["obs_00000000a2b1"],
+  });
   expect(agentOf(desk.db, c)?.status).toBe("stopped");
   expect((await applied({ action: "resume", agent: c }))?.error).toBeNull();
   expect(agentOf(desk.db, c)?.stopped_at).toBeNull();

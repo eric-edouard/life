@@ -3,7 +3,7 @@ import type { TurnSpent } from "../memory/spends";
 import { HIS_ASK_CAUSES } from "./desk-read";
 
 // The desk store's turns as spending reads them (`host/spending.ts`, the nightly's token rows), and how long handed work
-// takes (`estimateOf`): beside `desk-read.ts`, read-only. A turn's matter is its assignment's (its anchors).
+// takes (`estimateOf`): beside `desk-read.ts`, read-only. A turn's matter is its assignment's (`matter_id`).
 
 /**
  * The turns with their session's runtime for a turn before `turn.model` (a model names its own, read by `spendsOfTurn`),
@@ -67,16 +67,6 @@ export const assignmentTurnsOf = (db: Database, id: string) =>
       `select ${SPENT} where ended_at is not null and ${RAN} and turn.cause not in (${HIS_ASK_CAUSES.map((c) => `'${c}'`).join(", ")}) and assignment_id = ?`
     )
     .all(id);
-
-/** The ended turns of every assignment anchored on any of `steps` (a matter's). */
-export const stepTurnsOf = (db: Database, steps: string[]) =>
-  steps.length === 0
-    ? []
-    : db
-        .query<TurnSpent, string[]>(
-          `select ${SPENT} where ended_at is not null and ${RAN} and assignment_id in (select assignment_id from anchor where step in (${steps.map(() => "?").join(",")}))`
-        )
-        .all(...steps);
 
 /** The ended turns of every assignment bound directly to `matterId` (`assignment.matter_id`). */
 export const matterDirectTurnsOf = (db: Database, matterId: string) =>

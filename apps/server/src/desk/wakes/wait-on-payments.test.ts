@@ -244,8 +244,8 @@ test("a payment the agent's own wait and its matter's both want wakes the matter
   };
   const { desk, id, list, poll, queued } = await waitingOn(filter);
   const matter = openAssignment(desk, id, {
+    matter: "obs_test_trip",
     openedBy: "owner",
-    steps: ["obs_test_trip"],
   });
   writeWait(
     desk.db,

@@ -12,13 +12,12 @@ import {
   assignmentOf,
   currentAssignmentOf,
   isFull,
+  openAssignmentOfMatter,
   openAssignmentsOf,
   openTurn,
   resolveNotesPath,
 } from "../../desk-store/desk-read";
 import {
-  assignmentOnMatter,
-  type MatterOfRefs,
   MOVE_REASONS,
   type MoveFailure,
   type MoveRow,
@@ -70,8 +69,6 @@ export interface HandOverFacts {
   blocked?: string;
   /** The matter its `steps` find (his `matter`, else the finder's), read before the transaction. */
   matter?: string;
-  /** Which open matter an assignment's anchors find (`assignmentOnMatter`), read before the transaction. */
-  matterOf?: MatterOfRefs;
 }
 
 /** Why his move is refused, from the desk's facts (its sentence, `MOVE_REASONS`); null when it may go. */
@@ -151,11 +148,9 @@ function movedAssignmentOf(
   if (!c.steps) {
     return { assignment: null };
   }
-  const assignment = assignmentOnMatter(
-    db,
-    { id: facts.matter, steps: c.steps },
-    facts.matterOf ?? (() => undefined)
-  );
+  const assignment = facts.matter
+    ? openAssignmentOfMatter(db, facts.matter)
+    : null;
   return assignment ? { assignment } : { error: MOVE_REASONS.noHolder };
 }
 

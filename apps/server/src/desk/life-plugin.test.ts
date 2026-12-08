@@ -122,8 +122,8 @@ test("his turn outside a desk turn reads the packet and acts on the agent's one 
 test("with several assignments open, his turn names one: none named lists them", async () => {
   const id = agentWithSession("sess-bakery-3");
   const second = openAssignment(desk, id, {
+    matter: "obs_test_cake",
     openedBy: "owner",
-    steps: ["obs_test_cake"],
   });
   const door = await lookUp("sess-bakery-3");
   if (!door) {

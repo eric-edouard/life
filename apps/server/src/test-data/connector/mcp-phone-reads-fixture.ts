@@ -254,10 +254,10 @@ export const madeUpBase: Omit<DecisionInputs, "nameGroups"> = {
     {
       agent: "agt_000000000001",
       closedAt: null,
+      matterId: "matter_aaaaaaaaaaaa",
       openedBy: "owner",
       outcome: null,
       status: "active",
-      step: "obs_000000000005",
       whyNotStarted: null,
     },
   ],

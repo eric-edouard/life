@@ -67,8 +67,8 @@ test("a turn on one assignment never consumes another's events", async () => {
   const id = await waiting();
   const first = asgOf(desk, id);
   const second = openAssignment(desk, id, {
+    matter: "obs_test_b",
     openedBy: "owner",
-    steps: ["obs_test_b"],
   });
   for (const [assignment, eventId] of [
     [first, "e1"],
@@ -140,8 +140,8 @@ function onMatter(
   events: EventFilter[] = []
 ) {
   const s = openAssignment(desk, id, {
+    matter: `mat_${x}`,
     openedBy: "owner",
-    steps: [`obs_${x}1`],
   });
   writeWait(desk.db, s, { events, reason: "r", until: ahead(until) }, false);
   const row = assignmentOf(desk.db, s);
@@ -237,7 +237,9 @@ test("an assignment whose deadline passes gets a deadline turn naming its matter
     expect(turns().slice(1)).toEqual([{ assignment_id: a, cause: "deadline" }]);
     await Bun.sleep(0);
     await steerRunningTurns(desk);
-    expect(fake.steered.at(-1)?.text).toContain(`Assignment ${b}: `);
+    expect(fake.steered.at(-1)?.text).toContain(
+      `Assignment ${b} (matter mat_b): `
+    );
     const wake = fake.said.at(-1)?.message ?? "";
     expect(wake).toContain("Woken by the desk: deadline.");
     expect(wake).toContain('"id":"mat_a"');
@@ -535,14 +537,14 @@ test("a resumed wake shows the newest 8 of 12 new steps; the other 4 are listed 
 test("a turn ending after a re-point keeps nothing of the old subject: its anchors and what it was shown are the new one's", async () => {
   const t = await twoAssignments();
   await deadlineWake(t, MATTERS);
-  writeSubject(t.desk, t.id, t.onA().id, { steps: ["obs_b1"] });
+  writeSubject(t.desk, t.id, t.onA().id, "mat_b");
   await setWait(t.desk, t.onA(), {
     events: [],
     reason: "r",
     until: ahead(HOUR),
   });
   await t.end(t.id);
-  expect(anchorsOf(t.desk.db, t.onA().id)).toEqual(["obs_b1"]);
+  expect(anchorsOf(t.desk.db, t.onA().id)).toEqual(["mat_b"]);
   expect([...handedSteps(t.desk.db, t.onA().id)]).toEqual([]);
   expect(await deadlineWake(t, MATTERS)).toContain("obs_b1 (to_do)");
 });
@@ -614,39 +616,10 @@ test("the desk's store syncs every commit to disk", () => {
   db.close();
 });
 
-// Regression: the subject's anchor was written after the card, so a failed write left a card its sibling could take.
-// Owner and anchor are now written together before the card: when either fails, nothing is.
-test("a card whose subject's anchor cannot be written is never written, and the step stays free", async () => {
-  const { desk, id, onA, own } = await twoAssignments();
-  const plans = desk.db.query("select * from decision_owner").all();
-  desk.db.run(
-    "create trigger test_no_anchor before insert on anchor begin select raise(abort, 'test: no anchor'); end"
-  );
-  await withMatters(MATTERS, async () => {
-    await expect(askDecision(desk, onA(), yesNo("obs_a2"))).rejects.toThrow(
-      "test: no anchor"
-    );
-    expect(
-      agentQuestionsNow().filter((d) => d.agent === id && d.title === "a test")
-    ).toEqual([]);
-    expect(desk.db.query("select * from decision_owner").all()).toEqual(plans);
-    desk.db.run("drop trigger test_no_anchor");
-    const { id: card } = await askDecision(desk, onA(), yesNo("obs_a2"));
-    expect(assignmentOfDecision(desk.db, { agent: id, id: card })).toBe(
-      onA().id
-    );
-    expect(anchorsOf(desk.db, onA().id)).toContain("obs_a2");
-    // Its own assignment's ask on that step is filed under the assignment holding it, which already asks.
-    await expect(askDecision(desk, own(), yesNo("obs_a2"))).rejects.toThrow(
-      "already asks"
-    );
-  });
-});
-
-// Regression (life#764): a card whose write failed took back its owner row and anchor later, after an await, so another
-// ask's anchor on the same step could go with it, and the desk stopping between its commit and the card left an anchor
-// with no card. Owner, anchor and card are now one transaction: a failed write takes back only its own rows, at once.
-test("a card whose write fails leaves neither its owner nor its anchor, and the next ask on that step holds it", async () => {
+// Regression (life#764): a card whose write failed took back its owner row later, after an await, and the desk stopping
+// between its commit and the card left an owner with no card. Owner and card are now one transaction: a failed write
+// takes back only its own rows, at once.
+test("a card whose write fails leaves no owner, and the next ask on that step holds it", async () => {
   const { desk, id, onA, own } = await twoAssignments();
   const plans = desk.db.query("select * from decision_owner").all();
   const files = await import("../core/files");
@@ -661,12 +634,10 @@ test("a card whose write fails leaves neither its owner nor its anchor, and the 
       expect(desk.db.query("select * from decision_owner").all()).toEqual(
         plans
       );
-      expect(anchorsOf(desk.db, onA().id)).not.toContain("obs_a2");
       const { id: card } = await askDecision(desk, onA(), yesNo("obs_a2"));
       expect(assignmentOfDecision(desk.db, { agent: id, id: card })).toBe(
         onA().id
       );
-      expect(anchorsOf(desk.db, onA().id)).toContain("obs_a2");
       // Its own assignment's ask on that step is filed under A, which holds it and already asks.
       await expect(askDecision(desk, own(), yesNo("obs_a2"))).rejects.toThrow(
         "already asks"
@@ -681,10 +652,6 @@ test("a card whose write fails leaves neither its owner nor its anchor, and the 
 // it was refused or filed elsewhere. A subject on a matter the agent holds is that matter.
 test("a card on a step its assignment's matter shares with a smaller matter is filed there, on that matter", async () => {
   const { desk, id, onA } = await twoAssignments();
-  desk.db.run(
-    "insert into anchor (assignment_id, step, added_at) values (?, 'obs_a2', ?)",
-    [onA().id, clock().toISOString()]
-  );
   const matters = [...MATTERS, matterView("mat_small", ["obs_a2"])];
   await withMatters(matters, async () => {
     const { id: card } = await askDecision(desk, onA(), yesNo("obs_a2"));

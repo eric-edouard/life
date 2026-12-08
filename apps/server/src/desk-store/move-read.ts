@@ -8,8 +8,6 @@ import {
   type AssignmentRow,
   agentChangeOf,
   agentOf,
-  anchorsOf,
-  openAssignmentOfMatter,
   type TurnRow,
 } from "./desk-read";
 import { hasTable } from "./desk-shape";
@@ -294,12 +292,6 @@ export const runtimeBlocksOf = (db: Database): Record<string, string | null> =>
       .map((r) => [r.runtime, r.why])
   );
 
-/** Which matter some refs find, the assignment's chosen matter taking a tie (`matterFinderOf` over the open matters). */
-export type MatterOfRefs = (
-  refs: readonly string[],
-  prefer?: string
-) => string | undefined;
-
 /** A `matter_work` lease state (#2443): `running` during a turn, `idle` waiting between turns, `parked` when stopped. */
 export type MatterWorkLease = "idle" | "parked" | "running";
 
@@ -354,29 +346,3 @@ export const holderOfMatter = (db: Database, matterId: string) =>
     )
     .get(matterId)?.id ??
   null;
-
-/**
- * The open assignment on matter `id`: direct `matter_id` lookup first (`openAssignmentOfMatter`), else legacy `anchor`
- * fallback when `id` is absent or unmigrated.
- */
-export function assignmentOnMatter(
-  db: Database,
-  { id, steps }: { id?: string; steps: string[] },
-  matterOf: MatterOfRefs
-) {
-  const chosen = id ? openAssignmentOfMatter(db, id) : null;
-  if (chosen || steps.length === 0) {
-    return chosen;
-  }
-  return (
-    db
-      .query<AssignmentRow, [string]>(
-        "select s.* from assignment s join agent a on a.id = s.agent_id where s.closed_at is null and a.status in ('active', 'stopped') and s.id in (select assignment_id from anchor where step in (select value from json_each(?))) order by a.status = 'active' desc, s.opened_at desc"
-      )
-      .all(JSON.stringify(steps))
-      .find(
-        (s) =>
-          !id || matterOf(anchorsOf(db, s.id), s.matter_id ?? undefined) === id
-      ) ?? null
-  );
-}

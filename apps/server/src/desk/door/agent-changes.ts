@@ -8,13 +8,12 @@ import {
   agentChangeOf,
   agentOf,
   currentAssignmentOf,
-  holderOf,
   isFull,
   readCursor,
   runtimeOf,
   standingAgents,
 } from "../../desk-store/desk-read";
-import type { MatterOfRefs } from "../../desk-store/move-read";
+import { holderOfMatter } from "../../desk-store/move-read";
 import { asksFor } from "../../host/asks";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import {
@@ -81,10 +80,10 @@ function rePointRefusal(desk: Desk, c: AgentChange, self: string) {
   if (hasFixedSubject(role)) {
     return `the ${role} agent takes no other subject`;
   }
-  if (!(c.matter || c.steps)) {
+  if (!c.matter) {
     return "name a matter (`step`)";
   }
-  const holder = holderOf(desk.db, c.steps ?? [], c.matter);
+  const holder = holderOfMatter(desk.db, c.matter);
   return holder && holder !== self
     ? `that matter is already held by ${holder}`
     : null;
@@ -101,8 +100,8 @@ export function start(
   brief: string,
   { blocked, taker }: { blocked?: string; taker?: string } = {}
 ): { error: string } | { id: string } {
-  if (c.matter || c.steps) {
-    const holder = holderOf(desk.db, c.steps ?? [], c.matter);
+  if (c.matter) {
+    const holder = holderOfMatter(desk.db, c.matter);
     if (holder) {
       return { id: holder };
     }
@@ -115,9 +114,8 @@ export function start(
       matter: c.matter,
       openedBy: "owner",
       said: brief,
-      steps: c.matter ? undefined : c.steps,
     });
-    replaceStoppedOnMatter(desk, c, taker);
+    replaceStoppedOnMatter(desk, c.matter, taker);
     return { id: taker };
   }
   const runtime = runtimeOf(c);
@@ -153,23 +151,13 @@ export function start(
   return { id };
 }
 
-/**
- * Closes stopped assignments on the same matter (`matter_id`, or legacy `anchor` when `matter_id` is absent) when he
- * starts a matter on `id`. Never touches stopped agents' own assignments.
- */
-function replaceStoppedOnMatter(desk: Desk, c: AgentChange, id: string) {
-  const refs = [...(c.matter ? [c.matter] : []), ...(c.steps ?? [])];
-  if (refs.length === 0) {
-    return;
-  }
+/** Closes stopped agents' open assignments on `matter` when he starts it on `id`. Never touches their own assignments. */
+function replaceStoppedOnMatter(desk: Desk, matter: string, id: string) {
   for (const { id: old } of desk.db
     .query<{ id: string }, [string]>(
-      `select distinct s.id from assignment s join agent a on a.id = s.agent_id
-        left join anchor n on n.assignment_id = s.id
-        where a.status = 'stopped' and s.closed_at is null
-          and (s.matter_id in (select value from json_each(?1)) or n.step in (select value from json_each(?1)))`
+      "select s.id from assignment s join agent a on a.id = s.agent_id where a.status = 'stopped' and s.closed_at is null and s.matter_id = ?"
     )
-    .all(JSON.stringify(refs))) {
+    .all(matter)) {
     closeAssignmentRow(desk.db, old, {
       outcome: `replaced by ${id}`,
       replaced: true,
@@ -187,9 +175,11 @@ const writeColumns = ({ db }: Desk, id: string, c: AgentChange) =>
         id,
       ]);
 
-/** His re-point of agent `id` onto a matter: the assignment it works on is bound there. */
-const rePoint = (desk: Desk, id: string, c: AgentChange) =>
-  writeSubject(desk, id, currentAssignmentOf(desk.db, id)?.id ?? "", c);
+/** His re-point of agent `id` onto `matter`: the assignment it works on is bound there; whether the agent is active. */
+function rePoint(desk: Desk, id: string, matter: string) {
+  writeSubject(desk, id, currentAssignmentOf(desk.db, id)?.id ?? "", matter);
+  return agentOf(desk.db, id)?.status === "active";
+}
 
 /** Applies one change (his ask `ask`) in the store; what it touched, or why not. */
 function apply(
@@ -241,11 +231,8 @@ function apply(
       break;
     case "re_point":
       refused = refusal(["active", "stopped"]) ?? rePointRefusal(desk, c, id);
-      if (!refused) {
-        rePoint(desk, id, c);
-        if (agentOf(db, id)?.status === "active") {
-          due("its subject changed");
-        }
+      if (!refused && c.matter && rePoint(desk, id, c.matter)) {
+        due("its subject changed");
       }
       break;
     default:
@@ -281,14 +268,14 @@ async function readTakerOf(db: Desk["db"]) {
   };
 }
 
-/** The open matter some refs find (`prefer` taking a tie), the book read once. */
-async function readMatterIdOf(): Promise<MatterOfRefs> {
+/** The open matter some refs find, the book read once. */
+async function readMatterIdOf() {
   const find = matterFinderOf(
     (await readMatterBook(await readPeople(), dayNow())).filter(
       isAwaitingHisWord
     )
   );
-  return (refs, prefer) => find(refs, prefer)?.id;
+  return (refs: readonly string[]) => find(refs)?.id;
 }
 
 /**
@@ -314,14 +301,13 @@ async function changeFactsOf(
   }
   if (c.data.action === "hand_over") {
     const { matter, runtime, steps } = c.data;
-    const matterOf = steps ? await readMatterIdOf() : undefined;
+    const matterOf = steps && !matter ? await readMatterIdOf() : undefined;
     return {
       blocked: runtime ? await desk.runtimes[runtime]?.block() : undefined,
       matter: steps ? (matter ?? matterOf?.(steps)) : undefined,
-      matterOf,
     };
   }
-  if (c.data.matter || c.data.steps) {
+  if (c.data.matter) {
     return {
       taker: (await readTakerOf(desk.db))(
         c.data.steps ?? [],

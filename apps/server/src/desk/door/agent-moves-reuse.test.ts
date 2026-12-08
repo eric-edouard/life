@@ -89,8 +89,8 @@ async function holding() {
   const old = register(t.desk, {
     brief: "Test brief: the boiler",
     folder: t.dir,
+    matter: "matter_00000000a078",
     runtime: "fake",
-    steps: [STEP],
   });
   await wakeDue(t.desk);
   await setWait(t.desk, on(t.desk, old), {

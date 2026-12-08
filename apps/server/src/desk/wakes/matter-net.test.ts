@@ -98,8 +98,8 @@ function setup() {
   const agent = register(desk, {
     brief: "b",
     folder: "/",
+    matter: STEP,
     runtime: "fake",
-    steps: [STEP],
   });
   const write = (chat: string, text: string, fromMe = false) => {
     const id = `whatsapp:m${messages.length + 1}`;
@@ -285,8 +285,8 @@ test("a handed-out agent whose matter is no longer running is ended as over; his
   const handed = register(desk, {
     brief: "b",
     folder: "/",
+    matter: STEP,
     runtime: "fake",
-    steps: [STEP],
   });
   desk.db.run("update assignment set opened_by = 'desk' where agent_id = ?", [
     handed,

@@ -335,12 +335,12 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
     }),
     spyOn(agents, "readActiveAgentOf").mockReturnValue(
       Object.assign(
-        (s: string[]) =>
-          s.includes("obs_000000000005") ? "agt_000000000001" : undefined,
+        (matter: string) =>
+          matter === "matter_aaaaaaaaaaaa" ? "agt_000000000001" : undefined,
         { stamp: "made-up" }
       )
     ),
-    spyOn(agents, "readAgentsOnSteps").mockReturnValue([
+    spyOn(agents, "readAgentsOnMatter").mockReturnValue([
       agent,
       waiting,
     ] as never),

@@ -182,24 +182,17 @@ test("read_matters lists the open matters, of one project when asked; read_matte
       "shop-fit-out",
     ]);
     expect(await readMatterProjectIds(["matter_zzzzzzzzzzzz"])).toEqual([]);
-    // Host's agents on it, given the matter's steps.
+    // Host's agents on it, given the matter's id.
     expect(
       (
-        await oneMatter(["matter_aaaaaaaaaaaa"], {
-          agentsOf: (refs) =>
-            refs.includes("obs_000000000005")
-              ? [{ id: "agt_000000000001" }]
-              : [],
+        await oneMatter(["obs_000000000005"], {
+          agentsOf: (id) =>
+            id === "matter_aaaaaaaaaaaa" ? [{ id: "agt_000000000001" }] : [],
         })
       )?.agents
     ).toEqual([{ id: "agt_000000000001" }]);
-    expect(
-      (
-        await openMatters({}, (refs) =>
-          refs.includes("ep_000000000001") ? "agt_000000000001" : undefined
-        )
-      ).matters[0]?.agent
-    ).toBe("agt_000000000001");
+    const [first] = (await openMatters({}, (id) => `agt_on_${id}`)).matters;
+    expect(first?.agent).toBe(`agt_on_${first?.id}`);
     // His hold on each row, as `read_matter` gives it (long-poll-wait: his T3 trial reads holds from the list alone).
     const holds = spyOn(folds, "readOpenMatterHolders").mockReturnValue(
       new Map([

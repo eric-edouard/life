@@ -15,18 +15,16 @@ const AFTER = "2026-11-11T09:00:00.000Z";
 const hold = (over: Partial<AgentHold> = {}): AgentHold => ({
   agent: "agt_000000000001",
   closedAt: END,
+  matterId: "matter_h",
   openedBy: "desk",
   outcome: "nothing left for me",
   status: "ended",
-  step: "obs_h1",
   whyNotStarted: null,
   ...over,
 });
 const matter = (newest: string) => ({
-  steps: [
-    { at: BEFORE, ref: "obs_h1" },
-    { at: newest, ref: "obs_h2" },
-  ],
+  id: "matter_h",
+  steps: [{ at: BEFORE }, { at: newest }],
 });
 const isHeld = (h: AgentHold, newest = BEFORE) =>
   Boolean(isHeldOf([h])(matter(newest)));
@@ -56,8 +54,10 @@ test("one he asked for that never began holds nothing; a hand-out that never beg
   expect(isHeld(hold({ whyNotStarted: "test" }), AFTER)).toBe(false);
 });
 
-test("an anchor on another matter's step holds nothing here", () => {
-  expect(isHeld(hold({ closedAt: null, step: "obs_other" }))).toBe(false);
+test("a hold of another matter holds nothing here", () => {
+  expect(isHeld(hold({ closedAt: null, matterId: "matter_other" }))).toBe(
+    false
+  );
 });
 
 test("the rule returns the hold that holds, with its agent and status, or undefined", () => {
@@ -66,16 +66,6 @@ test("the rule returns the hold that holds, with its agent and status, or undefi
   expect(
     isHeldOf([hold({ outcome: MATTER_OVER_OUTCOME })])(matter(BEFORE))
   ).toBe(undefined);
-});
-
-test("direct matter_id hold matches by matter id without anchors and ignores other matters", () => {
-  const h = hold({ closedAt: null, matterId: "matter_a", step: null });
-  expect(
-    isHeldOf([h])({ id: "matter_a", steps: [{ at: AFTER, ref: "obs_other" }] })
-  ).toBe(h);
-  expect(
-    isHeldOf([h])({ id: "matter_b", steps: [{ at: AFTER, ref: "obs_h1" }] })
-  ).toBeUndefined();
 });
 
 test("selectWorkerOf picks by step capability and owner pick, excluding system roles", () => {

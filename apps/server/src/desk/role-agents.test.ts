@@ -9,10 +9,8 @@ import {
   agentOf,
   currentAssignmentOf,
   runtimeOf,
-  standingAgents,
 } from "../desk-store/desk-read";
 import { parkedSessionOf, runtimeFallbackOf } from "../desk-store/move-read";
-import { agentsNow } from "../host/agents-now";
 import { AgentChange } from "../records/registered-agent";
 import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
 import { insertAgent, openAssignment } from "./door/agent-actions";
@@ -432,19 +430,4 @@ test("an ended worker that never began blocks a new one until an ask newer than 
   expect(
     await workerStartBlockOf(desk, () => "2026-12-06T10:00:01.000Z")
   ).toBeUndefined();
-});
-
-// #2443: a row stored with the retired `personal` role reads back as a worker (role null) everywhere.
-test("a stored personal role reads as no role through agentOf, standingAgents and agentsNow", () => {
-  const { db } = desk;
-  const { id } = insertAgent(db, {
-    brief: "an old personal one",
-    runtime: "pi",
-  });
-  db.run("update agent set role = 'personal' where id = ?", [id]);
-  expect(agentOf(db, id)?.role).toBeNull();
-  expect(standingAgents(db).find((a) => a.id === id)?.role).toBeNull();
-  expect(
-    agentsNow(db, clock().getTime()).find((a) => a.id === id)?.role
-  ).toBeNull();
 });

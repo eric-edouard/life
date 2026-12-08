@@ -2,10 +2,8 @@ import { clock } from "../core/clock";
 import { DEFAULT_RADIUS_M } from "../core/distance";
 import { holder } from "../core/lock";
 import { capabilitiesOf, type SourceName } from "../core/names";
-import { agentIdsOnMatters } from "../desk-store/agent-reads";
 import {
   type AssignmentRow,
-  anchorsOf,
   assignmentOf,
   assignmentOfDecision,
   type DeskRead,
@@ -52,7 +50,7 @@ import {
   type AgentNow,
   type AgentRead,
   agentsNow,
-  agentsOnSteps,
+  agentsOnMatter,
 } from "./agents-now";
 import { readIsLifePluginOn } from "./claude-app-listing";
 import { healthRowsOf, peopleRowsOf } from "./desk-health";
@@ -403,27 +401,17 @@ export const agentLine = (a: Parameters<typeof partsOf>[0]) => {
   return `${name} · ${detail}`;
 };
 
-/** The Agents part of a matter's read: agents bound by `matter_id` or legacy step anchors, active first; none while the desk is off or unreadable. */
-export function readAgentsOnSteps(steps: string[], people: People) {
+/** The Agents part of a matter's read: the agents on matter `matter`, active first; none while the desk is off or unreadable. */
+export function readAgentsOnMatter(matter: string, people: People) {
   const decisions = agentQuestionsNow();
   const openDecisions = openCardsHeardOf(decisions);
-  const read = readDesk((db) => {
-    const now = clock().getTime();
-    const legacy = agentsOnSteps(db, steps, now, true);
-    const seen = new Set(legacy.map((a) => a.id));
-    const directIds = steps.length === 0 ? [] : agentIdsOnMatters(db, steps);
-    const directSet = new Set(directIds);
-    const direct =
-      directSet.size > 0
-        ? agentsNow(db, now, true).filter(
-            (a) => directSet.has(a.id) && !seen.has(a.id)
-          )
-        : [];
-    return {
-      agents: [...legacy, ...direct],
+  const read = readDesk(
+    (db) => ({
+      agents: agentsOnMatter(db, matter, clock().getTime(), true),
       owners: decisionOwnersOf(db, openDecisions),
-    };
-  }, null);
+    }),
+    null
+  );
   // The matter is the one read, found: an agent on it has its wide net. The chosen matter stays the desk's.
   return read.state === "ok" && read.value
     ? withWakesOn(read.value, people, (s) => s.length > 0, decisions).map(
@@ -432,24 +420,22 @@ export function readAgentsOnSteps(steps: string[], people: People) {
     : [];
 }
 
-/** The active agent holding a matter (by `matter_work` / `matter_id` or legacy step anchor), for `read_matters`: the desk read once with a `stamp`. */
+/** The active agent holding a matter, by its id (`matter_work`, else an open assignment's `matter_id`), for `read_matters`: the desk read once with a `stamp`. */
 export function readActiveAgentOf() {
   const read = readDesk(
     (db) => [
       ...liveMatterWorks(db).map((w) => [w.matter_id, w.agent_id] as const),
-      ...openAssignments(db).flatMap((s) => [
-        ...(s.matter_id ? ([[s.matter_id, s.agent_id]] as const) : []),
-        ...anchorsOf(db, s.id).map((step) => [step, s.agent_id] as const),
-      ]),
+      ...openAssignments(db).flatMap((s) =>
+        s.matter_id ? ([[s.matter_id, s.agent_id]] as const) : []
+      ),
     ],
     []
   );
   const value = read.state === "ok" ? read.value : null;
-  const byKey = new Map(value);
-  return Object.assign(
-    (steps: string[]) => steps.map((s) => byKey.get(s)).find(Boolean),
-    { stamp: JSON.stringify(value) }
-  );
+  const byMatter = new Map(value);
+  return Object.assign((matter: string) => byMatter.get(matter), {
+    stamp: JSON.stringify(value),
+  });
 }
 
 /** The tokens of agents' turns as report rows: one per local day of his (`localDate` of the turn's end), then one per matter (`matterOf`: its assignment's matter, the one rule `readSpending`'s top matters follow, else null: "no matter"), keyed by the matter's id. Pure; every row. */
@@ -656,20 +642,19 @@ function readDeskRows(
     const turns = tokensSince(db, since);
     const handed = handOutsSince(db, since);
     return {
-      // A turn by the assignment it worked on; a hand-out by its own.
-      anchors: [
-        ...[...new Set(turns.map((t) => t.assignment_id))].map((id) => {
-          const s = assignmentOf(db, id);
-          return [id, s ?? null, anchorsOf(db, id)] as const;
-        }),
-        ...handed.map((s) => [s.id, s, anchorsOf(db, s.id)] as const),
-      ],
       // Each card by the assignment that asked it (`assignmentOfDecision`).
       cards: all.flatMap((d) => {
         const s = assignmentOfDecision(db, d);
         return s ? [{ assignment: s, state: d.state }] : [];
       }),
       handed,
+      // A turn by the matter of the assignment it worked on; a hand-out by its own.
+      matters: [
+        ...[...new Set(turns.map((t) => t.assignment_id))].map(
+          (id) => [id, assignmentOf(db, id)?.matter_id] as const
+        ),
+        ...handed.map((s) => [s.id, s.matter_id] as const),
+      ],
       turns,
     };
   }, null);
@@ -680,21 +665,9 @@ function readDeskRows(
   ) {
     return [];
   }
-  const anchors = new Map(
-    read.value.anchors.map(([id, s, steps]) => [
-      id,
-      { prefer: s?.matter_id ?? undefined, steps },
-    ])
-  );
+  const matterIdOf = new Map(read.value.matters);
   const byId = new Map(book.map((v) => [v.id, v]));
-  const find = matterFinderOf(book);
-  const matterOf = (id: string) => {
-    const a = anchors.get(id);
-    return (
-      (a?.prefer ? byId.get(a.prefer) : undefined) ??
-      find(a?.steps ?? [], a?.prefer)
-    );
-  };
+  const matterOf = (id: string) => byId.get(matterIdOf.get(id) ?? "");
   const owned = read.value.cards;
   const cards = {
     answered: new Set(

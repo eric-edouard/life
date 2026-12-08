@@ -7,7 +7,7 @@ import {
 import { matterDecisionsOf, openDecisionsNow, unchangedOf } from "../../inbox";
 import { matterRowsNowOf, readMatterRowsNow } from "../../matter-rows";
 import { readMatterTalk } from "../../matter-talk-read";
-import { readActiveAgentOf, readAgentsOnSteps } from "../../registered-agents";
+import { readActiveAgentOf, readAgentsOnMatter } from "../../registered-agents";
 import { readMatterSpending } from "../../spending-read";
 import { connectorTool, IfNot, isHisRead } from "../mcp-tool";
 
@@ -66,7 +66,7 @@ export const MATTER_TOOLS = [
     name: "read_matter",
     run: async ({ id }, { agent, server }) => {
       const matter = await oneMatter([id], {
-        agentsOf: readAgentsOnSteps,
+        agentsOf: readAgentsOnMatter,
         spendingOf: readMatterSpending,
       });
       if (!matter) {

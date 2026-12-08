@@ -69,22 +69,13 @@ export const agentsEndedSince = (db: Database, since: string, limit: number) =>
     )
     .all(since, limit);
 
-/** The agents ever anchored on any of `steps` (not those handed over), each with the assignment on them (`on_assignment`), active first, newest first, an open assignment first. */
-export const agentRowsOnSteps = (db: Database, steps: string[]) =>
+/** The agents ever on matter `matter` (`assignment.matter_id`; not those handed over), each with its assignment on it (`on_assignment`), active first, newest first, an open assignment first. */
+export const agentRowsOnMatter = (db: Database, matter: string) =>
   db
-    .query<AgentRow & { on_assignment: string }, string[]>(
-      `select distinct s.id as on_assignment, a.* from anchor n join assignment s on s.id = n.assignment_id join agent a on a.id = s.agent_id where a.status <> 'handed_over' and n.step in (${steps.map(() => "?").join(",")}) order by a.status = 'active' desc, a.created_at desc, s.closed_at is null desc, s.opened_at desc`
+    .query<AgentRow & { on_assignment: string }, [string]>(
+      "select s.id as on_assignment, a.* from assignment s join agent a on a.id = s.agent_id where a.status <> 'handed_over' and s.matter_id = ? order by a.status = 'active' desc, a.created_at desc, s.closed_at is null desc, s.opened_at desc"
     )
-    .all(...steps);
-
-/** The agents holding an assignment bound to any of `matters` (`assignment.matter_id`). */
-export const agentIdsOnMatters = (db: Database, matters: string[]) =>
-  db
-    .query<{ agent_id: string }, string[]>(
-      `select distinct agent_id from assignment where matter_id in (${matters.map(() => "?").join(",")})`
-    )
-    .all(...matters)
-    .map((r) => r.agent_id);
+    .all(matter);
 
 /** The assignment an act's session was working on at its instant: its agent, and his words or its matter. */
 export interface ActTurn {
