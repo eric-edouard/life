@@ -450,9 +450,7 @@ function isWaitingSwitch(desk: Desk, x: MoveRow, id: string) {
     x.agent_id === id &&
     x.moved_at !== null &&
     startableSinceOf(desk, id, x) === null &&
-    !desk.db
-      .query("select 1 from turn where agent_id = ? and move = ?")
-      .get(id, x.ask)
+    !moveLatestTurnOf(desk.db, x)
   );
 }
 
