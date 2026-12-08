@@ -7,6 +7,7 @@ import {
   readDesk,
 } from "../desk-store/desk-read";
 import {
+  matterDirectTurnsOf,
   sessionTurnsOf,
   stepTurnsOf,
   turnsEndedIn,
@@ -317,17 +318,6 @@ export function matterTurnsOf(
     return is;
   });
 }
-
-/** The ended turns of every assignment bound directly to `matterId` (`assignment.matter_id`). */
-const matterDirectTurnsOf = (db: Database, matterId: string) =>
-  db
-    .query<TurnSpent, [string]>(
-      `select agent_id, assignment_id, cost_usd, ended_at, model, search_usd, tokens_cached, tokens_in, tokens_out, legacy.runtime as runtime
-       from turn left join (select ref, min(runtime) as runtime from session group by ref) legacy on turn.model is null and legacy.ref = turn.session
-       where ended_at is not null and not (turn.cause = 'move_notes' and turn.begun_at is null)
-         and assignment_id in (select id from assignment where matter_id = ?)`
-    )
-    .all(matterId);
 
 /** A matter's spending (`read_matter`): its `matter_id`-bound assignments' turns plus legacy anchor turns, read even while the desk is off; none when the desk can't be read. */
 export function readMatterSpending(find: Finder, id: string, steps: string[]) {

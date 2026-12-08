@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { failedInARowOf, waitingSinceOf } from "../host/agents-now";
+import { failedInARowOf, waitingSinceOf } from "../desk-store/agent-reads";
 import { openDesk } from "./store/desk-writes";
 
 // What the agents' health reads from the desk's store, on made-up rows: the oldest event no turn was handed (handed,

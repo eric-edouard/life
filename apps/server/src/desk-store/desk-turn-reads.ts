@@ -78,6 +78,14 @@ export const stepTurnsOf = (db: Database, steps: string[]) =>
         )
         .all(...steps);
 
+/** The ended turns of every assignment bound directly to `matterId` (`assignment.matter_id`). */
+export const matterDirectTurnsOf = (db: Database, matterId: string) =>
+  db
+    .query<TurnSpent, [string]>(
+      `select ${SPENT} where ended_at is not null and ${RAN} and assignment_id in (select id from assignment where matter_id = ?)`
+    )
+    .all(matterId);
+
 /** The kinds of work the main session hands to an agent (`tell_agent`). */
 export const HANDED_KINDS = [
   "booking",

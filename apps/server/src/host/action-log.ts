@@ -2,6 +2,7 @@ import { AgentAct } from "../core/agent-acts";
 import { readAppended, rowsOf } from "../core/files";
 import { readOwnerChanges } from "../core/owner-changes";
 import { AGENT_ACTS } from "../core/paths";
+import { actTurnsOf } from "../desk-store/agent-reads";
 import { agentChangeOf, readDesk } from "../desk-store/desk-read";
 import { readAppointments } from "../memory/appointments";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
@@ -91,15 +92,6 @@ function ledgerActs(deleted: Deletions): Act[] {
   });
 }
 
-/** The assignment an act's session was working on at its instant: its agent, and his words or its matter. */
-interface ActTurn {
-  agent: string;
-  assignment: string;
-  matter: string | null;
-  name: string | null;
-  said: string | null;
-}
-
 /** Every agent's act, oldest first. ponytail: read whole (incrementally); split by month once it passes a few MB. */
 const readAgentActs = () =>
   readAppended(
@@ -114,14 +106,7 @@ const readAgentActs = () =>
 /** What his agents did beyond reading, each with the words he gave its assignment; an act no turn holds, or on a matter he deleted, is left out. */
 function agentActs(deleted: Deletions): Act[] {
   const acts = readAgentActs();
-  const read = readDesk((db) => {
-    const turnAt = db.query<ActTurn, [string, string]>(
-      `select t.agent_id as agent, t.assignment_id as assignment, s.matter_id as matter, g.name, s.said
-       from turn t join assignment s on s.id = t.assignment_id join agent g on g.id = t.agent_id
-       where t.session = ? and t.started_at <= ? order by t.id desc limit 1`
-    );
-    return acts.map((a) => turnAt.get(a.session, a.at));
-  }, []);
+  const read = readDesk((db) => actTurnsOf(db, acts), []);
   const turns = read.state === "ok" ? read.value : [];
   return acts.flatMap((a, i) => {
     const t = turns[i];

@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { SourceName } from "@life/server/src/core/names";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
+import { SCHEMA } from "@life/server/src/desk-store/desk-schema";
 
 // The rules on what the server's code imports and how it reads now and importance, from one read of it.
 
@@ -377,6 +378,32 @@ test("nothing outside the desk imports it", () => {
           (f.startsWith("apps/server/src/") || f.startsWith("scripts/")) &&
           !f.startsWith("apps/server/src/desk/") &&
           DESK_IMPORT.test(text)
+      )
+      .map(([f]) => f)
+  ).toEqual([]);
+});
+
+// 8 Dec 2026 audit: every read of the desk's store lives in its zone, `desk-store/`, beside the schema it depends on; host
+// and events call its readers. The one exception is migrateMatterLog's file, deleted with it.
+const DESK_TABLES = [
+  ...SCHEMA.matchAll(/create table if not exists (\w+)/g),
+].map((m) => m[1]);
+const DESK_SQL = new RegExp(
+  `\\b(?:from|join|into|update)\\s+(?:${DESK_TABLES.join("|")})\\b`,
+  "i"
+);
+const STRING_LITERAL = /`[^`]*`|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
+test("no SQL in host or events names a desk table: its reads live in desk-store/", () => {
+  expect(DESK_TABLES).toContain("thread_entry");
+  expect(
+    [
+      ...codeUnder("apps/server/src/host"),
+      ...codeUnder("apps/server/src/events"),
+    ]
+      .filter(
+        ([f, text]) =>
+          f !== "apps/server/src/host/matter-log-move.ts" &&
+          (text.match(STRING_LITERAL) ?? []).some((s) => DESK_SQL.test(s))
       )
       .map(([f]) => f)
   ).toEqual([]);
