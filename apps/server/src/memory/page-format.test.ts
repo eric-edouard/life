@@ -298,6 +298,24 @@ test("the reply may add for new observations, finish a line, rewrite a changed l
   ]);
 });
 
+test("a rewrite may use words another rewrite just replaced: duplicates are checked against the page as written", () => {
+  const s = sections();
+  const first = lineHash(renderLine("now", s.now[0] as PageLine));
+  const second = lineHash(renderLine("now", s.now[1] as PageLine));
+  const r = checkReply(
+    {
+      rewrite: [
+        { cites: [C], line: second, text: "Changed." },
+        { cites: [B], line: first, text: (s.now[1] as PageLine).text },
+        { cites: [B], line: first, text: "Changed." },
+      ],
+    },
+    check({ changed: new Set([first, second]) })
+  );
+  expect(r.rewrite.get(first)?.text).toBe((s.now[1] as PageLine).text);
+  expect(r.rejects.map((x) => x.reason)).toEqual(["duplicate"]);
+});
+
 test("no churn: with nothing new, the page comes out as it went in", () => {
   const settled = settle(sections(), KNOWN);
   const next = assemble(

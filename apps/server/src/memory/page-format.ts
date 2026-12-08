@@ -536,6 +536,8 @@ export function checkReply(reply: unknown, c: ReplyLimits) {
       rejects.push({ reason, text: r.data.text });
     } else {
       rewrite.set(r.data.line, { cites, text: r.data.text });
+      // Duplicates are checked against the page as it will be written: the replaced words are free again.
+      said.delete(bare(was.line.text));
       said.add(bare(r.data.text));
       for (const id of added) {
         used.add(id);
