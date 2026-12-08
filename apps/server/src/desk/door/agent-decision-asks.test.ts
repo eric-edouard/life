@@ -107,7 +107,8 @@ test("a plan is an optional body of any card: its steps and what they were gathe
   const d = agentQuestionsNow().find((x) => x.id === id);
   expect(d && decisionOfAgentQuestion(d)).toMatchObject({
     gathered: { text: "From Kit's quote and two others" },
-    options: [{ id: "go" }, { id: "no" }],
+    // Regression case `card-drop-for-good`: his card offered only "Book it" and a put-off; Life adds the plain no.
+    options: [{ id: "go" }, { id: "no" }, { icon: "drop", id: "drop" }],
     plan,
   });
   await expect(

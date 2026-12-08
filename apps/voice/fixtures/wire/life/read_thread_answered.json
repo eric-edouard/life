@@ -40,6 +40,12 @@
             "id": "wed",
             "label": "Wednesday",
             "takes": null
+          },
+          {
+            "icon": "drop",
+            "id": "drop",
+            "label": "Drop",
+            "takes": null
           }
         ],
         "plan": null,
