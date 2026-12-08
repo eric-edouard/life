@@ -14,7 +14,7 @@ import {
 } from "../sources/photo-descriptions";
 import { LIBRARY, waitingPhotos } from "../sources/photos";
 
-// A pass of the photo descriptions (`watch.ts` runs one every 10 minutes while the `describePhotos` setting is on): the newest
+// A pass of the photo descriptions (`watch-jobs.ts` runs one every 10 minutes while the `describePhotos` setting is on): the newest
 // photos with no description taken from its day on, the model started only when one has an image to read and stopped after. The rows of
 // the store are the queue, so a pass keeps no state.
 

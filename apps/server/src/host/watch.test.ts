@@ -42,15 +42,14 @@ import {
   afterPoll,
   hearings,
   holdFor,
-  mailStuckLock,
   type Pending,
   publishToday,
   resumed,
   startFileDescriptions,
-  syncMeasurements,
   watch,
   watchMessagesArrived,
 } from "./watch";
+import { mailStuckLock, syncMeasurements } from "./watch-jobs";
 
 const LOCK_KEY = /^lock\//;
 const at = (m: number) => new Date(Date.UTC(2026, 9, 15, 10, m, 0));

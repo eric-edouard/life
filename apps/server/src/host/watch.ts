@@ -1,60 +1,36 @@
-import { clock, DAY, HOUR, MIN } from "../core/clock";
+import { clock, DAY, MIN } from "../core/clock";
 import { fileAt, onFileChange } from "../core/file-trigger";
 import { hold } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_CODE_DIR } from "../core/paths";
-import { isOwnLife } from "../core/platform";
 import { readRunning, untilNewCode } from "../core/proc";
-import { rotateProcessLogs } from "../core/service";
-import { readSettings, setSettings, settings } from "../core/settings";
+import { settings } from "../core/settings";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
-import { recordSignIns } from "../memory/decisions/fix-decisions";
 import { gather } from "../memory/gather";
-import {
-  readSearchedTexts,
-  readStaleness,
-  reindex,
-  reindexUnits,
-} from "../memory/index-writer";
+import { readStaleness, reindex, reindexUnits } from "../memory/index-writer";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { pickIconsOnArrival } from "../memory/matters/matter-icons";
 import { markOfferedForInbox } from "../memory/matters/matter-store";
-import { isLocked, locked, processingSince } from "../memory/memory-lock";
+import { isLocked, locked } from "../memory/memory-lock";
 import { describeFilesOnArrival } from "../memory/message-files";
-import { writePersonPictures } from "../memory/person-pictures";
 import type { Truth } from "../memory/read-truth";
-import { listening, quietly, readySources } from "../memory/sources";
+import { listening, quietly } from "../memory/sources";
 import { publishTodayUnits, syncVoiceUnits } from "../memory/unit-writer";
-import { embedderNow, embedNew } from "../memory/vectors";
 import { nameVoicesOnArrival } from "../memory/voice-naming-on-arrival";
 import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
-import { isOnline } from "../models/llm";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
-import {
-  hasAppleHealthCopy,
-  hasUploadedAppleHealth,
-  syncAppleHealth,
-} from "../sources/apple-health";
 import { MESSAGES_ARRIVED } from "../sources/archived";
-import { signBackIn } from "../sources/remembered-sign-in";
 import { lastSeen, poll } from "../sources/voice-server/voice-feed";
-import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { openStore, type Store } from "../sources/voice-server/voice-store";
-import { syncAppointments } from "./appointments-calendar";
-import { afterLinked } from "./bridges";
 import { DECISIONS_TRIGGER, pushNewDecisionsIfChanged } from "./decision-push";
-import { describePhotos } from "./describe-photos";
-import { lookForAccessDone, lookForPaymentsDone } from "./done-seen";
 import { HEALTH, type Health, polling, readHealth } from "./health";
 import { hear, speechIn } from "./hear";
-import { lookForMatterWaitsLogged } from "./matter-waits";
-import { lockReport, sendReport } from "./report";
-import { sampleResources } from "./resource-sample";
-import { readTodoListEachMinute, startTodoListRead } from "./todo-list-read";
+import { startTodoListRead } from "./todo-list-read";
+import { appointmentsEvery, embedEvery, WATCH_JOBS } from "./watch-jobs";
 
 // `bun life watch` (kept running by the app): long-polls the voice server's change feed into the store and, when a page changed
 // anything, rewrites the voice units from where it touched and their index rows; the whole index when a unit went
@@ -67,105 +43,6 @@ import { readTodoListEachMinute, startTodoListRead } from "./todo-list-read";
 // It also hears "hey Life": once a conversation's speech is complete (`speechIn`, `SPEECH_WAIT_MS`), `hear` records its asks
 // (a wake with no speaker waits for one, up to `NAMING_MS`). `todo-list-read.ts` reads his to-do list when its store changes (hourly
 // besides; each minute for a backend with no files here): the voice server down never stops it (1 Nov: 20 h without one). Every 30 minutes his calendar follows the appointments. Every 10 minutes, on another, what search ranks by meaning is embedded, and on a third the photos with no description are described.
-
-let syncingMeasurements = false;
-/** One copy sync at a time; a failed page waits for the next minute. Auto-enables `apple-health` once when the phone uploads its first measurements and no local copy exists yet (so turning it off later is respected). */
-export async function syncMeasurements(
-  deps: {
-    hasCopy?: () => boolean;
-    hasUploaded?: () => Promise<boolean>;
-    isEnabled?: () => boolean;
-    sync?: () => Promise<void>;
-    voiceMissing?: () => boolean;
-  } = {}
-) {
-  if (syncingMeasurements) {
-    return;
-  }
-  const hasPhysical =
-    deps.isEnabled?.() ?? readySources().some((s) => s.kind === "physical");
-  const hasCopy = deps.hasCopy ?? hasAppleHealthCopy;
-  const voiceMissing = deps.voiceMissing ?? voiceServerMissing;
-  const hasUploaded = deps.hasUploaded ?? hasUploadedAppleHealth;
-  const sync = deps.sync ?? syncAppleHealth;
-  if (!hasPhysical) {
-    if (hasCopy() || voiceMissing()) {
-      return;
-    }
-    syncingMeasurements = true;
-    try {
-      let uploaded = false;
-      try {
-        uploaded = await hasUploaded();
-      } catch {
-        // Voice server may not be running yet while Apple Health is still off; stay quiet until reachable.
-        return;
-      }
-      if (!uploaded) {
-        return;
-      }
-      const before = readSettings();
-      if (!before.sources.includes("apple-health")) {
-        setSettings({ sources: [...before.sources, "apple-health"] });
-      }
-      await sync();
-    } finally {
-      syncingMeasurements = false;
-    }
-    return;
-  }
-  syncingMeasurements = true;
-  try {
-    await sync();
-  } finally {
-    syncingMeasurements = false;
-  }
-}
-let embedding = false;
-let isEmbedOwed = false;
-/** The fallback: how often the texts search ranks by meaning are embedded besides after each reindex that wrote any. */
-const EMBED_EVERY = 10 * MIN;
-/**
- * The texts search ranks by meaning with no vector yet (`embedNew`), right after a reindex wrote any (`reindexFor`) and
- * on its own timer, one at a time beside the loop: one asked during a run runs once after it.
- */
-async function embedSearched() {
-  const embedder = embedderNow();
-  if (!embedder) {
-    return;
-  }
-  if (embedding) {
-    isEmbedOwed = true;
-    return;
-  }
-  embedding = true;
-  try {
-    await embedNew(embedder, readSearchedTexts);
-  } finally {
-    embedding = false;
-    if (isEmbedOwed) {
-      isEmbedOwed = false;
-      embedEvery();
-    }
-  }
-}
-
-let describing = false;
-/** How often photos with no description are looked for: a pass takes about 8 minutes, so a new photo waits about this long. */
-const DESCRIBE_EVERY = 10 * MIN;
-/** On its own timer, one pass at a time, beside the loop and apart from the memory lock: the model runs for minutes (`describePhotos`). */
-async function describeNew() {
-  const from = settings().describePhotos?.from;
-  if (describing || !from || !readySources().some((s) => s.kind === "photos")) {
-    return;
-  }
-  describing = true;
-  try {
-    await describePhotos(from);
-  } finally {
-    describing = false;
-  }
-}
 
 const WAIT_S = 60;
 const RETRY_MS = 30_000;
@@ -551,18 +428,10 @@ export async function watch(): Promise<number> {
   const started = clock();
   // Before the first minute: a watched list is read by its trigger alone.
   const stopTodoListRead = startTodoListRead();
-  minute();
-  embedEvery();
-  describeEvery();
-  picturesEvery();
-  appointmentsEvery();
-  const timers = [
-    setInterval(minute, MIN),
-    setInterval(embedEvery, EMBED_EVERY),
-    setInterval(describeEvery, DESCRIBE_EVERY),
-    setInterval(picturesEvery, HOUR),
-    setInterval(appointmentsEvery, APPOINTMENTS_EVERY),
-  ];
+  for (const job of WATCH_JOBS) {
+    job.run();
+  }
+  const timers = WATCH_JOBS.map((job) => setInterval(job.run, job.every));
   const stops = [
     // A new decision pushes at once, and so does his correction that settles a card (a guessed person named): its removal
     // reaches his phone at once. The minute look also opens a card waiting past `CONTEST_WAIT`, which writes no line.
@@ -674,89 +543,6 @@ async function quiet(running: string) {
   );
   await untilNewCode(running, LIFE_CODE_DIR);
   return 0;
-}
-
-function minute() {
-  syncMeasurements().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.apple-health" })
-  );
-  readTodoListEachMinute();
-  mailStuckLock().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.lock" })
-  );
-  lookForPaymentsDone().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.done-seen" })
-  );
-  lookForAccessDone().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.access-seen" })
-  );
-  lookForMatterWaitsLogged();
-  // The one process that signs a network back in with its remembered form (LINE): its PIN goes on the fix ask.
-  signBackIn(afterLinked).catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.sign-back-in" })
-  );
-  // The one process that reads who must sign in to a bridge: every process's fix asks read what it stores.
-  recordSignIns().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.sign-ins" })
-  );
-  if (isOwnLife()) {
-    rotateProcessLogs();
-    sampleResources().catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "watch.resources" })
-    );
-  }
-}
-
-const STUCK_MS = 3 * HOUR;
-/** A run going over 3 hours (a night, its unlocked sweep included: `processingSince`), mailed from here: a hung night blocks every tick that could tell. Online only. */
-export async function mailStuckLock() {
-  const held = processingSince();
-  if (
-    held &&
-    clock().getTime() - held.getTime() > STUCK_MS &&
-    (await isOnline())
-  ) {
-    await sendReport(
-      `lock/${held.toISOString()}`,
-      lockReport(held.toISOString())
-    );
-  }
-}
-
-let keepingPictures = false;
-/** Each hour, one at a time, off the night's path: the person pictures (`memory/person-pictures.ts`). */
-function picturesEvery() {
-  if (keepingPictures) {
-    return;
-  }
-  keepingPictures = true;
-  writePersonPictures()
-    .catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "watch.pictures" })
-    )
-    .finally(() => {
-      keepingPictures = false;
-    });
-}
-
-/** How often his calendar is brought in line with the appointments (the only sync of them, `appointments-calendar.ts`). */
-const APPOINTMENTS_EVERY = 30 * MIN;
-function appointmentsEvery() {
-  syncAppointments().catch((e: Error) =>
-    log("run.error", { error: e.message, step: "watch.appointments" })
-  );
-}
-
-function embedEvery() {
-  embedSearched().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.embed" })
-  );
-}
-
-function describeEvery() {
-  describeNew().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.describe" })
-  );
 }
 
 /** `status`: what the watcher says about itself. Non-zero when it is not polling. */
