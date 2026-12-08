@@ -38,16 +38,20 @@ private func cache() -> ReadCache {
     let read = try ThreadRead.parsed(wireText("life/read_thread.json"))
     asks.items.apply(.succeeded(read, at))
     asks.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
-    (asks.naming, asks.namingWords, asks.openedAskRef) = ("a", "Cla", "a")
+    let page = UUID()
+    asks.registerOpenedAsk(id: page)
+    asks.setOpenedAsk(id: page, ref: "a")
+    (asks.naming, asks.namingWords) = ("a", "Cla")
     asks.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, kind: .byWords))
     _ = asks.commitDraftEdit("Shorter")
     #expect(asks.sentChange != nil)
     asks.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, kind: .byHand(originalText: "Hi")))
     asks.show("a", row: UUID(), isShown: true)
     asks.startOver()
-    #expect(asks.threadScreen.visible == nil)
+    #expect(asks.threadScreen(onTop: []).visible == nil)
     #expect(asks.items.value == nil && asks.queued.entries.isEmpty && asks.caughtUp == nil)
-    #expect(asks.naming == nil && asks.namingWords.isEmpty && asks.openedAskRef == nil && asks.draftEdit == nil)
+    #expect(asks.naming == nil && asks.namingWords.isEmpty && asks.draftEdit == nil)
+    #expect(asks.openRef(onTop: [page]) == nil)
     #expect(asks.sentChange == nil)
     #expect(read.asks.allSatisfy { asks.ask($0.ref) == nil })
 }
@@ -158,18 +162,18 @@ private func cache() -> ReadCache {
 /// means; a row that left is not sent, unless another row of the same ask is still on screen.
 @MainActor @Test func theThreadScreenNamesTheAsksOnScreen() {
     let asks = ThreadAsks(cache: cache())
-    #expect(asks.threadScreen.visible == nil)
+    #expect(asks.threadScreen(onTop: []).visible == nil)
     let rows = (0..<22).map { _ in UUID() }
     for i in 0..<22 { asks.show("card/\(i)", row: rows[i], isShown: true) }
     asks.show("card/21", row: rows[21], isShown: false)
     asks.show("card/0", row: rows[0], isShown: true)
-    #expect(asks.threadScreen.visible == (2..<21).map { "card/\($0)" } + ["card/0"])
+    #expect(asks.threadScreen(onTop: []).visible == (2..<21).map { "card/\($0)" } + ["card/0"])
     // The same ask shown twice: one row leaving keeps it while the other stays.
     let twice = UUID()
     asks.show("card/0", row: twice, isShown: true)
     asks.show("card/0", row: rows[0], isShown: false)
-    #expect(asks.threadScreen.visible?.last == "card/0")
-    #expect(asks.threadScreen.tab == "thread")
+    #expect(asks.threadScreen(onTop: []).visible?.last == "card/0")
+    #expect(asks.threadScreen(onTop: []).tab == "thread")
 }
 
 /// Across a cold start, queued answers persisted under one client ID at a shared loopback origin are never replayed
@@ -559,4 +563,18 @@ private func cache() -> ReadCache {
     #expect(asks.draftEdit == nil && asks.sentChange == .init(ref: "dec_1", words: "Make it warmer"))
     asks.changeSettled("dec_1")
     #expect(asks.sentChange == nil && held.isEmpty)
+}
+
+/// Regression case `opened-ask-order-from-door`: the top Ask page is the door's newest one mounted, whatever order the
+/// pages mounted in.
+@MainActor @Test func theTopAskPageIsTheDoorsNewest() {
+    let asks = ThreadAsks(cache: cache())
+    let (below, above) = (UUID(), UUID())
+    asks.registerOpenedAsk(id: above, isCard: false)
+    asks.setOpenedAsk(id: above, ref: "obs_above")
+    asks.registerOpenedAsk(id: below, isCard: false)
+    asks.setOpenedAsk(id: below, ref: "obs_below")
+    #expect(asks.openRef(onTop: [below, above]) == "obs_above")
+    #expect(asks.threadScreen(onTop: [below, above]).open == "obs_above")
+    #expect(asks.openRef(onTop: [below]) == "obs_below")
 }

@@ -43,11 +43,7 @@ struct AskFullScreenView: View {
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.dismiss) private var dismiss
 
-    @State private var resolvedRef: String?
-    @State private var isLoading = false
-    @State private var isNotFound = false
-    @State private var isUnreachable = false
-    @State private var resolveError: String?
+    @State private var resolution = AskViewResolution()
 
     /// Ref backing an `.ref` or `.evidence` presentation, used to look up cached `LifeStore.links[ref]`.
     private var linkRef: String? {
@@ -109,8 +105,8 @@ struct AskFullScreenView: View {
     /// Active ask ref: falls back to `cachedRef` on frame 0 before `onAppear` runs so already-loaded asks render
     /// immediately with zero skeleton flash.
     private var activeRef: String? {
-        guard isOriginAllowed, !isNotFound else { return nil }
-        return resolvedRef ?? cachedRef(clearNaming: false)
+        guard isOriginAllowed, resolution.phase != .notFound else { return nil }
+        return resolution.ref ?? cachedRef(clearNaming: false)
     }
 
     /// The ask a link or notification names when it is already cached.
@@ -132,7 +128,7 @@ struct AskFullScreenView: View {
     /// True when the notification or link is confirmed no longer waiting on the owner, including when a kept card was
     /// removed by a subsequent authoritative thread reconciliation.
     private var isSettled: Bool {
-        isNotFound || (activeRef.map { life.asks.isWithdrawn($0) } ?? false)
+        resolution.phase == .notFound || (activeRef.map { life.asks.isWithdrawn($0) } ?? false)
     }
 
     private func isOpen(_ ref: String) -> Bool { life.asks.ask(ref)?.isAnswerable == true }
@@ -176,7 +172,7 @@ struct AskFullScreenView: View {
                     goOn()
                 }
                 .onChange(of: activeRef.map(life.asks.latestRef(from:)), initial: true) { _, latest in
-                    guard let latest, latest != resolvedRef else { return }
+                    guard let latest, latest != resolution.ref else { return }
                     tapped = nil
                     open(latest)
                 }
@@ -195,7 +191,7 @@ struct AskFullScreenView: View {
                     await resolveIfNeeded()
                 }
                 .onChange(of: life.isOutOfReach) { wasOut, isOut in
-                    if wasOut && !isOut && (fetchedLink.isUnreachable || isUnreachable) {
+                    if wasOut && !isOut && (fetchedLink.isUnreachable || resolution.phase == .unreachable) {
                         Task { await resolveIfNeeded() }
                     }
                 }
@@ -232,12 +228,12 @@ struct AskFullScreenView: View {
             } else if let fetched = fetchedLink.value {
                 FetchedLinkBody(read: fetched, paragraph: .threadBody)
                     .padding(.top, Metrics.Spacing.s)
-            } else if fetchedLink.phase == .unreachable || isUnreachable {
-                PageLoadNotice.unreachable(isDisabled: isLoading) { Task { await resolveIfNeeded() } }
+            } else if fetchedLink.phase == .unreachable || resolution.phase == .unreachable {
+                PageLoadNotice.unreachable(isDisabled: resolution.isResolving) { Task { await resolveIfNeeded() } }
             } else if case .failed(let message) = fetchedLink.phase {
-                PageLoadNotice.failed(message, isDisabled: isLoading) { Task { await resolveIfNeeded() } }
-            } else if let resolveError {
-                PageLoadNotice.failed(resolveError, isDisabled: isLoading) { Task { await resolveIfNeeded() } }
+                PageLoadNotice.failed(message, isDisabled: resolution.isResolving) { Task { await resolveIfNeeded() } }
+            } else if case .failed(let message) = resolution.phase {
+                PageLoadNotice.failed(message, isDisabled: resolution.isResolving) { Task { await resolveIfNeeded() } }
             } else if isSettled {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     NoticeBlock(
@@ -262,19 +258,19 @@ struct AskFullScreenView: View {
         switch presentation.kind {
         case .ref, .evidence, .notification:
             if !isOriginAllowed {
-                isNotFound = true
+                resolution.phase = .notFound
                 life.asks.clearOpenedAsk(id: presentation.id)
             } else if let ref = cachedRef(clearNaming: true) {
                 open(ref)
             } else if case .notification = presentation.kind {
-                isLoading = true
+                resolution.isResolving = true
             }
         case .people(let refs):
             walk = PeopleWalk(refs, isOpen: isOpen)
             if let walk {
                 open(walk.ref)
             } else {
-                isNotFound = true
+                resolution.phase = .notFound
                 life.asks.clearOpenedAsk(id: presentation.id)
             }
         case .voices:
@@ -286,13 +282,13 @@ struct AskFullScreenView: View {
         switch presentation.kind {
         case .ref(let ref, let origin, let client), .evidence(let ref, let origin, let client):
             if !isOriginAllowed {
-                isNotFound = true
+                resolution.phase = .notFound
                 return
             }
             let isEvidence: Bool
             if case .evidence = presentation.kind { isEvidence = true } else { isEvidence = false }
             let targetOrigin = origin.flatMap(URL.init(string:))
-            isLoading = true
+            resolution.isResolving = true
             let result = await LifeLinkRead.resolve(
                 ref: ref,
                 isEvidence: isEvidence,
@@ -308,67 +304,39 @@ struct AskFullScreenView: View {
                 }
             )
             applyResolution(result)
-            isLoading = false
+            resolution.isResolving = false
         case .notification(let pushId, let kept, let origin, let client):
-            isLoading = resolvedRef == nil
+            resolution.isResolving = resolution.ref == nil
             let result = await life.resolveNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client)
             switch result {
             case .ask, .notFound:
                 applyResolution(result)
             case .fetched, .unreachable, .failed, .stalePairing:
-                if resolvedRef == nil { applyResolution(result) }
+                if resolution.ref == nil { applyResolution(result) }
             }
-            isLoading = false
+            resolution.isResolving = false
         case .voices, .people:
             break
         }
     }
 
     private func applyResolution(_ result: LifeLinkRead.Resolution) {
-        switch result {
-        case .ask(let found):
-            open(found)
-            isUnreachable = false
-            resolveError = nil
-            isNotFound = false
-        case .fetched:
-            if let fetched = fetchedLink.value, !fetched.isMissing {
-                if case .ref(let ref, _, _) = presentation.kind {
-                    life.asks.markOpenedAsEvidence(id: presentation.id, ref: ref)
-                } else if case .evidence(let ref, _, _) = presentation.kind {
-                    life.asks.markOpenedAsEvidence(id: presentation.id, ref: ref)
-                }
-            } else if fetchedLink.value?.isMissing == true {
-                life.asks.clearOpenedAsk(id: presentation.id)
-            } else {
-                life.asks.unresolveOpenedAsk(id: presentation.id)
-            }
-            isUnreachable = false
-            resolveError = nil
-            isNotFound = false
-        case .unreachable:
-            isUnreachable = true
-            resolveError = nil
-            isNotFound = false
-        case .failed(let message):
-            isUnreachable = false
-            resolveError = message
-            isNotFound = false
-        case .notFound:
-            resolvedRef = nil
-            life.asks.clearOpenedAsk(id: presentation.id)
-            isUnreachable = false
-            resolveError = nil
-            isNotFound = true
-        case .stalePairing:
-            break
+        let change = resolution.apply(
+            result, link: linkRef, fetched: fetchedLink.value, latest: life.asks.latestRef(from:))
+        let id = presentation.id
+        switch change {
+        case .open(let ref): life.asks.setOpenedAsk(id: id, ref: ref)
+        case .evidence(let ref): life.asks.markOpenedAsEvidence(id: id, ref: ref)
+        case .clear: life.asks.clearOpenedAsk(id: id)
+        case .unresolve: life.asks.unresolveOpenedAsk(id: id)
+        case nil: break
         }
     }
 
     /// Shows `ref`, or the newest card that replaced it, and tells the field which ask is open.
     private func open(_ ref: String) {
         let latest = life.asks.latestRef(from: ref)
-        resolvedRef = latest
+        resolution.phase = .ask(latest)
         life.asks.setOpenedAsk(id: presentation.id, ref: latest)
     }
 
