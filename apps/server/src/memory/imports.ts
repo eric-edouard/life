@@ -1,15 +1,11 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-} from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { appendJsonl, writeWhole } from "../core/files";
+import { clock } from "../core/clock";
+import { appendJsonl } from "../core/files";
 import { digest } from "../core/hash";
 import { hold, release } from "../core/lock";
+import { OWNER_DATA_DIR } from "../core/paths";
 import { readBackfillEngine } from "../core/settings";
 import { isPromptVersion } from "../models/prompt-parts";
 import type { MadeBy } from "../records/fields";
@@ -18,29 +14,31 @@ import {
   type Conversation,
   copyOf,
   exportCopiesOf,
-  exportsDir,
   FORMATS,
-  formatOf,
-  hasExportCopy,
   kept,
   latestVersions,
-  parsedExport,
   pruned,
+  readAssistantExport,
 } from "../sources/assistants";
-import {
-  copyInstagramExport,
-  readExportFileEvents,
-} from "../sources/instagram-export";
+import type {
+  Descriptor,
+  ExportContext,
+  ExportDoor,
+  KeptExport,
+} from "../sources/contract";
+import { ownerNamesOf } from "./arrival-intake";
 import { IMPORTED, keptConversations, readJudgments } from "./memory-files";
 import { describeFiles } from "./message-files";
 import { meContext } from "./model-context";
 import { loadTruth } from "./read-truth";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "./run";
 import { spareQuota } from "./schedule";
+import { SOURCES, sourceOf } from "./sources";
 import { clip } from "./units";
-import { localDate, wall } from "./zones";
+import { localDate, wall, wallClockAt } from "./zones";
 
-// `bun life import <folder> [--dry]`: his claude.ai or ChatGPT export (~/Life/docs/claude-import-scope-2026-10-21.md),
+// `bun life import <folder> [--dry]`: the one door for an export of his, routed to the source whose export it is
+// (`ExportDoor`, `sources/contract.ts`). His claude.ai or ChatGPT export (~/Life/docs/claude-import-scope-2026-10-21.md),
 // a newer one too. The export is kept in his data as a copy of its own (`sources/assistants.ts`), never replacing or
 // merging an older one, and each conversation is judged by the fast model from the start of his messages: about his
 // life, or only work with the assistant (memory/imported.jsonl). It is judged again only when what the model reads of
@@ -51,38 +49,6 @@ const IMPORT_KEEP_PROMPT = "import-keep.v1";
 const PER_CALL = 10;
 /** What the model reads of a conversation: its title and the start of his messages. */
 const GIST = 3000;
-
-/** A file of a ChatGPT export too large for one: `conversations-000.json`, `-001`… */
-const PART = /^conversations-\d+\.json$/;
-
-/**
- * An export folder's conversations: which assistant's they are, his messages only, and the one file kept of them (`copy`).
- * A large ChatGPT export has no `conversations.json` but parts (`PART`): read by their number and joined.
- */
-export function readExport(folder: string) {
-  const whole = join(folder, "conversations.json");
-  const parts = existsSync(whole)
-    ? []
-    : readdirSync(folder)
-        .filter((f) => PART.test(f))
-        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  const read = (file: string): unknown =>
-    JSON.parse(readFileSync(file, "utf8"));
-  const json = parts.length
-    ? parts.flatMap((f) => read(join(folder, f)))
-    : read(whole);
-  const source = formatOf(json);
-  if (!source) {
-    throw new Error(`${folder} is neither a claude.ai nor a ChatGPT export`);
-  }
-  return {
-    conversations: parsedExport(source, json),
-    copy: parts.length
-      ? Buffer.from(JSON.stringify(json))
-      : readFileSync(whole),
-    source,
-  };
-}
 
 const gist = (c: Conversation) =>
   clip(
@@ -216,7 +182,7 @@ function planOf(
 
 /** `import --dry`: what importing `folder` would read and judge, and what is new in it; no copy, no model call. */
 export function dryRun(folder: string) {
-  const { conversations, copy, source } = readExport(folder);
+  const { conversations, copy, source } = readAssistantExport(folder);
   const plan = planOf(source, conversations, copy);
   const due = plan.due();
   const words = (c: Conversation | undefined) =>
@@ -247,18 +213,13 @@ const utcDaysOf = (c: Conversation | undefined) =>
  * Keeps the export as a copy of its own (unless these very bytes are kept already) and judges each conversation due.
  * Collection covers the days of the conversations it changed or judged again.
  */
-export async function importExport(folder: string) {
-  const { conversations, copy, source } = readExport(folder);
+async function importJudged(folder: string, exportContext: ExportContext) {
+  const { conversations, copy, source } = readAssistantExport(folder);
   const plan = planOf(source, conversations, copy);
   const engine = readBackfillEngine();
   await spareQuota(engine);
   if (!plan.have) {
-    const dir = exportsDir(source);
-    mkdirSync(dir, { recursive: true });
-    const name = hasExportCopy(source, dir)
-      ? `conversations.${digest("sha256", copy, 12)}.json`
-      : "conversations.json";
-    writeWhole(join(dir, name), copy);
+    sourceOf(source).exports?.keep(folder, exportContext);
   }
   const step = await begin(
     "import",
@@ -329,37 +290,101 @@ export async function importExport(folder: string) {
   });
 }
 
+type Exportable = Descriptor & { exports: ExportDoor };
+
+/** The source whose export `path` is (its door's `isExport`), or none. */
+export const exportSourceOf = (path: string) =>
+  SOURCES.find((s): s is Exportable => Boolean(s.exports?.isExport(path)));
+
+export const NOT_AN_EXPORT =
+  "That is no export Life reads: a claude.ai or ChatGPT export, an Instagram export (unzipped), a WhatsApp chat's .txt (or the folder holding it), or a Life export. Nothing was kept.";
+
+/** What a door reads an export with: his names in truth/ for his own side (none before `init`: a dry run needs no Life), and Life's zone now. */
+const exportContextNow = async (): Promise<ExportContext> => ({
+  atWall: wallClockAt(clock().toISOString()),
+  ownerNames: existsSync(join(OWNER_DATA_DIR, "truth", "people.yaml"))
+    ? ownerNamesOf(await loadTruth())
+    : [],
+});
+
+/** Whether importing a source's export reaches memory now (judged, or its files described, then collected), so it runs as a step; else it is only kept, for its source's own reader. */
+export const isMemoryImport = (source: Exportable) =>
+  Boolean(source.imported || source.exports.filesOf);
+
+/** `import <path> --dry`: what importing it would bring, printed, nothing kept; exit 2 when Life can't read its shape. */
+export async function dryImportFolder(path: string, source: Exportable) {
+  const { dry } = source.exports;
+  if (source.imported || !dry) {
+    console.log(JSON.stringify(dryRun(path)));
+    return 0;
+  }
+  const counted = dry(path, await exportContextNow());
+  console.log(JSON.stringify(counted.counts));
+  return counted.isUnreadable ? 2 : 0;
+}
+
 /**
- * Brings an Instagram export into the Instagram archive (`copyInstagramExport`, as the one writer of the archive),
- * then describes the photos it kept: an import describes its own files (the historical collection that follows is
- * model-free and leaves old files as tags). Collection covers the export's days, whatever this run added: the same
- * import again describes and collects what a stopped one left.
+ * Keeps an export as its source's door does, as the archive's one writer while it writes there (describing and
+ * collecting need no archive lock, and the archiver must not wait on them), and prints what it says.
  */
-export async function importInstagramExport(folder: string) {
+export async function keepExport(
+  path: string,
+  source: Exportable,
+  ctx?: ExportContext
+) {
+  const door = source.exports;
+  const context = ctx ?? (await exportContextNow());
+  if (door.writesArchive) {
+    await hold("archive");
+  }
+  let done: KeptExport;
+  try {
+    done = door.keep(path, context);
+  } finally {
+    if (door.writesArchive) {
+      release("archive");
+    }
+  }
+  if (done.message) {
+    (done.isRefused ? console.error : console.log)(done.message);
+  }
+  return done;
+}
+
+/**
+ * `import <path>` of an export that reaches memory (`isMemoryImport`): an assistant's is judged; another is kept, then
+ * the files it brought described (the historical collection that follows is model-free and leaves old files as tags).
+ * Collection covers the export's days, whatever this run added: the same import again describes and collects what a
+ * stopped one left.
+ */
+export async function importFolder(
+  path: string,
+  source: Exportable | undefined = exportSourceOf(path)
+) {
+  if (!source) {
+    throw new Error(NOT_AN_EXPORT);
+  }
+  const ctx = await exportContextNow();
+  if (source.imported) {
+    return importJudged(path, ctx);
+  }
   const engine = readBackfillEngine();
   await spareQuota(engine);
-  // The archive's one writer only while the rows are written: describing and collecting need no archive lock, and
-  // the archiver must not wait on them.
-  await hold("archive");
-  const copied = copyInstagramExport(folder);
-  release("archive");
-  console.log(
-    `Instagram: ${copied.added} messages written to the archive; Life can run again`
-  );
-  if (!(copied.first && copied.last)) {
-    return { ...copied, failed: 0, units: undefined };
+  const done = await keepExport(path, source, ctx);
+  const { filesOf } = source.exports;
+  if (!(filesOf && done.first && done.last)) {
+    return { ...done.counts, failed: done.isRefused ? 1 : 0, units: undefined };
   }
-  const described = await describeFiles(
-    readExportFileEvents(new Date(copied.first)),
-    { engine }
-  );
+  const described = await describeFiles(filesOf(new Date(done.first)), {
+    engine,
+  });
   return {
-    ...copied,
+    ...done.counts,
     described: described.described,
     failed: described.failed,
     units: {
-      from: wall(copied.first, "UTC").day,
-      to: wall(copied.last, "UTC").day,
+      from: wall(done.first, "UTC").day,
+      to: wall(done.last, "UTC").day,
     },
   };
 }

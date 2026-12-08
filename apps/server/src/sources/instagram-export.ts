@@ -20,6 +20,7 @@ import {
   portalsOf,
   readBridged,
 } from "./bridged";
+import type { ExportDoor } from "./contract";
 import { BRIDGES, readHomeserverRooms } from "./matrix";
 import { networkNamed } from "./networks";
 
@@ -480,3 +481,20 @@ export function copyInstagramExport(
     archive?.close();
   }
 }
+
+/** Instagram's export through `import`: its messages written into the Instagram archive (with Life quit, the archive having one writer), then the photos it kept described. */
+export const instagramExportDoor: ExportDoor = {
+  dry: (folder) => ({ counts: copyInstagramExport(folder, { dry: true }) }),
+  filesOf: readExportFileEvents,
+  isExport: isInstagramExport,
+  keep(folder) {
+    const copied = copyInstagramExport(folder);
+    return {
+      counts: copied,
+      first: copied.first,
+      last: copied.last,
+      message: `Instagram: ${copied.added} messages written to the archive; Life can run again`,
+    };
+  },
+  writesArchive: true,
+};

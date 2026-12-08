@@ -12,7 +12,8 @@ import { digest } from "../core/hash";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { ShapeReport, shapeOf } from "../core/shape-report";
 import { ARCHIVE, insertAll } from "./archived";
-import { SAME_WITHIN } from "./instagram-export";
+import type { ExportContext, ExportDoor } from "./contract";
+import { isInstagramExport, SAME_WITHIN } from "./instagram-export";
 import { openWhatsapp } from "./whatsapp";
 
 // WhatsApp's own export of a chat ("Export chat", from the phone): a `.txt` of lines, without or with media. A line
@@ -22,7 +23,7 @@ import { openWhatsapp } from "./whatsapp";
 // rows (`docs/glossary.md`), like Instagram's: the archiver reads them as messages, never as arrivals.
 
 /** The instant a wall clock in one zone reaches (`wallClockAt`, passed in: sources read no memory). */
-export type AtWall = (day: string, hm: string) => string;
+export type AtWall = ExportContext["atWall"];
 
 /** One message of an export, as the archive's row says it. */
 export interface ExportedMessage {
@@ -254,6 +255,56 @@ export function copyWhatsappExport(from: string, copies = whatsappCopiesDir()) {
   }
   return { hex, isNew, path };
 }
+
+/** An export as `import` reads it, or the shape Life can't read. */
+function readOrShapeOf(path: string, ctx: ExportContext) {
+  try {
+    return readWhatsappExport(path, ctx);
+  } catch (error) {
+    if (error instanceof ShapeReport) {
+      return error;
+    }
+    throw error;
+  }
+}
+
+const WRONG_FILE =
+  "That is no WhatsApp chat export: in WhatsApp choose Export chat, then import its .txt (or the folder holding it). Nothing was kept.";
+
+/**
+ * WhatsApp's chat export through `import`: a `.txt`, or the folder holding it (not an Instagram export's, which holds
+ * `.txt` files too). Kept as it came in `imports/whatsapp/`; the archiver reads it on its next pass. One named as
+ * WhatsApp's that Life can't read yet is kept too (an update reads it); any other unreadable file is the wrong one.
+ */
+export const whatsappExportDoor: ExportDoor = {
+  dry(path, ctx) {
+    const parsed = readOrShapeOf(path, ctx);
+    return parsed instanceof ShapeReport
+      ? { counts: { ...parsed.fields }, isUnreadable: true }
+      : {
+          counts: {
+            chat: parsed.chatName,
+            from: parsed.messages[0]?.at,
+            messages: parsed.messages.length,
+            to: parsed.messages.at(-1)?.at,
+          },
+        };
+  },
+  isExport: (path) => isWhatsappExport(path) && !isInstagramExport(path),
+  keep(path, ctx) {
+    const parsed = readOrShapeOf(path, ctx);
+    const isUnknown = parsed instanceof ShapeReport;
+    if (isUnknown && !isNamedWhatsappExport(path)) {
+      return { isRefused: true, message: WRONG_FILE };
+    }
+    const kept = copyWhatsappExport(path).isNew ? "kept" : "kept already";
+    return {
+      message: isUnknown
+        ? `WhatsApp: Life can't read this export's format yet; it is ${kept} and read by itself after an update.`
+        : `WhatsApp: ${parsed.messages.length} messages ${kept}; the archiver reads them on its next pass.`,
+    };
+  },
+};
 
 /**
  * What a pass over the copies did: the messages it added, and the copies whose shape Life does not know (skipped, and
