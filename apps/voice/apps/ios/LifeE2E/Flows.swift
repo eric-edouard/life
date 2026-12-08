@@ -331,6 +331,20 @@ import XCTest
     }
 }
 
+/// PL1: a place offers each maps app the phone has (the simulator: Apple Maps alone), and opens in it.
+@MainActor final class PL1PlaceOpensInMapsTests: FlowTest {
+    func testAPlaceOpensInTheMapsAppThePhoneHas() {
+        launch("PL1")
+        askLife("Where is the café?")
+        let apple = app.buttons["Apple Maps"]
+        appears(apple, "the place's Apple Maps chip")
+        XCTAssertFalse(app.buttons["Google Maps"].exists, "no Google Maps on this phone")
+        apple.tap()
+        let maps = XCUIApplication(bundleIdentifier: "com.apple.Maps")
+        XCTAssertTrue(maps.wait(for: .runningForeground, timeout: 15), "the place opens in Apple Maps")
+    }
+}
+
 /// P1: a person's link opens their page, the ask about them live above Life's reading of them; a matter's link opens its
 /// page, its ask's draft above Life's reading of it. One read each, no model.
 @MainActor final class P1PersonAndMatterPagesTests: FlowTest {

@@ -1,0 +1,16 @@
+{
+  "name": "A place in an answer opens in the maps app the phone has",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_thread": "e2e/person_ask.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "Here it is.\n\n```life:place\n{\"name\":\"Café Lune\",\"address\":\"12 Rue Neuve, Lille\"}\n```"
+}

@@ -36,6 +36,11 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>maps</string>
+		<string>comgooglemaps</string>
+	</array>
 	<key>LifeAppGroup</key>
 	<string>group.$(PHONE_BUNDLE_ID)</string>
 	<key>LifeBundleID</key>

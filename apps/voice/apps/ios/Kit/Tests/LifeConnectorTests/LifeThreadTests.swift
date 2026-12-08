@@ -749,3 +749,14 @@ extension JSONDecoder {
     #expect(order.withLock { $0 } == ["ask-1", "ask-2"])
     #expect(thread.entries.map(\.answer) == ["Reply 1", "Reply 2"])
 }
+
+@Test func aPlaceOpensInEachMapsAppOnThePhoneElseInAppleMaps() throws {
+    #expect(MapsApp.offered { _ in true } == [.apple, .google])
+    #expect(MapsApp.offered { $0 == .google } == [.google])
+    #expect(MapsApp.offered { _ in false } == [.apple], "Apple Maps' web page, in the browser")
+    let place = LifeBlock.Place(address: "12 Rue Neuve, Lille", name: "Café Lune")
+    #expect(
+        MapsApp.google.url(for: place)?.absoluteString
+            == "comgooglemaps://?q=Caf%C3%A9%20Lune,%2012%20Rue%20Neuve,%20Lille")
+    #expect(MapsApp.apple.url(for: place)?.host() == "maps.apple.com")
+}
