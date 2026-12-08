@@ -1,12 +1,11 @@
 import Incidents
 import LifeConnector
 import PhotosUI
-import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
 // Everything presented over the chat thread goes through `OutsideThreadDoor` and is presented here alone:
-// - Pages (`.ask`, `.matter`, `.profile`) are pushed on `RootView`'s `NavigationStack` (`overlayPath`): the system's
+// - Pages (`.ask`, `.matter`, `.profile`, `.file`) are pushed on `RootView`'s `NavigationStack` (`overlayPath`): the system's
 //   push, back button and edge swipe, under the ONE persistent `AskField`.
 // - Modal sheets and system dialogs (`.settings`, `.pendant`, `.confirm`, `.filesPicker`, etc.) present over the root
 //   window and cover `AskField`.
@@ -36,8 +35,8 @@ enum OutsideThread {
     case photos(limit: Int, picked: ([PhotosPickerItem]) -> Void)
     /// The camera, for one photo.
     case camera(picked: (UIImage) -> Void)
-    /// Quick Look, on a photo or file of his asks kept on the phone.
-    case quickLook(URL)
+    /// One file, full page (his ask's or a card's), the system's Quick Look of it.
+    case file(FilePresentation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions(onPreviewFlow: (() -> Void)?)
     #if DEBUG
@@ -56,14 +55,14 @@ enum OutsideThread {
     /// Pages pushed on the thread's `NavigationStack`, beneath the persistent `AskField`.
     var isOverlay: Bool {
         switch self {
-        case .ask, .matter, .profile: true
+        case .ask, .matter, .profile, .file: true
         default: false
         }
     }
 
 }
 
-/// What is open over the thread, split into pushed pages (`.ask`, `.matter`, `.profile`) and root-level modals
+/// What is open over the thread, split into pushed pages (`.ask`, `.matter`, `.profile`, `.file`) and root-level modals
 /// (`.settings`, `.pendant`, confirmations, pickers).
 @Observable final class OutsideThreadDoor {
     struct Shown: Identifiable, Hashable {
@@ -87,8 +86,12 @@ enum OutsideThread {
     /// Root-level modal sheets/alerts currently open over `AskField`.
     var modals: [Shown] { shown.filter { !$0.what.isOverlay } }
 
-    /// The top page (Ask, Matter, or Profile), used to scope `RootView`'s persistent `AskField`.
-    var topOverlay: OutsideThread? { overlays.last?.what }
+    /// The pages `AskField` speaks to: every page but a file's, which only shows the file over the page below it, so
+    /// opening one keeps the field's words, attachments and draft edit.
+    var fieldPages: [Shown] { overlays.filter { if case .file = $0.what { false } else { true } } }
+
+    /// The top page (Ask, Matter, or Profile) `AskField` speaks to.
+    var topOverlay: OutsideThread? { fieldPages.last?.what }
 
     /// The thread's `NavigationStack` path: the pages' ids. The system's back and swipe set it shorter.
     var overlayPath: [Shown] {
@@ -180,6 +183,7 @@ struct OverlayPage: View {
             case .ask(let presentation): AskFullScreenView(presentation: presentation)
             case .matter(let presentation): MatterFullScreenView(presentation: presentation)
             case .profile(let presentation): ProfileFullScreenView(presentation: presentation)
+            case .file(let presentation): FilePage(presentation: presentation)
             default: EmptyView()
             }
         }
@@ -206,10 +210,6 @@ private struct ModalLevel: ViewModifier {
         if case .filesPicker(let types, let picked)? = top?.what { (types, picked) } else { nil }
     }
 
-    private var lookedAt: URL? {
-        if case .quickLook(let url)? = top?.what { url } else { nil }
-    }
-
     private var photos: (limit: Int, picked: ([PhotosPickerItem]) -> Void)? {
         if case .photos(let limit, let picked)? = top?.what { (limit, picked) } else { nil }
     }
@@ -225,7 +225,7 @@ private struct ModalLevel: ViewModifier {
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .pendant, .camera, .confirm, .filesPicker, .photos, .quickLook: return nil
+        case .pendant, .camera, .confirm, .filesPicker, .photos: return nil
         default: return top
         }
     }
@@ -271,7 +271,6 @@ private struct ModalLevel: ViewModifier {
                     }),
                 maxSelectionCount: photos?.limit ?? 1, selectionBehavior: .ordered, matching: .images
             )
-            .quickLookPreview(Binding(get: { lookedAt }, set: { if $0 == nil { door.closeModal(from: level) } }))
     }
 
     @ViewBuilder private func sheetPage(_ what: OutsideThread) -> some View {
@@ -296,7 +295,7 @@ private struct ModalLevel: ViewModifier {
                 if let image { picked(image) }
             }
             .ignoresSafeArea()
-        case .ask, .matter, .profile, .confirm, .filesPicker, .photos, .quickLook: EmptyView()
+        case .ask, .matter, .profile, .file, .confirm, .filesPicker, .photos: EmptyView()
         #if DEBUG
             case .gallery: CatalogView { door.closeModal(from: level) }
         #endif

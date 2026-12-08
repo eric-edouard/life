@@ -97,6 +97,13 @@ const checks: Record<string, () => void> = {
       "picked == party.ref || (picked == nil && isEnabled)"
     );
   },
+  "files-open-full-page": () => {
+    expect(app("Items/FilePage")).toContain("QLPreviewController");
+    expect(app("DesignSystem/DraftBlock")).toContain(
+      ".matchedTransitionSource("
+    );
+    expect(app("Field/AskAttachment")).toContain(".file(FilePresentation(");
+  },
   "first-design-variants": () => {
     const items = read("docs/design/2026-12-01-thread-items/index.html");
     expect(items).toContain("<h2>Next move</h2>");

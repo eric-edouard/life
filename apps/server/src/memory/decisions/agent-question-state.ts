@@ -176,6 +176,12 @@ const withDropOf = <D extends { options: z.infer<typeof Option>[] }>(
         options: [...d.options, { icon: "drop", id: "drop", label: "Drop" }],
       };
 
+/** Whether his deletion (`deletionsNow().refs`) hides card `d`: its own ref, or the step it rests on. */
+export const isHiddenByDeletion = (
+  deleted: ReadonlySet<string>,
+  d: { id: string; subject?: string | undefined }
+) => deleted.has(d.id) || (d.subject !== undefined && deleted.has(d.subject));
+
 /** Every decision as stored, by id, in the order asked: the first answer kept, until a `not sent:` outcome voids it. */
 export const readAll = () =>
   readAppended(

@@ -104,6 +104,8 @@ public protocol LifeAPI: Sendable {
     func uploadFile(_ data: Data, type: String, at origin: URL?, clientID: String?) async throws -> String
     /// The bytes of a file an entry of his thread shows (`GET /files/<id>`), bound to `(origin, clientID)`.
     func readFile(_ id: String, at origin: URL?, clientID: String?) async throws -> Data
+    /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), bound to `(origin, clientID)`.
+    func readCardFile(_ card: String, index: Int, at origin: URL?, clientID: String?) async throws -> Data
 }
 
 /// How `read_appointments` names one: by its push's id, or its own.
@@ -217,6 +219,12 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func readFile(_ id: String, at origin: URL? = nil, clientID: String? = nil) async throws -> Data {
         try await client.readFile(id, at: origin, clientID: clientID)
+    }
+
+    public func readCardFile(
+        _ card: String, index: Int, at origin: URL? = nil, clientID: String? = nil
+    ) async throws -> Data {
+        try await client.readCardFile(card, index: index, at: origin, clientID: clientID)
     }
 }
 

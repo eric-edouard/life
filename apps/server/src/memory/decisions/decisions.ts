@@ -80,7 +80,12 @@ import {
   doneSeenByOf,
   doneSeenShownOf,
 } from "./agent-question-lines";
-import { isPlainNoOf, isRevisingOf, readAll } from "./agent-question-state";
+import {
+  isHiddenByDeletion,
+  isPlainNoOf,
+  isRevisingOf,
+  readAll,
+} from "./agent-question-state";
 import { agentQuestionsNow, isOnMatter } from "./agent-questions";
 import { fixingOf, withComplaintFields } from "./complaint-decisions";
 import { notSentOf } from "./decision-after-answer";
@@ -212,7 +217,7 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
     return c.decisions
       .filter(
         (d) =>
-          !(c.deleted.has(d.id) || (d.subject && c.deleted.has(d.subject))) &&
+          !isHiddenByDeletion(c.deleted, d) &&
           (!isOnMatter(d.subject) ||
             c.mattersByStep.has(d.subject) ||
             !c.matterSteps.has(d.subject))

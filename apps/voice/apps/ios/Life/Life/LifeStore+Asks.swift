@@ -45,6 +45,27 @@ extension LifeStore {
         return url
     }
 
+    /// A file opened full page, on the phone: his ask's as `fileOnPhone(_:)` keeps it; a card's read from Life each time
+    /// into its own temporary folder (`FilePage` drops it when it goes), so nothing of a card outlives its page. Nil when
+    /// Life has no file to give or the pairing changed mid-download.
+    func fileOnPhone(_ presentation: FilePresentation) async -> URL? {
+        switch presentation.source {
+        case .ask(let file): return await fileOnPhone(file)
+        case .card(let card, let index):
+            guard
+                let life = pairedLife,
+                let data = try? await api.readCardFile(card, index: index, at: life.origin, clientID: life.clientID),
+                life.generation == parties.generation.current
+            else { return nil }
+            let name = (presentation.name as NSString).lastPathComponent
+            let url = URL.temporaryDirectory.appending(path: "card-files").appending(path: presentation.id.uuidString)
+                .appending(path: name.isEmpty ? "file" : name)
+            try? FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            return (try? data.write(to: url, options: .atomic)) == nil ? nil : url
+        }
+    }
+
     /// Drops the phone's copies of files no entry of his thread shows any more (his deletion takes them back), but
     /// `ids`: those shown and those waiting in the tray.
     func dropFiles(except ids: Set<String>) {

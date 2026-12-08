@@ -197,12 +197,13 @@ private struct SentFileTile: View {
     let file: ThreadFile
     @Environment(LifeStore.self) private var life: LifeStore?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @State private var kept: URL?
     @State private var thumbnail: UIImage?
+    @State private var zoomScope = UUID()
 
     var body: some View {
         Button {
-            if let kept { door?.open(.quickLook(kept)) }
+            door?.open(
+                .file(FilePresentation(name: file.name, source: .ask(file))), zoomFrom: zoomID(zoomScope, file.id))
         } label: {
             Group {
                 if file.isImage {
@@ -230,9 +231,10 @@ private struct SentFileTile: View {
             .clipShape(.rect(cornerRadius: Metrics.Radius.block, style: .continuous))
         }
         .buttonStyle(.plain)
+        .pageZoomSource(zoomID(zoomScope, file.id))
         .accessibilityLabel(file.name)
         .task(id: file.id) {
-            kept = await life?.fileOnPhone(file)
+            let kept = await life?.fileOnPhone(file)
             if file.isImage, let kept, let image = UIImage(contentsOfFile: kept.path) {
                 thumbnail = await image.byPreparingThumbnail(
                     ofSize: CGSize(width: Metrics.attachTile * 4, height: Metrics.attachTile * 4))

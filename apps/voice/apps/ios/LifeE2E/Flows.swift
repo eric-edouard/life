@@ -405,6 +405,25 @@ import XCTest
     }
 }
 
+/// U2: a draft's file opens full page from its chip, read once by its card and place; Back returns to the card.
+@MainActor final class U2DraftFileOpensFullPageTests: FlowTest {
+    func testDraftFileOpensFullPage() {
+        launch("U2")
+        appears(field, "the thread")
+        step(1)
+        tap(AID.askRow(Self.ask))
+        let chip = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "made-up-quote.pdf")).firstMatch
+        appears(chip, "the draft's file")
+        chip.tap()
+        poll("the file, read by its card and place", within: 20) {
+            self.calls().contains { $0["file"] as? String == "/files/\(Self.ask)/0" }
+        }
+        vanishes(element(AID.askAnswer(Self.ask, "send")), "the card, under the file's page")
+        back.tap()
+        appears(element(AID.askAnswer(Self.ask, "send")), "the card again")
+    }
+}
+
 /// H1: a phrase to show someone fills its turn when tapped, the field faded; a tap on it brings the field back.
 @MainActor final class H1PhraseFillsItsTurnTests: FlowTest {
     func testPhraseFillsItsTurn() {

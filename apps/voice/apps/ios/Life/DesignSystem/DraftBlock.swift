@@ -22,6 +22,8 @@ struct DraftBlock: View {
     var maxChatHeight: CGFloat?
 
     @Environment(\.calendar) private var calendar
+    @Environment(\.draftFileOpening) private var opening
+    @State private var zoomScope = UUID()
 
     init?(
         decision: Decision, delivery: DraftDelivery = .notSent, isBoxed: Bool = true,
@@ -110,7 +112,7 @@ struct DraftBlock: View {
             // on the first file, then each next file alone.
             let files = draft.files ?? []
             if look.isCaptionApart, !files.isEmpty, draft.text != nil {
-                fileBubbles(files)
+                fileBubbles(files[...])
                 side(isMine: true) { drafted(words.textSelection(.enabled)) }
             } else {
                 side(isMine: true) { drafted(draftContent) }
@@ -150,9 +152,23 @@ struct DraftBlock: View {
     }
 
     /// One bubble of his per file, in order.
-    @ViewBuilder private func fileBubbles(_ files: some Collection<Decision.Draft.File>) -> some View {
-        ForEach(Array(files.enumerated()), id: \.offset) { _, file in
-            side(isMine: true) { drafted(fileRow(file.name, size: file.size, glyph: file.glyph)) }
+    @ViewBuilder private func fileBubbles(_ files: ArraySlice<Decision.Draft.File>) -> some View {
+        ForEach(Array(zip(files.indices, files)), id: \.0) { index, file in
+            side(isMine: true) { opens(index, file) { drafted(fileRow(file.name, size: file.size, glyph: file.glyph)) } }
+        }
+    }
+
+    /// A file of the draft: where the app draws it, a tap opens it full page, growing from it.
+    @ViewBuilder private func opens(
+        _ index: Int, _ file: Decision.Draft.File, @ViewBuilder _ content: () -> some View
+    ) -> some View {
+        if let opening {
+            let id = "\(zoomScope)/file\(index)"
+            Button { opening.open(decision.id, index, file.name, id) } label: { content() }
+                .buttonStyle(.plain).accessibilityHint("Opens it")
+                .matchedTransitionSource(id: id, in: opening.namespace)
+        } else {
+            content()
         }
     }
 
@@ -161,7 +177,7 @@ struct DraftBlock: View {
         VStack(alignment: .leading, spacing: 5) {
             if let subject = draft.subject { Text(subject).font(.bodyBold) }
             if let quoted = draft.quoted { quote(quoted) }
-            if let file = draft.files?.first { fileRow(file.name, size: file.size, glyph: file.glyph) }
+            if let file = draft.files?.first { opens(0, file) { fileRow(file.name, size: file.size, glyph: file.glyph) } }
             if draft.text != nil { words.textSelection(.enabled) }
         }
     }
@@ -243,11 +259,13 @@ struct DraftBlock: View {
                 .font(.line)
             }
             if draft.text != nil { words.font(.body15).padding(.top, 2).textSelection(.enabled) }
-            ForEach(Array((draft.files ?? []).enumerated()), id: \.offset) { _, file in
-                Label("\(file.name) · \(file.size.formatted(.byteCount(style: .file)))", systemImage: file.glyph)
-                    .font(.line)
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
+            ForEach(Array((draft.files ?? []).enumerated()), id: \.offset) { index, file in
+                opens(index, file) {
+                    Label("\(file.name) · \(file.size.formatted(.byteCount(style: .file)))", systemImage: file.glyph)
+                        .font(.line)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
+                }
             }
         }
         .foregroundStyle(Palette.fg).padding(Metrics.Spacing.m).frame(maxWidth: .infinity, alignment: .leading)
@@ -271,6 +289,17 @@ struct DraftBlock: View {
             }
         }
     }
+}
+
+/// What a tap on a draft's file does where the app draws it (the notification's draft opens none): opens the
+/// `index`th file of card `card` full page, growing from the view `zoomFrom` names in `namespace`.
+struct DraftFileOpening {
+    let open: (_ card: String, _ index: Int, _ name: String, _ zoomFrom: String) -> Void
+    let namespace: Namespace.ID
+}
+
+extension EnvironmentValues {
+    @Entry var draftFileOpening: DraftFileOpening?
 }
 
 /// A draft card's head: the network's mark, the chat's name (Life's guess of who with a "~", no more), and, when the

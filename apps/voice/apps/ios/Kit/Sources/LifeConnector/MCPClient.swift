@@ -98,6 +98,11 @@ public struct MCPClient: Sendable {
         try await files(method: "GET", path: "files/\(id)", body: nil, type: nil, at: origin, clientID: clientID)
     }
 
+    /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), while the card is his.
+    func readCardFile(_ card: String, index: Int, at origin: URL? = nil, clientID: String? = nil) async throws -> Data {
+        try await files(method: "GET", path: "files/\(card)/\(index)", body: nil, type: nil, at: origin, clientID: clientID)
+    }
+
     /// One exchange with Life's file door, with the pairing's bearer, again once with a fresh one after a 401.
     private func files(
         method: String, path: String, body: Data?, type: String?, at origin: URL? = nil, clientID: String? = nil
