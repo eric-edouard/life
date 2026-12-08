@@ -247,7 +247,7 @@ if (passed) {
 } else {
   // A push touching the phone compiles it once, landing or not: a Swift error otherwise reaches main's next OTA.
   if (process.platform === "darwin" && files.some(isPhoneFile)) {
-    steps.xcodebuild = macSteps.xcodebuild ?? [];
+    steps.xcodebuild = macSteps.xcodebuild;
   }
   for (const name of Object.keys(macSteps)) {
     if (!steps[name]) {
