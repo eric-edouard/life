@@ -28,7 +28,7 @@ struct FileBubble: View {
     var isPresent = true
     /// A voice note: "Voice message, 0:08", its words, its sound (its page's temp file) and its length in seconds.
     var voice: (line: String, transcript: String?, audio: URL?, seconds: Double)?
-    /// The app that holds the file, when the Mac doesn't.
+    /// The app that holds the file, when the Mac doesn't: the shown label ("Open in WhatsApp") and its links.
     var open: (label: String, url: URL, fallback: URL?)?
 
     @State private var image: UIImage?

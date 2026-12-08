@@ -189,8 +189,8 @@ struct ChatListRow: View {
 }
 
 /// A chat page's head in the navigation bar (§10.4): its face or faces over the name and a subline (the network and
-/// who is in it, or "typing…" in `ai`), on the page's leading edge, a tap opening the chat's info; trailing, "Open in
-/// <app>" (`ChatOpenLink`), on no glass of its own. A merged chat shows its networks' marks in the subline.
+/// who is in it, or "typing…" in `ai`), on the page's leading edge, a tap opening the chat's info; trailing, its
+/// `ChatOpenLink`, on no glass of its own. A merged chat shows its networks' marks in the subline.
 struct ChatPageHead: ToolbarContent {
     let faces: [Party]
     let name: String
@@ -199,7 +199,8 @@ struct ChatPageHead: ToolbarContent {
     /// The chat's networks: one, or a merged chat's.
     var networks: [String] = []
     var isTyping = false
-    /// The app's label ("WhatsApp") and the link that opens the chat there; nil: no app on the phone takes it.
+    /// The shown label ("Open in WhatsApp", "Open LINE") and the link that opens the chat there; nil: no app on the phone
+    /// takes it.
     var open: (label: String, url: URL, fallback: URL?)?
     var openInfo: () -> Void = {}
 
@@ -453,16 +454,17 @@ struct UnreadDivider: View {
     }
 }
 
-/// "Open in <app>" for a chat or its file (§9.2): shown only when an app on the phone takes the chat (`canOpenURL` of the
+/// "Open in <app>", or "Open <app>" when the link is only the app's root, for a chat or its file (§9.2): shown only when an app on the phone takes the chat (`canOpenURL` of the
 /// app's root, else of the link; its scheme is in `LSApplicationQueriesSchemes`). A tap opens the exact thread; an
 /// `https` link opens only in its app (`.universalLinksOnly`), never Safari, and when it can't, the app's root does.
 struct ChatOpenLink: View {
-    /// The app's label ("WhatsApp"), the exact thread, and the app's root when the thread may not open.
+    /// The server's shown label as is ("Open in WhatsApp" for the exact thread, "Open LINE" for only the app's root),
+    /// the link, and the app's root when the thread may not open.
     let open: (label: String, url: URL, fallback: URL?)
 
     var body: some View {
         if (UIApplication.shared as any InstalledAppProbe).canOpenURL(open.fallback ?? open.url) {
-            OpenInAppLink(UICopy.openChat(open.label), url: open.url)
+            OpenInAppLink(open.label, url: open.url)
                 .environment(
                     \.openURL,
                     OpenURLAction { url in
