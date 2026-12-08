@@ -1,5 +1,6 @@
 import { DAY } from "../core/clock";
 import { SourceName } from "../core/names";
+import { answerIconOf } from "../records/answer-icon";
 import { AppointmentId } from "../records/appointment";
 import {
   EpisodeId,
@@ -184,6 +185,21 @@ export const lifeLinksOf = (context: string | null) =>
     const r = parseRef(ref);
     return "error" in r ? [] : [{ kind: r.kind, ref }];
   });
+
+/** A card as he is shown it: its `life:` links (`lifeLinksOf`) and each option's answer icon (`answerIconOf`), worked out when read. Pure. */
+export const shownCardOf = <
+  O extends Parameters<typeof answerIconOf>[0],
+  C extends { context: string | null; options: readonly O[] },
+>(
+  card: C & { options: readonly O[] }
+) => ({
+  ...card,
+  lifeLinks: lifeLinksOf(card.context),
+  options: card.options.map((o) => {
+    const icon = answerIconOf(o);
+    return icon ? { ...o, icon } : o;
+  }),
+});
 
 /**
  * Full `life://open?kind=…&ref=…` deep link that opens `ref` in the Life app, deriving `kind` from `SubjectRef` /

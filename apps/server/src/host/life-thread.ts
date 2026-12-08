@@ -8,10 +8,7 @@ import { actOutcomeOf } from "../memory/decisions/agent-question-state";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { rateOffersOf } from "../memory/decisions/decision-after-answer";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
-import {
-  agentQuestionCheckOf,
-  shownCardOf,
-} from "../memory/decisions/decisions";
+import { agentQuestionCheckOf } from "../memory/decisions/decisions";
 import {
   type Decision,
   LIFE_DECISIONS,
@@ -40,6 +37,7 @@ import {
   type OpeningPart,
   openingPartOf,
 } from "../memory/opening-part";
+import { shownCardOf } from "../memory/refs";
 import { readPeople } from "../memory/who";
 import { dayNow, readEventZone } from "../memory/zones";
 import { answerIconOf } from "../records/answer-icon";
