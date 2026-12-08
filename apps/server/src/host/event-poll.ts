@@ -4,8 +4,13 @@ import { clock, HOUR, MIN } from "../core/clock";
 import { fileAt, onFileChange } from "../core/file-trigger";
 import { DESK_WRITTEN } from "../core/paths";
 import { asksAnswererOf } from "../core/settings";
-import { askFilePathOf, askFilesOf, isAskSqlOf } from "../desk-store/ask-files";
+import { askFilePathOf, askFilesOf } from "../desk-store/ask-files";
 import { readDesk } from "../desk-store/desk-read";
+import {
+  answererEventsAfter,
+  latestAnswererRowBefore,
+  waitingAsksOf,
+} from "../desk-store/thread-reads";
 import {
   channelEventTypes,
   isChannelEvent,
@@ -44,12 +49,6 @@ const ASK_POLL_MS = 1000;
 export const ASK_KEPT_FOR = 30 * MIN;
 
 /**
- * His thread entries asked after `?` still waiting on an answer from outside: words, no answer, no error, no turn (a
- * native turn's entry is the main session's), not deleted. The desk resumes these after a restart (`resumeOutsideAsks`).
- */
-export const WAITING_ASKS = `select id, ask_key, asked_at, screen, words from thread_entry e where asked_at > ? and ${isAskSqlOf("e")} and answer is null and error is null and turn_id is null and deleted_at is null order by id`;
-
-/**
  * Every ask still waiting on an answer, for `agent`, which must be the answerer `desk.asksAnsweredBy` names: delivered
  * again on each poll until answered or ended (its event id `ask:<entry>` the same each time), so one a restart caught
  * reaches the answerer again once Life is back (his ruling of 4 Dec 2026). The answerer runs each entry once.
@@ -64,12 +63,7 @@ export function pollAsks(agent: string | undefined) {
   const since = new Date(clock().getTime() - ASK_KEPT_FOR).toISOString();
   const read = readDesk(
     (db) => {
-      const rows = db
-        .query<
-          { asked_at: string; id: number; screen: string | null },
-          [string]
-        >(WAITING_ASKS)
-        .all(since);
+      const rows = waitingAsksOf(db, since);
       return {
         events: rows.map((r) => {
           const around = conversationAroundOf(db, r.id);
@@ -144,22 +138,12 @@ export function pollAnswererArrivals(
       // A first poll starts past the last row handed before the look-back, so its cursor is right even when it reads none.
       const after =
         cursor === null
-          ? (db
-              .query<{ n: number | null }, [string]>(
-                "select max(rowid) as n from answerer_event where handed_at < ?"
-              )
-              .get(
-                new Date(clock().getTime() - FIRST_POLL_LOOK_BACK).toISOString()
-              )?.n ?? 0)
+          ? latestAnswererRowBefore(
+              db,
+              new Date(clock().getTime() - FIRST_POLL_LOOK_BACK).toISOString()
+            )
           : decode(cursor, z.object({ row: z.int() }), { row: 0 }).row;
-      const rows = db
-        .query<
-          { handed_at: string; payload: string; row: number },
-          [string, number]
-        >(
-          "select rowid as row, payload, handed_at from answerer_event where name = ? and rowid > ? order by rowid"
-        )
-        .all(ARRIVAL_CONFIRMED, after);
+      const rows = answererEventsAfter(db, ARRIVAL_CONFIRMED, after);
       return { after, rows };
     },
     { after: 0, rows: [] }

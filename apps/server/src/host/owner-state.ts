@@ -1,6 +1,7 @@
 import { clock, iso, MIN } from "../core/clock";
 import { settings } from "../core/settings";
 import { readDesk } from "../desk-store/desk-read";
+import { latestAskedAtOf } from "../desk-store/thread-reads";
 import { localTime, time } from "../memory/zones";
 import { readCalendarEvents } from "../sources/google-calendar-events";
 import { whereAt } from "../sources/voice-server/voice-places";
@@ -110,15 +111,7 @@ async function placeSignal(now: Date): Promise<Signal | null> {
 
 /** When he last asked Life from his phone (the newest thread entry), if within `APP_OPEN_WITHIN` of `now`; the desk off or unread, none. */
 function appOpenSinceOf(now = clock()) {
-  const read = readDesk(
-    (db) =>
-      db
-        .query<{ at: string | null }, []>(
-          "select max(asked_at) as at from thread_entry"
-        )
-        .get()?.at ?? null,
-    null
-  );
+  const read = readDesk(latestAskedAtOf, null);
   const at = read.state === "ok" ? read.value : null;
   return at && now.getTime() - Date.parse(at) <= APP_OPEN_WITHIN
     ? at

@@ -1,10 +1,10 @@
-import type { Database } from "bun:sqlite";
 import { readDesk } from "../desk-store/desk-read";
 import {
   type MatterWorkLease,
   type MatterWorkRow,
   matterWorkOf,
 } from "../desk-store/move-read";
+import { toldOnMatterOf } from "../desk-store/thread-reads";
 import { instructionsFor, modeOf } from "../memory/instructions";
 import { subjectOfMatter } from "../memory/matters/matter-filter";
 import { readMatterByIdIndexed } from "../memory/matters/matter-index";
@@ -15,13 +15,6 @@ import type { MatterMode, MatterNow } from "../records/matter-event";
 // workers, read from the desk by the matter's id, never a scan of the ledger; and the matter as `MatterNow` reads it
 // (#2443, wire v2), read from the open-matter index.
 
-/** One of his messages in a matter's conversation, as its worker was handed it: when, his words, and its kind (`redraft`: a change he asked of a draft). */
-interface Told {
-  at: string;
-  kind: string;
-  words: string;
-}
-
 /**
  * Matter `id`'s conversation and matter state: the matter as its events read (`matterWireOf`), his words told to its
  * workers (`told`, oldest first; a deleted thread entry's words never), and its deadline, cited evidence (`sources`)
@@ -30,7 +23,10 @@ interface Told {
 export function readMatterTalk(id: string) {
   const now = readMatterByIdIndexed(id);
   const stored = now && matterOfNow(now);
-  const read = readDesk((db) => toldOnMatterOf(db, id), [] as Told[]);
+  const read = readDesk(
+    (db) => toldOnMatterOf(db, id),
+    [] as ReturnType<typeof toldOnMatterOf>
+  );
   const work = readDesk((db) => workOf(matterWorkOf(db, id)), IDLE);
   return {
     ...(now &&
@@ -46,14 +42,6 @@ export function readMatterTalk(id: string) {
     told: read.state === "ok" ? read.value : [],
   };
 }
-
-/** His words told to matter `id`'s workers, oldest first; a deleted thread entry's never. */
-export const toldOnMatterOf = (db: Database, id: string) =>
-  db
-    .query<Told, [string]>(
-      "select h.handed_at as at, h.kind, e.words from handed_work h join assignment s on s.id = h.assignment_id join thread_entry e on e.id = h.entry_id where s.matter_id = ? and e.deleted_at is null and e.words is not null order by h.handed_at, h.rowid"
-    )
-    .all(id);
 
 /** A matter's worker as `read_matter` gives it (#2443): its agent, its lease, its last turn's outcome. */
 interface MatterWork {
