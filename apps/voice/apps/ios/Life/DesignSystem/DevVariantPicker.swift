@@ -1,4 +1,5 @@
 #if DEV_VARIANT
+    import LifeUI
     import Observation
     import SwiftUI
 

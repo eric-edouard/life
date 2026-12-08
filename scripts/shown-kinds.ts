@@ -147,9 +147,10 @@ const filesUnder = (root: string, ext: string) =>
     .filter((f) => f.endsWith(ext))
     .map((f) => join(root, f));
 
-/** The app's views as one text, read for `drawnAs`: the Debug catalog's labels never count. */
+/** The app's views (with the card UI it shares, `LifeUI/`) as one text, read for `drawnAs`: the Debug catalog's labels never count. */
 export const readAppViews = () =>
-  filesUnder(join(VOICE, "apps/ios/Life"), ".swift")
+  ["apps/ios/Life", "apps/ios/LifeUI"]
+    .flatMap((folder) => filesUnder(join(VOICE, folder), ".swift"))
     .filter((f) => !f.endsWith("Catalog.swift"))
     .map((f) => readFileSync(f, "utf8"))
     .join("\n");

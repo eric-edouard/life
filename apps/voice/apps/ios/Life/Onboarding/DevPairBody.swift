@@ -1,3 +1,4 @@
+import LifeUI
 import SwiftUI
 
 /// The dev replay's stand-in for the Mac pairing: its note card while confirming, then its checks ticking.

@@ -1,3 +1,4 @@
+import LifeUI
 import SwiftUI
 
 /// A place as a wide tile: a pin, its name over its address, then a quiet chip for each maps app it opens in (Apple

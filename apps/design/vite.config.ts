@@ -9,7 +9,11 @@ import { extname, join } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { APP, readComponentOverview } from "../../scripts/component-overview";
+import {
+  APP,
+  LIFE_UI,
+  readComponentOverview,
+} from "../../scripts/component-overview";
 import { checkShownKind, readShownKindPages } from "../../scripts/shown-kinds";
 import {
   BRIEF_FILE,
@@ -97,10 +101,11 @@ function servedFolders(): Plugin {
   return {
     configureServer: (server) => {
       // A file added or removed changes what is served and listed: read the list again and reload.
-      server.watcher.add([...SERVED, APP].map((s) => join(REPO, s)));
+      server.watcher.add([...SERVED, APP, LIFE_UI].map((s) => join(REPO, s)));
       server.watcher.on("all", (event, path) => {
         if (
           path.startsWith(`${join(REPO, APP)}/`) ||
+          path.startsWith(`${join(REPO, LIFE_UI)}/`) ||
           path.startsWith(`${join(REPO, "docs/design")}/`)
         ) {
           const overview = server.moduleGraph.getModuleById(`\0${OVERVIEW}`);

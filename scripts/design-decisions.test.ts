@@ -12,6 +12,8 @@ const read = (path: string) => readFileSync(join(root, path), "utf8");
 const ios = "apps/voice/apps/ios/";
 const phone = (path: string) => read(ios + path).replace(/^\s*\/\/.*$/gm, "");
 const app = (path: string) => phone(`Life/${path}.swift`);
+/** The card UI the app and the expanded notification share (`LifeUI/`). */
+const ui = (name: string) => phone(`LifeUI/${name}.swift`);
 /** The Ask screen, its head and its two sections. */
 const askScreen = () =>
   ["AskFullScreenView", "AskHeader", "AskActionsSection", "DraftChangeSection"]
@@ -51,7 +53,7 @@ const checks: Record<string, () => void> = {
     expect(strip).toContain("flex-direction:column-reverse");
     expect(strip).toContain("overflow-y:auto");
     expect(strip).toContain("max-height:");
-    const chat = app("DesignSystem/DraftBlock");
+    const chat = ui("DraftBlock");
     expect(chat).toContain("ScrollView { chat }.defaultScrollAnchor(.bottom)");
     expect(chat).toMatch(CHAT_HEIGHT);
     expect(chat).toContain("openURL(url)");
@@ -99,9 +101,7 @@ const checks: Record<string, () => void> = {
   },
   "files-open-full-page": () => {
     expect(app("Items/FilePage")).toContain("QLPreviewController");
-    expect(app("DesignSystem/DraftBlock")).toContain(
-      ".matchedTransitionSource("
-    );
+    expect(ui("DraftBlock")).toContain(".matchedTransitionSource(");
     expect(app("Field/AskAttachment")).toContain(".file(FilePresentation(");
   },
   "first-design-variants": () => {
@@ -144,7 +144,7 @@ const checks: Record<string, () => void> = {
     expect(app("DesignSystem/ChatLinkRow")).toContain(
       ".foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)"
     );
-    const words = app("DesignSystem/LifeWords");
+    const words = ui("LifeWords");
     expect(words).toContain(
       "attributes[.foregroundColor] = UIColor(Palette.ai)"
     );
@@ -317,7 +317,7 @@ const checks: Record<string, () => void> = {
   "step-titled-asks-and-selection": () => {
     expect(askScreen()).not.toContain("MatterControlBar(");
     expect(app("Items/MatterFullScreenView")).toContain("closeMatter(");
-    expect(app("DesignSystem/LifeWords")).toContain("SelectableText(");
+    expect(ui("LifeWords")).toContain("SelectableText(");
     expect(app("DesignSystem/ThreadComponents")).toContain(
       ".overlay(alignment: .topLeading)"
     );
@@ -345,7 +345,7 @@ const checks: Record<string, () => void> = {
     );
   },
   "thread-reading-size": () => {
-    const type = app("DesignSystem/Typography");
+    const type = ui("Typography");
     expect(type).toContain('threadBody = live("answer.body"');
     expect(app("Thread/AnswerView")).toContain("isAnswer: true");
     expect(read("assets/brand/tokens.css")).toContain(

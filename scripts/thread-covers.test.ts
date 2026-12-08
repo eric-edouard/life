@@ -24,7 +24,13 @@ const INTERVIEW_VISIBILITY =
   /case \.interview\(let words\):\s*if isLatest && onboarding\.next == \.setupInterview \{\s*lifeSays\(words\)\s*\.onScrollVisibilityChange/;
 const HOLD_THE_THREAD = ["RootView.swift", "Thread/ThreadView.swift"];
 
-const files = [...new Glob("**/*.swift").scanSync(APP)].sort();
+// The app's files, and the card UI it draws from `LifeUI/` (named from the app's folder).
+const files = [
+  ...new Glob("**/*.swift").scanSync(APP),
+  ...[...new Glob("*.swift").scanSync(join(APP, "../LifeUI"))].map(
+    (file) => `../LifeUI/${file}`
+  ),
+].sort();
 const code = (file: string) =>
   readFileSync(join(APP, file), "utf8")
     .split("\n")

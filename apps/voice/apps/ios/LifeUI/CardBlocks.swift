@@ -8,15 +8,16 @@ import UIKit
 // amounts, QR payment codes (with provenance), calendar events, paid runs, and plan steps.
 
 /// Lays views out left to right, starting a new line when the next one doesn't fit (words, chips).
-struct FlowLayout: Layout {
-    var spacing: CGFloat = 0
+public struct FlowLayout: Layout {
+    public var spacing: CGFloat = 0
+    public init(spacing: CGFloat = 0) { self.spacing = spacing }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let frames = frames(width: proposal.width ?? .infinity, subviews: subviews)
         return CGSize(width: proposal.width ?? frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (subview, frame) in zip(subviews, frames(width: bounds.width, subviews: subviews)) {
             subview.place(
                 at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
@@ -47,18 +48,19 @@ struct FlowLayout: Layout {
 
 extension String {
     /// A title without the date as the server wrote it ("Parents' meeting, 2026-11-19 18:00"): the slot says when.
-    var withoutRawDate: String {
+    public var withoutRawDate: String {
         replacingOccurrences(of: #",?\s*\d{4}-\d{2}-\d{2}(\s+\d{2}:\d{2})?"#, with: "", options: .regularExpression)
     }
-    var nilIfEmpty: String? { isEmpty ? nil : self }
+    public var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
 /// A sentence of Life's, `**bold**` honoured.
-struct AskSentence: View {
-    let markdown: String
-    var isMuted = false
+public struct AskSentence: View {
+    public let markdown: String
+    public var isMuted = false
+    public init(markdown: String, isMuted: Bool = false) { (self.markdown, self.isMuted) = (markdown, isMuted) }
 
-    var body: some View {
+    public var body: some View {
         Text((try? AttributedString(markdown: markdown)) ?? AttributedString(markdown))
             .font(.body15).foregroundStyle(isMuted ? Palette.muted : Palette.fg)
             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
@@ -67,11 +69,12 @@ struct AskSentence: View {
 
 /// A message an ask rests on, as its chat shows it to him: its words in their bubble, their English under them when
 /// in another language (`LineTranslation`), then where and when it was said ("LINE, Thu 8 Oct").
-struct SaidMessage: View {
-    let text: String
-    let line: String?
+public struct SaidMessage: View {
+    public let text: String
+    public let line: String?
+    public init(text: String, line: String?) { (self.text, self.line) = (text, line) }
 
-    var body: some View {
+    public var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 Text(text).font(.body15).foregroundStyle(Palette.fg).textSelection(.enabled)
@@ -88,10 +91,11 @@ struct SaidMessage: View {
 }
 
 /// A box of rows: a glyph, a fact, a copy or open mark when it has one. A copy shows a tick for 2 s: copied.
-struct NeedRows: View {
-    let rows: [NeedRow]
+public struct NeedRows: View {
+    public let rows: [NeedRow]
+    public init(rows: [NeedRow]) { self.rows = rows }
 
-    var body: some View {
+    public var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: Metrics.Spacing.m) {
@@ -134,12 +138,13 @@ struct NeedRows: View {
 }
 
 /// The amount to pay, large (the original prototype's payment box).
-struct AmountBox: View {
-    let text: String
+public struct AmountBox: View {
+    public let text: String
     /// The figure to paste in his bank app ("29606.50"); nil: nothing to copy.
-    var copy: String?
+    public var copy: String?
+    public init(text: String, copy: String? = nil) { (self.text, self.copy) = (text, copy) }
 
-    var body: some View {
+    public var body: some View {
         // "240 EUR": the number large, its currency small beside it, the copy mark at the end.
         let parts = text.split(separator: " ", maxSplits: 1).map(String.init)
         HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
@@ -199,10 +204,11 @@ private struct CopyButton: View {
 }
 
 /// The payee's QR the phone draws: the code large on white, the amount, and where it came from.
-struct PayCodeBox: View {
-    let code: PayCode
+public struct PayCodeBox: View {
+    public let code: PayCode
+    public init(code: PayCode) { self.code = code }
 
-    var body: some View {
+    public var body: some View {
         VStack(spacing: Metrics.Spacing.m) {
             QRImage(text: code.payload).frame(width: 168, height: 168).accessibilityLabel("Payment code")
             if let figure = code.figure {
@@ -222,10 +228,11 @@ struct PayCodeBox: View {
     }
 }
 
-struct QRImage: View {
-    let text: String
+public struct QRImage: View {
+    public let text: String
+    public init(text: String) { self.text = text }
 
-    var body: some View {
+    public var body: some View {
         if let image = Self.render(text) {
             Image(decorative: image, scale: 1).interpolation(.none).resizable().scaledToFit()
                 .padding(Metrics.Spacing.s).background(Palette.qrPaper, in: .rect(cornerRadius: Metrics.Radius.control))
@@ -241,10 +248,11 @@ struct QRImage: View {
 }
 
 /// An event as its slot: the title and when, where, and its reminders as pills.
-struct EventBox: View {
-    let rows: [NeedRow]
+public struct EventBox: View {
+    public let rows: [NeedRow]
+    public init(rows: [NeedRow]) { self.rows = rows }
 
-    var body: some View {
+    public var body: some View {
         // The need's rows: its title and time, its place, then "Reminders: 1 h before, at 17:30".
         let reminders =
             rows.first { $0.text.hasPrefix("Reminders: ") }
@@ -275,10 +283,11 @@ struct EventBox: View {
 }
 
 /// A paid run's estimate and its cap, as Life words them.
-struct SpendLine: View {
-    let line: String
+public struct SpendLine: View {
+    public let line: String
+    public init(line: String) { self.line = line }
 
-    var body: some View {
+    public var body: some View {
         HStack(spacing: Metrics.Spacing.m) {
             Image(systemName: "magnifyingglass").font(.line).foregroundStyle(Palette.muted).accessibilityHidden(true)
             Text(line).font(.body15)
@@ -290,10 +299,11 @@ struct SpendLine: View {
 
 /// A plan as one sentence: Life's steps in the first person, his own named as his (owner's pick: planned steps C v2).
 /// Rendered as plain text so agent-supplied step text can never inject arbitrary-scheme Markdown links.
-struct PlanSentence: View {
-    let steps: [Decision.PlanStep]
+public struct PlanSentence: View {
+    public let steps: [Decision.PlanStep]
+    public init(steps: [Decision.PlanStep]) { self.steps = steps }
 
-    var body: some View {
+    public var body: some View {
         Text(steps.map(sentence).joined(separator: " "))
             .font(.body15)
             .foregroundStyle(Palette.fg)
@@ -310,9 +320,10 @@ struct PlanSentence: View {
 }
 
 /// What a tap on a pill leads to, one muted line ("Yes: I list her under Fernway.").
-struct AskFoot: View {
-    let text: String
-    var body: some View {
+public struct AskFoot: View {
+    public let text: String
+    public init(text: String) { self.text = text }
+    public var body: some View {
         Text(text).font(.line).foregroundStyle(Palette.muted).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -320,15 +331,19 @@ struct AskFoot: View {
 /// Shared need-selection view for both the main app (`AskLook`) and the expanded notification (`NotificationCardView`):
 /// renders QR pay codes, events, paid runs, amounts, and ordinary need rows in one place, delegating link presentation
 /// to the caller (`LinkCard` in the app, `NeedRows` in the extension).
-struct CardNeedsView<LinkContent: View>: View {
-    let decision: Decision
-    @ViewBuilder let link: (Decision.Need) -> LinkContent
+public struct CardNeedsView<LinkContent: View>: View {
+    public let decision: Decision
+    @ViewBuilder public let link: (Decision.Need) -> LinkContent
+
+    public init(decision: Decision, @ViewBuilder link: @escaping (Decision.Need) -> LinkContent) {
+        (self.decision, self.link) = (decision, link)
+    }
 
     private var specials: [Decision.Need] {
         (decision.needs ?? []).filter { [.link, .event, .apify].contains($0.kind) }
     }
 
-    var body: some View {
+    public var body: some View {
         if let code = decision.payCode {
             PayCodeBox(code: code)
             let rows = decision.shownNeedRows

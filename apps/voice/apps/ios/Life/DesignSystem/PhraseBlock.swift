@@ -1,3 +1,4 @@
+import LifeUI
 import SwiftUI
 
 /// His tap says the phrase in its language or shows it to someone in the current turn.

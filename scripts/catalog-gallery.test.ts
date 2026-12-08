@@ -4,12 +4,15 @@ import { join } from "node:path";
 import { BLOCKS } from "../apps/server/src/records/answer-blocks";
 import exceptions from "./gallery-exceptions.json";
 
-const directory = join(
-  import.meta.dir,
-  "../apps/voice/apps/ios/Life/DesignSystem"
+const ios = join(import.meta.dir, "../apps/voice/apps/ios");
+const directory = join(ios, "Life/DesignSystem");
+// The design system's components: the app's, and the card UI it shares with the expanded notification.
+const componentDirectories = [directory, join(ios, "LifeUI")];
+const read = (file: string, from = directory) =>
+  readFileSync(join(from, file), "utf8");
+const catalogs = ["Catalog.swift", "CatalogAdditionalSamples.swift"].map(
+  (file) => read(file)
 );
-const read = (file: string) => readFileSync(join(directory, file), "utf8");
-const catalogs = ["Catalog.swift", "CatalogAdditionalSamples.swift"].map(read);
 const entries = catalogs.flatMap((source) => [
   ...source.matchAll(
     /Sample\("(\w+)"(?:, route: \("\w+", \d+\))?(?:, model: \.(\w+))?\)/g
@@ -22,14 +25,13 @@ const pages = entries.map((entry) => entry[1]);
 const component =
   /^ *(?:(?:public|internal|final|nonisolated) +)*(?:struct|enum|class)\s+(\w+)(?:<[^>]+>)?\s*:\s*[^\n{]*\b(?:View|ViewModifier|ButtonStyle|LabelStyle|ToolbarContent|Layout)\b/gm;
 test("each design component has its own reachable gallery sample", () => {
-  const components = readdirSync(directory, {
-    encoding: "utf8",
-    recursive: true,
-  })
-    .filter((file) => file.endsWith(".swift"))
-    .flatMap((file) =>
-      [...read(file).matchAll(component)].map((m) => m[1] ?? "")
-    );
+  const components = componentDirectories.flatMap((from) =>
+    readdirSync(from, { encoding: "utf8", recursive: true })
+      .filter((file) => file.endsWith(".swift"))
+      .flatMap((file) =>
+        [...read(file, from).matchAll(component)].map((m) => m[1] ?? "")
+      )
+  );
   expect(components.filter((name) => !pages.includes(name)).sort()).toEqual(
     Object.keys(exceptions).sort()
   );

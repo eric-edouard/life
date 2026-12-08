@@ -24,13 +24,9 @@ const {
   TableBlock,
   WhichPersonBlock,
 } = await import(join(system, "index.js"));
-const native = (file: string) =>
+const native = (file: string, folder = "Life/DesignSystem") =>
   readFileSync(
-    join(
-      LIFE_CODE_DIR,
-      "apps/voice/apps/ios/Life/DesignSystem",
-      `${file}.swift`
-    ),
+    join(LIFE_CODE_DIR, "apps/voice/apps/ios", folder, `${file}.swift`),
     "utf8"
   );
 
@@ -98,7 +94,7 @@ test("phrase and chat arrows have named actions on both surfaces", () => {
   ]) {
     expect(phrase).toContain(part);
   }
-  expect(native("DraftBlock")).toContain(
+  expect(native("DraftBlock", "LifeUI")).toContain(
     ".accessibilityLabel(UICopy.openChat("
   );
 });

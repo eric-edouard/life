@@ -1,5 +1,6 @@
 import Incidents
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// His own answer in the thread: what he tapped, in a bubble at the right edge, its words on the design's tint.

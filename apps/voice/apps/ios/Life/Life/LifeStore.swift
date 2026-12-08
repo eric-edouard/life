@@ -2,6 +2,7 @@ import Foundation
 import Incidents
 import Library
 import LifeConnector
+import LifeUI
 import MacLink
 import Observation
 import os
@@ -280,10 +281,13 @@ final class LifeStore {
     func refreshMatter(_ id: String, at origin: URL? = nil, clientID: String? = nil) async {
         let targetOrigin = origin ?? pairedOrigin
         let targetClient = clientID ?? pairedClientID
-        await matterFetches.run("read_matter-\(id)", deliver: {
-            self.matters[id, default: ReadState()].apply($0)
-            ReadState.trim(&self.matters, to: Self.pagesKept, keeping: id)
-        }) {
+        await matterFetches.run(
+            "read_matter-\(id)",
+            deliver: {
+                self.matters[id, default: ReadState()].apply($0)
+                ReadState.trim(&self.matters, to: Self.pagesKept, keeping: id)
+            }
+        ) {
             [self] in
             let (asked, pairing) = (now(), parties.generation.current)
             recordConnection(.started as ReadState<Matter>.Event, asked: asked)
@@ -325,10 +329,13 @@ final class LifeStore {
     func fetch(_ ref: String, at origin: URL? = nil, clientID: String? = nil) async {
         let targetOrigin = origin ?? pairedOrigin
         let targetClient = clientID ?? pairedClientID
-        await linkFetches.run("fetch-\(ref)", deliver: {
-            self.links[ref, default: ReadState()].apply($0)
-            ReadState.trim(&self.links, to: Self.pagesKept, keeping: ref)
-        }) { [self] in
+        await linkFetches.run(
+            "fetch-\(ref)",
+            deliver: {
+                self.links[ref, default: ReadState()].apply($0)
+                ReadState.trim(&self.links, to: Self.pagesKept, keeping: ref)
+            }
+        ) { [self] in
             let (asked, pairing) = (now(), parties.generation.current)
             recordConnection(.started as ReadState<LifeLinkRead>.Event, asked: asked)
             guard

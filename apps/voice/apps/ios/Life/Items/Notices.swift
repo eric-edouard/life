@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// The notice at the end of the thread says "You're offline" or "Your Mac isn't answering" while Life cannot be reached,

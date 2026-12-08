@@ -2,6 +2,7 @@ import AVFoundation
 import Capture
 import Incidents
 import LifeConnector
+import LifeUI
 import MacLink
 import PendantProtocol
 import ServerAPI

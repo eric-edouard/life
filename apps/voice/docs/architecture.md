@@ -15,6 +15,8 @@ flowchart TB
       SyncStore["SyncStore<br/>starts the run"]
       Screens["Feature stores<br/>Pendant"]
     end
+    LifeUI["LifeUI (LifeUI/)<br/>card UI · type · glyphs"]
+    Card["Expanded notification<br/>(NotificationContent/)"]
     subgraph kit["LifeKit (Kit/)"]
       Capture
       PendantProtocol
@@ -54,6 +56,8 @@ flowchart TB
   Export --> Library
   Facts --> Capture
   Glances --> Facts
+  Screens --> LifeUI
+  Card --> LifeUI
   ServerAPI --> MacLink
   ServerAPI --> Wire
   Library --> Wire
@@ -95,7 +99,9 @@ flowchart TB
 - `Incidents`, `Glance`, `OwnerSettings`, `Health`: capture facts for screens, the Watch and widgets; settings;
   crash and health reports.
 
-**The app** (`Life/`) is SwiftUI on top: one `@Observable` store per feature, no app model.
+**The app** (`Life/`) is SwiftUI on top: one `@Observable` store per feature, no app model. The card UI it shares with
+the expanded notification (type, motion, glyphs, Life's words, a card's blocks and its draft, with `Palette` and
+`Metrics`) is `LifeUI/`, a static framework both link, so no file compiles into two targets.
 
 **The server** owns everything after capture: audio blocks in its audio store (a folder, or an S3 bucket), transcription jobs, words in capture time,
 grouping into conversations, speakers and people, chapters and summaries, places, search by meaning, and the REST
@@ -139,7 +145,7 @@ count, so the app writes the notification's text from the connector and sets the
 Everyone a read names is a `Party`, kept by ref in `LifeStore.parties` (a `PartyBook`: the newest read of each wins,
 and a read begun before a new pairing changes nothing), whose pictures `PictureCache` fetches in batches; every screen draws a person or an organization with `DesignSystem/PartyPieces.swift` (`PartyDisc` and the
 row, pick and chip built on it), never initials of its own; a draft's chat strip names its senders and marks its
-network the chat's way (`DesignSystem/DraftBlock.swift`). Messaging bridge sign-in lives on the Mac host (`Life.app`), never on iPhone.
+network the chat's way (`LifeUI/DraftBlock.swift`). Messaging bridge sign-in lives on the Mac host (`Life.app`), never on iPhone.
 
 **Databases.** `source.sqlite` is the audio itself and gates ACK: losing a row there loses recordings.
 `library.sqlite` is what the owner sees and edits. `timeline.sqlite` is the scanned timeline, and `upload.sqlite` how far uploads went: one cursor;

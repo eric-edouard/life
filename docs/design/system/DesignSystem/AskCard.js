@@ -4,7 +4,7 @@
 // sends it, plus `state`: `ask` (default), `answered`, `skipped` (folded back to its row) or `later`; or, for a page that
 // composes a card itself, its `mark`, `title`, `line`, `body`, `answers` and `attrs` (see `pageOf`).
 import { uiCopy } from "../ui-copy.js";
-import { render as draftBlock } from "./DraftBlock.js";
+import { render as draftBlock } from "../LifeUI/DraftBlock.js";
 import { dayOf, esc, face, MARK, markOf, tick, whoOf } from "../parts.js";
 
 const money = (n) => `${n.value.toLocaleString("en-GB")} ${esc(n.currency)}`;

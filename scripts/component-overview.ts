@@ -13,10 +13,17 @@ interface ControlException {
 }
 
 export const SYSTEM = "docs/design/system";
-export const APP = "apps/voice/apps/ios/Life";
+const IOS = "apps/voice/apps/ios";
+export const APP = `${IOS}/Life`;
+/** The card UI the app and the expanded notification share; the design library mirrors it as `LifeUI/`. */
+export const LIFE_UI = `${IOS}/LifeUI`;
+/** A Swift file as the design library names its folder: under the app (`DesignSystem/…`), or `LifeUI/…`. */
+const swiftPath = (file: string) =>
+  file.slice((file.startsWith(`${APP}/`) ? APP : IOS).length + 1);
 const read = (path: string) => readFileSync(join(LIFE_CODE_DIR, path), "utf8");
 const COMPONENT = /^[A-Z]/;
-const APP_VIEW = /^struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\bView\b/gm;
+const APP_VIEW =
+  /^(?:public )?struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\bView\b/gm;
 const launchHosts: Record<string, string> = {
   "DesignSystem/Catalog.swift": "CatalogView",
   "DesignSystem/ComponentLinkView.swift": "ComponentLinkView",
@@ -25,9 +32,9 @@ const COMMENT = /^(?:\/\/[^\n]*\n)+/;
 const COMMENT_MARK = /^\/\/ ?/gm;
 const RENDER = /export function render\(([^)]*)\)/;
 const SPACE = /\s+/g;
-const INIT = /^ {4}init\??\(([^\n]*)\) \{/m;
+const INIT = /^ {4}(?:public )?init\??\(([^\n]*)\) \{/m;
 const END_OF_VIEW = /^}/m;
-const FIELD = /^ {4}(?:@Binding )?(?:var|let) (\w+)([^\n]*)/gm;
+const FIELD = /^ {4}(?:@Binding )?(?:public )?(?:var|let) (\w+)([^\n]*)/gm;
 const OPEN = /^- ([A-Z]\w+) · (.+)$/gm;
 
 /** Components the approved design does not call: each with the reason, so a new one cannot slip in unexamined. */
@@ -45,22 +52,24 @@ export function readComponentOverview() {
   const designs = repoFiles(LIFE_CODE_DIR, [SYSTEM], [".js"]).filter((path) =>
     COMPONENT.test(basename(path))
   );
-  const views = repoFiles(LIFE_CODE_DIR, [APP], [".swift"]).flatMap((file) => {
-    const source = read(file).replace(
-      /^#if [^\n]+\n[\s\S]*?^#endif/gm,
-      (block) => block.replace(/^ {4}/gm, "")
-    );
-    return [...source.matchAll(APP_VIEW)]
-      .filter((match) => launchHosts[file.slice(APP.length + 1)] !== match[1])
-      .map((match) => ({
-        file,
-        name: match[1] ?? "",
-        source:
-          source
-            .slice(match.index + match[0].length)
-            .split(END_OF_VIEW, 1)[0] ?? "",
-      }));
-  });
+  const views = repoFiles(LIFE_CODE_DIR, [APP, LIFE_UI], [".swift"]).flatMap(
+    (file) => {
+      const source = read(file).replace(
+        /^#if [^\n]+\n[\s\S]*?^#endif/gm,
+        (block) => block.replace(/^ {4}/gm, "")
+      );
+      return [...source.matchAll(APP_VIEW)]
+        .filter((match) => launchHosts[swiftPath(file)] !== match[1])
+        .map((match) => ({
+          file,
+          name: match[1] ?? "",
+          source:
+            source
+              .slice(match.index + match[0].length)
+              .split(END_OF_VIEW, 1)[0] ?? "",
+        }));
+    }
+  );
   const openSection =
     read("docs/design/2026-11-30-library-vs-app.md").split(
       "## Open differences"
@@ -83,8 +92,8 @@ export function readComponentOverview() {
       const view = views.find(
         (v) =>
           v.name === name &&
-          dirname(v.file).slice(APP.length) ===
-            dirname(design).slice(SYSTEM.length)
+          dirname(swiftPath(v.file)) ===
+            dirname(design).slice(SYSTEM.length + 1)
       );
       const [about, props] = (COMMENT.exec(js)?.[0] ?? "")
         .replace(COMMENT_MARK, "")
@@ -116,7 +125,7 @@ export function readComponentOverview() {
     .filter((v) => !designed.has(v.name))
     .map(({ name, file }) => ({
       exceptions: exceptionsOf(name, file),
-      file: file.slice(APP.length + 1),
+      file: swiftPath(file),
       name,
     }))
     .sort((a, b) => (a.name < b.name ? -1 : 1));

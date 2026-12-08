@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// Editorial section heading used inside full-screen Ask and Matter views.

@@ -1,4 +1,5 @@
 #if DEBUG
+    import LifeUI
     import SwiftUI
 
     struct CatalogGallery: View {

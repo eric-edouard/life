@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// Text-first link row for unnamed voices in the chat thread (`ChatLinkRow`).

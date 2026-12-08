@@ -6,9 +6,11 @@ import { repoFiles } from "@life/server/src/core/proc";
 import exceptions from "../docs/design/control-exceptions.json";
 
 const app = "apps/voice/apps/ios/Life";
+const lifeUI = "apps/voice/apps/ios/LifeUI";
 const system = "docs/design/system";
+const glyphs = `${lifeUI}/Glyphs.swift`;
 const read = (file: string) => readFileSync(join(LIFE_CODE_DIR, file), "utf8");
-const glyph = read(`${app}/DesignSystem/Glyphs.swift`);
+const glyph = read(glyphs);
 const swiftMark = /case \.(\w+):\s*\(\s*"([^"]+)",\s*([.\d]+)\s*\)/g;
 const markUse = /\bMARK\.(\w+)/g;
 
@@ -57,7 +59,7 @@ test("each design mark uses the phone’s path, weight, grid and drawing style",
 });
 
 const declaration =
-  /^(?:(?:private|fileprivate|nonisolated|final) )*(?:struct|class|enum|extension) (\w+)/;
+  /^(?:(?:public|private|fileprivate|nonisolated|final) )*(?:struct|class|enum|extension) (\w+)/;
 const symbol =
   /\b(?:systemName|systemImage):\s*("[^"]*"|(?:\w+\([^()\n]*\)|[^)\n]+))/g;
 const wrappedArgument = /((?:systemName|systemImage):)\s*\n\s*/g;
@@ -76,12 +78,12 @@ test("system symbols and marks without a design only shrink", () => {
     .map((detail) => ({
       count: 1,
       detail,
-      file: `${app}/DesignSystem/Glyphs.swift`,
+      file: glyphs,
       rule: "native-only mark",
       view: "Glyph",
     }));
 
-  for (const file of repoFiles(LIFE_CODE_DIR, [app], [".swift"])
+  for (const file of repoFiles(LIFE_CODE_DIR, [app, lifeUI], [".swift"])
     .filter((f) => !ignored.test(f))
     .sort()) {
     let view = "";

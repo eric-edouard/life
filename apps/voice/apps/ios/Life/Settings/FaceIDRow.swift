@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// The Face ID before Send setting: one switch, the same in Settings and in a settings block in the thread. It covers

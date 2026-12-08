@@ -7,13 +7,16 @@ import SwiftUI
 /// Markdown as `ContextMarkdown` reads it, drawn in the app's type. Its words are `SelectableText`, a run of text blocks
 /// to each view, so a long press selects in place across paragraphs and lists; a quote or code block selects on its own
 /// and a table's cells copy whole.
-struct MarkdownView: View {
-    let text: String
+public struct MarkdownView: View {
+    public let text: String
     /// The reading size for this passage, including its lists.
-    var paragraph: TypeStep?
-    var isAnswer = false
+    public var paragraph: TypeStep?
+    public var isAnswer = false
     /// The words' colour (a UIKit view takes no `foregroundStyle`).
-    var tone: Color = Palette.fg
+    public var tone: Color = Palette.fg
+    public init(text: String, paragraph: TypeStep? = nil, isAnswer: Bool = false, tone: Color = Palette.fg) {
+        (self.text, self.paragraph, self.isAnswer, self.tone) = (text, paragraph, isAnswer, tone)
+    }
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.designCatalog) private var catalog
     private var bodyStep: TypeStep { (isAnswer ? TypeStep.threadBody : (paragraph ?? .body15)).resolved(catalog) }
@@ -60,7 +63,7 @@ struct MarkdownView: View {
         return runs
     }
 
-    var body: some View {
+    public var body: some View {
         let runs = runs(ContextMarkdown.blocks(text))
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
@@ -191,12 +194,13 @@ struct MarkdownView: View {
 
 /// Where a quote came from, under its bar: the channel's icon, who, where and when ("Relay Co, Mail, 7 Dec"), and a
 /// the `open` mark when it opens the message (his ask of 7 Dec 2026).
-struct QuoteSourceRow: View {
-    let source: QuoteSource
-    let step: TypeStep
+public struct QuoteSourceRow: View {
+    public let source: QuoteSource
+    public let step: TypeStep
+    public init(source: QuoteSource, step: TypeStep) { (self.source, self.step) = (source, step) }
     @Environment(\.openURL) private var openURL
 
-    var body: some View {
+    public var body: some View {
         if let link = source.link {
             Button {
                 if let url = link.opening(name: source.words) { openURL(url) }
@@ -235,20 +239,22 @@ struct QuoteSourceRow: View {
 }
 
 /// The UIKit faces of one passage's inline runs, and its colour.
-struct InlineFaces {
-    var body: UIFont
-    var bold: UIFont
-    var italic: UIFont
-    var boldItalic: UIFont
-    var code: UIFont
-    var color: UIColor
+public struct InlineFaces {
+    public var body: UIFont
+    public var bold: UIFont
+    public var italic: UIFont
+    public var boldItalic: UIFont
+    public var code: UIFont
+    public var color: UIColor
 }
 
 extension NSMutableAttributedString {
     /// Sets one paragraph style over the whole string (keeping any the runs set): line spacing, the hanging indent of
     /// a list item or quote, and the space before its first line.
     @discardableResult
-    func styled(lineSpacing: CGFloat, indent: CGFloat = 0, firstLine: CGFloat? = nil, before: CGFloat = 0) -> Self {
+    public func styled(lineSpacing: CGFloat, indent: CGFloat = 0, firstLine: CGFloat? = nil, before: CGFloat = 0)
+        -> Self
+    {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = lineSpacing
         style.headIndent = indent
@@ -260,7 +266,7 @@ extension NSMutableAttributedString {
     }
 
     /// Adds `gap` before the string's first paragraph.
-    func spaceBefore(_ gap: CGFloat) {
+    public func spaceBefore(_ gap: CGFloat) {
         guard length > 0 else { return }
         let range = (string as NSString).paragraphRange(for: NSRange(location: 0, length: 0))
         let style =
@@ -274,25 +280,25 @@ extension NSMutableAttributedString {
 extension URL {
     /// A `life:` ref as a link `RootView` opens (`life-open:`), the one way to open a profile, an ask or a page; `name`,
     /// the words it was written under (a profile turn's words), after `#`.
-    static func lifeOpen(_ ref: String, name: String? = nil) -> URL? {
+    public static func lifeOpen(_ ref: String, name: String? = nil) -> URL? {
         let encoded = { (s: String) in s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s }
         return URL(string: "life-open:" + encoded(ref) + (name.map { "#" + encoded($0) } ?? ""))
     }
 
     /// The `life:` ref a `lifeOpen` link names; nil for any other link.
-    static func lifeRef(_ url: URL) -> String? {
+    public static func lifeRef(_ url: URL) -> String? {
         guard url.scheme == "life-open" else { return nil }
         return url.absoluteString.dropFirst("life-open:".count).prefix { $0 != "#" }.removingPercentEncoding
     }
 
     /// The name a `lifeOpen` link was written under.
-    static func lifeName(_ url: URL) -> String? { url.fragment?.removingPercentEncoding }
+    public static func lifeName(_ url: URL) -> String? { url.fragment?.removingPercentEncoding }
 }
 
 extension ContextLink {
     /// The URL a tap on this link opens: a web or system one as it is, one of Life's things as `life-open:` (`name`,
     /// the words it was written under), the one scheme `RootView` and `AnswerView` read.
-    func opening(name: String) -> URL? {
+    public func opening(name: String) -> URL? {
         switch self {
         case .web(let url), .system(let url): url
         case .life(let ref, _): .lifeOpen(ref, name: name)
@@ -303,7 +309,7 @@ extension ContextLink {
 extension [Inline] {
     /// The runs as one UIKit string in `faces`: what `SelectableText` draws. A web or system link opens; a `life:` name is
     /// bold and opens (`life-open:`).
-    func styled(_ faces: InlineFaces) -> NSMutableAttributedString {
+    public func styled(_ faces: InlineFaces) -> NSMutableAttributedString {
         reduce(into: NSMutableAttributedString()) { text, run in
             var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: faces.color]
             let isBold = run.isBold || { if case .life = run.link { true } else { false } }()
@@ -331,7 +337,7 @@ extension [Inline] {
 extension NSAttributedString {
     /// The UIKit string as SwiftUI `Text` draws it (a table's cell, which `Text` lays out in its `Grid`): its faces,
     /// colours, links and lines, so a cell's runs follow the one inline renderer, `[Inline].styled`.
-    var forText: AttributedString {
+    public var forText: AttributedString {
         var out = AttributedString()
         enumerateAttributes(in: NSRange(location: 0, length: length)) { attributes, range, _ in
             var piece = AttributedString((string as NSString).substring(with: range))

@@ -5,19 +5,19 @@ import UIKit
 /// SF Pro (system font) for all legible reading and UI text (`<= 19 pt`) with continuous optical sizing and true
 /// italics; DM Sans (`isDisplay: true`, variable `opsz` + `wght` with true italics) for large titles (`>= 24 pt`);
 /// system monospace for code and timestamps. Every text uses one step of this scale via `.font(.step)` so Dynamic Type updates live.
-struct TypeStep: Equatable {
-    let size: CGFloat
-    let weight: CGFloat
-    let style: UIFont.TextStyle
-    var hasFixedDigits = false
+public struct TypeStep: Equatable {
+    public let size: CGFloat
+    public let weight: CGFloat
+    public let style: UIFont.TextStyle
+    public var hasFixedDigits = false
     /// The system's monospaced face (`--font-mono`), for code in a context.
-    var isMono = false
+    public var isMono = false
     /// Large display/accent headlines (`>= 24 pt`) use the brand accent face; all reading/body steps use SF Pro.
-    var isDisplay = false
-    var basic: String?
-    var lineSpacing: CGFloat? = nil
+    public var isDisplay = false
+    public var basic: String?
+    public var lineSpacing: CGFloat? = nil
 
-    static func live(
+    public static func live(
         _ name: String, style: UIFont.TextStyle, isMono: Bool = false, isDisplay: Bool = false
     ) -> TypeStep {
         let defaults = DesignCatalog.builtIn
@@ -26,7 +26,7 @@ struct TypeStep: Equatable {
             isMono: isMono, isDisplay: isDisplay, basic: name)
     }
 
-    func resolved(_ catalog: DesignCatalog) -> TypeStep {
+    public func resolved(_ catalog: DesignCatalog) -> TypeStep {
         guard let basic else { return self }
         return TypeStep(
             size: catalog.number(basic + ".size"), weight: catalog.number(basic + ".weight"), style: style,
@@ -35,48 +35,49 @@ struct TypeStep: Equatable {
 
     // The scale (docs/brand.md, Type; tokens.css `--text-*`): weights 450, 600 and 650.
     /// The opening’s greeting.
-    static let greeting = live("greeting", style: .largeTitle, isDisplay: true)
-    static let threadBody = live("answer.body", style: .body)
-    static let threadStrong = live("answer.strong", style: .body)
-    static let threadHeading2 = live("answer.heading2", style: .title1, isDisplay: true)
-    static let threadHeading3 = live("answer.heading3", style: .title2, isDisplay: true)
-    static let threadSecondary = live("thread.secondary", style: .body)
-    static let threadCaption = live("thread.caption", style: .caption1)
-    static let ownerMessage = live("owner.message", style: .body)
-    static let answerCode = live("answer.code", style: .footnote, isMono: true)
+    public static let greeting = live("greeting", style: .largeTitle, isDisplay: true)
+    public static let threadBody = live("answer.body", style: .body)
+    public static let threadStrong = live("answer.strong", style: .body)
+    public static let threadHeading2 = live("answer.heading2", style: .title1, isDisplay: true)
+    public static let threadHeading3 = live("answer.heading3", style: .title2, isDisplay: true)
+    public static let threadSecondary = live("thread.secondary", style: .body)
+    public static let threadCaption = live("thread.caption", style: .caption1)
+    public static let ownerMessage = live("owner.message", style: .body)
+    public static let answerCode = live("answer.code", style: .footnote, isMono: true)
     /// A profile's name, the question a card puts, a figure, a screen's name.
-    static let profileName = TypeStep(size: 26, weight: 650, style: .title2, isDisplay: true)
+    public static let profileName = TypeStep(size: 26, weight: 650, style: .title2, isDisplay: true)
     /// Full-screen onboarding headline and supporting lead copy.
-    static let onboardingTitle = TypeStep(size: 30, weight: 650, style: .largeTitle, isDisplay: true, lineSpacing: 2)
-    static let onboardingLead = TypeStep(size: 17, weight: 450, style: .body, lineSpacing: 5)
+    public static let onboardingTitle = TypeStep(
+        size: 30, weight: 650, style: .largeTitle, isDisplay: true, lineSpacing: 2)
+    public static let onboardingLead = TypeStep(size: 17, weight: 450, style: .body, lineSpacing: 5)
     /// An unfolded header, words he or someone said.
-    static let header = TypeStep(size: 19, weight: 650, style: .title3)
+    public static let header = TypeStep(size: 19, weight: 650, style: .title3)
     /// Words he or someone said, a message, a goal he edits: the header's size at the body's weight.
-    static let quote = TypeStep(size: 19, weight: 450, style: .title3)
+    public static let quote = TypeStep(size: 19, weight: 450, style: .title3)
     /// A row's title, a name, a heading in Life's Markdown.
-    static let rowTitle = TypeStep(size: 16, weight: 600, style: .body)
+    public static let rowTitle = TypeStep(size: 16, weight: 600, style: .body)
     /// The figure or quoted words inside a row's clause: the title's size at body weight.
-    static let titleLight = TypeStep(size: 16, weight: 450, style: .body)
+    public static let titleLight = TypeStep(size: 16, weight: 450, style: .body)
     /// Body.
-    static let body15 = TypeStep(size: 15, weight: 450, style: .body, lineSpacing: 4)
+    public static let body15 = TypeStep(size: 15, weight: 450, style: .body, lineSpacing: 4)
     /// Body that matters: the thing to do, every button's label.
-    static let bodyStrong = TypeStep(size: 15, weight: 600, style: .body)
-    static let bodyBold = TypeStep(size: 15, weight: 650, style: .body)
+    public static let bodyStrong = TypeStep(size: 15, weight: 600, style: .body)
+    public static let bodyBold = TypeStep(size: 15, weight: 650, style: .body)
     /// A row's line: secondary text, a context, a row's value, a chip.
-    static let line = TypeStep(size: 13.5, weight: 450, style: .footnote, lineSpacing: 2.5)
-    static let lineStrong = TypeStep(size: 13.5, weight: 600, style: .footnote)
+    public static let line = TypeStep(size: 13.5, weight: 450, style: .footnote, lineSpacing: 2.5)
+    public static let lineStrong = TypeStep(size: 13.5, weight: 600, style: .footnote)
     /// A section heading, a link, the small label over a block.
-    static let heading = TypeStep(size: 13, weight: 600, style: .footnote)
+    public static let heading = TypeStep(size: 13, weight: 600, style: .footnote)
     /// Meta: a badge, a time, a tile's app name.
-    static let meta = TypeStep(size: 11.5, weight: 450, style: .caption2)
-    static let metaStrong = TypeStep(size: 11.5, weight: 650, style: .caption2)
+    public static let meta = TypeStep(size: 11.5, weight: 450, style: .caption2)
+    public static let metaStrong = TypeStep(size: 11.5, weight: 650, style: .caption2)
 
-    static let monoTime = TypeStep(size: 13, weight: 450, style: .footnote, hasFixedDigits: true)
-    static let monoDetail = TypeStep(size: 11.5, weight: 450, style: .caption1, hasFixedDigits: true)
-    static let monoSmall = TypeStep(size: 11.5, weight: 450, style: .caption2, hasFixedDigits: true)
+    public static let monoTime = TypeStep(size: 13, weight: 450, style: .footnote, hasFixedDigits: true)
+    public static let monoDetail = TypeStep(size: 11.5, weight: 450, style: .caption1, hasFixedDigits: true)
+    public static let monoSmall = TypeStep(size: 11.5, weight: 450, style: .caption2, hasFixedDigits: true)
     /// Code inside a context's sentence, a context's code block, and a line of the live log.
-    static let codeInline = TypeStep(size: 13.5, weight: 450, style: .footnote, isMono: true)
-    static let codeBlock = TypeStep(size: 13, weight: 450, style: .footnote, isMono: true)
+    public static let codeInline = TypeStep(size: 13.5, weight: 450, style: .footnote, isMono: true)
+    public static let codeBlock = TypeStep(size: 13, weight: 450, style: .footnote, isMono: true)
 
     /// Maps our numeric CSS weight (450 / 600 / 650) cleanly to Apple's `UIFont.Weight` scale for SF Pro.
     private var systemWeight: UIFont.Weight {
@@ -90,13 +91,13 @@ struct TypeStep: Equatable {
 
     /// The step at a Dynamic Type size. Body/UI text uses native SF Pro (with true italics & optical sizing);
     /// large display titles (`isDisplay`) use the brand accent face.
-    func font(at size: DynamicTypeSize, italic: Bool = false) -> Font {
+    public func font(at size: DynamicTypeSize, italic: Bool = false) -> Font {
         let font = Font(uiFont(at: size, italic: italic))
         return hasFixedDigits ? font.monospacedDigit() : font
     }
 
     /// The step's face at a Dynamic Type size, for UIKit text (`SelectableText`).
-    func uiFont(at size: DynamicTypeSize, italic: Bool = false) -> UIFont {
+    public func uiFont(at size: DynamicTypeSize, italic: Bool = false) -> UIFont {
         let slant = CGAffineTransform(a: 1, b: 0, c: 0.21, d: 1, tx: 0, ty: 0)
         let base: UIFont
         if isMono {
@@ -132,7 +133,7 @@ struct TypeStep: Equatable {
 }
 
 extension EnvironmentValues {
-    @Entry var designCatalog = DesignCatalog.builtIn
+    @Entry public var designCatalog = DesignCatalog.builtIn
 }
 
 private struct TypeModifier: ViewModifier {
@@ -155,13 +156,13 @@ private struct TypeModifier: ViewModifier {
 
 extension View {
     /// Text in a step of the type scale.
-    func font(_ step: TypeStep) -> some View { modifier(TypeModifier(step: step)) }
+    public func font(_ step: TypeStep) -> some View { modifier(TypeModifier(step: step)) }
 
     /// A small label over a block: sentence case, 13 point, 600.
-    func label() -> some View { font(.heading) }
+    public func label() -> some View { font(.heading) }
 
     /// The soft glow of the bold line in dark; none in light, or when `isOn` is false.
-    func lit(_ isOn: Bool = true) -> some View { modifier(Lit(isOn: isOn)) }
+    public func lit(_ isOn: Bool = true) -> some View { modifier(Lit(isOn: isOn)) }
 }
 
 private struct Lit: ViewModifier {

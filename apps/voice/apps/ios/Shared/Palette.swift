@@ -7,30 +7,30 @@ import UIKit
 /// Life's guess, `ok` is "it worked".
 /// Unspecified (the Watch, always dark) reads as dark. Nonisolated: SwiftUI resolves dynamic colors on its async render thread, and a main-actor provider closure traps
 /// there.
-nonisolated enum Palette {
-    static let bg = token(dark: 0x000000, light: 0xf3f4f5)
-    static let fg = token(dark: 0xfff8ea, light: 0x0d0e11)
-    static let card = token(dark: 0x0b0c0e, light: 0xe8e9eb)
-    static let tile = token(dark: 0x111214, light: 0xe8e9eb)
-    static let sheet = token(dark: 0x000000, light: 0xf3f4f5)
-    static let paper = token(dark: 0x131416, light: 0xfbfbfa)
-    static let muted = token(dark: 0x8a867e, light: 0x57544f)
-    static let faint = token(dark: 0x85817a, light: 0x6c6964)
-    static let line = token(dark: 0x1f2024, light: 0xd8d9dc)
-    static let flag = token(dark: 0xf0896f, light: 0xb3412b)
-    static let ai = token(dark: 0x9aa8ec, light: 0x33468f)
-    static let ok = token(dark: 0x78b88a, light: 0x2c7a4b)
-    static let on = token(dark: 0x000000, light: 0xf3f4f5)
+public nonisolated enum Palette {
+    public static let bg = token(dark: 0x000000, light: 0xf3f4f5)
+    public static let fg = token(dark: 0xfff8ea, light: 0x0d0e11)
+    public static let card = token(dark: 0x0b0c0e, light: 0xe8e9eb)
+    public static let tile = token(dark: 0x111214, light: 0xe8e9eb)
+    public static let sheet = token(dark: 0x000000, light: 0xf3f4f5)
+    public static let paper = token(dark: 0x131416, light: 0xfbfbfa)
+    public static let muted = token(dark: 0x8a867e, light: 0x57544f)
+    public static let faint = token(dark: 0x85817a, light: 0x6c6964)
+    public static let line = token(dark: 0x1f2024, light: 0xd8d9dc)
+    public static let flag = token(dark: 0xf0896f, light: 0xb3412b)
+    public static let ai = token(dark: 0x9aa8ec, light: 0x33468f)
+    public static let ok = token(dark: 0x78b88a, light: 0x2c7a4b)
+    public static let on = token(dark: 0x000000, light: 0xf3f4f5)
     /// A line icon beside a row (components.md "Settings row"): `fg` at 85%.
-    static let icon = fg.opacity(0.85)
+    public static let icon = fg.opacity(0.85)
     /// A QR's paper, white in both themes: a code scans dark on white.
-    static let qrPaper = Color.white
-    static let onLightBubble = Color.black
-    static let onDarkBubble = Color.white
+    public static let qrPaper = Color.white
+    public static let onLightBubble = Color.black
+    public static let onDarkBubble = Color.white
 
     /// A colour for dark and light. Life's own are the tokens above; the only other caller is a draft's chat, drawn in
     /// its platform's own colours (`ChatLook`, decision 82).
-    static func token(dark: UInt32, light: UInt32) -> Color {
+    public static func token(dark: UInt32, light: UInt32) -> Color {
         #if os(watchOS)
             Color(uiColor: rgb(dark))
         #else
@@ -48,13 +48,13 @@ nonisolated enum Palette {
 extension Palette {
     /// Cream at a strength, as tokens.css's `--tint`, `--glass`, `--wash`: a quiet pill; a floating
     /// control; an unfolded item. The only greys the phone draws.
-    static let tint = fg.opacity(0.10)
-    static let glass = fg.opacity(0.14)
-    static let wash = fg.opacity(0.05)
+    public static let tint = fg.opacity(0.10)
+    public static let glass = fg.opacity(0.14)
+    public static let wash = fg.opacity(0.05)
 
     /// The aura's colours, in hue order (tokens.css `--aura-*`, checked by `brand.test.ts`). Life blue is `ai` and
     /// cream is `fg`: they are the two ends the aura's own ones sit between.
-    static let auraColours: [(name: String, color: Color)] = [
+    public static let auraColours: [(name: String, color: Color)] = [
         ("rose", token(dark: 0xee8fb1, light: 0xa3345e)), ("amber", token(dark: 0xf2ad5b, light: 0x8f5510)),
         ("sand", token(dark: 0xe3c48f, light: 0x7a5a24)), ("sage", token(dark: 0xa7cf96, light: 0x3f6b35)),
         ("teal", token(dark: 0x6cd0c4, light: 0x126e66)), ("sky", token(dark: 0x86c5f0, light: 0x1f5f8b)),

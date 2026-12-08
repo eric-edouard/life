@@ -1,5 +1,9 @@
 import SwiftUI
 
+#if !WIDGET_EXTENSION
+    import LifeUI
+#endif
+
 /// The Pendant's battery drawn as a battery, in the app and its widgets: a case in the quiet tint, a fill that is the
 /// charge in the colour the caller decided (flag when low, ok while charging), and the terminal. No outline. A level
 /// that is only last known is dimmed; an unknown or empty one draws no fill. Decorative: the figure beside it speaks.

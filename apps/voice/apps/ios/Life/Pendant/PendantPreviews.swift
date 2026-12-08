@@ -1,6 +1,7 @@
 #if DEBUG
     import Capture
     import Incidents
+    import LifeUI
     import PendantProtocol
     import SourceStore
     import ServerAPI

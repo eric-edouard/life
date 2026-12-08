@@ -2,6 +2,10 @@ import Foundation
 import Glance
 import SwiftUI
 
+#if os(iOS) && !WIDGET_EXTENSION
+    import LifeUI
+#endif
+
 // Compiled into the app, its widgets, and the Watch app and complications: words and marks that need only a
 // `RecordingGlance`, never the Pendant's full status.
 

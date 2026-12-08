@@ -4,13 +4,15 @@ import { basename, join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
 
-// The phone's screens draw with the design system (`DesignSystem/`, `Shared/Palette.swift`, `Shared/Metrics.swift`):
+// The phone's screens draw with the design system (`DesignSystem/`, `LifeUI/`, `Shared/Palette.swift`, `Shared/Metrics.swift`):
 // a type step, a palette colour, a Metrics value, a component. Each rule counts what a screen draws by hand. CAPS holds
 // each file's count per rule; a file not listed may have none. A cap only goes down: lower it as a screen moves onto
 // the system, never raise it.
-const APP = "apps/voice/apps/ios/Life";
-const NOTIFICATION_CONTENT = "apps/voice/apps/ios/NotificationContent";
-// The system itself and the debug fixtures.
+const IOS = "apps/voice/apps/ios";
+const APP = `${IOS}/Life`;
+const NOTIFICATION_CONTENT = `${IOS}/NotificationContent`;
+// The system itself (with `LifeUI/`, the part the notification shares) and the debug fixtures.
+const SYSTEM_DIRS = [`${APP}/DesignSystem/`, `${IOS}/LifeUI/`];
 const EXEMPT_DIRS = [`${APP}/DesignSystem/`, `${APP}/Fixtures/`];
 // The two drawings that paint the pendant (AGENTS.md's colour exception) and the previews.
 const EXEMPT_FILES = [
@@ -48,8 +50,8 @@ const SYSTEM_RULES: Record<string, RegExp> = {
   spring: /\.spring\(|\.interactiveSpring\(/g,
 };
 const SYSTEM_CAPS: Record<string, Record<string, number>> = {
-  "DesignSystem/DraftBlock.swift": { padding: 11 },
-  "DesignSystem/Pieces.swift": { padding: 9 },
+  "Life/DesignSystem/Pieces.swift": { padding: 9 },
+  "LifeUI/DraftBlock.swift": { padding: 11 },
 };
 
 const countsOf = (text: string, rules: Record<string, RegExp> = RULES) =>
@@ -90,7 +92,7 @@ test("screens draw with the design system: each file's hand-drawn styling is at 
           [
             path.startsWith(`${APP}/`)
               ? path.slice(APP.length + 1)
-              : path.slice("apps/voice/apps/ios/".length),
+              : path.slice(IOS.length + 1),
             countsOf(readFileSync(join(LIFE_CODE_DIR, path), "utf8")),
           ] as const
       )
@@ -100,17 +102,15 @@ test("screens draw with the design system: each file's hand-drawn styling is at 
 });
 
 test("the design system's own files keep motions in Motion and paddings on the grid, within their caps", () => {
-  const files = repoFiles(
-    LIFE_CODE_DIR,
-    [`${APP}/DesignSystem/`],
-    [".swift"]
-  ).filter((path) => basename(path) !== "Motion.swift");
+  const files = repoFiles(LIFE_CODE_DIR, SYSTEM_DIRS, [".swift"]).filter(
+    (path) => basename(path) !== "Motion.swift"
+  );
   const counts = Object.fromEntries(
     files
       .map(
         (path) =>
           [
-            path.slice(APP.length + 1),
+            path.slice(IOS.length + 1),
             countsOf(
               readFileSync(join(LIFE_CODE_DIR, path), "utf8"),
               SYSTEM_RULES
