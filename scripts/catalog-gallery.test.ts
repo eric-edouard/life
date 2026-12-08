@@ -10,9 +10,10 @@ const directory = join(ios, "Life/DesignSystem");
 const componentDirectories = [directory, join(ios, "LifeUI")];
 const read = (file: string, from = directory) =>
   readFileSync(join(from, file), "utf8");
-const catalogs = ["Catalog.swift", "CatalogAdditionalSamples.swift"].map(
-  (file) => read(file)
-);
+const catalogs = [
+  "Catalog/Catalog.swift",
+  "Catalog/CatalogAdditionalSamples.swift",
+].map((file) => read(file));
 const entries = catalogs.flatMap((source) => [
   ...source.matchAll(
     /Sample\("(\w+)"(?:, route: \("\w+", \d+\))?(?:, model: \.(\w+))?\)/g

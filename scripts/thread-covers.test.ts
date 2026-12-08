@@ -22,7 +22,7 @@ const OPENS = /{/g;
 const CLOSES = /}/g;
 const INTERVIEW_VISIBILITY =
   /case \.interview\(let words\):\s*if isLatest && onboarding\.next == \.setupInterview \{\s*lifeSays\(words\)\s*\.onScrollVisibilityChange/;
-const HOLD_THE_THREAD = ["RootView.swift", "Thread/ThreadView.swift"];
+const HOLD_THE_THREAD = ["Root/RootView.swift", "Thread/ThreadView.swift"];
 
 // The app's files, and the card UI it draws from `LifeUI/` (named from the app's folder).
 const files = [
@@ -75,11 +75,11 @@ test("the views holding the thread layer only its fixed frame", () => {
   );
   // The thread's Liquid Glass top bar, the ask field (on each pushed page, then on the thread), edge glow, and his sent words' flight.
   expect(layered).toEqual([
-    "RootView.swift: .safeAreaBar(edge: .top, spacing: 0) { topControls }",
-    "RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { askField }",
-    "RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { if case .file = page.what {} else { askField } }",
-    "RootView.swift: .overlay { if aura.isOn { halo } }",
-    "RootView.swift: .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }",
+    "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: 0) { topControls }",
+    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { askField }",
+    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { if case .file = page.what {} else { askField } }",
+    "Root/RootView.swift: .overlay { if aura.isOn { halo } }",
+    "Root/RootView.swift: .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }",
   ]);
 });
 
@@ -157,7 +157,7 @@ const MANUAL_REPLACE =
   /door\.closeAll\(animated:\s*false\)\s*\n\s*door\.open\([^)\n]*(?:\n[^)\n]*)?animated:\s*false/;
 
 test("external deep links close open modals before opening the target (deep-link-behind-modal)", () => {
-  const root = code("RootView.swift").join("\n");
+  const root = code("Root/RootView.swift").join("\n");
   expect(root).toContain(
     "open(ref, origin: origin, client: client, kind: kind, replaceAll: true)"
   );

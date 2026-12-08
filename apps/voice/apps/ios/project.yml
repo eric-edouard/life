@@ -408,13 +408,13 @@ targets:
       properties:
         com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
   # The end-to-end flows (`LifeE2E/`): the app launched in the simulator against a fake Life inside it
-  # (`Life/E2E`), run by `bun run e2e:phone`. Finds elements by `Life/AccessibilityIDs.swift`.
+  # (`Life/E2E`), run by `bun run e2e:phone`. Finds elements by `Life/Root/AccessibilityIDs.swift`.
   LifeE2E:
     type: bundle.ui-testing
     platform: iOS
     sources:
       - LifeE2E
-      - Life/AccessibilityIDs.swift
+      - Life/Root/AccessibilityIDs.swift
     dependencies:
       - target: Life
     settings:

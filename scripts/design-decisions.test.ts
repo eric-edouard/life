@@ -165,7 +165,7 @@ const checks: Record<string, () => void> = {
     );
   },
   "inline-qr-pairing": () => {
-    const primitives = app("DesignSystem/OnboardingFlowPrimitives");
+    const primitives = app("DesignSystem/Onboarding/OnboardingFlowPrimitives");
     expect(primitives).toContain("struct OnboardingPairStage");
     expect(primitives).toContain("struct PairMenuBarInstruction");
     expect(primitives).toContain("struct PairOtherOptionsSheet");
@@ -201,7 +201,7 @@ const checks: Record<string, () => void> = {
     expect(read(`${ios}project.yml`)).not.toContain("a2ui");
   },
   "native-push-pages": () => {
-    const rootView = app("RootView");
+    const rootView = app("Root/RootView");
     expect(rootView).toContain(
       "NavigationStack(path: Bindable(door).overlayPath)"
     );
@@ -220,7 +220,7 @@ const checks: Record<string, () => void> = {
     const pendant = app("Pendant/PendantView");
     expect(pendant).toContain("case settings");
     expect(pendant).toContain("SettingsContent {");
-    const rootView = app("RootView");
+    const rootView = app("Root/RootView");
     expect(rootView).toContain("GlassEffectContainer(");
     expect(rootView).toContain('.glassEffectID("primary-nav", in: navGlass)');
     expect(rootView).toContain("door.open(.pendant)");
@@ -239,7 +239,7 @@ const checks: Record<string, () => void> = {
     );
   },
   "persistent-input-and-zoom-blur": () => {
-    const rootView = app("RootView");
+    const rootView = app("Root/RootView");
     expect(rootView).toContain(
       ".safeAreaBar(edge: .bottom, spacing: 0) { askField }"
     );
@@ -269,7 +269,7 @@ const checks: Record<string, () => void> = {
         `case .${mode}: ${mode === "auto" ? "nil" : `.${mode}`}`
       );
     }
-    expect(app("RootView")).toContain(
+    expect(app("Root/RootView")).toContain(
       ".preferredColorScheme(appearance.scheme)"
     );
     const css = read("assets/brand/tokens.css");
@@ -308,7 +308,9 @@ const checks: Record<string, () => void> = {
     );
   },
   "send-flies-to-bubble": () => {
-    expect(app("RootView")).toContain("SendFlightCopy(flight: sendFlight)");
+    expect(app("Root/RootView")).toContain(
+      "SendFlightCopy(flight: sendFlight)"
+    );
     expect(app("DesignSystem/QuestionBlock")).toContain("flight.leaving(from:");
     expect(app("Thread/ThreadView")).toContain(
       "sendFlight?.launch(entryID: sent)"
@@ -332,7 +334,7 @@ const checks: Record<string, () => void> = {
     const setup = app("Onboarding/OnboardingView");
     expect(setup).not.toContain("ScrollViewReader");
     expect(setup).not.toContain("scrollTo(");
-    const rootView = app("RootView");
+    const rootView = app("Root/RootView");
     expect(rootView).toContain(".safeAreaBar(edge: .bottom");
     expect(rootView).not.toContain("fieldHeight");
   },
