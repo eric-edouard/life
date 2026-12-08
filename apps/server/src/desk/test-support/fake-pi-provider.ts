@@ -1,4 +1,4 @@
-import type { PiProvider } from "../runtimes/pi-extension";
+import type { PiProvider } from "../runtimes/pi/pi-extension";
 
 // A made-up OpenAI-shaped model provider for the pi tests (`pi-extension.test.ts`, `pi-runtime.test.ts`): each request
 // is kept (`asked`, with its key) and answered by the test's `reply`, as one streamed assistant message: its words, its

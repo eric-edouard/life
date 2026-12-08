@@ -11,13 +11,13 @@ import {
   turnOf,
 } from "../../desk-store/desk-read";
 import type { TurnOutcome } from "../../records/registered-agent";
-import { writeDoorFile } from "../door/door-keys";
 import {
   PrePromptCancelled,
   type Run,
   type RunEnd,
   SessionLive,
 } from "../runtimes/contract";
+import { writeDoorFile } from "../runtimes/door-keys";
 import {
   type Desk,
   recordSession,

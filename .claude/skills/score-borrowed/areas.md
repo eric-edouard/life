@@ -57,7 +57,7 @@ Also check the live log counts: items per run, matters per run, run time, runs t
 
 ## 5. Switching between runtimes (Cindy)
 
-Life: `desk/runtimes/`, `desk/door/agent-moves.ts`, `desk-store/move-read.ts`. Cindy: `packages/maker-core/src/agents/`,
+Life: `desk/runtimes/`, `desk/moves/agent-moves.ts`, `desk-store/move-read.ts`. Cindy: `packages/maker-core/src/agents/`,
 `sessionAgentSwitchHandler.ts`, `agentHandoff.ts`, `codex/app-server/client.ts`, `maker-ipc/agent-input-coordinator.ts`.
 
 1. Native Claude SDK adapter.
@@ -91,7 +91,7 @@ Trace concretely: can one yes from the owner drive two payments? Can an agent lo
 
 ## 7. Security and memory (Nod, Cindy)
 
-1. The isolated trust check: `$NOD/src/server/trust.ts`, `trust-basis.ts`; `$CINDY/packages/maker-core/src/agents/shared/auto-review.ts` → `desk/door/send-guard.ts`.
+1. The isolated trust check: `$NOD/src/server/trust.ts`, `trust-basis.ts`; `$CINDY/packages/maker-core/src/agents/shared/auto-review.ts` → `desk/runtimes/send-guard.ts`.
 2. Login codes, magic links and password resets withheld from agents and connector reads: `src/server/mail-check.ts` → `core/redact.ts`.
 3. The owner-started gate: content-woken turns get weaker powers: `src/server/owner-started.ts`.
 4. Prompt-injection evals: WhisperBench, pass/fail.

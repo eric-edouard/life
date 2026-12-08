@@ -14,7 +14,7 @@ import { parkedSessionOf, runtimeFallbackOf } from "../desk-store/move-read";
 import { AgentChange } from "../records/registered-agent";
 import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
 import { insertAgent, openAssignment } from "./door/agent-actions";
-import { movedLinesOf, writeRuntimeBlocks } from "./door/agent-moves";
+import { movedLinesOf, writeRuntimeBlocks } from "./moves/agent-moves";
 import {
   readWorkerBrief,
   roleAssignmentOf,
@@ -27,7 +27,7 @@ import {
   runnableAgentOf,
   startBlockOf,
   switchRuntime,
-} from "./runtime-fallback";
+} from "./runtimes/runtime-fallback";
 import { type Desk, openDesk } from "./store/desk-writes";
 import { fakeRuntime } from "./test-support/fake-runtime";
 

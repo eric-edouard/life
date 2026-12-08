@@ -49,10 +49,10 @@ const READS_LITERAL = new RegExp(
 );
 // Every file that calls a model (a spawn or a router's endpoint), in one list: the desk's runtimes may change shape.
 const MODEL_CALL_FILES = [
-  "apps/server/src/desk/runtimes/claude-sdk-runtime.ts",
-  "apps/server/src/desk/runtimes/codex-app-runtime.ts",
+  "apps/server/src/desk/runtimes/claude/claude-sdk-runtime.ts",
+  "apps/server/src/desk/runtimes/codex/codex-app-runtime.ts",
   "apps/server/src/desk/runtimes/host-sessions.ts",
-  "apps/server/src/desk/runtimes/pi-runtime.ts",
+  "apps/server/src/desk/runtimes/pi/pi-runtime.ts",
   "apps/server/src/models/describer.ts",
   "apps/server/src/models/providers/claude.ts",
   "apps/server/src/models/providers/codex.ts",

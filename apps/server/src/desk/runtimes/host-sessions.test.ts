@@ -13,9 +13,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOME } from "../../core/platform";
 import { CODEX_HOME } from "../../models/providers/codex";
-import { doorOf } from "../door/door-keys";
-import { SEND_GUARD_HOOK } from "../door/send-guard";
 import { hostReadsOf } from "./connector-reads";
+import { doorOf } from "./door-keys";
 import {
   CODEX_GUARD_KEY,
   cwdOf,
@@ -28,6 +27,7 @@ import {
   readCodexSessionState,
   replayProxyOf,
 } from "./host-sessions";
+import { SEND_GUARD_HOOK } from "./send-guard";
 import { OUTSIDE_NOTICE } from "./tool-results";
 
 // Shared host-session helpers: login env filtering, replay proxy loopback gating, send-guard env & Codex trust hash,
@@ -181,12 +181,7 @@ test("Codex's guard hook after a call gives the notice by the tool's name alone:
       env: {
         ...process.env,
         LIFE_BUN: process.execPath,
-        LIFE_SEND_GUARD: join(
-          import.meta.dir,
-          "..",
-          "door",
-          "send-guard-hook.ts"
-        ),
+        LIFE_SEND_GUARD: join(import.meta.dir, "send-guard-hook.ts"),
       },
       stdin: new Blob([
         JSON.stringify({ ...call, hook_event_name: "PostToolUse" }),

@@ -17,10 +17,10 @@ import { tick } from "./desk-clock";
 import { tickOnWrites } from "./desk-ticks";
 import { openDoor } from "./door/desk-door";
 import { resumeOutsideAsks } from "./main-session/main-session-resume";
-import { claudeSdkRuntime } from "./runtimes/claude-sdk-runtime";
-import { codexAppRuntime } from "./runtimes/codex-app-runtime";
+import { claudeSdkRuntime } from "./runtimes/claude/claude-sdk-runtime";
+import { codexAppRuntime } from "./runtimes/codex/codex-app-runtime";
 import type { Runtime } from "./runtimes/contract";
-import { piRuntime } from "./runtimes/pi-runtime";
+import { piRuntime } from "./runtimes/pi/pi-runtime";
 import { type Desk, openDesk, postReportLine } from "./store/desk-writes";
 import { runStoreSteps } from "./store/store-step";
 

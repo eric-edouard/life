@@ -1,0 +1,488 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { RULES_HEADING } from "../../../core/names";
+import { CODEX_HOME } from "../../../models/providers/codex";
+import { readsOf } from "../connector-reads";
+import { type Agent, READS_SERVER, type Update } from "../contract";
+import { doorOf } from "../door-keys";
+import { CODEX_GUARD_KEY } from "../host-sessions";
+import {
+  approvalReplyOf,
+  codexAppRuntime,
+  codexHooksArgOf,
+  codexServerSpecOf,
+  codexThreadParamsOf,
+  SECOND_LIFE_CODEX,
+} from "./codex-app-runtime";
+import { codexServerOf } from "./codex-server";
+
+const agent: Agent = {
+  door: doorOf("agt_0123456789ab"),
+  effort: "low",
+  folder: tmpdir(),
+  id: "agt_0123456789ab",
+  model: "gpt-5.4",
+  rules: "Follow the brief.",
+  title: "Agent: Test",
+};
+
+let fakeDir = "";
+let fakeCodex = "";
+let logFile = "";
+const shellWas = process.env.SHELL;
+
+beforeAll(() => {
+  fakeDir = mkdtempSync(join(tmpdir(), "life-codex-app-"));
+  logFile = join(fakeDir, "rpc.jsonl");
+  const shell = join(fakeDir, "shell.sh");
+  writeFileSync(
+    shell,
+    `#!/bin/sh\nCODEX_API_KEY=sk-codex OPENAI_API_KEY=sk-openai LIFE_TEST_LOGIN=ok exec sh -c "$2"\n`
+  );
+  chmodSync(shell, 0o755);
+  process.env.SHELL = shell;
+
+  // Fake codex app-server script run by Bun: records every incoming JSON-RPC message + LIFE_DESK_AGENT and replies.
+  fakeCodex = join(fakeDir, "fake-codex");
+  writeFileSync(
+    fakeCodex,
+    `#!${process.execPath}
+import { appendFileSync } from "node:fs";
+const log = ${JSON.stringify(logFile)};
+let threadCounter = 0;
+let turnCounter = 0;
+let cumInput = 0;
+let cumCached = 0;
+let cumOutput = 0;
+let cumReasoning = 0;
+let activeTurn = null;
+let buffer = "";
+process.stdin.setEncoding("utf8");
+const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  const lines = buffer.split("\\n");
+  buffer = lines.pop() ?? "";
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const msg = JSON.parse(line);
+    appendFileSync(log, JSON.stringify({ agent: process.env.LIFE_DESK_AGENT, argv: process.argv.slice(2), msg }) + "\\n");
+    if (msg.method === "initialize") {
+      send({ id: msg.id, result: { userAgent: "fake-codex/1" } });
+    } else if (msg.method === "thread/start") {
+      threadCounter += 1;
+      const started = { id: msg.id, result: { thread: { id: "thr_" + threadCounter } } };
+      if (msg.params?.slow) {
+        setTimeout(() => send(started), 60);
+        continue;
+      }
+      send(started);
+    } else if (msg.method === "thread/resume") {
+      // Simulate lifetime cumulative thread totals replayed from rollout during thread/resume.
+      cumInput = 1000;
+      cumCached = 200;
+      cumOutput = 100;
+      cumReasoning = 20;
+      send({ method: "thread/tokenUsage/updated", params: { threadId: msg.params.threadId, tokenUsage: { last: { cachedInputTokens: 200, cacheWriteInputTokens: 0, inputTokens: 1000, outputTokens: 100, reasoningOutputTokens: 20, totalTokens: 1100 }, modelContextWindow: 200000, total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId: "prev_turn" } });
+      send({ id: msg.id, result: { thread: { id: msg.params.threadId } } });
+    } else if (msg.method === "turn/start") {
+      turnCounter += 1;
+      const turnId = "turn_" + turnCounter;
+      const text = msg.params.input?.[0]?.text ?? "";
+      if (text.includes("[slow-start]")) {
+        activeTurn = { threadId: msg.params.threadId, turnId };
+        setTimeout(() => {
+          send({ id: msg.id, result: { turn: { id: turnId, status: "inProgress" } } });
+        }, 40);
+        continue;
+      }
+      send({ id: msg.id, result: { turn: { id: turnId, status: "inProgress" } } });
+      if (text.includes("[hang]")) {
+        activeTurn = { threadId: msg.params.threadId, turnId };
+        send({ method: "item/agentMessage/delta", params: { delta: "working...", itemId: "i1", threadId: msg.params.threadId, turnId } });
+        continue;
+      }
+      if (text.includes("[fail]")) {
+        send({ method: "turn/completed", params: { threadId: msg.params.threadId, turn: { error: { message: "provider down" }, id: turnId, status: "failed" } } });
+        continue;
+      }
+      // OpenAI/Codex token semantics: inputTokens (60) includes cachedInputTokens (10); outputTokens (8) includes reasoningOutputTokens (3).
+      cumInput += 60;
+      cumCached += 10;
+      cumOutput += 8;
+      cumReasoning += 3;
+      send({ method: "item/started", params: { item: { arguments: { query: "coffee" }, id: "mcp_1", server: "life_connector", tool: "search", type: "mcpToolCall" }, threadId: msg.params.threadId, turnId } });
+      send({ method: "item/completed", params: { item: { arguments: { query: "coffee" }, id: "mcp_1", server: "life_connector", status: "completed", tool: "search", type: "mcpToolCall" }, threadId: msg.params.threadId, turnId } });
+      send({ method: "item/agentMessage/delta", params: { delta: "codex:" + text, itemId: "i1", threadId: msg.params.threadId, turnId } });
+      send({ method: "thread/tokenUsage/updated", params: { threadId: msg.params.threadId, tokenUsage: { last: { cachedInputTokens: 10, cacheWriteInputTokens: 0, inputTokens: 60, outputTokens: 8, reasoningOutputTokens: 3, totalTokens: 68 }, modelContextWindow: 200000, total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId } });
+      send({ method: "turn/completed", params: { threadId: msg.params.threadId, turn: { error: null, id: turnId, status: "completed" } } });
+    } else if (msg.method === "turn/steer") {
+      send({ id: msg.id, result: {} });
+    } else if (msg.method === "thread/unsubscribe") {
+      send({ id: msg.id, result: { status: "unsubscribed" } });
+    } else if (msg.method === "turn/interrupt") {
+      send({ id: msg.id, result: {} });
+      if (activeTurn && activeTurn.turnId === msg.params.turnId) {
+        const t = activeTurn;
+        activeTurn = null;
+        send({ method: "turn/completed", params: { threadId: t.threadId, turn: { error: null, id: t.turnId, status: "interrupted" } } });
+      }
+    }
+  }
+});
+`
+  );
+  chmodSync(fakeCodex, 0o755);
+});
+
+afterAll(() => {
+  process.env.SHELL = shellWas;
+  if (fakeDir) {
+    rmSync(fakeDir, { force: true, recursive: true });
+  }
+});
+
+test("codexHooksArgOf formats startup -c hooks=... matching CODEX_GUARD_KEY", () => {
+  const arg = codexHooksArgOf({
+    [CODEX_GUARD_KEY]: { trusted_hash: "sha256:abc" },
+  });
+  expect(arg).toContain("hooks={PreToolUse=[");
+  expect(arg).toContain(JSON.stringify(CODEX_GUARD_KEY));
+  expect(arg).toContain('trusted_hash="sha256:abc"');
+});
+
+test("the server's spec and a thread's params configure own Life vs second Life isolation, hooks, mcp_servers, developerInstructions and the thread's agent", async () => {
+  const own = await codexServerSpecOf(true, {
+    readCodexHooksTrust: async () => ({
+      [CODEX_GUARD_KEY]: { trusted_hash: "sha256:abc" },
+    }),
+    readProgram: () => "/usr/local/bin/codex",
+  });
+  expect(own.command[0]).toBe("/usr/local/bin/codex");
+  expect(own.command[1]).toBe("app-server");
+  expect(own.command[2]).toBe("-c");
+  expect(own.command[3]).toContain("hooks={PreToolUse=[");
+  expect(own.env.NO_BROWSER).toBe("1");
+  expect(own.env.CODEX_API_KEY).toBeUndefined();
+  expect(own.env.OPENAI_API_KEY).toBeUndefined();
+  expect(own.env.LIFE_SEND_GUARD).toBeTruthy();
+  expect(own.env.LIFE_DESK_AGENT).toBeUndefined();
+  const ownThread = codexThreadParamsOf(agent, true);
+  expect(
+    (ownThread.config as { shell_environment_policy: object })
+      .shell_environment_policy
+  ).toEqual({
+    ignore_default_excludes: true,
+    inherit: "all",
+    set: { LIFE_DESK_AGENT: agent.id },
+  });
+  // An agent's thread compacts past 300k (`AGENT_CONTEXT_TOKENS`).
+  expect(
+    (ownThread.config as { model_auto_compact_token_limit: number })
+      .model_auto_compact_token_limit
+  ).toBe(300_000);
+  expect(ownThread.approvalPolicy).toBe("never");
+  expect(ownThread.sandbox).toBe("danger-full-access");
+  expect(ownThread.developerInstructions).toBe(
+    `${RULES_HEADING}\n\n${agent.rules}`
+  );
+  expect(
+    (ownThread.config as { mcp_servers: Record<string, unknown> }).mcp_servers
+      .desk
+  ).toEqual({
+    http_headers: { Authorization: `Bearer ${agent.door.key}` },
+    url: agent.door.url,
+  });
+
+  // Second Life in a frozen copy: CODEX_HOME, SECOND_LIFE_CODEX, workspace-write + on-request, desk + life_connector.
+  const wasNow = process.env.LIFE_NOW;
+  try {
+    process.env.LIFE_NOW = "2026-11-10T09:00:00Z";
+    const second = await codexServerSpecOf(false, {
+      readProgram: () => "/usr/local/bin/codex",
+    });
+    const secondThread = codexThreadParamsOf(agent, false);
+    expect(
+      (secondThread.config as { shell_environment_policy: object })
+        .shell_environment_policy
+    ).toEqual({ set: { LIFE_DESK_AGENT: agent.id } });
+    expect(second.command).toEqual(["/usr/local/bin/codex", "app-server"]);
+    expect(second.env.CODEX_HOME).toBe(CODEX_HOME);
+    expect(second.env.LIFE_SEND_GUARD).toBeUndefined();
+    expect(secondThread.approvalPolicy).toBe("on-request");
+    expect(secondThread.sandbox).toBe("workspace-write");
+    expect(secondThread.config).toMatchObject(SECOND_LIFE_CODEX);
+    expect(
+      (secondThread.config as { mcp_servers: Record<string, unknown> })
+        .mcp_servers[READS_SERVER]
+    ).toEqual({
+      http_headers: { Authorization: `Bearer ${agent.door.key}` },
+      url: readsOf(agent).url,
+    });
+  } finally {
+    if (wasNow === undefined) {
+      delete process.env.LIFE_NOW;
+    } else {
+      process.env.LIFE_NOW = wasNow;
+    }
+  }
+});
+
+test("approvalReplyOf accepts for own Life and declines all approvals for second Life", () => {
+  expect(
+    approvalReplyOf("item/commandExecution/requestApproval", {}, true)
+  ).toEqual({ result: { decision: "accept" } });
+  expect(
+    approvalReplyOf("item/commandExecution/requestApproval", {}, false)
+  ).toEqual({ result: { decision: "decline" } });
+  expect(approvalReplyOf("item/fileChange/requestApproval", {}, false)).toEqual(
+    { result: { decision: "decline" } }
+  );
+  expect(
+    approvalReplyOf(
+      "item/permissions/requestApproval",
+      { permissions: { fs: true } },
+      false
+    )
+  ).toEqual({ result: { permissions: {}, scope: "turn" } });
+});
+
+test("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, and LIFE_DESK_AGENT against fake app-server", async () => {
+  const rt = codexAppRuntime(false, 5000, 5000, {
+    readProgram: () => fakeCodex,
+  });
+
+  // Start a new thread (tokensIn = inputTokens - cachedInputTokens = 50; tokensOut = outputTokens = 8, not double-counting reasoning).
+  const s1 = await rt.start(agent, "hello");
+  await s1.begun;
+  const e1 = await s1.ended;
+  expect(e1).toEqual({
+    ok: true,
+    usage: {
+      contextFirst: 68,
+      contextLast: 68,
+      tokensCached: 10,
+      tokensIn: 50,
+      tokensOut: 8,
+    },
+  });
+
+  // Talk resumes the thread (with mcp_servers + developerInstructions), subtracts cumulative thread totals per turn, and supports cancel().
+  const updates: Update[] = [];
+  const t1 = await rt.talk(agent, s1.ref, "follow up", (u) => updates.push(u));
+  expect(await t1.ended).toEqual({
+    ok: true,
+    usage: {
+      contextFirst: 68,
+      contextLast: 68,
+      tokensCached: 10,
+      tokensIn: 50,
+      tokensOut: 8,
+    },
+  });
+  const t2 = await rt.talk(agent, s1.ref, "second turn", (u) =>
+    updates.push(u)
+  );
+  // Cumulative thread total is now 2x, so per-turn delta must still be 1x (50 in, 10 cached, 8 out).
+  expect(await t2.ended).toEqual({
+    ok: true,
+    usage: {
+      contextFirst: 68,
+      contextLast: 68,
+      tokensCached: 10,
+      tokensIn: 50,
+      tokensOut: 8,
+    },
+  });
+  const tHang = await rt.talk(agent, s1.ref, "[hang]", (u) => updates.push(u));
+  await tHang.begun;
+  await rt.cancel(s1.ref);
+  expect(await tHang.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(t1.ref).toBe(s1.ref);
+  expect(updates).toContainEqual({
+    args: { query: "coffee" },
+    id: "mcp_1",
+    kind: "working",
+    state: "in_progress",
+    title: "mcp__life_connector__search",
+  });
+  expect(updates).toContainEqual({ kind: "words", text: "codex:follow up" });
+  await rt.stop(t1.ref);
+
+  // Stop racing an in-flight delayed `turn/start` (before `begun`) sends `turn/interrupt` once `turn.id` arrives and returns cancelled promptly.
+  const slow = await rt.start(agent, "[slow-start]");
+  await rt.stop(slow.ref);
+  expect(await slow.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(rt.paused?.(agent.model)).toBeUndefined();
+
+  // Stop on an active background turn returns cancelled and does not arm providerPause.
+  const bg = await rt.start(agent, "[hang]");
+  await bg.begun;
+  await rt.stop(bg.ref);
+  expect(await bg.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(rt.paused?.(agent.model)).toBeUndefined();
+
+  // Verify RPC log: initialize had experimentalApi: true, thread/resume carried mcp_servers.desk + developerInstructions, and LIFE_DESK_AGENT was set.
+  const entries = readFileSync(logFile, "utf8")
+    .trim()
+    .split("\n")
+    .map(
+      (l) =>
+        JSON.parse(l) as {
+          agent?: string;
+          msg: { method?: string; params?: Record<string, unknown> };
+        }
+    );
+  // One server for every thread: spawned once, of no one agent; each thread names its agent for its tools.
+  expect(entries.filter((e) => e.msg.method === "initialize")).toHaveLength(1);
+  expect(entries.every((e) => e.agent === undefined)).toBe(true);
+  expect(
+    entries.some(
+      (e) =>
+        e.msg.method === "initialize" &&
+        (
+          e.msg.params?.capabilities as
+            | { experimentalApi?: boolean }
+            | undefined
+        )?.experimentalApi === true
+    )
+  ).toBe(true);
+  const resumed = entries.find((e) => e.msg.method === "thread/resume");
+  expect(resumed?.msg.params?.threadId).toBe(s1.ref);
+  expect(resumed?.msg.params?.developerInstructions).toBe(
+    `${RULES_HEADING}\n\n${agent.rules}`
+  );
+  expect(
+    (
+      resumed?.msg.params?.config as
+        | { mcp_servers?: Record<string, unknown> }
+        | undefined
+    )?.mcp_servers?.desk
+  ).toBeDefined();
+});
+
+test("two agents' threads share one server, each hears only its own, and a closed one is unsubscribed while the other runs on", async () => {
+  writeFileSync(logFile, "");
+  const rt = codexAppRuntime(false, 5000, 5000, {
+    readProgram: () => fakeCodex,
+  });
+  const other: Agent = {
+    ...agent,
+    door: doorOf("agt_ba9876543210"),
+    id: "agt_ba9876543210",
+  };
+  const heardA: Update[] = [];
+  const heardB: Update[] = [];
+  const [a, b] = await Promise.all([
+    rt.start(agent, "for A"),
+    rt.start(other, "for B"),
+  ]);
+  await Promise.all([a.ended, b.ended]);
+  expect(a.ref).not.toBe(b.ref);
+  const ta = await rt.talk(agent, a.ref, "again A", (u) => heardA.push(u));
+  const tb = await rt.talk(other, b.ref, "again B", (u) => heardB.push(u));
+  await Promise.all([ta.ended, tb.ended]);
+  expect(heardA).toContainEqual({ kind: "words", text: "codex:again A" });
+  expect(heardA).not.toContainEqual({ kind: "words", text: "codex:again B" });
+  expect(heardB).toContainEqual({ kind: "words", text: "codex:again B" });
+  await rt.stop(a.ref);
+  const tb2 = await rt.talk(other, b.ref, "still B", () => undefined);
+  expect((await tb2.ended).ok).toBe(true);
+  const methods = readFileSync(logFile, "utf8")
+    .trim()
+    .split("\n")
+    .map(
+      (l) =>
+        (
+          JSON.parse(l) as {
+            msg: { method?: string; params?: { threadId?: string } };
+          }
+        ).msg
+    );
+  expect(methods.filter((m) => m.method === "initialize")).toHaveLength(1);
+  // An earlier test's warm thread (each fake server counts its ids from 1) may let go into the same log; B running on
+  // is its talk above.
+  const unsubscribed = methods
+    .filter((m) => m.method === "thread/unsubscribe")
+    .map((m) => m.params?.threadId);
+  expect(unsubscribed).toContain(a.ref);
+  await rt.stop(b.ref);
+});
+
+test("a server let go once idle is never handed out again, and a request to it rejects at once", async () => {
+  const serverOf = codexServerOf(
+    () => Promise.resolve({ command: [fakeCodex, "app-server"], env: {} }),
+    () => ({ result: {} }),
+    10,
+    5000
+  );
+  const one = await serverOf();
+  await Bun.sleep(30);
+  await expect(one.request("thread/start", {})).rejects.toThrow("exited");
+  expect(await serverOf()).not.toBe(one);
+});
+
+// Regression case codex-idle-closes-starting-server (5 Dec 2026): the idle timer armed at launch closed the server under a
+// slow `thread/start` ("codex app-server exited" on a loaded Mac).
+test("a request in flight keeps the server warm: a thread slower to start than its idle wait still starts (#2203)", async () => {
+  const serverOf = codexServerOf(
+    () => Promise.resolve({ command: [fakeCodex, "app-server"], env: {} }),
+    () => ({ result: {} }),
+    10,
+    5000
+  );
+  const s = await serverOf();
+  expect(await s.request("thread/start", { slow: true })).toMatchObject({
+    thread: { id: "thr_1" },
+  });
+  expect(await serverOf()).toBe(s);
+  await Bun.sleep(30);
+  await expect(s.request("thread/start", {})).rejects.toThrow("exited");
+});
+
+const TURN_ID = /^turn_/;
+test("a steer goes into the running turn by `turn/steer`, even right after launch, before `turn/start` names it; never a new turn", async () => {
+  const rt = codexAppRuntime(false, 5000, 5000, {
+    readProgram: () => fakeCodex,
+  });
+  // Thread ids repeat across this file's servers: only what this test sent.
+  const from = readFileSync(logFile, "utf8").length;
+  const steersOf = (thread: string) =>
+    readFileSync(logFile, "utf8")
+      .slice(from)
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l).msg)
+      .filter((m) => m.params?.threadId === thread)
+      .filter((m) => m.method === "turn/steer" || m.method === "turn/start");
+  // `start`, then `talk`: each steered while `turn/start` is still on its way.
+  const s = await rt.start(agent, "[slow-start] first");
+  expect(await rt.steer(s.ref, "news one")).toBe(true);
+  await rt.cancel(s.ref);
+  await s.ended;
+  const t = await rt.talk(agent, s.ref, "[slow-start] second", () => undefined);
+  expect(await rt.steer(s.ref, "news two")).toBe(true);
+  await rt.cancel(s.ref);
+  await t.ended;
+  expect(
+    steersOf(s.ref).map((m) => [
+      m.method,
+      m.params.expectedTurnId ?? null,
+      m.params.input[0].text,
+    ])
+  ).toEqual([
+    ["turn/start", null, expect.stringContaining("first")],
+    ["turn/steer", expect.stringMatching(TURN_ID), "news one"],
+    ["turn/start", null, expect.stringContaining("second")],
+    ["turn/steer", expect.stringMatching(TURN_ID), "news two"],
+  ]);
+  await rt.stop(s.ref);
+});
