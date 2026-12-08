@@ -613,10 +613,13 @@ function projectMatter(
   const steps = resolveSteps(m, resolved);
   const { open, openSteps, status } = matterPhaseOf(m, steps, today);
   // Roles from the steps as they end on his card (`resolveSteps`), never the book's view, which never saw the endings
-  // (case card-contradicts-itself). A step with no record is Life's own made for him: his.
+  // (case card-contradicts-itself). A step with no record is Life's own, made from the matter's source: his when that
+  // source is his own record (his ask, a payment, a to-do item); one made from a message has no known speaker, so an
+  // unknown sender's matter never reads as his and waits for his Start (#2276).
   const roles = rolesOf(
     steps,
-    (ref) => rec.speakerOf.get(ref) ?? OWNER,
+    (ref) =>
+      rec.speakerOf.get(ref) ?? (ref.startsWith("msg:") ? undefined : OWNER),
     rec.refOf
   );
   const extraWith = m.people.filter(

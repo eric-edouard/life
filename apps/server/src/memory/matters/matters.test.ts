@@ -229,6 +229,24 @@ describe("matterBookOf", () => {
     expect(ended?.hasOwnOpenStep).toBe(false);
   });
 
+  // Regression case: made-up-step-has-no-owner-speaker
+  test("made-up-step-has-no-owner-speaker: a step Life made from a message is not his own; one made from his own record is (#2276)", () => {
+    const fromMessage = baseMatter({
+      people: ["unknown:stranger@example.test"],
+    });
+    const [stranger] = matterBookOf([fromMessage], baseRecords(), "2026-12-02");
+    expect(stranger?.openSteps).toHaveLength(1);
+    expect(stranger?.hasOwnOpenStep).toBe(false);
+    const fromHisAsk = baseMatter({
+      sources: [
+        { at: "2026-12-01T09:00:00.000Z", sourceRef: "ask_000000000001" },
+      ],
+      steps: [{ due: "2026-12-04", kind: "to_do", ref: "ask_000000000001" }],
+    });
+    const [his] = matterBookOf([fromHisAsk], baseRecords(), "2026-12-02");
+    expect(his?.hasOwnOpenStep).toBe(true);
+  });
+
   test("maps done, dismissed, probably_done and every step ended cleanly (case matter-open-after-steps-ended)", () => {
     const done = baseMatter({
       closedAt: "2026-12-02T08:00:00.000Z",
