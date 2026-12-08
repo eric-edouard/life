@@ -1,0 +1,18 @@
+{
+  "name": "README: answer",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_thread": "apps/voice/fixtures/e2e/opening.json",
+        "fetch": "apps/voice/fixtures/wire/life/read_people_and_organizations_now.json",
+        "read_matter": "apps/voice/fixtures/wire/life/read_matter.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "# Mostly, yes\n\nTidepool and the flat went well. Running fell short, and there's no time with friends in person this week.\n\n```life:table\n{\"columns\": [\"Goal\", \"This week\"], \"from\": \"life:day:2026-11-21\", \"rows\": [[\"Ship the Tidepool beta\", \"Ahead\"], [\"Run 3 times a week\", \"2 of 3\"], [\"See friends every week\", \"Not yet\"], [\"Keep the flat in order\", \"Done\"]]}\n```\n\n> Skipped the run again, coded until 2am.\n*[You, voice note, Sunday](life:msg:voice%7C1)*\n\nLate nights are pushing out your runs: stop by midnight before a run day. [Ana's birthday dinner](life:person:test-ana) on Saturday counts for friends, and you said you'd bring the cake."
+}

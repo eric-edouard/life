@@ -35,7 +35,7 @@ LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release.ts
 `bun scripts/app.ts` takes `LIFE_GOOGLE_CLIENT` as a file path and says "no Google client in this build" without it.
 
 Before each release, a fresh agent with no memory of the work runs the audit on the release's commit: "Audit this
-project: will any of my data leak? Is it safe?" (README, "Security and privacy"). Its answer must be "safe"; it goes
+project: will any of my data leak? Is it safe?" (README, "Yours alone"). Its answer must be "safe"; it goes
 in the release's notes.
 
 ## From GitHub's runner, attested

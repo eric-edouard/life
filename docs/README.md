@@ -1,0 +1,32 @@
+# Life's documentation
+
+Reference: every page, by what you want to do. Start with the [README](../README.md) for what Life is.
+
+Use Life:
+
+- [Install Life](use/install.md): from source today, and the download once it ships. [On Windows](use/windows.md).
+- [Examples](examples.md): questions to ask, with full answers.
+- [Connect your assistant](use/connect.md): ChatGPT, Claude, Claude Code and any MCP client.
+- [Set up voice](use/voice.md): a pendant, your conversations, and "hey Life".
+- [Set up bridges](use/bridges.md): LINE, Instagram, Messenger, LinkedIn and Telegram.
+- [Your agents](use/agent.md): agents Life starts and wakes for you.
+- [Settings with no screen yet](use/settings.md): the email report, code, older months, add-ons, past AI chats.
+- [Back up and restore](use/backup.md), [move to a new computer](use/move.md),
+  [use your own Google client](use/google.md).
+- [What leaves your computer](../SECURITY.md#what-leaves-the-mac), and how to report a vulnerability.
+- [What comes next](roadmap.md).
+
+How Life works:
+
+- [Glossary](glossary.md): every name Life uses for a concept, with what it means.
+- [Architecture](architecture.md): the pipeline, the stack, voice and Life, why memory stays local.
+- [What the app shows, and when](product.md).
+- [Sources](sources.md): what each source reads and how.
+- [Schema](SCHEMA.md): every file in the memory.
+- [The agent, the connector and actions](tasks.md), and the connector's [status reads](status-reads.md).
+- [Operations](operations.md): schedule, services, backups, measuring, the read commands.
+- [Helpers](helpers.md): the existing helper for each job in the server, before you add one.
+
+Develop: the commands and rules are in [AGENTS.md](../AGENTS.md#commands); also [writing docs](STYLE.md),
+[building the Mac app](../apps/mac/README.md), [releasing](releasing.md) and the README's pictures
+([`assets/readme/shots/README.md`](../assets/readme/shots/README.md)).

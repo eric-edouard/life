@@ -1,0 +1,18 @@
+{
+  "name": "README: captured",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_thread": "apps/voice/fixtures/e2e/opening.json",
+        "fetch": "apps/voice/fixtures/wire/life/read_people_and_organizations_now.json",
+        "read_matter": "apps/voice/fixtures/wire/life/read_matter.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "You and Leo settled it over dinner on Tuesday: Lisbon, the weekend of the 12th, flights on you, the flat on him.\n\n> Book the early one, I'll find us a place near Alfama.\n*[Leo, in person, Tuesday](life:msg:voice%7C2)*\n\nYou booked the flights the next morning:\n\n```life:document\n{\"from\": \"life:msg:mail%7C1\", \"kind\": \"booking\", \"title\": \"TAP Air Portugal: your booking\", \"lines\": [\"Fri 12 Dec, PAR 07:10 → LIS 08:45\", \"Sun 14 Dec, LIS 19:30 → PAR 22:55\", \"2 passengers: Sam, Leo\"], \"total\": \"318 €\"}\n```\n\nHe hasn't sent the flat yet. His last word was on WhatsApp:\n\n> Still comparing two, will send tonight\n*[Leo, WhatsApp, yesterday](life:msg:whatsapp%7C3)*"
+}

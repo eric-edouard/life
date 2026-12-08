@@ -18,4 +18,4 @@ Reference: the rules every page in this repository follows. Read them before you
 11. One fact, one place. When a fact moves, delete the old copy and link to the new one. The README links to how-tos;
     it does not repeat their steps.
 
-Next: the [docs index](../README.md#docs).
+Next: the [docs index](README.md).
