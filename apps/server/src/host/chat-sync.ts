@@ -27,6 +27,7 @@ import {
   joinRoom,
   memberNamesOf,
   OWNER,
+  readInvitedRooms,
   readOwnerAccount,
   readSync,
   type SyncAnswer,
@@ -57,7 +58,8 @@ import {
 // `chat.changed` facts his app's held poll reads. Its producers, each on its own trigger so none waits on another:
 // - Matrix `/sync` as him: typing and receipts of the bridged rooms he joined, and a copy ask for a room whose timeline
 //   moved (the archive alone copies: this never calls a store's `copy()`). Rooms become chats through each source's
-//   `chatOfRoom`. Resumes from the stored `next_batch`. Joins his other invited portals only behind the portal joins gate.
+//   `chatOfRoom`. Resumes from the stored `next_batch`. After each answer joins his invited portals, read at the
+//   homeserver, only behind the portal joins gate.
 // - Each source's `changed`, on the archive's stamps; an in-place store's (`inPlaceFiles`) read by stat, its `changed`
 //   and `inPlace` fingerprints diffed against the stored ones.
 // - Network reach on a 30 s timer; the search index's build on its own, sliced, never awaited by the `/sync` loop.
@@ -68,6 +70,8 @@ export interface ChatSyncDeps {
   copyNowDir: string;
   /** The search index's one slice (`indexChatsOnce`). */
   index: () => { isDone: boolean };
+  /** The rooms he is invited to now, read at the homeserver, never from a `/sync` answer (`readInvitedRooms`). */
+  invited: () => string[];
   /** Joins a room as him (`joinRoom`). */
   join: (room: string) => Promise<unknown>;
   /** The names `users` show in `room`. */
@@ -97,6 +101,7 @@ const messagingSources = (): IndexedSource[] =>
 export const chatSyncDepsNow = (): ChatSyncDeps => ({
   copyNowDir: COPY_NOW_DIR,
   index: () => indexChatsOnce(messagingSources(), deletionsNow()),
+  invited: () => readInvitedRooms(OWNER),
   join: (room) => {
     const at = account();
     return at
@@ -239,8 +244,7 @@ function ephemeralFactOf(
 
 /**
  * One `/sync` answer applied: typing and receipts of the rooms a source claims as facts, the typing rows renewed, a copy
- * ask per source whose room's timeline moved, and `next_batch` stored, all in one commit. Answers the rooms he is
- * invited to.
+ * ask per source whose room's timeline moved, and `next_batch` stored, all in one commit.
  */
 export function applySyncAnswer(
   db: Database,
@@ -281,7 +285,6 @@ export function applySyncAnswer(
   for (const s of asks) {
     askCopy(deps.copyNowDir, s);
   }
-  return Object.keys(answer.rooms?.invite ?? {});
 }
 
 /** Typing no one renewed within `TYPING_MS`: its row dropped, and one `typing: []` fact per chat. */
@@ -314,21 +317,21 @@ export function expireTyping(db: Database, deps: ChatSyncDeps) {
 
 /**
  * Joins his invited portals (an invite some source's `chatOfRoom` claims; a bot's DM, a space or any other invite is
- * never joined) once the portal joins gate is open, each once per process (`joined`); none, ever, while it is closed. A
- * failed join is tried again at a later `/sync`.
+ * never joined) once the portal joins gate is open, each once per process (`joined`); none, ever, while it is closed. The
+ * invites are read at the homeserver, so those from before the gate opened are joined too, and a failed join, still an
+ * invite, is tried again after the next `/sync`.
  */
 export function joinInvitedPortals(
-  deps: Pick<ChatSyncDeps, "join" | "portalJoins" | "sources">,
-  invited: readonly string[],
+  deps: Pick<ChatSyncDeps, "invited" | "join" | "portalJoins" | "sources">,
   joined: Set<string>
 ) {
   if (!isPortalJoinGateOpen(readPortalJoins(deps.portalJoins))) {
     return;
   }
   const sources = deps.sources();
-  const portals = invited.filter(
-    (r) => !joined.has(r) && chatOfRoom(sources, r)
-  );
+  const portals = deps
+    .invited()
+    .filter((r) => !joined.has(r) && chatOfRoom(sources, r));
   for (const room of portals) {
     joined.add(room);
     deps.join(room).catch((e) => {
@@ -511,7 +514,8 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
           await sleep(SYNC_RETRY_MS);
           continue;
         }
-        joinInvitedPortals(deps, applySyncAnswer(db, deps, answer), joined);
+        applySyncAnswer(db, deps, answer);
+        joinInvitedPortals(deps, joined);
         isFailing = false;
       } catch (e) {
         if (!isFailing) {

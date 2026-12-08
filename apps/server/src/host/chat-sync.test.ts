@@ -79,6 +79,7 @@ function made(more: Partial<ChatSyncDeps> = {}) {
   const deps: ChatSyncDeps = {
     copyNowDir: join(dir, "copy-now"),
     index: () => ({ isDone: true }),
+    invited: () => ["!line-room", "!bot-dm", "!wa-room"],
     join: (room) => {
       joins.push(room);
       return Promise.resolve();
@@ -376,28 +377,64 @@ test("imessage-stat-trigger: a row committed through a writer that holds its WAL
 
 test("portal-joins-wait-for-proof: no file, no pass or a failure joins nothing; after the pass each invited portal is joined once, an invite no source claims never", async () => {
   const m = made();
-  const invited = ["!line-room", "!bot-dm", "!wa-room"];
   const joined = new Set<string>();
-  joinInvitedPortals(m.deps, invited, joined);
+  joinInvitedPortals(m.deps, joined);
   recordPortalJoinProof(
     { kind: "proof-room", room: "!p1" },
     m.deps.portalJoins
   );
-  joinInvitedPortals(m.deps, invited, joined);
+  joinInvitedPortals(m.deps, joined);
   recordPortalJoinProof(
     { kind: "fail", why: "made-up session lost" },
     m.deps.portalJoins
   );
-  joinInvitedPortals(m.deps, invited, joined);
+  joinInvitedPortals(m.deps, joined);
   expect(m.joins).toEqual([]);
   recordPortalJoinProof(
     { at: "2026-12-09T10:00:00.000Z", kind: "pass" },
     m.deps.portalJoins
   );
-  joinInvitedPortals(m.deps, invited, joined);
-  joinInvitedPortals(m.deps, invited, joined);
+  joinInvitedPortals(m.deps, joined);
+  joinInvitedPortals(m.deps, joined);
   await Bun.sleep(0);
   expect(m.joins).toEqual(["!line-room", "!wa-room"]);
+});
+
+test("portal-joins-invite-before-cursor: an invite older than the stored next_batch is joined once the gate opens, and a failed join is tried again", async () => {
+  const answers: ((a: SyncAnswer) => void)[] = [];
+  let fails = 1;
+  const joins: string[] = [];
+  const m = made({
+    invited: () => ["!line-room"],
+    join: (room) => {
+      joins.push(room);
+      if (fails > 0) {
+        fails -= 1;
+        return Promise.reject(new Error("made-up refusal"));
+      }
+      return Promise.resolve();
+    },
+    sync: () => new Promise<SyncAnswer>((resolve) => answers.push(resolve)),
+  });
+  stops.push(startChatSync(m.deps));
+  const answer = async (next_batch: string) => {
+    while (answers.length === 0) {
+      // biome-ignore lint/performance/noAwaitInLoops: waits on the loop's next /sync
+      await Bun.sleep(5);
+    }
+    answers.shift()?.({ next_batch });
+    await Bun.sleep(10);
+  };
+  // The invite came before b1: no later answer lists it.
+  await answer("b1");
+  expect(joins).toEqual([]);
+  recordPortalJoinProof(
+    { at: "2026-12-09T10:00:00.000Z", kind: "pass" },
+    m.deps.portalJoins
+  );
+  await answer("b2");
+  await answer("b3");
+  expect(joins).toEqual(["!line-room", "!line-room"]);
 });
 
 test("the gate's one writer: a pass turns double puppeting on LinkedIn alone, a network is widened or narrowed one at a time, a failure turns it all off", () => {

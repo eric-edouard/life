@@ -187,6 +187,23 @@ export function readHomeserverRooms(synapse = SYNAPSE) {
 }
 
 /**
+ * The rooms `user` is invited to and has not joined, from the homeserver's own memberships (`local_current_membership`),
+ * so an invite older than any `/sync` position is still one; none without the homeserver.
+ */
+export function readInvitedRooms(user: string, synapse = SYNAPSE) {
+  return (
+    withHomeserver(synapse, (hs) =>
+      hs
+        .query<{ room: string }, [string]>(
+          "select room_id as room from local_current_membership where user_id = ? and membership = 'invite'"
+        )
+        .all(user)
+        .map((r) => r.room)
+    ) ?? []
+  );
+}
+
+/**
  * What the bridge says the room takes: the content of its `com.beeper.room_features` state event, none when it never
  * sent one (a room not opened yet). Read from the homeserver, never from a table of ours.
  */
@@ -295,11 +312,10 @@ export const joinRoom = (
     { body: "{}", method: "POST" }
   );
 
-/** What `/sync` answers that `chat-sync` reads: per joined room its typing and receipts and whether its timeline moved; the rooms he is invited to. */
+/** What `/sync` answers that `chat-sync` reads: per joined room its typing and receipts and whether its timeline moved. */
 export interface SyncAnswer {
   next_batch: string;
   rooms?: {
-    invite?: Record<string, unknown>;
     join?: Record<
       string,
       {

@@ -8,6 +8,7 @@ import {
   chatPicturesOf,
   ghostOf,
   readHomeserverRooms,
+  readInvitedRooms,
   roomFeaturesOf,
   roomPeopleOf,
 } from "./matrix-homeserver";
@@ -102,4 +103,31 @@ test("a bridge's group portals give their avatars as chat pictures by room; a DM
     pictures.map((p) => [p.chat, Buffer.from(p.bytes).toString()])
   ).toEqual([["!club:life.local", "group-image"]]);
   rmSync(bridges, { force: true, recursive: true });
+});
+
+test("his invites are his memberships still 'invite' at the homeserver; a joined room, another user's invite and no homeserver are none", () => {
+  const synapse = synapseWith({});
+  const db = new Database(synapse);
+  db.run(
+    "create table local_current_membership (room_id text, user_id text, event_id text, membership text)"
+  );
+  for (const [room, user, membership] of [
+    ["!old-invite", "@owner:life.local", "invite"],
+    ["!joined", "@owner:life.local", "join"],
+    ["!theirs", "@net_ana:life.local", "invite"],
+  ] as const) {
+    db.run("insert into local_current_membership values (?, ?, ?, ?)", [
+      room,
+      user,
+      `$${room}`,
+      membership,
+    ]);
+  }
+  db.close();
+  expect(readInvitedRooms("@owner:life.local", synapse)).toEqual([
+    "!old-invite",
+  ]);
+  expect(
+    readInvitedRooms("@owner:life.local", join(BRIDGES, "no-homeserver.db"))
+  ).toEqual([]);
 });
