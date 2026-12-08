@@ -11,7 +11,7 @@ import {
   readNotes,
   resolveNotesPath,
 } from "../desk-store/desk-read";
-import { toldOnMatterOf } from "../host/matter-talk-read";
+import { toldOnMatterOf } from "../desk-store/thread-reads";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { isPending } from "../memory/draft-contest";
 import { intentionsNow } from "../memory/instructions";

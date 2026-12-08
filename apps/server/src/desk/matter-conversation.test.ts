@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { clock, DAY, MIN } from "../core/clock";
 import { setSettings } from "../core/settings";
 import { openTurn } from "../desk-store/desk-read";
-import { toldOnMatterOf } from "../host/matter-talk-read";
+import { toldOnMatterOf } from "../desk-store/thread-reads";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {

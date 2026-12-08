@@ -13,7 +13,6 @@ import { COMPLAINT_RECEIVED } from "../events/events";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import type { BeingFixed } from "../memory/decisions/life-decisions";
 import type { AgentHold, StandingAgent } from "../memory/matters/held-matters";
-import { deletionsNow } from "../memory/memory-files";
 import {
   type AgentChange,
   type AgentStatus,
@@ -21,12 +20,7 @@ import {
   type OpenedBy,
   type WaitFilter,
 } from "../records/registered-agent";
-import {
-  hasColumn,
-  isBeforeAssignments,
-  isOldShape,
-  NOT_MIGRATED,
-} from "./desk-shape";
+import { isBeforeAssignments, isOldShape, NOT_MIGRATED } from "./desk-shape";
 
 // Every read of the desk's store (`LIFE_STATE_DIR/desk/desk.sqlite`), its rows' shapes and the rules worked out from
 // them: the desk reads through these, and host reads the store read-only (`readDesk`), so the desk off or its store
@@ -754,36 +748,4 @@ export function eventHeard(
     )
     .get(id, e.received_at);
   return t ? { by: t.agent_id, told: "woken" } : { told: "queued" };
-}
-
-/** A quiet line's ref, as a deletion names it (`threadEntriesHolding`): its assignment and its revision, so a deletion hides that line only; the desk deletes it on its tick. */
-export const quietLineRefOf = (line: { assignment_id: string; rev: string }) =>
-  `quiet:${line.assignment_id}@${line.rev}`;
-
-/** Whether a deletion named this quiet line (hidden until the desk deletes it). */
-export const isQuietLineDeleted = (line: {
-  assignment_id: string;
-  rev: string;
-}) => deletionsNow().refs.has(quietLineRefOf(line));
-
-/** Assignment `id`'s quiet line (docs/glossary.md): what its agent last said it does now and when it expects the work done; none before it gave one, or once a deletion named it. */
-export function quietLineOf(db: Database, id: string) {
-  if (!hasColumn(db, "quiet_line", "rev")) {
-    return;
-  }
-  const line = db
-    .query<
-      {
-        assignment_id: string;
-        at: string;
-        doing: string;
-        eta: string | null;
-        rev: string;
-      },
-      [string]
-    >(
-      "select assignment_id, doing, eta, at, rev from quiet_line where assignment_id = ?"
-    )
-    .get(id);
-  return line && !isQuietLineDeleted(line) ? line : undefined;
 }

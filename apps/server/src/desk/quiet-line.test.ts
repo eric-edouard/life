@@ -1,6 +1,7 @@
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { clock, HOUR } from "../core/clock";
-import { assignmentOf, quietLineOf, readNotes } from "../desk-store/desk-read";
+import { assignmentOf, readNotes } from "../desk-store/desk-read";
+import { quietLineOf } from "../desk-store/thread-reads";
 import { agentsNow } from "../host/agents-now";
 import { register } from "./door/agent-actions";
 import { askAssignment } from "./door/main-questions";

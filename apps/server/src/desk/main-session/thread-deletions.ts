@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { clock } from "../../core/clock";
-import { isQuietLineDeleted } from "../../desk-store/desk-read";
+import { isQuietLineDeleted } from "../../desk-store/thread-reads";
 import { deletionsNow } from "../../memory/memory-files";
 
 // His deletion on the Life thread: an entry a `deleted` correction names (`thread:<id>`, `deleteFromMemory`) is blanked

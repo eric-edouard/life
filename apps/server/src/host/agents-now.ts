@@ -14,11 +14,11 @@ import {
   handedCountOf,
   MAX_ACTIVE,
   modelOf,
-  quietLineOf,
   readNotes,
   type TurnRow,
 } from "../desk-store/desk-read";
 import { runtimeBlocksOf, runtimeFallbackOf } from "../desk-store/move-read";
+import { quietLineOf } from "../desk-store/thread-reads";
 import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
 import type { AgentStatus, WaitFilter } from "../records/registered-agent";
 import { agentHealthOf, type Health, type HealthFacts } from "./agent-health";

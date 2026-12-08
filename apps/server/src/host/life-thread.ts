@@ -3,13 +3,21 @@ import { clock, DAY } from "../core/clock";
 import { readChangeStamp } from "../core/files";
 import { settings } from "../core/settings";
 import { shownAskFilesOf } from "../desk-store/ask-files";
-import { quietLineOf, quietLineRefOf, readDesk } from "../desk-store/desk-read";
-import { hasColumn } from "../desk-store/desk-shape";
+import { readDesk } from "../desk-store/desk-read";
+import { estimateOf } from "../desk-store/desk-turn-reads";
 import {
-  estimateOf,
-  HANDED_END,
-  type HandedKind,
-} from "../desk-store/desk-turn-reads";
+  handedWorkOfEntry,
+  hasPendingEventMatching,
+  hasThreadEntryBefore,
+  quietLineOf,
+  quietLineRefOf,
+  quietLinesOf,
+  type ThreadEntryRow,
+  threadEntriesAskedIn,
+  threadEntriesUpTo,
+  threadEntryOf,
+  undeletedThreadEntriesOf,
+} from "../desk-store/thread-reads";
 import { decisionAnswerEventMatchOf } from "../events/events";
 import { type AccessStatuses, readAccessStatuses } from "../memory/access";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
@@ -105,18 +113,6 @@ export function itemStateOf(x: {
     : "settled";
 }
 
-interface EntryRow {
-  answer: string | null;
-  answered_at: string | null;
-  asked_at: string;
-  error: string | null;
-  follows: number | null;
-  id: number;
-  reactions: string;
-  refs: string;
-  words: string | null;
-}
-
 /** How long an ask with neither answer nor error is taken to be under way: past it, it ended unanswered (`STALLED`). */
 const UNDER_WAY_FOR = 10 * 60_000;
 /** The error an ask past `UNDER_WAY_FOR` with no answer reads with. */
@@ -124,26 +120,8 @@ export const STALLED = "Life did not answer.";
 
 /** The entries asked in [`from`, `to`) with their handed work (its kind, since when, whether it runs, its quiet line, its estimate and its assignment's matter), and whether any is older. */
 function entriesOf(db: Database, from: string, to: string, now: Date) {
-  const rows = db
-    .query<EntryRow, [string, string]>(
-      "select id, asked_at, words, answer, error, refs, reactions, answered_at, follows from thread_entry where asked_at >= ? and asked_at < ? and deleted_at is null order by asked_at"
-    )
-    .all(from, to);
-  const handed = db.query<
-    {
-      assignment_id: string;
-      handed_at: string;
-      kind: HandedKind;
-      matter: string | null;
-      running: number;
-    },
-    [number]
-  >(
-    `select h.kind, h.handed_at, h.assignment_id, (select s.matter_id from assignment s where s.id = h.assignment_id) as matter, ${HANDED_END} is null as running from handed_work h where h.entry_id = ? order by h.handed_at`
-  );
-  const isOlder = Boolean(
-    db.query("select 1 from thread_entry where asked_at < ? limit 1").get(from)
-  );
+  const rows = threadEntriesAskedIn(db, from, to);
+  const isOlder = hasThreadEntryBefore(db, from);
   return {
     entries: rows.map((e) => ({
       ...e,
@@ -154,7 +132,7 @@ function entriesOf(db: Database, from: string, to: string, now: Date) {
           ? STALLED
           : null),
       files: shownAskFilesOf(db, e.id),
-      handed: handed.all(e.id).map((h) => {
+      handed: handedWorkOfEntry(db, e.id).map((h) => {
         // While it runs, its agent's quiet line written since the hand-over: what it does now, its eta as the time from
         // the hand-over (else the kind's estimate).
         const q = h.running ? quietLineOf(db, h.assignment_id) : undefined;
@@ -184,11 +162,7 @@ const runningOf = (db: Database, ids: readonly string[]) =>
   new Set(
     ids.filter((id) => {
       const { base, glob } = decisionAnswerEventMatchOf(id);
-      return db
-        .query(
-          "select 1 from event where (event_id = ?1 or event_id glob ?2) and consumed_at is null and dropped_at is null"
-        )
-        .get(base, glob);
+      return hasPendingEventMatching(db, base, glob);
     })
   );
 
@@ -554,18 +528,14 @@ export const threadEntryRefOf = (id: number) => `thread:${id}`;
 /** Whether a thread entry is hidden: a deletion (`gone`, its refs) names it, or its answer cites what one removed. */
 export const isGoneOf = (
   gone: ReadonlySet<string>,
-  e: Pick<EntryRow, "id" | "refs">
+  e: Pick<ThreadEntryRow, "id" | "refs">
 ) =>
   gone.has(threadEntryRefOf(e.id)) ||
   (JSON.parse(e.refs) as string[]).some((r) => gone.has(r));
 
 /** His thread entry `entry` as he still sees it (its words and when), none when it was deleted (`isGoneOf`): what may leave the thread for an agent or his directory. */
 export function shownEntryOf(db: Database, entry: number) {
-  const e = db
-    .query<Pick<EntryRow, "asked_at" | "id" | "refs" | "words">, [number]>(
-      "select id, asked_at, words, refs from thread_entry where id = ? and deleted_at is null"
-    )
-    .get(entry);
+  const e = threadEntryOf(db, entry);
   return e && !isGoneOf(deletionsNow().refs, e) ? e : undefined;
 }
 
@@ -584,14 +554,13 @@ export function conversationAroundOf(db: Database, entry: number) {
     return [];
   }
   const gone = deletionsNow().refs;
-  return db
-    .query<
-      Pick<EntryRow, "answer" | "asked_at" | "id" | "refs" | "words">,
-      [string, string, number, number]
-    >(
-      "select id, asked_at, words, answer, refs from thread_entry where deleted_at is null and asked_at >= ? and (asked_at < ? or id = ?) order by asked_at desc limit ?"
-    )
-    .all(new Date(Date.parse(at) - DAY).toISOString(), at, entry, AROUND + 1)
+  return threadEntriesUpTo(
+    db,
+    entry,
+    new Date(Date.parse(at) - DAY).toISOString(),
+    at,
+    AROUND
+  )
     .filter((e) => !isGoneOf(gone, e))
     .reverse()
     .map((e) => ({
@@ -658,27 +627,8 @@ export function decisionsAroundOf(at: string) {
 export const threadEntriesHolding: ThreadEntriesHolding = (holds) => {
   const read = readDesk(
     (db) => ({
-      entries: db
-        .query<
-          {
-            answer: string | null;
-            id: number;
-            refs: string;
-            words: string | null;
-          },
-          []
-        >(
-          "select id, words, answer, refs from thread_entry where deleted_at is null order by id"
-        )
-        .all(),
-      // A store the desk has not opened since quiet lines came has none.
-      quiet: hasColumn(db, "quiet_line", "rev")
-        ? db
-            .query<{ assignment_id: string; doing: string; rev: string }, []>(
-              "select assignment_id, doing, rev from quiet_line order by assignment_id"
-            )
-            .all()
-        : [],
+      entries: undeletedThreadEntriesOf(db),
+      quiet: quietLinesOf(db),
     }),
     { entries: [], quiet: [] },
     // A deletion finds its copies while the desk is off too.
