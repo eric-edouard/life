@@ -5,7 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { archivedMessageId } from "./archived";
 import { toAppleS } from "./imessage";
-import { openWhatsapp, readWhatsapp } from "./whatsapp";
+import {
+  openWhatsapp,
+  readWhatsapp,
+  readWhatsappLidPhones,
+  whatsappChatKeyOf,
+  whatsappChatKeysOf,
+} from "./whatsapp";
 import { whatsappMessaging } from "./whatsapp-chats";
 
 // WhatsApp's chats as Messaging reads them (sources/whatsapp-chats.ts): a made-up archive, app store and bridge.
@@ -268,6 +274,20 @@ test("a portal room is its chat's canonical key; changed names the chats and mes
   expect(reads.changed(first.to)).toEqual({ chats: [], ids: [], to: first.to });
 });
 
+test("whatsapp-call-ends-changed: a call's length landing as a new phone_calls row names its chat and message", () => {
+  const { add, db, reads } = setUp();
+  add(BEN, "C1", 1, "", { type: 59 });
+  const first = reads.changed({});
+  db.run("insert into phone_calls values (?, 'C1', x'BA05060A0408011841', ?)", [
+    BEN,
+    at(2),
+  ]);
+  expect(reads.changed(first.to)).toMatchObject({
+    chats: [BEN],
+    ids: [id(BEN, "C1")],
+  });
+});
+
 test("whatsapp-export-read-ids: an export row's id holds '/'; paging across a shared minute, around, versions and its file all find it", () => {
   const { add, archive, reads } = setUp();
   const CHAT = "export:ab12";
@@ -307,4 +327,25 @@ test("an archive not reopened since it learned message_details reads as if it ha
   db.run("drop table message_details");
   expect(reads.changed({}).ids).toEqual([id(BEN, "O1")]);
   expect(reads.page(BEN, {}, 5).map((m) => m.text)).toEqual(["old"]);
+});
+
+test("whatsapp-lid-one-phone: a @lid the bridge and the address book map to two phones is read under one, both directions agreeing", () => {
+  const { bridges, contacts, reads, whatsapp } = setUp();
+  const bridge = new Database(join(bridges, "whatsapp", "whatsapp.db"));
+  bridge.run("create table whatsmeow_lid_map (lid text, pn text)");
+  bridge.run(
+    "insert into whatsmeow_lid_map values ('900000000001', '33600000002')"
+  );
+  bridge.close();
+  contacts.run("insert into ZWAADDRESSBOOKCONTACT values (?, '+33600000001')", [
+    BEN_LID,
+  ]);
+  const OTHER = "33600000002@s.whatsapp.net";
+  expect(reads.chatKeyOf(BEN_LID)).toBe(OTHER);
+  const lids = readWhatsappLidPhones(bridges, whatsapp);
+  for (const chat of [BEN, OTHER]) {
+    for (const key of whatsappChatKeysOf(chat, bridges, whatsapp)) {
+      expect(whatsappChatKeyOf(key, lids)).toBe(chat);
+    }
+  }
 });

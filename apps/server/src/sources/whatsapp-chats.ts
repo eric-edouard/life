@@ -15,6 +15,7 @@ import {
   ARCHIVE,
   archiveDb,
   archivedMessageId,
+  chatNameOf,
   messageDetailsOf,
 } from "./archived";
 import {
@@ -38,13 +39,18 @@ import {
   phoneCallOf,
   phoneOf,
   phonesOfLids,
-  readLidPhones,
+  readWhatsappLidPhones,
   SENT_AS,
   senderOf,
   WHATSAPP,
+  whatsappChatKeyOf,
   whatsappChatKeysOf,
 } from "./whatsapp";
-import { readWhatsappPage, type WhatsappRow } from "./whatsapp-window";
+import {
+  hasPhoneCallsTable,
+  readWhatsappPage,
+  type WhatsappRow,
+} from "./whatsapp-window";
 
 // WhatsApp's chats as Messaging reads them (glossary "messaging reads"): pages from the archive's copy through the
 // window query (`whatsapp-window.ts`), read through and in-place fingerprints live from the app's own store, read-only.
@@ -100,16 +106,6 @@ const withArchive = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
 /** The app's own store, read-only; none when it isn't on this Mac. */
 const withStore = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
   withReadOnlyDb(join(ctx.whatsapp, "ChatStorage.sqlite"), read, none);
-
-/** The phone each `@lid` is, from the bridge and the address book, read once for a call. */
-const lidPhonesOf = (ctx: Ctx) =>
-  new Map([...phonesOfLids(ctx.whatsapp), ...readLidPhones(ctx.bridges)]);
-
-/** A key's canonical key: a `@lid`'s phone JID when its phone is known, else itself. */
-const canonicalOf = (lids: Map<string, string>) => (key: string) => {
-  const phone = key.endsWith("@lid") ? lids.get(key) : undefined;
-  return phone ? `${phone.replace(/\D/g, "")}@s.whatsapp.net` : key;
-};
 
 /** A row's file as the page serves it, the one `read` makes (`readWhatsapp`), with what the chat page needs beside. */
 function fileOfRow(ctx: Ctx, r: WhatsappRow): ChatFile | undefined {
@@ -287,7 +283,8 @@ function readChatList(
   return withArchive(
     ctx,
     (db) => {
-      const canonical = canonicalOf(lidPhonesOf(ctx));
+      const lids = readWhatsappLidPhones(ctx.bridges, ctx.whatsapp);
+      const canonical = (key: string) => whatsappChatKeyOf(key, lids);
       const sender = senderOf(phonesOfLids(ctx.whatsapp));
       const chats = new Set(
         [...readChatsActive(db, ["messages"], since, before), ...named].map(
@@ -342,7 +339,7 @@ function readChatList(
                 }
               : null,
             members: [...new Set(members)],
-            name: name?.replace(/[‪-‮]/g, "").trim() || null,
+            name: chatNameOf(name),
           },
         ];
       };
@@ -433,7 +430,8 @@ function readThroughOf(ctx: Ctx, chats: string[], now: number) {
  * unread count, archived, and how many of his messages are at each status. Folded to canonical keys.
  */
 function readInPlace(ctx: Ctx, now: number) {
-  const canonical = canonicalOf(lidPhonesOf(ctx));
+  const lids = readWhatsappLidPhones(ctx.bridges, ctx.whatsapp);
+  const canonical = (key: string) => whatsappChatKeyOf(key, lids);
   const rows = withStore(
     ctx,
     (db) =>
@@ -470,11 +468,16 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
   return withArchive(
     ctx,
     (db) => {
-      const canonical = canonicalOf(lidPhonesOf(ctx));
+      const lids = readWhatsappLidPhones(ctx.bridges, ctx.whatsapp);
+      const canonical = (key: string) => whatsappChatKeyOf(key, lids);
       const chats = new Set<string>();
       const ids = new Set<string>();
       const to = { ...from };
-      for (const table of ["messages", "message_details"]) {
+      const tables = ["messages", "message_details"];
+      // A call's length lands as a new `phone_calls` row, its message unchanged.
+      for (const table of hasPhoneCallsTable(db)
+        ? [...tables, "phone_calls"]
+        : tables) {
         const rows = readRowsPast<{ chat: string | null; id: string }>(
           db,
           table,
@@ -557,7 +560,8 @@ export function whatsappMessaging({
   const store = join(whatsapp, "ChatStorage.sqlite");
   return {
     changed: (from) => readChanged(ctx, from),
-    chatKeyOf: (key) => canonicalOf(lidPhonesOf(ctx))(key),
+    chatKeyOf: (key) =>
+      whatsappChatKeyOf(key, readWhatsappLidPhones(ctx.bridges, ctx.whatsapp)),
     chatList: (since, before, options) =>
       readChatList(ctx, since, before, options?.chats ?? []),
     chatOfRoom: (room) => {
@@ -571,7 +575,12 @@ export function whatsappMessaging({
             .get(room)?.id,
         bridges
       );
-      return id ? canonicalOf(lidPhonesOf(ctx))(id) : undefined;
+      return id
+        ? whatsappChatKeyOf(
+            id,
+            readWhatsappLidPhones(ctx.bridges, ctx.whatsapp)
+          )
+        : undefined;
     },
     fileOf: (_chat, id, part) => readFile(ctx, id, part),
     inPlace: () => readInPlace(ctx, now()),

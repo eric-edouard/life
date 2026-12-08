@@ -120,11 +120,25 @@ export function whatsappChatKeysOf(
   if (!phone) {
     return [chat];
   }
-  const lids = [...readLidPhones(bridges), ...phonesOfLids(whatsapp)].flatMap(
+  const lids = [...readWhatsappLidPhones(bridges, whatsapp)].flatMap(
     ([lid, p]) => (p === phone ? [lid] : [])
   );
   return [...new Set([chat, ...lids])];
 }
+
+/** The phone each `@lid` is, from the address book and the bridge (the bridge's word wins): one map, so a `@lid` is one phone's. */
+export const readWhatsappLidPhones = (bridges = BRIDGES, whatsapp = WHATSAPP) =>
+  new Map([...phonesOfLids(whatsapp), ...readLidPhones(bridges)]);
+
+/** The chat a key is read under, the reverse of `whatsappChatKeysOf` over the same `lids`: a `@lid`'s phone JID when its phone is known, else itself. */
+export const whatsappChatKeyOf = (key: string, lids: Map<string, string>) => {
+  const phone = key.endsWith("@lid") ? lids.get(key) : undefined;
+  return phone ? whatsappJidOf(phone) : key;
+};
+
+/** A phone's WhatsApp id: `<digits>@s.whatsapp.net`. */
+const whatsappJidOf = (phone: string) =>
+  `${phone.replace(/\D/g, "")}@s.whatsapp.net`;
 
 /** Whether a chat is a group: a group's id is `…@g.us`. */
 export const isWhatsappGroup = (chat: string) => chat.endsWith("@g.us");
@@ -150,7 +164,7 @@ export function readWhatsappPushName(handle: string, source = WHATSAPP) {
   const ids = handle.endsWith("@lid")
     ? [handle]
     : [
-        `${phone.slice(1)}@s.whatsapp.net`,
+        whatsappJidOf(phone),
         ...[...phonesOfLids(source)].flatMap(([lid, p]) =>
           p === phone ? [lid] : []
         ),
@@ -270,9 +284,7 @@ export function readWhatsappPictures(whatsapp = WHATSAPP) {
   }
   const sender = senderOf(phonesOfLids(whatsapp));
   return ghostPicturesOf("whatsapp", (id) => [
-    sender(
-      id.startsWith("lid-") ? `${id.slice(4)}@lid` : `${id}@s.whatsapp.net`
-    ),
+    sender(id.startsWith("lid-") ? `${id.slice(4)}@lid` : whatsappJidOf(id)),
   ]);
 }
 

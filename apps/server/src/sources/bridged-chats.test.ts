@@ -270,7 +270,7 @@ test("the list: each chat once with its newest message, newest incoming and memb
   const db = openBridged("line", archive);
   db.run(
     `insert into messages (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
-     values (1, 'export:1', 'export-chat', 'Old Ana', 'ana_old', 'Ana', 0, ?, 'm.text', 'from the export', 0, ?)`,
+     values (1, 'export:1', 'export-chat', '\u202bOld Ana\u202c', 'ana_old', 'Ana', 0, ?, 'm.text', 'from the export', 0, ?)`,
     [at(0), at(0)]
   );
   db.close();
@@ -279,6 +279,8 @@ test("the list: each chat once with its newest message, newest incoming and memb
     [ROOM, "mine", false],
     ["export-chat", "from the export", false],
   ]);
+  // Its stored name's direction marks are gone, as in `read`.
+  expect(list[1]?.name).toBe("Old Ana");
   expect(list[0]).toMatchObject({
     last: { fromMe: true, sender: "me" },
     lastIncoming: { id: idOf(1) },
@@ -395,9 +397,23 @@ test("changed: rows past the cursor in every table name their chats and messages
     "m.relates_to": { event_id: hi, key: "👍", rel_type: "m.annotation" },
   });
   copy();
-  expect(reads.changed(first.to)).toMatchObject({
+  const second = reads.changed(first.to);
+  expect(second).toMatchObject({ chats: [ROOM], ids: [idOf(1)] });
+  // A reaction on a sticker names the sticker's message.
+  const cat = event("m.sticker", ANA, {
+    body: "😺",
+    info: { mimetype: "image/webp" },
+    url: "mxc://life.local/s",
+  });
+  copy();
+  const third = reads.changed(second.to);
+  event("m.reaction", ME, {
+    "m.relates_to": { event_id: cat, key: "👍", rel_type: "m.annotation" },
+  });
+  copy();
+  expect(reads.changed(third.to)).toMatchObject({
     chats: [ROOM],
-    ids: [idOf(1)],
+    ids: [idOf(streamOf(cat))],
   });
 });
 

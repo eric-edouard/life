@@ -101,7 +101,9 @@ export function newestArchived(
   }
 }
 
-const MARKS = /[‪-‮]/g;
+/** A chat's name as shown: its stored name without direction marks (U+202A..U+202E), none when that leaves nothing. */
+export const chatNameOf = (name: string | null | undefined) =>
+  name?.replace(/[\u202A-\u202E]/g, "").trim() || null;
 
 /** `key` -> `+<digits>` from the `key` and `phone` columns of `sql`, read from an app's store. {} if it is not there. */
 export function phoneMap(path: string, sql: string) {
@@ -186,7 +188,7 @@ export function readArchived<R extends Row>(
         (r): SourceEvent => ({
           at: r.at,
           chat: r.chat,
-          chatName: r.chatName?.replace(MARKS, "").trim() || undefined,
+          chatName: chatNameOf(r.chatName) ?? undefined,
           ...(r.deleted ? { deleted: true } : {}),
           fromMe: r.fromMe === 1,
           id: archivedMessageId(source, r.chat, r.id),

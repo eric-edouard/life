@@ -12,6 +12,7 @@ import {
   archiveDb,
   archivedMessageId,
   BRIDGED_CHAT_TABLES,
+  chatNameOf,
   DELETED_OF_SHOWN,
   messageDetailsOf,
   SHOWN_VERSIONS,
@@ -174,8 +175,8 @@ function chatFileOf(
   };
 }
 
-/** The read id of the event a reply names: its message, else its sticker; none when the archive has neither. */
-function replyIdOf(
+/** The read id of the event a reply or a reaction names: its message, else its sticker; none when the archive has neither. */
+function readMessageIdOfEvent(
   ctx: Ctx,
   db: Database,
   chat: string,
@@ -388,7 +389,7 @@ function messagesOf(
           key: x.key,
           sender: x.fromMe ? "me" : x.sender,
         })),
-        replyTo: replyIdOf(ctx, db, chat, d[0]?.replyTo ?? null),
+        replyTo: readMessageIdOfEvent(ctx, db, chat, d[0]?.replyTo ?? null),
         sender: r.fromMe ? "me" : (r.sender ?? ""),
         ...("file" in r
           ? stickerMessageOf(r)
@@ -537,7 +538,7 @@ function readChatList(
                 }
               : null,
             members,
-            name: name ?? null,
+            name: chatNameOf(name),
           },
         ];
       };
@@ -555,9 +556,7 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
       const chats = new Set<string>();
       const ids = new Set<string>();
       const to = { ...from };
-      const byEvent = db.query<{ id: number }, [string, string]>(
-        "select id from messages where chat = ? and eventId = ? limit 1"
-      );
+
       const tables = [
         ["messages", "id", "null"],
         ["stickers", "stream", "null"],
@@ -572,10 +571,12 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
         }>(db, table, `chat, ${id} as id, ${eventId} as eventId`, from, to);
         for (const r of rows) {
           chats.add(r.chat);
-          const n =
-            r.id ?? (r.eventId ? byEvent.get(r.chat, r.eventId)?.id : null);
-          if (n !== null && n !== undefined) {
-            ids.add(archivedMessageId(ctx.source, r.chat, n));
+          const read =
+            r.id === null
+              ? readMessageIdOfEvent(ctx, db, r.chat, r.eventId)
+              : archivedMessageId(ctx.source, r.chat, r.id);
+          if (read) {
+            ids.add(read);
           }
         }
       }
