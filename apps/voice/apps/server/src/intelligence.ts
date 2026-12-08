@@ -22,7 +22,6 @@ import { logChange, turnRef } from "./change-log";
 import { sha256Hex } from "./config";
 import { logged } from "./diagnostics";
 import { record } from "./events";
-import { isCalled } from "./people";
 import {
   MacGone,
   type ModelCall,
@@ -30,6 +29,7 @@ import {
   type Provider,
 } from "./providers";
 import { latestRun, latestValid, type Run } from "./runs";
+import { isCalled } from "./speakers/named-people";
 import {
   type Attempt,
   PROMPT_VERSION,

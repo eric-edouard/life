@@ -16,8 +16,9 @@ import { createApp } from "./app";
 import { setOwnerTimeZone } from "./config";
 import { cardClips } from "./naming-clips";
 import { answerVoices, namingQueue } from "./naming-queue";
-import { assign, sweep } from "./people";
 import { services } from "./services";
+import { assign } from "./speakers/owner-actions";
+import { sweep } from "./speakers/upkeep";
 import {
   mapJob,
   OWNER_TOKEN,
@@ -709,7 +710,7 @@ test("a clip from joined audio plays where the map's `starts` puts its stretch",
 });
 
 // Oct 15: "several people" names its passages in place, one turn at a time, then says who is in the
-// voice: people.ts decides each other turn among them.
+// voice: recognition (speakers/recognize.ts) decides each other turn among them.
 test("several people: passages named in place, then who; the one to fall back on", () => {
   const me = owner();
   const talked = conversation(me, talk(8), [identity({ name: "Hervé" })]);

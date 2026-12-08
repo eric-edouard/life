@@ -8,9 +8,9 @@ import {
 } from "@voice/db/schema";
 import { createApp } from "../app";
 import { sha256Hex } from "../config";
-import { readProfiles } from "../people";
 import { services } from "../services";
-import { rankPeople } from "../speakers";
+import { rankPeople } from "../speakers/decide";
+import { readProfiles } from "../speakers/profiles";
 import {
   OWNER_TOKEN,
   seedConversation,

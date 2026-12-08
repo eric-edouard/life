@@ -24,10 +24,11 @@ import { and, asc, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { type ChangeKind, latestSeq, turnRef } from "./change-log";
 import type { MacView } from "./mac-socket";
-import { assignmentsByJob, personRow, speakerOf, voiceId } from "./people";
 import { placeName } from "./places";
 import { macView, quietForTurns, quietView } from "./quiet-ranges";
 import { latestSummary, latestValid, rendererFor } from "./runs";
+import { assignmentsByJob, speakerOf, voiceId } from "./speakers/assignments";
+import { personRow } from "./speakers/named-people";
 import { personOf, shownWords, loadTurns as transcriptOf } from "./transcript";
 import { vocabularyTerms } from "./vocabulary";
 

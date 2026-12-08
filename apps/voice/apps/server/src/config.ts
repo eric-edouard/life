@@ -57,7 +57,7 @@ export const VOICE_MAP_POINTS_PER_PERSON_MODEL = 400;
 // (ECAPA: 2,231 and 162 of 4,100); a lower `margin` or `matchThreshold` named more wrong than right, a higher
 // one lost names (`ownerTurn` 0.7 would credit him 6 fewer turns of others and lose 3 of his: too little to move).
 export const RECOGNITION = {
-  // A voice is scored against a person's closest conversations, this many (speakers.ts `likeness`).
+  // A voice is scored against a person's closest conversations, this many (speakers/decide.ts `likeness`).
   bestExemplars: 2,
   // Average cosine to the voices of an unnamed group (or to one unnamed voice) to join it.
   // 0.6 kept one person's 15 voices together and nobody else on Oct 10–11.
@@ -71,7 +71,7 @@ export const RECOGNITION = {
   likenessThreshold: 0.5,
   // Lead over the runner-up person; anything closer is ambiguous, so unknown.
   margin: 0.1,
-  // Likeness to a person (speakers.ts `likeness`) needed for a match. Nov 3 replay on his answers:
+  // Likeness to a person (speakers/decide.ts `likeness`) needed for a match. Nov 3 replay on his answers:
   // other people's voices 269 named right and 15 wrong (217 and 9 by centroid), 6 voices he didn't
   // know named (10); 0.65 named 247 right and 12 wrong.
   matchThreshold: 0.6,
@@ -87,7 +87,7 @@ export const RECOGNITION = {
   // Shortest turn accepted as a clean excerpt.
   minTurnSeconds: 1.5,
   // A voice refused for its margin takes its nearest person when that person is named nearby
-  // and leads everyone else named nearby by this much (speakers.ts `nearbyMatch`). Nov 3 replay
+  // and leads everyone else named nearby by this much (speakers/decide.ts `nearbyMatch`). Nov 3 replay
   // of his answers: 36 more voices named right, 1 he didn't know and 2 wrong; at 0.1, 46 right
   // and 6 not; at 0.12, 43 and 4.
   nearbyMargin: 0.15,
@@ -106,7 +106,7 @@ export const RECOGNITION = {
   notThem: 0.2,
   // A turn under `shortTurnSeconds` is his at `ownerShortTurn` when also `margin` ahead of the next
   // person: short clips score lower against his profile. A turn whose own voice is nearest the
-  // owner's, at `ownerTurn` or more, is his (speakers.ts). Nov 3 replay on his answers, scored by
+  // owner's, at `ownerTurn` or more, is his (speakers/decide.ts). Nov 3 replay on his answers, scored by
   // likeness to his closest conversations: 330 of his 358 sampled turns named, and 155 turns of
   // voices he named as someone else given him, as many as the single centroid gave at 0.5 and 0.4.
   ownerShortTurn: 0.5,
@@ -118,7 +118,7 @@ export const RECOGNITION = {
   shortVoiceMargin: 0.2,
   shortVoiceThreshold: 0.5,
   // A voice this much more like the strangers (his "Not anyone I know" answers) than like the person,
-  // and at least `candidateThreshold` like them, is a stranger too (speakers.ts `decide`; a turn
+  // and at least `candidateThreshold` like them, is a stranger too (speakers/decide.ts `decide`; a turn
   // needs only the lead). Nov 3 replay of his answers: 16 fewer turns credited to
   // him and 2 fewer to someone else they weren't, no right name lost; 0.03 and under lose some, 0.07
   // catches fewer.

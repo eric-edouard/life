@@ -13,12 +13,12 @@
 // people and better on the owner. The caller leaves out what the owner answered: his answers win.
 
 import type { Candidates } from "@voice/db/schema";
-import { NAMING, RECOGNITION } from "./config";
-import { averageLinkageSync } from "./voice-linkage";
+import { NAMING, RECOGNITION } from "../config";
+import { averageLinkageSync } from "../voice-linkage";
 
-import { cosine, type Vector } from "./voice-vectors";
+import { cosine, type Vector } from "../voice-vectors";
 
-// A person's voice: one centroid per conversation of their evidence (people.ts `weighProfiles`).
+// A person's voice: one centroid per conversation of their evidence (profiles.ts `weighProfiles`).
 export interface Profile {
   conversations: string[];
   exemplars: Vector[];
@@ -27,7 +27,7 @@ export interface Profile {
 }
 
 // One embedding model's voices: each person's profile, and one centroid per conversation of the
-// strangers' (people.ts `weighProfiles`).
+// strangers' (profiles.ts `weighProfiles`).
 export interface Profiles {
   people: Profile[];
   strangerConversations: string[];
@@ -133,7 +133,7 @@ const nearest = (vector: Vector, profiles: Profile[]) =>
   rankPeople(vector, profiles)[0] ?? null;
 
 // The person a voice refused for its margin is, decided among the people named nearby
-// (people.ts `nameFromNearby`): its nearest person when they are one of them, at `matchThreshold`,
+// (recognize.ts `nameFromNearby`): its nearest person when they are one of them, at `matchThreshold`,
 // and `nearbyMargin` ahead of the next of them. Two people who sound alike are rarely both around.
 export function nearbyMatch(
   vector: Vector,
@@ -252,7 +252,7 @@ export const movedVoice = (
 // One speaker of a transcript: who its voice is (null when below the threshold or not ahead
 // enough), and the turns that are someone else's: the owner's, or each one's among `candidates`.
 // `samples` are its clean turns of one embedding model, `vector` their voice (null with too little
-// speech; people.ts `speakerVoice`), `voices` that model's. Among his candidates, nothing is
+// speech; profiles.ts `speakerVoice`), `voices` that model's. Among his candidates, nothing is
 // refused for sounding like a stranger: he said who is there.
 function decisionOf(
   {

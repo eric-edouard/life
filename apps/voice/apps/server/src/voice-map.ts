@@ -1,5 +1,5 @@
 // A read of the naming queue, projected per embedding model. The queue owns eligibility,
-// order, words and clips; speakers.ts owns every likeness and margin. Nothing is written.
+// order, words and clips; speakers/decide.ts owns every likeness and margin. Nothing is written.
 import type { Db } from "@voice/db";
 import {
   speakerAssignments as assignments,
@@ -10,8 +10,11 @@ import {
 import { and, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { RECOGNITION, VOICE_MAP_POINTS_PER_PERSON_MODEL } from "./config";
 import type { Card } from "./naming-queue";
-import { coveredByRow, modelKey, personRow, readProfiles } from "./people";
-import { centroid, rankPeople } from "./speakers";
+import { coveredByRow } from "./speakers/assignments";
+import { centroid, rankPeople } from "./speakers/decide";
+import { personRow } from "./speakers/named-people";
+import { readProfiles } from "./speakers/profiles";
+import { modelKey } from "./speakers/samples";
 import { pcaOf } from "./voice-pca";
 import type { Vector } from "./voice-vectors";
 

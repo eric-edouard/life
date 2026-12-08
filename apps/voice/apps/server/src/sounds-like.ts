@@ -9,19 +9,18 @@ import {
 } from "@voice/db/schema";
 import { and, gt, gte, inArray, isNull, lt } from "drizzle-orm";
 import { RECOGNITION } from "./config";
-import {
-  ofItsSpeaker,
-  type ProfilesByModel,
-  readProfiles,
-  speakerVoice,
-  voiceId,
-} from "./people";
+import { ofItsSpeaker, voiceId } from "./speakers/assignments";
 import {
   NO_PROFILES,
   profilesWithout,
   rankPeople,
   soundsLikeOf,
-} from "./speakers";
+} from "./speakers/decide";
+import {
+  type ProfilesByModel,
+  readProfiles,
+  speakerVoice,
+} from "./speakers/profiles";
 
 // Whether a speaker he named is a recheck, from its own samples: one model's, against that
 // model's profiles without `conversations`. The queue and the voice eval read this.

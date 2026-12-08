@@ -18,17 +18,16 @@ import { APP_DATA, APP_MACHINE_DIR } from "@life/server/src/core/platform";
 import { connect, type Db } from "@voice/db";
 import { people, speakerAssignments, voiceSamples } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+import { recheckOf } from "../src/sounds-like";
+import { speakerOf, voiceId } from "../src/speakers/assignments";
+import { likeness, profilesWithout } from "../src/speakers/decide";
 import {
   evidenceRows,
   match,
   type ProfilesByModel,
-  speakerOf,
   strangerRows,
-  voiceId,
   weighProfiles,
-} from "../src/people";
-import { recheckOf } from "../src/sounds-like";
-import { likeness, profilesWithout } from "../src/speakers";
+} from "../src/speakers/profiles";
 
 export type Export = ReturnType<typeof exportVoices>;
 type Sample = Export["samples"][number];
@@ -108,7 +107,7 @@ function scoreVoice(
 }
 
 // Every model's profiles, to judge a job without any conversation its samples were cut in
-// (speakers.ts `profilesWithout`): a sample keeps the conversation it was cut for, and a job's can differ.
+// (speakers/decide.ts `profilesWithout`): a sample keeps the conversation it was cut for, and a job's can differ.
 export function profilesOf({
   evidence,
   strangers,

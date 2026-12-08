@@ -258,7 +258,7 @@ Nothing holds or caps transcription: every admitted job goes. Spending counts ev
 
 When a block's job completes, the server cuts its clean turns itself (`excerpts.ts`). A clean turn has a
 speaker, at least 1.5 s, no overlap with another speaker and no word stretched over 3 s (the provider sometimes
-stretches a word over speech it didn't transcribe): `uncleanTurn` in `people.ts` is the one rule. Clean turns are cut
+stretches a word over speech it didn't transcribe): `uncleanTurn` in `speakers/samples.ts` is the one rule. Clean turns are cut
 from the job's own Ogg Opus, longest first up to 200 per job, each to its first 30 s. The audio and the turns' ranges
 go to `apps/identity` once (`POST /embed-ranges`), which returns one embedding per range; they are stored as voice
 samples of source `server`, and the server recognizes. Identity gets the whole Ogg, so a block whose map touches a
@@ -274,7 +274,7 @@ Only owner actions create people or add person evidence. Recognition writes `rec
 owner rows and never adds evidence; nearby matches never add evidence or propagate inferred names.
 Recognition never sends audio for transcription.
 
-Who spoke each turn (`speakers.ts`, measured against the owner's answers: `eval:voices` replays `match` alone on a
+Who spoke each turn (`speakers/decide.ts`, measured against the owner's answers: `eval:voices` replays `match` alone on a
 frozen copy of them, and the gate fails when a change moves its committed counts until `eval:voices` rewrites them):
 
 - A person's profile is one exemplar per conversation of their evidence: the centroid of its clips of 3 s or more. A
@@ -301,7 +301,7 @@ frozen copy of them, and the gate fails when a change moves its committed counts
 - An answer (the phone's, "Who's this?", or a reader's correction) writes the owner's row and moves its
   evidence, nothing more; a minute later the sweep matches every transcript again, that one included.
 - Who a turn is: its own row (the owner's correction of it, or a turn moved to him), else its speaker's. One rule
-  (`people.ts` `speakerOf`) for the feed, summaries, readers and new evidence, and a turn named on its own is never a
+  (`speakers/assignments.ts` `speakerOf`) for the feed, summaries, readers and new evidence, and a turn named on its own is never a
   sample of its speaker's voice (`ofItsSpeaker`).
 - A voice that matches no profile can take a person named in the same conversation, across jobs or within its own
   job. When it cleared 0.6 but was too close to a runner-up, it takes its nearest person if that person was named
