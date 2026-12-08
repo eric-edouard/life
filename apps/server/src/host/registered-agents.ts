@@ -2,6 +2,7 @@ import { clock } from "../core/clock";
 import { DEFAULT_RADIUS_M } from "../core/distance";
 import { holder } from "../core/lock";
 import { capabilitiesOf, type SourceName } from "../core/names";
+import { agentIdsOnMatters } from "../desk-store/agent-reads";
 import {
   type AssignmentRow,
   anchorsOf,
@@ -419,15 +420,7 @@ export function readAgentsOnSteps(steps: string[], people: People) {
     const now = clock().getTime();
     const legacy = agentsOnSteps(db, steps, now, true);
     const seen = new Set(legacy.map((a) => a.id));
-    const directIds =
-      steps.length === 0
-        ? []
-        : db
-            .query<{ agent_id: string }, string[]>(
-              `select distinct agent_id from assignment where matter_id in (${steps.map(() => "?").join(",")})`
-            )
-            .all(...steps)
-            .map((r) => r.agent_id);
+    const directIds = steps.length === 0 ? [] : agentIdsOnMatters(db, steps);
     const directSet = new Set(directIds);
     const direct =
       directSet.size > 0

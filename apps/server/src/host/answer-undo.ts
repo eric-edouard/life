@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { clock } from "../core/clock";
-import { handedCountOf, readDesk } from "../desk-store/desk-read";
+import { isEventHandedToTurn } from "../desk-store/agent-reads";
+import { readDesk } from "../desk-store/desk-read";
 import { decisionAnswerEventIdOf } from "../events/events";
 import {
   type AgentQuestion,
@@ -27,15 +28,10 @@ import { undoMoveEnd } from "./correct-matter";
 /** Whether the asker's turn took his answer to `d` (its `decision.answered` handed to a turn): then Undo can't stop it. */
 const isTakenOf = (d: AgentQuestion) => {
   const r = readDesk(
-    (db) =>
-      db
-        .query<{ n: number }, [string]>(
-          `select count(*) as n from event where event_id = ? and ${handedCountOf("event")} > 0`
-        )
-        .get(decisionAnswerEventIdOf(d))?.n ?? 0,
-    0
+    (db) => isEventHandedToTurn(db, decisionAnswerEventIdOf(d)),
+    false
   );
-  return r.state === "ok" && r.value > 0;
+  return r.state === "ok" && r.value;
 };
 
 /**

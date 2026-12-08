@@ -3,6 +3,17 @@ import { DAY, HOUR, MIN } from "../core/clock";
 import { type AgentRole, capabilitiesOf } from "../core/names";
 import { isOwnLife } from "../core/platform";
 import {
+  agentRowsOnProjects,
+  agentRowsOnSteps,
+  agentsEndedSince,
+  droppedEventsSince,
+  failedInARowOf,
+  latestTurnOfAgent,
+  newestChatEventPayloadsOf,
+  stoppedAgents,
+  waitingSinceOf,
+} from "../desk-store/agent-reads";
+import {
   type AgentRow,
   type AssignmentRow,
   activeAgents,
@@ -11,7 +22,6 @@ import {
   assignmentOf,
   currentAssignmentOf,
   filtersOf,
-  handedCountOf,
   MAX_ACTIVE,
   modelOf,
   readNotes,
@@ -19,7 +29,6 @@ import {
 } from "../desk-store/desk-read";
 import { runtimeBlocksOf, runtimeFallbackOf } from "../desk-store/move-read";
 import { quietLineOf } from "../desk-store/thread-reads";
-import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
 import type { AgentStatus, WaitFilter } from "../records/registered-agent";
 import { agentHealthOf, type Health, type HealthFacts } from "./agent-health";
 import { readClaudeAppListing } from "./claude-app-listing";
@@ -138,19 +147,14 @@ function seenChatsOf(db: Database, s: AssignmentRow) {
   if (chats.size === 0) {
     return {};
   }
-  const recent = db
-    .query<{ payload: string }, [string, number]>(
-      `select payload from event where assignment_id = ? and name in ('${MESSAGE_RECEIVED}', '${CALL_ENDED}') order by rowid desc limit ?`
-    )
-    .all(s.id, SEEN_EVENTS)
-    .map(
-      (r) =>
-        JSON.parse(r.payload) as {
-          chat?: string;
-          chatName?: string;
-          source?: string;
-        }
-    );
+  const recent = newestChatEventPayloadsOf(db, s.id, SEEN_EVENTS).map(
+    (r) =>
+      JSON.parse(r.payload) as {
+        chat?: string;
+        chatName?: string;
+        source?: string;
+      }
+  );
   const seen: AgentRead["chatsSeen"] = {};
   for (const chat of chats) {
     const e = recent.find((x) => x.chat === chat);
@@ -234,12 +238,11 @@ function subjectPartOf(
       wait: null,
     };
   }
-  const dropped =
-    db
-      .query<{ n: number }, [string, string]>(
-        "select count(*) as n from event where assignment_id = ? and dropped_at >= ?"
-      )
-      .get(s.id, new Date(now - DAY).toISOString())?.n ?? 0;
+  const dropped = droppedEventsSince(
+    db,
+    s.id,
+    new Date(now - DAY).toISOString()
+  );
   const open = last && !last.ended_at ? last : null;
   const line = quietLineOf(db, s.id);
   return {
@@ -270,25 +273,6 @@ const readAround = (db: Database, isForWakes: boolean): Around => ({
   blocks: runtimeBlocksOf(db),
   records: readOpenSessionRecords(),
 });
-
-/** How many of agent `id`'s last turns failed in a row (3 at most: `agentHealthOf`'s broken). */
-export const failedInARowOf = (db: Database, id: string) => {
-  const outcomes = db
-    .query<{ outcome: string | null }, [string]>(
-      "select outcome from turn where agent_id = ? and ended_at is not null order by id desc limit 3"
-    )
-    .all(id);
-  const i = outcomes.findIndex((t) => t.outcome !== "failed");
-  return i === -1 ? outcomes.length : i;
-};
-
-/** When agent `id`'s oldest event not yet handed to a turn came, on any of its open assignments. */
-export const waitingSinceOf = (db: Database, id: string) =>
-  db
-    .query<{ at: string | null }, [string]>(
-      `select min(e.received_at) as at from event e join assignment s on s.id = e.assignment_id where s.agent_id = ? and s.closed_at is null and ${handedCountOf("e")} = 0 and e.consumed_at is null and e.dropped_at is null`
-    )
-    .get(id)?.at ?? null;
 
 /** Agent `a`'s health (`agentHealthOf`) from its read so far and what the call read around it. */
 function healthOf(
@@ -329,12 +313,7 @@ function nowOf(
   on?: AssignmentRow
 ): AgentRead {
   const { records } = around;
-  const last =
-    db
-      .query<TurnRow, [string]>(
-        "select * from turn where agent_id = ? order by id desc limit 1"
-      )
-      .get(a.id) ?? undefined;
+  const last = latestTurnOfAgent(db, a.id);
   const waiting = last && !last.ended_at ? "running" : "waiting";
   const status = a.status === "active" ? waiting : a.status;
   // Open elsewhere only while it waits: a turn of the desk's own runs it.
@@ -387,16 +366,8 @@ function nowOf(
 export function agentsNow(db: Database, now: number, isForWakes = false) {
   const rows = [
     ...activeAgents(db),
-    ...db
-      .query<AgentRow, [number]>(
-        "select * from agent where status = 'stopped' order by created_at desc limit ?"
-      )
-      .all(MAX_ACTIVE),
-    ...db
-      .query<AgentRow, [string, number]>(
-        "select * from agent where status = 'ended' and ended_at >= ? order by ended_at desc limit ?"
-      )
-      .all(new Date(now - 7 * DAY).toISOString(), MAX_ACTIVE),
+    ...stoppedAgents(db, MAX_ACTIVE),
+    ...agentsEndedSince(db, new Date(now - 7 * DAY).toISOString(), MAX_ACTIVE),
   ];
   const around = readAround(db, isForWakes);
   return rows.map((a) => nowOf(db, a, now, isForWakes, around));
@@ -415,11 +386,7 @@ export function agentsOnSteps(
   if (steps.length === 0) {
     return [];
   }
-  const rows = db
-    .query<AgentRow & { on_assignment: string }, string[]>(
-      `select distinct s.id as on_assignment, a.* from anchor n join assignment s on s.id = n.assignment_id join agent a on a.id = s.agent_id where a.status <> 'handed_over' and n.step in (${steps.map(() => "?").join(",")}) order by a.status = 'active' desc, a.created_at desc, s.closed_at is null desc, s.opened_at desc`
-    )
-    .all(...steps);
+  const rows = agentRowsOnSteps(db, steps);
   const seen = new Set<string>();
   const around = readAround(db, isForWakes);
   return rows
@@ -447,10 +414,7 @@ export function agentsOnProjects(
     return [];
   }
   const around = readAround(db, false);
-  return db
-    .query<AgentRow, (string | number)[]>(
-      `select * from agent where status <> 'handed_over' and project in (${projects.map(() => "?").join(",")}) order by status = 'active' desc, created_at desc limit ?`
-    )
-    .all(...projects, MAX_ACTIVE + PAST_SHOWN)
-    .map((a) => nowOf(db, a, now, false, around));
+  return agentRowsOnProjects(db, projects, MAX_ACTIVE + PAST_SHOWN).map((a) =>
+    nowOf(db, a, now, false, around)
+  );
 }
