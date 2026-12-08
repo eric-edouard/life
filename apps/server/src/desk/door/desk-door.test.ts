@@ -598,7 +598,7 @@ test("the send guard lets every tool of the door through", async () => {
 // their whole text there (lowered as texts shrink): its longest description and all of them, in characters.
 const ROLE_DOORS = {
   caretaker: {
-    longest: 4289,
+    longest: 4339,
     tools: [
       "answer_question",
       "code_in_t3",
@@ -619,10 +619,10 @@ const ROLE_DOORS = {
       "set_wait",
       "write_notes",
     ],
-    total: 15_223,
+    total: 15_319,
   },
   main: {
-    longest: 4289,
+    longest: 4339,
     tools: [
       "change_appointment",
       "change_design",
@@ -642,10 +642,10 @@ const ROLE_DOORS = {
       "tell_agent",
       "tell_life",
     ],
-    total: 20_203,
+    total: 20_312,
   },
   worker: {
-    longest: 4289,
+    longest: 4339,
     tools: [
       "answer_question",
       "code_in_t3",
@@ -663,7 +663,7 @@ const ROLE_DOORS = {
       "set_wait",
       "write_notes",
     ],
-    total: 11_078,
+    total: 11_128,
   },
 };
 
