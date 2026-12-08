@@ -5,9 +5,9 @@ import { redact } from "../core/redact";
 import { settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
+import { messageIdOfMail } from "../sources/mail-lookup";
 import { voiceKey } from "../sources/voice-server/voice-speakers";
 import type { Store } from "../sources/voice-server/voice-store";
-import { messageIdOfMail } from "../sources/mail-lookup";
 import {
   authorOf,
   liveConversations,
