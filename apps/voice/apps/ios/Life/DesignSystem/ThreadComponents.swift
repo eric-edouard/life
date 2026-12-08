@@ -453,6 +453,23 @@ struct RatingRow: View {
     }
 }
 
+/// What the one out-of-reach mark says (`NoticeBlock`), the same in the thread (`Notices`) and on every Messaging
+/// screen: the title and mark by why Life can't be reached, and Messaging's own line, where nothing waits to go (P6).
+struct OutOfReachNotice: Equatable {
+    let title: String
+    let mark: Glyph.Mark
+    /// Under the title in Messaging; the thread says what waits instead (`Notices`).
+    let messagingLine: String
+
+    static func of(isOffline: Bool) -> OutOfReachNotice {
+        isOffline
+            ? OutOfReachNotice(
+                title: "You're offline", mark: .offline, messagingLine: "Nothing is sent until you're back online")
+            : OutOfReachNotice(
+                title: "Your Mac isn't answering", mark: .mac, messagingLine: "Nothing is sent until your Mac answers")
+    }
+}
+
 /// A notice Life starts, an ask's header only: a round icon, the title, one muted line; no tap, no answers (the design
 /// "into the chat", 30 Nov 2026).
 struct NoticeBlock: View {

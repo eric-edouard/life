@@ -10,17 +10,16 @@ struct Notices: View {
     /// When this phone first found Life out of reach, for a path that is gone (a read says it itself otherwise).
     @State private var seenAt: Date?
     /// What the notice said while it stood, so it settles in place with the same title and mark.
-    @State private var was: (title: String, mark: Glyph.Mark)?
+    @State private var was: OutOfReachNotice?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if life.isOutOfReach {
-                let title = life.isOffline ? "You're offline" : "Your Mac isn't answering"
-                let mark: Glyph.Mark = life.isOffline ? .offline : .mac
-                NoticeBlock(title: title, message: line, mark: mark, id: AID.noticeOutOfReach)
+                let notice = OutOfReachNotice.of(isOffline: life.isOffline)
+                NoticeBlock(title: notice.title, message: line, mark: notice.mark, id: AID.noticeOutOfReach)
                     .transition(Motion.appears)
-                    .onAppear { was = (title, mark) }
-                    .onChange(of: title) { was = (title, mark) }
+                    .onAppear { was = notice }
+                    .onChange(of: notice) { was = notice }
             } else if let back = life.asks.caughtUp, let was {
                 NoticeBlock(
                     title: was.title,

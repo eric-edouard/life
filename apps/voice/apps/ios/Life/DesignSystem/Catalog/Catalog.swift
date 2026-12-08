@@ -52,6 +52,7 @@ import Wire
                 ("Ask parts", askPartSamples),
                 ("Controls", controlSamples),
                 ("Setup", setupSamples),
+                ("Messaging", messagingSamples),
             ]
         }
 
@@ -93,13 +94,13 @@ import Wire
             }
         }
 
-        private static func fixture<T: Decodable>(_ json: String) -> T {
+        static func fixture<T: Decodable>(_ json: String) -> T {
             do { return try JSONDecoder.wire.decode(T.self, from: Data(json.utf8)) } catch {
                 preconditionFailure("Invalid catalog fixture: \(error)")
             }
         }
 
-        private static let people: [Party] = fixture(
+        static let people: [Party] = fixture(
             #"[{"ref":"person:lena","kind":"person","name":"Lena Moreau","line":"From climbing"},{"ref":"person:sara","kind":"person","name":"Sara","line":"Next door"}]"#
         )
 
@@ -237,6 +238,13 @@ import Wire
                         if let url = URL(string: "https://" + host) {
                             LinkCard(url: url, line: "Sunday", keyFact: "10:00").disabled(true)
                         }
+                    }
+                    // A chat's link preview: only what the network sent.
+                    if let url = URL(string: "https://example.test/route") {
+                        LinkCard(
+                            url: url, line: "A two-hour loop above the lake, open all year.",
+                            title: "The ridge walk", image: Self.samplePhoto
+                        ).disabled(true)
                     }
                 },
             ]

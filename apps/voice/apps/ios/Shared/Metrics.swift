@@ -55,6 +55,19 @@ public enum Metrics {
         public static let wash = 0.14
     }
 
+    /// Messaging's sizes: a chat row's face and its network badge, a group's stacked faces, the chat page's head, a
+    /// sticker, a photo's longest side.
+    public enum Chat {
+        public static let rowFace: CGFloat = 52
+        public static let badge: CGFloat = 16
+        public static let stackedFace: CGFloat = 20
+        public static let headFace: CGFloat = 28
+        public static let sticker: CGFloat = 140
+        public static let thumb: CGFloat = 260
+        /// How many faces a group shows before "+N".
+        public static let facesShown = 3
+    }
+
     /// The Pendant sheet's indicator size.
     public enum Tile {
         public static let light: CGFloat = 84

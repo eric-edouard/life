@@ -23,7 +23,7 @@ const swiftPath = (file: string) =>
 const read = (path: string) => readFileSync(join(LIFE_CODE_DIR, path), "utf8");
 const COMPONENT = /^[A-Z]/;
 const APP_VIEW =
-  /^(?:public )?struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\bView\b/gm;
+  /^(?:public )?struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\b(?:View|ToolbarContent)\b/gm;
 const launchHosts: Record<string, string> = {
   "DesignSystem/Catalog/Catalog.swift": "CatalogView",
   "DesignSystem/ComponentLinkView.swift": "ComponentLinkView",

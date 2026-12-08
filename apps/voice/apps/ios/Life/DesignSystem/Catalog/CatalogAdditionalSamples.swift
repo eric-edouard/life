@@ -1,8 +1,10 @@
 #if DEBUG
+    import ImageIO
     import Incidents
     import LifeConnector
     import LifeUI
     import SwiftUI
+    import UniformTypeIdentifiers
     import Wire
 
     extension CatalogView {
@@ -360,6 +362,195 @@
                 Text("Focus page content")
             }
             .frame(height: 200)
+        }
+    }
+    extension CatalogView {
+        /// Messaging's pieces over made-up chats (§10.7), each state a screen shows.
+        var messagingSamples: [Sample] {
+            let ana = Self.people[0]
+            let group = Self.people + Self.people + [Self.people[0]]
+            let whatsapp = ChatLook.of("whatsapp")
+            return [
+                Sample("MessageBubble", route: ("messaging", 0)) {
+                    ForEach(["whatsapp", "imessage", "telegram"], id: \.self) { network in
+                        let look = ChatLook.of(network)
+                        MessageBubble(isMine: false, look: look, hasTail: false) { Text("Are you coming Sunday?") }
+                            .font(.line).messageSide(isMine: false)
+                        MessageBubble(isMine: false, look: look) { Text("We start at 10") }
+                            .font(.line).messageSide(isMine: false)
+                        MessageBubble(isMine: true, look: look) {
+                            Text("Yes, see you there").foregroundStyle(look.text)
+                        }
+                        .font(.line).messageSide(isMine: true)
+                    }
+                    MessageBubble(
+                        isMine: true, look: whatsapp, fill: AnyShapeStyle(whatsapp.bar.opacity(Metrics.Opacity.wash)),
+                        isDashed: true
+                    ) { Text("A draft, dashed until sent") }
+                    .font(.line).messageSide(isMine: true)
+                },
+                Sample("StackedFaces", route: ("messaging", 1)) {
+                    HStack(spacing: Metrics.Spacing.l) {
+                        StackedFaces(parties: Array(group.prefix(2)))
+                        StackedFaces(parties: Array(group.prefix(3)))
+                        StackedFaces(parties: group)
+                        StackedFaces(parties: group, size: Metrics.Chat.headFace)
+                    }
+                },
+                Sample("ChatListRow", route: ("messaging", 2)) {
+                    VStack(spacing: 0) {
+                        ChatListRow(
+                            faces: [ana], networks: ["whatsapp"], name: "Lena Moreau", time: "08:12",
+                            preview: "See you at 6, I'll bring the keys", unread: 3, isPinned: true)
+                        ChatListRow(
+                            faces: group, networks: ["telegram"], name: "Climbing Sundays", time: "Tue",
+                            preview: "Sara: 📷 Photo", typing: "Sara is typing")
+                        ChatListRow(
+                            faces: [Self.people[1]], networks: ["imessage", "whatsapp"], name: "Sara", time: "3 Dec",
+                            preview: "You: thanks!", draft: "8 works for me")
+                        ChatListRow(
+                            faces: [ana], networks: ["instagram"], name: "Lena Moreau", time: "1 Dec",
+                            preview: "🎤 Voice note 0:42", isMarkedUnread: true, isMuted: true)
+                        ChatListRow(
+                            faces: [], networks: ["line"], name: "+66 81 234 5678", time: "30 Nov",
+                            preview: "Missed call")
+                    }
+                },
+                Sample("ChatPageHead", route: ("messaging", 3)) {
+                    ForEach([false, true], id: \.self) { isTyping in
+                        NavigationStack {
+                            Color.clear.frame(height: Metrics.listRow)
+                                .navigationBarTitleDisplayMode(.inline)
+                                .toolbar {
+                                    ChatPageHead(
+                                        faces: isTyping ? [ana] : group,
+                                        name: isTyping ? "Lena Moreau" : "Climbing Sundays",
+                                        subline: "WhatsApp · 5 people",
+                                        networks: isTyping ? ["whatsapp", "imessage"] : ["whatsapp"],
+                                        isTyping: isTyping, open: ("WhatsApp", URL(string: "https://wa.me/")!))
+                                }
+                        }
+                        .frame(height: Metrics.Chat.sticker)
+                    }
+                },
+                Sample("PlatformFilterBar", route: ("messaging", 4)) {
+                    PlatformFilterBarSample()
+                },
+                Sample("ReactionPills", route: ("messaging", 5)) {
+                    MessageBubble(isMine: false, look: whatsapp) { Text("We start at 10") }.font(.line)
+                        .messageSide(isMine: false)
+                    ReactionPills(reactions: [
+                        .init(emoji: "👍", who: ["You", "Sara"], isMine: true),
+                        .init(emoji: "😂", who: ["Lena Moreau"], isMine: false),
+                    ])
+                    .messageSide(isMine: false)
+                    MessageBubble(isMine: true, look: whatsapp) { Text("Yes").foregroundStyle(whatsapp.text) }.font(
+                        .line
+                    )
+                    .messageSide(isMine: true)
+                    ReactionPills(reactions: [.init(emoji: "❤️", who: ["Lena Moreau"], isMine: false)], isOnMine: true)
+                        .messageSide(isMine: true)
+                },
+                Sample("TypingDots", route: ("messaging", 6)) {
+                    HStack(alignment: .bottom, spacing: Metrics.Spacing.s) {
+                        Face(party: ana, size: Metrics.Chat.headFace)
+                        MessageBubble(isMine: false, look: whatsapp) { TypingDots() }
+                    }
+                },
+                Sample("FileBubble", route: ("messaging", 7)) {
+                    FileBubble(kind: .photo, name: "IMG_2041.jpg", look: whatsapp, thumb: Self.samplePhoto)
+                    FileBubble(kind: .video, name: "clip.mp4", look: whatsapp, isMine: true, thumb: Self.samplePhoto)
+                    FileBubble(kind: .photo, name: "IMG_2042.jpg", look: whatsapp)
+                    FileBubble(kind: .photo, name: "IMG_2043.jpg", look: whatsapp, hasFailed: true)
+                    FileBubble(kind: .pdf, name: "Lease.pdf", size: 482_000, look: whatsapp, isMine: true)
+                    FileBubble(
+                        kind: .audio, name: "voice.ogg", look: whatsapp,
+                        voice: ("Voice message, 0:08", "I'll be a bit late, start without me"))
+                    FileBubble(
+                        kind: .photo, name: "IMG_2044.jpg", look: whatsapp, isPresent: false,
+                        open: ("WhatsApp", URL(string: "https://wa.me/")!))
+                },
+                Sample("StickerView", route: ("messaging", 8)) {
+                    HStack {
+                        StickerView(format: .image, alt: "❤️", token: "sample-image") { _ in Self.sampleAnimatedImage }
+                        StickerView(format: .lottie, alt: "🌕", token: "sample-lottie") { _ in
+                            Data(Self.sampleLottie.utf8)
+                        }
+                    }
+                    HStack {
+                        // No page holds a video sticker here, and an unknown format: both show their alt.
+                        StickerView(format: .video, alt: "🐱", token: "sample-video") { _ in Data() }
+                        StickerView(format: .unknown, alt: "🎉", token: "sample-unknown") { _ in Data() }
+                    }
+                },
+                Sample("LoopingVideo", route: ("messaging", 9)) {
+                    // A GIF's loop from its page's file; none in the gallery, so the frame alone.
+                    LoopingVideo(url: URL(filePath: "/dev/null"))
+                        .frame(width: Metrics.Chat.thumb, height: Metrics.Chat.sticker)
+                        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
+                },
+                Sample("CallLine", route: ("messaging", 10)) {
+                    CallLine(text: "Missed video call · 21:04", isMissed: true)
+                    CallLine(text: "Missed call · 18:30", isMissed: true)
+                    CallLine(text: "Call · 12 min")
+                },
+                Sample("DeletedLine", route: ("messaging", 11)) {
+                    DeletedLine(text: "Never mind, found it")
+                    DeletedLine(text: "Wrong chat, sorry", isMine: true)
+                },
+                Sample("DateSeparator", route: ("messaging", 12)) {
+                    DateSeparator(day: "Today")
+                    DateSeparator(day: "Tue 3 Dec")
+                },
+                Sample("UnreadDivider", route: ("messaging", 13)) { UnreadDivider() },
+            ]
+        }
+
+        /// A made-up photo: a symbol drawn on a tint.
+        static let samplePhoto: Data? = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300)).image {
+            context in
+            UIColor.systemGray4.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
+            UIImage(systemName: "mountain.2.fill")?.withTintColor(.systemGray).draw(
+                in: CGRect(x: 120, y: 70, width: 160, height: 160))
+        }.jpegData(compressionQuality: 0.8)
+
+        /// A made-up animated GIF: a heart that beats, for ImageIO's frames.
+        static let sampleAnimatedImage: Data = {
+            let data = NSMutableData()
+            let scales: [CGFloat] = [0.7, 0.8, 0.9, 1, 0.9, 0.8]
+            guard
+                let destination = CGImageDestinationCreateWithData(
+                    data, UTType.gif.identifier as CFString, scales.count, nil)
+            else { return Data() }
+            for scale in scales {
+                let side = 140 * scale
+                let image = UIGraphicsImageRenderer(size: CGSize(width: 140, height: 140)).image { _ in
+                    UIImage(systemName: "heart.fill")?.withTintColor(.systemPink).draw(
+                        in: CGRect(x: (140 - side) / 2, y: (140 - side) / 2, width: side, height: side))
+                }
+                guard let frame = image.cgImage else { continue }
+                CGImageDestinationAddImage(
+                    destination, frame,
+                    [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.08]] as CFDictionary)
+            }
+            CGImageDestinationSetProperties(
+                destination, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+            CGImageDestinationFinalize(destination)
+            return data as Data
+        }()
+
+        /// A made-up Lottie sticker: a disc that breathes.
+        static let sampleLottie =
+            #"{"v":"5.7.4","fr":30,"ip":0,"op":60,"w":140,"h":140,"layers":[{"ty":4,"ind":1,"ip":0,"op":60,"st":0,"ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[70,70,0]},"a":{"a":0,"k":[0,0,0]},"s":{"a":1,"k":[{"t":0,"s":[60,60,100],"i":{"x":[0.5],"y":[1]},"o":{"x":[0.5],"y":[0]}},{"t":30,"s":[100,100,100],"i":{"x":[0.5],"y":[1]},"o":{"x":[0.5],"y":[0]}},{"t":60,"s":[60,60,100]}]}},"shapes":[{"ty":"el","p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[100,100]}},{"ty":"fl","c":{"a":0,"k":[1,0.8,0.3,1]},"o":{"a":0,"k":100}}]}]}"#
+    }
+
+    private struct PlatformFilterBarSample: View {
+        @State private var selection: Set<String> = []
+
+        var body: some View {
+            PlatformFilterBar(
+                networks: [("whatsapp", 4), ("imessage", 0), ("telegram", 12), ("instagram", 1)], selection: $selection)
         }
     }
 #endif

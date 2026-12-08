@@ -113,9 +113,9 @@ public struct DraftBlock: View {
             let files = draft.files ?? []
             if look.isCaptionApart, !files.isEmpty, draft.text != nil {
                 fileBubbles(files[...])
-                side(isMine: true) { drafted(words.textSelection(.enabled)) }
+                drafted(words.textSelection(.enabled)).messageSide(isMine: true)
             } else {
-                side(isMine: true) { drafted(draftContent) }
+                drafted(draftContent).messageSide(isMine: true)
                 fileBubbles(files.dropFirst())
             }
         }
@@ -131,7 +131,10 @@ public struct DraftBlock: View {
             Text(sender.name).font(.heading).foregroundStyle(ChatLook.senders[sender.tone % ChatLook.senders.count])
                 .padding(.leading, Metrics.Spacing.xs).padding(.top, Metrics.Spacing.xs)
         }
-        side(isMine: line.isMine) {
+        MessageBubble(
+            isMine: line.isMine, look: look,
+            fill: line.isMine ? AnyShapeStyle(look.bar.opacity(Metrics.Opacity.wash)) : nil
+        ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 if let file = line.file {
                     fileRow(file.name, size: file.size, glyph: file.kind.glyph)
@@ -145,18 +148,15 @@ public struct DraftBlock: View {
                 if let text = line.text, !line.isMine { LineTranslation(text: text) }
             }
             .font(.line).foregroundStyle(Palette.fg)
-            .padding(.horizontal, 11).padding(.vertical, 7)
-            .background(
-                line.isMine ? look.bar.opacity(Metrics.Opacity.wash) : Palette.tint, in: bubble(isMine: line.isMine))
         }
+        .messageSide(isMine: line.isMine)
     }
 
     /// One bubble of his per file, in order.
     @ViewBuilder private func fileBubbles(_ files: ArraySlice<Decision.Draft.File>) -> some View {
         ForEach(Array(zip(files.indices, files)), id: \.0) { index, file in
-            side(isMine: true) {
-                opens(index, file) { drafted(fileRow(file.name, size: file.size, glyph: file.glyph)) }
-            }
+            opens(index, file) { drafted(fileRow(file.name, size: file.size, glyph: file.glyph)) }
+                .messageSide(isMine: true)
         }
     }
 
@@ -216,30 +216,12 @@ public struct DraftBlock: View {
     }
 
     /// A drafted bubble: an outline in the platform's accent, dashed, over a wash of it, until it is sent; then solid.
-    @ViewBuilder private func drafted(_ content: some View) -> some View {
-        let shape = bubble(isMine: true)
-        content.font(.line).foregroundStyle(look.text)
-            .padding(.horizontal, 11).padding(.vertical, 7)
-            .background(isSent ? look.sent : AnyShapeStyle(look.bar.opacity(Metrics.Opacity.wash)), in: shape)
-            .overlay { if !isSent { shape.strokeBorder(look.bar, style: Self.dashed) } }
-            .animation(Motion.undrafted, value: isSent)
-    }
-
-    private static let dashed = StrokeStyle(lineWidth: 1.5, dash: [5, 3])
-
-    private func bubble(isMine: Bool) -> UnevenRoundedRectangle {
-        let (r, t) = (look.radius, look.tail)
-        return UnevenRoundedRectangle(
-            topLeadingRadius: r, bottomLeadingRadius: isMine ? r : t, bottomTrailingRadius: isMine ? t : r,
-            topTrailingRadius: r)
-    }
-
-    /// One message on its side, wrapping at about 80% of the strip's width (the prototype's `.cm`): 72% of the
-    /// thread's, the container SwiftUI measures from.
-    private func side(isMine: Bool, @ViewBuilder _ content: () -> some View) -> some View {
-        content().fixedSize(horizontal: false, vertical: true)
-            .containerRelativeFrame(.horizontal, alignment: isMine ? .trailing : .leading) { width, _ in width * 0.72 }
-            .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+    private func drafted(_ content: some View) -> some View {
+        MessageBubble(
+            isMine: true, look: look, fill: isSent ? nil : AnyShapeStyle(look.bar.opacity(Metrics.Opacity.wash)),
+            isDashed: !isSent
+        ) { content.font(.line).foregroundStyle(look.text) }
+        .animation(Motion.undrafted, value: isSent)
     }
 
     // MARK: Mail
@@ -280,7 +262,8 @@ public struct DraftBlock: View {
         .background(Palette.glass, in: .rect(cornerRadius: Metrics.Radius.control))
         .overlay {
             if !isSent {
-                RoundedRectangle(cornerRadius: Metrics.Radius.control).strokeBorder(Palette.line, style: Self.dashed)
+                RoundedRectangle(cornerRadius: Metrics.Radius.control).strokeBorder(
+                    Palette.line, style: ChatLook.dashed)
             }
         }
     }
@@ -376,28 +359,32 @@ private struct ChatHead: View {
 
 /// A platform's look in a draft's chat, keyed by the draft's channel: a style token table (decision 82), never what a
 /// chat can do. Its colours are the platforms' own, dark then light, the one colour-literal exception besides the
-/// pendant's drawing (`apps/ios/AGENTS.md`); a network it doesn't know takes Life's filled look.
-struct ChatLook {
-    var sent: AnyShapeStyle
-    var text: Color
-    var quoteTint: Color
+/// pendant's drawing (`apps/ios/AGENTS.md`); a network it doesn't know takes Life's filled look. A chat page draws with
+/// it too (`MessageBubble`).
+public struct ChatLook {
+    public var sent: AnyShapeStyle
+    public var text: Color
+    public var quoteTint: Color
     /// The quoted sender's colour, and the bar at the quote's left where the platform draws one.
-    var bar: Color
-    var hasQuoteBar = false
-    var mention: Color
-    var radius: CGFloat
+    public var bar: Color
+    public var hasQuoteBar = false
+    public var mention: Color
+    public var radius: CGFloat
     /// The corner on his side's foot, a tail.
-    var tail: CGFloat
+    public var tail: CGFloat
     /// A file then its words as a second bubble, as it will really arrive (Messages.app).
-    var isCaptionApart = false
+    public var isCaptionApart = false
+
+    /// A draft's outline until it is sent.
+    public static let dashed = StrokeStyle(lineWidth: 1.5, dash: [5, 3])
 
     /// A group's sender colours, in the order they first wrote.
-    static let senders = [
+    public static let senders = [
         Palette.token(dark: 0xffb162, light: 0xb5640a), Palette.token(dark: 0x7bc8f6, light: 0x0f6fa8),
         Palette.token(dark: 0xe28fd1, light: 0xa23c8f),
     ]
 
-    static func of(_ channel: String?) -> ChatLook {
+    public static func of(_ channel: String?) -> ChatLook {
         switch channel {
         case "whatsapp":
             solid(
