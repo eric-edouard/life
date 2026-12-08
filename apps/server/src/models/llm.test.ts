@@ -512,7 +512,8 @@ const STARTS_MODEL = [
   /readProgram\(\s*["'`](?:claude|codex)["'`]\s*\)/,
   /\[\s*process\.execPath/,
 ];
-const RUNS_PROGRAMS = /Bun\.spawn|Bun\.\$|\bexec\(|spawnSync|child_process/;
+const RUNS_PROGRAMS =
+  /Bun\.spawn|Bun\.\$|\bexec\(|spawnSync|child_process|\brunModelCli\(|\bfirstLine\(/;
 // Any use of the Claude Agent SDK but a type-only import starts `claude`, found by the SDK itself or given.
 const SDK_TYPES =
   /^(?:import|export)\s+type\s+(?:\{[^{};]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s+"@anthropic-ai\/claude-agent-sdk";?/gm;
@@ -539,11 +540,12 @@ test("only Life's providers, the desk's runtimes and voice start the model CLIs"
           STARTS_MODEL.some((p) => p.test(texts[i] ?? "")))
     )
   ).toEqual([
-    "apps/server/src/models/providers/claude.ts",
     "apps/server/src/desk/runtimes/claude-sdk-runtime.ts",
     "apps/server/src/desk/runtimes/pi-runtime.ts",
     "apps/server/src/host/sign-in.ts",
     "apps/server/src/host/voice.ts",
+    "apps/server/src/models/providers/claude.ts",
+    "apps/server/src/models/providers/codex.ts",
   ]);
 });
 
