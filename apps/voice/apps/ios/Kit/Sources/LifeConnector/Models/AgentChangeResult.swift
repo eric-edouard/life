@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 /// What `change_registered_agent` returns (`host/change-registered-agent.ts`): a start's stages and how it ended,
 /// another change's `done` / `unconfirmed`.

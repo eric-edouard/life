@@ -58,6 +58,10 @@ targetTemplates:
       - package: LifeKit
         product: ServerAPI
       - package: LifeKit
+        product: FieldDictation
+      - package: LifeKit
+        product: Wire
+      - package: LifeKit
         product: AudioPipeline
       - package: LifeKit
         product: Library

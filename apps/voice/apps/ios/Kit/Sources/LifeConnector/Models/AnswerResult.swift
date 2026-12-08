@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 /// What `answer_decision` returns (`host/answer-result.ts`): the proof that his answer was written, what a send did and
 /// whether the asker was told. A field Life adds is ignored; the inbox is read again after every answer.

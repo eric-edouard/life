@@ -1,4 +1,5 @@
 import Foundation
+@testable import FieldDictation
 @testable import ServerAPI
 import Synchronization
 import Testing

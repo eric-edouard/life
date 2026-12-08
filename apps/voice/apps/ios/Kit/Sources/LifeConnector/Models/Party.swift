@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 /// Someone Life has a ref for, a person or an organization, as every read names them (`Party`, `memory/party.ts`).
 public struct Party: Decodable, Sendable, Equatable {
@@ -37,14 +37,14 @@ public protocol NamesParties {
     var parties: [Party] { get }
 }
 
-/// A read's answer text as its value: JSON (`feedDecoder`) for every read but a prose part (`Prose`).
+/// A read's answer text as its value: JSON (`JSONDecoder.wire`) for every read but a prose part (`Prose`).
 public protocol ParsedRead: Sendable {
     static func parsed(_ text: String) throws -> Self
 }
 
 extension ParsedRead where Self: Decodable {
     public static func parsed(_ text: String) throws -> Self {
-        try LibraryStore.feedDecoder.decode(Self.self, from: Data(text.utf8))
+        try JSONDecoder.wire.decode(Self.self, from: Data(text.utf8))
     }
 }
 

@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
+import Wire
 
 @testable import LifeConnector
 
@@ -336,14 +337,6 @@ private func wireEntry(
     fields["answer"] = answer
     fields["error"] = error
     return try JSONDecoder.wire.decode(ThreadWireEntry.self, from: JSONSerialization.data(withJSONObject: fields))
-}
-
-extension JSONDecoder {
-    fileprivate static var wire: JSONDecoder {
-        let d = JSONDecoder()
-        d.dateDecodingStrategy = .iso8601
-        return d
-    }
 }
 
 /// His ask Life's record now holds shows once, and a waiting ask keeps its key, so the send still happens once.

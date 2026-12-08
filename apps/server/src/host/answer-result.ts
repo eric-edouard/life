@@ -168,7 +168,7 @@ function draftSentOf(draft: StoredDraft, line?: AgentQuestion["send"]) {
   if (!line) {
     return { state: "pending" };
   }
-  // Each state a literal: the phone's contract test reads them (`ContractTests.swift`). A `not sent:` voids the answer (`tap.notSent`).
+  // Each state a literal: the phone's contract test reads them (`LifesEnumsTests.swift`). A `not sent:` voids the answer (`tap.notSent`).
   return {
     at: line.at,
     canRetry: false,

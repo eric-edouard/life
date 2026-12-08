@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 /// His mark on how Life did (`MARKS`, `memory/decisions/agent-question-lines.ts`).
 public enum RatingMark: String, UnknownTolerant, Encodable, Sendable {
@@ -55,7 +55,7 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     }
 }
 
-/// Life's connector, typed: the one place tool names appear. Each gives the tool's JSON text, which `LibraryStore.feedDecoder` reads into
+/// Life's connector, typed: the one place tool names appear. Each gives the tool's JSON text, which `JSONDecoder.wire` reads into
 /// the models and `ReadCache` keeps as it came. An action gives its progress messages to `onProgress` and takes the key of his tap.
 /// The versioned reads (`VersionedRead`) take `ifNot`, the version held: Life then answers only `{version, unchanged:
 /// true}` while nothing changed.

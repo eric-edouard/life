@@ -1,7 +1,7 @@
 import LifeConnector
 import ContextMarkdown
-import Library
 import SwiftUI
+import Wire
 
 #if DEBUG
     /// The gallery and the named screenshot fixtures share these made-up samples.
@@ -93,7 +93,7 @@ import SwiftUI
         }
 
         private static func fixture<T: Decodable>(_ json: String) -> T {
-            do { return try LibraryStore.feedDecoder.decode(T.self, from: Data(json.utf8)) } catch {
+            do { return try JSONDecoder.wire.decode(T.self, from: Data(json.utf8)) } catch {
                 preconditionFailure("Invalid catalog fixture: \(error)")
             }
         }
@@ -536,7 +536,7 @@ import SwiftUI
         private static func draft(_ channel: String, isMail: Bool = false) -> Decision {
             // The JSON is this file's own; it decodes or the catalog is wrong.
             guard
-                let decision = try? LibraryStore.feedDecoder.decode(
+                let decision = try? JSONDecoder.wire.decode(
                     Decision.self, from: Data(cardJSON(channel, isMail: isMail).utf8))
             else {
                 preconditionFailure("the catalog's own card does not decode")

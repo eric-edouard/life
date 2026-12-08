@@ -1,5 +1,6 @@
 import Foundation
 import Library
+import Wire
 
 extension ServerClient {
     /// The owner's switches for paid processing (openapi `Switches`), also set with `bun run switches`. Off, that

@@ -1,8 +1,8 @@
 #if DEBUG
     import Incidents
-    import Library
     import LifeConnector
     import SwiftUI
+    import Wire
 
     extension CatalogView {
         var controlSamples: [Sample] {
@@ -262,7 +262,7 @@
                     )
                 },
                 Sample("MatterProof") {
-                    if let closed = try? LibraryStore.feedDecoder.decode(
+                    if let closed = try? JSONDecoder.wire.decode(
                         Matter.Closed.self,
                         from: Data(
                             #"{"at":"2026-11-17T10:00:00Z","ending":"done","proof":"model","refs":[{"at":"2026-11-17T09:58:00Z","ref":"obs_demo"}]}"#
@@ -272,7 +272,7 @@
                     }
                 },
                 Sample("MatterCodingStrip") {
-                    if let agent = try? LibraryStore.feedDecoder.decode(
+                    if let agent = try? JSONDecoder.wire.decode(
                         RegisteredAgent.self,
                         from: Data(
                             #"{"id":"agt_c1","title":"Export button fix","status":"running","runtime":"pi","notes":"Added regression test.","wakesOn":[],"amber":[]}"#
@@ -293,7 +293,7 @@
                     )
                 },
                 Sample("MatterStepRow") {
-                    if let step = try? LibraryStore.feedDecoder.decode(
+                    if let step = try? JSONDecoder.wire.decode(
                         MatterStep.self,
                         from: Data(
                             #"{"ref":"obs_1","at":"2026-12-03T10:00:00Z","day":"2026-12-03","kind":"to_do","text":"Approve service quote","quote":"Quote is $240"}"#

@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import Library
+import Wire
 
 // "Say hi to Kit": each word's length counts the spacing before it.
 private let text = "Say hi to Kit"
@@ -31,4 +31,14 @@ private let words: [[Int64]] = [[0, 300, 3], [400, 600, 3], [700, 800, 3], [900,
 
 @Test func aNegativeLengthIsRefused() {
     #expect([[0, 300, 5], [400, 600, -2]].ranges(in: "Say") == nil)
+}
+
+@Test func aWireDateReadsWithOrWithoutMillisecondsRoundedToTheMillisecond() throws {
+    #expect(Date(wire: "2026-12-08T10:00:00.123Z")?.timeIntervalSince1970 == 1_796_724_000.123)
+    #expect(Date(wire: "2026-12-08T10:00:00Z")?.timeIntervalSince1970 == 1_796_724_000)
+    #expect(Date(wire: "yesterday") == nil)
+    struct At: Decodable { var at: Date }
+    let at = try JSONDecoder.wire.decode(At.self, from: Data(#"{"at":"2026-12-08T10:00:00.123Z"}"#.utf8)).at
+    #expect(at.timeIntervalSince1970 == 1_796_724_000.123)
+    #expect(Date(timeIntervalSince1970: 1_796_724_000).formatted(.wire) == "2026-12-08T10:00:00.000Z")
 }

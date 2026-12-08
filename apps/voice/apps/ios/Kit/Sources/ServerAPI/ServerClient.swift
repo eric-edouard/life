@@ -2,6 +2,7 @@ import Foundation
 import Library
 import MacLink
 import Timeline
+import Wire
 
 /// Typed client for the lifelog server (`apps/server/openapi.json`), one file per domain as in `apps/server/src/routes`.
 /// Every call goes to the paired server (read on each request, like the token) and carries the device token as a
@@ -97,7 +98,7 @@ public struct ServerClient: Sendable {
         encoder.outputFormatting = .sortedKeys
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
-            try container.encode(date.formatted(LibraryStore.iso))
+            try container.encode(date.formatted(.wire))
         }
         return try encoder.encode(body)
     }
@@ -165,7 +166,7 @@ public struct ServerClient: Sendable {
     }
 
     func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
-        try LibraryStore.feedDecoder.decode(type, from: data)
+        try JSONDecoder.wire.decode(type, from: data)
     }
 }
 

@@ -3,6 +3,7 @@ import Library
 @testable import ServerAPI
 import Synchronization
 import Testing
+import Wire
 @testable import Upload
 
 /// The server's real answers (`fixtures/wire/`, written by `apps/server/src/wire.test.ts`), read with the phone's

@@ -1,5 +1,6 @@
 import AVFAudio
 import Accessibility
+import FieldDictation
 import Library
 import ServerAPI
 import SwiftUI
@@ -26,7 +27,7 @@ struct DictationField: View {
     /// card's answers stay buttons.
     var send: (() -> Void)?
 
-    @State private var run = FieldDictation()
+    @State private var run = FieldDictationRun()
 
     var body: some View {
         let dictation = run.dictation
@@ -76,7 +77,7 @@ struct DictationField: View {
 
 /// One field's dictation, held by the field (`DictationField`, `AskComposer`) as its `@State`: the run, and the caret
 /// its words land at.
-@MainActor @Observable final class FieldDictation {
+@MainActor @Observable final class FieldDictationRun {
     let dictation = Dictation(
         begin: { _ in throw Dictation.StartFailure.notStarted },
         words: { try await ServerClient.production.dictationWords($0) },
@@ -145,7 +146,7 @@ extension View {
     /// What every dictating field does around its run: the motion and haptics of its phases, the run begun as it appears
     /// (and started at once when it `listens`), ended as it goes, and its words landed.
     func dictating(
-        _ run: FieldDictation, text: Binding<String>, listens: Bool, focused: FocusState<Bool>.Binding?,
+        _ run: FieldDictationRun, text: Binding<String>, listens: Bool, focused: FocusState<Bool>.Binding?,
         listening: Binding<Bool>? = nil, resetKey: String = "", send: (() -> Void)?
     ) -> some View {
         modifier(
@@ -156,7 +157,7 @@ extension View {
 }
 
 private struct Dictating: ViewModifier {
-    let run: FieldDictation
+    let run: FieldDictationRun
     @Binding var text: String
     let listens: Bool
     let focused: FocusState<Bool>.Binding?
@@ -623,7 +624,7 @@ private struct WordFade: TextRenderer {
     }
 #endif
 
-extension FieldDictation {
+extension FieldDictationRun {
     /// Ask Life's composer (`AskComposer`) draws the same pieces as the plain field, in its own layout.
     func problemLine(_ problem: Dictation.Problem, fix: @escaping () -> Void) -> some View {
         ProblemLine(problem: problem, fix: fix)

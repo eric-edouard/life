@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 import UserNotifications
 
 /// A card's notification, written on the phone from the card Life sent (`read_inbox`): Life's own words, clipped (a
@@ -52,7 +52,7 @@ public struct DecisionNotification: Sendable, Equatable {
         }
         do {
             let data = try JSONSerialization.data(withJSONObject: matched)
-            let decision = try LibraryStore.feedDecoder.decode(Decision.self, from: data)
+            let decision = try JSONDecoder.wire.decode(Decision.self, from: data)
             return .found(decision: decision, card: String(decoding: data, as: UTF8.self))
         } catch {
             return .unreadableCard("Couldn’t read this card.")
@@ -211,7 +211,7 @@ public struct DecisionNotification: Sendable, Equatable {
 
     /// The card as kept (its JSON), if this build reads it.
     public static func decision(_ card: String) -> Decision? {
-        try? LibraryStore.feedDecoder.decode(Decision.self, from: Data(card.utf8))
+        try? JSONDecoder.wire.decode(Decision.self, from: Data(card.utf8))
     }
 
     /// Eligible non-put-off notification action pairs (`id`, `option`) in the card's display order: one source of truth

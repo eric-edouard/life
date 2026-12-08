@@ -20,6 +20,10 @@ let package = Package(
         .library(name: "Export", targets: ["Export"]),
         .library(name: "AudioPipeline", targets: ["AudioPipeline"]),
         .library(name: "ServerAPI", targets: ["ServerAPI"]),
+        // A field's dictation: the press, the runs, instant dictation's live words.
+        .library(name: "FieldDictation", targets: ["FieldDictation"]),
+        // How the server's and Life's JSON reads: its dates, timed words, and enums that tolerate a new value.
+        .library(name: "Wire", targets: ["Wire"]),
         // The Mac link (iroh), dynamic: the app and its extensions share one copy of IrohLib. Never on the Watch.
         .library(name: "MacLinkFramework", type: .dynamic, targets: ["MacLink"]),
         .library(name: "Upload", targets: ["Upload"]),
@@ -57,7 +61,9 @@ let package = Package(
         .testTarget(
             name: "IncidentsTests", dependencies: ["Incidents", "Capture", "Glance", "PendantProtocol"],
             swiftSettings: settings),
-        .target(name: "Library", dependencies: ["SourceStore", "Timeline"], swiftSettings: settings),
+        .target(name: "Wire", swiftSettings: settings),
+        .testTarget(name: "WireTests", dependencies: ["Wire"], swiftSettings: settings),
+        .target(name: "Library", dependencies: ["SourceStore", "Timeline", "Wire"], swiftSettings: settings),
         .target(
             name: "Export", dependencies: ["AudioPipeline", "Library", "SourceStore", "Timeline"],
             swiftSettings: settings),
@@ -75,7 +81,11 @@ let package = Package(
             resources: [.copy("Fixtures")], swiftSettings: settings),
         // The server's API, for every store that talks to it: one file per domain, as in `apps/server/src/routes`.
         .target(
-            name: "ServerAPI", dependencies: ["Glance", "Library", "MacLink", "Timeline"], swiftSettings: settings),
+            name: "ServerAPI", dependencies: ["Glance", "Library", "MacLink", "Timeline", "Wire"],
+            swiftSettings: settings),
+        .target(name: "FieldDictation", dependencies: ["ServerAPI"], swiftSettings: settings),
+        .testTarget(
+            name: "FieldDictationTests", dependencies: ["FieldDictation", "ServerAPI"], swiftSettings: settings),
         // How the phone reaches the Mac from anywhere: the pairing link, and requests over iroh to a Mac with a key.
         .target(
             name: "MacLink", dependencies: [.product(name: "IrohLib", package: "iroh-ffi")], swiftSettings: settings),
@@ -88,23 +98,23 @@ let package = Package(
         .testTarget(
             name: "UploadTests",
             dependencies: [
-                "AudioPipeline", "Capture", "Library", "LifeConnector", "MacLink", "PendantProtocol", "ServerAPI",
-                "SourceStore", "Timeline", "Upload",
+                "AudioPipeline", "Capture", "Library", "MacLink", "PendantProtocol", "ServerAPI", "SourceStore",
+                "Timeline", "Upload", "Wire",
             ],
             swiftSettings: settings),
         .target(name: "Health", dependencies: ["Capture", "Incidents", "PendantProtocol"], swiftSettings: settings),
         .testTarget(
             name: "HealthTests", dependencies: ["Health", "Capture", "PendantProtocol"], swiftSettings: settings),
-        // Library for `UnknownTolerant`; MacLink for the pairing link and the one session maker.
+        // Wire for its dates, timed words and `UnknownTolerant`; MacLink for the pairing link and the one session maker.
         .target(
-            name: "LifeConnector", dependencies: ["Library", "MacLink"],
+            name: "LifeConnector", dependencies: ["MacLink", "Wire"],
             resources: [
                 .copy("Resources/design-basics.json"), .copy("Resources/design-catalog.json"),
                 .copy("Resources/life-catalog.json"),
             ],
             swiftSettings: settings),
         .testTarget(
-            name: "LifeConnectorTests", dependencies: ["LifeConnector", "Library", "MacLink", "ServerAPI"],
+            name: "LifeConnectorTests", dependencies: ["LifeConnector", "MacLink", "ServerAPI", "Wire"],
             swiftSettings: settings),
         .target(
             name: "ContextMarkdown", dependencies: [.product(name: "Markdown", package: "swift-markdown")],

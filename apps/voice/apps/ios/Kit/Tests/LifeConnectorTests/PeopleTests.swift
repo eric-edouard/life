@@ -1,12 +1,12 @@
 import Foundation
 import Testing
 
-import Library
+import Wire
 
 @testable import LifeConnector
 
 private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
-    try LibraryStore.feedDecoder.decode(type, from: Data(text.utf8))
+    try JSONDecoder.wire.decode(type, from: Data(text.utf8))
 }
 
 private let paris = TimeZone(identifier: "Europe/Paris") ?? .gmt

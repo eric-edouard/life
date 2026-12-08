@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 // A draft card's chat strip (decision 82): the chat's head, its last messages as Life stamped them when the card was
 // asked, then the draft. Kit decides what each line is; the app only draws it in its platform's look. What a draft

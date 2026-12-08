@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 public enum MatterStatus: String, UnknownTolerant, Sendable {
     case done, dormant, moving, stuck

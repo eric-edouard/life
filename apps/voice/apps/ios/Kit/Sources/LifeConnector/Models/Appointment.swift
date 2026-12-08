@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 import UserNotifications
 
 /// An appointment Life added to his calendar, as its event sheet shows it (`read_appointments`,
@@ -102,7 +102,7 @@ public struct AppointmentChange: Decodable, Sendable, Equatable {
 
     /// Life's answer to his Remove (`isOn` false) or Undo: done, or thrown with Life's reason, so an action fails on it.
     public static func checked(_ text: String, isOn: Bool) throws {
-        let change = try? LibraryStore.feedDecoder.decode(Self.self, from: Data(text.utf8))
+        let change = try? JSONDecoder.wire.decode(Self.self, from: Data(text.utf8))
         guard change?.result == (isOn ? .restored : .removed) else {
             throw MCPError.failed(change?.reason ?? "Life did not say it was done.")
         }

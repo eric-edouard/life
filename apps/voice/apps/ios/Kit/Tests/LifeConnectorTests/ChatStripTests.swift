@@ -1,12 +1,12 @@
 import Foundation
-import Library
 import Testing
+import Wire
 
 @testable import LifeConnector
 
 /// A draft as the card carries it, from its JSON fields.
 private func draft(_ fields: String) throws -> Decision.Draft {
-    try LibraryStore.feedDecoder.decode(Decision.Draft.self, from: Data(#"{"to":"Halden house",\#(fields)}"#.utf8))
+    try JSONDecoder.wire.decode(Decision.Draft.self, from: Data(#"{"to":"Halden house",\#(fields)}"#.utf8))
 }
 
 private func message(_ who: String, _ text: String, at: String = "2026-11-12T09:00:00.000Z") -> String {
@@ -93,7 +93,7 @@ private var utc: Calendar {
     #expect(DraftDelivery(running([step("handed", true), step("confirmed", false)])) == .handed)
     #expect(DraftDelivery(running([step("handed", true), step("confirmed", true)])) == .sent)
     let result = { (json: String) in
-        ActionProof.answered(try LibraryStore.feedDecoder.decode(AnswerResult.self, from: Data(json.utf8)))
+        ActionProof.answered(try JSONDecoder.wire.decode(AnswerResult.self, from: Data(json.utf8)))
     }
     // An answer recorded with nothing sent (`send` absent): no ticks, and no "Sent." over it.
     let recorded = try result(#"{"ref":"dec_1","kind":"agent question"}"#)
@@ -135,7 +135,7 @@ private var utc: Calendar {
     let guess =
         #"{"ref":"guess_1","group":"guessed person","title":"Who","question":"Who?","asker":"life","options":[],"#
         + #""clips":[],"likelyPeople":[],"links":[]}"#
-    let card = try LibraryStore.feedDecoder.decode(
+    let card = try JSONDecoder.wire.decode(
         Decision.self,
         from: Data(
             (#"{"ref":"dec_mail","group":"agent question","title":"Lease","question":"Send this to Helene?","asker":"desk","#
@@ -153,7 +153,7 @@ private var utc: Calendar {
 
 @Test func aCardThatReplacesAnOlderDraftSaysWhich() throws {
     let card = { (replaces: String) in
-        try LibraryStore.feedDecoder.decode(
+        try JSONDecoder.wire.decode(
             Decision.self,
             from: Data(
                 (#"{"ref":"dec_2","group":"agent question","title":"Reply","question":"Send this?","asker":"desk","#
@@ -171,7 +171,7 @@ private var utc: Calendar {
           {"at":"2026-11-13T08:00:00.000Z","timeZone":"Europe/Paris","sender":{"kind":"person","name":"Kim","ref":"person:kim"}},
           {"at":"2026-11-13T18:00:00.000Z","timeZone":"Asia/Bangkok","sender":{"kind":"person","name":"Kim","ref":"person:kim"}}]}
         """#
-    let lines = try LibraryStore.feedDecoder.decode(Decision.Draft.self, from: Data(recent.utf8)).chatLines(
+    let lines = try JSONDecoder.wire.decode(Decision.Draft.self, from: Data(recent.utf8)).chatLines(
         calendar: utc)
     #expect(lines.map(\.timeZone) == ["Asia/Bangkok", "Europe/Paris", "Asia/Bangkok"])
     #expect(lines.map { $0.newDay != nil } == [false, false, true])
@@ -187,7 +187,7 @@ private var utc: Calendar {
            "recent":[{"at":"2026-12-06T09:15:00.000Z","timeZone":"Europe/Paris",
              "sender":{"kind":"person","name":"Helene","ref":"person:helene"},"text":"First line of quote"}]}}
         """#
-    let card = try LibraryStore.feedDecoder.decode(Decision.self, from: Data(raw.utf8))
+    let card = try JSONDecoder.wire.decode(Decision.self, from: Data(raw.utf8))
     let sheet = try #require(card.mailSheet)
     #expect(sheet.thread?.sender == "Helene")
     #expect(sheet.thread?.text == "First line of quote\nSecond line with terms")
@@ -205,7 +205,7 @@ private var utc: Calendar {
            "recent":[{"at":"2026-12-06T09:15:00.000Z","timeZone":"Europe/Paris",
              "sender":{"kind":"person","name":"Helene","ref":"person:helene"},"text":"Hi, please confirm the revised delivery schedule for Tuesday."}]}}
         """#
-    let clippedCard = try LibraryStore.feedDecoder.decode(Decision.self, from: Data(clippedSubjectRaw.utf8))
+    let clippedCard = try JSONDecoder.wire.decode(Decision.self, from: Data(clippedSubjectRaw.utf8))
     let clippedSheet = try #require(clippedCard.mailSheet)
     #expect(clippedSheet.thread?.sender == "Helene")
     #expect(clippedSheet.thread?.text == "Hi, please confirm the revised delivery schedule for Tuesday.")
@@ -217,7 +217,7 @@ private var utc: Calendar {
          "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: lease","text":"Signed.",
            "quoted":{"sender":"helene@example.test","subject":"lease","text":"The lease terms are acceptable."}}}
         """#
-    let legacyCard = try LibraryStore.feedDecoder.decode(Decision.self, from: Data(legacyRaw.utf8))
+    let legacyCard = try JSONDecoder.wire.decode(Decision.self, from: Data(legacyRaw.utf8))
     let legacySheet = try #require(legacyCard.mailSheet)
     #expect(legacySheet.thread?.sender == "helene@example.test")
     #expect(legacySheet.thread?.text == "The lease terms are acceptable.")
@@ -229,7 +229,7 @@ private var utc: Calendar {
          "draft":{"to":"helene@example.test","channel":"gmail","from":"me@example.test","subject":"Re: The invoice","text":"Thanks.",
            "quoted":{"sender":"helene@example.test","subject":"Re: The invoice","text":"Re: The invoice\nDone."}}}
         """#
-    let gmailCard = try LibraryStore.feedDecoder.decode(Decision.self, from: Data(gmailRaw.utf8))
+    let gmailCard = try JSONDecoder.wire.decode(Decision.self, from: Data(gmailRaw.utf8))
     let gmailSheet = try #require(gmailCard.mailSheet)
     #expect(gmailSheet.thread?.text == "Done.")
 
@@ -240,7 +240,7 @@ private var utc: Calendar {
          "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Approved budget","text":"Great.",
            "quoted":{"sender":"helene@example.test","subject":"Approved budget","text":"Approved"}}}
         """#
-    let shortReplyCard = try LibraryStore.feedDecoder.decode(Decision.self, from: Data(shortReplyRaw.utf8))
+    let shortReplyCard = try JSONDecoder.wire.decode(Decision.self, from: Data(shortReplyRaw.utf8))
     let shortReplySheet = try #require(shortReplyCard.mailSheet)
     #expect(shortReplySheet.thread?.text == "Approved")
 }

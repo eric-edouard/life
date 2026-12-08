@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 /// What an action proves when it succeeds.
 public enum ActionProof: Sendable, Equatable {
@@ -34,7 +34,7 @@ public struct LifeActions: Sendable {
     }
 
     private func decode<V: Decodable>(_ type: V.Type, _ text: String) -> V? {
-        try? LibraryStore.feedDecoder.decode(type, from: Data(text.utf8))
+        try? JSONDecoder.wire.decode(type, from: Data(text.utf8))
     }
 
     // MARK: Answer

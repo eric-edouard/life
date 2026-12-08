@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 // The main session's wire (`records/main-session-wire.ts`): what the phone sends it and the lines and answer it gets back.
 

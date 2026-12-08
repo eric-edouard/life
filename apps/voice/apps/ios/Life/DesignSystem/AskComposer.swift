@@ -1,5 +1,5 @@
+import FieldDictation
 import LifeConnector
-import ServerAPI
 import SwiftUI
 
 /// Ask Life's field (`ask-strip-2026-11-22.md`, "Live dictation on nav v3"), inside `AskField`'s glass: one line (the +,
@@ -7,7 +7,7 @@ import SwiftUI
 /// the words take their own full-width row over the + and the keys (as ChatGPT's and Claude's composers do). While he
 /// dictates, the cross takes the +'s place, the sound meter the empty middle of the foot row, and the live words fade in
 /// over the field where its words stand: nothing is added or removed, so nothing shifts. Its dictation is the same run
-/// as every field's (`FieldDictation`); its keys are Kit's rule (`Composer.keys`).
+/// as every field's (`FieldDictationRun`); its keys are Kit's rule (`Composer.keys`).
 struct AskComposer<Plus: View>: View {
     let prompt: String
     @Binding var text: String
@@ -22,7 +22,7 @@ struct AskComposer<Plus: View>: View {
     /// Changes (e.g. a re-pair or draft edit closing) cancel any in-flight dictation and drop its captured caret.
     var resetKey = ""
 
-    @State private var run = FieldDictation()
+    @State private var run = FieldDictationRun()
     /// His focus as the composer shows it: set in one animation on the keyboard's curve, so the glass, the words, the +
     /// and the thread's inset all reshape together, never the inner row alone inside a box that jumped.
     @State private var isFocusShown = false

@@ -1,14 +1,6 @@
 import Foundation
 import Observation
 
-extension ServerClient {
-    /// A single-use ElevenLabs realtime token (`POST /live-words/token`): the key stays on the Mac.
-    public func liveWordsToken() async throws -> String {
-        struct Token: Decodable { var token: String }
-        return try decode(Token.self, try await send(try request("live-words/token", method: "POST"))).token
-    }
-}
-
 /// One message of ElevenLabs' realtime speech-to-text, as far as the phone reads it.
 enum LiveWordsMessage: Equatable {
     case partial(String), committed(String), nothingToCommit, failed
