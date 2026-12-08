@@ -105,6 +105,9 @@ func aQuoteKeepsItsSourceLineWhereverItIsWritten(markdown: String) throws {
         ContextLink(destination: "https://maps.apple.com/?q=cafe")
             == .system(try #require(URL(string: "https://maps.apple.com/?q=cafe"))))
     #expect(ContextLink(destination: "shortcuts://run-shortcut?name=x") == nil)
+    // The app's own deep link goes back to the app, never read as a `life:` ref (answer-deep-link-no-ref).
+    let deepLink = "life://open?kind=decision&ref=dec_0123456789ab"
+    #expect(ContextLink(destination: deepLink) == .system(try #require(URL(string: deepLink))))
     // Maps' web host opens Maps only over the web: another app's scheme on that host opens nothing.
     #expect(ContextLink(destination: "shortcuts://maps.apple.com/?q=cafe") == nil)
     let blocks = ContextMarkdown.blocks("[Run it](shortcuts://run-shortcut?name=x)")
