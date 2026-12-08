@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { madeBy } from "@life/server/src/memory/record-fixtures";
+import { madeBy } from "@life/server/src/test-data/record-fixtures";
 import type { Episode } from "@life/server/src/records/episode";
 import { timelineScore } from "./timeline";
 

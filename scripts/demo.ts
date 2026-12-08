@@ -18,7 +18,7 @@ import {
 } from "@life/server/src/memory/page-format";
 import { ownerHold } from "@life/server/src/memory/pages";
 import { readMe } from "@life/server/src/memory/read-truth";
-import { madeBy, unit } from "@life/server/src/memory/record-fixtures";
+import { madeBy, unit } from "@life/server/src/test-data/record-fixtures";
 import { MatterEvent } from "@life/server/src/records/matter-event";
 import { Matter } from "@life/server/src/records/matter-version";
 
