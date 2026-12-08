@@ -594,11 +594,11 @@ test("the send guard lets every tool of the door through", async () => {
 
 // Each tool declares the roles whose door lists it (`doorRoles`): the main session its acts on his words, the caretaker
 // and workers their own work; the caretaker alone reads a complaint, and fixes his memory and Life's code on one. Pinned
-// here, with what each role's door costs its agent to read, capped at its size on 8 Dec 2026 (lowered as texts shrink):
-// its longest description and all of them, in characters.
+// here, with what each role's door costs its agent to read, capped at its size on 8 Dec 2026, once the shared writes show
+// their whole text there (lowered as texts shrink): its longest description and all of them, in characters.
 const ROLE_DOORS = {
   caretaker: {
-    longest: 3794,
+    longest: 4289,
     tools: [
       "answer_question",
       "code_in_t3",
@@ -619,10 +619,10 @@ const ROLE_DOORS = {
       "set_wait",
       "write_notes",
     ],
-    total: 13_885,
+    total: 15_223,
   },
   main: {
-    longest: 3794,
+    longest: 4289,
     tools: [
       "change_appointment",
       "change_design",
@@ -642,10 +642,10 @@ const ROLE_DOORS = {
       "tell_agent",
       "tell_life",
     ],
-    total: 16_167,
+    total: 20_203,
   },
   worker: {
-    longest: 3794,
+    longest: 4289,
     tools: [
       "answer_question",
       "code_in_t3",
@@ -663,7 +663,7 @@ const ROLE_DOORS = {
       "set_wait",
       "write_notes",
     ],
-    total: 10_594,
+    total: 11_078,
   },
 };
 

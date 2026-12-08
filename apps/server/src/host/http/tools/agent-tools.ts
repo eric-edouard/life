@@ -142,10 +142,10 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
     return done;
   },
   says: [
-    'His token only, his ask of the desk: start on a matter (`step`; his words its goal), start a new agent (his words its brief), `stop` or `resume` one, `re_point`, `rename`, `change_model`, `continue_on_mac` (his app only). The desk acts within seconds; returns what it did or why not. Each change: `fetch("ask/change_registered_agent")`.',
+    'His token only, his ask of the desk: start on a matter (`step`; his words its goal), start a new agent (his words its brief), `stop` or `resume` one, `re_point`, `rename`, `change_model`, `hand_over`, `continue_on_mac` (his app only). The desk acts within seconds; returns what it did or why not. Each change: `fetch("ask/change_registered_agent")`.',
     [
-      "Start on a matter (`step`: the matter's id or a step's; it goes to the agent that takes it: a coding-capable one when its project has a repo, else the default; his words, verbatim, are its goal, saved as his), or start a new agent (in `folder`, else a folder of its own), with `name`, `runtime`, `model`, `effort`, else the desk's defaults, his words its brief; `stop` or `resume` one; `re_point` it to another",
-      "matter (`step`); `rename` it (`name`); `change_model`; `continue_on_mac` (his app only). Recorded as his ask of the desk, which acts within seconds; returns what it did or why not.",
+      "Start on a matter (`step`: the matter's id or a step's; it goes to the agent that takes it: a coding-capable one when its project has a repo, else the default; his words, verbatim, are its goal, saved as his), or start a new agent (in `folder`, else a folder of its own), with `name`, `runtime`, `model`, `effort`, else the desk's defaults, his words its brief; `stop` or `resume` one; `re_point` it to another matter (`step`); `rename` it (`name`); `change_model`; `hand_over` (`step` with `agent`, the",
+      "matter to that agent; `step` with `runtime`, the matter to a new agent of its own there; `agent` with `runtime`, the whole agent there; the new holder is told what the old session did since its notes, and the move's phase is then on `read_matter`); `continue_on_mac` (his app only). Never on the main session itself. Recorded as his ask of the desk, which acts within seconds (Ask Life only: the same change twice in one ask is done once); returns what it did or why not.",
     ].join(" "),
   ],
 });

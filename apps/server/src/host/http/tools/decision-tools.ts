@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { PUSH_ID } from "../../../core/push";
 import { MAX_PAGE } from "../../../memory/changes";
-import { DecisionRequest } from "../../../memory/decisions/decision-request";
+import {
+  DECISION_RULES,
+  DecisionRequest,
+} from "../../../memory/decisions/decision-request";
 import { askRevision } from "../../../memory/decisions/decision-revision";
 import { editDraftByHand } from "../../../memory/hand-edit";
 import { isoDateTime } from "../../../records/fields";
@@ -50,8 +53,10 @@ export const REQUEST_DECISION = sharedWrite({
       'a `cursor` for `read_new_events`. A chat another card holds, and what comes back: `fetch("ask/request_decision")`.',
     ].join(" "),
     [
-      "A draft into a chat another asker's open card holds waits on it (the result's `waits`): asked once that card settles, or after 10 minutes, replacing it (his Send withdraws it). Holding a chat yourself, `keep` a card waiting on yours (its id, with `why`), or ask one card for both with `merges` (its id). Returns its id, `deepLink` (`life://open?…`, opens this card directly in the Life app), `shown` (what his phone actually renders, including any hidden buttons or footers), and",
-      "to an agent a `cursor`: poll `read_new_events` from it for `decision.answered` (his answer) and `decision.lapsed` (no answer by the deadline: take `onSilence`). His card also shows in the nightly report.",
+      `Ask the owner one decision (one open at a time per matter). ${DECISION_RULES} A desk agent's card first comes back as its preview, as his phone shows it, and nothing is asked: read it as he will, run the self-check, then repeat it unchanged with \`previewed\` to ask it, or change it; one through the connector, or the main session's (\`said\`), is asked at once, \`shown\` in the response. The subject may be any matter you hold, or one of its steps (at the door, none given: this turn's matter's id,`,
+      `so for \`ends: "step"\` name the open step): a card on another assignment's matter is filed under it, and his answer wakes that one; a matter you do not hold is refused. Or \`withdraw\` (a card you asked; at the door, one of this turn's assignment, or filed under another and withdrawn from its turn) with \`why\`. A draft into a chat another asker's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and his`,
+      "Send withdraws it. Another card waiting on yours (`draft.contested` wakes a desk agent): read it (`read_decision`), then yield (`withdraw` yours), merge (one card for both: `merges` its id; yours is withdrawn and its asker hears his answer too) or keep (`keep` its id, with `why`: it waits until yours settles, and its asker reads why). `draft.kept`: the holder kept its card against yours: read why (`read_decision` yours), then withdraw yours or let it wait. Returns its id and `shown` (what his phone",
+      "actually renders, hidden buttons and footers included); at the connector also `deepLink` (`life://open?…`, opens this card in the Life app) and, to a paired agent, a `cursor`: poll `read_new_events` from it for `decision.answered` (his answer) and `decision.lapsed` (no answer by the deadline: take `onSilence`). A desk agent's card: his answer wakes it. His card also shows in the nightly report.",
     ].join(" "),
   ],
 });
