@@ -47,7 +47,6 @@ import {
   readImessageHolding,
   readSharedPictures,
 } from "../sources/imessage";
-import { readEndedLineCalls } from "../sources/line-calls";
 import {
   incomingMail,
   newestMail,
@@ -164,6 +163,7 @@ const LISTED: Descriptor[] = [
     group: isWhatsappGroup,
     // A 1:1 chat's handle: its phone, else its `@lid` (read as its phone where the bridge knows it).
     handleOf: (key: string) => phoneOf(key) ?? whatsappHandleOf(key),
+    hasTwoCallRecords: true,
     incoming: (from?: number) => incomingArchived("whatsapp", "id", from),
     kind: "chat",
     label: "WhatsApp",
@@ -219,10 +219,7 @@ const LISTED: Descriptor[] = [
     silentAfter: 72 * HOUR,
     store: { copies: "calls", copy: copyPhone },
   },
-  ...NETWORKS.filter((n: Network) => !n.readByItsApp).map((n) => ({
-    ...bridgedSource(n),
-    ...(n.name === "line" ? { readEnded: readEndedLineCalls } : {}),
-  })),
+  ...NETWORKS.filter((n: Network) => !n.readByItsApp).map(bridgedSource),
   {
     chatDays: 30,
     // Every issue is a thread of many: never a 1:1 chat.
@@ -306,6 +303,7 @@ const LISTED: Descriptor[] = [
     read: (since, before) => readGmail(since, undefined, before),
     readSentTo: (addresses, since) => readGmailSentTo(addresses, since),
     send: gmailSend(),
+    setupBy: "google",
     silentAfter: 12 * HOUR,
     store: { copies: "messages", copy: copyGmail },
   },
@@ -438,6 +436,7 @@ const LISTED: Descriptor[] = [
     name: "apple-health",
     newest: newestAppleHealth,
     read: readAppleHealth,
+    setupBy: "phone",
     silentAfter: 48 * HOUR,
   },
   // His photo library, read in place from Photos' own store: Photos keeps its history, so nothing is copied.
@@ -490,8 +489,14 @@ export const enabledSources = <T extends Descriptor>(
   on = settings().sources
 ) => all.filter((s) => on.includes(s.name));
 
-/** Whether the `told-life` source is on: else nothing would read what `tell_life` keeps. */
-export const isToldLife = () => settings().sources.includes("told-life");
+/**
+ * Whether source `name` is among `sources` (those he turned on; `readySources()` for those readable now): for a step
+ * that calls that one source's own reader. Anything else asks a source's kind or what it can do, never its name.
+ */
+export const isSourceOn = (
+  name: SourceName,
+  sources: readonly Descriptor[] = enabledSources()
+) => sources.some((s) => s.name === name);
 
 export type Archived = Descriptor & { store: AppStore };
 /**

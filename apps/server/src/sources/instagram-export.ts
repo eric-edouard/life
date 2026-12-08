@@ -13,8 +13,15 @@ import { z } from "zod";
 import { clock } from "../core/clock";
 import { openReadOnly } from "../core/sqlite";
 import { ARCHIVE, archiveDb } from "./archived";
-import { asReadOf, insertVersions, openBridged, portalsOf } from "./bridged";
+import {
+  asReadOf,
+  insertVersions,
+  openBridged,
+  portalsOf,
+  readBridged,
+} from "./bridged";
 import { BRIDGES, readHomeserverRooms } from "./matrix";
+import { NETWORKS, type Network } from "./networks";
 
 // Instagram's own export of his account (Meta's "Download your information", JSON), brought into the Instagram
 // archive as export rows (docs/sources.md): each chat's messages land in the chat the bridge or Beeper already
@@ -398,6 +405,13 @@ const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
  * ponytail: two messages of one side in one chat at the same millisecond are one; a message the archive holds over
  * 2 s away or under other words is doubled (about 44 of 1,400 on his archive).
  */
+/** The messages whose files an export brought, written from `since` on: what an import describes. */
+export const readExportFileEvents = (since: Date) =>
+  readBridged(
+    NETWORKS.find((n) => n.name === NETWORK) as Network,
+    since
+  ).filter((e) => e.files?.some((f) => f.ref.startsWith(`${NETWORK}:export:`)));
+
 export function copyInstagramExport(
   folder: string,
   o: { archive?: string; bridges?: string; dry?: boolean; now?: number } = {}

@@ -6,6 +6,7 @@ import { addressBeyond, ocrText } from "../sources/photos";
 import { WEB } from "../sources/screen";
 import { deletedEventsOf, isGone } from "./deletions";
 import { deletionsNow } from "./memory-files";
+import { kindOf } from "./sources";
 import { dayUnitId } from "./unit-ids";
 import { localDate, offsetAt, time, windowRanges } from "./zones";
 
@@ -33,7 +34,7 @@ export function screenDayStintRuns(
   const dates = new Map<string, ReturnType<typeof windowRanges>>();
   let deleted: ReturnType<typeof deletionsNow> | undefined;
   return events.flatMap((original) => {
-    if (original.source !== "screen") {
+    if (kindOf(original.source) !== "screen") {
       return [{ event: original }];
     }
     deleted ??= deletionsNow();

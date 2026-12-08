@@ -170,11 +170,9 @@ export function isDoneOf(
   }
 }
 
-/** Whether setup leaves a source out: Gmail (Google's row turns it on), Apple Health (the phone does), an export not imported. */
+/** Whether setup leaves a source out: one something else turns on (`setupBy`), an export not imported. */
 export const isHiddenInSetupOf = (d: Descriptor, r: IntegrationReads) =>
-  d.name === "gmail" ||
-  d.name === "apple-health" ||
-  (d.imported === true && !r.on.has(d.name));
+  d.setupBy !== undefined || (d.imported === true && !r.on.has(d.name));
 
 /** An integration's facts, from its registry entry and the reads: the one builder the snapshot and the list share. */
 export function integrationFactsOf(

@@ -461,12 +461,16 @@ export function callWindowsOf({ at, phoneCall }: SourceEvent) {
 export const isAnsweredCall = ({ phoneCall: call, source }: SourceEvent) =>
   Boolean(call?.answeredElsewhere) ||
   (Boolean(call?.seconds) &&
-    !(source === "whatsapp" && call?.history && call.history.seconds <= 0));
+    !(
+      call?.history &&
+      call.history.seconds <= 0 &&
+      sourceOf(source).hasTwoCallRecords
+    ));
 
-/** Exact cuts use the shared part of two agreeing WhatsApp records. */
+/** Exact cuts use the shared part of two agreeing records (`hasTwoCallRecords`: WhatsApp's). */
 export function callSpanOf(e: SourceEvent) {
   const [first, second] = callWindowsOf(e);
-  if (e.source !== "whatsapp") {
+  if (!sourceOf(e.source).hasTwoCallRecords) {
     return first;
   }
   if (
@@ -484,7 +488,7 @@ export function callSpanOf(e: SourceEvent) {
 
 export function callLine(e: SourceEvent, showWindow = true) {
   const call = e.phoneCall;
-  if (e.source !== "whatsapp" || !call) {
+  if (!(call && sourceOf(e.source).hasTwoCallRecords)) {
     return storedCallLine(e);
   }
   const kind = call.video ? "video call" : "audio call";

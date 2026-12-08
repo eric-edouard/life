@@ -8,9 +8,12 @@ import { setSettings, settings } from "../core/settings";
 import { readPeople } from "../memory/who";
 import type { SourceEvent } from "../records/source";
 import { ARCHIVE, archiveDb } from "../sources/archived";
-import { openBridged, readEndedBridgedCalls } from "../sources/bridged";
+import {
+  openBridged,
+  readEndedBridgedCalls,
+  readEndedLineCalls,
+} from "../sources/bridged";
 import { toAppleS } from "../sources/imessage";
-import { readEndedLineCalls } from "../sources/line-calls";
 import { NETWORKS } from "../sources/networks";
 import { proto, whatsappFixture } from "../sources/store-fixtures";
 import { copyWhatsapp, readEndedWhatsappCalls } from "../sources/whatsapp";

@@ -19,7 +19,7 @@ import {
   readIndex,
   readInferred,
 } from "./memory-files";
-import { enabledSources, sourceOf } from "./sources";
+import { isSourceOn, sourceOf } from "./sources";
 import { nameKey, UNKNOWN } from "./units";
 
 // The contact people (docs/glossary.md): who a handle is, as his Contacts name it, for the handles his messages hold.
@@ -182,8 +182,9 @@ function seenHandles() {
  * birthday and the rest still come from his Mac's Contacts (`memory/details.ts`).
  */
 async function googleCards(): Promise<Contact[]> {
-  const gmailOn = enabledSources().some((d) => d.name === "gmail");
-  return gmailOn ? readGoogleContacts(await readGoogleAccounts()) : [];
+  return isSourceOn("gmail")
+    ? readGoogleContacts(await readGoogleAccounts())
+    : [];
 }
 
 /**
