@@ -59,13 +59,13 @@ public struct CaptureConfiguration: Sendable {
 /// Every Pendant event (a status push, a recording change, a live storage-session marker, a reconnect) also decisions
 /// for pages the stream did not bring (`catchUp`). No timer drives background work.
 public actor DrainCoordinator {
-    private enum StatusPurpose {
+    enum StatusPurpose {
         case drain
         case confirmRecording
         case refresh
     }
 
-    private struct Session {
+    struct Session {
         let generation: UInt64
         let peripheral: UUID
         let kind: DeviceKind
@@ -105,24 +105,24 @@ public actor DrainCoordinator {
         var isLetGoWaiting = false
     }
 
-    private let transport: any PendantTransport
-    private let sink: any PageSink
+    let transport: any PendantTransport
+    let sink: any PageSink
     private var scanKind: DeviceKind?
-    private let deviceIDs: @Sendable (DeviceKind) -> String
+    let deviceIDs: @Sendable (DeviceKind) -> String
     /// The connected pendant's slot in the store. Settling a page uses its drain's kind instead.
-    private var deviceID: String { deviceIDs(session?.kind ?? status.deviceKind ?? .limitless) }
-    private let configuration: CaptureConfiguration
-    private let now: @Sendable () -> Date
+    var deviceID: String { deviceIDs(session?.kind ?? status.deviceKind ?? .limitless) }
+    let configuration: CaptureConfiguration
+    let now: @Sendable () -> Date
     /// Every timer's clock, so tests can move time on instead of waiting for it.
-    private let clock: any Clock<Duration>
+    let clock: any Clock<Duration>
     private let statusContinuation: AsyncStream<CaptureStatus>.Continuation
-    private var connection = ConnectionMachine()
+    var connection = ConnectionMachine()
     private var recording = RecordingControl()
-    private var session: Session?
-    private var drainCounter: UInt64 = 0
-    private var measuredAudio: (seconds: Double, pages: Int) = (0, 0)
+    var session: Session?
+    var drainCounter: UInt64 = 0
+    var measuredAudio: (seconds: Double, pages: Int) = (0, 0)
     private var sound = SoundEvidence()
-    private var persistTasks: [Task<Void, Never>] = []
+    var persistTasks: [Task<Void, Never>] = []
     /// Stamped from this actor every `beatInterval` while `run` runs (`stampBeat`); `FreezeWatch` reads it off the
     /// actor (`lastBeat`) to notice when no task runs here at all.
     private nonisolated let beat = Mutex(Date.distantPast)
@@ -136,7 +136,7 @@ public actor DrainCoordinator {
 
     /// Latest snapshot first, then every change. Single consumer.
     public nonisolated let statusUpdates: AsyncStream<CaptureStatus>
-    public private(set) var status = CaptureStatus() {
+    public internal(set) var status = CaptureStatus() {
         didSet { if status != oldValue { statusContinuation.yield(status) } }
     }
 
@@ -269,7 +269,7 @@ public actor DrainCoordinator {
         }
     }
 
-    private func apply(_ effects: [ConnectionEffect]) async {
+    func apply(_ effects: [ConnectionEffect]) async {
         status.connection = connection.state
         for effect in effects {
             switch effect {
@@ -366,7 +366,7 @@ public actor DrainCoordinator {
 
     /// Encodes before the first await so request ids are registered before any reply can arrive.
     @discardableResult
-    private func send(_ command: PendantCommand, _ generation: UInt64, purpose: StatusPurpose? = nil) async
+    func send(_ command: PendantCommand, _ generation: UInt64, purpose: StatusPurpose? = nil) async
         -> Int64?
     {
         guard var current = session, current.generation == generation,
@@ -424,7 +424,7 @@ public actor DrainCoordinator {
         await apply(connection.handle(.unresponsive(current.peripheral)))
     }
 
-    private func query(_ purpose: StatusPurpose, _ generation: UInt64) async {
+    func query(_ purpose: StatusPurpose, _ generation: UInt64) async {
         guard let requestID = await send(.getDeviceStatus, generation, purpose: purpose) else { return }
         let timeout = configuration.replyTimeout
         Task {
@@ -549,7 +549,7 @@ public actor DrainCoordinator {
     /// Returns the unsaved pages: the newest ones, past the run the phone has (`PageSink.savedIndex`: held pages
     /// count as saved).
     @discardableResult
-    private func updateBacklog(_ storage: StorageState, savedThrough stored: UInt64?, base: UInt64, at: Date) -> UInt64
+    func updateBacklog(_ storage: StorageState, savedThrough stored: UInt64?, base: UInt64, at: Date) -> UInt64
     {
         let beforeOldest = Int64(storage.oldestPage) - 1
         let savedThrough = max(stored.map { Int64(clamping: $0 - base) } ?? beforeOldest, beforeOldest)
@@ -562,476 +562,6 @@ public actor DrainCoordinator {
         return unsaved
     }
 
-    // MARK: Drain
-
-    /// A status can arrive before the page the Pendant just sealed, so one more page behind is still in flight.
-    private static let sealedPageInFlight: Int64 = 1
-
-    /// Something happened on the Pendant (a status push, a recording change, a live storage-session marker): fetch what
-    /// the open stream has not brought. The page being written arrives by itself once sealed, so it doesn't count.
-    /// Event-driven, so it works in background wakes where no timer runs, and cheap: no write when the stream is
-    /// current.
-    private func catchUp(_ generation: UInt64) async {
-        guard let current = session, current.generation == generation else { return }
-        if current.tailing, let through = current.streamedThrough, streamIsCurrent(through: through) { return }
-        await startCycle(generation)
-    }
-
-    /// Whether pages through `index` are all the Pendant's last status says it sealed, short of the one in flight.
-    private func streamIsCurrent(through index: UInt64) -> Bool {
-        guard let newest = status.storage?.value.newestPage else { return false }
-        return Int64(clamping: index) >= newest - 1 - Self.sealedPageInFlight
-    }
-
-    private func startCycle(_ generation: UInt64) async {
-        guard let current = session, current.generation == generation else { return }
-        guard current.drain == nil, !current.awaitingInfo, !current.queries.contains(where: { $0.purpose == .drain })
-        else {
-            // Coalesced: the drain or query under way answers it, then one more look (`finish`).
-            session?.catchUpPending = true
-            return
-        }
-        // The clock must be synced on every (re)connect and cycle, or recording can't restart after a reset.
-        let millis = Int64(max(0, now().timeIntervalSince1970 * 1000))
-        // A trusted press since the last set says how far off the RTC is now, just before this set.
-        let reading = current.clockOffsetMillis.map { millis + $0 }
-        if await send(.setCurrentTime(unixMillis: UInt64(millis)), generation) != nil, current.kind.anchorsClock {
-            session?.clockSet = (millis, reading)
-            session?.clockOffsetMillis = nil
-        }
-        status.sync = .requestingStatus
-        if current.life == nil { await identify(generation) } else { await query(.drain, generation) }
-        // After the drain query is registered, so this await can't let a second cycle start.
-        await transport.readBattery()
-    }
-
-    /// Asks which Pendant this is and which flash life it's in, once per connection, before its first drain.
-    private func identify(_ generation: UInt64) async {
-        session?.awaitingInfo = true
-        guard await send(.getDeviceInfo, generation) != nil else { return }
-        let timeout = configuration.replyTimeout
-        Task {
-            try? await clock.sleep(for: timeout)
-            await self.identityTimedOut(generation)
-        }
-    }
-
-    private func identityTimedOut(_ generation: UInt64) async {
-        guard let current = session, current.generation == generation, current.awaitingInfo else { return }
-        // Writes are silently dropped when another host holds the bond.
-        guard current.hasReplied else { return await apply(connection.handle(.unresponsive(current.peripheral))) }
-        await identified(nil, generation)
-    }
-
-    /// Without `DeviceInfo` the current life is kept; a re-used index still starts a new one.
-    private func identified(_ info: DeviceInfo?, _ generation: UInt64) async {
-        guard session?.generation == generation, session?.awaitingInfo == true else { return }
-        let life: FlashLife
-        do {
-            life = try await sink.flashLife(deviceID: deviceID, evidence: info?.flashLifeEvidence)
-        } catch {
-            guard session?.generation == generation else { return }
-            session?.awaitingInfo = false
-            status.sync = .failed(.storage(String(describing: error)))
-            return
-        }
-        guard session?.generation == generation else { return }
-        session?.awaitingInfo = false
-        session?.life = life
-        await query(.drain, generation)
-    }
-
-    private func beginDrain(_ storage: StorageState, unsaved: UInt64, _ generation: UInt64) async {
-        guard let current = session, current.generation == generation, let base = current.life?.base else { return }
-        // This reply is newer than any trigger before it.
-        session?.catchUpPending = false
-        guard current.drain == nil else {
-            // A pushed page is being saved: look again once it is.
-            session?.catchUpPending = true
-            return
-        }
-        // With the stream open, the page being written arrives by itself once sealed.
-        let pending: Int64 = current.tailing ? 1 : 0
-        let saved =
-            current.verified.map {
-                $0.lowerBound <= storage.oldestPage && Int64($0.upperBound) >= storage.newestPage - pending
-            } ?? false
-        // A download that brings nothing new is skipped: always while the stream is open (pushed pages ACK as they
-        // settle), and in observe mode, where nothing is ACKed, also when it is closed.
-        if storage.backlogPages == 0 || (saved && (current.tailing || configuration.ackPolicy == .observe)) {
-            if !current.kind.holdsLink {
-                status.sync = .caughtUp(at: now())
-                return await letGo(generation)
-            }
-            if !current.tailing {
-                // Open the stream for the pages the Pendant seals from now on.
-                session?.tailing = true
-                await send(.setDownloadMode(.download), generation)
-            }
-            // Nothing to read on flash: a NOT_RECORDING report waiting on its evidence is a plain pause.
-            await applyRecording(.flash(nil), generation)
-            status.sync = .caughtUp(at: now())
-            return
-        }
-        drainCounter += 1
-        var drain = Drain(
-            id: drainCounter, kind: current.kind, base: base, oldest: storage.oldestPage,
-            newest: UInt64(storage.newestPage),
-            progress: DrainProgress(expected: unsaved, received: 0, settled: 0))
-        drain.firstUnsaved = UInt64(storage.newestPage) + 1 - unsaved
-        session?.drain = drain
-        session?.tailing = false
-        status.sync = .downloading(drain.progress)
-        await send(.setDownloadMode(.download), generation)
-        watchForIdleDownload(generation, drain.id)
-    }
-
-    private func enqueue(_ page: StorageBuffer, _ generation: UInt64) {
-        if session?.generation == generation, session?.drain == nil { startTail(at: page) }
-        // Pages with neither a drain nor an open stream are ignored; nothing was ACKed, so they come back next drain.
-        guard
-            let start = updateDrain(
-                generation, nil,
-                { drain -> Bool in
-                    drain.queue.append(page)
-                    drain.progress.received += 1
-                    if page.index >= drain.newest { drain.downloadFinished = true }
-                    if !drain.pushed { status.sync = .downloading(drain.progress) }
-                    let start = !drain.isPersisting
-                    drain.isPersisting = true
-                    return start
-                })
-        else { return }
-        let through = max(session?.streamedThrough ?? page.index, page.index)
-        session?.streamedThrough = through
-        guard start, let id = session?.drain?.id else { return }
-        // ponytail: handles are kept only for `waitForPersistence`; the last few are enough.
-        persistTasks = persistTasks.suffix(15) + [Task { await self.persistLoop(generation, id) }]
-    }
-
-    /// A page the Pendant pushed by itself on the open stream gets a small drain of its own. It continues this
-    /// connection's verified run (or starts at the Pendant's oldest page), so the usual fencing, gap and ACK rules
-    /// hold: a run that doesn't reach it never ACKs it.
-    private func startTail(at page: StorageBuffer) {
-        guard let current = session, current.tailing, let base = current.life?.base,
-            let oldest = current.verified?.lowerBound ?? status.storage?.value.oldestPage
-        else { return }
-        drainCounter += 1
-        var drain = Drain(
-            id: drainCounter, kind: current.kind, base: base, oldest: oldest, newest: page.index,
-            progress: DrainProgress(expected: 1, received: 0, settled: 0))
-        drain.pushed = true
-        drain.settledThrough = current.verified?.upperBound
-        drain.settledSinceAck = current.unackedTail
-        session?.drain = drain
-    }
-
-    private func persistLoop(_ generation: UInt64, _ id: UInt64) async {
-        while case let (page, base, kind)? = updateDrain(
-            generation, id, { $0.queue.isEmpty ? nil : ($0.queue.removeFirst(), $0.base, $0.kind) }) ?? nil
-        {
-            let settled: Settled
-            var carriedInto: FlashLife?
-            do {
-                settled = try await settle(page, base: base, kind: kind)
-                // A ring that freed what it sent can't send it again: the drain carries on into a new life.
-                if case .otherFlashLife(let index) = settled, carriesDrainIntoNewLife(kind) {
-                    carriedInto = try await sink.startNewFlashLife(
-                        deviceID: deviceIDs(kind), reason: Self.reused(index))
-                }
-            } catch {
-                guard updateDrain(generation, id, { _ in () }) != nil else { return }
-                session?.drain = nil
-                let detail = String(describing: error)
-                status.incidents.insert(.storageWriteFailed(detail))
-                status.sync = .failed(.storage(detail))
-                // Stop the stream while nothing can be saved; the next cycle opens it again.
-                session?.tailing = false
-                await send(.setDownloadMode(.recordOnly), generation)
-                return await letGo(generation)
-            }
-            // Fence: if the connection or drain changed while we awaited, this work may never ACK.
-            guard let ackDue = updateDrain(generation, id, { record(settled, in: &$0) }) else { return }
-            if case .otherFlashLife(let index) = settled {
-                guard let carriedInto else { return await startNewFlashLife(Self.reused(index), generation) }
-                carry(page, into: carriedInto, generation, id)
-                continue
-            }
-            if ackDue { await acknowledge(generation, id) }
-        }
-        let finished = updateDrain(generation, id) { drain -> Bool in
-            drain.isPersisting = false
-            return drain.downloadFinished
-        }
-        if finished == true { await finish(generation, id) }
-    }
-
-    /// Makes one page durable, records it as an explicit gap with the device's evidence, or holds it on the Pendant.
-    private func settle(_ page: StorageBuffer, base: UInt64, kind: DeviceKind) async throws -> Settled {
-        let key = PageKey(deviceID: deviceIDs(kind), index: base + page.index)
-        // The Pendant says the audio is gone. A page already stored stays kept: the Pendant re-sent one it had cleared
-        // and can no longer read.
-        if let error = page.error {
-            let reason: GapReason = error == .readFailed ? .deviceReadFailed : .deviceCorrupt
-            return try await sink.recordGap(key, reason: reason, evidence: page.raw)
-                ? .gap(page.index, reason) : .kept(page.index, stored: nil)
-        }
-        // Audio we can't use yet stays on the Pendant until the owner accepts it as a gap.
-        func hold(_ reason: HeldReason) async throws -> Settled {
-            try await sink.recordHeld(key, reason: reason, evidence: page.raw)
-                ? .gap(page.index, reason.gap) : .held(page.index, reason)
-        }
-        let content: DecodedPage
-        do {
-            content = try kind.decodePage(page.raw)
-        } catch {
-            return try await hold(.undecodable(detail: String(describing: error)))
-        }
-        guard let timestamp = content.timestampMillis, let millis = Int64(exactly: timestamp) else {
-            return try await hold(.undecodable(detail: "flash page has no timestamp"))
-        }
-        if content.encrypted { return try await hold(.encrypted) }
-        let raw = RawPage(
-            key: key, session: page.session, deviceTimeMillis: millis, payload: page.raw, receivedAt: now())
-        switch try await sink.persist(raw) {
-        case .stored:
-            return .kept(page.index, stored: (Double(content.packets.count) * 0.02, page.raw.count))
-        case .duplicate: return .kept(page.index, stored: nil)
-        case .conflict: return .conflict(page.index)
-        case .indexReused: return .otherFlashLife(page.index)
-        }
-    }
-
-    /// The Pendant's flash restarted (cleared or reset) without its identity saying so: it re-used an index with
-    /// another device time, or an Omi's ring numbers fell below what the phone holds. Stop, then drain again into a new
-    /// flash life, where no old receipt can match.
-    private func startNewFlashLife(_ reason: String, _ generation: UInt64) async {
-        guard session?.generation == generation else { return }
-        session?.drain = nil
-        session?.verified = nil
-        session?.streamedThrough = nil
-        session?.tailing = false
-        await send(.setDownloadMode(.recordOnly), generation)
-        guard let life = try? await sink.startNewFlashLife(deviceID: deviceID, reason: reason) else {
-            status.sync = .failed(.storage("could not start a new flash life"))
-            return await letGo(generation)
-        }
-        guard session?.generation == generation else { return }
-        session?.life = life
-        await startCycle(generation)
-    }
-
-    private static func reused(_ index: UInt64) -> String { "page \(index) came back with another device time" }
-
-    /// Only an Omi whose firmware frees records on delivery (`OmiFirmware`): there the ring can't send a clashing
-    /// record again. On custody firmware the ring keeps every record not ADVANCEd, so a clash starts a fresh drain into
-    /// the new life, and a held or conflicting page earlier in the drain still stops the ACK.
-    private func carriesDrainIntoNewLife(_ kind: DeviceKind) -> Bool {
-        kind.carriesDrainIntoNewLife && OmiFirmware.freesOnDelivery(status.firmwareRevision)
-    }
-
-    /// The clashing page and the rest of the queue go into `life` and the drain goes on. Its run starts again at that
-    /// page, so no receipt of the old life vouches for the new one.
-    private func carry(_ page: StorageBuffer, into life: FlashLife, _ generation: UInt64, _ id: UInt64) {
-        let carried: Void? = updateDrain(generation, id) { drain in
-            drain.base = life.base
-            drain.oldest = page.index
-            drain.settledThrough = nil
-            drain.settledAhead = []
-            drain.settledSinceAck = 0
-            drain.queue.insert(page, at: 0)
-        }
-        guard carried != nil else { return }
-        session?.life = life
-        session?.verified = nil
-    }
-
-    /// Returns whether a batched ACK is due.
-    private func record(_ settled: Settled, in drain: inout Drain) -> Bool {
-        let index: UInt64
-        var phase: DrainPhase?
-        switch settled {
-        case .kept(let kept, let stored):
-            index = kept
-            if let stored {
-                measuredAudio = (measuredAudio.seconds + stored.audioSeconds, measuredAudio.pages + 1)
-                status.saved.bytes += stored.bytes
-                if drain.pushed { status.saved.pushed += 1 } else { status.saved.pulled += 1 }
-            } else {
-                status.saved.duplicates += 1
-            }
-            clearIncidents { if case .storageWriteFailed = $0 { true } else { false } }
-        case .gap(let gap, let reason):
-            index = gap
-            phase = .gapRecorded(index: gap, reason: reason)
-        case .conflict(let conflict):
-            status.incidents.insert(.integrityConflict(index: conflict))
-            return false
-        case .held(let held, .encrypted):
-            status.incidents.insert(.encryptedAudio(index: held))
-            return false
-        case .held(let held, .undecodable):
-            status.incidents.insert(.undecodablePage(index: held))
-            return false
-        case .otherFlashLife:
-            return false
-        }
-        drain.markSettled(index)
-        if index >= drain.firstUnsaved { drain.progress.settled += 1 }
-        drain.settledSinceAck += 1
-        if let phase {
-            status.sync = phase
-        } else if !drain.pushed {
-            status.sync = drain.downloadFinished ? .persisting(drain.progress) : .downloading(drain.progress)
-        }
-        return drain.settledSinceAck >= configuration.ackBatchSize
-    }
-
-    /// Sends `DeleteFlashPage` for the most the sink authorizes, capped by this drain's own evidence.
-    private func acknowledge(_ generation: UInt64, _ id: UInt64) async {
-        guard
-            let drain = updateDrain(
-                generation, id,
-                { drain -> Drain in
-                    drain.settledSinceAck = 0
-                    return drain
-                })
-        else { return }
-        // Observe mode never sends DeleteFlashPage.
-        guard configuration.ackPolicy == .acknowledge, drain.settledThrough != nil else { return }
-        let authorized = try? await sink.ackableIndex(deviceID: deviceID, startingAt: drain.base + drain.oldest)
-        // Fence: the answer belongs to this drain only if it is still the live one.
-        guard let current = updateDrain(generation, id, { $0 }), let authorized = authorized ?? nil,
-            let settled = current.settledThrough
-        else { return }
-        // Back to the Pendant's own index: the sink answers in store indices, at least `base + oldest`.
-        let target = min(authorized - current.base, settled)
-        guard target >= current.oldest, current.acked.map({ target > $0 }) ?? true else { return }
-        status.sync = .acking(throughIndex: target)
-        guard let requestID = await send(.acknowledge(throughIndex: target), generation) else { return }
-        guard updateDrain(generation, id, { $0.acked = target }) != nil else { return }
-        guard session?.codec.awaitsAcknowledgeReply == true else {
-            status.lastAcknowledgedIndex = target
-            return
-        }
-        session?.acksInFlight[requestID] = target
-        let timeout = configuration.replyTimeout
-        Task {
-            try? await clock.sleep(for: timeout)
-            await self.acknowledgeTimedOut(requestID, generation)
-        }
-    }
-
-    /// An ACK never answered freed nothing as far as the phone knows; a ring that never answers must not keep the link.
-    private func acknowledgeTimedOut(_ requestID: Int64, _ generation: UInt64) async {
-        guard session?.generation == generation, session?.acksInFlight.removeValue(forKey: requestID) != nil else {
-            return
-        }
-        await letGoIfWaiting(generation)
-    }
-
-    private func letGoIfWaiting(_ generation: UInt64) async {
-        guard let current = session, current.generation == generation, current.isLetGoWaiting,
-            current.acksInFlight.isEmpty
-        else { return }
-        session?.isLetGoWaiting = false
-        await letGo(generation)
-    }
-
-    private func finish(_ generation: UInt64, _ id: UInt64) async {
-        guard
-            let drain = updateDrain(
-                generation, id,
-                { drain -> Drain? in
-                    guard !drain.finishing else { return nil }
-                    drain.finishing = true
-                    return drain
-                }) ?? nil
-        else { return }
-        // Download mode stays on (`Session.tailing`): pages sealed from now on arrive by themselves, if the firmware
-        // pushes them. A pushed drain ACKs in batches as it settles.
-        session?.tailing = true
-        if !drain.pushed { await acknowledge(generation, id) }
-        let start = drain.base + drain.oldest
-        let savedThrough = (try? await sink.savedIndex(deviceID: deviceID, startingAt: start)) ?? nil
-        guard
-            let (settled, flashMode, sinceAck) = updateDrain(
-                generation, id,
-                { drain -> (UInt64?, Observed<Bool>?, Int)? in
-                    // A page arrived while this awaited: its persist loop finishes the drain again.
-                    guard !drain.isPersisting else {
-                        drain.finishing = false
-                        return nil
-                    }
-                    return (drain.settledThrough, drain.flashMode, drain.settledSinceAck)
-                }) ?? nil
-        else { return }
-        session?.drain = nil
-        session?.unackedTail = sinceAck
-        // One pushed page saying nothing about the mode is not the whole flash saying nothing.
-        if flashMode != nil || !drain.pushed { await applyRecording(.flash(flashMode), generation) }
-        session?.verified = settled.map { drain.oldest...$0 }
-        // The last status, recounted at its own instant: one the Pendant pushes as a page seals comes before that
-        // page, so only now does its backlog shrink to the page being written (`FactsBuilder.savedThrough`). A status
-        // newer than `savedThrough` only counts more pages unsaved.
-        if let storage = status.storage {
-            updateBacklog(storage.value, savedThrough: savedThrough, base: drain.base, at: storage.at)
-        }
-        if let settled, settled >= drain.newest {
-            // A pushed page is caught up only with the Pendant's newest: after a download that ended early, the
-            // older pages still streaming arrive this way too.
-            if !drain.pushed || streamIsCurrent(through: settled) { status.sync = .caughtUp(at: now()) }
-        } else {
-            // A page never delivered stalls the ACK; it is never skipped.
-            status.sync = .failed(.incomplete(missingFrom: settled.map { $0 + 1 } ?? drain.oldest))
-        }
-        if !drain.pushed, session?.kind.holdsLink == false { return await letGo(generation) }
-        if session?.catchUpPending == true {
-            session?.catchUpPending = false
-            await catchUp(generation)
-        }
-    }
-
-    /// An Omi drops its audio while a phone is connected (`DeviceKind.holdsLink`): once a drain settles, let go until
-    /// the next sync connects again. Not before its ACKs are answered: custody firmware drops queued commands on
-    /// disconnect, so a write that went through has freed nothing yet.
-    private func letGo(_ generation: UInt64) async {
-        guard let current = session, current.generation == generation, !current.kind.holdsLink else { return }
-        guard current.acksInFlight.isEmpty else {
-            session?.isLetGoWaiting = true
-            return
-        }
-        await apply(connection.handle(.release(current.peripheral)))
-    }
-
-    private func watchForIdleDownload(_ generation: UInt64, _ id: UInt64) {
-        let idle = configuration.pageIdleTimeout
-        Task {
-            var received: UInt64 = 0
-            while true {
-                try? await clock.sleep(for: idle)
-                guard let drain = updateDrain(generation, id, { $0 }), !drain.downloadFinished else { return }
-                // A page came since the last look: the download is still going.
-                guard drain.progress.received == received else {
-                    received = drain.progress.received
-                    continue
-                }
-                _ = updateDrain(generation, id) { $0.downloadFinished = true }
-                if !drain.isPersisting { await finish(generation, id) }
-                return
-            }
-        }
-    }
-
-    /// Mutates the live drain only if `generation` (and `id`, when given) still match. `nil` means fenced off.
-    private func updateDrain<T>(_ generation: UInt64, _ id: UInt64?, _ body: (inout Drain) -> T) -> T? {
-        guard session?.generation == generation, var drain = session?.drain, id == nil || drain.id == id else {
-            return nil
-        }
-        let result = body(&drain)
-        session?.drain = drain
-        return result
-    }
 
     // MARK: Recording control
 
@@ -1040,7 +570,7 @@ public actor DrainCoordinator {
         await applyRecording(.requested(intent, at: now()), generation)
     }
 
-    private func applyRecording(_ event: RecordingEvent, _ generation: UInt64) async {
+    func applyRecording(_ event: RecordingEvent, _ generation: UInt64) async {
         let effects = recording.handle(event)
         applyRecordingState(effects)
         for effect in effects {
@@ -1102,7 +632,7 @@ public actor DrainCoordinator {
         }
     }
 
-    private func clearIncidents(where matches: (CaptureIncident) -> Bool) {
+    func clearIncidents(where matches: (CaptureIncident) -> Bool) {
         status.incidents = status.incidents.filter { !matches($0) }
     }
 }
