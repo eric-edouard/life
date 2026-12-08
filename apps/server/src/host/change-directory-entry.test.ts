@@ -89,6 +89,10 @@ test("an edit of Life's guess is refused with the way to answer it: add the pers
   await expect(
     changeDirectoryEntry({ action: "edit", id: "nobody", kind: "person", said })
   ).rejects.toThrow("person nobody is not in his directory.");
+  // An area is never a guess's answer.
+  await expect(
+    changeDirectoryEntry({ action: "edit", id: "inf_kit", kind: "area", said })
+  ).rejects.toThrow("area inf_kit is not in his directory.");
 });
 
 test("valid changes are written one entry at a time, commented lines kept, and committed with his words", async () => {

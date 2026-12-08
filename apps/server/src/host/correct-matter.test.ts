@@ -13,7 +13,7 @@ import { seedMatters } from "../memory/matters/test-matters";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as todo from "./change-todo-item";
-import { closedStepOf, endByHisWord } from "./correct-matter";
+import { closedStepOf, correctByHisWord, endByHisWord } from "./correct-matter";
 import { correct } from "./http/mcp";
 
 // 19 Nov 2026 (review C, B7 and R1): the phone decided which steps were open and sent only its obs_ ones, so a
@@ -743,4 +743,28 @@ test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a m
   } finally {
     clear();
   }
+});
+
+// Regression who-card-answered-in-words: each answer the main session's door names for a who-card, in his words, writes
+// the line his tap writes (`answerDecision`).
+test("his words answering a who-card write his tap's line: same-person on a guess or a Contacts card, this-is on a name", async () => {
+  await correctByHisWord(
+    { from: "person:inf_kit", kind: "same-person", to: "person:kit" },
+    "She is Kit."
+  );
+  await correctByHisWord(
+    { from: "person:con_kit", kind: "same-person", to: "person:kit" },
+    "That's Kit."
+  );
+  await correctByHisWord(
+    { kind: "this-is", nameOrHandle: "kit", person: "person:kit" },
+    "Kit is Kit Moreau."
+  );
+  expect(
+    readCorrections().map(({ at: _at, schemaVersion: _v, ...c }) => c)
+  ).toEqual([
+    { from: "person:inf_kit", kind: "same-person", to: "person:kit" },
+    { from: "person:con_kit", kind: "same-person", to: "person:kit" },
+    { kind: "this-is", nameOrHandle: "kit", person: "person:kit" },
+  ]);
 });

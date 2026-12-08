@@ -376,7 +376,8 @@ function entryWrite(a: Change, read: Read) {
     ? { id }
     : (entriesOf(text, key).find((e) => e.id === id) ??
       refuse(
-        id.startsWith(INFERRED_PREFIX)
+        id.startsWith(INFERRED_PREFIX) &&
+          (a.kind === "person" || a.kind === "organization")
           ? `${id} is Life's guess, not in his directory: add the ${a.kind}, then \`correct_memory\` kind \`same-person\` from person:${id} to it.`
           : `${a.kind} ${id} is not in his directory.`
       ));
