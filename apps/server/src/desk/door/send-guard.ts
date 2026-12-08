@@ -60,6 +60,8 @@ const SEND_COMMANDS = [
 const RESEND = /\bresend\b[^\n|;&]*\bsend\b/;
 /** resend's sender options, whose address is no recipient. */
 const SENDER = /--(from|reply-to)[=\s]+("[^"]*"|'[^']*'|\S+)/g;
+/** `bun life ask` (`host/cli.ts`), his ask from a shell, by the CLI's name or its entry file. */
+const LIFE_ASK = /\blife(-entry\.ts)?\s+ask\b/;
 const GH_POST = /\bgh\s+(issue\s+(comment|create)|pr\s+(comment|review))\b/;
 const GH_REPO = /(?:--repo|-R)[=\s]+["']?([\w.-]+\/[\w.-]+)/g;
 /** The signature ends the body: a closing quote, a line end or the command's end follows it. */
@@ -173,6 +175,14 @@ const SEND_RULES: {
         ? "Agents don't write as him through his Life connector. Ask him through your desk door (`request_decision` there). If your door is missing, say so in one line and stop."
         : undefined;
     },
+  },
+  {
+    // The shell twin of `ask_main_session`: an agent never asks Life as him, whatever the environment it runs in.
+    name: "his ask from a shell",
+    why: (c, text) =>
+      c.tool_name === "Bash" && LIFE_ASK.test(text)
+        ? "Agents don't ask Life as him. Ask him through your desk door (`request_decision` there)."
+        : undefined,
   },
   {
     name: "an invitation to others",

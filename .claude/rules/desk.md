@@ -121,6 +121,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 - An agent of his own Life is one of his sessions in full (`readLoginEnv`, `permissionMode: "bypassPermissions"` on Claude, `approvalPolicy: "never"` + `sandbox: "danger-full-access"` on Codex), held back only
   by the send guard (`desk/door/send-guard.ts`, `claude-query-options.ts`'s `hooks.PreToolUse`, `codex-app-runtime.ts`'s startup `-c hooks=...` + `readCodexHooksTrust`, `pi-extension.ts`): no send outside a card's draft,
   none of his connector's writes (`CONNECTOR_WRITES`) but at the `desk` door. No agent starts without it.
+  A `bun life` command that writes as him (like `ask`) gets its own refusal there, beside its connector twin.
 - A second Life's agent (`isOwnLife` false) gets its door alone: none of his settings, tools or environment
   (`claude-query-options.ts`, `codex-app-runtime.ts`, `pi-runtime.ts`), never in his Claude or Codex app; a Codex one runs in Life's own Codex home.
   A frozen copy's agent (a question case's, `isSecondLifeReading`) also gets the connector's reads of that copy.
