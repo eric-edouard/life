@@ -49,7 +49,7 @@ final class SyncStore {
     private(set) var pull = PullHealth()
     /// The server answered 401: it no longer knows this phone's token. Any pull that works clears it.
     private(set) var tokenRefused = false
-    /// The server this phone is paired with (`DeviceToken.paired`); nil until it is.
+    /// The server this phone is paired with (`DeviceToken.app.paired`); nil until it is.
     private(set) var server: URL?
     var isPaired: Bool { server != nil }
 
@@ -87,7 +87,7 @@ final class SyncStore {
 
     init(
         capture: CaptureStore, library: LibraryStore?, path: NetworkPath = NetworkPath(),
-        server: URL? = DeviceToken.paired
+        server: URL? = DeviceToken.app.paired
     ) {
         self.capture = capture
         self.path = path
@@ -105,7 +105,7 @@ final class SyncStore {
 
     /// The paired server's client, pinned to this pairing and refused once it changes; nil until paired. Take one per
     /// piece of work: a client kept past a new pairing refuses.
-    nonisolated var client: ServerClient? { fence.client(DeviceToken.pinned, session: Self.session) }
+    nonisolated var client: ServerClient? { fence.client(DeviceToken.app.pinned, session: Self.session) }
 
     /// The Mac's words for a dictation's audio (`Dictation.words`).
     nonisolated func dictationWords(_ audio: Data) async throws -> String {
@@ -203,9 +203,9 @@ final class SyncStore {
         Self.inBackground.withLock { $0 = false }
         backgroundRunRequested = false
         #if DEBUG
-            DeviceToken.importFromEnvironment()
+            DeviceToken.app.importFromEnvironment()
         #endif
-        server = DeviceToken.paired
+        server = DeviceToken.app.paired
         generation += 1
         if feed.switches == nil {
             Task { await readState(changed: false) }
@@ -293,10 +293,10 @@ final class SyncStore {
     /// Pairs the phone with a server (a link from its Mac, confirmed): the server must accept the token before the
     /// Keychain keeps it, so a failed pairing leaves the old one working. Throws why it did not.
     func pair(_ pairing: Pairing, onStep: (PairStep) -> Void = { _ in }) async throws {
-        let beforeServerID = DeviceToken.pinned?.serverID
+        let beforeServerID = DeviceToken.app.pinned?.serverID
         onStep(.accepting)
-        try await pairing.pair { DeviceToken.pair($0) }
-        let afterServerID = DeviceToken.pinned?.serverID
+        try await pairing.pair { DeviceToken.app.pair($0) }
+        let afterServerID = DeviceToken.app.pinned?.serverID
         // Fence out any in-flight pull, run, or backup started under the old pairing before touching state.
         fence.advance()
         liveWords.dropToken()
@@ -320,7 +320,7 @@ final class SyncStore {
         driverDeviceID = nil
         driverServerID = nil
         driverHasCapture = false
-        server = DeviceToken.paired
+        server = DeviceToken.app.paired
         (feed, waiting, pending, uploads, backup) = (
             ServerClient.FeedState(), [:], PendingEdits([]), nil, nil
         )
@@ -461,7 +461,7 @@ final class SyncStore {
     private func setUp() -> Driver? {
         // Pairing another kind of pendant (an Omi), another Voice server, or opening the source store rebuilds the driver.
         let deviceID = CaptureStore.deviceID
-        let pinned = DeviceToken.pinned
+        let pinned = DeviceToken.app.pinned
         let serverID = pinned?.serverID
         let source = capture.sourceStore
         let wantsCapture: Bool

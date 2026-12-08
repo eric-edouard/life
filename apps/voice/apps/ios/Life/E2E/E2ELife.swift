@@ -41,16 +41,17 @@
             MacLinkURLProtocol.protocolsOfTests = [FakeLife.self]
             // The lab's voice clips play a quiet tone (the fixtures' job), so read-along runs with no server.
             ClipAudio.writeTone(job: "11111111-2222-3333-4444-555555555555", seconds: 5)
+            let tokens = LifeToken(defaults: AppGroup.defaults)
             if defaults.bool(forKey: "e2eReset") {
-                LifeToken().clear()
+                tokens.clear()
                 let support = URL.applicationSupportDirectory.appending(path: "lifelog")
                 for name in ["life-reads", "life-thread"] {
                     try? FileManager.default.removeItem(at: support.appending(path: name))
                 }
             }
-            if let origin = defaults.string(forKey: "e2ePaired"), LifeToken().load() == nil {
+            if let origin = defaults.string(forKey: "e2ePaired"), tokens.load() == nil {
                 let host = FakeLife.origin(of: origin)
-                LifeToken().save(
+                tokens.save(
                     LifeCredentials(
                         endpoint: LifeEndpoint(
                             origin: host, clientID: "e2e-client", tokenEndpoint: host.appending(path: "token"),
