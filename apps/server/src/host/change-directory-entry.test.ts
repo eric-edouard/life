@@ -72,6 +72,29 @@ test("an invalid change is refused and truth/ is left as it was", async () => {
   expect(existsSync(join(TRUTH, "projects", "shop.md"))).toBe(false);
 });
 
+// Regression who-card-answered-in-words (7 Dec 2026): his answer to a guessed person's card, typed in Ask Life, met this
+// refusal and was only told to Life, so the card was asked again. The refusal names the answer that closes the card.
+test("an edit of Life's guess is refused with the way to answer it: add the person, then same-person from the guess", async () => {
+  await expect(
+    changeDirectoryEntry({
+      action: "edit",
+      id: "inf_kit-0a0a0a",
+      kind: "person",
+      relation: "his niece",
+      said,
+    })
+  ).rejects.toThrow(
+    "inf_kit-0a0a0a is Life's guess, not in his directory: add the person, then `correct_memory` kind `same-person` from person:inf_kit-0a0a0a to it."
+  );
+  await expect(
+    changeDirectoryEntry({ action: "edit", id: "nobody", kind: "person", said })
+  ).rejects.toThrow("person nobody is not in his directory.");
+  // An area is never a guess's answer.
+  await expect(
+    changeDirectoryEntry({ action: "edit", id: "inf_kit", kind: "area", said })
+  ).rejects.toThrow("area inf_kit is not in his directory.");
+});
+
 test("valid changes are written one entry at a time, commented lines kept, and committed with his words", async () => {
   writeFileSync(join(TRUTH, "people.yaml"), `${file("people.yaml")}# kept\n`);
   await changeDirectoryEntry({

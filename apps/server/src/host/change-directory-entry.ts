@@ -33,6 +33,7 @@ import {
 import { recordToldLife } from "../memory/told-life";
 import { PERSON } from "../memory/units";
 import { slug } from "../records/fields";
+import { INFERRED_PREFIX } from "../records/observation";
 import { OrganizationPerson, PictureFrom, Project } from "../records/truth";
 import { listRow } from "./init";
 
@@ -374,7 +375,12 @@ function entryWrite(a: Change, read: Read) {
   const was: Entry = isAdd
     ? { id }
     : (entriesOf(text, key).find((e) => e.id === id) ??
-      refuse(`${a.kind} ${id} is not in his directory.`));
+      refuse(
+        id.startsWith(INFERRED_PREFIX) &&
+          (a.kind === "person" || a.kind === "organization")
+          ? `${id} is Life's guess, not in his directory: add the ${a.kind}, then \`correct_memory\` kind \`same-person\` from person:${id} to it.`
+          : `${a.kind} ${id} is not in his directory.`
+      ));
   const entry: Record<string, unknown> = {
     ...was,
     name: a.name ?? need(was.name, "`name`"),
