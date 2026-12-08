@@ -1,0 +1,86 @@
+import { HOUR } from "../core/clock";
+import { FULL_DISK } from "../core/files";
+import { incomingArchived, readArchivedMessageAt } from "./archived";
+import type { Descriptor } from "./contract";
+import { gmailSend } from "./gmail";
+import {
+  accountsGmailReads,
+  copyGmail,
+  newestGmail,
+  readGmail,
+  readGmailSentTo,
+} from "./gmail-archive";
+import {
+  incomingMail,
+  newestMail,
+  readMail,
+  readMailHolding,
+  readMailSentTo,
+} from "./mail";
+import { mailRoot, readMailAt } from "./mail-lookup";
+
+// Mail's two sources: the Mail app's store, read in place, and Gmail, archived from its API. Both send through Gmail.
+
+export const mailSource: Descriptor = {
+  capturesOnItsOwn: true,
+  chatLinkOf: (handle) =>
+    handle.includes("@") ? `mailto:${handle}` : undefined,
+  holding: readMailHolding,
+  incoming: incomingMail,
+  integration: {
+    privacy:
+      "Read on this computer from Mail's own store; what Life reads goes to the AI you chose, and turning the source off stops it.",
+    requirements: [{ check: "full_disk_access", kind: "permission" }],
+    value: {
+      answer:
+        "Ana asked on Monday whether it went out; you said it would that week.",
+      ask: "What did Ana ask me about the invoice?",
+    },
+  },
+  kind: "mail",
+  label: "Mail",
+  macOnly: true,
+  messageAt: (id) => readMailAt(id),
+  missing: () => {
+    try {
+      mailRoot();
+    } catch {
+      return FULL_DISK;
+    }
+  },
+  name: "mail",
+  newest: newestMail,
+  read: (since, before) =>
+    readMail(since, undefined, undefined, before, accountsGmailReads()),
+  readSentTo: (addresses, since) => readMailSentTo(addresses, since),
+  send: gmailSend(),
+  silentAfter: 12 * HOUR,
+};
+
+export const gmailSource: Descriptor = {
+  capturesOnItsOwn: true,
+  chatLinkOf: (handle) =>
+    handle.includes("@") ? `mailto:${handle}` : undefined,
+  incoming: (from?: number) => incomingArchived("gmail", "eventId", from),
+  integration: {
+    privacy:
+      "Read from Gmail by this computer with your own Google sign-in; Google Contacts' names come with it; what Life reads goes to the AI you chose, and turning the source off stops both.",
+    requirements: [{ kind: "sign_in", with: "google" }],
+    value: {
+      answer:
+        "Ana wrote on Monday about the invoice; you said you would send it that week.",
+      ask: "What did Ana write me about the invoice?",
+    },
+  },
+  kind: "mail",
+  label: "Gmail",
+  messageAt: (id) => readArchivedMessageAt("gmail", id),
+  name: "gmail",
+  newest: newestGmail,
+  read: (since, before) => readGmail(since, undefined, before),
+  readSentTo: (addresses, since) => readGmailSentTo(addresses, since),
+  send: gmailSend(),
+  setupBy: "google",
+  silentAfter: 12 * HOUR,
+  store: { copies: "messages", copy: copyGmail },
+};

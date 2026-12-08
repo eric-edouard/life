@@ -3,8 +3,8 @@ import type { SourceName } from "../core/names";
 import type { IntegrationTerms } from "../records/integration";
 import type { SourceEvent, SourceFile } from "../records/source";
 
-// The source contract: what Life knows about each source, in one descriptor. Each reader gives its parts; the registry
-// (`memory/sources.ts`) lists them. Code asks a source's kind or what it can do, never its name.
+// The source contract: what Life knows about each source, in one descriptor. Each reader exports its descriptor; the
+// registry (`memory/sources.ts`) lists them in cut order. Code asks a source's kind or what it can do, never its name.
 
 /**
  * What a source holds: how many of `noun` it has (`messages`, `photos`, `commits`...), and the earliest instant among

@@ -2,7 +2,7 @@ import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { unzipSync } from "node:zlib";
-import { clock } from "../core/clock";
+import { clock, HOUR } from "../core/clock";
 import { HOME } from "../core/platform";
 import { eachField, fieldsOf } from "../core/protobuf";
 import { openReadOnly } from "../core/sqlite";
@@ -15,7 +15,7 @@ import {
   type Row,
   readArchived,
 } from "./archived";
-import { sourceFile } from "./contract";
+import { type Descriptor, sourceFile } from "./contract";
 import { fromAppleS } from "./imessage";
 
 // Apple Notes' own store, opened read-only by `copyNotes`, which keeps every version of each note in the archive.
@@ -401,3 +401,29 @@ export function copyNotes(
     archive.close();
   }
 }
+
+export const notesSource: Descriptor = {
+  integration: {
+    privacy:
+      "Read on this computer from the Notes app's store; what Life reads goes to the AI you chose, and turning the source off stops it.",
+    requirements: [{ check: "full_disk_access", kind: "permission" }],
+    value: {
+      answer:
+        "Your note from 4 October: the order for Sam's birthday, to collect at 10.",
+      ask: "What did I write down about the bakery?",
+    },
+  },
+  kind: "own_writing",
+  label: "Notes",
+  macOnly: true,
+  name: "notes",
+  newest: newestNote,
+  read: (since, before) => readAppleNotes(since, undefined, before),
+  silentAfter: 7 * 24 * HOUR,
+  store: {
+    app: "Notes",
+    copies: "versions",
+    copy: copyNotes,
+    deleted: {},
+  },
+};

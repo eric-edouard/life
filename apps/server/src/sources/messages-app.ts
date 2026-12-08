@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { clock } from "../core/clock";
+import { clock, HOUR } from "../core/clock";
 import { FULL_DISK, unreadable } from "../core/files";
 import { HOME } from "../core/platform";
 import { exec } from "../core/proc";
@@ -8,11 +8,26 @@ import { openReadOnly } from "../core/sqlite";
 import { takesProblemOf } from "./chat-takes";
 import {
   type ChatTakes,
+  type Descriptor,
   laterPartFailed,
   type Outgoing,
   type SendPath,
 } from "./contract";
-import { DB, messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
+import {
+  DB,
+  handleOf,
+  imessageLinkOf,
+  incomingImessage,
+  isImessageGroup,
+  messageIdOf,
+  newestImessage,
+  readImessage,
+  readImessageAt,
+  readImessageHolding,
+  readSharedPictures,
+  textFromAttributedBody,
+  toAppleNs,
+} from "./imessage";
 
 // The one iMessage send: Messages.app does it, told by osascript (the only place Life names that app,
 // `scripts/imports.test.ts`), and Life reads chat.db to see that it went. One macOS grant: Automation, Life →
@@ -249,3 +264,34 @@ export function messagesAppSend({
     takes: () => TAKES,
   };
 }
+
+export const imessageSource: Descriptor = {
+  capturesOnItsOwn: true,
+  chatDays: 7,
+  chatLinkOf: imessageLinkOf,
+  group: isImessageGroup,
+  handleOf,
+  hasPhoneHandles: true,
+  holding: readImessageHolding,
+  incoming: incomingImessage,
+  integration: {
+    privacy:
+      "Read on this computer from the Messages app's store; what Life reads goes to the AI you chose, and turning the source off stops it.",
+    requirements: [{ check: "full_disk_access", kind: "permission" }],
+    value: {
+      answer: "Sam's message from Tuesday: dinner at 8, his place.",
+      ask: "What did Sam say about Saturday?",
+    },
+  },
+  kind: "chat",
+  label: "iMessage",
+  macOnly: true,
+  messageAt: (id) => readImessageAt(id),
+  missing: () => unreadable(DB, FULL_DISK),
+  name: "imessage",
+  newest: newestImessage,
+  pictures: () => readSharedPictures(),
+  read: (since, before) => readImessage(since, undefined, undefined, before),
+  send: messagesAppSend(),
+  silentAfter: 24 * HOUR,
+};

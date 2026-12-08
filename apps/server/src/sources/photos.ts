@@ -1,13 +1,14 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type Plist, readKeyedArchive } from "../core/bplist";
-import { iso } from "../core/clock";
+import { HOUR, iso } from "../core/clock";
+import { FULL_DISK, unreadable } from "../core/files";
 import { within } from "../core/lists";
 import { HOME } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
 import type { Photo, SourceEvent } from "../records/source";
 import { type Contact, readContactRecords } from "./contacts";
-import type { Holding, Newest } from "./contract";
+import type { Descriptor, Holding, Newest } from "./contract";
 import { fromAppleS, toAppleS } from "./imessage";
 import {
   DESCRIPTIONS,
@@ -522,3 +523,27 @@ export function readSlips(
 export function newestPhoto(library = LIBRARY): Newest {
   return { at: readShown(library).last };
 }
+
+// His photo library, read in place from Photos' own store: Photos keeps its history, so nothing is copied.
+export const photosSource: Descriptor = {
+  hasPhoneHandles: true,
+  holding: readPhotoHolding,
+  integration: {
+    privacy:
+      "The photos themselves never leave this computer: a local model describes them on the Mac, and only those descriptions go to the AI you chose.",
+    requirements: [{ check: "full_disk_access", kind: "permission" }],
+    value: {
+      answer:
+        "Nine photos from the coast: the beach, two dinners and the market.",
+      ask: "What did I photograph last weekend?",
+    },
+  },
+  kind: "photos",
+  label: "Photos",
+  macOnly: true,
+  missing: () => unreadable(PHOTOS_DB, FULL_DISK),
+  name: "photos",
+  newest: newestPhoto,
+  read: readPhotos,
+  silentAfter: 7 * 24 * HOUR,
+};

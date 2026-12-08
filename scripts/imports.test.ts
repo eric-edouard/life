@@ -190,8 +190,8 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
     "apps/server/src/memory/decisions/agent-questions.ts",
   ]);
   expect(importers(["matrixSend"], "matrix")).toEqual([
-    "apps/server/src/memory/sources.ts",
     "apps/server/src/sources/bridged.ts",
+    "apps/server/src/sources/whatsapp-source.ts",
   ]);
   expect(running(MATRIX_SEND)).toEqual(["apps/server/src/sources/matrix.ts"]);
   // The one iMessage send: only messages-app.ts tells Messages to send.

@@ -1,7 +1,7 @@
 import { AGENT_WORD } from "../core/names";
 import { askedAgent } from "../records/ledger-entry";
 import type { SourceEvent } from "../records/source";
-import type { Holding, Newest } from "../sources/contract";
+import type { Descriptor, Holding, Newest } from "../sources/contract";
 import { lastUpdate, tasksOf } from "./memory-files";
 import { localTime } from "./zones";
 
@@ -71,3 +71,14 @@ export function readAgentReports(since: Date, before?: Date) {
 /** The tasks the agent closed done since `since`. */
 export const readAgent = (since: Date, before?: Date): SourceEvent[] =>
   readAgentReports(since, before).map((r) => r.event);
+
+// The agent's done tasks (decision 14, 21 Oct): Life's own ledger, never silent by its own fault.
+export const agentSource: Descriptor = {
+  holding: readAgentHolding,
+  kind: "agent",
+  label: "Agents",
+  name: AGENT_WORD,
+  newest: newestAgent,
+  read: readAgent,
+  silentAfter: Number.POSITIVE_INFINITY,
+};

@@ -8,7 +8,7 @@ import {
   readSync,
 } from "node:fs";
 import { join } from "node:path";
-import { clock, DAY, iso } from "../core/clock";
+import { clock, DAY, HOUR, iso } from "../core/clock";
 import { HOME } from "../core/platform";
 import { type Field, fieldsOf } from "../core/protobuf";
 import { settings } from "../core/settings";
@@ -21,7 +21,7 @@ import {
   newestArchived,
   openArchive,
 } from "./archived";
-import type { Newest } from "./contract";
+import type { Descriptor, Newest } from "./contract";
 import { fromAppleS } from "./imessage";
 
 // Screen Time as a source: his time in each app and Safari website, on the Mac and on each iOS device that syncs to it,
@@ -423,3 +423,26 @@ export function newestScreen(dir = ARCHIVE, biome = BIOME): Newest {
     parts: current.map((p) => ({ ...p, label: deviceName(p.label, peers) })),
   };
 }
+
+// His time in each app and website (Biome), on the Mac and the iOS devices that sync to it. The system writes it, so
+// no app is kept open; Biome prunes it after about a week, so the archive's copy is what is read.
+export const screenSource: Descriptor = {
+  integration: {
+    privacy:
+      "Read on this computer from Screen Time's store; what Life reads goes to the AI you chose, and turning the source off stops it.",
+    requirements: [{ check: "full_disk_access", kind: "permission" }],
+    value: {
+      answer:
+        "Four hours in your editor and one in the browser, most of it in the morning.",
+      ask: "What did I spend most time on yesterday?",
+    },
+  },
+  kind: "screen",
+  label: "Screen Time",
+  macOnly: true,
+  name: "screen",
+  newest: newestScreen,
+  read: (since, before) => readScreen(since, undefined, undefined, before),
+  silentAfter: 24 * HOUR,
+  store: { copies: "events", copy: () => copyScreen() },
+};
