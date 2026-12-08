@@ -8,9 +8,6 @@ export type Fetch = (
   init?: { body?: string; headers?: Record<string, string>; method?: string }
 ) => Promise<{ status: number; text: string }>;
 
-/** His own Life's door on loopback: `DOOR_PORT` (`apps/server/src/host/http/http.ts`), `OWN_PORT` + 2. */
-export const DOOR = "http://127.0.0.1:46202";
-
 /** An agent's door, as the desk gives it for one of its sessions (`matcher`: the tools its send guard reads): never shown to the model. */
 export interface Door {
   agent: string;
@@ -134,7 +131,8 @@ export async function callDoor(
   };
 }
 
-/** Why the desk's send guard refuses tool call `tool` with `input`, or null when it may run; any failure refuses it. */
+/** Why the desk's send guard refuses tool call `tool` with `input`, or null when it may run; any failure refuses it. It asks the
+ * door the door file names (`door.url`), so a Life on another port is reached too. */
 export async function guardRefusalOf(
   fetch: Fetch,
   door: Door,
@@ -142,7 +140,7 @@ export async function guardRefusalOf(
   input: object
 ) {
   try {
-    const r = await fetch(`${DOOR}/guard/${door.agent}`, {
+    const r = await fetch(`${new URL(door.url).origin}/guard/${door.agent}`, {
       body: JSON.stringify({ tool_input: input, tool_name: tool }),
       headers: {
         authorization: `Bearer ${door.key}`,

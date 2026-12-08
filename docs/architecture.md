@@ -261,7 +261,7 @@ The repo around it is a Bun workspace:
 |---|---|
 | `apps/server` | The code above, with its runtime dependencies. The helper (`scripts/helper.ts`) compiles it for Life.app |
 | `apps/mac` | Life.app ([its README](../apps/mac/README.md)) |
-| `apps/claude-plugin` | The Life plugin for his Claude app: hooks that give a session he opens himself on an agent its door and the send guard (`hooks/`), and the skills Life ships to it (`skills/`) |
+| `apps/claude-plugin` | The Life plugin for his Claude app: hooks that give a session he opens himself on an agent its door and the send guard (`hooks/`), and the skills Life ships to it (`skills/`). Self-contained: Claude Code runs a copy of it, so it imports nothing outside its folder; the server reads its wire contract from `hooks/door.ts` |
 | `apps/design` | The designs app over `docs/design` (`bun run design`) |
 | `apps/voice` | Voice, the pendant pipeline: the phone app, the voice server, the Mac helper ([its AGENTS.md](../apps/voice/AGENTS.md)) |
 | `apps/edge` | The Cloudflare Worker in front of the owner's public address, a bridge until #137 (deploy steps in `wrangler.jsonc`) |
