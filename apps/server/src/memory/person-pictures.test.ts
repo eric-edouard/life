@@ -67,14 +67,19 @@ test("person-pictures-carry-over-on-error: a failing source preserves its earlie
         { id: goneId, source: "contacts" },
         { id: waId, source: "whatsapp" },
       ],
+      // Regression case person-pictures-carry-over-current: merged or removed since, so its pictures go.
+      "person:merged": [{ id: contactId, source: "contacts" }],
     },
     new Set(["contacts"]),
-    (file) => file === pictureFileOf(contactId)
+    (file) => file === pictureFileOf(contactId),
+    (ref) => ref === "person:anna"
   );
-  expect(people["person:anna"]).toEqual([
-    { id: waId, source: "whatsapp" },
-    { id: contactId, source: "contacts" },
-  ]);
+  expect(people).toEqual({
+    "person:anna": [
+      { id: waId, source: "whatsapp" },
+      { id: contactId, source: "contacts" },
+    ],
+  });
   expect(kept.has(pictureFileOf(waId))).toBe(true);
   expect(kept.has(pictureFileOf(contactId))).toBe(true);
   expect(kept.has(pictureFileOf(goneId))).toBe(false);

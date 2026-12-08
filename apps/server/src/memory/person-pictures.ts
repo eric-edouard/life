@@ -88,13 +88,15 @@ export function personPicturesOf(
 
 /**
  * Preserves previously saved pictures for any source whose reader threw this run: carries over each entry whose source
- * is in `failed` and whose JPEG file still exists on disk, so one failing reader never wipes earlier avatars.
+ * is in `failed`, whose person `isPersonNow` (not merged or removed since) and whose JPEG file still exists on disk,
+ * so one failing reader never wipes earlier avatars.
  */
 export function mergeFailedPictureSources(
   shown: PictureIndex,
   previous: PictureIndex,
   failed: ReadonlySet<string>,
-  hasFile: (file: string) => boolean
+  hasFile: (file: string) => boolean,
+  isPersonNow: (ref: string) => boolean
 ): { kept: Set<string>; people: PictureIndex } {
   const kept = new Set<string>();
   const people: PictureIndex = {};
@@ -110,6 +112,9 @@ export function mergeFailedPictureSources(
     return { kept, people };
   }
   for (const [ref, prevList] of Object.entries(previous)) {
+    if (!isPersonNow(ref)) {
+      continue;
+    }
     for (const entry of prevList) {
       if (!failed.has(entry.source)) {
         continue;
@@ -192,7 +197,8 @@ export async function writePersonPictures() {
     freshShown,
     previous,
     failed,
-    (file) => existsSync(join(PERSON_PICTURES, file))
+    (file) => existsSync(join(PERSON_PICTURES, file)),
+    (ref) => people.names.has(ref) && people.canon(ref) === ref
   );
   writeJson(`${PERSON_PICTURES_INDEX}.tmp`, {
     built: iso(clock().getTime()),
