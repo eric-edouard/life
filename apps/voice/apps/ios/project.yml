@@ -151,7 +151,7 @@ targets:
         # Pairing links from the server's Mac (`life://pair?url=…&token=…`), opened from a QR code.
         CFBundleURLTypes:
           - CFBundleURLName: pairing
-            CFBundleURLSchemes: [life, lifelog]
+            CFBundleURLSchemes: [life]
     entitlements:
       path: Life/Life.entitlements
       properties:

@@ -40,7 +40,7 @@ nonisolated extension RecordingGlance.Request {
     var url: URL? { URL(string: "life://\(rawValue)") }
 
     init?(url: URL) {
-        guard url.scheme == "life" || url.scheme == "lifelog", let host = url.host() else { return nil }
+        guard url.scheme == "life", let host = url.host() else { return nil }
         self.init(rawValue: host)
     }
 }

@@ -30,7 +30,6 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>life</string>
-				<string>lifelog</string>
 			</array>
 		</dict>
 	</array>
