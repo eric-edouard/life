@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RULES_HEADING } from "../../core/names";
-import { CODEX_HOME } from "../../models/llm";
+import { CODEX_HOME } from "../../models/providers/codex";
 import { doorOf } from "../door/door-keys";
 import {
   approvalReplyOf,

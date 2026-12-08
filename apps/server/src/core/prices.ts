@@ -28,7 +28,7 @@ const OPUS = { cached: 0.2, input: 4, output: 20 };
 const SOL = { cached: 0.1, input: 2, output: 10 };
 
 /**
- * The OpenRouter model's row (the DeepSeek route of `models/llm.ts`), what the backfill's estimate is priced at
+ * The OpenRouter model's row (the DeepSeek route of `models/providers/api-engines.ts`), what the backfill's estimate is priced at
  * (`host/backfill.ts`): it is billed, so this is its list price, not an equivalent.
  */
 export const OPENROUTER_DEEPSEEK =

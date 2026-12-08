@@ -3,7 +3,8 @@ import { MIN } from "../core/clock";
 import { cliEnv, WINDOWS } from "../core/platform";
 import { exec, readProgram } from "../core/proc";
 import { writeSignInKey } from "../core/secret";
-import { engineKeys, readClaudeAuthStatus } from "../models/llm";
+import { engineKeys } from "../models/llm";
+import { readClaudeAuthStatus } from "../models/providers/claude";
 
 // The sign-in command: a key or an account made in his own browser, which the setup window runs and reads line by line.
 // `open: <url>` is a page it opens in the default browser (the command never opens one), `installing` means Claude Code

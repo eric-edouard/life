@@ -1,6 +1,9 @@
-// What every model runner shares: the call it gets, the answer it gives, the tokens it spent, the JSON in its reply.
+// What every model runner shares: the call it gets, the answer it gives, the tokens it spent, the JSON in its reply,
+// and the shape of a provider's entry.
 import { MIN } from "../core/clock";
 import type { Engine, SourceName } from "../core/names";
+import type { IntegrationTerms } from "../records/integration";
+import type { Quota } from "./quota";
 
 const FENCED = /```(?:json)?\s*\n(\{[\s\S]*?\})\s*\n```/g;
 export const MODEL_TIMEOUT_MS = 60 * MIN;
@@ -114,3 +117,32 @@ export interface AskOnceOptions {
   run: string;
   timeoutMs?: number;
 }
+
+/**
+ * Every model provider, one entry each (`PROVIDERS`, `models/llm.ts`): its models by tier, its effort, its call, its
+ * key's name when it takes one, and how full its quota is when it has one.
+ */
+export interface Provider {
+  ask: (call: ModelCall) => Promise<Answer>;
+  /** How many of its calls a step runs at once (`inBatches`). */
+  callsAtOnce: number;
+  /** Tokens one call can hold, the smallest of its models and routes (fallback included). */
+  contextTokens: number;
+  effort?: Record<Tier, string>;
+  /** Where its calls go first: `isOnline` asks it. */
+  host: string;
+  /** Its terms as an integration (`records/integration.ts`): what leaves the computer and what it takes. */
+  integration: IntegrationTerms;
+  /** The keys it takes, one per router of its routes, each with the page where it is made; a fallback router's is optional. */
+  keys: { name: string; opens: string; optional?: true }[];
+  /** What he calls it. */
+  label: string;
+  models: Record<Tier, string>;
+  quota?: () => Promise<Quota | undefined>;
+}
+
+/** What the AI is good for, the same whichever engine runs it: one example ask and the gist of Life's answer. */
+export const AI_VALUE = {
+  answer: "Ana's invoice, the trip dates and the review you owe Sam.",
+  ask: "What matters this week?",
+};

@@ -124,6 +124,6 @@ Reference: the existing helper for each need in the server. Before adding a help
 | An appointment agreed in new lines, and one as the owner's phone shows it | `arrivalAppointmentsOf` over the stored `arrival_appointment` replies (`memory/arrival-appointments.ts`: the first per start, its id its start's hash, read back `ARRIVAL_APPOINTMENT_DAYS`); the night takes over its id (`arrivalsCitedBy`); the event sheet is `readAppointmentSheet` (`memory/read-appointments.ts`), by `read_appointments` and `fetch` of its `apt_` ref |
 | Writing a secret file | `writeSecret` or `secretIn`, by its name in `SECRETS` (`secret.ts`), which also keeps it out of exports |
 | Whether an output is on, and why not | `isOn`, `off` (`apps/server/src/core/outputs.ts`), never a setting read for the switch |
-| A model provider's models, effort, quota, calls at once | its entry in `PROVIDERS` (`llm.ts`); a step's calls run through `inBatches` (`memory/run.ts`), never a loop or a limit of its own |
+| A model provider's models, effort, quota, calls at once | its entry in `PROVIDERS` (`llm.ts`), defined in `models/providers/`; a step's calls run through `inBatches` (`memory/run.ts`), never a loop or a limit of its own |
 | Anything that differs between macOS and Windows | `apps/server/src/core/platform.ts` (paths, binaries, environment, time zone, notifications); a Mac-only source is `macOnly` |
 | A file's size | Biome caps at 800 lines; a file already larger is in `CAPS` (`scripts/imports.test.ts`), whose count only goes down: split it by job |

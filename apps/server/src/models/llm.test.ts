@@ -12,8 +12,6 @@ import {
   agentWindowOf,
   askOnce,
   callCharsOf,
-  claudeTokens,
-  codexTokens,
   engineKeys,
   hasQuota,
   llmFor,
@@ -21,11 +19,13 @@ import {
   llmSpec,
   piRouteOf,
   quota,
-  quotaOf,
   readEngine,
   readEngineCheck,
 } from "./llm";
 import { type CallReads, extractJson, TIERS } from "./model-call";
+import { claudeTokens } from "./providers/claude";
+import { codexTokens } from "./providers/codex";
+import { quotaOf } from "./quota";
 import { routesOf } from "./routers";
 
 test("the engine is the one chosen; a Life set up before the choice keeps claude", () => {
@@ -512,17 +512,18 @@ const STARTS_MODEL = [
   /readProgram\(\s*["'`](?:claude|codex)["'`]\s*\)/,
   /\[\s*process\.execPath/,
 ];
-const RUNS_PROGRAMS = /Bun\.spawn|Bun\.\$|\bexec\(|spawnSync|child_process/;
+const RUNS_PROGRAMS =
+  /Bun\.spawn|Bun\.\$|\bexec\(|spawnSync|child_process|\brunModelCli\(|\bfirstLine\(/;
 // Any use of the Claude Agent SDK but a type-only import starts `claude`, found by the SDK itself or given.
 const SDK_TYPES =
   /^(?:import|export)\s+type\s+(?:\{[^{};]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s+"@anthropic-ai\/claude-agent-sdk";?/gm;
 const isUsingClaudeSdk = (text: string) =>
   text.replaceAll(SDK_TYPES, "").includes("@anthropic-ai/claude-agent-sdk");
 
-// Life's own model calls are llm.ts's; the desk's runtimes start his registered agents' sessions (.claude/rules/desk.md);
+// Life's own model calls are its providers' (`models/providers/`); the desk's runtimes start his registered agents' sessions (.claude/rules/desk.md);
 // voice.ts starts voice's Mac helper (its summaries on the pinned Codex) and that Codex's own sign-in;
 // host/sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
-test("only llm.ts, the desk's runtimes and voice start the model CLIs", async () => {
+test("only Life's providers, the desk's runtimes and voice start the model CLIs", async () => {
   const code = repoFiles(
     LIFE_CODE_DIR,
     ["apps/server/src", "scripts"],
@@ -543,7 +544,8 @@ test("only llm.ts, the desk's runtimes and voice start the model CLIs", async ()
     "apps/server/src/desk/runtimes/pi-runtime.ts",
     "apps/server/src/host/sign-in.ts",
     "apps/server/src/host/voice.ts",
-    "apps/server/src/models/llm.ts",
+    "apps/server/src/models/providers/claude.ts",
+    "apps/server/src/models/providers/codex.ts",
   ]);
 });
 
