@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { byInstant } from "../core/clock";
 import { digest } from "../core/hash";
 import { decode, encode } from "../memory/changes";
 import { chatMessagesShownOf } from "../memory/chat-deletions";
@@ -226,12 +227,12 @@ function mergedRowOf(
   person: string,
   members: RowMember[]
 ): ChatRow {
-  const sorted = members.toSorted((a, b) => b.last.at.localeCompare(a.last.at));
+  const sorted = members.toSorted((a, b) => byInstant(b.last.at, a.last.at));
   const newest = sorted[0] as RowMember;
   const party = fold.people.partyOf(person);
   const incoming = sorted
     .flatMap((m) => incomingOf(m.entry) ?? [])
-    .sort((a, b) => b.at.localeCompare(a.at));
+    .sort((a, b) => byInstant(b.at, a.at));
   const draft = sorted
     .map((m) => rowDraftOf(fold.cards.get(m.entry.ref)))
     .find(Boolean);

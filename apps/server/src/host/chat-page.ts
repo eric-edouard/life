@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { FilePart } from "../core/chat-file-token";
+import { byInstant } from "../core/clock";
 import { decode, encode } from "../memory/changes";
 import { chatMessagesShownOf, replyShownOf } from "../memory/chat-deletions";
 import { messageRefOf } from "../memory/deletions";
@@ -192,7 +193,7 @@ function pageOver(
             ? plus1(
                 cursors
                   .map((c) => c.at)
-                  .sort()
+                  .sort(byInstant)
                   .at(-1) as string
               )
             : FAR,
@@ -200,7 +201,7 @@ function pageOver(
             ? new Date(
                 full
                   .map((x) => x.rows.at(-1)?.at as string)
-                  .sort()
+                  .sort(byInstant)
                   .at(-1) as string
               )
             : EPOCH,
@@ -208,11 +209,13 @@ function pageOver(
       : {
           before: full.length
             ? plus1(
-                full.map((x) => x.rows[0]?.at as string).sort()[0] as string
+                full
+                  .map((x) => x.rows[0]?.at as string)
+                  .sort(byInstant)[0] as string
               )
             : FAR,
           since: cursors.length
-            ? new Date(cursors.map((c) => c.at).sort()[0] as string)
+            ? new Date(cursors.map((c) => c.at).sort(byInstant)[0] as string)
             : EPOCH,
         };
   const callStreams = calls(range);
@@ -526,7 +529,7 @@ const membersOf = (fold: ChatFoldNow, request: ChatPageRequest) =>
     ? [memberOf(fold, request.chat)]
     : [...fold.entries.values()]
         .filter((e) => personOfChat(e, fold.people) === request.person)
-        .sort((a, b) => b.summary.last.at.localeCompare(a.summary.last.at))
+        .sort((a, b) => byInstant(b.summary.last.at, a.summary.last.at))
         .map((e) => memberOf(fold, e.ref));
 
 /**
