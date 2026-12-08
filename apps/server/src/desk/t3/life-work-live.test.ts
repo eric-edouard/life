@@ -7,7 +7,7 @@ import { CORRECTIONS } from "../../memory/memory-files";
 import { Correction } from "../../records/observation";
 import { blankDeletedThreadEntries } from "../main-session/thread-deletions";
 import { openEntry } from "../main-session/thread-entries";
-import { setup } from "../test-desk";
+import { setup } from "../test-support/test-desk";
 import { lifeWorkIdOf } from "./life-work";
 import {
   followLifeWork,

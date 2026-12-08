@@ -11,7 +11,6 @@ import {
 import { projectMatterLog } from "../memory/matters/matter-events";
 import { findMatter } from "../memory/matters/matter-store";
 import { moveEndToUndoOf } from "../memory/matters/move-ended";
-import { seedMatters } from "../memory/matters/test-matters";
 import {
   CORRECTIONS,
   LEDGER,
@@ -19,10 +18,11 @@ import {
   readCorrections,
   recordCorrection,
 } from "../memory/memory-files";
-import { action } from "../memory/record-fixtures";
 import { outdatedBy } from "../memory/retirements";
 import { LedgerEntry } from "../records/ledger-entry";
 import type { Matter } from "../records/matter-version";
+import { action } from "../test-data/record-fixtures";
+import { seedMatters } from "../test-data/test-matters";
 import { undoAnswer } from "./answer-undo";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as todo from "./change-todo-item";

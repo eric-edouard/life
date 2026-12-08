@@ -6,7 +6,7 @@ import {
   turnFixture,
   voiceServer,
   voiceStore,
-} from "../sources/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply } from "../sources/voice-server/voice-feed";
 import { openStore } from "../sources/voice-server/voice-store";
 import { cutOf } from "./deletions";

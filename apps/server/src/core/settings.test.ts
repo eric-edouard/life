@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AURA } from "./aura-fixture";
+import { AURA } from "../test-data/aura-fixture";
 import { readOwnerChanges } from "./owner-changes";
 import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
 import {

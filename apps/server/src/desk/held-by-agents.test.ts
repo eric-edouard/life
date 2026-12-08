@@ -4,7 +4,7 @@ import { agentsNow } from "../host/agents-now";
 import { agentOf, HOLD_DAYS, heldByAgents } from "../host/desk-read";
 import { tick } from "./desk-clock";
 import { register } from "./door/agent-actions";
-import { setup, started } from "./test-desk";
+import { setup, started } from "./test-support/test-desk";
 
 afterEach(() => {
   setSystemTime();

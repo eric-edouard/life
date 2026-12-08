@@ -21,7 +21,14 @@ import { BEGIN_WITHIN_MS, MAX_HANDED, nextWakeOf } from "../door/agent-wait";
 import { MAIN_QUESTION } from "../door/main-questions";
 import { SessionLive } from "../runtimes/contract";
 import { openDesk, recordHandedWork } from "../store/desk-store";
-import { advance, ahead, asgOf, markHanded, on, setup } from "../test-desk";
+import {
+  advance,
+  ahead,
+  asgOf,
+  markHanded,
+  on,
+  setup,
+} from "../test-support/test-desk";
 import {
   endLostTurns,
   endTurnsCutByRestart,

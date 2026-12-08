@@ -4,7 +4,7 @@ import {
   RESOURCE,
   rpc,
   token,
-} from "./mcp-test-harness";
+} from "../../test-data/connector/mcp-test-harness";
 
 // long-poll-wait (6 Dec 2026): a client holds `events/poll` on Life instead of polling it every second.
 test("Events: a held `events/poll` answers at its deadline over the connector; `wait` past the cap is refused", async () => {

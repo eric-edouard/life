@@ -24,7 +24,7 @@ import {
   nameRow,
   stepsOf,
   voice,
-} from "./decisions-test-inputs";
+} from "../../test-data/decisions-test-inputs";
 import { decisionsText } from "./decisions-text";
 import type { Decision } from "./life-decisions";
 

@@ -18,7 +18,7 @@ import {
 } from "./extract";
 import { episodesNow, isCurrent, standingReadings } from "./memory-files";
 import { locate } from "./quote-check";
-import { ledger, madeBy, unit, verdict } from "./record-fixtures";
+import { ledger, madeBy, unit, verdict } from "../test-data/record-fixtures";
 import { type Built, linesHashOf, messageUnits } from "./units";
 import { episodeNow } from "./who";
 

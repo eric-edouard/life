@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENT_ACTS_ENV } from "../../core/agent-acts";
 import { routingOf } from "../../models/routers";
+import { setupPiRuntime } from "../test-support/test-pi-runtime";
 import { readsOf } from "./connector-reads";
 import { runHeard } from "./pi-connection";
 import { PI_EXTENSION_ENV } from "./pi-extension";
@@ -21,7 +22,6 @@ import {
   readClaudeInstructions,
   sessionConfigOf,
 } from "./pi-runtime";
-import { setupPiRuntime } from "./test-pi-runtime";
 
 setDefaultTimeout(30_000);
 

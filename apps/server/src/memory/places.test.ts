@@ -7,7 +7,7 @@ import {
   pageFixture,
   turnFixture,
   voiceStore,
-} from "../sources/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply } from "../sources/voice-server/voice-feed";
 import type { Stay } from "../sources/voice-server/voice-places";
 import { placesOf } from "./places";

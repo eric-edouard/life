@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { voiceServer } from "../store-fixtures";
+import { voiceServer } from "../../test-data/store-fixtures";
 import {
   answerNamingQueue,
   namingQueueGuessesOf,

@@ -9,8 +9,8 @@ import {
   importantIdsOf,
   readMatterPins,
 } from "../memory/matters/matters";
-import { seedMatters } from "../memory/matters/test-matters";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
+import { seedMatters } from "../test-data/test-matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as todo from "./change-todo-item";
 import { closedStepOf, correctByHisWord, endByHisWord } from "./correct-matter";

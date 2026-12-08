@@ -1,9 +1,14 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { AURA } from "../../core/aura-fixture";
 import { clock } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
 import { agentInRole } from "../../host/desk-read";
-import { askedOf, callDoorOf, setup, type TestDesk } from "../test-desk";
+import { AURA } from "../../test-data/aura-fixture";
+import {
+  askedOf,
+  callDoorOf,
+  setup,
+  type TestDesk,
+} from "../test-support/test-desk";
 import { askMainSession } from "./main-session";
 import { hisWordsIn } from "./main-session-turn-state";
 

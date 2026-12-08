@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { rpc, token } from "./mcp-test-harness";
+import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 
 // The People tab's pictures.
 

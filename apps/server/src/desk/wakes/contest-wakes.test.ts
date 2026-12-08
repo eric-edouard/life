@@ -36,7 +36,7 @@ import {
   on,
   pastFirstDecision,
   setup,
-} from "../test-desk";
+} from "../test-support/test-desk";
 
 // The desk's side of a draft's contest, made up: two agents each draft into Noa's group chat.
 

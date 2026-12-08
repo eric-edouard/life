@@ -7,10 +7,15 @@ import { LedgerEntry } from "../records/ledger-entry";
 import { Unresolved } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { Person } from "../records/truth";
+import {
+  action,
+  inferred,
+  people as mapped,
+  said,
+} from "../test-data/record-fixtures";
 import { readAgent } from "./agent-source";
 import { LEDGER, UNRESOLVED } from "./memory-files";
 import { inferredId } from "./people";
-import { action, inferred, people as mapped, said } from "./record-fixtures";
 import { messageUnits, nameKey } from "./units";
 import { decisionSubjectOf, voiceDecisionRefOf } from "./voice-guesses";
 import {

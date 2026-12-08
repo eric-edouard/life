@@ -12,7 +12,7 @@ import {
   pageFixture,
   turnFixture,
   voiceServer,
-} from "../sources/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply } from "../sources/voice-server/voice-feed";
 import { openStore } from "../sources/voice-server/voice-store";
 import {

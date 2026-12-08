@@ -7,7 +7,13 @@ import { FileEntry } from "../../records/unit";
 import { pollMessages, readPeopleOnce, wakeDue } from "../desk-clock";
 import { register, setWait } from "../door/agent-actions";
 import { DEFAULT_SETTLE_MS } from "../door/agent-wait";
-import { advance, ahead, chatSource, on, setup } from "../test-desk";
+import {
+  advance,
+  ahead,
+  chatSource,
+  on,
+  setup,
+} from "../test-support/test-desk";
 
 // An agent's wait may test a message's words (`text_matches`): a wake by a sender nobody knows, handing no text.
 

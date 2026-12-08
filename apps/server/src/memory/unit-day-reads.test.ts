@@ -10,10 +10,10 @@ import {
   turnFixture,
   voiceServer,
   voiceStore,
-} from "../sources/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply } from "../sources/voice-server/voice-feed";
 import { UNITS, ZONES } from "./memory-files";
-import { unit } from "./record-fixtures";
+import { unit } from "../test-data/record-fixtures";
 import { builtFor } from "./units";
 import { readPeople } from "./who";
 import { fetchOf, spokenLines } from "./words";

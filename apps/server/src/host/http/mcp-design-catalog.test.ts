@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { rpc, token } from "./mcp-test-harness";
-import { expectWire } from "./wire-fixture";
+import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 
 // `read_design_catalog` over the connector: what the phone draws, as data.
 

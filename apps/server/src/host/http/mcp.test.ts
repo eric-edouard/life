@@ -17,7 +17,7 @@ import {
   pageFixture,
   turnFixture,
   voiceStore,
-} from "../../sources/store-fixtures";
+} from "../../test-data/store-fixtures";
 import { apply } from "../../sources/voice-server/voice-feed";
 import type { Stay } from "../../sources/voice-server/voice-places";
 import { hisDecisionsOf } from "../inbox";
@@ -32,7 +32,7 @@ import {
   SECONDS,
   token,
   verify,
-} from "./mcp-test-harness";
+} from "../../test-data/connector/mcp-test-harness";
 import { isHisRead, NOT_HIS, withinBudgetOf } from "./mcp-tool";
 
 const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="life:read offline_access"`;

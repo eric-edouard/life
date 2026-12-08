@@ -22,7 +22,7 @@ import {
   UNITS,
 } from "../memory/memory-files";
 import { writePassages } from "../memory/passages";
-import { unit } from "../memory/record-fixtures";
+import { unit } from "../test-data/record-fixtures";
 import { deletedReadOf, tablesOf } from "../memory/sources";
 import { writeUnits } from "../memory/unit-writer";
 import { chatHits, fetchOf, transcripts } from "../memory/words";
@@ -40,7 +40,7 @@ import {
   pageFixture,
   turnFixture,
   voiceServer,
-} from "../sources/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply } from "../sources/voice-server/voice-feed";
 import { openStore, WATCH } from "../sources/voice-server/voice-store";
 import { turnRef } from "../sources/voice-server/voice-turns";

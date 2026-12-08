@@ -5,7 +5,13 @@ import { agentInRole } from "../../host/desk-read";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as inbox from "../../host/inbox";
 import { readCorrections } from "../../memory/memory-files";
-import { askedOf, callDoorOf, reply, setup, type TestDesk } from "../test-desk";
+import {
+  askedOf,
+  callDoorOf,
+  reply,
+  setup,
+  type TestDesk,
+} from "../test-support/test-desk";
 
 // His words through Ask Life on a card or question of his inbox: Life puts it off (his Later) or dismisses it for good,
 // itself, never telling him to tap Later. Made-up words.

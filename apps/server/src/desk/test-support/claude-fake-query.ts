@@ -1,4 +1,4 @@
-import type { ClaudeSdkDeps } from "./claude-sdk-runtime";
+import type { ClaudeSdkDeps } from "../runtimes/claude-sdk-runtime";
 
 // The SDK's own types, through the runtime's: only the runtimes name the SDK (`scripts/imports.test.ts`).
 type QueryOf = NonNullable<ClaudeSdkDeps["query"]>;

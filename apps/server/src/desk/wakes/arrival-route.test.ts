@@ -15,16 +15,16 @@ import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
 import { readMattersNow } from "../../memory/matters/matter-store";
-import { seedMatters } from "../../memory/matters/test-matters";
 import { MATTER_LOG } from "../../memory/memory-files";
 import type { Matter } from "../../records/matter-version";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";
+import { seedMatters } from "../../test-data/test-matters";
 import { readPeopleOnce } from "../desk-clock";
 import { insertAgent, openAssignment } from "../door/agent-actions";
 import { readPersonalBrief, standingAgentOf } from "../role-agents";
 import { parkAgentMatterWork } from "../store/desk-store";
-import { advance, asgOf, setup } from "../test-desk";
+import { advance, asgOf, setup } from "../test-support/test-desk";
 import {
   hasAnsweredOf,
   isOwnPromiseWaitingOf,

@@ -1,9 +1,14 @@
 import { expect, test } from "bun:test";
+import {
+  about,
+  inputs,
+  line,
+  nameRow,
+} from "../../test-data/decisions-test-inputs";
 import { openingPartOf } from "../opening-part";
 import { causeOf } from "./complaint-decisions";
 import type { DecisionInputs } from "./decision-context";
 import { decisionsOf } from "./decisions";
-import { about, inputs, line, nameRow } from "./decisions-test-inputs";
 import type { Decision } from "./life-decisions";
 
 // "Wrong…" on the checks: offered on Life's own cards, its cause, and a card his complaint is at work on. Made-up lines.

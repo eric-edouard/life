@@ -22,7 +22,7 @@ import {
   turnFixture,
   voiceServer,
   voiceStore,
-} from "../sources/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply } from "../sources/voice-server/voice-feed";
 import { openStore, WATCH } from "../sources/voice-server/voice-store";
 import {

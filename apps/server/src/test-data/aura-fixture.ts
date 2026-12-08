@@ -1,4 +1,4 @@
-import type { Settings } from "./settings";
+import type { Settings } from "../core/settings";
 
 // The edge's look, made up for tests: today's phone default.
 

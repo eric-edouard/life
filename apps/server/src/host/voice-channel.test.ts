@@ -11,7 +11,7 @@ import {
   conversation,
   pageFixture,
   turnFixture,
-} from "../sources/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply, Page } from "../sources/voice-server/voice-feed";
 import { openStore } from "../sources/voice-server/voice-store";
 import { pollChannelEvents } from "./channel-events-poll";

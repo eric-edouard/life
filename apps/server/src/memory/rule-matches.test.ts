@@ -3,12 +3,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MatterUpsert } from "../records/matter-version";
+import { seedMatters } from "../test-data/test-matters";
 import { NO_DELETIONS } from "./deletions";
 import type { OwnerInstruction } from "./instructions";
 import { reopenMatterVersion } from "./matters/matter-controls";
 import { applyUpsert } from "./matters/matter-state";
 import { readMattersNow } from "./matters/matter-store";
-import { seedMatters } from "./matters/test-matters";
 import { applyRuleToOpenMatters, oneCallOf } from "./rule-matches";
 
 // A standing rule closes the open work it covers at once; the rest stays. Made-up suppliers and shops.

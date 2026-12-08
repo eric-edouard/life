@@ -10,14 +10,14 @@ import {
   turnFixture,
   voiceServer,
   voiceStore,
-} from "../sources/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply } from "../sources/voice-server/voice-feed";
 import type { NamingQueueItem } from "../sources/voice-server/voice-speakers";
 import { readConversations } from "../sources/voice-server/voice-turns";
 import { READ_REPLIES } from "./memory-files";
 import { READS, storeReply } from "./read-replies";
 import type { Truth } from "./read-truth";
-import { unit as makeUnit } from "./record-fixtures";
+import { unit as makeUnit } from "../test-data/record-fixtures";
 import { voiceUnitId } from "./unit-ids";
 import { type Built, unnamedTurnKey, voiceUnitsOf } from "./units";
 import {

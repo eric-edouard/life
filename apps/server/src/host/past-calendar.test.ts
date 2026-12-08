@@ -5,10 +5,10 @@ import { appendJsonl } from "../core/files";
 import { setSettings, settings } from "../core/settings";
 import { buildIndex } from "../memory/index-writer";
 import { CORRECTIONS, EPISODES, INDEX, UNITS } from "../memory/memory-files";
-import { madeBy, unit } from "../memory/record-fixtures";
 import { Episode } from "../records/episode";
 import { Correction } from "../records/observation";
 import { Unit } from "../records/unit";
+import { madeBy, unit } from "../test-data/record-fixtures";
 import type { GoogleCalendar } from "./google-calendar";
 import { syncPast } from "./past-calendar";
 

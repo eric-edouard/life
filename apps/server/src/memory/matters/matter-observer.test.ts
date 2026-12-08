@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY } from "../../core/clock";
 import { MatterUpsert } from "../../records/matter-version";
+import { seedMatters } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../deletions";
 import { matterPolicyHash, matterRulesNow } from "../instructions";
 import {
@@ -26,7 +27,6 @@ import {
   SWEEP_NIGHTS,
   sweepMatters,
 } from "./matter-sweep";
-import { seedMatters } from "./test-matters";
 
 const dirs: string[] = [];
 const tempFile = () => {

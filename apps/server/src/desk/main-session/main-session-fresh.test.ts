@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { setSettings } from "../../core/settings";
-import { askedOf, setup, type TestDesk } from "../test-desk";
+import { askedOf, setup, type TestDesk } from "../test-support/test-desk";
 import {
   askMainSession,
   compactMainSession,

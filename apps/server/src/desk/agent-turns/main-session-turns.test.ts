@@ -20,7 +20,7 @@ import {
 import { askEntryOf, openEntry } from "../main-session/thread-entries";
 import { sessionRuntime } from "../runtimes/session-runtime";
 import { openDesk } from "../store/desk-store";
-import { advance, setup } from "../test-desk";
+import { advance, setup } from "../test-support/test-desk";
 import {
   endLostTurns,
   endTurnsCutByRestart,

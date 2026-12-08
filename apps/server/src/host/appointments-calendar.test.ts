@@ -9,13 +9,6 @@ import { plannedOf } from "../memory/planned-appointments";
 import { readAppointmentSheet } from "../memory/read-appointments";
 import { type Appointment, AppointmentEvent } from "../records/appointment";
 import {
-  appointmentDraft,
-  readPublishedMeeting,
-  removeAppointment,
-  restoreAppointment,
-  syncAppointments,
-} from "./appointments-calendar";
-import {
   ARRIVAL_AT,
   agreed,
   calendar,
@@ -28,9 +21,16 @@ import {
   updates,
   useAppointmentCalendar,
   writeNightAppointments,
-} from "./appointments-calendar-test-harness";
-import { rpc, token } from "./http/mcp-test-harness";
-import { expectWire } from "./http/wire-fixture";
+} from "../test-data/appointments-calendar-test-harness";
+import { rpc, token } from "../test-data/connector/mcp-test-harness";
+import { expectWire } from "../test-data/connector/wire-fixture";
+import {
+  appointmentDraft,
+  readPublishedMeeting,
+  removeAppointment,
+  restoreAppointment,
+  syncAppointments,
+} from "./appointments-calendar";
 
 useAppointmentCalendar();
 

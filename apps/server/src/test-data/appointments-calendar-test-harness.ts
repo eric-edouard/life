@@ -17,7 +17,7 @@ import * as sourceCalendar from "../sources/google-calendar-events";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../sources/voice-server/voice-server-push";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as google from "./google-calendar";
+import * as google from "../host/google-calendar";
 // The arrival path on made-up data: a fake calendar, made-up replies, nothing reaches Google or a phone.
 export const NOW = new Date("2031-03-10T09:00:00Z");
 export const ARRIVAL_AT = "2031-03-10T08:00:00.000Z";

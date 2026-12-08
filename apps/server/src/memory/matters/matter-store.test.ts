@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { appendJsonl } from "../../core/files";
 import { Matter, MatterUpsert } from "../../records/matter-version";
 import { Correction } from "../../records/observation";
+import { inputs } from "../../test-data/decisions-test-inputs";
+import { seedMatters } from "../../test-data/test-matters";
 import { decisionsOf, decisionsOnMatterOf } from "../decisions/decisions";
-import { inputs } from "../decisions/decisions-test-inputs";
 import {
   cutOf,
   deletionsOf,
@@ -34,7 +35,6 @@ import {
   readMattersForGateNow,
 } from "./matter-store";
 import { matterBookOf } from "./matters";
-import { seedMatters } from "./test-matters";
 
 const dirs: string[] = [];
 const tempDir = () => {

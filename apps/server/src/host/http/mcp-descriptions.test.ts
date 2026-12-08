@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import type { Tool } from "@modelcontextprotocol/server";
 import { setSettings, settings } from "../../core/settings";
 import { askPageOf } from "../../memory/decisions/decision-request";
+import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { buildServer, peopleAndOrganizationsPage } from "./mcp";
-import { rpc, token } from "./mcp-test-harness";
 import { toolPageOf } from "./mcp-tool";
 
 test("read_people_and_organizations' page tells only of the parts whose add-on is on", () => {

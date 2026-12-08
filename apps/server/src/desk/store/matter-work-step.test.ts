@@ -25,8 +25,8 @@ import {
 } from "../agent-turns/run-agent-turn";
 import { closeTurnInTx } from "../agent-turns/settle-agent-turn";
 import { openAssignment, register } from "../door/agent-actions";
-import { fakeRuntime } from "../runtimes/fake-runtime";
 import { codingFolderOf } from "../t3/coding-worktree";
+import { fakeRuntime } from "../test-support/fake-runtime";
 import {
   closeAssignmentRow,
   type Desk,

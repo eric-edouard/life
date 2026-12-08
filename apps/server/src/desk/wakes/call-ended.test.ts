@@ -17,7 +17,7 @@ import {
   proto,
   turnFixture,
   whatsappFixture,
-} from "../../sources/store-fixtures";
+} from "../../test-data/store-fixtures";
 import { apply, Page } from "../../sources/voice-server/voice-feed";
 import { openStore } from "../../sources/voice-server/voice-store";
 import { copyWhatsapp, WHATSAPP } from "../../sources/whatsapp";
@@ -38,7 +38,7 @@ import {
   chatSource,
   setup,
   T0,
-} from "../test-desk";
+} from "../test-support/test-desk";
 
 // The wait contract's call.ended: a call with an agent's people wakes it once its words are in, by the voice server's signals.
 // Made-up chat, calls and recordings; the watcher's store is a fresh one in a temp folder.

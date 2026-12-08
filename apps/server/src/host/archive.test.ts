@@ -19,8 +19,8 @@ import { ARCHIVE, MESSAGES_ARRIVED } from "../sources/archived";
 import { insertVersions, openBridged, readBridged } from "../sources/bridged";
 import { toAppleS } from "../sources/imessage";
 import { NETWORKS } from "../sources/networks";
-import { whatsappFixture } from "../sources/store-fixtures";
 import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
+import { whatsappFixture } from "../test-data/store-fixtures";
 import {
   ARCHIVE_LOOKBACK,
   appsToOpen,

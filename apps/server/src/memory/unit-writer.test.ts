@@ -8,7 +8,7 @@ import {
   conversation as feedConversation,
   pageFixture,
   voiceServer,
-} from "../sources/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply } from "../sources/voice-server/voice-feed";
 import { openStore, WATCH } from "../sources/voice-server/voice-store";
 import { heldDaysOf } from "./episodes";

@@ -16,7 +16,7 @@ import {
   voiceServer,
   voiceStore,
   whatsappFixture,
-} from "../sources/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply } from "../sources/voice-server/voice-feed";
 import { readConversations } from "../sources/voice-server/voice-turns";
 import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
@@ -27,7 +27,7 @@ import { communicationStylePath } from "./memory-files";
 import { passagesOf, writePassages } from "./passages";
 import type { Truth } from "./read-truth";
 import { OWNER } from "./read-truth";
-import { unit } from "./record-fixtures";
+import { unit } from "../test-data/record-fixtures";
 import type { Tables } from "./sources";
 import {
   type Built,

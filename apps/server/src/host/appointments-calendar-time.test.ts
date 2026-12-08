@@ -12,12 +12,6 @@ import { readAppointmentSheet } from "../memory/read-appointments";
 import { noteZone, noteZones } from "../memory/zones";
 import { AppointmentEvent } from "../records/appointment";
 import {
-  readPublishedMeeting,
-  removeAppointment,
-  restoreAppointment,
-  syncAppointments,
-} from "./appointments-calendar";
-import {
   ARRIVAL_AT,
   agreed,
   events,
@@ -29,7 +23,13 @@ import {
   readNightAppointments,
   useAppointmentCalendar,
   writeNightAppointments,
-} from "./appointments-calendar-test-harness";
+} from "../test-data/appointments-calendar-test-harness";
+import {
+  readPublishedMeeting,
+  removeAppointment,
+  restoreAppointment,
+  syncAppointments,
+} from "./appointments-calendar";
 
 useAppointmentCalendar();
 

@@ -21,8 +21,8 @@ import {
   startBlockOf,
   switchRuntime,
 } from "./runtime-fallback";
-import { fakeRuntime } from "./runtimes/fake-runtime";
 import { type Desk, openDesk } from "./store/desk-store";
+import { fakeRuntime } from "./test-support/fake-runtime";
 
 // A runtime per role (`desk.roleRuntimes`): a standing role's agent starts on its role's runtime; a role left out takes
 // the desk's default. Made-up briefs.

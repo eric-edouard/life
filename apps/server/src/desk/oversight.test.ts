@@ -18,8 +18,8 @@ import { readPeople } from "../memory/who";
 import { readPacket } from "./door/agent-actions";
 import { applyAgentChanges } from "./door/agent-changes";
 import { postReportLine } from "./store/desk-store";
-import { matterView, on, withMatters } from "./test-desk";
-import { NO_ONE, setupOversight } from "./test-oversight";
+import { matterView, on, withMatters } from "./test-support/test-desk";
+import { NO_ONE, setupOversight } from "./test-support/test-oversight";
 
 const { desk, fake, folder, applied } = setupOversight();
 const STEP = "obs_00000000a101";

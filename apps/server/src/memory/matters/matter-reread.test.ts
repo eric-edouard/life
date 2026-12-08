@@ -2,12 +2,12 @@ import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import type { Episode } from "../../records/episode";
 import { MatterSource } from "../../records/matter-version";
 import type { Correction } from "../../records/observation";
+import { madeBy, unit } from "../../test-data/record-fixtures";
 import { EPISODES_PROMPT } from "../episodes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as findRefs from "../find-refs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryFiles from "../memory-files";
-import { madeBy, unit } from "../record-fixtures";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../who";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions

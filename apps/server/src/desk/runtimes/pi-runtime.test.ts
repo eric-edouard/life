@@ -6,6 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { setupPiRuntime } from "../test-support/test-pi-runtime";
 import { PI_EXTENSION_ENV } from "./pi-extension";
 import {
   compactionOf,
@@ -15,7 +16,6 @@ import {
   sessionConfigOf,
 } from "./pi-runtime";
 import { closeDanglingCalls, INTERRUPTED } from "./pi-session-repair";
-import { setupPiRuntime } from "./test-pi-runtime";
 
 setDefaultTimeout(30_000);
 

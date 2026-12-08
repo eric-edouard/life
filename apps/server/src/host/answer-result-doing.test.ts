@@ -8,9 +8,9 @@ import {
   requestDecision,
 } from "../memory/decisions/agent-questions";
 import { CORRECTIONS } from "../memory/memory-files";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
 import { afterAnswer } from "./answer-undo";
-import { expectWire } from "./http/wire-fixture";
 
 // What his pick of an `adds` or `runs` option and his mark on a card write: made-up ids throughout.
 let listed: ReturnType<typeof spyOn>;

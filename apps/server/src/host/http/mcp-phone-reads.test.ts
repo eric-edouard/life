@@ -3,7 +3,6 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readChangeStamp, writeJson } from "../../core/files";
 import { setSettings } from "../../core/settings";
-import { seedMatters } from "../../memory/matters/test-matters";
 import { MATTER_LOG } from "../../memory/memory-files";
 import { withNetworkIdentity } from "../../memory/network-identity";
 import { PERSON_PICTURES, pictureFileOf } from "../../memory/party";
@@ -15,7 +14,6 @@ import {
   projectSituationPath,
   promptNameNow,
 } from "../../memory/situation-parts";
-import type { WakeLine } from "../registered-agents";
 import {
   GRAN_PICTURE,
   kitOnWhatsapp,
@@ -23,9 +21,11 @@ import {
   madeUpInbox,
   madeUpPartyOf,
   ROBIN_PICTURE,
-} from "./mcp-phone-reads-fixture";
-import { rpc, token } from "./mcp-test-harness";
-import { expectWire } from "./wire-fixture";
+} from "../../test-data/connector/mcp-phone-reads-fixture";
+import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../test-data/connector/wire-fixture";
+import { seedMatters } from "../../test-data/test-matters";
+import type { WakeLine } from "../registered-agents";
 
 // The phone's reads, as real answers (`wire-fixture.ts`).
 

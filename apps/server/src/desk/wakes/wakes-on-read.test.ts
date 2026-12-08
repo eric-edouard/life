@@ -15,9 +15,9 @@ import { requestDecision } from "../../memory/decisions/agent-questions";
 import { readPeople } from "../../memory/who";
 import type { EventFilter } from "../../records/registered-agent";
 import { register } from "../door/agent-actions";
-import { fakeRuntime } from "../runtimes/fake-runtime";
 import { type Desk, openDesk } from "../store/desk-store";
-import { asgOf } from "../test-desk";
+import { fakeRuntime } from "../test-support/fake-runtime";
+import { asgOf } from "../test-support/test-desk";
 
 // What `readRegisteredAgents` adds from the desk's store: `wakesOn` while an agent waits, `statusSince` by status, the
 // chat names of the agent's own events, its open card and its wide net. Made-up agents, chats and a card.

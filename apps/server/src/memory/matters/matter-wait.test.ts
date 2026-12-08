@@ -4,6 +4,7 @@ import {
   MatterUpsert,
   MatterWait,
 } from "../../records/matter-version";
+import { afterHisControl } from "../../test-data/test-matters";
 import { markOffered, shouldInterrupt } from "./matter-delivery";
 import {
   applyResolve,
@@ -12,7 +13,6 @@ import {
   sourcesCheckedOf,
   withNextLook,
 } from "./matter-state";
-import { afterHisControl } from "./test-matters";
 
 // A matter's wait and its evidence checks (plan step 3): made-up people, chats and amounts.
 

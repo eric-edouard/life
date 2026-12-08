@@ -12,8 +12,8 @@ import { requestDecision } from "../memory/decisions/agent-questions";
 import { recordDelivered } from "../memory/decisions/decision-delivery";
 import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 import { withNetworkIdentity } from "../memory/network-identity";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
-import { expectWire } from "./http/wire-fixture";
 import { readThread } from "./life-thread";
 
 // The thread as the phone's end-to-end tests read it (`apps/voice/apps/ios/E2E`): one made-up draft card in each state.

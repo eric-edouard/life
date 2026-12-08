@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
+import {
+  decision,
+  inputs,
+  line,
+  stepsOf,
+} from "../../test-data/decisions-test-inputs";
 import { decisionsOf } from "./decisions";
-import { decision, inputs, line, stepsOf } from "./decisions-test-inputs";
 import type { DecisionMatter } from "./life-decisions";
 
 const matterOf = (o: { id: string }, id: string, important?: true) => ({

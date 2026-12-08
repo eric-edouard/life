@@ -4,7 +4,7 @@ import { DAY } from "../core/clock";
 import { exchangeCountsOf, pairCountsOf } from "../memory/exchange-counts";
 import { personaPath } from "../memory/memory-files";
 import type { Truth } from "../memory/read-truth";
-import { unit as unitFixture } from "../memory/record-fixtures";
+import { unit as unitFixture } from "../test-data/record-fixtures";
 import { inputsOf, isDue } from "../memory/run";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
@@ -14,7 +14,7 @@ import {
   turnFixture,
   voiceServer,
   voiceStore,
-} from "../sources/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply } from "../sources/voice-server/voice-feed";
 import {
   backingOf,

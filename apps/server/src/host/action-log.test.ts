@@ -21,10 +21,10 @@ import {
   LEDGER,
   readCorrections,
 } from "../memory/memory-files";
-import { action } from "../memory/record-fixtures";
 import { AppointmentEvent } from "../records/appointment";
 import { LedgerEntry } from "../records/ledger-entry";
 import { Correction } from "../records/observation";
+import { action } from "../test-data/record-fixtures";
 import { readActionLog } from "./action-log";
 
 // The action log: each act with the owner's words that allowed it. Made-up people.

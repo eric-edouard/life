@@ -15,7 +15,7 @@ import {
   readNameContexts,
 } from "./decision-sentences";
 import { decisionsOf } from "./decisions";
-import { inputs, line, nameRow, stepsOf } from "./decisions-test-inputs";
+import { inputs, line, nameRow, stepsOf } from "../../test-data/decisions-test-inputs";
 
 const people = {
   nameOf: (r: string) => r.replace("unknown:", ""),

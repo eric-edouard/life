@@ -12,7 +12,7 @@ import {
   conversation,
   pageFixture,
   turnFixture,
-} from "../sources/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply } from "../sources/voice-server/voice-feed";
 import { readSpokenTurns } from "../sources/voice-server/voice-server-conversations";
 import { openStore, storeFiles } from "../sources/voice-server/voice-store";
@@ -28,7 +28,7 @@ import {
 import { heldLines } from "./read-person-page";
 import { READS, storeReply } from "./read-replies";
 import { OWNER } from "./read-truth";
-import { madeBy } from "./record-fixtures";
+import { madeBy } from "../test-data/record-fixtures";
 import { readSituationsOf, search, shownVoiceHitsOf } from "./search";
 import { turnKey } from "./units";
 

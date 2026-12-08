@@ -8,7 +8,7 @@ import {
   pageFixture,
   voiceServer,
   voiceStore,
-} from "../sources/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply } from "../sources/voice-server/voice-feed";
 import { readConversations, whose } from "../sources/voice-server/voice-turns";
 import { hear, spansIn, speechIn, type Turn, wakes } from "./hear";

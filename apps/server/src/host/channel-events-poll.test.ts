@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, iso, MIN } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import { NO_DELETIONS } from "../memory/deletions";
-import { PAYMENTS_FIXTURE } from "../payments/backend-fixture";
+import { PAYMENTS_FIXTURE } from "../test-data/payments-fixture";
 import type { Payment } from "../payments/contract";
 import type { Stay } from "../sources/voice-server/voice-places";
 import { pollChannelEvents } from "./channel-events-poll";

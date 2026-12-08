@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { git } from "../core/proc";
 import { integrity, loadTruth, readOwner } from "../memory/read-truth";
 import { ownerIn } from "../records/truth";
-import { voiceServer } from "../sources/store-fixtures";
+import { voiceServer } from "../test-data/store-fixtures";
 import {
   DEFAULT_OPENROUTER_BUDGET_USD,
   DEFAULT_SOURCES,

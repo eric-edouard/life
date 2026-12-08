@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
+import { about, inputs, voice } from "../../test-data/decisions-test-inputs";
 import { decisionSubjectOf } from "../voice-guesses";
 import { decisionsOf, noMatterDecisionsByPartyOf } from "./decisions";
-import { about, inputs, voice } from "./decisions-test-inputs";
 
 const ID = "inf_kit";
 const REF = `person:${ID}`;

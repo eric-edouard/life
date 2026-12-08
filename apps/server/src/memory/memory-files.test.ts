@@ -12,6 +12,7 @@ import {
   type Observation,
   type Supersession,
 } from "../records/observation";
+import { madeBy, unit as unitFixture } from "../test-data/record-fixtures";
 import { type Deletions, NO_DELETIONS } from "./deletions";
 import { buildIndex } from "./index-writer";
 import {
@@ -44,7 +45,6 @@ import {
   UNITS,
 } from "./memory-files";
 import { knownOn } from "./page-format";
-import { madeBy, unit as unitFixture } from "./record-fixtures";
 import { outdatedBy, retiredBy } from "./retirements";
 
 const obs = (id: string, unit: string, unitHash: string, run = "r1") =>

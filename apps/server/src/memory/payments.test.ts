@@ -4,7 +4,7 @@ import type { Episode } from "../records/episode";
 import type { Stay } from "../sources/voice-server/voice-places";
 import { episodeSpanOf } from "./episode-span";
 import { byTime, euros, paid, paymentLine, place } from "./payments";
-import { madeBy } from "./record-fixtures";
+import { madeBy } from "../test-data/record-fixtures";
 
 const episode = (over: Partial<Episode>): Episode => ({
   copies: [],

@@ -9,7 +9,7 @@ import { recordDelivered } from "../memory/decisions/decision-delivery";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../memory/decisions/decisions";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
-import { seedMatters } from "../memory/matters/test-matters";
+import { seedMatters } from "../test-data/test-matters";
 import { CORRECTIONS, MATTER_LOG } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../memory/memory-lock";

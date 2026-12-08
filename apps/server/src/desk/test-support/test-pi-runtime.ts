@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { routingOf } from "../../models/routers";
-import type { Agent } from "./contract";
+import type { Agent } from "../runtimes/contract";
+import { compactionOf, piRowOf } from "../runtimes/pi-runtime";
 import { fakePiProvider } from "./fake-pi-provider";
-import { compactionOf, piRowOf } from "./pi-runtime";
 
 // The pi runtime over a real pi (the pinned one, run as the helper runs it) and a made-up provider that answers by the
 // prompt's words: `[hang]` streams nothing until aborted, `[sep]` an answer holding U+2028, anything else "hello". One case per rule the desk leans on.

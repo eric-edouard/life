@@ -32,7 +32,7 @@ import {
   pageFixture,
   voiceServer,
   voiceStore,
-} from "../sources/store-fixtures";
+} from "../test-data/store-fixtures";
 import { apply } from "../sources/voice-server/voice-feed";
 import type { Health } from "./health";
 import { hear } from "./hear";

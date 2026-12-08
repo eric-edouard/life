@@ -9,7 +9,6 @@ import {
   test,
 } from "bun:test";
 import { rmSync } from "node:fs";
-import { AURA } from "../core/aura-fixture";
 import { DAY } from "../core/clock";
 import { setSettings } from "../core/settings";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
@@ -27,7 +26,8 @@ import {
   MAIN_SESSION_LINE_KINDS,
   type MainSessionLine,
 } from "../records/main-session-wire";
-import { expectWire } from "./http/wire-fixture";
+import { AURA } from "../test-data/aura-fixture";
+import { expectWire } from "../test-data/connector/wire-fixture";
 
 // One made-up occurrence of each kind the phone is sent, for the phone's coverage test (`scripts/ask-coverage.test.ts`):
 // the needs a card holds, Life's answer blocks, and the card parts beyond its question. Written by the server's own code.

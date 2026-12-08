@@ -1,15 +1,15 @@
 import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { PAYMENTS_FIXTURE } from "../payments/backend-fixture";
 import type { Episode } from "../records/episode";
 import type { Observation } from "../records/observation";
+import { PAYMENTS_FIXTURE } from "../test-data/payments-fixture";
+import { madeBy, unit } from "../test-data/record-fixtures";
 import { type Draft, reconcile } from "./calendar-events";
 import { buildIndex } from "./index-writer";
 import { EPISODES, INDEX, readBy, UNITS } from "./memory-files";
 import { drafts, readPastEvents, writtenOf } from "./past-events";
 import { dayLines, readDayParts } from "./read-day";
-import { madeBy, unit } from "./record-fixtures";
 
 const episode = (over: Partial<Episode> = {}): Episode => ({
   copies: [],

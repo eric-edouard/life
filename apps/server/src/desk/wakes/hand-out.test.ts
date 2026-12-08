@@ -5,7 +5,7 @@ import { isHeldOf } from "../../memory/matters/held-matters";
 import { matterFinderOf } from "../../memory/matters/matter-steps";
 import { dismissedIdsOf } from "../../memory/matters/matters";
 import { register } from "../door/agent-actions";
-import { setup } from "../test-desk";
+import { setup } from "../test-support/test-desk";
 import {
   DECISION_WITHIN_MS,
   FIRST_TURN_WAIT,

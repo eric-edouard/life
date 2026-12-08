@@ -40,7 +40,13 @@ import { doorOf } from "../door/door-keys";
 import { ownAssignmentOf } from "../role-agents";
 import { SessionLive } from "../runtimes/contract";
 import { openDesk } from "../store/desk-store";
-import { askedOf, callDoorOf, reply, setup, type TestDesk } from "../test-desk";
+import {
+  askedOf,
+  callDoorOf,
+  reply,
+  setup,
+  type TestDesk,
+} from "../test-support/test-desk";
 import { askMainSession, keepMainSession } from "./main-session";
 import { readMainBrief, SETUP_INTERVIEW } from "./main-session-prompt";
 import { endWithinLimit } from "./main-turn-limit";

@@ -15,9 +15,9 @@ import { DAY } from "../core/clock";
 import { LOG_DIR } from "../core/log";
 import { setSettings, settings } from "../core/settings";
 import { OUT, standingReadings } from "../memory/memory-files";
-import { unit } from "../memory/record-fixtures";
 import { scheduleAt } from "../memory/schedule";
 import type { Extracted, Observation } from "../records/observation";
+import { unit } from "../test-data/record-fixtures";
 import {
   dropOld,
   markedSince,

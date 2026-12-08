@@ -21,7 +21,7 @@ import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 import { voiceDecisionRefOf } from "../memory/voice-guesses";
 import type { NamingQueueItem } from "../sources/voice-server/voice-speakers";
 import { answerWithResult } from "./answer-result";
-import { expectWire } from "./http/wire-fixture";
+import { expectWire } from "../test-data/connector/wire-fixture";
 
 // Made-up people, chats and ids throughout.
 

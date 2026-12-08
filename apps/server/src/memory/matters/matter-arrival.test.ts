@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Matter, MatterUpsert } from "../../records/matter-version";
+import { seedMatters } from "../../test-data/test-matters";
 import { deletionsOf, NO_DELETIONS } from "../deletions";
 import type { Built } from "../units";
 import {
@@ -21,7 +22,6 @@ import { recordMatterControl } from "./matter-controls";
 import type { ObserverReaders } from "./matter-observer";
 import { applyUpsert } from "./matter-state";
 import { readMattersNow } from "./matter-store";
-import { seedMatters } from "./test-matters";
 
 const dirs: string[] = [];
 const tempDir = () => {

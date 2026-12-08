@@ -2,15 +2,15 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { appendJsonl, writeWhole } from "../core/files";
-import { PAYMENTS_FIXTURE } from "../payments/backend-fixture";
 import { Episode } from "../records/episode";
 import { Unit } from "../records/unit";
+import { PAYMENTS_FIXTURE } from "../test-data/payments-fixture";
+import { madeBy, unit as voiceUnit } from "../test-data/record-fixtures";
 import { dayRecords } from "./day-records";
 import { episodeLine } from "./index-rows";
 import { buildIndex } from "./index-writer";
 import { EPISODES, INDEX, UNITS, ZONES } from "./memory-files";
 import { dayLines, readDayParts, shownEpisode } from "./read-day";
-import { madeBy, unit as voiceUnit } from "./record-fixtures";
 import type { Step } from "./run";
 import { noteZones } from "./zones";
 

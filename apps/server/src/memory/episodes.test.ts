@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { Episode } from "../records/episode";
 import type { Correction } from "../records/observation";
 import type { MemoryLabel, Unit, Verdict } from "../records/unit";
+import { ledger, madeBy, unit, verdict } from "../test-data/record-fixtures";
 import {
   agreement,
   chatAreas,
@@ -16,7 +17,6 @@ import {
 } from "./episodes";
 import { daysOf, episodesNow, isRereadSince, rereadAt } from "./memory-files";
 import type { Truth } from "./read-truth";
-import { ledger, madeBy, unit, verdict } from "./record-fixtures";
 import { areaLookup } from "./tags";
 import type { Built } from "./units";
 

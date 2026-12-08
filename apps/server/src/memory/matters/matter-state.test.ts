@@ -6,8 +6,9 @@ import {
   MatterResolve,
   MatterUpsert,
 } from "../../records/matter-version";
+import { ledger, unit, verdict } from "../../test-data/record-fixtures";
+import { afterHisControl } from "../../test-data/test-matters";
 import { matterConfirmedUnitIds, toExtract } from "../extract";
-import { ledger, unit, verdict } from "../record-fixtures";
 import type { Built } from "../units";
 import { markOffered, shouldInterrupt } from "./matter-delivery";
 import {
@@ -20,7 +21,6 @@ import {
   verifySources,
 } from "./matter-state";
 import { matterBookOf } from "./matters";
-import { afterHisControl } from "./test-matters";
 
 const POLICY = "0123456789abcdef";
 const T0 = "2026-12-01T10:00:00Z";
