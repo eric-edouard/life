@@ -148,13 +148,25 @@ function withLine(
   }
 }
 
-/** Every decision as stored, by id, in the order asked: the first answer kept, until a `not sent:` outcome voids it. */
+/** The ids agents give their plain no without an icon. ponytail: a known list; an unusual id still gets Life's Drop beside it. */
+const PLAIN_NO_IDS = new Set([
+  "cancel",
+  "decline",
+  "dismiss",
+  "dont",
+  "dont-send",
+  "drop",
+  "no",
+  "skip",
+  "stop",
+]);
+
 /** Every card can be dropped for good (his ask of 8 Dec 2026): one its asker gave no plain no gets Life's "Drop". */
 const withDropOf = <D extends { options: z.infer<typeof Option>[] }>(
   d: D
 ): D =>
   d.options.some(
-    (o) => o.id === "drop" || (o.icon && DROP_ICONS.includes(o.icon))
+    (o) => PLAIN_NO_IDS.has(o.id) || (o.icon && DROP_ICONS.includes(o.icon))
   )
     ? d
     : {
@@ -162,6 +174,7 @@ const withDropOf = <D extends { options: z.infer<typeof Option>[] }>(
         options: [...d.options, { icon: "drop", id: "drop", label: "Drop" }],
       };
 
+/** Every decision as stored, by id, in the order asked: the first answer kept, until a `not sent:` outcome voids it. */
 export const readAll = () =>
   readAppended(
     DECISIONS,

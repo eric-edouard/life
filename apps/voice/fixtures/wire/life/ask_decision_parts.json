@@ -39,12 +39,6 @@
         "id": "no",
         "label": "No",
         "takes": null
-      },
-      {
-        "icon": "drop",
-        "id": "drop",
-        "label": "Drop",
-        "takes": null
       }
     ],
     "plan": null,
@@ -97,12 +91,6 @@
       {
         "id": "no",
         "label": "No",
-        "takes": null
-      },
-      {
-        "icon": "drop",
-        "id": "drop",
-        "label": "Drop",
         "takes": null
       }
     ],
@@ -167,12 +155,6 @@
         "id": "no",
         "label": "No",
         "takes": null
-      },
-      {
-        "icon": "drop",
-        "id": "drop",
-        "label": "Drop",
-        "takes": null
       }
     ],
     "plan": null,
@@ -229,12 +211,6 @@
       {
         "id": "no",
         "label": "No",
-        "takes": null
-      },
-      {
-        "icon": "drop",
-        "id": "drop",
-        "label": "Drop",
         "takes": null
       }
     ],
@@ -296,12 +272,6 @@
         "id": "no",
         "label": "No",
         "takes": null
-      },
-      {
-        "icon": "drop",
-        "id": "drop",
-        "label": "Drop",
-        "takes": null
       }
     ],
     "plan": null,
@@ -355,12 +325,6 @@
         "id": "no",
         "label": "No",
         "takes": null
-      },
-      {
-        "icon": "drop",
-        "id": "drop",
-        "label": "Drop",
-        "takes": null
       }
     ],
     "plan": null,
@@ -413,12 +377,6 @@
       {
         "id": "no",
         "label": "No",
-        "takes": null
-      },
-      {
-        "icon": "drop",
-        "id": "drop",
-        "label": "Drop",
         "takes": null
       }
     ],
@@ -476,12 +434,6 @@
       {
         "id": "no",
         "label": "No",
-        "takes": null
-      },
-      {
-        "icon": "drop",
-        "id": "drop",
-        "label": "Drop",
         "takes": null
       }
     ],
