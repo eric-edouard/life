@@ -54,7 +54,7 @@ const byOf = ({ channel, speaker }: Row) =>
     : ` ${kindOf(channel) === "voice" ? "heard as" : "by"} ${named({ speaker })}`;
 
 /** An observation hit, with its date if it carries one, who said it when not him, a doubt, and where it comes from: `(channel "unit title"; people ids)`. */
-export const line = (r: Row) => {
+export const observationLine = (r: Row) => {
   const q = r.quote.replace(/\s+/g, " ");
   const from = `${r.channel} "${clip(r.title ?? "", TITLE_MAX)}"${r.people ? `; ${r.people}` : ""}`;
   const about = `${r.when ? ` (for ${r.when})` : ""}${byOf(r)}${r.confidence < SURE_AT ? " (unsure)" : ""}`;

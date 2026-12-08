@@ -5,7 +5,7 @@ import { readVoiceSecrets } from "../sources/voice-server-call";
 import { LOCAL_PORT } from "./http/http";
 import { localKey } from "./http/local-key";
 import { hasPairedPhone } from "./http/oauth";
-import { started } from "./init";
+import { isSetUp } from "./init";
 import {
   NIGHTLY_EVERY_MINUTES,
   RESTART_AFTER_SECONDS,
@@ -42,7 +42,7 @@ export function appAnswer() {
     owner: ownerInfo(),
     phonePaired: hasPairedPhone(),
     restartAfterSeconds: RESTART_AFTER_SECONDS,
-    started: started(),
+    started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
     supervised: supervisedOf({
       desk,

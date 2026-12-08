@@ -34,10 +34,10 @@ import {
   readsOf,
 } from "./run";
 import {
-  partsOf,
   promptNameNow,
   readStoredSituation,
   situationPartsNow,
+  situationPartsOf,
 } from "./situation-parts";
 import { readPeople } from "./who";
 
@@ -294,7 +294,12 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
           built: step.now.toISOString(),
           inputs,
           madeBy: step.madeBy(SITUATION_PROMPT),
-          parts: partsOf(reply, shown, input, t.ref === OWNER ? 250 : 150),
+          parts: situationPartsOf(
+            reply,
+            shown,
+            input,
+            t.ref === OWNER ? 250 : 150
+          ),
           schemaVersion: 2,
           shown: [...shown],
           subject: t.ref,

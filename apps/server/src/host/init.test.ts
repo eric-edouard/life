@@ -18,8 +18,8 @@ import {
   engineSettingsOf,
   init,
   initialSettingsOf,
+  isSetUp,
   normalizePhone,
-  started,
 } from "./init";
 
 test("init makes a new owner's data that validates, commits it, and never runs twice", async () => {
@@ -56,7 +56,7 @@ test("a symlinked data folder keeps its link: the folder it points at is what ge
   symlinkSync(target, link);
   await init({ email: [], name: "Sam Doe", phone: [] }, link);
   expect(lstatSync(link).isSymbolicLink()).toBe(true);
-  expect(started(target)).toBe(true);
+  expect(isSetUp(target)).toBe(true);
   expect(readdirSync(parent).sort()).toEqual(["data", "elsewhere"]);
 }, 20_000);
 
@@ -68,7 +68,7 @@ test("a failure leaves data as it was, and nothing built beside it", () => {
     init({ email: [], name: "Sam Doe", phone: [] }, data, new Date(Number.NaN))
   ).rejects.toThrow();
   expect(readdirSync(parent)).toEqual([]);
-  expect(started(data)).toBe(false);
+  expect(isSetUp(data)).toBe(false);
 }, 20_000);
 
 test("init seeds where he is by the phone's zone first", async () => {

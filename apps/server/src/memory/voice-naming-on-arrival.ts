@@ -20,7 +20,11 @@ import {
   spokenPartsOf,
 } from "./spoken-conversations";
 import { voiceOfKey } from "./units";
-import { jobOf, readVoiceNamingWork, voiceNaming } from "./voice-naming";
+import {
+  readVoiceNamingWork,
+  recordingJobOf,
+  voiceNaming,
+} from "./voice-naming";
 import type { People } from "./who";
 
 // The voice naming on arrival (docs/glossary.md, "voice naming"): the watcher's daytime pass of the night's voice naming,
@@ -71,7 +75,7 @@ export function isGroupDue(
   const words = new Map<string, number>();
   for (const p of parts) {
     for (const [n, v] of p.voices.entries()) {
-      const key = voiceKey(jobOf(p.keys[n] ?? ""), v.label);
+      const key = voiceKey(recordingJobOf(p.keys[n] ?? ""), v.label);
       words.set(key, (words.get(key) ?? 0) + wordsOf(v.text));
     }
   }

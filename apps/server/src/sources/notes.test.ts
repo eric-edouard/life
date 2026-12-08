@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { HOUR } from "../core/clock";
-import { copyNotes, noteBody, readNotes } from "./notes";
+import { copyNotes, noteBody, readAppleNotes } from "./notes";
 import { noteData, notesFixture, runFixture } from "./store-fixtures";
 
 const versions = (dir: string) =>
@@ -217,7 +217,7 @@ test("a version reads as what it changed: the first whole, an edit and a tick as
   db.run("update ZICCLOUDSYNCINGOBJECT set ZFOLDER = 102 where Z_PK = 1");
   copyNotes(source, dir, now + 5000);
   const shown = (since: number) =>
-    readNotes(new Date(since), dir).map((e) => [
+    readAppleNotes(new Date(since), dir).map((e) => [
       e.chatName,
       e.text.length > 100 ? e.text.length : e.text,
       e.deleted ? "deleted" : e.sender,

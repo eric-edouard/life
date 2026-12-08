@@ -11,7 +11,7 @@ import type { SourceEvent } from "../records/source";
 import type { Person } from "../records/truth";
 import type { Unit } from "../records/unit";
 import { readAssistant } from "../sources/assistants";
-import { copyNotes, readNotes } from "../sources/notes";
+import { copyNotes, readAppleNotes } from "../sources/notes";
 import {
   claudeExport,
   conversation as feedConversation,
@@ -1010,6 +1010,10 @@ test("his pruned messages are read; only the conversations the import kept becom
   expect(unit()?.drop).toBeUndefined();
 });
 
+/** The units of the notes copied to `dir`, read since `since`, their files shown. */
+const notesUnits = (since: Date, dir: string) =>
+  messageUnits(showFiles(readAppleNotes(since, dir), new Map()), () => null);
+
 test("two saves in a day are one unit of two lines, the same read from its start; files only where added, Apple's text of a table", () => {
   const { db, dir, now, save, source } = notesFixture();
   db.run(`insert into ZICCLOUDSYNCINGOBJECT (Z_PK, Z_ENT, ZIDENTIFIER, ZTYPEUTI, ZMEDIA, ZSUMMARY) values
@@ -1031,14 +1035,12 @@ test("two saves in a day are one unit of two lines, the same read from its start
   copyNotes(source, dir, now);
   save(1, body("Budget\nRent paid"), { agoS: agoS(11) });
   copyNotes(source, dir, now);
-  const events = readNotes(yesterday, dir);
+  const events = readAppleNotes(yesterday, dir);
   expect(events.map((e) => e.files)).toEqual([
     [{ mime: "image/jpeg", name: "IMG_1.jpeg", ref: "notes:A1" }],
     [],
   ]);
-  const units = (since: Date) =>
-    messageUnits(showFiles(readNotes(since, dir), new Map()), () => null);
-  const built = units(yesterday);
+  const built = notesUnits(yesterday, dir);
   expect(built.map((b) => b.messages.map((m) => m.text))).toEqual([
     [
       "Budget\n[attachment: Day Cost Mon 12]\n[photo IMG_1.jpeg, not on this Mac]",
@@ -1046,9 +1048,9 @@ test("two saves in a day are one unit of two lines, the same read from its start
     ],
   ]);
   const unit = built.map((b) => b.unit);
-  expect(units(new Date(unit[0]?.start ?? "")).map((b) => b.unit)).toEqual(
-    unit
-  );
+  expect(
+    notesUnits(new Date(unit[0]?.start ?? ""), dir).map((b) => b.unit)
+  ).toEqual(unit);
 });
 
 test("deletions on two days are two units, and a restore is dated when seen and read against the last live text", () => {
@@ -1063,12 +1065,7 @@ test("deletions on two days are two units, and a restore is dated when seen and 
   copyNotes(source, dir, now - DAY);
   save(1, noteData("Note text 1\nback"), { agoS: 5 * 86_400 });
   copyNotes(source, dir, now);
-  const built = applyRules(
-    messageUnits(
-      showFiles(readNotes(new Date(now - 2.5 * DAY), dir), new Map()),
-      () => null
-    )
-  );
+  const built = applyRules(notesUnits(new Date(now - 2.5 * DAY), dir));
   expect(built.map((b) => [b.unit.drop, b.messages[0]?.text])).toEqual([
     [undefined, "[deleted the note Note 1]"],
     [undefined, "[deleted the note Note 2]"],
@@ -1089,12 +1086,7 @@ test("two notes restored unchanged on two days are two units", () => {
   copyNotes(source, dir, now - 2 * DAY);
   save(2, noteData("Note text 2"), { agoS: 5 * 86_400 });
   copyNotes(source, dir, now - DAY);
-  const built = applyRules(
-    messageUnits(
-      showFiles(readNotes(new Date(now - 2.5 * DAY), dir), new Map()),
-      () => null
-    )
-  );
+  const built = applyRules(notesUnits(new Date(now - 2.5 * DAY), dir));
   expect(built.map((b) => [b.unit.drop, b.messages[0]?.text])).toEqual([
     [undefined, "[restored the note Note 1]"],
     [undefined, "[restored the note Note 2]"],
@@ -1105,7 +1097,10 @@ test("a shared note's lines are never his: extract reads them as an unknown spea
   const { dir, now, save, source } = notesFixture();
   save(1, noteData("Groceries for the flat"), { shared: true });
   copyNotes(source, dir, now);
-  const [unit] = messageUnits(readNotes(new Date(now - HOUR), dir), () => null);
+  const [unit] = messageUnits(
+    readAppleNotes(new Date(now - HOUR), dir),
+    () => null
+  );
   expect(unit && chatLines(unit, () => null).map((l) => l.speaker)).toEqual([
     "unknown:shared note",
   ]);

@@ -203,7 +203,7 @@ function changes(after: string[], before?: string[]) {
  * attachments it added. Two days with the same change (a tick undone and redone) hash the same: the second is a
  * duplicate.
  */
-export function readNotes(
+export function readAppleNotes(
   since: Date,
   archive = ARCHIVE,
   before?: Date

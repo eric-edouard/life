@@ -24,10 +24,10 @@ import { notesOutsideOf, resolveNotesPath } from "./desk-read";
 import { isBeforeAssignments } from "./desk-shape";
 import {
   FORMAT,
-  headOf,
   linesIn,
   type Manifest,
   pathIn,
+  readDataHead,
   rowsIn,
 } from "./export";
 import { isEmpty } from "./init";
@@ -36,7 +36,7 @@ import { isEmpty } from "./init";
 // paths its store names (refused over a different file there). All or nothing: refused at
 // once over anything there (his data, an install's state, an archive that fails read-only content or media proof: the
 // archive is never written to), every listed file checked, copied beside its place and counted, then moved in, his data
-// last: his data there means a whole install (`started`). Files the manifest doesn't list are never copied. The manifest
+// last: his data there means a whole install (`isSetUp`). Files the manifest doesn't list are never copied. The manifest
 // itself is trusted: this guards against a corrupt or changed copy, not someone forging both.
 
 /** Where an import goes: this install's folders (a test gives its own). */
@@ -468,7 +468,7 @@ async function recount(m: Manifest, at: Install, kept: boolean) {
   const lost = Object.entries(m.counts.lines).filter(
     ([p, n]) => lines[p] !== n
   );
-  if (lost.length > 0 || (await headOf(at.data)) !== m.counts.head) {
+  if (lost.length > 0 || (await readDataHead(at.data)) !== m.counts.head) {
     throw new Error(
       `his data is not as exported (${lost.map(([p]) => p).join(", ") || "its commit"}): nothing was changed`
     );

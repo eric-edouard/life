@@ -20,7 +20,7 @@ import {
   partsOf,
   type RoomFeatures,
 } from "./matrix-content";
-import { deleteLineOf, redact } from "./matrix-redact";
+import { deleteLineOf, redactMatrixEvent } from "./matrix-redact";
 import type { PastedRequest } from "./pasted-request";
 
 // The bridges' local Matrix homeserver (docs/use/bridges.md): each bridge's config and its provisioning API, which
@@ -306,7 +306,7 @@ export interface Login {
 }
 
 /** Why a bridge with these logins isn't working: never linked, or a login in a state it won't leave by itself. */
-export function blockOf(bridge: string, logins: Login[]) {
+export function bridgeBlockOf(bridge: string, logins: Login[]) {
   if (logins.length === 0) {
     return `${bridge} bridge not linked: sign in in Life on your Mac`;
   }
@@ -349,7 +349,7 @@ export async function readLogins(bridge: string) {
 /** Why the bridge isn't working now, as it says itself: not running, never linked, a login not connected; else none. */
 export async function readBlock(bridge: string) {
   try {
-    return blockOf(bridge, await readLogins(bridge));
+    return bridgeBlockOf(bridge, await readLogins(bridge));
   } catch (e) {
     return `${bridge} bridge not answering: ${(e as Error).message}`;
   }
@@ -792,7 +792,7 @@ export function matrixSend(
     unsend: (chat: string, id: string) => {
       const w = where();
       const event = () => eventOf(chat, id, w.bridges, w.synapse);
-      return redact(roomsOf()(chat), event(), w, () => !event());
+      return redactMatrixEvent(roomsOf()(chat), event(), w, () => !event());
     },
     unsendLine: (chat: string, sentAt: string, now: Date) =>
       deleteLineOf(featuresOf(chat), sentAt, now),

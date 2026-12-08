@@ -49,10 +49,10 @@ import { hasColumn } from "./desk-shape";
 import { estimateOf, HANDED_END, type HandedKind } from "./desk-turn-reads";
 import { decisionAnswerEventMatchOf } from "./events";
 import {
+  answerVersionOf,
   checkWithEventZones,
   openDecisionsNow,
   unchangedOf,
-  versionOf,
 } from "./inbox";
 
 // The Life thread (`read_thread`): his asks to Life and its answers (the desk's `thread_entry` rows), the agents' cards
@@ -403,7 +403,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
         (c) => lifesCheckItemOf(c, c.at ?? to, laterUntil, looks),
         endedMoveItemsOf(readCorrections(), now, gone)
       );
-  const version = versionOf(JSON.stringify({ items, opening }));
+  const version = answerVersionOf(JSON.stringify({ items, opening }));
   if (o.ifNot === version) {
     return unchangedOf(version);
   }

@@ -29,6 +29,11 @@ const SECRET_COMPARE = /timingSafeEqual/;
 const UTC_DAY = /toISOString\(\)\.slice\(0, ?10\)/;
 const LINE_BREAK = /\r?\n/;
 const DESK_IMPORT = /from "[^"]*\/desk\//;
+// `export function x` or `export const x = (…) =>`, async or generic included.
+// The one name still exported twice, renamed in its own strict-path PR (#2555); it leaves this list then.
+const SHARED_EXPORT_NAMES = ["readsOf"];
+const EXPORTED_FUNCTION =
+  /^export (?:async )?function (\w+)|^export const (\w+)\s*=\s*(?:async\s*)?(?:<[^>]*>\s*)?\(/gm;
 // A type-only import of the Claude SDK starts nothing; every other mention of it counts.
 const SDK_TYPES =
   /^(?:import|export)\s+type\s+(?:\{[^{};]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s+"@anthropic-ai\/claude-agent-sdk";?/gm;
@@ -52,7 +57,7 @@ const MODEL_CALL_FILES = [
 ];
 // Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines).
 const CAPS: Record<string, number> = {
-  "apps/server/src/memory/units.test.ts": 1152,
+  "apps/server/src/memory/units.test.ts": 1147,
   "apps/voice/apps/server/src/jobs.test.ts": 1102,
   "apps/voice/apps/server/src/people.test.ts": 988,
   "apps/voice/apps/server/src/people.ts": 1177,
@@ -352,6 +357,16 @@ test("no two of the server's files share a name, a capability's contract.ts and 
     .map((f) => basename(f))
     .filter((n) => n !== "contract.ts" && n !== "backend.ts");
   expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
+});
+
+// One concept, one name (AGENTS.md): two different `spendingStopOf` exports slipped past until review (#2026).
+test("no two of the server's files export a function of the same name", () => {
+  const names = [...texts()].flatMap(([, text]) => [
+    ...new Set([...text.matchAll(EXPORTED_FUNCTION)].map((m) => m[1] ?? m[2])),
+  ]);
+  expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual(
+    SHARED_EXPORT_NAMES
+  );
 });
 
 // 19 Nov 2026: a night's spend missed two of its steps, and no call said what it read. Each memory call goes through

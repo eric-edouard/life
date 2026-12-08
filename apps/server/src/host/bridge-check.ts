@@ -4,7 +4,7 @@
 
 import { enabledSources } from "../memory/sources";
 import {
-  blockOf,
+  bridgeBlockOf,
   isBridgeAdded,
   isBridgeLinked,
   readLogins,
@@ -70,7 +70,7 @@ async function bridgeStateOf(n: Network): Promise<BridgeCheck> {
     const logins = await readLogins(n.name);
     const signIn = signInOf(logins);
     const needsSignIn = signIn !== undefined;
-    const why = blockOf(n.name, logins);
+    const why = bridgeBlockOf(n.name, logins);
     return why
       ? {
           ...(needsSignIn ? { needsSignIn: true as const } : {}),

@@ -15,7 +15,7 @@ import { lastExchangeAtOf, readExchangeCounts } from "./exchange-counts";
 import {
   episodeLine,
   latest,
-  line,
+  observationLine,
   pageBlock,
   section,
   withIndex,
@@ -535,7 +535,7 @@ function timelineOf(
     ).map((r) => ({
       day: r.date,
       kind: "observation" as const,
-      line: line(r),
+      line: observationLine(r),
     })),
     ...episodes.toReversed().map((m) => ({
       day: daysOf(m)[0],

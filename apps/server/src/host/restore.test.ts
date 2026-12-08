@@ -24,7 +24,7 @@ import { NETWORKS } from "../sources/networks";
 import { migrateRevertFix } from "./archive";
 import { designCatalogAt } from "./design-catalog-store";
 import { linesIn, rowsIn, stage } from "./export";
-import { started } from "./init";
+import { isSetUp } from "./init";
 import { putNotes, restore } from "./restore";
 
 const temp = (name: string) => mkdtempSync(join(tmpdir(), `life-${name}-`));
@@ -97,7 +97,7 @@ test("an import that fails partway leaves nothing: no data, no half-made install
   appendFileSync(join(dir, last), "x");
   const to = install();
   await expect(restore(dir, to)).rejects.toThrow("not as exported");
-  expect(started(to.data)).toBe(false);
+  expect(isSetUp(to.data)).toBe(false);
   for (const p of [
     to.data,
     to.archive,
@@ -130,7 +130,7 @@ test("an import that stopped while moving in runs again: its own state files lef
     join(to.state, "settings.json")
   );
   await restore(dir, to);
-  expect(started(to.data)).toBe(true);
+  expect(isSetUp(to.data)).toBe(true);
   // Settings of another install are refused.
   const other = install();
   mkdirSync(other.state, { recursive: true });

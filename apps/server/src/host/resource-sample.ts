@@ -79,7 +79,7 @@ const ruleOf = (cmd: string) => {
  * CPU % and RSS (MB) summed per group: a process counts under the nearest of itself and its ancestors that a rule
  * names, so a helper's children add to it; the desk's child tagged with an agent, and all under it, count as that agent.
  */
-export function groupsOf(procs: Proc[]) {
+export function resourceGroupsOf(procs: Proc[]) {
   const byPid = new Map(procs.map((p) => [p.pid, p]));
   const named = new Map<number, string | undefined>();
   const groupOf = (pid: number, depth = 0): string | undefined => {
@@ -180,7 +180,7 @@ export async function sampleResources() {
       read(["pmset", "-g", "therm"]),
     ]);
     log("resource.sample", {
-      procs: ps === null ? null : groupsOf(parsePs(ps)),
+      procs: ps === null ? null : resourceGroupsOf(parsePs(ps)),
       ...systemOf({ batt, df, load, pressure, swap, therm }),
     });
   } finally {

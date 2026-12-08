@@ -78,7 +78,8 @@ const MESSAGES_CHARS = 4000;
 const { prompt: PROMPT } = READS.voice_naming;
 
 /** The recording a turn key is of. */
-export const jobOf = (key: string) => parseTurnRef(turnRefOf(key))?.jobId ?? "";
+export const recordingJobOf = (key: string) =>
+  parseTurnRef(turnRefOf(key))?.jobId ?? "";
 
 /**
  * A person's brief for a part of the conversation running from `began` to `ended`: how he has met them within 90 days of
@@ -151,7 +152,7 @@ const isQueuedPart = (part: SpokenPart, queue?: NamingContext["queue"]) =>
   Boolean(
     queue &&
       part.voices.some((v, n) =>
-        queue.has(voiceKey(jobOf(part.keys[n] ?? ""), v.label))
+        queue.has(voiceKey(recordingJobOf(part.keys[n] ?? ""), v.label))
       )
   );
 
@@ -188,7 +189,7 @@ export function namingOf(
   c: NamingContext,
   hidden?: Set<string>
 ) {
-  const jobAt = (n: number) => jobOf(part.keys[n] as string);
+  const jobAt = (n: number) => recordingJobOf(part.keys[n] as string);
   const rows = new Map(
     voices.map((v) => [voiceKey(v.jobId, v.speakerLabel), v])
   );
@@ -315,7 +316,7 @@ export function namingOf(
             item.conversations,
             item.voices,
             shownClipsOf(item).evidence,
-            new Set(part.keys.map((k) => jobOf(k)))
+            new Set(part.keys.map((k) => recordingJobOf(k)))
           )
         : [];
       return {
@@ -379,7 +380,9 @@ export type VoiceNamingWork = Awaited<ReturnType<typeof readVoiceNamingWork>>;
 
 /** One read of the voice server's voices for the whole of a conversation (not for each part), those of its own recordings. */
 async function readConversationVoices(parts: SpokenPart[]) {
-  const jobs = new Set(parts.flatMap((p) => p.keys.map((k) => jobOf(k))));
+  const jobs = new Set(
+    parts.flatMap((p) => p.keys.map((k) => recordingJobOf(k)))
+  );
   const rows = await readVoices(
     new Date(parts[0]?.at ?? ""),
     new Date(Date.parse(parts.at(-1)?.until ?? "") + 1)
@@ -533,7 +536,7 @@ export async function readVoiceNamingWork(
             t.due.flatMap((p) =>
               p.voices.flatMap((v, n) => {
                 const item = c.queue.get(
-                  voiceKey(jobOf(p.keys[n] ?? ""), v.label)
+                  voiceKey(recordingJobOf(p.keys[n] ?? ""), v.label)
                 );
                 return item ? item.voices.map((iv) => iv.jobId) : [];
               })

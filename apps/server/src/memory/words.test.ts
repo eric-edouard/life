@@ -5,7 +5,7 @@ import { EMBEDDER_MODEL } from "../core/embedder";
 import { setSettings, settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import { readImessage } from "../sources/imessage";
-import { copyNotes, readNotes } from "../sources/notes";
+import { copyNotes, readAppleNotes } from "../sources/notes";
 import {
   conversation,
   imessageFixture,
@@ -623,7 +623,7 @@ test("search finds a note of any age by any of its words, a long one shown by it
           [old(91 * 86_400), old(89 * 86_400)].filter(
             (e) => e.at >= since.toISOString()
           ),
-        notes: (since) => readNotes(since, dir),
+        notes: (since) => readAppleNotes(since, dir),
       }
     );
   const found = await hits();

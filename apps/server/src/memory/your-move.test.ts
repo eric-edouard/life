@@ -16,7 +16,11 @@ import {
   nowCountOf,
   openingPartOf,
 } from "./opening-part";
-import { isMoveHiddenOf, placesOf, withPayeeAccountsOf } from "./your-move";
+import {
+  isMoveHiddenOf,
+  observationPlacesOf,
+  withPayeeAccountsOf,
+} from "./your-move";
 import { noteZones, wall, zoneNow } from "./zones";
 
 // Your move cards: a matter's step that is his stays in his inbox, dormant or not, until he does it, hands it to an
@@ -229,7 +233,9 @@ test("its step due first is shown, due to the last instant of its own day, a mis
   const old = { ...OWN, ref: "obs_000000000085", when: "2026-09-01" };
   const [card] = moves({
     matters: [{ ...MATTER, openSteps: [OWN, due, WAIT] }],
-    places: placesOf([{ observations: [due.ref], place: "Paint shop" }]),
+    places: observationPlacesOf([
+      { observations: [due.ref], place: "Paint shop" },
+    ]),
   });
   expect(card?.question).toBe("Pay the paint shop");
   expect(wall(card?.deadline ?? "", zoneNow()).day).toBe("2026-11-18");
@@ -249,7 +255,7 @@ test("its step due first is shown, due to the last instant of its own day, a mis
   expect(wall(late?.deadline ?? "", zoneNow()).day).toBe("2026-09-01");
   // An observation at two places has none; a place `redact` would hide part of is not shown at all.
   expect(
-    placesOf([
+    observationPlacesOf([
       { observations: [OWN.ref], place: "Print shop" },
       { observations: [OWN.ref], place: "Copy corner" },
     ]).size

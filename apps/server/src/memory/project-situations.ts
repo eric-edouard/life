@@ -22,11 +22,11 @@ import {
 import {
   PROJECT_SITUATIONS,
   PROJECT_SITUATION_PROMPT as PROMPT,
-  partsOf,
   projectOf,
   projectSituationPath,
   promptNameNow,
   readStoredSituation,
+  situationPartsOf,
 } from "./situation-parts";
 import { clip } from "./units";
 import type { People } from "./who";
@@ -191,7 +191,7 @@ export async function projectSituations(
           built: step.now.toISOString(),
           inputs,
           madeBy: step.madeBy(PROMPT),
-          parts: partsOf(reply, new Set(shown), input, 150),
+          parts: situationPartsOf(reply, new Set(shown), input, 150),
           schemaVersion: 2,
           shown,
           subject: p.id,

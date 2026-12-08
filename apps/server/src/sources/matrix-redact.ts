@@ -22,7 +22,7 @@ export function deleteLineOf(
  * Redacts his message `event` in `room` as him (`at`'s homeserver and token), then waits up to `at.confirmMs` for the
  * bridge's own record of it to go (`isGone`): deleted only once the bridge confirmed it. Throws why not.
  */
-export async function redact(
+export async function redactMatrixEvent(
   room: string | undefined,
   event: string | undefined,
   at: { confirmMs: number; homeserver: string; token?: string },

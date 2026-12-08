@@ -59,8 +59,8 @@ import {
   engineSettingsOf,
   init,
   initialSettingsOf,
+  isSetUp,
   normalizePhone,
-  started,
 } from "./init";
 import { migrateSettings } from "./migrate";
 import { duration } from "./report";
@@ -410,7 +410,7 @@ const commands: Record<string, () => number | Promise<number>> = {
       return dryImport(dir);
     }
     // Its copy goes into his data: a new install starts first (`init`), or brings a Life export.
-    if (!started()) {
+    if (!isSetUp()) {
       console.error(
         "Start Life first (or import a Life export): an export of his goes into a set-up Life"
       );

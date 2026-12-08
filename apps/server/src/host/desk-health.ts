@@ -10,7 +10,7 @@ import { handlesOf } from "../memory/read-truth";
 import { ME, type Organization, type Person } from "../records/truth";
 
 // The desk health check (his yes of 20 Nov 2026), a report in code, no model, no action: where agents and matters
-// drift apart (the oddities), how many of the matters to do have an agent and why not the others (`coverageOf`, "agent
+// drift apart (the oddities), how many of the matters to do have an agent and why not the others (`agentCoverageOf`, "agent
 // coverage"), the row of how many running matters need him (`matterRowsNowOf`), and the people rows (`peopleRowsOf`):
 // what the folds leave for him to tidy. Each rule is pure; `readAgentSection` reads and the nightly shows every row,
 // never capped.
@@ -126,7 +126,7 @@ export const decisionOnIdleMatterOf = (
       : [];
   });
 
-/** What `coverageOf` calls each reason a matter to do is not handed out, in the order of the gates (an array: key order carries no meaning), ending with a matter that passes them all. */
+/** What `agentCoverageOf` calls each reason a matter to do is not handed out, in the order of the gates (an array: key order carries no meaning), ending with a matter that passes them all. */
 const REASONS: readonly [HandOutGate | null, string][] = [
   ["project_parked", "project parked"],
   ["dismissed", "dismissed"],
@@ -148,7 +148,7 @@ const REASONS: readonly [HandOutGate | null, string][] = [
  * those an active agent holds, then for each of the others the first gate it fails (`handOutGateOf`, the hand-out's own
  * rule, so the report never disagrees with it), one row per reason with its matters' names. `facts` are the hand-out's.
  */
-export function coverageOf(
+export function agentCoverageOf(
   matters: readonly MatterView[],
   facts: HandOutFacts
 ) {
@@ -205,7 +205,7 @@ export function healthRowsOf(i: {
     ...splitAnchorsOf(i.agents, find),
     ...stoppedOnRunningOf(i.agents, find),
     ...decisionOnIdleMatterOf(i.decisions, find),
-    ...coverageOf(i.matters, i.facts),
+    ...agentCoverageOf(i.matters, i.facts),
     needsYouRowOf(i.needsYou, i.lastNeedsYou),
   ];
 }

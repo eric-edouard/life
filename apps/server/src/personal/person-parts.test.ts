@@ -17,7 +17,7 @@ import {
 } from "../memory/read-person-page";
 import type { History } from "../records/history";
 import type { SourceEvent } from "../records/source";
-import { baseOf, monthsOf } from "../test-data/person-read";
+import { baseOf, yearMonthsOf } from "../test-data/person-read";
 import {
   exchangeCountsBlock,
   monthLines,
@@ -29,7 +29,7 @@ import {
 
 const madeBy = { engine: "claude", model: "m", prompt: "p", run: "r" } as const;
 const years = [2021, 2022, 2023, 2024, 2025];
-const months = monthsOf(years);
+const months = yearMonthsOf(years);
 const history: History = {
   months: months.map((month) => ({
     built: "2026-11-11T22:00:00.000Z",

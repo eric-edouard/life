@@ -90,11 +90,11 @@ export function patternOf(name: string) {
 const KEY = /^[A-Za-z_][A-Za-z0-9_]{0,40}$/;
 
 /** A key or a column name as a report says it, or none. */
-export const keyOf = (name: string) => (KEY.test(name) ? name : undefined);
+export const shapeKeyOf = (name: string) => (KEY.test(name) ? name : undefined);
 
 const most = 40;
-/** The keys of a parsed export, at a ceiling: structure only (`keyOf`), never a value. */
-export function keysOf(json: unknown) {
+/** The keys of a parsed export, at a ceiling: structure only (`shapeKeyOf`), never a value. */
+export function shapeKeysOf(json: unknown) {
   const keys = new Set<string>();
   const walk = (value: unknown, depth: number) => {
     if (depth > 6 || keys.size >= most) {
@@ -106,7 +106,7 @@ export function keysOf(json: unknown) {
       }
     } else if (value && typeof value === "object") {
       for (const [key, inside] of Object.entries(value)) {
-        if (keyOf(key)) {
+        if (shapeKeyOf(key)) {
           keys.add(key);
         }
         walk(inside, depth + 1);
@@ -135,7 +135,7 @@ export class ShapeReport extends Error {
       files: shape.files.map(patternOf),
       format: shape.format,
       keys: shape.keys.flatMap((key) => {
-        const kept = keyOf(key);
+        const kept = shapeKeyOf(key);
         return kept ? [kept] : [];
       }),
     };

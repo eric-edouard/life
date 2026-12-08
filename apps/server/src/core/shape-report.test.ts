@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { keyOf, keysOf, patternOf, ShapeReport, shapeOf } from "./shape-report";
+import {
+  patternOf,
+  ShapeReport,
+  shapeKeyOf,
+  shapeKeysOf,
+  shapeOf,
+} from "./shape-report";
 
 // A shape report says an export's structure and nothing of what it holds: no name, no phone, no email, no word.
 
@@ -23,11 +29,11 @@ test("a file name keeps its structure and loses its names, its phone and its ema
 });
 
 test("a key or a column name is kept only when it is structure", () => {
-  expect(keyOf("timestamp_ms")).toBe("timestamp_ms");
-  expect(keyOf("_id")).toBe("_id");
-  expect(keyOf("Jane Doe")).toBeUndefined();
-  expect(keyOf(MAIL)).toBeUndefined();
-  expect(keyOf("x".repeat(42))).toBeUndefined();
+  expect(shapeKeyOf("timestamp_ms")).toBe("timestamp_ms");
+  expect(shapeKeyOf("_id")).toBe("_id");
+  expect(shapeKeyOf("Jane Doe")).toBeUndefined();
+  expect(shapeKeyOf(MAIL)).toBeUndefined();
+  expect(shapeKeyOf("x".repeat(42))).toBeUndefined();
 });
 
 test("a report from a made-up export holds none of its names, phones or words", () => {
@@ -58,7 +64,7 @@ test("a report from a made-up export holds none of its names, phones or words", 
 
 test("the keys of a parsed export are its structure, at a ceiling", () => {
   expect(
-    keysOf({
+    shapeKeysOf({
       mapping: [{ message: { author: { role: "user" }, "Jane Doe": 1 } }],
       phone: PHONE,
     })

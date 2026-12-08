@@ -4,7 +4,7 @@ import type { PartInputs } from "../memory/read-person-page";
 // evidence and a held line, about 300 characters an entry, so a part has to be paged.
 
 /** The months of these years, `YYYY-MM`. */
-export const monthsOf = (years: number[]) =>
+export const yearMonthsOf = (years: number[]) =>
   years.flatMap((y) =>
     Array.from(
       { length: 12 },
@@ -41,7 +41,7 @@ export const timelineOf = (months: string[]) =>
     .toSorted((a, b) => b.day.localeCompare(a.day));
 
 /** What Life holds, as `held` gives it: the sources, then a line a month. */
-export const heldOf =
+export const heldLinesOf =
   (months: string[]) =>
   ({ sourcesOnly, span }: { sourcesOnly?: boolean; span?: string } = {}) => [
     ...(span ? [] : ["HELD sources"]),
@@ -52,10 +52,10 @@ export const heldOf =
 
 /** The inputs of `partLines` for Ana, with no part an add-on supplies offered. */
 export const baseOf = (years: number[]) => {
-  const months = monthsOf(years);
+  const months = yearMonthsOf(years);
   return {
     heard: [],
-    held: heldOf(months),
+    held: heldLinesOf(months),
     heldYears: years.map(String),
     offers: [] as PartInputs["offers"],
     ref: "person:ana",

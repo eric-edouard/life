@@ -18,7 +18,7 @@ import {
   episodeLine,
   episodeTextNow,
   LIMIT,
-  line,
+  observationLine,
   type Row,
   type UnitRow,
   unitLine,
@@ -218,7 +218,7 @@ function matchedLines(
           d
         )
     )
-    .map(line);
+    .map(observationLine);
   const units = unitRowsOf(db, unitIds, d).map(unitLine);
   if (observations.length + units.length === 0) {
     return ["(nothing found)"];

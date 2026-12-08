@@ -5,9 +5,9 @@ import { HOW_ASKED, isInboxDecision, nowCountOf } from "../memory/opening-part";
 import { deepLinkOf } from "../memory/refs";
 import { readPerson } from "../personal/person-parts";
 import {
+  answerVersionOf,
   checkWithEventZones,
   openDecisionsAndKeyNow,
-  versionOf,
 } from "./inbox";
 
 // A matter row as every reader gives it (`read_matters`, `read_matter`, the desk's count, a person's read): the row with
@@ -49,7 +49,7 @@ async function readRows(
     nextBefore,
     project,
   };
-  return { ...answer, version: versionOf(JSON.stringify(answer)) };
+  return { ...answer, version: answerVersionOf(JSON.stringify(answer)) };
 }
 
 /** The rows read for `keptFor` (the checks' key: its moving drops them all), by the query and the agents. */
@@ -62,7 +62,7 @@ let kept:
  * once; each with its icon (`iconNow`) and `agentOf`'s agent: `read_matters` and a person's
  * read alike. Of one project, its page's head too (`project`). Read again only when its key changed: the checks' key
  * (`decisionsAndKeyNow`: it covers the matter book's files and his day), the query, and the agents' stamp. `version` is the answer's own digest
- * (`versionOf`): two processes giving the same version give the same rows.
+ * (`answerVersionOf`): two processes giving the same version give the same rows.
  */
 export const readMatterRowsNow = async (
   ...args: Parameters<typeof readRowsAndChecksNow>
