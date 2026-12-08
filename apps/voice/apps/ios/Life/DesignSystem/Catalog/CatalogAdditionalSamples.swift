@@ -437,8 +437,8 @@
                                         networks: isTyping ? ["whatsapp", "imessage"] : ["telegram"],
                                         isTyping: isTyping,
                                         open: isTyping
-                                            ? ("WhatsApp", Self.whatsApp)
-                                            : ("Telegram", Self.telegram))
+                                            ? ("WhatsApp", Self.whatsApp, nil)
+                                            : ("Telegram", Self.telegram, nil))
                                 }
                         }
                         .frame(height: Metrics.listRow + Metrics.Spacing.l)
@@ -471,14 +471,14 @@
                     FileBubble(kind: .photo, name: "IMG_2042.jpg", look: whatsapp)
                     FileBubble(
                         kind: .photo, name: "IMG_2043.jpg", look: whatsapp, hasFailed: true,
-                        open: ("WhatsApp", Self.whatsApp))
+                        open: ("WhatsApp", Self.whatsApp, nil))
                     FileBubble(kind: .pdf, name: "Lease.pdf", size: 482_000, look: whatsapp, isMine: true)
                     FileBubble(
                         kind: .audio, name: "voice.ogg", look: whatsapp,
                         voice: ("Voice message, 0:08", "I'll be a bit late, start without me", Self.sampleVoice, 8))
                     FileBubble(
                         kind: .photo, name: "IMG_2044.jpg", look: whatsapp, isPresent: false,
-                        open: ("WhatsApp", Self.whatsApp))
+                        open: ("WhatsApp", Self.whatsApp, nil))
                 },
                 Sample("StickerView", route: ("messaging", 8)) {
                     HStack {
@@ -495,7 +495,7 @@
                 },
                 Sample("LoopingVideo", route: ("messaging", 9)) {
                     // A GIF's loop from its page's file; none in the gallery, so what it says when it can't play.
-                    LoopingVideo(url: URL(filePath: "/dev/null"), open: ("WhatsApp", Self.whatsApp))
+                    LoopingVideo(url: URL(filePath: "/dev/null"), open: ("WhatsApp", Self.whatsApp, nil))
                         .frame(width: Metrics.Chat.thumb, height: Metrics.Chat.sticker)
                 },
                 Sample("CallLine", route: ("messaging", 10)) {
@@ -519,8 +519,10 @@
                 },
                 Sample("UnreadDivider", route: ("messaging", 13)) { UnreadDivider() },
                 Sample("OpenInAppLink", route: ("messaging", 14)) {
-                    OpenInAppLink(UICopy.openChat("WhatsApp"), url: Self.whatsApp)
                     OpenInAppLink("Check in Telegram", url: Self.telegram)
+                },
+                Sample("ChatOpenLink", route: ("messaging", 15)) {
+                    ChatOpenLink(open: ("WhatsApp", Self.whatsApp, nil))
                 },
             ]
         }

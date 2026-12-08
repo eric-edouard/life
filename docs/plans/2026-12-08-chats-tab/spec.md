@@ -4367,6 +4367,12 @@ No hand-made wire shape stands in before then.
 The stores built on that wire (`MessagingStore` with the reach seam, `ChatListStore` with the held poll, the badge
 and marks, `ChatPageStore`, `ChatSearchStore`) land with or after C3b: each one's calls and tests name the chat
 wire's models, so none is built before A and B are on main.
+Piece C8 ships what needs no chat wire: `ChatOpenLink` (the `canOpenURL(fallback ?? url)` gate, `https` links opened
+`.universalLinksOnly` and the root on failure, a custom scheme as is) under the head, files and loops, and the
+networks' `LSApplicationQueriesSchemes`. The chat page itself (`ChatPage.swift` over `ChatPageStore`), `ChatInfoSheet`
+as `.chatInfo(ChatRef)`, `.messageVersions` over `read_message_versions`, `FilePresentation.Source.chat` with its
+`readChatFile(form=full)` caller, `AID.chatPage`, the "3 new" overlay's thread-covers pin and the 2,000-message
+Instruments pass land with C3b: each reads `ChatMessage`, `ChatRef` or the page store, none of them on main yet.
 Piece C7 ships the shell: the `TabView` (paired and past onboarding only), `MessagingTab` with its stack on
 `messagingPath` and the out-of-reach mark, `screen=messaging`, the keyboard on a tab switch, the launch rule
 (`TabbedPages.wentAway` and `cameBack` call `launchTab` on a return from the background only, with the tab a link or

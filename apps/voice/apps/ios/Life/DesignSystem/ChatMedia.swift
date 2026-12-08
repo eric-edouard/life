@@ -29,7 +29,7 @@ struct FileBubble: View {
     /// A voice note: "Voice message, 0:08", its words, its sound (its page's temp file) and its length in seconds.
     var voice: (line: String, transcript: String?, audio: URL?, seconds: Double)?
     /// The app that holds the file, when the Mac doesn't.
-    var open: (label: String, url: URL)?
+    var open: (label: String, url: URL, fallback: URL?)?
 
     @State private var image: UIImage?
 
@@ -110,11 +110,11 @@ private struct PlayDisc: View {
 }
 
 /// A file Life can't show (its thumb unread, a video that won't play, one the Mac never got): its mark, what went
-/// wrong, and the app that holds it (`OpenInAppLink`) when there is one. Photos, videos and loops say it the same way.
+/// wrong, and the app that holds it (`ChatOpenLink`) when there is one. Photos, videos and loops say it the same way.
 private struct CouldntShow: View {
     let mark: Glyph.Mark
     let text: String
-    let open: (label: String, url: URL)?
+    let open: (label: String, url: URL, fallback: URL?)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
@@ -122,7 +122,7 @@ private struct CouldntShow: View {
                 Glyph(mark, size: Metrics.Chat.badge)
                 Text(text).font(.lineStrong)
             }
-            if let open { OpenInAppLink(UICopy.openChat(open.label), url: open.url) }
+            if let open { ChatOpenLink(open: open) }
         }
     }
 }
@@ -299,7 +299,7 @@ private final class FrameRun {
 /// that holds it.
 struct LoopingVideo: View {
     let url: URL
-    var open: (label: String, url: URL)?
+    var open: (label: String, url: URL, fallback: URL?)?
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimated
     @State private var isPlayable: Bool?
 

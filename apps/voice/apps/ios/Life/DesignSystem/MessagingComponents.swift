@@ -1,6 +1,7 @@
 import LifeConnector
 import LifeUI
 import SwiftUI
+import UIKit
 
 // Messaging's pieces (spec §10.2, §10.4): a chat list's row and filter, a chat page's head and the lines between its
 // bubbles. They take plain values; the screens map Kit's chat models onto them. Bubbles are `MessageBubble` (LifeUI),
@@ -189,7 +190,7 @@ struct ChatListRow: View {
 
 /// A chat page's head in the navigation bar (§10.4): its face or faces over the name and a subline (the network and
 /// who is in it, or "typing…" in `ai`), on the page's leading edge, a tap opening the chat's info; trailing, "Open in
-/// <app>" (`OpenInAppLink`), on no glass of its own. A merged chat shows its networks' marks in the subline.
+/// <app>" (`ChatOpenLink`), on no glass of its own. A merged chat shows its networks' marks in the subline.
 struct ChatPageHead: ToolbarContent {
     let faces: [Party]
     let name: String
@@ -199,7 +200,7 @@ struct ChatPageHead: ToolbarContent {
     var networks: [String] = []
     var isTyping = false
     /// The app's label ("WhatsApp") and the link that opens the chat there; nil: no app on the phone takes it.
-    var open: (label: String, url: URL)?
+    var open: (label: String, url: URL, fallback: URL?)?
     var openInfo: () -> Void = {}
 
     var body: some ToolbarContent {
@@ -229,7 +230,7 @@ struct ChatPageHead: ToolbarContent {
         .sharedBackgroundVisibility(.hidden)
         if let open {
             ToolbarItem(placement: .topBarTrailing) {
-                OpenInAppLink(UICopy.openChat(open.label), url: open.url)
+                ChatOpenLink(open: open)
             }
             .sharedBackgroundVisibility(.hidden)
         }
@@ -449,5 +450,33 @@ struct UnreadDivider: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, Metrics.Spacing.s)
             .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// "Open in <app>" for a chat or its file (§9.2): shown only when an app on the phone takes the chat (`canOpenURL` of the
+/// app's root, else of the link; its scheme is in `LSApplicationQueriesSchemes`). A tap opens the exact thread; an
+/// `https` link opens only in its app (`.universalLinksOnly`), never Safari, and when it can't, the app's root does.
+struct ChatOpenLink: View {
+    /// The app's label ("WhatsApp"), the exact thread, and the app's root when the thread may not open.
+    let open: (label: String, url: URL, fallback: URL?)
+
+    var body: some View {
+        if (UIApplication.shared as any InstalledAppProbe).canOpenURL(open.fallback ?? open.url) {
+            OpenInAppLink(UICopy.openChat(open.label), url: open.url)
+                .environment(
+                    \.openURL,
+                    OpenURLAction { url in
+                        Self.open(url, fallback: open.fallback)
+                        return .handled
+                    })
+        }
+    }
+
+    /// Opens `url` in its app, else `fallback`. A custom scheme opens as is: `.universalLinksOnly` would refuse it.
+    private static func open(_ url: URL, fallback: URL?) {
+        let isUniversal = url.scheme == "https" || url.scheme == "http"
+        UIApplication.shared.open(url, options: isUniversal ? [.universalLinksOnly: true] : [:]) { isOpened in
+            if !isOpened, let fallback { UIApplication.shared.open(fallback) }
+        }
     }
 }
