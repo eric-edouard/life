@@ -2,8 +2,10 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -120,8 +122,25 @@ async function restartBridges() {
 }
 
 /**
- * The daily heal, when the homeserver is set up: each added bridge's config given catch-up (`withCatchUp`), the one job
- * restarted, then each added bridge answering with its
+ * Puts `built` at `bin` atomically when `bin` is missing or its bytes differ: a running bridge keeps its old file until
+ * the job restarts it. Returns whether `bin` was updated.
+ */
+export function syncBundledBridge(built: string, bin: string): boolean {
+  if (
+    existsSync(bin) &&
+    statSync(bin).size === statSync(built).size &&
+    readFileSync(bin).equals(readFileSync(built))
+  ) {
+    return false;
+  }
+  copyFileSync(built, `${bin}.new`);
+  renameSync(`${bin}.new`, bin);
+  return true;
+}
+
+/**
+ * The daily heal, when the homeserver is set up: each added bridge updated from the app's bundled binary when newer,
+ * its config given catch-up (`withCatchUp`), the one job restarted, then each added bridge answering with its
  * logins' states (`hasStates`). A restart makes each bridge check its login
  * anew, so one that hung while saying CONNECTED (LINE, 5 Nov 2026) is running again or shows why not on the status
  * snapshot.
@@ -132,6 +151,10 @@ export async function healBridges() {
   }
   await inBridgeTurn(async () => {
     for (const n of NETWORKS.filter(isAdded)) {
+      const built = bundledBridge(n.name);
+      if (built && existsSync(built)) {
+        syncBundledBridge(built, join(BRIDGES, n.name, "bridge"));
+      }
       const config = readYaml(configPath(n));
       const caughtUp = withCatchUp(config);
       if (!Bun.deepEquals(config, caughtUp)) {
@@ -330,9 +353,7 @@ export async function ensureBridgeAdded(n: Network): Promise<{
     const dir = join(BRIDGES, n.name);
     const bin = join(dir, "bridge");
     mkdirSync(dir, { recursive: true });
-    // Copied then renamed: a running bridge keeps its old file until the job restarts it.
-    copyFileSync(built, `${bin}.new`);
-    renameSync(`${bin}.new`, bin);
+    syncBundledBridge(built, bin);
     if (!isAdded(n)) {
       await writeConfig(n, bin, dir);
     }

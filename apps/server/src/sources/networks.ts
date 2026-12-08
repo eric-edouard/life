@@ -86,7 +86,8 @@ export const NETWORKS = [
     loginFlow: "instagram",
     name: "instagram",
     repo: "mautrix/meta",
-    tag: "v0.2611.0",
+    // Past v0.2611.0 for #718 (Meta removed /v2/fb_icdc_fetch on 3 Dec 2026, breaking E2EE registration with 404).
+    tag: "f0109881804b91633c9793bd4268372514650a30",
   },
   {
     // ponytail: Instagram's call notices assumed; a Messenger call in another wording stays a plain notice until seen.
@@ -105,7 +106,8 @@ export const NETWORKS = [
     loginFlow: "facebook",
     name: "messenger",
     repo: "mautrix/meta",
-    tag: "v0.2611.0",
+    // Past v0.2611.0 for #718 (Meta removed /v2/fb_icdc_fetch on 3 Dec 2026, breaking E2EE registration with 404).
+    tag: "f0109881804b91633c9793bd4268372514650a30",
   },
   {
     // Its bridge exits until its config holds his own keys from my.telegram.org (`bun life bridge link`).

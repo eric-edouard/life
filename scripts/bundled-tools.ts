@@ -109,7 +109,9 @@ export async function bundleGog(tools: string, cache: string, sign: Sign) {
   await sign(join(tools, "bin", "gog"));
 }
 
-/** `url` at `tag` in `src`: a clone already there at the tag is reused (a slow network fails `git clone`); a new one lands whole or not at all. */
+const COMMIT_SHA = /^[0-9a-f]{40}$/i;
+
+/** `url` at `tag` (a release tag or full commit SHA) in `src`: a clone already there is reused (a slow network fails `git clone`); a new one lands whole or not at all. */
 export async function cloneAtTag(url: string, tag: string, src: string) {
   const at = await exec([
     ...["git", `--git-dir=${join(src, ".git")}`, "rev-parse"],
@@ -121,13 +123,24 @@ export async function cloneAtTag(url: string, tag: string, src: string) {
   }
   const partial = `${src}.partial`;
   await rm(partial, { force: true, recursive: true });
-  await execOk(
-    [
-      ...["git", "clone", "-q", "--depth", "1", "--branch", tag],
-      ...[url, partial],
-    ],
-    { timeout: 300_000 }
-  );
+  if (COMMIT_SHA.test(tag)) {
+    await execOk(["git", "init", "-q", partial]);
+    await execOk(
+      ["git", "-C", partial, "fetch", "-q", "--depth", "1", url, tag],
+      {
+        timeout: 300_000,
+      }
+    );
+    await execOk(["git", "-C", partial, "checkout", "-q", "FETCH_HEAD"]);
+  } else {
+    await execOk(
+      [
+        ...["git", "clone", "-q", "--depth", "1", "--branch", tag],
+        ...[url, partial],
+      ],
+      { timeout: 300_000 }
+    );
+  }
   await rm(src, { force: true, recursive: true });
   await rename(partial, src);
 }
