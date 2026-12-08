@@ -4,21 +4,28 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { untilAnswers } from "../core/proc";
+import { SECRETS } from "../core/secret";
+import { BRIDGES, OWNER, readYaml } from "../sources/matrix-homeserver";
 import { NETWORKS, type Network } from "../sources/networks";
 import { pendingKeysOf } from "./app-keys";
 import {
+  bridgeConfigOf,
+  doublePuppetTokenOf,
   parseAppKeyValues,
   RUN_BRIDGES,
   syncBundledBridge,
-  withCatchUp,
   withKeys,
+  writeBridgeConfig,
 } from "./bridges";
+import type { PortalJoins } from "./portal-joins";
 
 // A made-up program: says it started, and that it was stopped on TERM.
 const program = (name: string) =>
@@ -72,21 +79,128 @@ test("a key still the example's is pending; one he set is not; writing keys keep
   expect(example.network.api_id).toBe(1);
 });
 
+const modeOf = (path: string) => statSync(path).mode.toString(8).slice(-3);
+const HEX_TOKEN = /^[0-9a-f]{64}$/;
+
+const GENERATED = {
+  backfill: { enabled: false, max_initial_messages: 50, threads: {} },
+  bridge: {
+    mute_only_on_create: true,
+    permissions: {},
+    tag_only_on_create: true,
+  },
+  double_puppet: { secrets: { "example.com": "as_token:foobar" } },
+};
+const OPEN: PortalJoins = {
+  doublePuppet: ["linkedin"],
+  failedWhy: null,
+  passedAt: "2026-12-09T10:00:00.000Z",
+  proofRooms: ["!proof"],
+};
+const CAUGHT_UP = {
+  enabled: true,
+  max_catchup_messages: 500,
+  max_initial_messages: 50,
+  threads: {},
+};
+
 test("catch-up on in a bridge's config: what came in while it was out is bridged, the rest kept", () => {
   expect(
-    withCatchUp({
-      backfill: { enabled: false, max_initial_messages: 50, threads: {} },
-      bridge: { permissions: {} },
+    bridgeConfigOf(GENERATED, {
+      asToken: null,
+      gate: OPEN,
+      network: "linkedin",
     })
-  ).toEqual({
-    backfill: {
-      enabled: true,
-      max_catchup_messages: 500,
-      max_initial_messages: 50,
-      threads: {},
-    },
-    bridge: { permissions: {} },
+  ).toEqual({ ...GENERATED, backfill: CAUGHT_UP });
+});
+
+test("double-puppet-gate-closes: double puppeting is on only for a listed network while the gate is open, and off again when it closes", () => {
+  const on = bridgeConfigOf(GENERATED, {
+    asToken: "t0k",
+    gate: OPEN,
+    network: "linkedin",
   });
+  expect(on).toEqual({
+    backfill: CAUGHT_UP,
+    bridge: {
+      mute_only_on_create: false,
+      permissions: {},
+      tag_only_on_create: false,
+    },
+    double_puppet: { secrets: { "life.local": "as_token:t0k" } },
+  });
+  // Another network, a failed proof, no file at all: never on, and a config that had it loses it.
+  const closed = [
+    { ...OPEN, doublePuppet: [] },
+    { ...OPEN, failedWhy: "lost a session", passedAt: null },
+    { doublePuppet: [], failedWhy: null, passedAt: null, proofRooms: [] },
+  ];
+  for (const gate of closed) {
+    expect(
+      bridgeConfigOf(on, { asToken: "t0k", gate, network: "linkedin" })
+    ).toEqual({
+      backfill: CAUGHT_UP,
+      bridge: {
+        mute_only_on_create: true,
+        permissions: {},
+        tag_only_on_create: true,
+      },
+      double_puppet: { secrets: {} },
+    });
+  }
+  expect(
+    bridgeConfigOf(GENERATED, { asToken: "t0k", gate: OPEN, network: "line" })
+  ).toEqual({ ...GENERATED, backfill: CAUGHT_UP });
+});
+
+test("the double-puppet registration is a secret, made once, listed while the gate is open, unlisted when no network is", () => {
+  expect(SECRETS.doublePuppet).toBe(
+    join(BRIDGES, "doublepuppet", "registration.yaml")
+  );
+  const homeserver = join(BRIDGES, "synapse", "homeserver.yaml");
+  mkdirSync(join(homeserver, ".."), { recursive: true });
+  writeFileSync(homeserver, "app_service_config_files: [line.yaml]\n");
+  const listed = () =>
+    readYaml(homeserver).app_service_config_files as string[];
+
+  const token = doublePuppetTokenOf(OPEN);
+  expect(token).toMatch(HEX_TOKEN);
+  expect(modeOf(SECRETS.doublePuppet)).toBe("600");
+  expect(modeOf(homeserver)).toBe("600");
+  expect(readYaml(SECRETS.doublePuppet)).toMatchObject({
+    namespaces: { users: [{ exclusive: false }] },
+    sender_localpart: "life-doublepuppet",
+    url: null,
+  });
+  const { regex } = (
+    readYaml(SECRETS.doublePuppet).namespaces as {
+      users: { regex: string }[];
+    }
+  ).users[0] as { regex: string };
+  expect(new RegExp(regex).test(OWNER)).toBe(true);
+  expect(new RegExp(regex).test("@ownerx:life.local")).toBe(false);
+  expect(listed()).toEqual(["line.yaml", SECRETS.doublePuppet]);
+  expect(doublePuppetTokenOf(OPEN)).toBe(token);
+
+  expect(doublePuppetTokenOf({ ...OPEN, doublePuppet: [] })).toBeNull();
+  expect(listed()).toEqual(["line.yaml"]);
+});
+
+test("a bridge's config is written 0600, its last state kept once a day beside it, 0600 too", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bridge-config-"));
+  const path = join(dir, "config.yaml");
+  writeFileSync(path, "bridge: {}\n", { mode: 0o644 });
+  writeBridgeConfig(path, { bridge: { a: 1 } });
+  writeBridgeConfig(path, { bridge: { a: 2 } });
+  const dated = readdirSync(dir).filter((f) => f.startsWith("config.yaml."));
+  expect(dated).toHaveLength(1);
+  expect(readFileSync(join(dir, dated[0] as string), "utf8")).toBe(
+    "bridge: {}\n"
+  );
+  for (const f of ["config.yaml", dated[0] as string]) {
+    expect(modeOf(join(dir, f))).toBe("600");
+  }
+  expect(readYaml(path)).toEqual({ bridge: { a: 2 } });
 });
 
 test("parseAppKeyValues allowlists pending paths, validates types, trims values, and never echoes unexpected keys", () => {

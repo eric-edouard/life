@@ -60,6 +60,10 @@ Models return JSON that zod validates; every quote is checked against its source
   `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/portal-joins.ts`). Its one
   writer, `recordPortalJoinProof`, runs only by hand (`bun life chat-sync join-proof|double-puppet`); no file, or a
   failure, means no join by `chat-sync`, ever. `scripts/imports.test.ts` pins both callers.
+- Double puppeting is a join too, per network (`bridgeConfigOf`, `host/bridges.ts`): a bridge's config carries the
+  one double-puppet registration's token (`SECRETS.doublePuppet`) only while that gate is open **and** lists the network
+  in `doublePuppet` (LinkedIn first, then one network at a time by `bun life chat-sync double-puppet <network>`); else
+  the next heal removes it, and with no network listed the registration leaves the homeserver. A `--fail` heals at once.
 
 ## Life sends only a card's draft
 

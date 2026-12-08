@@ -1,5 +1,6 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { insertAll, insertDetails } from "./archived";
+import { OWNER } from "./matrix-homeserver";
 
 // What a bridged archive keeps beside its messages (docs/SCHEMA.md): chat reactions, stickers (an `m.sticker` is no
 // message: never a `messages` row, so nothing of it reaches units) and message details. The live copier writes them in
@@ -58,6 +59,13 @@ export const bridgedHandleOf = (sender: string, prefix: string) =>
     ? (sender.slice(prefix.length).split(":")[0] ?? sender)
     : sender;
 
+/**
+ * A sender as the archive stores it: his own Matrix user (what he sends from the real app once double puppeting is on)
+ * as his ghost on that network (`self`), so his sender reads exactly as before double puppeting.
+ */
+export const storedSenderOf = (sender: string, self: string) =>
+  sender === OWNER ? self : sender;
+
 interface Ctx {
   bot: string;
   find: (id: string) => MatrixEvent | null;
@@ -65,6 +73,7 @@ interface Ctx {
   mine: Set<string>;
   prefix: string;
   seenAt: string;
+  self: string;
 }
 
 const contentOf = (e: MatrixEvent) =>
@@ -81,7 +90,7 @@ function rowOf(e: MatrixEvent, ctx: Ctx, removed: number) {
   const c = contentOf(e);
   const head = [e.room, e.id];
   const who = [
-    bridgedHandleOf(e.sender, ctx.prefix),
+    bridgedHandleOf(storedSenderOf(e.sender, ctx.self), ctx.prefix),
     ctx.mine.has(e.sender) ? 1 : 0,
   ];
   const at = new Date(e.ts).toISOString();

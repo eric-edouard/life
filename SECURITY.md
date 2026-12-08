@@ -36,6 +36,11 @@ agents that act for him. This page says what it protects and what it does not.
 - Messaging's Life-only state under `LIFE_STATE_DIR`: `chat-marks.json`, `chat-read-through.json`; the chat file
   token's key, `chatFileKey`, beside `pushIdKey`. Derived and rebuildable, never in an export or backup:
   `chat-search.sqlite`, `chat-files/` (a chat file's converted forms). None of it is memory.
+- Double puppeting: one appservice registration on his homeserver (`SECRETS.doublePuppet`, local, no pushes, his user
+  alone), turned on per network (LinkedIn first) only after the one-room join proof passed, since it joins his account
+  to every portal of that network, and turned off again by code on a failure (`bridgeConfigOf`, `host/bridges.ts`).
+  Its token can send as him on every network it is on: it is a secret, and the bridge configs that carry it are
+  written 600 too, their dated copies included (his conservative defaults of 8 Dec 2026). Nothing leaves the Mac.
 
 ## Models
 

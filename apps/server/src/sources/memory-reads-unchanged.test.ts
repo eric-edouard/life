@@ -11,6 +11,7 @@ import {
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { archiveCheckpointPath, incomingArchived } from "./archived";
 import { copyBridged, readBridged } from "./bridged";
+import { OWNER } from "./matrix-homeserver";
 import { NETWORKS } from "./networks";
 import { copyWhatsapp, readWhatsapp } from "./whatsapp";
 
@@ -80,6 +81,28 @@ test("memory-reads-unchanged: bridged reads and arrivals are the same before and
   });
   expect(reads()).toEqual(before);
   expect(rowsOf(store)).toEqual(rows);
+});
+
+test("memory-reads-unchanged: his real-app message under double puppeting (sent as his own user) reads back as his ghost's did", () => {
+  const { event, synapse } = lineHomeserver();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const line = NETWORKS.find((n) => n.name === "line");
+  if (!line) {
+    throw new Error("no line network");
+  }
+  event("m.room.message", ME, { body: "on my way", msgtype: "m.text" });
+  event("m.room.message", OWNER, { body: "on my way", msgtype: "m.text" });
+  copyBridged("line", archive, Date.now(), synapse);
+  const [ghost, own] = readBridged(line, new Date(0), undefined, {
+    archive,
+    synapse,
+  }).map(({ at: _at, id: _id, ...rest }) => rest);
+  expect(own).toEqual(ghost);
+  expect(own?.fromMe).toBe(true);
+  // His own messages are no arrival, whichever user sent them.
+  expect(incomingArchived("line", "eventId", undefined, archive).rows).toEqual(
+    []
+  );
 });
 
 test("memory-reads-unchanged: WhatsApp reads and arrivals are the same before and after its details and their fill", () => {

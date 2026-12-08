@@ -90,7 +90,7 @@ function chatFileOf(path: string) {
 }
 
 /** The chat's name as the file's (or the folder's) own name says it: `WhatsApp Chat with Jane Doe.txt`, `WhatsApp Chat - Jane Doe`; none for `_chat.txt`. */
-export const chatNameOf = (path: string) =>
+export const exportChatNameOf = (path: string) =>
   NAMED_CHAT.exec(basename(path))?.[1]?.trim();
 
 /** The lines as WhatsApp writes them: without its invisible marks, its BOM and its narrow no-break spaces. */
@@ -232,7 +232,7 @@ export const readWhatsappExport = (
 ) =>
   parseWhatsappExport(readFileSync(chatFileOf(path), "utf8"), {
     ...o,
-    name: chatNameOf(path),
+    name: exportChatNameOf(path),
   });
 
 /**
@@ -243,7 +243,7 @@ export function copyWhatsappExport(from: string, copies = whatsappCopiesDir()) {
   const text = chatFileOf(from);
   const bytes = readFileSync(text);
   const hex = digest("sha256", bytes, 12);
-  const name = chatNameOf(text) ?? chatNameOf(from);
+  const name = exportChatNameOf(text) ?? exportChatNameOf(from);
   const path = join(copies, `${hex}${name ? ` ${name}` : ""}.txt`);
   const isNew = !(
     existsSync(copies) &&

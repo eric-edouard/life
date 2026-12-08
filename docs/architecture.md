@@ -249,6 +249,11 @@ fail any that does, and `scripts/imports.test.ts` fails any import cycle. Within
 (`CORE_USED_BY_VOICE`), so a change to one is a change to voice too.
 The reasons are in the [architecture plan](plans/2026-10-22-architecture.md).
 
+The bridge family stays flat in `sources/` (`matrix-homeserver.ts`, `matrix-login.ts`, `matrix-send.ts`, the
+`bridged*` readers, `bridge-calls.ts`, `networks.ts`): the files were already flat and pinned by `scripts/imports.test.ts`,
+and a folder move in the Messaging tab's PR would have buried its review in import churn (audit item 7, decided
+8 Dec 2026). A `sources/bridges/` folder is a later pure move if the family grows; don't reopen it otherwise.
+
 The desk's folders, bottom up: each imports only the ones before it (one fallow zone each; its tests and
 `test-support/`, the fakes and test desk, sit above them all, and nothing else imports those):
 

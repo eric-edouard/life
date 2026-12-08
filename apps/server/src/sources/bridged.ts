@@ -33,6 +33,7 @@ import {
   insertChatRows,
   type MatrixEvent,
   noChatRows,
+  storedSenderOf,
   versionDetailsOf,
 } from "./bridged-details";
 import { type Copied, type Descriptor, isWithin, sourceFile } from "./contract";
@@ -93,17 +94,19 @@ interface Content {
 
 /**
  * A bridge as its homeserver shows it: its bot, its ghosts' common start (`@<template before its {{.}}>`), and his side
- * (`mine`: his own account, and the ghosts of his logins, his messages from his phone).
+ * (`mine`: his own account, and the ghosts of his logins, his messages from his phone), and `self`, his first login's
+ * ghost, the sender his own account's messages are stored as (`storedSenderOf`).
  */
 export function bridgeContextOf(bridge: string) {
   const { appservice } = configOf(bridge);
+  const ghosts = loginIdsOf(bridge).map((id) =>
+    ghostOf(bridge, localpartOf(id))
+  );
   return {
     bot: userOn(`${appservice?.bot?.username}`),
-    mine: new Set([
-      OWNER,
-      ...loginIdsOf(bridge).map((id) => ghostOf(bridge, localpartOf(id))),
-    ]),
+    mine: new Set([OWNER, ...ghosts]),
     prefix: ghostOf(bridge, "").slice(0, -`:${SERVER}`.length),
+    self: ghosts[0] ?? OWNER,
   };
 }
 
@@ -173,6 +176,7 @@ function archivedVersion(
     nameOf: (room: string) => string | null;
     prefix: string;
     seenAt: string;
+    self: string;
     senderName: (room: string, user: string) => string | null;
   }
 ) {
@@ -186,15 +190,16 @@ function archivedVersion(
     return;
   }
   const { original: o, content: c, deleted } = version;
+  const sender = storedSenderOf(o.sender, ctx.self);
   const row = [
     ...[
       o.stream,
       o.id,
       o.room,
       ctx.nameOf(o.room),
-      bridgedHandleOf(o.sender, ctx.prefix),
+      bridgedHandleOf(sender, ctx.prefix),
     ],
-    ctx.senderName(o.room, o.sender),
+    ctx.senderName(o.room, sender),
     ctx.mine.has(o.sender) ? 1 : 0,
     new Date(o.ts).toISOString(),
     c.msgtype ?? "m.text",
@@ -290,7 +295,7 @@ export function copyBridged(
   if (!(existsSync(synapse) && isBridgeAdded(bridge))) {
     return { chatRows: 0, messages: 0 };
   }
-  const { bot, mine, prefix } = bridgeContextOf(bridge);
+  const { bot, mine, prefix, self } = bridgeContextOf(bridge);
   const archive = openBridged(bridge, dir);
   const hs = openReadOnly(synapse);
   try {
@@ -333,6 +338,7 @@ export function copyBridged(
       nameOf: roomNamer(hs, bot, mine),
       prefix,
       seenAt: new Date(now).toISOString(),
+      self,
       senderName: (room: string, user: string) =>
         senderName.get(room, user)?.name ?? null,
     };

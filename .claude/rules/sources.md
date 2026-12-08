@@ -37,6 +37,10 @@ Moved from the root `AGENTS.md`.
   One exemption: the gateway's Messaging reads over the `(chat, at)` index (the chat fold's cold `chatList`, a chat
   page's calls range, `host/chat-fold.ts`, `host/chat-page.ts`). A desk-polled reader is never exempt.
 
+- **Stores another app holds open are read by stat, never a watch:** chat.db and ChatStorage (`inPlaceFiles`, the
+  `-wal` beside each) change in place while imagent and WhatsApp keep them open, so a watch never hears them;
+  `chat-sync` reads their stat every 500 ms (`core/file-trigger.ts`), as Reminders' store is read.
+
 - **Chat rows never enter `messages`:** an `m.reaction` or `m.sticker` (and its redaction) goes to `reactions` or
   `stickers`, a version's details to `message_details` (`sources/bridged-details.ts`, `sources/whatsapp-details.ts`).
   `messages`' readers have no type filter, so a row there would reach units and arrive as `message.received`.

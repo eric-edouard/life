@@ -19,7 +19,7 @@ import {
   openBridged,
   readBridged,
 } from "./bridged";
-import { localpartOf, SYNAPSE } from "./matrix-homeserver";
+import { localpartOf, OWNER, SYNAPSE } from "./matrix-homeserver";
 import { NETWORKS, type Network } from "./networks";
 
 test("a bridged chat keeps every version: the message, its edit, its deletion with the text, his own, a file", () => {
@@ -71,6 +71,34 @@ test("a bridged chat keeps every version: the message, its edit, its deletion wi
     .query<{ text: string }, []>("select text from deleted")
     .all();
   expect(deleted).toEqual([{ text: "a.jpg" }]);
+});
+
+test("owner-sender-mapped: what he sends from the real app under double puppeting is stored as his ghost, as before", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const before = event("m.room.message", ME, { body: "ok", msgtype: "m.text" });
+  const after = event("m.room.message", OWNER, {
+    body: "ok",
+    msgtype: "m.text",
+  });
+  event("m.reaction", OWNER, {
+    "m.relates_to": { event_id: before, key: "👍", rel_type: "m.annotation" },
+  });
+  copyBridged("line", archive, Date.now(), synapse);
+  const db = new Database(join(archive, "line.sqlite"));
+  const stored = db
+    .query<object, []>(
+      "select eventId, sender, senderName, fromMe from messages order by rowid"
+    )
+    .all();
+  expect(stored).toEqual([
+    { eventId: before, fromMe: 1, sender: "u_me", senderName: "Me" },
+    { eventId: after, fromMe: 1, sender: "u_me", senderName: "Me" },
+  ]);
+  expect(db.query("select sender, fromMe from reactions").all()).toEqual([
+    { fromMe: 1, sender: "u_me" },
+  ]);
+  db.close();
 });
 
 test("a login id becomes the localpart the bridge writes for it", () => {
