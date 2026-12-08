@@ -52,7 +52,9 @@ test("a day's reply is checked: verdicts and episodes for its own units only, pe
   const commits = unit({ id: U2, source: "git" });
   const ctx = {
     areas: areaLookup([{ id: "shop", name: "Shop" }]),
+    before: [] as Episode[],
     day: "2026-10-15",
+    deleted: new Set<string>(),
     earlier: new Set(["ep_00000000000e", "ep_00000000000f"]),
     hidden: new Set(["ep_00000000000f"]),
     madeBy,
@@ -185,6 +187,29 @@ test("a day's reply is checked: verdicts and episodes for its own units only, pe
     parseDay({ episodes: [{ ...readAgain, id: "ep_00000000000f" }] }, ctx)
       .episodes[0]?.id
   ).toBe("ep_00000000000f");
+  // Regression case: reread-keeps-episode-ids. A new episode takes the id of the day's older-prompt line it shares
+  // most units with, never one shown; a deleted one only when it also starts when that one did, so it stays deleted
+  // while another episode on a shared unit (a chat's day) stands (#1852).
+  const start = parseDay({ episodes: [readAgain] }, ctx).episodes[0]?.start;
+  const prior = episode({
+    id: "ep_0000000000d0",
+    madeBy,
+    start,
+    units: [U1, U3],
+  });
+  const shownOne = episode({ id: "ep_00000000000e", units: [U1] });
+  const take = (deleted: string[], at = start) =>
+    parseDay(
+      { episodes: [readAgain] },
+      {
+        ...ctx,
+        before: [shownOne, { ...prior, start: at ?? null }],
+        deleted: new Set(deleted),
+      }
+    ).episodes[0]?.id;
+  expect(take([])).toBe(prior.id);
+  expect(take([prior.id])).toBe(prior.id);
+  expect(take([prior.id], "2026-10-15T08:00:00.000Z")).not.toBe(prior.id);
   // 29 Oct: the model put the recording kind in `type` for 198 of a day's 370 units; each is kept, read as nothing.
   const kindAsType = parseDay(
     {
@@ -230,7 +255,9 @@ test("health and photo episodes survive alone; activity importance stays capped;
       },
       {
         areas: new Map(),
+        before: [],
         day: "2026-10-15",
+        deleted: new Set<string>(),
         earlier: new Set(),
         hidden: new Set(),
         madeBy,
@@ -265,6 +292,11 @@ test("the next days see an episode until the day after it ends; the latest day's
   expect(
     earlierFor("2026-10-15", [...lines, old], []).map((m) => m.id)
   ).not.toContain(old.id);
+  // A day before keeps whatever prompt read it: a trip crossing a reread's first day continues under its id (#1852).
+  const before = episode({ day: "2026-10-14", id: "ep_000000000006", madeBy });
+  expect(
+    earlierFor("2026-10-15", [...lines, before], []).map((m) => m.id)
+  ).toContain(before.id);
   // The 15th sees the 14th's dinner, and its own episode from an earlier reading of it.
   expect(earlierFor("2026-10-15", lines, []).map((m) => m.id)).toEqual([
     "ep_000000000001",
