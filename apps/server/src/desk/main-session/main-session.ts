@@ -23,7 +23,7 @@ import {
   roleAssignmentOf,
   roleStartBlockOf,
   standingAgentOf,
-} from "../role-agents";
+} from "../assignments/role-agents";
 import {
   PrePromptCancelled,
   type RunEnd,

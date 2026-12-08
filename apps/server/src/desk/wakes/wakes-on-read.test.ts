@@ -14,7 +14,7 @@ import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { requestDecision } from "../../memory/decisions/agent-questions";
 import { readPeople } from "../../memory/who";
 import type { EventFilter } from "../../records/registered-agent";
-import { register } from "../door/agent-actions";
+import { register } from "../assignments/assignment-writes";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { asgOf } from "../test-support/test-desk";

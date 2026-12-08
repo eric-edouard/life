@@ -21,7 +21,7 @@ import {
   turnFixture,
   whatsappFixture,
 } from "../../test-data/store-fixtures";
-import { openAssignment } from "../door/agent-actions";
+import { openAssignment } from "../assignments/assignment-writes";
 import { openDesk, writeWait } from "../store/desk-writes";
 import {
   ANA,

@@ -19,10 +19,10 @@ import type {
   MainSessionAsk,
   MainSessionLine,
 } from "../../records/main-session-wire";
+import { ownAssignmentOf } from "../assignments/role-agents";
 import { pendingDecisionsOf } from "../decisions/decision-asks";
-import { askAssignment, QUESTION_WAIT } from "../door/main-questions";
-import { ownAssignmentOf } from "../role-agents";
 import { type Desk, recordToldWork } from "../store/desk-writes";
+import { askAssignment, QUESTION_WAIT } from "./main-questions";
 import { askMainSession, isAsking, storedAnswerOf } from "./main-session";
 import { askLifeRefOf, entryOfTurn, eyesOn } from "./main-session-turn-state";
 import { answerEntry, openEntry } from "./thread-entries";

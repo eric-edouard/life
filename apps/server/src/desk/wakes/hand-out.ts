@@ -5,6 +5,7 @@ import {
   type HandOutMatter,
   handOutGateOf,
 } from "../../memory/matters/matter-list";
+import { FIRST_TURN_WAIT } from "../assignments/assignment-writes";
 
 // The hand-out: what the desk gives an agent by itself, on every matter of his that needs work (his word of 20 Nov
 // 2026, and of 3 Dec 2026: Life starts on his matters without his Start, within the spending stop; the desk on is the
@@ -27,9 +28,6 @@ export function handOutOf(i: {
     .filter((m) => handOutGateOf(m, i.facts) === null)
     .slice(0, Math.max(0, i.room));
 }
-
-/** The wait a new assignment opens with (`openAssignment`): due at once, never its agent's own. */
-export const FIRST_TURN_WAIT = "first turn";
 
 /** How long a handed-out agent has to ask a card or set a wait, from its first turn's beginning. */
 export const DECISION_WITHIN_MS = 2 * HOUR;

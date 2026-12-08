@@ -8,7 +8,7 @@
     "apps/voice/apps/server/fixtures/fake-restic.ts",
     "apps/voice/scripts/*.ts",
     "apps/server/src/desk/runtimes/send-guard-hook.ts",
-    "apps/server/src/desk/main-session/ask-in-copy.ts",
+    "apps/server/src/desk/ask-in-copy.ts",
     "apps/server/src/desk/replay-desk.ts",
     "apps/server/src/memory/search-worker.ts",
     "apps/server/src/desk/runtimes/pi/pi-extension.ts",
@@ -78,6 +78,13 @@
         "patterns": ["apps/server/src/host/**"]
       },
       {
+        "name": "desk-tests",
+        "patterns": [
+          "apps/server/src/desk/**/*.test.ts",
+          "apps/server/src/desk/test-support/**"
+        ]
+      },
+      {
         "name": "runtime-contract",
         "patterns": ["apps/server/src/desk/runtimes/contract.ts"]
       },
@@ -88,6 +95,46 @@
       {
         "name": "wake-rule",
         "patterns": ["apps/server/src/desk/wakes/wake-rule.ts"]
+      },
+      {
+        "name": "desk-runtimes",
+        "patterns": ["apps/server/src/desk/runtimes/**"]
+      },
+      {
+        "name": "desk-t3",
+        "patterns": ["apps/server/src/desk/t3/**"]
+      },
+      {
+        "name": "desk-decisions",
+        "patterns": ["apps/server/src/desk/decisions/**"]
+      },
+      {
+        "name": "desk-assignments",
+        "patterns": ["apps/server/src/desk/assignments/**"]
+      },
+      {
+        "name": "desk-agent-turns",
+        "patterns": ["apps/server/src/desk/agent-turns/**"]
+      },
+      {
+        "name": "desk-moves",
+        "patterns": ["apps/server/src/desk/moves/**"]
+      },
+      {
+        "name": "desk-wakes",
+        "patterns": ["apps/server/src/desk/wakes/**"]
+      },
+      {
+        "name": "desk-caretaker",
+        "patterns": ["apps/server/src/desk/caretaker/**"]
+      },
+      {
+        "name": "desk-main-session",
+        "patterns": ["apps/server/src/desk/main-session/**"]
+      },
+      {
+        "name": "desk-door",
+        "patterns": ["apps/server/src/desk/door/**"]
       },
       {
         "name": "desk",
@@ -214,6 +261,261 @@
         ]
       },
       {
+        "from": "desk-runtimes",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "web-search",
+          "memory",
+          "personal",
+          "records",
+          "host",
+          "events",
+          "desk-store",
+          "runtime-contract",
+          "desk-store-writes",
+          "wake-rule"
+        ]
+      },
+      {
+        "from": "desk-t3",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "web-search",
+          "memory",
+          "personal",
+          "records",
+          "host",
+          "events",
+          "desk-store",
+          "runtime-contract",
+          "desk-store-writes",
+          "wake-rule",
+          "desk-runtimes"
+        ]
+      },
+      {
+        "from": "desk-decisions",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "web-search",
+          "memory",
+          "personal",
+          "records",
+          "host",
+          "events",
+          "desk-store",
+          "runtime-contract",
+          "desk-store-writes",
+          "wake-rule",
+          "desk-runtimes",
+          "desk-t3"
+        ]
+      },
+      {
+        "from": "desk-assignments",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "web-search",
+          "memory",
+          "personal",
+          "records",
+          "host",
+          "events",
+          "desk-store",
+          "runtime-contract",
+          "desk-store-writes",
+          "wake-rule",
+          "desk-runtimes",
+          "desk-t3",
+          "desk-decisions"
+        ]
+      },
+      {
+        "from": "desk-agent-turns",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "web-search",
+          "memory",
+          "personal",
+          "records",
+          "host",
+          "events",
+          "desk-store",
+          "runtime-contract",
+          "desk-store-writes",
+          "wake-rule",
+          "desk-runtimes",
+          "desk-t3",
+          "desk-decisions",
+          "desk-assignments"
+        ]
+      },
+      {
+        "from": "desk-moves",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "web-search",
+          "memory",
+          "personal",
+          "records",
+          "host",
+          "events",
+          "desk-store",
+          "runtime-contract",
+          "desk-store-writes",
+          "wake-rule",
+          "desk-runtimes",
+          "desk-t3",
+          "desk-decisions",
+          "desk-assignments",
+          "desk-agent-turns"
+        ]
+      },
+      {
+        "from": "desk-wakes",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "web-search",
+          "memory",
+          "personal",
+          "records",
+          "host",
+          "events",
+          "desk-store",
+          "runtime-contract",
+          "desk-store-writes",
+          "wake-rule",
+          "desk-runtimes",
+          "desk-t3",
+          "desk-decisions",
+          "desk-assignments",
+          "desk-agent-turns",
+          "desk-moves"
+        ]
+      },
+      {
+        "from": "desk-caretaker",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "web-search",
+          "memory",
+          "personal",
+          "records",
+          "host",
+          "events",
+          "desk-store",
+          "runtime-contract",
+          "desk-store-writes",
+          "wake-rule",
+          "desk-runtimes",
+          "desk-t3",
+          "desk-decisions",
+          "desk-assignments",
+          "desk-agent-turns",
+          "desk-moves",
+          "desk-wakes"
+        ]
+      },
+      {
+        "from": "desk-main-session",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "web-search",
+          "memory",
+          "personal",
+          "records",
+          "host",
+          "events",
+          "desk-store",
+          "runtime-contract",
+          "desk-store-writes",
+          "wake-rule",
+          "desk-runtimes",
+          "desk-t3",
+          "desk-decisions",
+          "desk-assignments",
+          "desk-agent-turns",
+          "desk-moves",
+          "desk-wakes",
+          "desk-caretaker"
+        ]
+      },
+      {
+        "from": "desk-door",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "web-search",
+          "memory",
+          "personal",
+          "records",
+          "host",
+          "events",
+          "desk-store",
+          "runtime-contract",
+          "desk-store-writes",
+          "wake-rule",
+          "desk-runtimes",
+          "desk-t3",
+          "desk-decisions",
+          "desk-assignments",
+          "desk-agent-turns",
+          "desk-moves",
+          "desk-wakes",
+          "desk-caretaker",
+          "desk-main-session"
+        ]
+      },
+      {
         "from": "desk",
         "allow": [
           "core",
@@ -229,9 +531,51 @@
           "host",
           "events",
           "desk-store",
-          "desk-store-writes",
           "runtime-contract",
-          "wake-rule"
+          "desk-store-writes",
+          "wake-rule",
+          "desk-runtimes",
+          "desk-t3",
+          "desk-decisions",
+          "desk-assignments",
+          "desk-agent-turns",
+          "desk-moves",
+          "desk-wakes",
+          "desk-caretaker",
+          "desk-main-session",
+          "desk-door"
+        ]
+      },
+      {
+        "from": "desk-tests",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "web-search",
+          "memory",
+          "personal",
+          "records",
+          "host",
+          "events",
+          "desk-store",
+          "runtime-contract",
+          "desk-store-writes",
+          "wake-rule",
+          "desk-runtimes",
+          "desk-t3",
+          "desk-decisions",
+          "desk-assignments",
+          "desk-agent-turns",
+          "desk-moves",
+          "desk-wakes",
+          "desk-caretaker",
+          "desk-main-session",
+          "desk-door",
+          "desk"
         ]
       }
     ]

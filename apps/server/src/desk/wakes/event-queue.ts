@@ -1,5 +1,3 @@
-import { clock } from "../../core/clock";
-import { log } from "../../core/log";
 import {
   type AssignmentRow,
   anchorsOf,
@@ -14,42 +12,11 @@ import {
 } from "../../records/registered-agent";
 import type { Desk } from "../store/desk-writes";
 
-// Queueing an agent's events (the desk's polls, `desk-polls.ts`): the one insert, and which assignment of each agent an
-// event wakes (`routeOf`).
+// Which assignment of each agent an event wakes (`routeOf`), for the desk's polls (`desk-polls.ts`); the one insert is
+// `queue` (`desk-writes.ts`).
 
 /** Who his people are, read when a poll first needs them: once per poll (`readPeopleOnce`). */
 export type ReadPeople = () => Promise<People>;
-
-/**
- * Queues `wakes` (one event each) as `name`, each only once per agent: an event already queued for any assignment of
- * the wake's agent, consumed, dropped or closed, is never queued for another (a poll read again after a restart, or
- * after the assignment it went to closed, wakes no sibling). The one boundary every poll queues through.
- */
-export function queue(
-  db: Desk["db"],
-  name: string,
-  wakes: { assignment: string; eventId: string; payload: unknown }[]
-) {
-  for (const w of wakes) {
-    const { changes } = db.run(
-      "insert or ignore into event (assignment_id, event_id, name, payload, received_at) select ?1, ?2, ?3, ?4, ?5 where exists (select 1 from assignment where id = ?1 and closed_at is null) and not exists (select 1 from event e join assignment s on s.id = e.assignment_id where e.event_id = ?2 and s.agent_id = (select agent_id from assignment where id = ?1))",
-      [
-        w.assignment,
-        w.eventId,
-        name,
-        JSON.stringify(w.payload),
-        clock().toISOString(),
-      ]
-    );
-    if (changes > 0) {
-      log("desk.queued", {
-        assignment: w.assignment,
-        event: name,
-        eventId: w.eventId,
-      });
-    }
-  }
-}
 
 /** Why an event wakes an assignment: its wait matches, or (for legacy ranking tests) by person or meaning. */
 export type WakeWhy =

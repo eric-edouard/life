@@ -1,4 +1,4 @@
-import type { AgentRole } from "../core/names";
+import { type AgentRole, DEVELOPER_CONTACT } from "../../core/names";
 import {
   type AgentRow,
   type AssignmentRow,
@@ -7,12 +7,13 @@ import {
   newestWorkerOn,
   runtimeOf,
   standingAgents,
-} from "../desk-store/desk-read";
-import { selectWorkerOf } from "../memory/matters/held-matters";
-import { briefText } from "../models/prompt-parts";
-import { insertAgent, openAssignment, register } from "./door/agent-actions";
-import { startBlockOf } from "./runtimes/runtime-fallback";
-import type { Desk } from "./store/desk-writes";
+} from "../../desk-store/desk-read";
+import { selectWorkerOf } from "../../memory/matters/held-matters";
+import { briefText } from "../../models/prompt-parts";
+import { startBlockOf } from "../runtimes/runtime-fallback";
+import type { Desk } from "../store/desk-writes";
+import { readLifeWork } from "../t3/life-work";
+import { insertAgent, openAssignment, register } from "./assignment-writes";
 
 // The desk's standing roles (the main session, the caretaker): the one place their agent is found, or registered by the
 // desk itself from its start (`standUp`, his word of 22 Nov 2026: "we should create a main agent, and then we should also
@@ -20,6 +21,19 @@ import type { Desk } from "./store/desk-writes";
 
 /** A worker's brief when the desk registers one itself (`prompts/worker-brief.v1.md`): his words come in its events. */
 export const readWorkerBrief = () => briefText("worker-brief.v1");
+
+/**
+ * The caretaker's brief: what it does with a complaint. His words are its plan: it asks none first (his yes of 20 Nov
+ * 2026). His rulings of 22 Nov 2026: it is in the end user's hands, so it says nothing technical and fixes what it can
+ * itself; what lies in Life's code it audits from Life's public source, anonymized, and offers to send as feedback, a
+ * mail to `DEVELOPER_CONTACT` sent only on his Send. On the Life of the one who builds it, with his Life work threads set
+ * (`work`, his word of 5 Dec 2026), that cause goes to them instead (`hand_life_work`). Read fresh for every session
+ * (`rulesOf`), so the setting holds for a caretaker registered before it.
+ */
+export const caretakerBriefOf = (work = readLifeWork()) =>
+  briefText("caretaker-brief.v1", [work ? "lifeWork" : "audit"], {
+    developerContact: DEVELOPER_CONTACT,
+  });
 
 /** The agent of `role` that holds its work now: active or stopped; none once it ended. */
 export function standingAgentOf(db: Desk["db"], role: AgentRole) {

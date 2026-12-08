@@ -80,20 +80,20 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Parts on: `lifeWork` on his own Life with Life work threads, else `audit`. Fill: Life's developer contact.",
     subgroup: "Briefs",
-    when: "The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/caretaker/caretaker-brief.ts`; `rulesOf`).",
+    when: "The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/assignments/role-agents.ts`; `rulesOf`).",
   },
   "caretaker-first-turn": {
     frame: "brief",
     input: "",
     subgroup: "Briefs",
-    when: "The caretaker's first turn on an assignment (`firstTurnOf`, `desk/first-turns.ts`).",
+    when: "The caretaker's first turn on an assignment (`firstTurnOf`, `desk/assignments/first-turns.ts`).",
   },
   "desk-brief": {
     frame: "brief",
     input:
       "Parts on: own Life or a second one, its reads, repos it may post on, Apify. Before it, the agent's own brief.",
     subgroup: "Briefs",
-    when: "Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/door/agent-actions.ts`).",
+    when: "Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/assignments/agent-packet.ts`).",
   },
   "desk-gate": {
     input:
@@ -111,7 +111,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Parts on: who gave it (`desk` or `owner`), his mode on the matter (`out`, `prepare`, `tell`), and for a one-off project `oneOff`, `readTalk`, `notes`. Fills: the goal, his thread entry, the notes, the playbook's path.",
     subgroup: "Briefs",
-    when: "An assignment's first turn, in its packet (`firstTurnOf`, `desk/first-turns.ts`).",
+    when: "An assignment's first turn, in its packet (`firstTurnOf`, `desk/assignments/first-turns.ts`).",
   },
   "import-keep": {
     input:
@@ -301,7 +301,7 @@ export const CATALOG: Record<string, Entry> = {
     frame: "brief",
     input: "",
     subgroup: "Briefs",
-    when: "When the desk registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `desk/role-agents.ts`).",
+    when: "When the desk registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `desk/assignments/role-agents.ts`).",
   },
 };
 

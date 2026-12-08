@@ -13,14 +13,17 @@ import { ASK_SPOKEN } from "../../events/events";
 import { askOf, LEDGER, parseLedgerEntry } from "../../memory/memory-files";
 import { isSpokenAsk, type LedgerEntry } from "../../records/ledger-entry";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
-import { workerAssignmentOf, workerStartBlockOf } from "../role-agents";
+import {
+  workerAssignmentOf,
+  workerStartBlockOf,
+} from "../assignments/role-agents";
 import {
   type Desk,
+  queue,
   readSpokenAsksCursor,
   recordToldWork,
   saveSpokenAsksCursor,
 } from "../store/desk-writes";
-import { queue } from "../wakes/event-queue";
 import { askMainSession, isAsking } from "./main-session";
 import {
   askEntryOf,

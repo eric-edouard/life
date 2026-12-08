@@ -17,7 +17,11 @@ import {
   requestDecision,
 } from "../../memory/decisions/agent-questions";
 import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
-import { openAssignment, register, setWait } from "../door/agent-actions";
+import {
+  openAssignment,
+  register,
+  setWait,
+} from "../assignments/assignment-writes";
 import { SessionLive } from "../runtimes/contract";
 import { openDesk, recordHandedWork } from "../store/desk-writes";
 import {

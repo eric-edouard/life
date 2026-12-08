@@ -33,8 +33,7 @@ import { OWNER } from "../../memory/read-truth";
 import { begin, readsOf } from "../../memory/run";
 import { clip } from "../../memory/units";
 import { dayNow, dayStart, zoneNow } from "../../memory/zones";
-import type { Desk } from "../store/desk-writes";
-import { queue } from "../wakes/event-queue";
+import { type Desk, queue } from "../store/desk-writes";
 
 type Instruction = ReturnType<typeof instructionsFor>[number];
 

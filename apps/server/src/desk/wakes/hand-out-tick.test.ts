@@ -23,15 +23,15 @@ import {
   readHandOutMatters,
 } from "../../memory/matters/matter-list";
 import { readCorrections, recordCorrection } from "../../memory/memory-files";
-import { pollAnswers } from "../decisions/answer-poll";
-import { askDecision, withdrawOpenDecisions } from "../decisions/decision-asks";
+import { readPacket } from "../assignments/agent-packet";
 import {
   finish,
   openAssignment,
-  readPacket,
   register,
-} from "../door/agent-actions";
-import { recordHandedWork } from "../store/desk-writes";
+} from "../assignments/assignment-writes";
+import { pollAnswers } from "../decisions/answer-poll";
+import { askDecision, withdrawOpenDecisions } from "../decisions/decision-asks";
+import { queue, recordHandedWork } from "../store/desk-writes";
 import {
   asgOf,
   decisionFields as fields,
@@ -45,7 +45,6 @@ import {
   withMatters,
 } from "../test-support/test-desk";
 import { readPeopleOnce } from "./desk-polls";
-import { queue } from "./event-queue";
 import { NO_DECISION_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
 import { endAgentsWithoutDecision, handOutNext } from "./hand-out-tick";
 import { endAgentsOnOverMatters, MATTER_DONE_OUTCOME } from "./matter-net";

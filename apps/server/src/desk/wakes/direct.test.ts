@@ -17,8 +17,8 @@ import {
 } from "../../memory/matters/matter-direct";
 import { readPeople } from "../../memory/who";
 import type { MatterNow } from "../../records/matter-event";
+import { queue } from "../store/desk-writes";
 import { advance, on, setup } from "../test-support/test-desk";
-import { queue } from "./event-queue";
 import { assignmentWakeOf, DEFAULT_SETTLE_MS, nextWakeOf } from "./wake-rule";
 
 // His decisions of 7 Dec 2026: the settle is 60 s by default, and "answer this person's messages directly" is one

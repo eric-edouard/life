@@ -16,9 +16,12 @@ import {
 import { answerRevisionOf } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { CONTEST_WAIT, decisionsHearingOf } from "../../memory/draft-contest";
-import { deleteStaleDecisionAnswers } from "../agent-turns/recover-agent-turns";
-import { type Desk, saveCursor } from "../store/desk-writes";
-import { queue } from "../wakes/event-queue";
+import {
+  type Desk,
+  deleteStaleDecisionAnswers,
+  queue,
+  saveCursor,
+} from "../store/desk-writes";
 
 // His answers to the agents' cards, polled into their queues each tick (`desk-tick.ts`).
 

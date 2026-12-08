@@ -1,7 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
-import { register } from "./door/agent-actions";
+import { register } from "./assignments/assignment-writes";
 import { setup } from "./test-support/test-desk";
 import { openIntentions } from "./wakes/hand-out-tick";
 

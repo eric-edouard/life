@@ -2190,10 +2190,10 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [caretaker-brief](#caretaker-brief) | v1 | The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/caretaker/caretaker-brief.ts`; `rulesOf`). |
-| [caretaker-first-turn](#caretaker-first-turn) | v1 | The caretaker's first turn on an assignment (`firstTurnOf`, `desk/first-turns.ts`). |
-| [desk-brief](#desk-brief) | v2 | Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/door/agent-actions.ts`). |
-| [first-turn](#first-turn) | v1 | An assignment's first turn, in its packet (`firstTurnOf`, `desk/first-turns.ts`). |
+| [caretaker-brief](#caretaker-brief) | v1 | The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/assignments/role-agents.ts`; `rulesOf`). |
+| [caretaker-first-turn](#caretaker-first-turn) | v1 | The caretaker's first turn on an assignment (`firstTurnOf`, `desk/assignments/first-turns.ts`). |
+| [desk-brief](#desk-brief) | v2 | Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/assignments/agent-packet.ts`). |
+| [first-turn](#first-turn) | v1 | An assignment's first turn, in its packet (`firstTurnOf`, `desk/assignments/first-turns.ts`). |
 | [life-voice](#life-voice) | unversioned | Every agent request: in the desk agent's standing brief and first in what holds on each request (`lifeVoice`, `inForceOf`). |
 | [life-work-opening](#life-work-opening) | v1 | Each message Life sends one of his Life work threads in T3 (`handLifeWork`, `desk/t3/life-work.ts`). |
 | [main-session](#main-session) | v2 | The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session/main-session-prompt.ts`). |
@@ -2201,15 +2201,15 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [setup-interview](#setup-interview) | v1 | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `desk/main-session/main-session-prompt.ts`). |
 | [spending-stop](#spending-stop) | v1 | Inside a turn that reached its assignment's spending stop (`desk/decisions/spending-stop.ts`). |
 | [t3-thread-opening](#t3-thread-opening) | v1 | Each T3 thread Life opens for a coding step (`desk/t3/t3-thread.ts`). |
-| [worker-brief](#worker-brief) | v1 | When the desk registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `desk/role-agents.ts`). |
+| [worker-brief](#worker-brief) | v1 | When the desk registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `desk/assignments/role-agents.ts`). |
 
 #### caretaker-brief
 
 | | |
 |---|---|
 | File | [prompts/caretaker-brief.v1.md](../prompts/caretaker-brief.v1.md), v1 |
-| Used when | The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/caretaker/caretaker-brief.ts`; `rulesOf`). |
-| Called from | [apps/server/src/desk/caretaker/caretaker-brief.ts](../apps/server/src/desk/caretaker/caretaker-brief.ts) |
+| Used when | The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/assignments/role-agents.ts`; `rulesOf`). |
+| Called from | [apps/server/src/desk/assignments/role-agents.ts](../apps/server/src/desk/assignments/role-agents.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: `lifeWork` on his own Life with Life work threads, else `audit`. Fill: Life's developer contact. |
 | Parts | `audit`, `lifeWork` |
@@ -2228,8 +2228,8 @@ You are Life's caretaker: you fix what Life got wrong, for the person whose Life
 | | |
 |---|---|
 | File | [prompts/caretaker-first-turn.v1.md](../prompts/caretaker-first-turn.v1.md), v1 |
-| Used when | The caretaker's first turn on an assignment (`firstTurnOf`, `desk/first-turns.ts`). |
-| Called from | [apps/server/src/desk/first-turns.ts](../apps/server/src/desk/first-turns.ts) |
+| Used when | The caretaker's first turn on an assignment (`firstTurnOf`, `desk/assignments/first-turns.ts`). |
+| Called from | [apps/server/src/desk/assignments/first-turns.ts](../apps/server/src/desk/assignments/first-turns.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
 | Params | `{{owner}}` |
@@ -2247,8 +2247,8 @@ Your first turn reads each complaint it was woken on (`read_complaint`) and star
 | | |
 |---|---|
 | File | [prompts/desk-brief.v2.md](../prompts/desk-brief.v2.md), v2 |
-| Used when | Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/door/agent-actions.ts`). |
-| Called from | [apps/server/src/desk/door/agent-actions.ts](../apps/server/src/desk/door/agent-actions.ts) |
+| Used when | Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/assignments/agent-packet.ts`). |
+| Called from | [apps/server/src/desk/assignments/agent-packet.ts](../apps/server/src/desk/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: own Life or a second one, its reads, repos it may post on, Apify. Before it, the agent's own brief. |
 | Parts | `agentPostRepos`, `apify`, `otherLife`, `ownLife`, `secondLifeReading` |
@@ -2267,8 +2267,8 @@ Your first turn reads each complaint it was woken on (`read_complaint`) and star
 | | |
 |---|---|
 | File | [prompts/first-turn.v1.md](../prompts/first-turn.v1.md), v1 |
-| Used when | An assignment's first turn, in its packet (`firstTurnOf`, `desk/first-turns.ts`). |
-| Called from | [apps/server/src/desk/first-turns.ts](../apps/server/src/desk/first-turns.ts) |
+| Used when | An assignment's first turn, in its packet (`firstTurnOf`, `desk/assignments/first-turns.ts`). |
+| Called from | [apps/server/src/desk/assignments/first-turns.ts](../apps/server/src/desk/assignments/first-turns.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: who gave it (`desk` or `owner`), his mode on the matter (`out`, `prepare`, `tell`), and for a one-off project `oneOff`, `readTalk`, `notes`. Fills: the goal, his thread entry, the notes, the playbook's path. |
 | Parts | `desk`, `notes`, `oneOff`, `out`, `owner`, `prepare`, `readTalk`, `tell` |
@@ -2426,8 +2426,8 @@ Life opened this thread for one coding step of {{owner}}'s. Work only in this wo
 | | |
 |---|---|
 | File | [prompts/worker-brief.v1.md](../prompts/worker-brief.v1.md), v1 |
-| Used when | When the desk registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `desk/role-agents.ts`). |
-| Called from | [apps/server/src/desk/role-agents.ts](../apps/server/src/desk/role-agents.ts) |
+| Used when | When the desk registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `desk/assignments/role-agents.ts`). |
+| Called from | [apps/server/src/desk/assignments/role-agents.ts](../apps/server/src/desk/assignments/role-agents.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
 | Params | `{{owner}}` |

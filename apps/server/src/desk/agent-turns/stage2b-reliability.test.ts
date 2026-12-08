@@ -26,12 +26,12 @@ import {
 } from "../../memory/decisions/agent-questions";
 import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
 import { recordDelivered } from "../../memory/decisions/decision-delivery";
+import { register, setWait } from "../assignments/assignment-writes";
 import { pollAnswers } from "../decisions/answer-poll";
 import { askDecision } from "../decisions/decision-asks";
 import { spendingStopInTurn } from "../decisions/spending-stop";
-import { register, setWait } from "../door/agent-actions";
-import { askAssignment, readQuestion } from "../door/main-questions";
 import { refusalOf } from "../door/turn-refusal";
+import { askAssignment, readQuestion } from "../main-session/main-questions";
 import { askMainSession } from "../main-session/main-session";
 import { tellAgent } from "../main-session/main-session-handed-work";
 import { askLifeRefOf } from "../main-session/main-session-turn-state";

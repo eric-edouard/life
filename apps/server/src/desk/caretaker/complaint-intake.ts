@@ -19,10 +19,17 @@ import {
 } from "../../memory/memory-files";
 import { locate } from "../../memory/quote-check";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
-import { roleAssignmentOf, roleStartBlockOf } from "../role-agents";
-import { COMPLAINTS_CURSOR, type Desk, saveCursor } from "../store/desk-writes";
-import { queue } from "../wakes/event-queue";
-import { caretakerBriefOf } from "./caretaker-brief";
+import {
+  caretakerBriefOf,
+  roleAssignmentOf,
+  roleStartBlockOf,
+} from "../assignments/role-agents";
+import {
+  COMPLAINTS_CURSOR,
+  type Desk,
+  queue,
+  saveCursor,
+} from "../store/desk-writes";
 
 // The desk's intake of his complaints (his words through Ask Life, asks of the desk in the ledger,
 // `host/complaints.ts`), each tick before the hand-out, so a start of its own never takes the caretaker's last place.

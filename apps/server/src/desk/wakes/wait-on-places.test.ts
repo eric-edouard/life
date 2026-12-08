@@ -8,7 +8,7 @@ import {
 import type { EventFilter } from "../../records/registered-agent";
 import type { Stay } from "../../sources/voice-server/voice-places";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
-import { register, setWait } from "../door/agent-actions";
+import { register, setWait } from "../assignments/assignment-writes";
 import { advance, ahead, asgOf, on, setup } from "../test-support/test-desk";
 import { pollChannels, readPeopleOnce } from "./desk-polls";
 import { wakeDue } from "./wake-due";

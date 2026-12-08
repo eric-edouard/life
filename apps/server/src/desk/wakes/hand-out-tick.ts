@@ -19,8 +19,8 @@ import {
 } from "../../memory/matters/matter-list";
 import { loadTruth } from "../../memory/read-truth";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
+import { openAssignment } from "../assignments/assignment-writes";
 import { hasAsked } from "../decisions/decision-asks";
-import { openAssignment } from "../door/agent-actions";
 import { type Desk, saveCursor } from "../store/desk-writes";
 import {
   handOutOf,

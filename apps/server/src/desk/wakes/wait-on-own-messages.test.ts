@@ -20,7 +20,7 @@ import {
 } from "../../memory/decisions/agent-questions";
 import type { SourceEvent } from "../../records/source";
 import { readGmail } from "../../sources/gmail-archive";
-import { setWait } from "../door/agent-actions";
+import { setWait } from "../assignments/assignment-writes";
 import { advance, ahead, asgOf, on, setup } from "../test-support/test-desk";
 import { pollMessages, readPeopleOnce } from "./desk-polls";
 

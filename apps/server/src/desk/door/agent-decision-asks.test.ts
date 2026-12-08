@@ -13,8 +13,19 @@ import {
   closeAssignment,
   endTurnsCutByRestart,
 } from "../agent-turns/recover-agent-turns";
+import {
+  finish,
+  openAssignment,
+  register,
+} from "../assignments/assignment-writes";
+import { firstTurnOf } from "../assignments/first-turns";
 import { askDecision } from "../decisions/decision-asks";
-import { firstTurnOf } from "../first-turns";
+import {
+  answerQuestion,
+  askAssignment,
+  QUESTION_WAIT,
+  readQuestion,
+} from "../main-session/main-questions";
 import { react } from "../main-session/thread-entries";
 import { openDesk } from "../store/desk-writes";
 import {
@@ -26,13 +37,6 @@ import {
   withMatters,
 } from "../test-support/test-desk";
 import { nextWakeOf } from "../wakes/wake-rule";
-import { finish, openAssignment, register } from "./agent-actions";
-import {
-  answerQuestion,
-  askAssignment,
-  QUESTION_WAIT,
-  readQuestion,
-} from "./main-questions";
 import { refusalOf } from "./turn-refusal";
 
 // An agent's cards (bundle A of v4): no plan card; every card writes `ask` and `recommended`; a plan is an

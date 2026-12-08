@@ -9,7 +9,7 @@ import {
 } from "../../desk-store/desk-read";
 import { MAIN_SESSION_PATH } from "../../host/http/http";
 import { localKey } from "../../host/http/local-key";
-import { register } from "../door/agent-actions";
+import { register } from "../assignments/assignment-writes";
 import { doorFetch } from "../door/desk-door";
 import {
   askMainSession,

@@ -5,16 +5,16 @@ import { join } from "node:path";
 import { appendJsonl } from "../../core/files";
 import { CORRECTIONS } from "../../memory/memory-files";
 import { Correction } from "../../records/observation";
-import { blankDeletedThreadEntries } from "../main-session/thread-deletions";
-import { openEntry } from "../main-session/thread-entries";
+import { lifeWorkIdOf } from "../t3/life-work";
 import { setup } from "../test-support/test-desk";
-import { lifeWorkIdOf } from "./life-work";
 import {
   followLifeWork,
   isLifeWorkLiveOf,
   phoneLifeWorkOf,
   tellLiveLifeWork,
 } from "./life-work-live";
+import { blankDeletedThreadEntries } from "./thread-deletions";
+import { openEntry } from "./thread-entries";
 
 // Regression life-work-told-when-live (8 Dec 2026): Life offered to tell him when a fix was live, he said yes, and
 // nothing could. His yes is kept; the work is told once it runs where it changed (the Mac's code, the phone's build),

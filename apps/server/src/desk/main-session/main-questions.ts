@@ -3,11 +3,10 @@ import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { agentOf, assignmentOf } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
-import { checkedTextOf } from "../main-session/main-session-lines";
-import { blankDeletedThreadEntries } from "../main-session/thread-deletions";
-import { followEntry } from "../main-session/thread-entries";
-import type { Desk } from "../store/desk-writes";
-import { queue } from "../wakes/event-queue";
+import { type Desk, queue } from "../store/desk-writes";
+import { checkedTextOf } from "./main-session-lines";
+import { blankDeletedThreadEntries } from "./thread-deletions";
+import { followEntry } from "./thread-entries";
 
 // The main session's question to an agent about its matter (agents together, his yes of 25 Nov 2026): the agent's
 // side. One turn at once (`main_question`, woken like his answer), his words read at the door as data

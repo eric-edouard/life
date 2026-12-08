@@ -7,8 +7,8 @@ import {
   answerAgentQuestion,
   requestDecision,
 } from "../../memory/decisions/agent-questions";
+import { register } from "../assignments/assignment-writes";
 import { pollAnswers } from "../decisions/answer-poll";
-import { register } from "../door/agent-actions";
 import { moveAssignment } from "../store/desk-writes";
 import { advance, ahead, on, setup } from "../test-support/test-desk";
 import { wakeDue } from "./wake-due";

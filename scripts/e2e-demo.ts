@@ -200,7 +200,7 @@ async function setUp() {
     [
       "bun",
       "-e",
-      `import { register } from "${src}/door/agent-actions";
+      `import { register } from "${src}/assignments/assignment-writes";
 import { openDesk } from "${src}/store/desk-writes";
 const db = openDesk();
 const id = register({ db, runtimes: {} }, { brief: "Demo: a worker", name: "Errands", runtime: "${process.env.LIFE_DEMO_RUNTIME ?? "claude"}" });

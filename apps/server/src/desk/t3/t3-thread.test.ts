@@ -20,7 +20,7 @@ import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import { MATTER_LOG } from "../../memory/memory-files";
 import type { Matter } from "../../records/matter-version";
 import { seedMatters } from "../../test-data/test-matters";
-import { register } from "../door/agent-actions";
+import { register } from "../assignments/assignment-writes";
 import { asgOf, setup } from "../test-support/test-desk";
 import { readT3Seat, type T3 } from "./t3-seat";
 import { codeInT3, pollT3Threads, readT3ThreadOf } from "./t3-thread";

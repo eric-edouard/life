@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DESK_AGENT_FOLDERS, LIFE_STATE_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
 import { readNotes, resolveNotesPath } from "../desk-store/desk-read";
-import { writeNotes } from "./door/agent-actions";
+import { writeNotes } from "./assignments/assignment-writes";
 import { openDesk } from "./store/desk-writes";
 
 test("resolveNotesPath rehomes state-internal and external agentsRepo paths across roots", () => {
