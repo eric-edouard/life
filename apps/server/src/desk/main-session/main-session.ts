@@ -25,7 +25,11 @@ import {
   standingAgentOf,
 } from "../role-agents";
 import { runnableAgentOf } from "../runtime-fallback";
-import { PrePromptCancelled } from "../runtimes/contract";
+import {
+  PrePromptCancelled,
+  type RunEnd,
+  type Runtime,
+} from "../runtimes/contract";
 import type { Desk } from "../store/desk-writes";
 import {
   carriedOf,
@@ -366,6 +370,85 @@ function steeredEnd(
   return { acts: [], entry, kind: "reply", refs: [], text: "" };
 }
 
+/** His words of ask `ask` on entry `entry`, as its turn counts them (`hisWordsIn`). */
+const wordsOf = (ask: Ask, entry: number): TurnState["words"][number] => ({
+  ask: askScopeOfAsk(ask.key, entry),
+  isSpoken: ask.spoken !== undefined,
+  screen: screenKeyOf(ask.screen),
+  text: hisOwnWordsOf(ask),
+});
+
+/**
+ * How turn `turn`'s run `ref` takes his next ask: its words count as this turn's (`hisWordsIn`) from before the turn can
+ * act on them, and its entry is this turn's, so a restart refuses to replay it (`storedAnswerOf`), as it does this ask.
+ * Words the runtime refuses are taken back. Whether it took them.
+ */
+const steerOf =
+  (
+    db: Desk["db"],
+    runtime: Runtime,
+    ref: string,
+    state: TurnState,
+    turn: number
+  ) =>
+  async (next: Ask, nextEntry: number) => {
+    db.run("update thread_entry set turn_id = ? where id = ?", [
+      turn,
+      nextEntry,
+    ]);
+    const words = wordsOf(next, nextEntry);
+    state.words.push(words);
+    const isTaken = await runtime
+      .steer(ref, steeredOf(db, next, nextEntry))
+      .catch(() => false);
+    if (!isTaken) {
+      db.run("update thread_entry set turn_id = null where id = ?", [
+        nextEntry,
+      ]);
+      state.words.splice(state.words.indexOf(words), 1);
+    }
+    return isTaken;
+  };
+
+/**
+ * How a main-session turn that ended `end` answers entry `entry`: its answer, and the write that stores it with the
+ * turn's settlement. A reaction alone is an answer: an act done with nothing to add.
+ */
+async function settleAnswerOf(
+  end: RunEnd,
+  heard: ReturnType<typeof hearAnswer>,
+  state: TurnState,
+  entry: number
+): Promise<{ answer: MainSessionAnswer; write: (txDb: Desk["db"]) => void }> {
+  const failed = (why: string) => ({
+    answer: { entry, kind: "error", what: why } as const,
+    write: (txDb: Desk["db"]) => endEntryWith(txDb, entry, why, true),
+  });
+  if (!end.ok) {
+    return failed(end.why ?? "the session failed");
+  }
+  const text = await heard.text();
+  if (!(text || heard.reaction)) {
+    return failed("Life gave no answer.");
+  }
+  const refs = [...new Set([...lifeRefsOf(text), ...heard.refs])];
+  return {
+    answer: {
+      acts: state.acts,
+      entry,
+      kind: "reply",
+      ...(heard.reaction ? { reaction: heard.reaction } : {}),
+      refs,
+      text,
+    },
+    write: (txDb) => {
+      // An entry his deletion named during the turn is blanked first, and takes no answer.
+      blankDeletedThreadEntries(txDb);
+      answerEntry(txDb, entry, { refs, text });
+    },
+  };
+}
+
 /** One ask's turn, run now through the unified agent-turn lifecycle. */
 async function answerNow(
   desk: Desk,
@@ -404,14 +487,7 @@ async function answerNow(
     entry,
     isTap: ask.tap === true,
     say,
-    words: [
-      {
-        ask: askScopeOfAsk(ask.key, entry),
-        isSpoken: ask.spoken !== undefined,
-        screen: screenKeyOf(ask.screen),
-        text: hisOwnWordsOf(ask),
-      },
-    ],
+    words: [wordsOf(ask, entry)],
   };
   const heard = hearAnswer(desk, entry, ask.catalog, say, (emoji) =>
     lifeReacts(desk, entry, emoji, say)
@@ -429,7 +505,7 @@ async function answerNow(
         turnsIn(db).set(turn, state);
       },
       cause: MAIN_ASK,
-      dispatch: async ({ signal }) => {
+      dispatch: async ({ signal, turn }) => {
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
         }
@@ -448,31 +524,7 @@ async function answerNow(
         const cancelRun = () => runtime.cancel(run.ref).catch(() => undefined);
         handle.phase = "running";
         handle.cancelRun = cancelRun;
-        handle.steer = async (next, nextEntry) => {
-          // His words of the steered ask count as this ask's (`hisWordsIn`) from before the turn can act on them, and its
-          // entry is this turn's: a restart refuses to replay it (`storedAnswerOf`), as it does this ask.
-          db.run("update thread_entry set turn_id = ? where id = ?", [
-            claimedTurn ?? null,
-            nextEntry,
-          ]);
-          const words = {
-            ask: askScopeOfAsk(next.key, nextEntry),
-            isSpoken: next.spoken !== undefined,
-            screen: screenKeyOf(next.screen),
-            text: hisOwnWordsOf(next),
-          };
-          state.words.push(words);
-          const isTaken = await runtime
-            .steer(run.ref, steeredOf(db, next, nextEntry))
-            .catch(() => false);
-          if (!isTaken) {
-            db.run("update thread_entry set turn_id = null where id = ?", [
-              nextEntry,
-            ]);
-            state.words.splice(state.words.indexOf(words), 1);
-          }
-          return isTaken;
-        };
+        handle.steer = steerOf(db, runtime, run.ref, state, turn);
         handle.launched?.resolve();
         if (signal.aborted) {
           await cancelRun();
@@ -495,32 +547,9 @@ async function answerNow(
         }
       },
       prepareSettleInTx: async (end) => {
-        if (!end.ok) {
-          const why = end.why ?? "the session failed";
-          answerResult = failed(why);
-          return (txDb) => endEntryWith(txDb, entry, why, true);
-        }
-        const text = await heard.text();
-        // A reaction alone is an answer: an act done with nothing to add.
-        if (!(text || heard.reaction)) {
-          const why = "Life gave no answer.";
-          answerResult = failed(why);
-          return (txDb) => endEntryWith(txDb, entry, why, true);
-        }
-        const refs = [...new Set([...lifeRefsOf(text), ...heard.refs])];
-        answerResult = {
-          acts: state.acts,
-          entry,
-          kind: "reply",
-          ...(heard.reaction ? { reaction: heard.reaction } : {}),
-          refs,
-          text,
-        };
-        return (txDb) => {
-          // An entry his deletion named during the turn is blanked first, and takes no answer.
-          blankDeletedThreadEntries(txDb);
-          answerEntry(txDb, entry, { refs, text });
-        };
+        const settled = await settleAnswerOf(end, heard, state, entry);
+        answerResult = settled.answer;
+        return settled.write;
       },
       signal: handle.abort.signal,
       threadEntryId: entry,
