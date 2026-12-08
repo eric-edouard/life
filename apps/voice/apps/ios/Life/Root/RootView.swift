@@ -29,8 +29,6 @@ struct RootView: View {
     @FocusState private var isAsking: Bool
     /// Whether the setup interview is asking for his words in the thread.
     @State private var isInterviewShown = false
-    /// When the app last left the foreground, for the tab it comes back on (`launchTab`).
-    @State private var awaySince: Date?
 
     /// The system bar stands on this side (the iPhone Duo folded, or unfolded on its side): the buttons go in it.
     @State private var sideBar: HorizontalEdge?
@@ -109,13 +107,12 @@ struct RootView: View {
         }
         // Nor over the other tab: a focused Life field never keeps it up over the chat list.
         .onChange(of: door.selectedTab) { dismissKeyboard() }
-        // Back after 5 minutes away, the app is on Life again; sooner, on the tab he left.
+        // Back after 5 minutes away, the app is on Life again; sooner, on the tab he left; on a link's or push's tab.
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
-                awaySince = awaySince ?? life.now()
+                door.wentAway(at: life.now())
             } else if phase == .active {
-                door.selectedTab = launchTab(last: door.selectedTab, awaySince: awaySince, now: life.now())
-                awaySince = nil
+                door.cameBack(at: life.now())
             }
         }
         // Focus the single persistent AskField when entering draft-edit mode, and dismiss keyboard when leaving it.

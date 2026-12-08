@@ -178,12 +178,13 @@ test("external deep links close open modals before opening the target (deep-link
   expect(door).toContain(
     "func replace(with what: OutsideThread) {\n        animate(false) { pages.replace(with: what) }\n    }"
   );
-  // Every modal and the target tab's pages close (Life's for a modal target), the tab is selected, then it opens.
+  // Every modal and the target tab's pages close (Life's for a modal target), the tab is selected and kept as the
+  // launch tab's target, then it opens.
   const pages = readFileSync(
     join(APP, "../Kit/Sources/LifeConnector/Navigation/TabbedPages.swift"),
     "utf8"
   );
   expect(pages).toContain(
-    "public func replace(with what: Page) {\n        let tab = what.isPushed ? what.tab ?? .life : .life\n        close(shown.filter { !$0.what.isPushed || $0.tab == tab })\n        if what.isPushed { selectedTab = tab }\n        open(what)\n    }"
+    "public func replace(with what: Page) {\n        let tab = what.isPushed ? what.tab ?? .life : .life\n        close(shown.filter { !$0.what.isPushed || $0.tab == tab })\n        if what.isPushed { selectedTab = tab }\n        linkedTab = selectedTab\n        open(what)\n    }"
   );
 });

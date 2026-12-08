@@ -35,6 +35,10 @@ public final class TabbedPages<Page: TabbedPage> {
 
     public private(set) var shown: [Shown] = []
     public var selectedTab = AppTab.life
+    /// Since when the app is in the background; nil while it is in front.
+    private var awaySince: Date?
+    /// The tab a link or a push selected while the app was away: `launchTab`'s target when it comes back.
+    private var linkedTab: AppTab?
     private let drop: (UUID) -> Void
 
     public init(drop: @escaping (UUID) -> Void = { PageTempFiles.shared.drop($0) }) { self.drop = drop }
@@ -82,6 +86,7 @@ public final class TabbedPages<Page: TabbedPage> {
         let tab = what.isPushed ? what.tab ?? .life : .life
         close(shown.filter { !$0.what.isPushed || $0.tab == tab })
         if what.isPushed { selectedTab = tab }
+        linkedTab = selectedTab
         open(what)
     }
 
@@ -92,12 +97,28 @@ public final class TabbedPages<Page: TabbedPage> {
     public func closeAll(in tab: AppTab) {
         close(shown.filter { !$0.what.isPushed || $0.tab == tab })
         selectedTab = tab
+        linkedTab = tab
     }
 
     /// Closes everything, on both tabs, and selects Life: another pairing, nothing of the last one stays open.
     public func closeAll() {
         close(shown)
         selectedTab = .life
+    }
+
+    /// The app went to the background. A tab selected before then is no link's.
+    public func wentAway(at now: Date) {
+        awaySince = awaySince ?? now
+        linkedTab = nil
+    }
+
+    /// The app is active again: only a return from the background picks the tab (`launchTab`); iOS hands over a link or
+    /// a push's tap before this, so the tab it selected wins. Inactive and back (Control Center, Face ID) keeps the tab.
+    public func cameBack(at now: Date) {
+        guard let away = awaySince else { return }
+        selectedTab = launchTab(last: selectedTab, awaySince: away, now: now, target: linkedTab)
+        awaySince = nil
+        linkedTab = nil
     }
 
     /// Closes the modal at `level` and every one over it.

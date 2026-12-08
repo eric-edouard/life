@@ -86,6 +86,9 @@ extension OutsideThread: TabbedPage {
         get { pages.selectedTab }
         set { pages.selectedTab = newValue }
     }
+    /// The app went to the background; back, it opens on the tab `launchTab` picks (`TabbedPages.cameBack`).
+    func wentAway(at now: Date) { pages.wentAway(at: now) }
+    func cameBack(at now: Date) { pages.cameBack(at: now) }
     /// Life's `NavigationStack` path: the system's back and swipe set it shorter.
     var lifePath: [Shown] {
         get { pages.lifePath }
