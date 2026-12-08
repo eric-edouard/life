@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import process from "node:process";
 import { hold } from "@life/server/src/core/lock";
-import { scopedSteps, testsOfAll } from "./check-scope";
+import { isPhoneFile, scopedSteps, testsOfAll } from "./check-scope";
 import {
   hasPassed,
   readCleanTree,
@@ -245,8 +245,14 @@ if (passed) {
     ),
   ];
 } else {
+  // A push touching the phone compiles it once, landing or not: a Swift error otherwise reaches main's next OTA.
+  if (process.platform === "darwin" && files.some(isPhoneFile)) {
+    steps.xcodebuild = macSteps.xcodebuild ?? [];
+  }
   for (const name of Object.keys(macSteps)) {
-    console.log(`- ${name}: skipped, ${why}`);
+    if (!steps[name]) {
+      console.log(`- ${name}: skipped, ${why}`);
+    }
   }
 }
 
@@ -255,7 +261,8 @@ await rm("derived/check", { force: true, recursive: true });
 
 // Wall-clock limits, so no step holds the machine-wide lock for good: about four times the slowest run seen on the
 // loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov).
-const limitMinutes = (name: string) => (name === "swift builds" ? 30 : 10);
+const limitMinutes = (name: string) =>
+  ["swift builds", "xcodebuild"].includes(name) ? 30 : 10;
 const started = performance.now();
 const procs = Object.entries(steps).map(([name, cmd]) => ({
   name,
