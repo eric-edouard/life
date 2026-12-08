@@ -8,7 +8,10 @@ import { actOutcomeOf } from "../memory/decisions/agent-question-state";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { rateOffersOf } from "../memory/decisions/decision-after-answer";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
-import { agentQuestionCheckOf } from "../memory/decisions/decisions";
+import {
+  agentQuestionCheckOf,
+  shownCardOf,
+} from "../memory/decisions/decisions";
 import {
   type Decision,
   LIFE_DECISIONS,
@@ -37,7 +40,6 @@ import {
   type OpeningPart,
   openingPartOf,
 } from "../memory/opening-part";
-import { lifeLinksOf } from "../memory/refs";
 import { readPeople } from "../memory/who";
 import { dayNow, readEventZone } from "../memory/zones";
 import { answerIconOf } from "../records/answer-icon";
@@ -266,7 +268,7 @@ const closedCardOf = (
     people
   );
   return {
-    ...card,
+    ...shownCardOf(card),
     answer: d.answer
       ? {
           at: d.answer.at,
@@ -274,11 +276,6 @@ const closedCardOf = (
           options: d.answer.options,
         }
       : null,
-    lifeLinks: lifeLinksOf(card.context),
-    options: card.options.map((o) => {
-      const icon = answerIconOf(o);
-      return icon ? { ...o, icon } : o;
-    }),
     /** "How am I doing?" on it (`rateOffersOf`): his mark so far, null when none; null when not asked. */
     rate: offers.has(d.id) ? { mark: offers.get(d.id)?.mark ?? null } : null,
     sent: sentAtOf(d),
@@ -338,12 +335,33 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
     new Set<string>()
   );
   const looks = await matterLooks();
-  const closedReads = {
-    access: readAccessStatuses(),
-    offers,
-    people: await readPeople(),
-  };
+  const closed = cards.filter((d) => !open.has(d.id));
+  // People and Mac access draw only a closed card: a page without one reads neither.
+  const closedReads =
+    closed.length > 0
+      ? { access: readAccessStatuses(), offers, people: await readPeople() }
+      : null;
   const laterUntil = readLaterUntil(now);
+  const askItemOf = <D>(d: AgentQuestion, decision: D) => {
+    const isOpen = open.has(d.id);
+    const later = laterUntil(d.id);
+    return {
+      at: d.at,
+      decision,
+      isOpen,
+      kind: "ask" as const,
+      later: later ?? null,
+      ref: d.id,
+      state: itemStateOf({
+        decision: d,
+        isOpen,
+        later,
+        matterStatus: d.matter ? looks.get(d.matter)?.status : undefined,
+        running: running.state === "ok" && running.value.has(d.id),
+      }),
+      timeZone: readEventZone(d.at),
+    };
+  };
   const items = [
     ...entries
       .filter((e) => !isGoneOf(gone, e))
@@ -364,28 +382,15 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
         timeZone: readEventZone(e.asked_at),
         words: e.words,
       })),
-    ...cards.map((d) => {
+    ...cards.flatMap((d) => {
       const check = open.get(d.id);
-      const later = laterUntil(d.id);
-      return {
-        at: d.at,
-        decision: check
-          ? withMatterIcons(checkWithEventZones(check), looks)
-          : closedCardOf(d, closedReads),
-        isOpen: Boolean(check),
-        kind: "ask" as const,
-        later: later ?? null,
-        ref: d.id,
-        state: itemStateOf({
-          decision: d,
-          isOpen: Boolean(check),
-          later,
-          matterStatus: d.matter ? looks.get(d.matter)?.status : undefined,
-          running: running.state === "ok" && running.value.has(d.id),
-        }),
-        timeZone: readEventZone(d.at),
-      };
+      return check
+        ? [askItemOf(d, withMatterIcons(checkWithEventZones(check), looks))]
+        : [];
     }),
+    ...(closedReads
+      ? closed.map((d) => askItemOf(d, closedCardOf(d, closedReads)))
+      : []),
     // Life's own checks, never asked at an instant: on the first page, as now (the phone places none by its `at`).
     // His your move cards are on his opening screen only (his pick, 4 Dec 2026).
     ...(o.before
