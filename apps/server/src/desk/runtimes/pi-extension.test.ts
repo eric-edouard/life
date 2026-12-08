@@ -60,7 +60,8 @@ const { asked } = provider;
 base = `http://127.0.0.1:${provider.port}`;
 /** The connector's reads as the door serves them (`/reads/<agt_…>`, `desk-door.ts`). */
 const reads = Bun.serve({
-  fetch: (req) => createMcpHandler(() => buildServer(true), {}).fetch(req),
+  fetch: (req) =>
+    createMcpHandler(() => buildServer("reads").mcp, {}).fetch(req),
   hostname: "127.0.0.1",
   port: 0,
 });

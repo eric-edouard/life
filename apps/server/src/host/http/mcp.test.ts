@@ -645,7 +645,7 @@ test("ask_main_session refuses an agent's token before anything reaches the desk
 });
 
 test("built to serve reads only (pi agents, a second Life's agents), the connector registers no tool that writes or acts", async () => {
-  const handler = createMcpHandler(() => buildServer(true));
+  const handler = createMcpHandler(() => buildServer("reads").mcp);
   const res = await handler.fetch(
     new Request(RESOURCE, {
       body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "tools/list" }),
@@ -738,7 +738,7 @@ test("delete_from_memory is his: an agent's token is refused, and `said` is requ
 test("only his own app's read gets his payment cards' payee IBAN: never an agent's claim, never the reads-only server", () => {
   expect(isHisRead(buildServer())).toBe(true);
   expect(isHisRead(buildServer(), "agent_1")).toBe(false);
-  expect(isHisRead(buildServer(true))).toBe(false);
+  expect(isHisRead(buildServer("reads"))).toBe(false);
   const card = { kind: "your move", needs: [], subject: "obs_000000000091" };
   expect(hisDecisionsOf([card], false)).toEqual([card]);
 });

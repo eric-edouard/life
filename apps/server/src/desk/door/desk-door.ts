@@ -141,7 +141,7 @@ async function spendingFetch(desk: Desk, id: string, req: Request) {
 
 /**
  * The door's requests, each with that agent's key as a bearer (else 401, the same for an unknown agent and a wrong key):
- * `/mcp/<agt_…>`, its tools (`door-mcp.ts`); `/reads/<agt_…>`, the connector's reads (`buildServer(true)`: no tool that
+ * `/mcp/<agt_…>`, its tools (`door-mcp.ts`); `/reads/<agt_…>`, the connector's reads (`buildServer("reads")`: no tool that
  * writes is registered), on his own Life and a frozen copy only (`isReadingThisLife`); `POST /guard/<agt_…>`, the send guard's answer for one tool call (`{ refusal }`, null when
  * it may run); `POST /spending/<agt_…>`, `{ usd }` its running turn was billed so far, the spending stop's answer
  * (`{ stop }`, the line that ends the turn, null while under it: `spendingStopInTurn`). `MAIN_SESSION_PATH`, by the
@@ -166,14 +166,17 @@ export function doorFetch(desk: Desk, readFacts = guardFacts) {
     }
     if (path === "reads") {
       return isReadingThisLife()
-        ? await createMcpHandler(() => buildServer(true), {}).fetch(req, {
-            authInfo: {
-              clientId: `reads:${id}`,
-              extra: { readsFor: id },
-              scopes: [],
-              token: "",
-            },
-          })
+        ? await createMcpHandler(() => buildServer("reads").mcp, {}).fetch(
+            req,
+            {
+              authInfo: {
+                clientId: `reads:${id}`,
+                extra: { readsFor: id },
+                scopes: [],
+                token: "",
+              },
+            }
+          )
         : text("not found", 404);
     }
     if (path === "guard") {
@@ -181,7 +184,7 @@ export function doorFetch(desk: Desk, readFacts = guardFacts) {
         refusal: sendRefusalOf(await req.json(), readFacts()) ?? null,
       });
     }
-    return createMcpHandler(() => doorServer(desk, id), {}).fetch(req, {
+    return createMcpHandler(() => doorServer(desk, id).mcp, {}).fetch(req, {
       authInfo: {
         clientId: "door",
         extra: { agent: id },

@@ -56,7 +56,7 @@ test("each tool's description stays within 600 characters, all within 15,000, an
   expect(opened).toEqual(named);
   expect(named.filter(Boolean).length).toBeGreaterThan(15);
   // A reads-only server holds only its reads' pages.
-  const reads = buildServer(true);
+  const reads = buildServer("reads");
   expect(toolPageOf(reads, "ask/read_inbox")).toBeTruthy();
   expect(toolPageOf(reads, "ask/correct_memory")).toBeUndefined();
 });

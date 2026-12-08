@@ -4,6 +4,7 @@ Reference: the existing helper for each need in the server. Before adding a help
 
 | Need | Use |
 |---|---|
+| A tool of the connector or the door | one `ToolDefinition` (`host/http/mcp-tool.ts`: `access` declared, never defaulted; `isData` where it differs from its reads), registered by `tool()` on a `LifeServer` (`lifeServerOf`), whose `mode` (`connector`, `reads`, `door`) decides what it registers, the read budget and a replay's writes |
 | Refusing an outward act (a send, his to-do list, his calendars, an Apify run, a report) in a measured copy | `refuseOutwardInCopy` (`core/replay.ts`), first thing in the exit; a replayed copy's writes are kept by `tool()` (`recordIntent`) |
 | What running things of the owner's life exist and what belongs to each | unified matters (`memory/matters/matter-store.ts`, `memory/matters/matters.ts`): the matter log read as `readMattersNow` (`readMattersForGateNow` for the gate; `readMatters`, the legacy store, for its writers only) projected via `matterBookOf` / `liveMatterBook`; the steps he owes that no matter holds, `ownerStepsOf` (`readMatterBookAndRecords`' `ownerSteps`) |
 | A matter as new code reads and changes it (#2443) | `MatterNow` and `MatterEvent` (`records/matter-event.ts`): `readMattersNow` (over `matter-versions.jsonl` until the migration, the log compared in shadow), `projectMatterLog` and `appendMatterEvent` (`memory/matters/matter-events.ts`); the fold `projectMatterEvents`, its status `displayStatusOf`, the open-matter invariant `uncarriedOpenMattersOf`; never a second fold |
