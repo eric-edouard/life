@@ -276,14 +276,14 @@ private struct EntryView: View {
         return (progress, progress < 0.1 ? "About \(minutes) min" : "About \(minutes) min left")
     }
 
-    private func open(_ work: ThreadWireEntry.Handed) {
+    private func open(_ work: ThreadWireEntry.Handed, from offset: Int) {
         guard let matter = work.matter else { return }
         door?.open(
             .matter(
                 MatterPresentation(
                     matterId: matter, title: nil, origin: life.pairedOrigin?.absoluteString,
                     client: life.pairedClientID, pairing: life.asks.pairing)),
-            zoomFrom: zoomID(zoomScope, matter))
+            zoomFrom: zoomID(zoomScope, "\(offset)"))
     }
 
     private func icon(of work: ThreadWireEntry.Handed) -> Glyph.Mark {
@@ -330,15 +330,15 @@ private struct EntryView: View {
                 // "About N min left" counts down: drawn again each minute.
                 if !underWay.isEmpty {
                     TimelineView(.everyMinute) { _ in
-                        ForEach(Array(underWay.enumerated()), id: \.offset) { _, work in
+                        ForEach(Array(underWay.enumerated()), id: \.offset) { offset, work in
                             let (progress, estimate) = line(of: work)
                             // Titled by what is being done; it opens the matter its work is on, when there is one.
                             ThreadItemRow(
                                 title: work.title, state: .underWay(progress: progress, estimate: estimate),
                                 icon: icon(of: work), canFold: false, isInteractive: work.matter != nil,
-                                toggle: { open(work) }
+                                toggle: { open(work, from: offset) }
                             ) { EmptyView() }
-                            .pageZoomSource(zoomID(zoomScope, work.matter ?? ""))
+                            .pageZoomSource(zoomID(zoomScope, "\(offset)"))
                         }
                     }
                 }
