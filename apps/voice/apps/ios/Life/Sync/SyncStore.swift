@@ -471,7 +471,7 @@ final class SyncStore {
                     heard: { [weak self] error, at in
                         Task { @MainActor in
                             guard let self else { return }
-                            capture.notifier.heard(error, hasPath: path.network != .none, at: at)
+                            self.capture.notifier.heard(error, hasPath: self.path.network != .none, at: at)
                         }
                     })
             } else {
