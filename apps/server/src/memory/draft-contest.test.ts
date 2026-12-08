@@ -11,7 +11,7 @@ import {
 } from "./decisions/agent-questions";
 import { deliveredAtOf } from "./decisions/decision-delivery";
 import { askRevision } from "./decisions/decision-revision";
-import { CONTEST_WAIT } from "./draft-contest";
+import { CONTEST_WAIT, openCardsByChat } from "./draft-contest";
 
 // A draft's contest, made up: two agents each draft into Noa's group chat.
 
@@ -315,4 +315,18 @@ test("thread-card-above-ask: the revision of a card that went ungated past its w
   } finally {
     setSystemTime();
   }
+});
+
+test("openCardsByChat keys each pending card with a chat draft by its channel and chat; settled cards and mail are left out", () => {
+  const d = (id: string, state: string, chat?: string) =>
+    ({ draft: { channel: "whatsapp", chat }, id, state }) as never;
+  const byChat = openCardsByChat([
+    d("dec_a", "open", "33600000001@s.whatsapp.net"),
+    d("dec_b", "waiting", "33600000001@s.whatsapp.net"),
+    d("dec_c", "answered", "33600000002@s.whatsapp.net"),
+    d("dec_d", "open"),
+  ]);
+  expect([...byChat].map(([k, list]) => [k, list.map((x) => x.id)])).toEqual([
+    ["whatsapp 33600000001@s.whatsapp.net", ["dec_a", "dec_b"]],
+  ]);
 });

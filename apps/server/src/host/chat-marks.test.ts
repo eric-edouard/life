@@ -1,0 +1,276 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { OWNER_CHANGES, readOwnerChanges } from "../core/owner-changes";
+import { SECRETS, writeSecret } from "../core/secret";
+import type { ChatCursor, ReadThrough } from "../records/chat-message";
+import { NO_NETWORK_MARKS } from "../records/chat-message";
+import type { MessagingReads } from "../sources/contract";
+import {
+  CHAT_MARKS,
+  CHAT_READ_THROUGH,
+  changeChatMarks,
+  MARKED_CHATS_MAX,
+  readChatMarks,
+  readChatReadThrough,
+} from "./chat-marks";
+
+// chat-marks-one-writer (D8): Life-only chat marks, one writer under one lock. Made-up chats and people.
+
+const BEN = "chat:whatsapp|33600000001@s.whatsapp.net";
+const ANA = "chat:whatsapp|33600000002@s.whatsapp.net";
+const MAI = "chat:line|!mai:life.local";
+const LID = "chat:whatsapp|9000@lid";
+const PHONE = { clientId: "phone-client" };
+const CLAUDE = { clientId: "claude-client" };
+
+/** The network's own read through per chat key, set by each test. */
+let network = new Map<string, ChatCursor>();
+/** A fake source: every message `m<n>` exists at minute n; a `@lid` folds to Ben's phone JID. */
+const fake = {
+  chatKeyOf: (key: string) =>
+    key === "9000@lid" ? "33600000001@s.whatsapp.net" : key,
+  page: (_chat: string, at: { around?: string }) => {
+    const n = Number(at.around?.slice(1));
+    return Number.isFinite(n)
+      ? [{ at: atMinute(n), id: at.around as string }]
+      : [];
+  },
+  readThrough: (chats: string[]) =>
+    new Map(
+      chats.flatMap((c): [string, ReadThrough][] => {
+        const mine = network.get(c);
+        return mine
+          ? [
+              [
+                c,
+                {
+                  delivered: null,
+                  mine,
+                  network: NO_NETWORK_MARKS,
+                  theirs: null,
+                  unread: 0,
+                },
+              ],
+            ]
+          : [];
+      })
+    ),
+} as unknown as MessagingReads;
+const messagingOf = () => fake;
+const atMinute = (n: number) =>
+  new Date(Date.UTC(2026, 11, 9, 10, n)).toISOString();
+
+const change = (c: Parameters<typeof changeChatMarks>[0], by = PHONE) =>
+  changeChatMarks(c, by, messagingOf);
+const marksFile = () => JSON.parse(readFileSync(CHAT_MARKS, "utf8"));
+
+let keptOauth: Buffer | null = null;
+beforeEach(() => {
+  network = new Map();
+  keptOauth = existsSync(SECRETS.oauth) ? readFileSync(SECRETS.oauth) : null;
+  writeSecret(
+    "oauth",
+    JSON.stringify({
+      clients: {
+        "claude-client": { name: "Claude", redirects: [] },
+        "phone-client": { name: "Life for iPhone", redirects: [] },
+      },
+      refresh: {},
+    })
+  );
+});
+afterEach(() => {
+  for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, OWNER_CHANGES]) {
+    rmSync(f, { force: true });
+  }
+  if (keptOauth) {
+    writeSecret("oauth", keptOauth.toString());
+  } else {
+    rmSync(SECRETS.oauth, { force: true });
+  }
+});
+
+test("exactly one scope; hide and unhide take one chat; a person or a network takes only notify", async () => {
+  await expect(change({ notify: "off" })).rejects.toThrow("exactly one");
+  await expect(
+    change({ chats: [{ chat: BEN }], notify: "off", person: "person:ben" })
+  ).rejects.toThrow("exactly one");
+  await expect(
+    change({ chats: [{ chat: BEN }, { chat: ANA }], hide: ["msg:whatsapp|m1"] })
+  ).rejects.toThrow("exactly one chat");
+  await expect(
+    change({ archived: true, person: "person:ben-carter" })
+  ).rejects.toThrow("Marks are per chat");
+  await change({ notify: "off", person: "person:ben-carter" });
+  await change({ notify: "quiet", source: "line" });
+  expect(readChatMarks().people).toEqual({
+    "person:ben-carter": { notify: "off" },
+  });
+  expect(readChatMarks().sources).toEqual({ line: { notify: "quiet" } });
+});
+
+test("several chats are one write: one seq, one changed entry each; pinned 1 over three pins 1, 2, 3 and moves the old first to 4", async () => {
+  await change({ chats: [{ chat: MAI }], pinned: 1 });
+  const answer = await change({
+    chats: [{ chat: BEN }, { chat: ANA }, { chat: LID }],
+    pinned: 1,
+  });
+  const file = marksFile();
+  expect(file.seq).toBe(2);
+  expect(file.changed).toEqual([
+    { scope: MAI, seq: 1 },
+    { scope: BEN, seq: 2 },
+    { scope: ANA, seq: 2 },
+    { scope: LID, seq: 2 },
+  ]);
+  expect(answer.marks.map((m) => [m.scope, m.pinned])).toEqual([
+    [BEN, 1],
+    [ANA, 2],
+    [LID, 3],
+  ]);
+  expect(file.chats[MAI].pinned).toBe(4);
+  // A refusal of any chat writes nothing.
+  await expect(
+    change({ archived: true, chats: [{ chat: ANA }, { chat: "chat:nope" }] })
+  ).rejects.toThrow();
+  expect(marksFile().seq).toBe(2);
+});
+
+test("pinned is an order: a third pinned at 1 moves the others down, unpinning closes the gap", async () => {
+  await change({ chats: [{ chat: BEN }], pinned: 1 });
+  await change({ chats: [{ chat: ANA }], pinned: 1 });
+  await change({ chats: [{ chat: MAI }], pinned: 1 });
+  const order = () =>
+    Object.entries(marksFile().chats as Record<string, { pinned: number }>)
+      .sort((a, b) => a[1].pinned - b[1].pinned)
+      .map(([ref, m]) => `${m.pinned} ${ref}`);
+  expect(order()).toEqual([`1 ${MAI}`, `2 ${ANA}`, `3 ${BEN}`]);
+  await change({ chats: [{ chat: ANA }], pinned: null });
+  expect(order()).toEqual([`1 ${MAI}`, `2 ${BEN}`]);
+});
+
+test("mutedUntil: a past instant reads as unmuted, always never lapses, null unmutes", async () => {
+  await change({
+    chats: [{ chat: BEN }],
+    mutedUntil: "2020-01-01T00:00:00.000Z",
+    notify: "quiet",
+  });
+  await change({ chats: [{ chat: ANA }], mutedUntil: "always" });
+  const now = readChatMarks();
+  expect(now.chats[BEN]).toEqual({ notify: "quiet" });
+  expect(now.chats[ANA]).toEqual({ mutedUntil: "always" });
+  await change({ chats: [{ chat: ANA }], mutedUntil: null });
+  expect(readChatMarks().chats[ANA]).toBeUndefined();
+});
+
+test("hide past 500 in one chat is refused with words; unhide removes, with no owner change", async () => {
+  const ids = (from: number, n: number) =>
+    Array.from({ length: n }, (_, i) => `msg:whatsapp|m${from + i}`);
+  await change({ chats: [{ chat: BEN }], hide: ids(0, 500) });
+  await expect(
+    change({ chats: [{ chat: BEN }], hide: ids(500, 1) })
+  ).rejects.toThrow("at most 500");
+  await change({ chats: [{ chat: BEN }], unhide: ids(0, 2) });
+  expect(marksFile().chats[BEN].hidden).toHaveLength(498);
+  expect(readOwnerChanges().map((c) => c.what)).toEqual(["hid 500 message(s)"]);
+});
+
+test("a 4,001st marked chat is refused and nothing is written; read on open there still works", async () => {
+  const chats = Object.fromEntries(
+    Array.from({ length: MARKED_CHATS_MAX }, (_, i) => [
+      `chat:line|!r${i}:life.local`,
+      { archived: true },
+    ])
+  );
+  await Bun.write(
+    CHAT_MARKS,
+    JSON.stringify({ changed: [], chats, people: {}, seq: 7, sources: {} })
+  );
+  await expect(
+    change({ archived: true, chats: [{ chat: MAI }] })
+  ).rejects.toThrow("too many chats marked");
+  expect(marksFile().seq).toBe(7);
+  // An already marked chat still changes.
+  await change({ chats: [{ chat: "chat:line|!r0:life.local" }], pinned: 1 });
+  await change({
+    chats: [{ chat: MAI, readInLifeThrough: "msg:line|m3" }],
+  });
+  expect(readChatReadThrough(messagingOf).chats[MAI]).toEqual({
+    at: atMinute(3),
+    id: "m3",
+  });
+});
+
+test("read-through: at or behind the network's own drops the entry, past it keeps it; it never touches chat-marks.json", async () => {
+  network.set("!mai:life.local", { at: atMinute(5), id: "m5" });
+  await change({ chats: [{ chat: MAI, readInLifeThrough: "msg:line|m4" }] });
+  expect(readChatReadThrough(messagingOf).chats).toEqual({});
+  await change({ chats: [{ chat: MAI, readInLifeThrough: "msg:line|m9" }] });
+  expect(readChatReadThrough(messagingOf).chats[MAI]?.id).toBe("m9");
+  expect(existsSync(CHAT_MARKS)).toBe(false);
+  // The network catches up: the next write drops the stale entry.
+  network.set("!mai:life.local", { at: atMinute(9), id: "m9" });
+  await change({
+    chats: [{ chat: BEN, readInLifeThrough: "msg:whatsapp|m2" }],
+  });
+  expect(Object.keys(readChatReadThrough(messagingOf).chats)).toEqual([BEN]);
+  expect(readOwnerChanges()).toEqual([]);
+});
+
+test("each mark is one owner change naming the app's OAuth client; a read clearing marked unread is none", async () => {
+  await change({ chats: [{ chat: BEN }], pinned: 1 }, CLAUDE);
+  await change({ chats: [{ chat: BEN }], mutedUntil: "always" });
+  await change({ archived: true, chats: [{ chat: BEN }] });
+  await change({ chats: [{ chat: BEN }], markedUnread: true });
+  await change({ chats: [{ chat: BEN }], hide: ["msg:whatsapp|m1"] });
+  await change({ chats: [{ chat: BEN }], notify: "off" });
+  await change(
+    { chats: [{ chat: ANA }], pinned: 2 },
+    { clientId: "forgotten-client" }
+  );
+  await change({
+    chats: [{ chat: BEN, readInLifeThrough: "msg:whatsapp|m3" }],
+    markedUnread: false,
+  });
+  expect(
+    readOwnerChanges().map((c) => [c.act, c.allowedBy, c.ref, c.what])
+  ).toEqual([
+    ["chat-marks", "his tap in Claude", BEN, "pinned at 1"],
+    ["chat-marks", "his tap in Life for iPhone", BEN, "muted until unmuted"],
+    ["chat-marks", "his tap in Life for iPhone", BEN, "archived"],
+    ["chat-marks", "his tap in Life for iPhone", BEN, "marked unread"],
+    ["chat-marks", "his tap in Life for iPhone", BEN, "hid 1 message(s)"],
+    ["chat-marks", "his tap in Life for iPhone", BEN, "notify set to off"],
+    ["chat-marks", "his tap in the app forgotten-client", ANA, "pinned at 2"],
+  ]);
+  expect(marksFile().chats[BEN].markedUnread).toBeUndefined();
+  expect(marksFile().seq).toBe(8);
+});
+
+test("each write raises seq and keeps at most 200 changed entries", async () => {
+  for (const i of Array.from({ length: 205 }, (_, n) => n)) {
+    // biome-ignore lint/performance/noAwaitInLoops: one write after another is the point
+    await change({ chats: [{ chat: BEN }], notify: i % 2 ? "on" : "off" });
+  }
+  const file = marksFile();
+  expect(file.seq).toBe(205);
+  expect(file.changed).toHaveLength(200);
+  expect(file.changed[0]).toEqual({ scope: BEN, seq: 6 });
+});
+
+test("stored keys fold through chatKeyOf at read: marks under a @lid apply to its phone-JID chat", async () => {
+  await change({ chats: [{ chat: LID }], markedUnread: true, pinned: 2 });
+  await change({ chats: [{ chat: BEN }], pinned: 1 });
+  expect(readChatMarks(new Date(), messagingOf).chats).toEqual({
+    [BEN]: { markedUnread: true, pinned: 1 },
+  });
+});
+
+test("two concurrent changes both land", async () => {
+  await Promise.all([
+    change({ archived: true, chats: [{ chat: BEN }] }),
+    change({ chats: [{ chat: ANA }], notify: "quiet" }),
+  ]);
+  expect(marksFile().seq).toBe(2);
+  expect(Object.keys(marksFile().chats).sort()).toEqual([BEN, ANA].sort());
+});

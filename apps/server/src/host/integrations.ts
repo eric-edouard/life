@@ -116,6 +116,14 @@ export async function readIntegrationReads(now: Date) {
   return { ...network, accountsShortOfGrant, google, life, turn };
 }
 export type IntegrationReads = Awaited<ReturnType<typeof readIntegrationReads>>;
+/**
+ * What an integration's facts read: a messaging network's need only `readNetworkIntegrationReads`; Google's accounts
+ * and the voice server's reads, absent there, read as not signed in and not heard.
+ */
+export type FactReads = Awaited<
+  ReturnType<typeof readNetworkIntegrationReads>
+> &
+  Partial<Pick<IntegrationReads, "google" | "life" | "turn">>;
 
 /** What a source takes as an integration: its own terms', then its bridge's (its keys, its sign-in). */
 export function requirementsOf(d: Descriptor): readonly Requirement[] {
@@ -154,7 +162,7 @@ function isEngineDoneOf(
 export function isDoneOf(
   r: Requirement,
   name: string,
-  reads: IntegrationReads
+  reads: FactReads
 ): boolean {
   switch (r.kind) {
     case "permission":
@@ -162,14 +170,14 @@ export function isDoneOf(
     case "sign_in":
       // Google is done once one of his accounts still works; Claude's is the engine check's (`isEngineDoneOf`).
       return r.with === "google"
-        ? reads.google.some((a) => a.valid)
+        ? reads.google?.some((a) => a.valid) === true
         : r.with !== "network" || reads.bridges.get(name)?.signedIn !== false;
     case "key":
       return reads.bridges.get(name)?.needsKeys !== true;
     case "device":
       return r.what === "phone"
         ? !reads.missing.get(name)
-        : !reads.life.ok || Boolean(reads.life.value.pendant);
+        : !reads.life?.ok || Boolean(reads.life.value.pendant);
     default:
       return true;
   }
@@ -182,7 +190,7 @@ export const isHiddenInSetupOf = (d: Descriptor, r: IntegrationReads) =>
 /** An integration's facts, from its registry entry and the reads: the one builder the snapshot and the list share. */
 export function integrationFactsOf(
   d: Descriptor,
-  r: IntegrationReads
+  r: FactReads
 ): IntegrationFacts {
   const base = {
     missing: r.missing.get(d.name),
@@ -196,7 +204,7 @@ export function integrationFactsOf(
     const pendant = pendantOf(r);
     // Silence counts from the start of his waking hours at the earliest (a night is not silence).
     const woke = wokeAt(r.now, systemZone())?.toISOString();
-    const spokeAt = r.turn.ok ? (r.turn.value ?? null) : null;
+    const spokeAt = r.turn?.ok ? (r.turn.value ?? null) : null;
     return {
       ...base,
       heardAt: spokeAt && woke && woke > spokeAt ? woke : spokeAt,
@@ -205,7 +213,7 @@ export function integrationFactsOf(
       phoneSilent:
         !!pendant?.knownAt &&
         r.t - Date.parse(pendant.knownAt) > PHONE_SILENT_MS,
-      readable: r.turn.ok,
+      readable: r.turn?.ok === true,
       recording: pendant?.recording === "recording",
       silentAfter: woke ? d.silentAfter : Number.POSITIVE_INFINITY,
     };
@@ -232,8 +240,8 @@ export function integrationFactsOf(
 }
 
 /** The Pendant, as the voice server last heard from the phone. */
-const pendantOf = (r: IntegrationReads) =>
-  r.life.ok ? r.life.value.pendant : undefined;
+const pendantOf = (r: FactReads) =>
+  r.life?.ok ? r.life.value.pendant : undefined;
 
 /** A range "How far back" offers the AI's integration: its first day, its label, and what reading from it costs. */
 export interface HowFarBackChoice {

@@ -119,13 +119,17 @@ export function withHomeserver<T>(synapse: string, read: (hs: Database) => T) {
   }
 }
 
-/** A bridge's own database (`<bridges>/<bridge>/<bridge>.db`) opened for `read`; none when the bridge isn't on this Mac. */
+/** A bridge's own database file, `<bridges>/<bridge>/<bridge>.db`. */
+export const bridgeDbFile = (bridge: string, bridges = BRIDGES) =>
+  join(bridges, bridge, `${bridge}.db`);
+
+/** A bridge's own database (`bridgeDbFile`) opened for `read`; none when the bridge isn't on this Mac. */
 export function withBridgeDb<T>(
   bridge: string,
   read: (db: Database) => T,
   bridges = BRIDGES
 ) {
-  const file = join(bridges, bridge, `${bridge}.db`);
+  const file = bridgeDbFile(bridge, bridges);
   if (!existsSync(file)) {
     return;
   }

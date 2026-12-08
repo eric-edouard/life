@@ -36,3 +36,14 @@ test("no code outside sources/ branches on a source's name", () => {
     });
   expect(found).toEqual([]);
 });
+
+test("Messaging's host files (host/chat-*.ts) name no source at all", () => {
+  const named = new RegExp(`["'\`](?:${NAMES})["'\`|]`);
+  const found = repoFiles(LIFE_CODE_DIR, ["apps/server/src/host"], [".ts"])
+    .filter(
+      (f) =>
+        f.startsWith("apps/server/src/host/chat-") && !f.endsWith(".test.ts")
+    )
+    .filter((f) => named.test(readFileSync(join(LIFE_CODE_DIR, f), "utf8")));
+  expect(found).toEqual([]);
+});

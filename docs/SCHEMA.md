@@ -826,13 +826,26 @@ the action log, which finds each line's turn by session and instant. Never rewri
 
 ## The owner changes (not in memory/)
 
-`LIFE_STATE_DIR/owner-changes.jsonl`, append-only, one line per change to his settings or his directory:
-`{act: "setting"|"directory", what, ref, allowedBy, at, schemaVersion: 1}`, `ref` the setting's key or the file of
-`truth/` written, `allowedBy` his words (`said`), his app's tap, or his answer to a card. Written only inside
-`changeSetting` (`core/settings.ts`), `changeDirectoryEntry` (`host/change-directory-entry.ts`) and, for his phone's
+`LIFE_STATE_DIR/owner-changes.jsonl`, append-only, one line per change to his settings, his directory or his chat marks:
+`{act: "setting"|"directory"|"chat-marks", what, ref, allowedBy, at, schemaVersion: 1}`, `ref` the setting's key, the
+file of `truth/` written or the chat marks' scopes, `allowedBy` his words (`said`), his app's tap ("his tap in <the
+app's OAuth client name>"), or his answer to a card. Written only inside `changeSetting` (`core/settings.ts`),
+`changeDirectoryEntry` (`host/change-directory-entry.ts`), `changeChatMarks` (`host/chat-marks.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` door, through
 `recordOwnerChange` (`core/owner-changes.ts`); read only by the action log (`host/action-log.ts`). Never rewritten or
 migrated.
+
+## Chat marks (not in memory/)
+
+`LIFE_STATE_DIR/chat-marks.json`, written whole by its one writer, `changeChatMarks` (`host/chat-marks.ts`; schema
+`records/chat-mark.ts`): `{seq, changed: [{seq, scope}], chats: {<chat ref>: {pinned?, mutedUntil?, archived?,
+markedUnread?, hidden?, notify?}}, people: {<person ref>: {notify}}, sources: {<source>: {notify}}}`. `pinned` is an
+order (1 the top), `mutedUntil` an instant or `"always"` (a past instant reads as unmuted), `hidden` at most 500 read
+ids, `notify` `on`, `quiet` or `off`; an unset mark is absent. `seq` rises with each write and `changed` keeps its last
+200 scopes. At most 4,000 chats carry a mark. `LIFE_STATE_DIR/chat-read-through.json`, by the same writer under the
+same lock: `{seq, chats: {<chat ref>: {at, id}}}`, where Life read a chat through, kept only past the network's own.
+Keys are chat refs as written, folded through their source's `chatKeyOf` when read. State: never rebuilt, migrated by
+hand or exported away.
 
 ## The desk's store (not in memory/)
 

@@ -202,6 +202,10 @@ export function provePairing(
   });
 }
 
+/** The name an app registered under (its `client_name`), or undefined for a client Life doesn't keep. */
+export const clientNameOf = (clientId: string) =>
+  read().clients[clientId]?.name;
+
 /** Whether `id` is a phone that proved a pairing code: no other endpoint id is piped a byte (mac-link.ts). */
 export function isPairedPhone(id: string) {
   return read().phoneIds?.includes(id) === true;

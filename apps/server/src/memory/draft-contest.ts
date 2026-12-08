@@ -60,6 +60,22 @@ export const isSameAsker = (a: Asker, b: Asker) =>
 const chatKeyOf = (d: Pick<AgentQuestion, "draft">) =>
   d.draft?.chat && `${d.draft.channel} ${d.draft.chat}`;
 
+/**
+ * The pending cards with a draft into a chat (open, or waiting on another card), by that chat as `${channel} ${draft.chat}`,
+ * oldest first: what the chat list shows as a chat's draft. A plain read; the host folds each key through its source's
+ * `chatKeyOf`. Not `heldChatOf`, the contest rule for one new card.
+ */
+export function openCardsByChat(list: readonly AgentQuestion[]) {
+  const byChat = new Map<string, AgentQuestion[]>();
+  for (const d of list) {
+    const key = chatKeyOf(d);
+    if (key && isPending(d)) {
+      byChat.set(key, [...(byChat.get(key) ?? []), d]);
+    }
+  }
+  return byChat;
+}
+
 /** Whether the drafts of `a` and `b` go into the same chat. */
 export const isSameChat = (
   a: Pick<AgentQuestion, "draft">,

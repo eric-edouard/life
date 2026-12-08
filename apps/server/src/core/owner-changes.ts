@@ -4,19 +4,19 @@ import { clock } from "./clock";
 import { appendJsonl, readAppended } from "./files";
 import { LIFE_STATE_DIR } from "./paths";
 
-// The owner changes (`owner-changes.jsonl` in the state folder): each change to his settings or his directory, with the
-// words or tap of his that allowed it, one line per change, never rewritten. Written only inside their one writer each
-// (`changeSetting`, `changeDirectoryEntry`; his phone's settings, which his phone applies, at the main session's door);
-// read by the action log. None of them keeps any other record of the words.
+// The owner changes (`owner-changes.jsonl` in the state folder): each change to his settings, his directory or his chat
+// marks, with the words or tap of his that allowed it, one line per change, never rewritten. Written only inside their
+// one writer each (`changeSetting`, `changeDirectoryEntry`, `changeChatMarks`; his phone's settings, which his phone
+// applies, at the main session's door); read by the action log. None of them keeps any other record of the words.
 
 export const OWNER_CHANGES = join(LIFE_STATE_DIR, "owner-changes.jsonl");
 
 export const OwnerChange = z
   .object({
-    act: z.enum(["setting", "directory"]),
+    act: z.enum(["setting", "directory", "chat-marks"]),
     allowedBy: z.string().min(1),
     at: z.iso.datetime({ offset: true }),
-    /** What it changed: a setting's key, or the file of truth/ a directory change wrote. */
+    /** What it changed: a setting's key, the file of truth/ a directory change wrote, or the chat marks' scopes. */
     ref: z.string().min(1),
     schemaVersion: z.literal(1),
     what: z.string().min(1),
