@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import {
   chmodSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -20,6 +21,8 @@ import {
   codexHooksArgOf,
   codexServerSpecOf,
   codexThreadParamsOf,
+  MAIN_SESSION_CODEX,
+  readMcpServersOff,
   SECOND_LIFE_CODEX,
 } from "./codex-app-runtime";
 import { codexServerOf } from "./codex-server";
@@ -560,4 +563,56 @@ test("Codex's sign-in check runs in the home its sessions run on: his, or Life's
   chmodSync(probe, 0o755);
   expect(await readCodexBlock(probe, false)).toContain(`home=${CODEX_HOME}`);
   expect(await readCodexBlock(probe, true)).toBe("codex login status: home=");
+});
+
+test("the main session's Codex on his own Life is slim: his MCP servers off (never Life's door or reads), no plugins, apps, project docs or skills; hooks, shell and the web stay; a worker's and a second Life's threads are untouched", () => {
+  const home = join(fakeDir, "codex-home");
+  mkdirSync(home, { recursive: true });
+  const config = (text: string) =>
+    writeFileSync(join(home, "config.toml"), text);
+  config(
+    `[mcp_servers.made_up]\ncommand = "made-up"\n\n[mcp_servers.desk]\nurl = "http://127.0.0.1:1"\n\n[mcp_servers.${READS_SERVER}]\nurl = "http://127.0.0.1:2"\n`
+  );
+  expect(readMcpServersOff(home)).toEqual({
+    desk: { enabled: false },
+    made_up: { enabled: false },
+    [READS_SERVER]: { enabled: false },
+  });
+  expect(MAIN_SESSION_CODEX.features).not.toHaveProperty("hooks");
+  expect(MAIN_SESSION_CODEX.features).toMatchObject({ plugins: false });
+  const mainAgent = { ...agent, isMainSession: true };
+  const main = codexThreadParamsOf(mainAgent, true, home).config as {
+    mcp_servers: Record<string, unknown>;
+  } & Record<string, unknown>;
+  expect(main).toMatchObject(MAIN_SESSION_CODEX);
+  expect(main).not.toHaveProperty("web_search");
+  expect(main.mcp_servers.made_up).toEqual({ enabled: false });
+  // Life's own door wins over a server of his named the same.
+  expect(main.mcp_servers.desk).toEqual({
+    http_headers: { Authorization: `Bearer ${agent.door.key}` },
+    url: agent.door.url,
+  });
+  expect(main.mcp_servers[READS_SERVER]).toMatchObject({
+    url: expect.any(String),
+  });
+  const worker = codexThreadParamsOf(agent, true, home).config as Record<
+    string,
+    unknown
+  >;
+  expect(worker).not.toHaveProperty("skills");
+  expect(worker).not.toHaveProperty("project_doc_max_bytes");
+  const second = codexThreadParamsOf(mainAgent, false, home).config as Record<
+    string,
+    unknown
+  >;
+  expect(second).toMatchObject(SECOND_LIFE_CODEX);
+  expect(second).toMatchObject({ features: { hooks: false } });
+  // No config, a broken one, or one whose servers are not a table: nothing turned off.
+  expect(readMcpServersOff(join(fakeDir, "no-home"))).toEqual({});
+  config("[mcp_servers\nbroken");
+  expect(readMcpServersOff(home)).toEqual({});
+  config('mcp_servers = ["a", "b"]\n');
+  expect(readMcpServersOff(home)).toEqual({});
+  config('mcp_servers = "bad"\n');
+  expect(readMcpServersOff(home)).toEqual({});
 });

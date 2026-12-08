@@ -1,3 +1,4 @@
+import { capabilitiesOf } from "../core/names";
 import { HOUR_PRICES, listUsdOf, priceOn } from "../core/prices";
 import type { ReadCounts, Tokens } from "../models/model-call";
 import type { RouterSpent } from "../models/routers";
@@ -23,13 +24,9 @@ const SPEND_PROVIDERS = [
 export type SpendProvider = (typeof SPEND_PROVIDERS)[number];
 export type Basis = "billed" | "equivalent";
 
-/** Who an agent's turns are spent with, by its runtime: Claude's and Codex's plans, or OpenRouter with Life's key (pi). */
-const RUNTIME_PROVIDERS: Partial<Record<string, SpendProvider>> = {
-  codex: "codex",
-  pi: "openrouter",
-};
+/** Who an agent's turns are spent with, by its runtime (`RUNTIME_CAPABILITIES`' `spentWith`); Claude for one the desk doesn't know (a test's). */
 export const providerOfRuntime = (runtime: string | null): SpendProvider =>
-  RUNTIME_PROVIDERS[runtime ?? ""] ?? "claude";
+  capabilitiesOf(runtime ?? "")?.spentWith ?? "claude";
 export type SpendKind =
   | "night"
   | "daytime"

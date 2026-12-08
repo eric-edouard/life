@@ -119,11 +119,16 @@ export type WebSearchProviderName = z.infer<typeof WebSearchProviderName>;
  */
 export const RUNTIME_CAPABILITIES: Record<
   RuntimeName,
-  { isInHisClaudeApp: boolean; word: string }
+  {
+    isInHisClaudeApp: boolean;
+    /** Who its turns are spent with (spending's provider): Claude's and Codex's plans, or OpenRouter on Life's key. */
+    spentWith: "claude" | "codex" | "openrouter";
+    word: string;
+  }
 > = {
-  claude: { isInHisClaudeApp: true, word: "Claude Code" },
-  codex: { isInHisClaudeApp: false, word: "Codex" },
-  pi: { isInHisClaudeApp: false, word: "pi" },
+  claude: { isInHisClaudeApp: true, spentWith: "claude", word: "Claude Code" },
+  codex: { isInHisClaudeApp: false, spentWith: "codex", word: "Codex" },
+  pi: { isInHisClaudeApp: false, spentWith: "openrouter", word: "pi" },
 };
 
 /** Runtime `runtime`'s capabilities (`RUNTIME_CAPABILITIES`), none for a runtime the desk doesn't know (a test's). */
