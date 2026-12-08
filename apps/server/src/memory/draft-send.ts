@@ -310,8 +310,12 @@ async function readWhere(
       `Not done: ${stranger.sender} never wrote in ${name}: \`mentions\` takes the \`sender\` of a message there.`
     );
   }
+  const people = await readPeople();
+  // His own message keeps `me`; anyone else's is the name his card shows elsewhere (`recent`), never a raw handle.
   const quoted = found && {
-    sender: found.sender,
+    sender: found.fromMe
+      ? found.sender
+      : people.partyOf(speakerOf(found.source, found, people.resolve)).name,
     ...(mail && found.chatName ? { subject: redact(found.chatName) } : {}),
     // A reaction's message is shown whole (it is all he sees); a reply's, its first 300 characters.
     text: draft.reaction
@@ -319,7 +323,7 @@ async function readWhere(
       : redact(found.text).slice(0, 300),
   };
   const shown = mail ? [found].filter((e) => e !== undefined) : there;
-  const recent = await recentOf(shown, mail, await readPeople(), now);
+  const recent = await recentOf(shown, mail, people, now);
   return { chat, name, quoted, recent };
 }
 

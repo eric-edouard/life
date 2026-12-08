@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, mock, test } from "bun:test";
 import {
   mkdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -11,6 +12,7 @@ import { join } from "node:path";
 import { clock } from "../core/clock";
 import { digest } from "../core/hash";
 import { logEvents, logFileOf } from "../core/log";
+import { OWNER_DATA_DIR } from "../core/paths";
 import type { SourceEvent } from "../records/source";
 import { ME } from "../records/truth";
 import type { Descriptor, Outgoing, SendPath } from "../sources/contract";
@@ -234,7 +236,28 @@ test("the message replied or reacted to is stamped as its sender and first 300 c
     NOW,
     [net]
   );
-  expect(reply.quoted).toEqual({ sender: "ana-handle", text: "x".repeat(300) });
+  const people = await readPeople();
+  expect(reply.quoted).toEqual({
+    sender: people.partyOf("unknown:ana-handle").name,
+    text: "x".repeat(300),
+  });
+  // A known person's handle is stamped as the name his card shows, never the raw phone (#2511).
+  const file = join(OWNER_DATA_DIR, "truth", "people.yaml");
+  const was = readFileSync(file, "utf8");
+  writeFileSync(
+    file,
+    `${was}  - id: test-kit\n    name: Kit Moreau\n    handles: { phone: ["+15550000077"] }\n`
+  );
+  try {
+    const known = await resolveDraft(
+      { channel: "sendnet", onMessage: "m3", text: hi, to: "!ana:life.local" },
+      NOW,
+      [source("sendnet", [ana({ id: "m3", sender: "+15550000077" })])]
+    );
+    expect(known.quoted?.sender).toBe("Kit Moreau");
+  } finally {
+    writeFileSync(file, was);
+  }
   expect(
     (
       await resolveDraft({ ...base, onMessage: "m2", reaction: "👍" }, NOW, [
