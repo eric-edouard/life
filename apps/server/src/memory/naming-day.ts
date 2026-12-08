@@ -38,27 +38,35 @@ export const addTo = <K, V>(m: Map<K, Set<V>>, k: K, v: V) =>
 /**
  * The timed events of his calendar (`appointmentsCalendar`'s, the one Google calendar Life is given) on each of `dates`,
  * Life's own (`lifeOutput`) left out, each with its guests but him, a room and those who declined (his yes of 22 Nov
- * 2026). Read only; none when it can't be read.
+ * 2026), in one read from the first day to the last (a long backfill starts one gog, not one a day). Read only; none
+ * when it can't be read.
  */
 async function readCalendarDay(dates: string[]): Promise<DayEvent[]> {
   const cal = settings().appointmentsCalendar;
-  if (!cal) {
+  const sorted = [...dates].sort();
+  const [first, last] = [sorted[0], sorted.at(-1)];
+  if (!(cal && first && last)) {
     return [];
   }
-  try {
-    const listed = await Promise.all(
-      dates.map((d) =>
-        readCalendarEvents(
-          cal.calendar,
-          cal.account,
-          dayStart(d).toISOString(),
-          dayStart(daysBefore(d, -1)).toISOString()
-        )
-      )
+  const days = dates.map(
+    (d) => [dayStart(d), dayStart(daysBefore(d, -1))] as const
+  );
+  const isOnADay = (at: string, until: string) =>
+    days.some(
+      ([from, to]) =>
+        Date.parse(at) < to.getTime() && Date.parse(until) > from.getTime()
     );
-    return listed.flat().flatMap((e) =>
+  try {
+    const listed = await readCalendarEvents(
+      cal.calendar,
+      cal.account,
+      dayStart(first).toISOString(),
+      dayStart(daysBefore(last, -1)).toISOString()
+    );
+    return listed.flatMap((e) =>
       e.start?.dateTime &&
       e.end?.dateTime &&
+      isOnADay(e.start.dateTime, e.end.dateTime) &&
       e.extendedProperties?.private?.lifeOutput === undefined
         ? [
             {
