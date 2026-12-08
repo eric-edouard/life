@@ -56,7 +56,7 @@ import {
   blockSplitter,
 } from "@life/server/src/records/answer-blocks";
 import type { MainSessionAnswer } from "@life/server/src/records/main-session-wire";
-import { readVoiceServerConfig } from "@life/server/src/sources/voice-server-call";
+import { readVoiceServerConfig } from "@life/server/src/sources/voice-server/voice-server-call";
 import { z } from "zod";
 import {
   isTranscriptFolderNamedInFull,

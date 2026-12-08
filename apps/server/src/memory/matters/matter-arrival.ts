@@ -11,7 +11,7 @@ import { isOnline } from "../../models/llm";
 import type { Matter } from "../../records/matter-version";
 import { ARRIVAL_APPOINTMENT_READ } from "../../records/read-reply";
 import { eventKey } from "../../records/source";
-import type { VoiceTurn } from "../../sources/voice-server";
+import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
 import { checkedAppointmentReply } from "../arrival-appointments";
 import { arrivalsDue } from "../arrival-gate";
 import {

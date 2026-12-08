@@ -9,7 +9,7 @@ import { agentInRole } from "../../host/desk-read";
 import { ASK_SPOKEN } from "../../host/events";
 import { LEDGER } from "../../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as push from "../../sources/voice-server-push";
+import * as push from "../../sources/voice-server/voice-server-push";
 import { standingAgentOf } from "../role-agents";
 import {
   closeAssignmentRow,

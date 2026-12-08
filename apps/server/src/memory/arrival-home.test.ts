@@ -3,9 +3,9 @@ import { readFileSync, rmSync } from "node:fs";
 import { clock, HOUR, iso } from "../core/clock";
 import { writeWhole } from "../core/files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as voiceServer from "../sources/voice-server";
+import * as voiceServerPlaces from "../sources/voice-server/voice-places";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as voiceServerCall from "../sources/voice-server-call";
+import * as voiceServerCall from "../sources/voice-server/voice-server-call";
 import { isHomeLaterOf, recordArrivalHome } from "./arrival-home";
 import { HOME_ARRIVAL } from "./home-arrival";
 import { laterUntilOf } from "./matters/matters";
@@ -38,8 +38,8 @@ test("a Later that waits for home ends when read once he arrived home, not elsew
   const start = clock();
   const later = (h: number) => new Date(start.getTime() + h * HOUR);
   spyOn(voiceServerCall, "voiceServerMissing").mockReturnValue(undefined);
-  spyOn(voiceServer, "whereAt").mockResolvedValue([stay(home, iso(0))]);
-  const seen = spyOn(voiceServer, "visits");
+  spyOn(voiceServerPlaces, "whereAt").mockResolvedValue([stay(home, iso(0))]);
+  const seen = spyOn(voiceServerPlaces, "visits");
   await recordCorrection({
     home: true,
     kind: "deferred",
@@ -68,7 +68,7 @@ test("before 04:00 on the spring DST day, use yesterday's local 04:00 for home",
   const saved = readFileSync(ZONES, "utf8");
   const now = new Date("2027-03-28T01:30:00.000Z");
   setSystemTime(now);
-  const where = spyOn(voiceServer, "whereAt").mockResolvedValue([]);
+  const where = spyOn(voiceServerPlaces, "whereAt").mockResolvedValue([]);
   const configured = spyOn(
     voiceServerCall,
     "voiceServerMissing"

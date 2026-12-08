@@ -23,13 +23,12 @@ import {
   voiceServer,
   voiceStore,
 } from "../sources/store-fixtures";
+import { apply } from "../sources/voice-server/voice-feed";
+import { openStore, WATCH } from "../sources/voice-server/voice-store";
 import {
-  apply,
-  openStore,
   readConversations,
   type VoiceConversation,
-  WATCH,
-} from "../sources/voice-server";
+} from "../sources/voice-server/voice-turns";
 import { LIFE_MAIL } from "./email";
 import { gather } from "./gather";
 import { IMPORTED, keptConversations, readUnits, UNITS } from "./memory-files";

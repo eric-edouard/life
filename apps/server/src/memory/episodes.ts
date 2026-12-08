@@ -18,7 +18,7 @@ import {
   SEARCHABLE_AT,
 } from "../records/unit";
 import { isActivity } from "../sources/contract";
-import { voiceServerMissing } from "../sources/voice-server-call";
+import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
 import type { Evidence } from "./gather";
 import {

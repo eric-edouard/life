@@ -5,8 +5,8 @@ import { DAY, HOUR, minutes } from "../core/clock";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import { type Holding, isWithin } from "./contract";
-import { WATCH } from "./voice-server";
-import { call } from "./voice-server-call";
+import { call } from "./voice-server/voice-server-call";
+import { WATCH } from "./voice-server/voice-store";
 
 const instant = z.iso.datetime({ offset: true });
 const span = { endAt: instant, id: z.string(), startAt: instant };

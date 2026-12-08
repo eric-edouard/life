@@ -14,7 +14,7 @@ import type { SourceEvent, SourceFile } from "../records/source";
 import { FileEntry } from "../records/unit";
 import { readVoiceNoteWords, toOggOpus } from "../sources/chat-voice-notes";
 import { emlxPart } from "../sources/mail";
-import { voiceServerMissing } from "../sources/voice-server-call";
+import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { fileRefOf, isGone } from "./deletions";
 import { deletionsNow, FILES, runAt } from "./memory-files";
 import { begin, chunks, inBatches, readsOf } from "./run";

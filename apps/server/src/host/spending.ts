@@ -19,8 +19,8 @@ import {
   spendsOfVoice,
 } from "../memory/spends";
 import { dayNow, dayRanges, windowRanges } from "../memory/zones";
-import { voiceServerMissing } from "../sources/voice-server-call";
-import { readVoiceSpending } from "../sources/voice-server-spending";
+import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
+import { readVoiceSpending } from "../sources/voice-server/voice-server-spending";
 import { readDesk } from "./desk-read";
 import { turnsEndedIn } from "./desk-turn-reads";
 

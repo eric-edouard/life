@@ -5,7 +5,7 @@ import { off } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
 import { settings } from "../../core/settings";
-import { VOICE_URL } from "../../sources/voice-server-call";
+import { VOICE_URL } from "../../sources/voice-server/voice-server-call";
 import { MAX_POLL_WAIT_MS } from "../events";
 import { askFileRoutes } from "./ask-files-routes";
 import { ownerTokens } from "./auth";

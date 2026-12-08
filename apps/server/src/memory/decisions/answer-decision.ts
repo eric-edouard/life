@@ -8,7 +8,7 @@ import {
   readNamingQueueNow,
   readOwnerVoiceId,
   readVoiceNames,
-} from "../../sources/voice-speakers";
+} from "../../sources/voice-server/voice-speakers";
 import { isHomeLaterOf } from "../arrival-home";
 import {
   atOrganizationRefOf,

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
 import { clock, DAY } from "../core/clock";
 import { onFileChange } from "../core/file-trigger";
+import { pushIdOf } from "../core/push";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { requestDecision } from "../memory/decisions/agent-questions";
 import { recordDelivered } from "../memory/decisions/decision-delivery";
@@ -13,7 +14,7 @@ import { CORRECTIONS, MATTER_LOG } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../memory/memory-lock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as voiceServerPush from "../sources/voice-server-push";
+import * as voiceServerPush from "../sources/voice-server/voice-server-push";
 import {
   DECISIONS_TRIGGER,
   pushLevelOf,
@@ -108,7 +109,7 @@ test("Life's own checks push nothing: a new one tells his phone no word at all",
 test("a voice card whose question changes (a new suggested person, a grown group) is not pushed again; its old notification is removed (life#1011)", async () => {
   const asked = (ref: string) => ({
     ...card(1, "voice"),
-    pushId: voiceServerPush.pushIdOf(ref),
+    pushId: pushIdOf(ref),
     ref,
   });
   open = [asked("voice:g1~0a1b2c3d")];
@@ -122,10 +123,7 @@ test("a voice card whose question changes (a new suggested person, a grown group
     [
       {
         kind: "decisions.removed",
-        removed: [
-          voiceServerPush.pushIdOf("voice:g1~0a1b2c3d"),
-          voiceServerPush.pushIdOf("voice:g2~0a1b2c3d"),
-        ],
+        removed: [pushIdOf("voice:g1~0a1b2c3d"), pushIdOf("voice:g2~0a1b2c3d")],
       },
     ],
   ]);
@@ -259,7 +257,7 @@ test("while a run holds the lock a new decision still pushes, from its own lines
       {
         kind: "decision.new",
         level: "active",
-        pushId: voiceServerPush.pushIdOf(id),
+        pushId: pushIdOf(id),
       },
     ],
   ]);
@@ -269,7 +267,7 @@ test("while a run holds the lock a new decision still pushes, from its own lines
     {
       group: "agent question",
       kind: "agent question",
-      pushId: voiceServerPush.pushIdOf(id),
+      pushId: pushIdOf(id),
     },
   ] as checks.InboxDecision[];
   held.mockReturnValue(false);
@@ -352,7 +350,7 @@ test("an agent's card pushes once the gate delivered it, never before, and never
   const shown = (id: string) =>
     ({
       ...card(9),
-      pushId: voiceServerPush.pushIdOf(id),
+      pushId: pushIdOf(id),
       ref: id,
     }) as checks.InboxDecision;
   open = [...cards(1), shown(a.id), shown(b.id)];
@@ -363,7 +361,7 @@ test("an agent's card pushes once the gate delivered it, never before, and never
   await pushNewDecisions();
   expect(
     push.mock.calls.map(([p]) => ("pushId" in p ? p.pushId : null))
-  ).toEqual([voiceServerPush.pushIdOf(a.id)]);
+  ).toEqual([pushIdOf(a.id)]);
 });
 
 test('a project\'s "never push" reaches the push of a card on a matter of that project (one reader with the gate and the card door)', async () => {
@@ -452,7 +450,7 @@ test("an agent's card with no matter pushes under its project's instructions, as
       {
         kind: "decision.new",
         level: "time-sensitive",
-        pushId: voiceServerPush.pushIdOf(id),
+        pushId: pushIdOf(id),
       },
     ],
   ]);

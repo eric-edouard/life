@@ -2,11 +2,8 @@ import { clock } from "../core/clock";
 import { log } from "../core/log";
 import type { Engine, SourceName } from "../core/names";
 import type { Unit } from "../records/unit";
-import {
-  readConversations,
-  type Store,
-  withStore,
-} from "../sources/voice-server";
+import { type Store, withStore } from "../sources/voice-server/voice-store";
+import { readConversations } from "../sources/voice-server/voice-turns";
 import {
   deletionsNow,
   keptConversations,

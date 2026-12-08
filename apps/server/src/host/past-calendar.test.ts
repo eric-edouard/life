@@ -84,7 +84,7 @@ test("full Past sync after deleting the only fold anchor refreshes on verified b
     },
   });
   const visits = spyOn(
-    await import("../sources/voice-server"),
+    await import("../sources/voice-server/voice-places"),
     "visits"
   ).mockResolvedValue([]);
   const before = settings();

@@ -3,7 +3,7 @@ import { clock } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { readCorrections } from "../../memory/memory-files";
 import { voiceServer } from "../../sources/store-fixtures";
-import { forward } from "../../sources/voice-server";
+import { forward } from "../../sources/voice-server/voice-corrections";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as inbox from "../inbox";
 import { correct } from "./mcp";

@@ -6,7 +6,7 @@ import { gzipSync } from "node:zlib";
 import { clock, MIN } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import { toAppleNs, toAppleS } from "./imessage";
-import { openStore } from "./voice-server";
+import { openStore } from "./voice-server/voice-store";
 
 // Small stores to test the readers against: the voice server's change feed, and the Mac apps' databases the archive copies.
 

@@ -10,19 +10,20 @@ import { localDate } from "../memory/zones";
 import { payments } from "../payments/backend";
 import type { Payment, PaymentsBackend } from "../payments/contract";
 import type { EventFilter } from "../records/registered-agent";
+import { type Stay, visits } from "../sources/voice-server/voice-places";
 import {
-  LIVE,
   readStore,
-  type Stay,
   type Store,
   storeFiles,
+  WATCH,
+  withStore,
+} from "../sources/voice-server/voice-store";
+import {
+  LIVE,
   turnRef,
   turnsBetween,
   type VoiceTurn,
-  visits,
-  WATCH,
-  withStore,
-} from "../sources/voice-server";
+} from "../sources/voice-server/voice-turns";
 import { type Matchable, matcherOf } from "./event-match";
 
 // Event channels: what a wait's `channels` may name besides a message app, each read by the desk only for the waits

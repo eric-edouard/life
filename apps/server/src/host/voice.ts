@@ -35,7 +35,7 @@ import {
   readVoiceSecrets,
   secretOf,
   VOICE_URL,
-} from "../sources/voice-server-call";
+} from "../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "./backup";
 import { isCapableHere } from "./computer";
 import { connector, connectorOrigin } from "./http/http";

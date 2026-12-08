@@ -12,7 +12,8 @@ import { voiceNames } from "@life/server/src/memory/units";
 import { readPeople } from "@life/server/src/memory/who";
 import { transcripts, voiceLines } from "@life/server/src/memory/words";
 import type { SourceEvent } from "@life/server/src/records/source";
-import { turnsBetween, withStore } from "@life/server/src/sources/voice-server";
+import { withStore } from "@life/server/src/sources/voice-server/voice-store";
+import { turnsBetween } from "@life/server/src/sources/voice-server/voice-turns";
 import { setFile, type TestSet } from "./memory-pilot";
 
 const [LEAST, MOST, PER_PERSON] = [20, 480, 8];

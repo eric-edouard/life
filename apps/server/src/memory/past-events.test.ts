@@ -253,7 +253,7 @@ test("read_day and the incremental Past calendar use the recorded fold; an unres
     },
   ]);
   const configured = spyOn(
-    await import("../sources/voice-server-call"),
+    await import("../sources/voice-server/voice-server-call"),
     "voiceServerMissing"
   ).mockReturnValue(undefined);
   const money = spyOn(

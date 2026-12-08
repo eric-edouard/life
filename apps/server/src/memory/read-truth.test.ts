@@ -20,7 +20,7 @@ import {
 import { git } from "../core/proc";
 import { SETTINGS } from "../core/settings";
 import { Chat, Organization, Person } from "../records/truth";
-import { WATCH } from "../sources/voice-server";
+import { WATCH } from "../sources/voice-server/voice-store";
 import { commitMemory, OUT } from "./memory-files";
 import {
   goalProjects,

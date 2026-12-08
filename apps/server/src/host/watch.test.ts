@@ -33,7 +33,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../sources/store-fixtures";
-import { apply } from "../sources/voice-server";
+import { apply } from "../sources/voice-server/voice-feed";
 import type { Health } from "./health";
 import { hear } from "./hear";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions

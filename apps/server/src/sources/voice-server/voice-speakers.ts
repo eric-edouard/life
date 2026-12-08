@@ -1,19 +1,14 @@
 import { z } from "zod";
-import { DAY } from "../core/clock";
-import { log } from "../core/log";
-import { errorOf } from "../core/log-line";
-import {
-  LIVE,
-  openStore,
-  parseTurnRef,
-  type Store,
-  withStore,
-} from "./voice-server";
+import { DAY } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import {
   call,
   voiceServerMissing,
   writeVoiceServer,
 } from "./voice-server-call";
+import { openStore, type Store, withStore } from "./voice-store";
+import { LIVE, parseTurnRef } from "./voice-turns";
 
 // What the voice server says of the voices of its recordings: how a conversation's voices were heard (`readVoiceKinds`) and who
 // answered or recognised each (`readVoices`). Read-only.

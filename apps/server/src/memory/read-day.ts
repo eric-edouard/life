@@ -8,7 +8,7 @@ import {
   type ReadReply,
 } from "../records/read-reply";
 import { KEEP_AT, SEARCHABLE_AT } from "../records/unit";
-import { voiceServerMissing } from "../sources/voice-server-call";
+import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import {
   currentSummaries,
   summaryLine,

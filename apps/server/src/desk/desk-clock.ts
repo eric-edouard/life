@@ -54,7 +54,7 @@ import { CONTEST_WAIT, decisionsHearingOf } from "../memory/draft-contest";
 import { readIsDirect } from "../memory/matters/matter-direct";
 import { type People, readPeople } from "../memory/who";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
-import { WATCH } from "../sources/voice-server";
+import { WATCH } from "../sources/voice-server/voice-store";
 import type { SelectedEvent } from "./agent-turns/active-turns";
 import {
   deleteStaleDecisionAnswers,

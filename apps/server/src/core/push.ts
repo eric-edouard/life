@@ -1,4 +1,6 @@
+import { createHmac } from "node:crypto";
 import { z } from "zod";
+import { secretIn } from "./secret";
 
 // What a push to his phone may say, the one schema Life and its voice server share: ids only (a card's or an
 // appointment's push id, a kind, a level), never words, a ref, a name or a count. The words an alert shows are fixed per
@@ -7,6 +9,10 @@ import { z } from "zod";
 
 /** A push id as it travels: 16 hex of an HMAC of a card's or an appointment's ref, under a key that never leaves the Mac. */
 export const PUSH_ID = /^[0-9a-f]{16}$/;
+
+/** A card's or an appointment's push id from its ref, which the phone reads back from the connector (`read_inbox`, `read_appointments`), never the ref. */
+export const pushIdOf = (ref: string, key = secretIn("pushIdKey")) =>
+  createHmac("sha256", key).update(ref).digest("hex").slice(0, 16);
 
 /** How a push interrupts him: Apple's `interruption-level` (passive: Notification Center only, no sound). */
 export const PushLevel = z.enum(["passive", "active", "time-sensitive"]);

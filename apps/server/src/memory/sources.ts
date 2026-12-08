@@ -73,7 +73,7 @@ import {
   readPhotos,
 } from "../sources/photos";
 import { copyScreen, newestScreen, readScreen } from "../sources/screen";
-import { voiceServerMissing } from "../sources/voice-server-call";
+import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import {
   copyWhatsapp,
   isWhatsappGroup,

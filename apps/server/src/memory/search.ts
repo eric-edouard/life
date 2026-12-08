@@ -4,8 +4,9 @@ import { CANDIDATES } from "../core/embedder";
 import { fuse } from "../core/fusion";
 import { redact } from "../core/redact";
 import { readOwnerName } from "../models/prompt-parts";
-import { readStore, turnPlace, withStore } from "../sources/voice-server";
-import { searchVoice } from "../sources/voice-server-search";
+import { searchVoice } from "../sources/voice-server/voice-server-search";
+import { readStore, withStore } from "../sources/voice-server/voice-store";
+import { turnPlace } from "../sources/voice-server/voice-turns";
 import {
   currentSummaries,
   summaryLine,

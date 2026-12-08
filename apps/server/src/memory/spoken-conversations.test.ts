@@ -7,8 +7,8 @@ import {
   voiceServer,
   voiceStore,
 } from "../sources/store-fixtures";
-import { apply } from "../sources/voice-server";
-import { readSpokenTurns } from "../sources/voice-server-conversations";
+import { apply } from "../sources/voice-server/voice-feed";
+import { readSpokenTurns } from "../sources/voice-server/voice-server-conversations";
 import {
   CONVERSATION_PART_CHARS,
   isSummarised,

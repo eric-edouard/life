@@ -1,6 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { voiceServer } from "./store-fixtures";
-import { withStore } from "./voice-server";
+import { voiceServer } from "../store-fixtures";
 import {
   answerNamingQueue,
   namingQueueGuessesOf,
@@ -9,6 +8,7 @@ import {
   readNamingQueueNow,
   readVoiceNames,
 } from "./voice-speakers";
+import { withStore } from "./voice-store";
 
 const DANA = "00000000-0000-4000-8000-000000000001";
 const KOFI = "00000000-0000-4000-8000-000000000002";

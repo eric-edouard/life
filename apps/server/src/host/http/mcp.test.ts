@@ -18,7 +18,8 @@ import {
   turnFixture,
   voiceStore,
 } from "../../sources/store-fixtures";
-import { apply, type Stay } from "../../sources/voice-server";
+import { apply } from "../../sources/voice-server/voice-feed";
+import type { Stay } from "../../sources/voice-server/voice-places";
 import { hisDecisionsOf } from "../inbox";
 import { buildServer } from "./mcp";
 import {

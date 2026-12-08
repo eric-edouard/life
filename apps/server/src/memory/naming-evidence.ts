@@ -1,7 +1,10 @@
 import { NamedVoice } from "../records/read-reply";
 import type { SourceEvent } from "../records/source";
 import { WEB } from "../sources/screen";
-import type { NamingQueueItem, VoiceRow } from "../sources/voice-speakers";
+import type {
+  NamingQueueItem,
+  VoiceRow,
+} from "../sources/voice-server/voice-speakers";
 import type { DetailLine } from "./details";
 import {
   isNameSaid,

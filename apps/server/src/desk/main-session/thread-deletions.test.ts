@@ -20,7 +20,9 @@ import {
   turnFixture,
   voiceServer,
 } from "../../sources/store-fixtures";
-import { apply, openStore, turnRef, WATCH } from "../../sources/voice-server";
+import { apply } from "../../sources/voice-server/voice-feed";
+import { openStore, WATCH } from "../../sources/voice-server/voice-store";
+import { turnRef } from "../../sources/voice-server/voice-turns";
 import { openDesk } from "../store/desk-store";
 import { askedOf, setup } from "../test-desk";
 import { blankDeletedThreadEntries } from "./thread-deletions";

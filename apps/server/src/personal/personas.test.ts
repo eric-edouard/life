@@ -15,7 +15,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../sources/store-fixtures";
-import { apply } from "../sources/voice-server";
+import { apply } from "../sources/voice-server/voice-feed";
 import {
   backingOf,
   betweenOf,

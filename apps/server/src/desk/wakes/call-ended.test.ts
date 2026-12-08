@@ -18,7 +18,8 @@ import {
   turnFixture,
   whatsappFixture,
 } from "../../sources/store-fixtures";
-import { apply, openStore, Page } from "../../sources/voice-server";
+import { apply, Page } from "../../sources/voice-server/voice-feed";
+import { openStore } from "../../sources/voice-server/voice-store";
 import { copyWhatsapp, WHATSAPP } from "../../sources/whatsapp";
 import {
   pollCalls,

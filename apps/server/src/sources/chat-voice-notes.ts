@@ -2,7 +2,7 @@ import { z } from "zod";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { exec } from "../core/proc";
-import { call } from "./voice-server-call";
+import { call } from "./voice-server/voice-server-call";
 
 // A message's voice note, heard by the voice server's speech pipeline (`POST /voice-notes/transcript`): Ogg Opus in, words out.
 
