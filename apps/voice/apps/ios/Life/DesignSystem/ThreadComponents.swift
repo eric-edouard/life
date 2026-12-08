@@ -453,20 +453,26 @@ struct RatingRow: View {
     }
 }
 
-/// What the one out-of-reach mark says (`NoticeBlock`), the same in the thread (`Notices`) and on every Messaging
-/// screen: the title and mark by why Life can't be reached, and Messaging's own line, where nothing waits to go (P6).
+/// What the one out-of-reach mark says, the same in the thread (`Notices`) and on every Messaging screen
+/// (`OutOfReachLine`): the title and mark by why Life can't be reached, and Messaging's own words, where nothing waits
+/// to go (P6). Both lines end with the same "· since HH:mm" (`line`).
 struct OutOfReachNotice: Equatable {
     let title: String
     let mark: Glyph.Mark
     /// Under the title in Messaging; the thread says what waits instead (`Notices`).
-    let messagingLine: String
+    let messagingWords: String
 
     static func of(isOffline: Bool) -> OutOfReachNotice {
         isOffline
             ? OutOfReachNotice(
-                title: "You're offline", mark: .offline, messagingLine: "Nothing is sent until you're back online")
+                title: "You're offline", mark: .offline, messagingWords: "Nothing is sent until you're back online")
             : OutOfReachNotice(
-                title: "Your Mac isn't answering", mark: .mac, messagingLine: "Nothing is sent until your Mac answers")
+                title: "Your Mac isn't answering", mark: .mac, messagingWords: "Nothing is sent until your Mac answers")
+    }
+
+    /// The line under the title on every screen: what holds, then since when.
+    static func line(_ words: String, since: Date?) -> String {
+        since.map { "\(words) · since \($0.clock)" } ?? words
     }
 }
 
@@ -492,7 +498,7 @@ struct NoticeBlock: View {
             .frame(width: disc, height: disc).background(Palette.tint, in: .circle)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                Text(title).font(.rowTitle).multilineTextAlignment(.leading)
+                Text(title).font(.rowTitle).foregroundStyle(Palette.fg).multilineTextAlignment(.leading)
                 if let message {
                     HStack(spacing: Metrics.Spacing.xs) {
                         if isSettled { Glyph(.tick, size: 13).foregroundStyle(Palette.ok) }

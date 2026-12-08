@@ -46,6 +46,8 @@ public struct TypeStep: Equatable {
     public static let answerCode = live("answer.code", style: .footnote, isMono: true)
     /// A profile's name, the question a card puts, a figure, a screen's name.
     public static let profileName = TypeStep(size: 26, weight: 650, style: .title2, isDisplay: true)
+    /// A navigation bar's large title ("Messaging"), the system's 34 pt in DM Sans, as the greeting.
+    public static let largeTitle = TypeStep(size: 34, weight: 650, style: .largeTitle, isDisplay: true)
     /// Full-screen onboarding headline and supporting lead copy.
     public static let onboardingTitle = TypeStep(
         size: 30, weight: 650, style: .largeTitle, isDisplay: true, lineSpacing: 2)
@@ -96,8 +98,8 @@ public struct TypeStep: Equatable {
         return hasFixedDigits ? font.monospacedDigit() : font
     }
 
-    /// The step's face at a Dynamic Type size, for UIKit text (`SelectableText`).
-    func uiFont(at size: DynamicTypeSize, italic: Bool = false) -> UIFont {
+    /// The step's face at a Dynamic Type size, for UIKit text (`SelectableText`, the navigation bar's titles).
+    public func uiFont(at size: DynamicTypeSize, italic: Bool = false) -> UIFont {
         let slant = CGAffineTransform(a: 1, b: 0, c: 0.21, d: 1, tx: 0, ty: 0)
         let base: UIFont
         if isMono {

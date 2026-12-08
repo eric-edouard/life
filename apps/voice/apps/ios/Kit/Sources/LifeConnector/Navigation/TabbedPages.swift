@@ -35,6 +35,8 @@ public final class TabbedPages<Page: TabbedPage> {
 
     public private(set) var shown: [Shown] = []
     public var selectedTab = AppTab.life
+    /// How long away still comes back on the last tab (`launchTab`).
+    public var awayLimit = launchTabAwayLimit
     /// Since when the app is in the background; nil while it is in front.
     private var awaySince: Date?
     /// The tab a link or a push selected while the app was away: `launchTab`'s target when it comes back.
@@ -116,7 +118,7 @@ public final class TabbedPages<Page: TabbedPage> {
     /// a push's tap before this, so the tab it selected wins. Inactive and back (Control Center, Face ID) keeps the tab.
     public func cameBack(at now: Date) {
         guard let away = awaySince else { return }
-        selectedTab = launchTab(last: selectedTab, awaySince: away, now: now, target: linkedTab)
+        selectedTab = launchTab(last: selectedTab, awaySince: away, now: now, target: linkedTab, limit: awayLimit)
         awaySince = nil
         linkedTab = nil
     }

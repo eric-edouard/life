@@ -101,9 +101,9 @@ test("the phone's palette is tokens.css's, light and dark", async () => {
   }
 });
 
-test("the phone's tint, glass, wash, aura colours, type scale and block radius are tokens.css's", async () => {
+test("the phone's tint, glass, wash, placeholder, aura colours, type scale and block radius are tokens.css's", async () => {
   const swift = await asset("apps/voice/apps/ios/Shared/Palette.swift");
-  for (const name of ["tint", "glass", "wash"]) {
+  for (const name of ["tint", "glass", "wash", "placeholder"]) {
     const percent = tokens.match(
       new RegExp(`--${name}:\\s*color-mix\\(in srgb, var\\(--fg\\) (\\d+)%`)
     )?.[1];

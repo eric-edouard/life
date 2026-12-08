@@ -55,7 +55,7 @@ struct PageShell<Content: View>: View {
 struct PageLoadingSkeleton: View {
     enum Kind {
         case ask, evidence
-        /// The chat list's first load: 8 rows' shapes (spec §10.2).
+        /// The chat list's first load: plain rows' shapes (spec §10.2), as many as fit above the tab bar.
         case chatList
         case matter(title: String?)
         case profile(title: String?, party: Party?)
@@ -81,13 +81,7 @@ struct PageLoadingSkeleton: View {
                 }
                 .redacted(reason: .placeholder)
             case .chatList:
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    ForEach(0..<8, id: \.self) { _ in
-                        ChatListRow(
-                            faces: [], name: "A chat's name", time: "08:12", preview: "The newest message, two lines")
-                    }
-                }
-                .redacted(reason: .placeholder)
+                ChatListSkeleton()
             case .matter(let title):
                 if let title, !title.isEmpty {
                     Text(title)
@@ -267,5 +261,48 @@ private struct ScrollsToBottomWithKeyboard: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                 (isFollowing, ride) = (false, nil)
             }
+    }
+}
+
+/// The chat list's first load: a plain disc and two bars a row, each row's bars their own length so they read as
+/// loading, not as a list of the same chat. A slow shimmer runs down them; under Reduce Motion they stay still.
+private struct ChatListSkeleton: View {
+    /// Each row's title and preview bar, as a share of the text column: 6 rows fit above the tab bar on any iPhone.
+    private static let rows: [(title: CGFloat, preview: CGFloat)] = [
+        (0.42, 0.86), (0.58, 0.64), (0.34, 0.92), (0.5, 0.72), (0.38, 0.8), (0.54, 0.6),
+    ]
+    /// One pass of the shimmer down the rows, in seconds.
+    private static let period = 1.6
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                ForEach(Array(Self.rows.enumerated()), id: \.offset) { i, row in
+                    let wave = reduceMotion ? 0 : (sin(t * 2 * .pi / Self.period - Double(i) * 0.6) + 1) / 2
+                    // The shimmer only lightens: the shapes never drop under the placeholder's contrast.
+                    shapes(row).foregroundStyle(Palette.placeholder)
+                        .overlay { shapes(row).foregroundStyle(Palette.tint).opacity(wave) }
+                        .padding(.vertical, Metrics.Spacing.s)
+                }
+            }
+        }
+    }
+
+    private func shapes(_ row: (title: CGFloat, preview: CGFloat)) -> some View {
+        HStack(alignment: .top, spacing: Metrics.Spacing.m) {
+            Circle().frame(width: Metrics.Chat.rowFace, height: Metrics.Chat.rowFace)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                bar(row.title)
+                bar(row.preview)
+            }
+            .padding(.top, Metrics.Spacing.xs)
+        }
+    }
+
+    private func bar(_ share: CGFloat) -> some View {
+        Capsule().frame(height: Metrics.Spacing.m)
+            .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in width * share * 0.7 }
     }
 }

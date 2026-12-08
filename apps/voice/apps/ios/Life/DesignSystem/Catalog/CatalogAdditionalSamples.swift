@@ -66,7 +66,7 @@
                 },
                 Sample("StateGlyph") {
                     HStack {
-                        StateGlyph.ok; StateGlyph.off; StateGlyph.flag; StateGlyph.busy; StateGlyph.cut
+                        StateGlyph.ok; StateGlyph.done; StateGlyph.off; StateGlyph.flag; StateGlyph.busy; StateGlyph.cut
                     }
                 },
                 Sample("StateMark") {
@@ -521,6 +521,12 @@
                 Sample("OpenInAppLink", route: ("messaging", 14)) {
                     OpenInAppLink(UICopy.openChat("WhatsApp"), url: Self.whatsApp)
                     OpenInAppLink("Check in Telegram", url: Self.telegram)
+                },
+                Sample("OutOfReachLine", route: ("messaging", 15)) {
+                    ForEach([true, false], id: \.self) { isOffline in
+                        let notice = OutOfReachNotice.of(isOffline: isOffline)
+                        OutOfReachLine(notice: notice, line: notice.messagingWords + " · since 10:42")
+                    }
                 },
             ]
         }

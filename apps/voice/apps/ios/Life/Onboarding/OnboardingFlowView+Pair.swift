@@ -82,14 +82,15 @@ extension OnboardingFlowView {
         if isSimulatingPair {
             switch devPairPhase {
             case .waiting: return ""
-            case .confirming: return "Connect this iPhone privately\nto macbook-pro.local."
+            case .confirming: return "Connect this iPhone privately\nto your Mac."
             case .pairing: return "Checking your link and opening\nyour private thread."
             case .paired: return "Your Mac is connected."
             }
         } else if let offer = life.pairOffer {
+            // The Mac's address shows once, on the card under this line.
             let addresses = uniqueAddresses(for: offer)
             switch offer.phase {
-            case .confirming: return "Connect this iPhone privately\nto \(addresses)."
+            case .confirming: return "Connect this iPhone privately\nto your Mac."
             case .pairing: return "Checking \(addresses)\nand opening your private thread."
             case .done:
                 return offer.isAllKept
@@ -157,7 +158,8 @@ extension OnboardingFlowView {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 ForEach(offer.connections) { connection in
                     if offer.connections.count > 1 { Caps(connection.name) }
-                    CheckLines(lines: offer.checkLines(for: connection, hostLabel: "Mac"))
+                    // The sage "Paired" button says it worked; its steps' ticks stay quiet.
+                    CheckLines(lines: offer.checkLines(for: connection, hostLabel: "Mac"), passedMark: .done)
                 }
                 if offer.phase == .done {
                     ForEach(offer.connections) { connection in

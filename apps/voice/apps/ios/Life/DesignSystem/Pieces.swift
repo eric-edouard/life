@@ -342,6 +342,8 @@ struct CheckLine: Identifiable, Equatable {
 
 struct CheckLines: View {
     let lines: [CheckLine]
+    /// A passed line's mark: the sage check, or the quiet one (`done`) where a sage control already says it worked.
+    var passedMark = StateGlyph.ok
     /// The design draws a failure in the flag colour and the rest quiet.
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
@@ -362,7 +364,7 @@ struct CheckLines: View {
 
     private func mark(_ mark: CheckLine.Mark) -> some View {
         switch mark {
-        case .passed: StateGlyph.ok
+        case .passed: passedMark
         case .running: StateGlyph.busy
         case .waiting: StateGlyph.off
         case .failed: StateGlyph.flag
@@ -389,15 +391,15 @@ struct CheckLines: View {
 
 // MARK: State marks, rows and fields
 
-/// The one table of state glyphs, drawn 16 points: a check that worked, a dot that is off, a mark that needs him, a
-/// spinner. `CheckLines` and `StateMark` both draw from it.
+/// The one table of state glyphs, drawn 16 points: a check that worked (sage, or quiet `done` beside a sage control), a
+/// dot that is off, a mark that needs him, a spinner. `CheckLines` and `StateMark` both draw from it.
 enum StateGlyph: View {
-    case ok, off, flag, busy, cut
+    case ok, done, off, flag, busy, cut
 
     var color: Color {
         switch self {
         case .ok: Palette.ok
-        case .off: Palette.muted
+        case .done, .off: Palette.muted
         case .flag: Palette.flag
         case .busy, .cut: Palette.fg
         }
@@ -406,7 +408,7 @@ enum StateGlyph: View {
     var body: some View {
         Group {
             switch self {
-            case .ok: Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
+            case .ok, .done: Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
             case .off: Circle().frame(width: 6, height: 6)
             case .flag: Image(systemName: "exclamationmark.circle").font(.system(size: 14, weight: .semibold))
             case .busy: Spinner(size: .small)

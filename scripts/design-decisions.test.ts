@@ -206,7 +206,8 @@ const checks: Record<string, () => void> = {
     // The one out-of-reach mark, inline at the top of the list with Messaging's own line; never the thread's notices.
     const tab = app("Messaging/MessagingTab");
     expect(tab).toContain("OutOfReachNotice.of(isOffline: life.isOffline)");
-    expect(tab).toContain("message: notice.messagingLine");
+    expect(tab).toContain("OutOfReachLine(");
+    expect(tab).toContain("notice.messagingWords");
     expect(tab).not.toContain("Notices()");
   },
   "messaging-tab": () => {

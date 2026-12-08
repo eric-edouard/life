@@ -21,6 +21,10 @@
         nonisolated static let isOn = defaults.string(forKey: "e2eScenario") != nil
         private static let dir = defaults.string(forKey: "e2eDir").map { URL(filePath: $0) }
 
+        /// `-e2eAwayLimit <seconds>`: a return from the background after that long opens on Life (5 minutes outside a
+        /// run), so a capture can show the return rule live.
+        static let awayLimit = defaults.string(forKey: "e2eAwayLimit").flatMap(TimeInterval.init)
+
         /// The stores' clock: from the instant `-e2eClock` gives, ticking (a stopped clock dates every read alike, so the
         /// store never sees a newer one).
         static let now: @Sendable () -> Date = {

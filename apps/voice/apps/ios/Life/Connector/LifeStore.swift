@@ -62,8 +62,10 @@ final class LifeStore {
     private(set) var pairedOrigin: URL?
     /// Nonsecret identifier of the active pairing (`endpoint.clientID`), distinguishing Mac Link Macs on loopback.
     private(set) var pairedClientID: String?
-    /// Since when Life cannot be reached, for the notice that says so.
+    /// Since when the newest reads have found Life out of reach.
     private(set) var lostSince: Date?
+    /// When this phone first saw Life out of reach (`noteReach`): a path that is gone makes no read to date it.
+    private(set) var seenOutOfReachAt: Date?
 
     /// Registers with Life and has the pairing code approve it (`LifeOAuth`); a test or a fixture gives its own.
     typealias Approve = @Sendable (LifePairing) async throws -> LifeCredentials
@@ -146,6 +148,10 @@ final class LifeStore {
         return connection.whyNot(hasPath: hasPath)
     }
     var isOutOfReach: Bool { whyOutOfReach != nil }
+    /// Since when Life cannot be reached, the same on every screen that says so (`OutOfReachNotice.line`).
+    var outOfReachSince: Date? { isOutOfReach ? lostSince ?? seenOutOfReachAt : nil }
+    /// Dates the first sight of Life out of reach, for a path that is gone; clears it once Life is back.
+    func noteReach() { seenOutOfReachAt = isOutOfReach ? seenOutOfReachAt ?? now() : nil }
     /// Out of reach because the phone has no way out (not because the Mac does not answer).
     var isOffline: Bool { !hasPath || lost == .offline }
     /// Whether Life answers: its thread read, the one every screen starts from.

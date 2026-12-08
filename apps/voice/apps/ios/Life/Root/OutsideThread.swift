@@ -80,6 +80,12 @@ extension OutsideThread: TabbedPage {
 
     private let pages = TabbedPages<OutsideThread>()
 
+    init() {
+        #if DEBUG
+            if let limit = E2E.awayLimit { pages.awayLimit = limit }
+        #endif
+    }
+
     var shown: [Shown] { pages.shown }
     var modals: [Shown] { pages.modals }
     var selectedTab: AppTab {

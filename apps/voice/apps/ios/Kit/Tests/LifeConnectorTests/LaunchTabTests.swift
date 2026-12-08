@@ -8,6 +8,8 @@ import Testing
     #expect(launchTab(last: nil, awaySince: nil, now: away, target: nil) == .life)
     #expect(launchTab(last: .messaging, awaySince: away, now: away + 299, target: nil) == .messaging)
     #expect(launchTab(last: .messaging, awaySince: away, now: away + 300, target: nil) == .life)
+    // An end-to-end run's shorter limit (`-e2eAwayLimit`).
+    #expect(launchTab(last: .messaging, awaySince: away, now: away + 6, target: nil, limit: 5) == .life)
 }
 
 @Test func aNotificationOrLinkOpensItsTargetsTabWhateverIsSelected() {

@@ -84,13 +84,24 @@ struct RootView: View {
                 .transition(.opacity)
             } else {
                 TabView(selection: Bindable(door).selectedTab) {
-                    Tab("Life", systemImage: "house", value: AppTab.life) { lifeTab }
-                    Tab("Messaging", systemImage: "bubble.left.and.bubble.right", value: AppTab.messaging) {
+                    // Life's own L and bubble (`Glyph.bubble`), never a house; each outlined until its tab is chosen, so
+                    // the choice never rests on the lens alone.
+                    Tab(value: AppTab.life) {
+                        lifeTab
+                    } label: {
+                        Label("Life", image: door.selectedTab == .life ? "tab.life" : "tab.life.outline")
+                    }
+                    Tab(value: AppTab.messaging) {
                         MessagingTab()
+                    } label: {
+                        let isOn = door.selectedTab == .messaging
+                        Label("Messaging", image: isOn ? "tab.messaging" : "tab.messaging.outline")
                     }
                     .accessibilityIdentifier(AID.messagingTab)
                 }
                 .tabBarMinimizeBehavior(.onScrollDown)
+                // The chosen tab in cream (`fg`), never the system's white or blue.
+                .tint(Palette.fg)
                 // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.
                 .environment(\.hasTrailingSideBar, sideBar == .trailing)
                 .environment(\.pageZoom, pageZoom)
@@ -201,6 +212,7 @@ struct RootView: View {
             if life.hasPath, scenePhase == .active, life.isOutOfReach { Task { await life.refreshItems() } }
         }
         .onChange(of: life.isOutOfReach) { if !life.isOutOfReach { Task { await flushOnReconnect() } } }
+        .onChange(of: life.isOutOfReach, initial: true) { life.noteReach() }
         // `life://pair?...` opens Pair inside Settings when already paired, else first-run onboarding;
         // `life://open?ref=...` or `life://open?screen=...` replaces any open modal/overlay directly with zero flash.
         .onOpenURL { url in
@@ -576,7 +588,8 @@ struct RootView: View {
                 .foregroundStyle(Palette.flag)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Life is out of reach")
+        .accessibilityLabel(OutOfReachNotice.of(isOffline: life.isOffline).title)
+        .accessibilityHint("Shows the connection")
     }
 
     #if DEBUG
