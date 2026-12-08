@@ -84,7 +84,7 @@ export async function catchUpOnRule(
   // still hold what his rule asks to catch.
   const kept = built.filter((b) => !b.unit.drop);
   const chatItems = kept
-    // Only what arrives (chats and mail, never notes, imports, activity or a work tracker), as the arrival reads.
+    // Only what arrives (chats and mail, never notes, imports, activity or a retired source), as the arrival reads.
     .filter((b) => isArriving(b.unit.source))
     .flatMap((b) =>
       chatLines(b, people.resolve).map((l) => chatItemOf(b, l, people))

@@ -35,11 +35,11 @@ interface Seen {
 
 /**
  * Arrivals the reader reads: conversations, in chats and mail (voice waits for a measured cut of its own; notes,
- * imports, activity and a work tracker's threads are the night's, and an agent's wait reads a tracker's).
+ * imports, activity and a retired source's threads are the night's: nothing new comes from it).
  */
 const ARRIVING = new Set(["chat", "mail"]);
 export const isArriving = (source: Unit["source"]) =>
-  ARRIVING.has(kindOf(source)) && !sourceOf(source).isWorkTracker;
+  ARRIVING.has(kindOf(source)) && !sourceOf(source).retired;
 
 /** Through whatever the rules below say: his words to Life. */
 const isAlwaysThrough = ({ b }: Seen) => Boolean(b.unit.marked?.length);

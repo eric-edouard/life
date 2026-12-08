@@ -169,7 +169,7 @@ test("a login code in a chat is never read, the person's other lines are", () =>
   ]);
 });
 
-test("a work tracker's thread (GitHub) is never an arrival: agents wait on it instead", () => {
+test("a retired chat source's thread (GitHub) is never an arrival: nothing new comes from it", () => {
   expect(
     gate([
       msg({

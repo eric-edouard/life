@@ -58,7 +58,6 @@ export const githubSource: Descriptor = {
       ask: "What did I merge this week?",
     },
   },
-  isWorkTracker: true,
   kind: "chat",
   label: "GitHub",
   messageAt: (id) => readArchivedMessageAt("github", id),
