@@ -15,92 +15,81 @@ public final class ThreadAsks {
     /// The key of a tap whose call may have run (its connection failed): the same tap repeats with it, so Life sends
     /// nothing twice.
     public var taps = AnswerTaps()
+    /// What the phone knows of one mounted Ask page (`id` = `AskPresentation.id`); the order of pages is the door's.
     private struct OpenedAsk {
-        let id: UUID
         var ref: String?
         var isCard: Bool
         var isSettled = false
     }
 
-    /// Full-screen Ask overlays currently mounted, in stack order (`id` = `AskPresentation.id`), each holding its
-    /// resolved ref once known. Registering on appear and removing on disappear guarantees a late read from a
-    /// dismissed overlay can never re-open itself onto the stack.
-    private var openedAskStack: [OpenedAsk] = []
-    /// Ref of the topmost ask shown in the full-screen Ask view (`nil` while a newly registered overlay on top is
-    /// still loading or after it settled/closed so the covered card underneath or a closed card is never targeted).
-    public var openedAskRef: String? {
-        get {
-            guard let top = openedAskStack.last, !top.isSettled, let ref = top.ref else { return nil }
-            if top.isCard && isClosedCard(ref) { return nil }
-            return ref
-        }
-        set {
-            openedAskStack = newValue.map { [OpenedAsk(id: UUID(), ref: $0, isCard: true)] } ?? []
-        }
+    /// The Ask pages mounted now, each holding its resolved ref once known. Registering on appear and removing on
+    /// disappear guarantees a late read from a dismissed page can never re-open it.
+    private var openedAsks: [UUID: OpenedAsk] = [:]
+
+    /// The ref of the top Ask page: of `pages` (the door's Ask pages, oldest first), the newest one mounted. `nil`
+    /// while it is still loading, or once it settled or its card closed, so the covered card underneath or a closed
+    /// card is never targeted.
+    public func openRef(onTop pages: [UUID]) -> String? {
+        pages.last { openedAsks[$0] != nil }.flatMap(openedAsk(for:))
     }
 
-    /// Registers a newly mounted Ask overlay on top of the stack.
+    /// Registers a newly mounted Ask page.
     public func registerOpenedAsk(id: UUID, isCard: Bool = true) {
-        guard !openedAskStack.contains(where: { $0.id == id }) else { return }
-        openedAskStack.append(OpenedAsk(id: id, ref: nil, isCard: isCard))
+        if openedAsks[id] == nil { openedAsks[id] = OpenedAsk(ref: nil, isCard: isCard) }
     }
 
     /// Updates the resolved ref for a still-mounted overlay `id`; ignored once `id` has been dismissed.
     public func setOpenedAsk(id: UUID, ref: String) {
-        guard let index = openedAskStack.firstIndex(where: { $0.id == id }) else { return }
-        openedAskStack[index].ref = ref
-        openedAskStack[index].isSettled = false
+        openedAsks[id]?.ref = ref
+        openedAsks[id]?.isSettled = false
     }
 
     /// Promotes a mounted overlay `id` to an evidence page (`isCard = false`) once `fetch` succeeds, retaining its
     /// `ref` for the composer even though it is absent from the inbox ask list.
     public func markOpenedAsEvidence(id: UUID, ref: String) {
-        guard let index = openedAskStack.firstIndex(where: { $0.id == id }) else { return }
-        openedAskStack[index].ref = ref
-        openedAskStack[index].isCard = false
-        openedAskStack[index].isSettled = false
+        openedAsks[id]?.ref = ref
+        openedAsks[id]?.isCard = false
+        openedAsks[id]?.isSettled = false
     }
 
     /// Clears the composer target for a mounted overlay `id` while keeping it unresolved (not settled), e.g. when an
     /// evidence fetch fails or is unreachable so Send stays blocked until retry succeeds or dismissal.
     public func unresolveOpenedAsk(id: UUID) {
-        guard let index = openedAskStack.firstIndex(where: { $0.id == id }) else { return }
-        if let ref = openedAskStack[index].ref {
+        guard let entry = openedAsks[id] else { return }
+        if let ref = entry.ref {
             if draftEdit?.ref == ref { cancelDraftEdit() }
             if naming == ref {
                 naming = nil
                 namingWords = ""
             }
         }
-        openedAskStack[index].ref = nil
-        openedAskStack[index].isSettled = false
+        openedAsks[id] = OpenedAsk(ref: nil, isCard: entry.isCard, isSettled: false)
     }
 
-    /// Clears the composer target for a mounted overlay `id` once it settles ("Already handled"), keeping its slot on
-    /// top of the stack so nothing underneath leaks through, and ends any draft edit or naming targeting that ref.
+    /// Clears the composer target for a mounted overlay `id` once it settles ("Already handled"), keeping its page
+    /// mounted so nothing underneath leaks through, and ends any draft edit or naming targeting that ref.
     public func clearOpenedAsk(id: UUID) {
-        guard let index = openedAskStack.firstIndex(where: { $0.id == id }) else { return }
-        if let ref = openedAskStack[index].ref {
+        guard let entry = openedAsks[id] else { return }
+        if let ref = entry.ref {
             if draftEdit?.ref == ref { cancelDraftEdit() }
             if naming == ref {
                 naming = nil
                 namingWords = ""
             }
         }
-        openedAskStack[index].ref = nil
-        openedAskStack[index].isSettled = true
+        openedAsks[id] = OpenedAsk(ref: nil, isCard: entry.isCard, isSettled: true)
     }
 
-    /// Removes `id` from the open-ask stack on dismissal so any card underneath regains focus.
+    /// Removes `id` on dismissal so any card underneath regains focus.
     public func closeOpenedAsk(id: UUID) {
-        openedAskStack.removeAll { $0.id == id }
-        let activeRefs = Set(openedAskStack.filter(\.isCard).compactMap(\.ref).map(latestRef(from:)))
+        openedAsks[id] = nil
+        let activeRefs = Set(openedAsks.values.filter(\.isCard).compactMap(\.ref).map(latestRef(from:)))
         pushedCards.pruneWithdrawn(keeping: activeRefs)
     }
 
     /// The resolved ref for a specific mounted Ask presentation `id`, or `nil` once settled, withdrawn, or closed.
     public func openedAsk(for id: UUID) -> String? {
-        guard let entry = openedAskStack.first(where: { $0.id == id }), !entry.isSettled, let ref = entry.ref else {
+        guard let entry = openedAsks[id], !entry.isSettled, let ref = entry.ref else {
             return nil
         }
         if entry.isCard && isClosedCard(ref) { return nil }
@@ -115,7 +104,7 @@ public final class ThreadAsks {
 
     /// Whether the mounted overlay `id` has settled ("Already handled") or its card was withdrawn or closed.
     public func isOpenedAskSettled(id: UUID) -> Bool {
-        guard let entry = openedAskStack.first(where: { $0.id == id }) else { return false }
+        guard let entry = openedAsks[id] else { return false }
         if entry.isSettled { return true }
         return entry.isCard && (entry.ref.map(isClosedCard) ?? false)
     }
@@ -236,8 +225,8 @@ public final class ThreadAsks {
             ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:]
         )
         draftEditSession = UUID()
-        (openedAskRef, naming, namingWords, namedVoice, draftEdit, draftEditWords, sentChange) = (
-            nil, nil, "", nil, nil, "", nil
+        (openedAsks, naming, namingWords, namedVoice, draftEdit, draftEditWords, sentChange) = (
+            [:], nil, "", nil, nil, "", nil
         )
         shownRows = []
     }
@@ -269,9 +258,10 @@ public final class ThreadAsks {
         items.value.map { read in read.nowAsks.filter { !queued.holds($0.ref) }.count }
     }
 
-    /// What he has on screen, sent with his words: read when he asks, never while drawing.
-    public var threadScreen: MainSessionScreen {
-        var screen = queued.threadScreen(open: openedAskRef)
+    /// What he has on screen, sent with his words: read when he asks, never while drawing. `pages`: the door's Ask
+    /// pages, oldest first (`openRef(onTop:)`).
+    public func threadScreen(onTop pages: [UUID]) -> MainSessionScreen {
+        var screen = queued.threadScreen(open: openRef(onTop: pages))
         let refs = shownRows.reversed().map(\.ref).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         if !refs.isEmpty { screen.visible = Array(refs.prefix(20).reversed()) }
         return screen
@@ -286,7 +276,7 @@ public final class ThreadAsks {
     /// A whole read of Life's, asked at `asked`: the pushed cards it now holds leave, and an answered ask it lists
     /// closed is Life's again; one Life no longer lists stays as he left it.
     public func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
-        let watching = openedAskStack.filter(\.isCard).compactMap(\.ref).map(latestRef(from:))
+        let watching = openedAsks.values.filter(\.isCard).compactMap(\.ref).map(latestRef(from:))
         pushedCards.reconcile(read, asked: asked, scroll: &scroll, watching: watching)
         if let edit = draftEdit {
             let original = read.ask(edit.ref)

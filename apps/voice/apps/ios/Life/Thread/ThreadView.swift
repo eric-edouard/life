@@ -19,12 +19,14 @@ struct ThreadView: View {
     @Environment(\.sendFlight) private var sendFlight
     @Environment(LifeStore.self) private var life
     @Environment(OnboardingStore.self) private var onboarding
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
     private var opening: OpeningScreen { thread.opening }
     /// A quick answer is sent as his words, flying from the tapped answer into his bubble.
     private var actions: BlockActions {
         BlockActions(say: { words in
-            guard let sent = thread.ask(words, screen: life.asks.threadScreen) else { return false }
+            let screen = life.asks.threadScreen(onTop: door?.askPages ?? [])
+            guard let sent = thread.ask(words, screen: screen) else { return false }
             sendFlight?.launch(entryID: sent)
             return true
         })
@@ -138,7 +140,7 @@ struct ThreadView: View {
                         words: entry.words, files: entry.files ?? [],
                         state: entry.phase == .waiting ? .waiting : entry.phase == .failed ? .failed : .sent,
                         reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
-                    ) { thread.askAgain(entry.id, screen: life.asks.threadScreen) }
+                    ) { thread.askAgain(entry.id, screen: life.asks.threadScreen(onTop: door?.askPages ?? [])) }
                     .id(entry.id)
                     .sendFlightLanding(id: entry.id, words: entry.words, files: entry.files ?? [])
                 }

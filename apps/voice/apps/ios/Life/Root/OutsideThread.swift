@@ -91,6 +91,9 @@ enum OutsideThread {
     /// opening one keeps the field's words, attachments and draft edit.
     var fieldPages: [Shown] { overlays.filter { if case .file = $0.what { false } else { true } } }
 
+    /// The Ask pages' ids (oldest -> newest): `ThreadAsks` reads the top one's ask from them (`openRef(onTop:)`).
+    var askPages: [UUID] { overlays.compactMap { if case .ask(let page) = $0.what { page.id } else { nil } } }
+
     /// The top page (Ask, Matter, or Profile) `AskField` speaks to.
     var topOverlay: OutsideThread? { fieldPages.last?.what }
 

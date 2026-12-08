@@ -11,25 +11,26 @@ import Testing
     asks.registerOpenedAsk(id: pushedCardID)
     asks.setOpenedAsk(id: pushedCardID, ref: "dec_original")
     #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
-    #expect(asks.openedAskRef == "dec_original")
+    #expect(asks.openRef(onTop: [pushedCardID]) == "dec_original")
 
-    // Pushing an evidence overlay over the pushed card: while loading (nil ref), `openedAskRef` is nil (never
-    // reporting the covered card underneath); once resolved it reports the top overlay, and closing it restores the
-    // pushed card's ref.
+    // Pushing an evidence overlay over the pushed card: until it mounts, the card underneath is still on top; once
+    // mounted and loading (nil ref), the top ref is nil (never reporting the covered card underneath); once resolved
+    // it reports the top overlay, and closing it restores the pushed card's ref.
+    #expect(asks.openRef(onTop: [pushedCardID, evidenceID]) == "dec_original")
     asks.registerOpenedAsk(id: evidenceID)
-    #expect(asks.openedAskRef == nil)
+    #expect(asks.openRef(onTop: [pushedCardID, evidenceID]) == nil)
     #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
 
     asks.setOpenedAsk(id: evidenceID, ref: "msg:chat#42")
-    #expect(asks.openedAskRef == "msg:chat#42")
+    #expect(asks.openRef(onTop: [pushedCardID, evidenceID]) == "msg:chat#42")
     #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
 
     asks.closeOpenedAsk(id: evidenceID)
     #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
-    #expect(asks.openedAskRef == "dec_original")
+    #expect(asks.openRef(onTop: [pushedCardID]) == "dec_original")
 
     asks.closeOpenedAsk(id: pushedCardID)
-    #expect(asks.openedAskRef == nil)
+    #expect(asks.openRef(onTop: [pushedCardID]) == nil)
 
     // Dismissing a loading push card before its read finishes prevents the late read from re-opening it.
     let loadingID = UUID()
@@ -43,7 +44,7 @@ import Testing
     releaseRead()
     await lateResolve.value
     #expect(asks.openedAsk(for: loadingID) == nil)
-    #expect(asks.openedAskRef == nil)
+    #expect(asks.openRef(onTop: [loadingID]) == nil)
 
     // Regression case: ios-link-resolve-pairing-safety
     // Drive the production `LifeLinkRead.resolve` resolver: pause `refresh`, re-pair at the same origin,
@@ -488,7 +489,7 @@ import Testing
     #expect(liveAsks.openedAsk(for: settledOverlayID) == "dec_live")
     liveAsks.clearOpenedAsk(id: settledOverlayID)
     #expect(liveAsks.openedAsk(for: settledOverlayID) == nil)
-    #expect(liveAsks.openedAskRef == nil)
+    #expect(liveAsks.openRef(onTop: [settledOverlayID]) == nil)
     #expect(liveAsks.isOpenedAskSettled(id: settledOverlayID))
 
     let evidenceOverlayID = UUID()
@@ -562,7 +563,7 @@ import Testing
     closedAsks.items.apply(.succeeded(closedRead, epoch.addingTimeInterval(8)))
     closedAsks.reconcile(closedRead, asked: epoch.addingTimeInterval(8), scroll: &scroll)
     #expect(closedAsks.draftEdit == nil)
-    #expect(closedAsks.openedAsk(for: closedOverlayID) == nil && closedAsks.openedAskRef == nil)
+    #expect(closedAsks.openedAsk(for: closedOverlayID) == nil && closedAsks.openRef(onTop: [closedOverlayID]) == nil)
     #expect(closedAsks.isOpenedAskSettled(id: closedOverlayID))
     #expect(closedAsks.ask("dec_live") != nil)
     for _ in 0..<50 where closedHoldCalls.withLock({ $0.count }) < 2 {

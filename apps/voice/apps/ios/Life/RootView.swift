@@ -152,7 +152,7 @@ struct RootView: View {
                 let topRef: String? =
                     switch presentation.kind {
                     case .ref(let id, _, _), .evidence(let id, _, _): id
-                    default: life.asks.openedAsk(for: presentation.id) ?? life.asks.openedAskRef
+                    default: life.asks.openedAsk(for: presentation.id) ?? life.asks.openRef(onTop: door.askPages)
                     }
                 if topRef == edit.ref { return }
             }
@@ -386,7 +386,7 @@ struct RootView: View {
     /// Sends pending draft hand-backs, queued card answers, and offline typed asks once Life is reachable again.
     private func flushOnReconnect() async {
         await life.flushQueued()
-        await thread.sendWaiting(screen: life.asks.threadScreen)
+        await thread.sendWaiting(screen: life.asks.threadScreen(onTop: door.askPages))
     }
 
     /// Opens any `life:` ref in its full-screen view (Matter, Person profile, or Ask). External deep links pass
@@ -452,7 +452,7 @@ struct RootView: View {
         // An open Ask, Matter, or Profile sends a normal turn about that item and returns to the main chat.
         let about = activeOverlayContext
         let screen = Onboarding.screen(
-            life.asks.threadScreen, asking: onboarding.next,
+            life.asks.threadScreen(onTop: door.askPages), asking: onboarding.next,
             isOpeningShown: life.isPaired && isInterviewShown && door.shown.isEmpty)
         let sent =
             if let about {
