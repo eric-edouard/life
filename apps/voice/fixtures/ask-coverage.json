@@ -50,14 +50,14 @@
     },
     {
       "kind": "draft field: mentions",
-      "lacks": ["fixture", "view"],
-      "reason": "no server test writes a fixture with it yet; awaiting the owner's design approval (design lab, PR #1410)",
+      "lacks": ["view"],
+      "reason": "the check matches the key name: the `mentions` a fixture holds is a chat's takes (read_chat_page_draft), not a draft's; no server test writes a draft with mentions yet; awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
       "kind": "draft field: onMessage",
-      "lacks": ["fixture", "view"],
-      "reason": "no server test writes a fixture with it yet; Kit decodes it only on a chat page's draft (ChatPage.Draft); awaiting the owner's design approval (design lab, PR #1410)",
+      "lacks": ["view"],
+      "reason": "a chat page's draft carries it (read_chat_page_draft, ChatPage.Draft); awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {

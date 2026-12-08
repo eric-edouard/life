@@ -49,15 +49,6 @@ public struct MessageRef: Hashable, Sendable, Codable, CustomStringConvertible {
 
     public var description: String { "msg:\(source)|\(id)" }
 
-    /// The chat it is in, read off its id (a chat key holds no `/`); nil for an id of another shape.
-    public var chat: ChatRef? {
-        let head = "\(source):"
-        guard id.hasPrefix(head) else { return nil }
-        let rest = id.dropFirst(head.count)
-        guard let slash = rest.firstIndex(of: "/"), slash > rest.startIndex else { return nil }
-        return ChatRef(source: source, key: String(rest[..<slash]))
-    }
-
     public init(from decoder: any Decoder) throws {
         let text = try decoder.singleValueContainer().decode(String.self)
         guard let ref = Self(text) else {

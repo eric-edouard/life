@@ -96,11 +96,18 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(marks.marks.first?.scope == ben.description && marks.marks.first?.hidden?.count == 1)
 }
 
+@Test func aPageDecodesWhatItsChatTakesAndItsOpenCard() throws {
+    let page = try read(ChatPage.self, "read_chat_page_draft")
+    #expect(page.chat.takes == ChatTakes(file: true, mentions: false, reaction: .only(["👍", "❤️"]), reply: true))
+    #expect(page.draft?.bubbles == ["Perfect, see you there"] && page.draft?.by == .agent)
+    #expect(page.draft?.onMessage == "whatsapp:33600000001@s.whatsapp.net/2")
+}
+
 @Test func chatChangedFactsDecodeFromTheHeldPoll() throws {
     let poll = try read(ChatChangedPoll.self, "events_poll_chat_changed")
     let facts = poll.events.map(\.data)
     #expect(facts.map(\.changes) == [[.message], [.receipt], [.typing], [.networkReach]])
-    #expect(facts[0].newest?.id.chat?.key == "!a")
+    #expect(facts[0].newest?.id.description == "msg:line|line:!a/48")
     #expect(facts[1].readThrough?.theirs?.description == "msg:line|line:!a/46")
     #expect(facts[2].typing == ["Mai"])
     #expect(facts[3].chat == nil && facts[3].source == "line")
@@ -138,8 +145,6 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
 @Test func chatMessageAndPersonRefsParseOnce() throws {
     let message = try #require(MessageRef("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3EB0|x"))
     #expect(message.source == "whatsapp" && message.id == "whatsapp:33600000001@s.whatsapp.net/3EB0|x")
-    #expect(message.chat == ben)
-    #expect(MessageRef("msg:whatsapp|export:ab/12")?.chat == nil)
     #expect(MessageRef("msg:|x") == nil && MessageRef("chat:a|b") == nil)
     let room = try #require(ChatRef("chat:line|!abc:life.local"))
     #expect(room.source == "line" && room.key == "!abc:life.local" && room.description == "chat:line|!abc:life.local")

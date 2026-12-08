@@ -7,6 +7,7 @@ import { OWNER_CHANGES } from "../../../core/owner-changes";
 import { CHAT_SEARCH, indexChatsOnce } from "../../../memory/chat-search-index";
 import { type Deletions, NO_DELETIONS } from "../../../memory/deletions";
 import { chatRefOf } from "../../../memory/refs";
+import type { ChatTakes, SendPath } from "../../../sources/contract";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { fakeMessaging, fakePeople } from "../../../test-data/messaging-fake";
 import type { ChatReadDeps, MessagingSource } from "../../chat-fold";
@@ -26,9 +27,10 @@ const AT = "2026-12-09T09:12:00.000Z";
 let wa: ReturnType<typeof fakeMessaging>;
 let sources: MessagingSource[];
 let deletions: Deletions;
+let cards: ReturnType<ChatReadDeps["cards"]>;
 
 const deps: ChatReadDeps = {
-  cards: () => [],
+  cards: () => cards,
   chatPictures: () => ({}),
   decisionsStamp: () => "d0",
   deletions: () => deletions,
@@ -57,6 +59,7 @@ const deps: ChatReadDeps = {
 };
 
 beforeEach(() => {
+  cards = [];
   deletions = NO_DELETIONS;
   wa = fakeMessaging([{ chat: BEN, members: ["+33600000001"] }]);
   wa.add(BEN, {
@@ -541,4 +544,39 @@ test("search's wire names the chats called like the words", async () => {
     "Dinner club",
   ]);
   expectWire("search_chat_messages_names", found);
+});
+
+test("the chat page's wire: what a chat takes from its send path, and its open card replying to a message", async () => {
+  const takes: ChatTakes = {
+    file: true,
+    mentions: false,
+    reaction: ["👍", "❤️"],
+    reply: true,
+  };
+  sources = sources.map((s) => ({
+    ...s,
+    send: { takes: () => takes } as unknown as SendPath,
+  }));
+  cards = [
+    {
+      draft: {
+        channel: "whatsapp",
+        chat: BEN,
+        onMessage: id("2"),
+        text: "Perfect, see you there",
+        to: "Ben",
+      },
+      id: "dec_000000000001",
+      state: "open",
+    } as unknown as (typeof cards)[number],
+  ];
+  const page = await answerOf("read_chat_page", ARGS.read_chat_page as never);
+  expect(page.chat.takes).toEqual(takes);
+  expect(page.draft).toEqual({
+    bubbles: ["Perfect, see you there"],
+    by: "agent",
+    decision: "dec_000000000001",
+    onMessage: id("2"),
+  });
+  expectWire("read_chat_page_draft", steadyTokens(page));
 });
