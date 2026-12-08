@@ -1,18 +1,39 @@
-// `bun scripts/bench-messaging.ts [--runs n] [--q <words>]`: the Messaging reads' budgets (chats-tab spec §3.1), timed on
-// his data through the connector's own tools, read-only. Run it on a copy (`sqlite3 .backup` of the archive, chat.db and
-// ChatStorage, with `LIFE_STATE_DIR` and the archive pointed at it), never in the gate. Prints timings and sizes, never a
-// word or a name; exits 1 on a missed budget.
-// ponytail: times today's history, not tripled; the `chat.changed` latencies are a live watch (§13), not timed here.
+// `bun scripts/bench-messaging.ts [--runs n] [--q <words>] [--triple]`: the Messaging reads' budgets (chats-tab spec §3.1),
+// timed on his data through the connector's own tools. Run it on a copy only (`sqlite3 .backup` of the archive, chat.db
+// and ChatStorage, with `HOME`, `LIFE_STATE_DIR`, `LIFE_MACHINE_DIR` and `LIFE_OWNER_DATA_DIR` pointed at it), never in
+// the gate. `--triple` first triples the copy's messages (10 years ≈ 3× today) and fills its search index; without it the
+// reads are read-only. Prints timings and sizes, never a word or a name; exits 1 on a missed budget.
+// The `chat.changed` latencies are a live watch (§13), not timed here.
 
+import type { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
+import { userInfo } from "node:os";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { clock, DAY, MIN } from "@life/server/src/core/clock";
+import { LIFE_STATE_DIR } from "@life/server/src/core/paths";
+import {
+  HOME,
+  isAppArchive,
+  isAppState,
+  isOwnLife,
+} from "@life/server/src/core/platform";
+import { openWritable } from "@life/server/src/core/sqlite";
+import { readSyncState } from "@life/server/src/host/chat-changes";
+import { chatReadDepsNow } from "@life/server/src/host/chat-fold";
 import { messagingToolsOf } from "@life/server/src/host/http/tools/messaging-tools";
+import { indexChatsOnce } from "@life/server/src/memory/chat-search-index";
+import { deletionsNow } from "@life/server/src/memory/memory-files";
 import { enabledSources } from "@life/server/src/memory/sources";
+import { ARCHIVE, archiveDb } from "@life/server/src/sources/archived";
+import { DB } from "@life/server/src/sources/imessage";
+import { WHATSAPP } from "@life/server/src/sources/whatsapp";
 
 const { values } = parseArgs({
   options: {
     q: { default: "ok", type: "string" },
     runs: { default: "20", type: "string" },
+    triple: { default: false, type: "boolean" },
   },
 });
 const RUNS = Number(values.runs);
@@ -59,7 +80,152 @@ function sized(label: string, answer: unknown, maxKb: number) {
   );
 }
 
-const tools = new Map(messagingToolsOf().map((t) => [t.name, t]));
+/** Adds two copies of `table`'s rows matching `where`, each column `set` names rewritten for copy `k` (1, 2). */
+function addTwoCopies(
+  db: Database,
+  table: string,
+  where: string,
+  set: Record<string, (k: number) => string>
+) {
+  const cols = db
+    .query<{ name: string }, [string]>("select name from pragma_table_info(?)")
+    .all(table)
+    .map((c) => c.name);
+  for (const k of [1, 2]) {
+    db.run(
+      `insert into "${table}" (${cols.map((c) => `"${c}"`).join(", ")})
+       select ${cols.map((c) => set[c]?.(k) ?? `"${c}"`).join(", ")} from "${table}" where ${where}`
+    );
+  }
+}
+
+/** Triples one store's messages in one transaction, its triggers dropped first (chat.db's call functions only Messages has). */
+function tripleStore(file: string, run: (db: Database) => void) {
+  if (!existsSync(file)) {
+    return;
+  }
+  const db = openWritable(file);
+  try {
+    db.transaction(() => {
+      for (const { name } of db
+        .query<{ name: string }, []>(
+          "select name from sqlite_master where type = 'trigger'"
+        )
+        .all()) {
+        db.run(`drop trigger "${name}"`);
+      }
+      run(db);
+    })();
+  } finally {
+    db.close();
+  }
+  console.log(`tripled ${file.slice(file.lastIndexOf("/") + 1)}`);
+}
+
+const maxOf = (db: Database, sql: string) =>
+  db.query<{ n: number | null }, []>(sql).get()?.n ?? 0;
+
+/**
+ * History tripled (§3.1: 10 years ≈ 600k messages, 3× today): each messaging store's messages copied twice under new
+ * ids, in the same chats at the same times, then the copy's search index filled. Refuses anything but a copy.
+ */
+function tripleCopy() {
+  if (
+    isOwnLife() ||
+    isAppArchive(ARCHIVE) ||
+    isAppState(LIFE_STATE_DIR) ||
+    HOME === `/Users/${userInfo().username}` // Bun's `homedir` follows HOME: the account's own home on macOS
+  ) {
+    throw new Error(
+      "--triple writes its stores: point HOME, LIFE_STATE_DIR, LIFE_MACHINE_DIR and LIFE_OWNER_DATA_DIR at a copy"
+    );
+  }
+  tripleStore(DB, (db) => {
+    const n = maxOf(db, "select max(ROWID) as n from message");
+    addTwoCopies(db, "message", `ROWID <= ${n}`, {
+      guid: (k) => `guid || '~${k}'`,
+      ROWID: (k) => `ROWID + ${k * n}`,
+    });
+    addTwoCopies(db, "chat_message_join", `message_id <= ${n}`, {
+      message_id: (k) => `message_id + ${k * n}`,
+    });
+  });
+  tripleStore(join(WHATSAPP, "ChatStorage.sqlite"), (db) => {
+    const n = maxOf(db, "select max(Z_PK) as n from ZWAMESSAGE");
+    addTwoCopies(db, "ZWAMESSAGE", `Z_PK <= ${n}`, {
+      Z_PK: (k) => `Z_PK + ${k * n}`,
+      ZSTANZAID: (k) => `ZSTANZAID || '~${k}'`,
+    });
+  });
+  for (const d of enabledSources()) {
+    if (!d.messaging) {
+      continue;
+    }
+    const isWhatsapp = d.name === "whatsapp";
+    // Messaging reads WhatsApp's archive and each bridged network's (Matrix-shaped: `eventId`); iMessage reads chat.db.
+    tripleStore(archiveDb(d.name), (db) => {
+      const isBridged = db
+        .query(
+          "select 1 from pragma_table_info('messages') where name = 'eventId'"
+        )
+        .get();
+      if (!(isWhatsapp || isBridged)) {
+        return;
+      }
+      const n = maxOf(db, "select max(rowid) as n from messages");
+      addTwoCopies(
+        db,
+        "messages",
+        `rowid <= ${n}`,
+        isWhatsapp
+          ? { id: (k) => `id || '~${k}'` }
+          : {
+              eventId: (k) => `eventId || '~${k}'`,
+              id: (k) => `id + ${k * n}`,
+            }
+      );
+      if (!isWhatsapp) {
+        addTwoCopies(db, "files", "eventId not like '%~_'", {
+          eventId: (k) => `eventId || '~${k}'`,
+        });
+      }
+    });
+  }
+  const sources = enabledSources().flatMap((d) =>
+    d.messaging ? [{ messaging: d.messaging, name: d.name }] : []
+  );
+  let isDone = false;
+  while (!isDone) {
+    // One slice per source per pass, until no cursor moves.
+    ({ isDone } = indexChatsOnce(sources, deletionsNow()));
+  }
+  console.log("search index filled");
+}
+
+if (values.triple) {
+  tripleCopy();
+}
+
+// A WhatsApp chat `chat-sync` names as moved on every read once set: the fold's miss re-reads that chat alone (§3.4).
+let movedChat: string | undefined;
+let seq = 0;
+const tools = new Map(
+  messagingToolsOf({
+    ...chatReadDepsNow,
+    sync: (after, sources) => {
+      const state = readSyncState(after, sources);
+      if (!movedChat) {
+        return state;
+      }
+      seq += 1;
+      return {
+        ...state,
+        moved: [...state.moved, { chat: movedChat, source: "whatsapp" }],
+        seq: state.seq + seq,
+      };
+    },
+  }).map((t) => [t.name, t])
+);
 function call(name: string, args: Record<string, unknown>) {
   const tool = tools.get(name);
   if (!tool) {
@@ -76,6 +242,18 @@ const list = await timed(
   250
 );
 sized("list page", list, 40);
+movedChat =
+  (list.chats as { ref: string | null; source: string }[]).find(
+    (r) => r.source === "whatsapp" && r.ref
+  )?.ref ?? undefined;
+if (movedChat) {
+  await timed(
+    "read_chat_list, one WhatsApp chat moved",
+    () => call("read_chat_list", { limit: 50 }),
+    250
+  );
+  movedChat = undefined;
+}
 const merged = await call("read_chat_list", { limit: 100, merged: true });
 const rows = (list.chats ?? []) as {
   isGroup: boolean;

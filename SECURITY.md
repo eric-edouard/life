@@ -33,9 +33,13 @@ agents that act for him. This page says what it protects and what it does not.
   `LIFE_STATE_DIR/sign-in-keys.json`, written by `life sign-in` alone. gog's keyring password is one of them: Life makes it at
   the first Connect Google (`bun life connect-google`), or keeps one from a shell with `bun life gog-keyring`. The app
   writes no Keychain item; one an older Life left there is still handed to the helper in its environment.
-- Messaging's Life-only state under `LIFE_STATE_DIR`: `chat-marks.json`, `chat-read-through.json`; the chat file
-  token's key, `chatFileKey`, beside `pushIdKey`. Derived and rebuildable, never in an export or backup:
-  `chat-search.sqlite`, `chat-files/` (a chat file's converted forms). None of it is memory.
+- Messaging's Life-only state under `LIFE_STATE_DIR`: `chat-marks.json`, `chat-read-through.json`, `portal-joins.json`;
+  the chat file token's key, `chatFileKey`, beside `pushIdKey`; and the double-puppet registration, in `BRIDGES` (Life's
+  machine folder). Derived and rebuildable, never in an export or backup: `chat-search.sqlite`, `chat-changes.sqlite`
+  and its stamp (`chat-changes.stamp`), `chat-files/` (a chat file's converted forms). None of it is memory.
+- One Matrix `/sync` long-poll to his own homeserver (loopback), by `chat-sync`. His account joins a bridged room two
+  ways only: a card's send joins its one room, as before; Life joins the other invited portals only after the one-room
+  join proof passed (`portal-joins.json`).
 - Double puppeting: one appservice registration on his homeserver (`SECRETS.doublePuppet`, local, no pushes, his user
   alone), turned on per network (LinkedIn first) only after the one-room join proof passed, since it joins his account
   to every portal of that network, and turned off again by code on a failure (`bridgeConfigOf`, `host/bridges.ts`).
