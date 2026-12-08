@@ -156,6 +156,31 @@ test("a new 1:1 chat opened by its phone is withdrawn when his message there is 
   expect(withdrawAt(6, keyed)).toEqual([id]);
 });
 
+// Regression case: unreadable-source-spares-others
+test("unreadable-source-spares-others: a chat source that can't be read now leaves the others' cards to be withdrawn (#1845)", async () => {
+  const { id } = await draftCard();
+  const broken = {
+    ...kitChat([]),
+    name: "telegram",
+    read: () => {
+      throw new Error("database is locked");
+    },
+  } as Descriptor;
+  const chat = kitChat([{ fromMe: true, min: 5 }]);
+  const cards = [
+    { draft: { channel: "telegram", chat: "x" }, since: NOW },
+    { draft: { channel: "whatsapp", chat: "155@s.whatsapp.net" }, since: NOW },
+  ];
+  const [unread, read] = draftSend.wroteSince(cards, [broken, chat]);
+  expect(unread).toBeUndefined();
+  expect(read).toHaveLength(1);
+  expect(
+    withdrawDraftsAnsweredInChat(later(6 * MIN), (c) =>
+      draftSend.wroteSince(c, [broken, chat])
+    )
+  ).toEqual([id]);
+});
+
 test("his own message in a draft's chat after the ask withdraws the card, by code; its asker hears it once", async () => {
   const { id } = await draftCard();
   const chat = kitChat([{ fromMe: true, min: 5 }]);

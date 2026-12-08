@@ -1,6 +1,5 @@
 import { clock, daysBefore, HOUR } from "../../core/clock";
 import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
 import { SourceName } from "../../core/names";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { asksAnswererOf, readPreferences } from "../../core/settings";
@@ -220,7 +219,7 @@ export function routeMatterWakes(
 
 /**
  * What was written in each arrival's chat from an hour before its confirm (its lines were read minutes before it), or
- * nothing when a source can't be read now. Non-chat items (`chat === ""`) skip `wroteSince`.
+ * nothing for one whose source can't be read now (`wroteSince`). Non-chat items (`chat === ""`) skip `wroteSince`.
  */
 function answersOf(facts: ArrivalFacts[], sources?: Descriptor[]) {
   const chatIndices: number[] = [];
@@ -237,22 +236,17 @@ function answersOf(facts: ArrivalFacts[], sources?: Descriptor[]) {
   if (chatFacts.length === 0) {
     return out;
   }
-  try {
-    const reads = wroteSince(
-      chatFacts.map((f) => ({
-        draft: { channel: f.source, chat: f.chat },
-        since: new Date(Date.parse(f.at) - HOUR),
-      })),
-      ...(sources ? [sources] : [])
-    );
-    for (const [j, idx] of chatIndices.entries()) {
-      out[idx] = reads[j] ?? [];
-    }
-    return out;
-  } catch (error) {
-    log("desk.arrivals", { ...errorOf(error), ok: false });
-    return out;
+  const reads = wroteSince(
+    chatFacts.map((f) => ({
+      draft: { channel: f.source, chat: f.chat },
+      since: new Date(Date.parse(f.at) - HOUR),
+    })),
+    ...(sources ? [sources] : [])
+  );
+  for (const [j, idx] of chatIndices.entries()) {
+    out[idx] = reads[j] ?? [];
   }
+  return out;
 }
 
 /** Loads open matters with unoffered observer news (`shouldInterrupt`), separating those under his `out` mode (`isOutOf`). */

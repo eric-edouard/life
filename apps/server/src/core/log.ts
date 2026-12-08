@@ -46,6 +46,7 @@ type LogKind =
   | "desk.t3"
   | "desk.store_step"
   | "desk.turn"
+  | "draft.read"
   | "draft.send"
   | "email.sent"
   | "file.read"
