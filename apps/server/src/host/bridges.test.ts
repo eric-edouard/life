@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +15,7 @@ import { pendingKeysOf } from "./app-keys";
 import {
   parseAppKeyValues,
   RUN_BRIDGES,
+  syncBundledBridge,
   withCatchUp,
   withKeys,
 } from "./bridges";
@@ -134,4 +136,21 @@ test("parseAppKeyValues allowlists pending paths, validates types, trims values,
     "network.api_hash": "abcdef0123",
     "network.api_id": 123_456,
   });
+});
+
+test("syncBundledBridge copies when missing or changed, skips when identical, and leaves no .new file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "bridge-sync-"));
+  const built = join(dir, "bundled");
+  const bin = join(dir, "bridge");
+  put(built, "v1-binary");
+  expect(syncBundledBridge(built, bin)).toBe(true);
+  expect(readFileSync(bin, "utf8")).toBe("v1-binary");
+  expect(existsSync(`${bin}.new`)).toBe(false);
+
+  expect(syncBundledBridge(built, bin)).toBe(false);
+
+  put(built, "v2-binary");
+  expect(syncBundledBridge(built, bin)).toBe(true);
+  expect(readFileSync(bin, "utf8")).toBe("v2-binary");
+  expect(existsSync(`${bin}.new`)).toBe(false);
 });
