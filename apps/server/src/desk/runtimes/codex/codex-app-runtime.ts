@@ -75,7 +75,7 @@ export const SECOND_LIFE_CODEX = {
 /**
  * The main session's Codex on his own Life, kept small like Claude's (`MAIN_SESSION_TOOLS`, `settingSources: []`):
  * none of his plugins, apps or extra features (hooks stay: the send guard), project docs, skills or MCP servers
- * (`mcpServersOffOf`); its shell and the web stay (his word of 8 Dec 2026). His own `~/.codex/AGENTS.md` still loads:
+ * (`readMcpServersOff`); its shell and the web stay (his word of 8 Dec 2026). His own `~/.codex/AGENTS.md` still loads:
  * the shared server runs on his Codex home, and no thread setting leaves it out (tried live, 8 Dec 2026).
  */
 export const MAIN_SESSION_CODEX = {
@@ -87,17 +87,18 @@ export const MAIN_SESSION_CODEX = {
 };
 
 /** Each MCP server his Codex config (`config.toml` in `home`) names, turned off for one thread; none when it names none or can't be read. */
-export function mcpServersOffOf(home = join(HOME, ".codex")) {
+export function readMcpServersOff(home: string) {
   try {
-    const config = Bun.TOML.parse(
-      readFileSync(join(home, "config.toml"), "utf8")
-    ) as { mcp_servers?: Record<string, unknown> };
-    return Object.fromEntries(
-      Object.keys(config.mcp_servers ?? {}).map((name) => [
-        name,
-        { enabled: false },
-      ])
-    );
+    const servers = (
+      Bun.TOML.parse(readFileSync(join(home, "config.toml"), "utf8")) as {
+        mcp_servers?: unknown;
+      }
+    ).mcp_servers;
+    return servers && typeof servers === "object" && !Array.isArray(servers)
+      ? Object.fromEntries(
+          Object.keys(servers).map((name) => [name, { enabled: false }])
+        )
+      : {};
   } catch {
     return {};
   }
@@ -153,11 +154,15 @@ export async function codexServerSpecOf(
 }
 
 /** Agent `a`'s thread params on the shared server: its door, model, folder, rules, and its tools' agent. */
-export function codexThreadParamsOf(a: Agent, isOwn: boolean) {
+export function codexThreadParamsOf(
+  a: Agent,
+  isOwn: boolean,
+  codexHome = join(HOME, ".codex")
+) {
   const reads = hostReadsOf(a, isOwn);
   const isSlim = isOwn && a.isMainSession;
   const mcpServers: Record<string, unknown> = {
-    ...(isSlim ? mcpServersOffOf() : {}),
+    ...(isSlim ? readMcpServersOff(codexHome) : {}),
     desk: {
       http_headers: { Authorization: `Bearer ${a.door.key}` },
       url: a.door.url,
