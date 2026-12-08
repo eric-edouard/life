@@ -1,9 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { writeFileSync } from "node:fs";
 import { z } from "zod";
-import { clock } from "../../core/clock";
+import { clock, HOUR } from "../../core/clock";
 import { readJson } from "../../core/files";
-import { call } from "./voice-server-call";
+import type { Descriptor } from "../contract";
+import { call, voiceServerMissing } from "./voice-server-call";
 import type { Store } from "./voice-store";
 import { parseTurnRef } from "./voice-turns";
 
@@ -262,3 +263,25 @@ export const lastSeen = (store: Store, seconds: number) =>
       where seen_at >= strftime('%Y-%m-%dT%H:%M:%fZ', (select max(seen_at) from turns), ?)`
     )
     .all(`-${seconds} seconds`);
+
+// The Pendant: expected to hear him between 08:00 and 01:00 only (`waking`, integration-health.ts).
+export const voiceSource: Descriptor = {
+  capturesOnItsOwn: true,
+  integration: {
+    privacy:
+      "What the pendant hears goes to this computer through your phone; speech is turned into text here (a language outside the local set goes to ElevenLabs), then the text to the AI you chose.",
+    requirements: [
+      { kind: "device", what: "phone" },
+      { kind: "device", what: "pendant" },
+    ],
+    value: {
+      answer: "Sam said he'd send the quote by Friday.",
+      ask: "What did Sam and I agree on yesterday?",
+    },
+  },
+  kind: "voice",
+  label: "Pendant",
+  missing: voiceServerMissing,
+  name: "voice",
+  silentAfter: 6 * HOUR,
+};

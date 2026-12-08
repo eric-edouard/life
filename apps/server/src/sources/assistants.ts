@@ -5,7 +5,12 @@ import { log } from "../core/log";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { ShapeReport, shapeKeysOf, shapeOf } from "../core/shape-report";
 import type { SourceEvent } from "../records/source";
-import { type Holding, isWithin, type Newest } from "./contract";
+import {
+  type Descriptor,
+  type Holding,
+  isWithin,
+  type Newest,
+} from "./contract";
 
 // His conversations with AI assistants, from the exports of claude.ai and ChatGPT (~/Life/docs/
 // claude-import-scope-2026-10-21.md). Each export is kept as it came in `imports/<source>/` in his data (an export
@@ -522,3 +527,31 @@ export function newestAssistant(source: Assistant): Newest {
         .at(-1) ?? null,
   };
 }
+
+// His claude.ai and ChatGPT history, imported from their exports (memory/imports.ts): it gets new items only when he
+// imports a newer export, so its card is never amber; its newest is his newest imported message.
+export const assistantSources = (["claude", "chatgpt"] as const).map(
+  (name): Descriptor => {
+    const { label } = FORMATS[name];
+    return {
+      holding: () => readAssistantHolding(name),
+      imported: true,
+      integration: {
+        privacy: `Read from the ${label} export file you drop in; nothing new is fetched. What Life reads goes to the AI you chose.`,
+        requirements: [],
+        value: {
+          answer:
+            "You asked whether to raise the base price; it suggested testing it on new customers.",
+          ask: `What did I ask ${label} about pricing?`,
+        },
+      },
+      kind: "own_writing",
+      label,
+      missing: () => (hasExportCopy(name) ? undefined : "not imported"),
+      name,
+      newest: () => newestAssistant(name),
+      read: (since, before) => readAssistant(name)(since, undefined, before),
+      silentAfter: Number.POSITIVE_INFINITY,
+    };
+  }
+);

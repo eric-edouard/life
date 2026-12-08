@@ -4,7 +4,7 @@ import { clock } from "../core/clock";
 import { appendJsonl, readAppended } from "../core/files";
 import { isoDateTime } from "../records/fields";
 import type { SourceEvent } from "../records/source";
-import type { Holding, Newest } from "../sources/contract";
+import type { Descriptor, Holding, Newest } from "../sources/contract";
 import { MEMORY } from "./memory-files";
 
 // What he told Life in a chat with ChatGPT or Claude (`tell_life`, the connector): his words, verbatim, and the question
@@ -103,3 +103,14 @@ export function readToldLife(since: Date, before?: Date): SourceEvent[] {
       : [said];
   });
 }
+
+// What he told Life in a chat with ChatGPT or Claude (`tell_life`): his words marked, a question as the assistant's.
+export const toldLifeSource: Descriptor = {
+  holding: readToldLifeHolding,
+  kind: "chat",
+  label: "Told Life",
+  name: "told-life",
+  newest: newestToldLife,
+  read: readToldLife,
+  silentAfter: Number.POSITIVE_INFINITY,
+};

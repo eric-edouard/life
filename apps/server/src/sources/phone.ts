@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { clock, iso, SECOND } from "../core/clock";
+import { clock, HOUR, iso, SECOND } from "../core/clock";
 import { APP_DATA } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
@@ -12,6 +12,7 @@ import {
   openArchive,
 } from "./archived";
 import { handleKey, readContacts } from "./contacts";
+import type { Descriptor } from "./contract";
 import { fromAppleS } from "./imessage";
 
 export const PHONE = join(APP_DATA, "CallHistoryDB/CallHistory.storedata");
@@ -173,3 +174,28 @@ function readCalls(
 
 export const newestPhone = () =>
   newestArchived("phone", "select at from calls order by at desc limit 1");
+
+export const phoneSource: Descriptor = {
+  capturesOnItsOwn: true,
+  chatDays: 7,
+  group: isPhoneGroup,
+  hasPhoneHandles: true,
+  integration: {
+    privacy:
+      "Read on this computer from the Phone app's store; what Life reads goes to the AI you chose, and turning the source off stops it.",
+    requirements: [{ check: "full_disk_access", kind: "permission" }],
+    value: {
+      answer: "Ana called you on Sunday at 9pm, for 12 minutes.",
+      ask: "When did I last talk to Ana?",
+    },
+  },
+  kind: "chat",
+  label: "Phone & FaceTime",
+  macOnly: true,
+  name: "phone",
+  newest: newestPhone,
+  read: (since, before) => readPhone(since, undefined, undefined, before),
+  readEnded: (since, through) => readEndedPhoneCalls(since, through),
+  silentAfter: 72 * HOUR,
+  store: { copies: "calls", copy: copyPhone },
+};

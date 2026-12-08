@@ -1,0 +1,63 @@
+import { HOUR } from "../core/clock";
+import { incomingArchived, readArchivedMessageAt } from "./archived";
+import type { Descriptor } from "./contract";
+import { matrixSend } from "./matrix";
+import {
+  copyWhatsapp,
+  isWhatsappGroup,
+  newestWhatsapp,
+  phoneOf,
+  readEndedWhatsappCalls,
+  readWhatsapp,
+  readWhatsappPictures,
+  readWhatsappPushName,
+  whatsappChatKeysOf,
+  whatsappEventOf,
+  whatsappGhostOf,
+  whatsappHandleOf,
+  whatsappIdOf,
+  whatsappLinkOf,
+  whatsappRoomOf,
+} from "./whatsapp";
+
+// WhatsApp as a source: read from the archive's copy of its app store, sent through its bridge.
+
+export const whatsappSource: Descriptor = {
+  capturesOnItsOwn: true,
+  chatDays: 7,
+  chatLinkOf: whatsappLinkOf,
+  group: isWhatsappGroup,
+  // A 1:1 chat's handle: its phone, else its `@lid` (read as its phone where the bridge knows it).
+  handleOf: (key: string) => phoneOf(key) ?? whatsappHandleOf(key),
+  hasTwoCallRecords: true,
+  incoming: (from?: number) => incomingArchived("whatsapp", "id", from),
+  kind: "chat",
+  label: "WhatsApp",
+  macOnly: true,
+  messageAt: (id) => readArchivedMessageAt("whatsapp", id),
+  name: "whatsapp",
+  newest: newestWhatsapp,
+  pictures: () => readWhatsappPictures(),
+  read: (since, before) => readWhatsapp(since, undefined, undefined, before),
+  readEnded: (since, through) => readEndedWhatsappCalls(since, through),
+  send: {
+    ...matrixSend("whatsapp", {
+      eventOf: whatsappEventOf,
+      ghostOf: whatsappGhostOf,
+      handleOf: whatsappHandleOf,
+      idOf: whatsappIdOf,
+      roomsOf: () => whatsappRoomOf,
+    }),
+    keysOf: (chat: string) => whatsappChatKeysOf(chat),
+    opensHint:
+      "a new person's id as <digits>@s.whatsapp.net (a group it never saw can't be opened)",
+  },
+  shownNameOf: (handle: string) => readWhatsappPushName(handle),
+  silentAfter: 24 * HOUR,
+  store: {
+    app: "WhatsApp",
+    copies: "messages",
+    copy: copyWhatsapp,
+    deleted: { media: "media" },
+  },
+};

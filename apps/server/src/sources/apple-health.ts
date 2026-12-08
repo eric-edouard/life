@@ -4,8 +4,8 @@ import { z } from "zod";
 import { DAY, HOUR, minutes } from "../core/clock";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
-import { type Holding, isWithin } from "./contract";
-import { call } from "./voice-server/voice-server-call";
+import { type Descriptor, type Holding, isWithin } from "./contract";
+import { call, voiceServerMissing } from "./voice-server/voice-server-call";
 import { WATCH } from "./voice-server/voice-store";
 
 const instant = z.iso.datetime({ offset: true });
@@ -262,3 +262,24 @@ export const newestAppleHealth = (dir = WATCH) => ({
       "select max(start_at) as at from measurements"
     )?.at ?? null,
 });
+
+export const appleHealthSource: Descriptor = {
+  holding: readAppleHealthHolding,
+  integration: {
+    privacy:
+      "Sent by your phone's app to this computer; what Life reads goes to the AI you chose, and turning the source off stops it.",
+    requirements: [],
+    value: {
+      answer: "Six hours a night on average, with the best night on Thursday.",
+      ask: "How did I sleep this week?",
+    },
+  },
+  kind: "physical",
+  label: "Apple Health",
+  missing: voiceServerMissing,
+  name: "apple-health",
+  newest: newestAppleHealth,
+  read: readAppleHealth,
+  setupBy: "phone",
+  silentAfter: 48 * HOUR,
+};
