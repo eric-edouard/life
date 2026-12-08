@@ -118,7 +118,7 @@ const UNDER_WAY_FOR = 10 * 60_000;
 /** The error an ask past `UNDER_WAY_FOR` with no answer reads with. */
 export const STALLED = "Life did not answer.";
 
-/** The entries asked in [`from`, `to`) with their handed work (its kind, since when, whether it runs, its quiet line and its estimate), and whether any is older. */
+/** The entries asked in [`from`, `to`) with their handed work (its kind, since when, whether it runs, its quiet line, its estimate and its assignment's matter), and whether any is older. */
 function entriesOf(db: Database, from: string, to: string, now: Date) {
   const rows = db
     .query<EntryRow, [string, string]>(
@@ -130,11 +130,12 @@ function entriesOf(db: Database, from: string, to: string, now: Date) {
       assignment_id: string;
       handed_at: string;
       kind: HandedKind;
+      matter: string | null;
       running: number;
     },
     [number]
   >(
-    `select h.kind, h.handed_at, h.assignment_id, ${HANDED_END} is null as running from handed_work h where h.entry_id = ? order by h.handed_at`
+    `select h.kind, h.handed_at, h.assignment_id, (select s.matter_id from assignment s where s.id = h.assignment_id) as matter, ${HANDED_END} is null as running from handed_work h where h.entry_id = ? order by h.handed_at`
   );
   const isOlder = Boolean(
     db.query("select 1 from thread_entry where asked_at < ? limit 1").get(from)
@@ -164,6 +165,7 @@ function entriesOf(db: Database, from: string, to: string, now: Date) {
               ? etaMs
               : estimateOf(db, h.kind),
           kind: h.kind,
+          matter: h.matter,
           running: Boolean(h.running),
           since: h.handed_at,
         };

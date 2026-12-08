@@ -188,7 +188,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let at: Date?
     }
 
-    /// Work handed on from it: what kind, since when, and how long that kind takes (a median of the last, ms).
+    /// Work handed on from it: what kind, since when, how long that kind takes (a median of the last, ms), its agent's
+    /// quiet line and the matter it works on.
     public struct Handed: Codable, Sendable, Equatable {
         /// `HandedKind` (`desk/desk-turn-reads.ts`): `HANDED_KINDS` and `project`.
         public enum Kind: String, UnknownTolerant, Codable, Sendable {
@@ -200,6 +201,24 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let estimateMs: Int?
         /// Whether an agent's turn still runs on it; nil in a copy the phone kept from before Life said it.
         public let running: Bool?
+        /// What its agent says it does now, else nil.
+        public let doing: String?
+        /// The matter its work is on, else nil: the page its row opens.
+        public let matter: String?
+
+        /// Its row's title: what is being done, its agent's words, else its kind's; never his ask again.
+        public var title: String {
+            if let doing = doing?.trimmingCharacters(in: .whitespacesAndNewlines), !doing.isEmpty { return doing }
+            return switch kind {
+            case .booking: "Booking it"
+            case .lookup: "Looking it up"
+            case .research: "Researching it"
+            case .reply: "Writing the reply"
+            case .redraft: "Redrafting the message"
+            case .project: "Working on the project"
+            case .other, .unknown: "An agent is on it"
+            }
+        }
     }
 
     /// Life's number for the entry: what a reaction names.

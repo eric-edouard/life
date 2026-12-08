@@ -270,8 +270,11 @@ test("an agent's late reply is an entry of its own that follows his ask", async 
   expectWire("read_thread_late_reply", { ...page, version: "fixed" }, true);
 });
 
-test("an entry carries its handed work (kind, estimate, whether it runs) and both sides' reactions", async () => {
+test("an entry carries its handed work (kind, estimate, whether it runs, its matter) and both sides' reactions", async () => {
   entry("Find me a plumber", []);
+  db.run(
+    "update assignment set matter_id = 'matter_plumber' where id = 'asg_a'"
+  );
   const at = new Date(Date.now() - 50_000).toISOString();
   db.run("update thread_entry set reactions = ? where id = 1", [
     JSON.stringify([
@@ -289,11 +292,15 @@ test("an entry carries its handed work (kind, estimate, whether it runs) and bot
     [new Date(Date.now() - 40_000).toISOString(), new Date().toISOString()]
   );
   const page = (await readThread()) as {
-    items: { handed: { kind: string; running: boolean }[] }[];
+    items: {
+      handed: { kind: string; matter: string | null; running: boolean }[];
+    }[];
   };
-  expect(page.items[0]?.handed.map((h) => [h.kind, h.running])).toEqual([
-    ["research", true],
-    ["reply", false],
+  expect(
+    page.items[0]?.handed.map((h) => [h.kind, h.running, h.matter])
+  ).toEqual([
+    ["research", true, "matter_plumber"],
+    ["reply", false, null],
   ]);
   expectWire("read_thread_handed", { ...page, version: "fixed" }, true);
 });

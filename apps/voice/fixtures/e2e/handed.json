@@ -1,0 +1,35 @@
+{
+  "base": "e2e/opening.json",
+  "items": [
+    {
+      "answer": "Thursday at 10:30, at the clinic on Rue Haute.",
+      "answeredAt": "2026-11-16T06:55:00.000Z",
+      "at": "2026-11-16T06:55:00.000Z",
+      "error": null,
+      "follows": null,
+      "handed": [
+        {
+          "doing": "Calling the repair shop",
+          "estimateMs": 600000,
+          "kind": "other",
+          "matter": "matter_aaaaaaaaaaaa",
+          "running": true,
+          "since": "2026-11-16T06:55:00.000Z"
+        },
+        {
+          "doing": null,
+          "estimateMs": 300000,
+          "kind": "lookup",
+          "matter": null,
+          "running": true,
+          "since": "2026-11-16T06:55:00.000Z"
+        }
+      ],
+      "id": 103,
+      "kind": "entry",
+      "reactions": [],
+      "refs": [],
+      "words": "When is the dentist?"
+    }
+  ]
+}

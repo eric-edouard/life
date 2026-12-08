@@ -84,6 +84,9 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     let read = try decoded(ThreadRead.self, "read_thread_handed")
     let handed = read.entries.flatMap(\.handed)
     #expect(!handed.isEmpty && handed.contains { $0.estimateMs != nil })
+    // Its row says what is being done and opens the matter its work is on.
+    #expect(handed.map(\.matter) == ["matter_plumber", nil])
+    #expect(handed.map(\.title) == ["Researching it", "Writing the reply"])
     #expect(read.entries.contains { !$0.reactions.isEmpty })
 }
 

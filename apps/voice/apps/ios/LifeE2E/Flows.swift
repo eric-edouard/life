@@ -370,6 +370,22 @@ import XCTest
     }
 }
 
+/// U1: work handed on shows what is being done, never his words again; a row whose work is on a matter opens its page,
+/// one with none stays a plain line.
+@MainActor final class U1UnderWayRowOpensItsMatterTests: FlowTest {
+    func testUnderWayRowOpensItsMatter() {
+        launch("U1")
+        app.buttons["Show earlier"].tap()
+        appears(text("Looking it up"), "the plain row, titled by its kind")
+        XCTAssertFalse(app.buttons["Looking it up"].exists, "a row with no matter is not a button")
+        let row = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Calling the repair shop")).firstMatch
+        appears(row, "the row, titled by its agent's quiet line")
+        row.tap()
+        appears(text("Getting the watch repaired"), "its matter's page")
+        XCTAssertEqual(calls().compactMap { $0["tool"] as? String }.filter { $0 == "read_matter" }.count, 1)
+    }
+}
+
 /// H1: a phrase to show someone fills its turn when tapped, the field faded; a tap on it brings the field back.
 @MainActor final class H1PhraseFillsItsTurnTests: FlowTest {
     func testPhraseFillsItsTurn() {
