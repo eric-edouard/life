@@ -469,3 +469,22 @@ test("a line's speaker with no name set is labelled by the name of its ref, neve
   );
   expect(who({ speaker: "person:gran" })).toBe("gran");
 });
+
+// Regression case watch-person-ref-matches: a ref is that person, folded, never read as a name.
+test("a person ref means that person by id, after folding; a name his `this-is` points elsewhere never hijacks it", () => {
+  const people = [
+    { aliases: ["Claire"], id: "claire", name: "Claire Dupont" },
+    { aliases: ["Claire"], id: "claire-friend", name: "Claire (friend)" },
+  ];
+  const mean = (ref: string) =>
+    meant(ref, {
+      canon: (r: string) => (r === "person:con_old" ? "person:claire" : r),
+      outsideDirectory: [],
+      resolve: (s) =>
+        s === "Claire" || s === "claire" ? "person:claire-friend" : null,
+      truth: { organizations: [], people } as never,
+    });
+  expect(mean("person:claire").known).toBe("claire");
+  expect(mean("person:con_old").known).toBe("claire");
+  expect(mean("person:nobody").known).toBeUndefined();
+});
