@@ -10,9 +10,10 @@ import { logChange } from "../change-log";
 import { RECOGNITION } from "../config";
 import { readClip } from "../naming-clips";
 import { answerVoices, severalTarget } from "../naming-queue";
-import { aliasesOf, assign, merge, personRow } from "../people";
 import type { Services } from "../services";
 import { readSpeakerVoices } from "../sounds-like";
+import { aliasesOf, personRow } from "../speakers/named-people";
+import { assign, merge } from "../speakers/owner-actions";
 import { Instant } from "../timeline-spans";
 import { VOICE_SCOPES } from "../voice-map";
 import {

@@ -8,13 +8,10 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { turnRef } from "./change-log";
-import {
-  assign,
-  ofItsSpeaker,
-  readOwnTurns,
-  recognize,
-  regroup,
-} from "./people";
+import { ofItsSpeaker, readOwnTurns } from "./speakers/assignments";
+import { assign } from "./speakers/owner-actions";
+import { recognize } from "./speakers/recognize";
+import { regroup } from "./speakers/upkeep";
 import { seedConversation, testDb } from "./testing";
 
 let env: ReturnType<typeof testDb>;

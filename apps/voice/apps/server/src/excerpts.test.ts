@@ -15,8 +15,8 @@ import { eq } from "drizzle-orm";
 import { createApp } from "./app";
 import { memoryAudioStore } from "./audio-store";
 import { excerptSampler } from "./excerpts";
-import { assign } from "./people";
 import { services } from "./services";
+import { assign } from "./speakers/owner-actions";
 import {
   fakeSpeechService,
   mapJob,

@@ -1,6 +1,6 @@
 // The server cuts its own voice excerpts (rebuild P3, docs/processing.md "Speakers").
 //
-// When a block's job is stored, its clean turns (people.ts `uncleanTurn`, the one rule) are cut
+// When a block's job is stored, its clean turns (speakers/samples.ts `uncleanTurn`, the one rule) are cut
 // from the block's own Ogg Opus, whose timeline is the one the turns' seconds are in. The audio goes
 // to apps/identity once with the turns' ranges; the embeddings are stored as voice samples of
 // source "server", and recognition runs. Nothing here transcribes, buys or stores audio. A turn the
@@ -24,15 +24,14 @@ import { type Config, EXCERPTS } from "./config";
 import { heldBack, touchesQuiet } from "./cutter";
 import { record } from "./events";
 import { macSocket } from "./mac-socket";
+import { isRejected, speakerOf } from "./speakers/assignments";
+import { recognize } from "./speakers/recognize";
 import {
   holdingConversations,
-  isRejected,
   keepServerSamples,
   loadTranscript,
-  recognize,
-  speakerOf,
   uncleanTurn,
-} from "./people";
+} from "./speakers/samples";
 import { embedRanges, speechServiceSet } from "./speech-service";
 import { switches } from "./switches";
 

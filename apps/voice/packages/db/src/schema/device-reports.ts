@@ -1,0 +1,187 @@
+// What the phone and the Mac report (quiet ranges, the Mac's watch, places, diagnostics, heartbeats,
+// events), the phone's push token, and the change log the feed reads.
+import { clock } from "@life/server/src/core/clock";
+import { sql } from "drizzle-orm";
+import {
+  index,
+  integer,
+  real,
+  sqliteTable,
+  text,
+  unique,
+} from "drizzle-orm/sqlite-core";
+import { createdAt, instant, json, newId, updatedAt, uuid } from "./columns";
+import { macEngines } from "./processing-switches";
+
+// A stretch the owner spent dictating to the Mac (FluidVoice, macOS dictation, an AI app), posted by the
+// Mac helper (apps/mac-quiet) already padded. The phone leaves it out of the audio it sends, and
+// words already bought inside it are hidden wherever transcripts are read. Never edited; the
+// helper's own id makes a retried post a no-op.
+export const quietRanges = sqliteTable(
+  "quiet_ranges",
+  {
+    createdAt,
+    endedAt: instant("ended_at").notNull(),
+    id: uuid("id").primaryKey(),
+    // The dictating app's bundle id; "playback" or "dictation" from the phone.
+    source: text("source").notNull(),
+    startedAt: instant("started_at").notNull(),
+  },
+  (t) => [
+    index("quiet_ranges_created_at").on(t.createdAt),
+    index("quiet_ranges_started_at").on(t.startedAt),
+  ]
+);
+
+// What the Mac helper said, one row (mac-socket.ts): when the server last heard it, and the
+// dictation rules' state its events left (dictation.ts). Every dictation before the watermark
+// (quiet-ranges.ts `macView`, derived) is among the quiet ranges. The phone sends audio only once
+// the Mac vouched for it.
+export interface Dictation {
+  asleep: boolean;
+  // An event from the Mac was refused (invalid, or not stored), or the cutover from protocol 1 left a hold:
+  // nothing from here on is vouched for until the next event applies (quiet-ranges.ts).
+  blockedSince: number | null;
+  // Sleep or the stuck-flag rule cut a dictation: the flag is ignored until it goes off.
+  interrupted: boolean;
+  // An event refused as invalid was dropped from here: whatever it was (a dictation's start, maybe),
+  // the span to the next event applied becomes a quiet range of unknown source (`unblocked`).
+  lostFrom: number | null;
+  open: { source: string; start: number } | null;
+}
+
+export const macWatch = sqliteTable("mac_watch", {
+  // When the server last heard from the helper, in server time.
+  heardAt: instant("heard_at").notNull(),
+  id: integer("id").primaryKey().default(1),
+  // The helper's last event applied, with its time as the Mac sent it: one with a seq no greater is
+  // a resend, acked and not applied, unless it was sent later (quiet-ranges.ts `applyMacEvent`).
+  lastAt: instant("last_at"),
+  lastSeq: integer("last_seq").notNull().default(0),
+  // SQL default keeps "finished":null to match committed migration 20261022145553_mac_watch_state.sql.
+  state: json<Dictation>("state")
+    .notNull()
+    .default(
+      sql`'{"asleep":false,"blockedSince":null,"finished":null,"interrupted":false,"lostFrom":null,"open":null}'`
+    ),
+});
+
+// Two latest observations, not a usage history. No writer since PR 595 (the subscription widgets were cut); a later migration drops the table.
+export const subscriptionUsage = sqliteTable("subscription_usage", {
+  engine: text("engine", { enum: macEngines }).primaryKey(),
+  reading: json("reading").notNull(),
+});
+
+// Where the phone was all day, not only during conversations: every fix it took, with Apple's
+// name for the place when the phone has one, and every visit iOS reported (arrival and departure
+// at a place it stayed). Read by `GET /where` and `GET /visits` (location.ts) and for
+// conversations' places (places.ts). A visit's observedAt is its arrival, or its departure when
+// iOS didn't see it arrive; its departedAt is null while the owner is still there.
+export const locationSources = ["fix", "visit"] as const;
+export const locationHistory = sqliteTable(
+  "location_history",
+  {
+    accuracyM: real("accuracy_m").notNull(),
+    arrivedAt: instant("arrived_at"),
+    createdAt,
+    departedAt: instant("departed_at"),
+    id: uuid("id").primaryKey().$defaultFn(newId),
+    latitude: real("latitude").notNull(),
+    longitude: real("longitude").notNull(),
+    observedAt: instant("observed_at").notNull(),
+    // Apple's name for where a fix was taken (reverse-geocoded on the phone).
+    placeName: text("place_name"),
+    source: text("source", { enum: locationSources }).notNull(),
+  },
+  (t) => [unique("location_history_instant").on(t.observedAt, t.source)]
+);
+
+// Remote crash, error and health reporting (docs/providers.md). States, counts, call stacks and
+// shortened error messages only: never audio, transcripts, names, places or coordinates.
+// Kept 90 days after arrival.
+export const diagnosticKinds = [
+  "crash",
+  "hang",
+  "cpu_exception",
+  "disk_write_exception",
+  "metrics",
+  "app_error",
+  "server_error",
+] as const;
+const receivedAt = instant("received_at").notNull().$defaultFn(clock);
+
+// One MetricKit diagnostic, or one day of its metrics. The id is the phone's, so a retried
+// upload is stored once. `body` is the validated upload; `signature` groups repeats.
+export const diagnostics = sqliteTable(
+  "diagnostics",
+  {
+    appBuild: text("app_build").notNull(),
+    appVersion: text("app_version").notNull(),
+    body: json("body").notNull(),
+    id: uuid("id").primaryKey(),
+    kind: text("kind", { enum: diagnosticKinds }).notNull(),
+    receivedAt,
+    signature: text("signature").notNull(),
+  },
+  (t) => [index("diagnostics_received_at").on(t.receivedAt)]
+);
+
+export const heartbeatReasons = [
+  "periodic",
+  "disconnect",
+  "storage_incident",
+  "write_failure",
+  "recording",
+] as const;
+
+// The phone's capture health at one moment; the id is the phone's.
+export const heartbeats = sqliteTable(
+  "heartbeats",
+  {
+    body: json("body").notNull(),
+    id: uuid("id").primaryKey(),
+    observedAt: instant("observed_at").notNull(),
+    reason: text("reason", { enum: heartbeatReasons }).notNull(),
+    receivedAt,
+  },
+  (t) => [
+    index("heartbeats_observed_at").on(t.observedAt),
+    index("heartbeats_received_at").on(t.receivedAt),
+  ]
+);
+
+// One step of a chain the owner relies on (events.ts): an external call the server made, a Mac
+// socket state, or what the phone saw. Ids, states, counts and status codes only. Kept 14 days.
+export const eventSources = ["server", "app"] as const;
+export const events = sqliteTable(
+  "events",
+  {
+    at: instant("at").notNull(),
+    fields: json("fields").notNull(),
+    id: uuid("id").primaryKey().$defaultFn(newId),
+    name: text("name").notNull(),
+    source: text("source", { enum: eventSources }).notNull(),
+  },
+  // Two events in one millisecond come back in insertion order: by rowid.
+  (t) => [index("events_at").on(t.at)]
+);
+
+// The phone's push token, for silent pushes and alerts. One row, replaced when iOS rotates it.
+export const alertPushToken = sqliteTable("alert_push_token", {
+  id: integer("id").primaryKey().default(1),
+  pushToken: text("push_token").notNull(),
+  updatedAt,
+});
+
+// Every change the feed carries, in commit order; GET /changes reads it by `seq`. Written in the
+// same transaction as the change (change-log.ts `logChange`).
+export const changeLog = sqliteTable(
+  "change_log",
+  {
+    at: instant("at").notNull().$defaultFn(clock),
+    kind: text("kind").notNull(),
+    ref: text("ref").notNull(),
+    seq: integer("seq").primaryKey({ autoIncrement: true }),
+  },
+  (t) => [index("change_log_kind_ref").on(t.kind, t.ref)]
+);

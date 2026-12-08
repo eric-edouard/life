@@ -59,9 +59,7 @@ const MODEL_CALL_FILES = [
 // Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines).
 const CAPS: Record<string, number> = {
   "apps/server/src/memory/units.test.ts": 1147,
-  "apps/voice/apps/server/src/people.test.ts": 988,
-  "apps/voice/apps/server/src/people.ts": 1177,
-  "apps/voice/packages/db/src/schema/index.ts": 1064,
+  "apps/voice/apps/server/src/speakers/recognize.test.ts": 982,
 };
 
 /**

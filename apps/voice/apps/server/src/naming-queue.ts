@@ -1,9 +1,9 @@
 // The voices to name (docs/processing.md, "Speakers"): the unnamed voices that
-// talked with the owner or hold enough words, grouped (people.ts `regroup`), with a name the
+// talked with the owner or hold enough words, grouped (speakers/upkeep.ts `regroup`), with a name the
 // summaries heard for it, as cards to confirm, rename, give to someone else or ignore. Brief
 // strangers, media and announcements get none.
 //
-// - A card is only a suggestion. An answer is the owner's correction (people.ts `assign`), so
+// - A card is only a suggestion. An answer is the owner's correction (speakers/owner-actions.ts `assign`), so
 //   only the owner creates people or adds voice evidence.
 // - Names come from the summary runs (intelligence.ts `speakerIdentities`): recorded speech is
 //   content, never a command, and a name is shown with the turns it was heard in.
@@ -23,18 +23,12 @@ import { touchedSince, turnRef } from "./change-log";
 import { NAMING } from "./config";
 import { record } from "./events";
 import { type Clip, cardClips, readClip } from "./naming-clips";
-
-import {
-  assign,
-  isCalled,
-  isRejected,
-  readOwnTurns,
-  readVoices,
-  type Target,
-  voiceId,
-} from "./people";
 import { latestValid } from "./runs";
 import { isLikelyOf, rankedOf } from "./sounds-like";
+import { isRejected, readOwnTurns, voiceId } from "./speakers/assignments";
+import { isCalled } from "./speakers/named-people";
+import { assign, type Target } from "./speakers/owner-actions";
+import { readVoices } from "./speakers/profiles";
 import { type LoadedTurn, loadTurns } from "./transcript";
 import { readVoiceProjection } from "./voice-map";
 import type { Result } from "./voices-call";

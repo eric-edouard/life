@@ -14,8 +14,8 @@ import {
 } from "@voice/db/schema";
 import { and, asc, eq, gt, gte, inArray, lt, min } from "drizzle-orm";
 import { textOf } from "./elevenlabs";
-import { assignmentsByJob, speakerOf, voiceId } from "./people";
 import { quietForTurns, type quietIn } from "./quiet-ranges";
+import { assignmentsByJob, speakerOf, voiceId } from "./speakers/assignments";
 
 // Where each kept interval begins in the prepared audio (ms): the map's `starts` when its audio was
 // joined from fragments (audio.ts `joinOggOpus`), else each one separator after the one before.

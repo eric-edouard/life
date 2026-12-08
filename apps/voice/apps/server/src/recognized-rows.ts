@@ -1,5 +1,5 @@
 import type { speakerAssignments } from "@voice/db/schema";
-import type { decide } from "./speakers";
+import type { decide } from "./speakers/decide";
 
 type Assignment = typeof speakerAssignments.$inferSelect;
 export type Recognition = ReturnType<typeof decide> & {

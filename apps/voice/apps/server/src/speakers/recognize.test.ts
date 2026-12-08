@@ -12,32 +12,26 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { createApp } from "./app";
-import {
-  assign as answerSpeaker,
-  expire,
-  holdingConversations,
-  keepServerSamples,
-  loadTranscript,
-  merge,
-  nearbyVoices,
-  recognize as recognizeJob,
-  regroup,
-  strangerRows,
-  sweep,
-  uncleanTurn,
-  voiceUpkeep,
-  weighProfiles,
-} from "./people";
-import { services } from "./services";
-import { centroid } from "./speakers";
+import { createApp } from "../app";
+import { services } from "../services";
 import {
   mapJob,
   OWNER_TOKEN,
   seedTranscript,
   testConfig,
   testDb,
-} from "./testing";
+} from "../testing";
+import { centroid } from "./decide";
+import { assign as answerSpeaker, merge } from "./owner-actions";
+import { strangerRows, weighProfiles } from "./profiles";
+import { nearbyVoices, recognize as recognizeJob } from "./recognize";
+import {
+  holdingConversations,
+  keepServerSamples,
+  loadTranscript,
+  uncleanTurn,
+} from "./samples";
+import { expire, regroup, sweep, voiceUpkeep } from "./upkeep";
 
 let env: Awaited<ReturnType<typeof testDb>>;
 let app: ReturnType<typeof createApp>;

@@ -61,7 +61,7 @@ paired one to one with Scribe's by the most words in common):
 `bench score` prints the disagreement; the breakdown and the people counts come from a one-off comparison of the
 same outputs, word by word. Scribe told the audio is Thai disagrees with Scribe on its own default at 13.7%, so part of any gap is Scribe's own
 variance. Merging two people is the costly mistake for lifelog: recognition pools a speaker's turns into one voice
-(`people.ts` `match`), so a merged voice matches nobody or credits one person with the other's turns. Splitting one
+(`speakers/profiles.ts` `match`), so a merged voice matches nobody or credits one person with the other's turns. Splitting one
 person is cheap, since both halves match the same profile. Nemotron 3 runs through NVIDIA's native runtime,
 NeMo-Speech.cpp (`local/nemotron.py`; macOS Metal, Linux CPU, CUDA and Vulkan builds; a 102 MB GGUF), at about half a
 second per two-minute clip once loaded (the table's speed counts loading it for every clip).

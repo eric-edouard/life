@@ -12,9 +12,9 @@ import { latestSeq, logChange } from "./change-log";
 import { sha256Hex } from "./config";
 import { feed, parseCursor } from "./feed";
 import { storeHistory } from "./location";
-import { assign } from "./people";
 import { addQuietRange } from "./quiet-ranges";
 import { services } from "./services";
+import { assign } from "./speakers/owner-actions";
 import {
   OWNER_TOKEN,
   seedConversation,

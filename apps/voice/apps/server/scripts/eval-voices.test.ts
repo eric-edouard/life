@@ -24,7 +24,7 @@ const sample = (
   speakerLabel,
   turnIndex,
 });
-// A sample as evidence for a person, as people.ts `evidenceRows` reads it.
+// A sample as evidence for a person, as speakers/profiles.ts `evidenceRows` reads it.
 const evidence = (s: Sample, personId: string) => ({
   ...s,
   isOwner: personId === "me",

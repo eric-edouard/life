@@ -6,5 +6,6 @@ export default defineConfig({
   // reusing an existing number and overwriting its snapshot.
   migrations: { prefix: "timestamp" },
   out: "./src/migrations",
-  schema: "./src/schema",
+  // The index re-exports every table but voice notes' (its own subpath): the folder would meet each twice.
+  schema: ["./src/schema/index.ts", "./src/schema/voice-note-hearings.ts"],
 });

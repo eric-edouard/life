@@ -18,9 +18,9 @@ import {
 } from "./config";
 import { clipOf } from "./naming-clips";
 import { type Card, namingQueue, readVoiceMap } from "./naming-queue";
-import { readProfiles } from "./people";
 import { services } from "./services";
-import { centroid, rankPeople } from "./speakers";
+import { centroid, rankPeople } from "./speakers/decide";
+import { readProfiles } from "./speakers/profiles";
 import {
   OWNER_TOKEN,
   seedConversation,

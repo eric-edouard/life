@@ -14,9 +14,12 @@ import { createApp } from "./app";
 import { setOwnerTimeZone, sha256Hex } from "./config";
 import { queueCache } from "./naming-cache";
 import { answerVoices } from "./naming-queue";
-import { assign, keepServerSamples, recognize, weighProfiles } from "./people";
 import { services } from "./services";
-import { profilesWithout, soundsLikeOf } from "./speakers";
+import { profilesWithout, soundsLikeOf } from "./speakers/decide";
+import { assign } from "./speakers/owner-actions";
+import { weighProfiles } from "./speakers/profiles";
+import { recognize } from "./speakers/recognize";
+import { keepServerSamples } from "./speakers/samples";
 import { OWNER_TOKEN, seedConversation, testConfig, testDb } from "./testing";
 
 const FIRST = [1, 0, 0];

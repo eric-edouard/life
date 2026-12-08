@@ -25,7 +25,10 @@ import {
 } from "./change-log";
 import { MAP_RETRY_DELAY, queueCache } from "./naming-cache";
 import { namingQueue } from "./naming-queue";
-import { assign, keepServerSamples, readVoices, recognize } from "./people";
+import { assign } from "./speakers/owner-actions";
+import { readVoices } from "./speakers/profiles";
+import { recognize } from "./speakers/recognize";
+import { keepServerSamples } from "./speakers/samples";
 import { seedConversation, testDb } from "./testing";
 
 let env: ReturnType<typeof testDb>;
