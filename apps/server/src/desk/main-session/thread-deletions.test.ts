@@ -14,15 +14,15 @@ import {
 } from "../../memory/instructions";
 import { CORRECTIONS, readCorrections } from "../../memory/memory-files";
 import { Correction } from "../../records/observation";
+import { apply } from "../../sources/voice-server/voice-feed";
+import { openStore, WATCH } from "../../sources/voice-server/voice-store";
+import { turnRef } from "../../sources/voice-server/voice-turns";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
-import { apply } from "../../sources/voice-server/voice-feed";
-import { openStore, WATCH } from "../../sources/voice-server/voice-store";
-import { turnRef } from "../../sources/voice-server/voice-turns";
 import { openDesk } from "../store/desk-store";
 import { askedOf, setup } from "../test-support/test-desk";
 import { blankDeletedThreadEntries } from "./thread-deletions";

@@ -12,13 +12,14 @@ import {
 } from "../sources/archived";
 import type { Descriptor } from "../sources/contract";
 import { readGithub } from "../sources/github";
+import { apply } from "../sources/voice-server/voice-feed";
+import { unit } from "../test-data/record-fixtures";
 import {
   conversation,
   pageFixture,
   turnFixture,
   voiceStore,
 } from "../test-data/store-fixtures";
-import { apply } from "../sources/voice-server/voice-feed";
 import { DECISIONS } from "./decisions/agent-question-lines";
 import { requestDecision } from "./decisions/agent-questions";
 import {
@@ -32,7 +33,6 @@ import * as memoryFiles from "./memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as messageFiles from "./message-files";
 import { openById } from "./open-by-id";
-import { unit } from "../test-data/record-fixtures";
 import { parseRef, type Ref } from "./refs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "./sources";

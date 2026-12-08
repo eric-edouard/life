@@ -27,13 +27,13 @@ import * as vectors from "../memory/vectors";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../memory/who";
 import { MESSAGES_ARRIVED } from "../sources/archived";
+import { apply } from "../sources/voice-server/voice-feed";
 import {
   turnFixture as fed,
   pageFixture,
   voiceServer,
   voiceStore,
 } from "../test-data/store-fixtures";
-import { apply } from "../sources/voice-server/voice-feed";
 import type { Health } from "./health";
 import { hear } from "./hear";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions

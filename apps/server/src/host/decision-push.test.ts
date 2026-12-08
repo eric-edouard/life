@@ -9,12 +9,12 @@ import { recordDelivered } from "../memory/decisions/decision-delivery";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../memory/decisions/decisions";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
-import { seedMatters } from "../test-data/test-matters";
 import { CORRECTIONS, MATTER_LOG } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../memory/memory-lock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerPush from "../sources/voice-server/voice-server-push";
+import { seedMatters } from "../test-data/test-matters";
 import {
   DECISIONS_TRIGGER,
   pushLevelOf,

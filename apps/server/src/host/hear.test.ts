@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DESK_AGENT } from "../core/names";
 import { LEDGER, tasksOf } from "../memory/memory-files";
+import { apply } from "../sources/voice-server/voice-feed";
+import { readConversations, whose } from "../sources/voice-server/voice-turns";
 import {
   conversation,
   turnFixture as fed,
@@ -9,8 +11,6 @@ import {
   voiceServer,
   voiceStore,
 } from "../test-data/store-fixtures";
-import { apply } from "../sources/voice-server/voice-feed";
-import { readConversations, whose } from "../sources/voice-server/voice-turns";
 import { hear, spansIn, speechIn, type Turn, wakes } from "./hear";
 
 test('"hey Life" wakes Life as lifelog writes it (audit of 21 Oct), never an idiom', () => {

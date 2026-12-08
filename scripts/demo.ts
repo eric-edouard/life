@@ -18,9 +18,9 @@ import {
 } from "@life/server/src/memory/page-format";
 import { ownerHold } from "@life/server/src/memory/pages";
 import { readMe } from "@life/server/src/memory/read-truth";
-import { madeBy, unit } from "@life/server/src/test-data/record-fixtures";
 import { MatterEvent } from "@life/server/src/records/matter-event";
 import { Matter } from "@life/server/src/records/matter-version";
+import { madeBy, unit } from "@life/server/src/test-data/record-fixtures";
 
 // A made-up Life for the README and docs/examples.md: `bun scripts/demo.ts <new folder>` writes `data/` and `state/` there (the tests'
 // apps/server/src/test-data, plus a week of invented memory: a landlord, a plumber, a friend, runs, a side project and the owner's goals) and builds its search index.

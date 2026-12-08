@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { appendJsonl, writeWhole } from "../core/files";
 import type { SourceEvent } from "../records/source";
 import { Unit } from "../records/unit";
+import { apply } from "../sources/voice-server/voice-feed";
+import { unit } from "../test-data/record-fixtures";
 import {
   conversation,
   pageFixture,
@@ -11,9 +13,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../test-data/store-fixtures";
-import { apply } from "../sources/voice-server/voice-feed";
 import { UNITS, ZONES } from "./memory-files";
-import { unit } from "../test-data/record-fixtures";
 import { builtFor } from "./units";
 import { readPeople } from "./who";
 import { fetchOf, spokenLines } from "./words";

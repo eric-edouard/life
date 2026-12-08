@@ -12,6 +12,12 @@ import type { Person } from "../records/truth";
 import type { Unit } from "../records/unit";
 import { readAssistant } from "../sources/assistants";
 import { copyNotes, readAppleNotes } from "../sources/notes";
+import { apply } from "../sources/voice-server/voice-feed";
+import { openStore, WATCH } from "../sources/voice-server/voice-store";
+import {
+  readConversations,
+  type VoiceConversation,
+} from "../sources/voice-server/voice-turns";
 import {
   claudeExport,
   conversation as feedConversation,
@@ -23,12 +29,6 @@ import {
   voiceServer,
   voiceStore,
 } from "../test-data/store-fixtures";
-import { apply } from "../sources/voice-server/voice-feed";
-import { openStore, WATCH } from "../sources/voice-server/voice-store";
-import {
-  readConversations,
-  type VoiceConversation,
-} from "../sources/voice-server/voice-turns";
 import { LIFE_MAIL } from "./email";
 import { gather } from "./gather";
 import { IMPORTED, keptConversations, readUnits, UNITS } from "./memory-files";

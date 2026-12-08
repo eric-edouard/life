@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { madeBy } from "@life/server/src/test-data/record-fixtures";
 import type { Episode } from "@life/server/src/records/episode";
+import { madeBy } from "@life/server/src/test-data/record-fixtures";
 import { timelineScore } from "./timeline";
 
 const episode = (over: Partial<Episode>): Episode => ({
