@@ -159,11 +159,11 @@ function parseMessageRef(id: string): Ref | { error: string } {
     : { error: `"${id}" is not a message ref (msg:<source>|<message id>)` };
 }
 
-/** The `life:` destinations of a Markdown text's links and images (the phone opens both), as a Markdown reader finds them (never in code), percent-decoded, each once. */
+/** The `life:` destinations of a Markdown text's links and images (the phone opens both), as a Markdown reader finds them (never in code), percent-decoded, each once; a `life://` deep link is the app's, never a ref. */
 export function lifeRefsOf(markdown: string) {
   const refs = new Set<string>();
   const add = (href: string) => {
-    if (href.startsWith(LIFE)) {
+    if (href.startsWith(LIFE) && !href.startsWith(`${LIFE}//`)) {
       try {
         refs.add(decodeURIComponent(href.slice(LIFE.length)));
       } catch {

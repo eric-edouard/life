@@ -103,6 +103,10 @@ test("lifeRefsOf: link destinations as Markdown reads them, never in code, perce
     { kind: "observation", ref: "obs_0123456789ab" },
   ]);
   expect(lifeLinksOf(null)).toEqual([]);
+  // Regression case answer-deep-link-no-ref: the app's own deep link is never read as a ref to resolve.
+  expect(
+    lifeRefsOf("[Open it](life://open?kind=decision&ref=dec_0123456789ab)")
+  ).toEqual([]);
   // An image's destination too: the phone opens it as a link.
   expect(lifeRefsOf("![a record](life:obs_0123456789ab)")).toEqual([
     "obs_0123456789ab",

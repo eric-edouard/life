@@ -2,7 +2,7 @@ import Foundation
 import Markdown
 
 /// Where a link in a context goes: one of Life's things (`life:` and exactly the ref `fetch` opens), a web page, or
-/// anything else, which the system opens (`tel:`, `mailto:`, Maps). The one reader of a link's destination.
+/// anything else, which the system opens (`tel:`, `mailto:`, Maps, the app's own `life://` deep links). The one reader of a link's destination.
 public enum ContextLink: Equatable, Sendable {
     /// `ref` percent-decoded, as the card's `lifeLinks` name it; `words` the link's own text.
     case life(ref: String, words: String)
@@ -17,6 +17,11 @@ public enum ContextLink: Equatable, Sendable {
     /// A Markdown link's destination; nil for one that is none of these (no scheme, or another app's), which shows as
     /// its words and opens nothing.
     public init?(destination: String, words: String = "") {
+        // `life://open?…` is the app's own deep link, never a ref: the system hands it back to the app.
+        if destination.hasPrefix("life://"), let url = URL(string: destination) {
+            self = .system(url)
+            return
+        }
         if destination.hasPrefix(Self.lifeScheme) {
             let ref = String(destination.dropFirst(Self.lifeScheme.count))
             self = .life(ref: ref.removingPercentEncoding ?? ref, words: words)
