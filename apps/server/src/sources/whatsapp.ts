@@ -29,6 +29,11 @@ import {
   withBridgeDb,
 } from "./matrix-homeserver";
 import { isBridgeAdded } from "./matrix-login";
+import {
+  hasPhoneCallsTable,
+  type WhatsappRow,
+  whatsappReadSqlOf,
+} from "./whatsapp-window";
 
 // The Mac app's own store, opened read-only by its copy into the archive.
 export const WHATSAPP = join(
@@ -37,31 +42,6 @@ export const WHATSAPP = join(
 );
 
 // WhatsApp from Life's own archive.
-
-// Type 6 is a group event (JSON, ids), 7 a link (its media is the preview), 8 a document (its text is the file name),
-// 14 the "deleted" placeholder, 59 a call (its details in `phone_calls`, the latest copy). Channels and status posts are not conversations.
-// A message is deleted when a placeholder shares its chat, time and author (the archive's `deleted` view, read here from
-// the placeholders once: going through the view for each message took 1.3 s for 90 days, this 10 ms).
-// Of a message's versions, the latest with a text or a file, else the latest. A store the archive has not opened since
-// it learned calls (Life just updated) has no `phone_calls` yet: its calls read with no details until it does.
-const sqlOf = (
-  db: Database
-) => `with gone as materialized (select chat, at, fromMe from messages where type = 14)
-  select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type,
-    iif(m.type = 8, '', m.text) as text, iif(m.type = 8, m.text, '') as name, iif(m.type = 7, '', m.media) as media,
-    exists (select 1 from gone g where g.chat is m.chat and g.at = m.at and g.fromMe = m.fromMe) as deleted,
-    ${
-      db.query("select 1 from sqlite_master where name = 'phone_calls'").get()
-        ? `iif(m.type = 59, (select c.details from phone_calls c where c.chat is m.chat and c.id = m.id
-      order by c.seenAt desc limit 1))`
-        : "null"
-    } as call
-  from messages m
-  where m.at >= ? and m.type not in (6, 14)
-    and m.chat not like '%@newsletter' and m.chat not like '%@broadcast'
-    and m.rowid = (select x.rowid from messages x
-      where x.chat is m.chat and x.id = m.id and x.type not in (6, 14)
-      order by x.text <> '' or x.media <> '' desc, x.rowid desc limit 1)`;
 
 /** What WhatsApp sends a photo, video, voice note and GIF as: their type even when the file was never downloaded. */
 const SENT_AS: Record<number, string> = {
@@ -302,9 +282,7 @@ function readWhatsappMessages(
   before?: Date
 ): SourceEvent[] {
   const phones = phonesOfLids(whatsapp);
-  return readArchived<
-    Row & { call: Uint8Array | null; media: string; name: string; type: number }
-  >("whatsapp", sqlOf, since, {
+  return readArchived<WhatsappRow>("whatsapp", whatsappReadSqlOf, since, {
     archive,
     before,
     // The archive keeps a copy of each file under media/.
@@ -325,11 +303,6 @@ function readWhatsappMessages(
     sender: senderOf(phones),
   });
 }
-
-const hasPhoneCallsTable = (db: Database) =>
-  Boolean(
-    db.query("select 1 from sqlite_master where name = 'phone_calls'").get()
-  );
 
 /** SQL selecting call ids that appear in exactly one non-null chat across type-59 messages and `phone_calls`. */
 const uniqueCallChatsSql = (hasCalls: boolean, idsParam: string) =>
@@ -559,6 +532,7 @@ export const WHATSAPP_SCHEMA = `create table if not exists messages (
     id text not null, chat text, chatName text, sender text, senderName text, fromMe integer,
     at text not null, type integer not null, text text not null, media text not null, seenAt text not null);
   create index if not exists messages_by_id on messages (chat, id);
+  create index if not exists messages_by_chat_at on messages (chat, at);
   drop view if exists deleted;
   create view deleted as
     select m.*, d.seenAt as deletedSeenAt from messages m
