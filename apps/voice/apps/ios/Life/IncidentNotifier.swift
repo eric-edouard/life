@@ -15,11 +15,13 @@ final class IncidentNotifier: NSObject {
     nonisolated static let resultKey = "lifeResult"
     private static let stateKey = "incidentReducer"
     private static let changesKey = "pendantChanges"
+    private static let macReachKey = "macReach"
 
     private let center = UNUserNotificationCenter.current()
     private let defaults: UserDefaults
     private var reducer: IncidentReducer
     private var changes: PendantChangeReducer
+    private var macReach: MacReach
     /// Opens what a tapped notification points to. Set by the capture store.
     var open: ((NotificationRoute) -> Void)?
     /// A push of Life's cards arrived while the app is in front. Set by the capture store.
@@ -68,6 +70,9 @@ final class IncidentNotifier: NSObject {
             defaults.data(forKey: Self.changesKey).flatMap {
                 try? JSONDecoder().decode(PendantChangeReducer.self, from: $0)
             } ?? PendantChangeReducer()
+        macReach =
+            defaults.data(forKey: Self.macReachKey).flatMap { try? JSONDecoder().decode(MacReach.self, from: $0) }
+            ?? MacReach()
         super.init()
         // Must be set before launch finishes so a response that relaunched the app is delivered.
         center.delegate = self
@@ -89,6 +94,39 @@ final class IncidentNotifier: NSObject {
         guard !effects.isEmpty || !changeEffects.isEmpty else { return }
         Task { await perform(effects + changeEffects) }
     }
+
+    /// A request to his paired Mac ended at `at`, with `error` or not: tells him once when it stops answering and once
+    /// when it is back (`MacReach`), the second notification replacing the first, kept as told only once posted.
+    func heard(_ error: (any Error)?, hasPath: Bool, at: Date) {
+        let before = macReach
+        let change = macReach.heard(error, hasPath: hasPath, at: at)
+        if macReach != before { saveMacReach() }
+        guard let change else { return }
+        let content = UNMutableNotificationContent()
+        switch change {
+        case .down:
+            content.title = "Your Mac isn't answering"
+            content.body = "Life can't reach it right now. Everything waits safely on this iPhone until it's back."
+        case .back:
+            content.title = "Your Mac is back"
+            content.body = "Life can reach it again."
+        }
+        Task {
+            guard await add(UNNotificationRequest(identifier: Self.macReachKey, content: content, trigger: nil)) else {
+                return
+            }
+            macReach.told(change)
+            saveMacReach()
+        }
+    }
+
+    /// Another Mac was paired: what the last one did says nothing about it.
+    func pairedAnotherMac() {
+        macReach = MacReach()
+        saveMacReach()
+    }
+
+    private func saveMacReach() { defaults.set(try? JSONEncoder().encode(macReach), forKey: Self.macReachKey) }
 
     private func perform(_ effects: [IncidentEffect]) async {
         for effect in effects {
@@ -122,10 +160,12 @@ final class IncidentNotifier: NSObject {
         if delivered { center.removeDeliveredNotifications(withIdentifiers: [id]) }
     }
 
-    private func add(_ request: UNNotificationRequest) async {
+    /// Whether it was posted.
+    @discardableResult
+    private func add(_ request: UNNotificationRequest) async -> Bool {
         let settings = await center.notificationSettings()
-        guard [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus) else { return }
-        try? await center.add(request)
+        guard [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus) else { return false }
+        return (try? await center.add(request)) != nil
     }
 
     /// The known reason only; a lost connection is never reported as a battery or recording failure.

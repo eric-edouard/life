@@ -293,6 +293,7 @@ final class SyncStore {
         await current?.value
         await backingUp?.value
         if beforeServerID != afterServerID {
+            capture.notifier.pairedAnotherMac()
             try? await library?.resetServerState()
             if let uploader = driver?.uploader {
                 try? await uploader.resetServerState()
@@ -339,7 +340,7 @@ final class SyncStore {
         var changed = true
         do {
             changed = try await driver.run(capture.status)
-            (pull, tokenRefused) = (PullHealth(), false)
+            reached()
             backUp()
         } catch {
             noteFailure(error)
@@ -368,13 +369,18 @@ final class SyncStore {
     private func pull(wait: Int) async throws {
         guard let driver = setUp() else { return }
         let changed = try await driver.pull(wait: wait)
-        (pull, tokenRefused) = (PullHealth(), false)
+        reached()
         if changed {
             await readState()
         } else {
             feed = (try? await library?.feed()) ?? feed
             syncLiveWords()
         }
+    }
+
+    /// A run or pull reached the server.
+    private func reached() {
+        (pull, tokenRefused) = (PullHealth(), false)
     }
 
     private func noteFailure(_ error: any Error, isPull: Bool = true, isAsked: Bool = false) {
@@ -461,6 +467,12 @@ final class SyncStore {
                     pinned,
                     isCurrent: { [weak self, gen = pairingGeneration.withLock { $0 }] in
                         self?.pairingGeneration.withLock { $0 } == gen
+                    },
+                    heard: { [weak self] error, at in
+                        Task { @MainActor in
+                            guard let self else { return }
+                            capture.notifier.heard(error, hasPath: path.network != .none, at: at)
+                        }
                     })
             } else {
                 ServerClient.production
@@ -518,17 +530,18 @@ extension ServerClient {
 
     /// A production client pinned to one pairing's credentials and fenced by `isCurrent`.
     nonisolated static func pinnedProduction(
-        _ pairing: PinnedPairing, isCurrent: @escaping @Sendable () -> Bool
+        _ pairing: PinnedPairing, isCurrent: @escaping @Sendable () -> Bool,
+        heard: @escaping @Sendable ((any Error)?, Date) -> Void
     ) -> ServerClient {
         #if DEBUG
             if OfflineProtocol.isRequested || OfflineProtocol.isFlaky {
                 let configuration = URLSessionConfiguration.ephemeral
                 configuration.protocolClasses = [OfflineProtocol.self]
                 return ServerClient.pinned(
-                    pairing, session: URLSession(configuration: configuration), isCurrent: isCurrent)
+                    pairing, session: URLSession(configuration: configuration), isCurrent: isCurrent, heard: heard)
             }
         #endif
-        return ServerClient.pinned(pairing, isCurrent: isCurrent)
+        return ServerClient.pinned(pairing, isCurrent: isCurrent, heard: heard)
     }
 }
 
