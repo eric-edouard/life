@@ -376,13 +376,9 @@ test("his word never re-points the main session: it takes no other subject", asy
     return agentChangeOf(t.desk.db, id)?.error;
   };
   const error = "the main agent takes no other subject";
-  expect(await refused({ action: "re_point", agent, project: "test-p" })).toBe(
-    error
-  );
   expect(
     await refused({ action: "re_point", agent, steps: ["obs_00000000a101"] })
   ).toBe(error);
-  expect(main()?.project).toBeNull();
 });
 
 test("on his words the main session acts through its door: each act's `said` must be his words of this ask; it tells an agent, stops one, asks a card as his and hands a complaint to the caretaker; never on itself; no other agent has its acts", async () => {

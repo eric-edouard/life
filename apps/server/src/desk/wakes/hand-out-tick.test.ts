@@ -112,20 +112,19 @@ const book = () => {
     reads,
   };
 };
-/** The Personal agent of the last desk made (`deskOf`): it takes every made-up matter (none has a project). */
-let personal = "";
-/** A test desk with the Personal agent, its own listening waiting a month, so only matters wake it. */
+/** The worker of the last desk made (`deskOf`): it takes every made-up matter (none has a project). */
+let worker = "";
+/** A test desk with one worker, its own listening waiting a month, so only matters wake it. */
 const deskOf = (t = setup()) => {
   t.desk.runtimes = { claude: t.fake.runtime };
-  personal = register(t.desk, {
-    brief: "Test: the Personal agent",
+  worker = register(t.desk, {
+    brief: "Test: a worker",
     folder: t.dir,
-    role: "personal",
     runtime: "claude",
   });
   t.desk.db.run("update assignment set wait_until = ? where agent_id = ?", [
     iso(clock().getTime() + 30 * DAY),
-    personal,
+    worker,
   ]);
   return t.desk;
 };
@@ -152,7 +151,7 @@ test("a look gives the top matters to the agent that takes them, as assignments 
   const desk = deskOf();
   const { read, reads } = book();
   const ids = await handOutNext(desk, read);
-  expect(handedOf(desk)).toEqual(ids.map((id) => ({ agent_id: personal, id })));
+  expect(handedOf(desk)).toEqual(ids.map((id) => ({ agent_id: worker, id })));
   expect(ids.map((id) => byId(desk, id).matter_id)).toEqual(["mat_a", "mat_b"]);
   expect(
     ids.map((id) =>
@@ -163,8 +162,8 @@ test("a look gives the top matters to the agent that takes them, as assignments 
         .get(byId(desk, id).matter_id ?? "")
     )
   ).toEqual([
-    { agent_id: personal, lease: "idle" },
-    { agent_id: personal, lease: "idle" },
+    { agent_id: worker, lease: "idle" },
+    { agent_id: worker, lease: "idle" },
   ]);
   setSystemTime(new Date(clock().getTime() + 9 * MIN));
   expect(await handOutNext(desk, read)).toEqual([]);
@@ -198,11 +197,11 @@ test("ten matters: a look opens WORKING_AT_ONCE, no agent row and no session; a 
 
 test("with no agent that takes matters nothing is handed out, no book is read, and the look still counts", async () => {
   const desk = deskOf();
-  desk.db.run("update agent set status = 'stopped' where id = ?", [personal]);
+  desk.db.run("update agent set status = 'stopped' where id = ?", [worker]);
   const { read, reads } = book();
   expect(await handOutNext(desk, read)).toEqual([]);
   expect(reads.n).toBe(0);
-  desk.db.run("update agent set status = 'active' where id = ?", [personal]);
+  desk.db.run("update agent set status = 'active' where id = ?", [worker]);
   setSystemTime(new Date(clock().getTime() + 9 * MIN));
   expect(await handOutNext(desk, read)).toEqual([]);
   setSystemTime(new Date(clock().getTime() + 2 * MIN));
@@ -237,7 +236,7 @@ test("a matter whose hand-out ended is not handed out again a week later without
   const desk = deskOf();
   const [first = ""] = await handOutNext(desk, book().read);
   await finish(desk, byId(desk, first), "nothing left for me");
-  expect(agentOf(desk.db, personal)?.status).toBe("active");
+  expect(agentOf(desk.db, worker)?.status).toBe("active");
   MATTERS = [matterOf("mat_a")];
   try {
     setSystemTime(new Date(clock().getTime() + 8 * DAY));
@@ -355,7 +354,7 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
       expect(queued(desk, handed)).toEqual([DECISION_ANSWERED]);
       await endAgentsOnOverMatters(desk, readPeopleOnce());
       expect(byId(desk, handed).outcome).toBe(MATTER_DONE_OUTCOME);
-      expect(agentOf(desk.db, personal)?.status).toBe("active");
+      expect(agentOf(desk.db, worker)?.status).toBe("active");
     }
   ).finally(() => refs.mockRestore());
 });
@@ -434,9 +433,7 @@ test("an agent's `ends: step` card answered Done wakes it and never ends it", as
     [toDo(step, "I'll send the invoice")],
     { id: "matter_00000000f031", projects: ["test-bakery"], steps: [step] },
     async () => {
-      desk.db.run("update agent set status = 'stopped' where id = ?", [
-        personal,
-      ]);
+      desk.db.run("update agent set status = 'stopped' where id = ?", [worker]);
       const agent = register(desk, {
         brief: "Test brief: the bakery",
         runtime: "claude",
@@ -490,7 +487,7 @@ test("an assignment on a lone matter that closed is closed; one on a step no mat
     null,
     async () => {
       const startOn = (step: string) =>
-        openAssignment(desk, personal, { openedBy: "desk", steps: [step] });
+        openAssignment(desk, worker, { openedBy: "desk", steps: [step] });
       const ended = startOn(lone);
       const stays = startOn(open);
       await recordCorrection({
@@ -501,7 +498,7 @@ test("an assignment on a lone matter that closed is closed; one on a step no mat
       await endAgentsOnOverMatters(desk, readPeopleOnce());
       expect(byId(desk, ended).outcome).toBe(MATTER_DONE_OUTCOME);
       expect(byId(desk, stays).closed_at).toBeNull();
-      expect(agentOf(desk.db, personal)?.status).toBe("active");
+      expect(agentOf(desk.db, worker)?.status).toBe("active");
     }
   );
 });
@@ -528,9 +525,9 @@ test("a card asked in time keeps the assignment; none at 2 hours closes it with 
   // Its turn ends with a wait set (none set, it would be reminded): the agent takes one turn at a time.
   desk.db.run(
     "update turn set outcome = 'waited' where agent_id = ? and ended_at is null",
-    [personal]
+    [worker]
   );
-  await t.end(personal);
+  await t.end(worker);
   setSystemTime(new Date(clock().getTime() + 11 * MIN));
   const silent = await begin(desk, second);
   // Its first turn began on the agent's session.
@@ -539,7 +536,7 @@ test("a card asked in time keeps the assignment; none at 2 hours closes it with 
   await endAgentsWithoutDecision(desk);
   expect(byId(desk, asked).closed_at).toBeNull();
   expect(byId(desk, silent).outcome).toBe(NO_DECISION_OUTCOME);
-  const a = agentOf(desk.db, personal);
+  const a = agentOf(desk.db, worker);
   expect(a?.status).toBe("active");
   expect(t.fake.stopped).toEqual([a?.session ?? ""]);
   await withdrawOpenDecisions(desk.db, byId(desk, asked), "test over");
@@ -575,16 +572,15 @@ test("a hand-out whose first turn never began is not picked again", async () => 
   expect(byId(desk, second).matter_id).toBe("mat_b");
 });
 
-// Regression (c1-reply-owed-default-agent, #2443): with zero Personal agent and stopped legacy project agents left
-// stopped, reply-owed matters still hand out to the default registered agent with a live matter_work lease.
-test("c1-reply-owed-default-agent: with zero Personal agent, reply-owed matters hand out to the default registered agent while stopped legacy project agents stay stopped", async () => {
+// Regression (c1-reply-owed-default-agent, #2443): with its first worker ended and a stopped one left stopped,
+// reply-owed matters still hand out to the default registered agent with a live matter_work lease.
+test("c1-reply-owed-default-agent: reply-owed matters hand out to the default registered agent while a stopped agent stays stopped", async () => {
   const desk = deskOf();
-  desk.db.run("update agent set status = 'ended' where id = ?", [personal]);
+  desk.db.run("update agent set status = 'ended' where id = ?", [worker]);
   const stoppedLegacy = register(desk, { brief: "Legacy", runtime: "claude" });
-  desk.db.run(
-    "update agent set project = 'test-legacy', status = 'stopped' where id = ?",
-    [stoppedLegacy]
-  );
+  desk.db.run("update agent set status = 'stopped' where id = ?", [
+    stoppedLegacy,
+  ]);
   const defaultAgent = register(desk, {
     brief: "Default registered agent",
     name: "Default",
@@ -593,7 +589,7 @@ test("c1-reply-owed-default-agent: with zero Personal agent, reply-owed matters 
   MATTERS = [
     {
       ...matterOf("mat_reply_owed"),
-      // Reply-owed matter (no project): routes to default registered agent even with zero Personal agent.
+      // Reply-owed matter (no project): routes to the default registered agent.
       projects: [],
     },
   ];
@@ -632,7 +628,7 @@ test("the 2 hours run from the first turn's beginning, not the agent's creation"
   setSystemTime(new Date(clock().getTime() + 31 * MIN));
   await endAgentsWithoutDecision(desk);
   expect(byId(desk, id).outcome).toBe(NO_DECISION_OUTCOME);
-  expect(agentOf(desk.db, personal)?.status).toBe("active");
+  expect(agentOf(desk.db, worker)?.status).toBe("active");
 });
 
 test("regression case timed-close-swallows-his-words: no tick close while his words wait, handed or not; it closes once a turn read them", async () => {
@@ -664,7 +660,7 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
   setSystemTime(new Date(clock().getTime() + MIN));
   desk.db.run(
     "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?1, ?2, 'answer', ?3, ?3, 'waited')",
-    [personal, id, clock().toISOString()]
+    [worker, id, clock().toISOString()]
   );
   await endAgentsWithoutDecision(desk);
   expect(byId(desk, id).outcome).toBe(NO_DECISION_OUTCOME);
@@ -686,7 +682,7 @@ test("a worker whose retries are spent holds no close for his words: the close g
   for (let i = 0; i < 3; i += 1) {
     desk.db.run(
       "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?1, ?2, 'retry', ?3, ?3, 'failed')",
-      [personal, id, clock().toISOString()]
+      [worker, id, clock().toISOString()]
     );
   }
   await endAgentsWithoutDecision(desk);

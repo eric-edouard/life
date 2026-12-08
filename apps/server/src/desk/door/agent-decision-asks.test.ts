@@ -291,7 +291,7 @@ test("the first turn names his mode on its matter: prepare and tell, nothing for
   if (!s) {
     throw new Error("no assignment");
   }
-  const first = () => firstTurnOf({ project: null, role: null }, s);
+  const first = () => firstTurnOf({ role: null }, s);
   expect(first()).not.toContain("Test's mode here");
   recordInstruction({
     effect: "prepare",

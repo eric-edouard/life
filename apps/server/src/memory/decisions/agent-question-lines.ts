@@ -36,7 +36,7 @@ export const Asked = Ask.extend({
   kind: z.literal("asked"),
   /** The matter it was asked on, as the ask resolved it: the finder's pick (`prefer`) among the matters its `subject` step rides on; cards before it, or off a matter, have none. */
   matter: z.string().min(1).optional(),
-  /** The asking agent's project when asked (the desk's): his instructions on it hold on the card at its door, its gate and its push alike (`decisionInstructionsOf`). Cards before 4 Dec 2026, or of an agent with none, have none. */
+  /** The asking agent's project, on cards from 4 to 8 Dec 2026 only (no new card carries it): his instructions on it still hold on them at the gate and the push (`decisionInstructionsOf`). */
   project: z.string().min(1).optional(),
   schemaVersion: z.literal(DECISIONS_VERSION),
   /** The fingerprint of its matter's cited sources when asked (`sourceVersionsOf`), the desk's: a card on the same matter is asked again unanswered only once it changed (`repeatProblemOf`). Cards before 3 Dec 2026, or off a matter, have none. */

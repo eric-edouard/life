@@ -1,7 +1,10 @@
 import type { AgentRole } from "../core/names";
 import {
+  type AgentRow,
+  type AssignmentRow,
   agentInRole,
   isFull,
+  newestWorkerOn,
   runtimeOf,
   standingAgents,
 } from "../desk-store/desk-read";
@@ -11,14 +14,12 @@ import { insertAgent, openAssignment, register } from "./door/agent-actions";
 import { startBlockOf } from "./runtime-fallback";
 import type { Desk } from "./store/desk-writes";
 
-// The desk's standing roles (the main session, the caretaker, the Personal agent): the one place their agent is found, or
-// registered by the desk itself: the main session and the caretaker from the desk's start (`standUp`, his word of 22 Nov
-// 2026: "we should create a main agent, and then we should also create the caretaker"), the Personal agent when his word
-// needs one (an arrival no matter's agent takes, or his words told to an agent that ended, Direction's ruling of 21 Nov 2026); one at most of
-// each, never a second while one is active or stopped.
+// The desk's standing roles (the main session, the caretaker): the one place their agent is found, or registered by the
+// desk itself from its start (`standUp`, his word of 22 Nov 2026: "we should create a main agent, and then we should also
+// create the caretaker"); one at most of each, never a second while one is active or stopped.
 
-/** The Personal agent's brief when the desk registers it (`prompts/personal-brief.v1.md`, Direction's ruling of 21 Nov 2026): his words come in its events. */
-export const readPersonalBrief = () => briefText("personal-brief.v1");
+/** A worker's brief when the desk registers one itself (`prompts/worker-brief.v1.md`): his words come in its events. */
+export const readWorkerBrief = () => briefText("worker-brief.v1");
 
 /** The agent of `role` that holds its work now: active or stopped; none once it ended. */
 export function standingAgentOf(db: Desk["db"], role: AgentRole) {
@@ -59,15 +60,61 @@ export async function roleStartBlockOf(
   if (standingAgentOf(desk.db, role)) {
     return;
   }
-  const last = agentInRole(desk.db, role);
-  if (
-    last?.status === "ended" &&
+  return (
+    notStartedOf(agentInRole(desk.db, role), newestAt, `the ${role} agent`) ??
+    (await startBlockOf(desk, runtimeOf({ role })))
+  );
+}
+
+/** Why `what` (`last`, the newest of its kind) is not registered again: its first turn never began and nothing new came since it ended (`newestAt`). */
+function notStartedOf(
+  last: (AgentRow & Pick<AssignmentRow, "why_not_started">) | null,
+  newestAt: () => string,
+  what: string
+) {
+  return last?.status === "ended" &&
     last.why_not_started &&
     newestAt() <= (last.ended_at ?? "")
-  ) {
-    return `the ${role} agent did not start (${last.why_not_started}); what comes next tries again`;
+    ? `${what} did not start (${last.why_not_started}); what comes next tries again`
+    : undefined;
+}
+
+/** `roleStartBlockOf` for a worker the desk registers itself (`workerAssignmentOf`): none while one is active. */
+export async function workerStartBlockOf(desk: Desk, newestAt: () => string) {
+  if (defaultWorkerOf(desk.db)) {
+    return;
   }
-  return await startBlockOf(desk, runtimeOf({ role }));
+  return (
+    notStartedOf(
+      newestWorkerOn(desk.db, readWorkerBrief()),
+      newestAt,
+      "the worker"
+    ) ?? (await startBlockOf(desk, runtimeOf({})))
+  );
+}
+
+/**
+ * Where his words go when the agent they were told to ended (in the caller's transaction): the default worker's own
+ * open assignment, or one opened for it, or a new worker registered on the worker brief (`blocked`, from
+ * `workerStartBlockOf`, or a full desk, stops that).
+ */
+export function workerAssignmentOf(
+  desk: Desk,
+  blocked: string | undefined
+): { assignment: string } | { why: string } {
+  const { db } = desk;
+  const a = defaultWorkerOf(db);
+  if (!a && (blocked || isFull(db))) {
+    return { why: blocked ?? "the desk keeps 50 agents active at most" };
+  }
+  const id =
+    a?.id ??
+    register(desk, { brief: readWorkerBrief(), runtime: runtimeOf({}) });
+  return {
+    assignment:
+      ownAssignmentOf(db, id) ??
+      openAssignment(desk, id, { openedBy: "owner" }),
+  };
 }
 
 /**
@@ -106,6 +153,6 @@ export const ownAssignmentOf = (db: Desk["db"], agent: string) =>
     )
     .get(agent)?.id;
 
-/** The default active worker registered agent (no Personal agent needed, excludes `main` and `caretaker`). */
+/** The default active worker registered agent (excludes `main` and `caretaker`). */
 export const defaultWorkerOf = (db: Desk["db"]) =>
   selectWorkerOf(standingAgents(db))();

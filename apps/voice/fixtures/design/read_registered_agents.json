@@ -11,7 +11,6 @@
       },
       "notes": "Lease renewal.",
       "outcome": null,
-      "project": null,
       "runtime": "claude",
       "status": "waiting",
       "statusSince": "2026-11-19T14:02:00",
@@ -124,9 +123,9 @@
         "since": "2026-11-17T10:12:00",
         "tokens": 640000
       },
-      "name": "Personal agent",
-      "short": "Personal",
-      "role": "personal"
+      "name": "Errands agent",
+      "short": "Errands",
+      "role": null
     },
     {
       "amber": [],
@@ -139,7 +138,6 @@
       },
       "notes": "Kitchen quote.",
       "outcome": null,
-      "project": "halden",
       "runtime": "codex",
       "status": "waiting",
       "statusSince": "2026-11-19T14:02:00",

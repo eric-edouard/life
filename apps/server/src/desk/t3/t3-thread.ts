@@ -23,7 +23,7 @@ import {
   t3Of,
 } from "./t3-seat";
 
-// A matter's coding step in T3 Code (plan step 7, #2040): with his `desk.t3Seat` set, a project's agent hands its edits
+// A matter's coding step in T3 Code (plan step 7, #2040): with his `desk.t3Seat` set, an agent in his repo hands its edits
 // to one T3 thread per assignment (`code_in_t3`) and reads it back (`read_t3_thread`, data). The desk follows the thread
 // each poll: a run ended, a question or a pull request's change wakes the agent (`t3_thread.changed`, facts only), and
 // his own typing in it (T3's record of who wrote it, never the text) is his "I'm handling it" on the matter. Only his
@@ -67,7 +67,7 @@ async function readSendable(
   const repo = codingRepoOf(a);
   if (!repo) {
     throw new Error(
-      "Not done: only a project's agent whose folder is in one of his repos codes in T3."
+      "Not done: only an agent whose folder is in one of his repos codes in T3."
     );
   }
   if (readIsOwnerHolding()(s.matter_id)) {

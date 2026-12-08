@@ -52,7 +52,6 @@ import {
   type AgentNow,
   type AgentRead,
   agentsNow,
-  agentsOnProjects,
   agentsOnSteps,
 } from "./agents-now";
 import { readIsLifePluginOn } from "./claude-app-listing";
@@ -394,7 +393,7 @@ function partsOf(
       ...(a.link ? [a.link] : []),
       ...(a.amber.length > 0 ? [`amber: ${a.amber.join(", ")}`] : []),
     ].join(" · "),
-    name: `${a.id} [${a.status}] ${a.matter?.name ?? (a.project ? `project ${a.project}` : a.title)}`,
+    name: `${a.id} [${a.status}] ${a.matter?.name ?? a.title}`,
   };
 }
 
@@ -402,14 +401,6 @@ function partsOf(
 export const agentLine = (a: Parameters<typeof partsOf>[0]) => {
   const { detail, name } = partsOf(a);
   return `${name} · ${detail}`;
-};
-
-/** The lines of a read of the desk: nothing while it is off, one line saying so when its store is unreadable. */
-const linesOf = (read: DeskRead<AgentNow[]>) => {
-  if (read.state === "unreadable") {
-    return ["The desk's store could not be read."];
-  }
-  return read.state === "ok" ? read.value.map((a) => `- ${agentLine(a)}`) : [];
 };
 
 /** The Agents part of a matter's read: agents bound by `matter_id` or legacy step anchors, active first; none while the desk is off or unreadable. */
@@ -440,12 +431,6 @@ export function readAgentsOnSteps(steps: string[], people: People) {
       )
     : [];
 }
-
-/** The agents on a project (or each project of an area), active first. */
-export const agentLinesOnProjects = (projects: string[]) =>
-  linesOf(
-    readDesk((db) => agentsOnProjects(db, projects, clock().getTime()), [])
-  );
 
 /** The active agent holding a matter (by `matter_work` / `matter_id` or legacy step anchor), for `read_matters`: the desk read once with a `stamp`. */
 export function readActiveAgentOf() {

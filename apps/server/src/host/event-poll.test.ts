@@ -240,7 +240,7 @@ test("each ask carries the cards around it: what was asked, his answer and its d
   ]);
 });
 
-// Gap of 5 Dec 2026: with the Personal agent stopped, a confirmed arrival went to no one. The answerer polls the ones
+// Gap of 5 Dec 2026: with no agent to take it, a confirmed arrival went to no one. The answerer polls the ones
 // handed to it (`answerer_event`), from its cursor.
 // Regression (5 Dec 2026, answerer-first-poll): a first poll started at the newest row, so an arrival handed before the
 // watcher's first poll (or after it lost its cursor) was never delivered, its matter already marked offered.

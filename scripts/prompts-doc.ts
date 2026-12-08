@@ -272,12 +272,6 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Files and photos",
     when: "By day on arrival (`describeFilesOnArrival`), at night for recent files (`gather`), and in an Instagram import.",
   },
-  "personal-brief": {
-    frame: "brief",
-    input: "",
-    subgroup: "Briefs",
-    when: "When the desk registers his Personal agent (`readPersonalBrief`, `desk/role-agents.ts`).",
-  },
   "photo-description": {
     frame: "local",
     input: "",
@@ -302,6 +296,12 @@ export const CATALOG: Record<string, Entry> = {
     input: "After it, the agent's brief for the coding step.",
     subgroup: "Briefs",
     when: "Each T3 thread Life opens for a coding step (`desk/t3/t3-thread.ts`).",
+  },
+  "worker-brief": {
+    frame: "brief",
+    input: "",
+    subgroup: "Briefs",
+    when: "When the desk registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `desk/role-agents.ts`).",
   },
 };
 

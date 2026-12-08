@@ -9,12 +9,21 @@ import {
   agentOf,
   currentAssignmentOf,
   runtimeOf,
+  standingAgents,
 } from "../desk-store/desk-read";
 import { parkedSessionOf, runtimeFallbackOf } from "../desk-store/move-read";
+import { agentsNow } from "../host/agents-now";
+import { AgentChange } from "../records/registered-agent";
 import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
 import { insertAgent, openAssignment } from "./door/agent-actions";
 import { movedLinesOf, writeRuntimeBlocks } from "./door/agent-moves";
-import { roleAssignmentOf, roleStartBlockOf, standUp } from "./role-agents";
+import {
+  readWorkerBrief,
+  roleAssignmentOf,
+  roleStartBlockOf,
+  standUp,
+  workerStartBlockOf,
+} from "./role-agents";
 import {
   returnFromFallbacks,
   runnableAgentOf,
@@ -49,12 +58,22 @@ afterAll(() => {
 test("a role takes its own runtime from the settings, a role left out the desk's default", async () => {
   // Claude not driven: the caretaker still starts, pi being able to run (`startBlockOf`).
   expect(await roleStartBlockOf(desk, "caretaker", () => "")).toBeUndefined();
-  expect(await roleStartBlockOf(desk, "personal", () => "")).toBeUndefined();
+  expect(await roleStartBlockOf(desk, "main", () => "")).toBeUndefined();
   desk.runtimes.claude = fakeRuntime().runtime;
   roleAssignmentOf(desk, "caretaker", "fix what went wrong", undefined);
-  roleAssignmentOf(desk, "personal", "take his asks", undefined);
+  roleAssignmentOf(desk, "main", "answer his words", undefined);
   expect(agentInRole(desk.db, "caretaker")?.runtime).toBe("claude");
-  expect(agentInRole(desk.db, "personal")?.runtime).toBe("pi");
+  expect(agentInRole(desk.db, "main")?.runtime).toBe("pi");
+});
+
+// #2443: no Personal role and no project subject; an old change naming either is refused whole.
+test("a change naming a role or a project is refused by its schema", () => {
+  for (const extra of [{ role: "personal" }, { project: "test-shop" }]) {
+    expect(AgentChange.safeParse({ action: "start", ...extra }).success).toBe(
+      false
+    );
+  }
+  expect(AgentChange.safeParse({ action: "start" }).success).toBe(true);
 });
 
 test("the main session and the caretaker stand from the desk's start: an agent row with no assignment, so no turn; once each; none after one never began; a finished one stands again", () => {
@@ -118,19 +137,16 @@ test("the main session is marked so and runs at low effort unless one is set; an
   expect(sessionAgentOf(c).isMainSession).toBeUndefined();
 });
 
-test("a fresh install, no runtime in its settings: every role and every project's agent runs on pi", () => {
+test("a fresh install, no runtime in its settings: every role and every worker runs on pi", () => {
   setSettings({ desk: { runtimes: {} } });
   const { db } = desk;
   db.run("delete from assignment");
   db.run("delete from agent");
   standUp(desk, "main", "answer his words");
   standUp(desk, "caretaker", "fix what went wrong");
-  roleAssignmentOf(desk, "personal", "take his asks", undefined);
   expect(
-    (["main", "caretaker", "personal"] as const).map(
-      (r) => agentInRole(db, r)?.runtime
-    )
-  ).toEqual(["pi", "pi", "pi"]);
+    (["main", "caretaker"] as const).map((r) => agentInRole(db, r)?.runtime)
+  ).toEqual(["pi", "pi"]);
   expect(runtimeOf({})).toBe("pi");
   setSettings({
     desk: {
@@ -387,4 +403,48 @@ test("old-move-not-fallback: a switch at his word is never told as a trip home; 
   expect((await movedLinesOf(d, null, s, home ?? moved)).join("\n")).toContain(
     "you are back on it from pi"
   );
+});
+
+// The loop guard (`workerStartBlockOf`): a worker whose first turn never began is not registered again until a newer
+// orphan ask comes.
+test("an ended worker that never began blocks a new one until an ask newer than its end", async () => {
+  const { db } = desk;
+  db.run("update agent set status = 'ended' where status <> 'ended'");
+  const { id } = insertAgent(db, {
+    brief: readWorkerBrief(),
+    runtime: "pi",
+  });
+  const endedAt = "2026-12-06T10:00:00.000Z";
+  db.run(
+    "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, why_not_started, closed_at) values ('asg_loop', ?, ?, 'owner', '', 'never began', ?)",
+    [id, endedAt, endedAt]
+  );
+  db.run("update agent set status = 'ended', ended_at = ? where id = ?", [
+    endedAt,
+    id,
+  ]);
+  expect(await workerStartBlockOf(desk, () => endedAt)).toBe(
+    "the worker did not start (never began); what comes next tries again"
+  );
+  expect(
+    await workerStartBlockOf(desk, () => "2026-12-06T09:00:00.000Z")
+  ).toContain("did not start");
+  expect(
+    await workerStartBlockOf(desk, () => "2026-12-06T10:00:01.000Z")
+  ).toBeUndefined();
+});
+
+// #2443: a row stored with the retired `personal` role reads back as a worker (role null) everywhere.
+test("a stored personal role reads as no role through agentOf, standingAgents and agentsNow", () => {
+  const { db } = desk;
+  const { id } = insertAgent(db, {
+    brief: "an old personal one",
+    runtime: "pi",
+  });
+  db.run("update agent set role = 'personal' where id = ?", [id]);
+  expect(agentOf(db, id)?.role).toBeNull();
+  expect(standingAgents(db).find((a) => a.id === id)?.role).toBeNull();
+  expect(
+    agentsNow(db, clock().getTime()).find((a) => a.id === id)?.role
+  ).toBeNull();
 });

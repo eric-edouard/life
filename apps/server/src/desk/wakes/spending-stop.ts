@@ -128,10 +128,7 @@ export async function spendingStopNow(
 ): Promise<SpendingStop | "waits" | null> {
   // An assignment on a matter since folded works on the matter it went into.
   const matter = readMatterNow()(s.matter_id ?? undefined);
-  const instruction = budgetOf(
-    matter,
-    s.matter_id ? undefined : (agentOf(db, s.agent_id)?.project ?? undefined)
-  );
+  const instruction = budgetOf(matter);
   const spent = spentOf(db, s.id, instruction?.at);
   const usd = spent.usd + turnUsd;
   if (spent.isWaitingApproval) {

@@ -479,12 +479,11 @@ extension Decision {
     /// Life's own question, which Ask Life answers.
     public var conversationMatter: String? { isLifesOwn ? nil : matterID }
 
-    /// Who hears his own words on it (decision 75), as the answer names it ("Tell the Personal agent"): its holder by
+    /// Who hears his own words on it (decision 75), as the answer names it ("Tell the caretaker"): its holder by
     /// its standing role, any other agent "the agent"; Life on Life's own question.
     public func hearer(among agents: [RegisteredAgent]) -> String {
         if isLifesOwn { return "Life" }
         switch agents.first(where: { $0.id == agent })?.role {
-        case .personal?: return "the Personal agent"
         case .caretaker?: return "the caretaker"
         default: return "the agent"
         }

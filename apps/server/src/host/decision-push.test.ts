@@ -417,45 +417,6 @@ test('a project\'s "never push" reaches the push of a card on a matter of that p
   ]);
 });
 
-test("an agent's card with no matter pushes under its project's instructions, as its gate and its door read them", async () => {
-  open = cards(1);
-  await pushNewDecisions();
-  await forget();
-  recordInstruction({
-    effect: "interrupt",
-    said: "Always ping me about the roof.",
-    scope: "project:roof",
-    text: "Push the roof's cards.",
-  });
-  held.mockReturnValue(true);
-  const { id } = await requestDecision(
-    "planner",
-    {
-      context: "A made-up reason to ask.",
-      deadline: later(2).toISOString(),
-      options: [
-        { id: "yes", label: "Book it" },
-        { id: "no", label: "Wait" },
-      ],
-      question: "Book the roofer?",
-      title: "He has a slot.",
-    },
-    undefined,
-    undefined,
-    { project: "roof" }
-  );
-  await pushNewDecisionsIfChanged();
-  expect(push.mock.calls).toEqual([
-    [
-      {
-        kind: "decision.new",
-        level: "time-sensitive",
-        pushId: pushIdOf(id),
-      },
-    ],
-  ]);
-});
-
 // Regression case `guessed-person-gone-at-once`: his word naming a guessed person (a same-person correction, through
 // Ask Life) settled its card, but his phone kept showing it until the minute's look.
 test("his correction that settles a card removes it from his phone at once, through the same trigger", async () => {

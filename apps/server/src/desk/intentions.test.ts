@@ -12,13 +12,12 @@ afterEach(() => {
   setSystemTime();
 });
 
-test("his standing intention opens one assignment of the Personal agent, anchored on it, once; it closes when the intention is replaced", async () => {
+test("his standing intention opens one assignment of the worker, anchored on it, once; it closes when the intention is replaced", async () => {
   const t = setup();
   t.desk.runtimes = { claude: t.fake.runtime };
-  const personal = register(t.desk, {
-    brief: "Test: the Personal agent",
+  const worker = register(t.desk, {
+    brief: "Test: a worker",
     folder: t.dir,
-    role: "personal",
     runtime: "claude",
   });
   const said = "remind me to call Test Ana on her birthday";
@@ -45,7 +44,7 @@ test("his standing intention opens one assignment of the Personal agent, anchore
   await openIntentions(t.desk);
   await openIntentions(t.desk);
   expect(intentions()).toEqual([
-    { agent_id: personal, closed_at: null, opened_by: "owner", said },
+    { agent_id: worker, closed_at: null, opened_by: "owner", said },
   ]);
   recordInstruction({
     replaces: i.id,

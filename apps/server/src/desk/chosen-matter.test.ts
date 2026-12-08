@@ -122,7 +122,6 @@ test("a Start on a matter sharing its step with another binds directly by matter
         readFileSync(CORRECTIONS, "utf8").trim().split("\n").at(-1)
       ).toContain('"matter":"matter_00000000b826"');
       expect(agentOf(desk.db, first)?.status).toBe("active");
-      expect(agentOf(desk.db, second)?.project).toBeNull();
       // Holding is by matter_id: a Start on the other matter sharing `shared` goes to `first` cleanly, never colliding.
       expect(
         start(

@@ -63,14 +63,12 @@ export function isHeldOf(holds: readonly AgentHold[]) {
   };
 }
 
-/** An active registered agent runtime profile that can take matters (no project ownership, no Personal-agent requirement). */
+/** An active registered agent runtime profile that can take matters. */
 export interface StandingAgent {
   /** Whether this runtime profile can run coding steps in a repo worktree (default true). */
   canCode?: boolean;
   id: string;
   name: string | null;
-  /** Legacy column (ignored for ownership routing; null for new runtime profiles). */
-  project: string | null;
   role: AgentRole | null;
   runtime?: string;
 }
@@ -91,8 +89,7 @@ const isWorkerProfile = (a: Pick<StandingAgent, "role">) =>
  * Capability-based worker selection over active registered agents (`standing`, oldest first):
  * 1. Owner's per-matter pick (`ownerPick`), if active.
  * 2. Coding step (`needsCoding`): first coding-capable registered agent (`canCode !== false`).
- * 3. Default registered agent: first active worker profile (works with zero Personal agent, including reply-owed
- *    matters).
+ * 3. Default registered agent: first active worker profile (including reply-owed matters).
  * Pure.
  */
 export const selectWorkerOf =
@@ -113,16 +110,3 @@ export const selectWorkerOf =
     }
     return workers[0];
   };
-
-/**
- * Which registered agent profile takes a matter (`selectWorkerOf`): when `project` is given (a project with a repo from
- * `agentForMatterOf`), selects a coding-capable agent; otherwise selects the default registered agent (no project
- * ownership, no Personal-agent fallback). Owner's explicit `ownerPick` always wins. Pure.
- */
-export const agentForOf =
-  (standing: readonly StandingAgent[]) =>
-  (project: string | undefined, ownerPick?: string) =>
-    selectWorkerOf(standing)({
-      needsCoding: Boolean(project),
-      ownerPick,
-    });

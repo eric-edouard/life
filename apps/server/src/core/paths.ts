@@ -136,7 +136,7 @@ export const DESK_STORE = join(LIFE_STATE_DIR, "desk", "desk.sqlite");
 export const DESK_WRITTEN = join(LIFE_STATE_DIR, "desk", "written.stamp");
 /** Agents' acts beyond reading, one line each (`core/agent-acts.ts`). */
 export const AGENT_ACTS = join(LIFE_STATE_DIR, "desk", "agent-acts.jsonl");
-/** Where an agent started with no folder (and no repo of its project on the Mac) runs: a folder of its own, `<agt_…>`, made by the desk. */
+/** Where an agent started with no folder runs: a folder of its own, `<agt_…>`, made by the desk. */
 export const DESK_AGENT_FOLDERS = join(LIFE_STATE_DIR, "desk", "agents");
 /** A coding agent's own git worktree of its project's repo, on any runtime, `<agt_…>` (`desk/t3/coding-worktree.ts`): where its sessions run, never his checkout. */
 export const DESK_WORKTREES = join(LIFE_STATE_DIR, "desk", "worktrees");

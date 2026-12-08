@@ -194,7 +194,7 @@ async function setUp() {
     throw new Error(`port ${PORT} is taken: set LIFE_PORT`);
   }
   await execOk(["bun", join(REPO, "scripts/demo.ts"), demo], { env });
-  // A matter's Start goes to the agent that takes it: the demo's Personal agent stands first, its own first turn waiting.
+  // A matter's Start goes to the agent that takes it: the demo's worker stands first, its own first turn waiting.
   const src = join(REPO, "apps/server/src/desk");
   await execOk(
     [
@@ -203,7 +203,7 @@ async function setUp() {
       `import { register } from "${src}/door/agent-actions";
 import { openDesk } from "${src}/store/desk-writes";
 const db = openDesk();
-const id = register({ db, runtimes: {} }, { brief: "Demo: the Personal agent", name: "Personal", role: "personal", runtime: "${process.env.LIFE_DEMO_RUNTIME ?? "claude"}" });
+const id = register({ db, runtimes: {} }, { brief: "Demo: a worker", name: "Errands", runtime: "${process.env.LIFE_DEMO_RUNTIME ?? "claude"}" });
 db.run("update assignment set wait_until = '2099-01-01T00:00:00.000Z' where agent_id = ?", [id]);`,
     ],
     { env }

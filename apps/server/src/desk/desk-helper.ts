@@ -92,8 +92,8 @@ export async function desk() {
 
 /**
  * The desk opened as its helper opens it, under its lock: the store brought to its shape (`runStoreSteps`), turns a
- * restart cut ended, each one-off project's handoff held, then its door. The helper's loop and the replay's one event
- * (`replay-desk.ts`) both start here.
+ * restart cut ended, the asks answered from outside still waiting resumed (`resumeOutsideAsks`), then its door. The
+ * helper's loop and the replay's one event (`replay-desk.ts`) both start here.
  */
 export async function openDeskHelper(): Promise<Desk> {
   await hold("desk");

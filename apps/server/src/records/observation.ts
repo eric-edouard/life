@@ -213,7 +213,7 @@ export type Cut = z.infer<typeof Cut>;
  * (`importantIdsOf`); his word only, never Life's or an agent's. `matter-icon` is his pick of a matter's icon, pinned by
  * its steps: the latest for a matter wins, null gives it back to Life's pick (`chosenIconsOf`); his word only.
  * `matter-project` is his word of which project of his directory a matter is of, pinned by its steps: the latest for a
- * matter wins, and its projects are that one alone (`matterBookOf`), so the agent that takes it follows (`agentForOf`);
+ * matter wins, and its projects are that one alone (`matterBookOf`), so the worker that takes it follows (`agentForMatterOf`);
  * his word only. `matter-reopened` is his Reopen on a closed matter, pinned by its steps: every `outdated` on them
  * before it is lifted (`outdatedBy`), a link whose evidence came before it ends nothing (`readMatterRecords`), and a
  * Life draft reading the matter over before it is dropped (`readMatterPins`); a later `outdated` closes them again.

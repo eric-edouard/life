@@ -142,10 +142,10 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
     return done;
   },
   says: [
-    'His token only, his ask of the desk: start on a matter (`step`; his words its goal), start an agent on a project or as the Personal agent (`role` `personal`, one at most; his words its brief), `stop` or `resume` one, `re_point`, `rename`, `change_model`, `continue_on_mac` (his app only). The desk acts within seconds; returns what it did or why not. Each change: `fetch("ask/change_registered_agent")`.',
+    'His token only, his ask of the desk: start on a matter (`step`; his words its goal), start a new agent (his words its brief), `stop` or `resume` one, `re_point`, `rename`, `change_model`, `continue_on_mac` (his app only). The desk acts within seconds; returns what it did or why not. Each change: `fetch("ask/change_registered_agent")`.',
     [
-      "Start on a matter (`step`: the matter's id or a step's; it goes to the agent that takes it: its project's, else the Personal agent; his words, verbatim, are its goal, saved as his), or start a new agent on a project (in `folder`, else its project's repo, else a folder of its own) or as the Personal agent (`role` `personal`, one at most), with `name`, `runtime`, `model`, `effort`, else the desk's defaults, his words its brief; `stop` or `resume` one; `re_point` it to another",
-      "subject (`role` `personal`: an agent he started becomes the Personal agent, refused while another is); `rename` it (`name`); `change_model`; `continue_on_mac` (his app only). Recorded as his ask of the desk, which acts within seconds; returns what it did or why not.",
+      "Start on a matter (`step`: the matter's id or a step's; it goes to the agent that takes it: a coding-capable one when its project has a repo, else the default; his words, verbatim, are its goal, saved as his), or start a new agent (in `folder`, else a folder of its own), with `name`, `runtime`, `model`, `effort`, else the desk's defaults, his words its brief; `stop` or `resume` one; `re_point` it to another",
+      "matter (`step`); `rename` it (`name`); `change_model`; `continue_on_mac` (his app only). Recorded as his ask of the desk, which acts within seconds; returns what it did or why not.",
     ].join(" "),
   ],
 });

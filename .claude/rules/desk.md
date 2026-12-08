@@ -70,18 +70,17 @@ the asks answerer stands (`pollArrivals`, `answerer_event`).
 
 His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the only dispatcher.
 
-- It creates an agent only on his word: a project's (a one-off project's once: `openOneOffProject`), or
-  the Personal agent (one at most, home `<agentsRepo>/personal/`). It wakes a session on its events, his answer or its
-  deadline.
+- It creates an agent only on his word (a one-off project's once: `openOneOffProject`). It wakes a session on its
+  events, his answer or its deadline.
 - An agent's quiet line is written only by the door (`set_wait`, `write_notes`), never by the caretaker.
 - The main session and the caretaker stand from the desk's start (`standUp`), running no turn until his
   words or complaint.
-- With none standing, the desk registers the Personal agent for a confirmed arrival no agent takes, or his words to an
-  ended agent. `desk/role-agents.ts` is the one start of a standing role.
+- With no worker active, the desk registers one on the worker brief for his words to an ended agent
+  (`workerAssignmentOf`). `desk/role-agents.ts` is the one start of a standing role or such a worker.
 - An `intention` instruction opens one assignment on a standing agent and starts none (`openIntentions`;
   closed when replaced or past `until`).
-- A matter is never an agent: it is an assignment of the agent that takes it (`agentForOf`, his `matter-project` word
-  first).
+- A matter is never an agent: it is an assignment of the worker that takes it (`selectWorkerOf`: his pick, a coding
+  worker for a repo, else the first).
 - An agent gets a matter on his Start, or from the hand-out, only one of his (`isOneOfHis`, `handOutOf`,
   `desk/wakes/hand-out.ts`), while fewer than `WORKING_AT_ONCE` handed-out assignments still work and within
   the month's amount; no pace setting (#2038). His own new matter gets no Start card; another's waits for
@@ -117,7 +116,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   working on Life's code (`hand_life_work`: `ui` for look and screens only, else `core`), once per ask; so does the
   caretaker, for a complaint whose cause is in Life's code. Life sends once: one row per ask (`life_work_handoff`, so a turn re-run after a restart never sends it again), no wake; on his yes (`follow_life_work`, the main session's on his words) it tells him once it is live, by what the running code and the phone's build carry (`life-work-shipped.json`), never by reading T3 or GitHub; he follows it in T3.
 - An agent changes a project's repo only on a card he approved, never writes its notes there, and never starts a
-  session of its own. The Personal agent may draft to a project's work contacts until it has an agent.
+  session of its own.
 - The night, the watcher, the connector and recorded content never start an agent.
 - Life gives an agent a brief, the door and the send guard, nothing else (on pi also the connector's reads at the door,
   `pi-subagent.ts`, `web_search`). The rest is its runtime's permissions and his rules.
@@ -163,8 +162,8 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 
 ## Matters' workers and wakes (#2443, the owner's yes of 6 Dec 2026)
 
-- Registered agents are runtime profiles (runtime, model, permissions, brief): no `agent.project`, no Personal
-  fallback for a matter, no fold. A matter step's need picks its worker (`selectWorkerOf`: his pick; a coding step, a
+- Registered agents are runtime profiles (runtime, model, permissions, brief): no project, no role but the
+  standing `main` and `caretaker`, no fold. A matter step's need picks its worker (`selectWorkerOf`: his pick; a coding step, a
   coding-capable agent in a worktree of the repo; else the default agent); the desk keeps one `matter_work` row per
   matter (worker, session, lease, last result).
 - `open_matter` on the desk door replaced `promote` and one-off projects: an agent opens a matter from his ask, goal

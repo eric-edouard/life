@@ -4,13 +4,13 @@ import { HOUR } from "../../core/clock";
 import { DESK_AGENT } from "../../core/names";
 import { PUSH_ID } from "../../core/push";
 import { setSettings } from "../../core/settings";
-import { agentInRole } from "../../desk-store/desk-read";
+import { agentInRole, agentOf } from "../../desk-store/desk-read";
 import { ASK_SPOKEN } from "../../events/events";
 import { ask, asksFor } from "../../host/asks";
 import { LEDGER } from "../../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../../sources/voice-server/voice-server-push";
-import { standingAgentOf } from "../role-agents";
+import { defaultWorkerOf, readWorkerBrief } from "../role-agents";
 import {
   closeAssignmentRow,
   readSpokenAsksCursor,
@@ -147,7 +147,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
     );
     expect(ids[1]).toBe(ids[0]);
     // No agent was woken for it.
-    expect(standingAgentOf(d.s.desk.db, "personal")).toBeUndefined();
+    expect(defaultWorkerOf(d.s.desk.db)).toBeUndefined();
   } finally {
     pushes.mockRestore();
   }
@@ -289,8 +289,9 @@ test("a spoken ask from over an hour ago, or one an agent was handed before, nev
   }
 });
 
-// life#1103: his words told to an agent that then ended waited for good; they go to the Personal agent.
-test("his words told to one agent go there; its agent ended, to the Personal agent", async () => {
+// life#1103: his words told to an agent that then ended waited for good; they go to a worker, registered with no role
+// on the worker brief while none is active.
+test("his words told to one agent go there; its agent ended, to a worker the desk registers, with no role", async () => {
   const d = deskOf();
   d.s.desk.runtimes.claude = d.s.fake.runtime;
   setSettings({ desk: { defaultRuntime: "claude", runtimes: {} } });
@@ -312,17 +313,17 @@ test("his words told to one agent go there; its agent ended, to the Personal age
   const kept = told("book the test dentist");
   await d.receive();
   expect(events()).toEqual([[to, kept, { to, why: "told" }]]);
-  // Its agent ends: the unhanded ask is given back, and both it and a later one go to Personal.
+  // Its agent ends: the unhanded ask is given back, and both it and a later one go to the new worker.
   closeAssignmentRow(d.s.desk.db, to, { outcome: "done" });
   const late = told("move the test appointment");
   await d.receive();
-  const personal = asgOf(
-    d.s.desk,
-    standingAgentOf(d.s.desk.db, "personal")?.id ?? ""
-  );
+  const worker = defaultWorkerOf(d.s.desk.db);
+  expect(worker?.role).toBeNull();
+  expect(agentOf(d.s.desk.db, worker?.id ?? "")?.brief).toBe(readWorkerBrief());
+  const on = asgOf(d.s.desk, worker?.id ?? "");
   expect(events()).toEqual([
-    [personal, kept, { to, why: "told" }],
-    [personal, late, { to, why: "told" }],
+    [on, kept, { to, why: "told" }],
+    [on, late, { to, why: "told" }],
   ]);
   expect(readSpokenAsksCursor(d.s.desk.db).waiting).toEqual([]);
   // No thread entry: the main session wrote his.

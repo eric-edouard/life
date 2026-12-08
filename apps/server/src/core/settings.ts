@@ -184,7 +184,7 @@ export const Settings = z
      * with when it names none; none given, the runtime's own default. `defaultRuntime`: a start that names none; left
      * out, pi (`BUILT_IN_RUNTIME`: every install has it, so nothing asks for Claude or Codex).
      * `roleRuntimes`: per standing role (`AgentRole`), the runtime its agent starts on when the start names none; a role
-     * left out, and every project's agent, takes `defaultRuntime` (the owner's word of 22 Nov 2026). A runtime named here
+     * left out, and every worker, takes `defaultRuntime` (the owner's word of 22 Nov 2026). A runtime named here
      * that can't run falls to pi (`desk/runtime-fallback.ts`).
      * `agentPostRepos`: the GitHub repos (`owner/name`) where an agent of his own Life may comment, open an issue or review
      * by itself, each post ending with `AGENT_POST_SIGNATURE` (`desk/door/send-guard.ts`); absent means none.
@@ -317,7 +317,7 @@ export const Settings = z
       .optional(),
     /** His preferences (`core/preferences.ts`): only those he changed; the rest are `PREFERENCE_DEFAULTS` (`readPreferences`). */
     preferences: Preferences.optional(),
-    /** The folder holding his code repos, `~/` allowed: where a project's agent starts, in the repo it names (`change-registered-agent.ts`); never read into memory. */
+    /** The folder holding his code repos, `~/` allowed: where a coding step's worktree starts from, in the repo its project names (`readRepoFolder`); never read into memory. */
     reposFolder: z.string().optional(),
     /** The sources he turned on, by name: no other is read, searched or shown. */
     sources: z.array(SourceName).default([]),

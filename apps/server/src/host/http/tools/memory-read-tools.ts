@@ -17,7 +17,6 @@ import { personalParts } from "../../../personal/person-parts";
 import { isoDateTime } from "../../../records/fields";
 import { readPublishedMeeting } from "../../appointments-calendar";
 import { readPeopleAndOrganizations } from "../../matter-rows";
-import { agentLinesOnProjects } from "../../registered-agents";
 import { connectorTool, Day, type LifeServer, toolPageOf } from "../mcp-tool";
 
 // The connector's reads of his memory: search, open by id, a day, people and organizations, an area, chats, places,
@@ -160,8 +159,8 @@ export const MEMORY_READ_TOOLS = [
       name: z.string().min(1).describe("Area or project id or name"),
     }),
     name: "read_area_page",
-    run: ({ name }) => area(name, agentLinesOnProjects),
-    says: "For a project or a part of his life (a business, the house, health): its area page and its latest observations, then the registered agents on it. A project's id or name reads its area, after the project's line; a name that is neither lists the ids.",
+    run: ({ name }) => area(name),
+    says: "For a project or a part of his life (a business, the house, health): its area page and its latest observations. A project's id or name reads its area, after the project's line; a name that is neither lists the ids.",
     surfaces: ["connector", "reads"],
   }),
   connectorTool({

@@ -28,7 +28,6 @@ test("the quiet line: the door's set_wait and write_notes write it when given `d
   const id = register(t.desk, {
     brief: "Test: tidy the made-up recipe folder",
     folder: t.dir,
-    project: "test-recipes",
     runtime: "fake",
   });
   expect(lineOf(t.desk.db, id)).toEqual({ doing: null, eta: null });
@@ -402,7 +401,6 @@ test("the quiet line's rules, in code: 80 characters, no link, no tool name; a r
   const id = register(t.desk, {
     brief: "Test: tidy the made-up recipe folder",
     folder: t.dir,
-    project: "test-recipes",
     runtime: "fake",
   });
   const refusals = await Promise.all(

@@ -226,8 +226,8 @@ export type TurnOutcome =
 
 /**
  * His word about a registered agent (`change_registered_agent`), as stored in his ask for the desk (`after.agentChange`):
- * start one on a subject (exactly one of a matter's `steps`, its anchors, which go to the agent that takes the matter,
- * `agentForOf`; a `project`; or `role` `personal`, the Personal agent), stop, resume, re-point, rename (`name`), change its
+ * start one (on a matter's `steps`, its anchors, which go to the worker that takes the matter, `selectWorkerOf`; with
+ * none, a new worker), stop, resume, re-point (onto a matter's `steps`), rename (`name`), change its
  * model, move (`hand_over`: a matter's `steps` to a new agent on a `runtime` or to the `agent` he names; or an `agent`
  * to a `runtime`), or open its session on his Mac (`continue_on_mac`, his token only). The desk applies it once (`desk/door/agent-changes.ts`, a move in `desk/door/agent-moves.ts`).
  */
@@ -253,8 +253,6 @@ export const AgentChange = z
     matter: z.string().min(1).optional(),
     model: z.string().min(1).optional(),
     name: z.string().min(1).max(60).optional(),
-    project: z.string().min(1).optional(),
-    role: z.enum(["personal"]).optional(),
     runtime: z.string().min(1).optional(),
     steps: z.array(z.string().min(1)).min(1).optional(),
   })

@@ -64,10 +64,10 @@ const BRIEFS = new Set([
   "life-work-opening.v1",
   "main-session-steer.v1",
   "main-session.v2",
-  "personal-brief.v1",
   "setup-interview.v1",
   "spending-stop.v1",
   "t3-thread-opening.v1",
+  "worker-brief.v1",
 ]);
 /** Double-quoted text: examples and words cited, where any pronoun may stand. */
 const QUOTED = /"[^"\n]*"|“[^”\n]*”/g;
