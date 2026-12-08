@@ -300,15 +300,3 @@ private func header(_ seen: Seen, _ name: String) -> String? {
     #expect(sent.timeout == 60)
     await #expect(throws: MCPError.gone) { try await mcp.readChatFile("cf_offloaded", form: .full) }
 }
-
-/// A read may take its own timeout (the held poll waits longer than a read's 10 s); every other read keeps the 10 s.
-@Test func aReadTakesItsOwnTimeout() async throws {
-    let timeouts = Mutex<[TimeInterval]>([])
-    let mcp = client(host: newHost()) { request in
-        timeouts.withLock { $0.append(request.timeout) }
-        return .json(resultMessage("ok"))
-    }
-    _ = try await mcp.call("read_new_events", ["wait": 50000], timeout: 65)
-    _ = try await mcp.call("read_inbox")
-    #expect(timeouts.withLock { $0 } == [65, MCPClient.readTimeoutSeconds])
-}

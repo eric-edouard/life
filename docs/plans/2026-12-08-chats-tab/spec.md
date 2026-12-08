@@ -4356,6 +4356,15 @@ Delete for me, Unhide and Open in <app>; the reaction bar, swipe to reply and Re
 D, because each needs D's composer or a card to send and "C sends nothing". P5 (the card head's "See full chat") moves
 to D with its behaviour (§11.1).
 
+**C's Kit wire lands after A and B (piece C3b).** Wire models are tested against server-written fixtures (#2640), and
+`read_chat_list*` / `read_chat_page*` and `messaging_rows` exist only once A and B are on main. So C3 ships the file
+door alone (`files()`' query items and `timeout`, 410 as `MCPError.gone`, `readChatFile`), and piece C3b, built on a
+main holding A and B, ships the rest of the Kit row: `Messaging/` models and `ChatRef` with the fixture decodes and the
+new enums in `lifesEnumsAreTheServers`; `call()`'s per-call read `timeout` together with `pollChatChanges(wait:)`, its
+only caller; `MainSessionWire`'s `messagingRows`, `chat`, `person` and `phoneSettingsAreTheServers`;
+`LifeRefPage.chat`, `LifeLink.Kind.chat` and cases `chat-ref-in-answer-opens-page` and `msg-ref-keeps-evidence`.
+No hand-made wire shape stands in before then.
+
 **Files:**
 
 | Area | Files |

@@ -7,7 +7,7 @@ import MacLink
 public struct MCPClient: Sendable {
     static let protocolVersion = "2026-07-28"
     /// A read gives up after this many seconds of silence: the Mac is asleep or the tunnel is down.
-    public static let readTimeoutSeconds: TimeInterval = 10
+    static let readTimeoutSeconds: TimeInterval = 10
     /// A call with progress (an answer, an agent change, an edit) gives up after this many seconds with no byte: an idle
     /// timeout, so the stream's steady progress keeps it alive.
     static let actionIdleTimeoutSeconds: TimeInterval = 15
@@ -29,16 +29,14 @@ public struct MCPClient: Sendable {
     /// The tool's answer text (JSON, as the tool wrote it). `onProgress` gets each progress message of the stream. `answerKey`
     /// is the one key of one tap of his, the same on every repeat of it: Life then answers a repeat with the first answer's result.
     /// `origin`: the Life the call was decided for (`PairedLife`); it goes there with that Life's bearer or not at all.
-    /// Nil: the Life paired now. `timeout`: a read's, for one that may rightly stay quiet longer (a held poll).
+    /// Nil: the Life paired now.
     public func call(
         _ tool: String, _ arguments: some Encodable & Sendable = [String: String](), answerKey: String? = nil,
-        at origin: URL? = nil, clientID: String? = nil, timeout: TimeInterval = readTimeoutSeconds,
-        onProgress: (@Sendable (Data) -> Void)? = nil
+        at origin: URL? = nil, clientID: String? = nil, onProgress: (@Sendable (Data) -> Void)? = nil
     ) async throws -> String {
         do {
             return try await attempt(
-                tool, arguments, answerKey: answerKey, at: origin, clientID: clientID, timeout: timeout,
-                onProgress: onProgress)
+                tool, arguments, answerKey: answerKey, at: origin, clientID: clientID, onProgress: onProgress)
         } catch {
             // A call with no progress streamed is recorded here, whatever the tool (`life.call.failed`); one that acts
             // streams its steps, so its failure is its `life.action`'s, and recording both would count one twice.
@@ -52,7 +50,7 @@ public struct MCPClient: Sendable {
 
     private func attempt(
         _ tool: String, _ arguments: some Encodable & Sendable, answerKey: String?, at origin: URL?,
-        clientID: String?, timeout: TimeInterval, onProgress: (@Sendable (Data) -> Void)?
+        clientID: String?, onProgress: (@Sendable (Data) -> Void)?
     ) async throws -> String {
         let token = onProgress == nil ? nil : UUID().uuidString
         let body = try JSONEncoder().encode(
@@ -66,7 +64,7 @@ public struct MCPClient: Sendable {
             request.macLink = pairing.macLink
             request.httpMethod = "POST"
             request.httpBody = body
-            request.timeoutInterval = onProgress == nil ? timeout : Self.actionIdleTimeoutSeconds
+            request.timeoutInterval = onProgress == nil ? Self.readTimeoutSeconds : Self.actionIdleTimeoutSeconds
             for (name, value) in [
                 ("authorization", "Bearer \(bearer)"), ("content-type", "application/json"),
                 ("accept", "application/json, text/event-stream"), ("mcp-protocol-version", Self.protocolVersion),
