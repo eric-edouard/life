@@ -35,13 +35,9 @@ struct LaunchSplashOverlay: View {
             phase = .visible
             do {
                 try await Task.sleep(for: .milliseconds(160))
-                withAnimation(Motion.splashDismiss) {
-                    phase = .fadingMark
-                }
+                Motion.animate(Motion.splashDismiss) { phase = .fadingMark }
                 try await Task.sleep(for: .milliseconds(260))
-                withAnimation(Motion.standard) {
-                    phase = .fadingCanvas
-                }
+                Motion.animate { phase = .fadingCanvas }
                 try await Task.sleep(for: .milliseconds(300))
                 phase = .done
             } catch {

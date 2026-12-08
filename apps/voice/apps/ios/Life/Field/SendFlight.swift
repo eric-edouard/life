@@ -62,7 +62,7 @@ final class SendFlight {
         guard isFirst else { return }
         DispatchQueue.main.async {
             guard self.flight?.entryID == entryID else { return }
-            withAnimation(Motion.sendFlight) {
+            Motion.animate(Motion.sendFlight) {
                 self.flight?.hasLeft = true
             } completion: {
                 if self.flight?.entryID == entryID { self.flight = nil }

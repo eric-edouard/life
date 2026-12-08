@@ -153,7 +153,7 @@ struct AttachmentTray: View {
 
     private func remove(_ attachment: AskAttachment) -> some View {
         Button {
-            withAnimation(Motion.standard) { attachments.removeAll { $0.id == attachment.id } }
+            Motion.animate { attachments.removeAll { $0.id == attachment.id } }
         } label: {
             Glyph(.close, size: 10).foregroundStyle(Palette.fg)
                 .frame(width: Metrics.attachRemove, height: Metrics.attachRemove)
