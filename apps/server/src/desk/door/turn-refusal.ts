@@ -177,6 +177,7 @@ const MAIN_TOOLS = new Set([
   "read_assignment",
   "record_instruction",
   "hand_life_work",
+  "follow_life_work",
   "tell_agent",
   "tell_life",
 ]);

@@ -22,6 +22,7 @@ import type { T3 } from "./t3-seat";
 // Life work on a made-up `t3`: his words sent once per ask to his `ui` or `core` thread, after Life's rules; nothing when off.
 
 const WORK = { core: "t-core", ui: "t-ui" };
+const ID_IN = /lw_[0-9a-f]{10}/;
 
 /** A made-up `t3` whose `thread send <id>` appends `<id>` and the message to `sends`. */
 function fakeT3() {
@@ -55,7 +56,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
       WORK,
       t3
     )
-  ).toEqual({ thread: "t-ui" });
+  ).toMatchObject({ thread: "t-ui" });
   expect(sends()).toStartWith("to t-ui\n");
   expect(sends()).toContain("stay out of the code, tests, commits");
   expect(sends()).toContain("The answer's font is too small");
@@ -69,7 +70,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
       WORK,
       t3
     )
-  ).toEqual({ thread: "t-ui" });
+  ).toMatchObject({ thread: "t-ui" });
   // Another ask steered into the same turn is its own send.
   await handLifeWork(
     desk,
@@ -123,7 +124,7 @@ test("an ask handed before a restart is never handed again after it", async () =
   const restarted = { ...desk, db: openDesk(path) };
   expect(
     await handLifeWork(restarted, "ask:k1 fix it", "core", "brief", WORK, t3)
-  ).toEqual({ thread: "t-core" });
+  ).toMatchObject({ thread: "t-core" });
   expect(countOf(sends())).toBe(1);
   // Two calls of one ask at once: one message; the second, like one cut by a crash before T3 confirmed, is told it may
   // not have reached the thread.
@@ -149,8 +150,12 @@ test("through the door: the main session alone, on his own words, sends it once 
     const worker = register(t.desk, { brief: "Test brief", runtime: "pi" });
     await askedOf(t, words, async (ref) => {
       const main = agentInRole(t.desk.db, "main")?.id ?? "";
-      const call = (id: string, said: string) =>
-        callDoorOf(t, id, "hand_life_work", { brief: words, said, to: "core" });
+      const call = (agent: string, said: string) =>
+        callDoorOf(t, agent, "hand_life_work", {
+          brief: words,
+          said,
+          to: "core",
+        });
       expect(await call(main, "Not the owner's words.")).toContain(
         "must be his own words"
       );
@@ -161,6 +166,26 @@ test("through the door: the main session alone, on his own words, sends it once 
       // Another quote of the same ask is the same ask (keyed by the ask, never the words quoted).
       expect(await call(main, "repeats its first line")).toContain("t-core");
       expect(countOf(sends())).toBe(1);
+      // The thread is told how the finished work names itself, so Life knows when it is live.
+      const id = ID_IN.exec(await call(main, words))?.[0] ?? "";
+      expect(sends()).toContain(
+        `"${id}" to apps/server/src/desk/t3/life-work-shipped.json`
+      );
+      // His yes to be told: the main session's alone, on his words, kept under his ask.
+      const follow = (agent: string, said: string) =>
+        callDoorOf(t, agent, "follow_life_work", {
+          id,
+          said,
+          what: "Answers say it once",
+        });
+      expect(await follow(worker, words)).toContain("the main session's alone");
+      expect(await follow(main, "Not the owner's words.")).toContain(
+        "must be his own words"
+      );
+      expect(await follow(main, words)).toContain(id);
+      expect(t.desk.db.query("select id from life_work_follow").all()).toEqual([
+        { id },
+      ]);
       t.fake.hear(ref, { kind: "words", text: "Sent." });
     });
   } finally {

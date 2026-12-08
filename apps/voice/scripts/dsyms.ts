@@ -1,12 +1,14 @@
 // The dSYM store: every build installed on the phone or the Watch keeps its dSYMs here, outside any
-// worktree, as <STORE>/<binary UUID>/<name>.dSYM beside a build.json (commit, date, UUIDs).
-// install-phone.ts fills it; symbolicate.ts reads it.
+// worktree, as <STORE>/<binary UUID>/<name>.dSYM beside a build.json (commit, date, UUIDs, and the Life work it carries
+// on the phone: `life-work-live.ts` tells him once the phone runs it). install-phone.ts and the OTA build fill it;
+// symbolicate.ts and Life's desk read it.
 
 import { existsSync } from "node:fs";
 import { cp, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname } from "node:path";
 import { clock } from "@life/server/src/core/clock";
+import shipped from "@life/server/src/desk/t3/life-work-shipped.json";
 import { $, Glob } from "bun";
 
 const STORE = `${homedir()}/Library/Application Support/Life/voice/dsyms`;
@@ -53,6 +55,9 @@ export async function archive(dir: string, pattern: string, commit: string) {
       [...found].map(([uuid, d]) => [uuid, basename(d.bundle)])
     ),
     commit,
+    lifeWork: Object.entries(shipped as Record<string, string[]>)
+      .filter(([, where]) => where.includes("phone"))
+      .map(([id]) => id),
   };
   await Promise.all(
     [...found].map(async ([uuid, { bundle }]) => {

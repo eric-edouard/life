@@ -133,6 +133,7 @@ export const VoiceServerStatus = z.object({
   phoneHeartbeat: z
     .object({
       backlog: z.object({ pages: z.number().nullish() }).nullish(),
+      build: z.object({ executableUUID: z.string().nullish() }).nullish(),
       focus: z.boolean().nullish(),
       observedAt: z.string().nullish(),
       onCall: z.boolean().nullish(),
