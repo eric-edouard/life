@@ -111,25 +111,19 @@ export function mergeFailedPictureSources(
   if (failed.size === 0) {
     return { kept, people };
   }
-  for (const [ref, prevList] of Object.entries(previous)) {
-    if (!isPersonNow(ref)) {
-      continue;
+  const carried = Object.entries(previous)
+    .filter(([ref]) => isPersonNow(ref))
+    .flatMap(([ref, list]) =>
+      list
+        .filter((e) => failed.has(e.source) && hasFile(pictureFileOf(e.id)))
+        .map((entry) => ({ entry, ref }))
+    );
+  for (const { entry, ref } of carried) {
+    const list = people[ref] ?? [];
+    if (!list.some((p) => p.id === entry.id)) {
+      people[ref] = [...list, entry];
     }
-    for (const entry of prevList) {
-      if (!failed.has(entry.source)) {
-        continue;
-      }
-      const file = pictureFileOf(entry.id);
-      if (!hasFile(file)) {
-        continue;
-      }
-      const list = people[ref] ?? [];
-      if (!list.some((p) => p.id === entry.id)) {
-        list.push(entry);
-        people[ref] = list;
-      }
-      kept.add(file);
-    }
+    kept.add(pictureFileOf(entry.id));
   }
   return { kept, people };
 }
