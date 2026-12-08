@@ -74,10 +74,10 @@ const workOf = (row: MatterWorkRow | null): MatterWork =>
       }
     : IDLE;
 
-/** One dated line of a matter's history: what happened (`kind`), when, and its words or record when it has them. */
 /** A matter closed because its mail went to junk or trash, as its history says it. */
 const JUNKED = "Closed: its mail was moved to junk or trash";
 
+/** One dated line of a matter's history: what happened (`kind`), when, and its words or record when it has them. */
 interface HistoryLine {
   at: string;
   ending?: string;

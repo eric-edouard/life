@@ -51,8 +51,9 @@ export function closeRetiredMatters(
       continue;
     }
     const byRef = new Map<string, RawRef>();
-    for (const s of ended.toSorted((a, b) =>
-      (a.ending?.at ?? "").localeCompare(b.ending?.at ?? "")
+    for (const s of ended.toSorted(
+      (a, b) =>
+        Date.parse(a.ending?.at ?? a.at) - Date.parse(b.ending?.at ?? b.at)
     )) {
       const ref = proofRefOf(s, unitOf);
       if (!isDerivedRefOf(ref)) {
@@ -101,7 +102,9 @@ function rawRefsOf(m: MatterNow) {
       byRef.set(r.ref, r);
     }
   }
-  return [...byRef.values()].toSorted((a, b) => a.at.localeCompare(b.at));
+  return [...byRef.values()].toSorted(
+    (a, b) => Date.parse(a.at) - Date.parse(b.at)
+  );
 }
 
 /** Mail's own id of a raw ref when it is a mail Mail.app read (`msg:mail|mail:<Message-ID>`), else none. */

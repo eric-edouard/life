@@ -83,7 +83,7 @@ export function readMailAt(
 
 /**
  * Of Mail's ids (`mail:<Message-ID>`), those Mail now keeps in a skipped mailbox (`isSkippedMailbox`: moved to junk or
- * trash since it was read). A copy there skips it everywhere, as `readMail` reads it. One read of the index.
+ * trash since it was read). A copy there skips it everywhere, as `readMail` reads it. Reads only those mailboxes.
  */
 export function readSkippedMail(ids: readonly string[], root = mailRoot()) {
   const byHeader = new Map(
@@ -98,23 +98,26 @@ export function readSkippedMail(ids: readonly string[], root = mailRoot()) {
   }
   const db = openIndex(root);
   try {
-    const keys = JSON.stringify(
-      [...byHeader.keys()].flatMap((h) => [h, `<${h}>`])
-    );
-    const rows = db
-      .query<{ global: number; header: string | null; url: string }, [string]>(
-        `select g.message_id_header as header, m.global_message_id as global, mb.url
-           from messages m join mailboxes mb on mb.ROWID = m.mailbox
-           left join message_global_data g on g.ROWID = m.global_message_id
-          where m.deleted = 0 and (g.message_id_header in (select value from json_each(?1))
-             or cast(m.global_message_id as text) in (select value from json_each(?1)))`
+    const boxes = db
+      .query<{ id: number; url: string }, []>(
+        "select ROWID as id, url from mailboxes"
       )
-      .all(keys);
+      .all()
+      .filter((m) => isSkippedMailbox(m.url))
+      .map((m) => m.id);
+    // Only the skipped mailboxes' rows are read (Mail's `deleted, mailbox` index), never the whole store.
+    const rows = db
+      .query<{ global: number; header: string | null }, [string]>(
+        `select g.message_id_header as header, m.global_message_id as global
+           from messages m left join message_global_data g on g.ROWID = m.global_message_id
+          where m.deleted = 0 and m.mailbox in (select value from json_each(?1))`
+      )
+      .all(JSON.stringify(boxes));
     for (const r of rows) {
       const id =
         byHeader.get(r.header?.replace(/^<|>$/g, "") ?? "") ??
         byHeader.get(String(r.global));
-      if (id && isSkippedMailbox(r.url)) {
+      if (id) {
         skipped.add(id);
       }
     }

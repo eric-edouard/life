@@ -22,6 +22,11 @@ const SCAM: RawRef = {
   channel: "mail",
   ref: "msg:mail|mail:redeliver@parcel.test",
 };
+const QUOTE: RawRef = {
+  at: "2026-12-01T08:10:00.000Z",
+  channel: "mail",
+  ref: "msg:mail|mail:quote@shop.test",
+};
 const CHAT: RawRef = {
   at: "2026-12-01T08:30:00.000Z",
   channel: "whatsapp",
@@ -124,4 +129,32 @@ test("junked-mail-closes-matter: his reopen stays final", () => {
     })
   ).toEqual([]);
   expect(matters(file)[0]?.lifecycle).toBe("open");
+});
+
+test("junked-mail-closes-matter: a later reading's source counts, and one mail still in the inbox keeps it open", () => {
+  const file = logWith({
+    matter_00000000a004: [SCAM],
+    matter_00000000a005: [SCAM, QUOTE],
+  });
+  appendMatterEvent(
+    {
+      at: "2026-12-02T09:00:00.000Z",
+      by: "code",
+      kind: "revised",
+      matterId: "matter_00000000a004",
+      refs: [CHAT],
+      title: "Pay the redelivery fee",
+    } as Parameters<typeof appendMatterEvent>[0],
+    { file }
+  );
+  expect(
+    matters(file).find((m) => m.id === "matter_00000000a004")?.sources
+  ).toContainEqual(CHAT);
+  expect(
+    closeJunkedMatters(matters(file), junk, {
+      at: "2026-12-03T05:00:00.000Z",
+      d: NO_DELETIONS,
+      file,
+    })
+  ).toEqual([]);
 });

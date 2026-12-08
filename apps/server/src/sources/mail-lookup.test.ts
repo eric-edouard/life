@@ -28,7 +28,13 @@ test("readSkippedMail names the mail Mail keeps in junk or trash", () => {
   db.close();
   expect(
     readSkippedMail(
-      ["mail:scam@parcel.test", "mail:quote@shop.test", "mail:12", "gmail:t/x"],
+      [
+        "mail:scam@parcel.test",
+        "mail:quote@shop.test",
+        "mail:12",
+        "mail:gone@shop.test",
+        "gmail:t/x",
+      ],
       root
     )
   ).toEqual(new Set(["mail:scam@parcel.test", "mail:12"]));
