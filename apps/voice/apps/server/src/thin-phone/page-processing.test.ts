@@ -609,7 +609,7 @@ test("an Omi source's speech becomes a conversation, and its transcript lands in
   if (!job) {
     throw new Error("no job");
   }
-  // As jobs.ts `complete` stores it: its words, its turns, its range dirty.
+  // As job-results.ts `complete` stores it: its words, its turns, its range dirty.
   const word = { logprob: null, speakerId: "speaker_0" };
   storeTranscript(
     env.db,

@@ -1,5 +1,5 @@
 // How a job's send changes once it was read: queued again, failed, sent again or settled, only while it
-// is still that send (jobs.ts and reconcile read it, then change it here).
+// is still that send (jobs.ts and job-results.ts read it, then change it here).
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { transcriptionJobs as jobs } from "@voice/db/schema";

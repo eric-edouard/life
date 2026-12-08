@@ -9,7 +9,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { memoryAudioStore } from "./audio-store";
 import { latestSeq } from "./change-log";
 import { jobBench } from "./job-bench";
-import { getJob } from "./jobs";
+import { getJob } from "./job-results";
 import { addQuietRange } from "./quiet-ranges";
 import { creditsWatch } from "./scribe-credits";
 import { setSwitches } from "./switches";

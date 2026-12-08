@@ -425,7 +425,7 @@ export function regroupDirty(db: Db) {
 }
 
 // Regroups sources once the change that marked them dirty committed: the iPhone's timeline (the
-// route), a raw-page source's labels (page-processing.ts) and a job's words (jobs.ts). A failure is
+// route), a raw-page source's labels (page-processing.ts) and a job's words (job-results.ts). A failure is
 // logged and recorded, and the range stays dirty for the tick.
 export function regroupAfterCommit(db: Db, sourceIds: string[]) {
   for (const id of sourceIds) {

@@ -21,7 +21,7 @@ import {
   type Span,
   touchesQuiet,
 } from "./cutter";
-import type { Job } from "./jobs";
+import type { Job } from "./job-results";
 import { applyMacEvent, quietIn } from "./quiet-ranges";
 import { services } from "./services";
 import { fakeElevenLabs, OWNER_TOKEN, testConfig, testDb } from "./testing";

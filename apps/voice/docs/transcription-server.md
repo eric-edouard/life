@@ -87,7 +87,7 @@ runs.
 - The tick (every 5 minutes) reads the credits, fetches submitted jobs by their transcription id, then runs the
   worker. `completed_at` is set when the transcript is stored.
 - Completing a job, whichever path brings the transcript (the send's answer, a webhook, the tick), is one function
-  (`complete`): its transcript and turns in one transaction, its source grouped again from the block's start
+  (`complete`, `job-results.ts`, with the webhook and reconcile): its transcript and turns in one transaction, its source grouped again from the block's start
   (`grouping.ts`), then what services.ts hangs on `onCompleted`: due chapters roll, the job's voices are cut and
   recognized, the phone gets a silent push, and the conversations' states and waiting reasons move
   (`conversation-state.ts`). The 5-minute sweeps only catch what a crash cut off. The credits the waiting reasons

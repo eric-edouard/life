@@ -17,7 +17,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { type AudioStore, audioKey, storeAudio } from "./audio-store";
 import { sha256Hex } from "./config";
 import { reportError } from "./diagnostics";
-import type { Job } from "./jobs";
+import type { Job } from "./job-results";
 
 export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
 // Snapshots kept per source (the phone's source.sqlite, the server's archive), one per UTC date.
