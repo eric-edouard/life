@@ -24,22 +24,22 @@ extension ActionState where Proof == ActionProof {
         .failed(ActionFailure(reason: anotherAnswerRunningReason, retry: .allowed), steps: [])
     }
 
-    /// Headline and detail for a notification banner after answering `check` with `request`: outgoing sends use
+    /// Headline and detail for a notification banner after answering `decision` with `request`: outgoing sends use
     /// `DraftDelivery` so uncertain sends (`may_have_gone` / `pending`) say "May have gone." and a lost final response
     /// after the `confirmed` step says "Sent.", never "Not done".
-    public func notificationOutcome(for check: Decision, request: AnswerRequest) -> (word: String, line: String) {
-        let isSend = check.options.contains { $0.outgoing == true && request.options.contains($0.id) }
+    public func notificationOutcome(for decision: Decision, request: AnswerRequest) -> (word: String, line: String) {
+        let isSend = decision.options.contains { $0.outgoing == true && request.options.contains($0.id) }
         if isSend {
             switch self {
             case .idle:
-                return ("Not sure.", "Open Life to check \(check.title) before trying again.")
+                return ("Not sure.", "Open Life to check \(decision.title) before trying again.")
             case .running:
                 if DraftDelivery(self) == .sent {
                     let line =
-                        if let to = check.draft?.to, !to.isEmpty { "Sent to \(to)." } else { "Sent." }
+                        if let to = decision.draft?.to, !to.isEmpty { "Sent to \(to)." } else { "Sent." }
                     return (DraftDelivery.sent.word, line)
                 }
-                return ("Sending…", "Already sending. Open Life to check \(check.title).")
+                return ("Sending…", "Already sending. Open Life to check \(decision.title).")
             case .succeeded, .failed:
                 break
             }
@@ -47,28 +47,29 @@ extension ActionState where Proof == ActionProof {
             switch delivery {
             case .sent:
                 let line =
-                    if let to = check.draft?.to, !to.isEmpty { "Sent to \(to)." } else { "Sent." }
+                    if let to = decision.draft?.to, !to.isEmpty { "Sent to \(to)." } else { "Sent." }
                 return (delivery.word, line)
             case .mayHaveGone:
                 let detail =
                     if case .failed(let failure, _) = self {
-                        failure.line(checking: check.draft?.channel)
+                        failure.line(checking: decision.draft?.channel)
                     } else {
-                        "Open Life to check \(check.title) before trying again."
+                        "Open Life to check \(decision.title) before trying again."
                     }
                 return (delivery.word, detail)
             case .notSent, .handed:
                 let detail =
                     if case .failed(let failure, _) = self {
-                        failure.line(checking: check.draft?.channel)
+                        failure.line(checking: decision.draft?.channel)
                     } else {
-                        "Open Life to check \(check.title)."
+                        "Open Life to check \(decision.title)."
                     }
                 return (delivery.word, detail)
             }
         }
-        let option = check.options.first { request.options.contains($0.id) }
-        if let outcome = AnswerOutcome.of(self, option: option, needs: check.needs, doneSeenBy: check.doneSeenBy) {
+        let option = decision.options.first { request.options.contains($0.id) }
+        if let outcome = AnswerOutcome.of(self, option: option, needs: decision.needs, doneSeenBy: decision.doneSeenBy)
+        {
             let word =
                 switch outcome.state {
                 case .settled: "Done"
@@ -78,6 +79,6 @@ extension ActionState where Proof == ActionProof {
             return (word, outcome.line)
         }
         if let said = heldAnswerWords(as: "Done") { return (said.isDone ? "Done" : "Not done", said.words) }
-        return ("Not sure.", "Open Life to check \(check.title) before trying again.")
+        return ("Not sure.", "Open Life to check \(decision.title) before trying again.")
     }
 }

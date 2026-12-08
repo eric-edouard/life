@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import Incidents
+@testable import LifeConnector
 
 @Test func otherPayloadsOpenNothing() {
     #expect(NotificationRoute(userInfo: [:]) == nil)

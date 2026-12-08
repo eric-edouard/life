@@ -22,9 +22,10 @@ extension DeviceKind {
         }
     }
 
-    /// The Limitless Pendant records while a phone holds its link and pushes pages as they seal. An Omi drops its audio
-    /// while a phone is connected without streaming it live (firmware 3.0.21, `transport.c` `pusher`), so the phone
-    /// lets go once a drain settles and connects again for the next one.
+    /// The Limitless Pendant records while a phone holds its link and pushes pages as they seal. An Omi before 3.0.24
+    /// drops its audio while a phone is connected without streaming it live (3.0.21, `transport.c` `pusher`); 3.0.24
+    /// keeps it (`transport.c`, live persist), but its records still come only by a drain, so the phone lets go once
+    /// a drain settles and connects again for the next one.
     var holdsLink: Bool { self == .limitless }
 
     /// A Limitless page carries the Pendant's uptime, so a clock set anchors the pages after it (`ClockModel`). An Omi

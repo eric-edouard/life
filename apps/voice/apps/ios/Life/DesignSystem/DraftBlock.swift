@@ -10,7 +10,7 @@ import UIKit
 /// each line is (`chatLines`, `textRuns`, `DraftDelivery`); a reply, a reaction, mentions or a file show only when the
 /// draft carries them, never by network. The look alone is the network's (`ChatLook`).
 struct DraftBlock: View {
-    let check: Decision
+    let decision: Decision
     let draft: Decision.Draft
     /// Where the send stands: the ticks spring in and the shadow fades as its steps pass.
     var delivery = DraftDelivery.notSent
@@ -24,13 +24,13 @@ struct DraftBlock: View {
     @Environment(\.calendar) private var calendar
 
     init?(
-        check: Decision, delivery: DraftDelivery = .notSent, isBoxed: Bool = true,
+        decision: Decision, delivery: DraftDelivery = .notSent, isBoxed: Bool = true,
         maxChatHeight: CGFloat? = nil
     ) {
-        guard let draft = check.draft else { return nil }
+        guard let draft = decision.draft else { return nil }
         self.maxChatHeight = maxChatHeight
-        (self.check, self.draft, self.delivery, self.isBoxed) = (
-            check, draft, delivery, isBoxed
+        (self.decision, self.draft, self.delivery, self.isBoxed) = (
+            decision, draft, delivery, isBoxed
         )
     }
 
@@ -40,12 +40,12 @@ struct DraftBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            ChatHead(check: check, draft: draft, look: look).padding(.bottom, Metrics.Spacing.s)
-            if check.replaces != nil {
+            ChatHead(decision: decision, draft: draft, look: look).padding(.bottom, Metrics.Spacing.s)
+            if decision.replaces != nil {
                 // ponytail: the plain muted line until the final design pass draws it.
                 Text("Replaces an older draft").font(.line).foregroundStyle(Palette.muted)
             }
-            if check.changed?.contains(.editHand) == true {
+            if decision.changed?.contains(.editHand) == true {
                 // His hand edit: the words below are his, sent exactly so.
                 Text("Your own words").font(.line).foregroundStyle(Palette.muted)
             }
@@ -218,7 +218,7 @@ struct DraftBlock: View {
     // MARK: Mail
 
     @ViewBuilder private var mail: some View {
-        let sheet = check.mailSheet
+        let sheet = decision.mailSheet
         if let thread = sheet?.thread {
             let who = Text(thread.sender).foregroundStyle(Palette.fg).bold()
             let when =
@@ -273,7 +273,7 @@ struct DraftBlock: View {
 /// A draft card's head: the network's mark, the chat's name (Life's guess of who with a "~", no more), and, when the
 /// chat has a link of its network's, the arrow that opens it there.
 private struct ChatHead: View {
-    let check: Decision
+    let decision: Decision
     let draft: Decision.Draft
     let look: ChatLook
 
@@ -282,7 +282,7 @@ private struct ChatHead: View {
     @State private var isUnopened = false
 
     var body: some View {
-        let url = check.networkIdentity?.openUrl
+        let url = decision.networkIdentity?.openUrl
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             head(url)
             if isUnopened { Text("Couldn't open the chat.").font(.line).foregroundStyle(Palette.flag) }
@@ -292,7 +292,7 @@ private struct ChatHead: View {
 
     private func head(_ url: URL?) -> some View {
         HStack(spacing: Metrics.Spacing.m) {
-            if !check.isRecipientGuessed, let party = check.networkIdentity?.party {
+            if !decision.isRecipientGuessed, let party = decision.networkIdentity?.party {
                 Face(party: party, size: Metrics.disc)
             } else {
                 Text(SaidWords.initials(name))
@@ -318,14 +318,14 @@ private struct ChatHead: View {
         }
     }
 
-    private var network: String { check.head?.network ?? Channel.name(draft.channel) }
+    private var network: String { decision.head?.network ?? Channel.name(draft.channel) }
 
     private var name: String {
         if draft.isMail {
             return [network, draft.quoted?.subject ?? draft.subject].compactMap(\.self).joined(separator: " · ")
         }
-        return check.isRecipientGuessed
-            ? "~ " + (check.networkIdentity?.shownName ?? draft.to) : check.head?.name ?? draft.to
+        return decision.isRecipientGuessed
+            ? "~ " + (decision.networkIdentity?.shownName ?? draft.to) : decision.head?.name ?? draft.to
     }
 }
 

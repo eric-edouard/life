@@ -83,10 +83,10 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     #expect(card.answer(words: "x", option: "no such") == AnswerRequest(ref: card.ref, options: [], note: "x"))
     let two =
         #"{"ref":"dec_2","group":"agent question","title":"t","question":"q","asker":"a","options":[{"id":"cash","label":"Paid in cash","takes":"note"},{"id":"bank","label":"Paid by bank","takes":"note"},{"id":"step","label":"It’s done","ends":"step"},{"id":"all","label":"Drop it","ends":"matter"}],"clips":[],"likelyPeople":[],"links":[]}"#
-    let check = try JSONDecoder().decode(Decision.self, from: Data(two.utf8))
-    #expect(check.answer(words: "On Tuesday", option: "bank")?.options == ["bank"])
-    #expect(check.options.map(\.label) == ["Paid in cash", "Paid by bank", "It’s done", "Drop it"])
-    #expect(check.options.compactMap(\.ends) == [.step, .matter])
+    let decision = try JSONDecoder().decode(Decision.self, from: Data(two.utf8))
+    #expect(decision.answer(words: "On Tuesday", option: "bank")?.options == ["bank"])
+    #expect(decision.options.map(\.label) == ["Paid in cash", "Paid by bank", "It’s done", "Drop it"])
+    #expect(decision.options.compactMap(\.ends) == [.step, .matter])
 }
 
 @Test func aValueOrAFieldLifeAddsNeverBreaksARead() throws {
@@ -164,9 +164,9 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
 @Test func aPushOpensTheCardWithItsIdOrTheFirstOneWhenItIsGone() throws {
     let inbox = try decoded(Inbox.self, wireText("life/read_inbox.json"))
     let wanted = try #require(inbox.decisions[0].pushId)
-    #expect(inbox.opening(pushId: wanted) == InboxOpening(check: inbox.decisions[0], wasAnswered: false))
+    #expect(inbox.opening(pushId: wanted) == InboxOpening(decision: inbox.decisions[0], wasAnswered: false))
     let gone = inbox.opening(pushId: "ffffffffffffffff")
-    #expect(gone.check == inbox.decisions.first)
+    #expect(gone.decision == inbox.decisions.first)
     #expect(gone.wasAnswered)
 }
 
@@ -185,12 +185,12 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
             #"{"ref":"dec_g","group":"guessed person","title":"t","question":"q","asker":"a","options":[],"clips":[],"likelyPeople":[{"kind":"person","name":"Kit","ref":"person:kit"}],"links":[],"context":"Seen in the chat."}"#
                 .utf8))
     #expect(guess.contextLinkTitle == "Why Kit?")
-    for check in all where check.contextLinkTitle != nil && check.draft == nil {
-        switch check.group {
-        case .ending: #expect(check.contextLinkTitle == "Why done?")
-        case .newMatter, .yourMove: #expect(check.contextLinkTitle == "What Life saw")
-        case .agentQuestion: #expect(check.contextLinkTitle == "Why it asks")
-        default: #expect(check.contextLinkTitle?.hasSuffix("?") == true)
+    for decision in all where decision.contextLinkTitle != nil && decision.draft == nil {
+        switch decision.group {
+        case .ending: #expect(decision.contextLinkTitle == "Why done?")
+        case .newMatter, .yourMove: #expect(decision.contextLinkTitle == "What Life saw")
+        case .agentQuestion: #expect(decision.contextLinkTitle == "Why it asks")
+        default: #expect(decision.contextLinkTitle?.hasSuffix("?") == true)
         }
     }
 }
@@ -247,21 +247,22 @@ private func everyKindOfCheck() throws -> [Decision] {
     #expect(move.answer(move.options[2]) == AnswerRequest(ref: move.ref, options: ["not-now"]) && !move.takesOwnWords)
     #expect(move.answer(move.options[3]) == AnswerRequest(ref: move.ref, options: ["drop"]))
     // A hand-over hands the goal only the card shows: never a notification's button.
-    for check in [move, found] {
-        #expect(!DecisionNotification.actions(check).map(\.identifier).contains("option:start"))
+    for decision in [move, found] {
+        #expect(!DecisionNotification.actions(decision).map(\.identifier).contains("option:start"))
     }
 
     for group in [DecisionGroup.name, .contactsCard] {
-        let check = try card(group)
-        let only = try #require(check.namingOption)
-        #expect(check.answer(only) == nil, "\(group): its one option needs who it is")
+        let decision = try card(group)
+        let only = try #require(decision.namingOption)
+        #expect(decision.answer(only) == nil, "\(group): its one option needs who it is")
         #expect(
-            check.answer(naming: .person("person:gran"))
-                == AnswerRequest(ref: check.ref, options: [only.id], person: "person:gran"))
+            decision.answer(naming: .person("person:gran"))
+                == AnswerRequest(ref: decision.ref, options: [only.id], person: "person:gran"))
         // A name he types is a new person's name (the create sheet's): the one person Life holds by it, else added (life#721).
         #expect(
-            check.answer(naming: .name("Gran")) == AnswerRequest(ref: check.ref, options: [only.id], name: "Gran"))
-        #expect(!check.takesOwnWords)
+            decision.answer(naming: .name("Gran")) == AnswerRequest(ref: decision.ref, options: [only.id], name: "Gran")
+        )
+        #expect(!decision.takesOwnWords)
     }
     // The create sheet: the person through the naming option, his words only when given; the organization by its own.
     let name = try card(.name)
@@ -309,9 +310,9 @@ private func everyKindOfCheck() throws -> [Decision] {
     #expect(name.createsOrganizationBySheet(organization), "\"Organization\" opens the sheet, never answers at once")
     #expect(name.options.filter(name.createsOrganizationBySheet).map(\.id) == ["organization"])
     for group in [DecisionGroup.voice, .contactsCard] {
-        let check = try card(group)
-        #expect(!check.createsBySheet && !check.createsByName && check.askedName == nil, "\(group)")
-        #expect(check.answer(creating: "Lou", note: "Gran's friend", asOrganization: false) == nil, "\(group)")
+        let decision = try card(group)
+        #expect(!decision.createsBySheet && !decision.createsByName && decision.askedName == nil, "\(group)")
+        #expect(decision.answer(creating: "Lou", note: "Gran's friend", asOrganization: false) == nil, "\(group)")
     }
     let guess = "Mentioned by Nora Keller, about “Quote”"
     let create = { (note: String) in
@@ -415,10 +416,10 @@ private func asks(
     let inbox = try JSONSerialization.jsonObject(with: Data(wireText("life/read_inbox.json").utf8)) as? [String: Any]
     var name = try #require((inbox?["decisions"] as? [[String: Any]])?.first { $0["group"] as? String == "name" })
     (name["likelyPeople"], name["about"]) = ([], ["Sam", "Sam Vale"])
-    let check = try decoded(
+    let decision = try decoded(
         Decision.self, String(decoding: JSONSerialization.data(withJSONObject: name), as: UTF8.self))
-    #expect(check.createsByName)
-    #expect(check.askedName == "Sam Vale")
+    #expect(decision.createsByName)
+    #expect(decision.askedName == "Sam Vale")
 }
 
 /// "Wrong…" is on Life's own cards only (it opens Ask Life on the card).
@@ -490,7 +491,7 @@ private func asks(
 
 /// A notification's card counts only for its own push, read from the Life the phone is paired with now.
 @Test func aKeptCardCountsOnlyUnderThePairingItWasReadFrom() throws {
-    let check = try asks([("n1", .now)]).decisions[0]
+    let decision = try asks([("n1", .now)]).decisions[0]
     let wire = try #require(
         JSONSerialization.jsonObject(with: Data(wireText("life/read_inbox.json").utf8)) as? [String: Any])
     let first = try #require((wire["decisions"] as? [[String: Any]])?.first)
@@ -501,12 +502,13 @@ private func asks(
     let b = URL(string: "https://life-b.example.test")!
     // Delivered under A, opened under A: the card.
     #expect(
-        DecisionNotification.check(kept, pushId: "push-n1", life: a.absoluteString, pairedWith: a)?.ref == check.ref)
+        DecisionNotification.decision(kept, pushId: "push-n1", life: a.absoluteString, pairedWith: a)?.ref
+            == decision.ref)
     // Delivered under A, opened under B: nothing; the read under B opens it.
-    #expect(DecisionNotification.check(kept, pushId: "push-n1", life: a.absoluteString, pairedWith: b) == nil)
+    #expect(DecisionNotification.decision(kept, pushId: "push-n1", life: a.absoluteString, pairedWith: b) == nil)
     // An older notification that names no Life, or another push's card: nothing.
-    #expect(DecisionNotification.check(kept, pushId: "push-n1", life: nil, pairedWith: a) == nil)
-    #expect(DecisionNotification.check(kept, pushId: "push-x", life: a.absoluteString, pairedWith: a) == nil)
+    #expect(DecisionNotification.decision(kept, pushId: "push-n1", life: nil, pairedWith: a) == nil)
+    #expect(DecisionNotification.decision(kept, pushId: "push-x", life: a.absoluteString, pairedWith: a) == nil)
 }
 
 /// Every answer from a notification goes through one door (`DecisionNotification.card`): a card kept under A, answered from
@@ -637,9 +639,9 @@ private func asks(
 @Test func draftDecodesOptionalTranslation() throws {
     let json =
         #"{"ref":"dec_t1","group":"agent question","title":"Reply","question":"Send?","asker":"a","draft":{"to":"Sam","channel":"whatsapp","text":"สวัสดีครับ","translation":"Hello"},"options":[{"id":"send","label":"Send","outgoing":true}],"clips":[],"likelyPeople":[],"links":[]}"#
-    let check = try decoded(Decision.self, json)
-    #expect(check.draft?.text == "สวัสดีครับ")
-    #expect(check.draft?.translation == "Hello")
+    let decision = try decoded(Decision.self, json)
+    #expect(decision.draft?.text == "สวัสดีครับ")
+    #expect(decision.draft?.translation == "Hello")
 }
 
 @Test func aDroppedButtonSaysDroppedOnceDone() throws {

@@ -5,7 +5,7 @@ import SwiftUI
 /// one Ask Life field (`ThreadAsks.draftEdit`), and the card's quick edits.
 struct DraftChangeSection: View {
     let ask: ThreadAsk
-    let check: Decision
+    let decision: Decision
     let action: ActionState<ActionProof>
     let isEditingThisDraft: Bool
     /// Answered on this screen (never Later): its controls stay in place, off.
@@ -28,11 +28,11 @@ struct DraftChangeSection: View {
 
     @ViewBuilder private var content: some View {
         let delivery: DraftDelivery = ask.closed?.sent != nil ? .sent : DraftDelivery(action)
-        let change = check.change(sent: life.asks.sentChange(ask.ref))
+        let change = decision.change(sent: life.asks.sentChange(ask.ref))
         if let change {
             changeAbove(change)
         }
-        if let draft = DraftBlock(check: check, delivery: delivery, isBoxed: false) {
+        if let draft = DraftBlock(decision: decision, delivery: delivery, isBoxed: false) {
             draft
         }
         controls(change)
@@ -43,35 +43,35 @@ struct DraftChangeSection: View {
         // While his answer goes and once it went, the chips stay where they are, off, so nothing under the draft moves.
         let isAnswering = action.isRunning || isAnswered
         let isOpen = (ask.isAnswerable || isAnswering) && !life.asks.isQueued(ask.ref) && !isEditingThisDraft
-        let canEdit = isOpen && check.canHandEdit && change?.state != .redoing
-        let canChange = isOpen && check.canRevise && change?.state != .redoing
-        let availableEdits = (check.edits ?? []).filter {
+        let canEdit = isOpen && decision.canHandEdit && change?.state != .redoing
+        let canChange = isOpen && decision.canRevise && change?.state != .redoing
+        let availableEdits = (decision.edits ?? []).filter {
             !quickEdits.used.contains($0) || ($0 == quickEdits.editing && life.thread.isWorking)
         }
         let edits = isOpen ? availableEdits : []
         if canEdit || canChange || !edits.isEmpty {
-            let title = AskLook(check: check).title(fallback: ask.title)
+            let title = AskLook(decision: decision).title(fallback: ask.title)
             EditChips(edits: edits, busy: life.thread.isWorking ? quickEdits.editing : nil) { label in
                 quickEdits.editing = label
                 quickEdits.used.insert(label)
                 _ = life.thread.ask(
                     label, screen: MainSessionScreen(open: ask.ref, tab: "thread"), tap: true,
-                    matter: check.conversationMatter)
+                    matter: decision.conversationMatter)
             } more: {
                 if canChange {
                     QuietChip("Change something…", isMuted: true) {
                         tapped = nil
                         life.asks.beginDraftEdit(
-                            .init(ref: ask.ref, title: title, matter: check.conversationMatter, kind: .byWords))
+                            .init(ref: ask.ref, title: title, matter: decision.conversationMatter, kind: .byWords))
                     }
                     .fixedSize()
                 }
-                if canEdit, let text = check.draft?.text {
+                if canEdit, let text = decision.draft?.text {
                     QuietChip("Edit", symbol: "pencil", isMuted: true) {
                         tapped = nil
                         life.asks.beginDraftEdit(
                             .init(
-                                ref: ask.ref, title: title, matter: check.conversationMatter,
+                                ref: ask.ref, title: title, matter: decision.conversationMatter,
                                 kind: .byHand(originalText: text)))
                     }
                     .fixedSize()

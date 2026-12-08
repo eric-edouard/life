@@ -84,9 +84,17 @@ enum Motion {
 }
 
 extension Motion {
-    /// `withAnimation` that changes at once under Reduce Motion: the one way to animate a state change from code.
-    static func animate(_ animation: Animation = standard, _ change: () -> Void) {
-        if UIAccessibility.isReduceMotionEnabled { change() } else { withAnimation(animation, change) }
+    /// `withAnimation` that changes at once under Reduce Motion (then runs `completion` at once): the one way to
+    /// animate a state change from code.
+    static func animate(
+        _ animation: Animation = standard, _ change: () -> Void, completion: @escaping () -> Void = {}
+    ) {
+        if UIAccessibility.isReduceMotionEnabled {
+            change()
+            completion()
+        } else {
+            withAnimation(animation, change, completion: completion)
+        }
     }
 }
 

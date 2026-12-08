@@ -57,7 +57,7 @@ the firmware frees on delivery, and asks them to update to 3.0.24.
   data notifications is a page at its ring number, and ADVANCE to `ackableIndex + 1` is the ACK (ADVANCE_ID with the
   ring's id on 3.0.24, so a ring cleared since INFO frees nothing). The clock goes to its
   own characteristic. Live audio is never subscribed to.
-- **Letting go.** After each drain the phone disconnects (`ConnectionState.resting`): an Omi drops its audio while a
+- **Letting go.** After each drain the phone disconnects (`ConnectionState.resting`): an Omi before 3.0.24 drops its audio while a
   phone is connected without streaming. The next sync connects again: the app coming forward, the 5-minute
   foreground cycle, the Pendant screen, and the "Sync lifelog" shortcut. Nothing wakes the app in the background.
 - **Its own slot.** Records are stored raw under the source id `omi-pendant`, so the server needs nothing new: any id

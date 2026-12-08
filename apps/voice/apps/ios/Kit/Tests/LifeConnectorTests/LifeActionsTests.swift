@@ -73,7 +73,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func uploadFile(_ data: Data, type: String, at origin: URL?, clientID: String?) async throws -> String { "file_1" }
     func readFile(_ id: String, at origin: URL?, clientID: String?) async throws -> Data { Data() }
 
-    func answerCheck(
+    func answerDecision(
         _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String?,
         onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
@@ -440,6 +440,6 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
             + #""opening":{"greeting":"Hi Kit!","asks":[\#(card("move:m1", "your move"))],"#
             + #""parts":[{"part":"now","says":"S","refs":["fix:signed-out/chat","dec_1","move:m1"]}]}}"#)
     #expect(page.asks.map(\.ref) == ["fix:signed-out/chat", "dec_1", "move:m1"])
-    #expect(page.opening?.greeting == "Hi Kit!" && page.ask("move:m1")?.check?.group == .yourMove)
+    #expect(page.opening?.greeting == "Hi Kit!" && page.ask("move:m1")?.decision?.group == .yourMove)
     #expect(page.nowAsks.map(\.ref) == ["fix:signed-out/chat", "move:m1"])
 }

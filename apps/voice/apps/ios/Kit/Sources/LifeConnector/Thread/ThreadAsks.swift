@@ -255,7 +255,7 @@ public final class ThreadAsks {
 
     /// Voices still to name; one answered leaves at once (`answeredAsks`, or queued while Life is out of reach).
     public var voiceAsks: [ThreadAsk] {
-        let pushed = pushedCards.asks.filter { $0.check?.group == .voice && items.value?.ask($0.ref) == nil }
+        let pushed = pushedCards.asks.filter { $0.decision?.group == .voice && items.value?.ask($0.ref) == nil }
         return ((items.value?.voices ?? []) + pushed).filter {
             $0.isAnswerable && answeredAsks[$0.ref] == nil && !isQueued($0.ref)
         }
@@ -338,9 +338,9 @@ public final class ThreadAsks {
         {
             return nil
         }
-        if let cached = items.value?.asks.first(where: { $0.check?.pushId == pushId }) { return cached.ref }
-        if let held = pushedCards.asks.first(where: { $0.check?.pushId == pushId }) { return held.ref }
-        return DecisionNotification.check(
+        if let cached = items.value?.asks.first(where: { $0.decision?.pushId == pushId }) { return cached.ref }
+        if let held = pushedCards.asks.first(where: { $0.decision?.pushId == pushId }) { return held.ref }
+        return DecisionNotification.decision(
             kept, pushId: pushId, life: origin, client: client, pairedWith: pairedWith, clientID: clientID)?.ref
     }
 
@@ -355,19 +355,19 @@ public final class ThreadAsks {
         {
             return nil
         }
-        if clearNaming, let naming, ask(naming)?.check?.pushId != pushId { self.naming = nil }
-        if let cached = items.value?.asks.first(where: { $0.check?.pushId == pushId }) {
+        if clearNaming, let naming, ask(naming)?.decision?.pushId != pushId { self.naming = nil }
+        if let cached = items.value?.asks.first(where: { $0.decision?.pushId == pushId }) {
             pushedCards.hold(cached, at: at)
             return cached
         }
-        if let held = pushedCards.asks.first(where: { $0.check?.pushId == pushId }) { return held }
+        if let held = pushedCards.asks.first(where: { $0.decision?.pushId == pushId }) { return held }
         guard
-            let check = DecisionNotification.check(
+            let decision = DecisionNotification.decision(
                 kept, pushId: pushId, life: origin, client: client, pairedWith: pairedWith, clientID: clientID)
         else {
             return nil
         }
-        let ask = ThreadAsk(check: check)
+        let ask = ThreadAsk(decision: decision)
         pushedCards.hold(ask, at: at)
         return ask
     }
@@ -379,7 +379,7 @@ public final class ThreadAsks {
     public static func settles(_ shown: ThreadAsk, by request: AnswerRequest, as state: ActionState<ActionProof>)
         -> Bool
     {
-        state.isConfirmed(isSend: false) && !request.leavesOpen && shown.check?.keepsOpen(after: request) != true
+        state.isConfirmed(isSend: false) && !request.leavesOpen && shown.decision?.keepsOpen(after: request) != true
     }
 
     /// `shown` as he left it, settled by `request` at `at`, until Life's read says otherwise.
@@ -445,24 +445,24 @@ public final class ThreadAsks {
 
     // MARK: Naming
 
-    /// Starts naming who `check` is about: the Ask Life field becomes the search.
-    public func startNaming(_ check: Decision) {
+    /// Starts naming who `decision` is about: the Ask Life field becomes the search.
+    public func startNaming(_ decision: Decision) {
         namingWords = ""
-        naming = check.ref
+        naming = decision.ref
     }
 
-    /// His answer naming who `check` is about went: who it is (`who`; on a voice, for the line above the next one) or
+    /// His answer naming who `decision` is about went: who it is (`who`; on a voice, for the line above the next one) or
     /// no one.
-    public func named(_ check: Decision, who: String?) {
+    public func named(_ decision: Decision, who: String?) {
         naming = nil
         namingWords = ""
-        if let who, check.group == .voice { namedVoice = NamedVoice(ref: check.ref, who: who) }
+        if let who, decision.group == .voice { namedVoice = NamedVoice(ref: decision.ref, who: who) }
     }
 
-    /// Who naming `check` may pick among `people`, narrowed by the words typed: Life's suggestions (its likely people),
+    /// Who naming `decision` may pick among `people`, narrowed by the words typed: Life's suggestions (its likely people),
     /// then everyone else he knows (`peopleToPick`), never him; and the words as a new person when no one listed has
     /// that name.
-    public func namingPeople(for check: Decision, among people: PeopleList?) -> (
+    public func namingPeople(for decision: Decision, among people: PeopleList?) -> (
         suggested: [Party], others: [Party], newName: String?
     ) {
         let words = namingWords.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -470,27 +470,27 @@ public final class ThreadAsks {
         var seen = Set<String>()
         let everyone = (people?.sections(kind: .people, query: words).flatMap(\.rows).map(\.party) ?? [])
             .filter { seen.insert($0.ref).inserted }
-        let suggested = check.namingSuggestions.filter {
+        let suggested = decision.namingSuggestions.filter {
             !$0.isOwner && (words.isEmpty || $0.name.localizedStandardContains(words))
         }
-        let others = Array(check.peopleToPick(among: everyone).dropFirst(check.namingSuggestions.count))
+        let others = Array(decision.peopleToPick(among: everyone).dropFirst(decision.namingSuggestions.count))
         let isNamed = (suggested + others).contains { $0.name.localizedCaseInsensitiveCompare(words) == .orderedSame }
         return (suggested, others, words.isEmpty || isNamed ? nil : words)
     }
 
     /// The field's Send while naming: the one person whose name is the words, else a new person by that name; nil when
     /// nothing is being named.
-    public func typedName(among people: PeopleList?) -> (check: Decision, answer: AnswerRequest?, who: String)? {
-        guard let ref = naming, let check = ask(ref)?.check else { return nil }
-        let (suggested, others, newName) = namingPeople(for: check, among: people)
-        if let newName { return (check, check.answer(naming: .name(newName)), newName) }
+    public func typedName(among people: PeopleList?) -> (decision: Decision, answer: AnswerRequest?, who: String)? {
+        guard let ref = naming, let decision = ask(ref)?.decision else { return nil }
+        let (suggested, others, newName) = namingPeople(for: decision, among: people)
+        if let newName { return (decision, decision.answer(naming: .name(newName)), newName) }
         let words = namingWords.trimmingCharacters(in: .whitespacesAndNewlines)
         guard
             let party = (suggested + others).first(where: {
                 $0.name.localizedCaseInsensitiveCompare(words) == .orderedSame
             })
         else { return nil }
-        return (check, check.answer(naming: .person(party.ref)), party.name)
+        return (decision, decision.answer(naming: .person(party.ref)), party.name)
     }
 
     // MARK: Draft edit

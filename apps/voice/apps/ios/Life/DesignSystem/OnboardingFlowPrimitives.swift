@@ -138,11 +138,10 @@ private nonisolated struct DrawnCheckmarkShape: Shape {
 }
 
 /// Radically simple finale mark: one bare sage-green checkmark stroke that draws itself cleanly on the open canvas.
-/// Zero background disc, zero rings, zero gradients; pure fade under Reduce Motion.
+/// Zero background disc, zero rings, zero gradients; whole at once under Reduce Motion.
 struct AllSetCelebrationMark: View {
     let isPresented: Bool
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drawProgress: CGFloat = 0
     @State private var hapticCount = 0
 
@@ -171,15 +170,7 @@ struct AllSetCelebrationMark: View {
 
     private func animateIfReady() {
         guard isPresented, drawProgress == 0 else { return }
-        if reduceMotion {
-            withAnimation(Motion.standard) {
-                drawProgress = 1
-            }
-        } else {
-            withAnimation(Motion.allSetBloom) {
-                drawProgress = 1
-            }
-        }
+        Motion.animate(Motion.allSetBloom) { drawProgress = 1 }
         hapticCount += 1
     }
 }

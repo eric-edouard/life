@@ -61,7 +61,7 @@ The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`; the gate 
   pages never detach the active ring from its id.
 - Sync starts again after a reboot only if the owner left it on (`Store.isSyncOn`, `BootReceiver`) and Nearby devices
   is still granted.
-- The service connects only to drain, every 5 minutes: an Omi drops its audio while a phone holds the link without
+- The service connects only to drain, every 5 minutes: an Omi before 3.0.24 drops its audio while a phone holds the link without
   streaming. A wakelock is held only during a cycle.
 - The brand is Life's (`assets/brand/tokens.css`, `.claude/skills/life-design/SKILL.md`): colours copied in
   `Brand.kt`, the system sans to read, IBM Plex Mono bundled to count (OFL, licence in `fonts/`), no borders but the

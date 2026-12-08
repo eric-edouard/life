@@ -9,7 +9,7 @@ func inbox(_ decisions: [String]) -> String {
     #"{"decisions":[\#(decisions.joined(separator: ","))],"counts":{},"total":\#(decisions.count),"deadlinesToday":0}"#
 }
 
-func check(
+func decisionJSON(
     pushId: String, title: String = "Book the movers for Saturday", question: String = "Book them?",
     asker: String = "codex", extra: String = ""
 ) -> String {
@@ -17,8 +17,8 @@ func check(
 }
 
 @Test func theCardItsPushNamesBecomesItsNotificationInLifesOwnWords() throws {
-    let other = check(pushId: "aaaaaaaaaaaaaaaa", title: "Another card")
-    let mine = check(pushId: "0123456789abcdef", extra: #","matter":{"id":"m_move","name":"Flat move"}"#)
+    let other = decisionJSON(pushId: "aaaaaaaaaaaaaaaa", title: "Another card")
+    let mine = decisionJSON(pushId: "0123456789abcdef", extra: #","matter":{"id":"m_move","name":"Flat move"}"#)
     let note = try #require(
         DecisionNotification.of(pushId: "0123456789abcdef", inbox: inbox([other, mine]), asksFaceID: false))
     #expect(note.title == "Book the movers for Saturday")
@@ -33,14 +33,14 @@ func check(
     let draft = #","draft":{"to":"Maya","text":"Thursday works, 8 pm at Lupa?"}"#
     let note = try #require(
         DecisionNotification.of(
-            pushId: "0123456789abcdef", inbox: inbox([check(pushId: "0123456789abcdef", extra: draft)]),
+            pushId: "0123456789abcdef", inbox: inbox([decisionJSON(pushId: "0123456789abcdef", extra: draft)]),
             asksFaceID: false)
     )
     #expect(note.body == #"To Maya: "Thursday works, 8 pm at Lupa?""#)
     let file = #","draft":{"to":"Maya","files":[{"name":"quote.pdf","size":2048}]}"#
     let sent = try #require(
         DecisionNotification.of(
-            pushId: "0123456789abcdef", inbox: inbox([check(pushId: "0123456789abcdef", extra: file)]),
+            pushId: "0123456789abcdef", inbox: inbox([decisionJSON(pushId: "0123456789abcdef", extra: file)]),
             asksFaceID: false))
     #expect(sent.body == "To Maya\nFile quote.pdf (2 kB)")
 }
@@ -48,7 +48,7 @@ func check(
 @Test func lifesOwnCheckWithNoMatterIsLifesInLifesThread() throws {
     let note = try #require(
         DecisionNotification.of(
-            pushId: "0123456789abcdef", inbox: inbox([check(pushId: "0123456789abcdef", asker: "life")]),
+            pushId: "0123456789abcdef", inbox: inbox([decisionJSON(pushId: "0123456789abcdef", asker: "life")]),
             asksFaceID: false))
     #expect(note.subtitle == "Life")
     #expect(note.thread == "life-decisions")
@@ -57,7 +57,8 @@ func check(
 @Test func aCardNoLongerOpenOrAnUnreadableReplyGivesNone() {
     #expect(
         DecisionNotification.of(
-            pushId: "0123456789abcdef", inbox: inbox([check(pushId: "aaaaaaaaaaaaaaaa")]), asksFaceID: false) == nil)
+            pushId: "0123456789abcdef", inbox: inbox([decisionJSON(pushId: "aaaaaaaaaaaaaaaa")]), asksFaceID: false)
+            == nil)
     #expect(DecisionNotification.of(pushId: "0123456789abcdef", inbox: "Life is offline", asksFaceID: false) == nil)
 }
 
@@ -74,37 +75,38 @@ private let options =
     #""options":[{"id":"send","label":"Send","outgoing":true},{"id":"later","label":"Not yet"},{"id":"who","label":"Someone else…","takes":"person"}]"#
 
 @Test func aCardWithoutADraftOffersOnlyItsOneTapAnswers() throws {
-    let check = try #require(
+    let decision = try #require(
         DecisionNotification.card(in: [
-            "decision": check(pushId: "0123456789abcdef").replacingOccurrences(of: #""options":[]"#, with: options)
+            "decision": decisionJSON(pushId: "0123456789abcdef").replacingOccurrences(
+                of: #""options":[]"#, with: options)
         ]))
     // Send is offered only under a draft; put-offs ("Not yet") collapse into Later; options taking a person open the card.
     #expect(
-        DecisionNotification.actions(check).map(\.identifier) == [
+        DecisionNotification.actions(decision).map(\.identifier) == [
             DecisionNotification.reply, DecisionNotification.later,
         ]
     )
     #expect(
         DecisionNotification.answer(
-            "option:later", typed: nil, to: check, in: DecisionNotification.category, asksFaceID: false)
-            == AnswerRequest(ref: check.ref, options: ["later"]))
+            "option:later", typed: nil, to: decision, in: DecisionNotification.category, asksFaceID: false)
+            == AnswerRequest(ref: decision.ref, options: ["later"]))
     // Send is offered only under a draft; one that takes a person opens the card.
     #expect(
         DecisionNotification.answer(
-            "option:send", typed: nil, to: check, in: DecisionNotification.category, asksFaceID: false)
+            "option:send", typed: nil, to: decision, in: DecisionNotification.category, asksFaceID: false)
             == nil)
     #expect(
         DecisionNotification.answer(
-            "option:who", typed: nil, to: check, in: DecisionNotification.category, asksFaceID: false)
+            "option:who", typed: nil, to: decision, in: DecisionNotification.category, asksFaceID: false)
             == nil)
     #expect(
         DecisionNotification.answer(
-            "option:gone", typed: nil, to: check, in: DecisionNotification.category, asksFaceID: false)
+            "option:gone", typed: nil, to: decision, in: DecisionNotification.category, asksFaceID: false)
             == nil)
 }
 
 @Test func aReplyIsADecisionsOwnWords() throws {
-    let decision = try #require(DecisionNotification.card(in: ["decision": check(pushId: "0123456789abcdef")]))
+    let decision = try #require(DecisionNotification.card(in: ["decision": decisionJSON(pushId: "0123456789abcdef")]))
     #expect(
         DecisionNotification.answer(
             DecisionNotification.reply, typed: "After Friday", to: decision, in: DecisionNotification.category,
@@ -118,7 +120,7 @@ private let options =
         DecisionNotification.answer(
             DecisionNotification.reply, typed: "  ", to: decision, in: DecisionNotification.category, asksFaceID: false)
             == nil)
-    let voice = check(pushId: "0123456789abcdef").replacingOccurrences(
+    let voice = decisionJSON(pushId: "0123456789abcdef").replacingOccurrences(
         of: #""group":"agent question""#, with: #""group":"voice""#)
     let named = try #require(DecisionNotification.card(in: ["decision": voice]))
     #expect(
@@ -126,7 +128,7 @@ private let options =
             DecisionNotification.reply, typed: "Maya", to: named, in: DecisionNotification.category, asksFaceID: false)
             == nil)
     // The Watch shows Reply… on every card; on a new matter it would edit the goal, so it gives nothing there.
-    let matter = check(pushId: "0123456789abcdef").replacingOccurrences(
+    let matter = decisionJSON(pushId: "0123456789abcdef").replacingOccurrences(
         of: #""group":"agent question""#, with: #""group":"new matter""#)
     let newMatter = try #require(DecisionNotification.card(in: ["decision": matter]))
     #expect(
@@ -136,8 +138,10 @@ private let options =
     #expect(DecisionNotification.card(in: [:]) == nil)
 }
 
-private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":"Maya","text":"Thursday works"}"#)
-    .replacingOccurrences(of: #""options":[]"#, with: options)
+private let drafted = decisionJSON(
+    pushId: "0123456789abcdef", extra: #","draft":{"to":"Maya","text":"Thursday works"}"#
+)
+.replacingOccurrences(of: #""options":[]"#, with: options)
 
 @Test func aDraftsCardOffersSendUnderItsDraftUnlessItAsksWhoItGoesTo() throws {
     let card = try #require(DecisionNotification.card(in: ["decision": drafted]))
@@ -154,7 +158,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
             "option:send", typed: nil, to: card, in: DecisionNotification.category, asksFaceID: false)
             == nil)
     let asking = drafted.replacingOccurrences(
-        of: #""draft":"#, with: #""confirm":[\#(check(pushId: "fedcba9876543210"))],"draft":"#)
+        of: #""draft":"#, with: #""confirm":[\#(decisionJSON(pushId: "fedcba9876543210"))],"draft":"#)
     let unsure = try #require(DecisionNotification.card(in: ["decision": asking]))
     #expect(
         DecisionNotification.actions(unsure).map(\.identifier)
@@ -176,7 +180,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(asked.category == DecisionNotification.category)
     let plain = try #require(
         DecisionNotification.of(
-            pushId: "0123456789abcdef", inbox: inbox([check(pushId: "0123456789abcdef")]), asksFaceID: false))
+            pushId: "0123456789abcdef", inbox: inbox([decisionJSON(pushId: "0123456789abcdef")]), asksFaceID: false))
     #expect(plain.category == DecisionNotification.category)
 }
 
@@ -195,7 +199,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         + #""quoted":{"sender":"Maya","text":"Can you send the quote?"}}"#
     let note = try #require(
         DecisionNotification.of(
-            pushId: "0123456789abcdef", inbox: inbox([check(pushId: "0123456789abcdef", extra: parts)]),
+            pushId: "0123456789abcdef", inbox: inbox([decisionJSON(pushId: "0123456789abcdef", extra: parts)]),
             asksFaceID: false))
     #expect(
         note.body == """
@@ -208,7 +212,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
         + #""cc":"lee@example.test","subject":"Lease"}"#
     let mailed = try #require(
         DecisionNotification.of(
-            pushId: "0123456789abcdef", inbox: inbox([check(pushId: "0123456789abcdef", extra: mail)]),
+            pushId: "0123456789abcdef", inbox: inbox([decisionJSON(pushId: "0123456789abcdef", extra: mail)]),
             asksFaceID: false))
     #expect(
         mailed.body == """
@@ -263,28 +267,28 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
 
 @Test func aKeptNotificationProvidesAnOpenRowWithoutTheMacOrCache() async throws {
     let origin = URL(string: "https://example.invalid")!
-    let kept = check(pushId: "push-1")
+    let kept = decisionJSON(pushId: "push-1")
     let card = try #require(
         await DecisionNotification.card(
             pushId: "push-1", kept: kept, life: origin.absoluteString, pairedWith: origin,
             readPush: { _ in throw MCPError.unreachable }))
-    let ask = ThreadAsk(check: card)
+    let ask = ThreadAsk(decision: card)
     #expect(ask.ref == "dec_push-1" && ask.isAnswerable)
     #expect(
-        DecisionNotification.check(kept, pushId: "push-1", life: "https://other.invalid", pairedWith: origin) == nil)
+        DecisionNotification.decision(kept, pushId: "push-1", life: "https://other.invalid", pairedWith: origin) == nil)
 }
 
 @Test func independentNotificationAsksSurviveOfflineUntilAnAuthoritativeRead() throws {
-    let a = try #require(DecisionNotification.card(in: ["decision": check(pushId: "aaaaaaaaaaaaaaaa")]))
-    let b = try #require(DecisionNotification.card(in: ["decision": check(pushId: "bbbbbbbbbbbbbbbb")]))
+    let a = try #require(DecisionNotification.card(in: ["decision": decisionJSON(pushId: "aaaaaaaaaaaaaaaa")]))
+    let b = try #require(DecisionNotification.card(in: ["decision": decisionJSON(pushId: "bbbbbbbbbbbbbbbb")]))
     let first = Date(timeIntervalSince1970: 10)
     let second = first.addingTimeInterval(2)
     var held = PushedCards()
     var scroll = ThreadScroll()
     let empty = try ThreadRead.parsed(#"{"items":[]}"#)
-    held.hold(ThreadAsk(check: a), at: first)
+    held.hold(ThreadAsk(decision: a), at: first)
     scroll.go(.focus(a.ref))
-    held.hold(ThreadAsk(check: b), at: second)
+    held.hold(ThreadAsk(decision: b), at: second)
     scroll.go(.focus(b.ref))
     #expect(held.asks.map(\.ref) == [a.ref, b.ref])
     held.reconcile(empty, asked: first.addingTimeInterval(1), scroll: &scroll)
@@ -296,7 +300,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
 }
 
 @Test func aCachedNotificationFocusIsReconciledLikeAKeptCard() throws {
-    let card = check(pushId: "aaaaaaaaaaaaaaaa")
+    let card = decisionJSON(pushId: "aaaaaaaaaaaaaaaa")
     let cached = try ThreadRead.parsed(
         #"{"items":[{"kind":"ask","ref":"dec_aaaaaaaaaaaaaaaa","state":"needs_you","isOpen":true,"decision":\#(card)}]}"#
     )
@@ -317,7 +321,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
 }
 
 @Test func smartNotificationActionsShowRecommendedSecondaryReplyAndLaterUpToFour() throws {
-    let binary = check(
+    let binary = decisionJSON(
         pushId: "0123456789abcdef",
         extra:
             #","recommended":"approve""#
@@ -356,7 +360,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
             == nil)
 
     // Drop option carries destructive flag.
-    let droppable = check(pushId: "0123456789abcdef").replacingOccurrences(
+    let droppable = decisionJSON(pushId: "0123456789abcdef").replacingOccurrences(
         of: #""options":[]"#,
         with: #""options":[{"id":"drop","label":"Drop","icon":"drop"}]"#
     )
@@ -369,7 +373,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
 @Test func multilineQuotedReactionKeepsEveryLineAndUrgencyMatchesSameDayRule() throws {
     let reaction =
         #","draft":{"to":"Maya","channel":"whatsapp","reaction":"👍","quoted":{"sender":"Maya","text":"Line one\nLine two\nLine three"}}"#
-    let json = check(pushId: "0123456789abcdef", extra: reaction).replacingOccurrences(
+    let json = decisionJSON(pushId: "0123456789abcdef", extra: reaction).replacingOccurrences(
         of: #""options":[]"#,
         with: #""options":[{"id":"send","label":"Send","outgoing":true}]"#
     )
@@ -387,8 +391,8 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = .gmt
     let now = Date(timeIntervalSince1970: 1_796_544_000)  // 2026-12-06 08:00:00Z
-    let tonightJson = check(pushId: "0123456789abcdef", extra: #","deadline":"2026-12-06T20:00:00Z""#)
-    let tomorrowJson = check(pushId: "0123456789abcdef", extra: #","deadline":"2026-12-07T09:00:00Z""#)
+    let tonightJson = decisionJSON(pushId: "0123456789abcdef", extra: #","deadline":"2026-12-06T20:00:00Z""#)
+    let tomorrowJson = decisionJSON(pushId: "0123456789abcdef", extra: #","deadline":"2026-12-07T09:00:00Z""#)
     let tonight = try #require(DecisionNotification.card(in: ["decision": tonightJson]))
     let tomorrow = try #require(DecisionNotification.card(in: ["decision": tomorrowJson]))
     #expect(tonight.isDeadlineToday(now: now, calendar: cal))
@@ -396,7 +400,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
 }
 
 @Test func sharedPutOffAndNeedsFootCoverPaymentMaybeMatchAndLaterAliases() throws {
-    let paymentJson = check(
+    let paymentJson = decisionJSON(
         pushId: "0123456789abcdef",
         extra:
             #","doneSeen":{"state":"maybe","line":"Seen 240 EUR to Studio Nord on 5 Dec"},"doneSeenBy":"payment","needs":[{"kind":"amount","line":"240 EUR","value":240,"currency":"EUR"}]"#
@@ -418,7 +422,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
             "option:paid", typed: nil, to: payment, in: DecisionNotification.category, asksFaceID: false) == nil)
 
     // Payment verification (`looks`) stays in the app even if delivered under `doneSeenBy: "tap"` before monitoring turns on.
-    let tapPaymentJson = check(pushId: "0123456789abcdef", extra: #","doneSeenBy":"tap""#).replacingOccurrences(
+    let tapPaymentJson = decisionJSON(pushId: "0123456789abcdef", extra: #","doneSeenBy":"tap""#).replacingOccurrences(
         of: #""options":[]"#,
         with: #""options":[{"id":"paid","label":"I’ve paid","looks":true}]"#
     )
@@ -432,7 +436,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
             "option:paid", typed: nil, to: tapPayment, in: DecisionNotification.category, asksFaceID: false) == nil)
 
     // Access checks (`looks` on access, "I'm at my Mac") remain eligible and dispatchable from notifications.
-    let accessJson = check(pushId: "0123456789abcdef", extra: #","doneSeenBy":"access""#).replacingOccurrences(
+    let accessJson = decisionJSON(pushId: "0123456789abcdef", extra: #","doneSeenBy":"access""#).replacingOccurrences(
         of: #""options":[]"#,
         with: #""options":[{"id":"at-mac","label":"I’m at my Mac","looks":true}]"#
     )
@@ -446,7 +450,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
             == AnswerRequest(ref: access.ref, options: ["at-mac"]))
 
     // Voice cards require audio playback in the app; never offer blind classification buttons from a notification.
-    let voiceJson = check(pushId: "0123456789abcdef")
+    let voiceJson = decisionJSON(pushId: "0123456789abcdef")
         .replacingOccurrences(of: #""group":"agent question""#, with: #""group":"voice""#)
         .replacingOccurrences(
             of: #""options":[]"#,
@@ -457,7 +461,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(DecisionNotification.actions(voice).isEmpty)
 
     // Name card Organization requires the create sheet in the app; never offer or dispatch from a notification.
-    let nameJson = check(pushId: "0123456789abcdef")
+    let nameJson = decisionJSON(pushId: "0123456789abcdef")
         .replacingOccurrences(of: #""group":"agent question""#, with: #""group":"name""#)
         .replacingOccurrences(
             of: #""options":[]"#,
@@ -669,7 +673,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
                 next: nil
             ))
     // Shared `Check.linkKind(for:)` resolves `lifeLinks` identically for both in-app and notification links.
-    let linkedJson = check(
+    let linkedJson = decisionJSON(
         pushId: "0123456789abcdef",
         extra: #","lifeLinks":[{"ref":"obs_0123456789ab","kind":"matter"}]"#
     )
@@ -679,7 +683,7 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(DecisionNotification.deepLink(ref: "", life: originA, client: "client-a") == nil)
 
     // New-matter card preserves both its goal and its distinct next-step context.
-    let newMatterJson = check(
+    let newMatterJson = decisionJSON(
         pushId: "0123456789abcdef",
         extra: #","goal":"Renew the apartment lease before June","context":"Check the current notice period first.""#
     ).replacingOccurrences(of: #""group":"decision""#, with: #""group":"new matter""#)

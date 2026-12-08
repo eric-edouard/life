@@ -24,8 +24,8 @@ public struct Inbox: Decodable, Sendable, Equatable {
 
 /// The card a tapped push opens.
 public struct InboxOpening: Sendable, Equatable {
-    public let check: Decision?
-    /// The push's card is no longer open: `check` is the first one waiting instead, and the screen says so.
+    public let decision: Decision?
+    /// The push's card is no longer open: `decision` is the first one waiting instead, and the screen says so.
     public let wasAnswered: Bool
 }
 
@@ -34,33 +34,33 @@ public struct InboxOpening: Sendable, Equatable {
 public struct PushedCard: Sendable, Equatable {
     public let pushId: String
     /// Nil when neither the cache nor the notification held it: the read opens it.
-    public let check: Decision?
+    public let decision: Decision?
     public let tappedAt: Date
 
     public init(pushId: String, in read: Inbox?, notified: Decision?, at tappedAt: Date) {
         self.pushId = pushId
-        check = read?.decisions.first { $0.pushId == pushId } ?? notified
+        decision = read?.decisions.first { $0.pushId == pushId } ?? notified
         self.tappedAt = tappedAt
     }
 
     /// Where it opens before any read: its card, when one is in hand.
-    public var opening: InboxOpening? { check.map { InboxOpening(check: $0, wasAnswered: false) } }
+    public var opening: InboxOpening? { decision.map { InboxOpening(decision: $0, wasAnswered: false) } }
 
     /// The inbox while it is checked: the read, with the card first when the read does not list it (a one-card inbox
     /// when nothing was read), unless his answer took it out since the tap (`answeredSinceTap`): a read cut off by its
     /// limit never puts an answered card back.
     public func shown(in read: Inbox?, answeredSinceTap: Set<String>) -> Inbox? {
-        guard let check, !answeredSinceTap.contains(check.ref),
-            read?.decisions.contains(where: { $0.ref == check.ref }) != true
+        guard let decision, !answeredSinceTap.contains(decision.ref),
+            read?.decisions.contains(where: { $0.ref == decision.ref }) != true
         else { return read }
         let read =
             read ?? Inbox(decisions: [], counts: [:], total: 0, deadlinesToday: 0, now: 0, version: nil)
         var counts = read.counts
-        counts[check.group.rawValue, default: 0] += 1
+        counts[decision.group.rawValue, default: 0] += 1
         return Inbox(
-            decisions: [check] + read.decisions, counts: counts, total: read.total + 1,
+            decisions: [decision] + read.decisions, counts: counts, total: read.total + 1,
             deadlinesToday: read.deadlinesToday,
-            now: read.now.map { $0 + (check.openingPart == .now ? 1 : 0) }, version: nil)
+            now: read.now.map { $0 + (decision.openingPart == .now ? 1 : 0) }, version: nil)
     }
 
     /// What a read asked at `asked` makes of it: nil while it says nothing yet (asked before the tap, or cut off by its
@@ -74,10 +74,10 @@ public struct PushedCard: Sendable, Equatable {
 
 extension Inbox {
     public func opening(pushId: String) -> InboxOpening {
-        guard let check = decisions.first(where: { $0.pushId == pushId }) else {
-            return InboxOpening(check: decisions.first, wasAnswered: true)
+        guard let decision = decisions.first(where: { $0.pushId == pushId }) else {
+            return InboxOpening(decision: decisions.first, wasAnswered: true)
         }
-        return InboxOpening(check: check, wasAnswered: false)
+        return InboxOpening(decision: decision, wasAnswered: false)
     }
 }
 

@@ -424,7 +424,7 @@ private struct DictationMic: View {
         dictation.send()
         guard !reduceMotion else { return }
         flight = from
-        withAnimation(Motion.flightOff) {
+        Motion.animate(Motion.flightOff) {
             isGone = true
         } completion: {
             var still = Transaction()

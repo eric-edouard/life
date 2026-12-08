@@ -580,24 +580,26 @@ final class LifeStore {
     }
 
     /// His answer naming who an ask is about: who it is (`who`) or no one (`who` nil).
-    func answerNaming(_ check: Decision, _ request: AnswerRequest?, who: String?, for target: PairedLife? = nil) async {
+    func answerNaming(_ decision: Decision, _ request: AnswerRequest?, who: String?, for target: PairedLife? = nil)
+        async
+    {
         guard let request else { return }
         let life = target ?? pairedLife
         guard let life, life.generation == parties.generation.current else { return }
-        asks.named(check, who: who)
+        asks.named(decision, who: who)
         await answer(request, for: life, queueIfOutOfReach: true)
     }
 
-    /// Starts naming who `check` is about: his directory is read for the Ask Life field's search.
-    func startNaming(_ check: Decision) {
-        asks.startNaming(check)
+    /// Starts naming who `decision` is about: his directory is read for the Ask Life field's search.
+    func startNaming(_ decision: Decision) {
+        asks.startNaming(decision)
         Task { await refreshPeople() }
     }
 
     /// The field's Send while naming.
     func nameTyped(for target: PairedLife? = nil) async {
-        guard let (check, request, who) = asks.typedName(among: people.value) else { return }
-        await answerNaming(check, request, who: who, for: target)
+        guard let (decision, request, who) = asks.typedName(among: people.value) else { return }
+        await answerNaming(decision, request, who: who, for: target)
     }
 
     /// His change of a draft sent: by hand, Life replaces the card with his exact text (ordered after any in-flight

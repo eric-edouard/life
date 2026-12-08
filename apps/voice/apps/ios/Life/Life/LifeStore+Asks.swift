@@ -109,17 +109,17 @@ extension LifeStore {
                 pushId: pushId, kept: kept, life: origin, client: client,
                 pairedWith: paired.origin, clientID: currentClient,
                 readPush: { [api] in try await api.readInbox(pushId: pushId, at: $0, clientID: currentClient) })
-            if case .found(let check) = targeted, paired.generation == parties.generation.current {
-                return asks.hold(ThreadAsk(check: check), at: at) ? .ask(check.ref) : .notFound
+            if case .found(let decision) = targeted, paired.generation == parties.generation.current {
+                return asks.hold(ThreadAsk(decision: decision), at: at) ? .ask(decision.ref) : .notFound
             }
         } else {
             targeted = .notFound
         }
         let outcome = await whole.value
         guard asks.pairing == startPairing else { return .stalePairing }
-        let matchedAsk = asks.items.value?.asks.first { $0.openPushId == pushId || $0.check?.pushId == pushId }
-        let threadRef = matchedAsk?.check != nil ? matchedAsk?.ref : nil
-        let threadUnreadable = matchedAsk != nil && matchedAsk?.check == nil
+        let matchedAsk = asks.items.value?.asks.first { $0.openPushId == pushId || $0.decision?.pushId == pushId }
+        let threadRef = matchedAsk?.decision != nil ? matchedAsk?.ref : nil
+        let threadUnreadable = matchedAsk != nil && matchedAsk?.decision == nil
         let cachedRef: String? =
             if case .notFound = targeted {
                 nil
@@ -141,15 +141,15 @@ extension LifeStore {
     /// notification's button asks it first, so none reaches another Life's card.
     func notifiedCard(
         pushId: String, kept: String?, life: String?, client: String? = nil
-    ) async -> (check: Decision, life: PairedLife)? {
+    ) async -> (decision: Decision, life: PairedLife)? {
         guard let paired = pairedLife else { return nil }
         let currentClient = pairedClientID
         guard
-            let check = await DecisionNotification.card(
+            let decision = await DecisionNotification.card(
                 pushId: pushId, kept: kept, life: life, client: client,
                 pairedWith: paired.origin, clientID: currentClient,
                 readPush: { [api] in try await api.readInbox(pushId: pushId, at: $0, clientID: currentClient) })
         else { return nil }
-        return (check, paired)
+        return (decision, paired)
     }
 }

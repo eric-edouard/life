@@ -3,6 +3,7 @@ import CoreBluetooth
 import Foundation
 import Incidents
 import Library
+import LifeConnector
 import MetricKit
 import Observation
 import PendantProtocol

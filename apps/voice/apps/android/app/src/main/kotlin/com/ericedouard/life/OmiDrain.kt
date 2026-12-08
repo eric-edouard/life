@@ -24,8 +24,8 @@ import kotlin.coroutines.resume
 /**
  * One drain of an Omi's ring, as the iPhone's `OmiCodec` does it (`docs/research/omi.md`, "What the app does"): find
  * it, connect, set its clock, INFO, READ from the oldest record the phone doesn't hold, store each record fsync'd in
- * the outbox, ADVANCE past what is stored, and let go: an Omi drops its audio while a phone is connected without
- * streaming it live, so the phone connects only to drain.
+ * the outbox, ADVANCE past what is stored, and let go: an Omi before 3.0.24 drops its audio while a phone is connected
+ * without streaming it live (3.0.24 keeps it), so the phone connects only to drain.
  *
  * Firmware before 3.0.24 frees a record as soon as Bluetooth delivered it (the owner accepted the risk,
  * `docs/research/omi.md`, "Custody risk"): the records are stored as they arrive, at most `FLUSH_MILLIS` after, and

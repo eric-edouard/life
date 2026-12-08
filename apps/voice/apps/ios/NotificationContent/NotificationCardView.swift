@@ -7,13 +7,13 @@ import SwiftUI
 /// The whole card scrolls when taller than the expanded viewport so long email drafts and attachments remain fully
 /// readable before Send.
 struct NotificationCardView: View {
-    let check: Decision?
+    let decision: Decision?
     let fallbackTitle: String
     let fallbackSubtitle: String
     let fallbackBody: String
 
     var body: some View {
-        let isChatDraft = check?.draft.map { !$0.isMail } ?? false
+        let isChatDraft = decision?.draft.map { !$0.isMail } ?? false
         ViewThatFits(in: .vertical) {
             cardStack
             ScrollView { cardStack }.defaultScrollAnchor(isChatDraft ? .bottom : .top)
@@ -22,8 +22,8 @@ struct NotificationCardView: View {
 
     private var cardStack: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            if let check {
-                cardContent(check)
+            if let decision {
+                cardContent(decision)
             } else {
                 fallbackContent
             }
@@ -34,11 +34,11 @@ struct NotificationCardView: View {
 
     // MARK: Card
 
-    @ViewBuilder private func cardContent(_ check: Decision) -> some View {
-        header(for: check)
+    @ViewBuilder private func cardContent(_ decision: Decision) -> some View {
+        header(for: decision)
 
-        let title = check.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let question = check.question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = decision.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let question = decision.question.trimmingCharacters(in: .whitespacesAndNewlines)
         if !question.isEmpty, question != title {
             Text(question)
                 .font(.body15)
@@ -46,16 +46,16 @@ struct NotificationCardView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
 
-        if let context = check.contextBeyond([check.title, check.question]) {
+        if let context = decision.contextBeyond([decision.title, decision.question]) {
             MarkdownView(text: context, paragraph: .line, tone: Palette.muted)
         }
 
-        if let draftView = DraftBlock(check: check, isBoxed: false) {
+        if let draftView = DraftBlock(decision: decision, isBoxed: false) {
             draftView
         }
-        cardExtras(check)
+        cardExtras(decision)
 
-        if let deadlineLine = check.deadlineLine() {
+        if let deadlineLine = decision.deadlineLine() {
             Text(deadlineLine)
                 .font(.meta)
                 .foregroundStyle(Palette.muted)
@@ -63,11 +63,11 @@ struct NotificationCardView: View {
         }
     }
 
-    @ViewBuilder private func header(for check: Decision) -> some View {
-        let matter = check.shownMatter
+    @ViewBuilder private func header(for decision: Decision) -> some View {
+        let matter = decision.shownMatter
         let lead = matter?.name ?? "Life"
-        let deadline = check.deadline.map { DeadlineWords.when($0) }
-        let isUrgent = check.isDeadlineToday()
+        let deadline = decision.deadline.map { DeadlineWords.when($0) }
+        let isUrgent = decision.isDeadlineToday()
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             HStack(spacing: Metrics.Spacing.s) {
@@ -90,36 +90,36 @@ struct NotificationCardView: View {
                         .lineLimit(1)
                 }
             }
-            Text(check.title)
+            Text(decision.title)
                 .font(.header)
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    @ViewBuilder private func cardExtras(_ check: Decision) -> some View {
-        if check.group == .newMatter, let goal = check.goal?.trimmingCharacters(in: .whitespacesAndNewlines),
+    @ViewBuilder private func cardExtras(_ decision: Decision) -> some View {
+        if decision.group == .newMatter, let goal = decision.goal?.trimmingCharacters(in: .whitespacesAndNewlines),
             !goal.isEmpty
         {
             MarkdownView(text: goal, paragraph: .body15, tone: Palette.fg)
         }
 
-        if check.isPlan == true, !check.planSteps.isEmpty {
-            PlanSentence(steps: check.planSteps)
+        if decision.isPlan == true, !decision.planSteps.isEmpty {
+            PlanSentence(steps: decision.planSteps)
         }
 
-        if let said = check.said {
+        if let said = decision.said {
             SaidMessage(text: said.text, line: said.line().nilIfEmpty)
         }
 
-        if let since = check.since {
+        if let since = decision.since {
             SaidMessage(text: since.text, line: since.line().nilIfEmpty)
         }
 
-        CardNeedsView(check: check) { need in
+        CardNeedsView(decision: decision) { need in
             NeedRows(rows: need.rows)
         }
-        if let foot = check.needsFoot {
+        if let foot = decision.needsFoot {
             AskFoot(text: foot)
         }
     }

@@ -20,21 +20,8 @@ struct MarkdownView: View {
     private var boldStep: TypeStep { (isAnswer ? TypeStep.threadStrong : (paragraph ?? .bodyBold)).resolved(catalog) }
     private var codeStep: TypeStep { (isAnswer ? TypeStep.answerCode : .codeInline).resolved(catalog) }
 
-    private var inlineFonts: InlineFonts { inlineFonts(body: bodyStep, bold: boldStep) }
-
-    private func inlineFonts(for step: TypeStep) -> InlineFonts {
-        let resolved = step.resolved(catalog)
-        return inlineFonts(body: resolved, bold: resolved)
-    }
-
-    private func inlineFonts(body: TypeStep, bold: TypeStep) -> InlineFonts {
-        InlineFonts(
-            bold: bold.font(at: size),
-            italic: body.font(at: size, italic: true),
-            boldItalic: bold.font(at: size, italic: true),
-            code: codeStep.font(at: size)
-        )
-    }
+    /// The faces of a passage's body runs, and of a table's cells.
+    private var bodyFaces: InlineFaces { faces(isAnswer ? .threadBody : (paragraph ?? .body15), bold: boldStep) }
 
     private func faces(_ body: TypeStep, bold: TypeStep? = nil) -> InlineFaces {
         let (body, bold) = (body.resolved(catalog), (bold ?? body).resolved(catalog))
@@ -107,7 +94,7 @@ struct MarkdownView: View {
     }
 
     private func paragraphs(of block: ContextBlock) -> NSMutableAttributedString {
-        let body = faces(isAnswer ? .threadBody : (paragraph ?? .body15), bold: boldStep)
+        let body = bodyFaces
         switch block {
         case .heading(let level, let runs):
             let step: TypeStep =
@@ -172,13 +159,13 @@ struct MarkdownView: View {
                 GridRow {
                     ForEach(Array(head.enumerated()), id: \.offset) { _, c in
                         let headStep: TypeStep = isAnswer ? .threadStrong : .heading
-                        Text(c.attributed(fonts: inlineFonts(for: headStep))).font(headStep)
+                        Text(c.styled(faces(headStep)).forText).font(headStep)
                     }
                 }
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     GridRow {
                         ForEach(Array(row.enumerated()), id: \.offset) { _, c in
-                            Text(c.attributed(fonts: inlineFonts))
+                            Text(c.styled(bodyFaces).forText)
                         }
                     }
                 }
@@ -313,14 +300,6 @@ extension ContextLink {
     }
 }
 
-/// Fonts for inline Markdown runs where Manrope's variable face ignores SwiftUI's presentation intents alone.
-struct InlineFonts {
-    var bold: Font?
-    var italic: Font?
-    var boldItalic: Font?
-    var code: Font?
-}
-
 extension [Inline] {
     /// The runs as one UIKit string in `faces`: what `SelectableText` draws. A web or system link opens; a `life:` name is
     /// bold and opens (`life-open:`).
@@ -347,40 +326,22 @@ extension [Inline] {
             text.append(NSAttributedString(string: run.text, attributes: attributes))
         }
     }
+}
 
-    /// The runs as one styled text, for a table's cells. A web or system link opens; a `life:` name is bold and opens
-    /// (`life-open:`): `AnswerView` unfolds it, else `RootView` opens it.
-    func attributed(fonts: InlineFonts) -> AttributedString {
-        reduce(into: AttributedString()) { text, run in
-            var piece = AttributedString(run.text)
-            if run.isBold { piece.inlinePresentationIntent = .stronglyEmphasized }
-            if run.isItalic {
-                piece.inlinePresentationIntent = (piece.inlinePresentationIntent ?? []).union(.emphasized)
-            }
-            if run.isStrikethrough { piece.strikethroughStyle = .single }
-            if run.isCode {
-                piece.inlinePresentationIntent = .code
-                if let code = fonts.code { piece.font = code }
-            } else if run.isBold && run.isItalic {
-                if let boldItalic = fonts.boldItalic { piece.font = boldItalic }
-            } else if run.isBold {
-                if let bold = fonts.bold { piece.font = bold }
-            } else if run.isItalic {
-                if let italic = fonts.italic { piece.font = italic }
-            }
-            switch run.link {
-            case .web, .system:
-                piece.link = run.link?.opening(name: run.text)
-                piece.underlineStyle = .single
-            case .life:
-                piece.inlinePresentationIntent = .stronglyEmphasized
-                if let bold = fonts.bold { piece.font = bold }
-                piece.underlineStyle = .single
-                piece.foregroundColor = Palette.ai
-                piece.link = run.link?.opening(name: run.text)
-            case nil: break
-            }
-            text += piece
+extension NSAttributedString {
+    /// The UIKit string as SwiftUI `Text` draws it (a table's cell, which `Text` lays out in its `Grid`): its faces,
+    /// colours, links and lines, so a cell's runs follow the one inline renderer, `[Inline].styled`.
+    var forText: AttributedString {
+        var out = AttributedString()
+        enumerateAttributes(in: NSRange(location: 0, length: length)) { attributes, range, _ in
+            var piece = AttributedString((string as NSString).substring(with: range))
+            if let font = attributes[.font] as? UIFont { piece.font = Font(font as CTFont) }
+            if let color = attributes[.foregroundColor] as? UIColor { piece.foregroundColor = Color(color) }
+            piece.link = attributes[.link] as? URL
+            if attributes[.underlineStyle] != nil { piece.underlineStyle = .single }
+            if attributes[.strikethroughStyle] != nil { piece.strikethroughStyle = .single }
+            out += piece
         }
+        return out
     }
 }

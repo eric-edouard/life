@@ -35,22 +35,20 @@ public enum NotificationRoute: Sendable, Equatable {
         } else if userInfo["route"] as? String == Self.pendantRoute {
             self = .pendant
         } else if kind == "calendar.added", let pushId = userInfo["pushId"] as? String {
-            // Must match `DecisionNotification.lifeKey` and `pairingKey`.
             self = .appointment(
                 pushId,
-                kept: userInfo["appointment"] as? String,
-                life: userInfo["decisionLife"] as? String,
-                client: userInfo["decisionClient"] as? String)
+                kept: userInfo[CalendarNotification.appointmentKey] as? String,
+                life: userInfo[DecisionNotification.lifeKey] as? String,
+                client: userInfo[DecisionNotification.pairingKey] as? String)
         } else if kind?.hasPrefix("thread.") == true {
             // A spoken ask heard, answered or not done (one id, so the answer replaces "heard"): Life's thread.
             self = .inbox
         } else if let pushId = userInfo["pushId"] as? String {
-            // Must match `DecisionNotification.userInfoKey`, `lifeKey`, and `pairingKey`.
             self = .decision(
                 pushId,
-                decision: userInfo["decision"] as? String,
-                life: userInfo["decisionLife"] as? String,
-                client: userInfo["decisionClient"] as? String)
+                decision: userInfo[DecisionNotification.userInfoKey] as? String,
+                life: userInfo[DecisionNotification.lifeKey] as? String,
+                client: userInfo[DecisionNotification.pairingKey] as? String)
         } else {
             return nil
         }

@@ -372,12 +372,12 @@ import SwiftUI
             [
                 Sample("DraftBlock", route: ("asks", 1)) {
                     ForEach(["whatsapp", "imessage", "mail"], id: \.self) { channel in
-                        let check = Self.draft(channel, isMail: channel == "mail")
+                        let decision = Self.draft(channel, isMail: channel == "mail")
                         ForEach(
                             Array([DraftDelivery.notSent, .handed, .sent, .mayHaveGone].enumerated()), id: \.offset
                         ) {
                             _, phase in
-                            DraftBlock(check: check, delivery: phase)
+                            DraftBlock(decision: decision, delivery: phase)
                         }
                     }
                 },
@@ -448,21 +448,21 @@ import SwiftUI
                     ])
                 },
                 Sample("CardNeedsView") {
-                    let check: Decision = Self.fixture(
+                    let decision: Decision = Self.fixture(
                         String(Self.cardJSON("whatsapp").dropLast())
                             + #","needs":[{"kind":"amount","line":"180 €","value":"180"}]}"#
                     )
-                    CardNeedsView(check: check) { _ in EmptyView() }
+                    CardNeedsView(decision: decision) { _ in EmptyView() }
                 },
                 Sample("AmountBox") { AmountBox(text: "180 €", copy: "180") },
                 Sample("SpendLine") { SpendLine(line: "About 1 € more · 1 € so far") },
                 Sample("QRImage") { QRImage(text: "catalog sample").frame(width: 168, height: 168) },
                 Sample("PayCodeBox") {
-                    let check: Decision = Self.fixture(
+                    let decision: Decision = Self.fixture(
                         String(Self.cardJSON("whatsapp").dropLast())
                             + #","needs":[{"kind":"qr","line":"Payment code","source":"Invoice 214","payload":"catalog sample"}]}"#
                     )
-                    if let code = check.payCode { PayCodeBox(code: code) }
+                    if let code = decision.payCode { PayCodeBox(code: code) }
                 },
                 Sample("EventBox") {
                     EventBox(rows: [
@@ -536,12 +536,12 @@ import SwiftUI
         private static func draft(_ channel: String, isMail: Bool = false) -> Decision {
             // The JSON is this file's own; it decodes or the catalog is wrong.
             guard
-                let check = try? LibraryStore.feedDecoder.decode(
+                let decision = try? LibraryStore.feedDecoder.decode(
                     Decision.self, from: Data(cardJSON(channel, isMail: isMail).utf8))
             else {
                 preconditionFailure("the catalog's own card does not decode")
             }
-            return check
+            return decision
         }
 
         /// That card's JSON, also a component link's default card (`ComponentLinkView`).

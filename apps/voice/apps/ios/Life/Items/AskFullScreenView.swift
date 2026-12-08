@@ -71,7 +71,7 @@ struct AskFullScreenView: View {
     @State private var rated: Reaction?
     @State private var isRatingClosed = false
     @State private var earlierDraft: String?
-    @State private var keptCheck: Decision?
+    @State private var keptDecision: Decision?
     @State private var keptTo: String?
     @State private var quickEdits = DraftChangeSection.QuickEdits()
     /// Going through guessed people: where he is in the list he opened.
@@ -135,10 +135,10 @@ struct AskFullScreenView: View {
     private var topRightMeta: String? {
         if let walk { return walk.counter }
         guard let ask else { return nil }
-        if let deadline = ask.check?.deadline {
+        if let deadline = ask.decision?.deadline {
             return deadline.relativeDay(now: life.now())
         }
-        if ask.check?.draft != nil {
+        if ask.decision?.draft != nil {
             return "Draft"
         }
         return nil
@@ -176,12 +176,12 @@ struct AskFullScreenView: View {
                     open(latest)
                 }
                 // A new draft on the same card or on the card that replaced it: the one before stays above it.
-                .onChange(of: ask?.check?.draft?.text ?? keptCheck?.draft?.text) { old, new in
+                .onChange(of: ask?.decision?.draft?.text ?? keptDecision?.draft?.text) { old, new in
                     if let old, new != nil, old != new { Motion.animate { earlierDraft = old } }
                 }
-                .onChange(of: ask?.check?.ref, initial: true) {
-                    if let check = ask?.check { keptCheck = check }
-                    if let to = ask?.check?.draft?.to { keptTo = to }
+                .onChange(of: ask?.decision?.ref, initial: true) {
+                    if let decision = ask?.decision { keptDecision = decision }
+                    if let to = ask?.decision?.draft?.to { keptTo = to }
                 }
                 .onChange(of: ask.map(hasRating) ?? false, initial: true) { _, showing in
                     if showing, let ref = ask?.ref { life.keepRatingOffered(on: ref) }
@@ -200,8 +200,8 @@ struct AskFullScreenView: View {
     /// Non-nil once the user's answer or outgoing send is confirmed done: drives the 1-second settle -> auto-return.
     private var autoReturnToken: String? {
         guard let ask, let tapped, !isConfirmingUndo, !isEditingThisDraft else { return nil }
-        let check = ask.check ?? keptCheck
-        let isSend = check?.options.first { $0.id == tapped }?.outgoing == true
+        let decision = ask.decision ?? keptDecision
+        let isSend = decision?.options.first { $0.id == tapped }?.outgoing == true
         guard life.state(of: .answer(ref: ask.ref)).isConfirmed(isSend: isSend) else { return nil }
         return "\(ask.ref):\(tapped)"
     }
@@ -383,10 +383,10 @@ struct AskFullScreenView: View {
     // MARK: Editorial Content
 
     @ViewBuilder private func askBody(_ ask: ThreadAsk) -> some View {
-        let check = ask.check
+        let decision = ask.decision
         // The card as Life has it, else as he was asked it (the read's), else as it stood when he tapped: answered, it
         // keeps its shape with its controls off.
-        let card = check ?? ask.asked ?? keptCheck
+        let card = decision ?? ask.asked ?? keptDecision
         let look = card.map(AskLook.init)
         let title = look?.title(fallback: ask.title) ?? ask.title
         let outcome = outcome(of: ask)
@@ -398,7 +398,7 @@ struct AskFullScreenView: View {
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             AskHeader(
-                check: card, keptCheck: keptCheck, look: look, title: title, state: state,
+                decision: card, keptDecision: keptDecision, look: look, title: title, state: state,
                 line: stateBadgeLine(of: ask, look: look, outcome: outcome),
                 ended: endedBlock(of: ask, outcome: outcome))
 
@@ -415,20 +415,20 @@ struct AskFullScreenView: View {
 
             if let card, card.draft != nil {
                 DraftChangeSection(
-                    ask: ask, check: card, action: action, isEditingThisDraft: isEditingThisDraft,
+                    ask: ask, decision: card, action: action, isEditingThisDraft: isEditingThisDraft,
                     isAnswered: isAnswered, tapped: $tapped, quickEdits: $quickEdits)
                 if isShown {
-                    askExtras(ask: ask, check: card, look: look)
+                    askExtras(ask: ask, decision: card, look: look)
                         .disabled(isAnswered || action.isRunning)
                 }
-            } else if let check, isShown {
-                nonDraftLead(check: check, title: title)
-                askExtras(ask: ask, check: check, look: look)
+            } else if let decision, isShown {
+                nonDraftLead(decision: decision, title: title)
+                askExtras(ask: ask, decision: decision, look: look)
                     .disabled(isAnswered || action.isRunning)
             } else if let card {
                 // Answered: what it was and what raised it, as the card showed it, its answers off.
-                nonDraftLead(check: card, title: title)
-                AskLook(check: card).body { _ in }.disabled(true)
+                nonDraftLead(decision: card, title: title)
+                AskLook(decision: card).body { _ in }.disabled(true)
             } else {
                 if !ask.question.isEmpty, ask.question != title {
                     Text(ask.question)
@@ -444,12 +444,12 @@ struct AskFullScreenView: View {
 
             // Option A: primary Ask actions sit inline right beneath the draft / card, above the persistent AskField;
             // while he names who it is, the people to pick stand in their place.
-            if life.asks.naming == ask.ref, let check = card {
-                naming(check)
+            if life.asks.naming == ask.ref, let decision = card {
+                naming(decision)
             } else {
                 // Keyed by the card: going through people, the next one starts fresh (no Later menu left open).
                 AskActionsSection(
-                    ask: ask, check: card, action: action, tapped: tapped, words: words,
+                    ask: ask, decision: card, action: action, tapped: tapped, words: words,
                     isRedoing: card?.change(sent: life.asks.sentChange(ask.ref))?.state == .redoing,
                     isEditingThisDraft: isEditingThisDraft, isConfirmingUndo: $isConfirmingUndo,
                     answer: { id in answer(id, ask: ask) },
@@ -488,11 +488,11 @@ struct AskFullScreenView: View {
     }
 
     /// Lead question and supporting context for non-draft asks (never duplicates `AskLook`'s person-picker prompt).
-    @ViewBuilder private func nonDraftLead(check: Decision, title: String) -> some View {
-        let questionText = check.question.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasPersonPicker = check.options.contains { $0.takes == .person }
+    @ViewBuilder private func nonDraftLead(decision: Decision, title: String) -> some View {
+        let questionText = decision.question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasPersonPicker = decision.options.contains { $0.takes == .person }
         let showsLeadQuestion =
-            !questionText.isEmpty && questionText != title && check.group != .ending && !hasPersonPicker
+            !questionText.isEmpty && questionText != title && decision.group != .ending && !hasPersonPicker
         if showsLeadQuestion {
             Text(questionText)
                 .font(.threadBody)
@@ -501,16 +501,16 @@ struct AskFullScreenView: View {
                 .textSelection(.enabled)
         }
 
-        if let contextText = check.contextBeyond([title, questionText]) {
+        if let contextText = decision.contextBeyond([title, questionText]) {
             MarkdownView(text: contextText, paragraph: .threadBody, tone: Palette.fg)
         }
     }
 
     /// The card's own body (its plan, needs, clips, people to pick) and, for an answer that takes his words, their field.
-    @ViewBuilder private func askExtras(ask: ThreadAsk, check: Decision, look: AskLook?) -> some View {
+    @ViewBuilder private func askExtras(ask: ThreadAsk, decision: Decision, look: AskLook?) -> some View {
         if let look {
             look.body { party in
-                guard let request = check.answer(naming: .person(party.ref)) else { return }
+                guard let request = decision.answer(naming: .person(party.ref)) else { return }
                 tapped = request.options.first
                 let target = life.pairedLife
                 Task { await life.answer(request, for: target, queueIfOutOfReach: true) }
@@ -518,7 +518,7 @@ struct AskFullScreenView: View {
         }
 
         // His words for an answer that takes a note, sent by the field's own Send.
-        if let wordsOption = (look ?? AskLook(check: check)).answers.first(where: { $0.takes == .note }) {
+        if let wordsOption = (look ?? AskLook(decision: decision)).answers.first(where: { $0.takes == .note }) {
             Field(
                 prompt: "Your words", text: $words,
                 send: { if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id, ask: ask) } }
@@ -530,8 +530,8 @@ struct AskFullScreenView: View {
     // MARK: Actions & Helpers
 
     /// The people he may name instead of Life's guess, and Back to its answers.
-    private func naming(_ check: Decision) -> some View {
-        let (suggested, others, newName) = life.asks.namingPeople(for: check, among: life.people.value)
+    private func naming(_ decision: Decision) -> some View {
+        let (suggested, others, newName) = life.asks.namingPeople(for: decision, among: life.people.value)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Button("Back") {
                 tapped = nil
@@ -544,12 +544,14 @@ struct AskFullScreenView: View {
                     let target = life.pairedLife
                     Task {
                         await life.answerNaming(
-                            check, check.answer(naming: .person(party.ref)), who: party.name, for: target)
+                            decision, decision.answer(naming: .person(party.ref)), who: party.name, for: target)
                     }
                 },
                 create: { name in
                     let target = life.pairedLife
-                    Task { await life.answerNaming(check, check.answer(naming: .name(name)), who: name, for: target) }
+                    Task {
+                        await life.answerNaming(decision, decision.answer(naming: .name(name)), who: name, for: target)
+                    }
                 }
             )
         }
@@ -558,21 +560,22 @@ struct AskFullScreenView: View {
 
     /// His tap on the answer `id`: Later, the contacts card's guess, else the option with his words when it takes them.
     private func answer(_ id: String, ask: ThreadAsk) {
-        guard let check = ask.check ?? keptCheck else { return }
+        guard let decision = ask.decision ?? keptDecision else { return }
         if id == AnswerPills.later { return later(ask, until: nil) }
         if id == AskActionsSection.guess {
-            guard let guess = AskLook(check: check).guess, let request = check.answer(naming: .person(guess.ref))
+            guard let guess = AskLook(decision: decision).guess,
+                let request = decision.answer(naming: .person(guess.ref))
             else { return }
             tapped = request.options.first
             let target = life.pairedLife
             Task { await life.answer(request, for: target, queueIfOutOfReach: true) }
             return
         }
-        guard let option = check.options.first(where: { $0.id == id }) else { return }
+        guard let option = decision.options.first(where: { $0.id == id }) else { return }
         // "Someone else…" opens the people to pick; the Ask Life field searches them, and its Send names who it is.
         if option.takes == .personOrName {
             tapped = option.id
-            Motion.animate { life.startNaming(check) }
+            Motion.animate { life.startNaming(decision) }
             return
         }
         tapped = option.id
@@ -627,8 +630,8 @@ struct AskFullScreenView: View {
 
     private func outcome(of ask: ThreadAsk) -> AnswerOutcome? {
         AnswerOutcome.of(
-            life.state(of: .answer(ref: ask.ref)), option: keptCheck?.options.first { $0.id == tapped },
-            needs: keptCheck?.needs, doneSeenBy: keptCheck?.doneSeenBy)
+            life.state(of: .answer(ref: ask.ref)), option: keptDecision?.options.first { $0.id == tapped },
+            needs: keptDecision?.needs, doneSeenBy: keptDecision?.doneSeenBy)
     }
 
     private func itemState(of ask: ThreadAsk, outcome: AnswerOutcome?) -> ItemState {
@@ -651,7 +654,7 @@ struct AskFullScreenView: View {
     }
 
     /// Only shown when the ask has an active state badge (settled, queued, later, waiting, outdated, or live outcome).
-    /// Never duplicates `check.question` under the title.
+    /// Never duplicates `decision.question` under the title.
     private func stateBadgeLine(of ask: ThreadAsk, look: AskLook?, outcome: AnswerOutcome?) -> String? {
         if life.asks.isQueued(ask.ref) { return UICopy.queued }
         // A look that keeps the card open says what it saw; otherwise, after his tap, only the answer's own pill moves.
@@ -660,13 +663,13 @@ struct AskFullScreenView: View {
         if let outcome { return outcome.line }
         let waitingOn = look?.face.flatMap { face in if case .party(let party) = face { party.name } else { nil } }
         return ask.standingLine(
-            now: life.now(), recipient: (ask.check ?? ask.asked)?.draft?.to ?? keptTo, waitingOn: waitingOn)
+            now: life.now(), recipient: (ask.decision ?? ask.asked)?.draft?.to ?? keptTo, waitingOn: waitingOn)
     }
 
     /// A step he ended, as its own block once his tap's pill is gone: what he picked, then what came of it, else when.
     private func endedBlock(of ask: ThreadAsk, outcome: AnswerOutcome?) -> ThreadAsk.Ended? {
         guard tapped == nil, outcome.map({ $0.state == .settled }) ?? true, !life.asks.isQueued(ask.ref),
-            var ended = ask.ended(now: life.now(), card: ask.check ?? ask.asked ?? keptCheck)
+            var ended = ask.ended(now: life.now(), card: ask.decision ?? ask.asked ?? keptDecision)
         else { return nil }
         ended.when = outcome?.line ?? ended.when
         return ended

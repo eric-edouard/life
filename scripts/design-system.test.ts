@@ -21,6 +21,8 @@ const EXEMPT_FILES = [
 
 const NUMBER = String.raw`-?\d+(?:\.\d+)?`;
 const RULES: Record<string, RegExp> = {
+  // `Motion.animate`, which changes at once under Reduce Motion, never a raw `withAnimation`.
+  animation: /\bwithAnimation\b/g,
   capsule: /Capsule\(\)|in: \.capsule/g,
   colour: /\bColor\(/g,
   font: /\.font\(\.system\(/g,
@@ -40,6 +42,7 @@ const CAPS: Record<string, Record<string, number>> = {};
 // The system's own files draw with names too: a motion is a `Motion` value, a padding a `Spacing` step. Each file's
 // remaining numbers (a chat bubble's geometry, the dictation field's) are capped here and only go down.
 const SYSTEM_RULES: Record<string, RegExp> = {
+  animation: RULES.animation as RegExp,
   ease: /\.easeOut\(|\.easeIn\(|\.easeInOut\(/g,
   padding: RULES.padding as RegExp,
   spring: /\.spring\(|\.interactiveSpring\(/g,

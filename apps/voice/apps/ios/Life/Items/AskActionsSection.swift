@@ -7,7 +7,7 @@ import SwiftUI
 struct AskActionsSection: View {
     let ask: ThreadAsk
     /// The card as Life has it, else as it was when he answered.
-    let check: Decision?
+    let decision: Decision?
     let action: ActionState<ActionProof>
     let tapped: String?
     /// His words for an answer that takes them: until he writes some, that answer waits.
@@ -37,14 +37,14 @@ struct AskActionsSection: View {
     /// The id of a contacts card's "Yes": its guess of who it is.
     static let guess = "guess"
 
-    private var isSend: Bool { check?.options.first { $0.id == tapped }?.outgoing == true }
+    private var isSend: Bool { decision?.options.first { $0.id == tapped }?.outgoing == true }
     private var isConfirmed: Bool { tapped != nil && action.isConfirmed(isSend: isSend) }
     private var failure: ActionFailure? { if case .failed(let failure, _) = action { failure } else { nil } }
     /// What he picked on a card answered before this screen opened: its pill stays, ticked, the others off.
     private var picked: String? {
         guard tapped == nil, !ask.isAnswerable else { return nil }
-        let answers = check.map { AskLook(check: $0).answers } ?? []
-        if check?.isMultiSelect == true, ask.closed?.answer?.options.count ?? 0 > 0,
+        let answers = decision.map { AskLook(decision: $0).answers } ?? []
+        if decision?.isMultiSelect == true, ask.closed?.answer?.options.count ?? 0 > 0,
             ask.closed?.answer?.options.contains(where: { id in answers.contains { $0.id == id && $0.plainNo != true } }
             )
                 == true
@@ -56,17 +56,17 @@ struct AskActionsSection: View {
 
     var body: some View {
         if !isConfirmed, let failure {
-            Text(failure.line(checking: check?.draft?.channel))
+            Text(failure.line(checking: decision?.draft?.channel))
                 .font(.line)
                 .foregroundStyle(Palette.flag)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier(AID.askFailure(ask.ref))
         }
 
-        if let check, ask.isAnswerable || isConfirmed || picked != nil, !life.asks.isQueued(ask.ref),
+        if let decision, ask.isAnswerable || isConfirmed || picked != nil, !life.asks.isQueued(ask.ref),
             !isEditingThisDraft
         {
-            pills(check)
+            pills(decision)
         }
 
         if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) {
@@ -85,16 +85,16 @@ struct AskActionsSection: View {
     }
 
     /// What he ticked on a multi-select card: his own ticks, else the recommended one; once answered, his answer.
-    private func ticked(_ check: Decision) -> Set<String> {
+    private func ticked(_ decision: Decision) -> Set<String> {
         if let answered = ask.closed?.answer?.options, !ask.isAnswerable { return Set(answered) }
         // The recommended one comes ticked only when it is a row he can untick (never the plain no or a hidden one).
-        let rows = AskLook(check: check).answers.filter { $0.plainNo != true }.map(\.id)
-        return ticked ?? Set([check.recommended].compactMap { $0 }.filter(rows.contains))
+        let rows = AskLook(decision: decision).answers.filter { $0.plainNo != true }.map(\.id)
+        return ticked ?? Set([decision.recommended].compactMap { $0 }.filter(rows.contains))
     }
 
     /// A multi-select card's options, each ticked or not by his tap, one to a line, before Done.
-    @ViewBuilder private func toggles(_ check: Decision, look: AskLook) -> some View {
-        let on = ticked(check)
+    @ViewBuilder private func toggles(_ decision: Decision, look: AskLook) -> some View {
+        let on = ticked(decision)
         let isLocked = !ask.isAnswerable || action.isRunning || isConfirmed
         VStack(spacing: Metrics.Spacing.s) {
             ForEach(look.answers.filter { $0.plainNo != true }, id: \.id) { option in
@@ -122,14 +122,14 @@ struct AskActionsSection: View {
         return failure.mayHaveHappened ? "May have gone" : "Not sent"
     }
 
-    @ViewBuilder private func pills(_ check: Decision) -> some View {
-        let look = AskLook(check: check)
-        if check.isMultiSelect { toggles(check, look: look) }
-        let options = check.isMultiSelect ? look.answers.filter { $0.plainNo == true } : look.answers
-        let multi = check.isMultiSelect ? [AnswerPills.Answer(id: Self.donePicks, label: "Done")] : []
+    @ViewBuilder private func pills(_ decision: Decision) -> some View {
+        let look = AskLook(decision: decision)
+        if decision.isMultiSelect { toggles(decision, look: look) }
+        let options = decision.isMultiSelect ? look.answers.filter { $0.plainNo == true } : look.answers
+        let multi = decision.isMultiSelect ? [AnswerPills.Answer(id: Self.donePicks, label: "Done")] : []
         let hasGuess = look.guess != nil
         let pick =
-            check.isMultiSelect ? Self.donePicks : check.recommended ?? (options.count > 1 ? options.first?.id : nil)
+            decision.isMultiSelect ? Self.donePicks : decision.recommended ?? (options.count > 1 ? options.first?.id : nil)
         let handedPassed = action.steps.contains { $0.id == "handed" && $0.passedAt != nil }
         let blocked = !isConfirmed && failure?.canTryAgain == false ? tapped : nil
         // Never a second send or a retry Life refuses (`mayHaveHappened` or `retry == .no`). A name's pill ("Someone
@@ -139,30 +139,30 @@ struct AskActionsSection: View {
                 (option.takes == .note && words.isEmpty)
                     || option.id == blocked || (isRedoing && option.outgoing == true)
             }.map(\.id)
-                + (check.isMultiSelect && ticked(check).isEmpty ? [Self.donePicks] : []))
+                + (decision.isMultiSelect && ticked(decision).isEmpty ? [Self.donePicks] : []))
 
         // His tap's pill, when it is one of these (a person picked on the card has none).
         let tappedPill = tapped.flatMap { id in
             id == AnswerPills.later || id == Self.donePicks || options.contains { $0.id == id } ? id : nil
         }
         // A send's arrow, unless its pill now says what became of his tap.
-        let sends = check.options.first { $0.outgoing == true }.flatMap {
+        let sends = decision.options.first { $0.outgoing == true }.flatMap {
             $0.id == tapped && failure != nil && !isConfirmed ? nil : $0.id
         }
 
         AnswerPills(
             answers: (hasGuess ? [.init(id: Self.guess, label: "Yes")] : []) + multi
                 + options.map { .init(id: $0.id, label: label($0, look: look)) }
-                + (check.isAboutWho ? [.init(id: AnswerPills.skip, label: UICopy.skip)] : []),
+                + (decision.isAboutWho ? [.init(id: AnswerPills.skip, label: UICopy.skip)] : []),
             recommended: hasGuess ? Self.guess : pick,
             sends: sends,
-            hasLater: !check.isAboutWho,
+            hasLater: !decision.isAboutWho,
             isOneRow: look.isYesNo,
             busy: action.isRunning ? tappedPill : nil,
             busyLabel: isSend && action.isRunning ? (handedPassed ? "Confirming…" : UICopy.sending) : nil,
             confirmed: (isConfirmed && tappedPill != AnswerPills.later ? tappedPill : picked).map { id in
                 if id == Self.donePicks { return (id: id, label: "Done") }
-                let option = check.options.first { $0.id == id }
+                let option = decision.options.first { $0.id == id }
                 // A send Life never saw go keeps its own words, never "Sent".
                 let isUnsent = id == picked && option?.outgoing == true && ask.closed?.sent == nil
                 return (id: id, label: isUnsent ? option.map(look.label) ?? "Done" : option?.doneLabel ?? "Done")
@@ -174,12 +174,12 @@ struct AskActionsSection: View {
             say: { id in
                 if id == AnswerPills.skip { return skip() }
                 if id == Self.donePicks {
-                    let all = ticked(check)
-                    return answerPicks(check.options.map(\.id).filter(all.contains))
+                    let all = ticked(decision)
+                    return answerPicks(decision.options.map(\.id).filter(all.contains))
                 }
                 answer(id)
             },
-            laterChoices: LaterChoice.choices(now: life.now(), calendar: .current, isOnMatter: check.matter != nil),
+            laterChoices: LaterChoice.choices(now: life.now(), calendar: .current, isOnMatter: decision.matter != nil),
             pickLater: { choice in
                 if let choice {
                     later(choice.until)

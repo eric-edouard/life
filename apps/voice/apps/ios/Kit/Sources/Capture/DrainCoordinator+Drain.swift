@@ -485,9 +485,9 @@ extension DrainCoordinator {
         }
     }
 
-    /// An Omi drops its audio while a phone is connected (`DeviceKind.holdsLink`): once a drain settles, let go until
-    /// the next sync connects again. Not before its ACKs are answered: custody firmware drops queued commands on
-    /// disconnect, so a write that went through has freed nothing yet.
+    /// An Omi before 3.0.24 drops its audio while a phone is connected (`DeviceKind.holdsLink`): once a drain settles,
+    /// let go until the next sync connects again. Not before its ACKs are answered: custody firmware drops queued
+    /// commands on disconnect, so a write that went through has freed nothing yet.
     func letGo(_ generation: UInt64) async {
         guard let current = session, current.generation == generation, !current.kind.holdsLink else { return }
         guard current.acksInFlight.isEmpty else {

@@ -3,9 +3,9 @@ import SwiftUI
 
 /// The Ask screen's head: its matter's link, whom it is about, its title, and where it stands.
 struct AskHeader: View {
-    let check: Decision?
+    let decision: Decision?
     /// The card as last open, once Life's read no longer holds it.
-    let keptCheck: Decision?
+    let keptDecision: Decision?
     let look: AskLook?
     let title: String
     let state: ItemState
@@ -20,8 +20,8 @@ struct AskHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             // Easy one-tap jump from any Ask into its full-screen Matter view.
-            if let matterId = check?.matterID ?? keptCheck?.matterID {
-                let matterName = check?.shownMatter?.name ?? keptCheck?.shownMatter?.name ?? "Matter"
+            if let matterId = decision?.matterID ?? keptDecision?.matterID {
+                let matterName = decision?.shownMatter?.name ?? keptDecision?.shownMatter?.name ?? "Matter"
                 MatterBreadcrumbLink(title: matterName) {
                     door?.open(
                         .matter(
@@ -37,7 +37,7 @@ struct AskHeader: View {
 
             // Only show a real person's face or network mark when meaningful (never a generic icon disc).
             // A draft names its chat in its head, a person check its person in its identity row.
-            if check?.draft == nil, !(check?.group == .guessedPerson && check?.networkIdentity != nil) {
+            if decision?.draft == nil, !(decision?.group == .guessedPerson && decision?.networkIdentity != nil) {
                 if case .party(let party)? = look?.face {
                     HStack(spacing: Metrics.Spacing.s) {
                         Face(party: party, size: Metrics.Spacing.xl)
