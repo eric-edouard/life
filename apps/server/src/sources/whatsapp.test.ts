@@ -60,6 +60,30 @@ test("the archive reads deleted and edited messages by their last text, with sen
   });
 });
 
+test("an edit reverted (A -> B -> A) reads as A, and a repeat pass adds nothing (#1928)", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  add(1, "S1", 0, "OK");
+  copyWhatsapp(source, dir, now);
+  wa.run("update ZWAMESSAGE set ZTEXT = 'No' where ZSTANZAID = 'S1'");
+  expect(copyWhatsapp(source, dir, now + 5000)).toBe(1);
+  wa.run("update ZWAMESSAGE set ZTEXT = 'OK' where ZSTANZAID = 'S1'");
+  expect(copyWhatsapp(source, dir, now + 10_000)).toBe(1);
+  expect(copyWhatsapp(source, dir, now + 15_000)).toBe(0);
+  expect(
+    readWhatsapp(new Date(now - HOUR), dir, source).map((e) => e.text)
+  ).toEqual(["OK"]);
+  // Two store rows under one id and type never add versions pass after pass.
+  add(2, "S2", 0, "first");
+  add(3, "S2", 0, "second");
+  expect(copyWhatsapp(source, dir, now + 20_000)).toBe(2);
+  expect(copyWhatsapp(source, dir, now + 25_000)).toBe(0);
+  // A file WhatsApp cleared from the phone is no new version.
+  add(4, "S4", 1, "caption", 60, "Media/a.jpg");
+  copyWhatsapp(source, dir, now + 30_000);
+  wa.run("update ZWAMEDIAITEM set ZMEDIALOCALPATH = null");
+  expect(copyWhatsapp(source, dir, now + 35_000)).toBe(0);
+});
+
 test("a call is a message of its chat: its details copied as they change, read as its length and kind", () => {
   const { add, dir, now, source, wa } = whatsappFixture();
   const details = (seconds: number, video: number) =>

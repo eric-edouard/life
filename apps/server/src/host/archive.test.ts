@@ -20,15 +20,15 @@ import { insertVersions, openBridged, readBridged } from "../sources/bridged";
 import { toAppleS } from "../sources/imessage";
 import { NETWORKS } from "../sources/networks";
 import { whatsappFixture } from "../sources/store-fixtures";
-import { copyWhatsapp } from "../sources/whatsapp";
+import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
 import {
   ARCHIVE_LOOKBACK,
   appsToOpen,
   archiveCommand,
   archiveFailing,
   copyAll,
-  migrateMatrixArchive,
-  migrateMatrixArchives,
+  migrateRevertFix,
+  migrateRevertFixes,
   openIncidents,
   runArchiveLoop,
 } from "./archive";
@@ -368,7 +368,53 @@ test("runArchiveLoop: a rejecting background remote copy records one incident cl
   }
 });
 
-test("migrateMatrixArchive drops legacy unique constraint, preserves rowids and deleted view, backs up outside archive, and enables A -> B -> A reverts", () => {
+test("a WhatsApp A -> B -> A edit revert survives the migration: rows and rowids kept, the revert read back (#1928)", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  const backups = mkdtempSync(join(tmpdir(), "wa-migrations-"));
+  const path = join(dir, "whatsapp.sqlite");
+  const legacy = new Database(path);
+  legacy.run(`create table messages (
+    id text not null, chat text, chatName text, sender text, senderName text, fromMe integer,
+    at text not null, type integer not null, text text not null, media text not null, seenAt text not null,
+    unique (chat, id, type, text, media))`);
+  legacy.close();
+  add(1, "S1", 0, "OK");
+  copyWhatsapp(source, dir, now);
+  wa.run("update ZWAMESSAGE set ZTEXT = 'No' where ZSTANZAID = 'S1'");
+  copyWhatsapp(source, dir, now + 5000);
+  wa.run("update ZWAMESSAGE set ZTEXT = 'OK' where ZSTANZAID = 'S1'");
+  // Before: the unique key drops the revert.
+  expect(copyWhatsapp(source, dir, now + 10_000)).toBe(0);
+  const rows = () => {
+    const db = new Database(path, { readonly: true });
+    try {
+      return db
+        .query<{ rowid: number; text: string }, []>(
+          "select rowid, text from messages order by rowid"
+        )
+        .all();
+    } finally {
+      db.close();
+    }
+  };
+  const before = rows();
+
+  expect(migrateRevertFixes(dir, backups)).toEqual(["whatsapp"]);
+  expect(rows()).toEqual(before);
+  expect(migrateRevertFix("whatsapp", dir, backups)).toBe("in shape");
+  expect(
+    readdirSync(backups).filter((f) =>
+      f.startsWith("whatsapp-before-revert-fix-")
+    )
+  ).toHaveLength(1);
+  expect(copyWhatsapp(source, dir, now + 15_000)).toBe(1);
+  expect(copyWhatsapp(source, dir, now + 20_000)).toBe(0);
+  expect(
+    readWhatsapp(new Date(now - HOUR), dir, source).map((e) => e.text)
+  ).toEqual(["OK"]);
+});
+
+test("migrateRevertFix drops legacy unique constraint, preserves rowids and deleted view, backs up outside archive, and enables A -> B -> A reverts", () => {
   const root = mkdtempSync(join(tmpdir(), "archive-mig-"));
   const dir = join(root, "archive");
   const backups = join(root, "archive-migrations");
@@ -403,17 +449,17 @@ test("migrateMatrixArchive drops legacy unique constraint, preserves rowids and 
   openBridged("line", dir).close();
 
   // First run migrates and writes one backup copy outside archive/.
-  expect(migrateMatrixArchives(dir, backups)).toEqual(["line"]);
+  expect(migrateRevertFixes(dir, backups)).toEqual(["line"]);
   const backupFiles = readdirSync(backups).filter((f) =>
     f.startsWith("line-before-revert-fix-")
   );
   expect(backupFiles).toHaveLength(1);
   // Second run is a no-op and writes no second backup.
-  expect(migrateMatrixArchive("line", dir, backups)).toBe("in shape");
+  expect(migrateRevertFix("line", dir, backups)).toBe("in shape");
   expect(readdirSync(backups)).toEqual(backupFiles);
   // Checkout guard skips live app archive.
   expect(
-    migrateMatrixArchive("line", join(APP_MACHINE_DIR, "archive"), backups)
+    migrateRevertFix("line", join(APP_MACHINE_DIR, "archive"), backups)
   ).toBe("skipped");
 
   // Verify the migrated DB itself has `messages_by_event` and no legacy unique autoindex before `openBridged` runs.
@@ -493,7 +539,7 @@ test("migrateMatrixArchive drops legacy unique constraint, preserves rowids and 
     "create table messages (id integer, extra text, unique (id, extra))"
   );
   weird.close();
-  expect(() => migrateMatrixArchive("instagram", dir, backups)).toThrow(
+  expect(() => migrateRevertFix("instagram", dir, backups)).toThrow(
     "unexpected messages columns"
   );
   rmSync(root, { force: true, recursive: true });

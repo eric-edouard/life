@@ -20,7 +20,7 @@ import {
   matrixArchive,
 } from "../sources/archived";
 import { NETWORKS } from "../sources/networks";
-import { copyWhatsapp } from "../sources/whatsapp";
+import { copyWhatsapp, WHATSAPP_SCHEMA } from "../sources/whatsapp";
 import { importWhatsappExports } from "../sources/whatsapp-export";
 import { backUpDb } from "./export";
 
@@ -308,20 +308,24 @@ export async function runArchiveLoop({
   }
 }
 
-const MATRIX_COLUMNS = [
-  "id",
-  "eventId",
-  "chat",
-  "chatName",
-  "sender",
-  "senderName",
-  "fromMe",
-  "at",
-  "type",
-  "text",
-  "deleted",
-  "seenAt",
-] as const;
+/** A store whose `messages` once had a unique key that dropped an `A -> B -> A` edit revert: its columns and its schema now. */
+const REVERT_FIX_STORES: Record<string, { columns: string; schema: string }> = {
+  ...Object.fromEntries(
+    NETWORKS.filter((n) => !("readByItsApp" in n)).map((n) => [
+      n.name,
+      {
+        columns:
+          "id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt",
+        schema: matrixArchive(""),
+      },
+    ])
+  ),
+  whatsapp: {
+    columns:
+      "id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt",
+    schema: WHATSAPP_SCHEMA,
+  },
+};
 
 const hasMessagesUnique = (db: Database) =>
   db
@@ -330,16 +334,17 @@ const hasMessagesUnique = (db: Database) =>
     .some((i) => i.origin === "u");
 
 /**
- * One-time migration for a bridged Matrix-shaped archive (owner OK, 2 Dec 2026; remove once run on his install):
- * drops the legacy `unique (chat, eventId, text, deleted)` constraint on `messages` so `A -> B -> A` edit reverts
- * append cleanly, preserving exact `rowid`s and all rows in a single transaction behind a `VACUUM INTO` backup copy.
+ * One-time migration (his OK: bridged stores 2 Dec 2026, WhatsApp 8 Dec 2026; remove once run on his install): drops
+ * the legacy unique key on a store's `messages` so `A -> B -> A` edit reverts append, keeping every row and its exact
+ * `rowid`, in one transaction behind a `VACUUM INTO` backup copy outside the archive.
  */
-export function migrateMatrixArchive(
+export function migrateRevertFix(
   name: string,
   dir = ARCHIVE,
   backupDir = join(dirname(dir), "archive-migrations")
 ): "in shape" | "migrated" | "missing" | "skipped" {
-  if (isAppArchive(dir)) {
+  const store = REVERT_FIX_STORES[name];
+  if (!store || isAppArchive(dir)) {
     return "skipped";
   }
   const path = archiveDb(name, dir);
@@ -347,82 +352,74 @@ export function migrateMatrixArchive(
     return "missing";
   }
   const probe = openReadOnly(path);
-  let needsMigration = false;
-  let columns: string[] = [];
+  let columns = "";
   try {
-    needsMigration = hasMessagesUnique(probe);
-    if (needsMigration) {
-      columns = probe
-        .query<{ name: string }, []>("pragma table_info('messages')")
-        .all()
-        .map((c) => c.name);
+    if (!hasMessagesUnique(probe)) {
+      return "in shape";
     }
+    columns = probe
+      .query<{ name: string }, []>("pragma table_info('messages')")
+      .all()
+      .map((c) => c.name)
+      .join(", ");
   } finally {
     probe.close();
   }
-  if (!needsMigration) {
-    return "in shape";
-  }
-  if (
-    columns.length !== MATRIX_COLUMNS.length ||
-    MATRIX_COLUMNS.some((c, i) => columns[i] !== c)
-  ) {
+  if (columns !== store.columns) {
     throw new Error(
-      `${name}: unexpected messages columns (${columns.join(", ")}); archive not migrated`
+      `${name}: unexpected messages columns (${columns}); archive not migrated`
     );
   }
   backUpDb(path, `${name}-before-revert-fix-`, backupDir);
-  const cols = MATRIX_COLUMNS.join(", ");
   const db = openWritable(path, 5000);
-  let migrated = false;
   try {
-    migrated = db
+    const migrated = db
       .transaction(() => {
         if (!hasMessagesUnique(db)) {
           return false;
         }
-        const before =
+        const countOf = (table: string) =>
           db
-            .query<{ n: number }, []>("select count(*) as n from messages")
+            .query<{ n: number }, []>(`select count(*) as n from ${table}`)
             .get()?.n ?? 0;
+        const before = countOf("messages");
         db.run("drop view if exists deleted");
-        // Named indexes stay attached to `messages_old` across `alter table rename`, so drop first before recreating.
-        db.run("drop index if exists messages_by_event");
+        // Named indexes stay attached to `messages_old` across `alter table rename`: drop them so the schema makes them again.
+        for (const { name: index } of db
+          .query<{ name: string; origin: string }, []>(
+            "pragma index_list('messages')"
+          )
+          .all()
+          .filter((i) => i.origin === "c")) {
+          db.run(`drop index "${index}"`);
+        }
         db.run("alter table messages rename to messages_old");
-        db.run(matrixArchive(""));
+        db.run(store.schema);
         db.run(
-          `insert into messages (rowid, ${cols})
-            select rowid, ${cols} from messages_old order by rowid`
+          `insert into messages (rowid, ${store.columns})
+            select rowid, ${store.columns} from messages_old order by rowid`
         );
-        const after =
-          db
-            .query<{ n: number }, []>("select count(*) as n from messages")
-            .get()?.n ?? 0;
-        if (after !== before) {
-          throw new Error(
-            `${name}: archive migration row count mismatch (${after} !== ${before})`
-          );
+        if (countOf("messages") !== before) {
+          throw new Error(`${name}: archive migration row count mismatch`);
         }
         db.run("drop table messages_old");
         return true;
       })
       .immediate();
+    return migrated ? "migrated" : "in shape";
   } finally {
     db.close();
   }
-  return migrated ? "migrated" : "in shape";
 }
 
-/** Runs `migrateMatrixArchive` across every bridged network archive in `dir`; returns the store names migrated. */
-export function migrateMatrixArchives(
+/** Runs `migrateRevertFix` across every store it knows in `dir`; returns the store names migrated. */
+export function migrateRevertFixes(
   dir = ARCHIVE,
   backupDir = join(dirname(dir), "archive-migrations")
 ): string[] {
-  return NETWORKS.filter((n) => !("readByItsApp" in n))
-    .map((n) => n.name)
-    .filter(
-      (name) => migrateMatrixArchive(name, dir, backupDir) === "migrated"
-    );
+  return Object.keys(REVERT_FIX_STORES).filter(
+    (name) => migrateRevertFix(name, dir, backupDir) === "migrated"
+  );
 }
 
 /**
@@ -455,9 +452,9 @@ export async function archiveCommand(args: string[]): Promise<number> {
   const running = readRunning(LIFE_CODE_DIR);
   // A hand `--once` too: while the service runs, it would be a second archiver.
   await hold("archive");
-  const migrated = migrateMatrixArchives();
+  const migrated = migrateRevertFixes();
   if (migrated.length > 0) {
-    log("run.end", { migrated, step: "migrate.matrix-archive" });
+    log("run.end", { migrated, step: "migrate.revert-fix" });
   }
   const failing = new Set(
     openIncidents(await recentEvents(ARCHIVE_LOOKBACK)).keys()

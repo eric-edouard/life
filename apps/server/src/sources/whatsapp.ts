@@ -59,9 +59,9 @@ const sqlOf = (
   from messages m
   where m.at >= ? and m.type not in (6, 14)
     and m.chat not like '%@newsletter' and m.chat not like '%@broadcast'
-    and m.seenAt = (select x.seenAt from messages x
+    and m.rowid = (select x.rowid from messages x
       where x.chat is m.chat and x.id = m.id and x.type not in (6, 14)
-      order by x.text <> '' or x.media <> '' desc, x.seenAt desc limit 1)`;
+      order by x.text <> '' or x.media <> '' desc, x.rowid desc limit 1)`;
 
 /** What WhatsApp sends a photo, video, voice note and GIF as: their type even when the file was never downloaded. */
 const SENT_AS: Record<number, string> = {
@@ -533,15 +533,13 @@ interface StoreRow {
 
 // One row per version a message was seen in: the original, each edit, and the "deleted" placeholder (type 14).
 // A delete for everyone removes the original and adds a type-14 row with a new id but the original's time and sender.
-/** The WhatsApp archive in `dir`, its tables and its `deleted` view made: what `copyWhatsapp` and an export's import write. */
-export const openWhatsapp = (dir: string) =>
-  openArchive(
-    dir,
-    "whatsapp",
-    `create table if not exists messages (
+// No unique key on `messages`: an edit reverted (A -> B -> A) is a new version too (#1928); `copyWhatsapp` skips a row
+// only when it repeats its message's latest one.
+/** The WhatsApp archive's tables, index and `deleted` view: what `openWhatsapp` makes and the revert-fix migration rebuilds. */
+export const WHATSAPP_SCHEMA = `create table if not exists messages (
     id text not null, chat text, chatName text, sender text, senderName text, fromMe integer,
-    at text not null, type integer not null, text text not null, media text not null, seenAt text not null,
-    unique (chat, id, type, text, media));
+    at text not null, type integer not null, text text not null, media text not null, seenAt text not null);
+  create index if not exists messages_by_id on messages (chat, id);
   drop view if exists deleted;
   create view deleted as
     select m.*, d.seenAt as deletedSeenAt from messages m
@@ -549,8 +547,11 @@ export const openWhatsapp = (dir: string) =>
      where m.type <> 14 and (m.text <> '' or m.media <> '');
   -- A call's details, one row per version seen: its length lands only once it ends.
   create table if not exists phone_calls (chat text, id text not null, details blob not null, seenAt text not null,
-    unique (chat, id, details))`
-  );
+    unique (chat, id, details))`;
+
+/** The WhatsApp archive in `dir`, its tables and its `deleted` view made: what `copyWhatsapp` and an export's import write. */
+export const openWhatsapp = (dir: string) =>
+  openArchive(dir, "whatsapp", WHATSAPP_SCHEMA);
 
 interface WhatsappCheckpoint {
   completedAt: number;
@@ -655,14 +656,30 @@ export function copyWhatsapp(
         .all(CALL, callsSince, recentCallIds)
         .map((c) => [c.chat, c.id, c.details, seenAt])
     );
+    // Two rows of the store under one message id and type would each differ from the other's latest: those keep the
+    // old rule, a version once archived is never added again.
+    const keyOf = (r: StoreRow) => JSON.stringify([r.chat, r.id, r.type]);
+    const seen = new Set<string>();
+    const shared = new Set(
+      rows.map(keyOf).filter((k) => seen.has(k) || !seen.add(k))
+    );
     const added = insertAll(
       archive,
-      // Match the existing unique keys with null-safe chats: SQLite's unique constraint allows repeated nulls.
-      `with incoming (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
-         as (values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?))
-       insert or ignore into messages select * from incoming
-       where not exists (select 1 from messages m where m.chat is incoming.chat
-         and ${isFull ? "(m.id = incoming.id or (incoming.type = 14 and m.at = incoming.at and m.fromMe = incoming.fromMe and m.seenAt <> incoming.seenAt))" : "m.id = incoming.id and m.type = incoming.type and m.text = incoming.text and m.media = incoming.media"})`,
+      // Null-safe chats (`is`). A routine pass adds a version unless it repeats the latest of its message and type (a
+      // file WhatsApp cleared from the phone is no new version), so A -> B -> A keeps the third (#1928); an older store
+      // only fills gaps. `or ignore`: a store the revert-fix migration has not reached yet still has its unique key.
+      `with incoming (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt, shared)
+         as (values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?))
+       insert or ignore into messages
+       select id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt from incoming
+       where not exists (select 1 from messages m where m.chat is incoming.chat and ${
+         isFull
+           ? "(m.id = incoming.id or (incoming.type = 14 and m.at = incoming.at and m.fromMe = incoming.fromMe and m.seenAt <> incoming.seenAt))"
+           : `m.id = incoming.id and m.type = incoming.type and m.text = incoming.text
+         and (m.media = incoming.media or (incoming.media = '' and not incoming.shared))
+         and (incoming.shared or m.rowid = (select max(x.rowid) from messages x
+           where x.chat is incoming.chat and x.id = incoming.id and x.type = incoming.type))`
+       })`,
       rows.map((r) => [
         ...[
           r.id,
@@ -673,7 +690,7 @@ export function copyWhatsapp(
           r.fromMe,
         ],
         fromAppleS(r.at).toISOString(),
-        ...[r.type, r.text, r.media, seenAt],
+        ...[r.type, r.text, r.media, seenAt, shared.has(keyOf(r)) ? 1 : 0],
       ])
     );
     for (const { media } of rows) {
