@@ -22,13 +22,14 @@ import {
   TERMINAL_ENTRYPOINT,
   TERMINAL_SESSIONS,
 } from "../../host/open-session-records";
-import { ASK_EFFORT, piRouteOf, type RouteSpeed } from "../../models/llm";
+import { piRouteOf, type RouteSpeed } from "../../models/llm";
 import { MAX_TOKENS, routingOf } from "../../models/routers";
 import { WEB_SEARCH_CHAIN } from "../../web-search/backend";
 import type { ClaudeHookGroup } from "./claude-hooks";
 import { isSecondLifeReading, readsOf } from "./connector-reads";
 import {
   type Agent,
+  agentWindowOf,
   READS_SERVER,
   type Runtime,
   SILENT_MODEL_MS,
@@ -137,6 +138,12 @@ async function openInTerminal(launch: PiTerminalLaunch, dir: string) {
 /** The key pi's provider takes: Life's own, from its environment. */
 const KEY = "OPENROUTER_API_KEY";
 
+/**
+ * What a turn that answers him thinks at on the agents' one model (the main session's ask; the delivery gate's call):
+ * lower than a background turn's (`piRouteOf().effort`), so his answer comes fast (the v4 plan, bundle C).
+ */
+const ASK_EFFORT = "low";
+
 /** The desk's word for pi's one model (the phone's choice, `RuntimeName.models`): the provider's model, whatever its id. */
 const PI_MODEL_WORD = "flash";
 
@@ -159,6 +166,7 @@ export const outputTokensOf = (window: number) =>
 /** The provider every pi agent asks: the memory's OpenRouter route (`cheap` for background, `fast` for interactive), its hosts as Life's routing on every request. */
 export function lifeProviderOf(speed: RouteSpeed = "cheap"): PiProvider {
   const route = piRouteOf(speed);
+  const window = agentWindowOf(route.contextTokens);
   return {
     api: "openai-completions",
     baseUrl: "https://openrouter.ai/api/v1",
@@ -166,11 +174,11 @@ export function lifeProviderOf(speed: RouteSpeed = "cheap"): PiProvider {
       {
         compat: { openRouterRouting: routingOf(route.hosts) },
         // OpenRouter sends each call's cost; pi's own count is left at none.
-        contextWindow: route.contextTokens,
+        contextWindow: window,
         cost: { cacheRead: 0, cacheWrite: 0, input: 0, output: 0 },
         id: route.model,
         input: ["text", "image"],
-        maxTokens: outputTokensOf(route.contextTokens),
+        maxTokens: outputTokensOf(window),
         name: route.model,
         reasoning: true,
       },

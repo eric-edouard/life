@@ -8,8 +8,6 @@ import { MACHINE_DIR, MODEL_ENV } from "../core/platform";
 import { repoFiles } from "../core/proc";
 import type { Settings } from "../core/settings";
 import {
-  AGENT_CONTEXT_TOKENS,
-  agentWindowOf,
   askOnce,
   callCharsOf,
   engineKeys,
@@ -738,9 +736,6 @@ test("piRouteOf splits OpenRouter zero-retention hosts into cheap (background) a
   expect(fast.contextTokens).toBe(cheap.contextTokens);
 });
 
-test("every desk agent works in 300k of context; a smaller model keeps its own window", () => {
-  expect(AGENT_CONTEXT_TOKENS).toBe(300_000);
-  expect(piRouteOf().contextTokens).toBe(300_000);
-  expect(agentWindowOf(1_000_000)).toBe(300_000);
-  expect(agentWindowOf(200_000)).toBe(200_000);
+test("piRouteOf names the OpenRouter model's own window", () => {
+  expect(piRouteOf().contextTokens).toBe(1_048_576);
 });

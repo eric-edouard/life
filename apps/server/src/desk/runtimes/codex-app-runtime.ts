@@ -2,7 +2,6 @@ import { errorOf, fromModel } from "../../core/log-line";
 import { RULES_HEADING } from "../../core/names";
 import { isOwnLife } from "../../core/platform";
 import { readProgram } from "../../core/proc";
-import { AGENT_CONTEXT_TOKENS } from "../../models/llm";
 import {
   CODEX_AGENT_OFF,
   CODEX_HOME,
@@ -19,6 +18,7 @@ import {
 } from "./codex-turn-watch";
 import { hostReadsOf } from "./connector-reads";
 import {
+  AGENT_CONTEXT_TOKENS,
   type Agent,
   READS_SERVER,
   type Run,

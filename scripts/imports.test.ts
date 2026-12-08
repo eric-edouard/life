@@ -451,6 +451,39 @@ test("every model call is made in a known file, and every memory call goes throu
   ).toEqual([]);
 });
 
+// Core is shared with the voice server (docs/architecture.md): these are the core files it imports, so a change to one is
+// a change to voice too. A new one fails here until it is listed.
+const CORE_USED_BY_VOICE = [
+  "clock",
+  "distance",
+  "embedder",
+  "fusion",
+  "hash",
+  "log-line",
+  "platform",
+  "prices",
+  "proc",
+  "push",
+  "quiet",
+  "restic",
+  "sqlite",
+  "time-zone",
+];
+const SERVER_SPEC = /\bfrom\s+"@life\/server\/([^"]+)"/g;
+test("the voice server imports only the core files listed as shared with it", () => {
+  const used = new Set(
+    [...codeOf()].flatMap(([f, text]) =>
+      f.startsWith("apps/voice/")
+        ? [...text.matchAll(SERVER_SPEC)].map(([, file = ""]) => file)
+        : []
+    )
+  );
+  // Any other server file it imports (a model, a reader) fails here too.
+  expect([...used].sort()).toEqual(
+    CORE_USED_BY_VOICE.map((f) => `src/core/${f}`)
+  );
+});
+
 // The push relay deploys alone (`apps/voice/apps/server/push-relay/Dockerfile` copies five files), so its two modules
 // import nothing of the server but Life's clock and push schema, plus node, zod, and the app's project.yml for the topic;
 // the clock and push schema themselves import only node and zod (`pushIdOf` lives in `core/push-id.ts` for that).

@@ -7,9 +7,11 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { setupPiRuntime } from "../test-support/test-pi-runtime";
+import { AGENT_CONTEXT_TOKENS, agentWindowOf } from "./contract";
 import { PI_EXTENSION_ENV } from "./pi-extension";
 import {
   compactionOf,
+  lifeProviderOf,
   outputTokensOf,
   PI_CLI,
   piRuntime,
@@ -100,6 +102,18 @@ test("a rate limit, a quota or a server error is never read as a context overflo
   expect(isOverflow("prompt is too long: 213462 tokens > 200000 maximum")).toBe(
     true
   );
+});
+
+test("every desk agent works in 300k of context; a smaller model keeps its own window", () => {
+  expect(AGENT_CONTEXT_TOKENS).toBe(300_000);
+  expect(agentWindowOf(1_000_000)).toBe(300_000);
+  expect(agentWindowOf(200_000)).toBe(200_000);
+  // pi's model has a 1M window: the agent's is capped at 300k, its answer sized from that.
+  const [model] = lifeProviderOf().models ?? [];
+  expect(model).toMatchObject({
+    contextWindow: 300_000,
+    maxTokens: outputTokensOf(300_000),
+  });
 });
 
 test("a small window compacts inside its window and keeps only part of it whole; a large one as before", () => {

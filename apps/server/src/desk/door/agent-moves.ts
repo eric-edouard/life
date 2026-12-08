@@ -37,7 +37,6 @@ import { isAwaitingHisWord } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/who";
 import { dayNow } from "../../memory/zones";
-import { AGENT_CONTEXT_TOKENS } from "../../models/llm";
 import {
   type AgentChange,
   hasFixedSubject,
@@ -49,6 +48,7 @@ import {
   setRuntime,
   switchRuntime,
 } from "../runtime-fallback";
+import { AGENT_CONTEXT_TOKENS } from "../runtimes/contract";
 import { keepOutAtOf } from "../runtimes/tool-results";
 import { type Desk, endWhenIdle, moveAssignment } from "../store/desk-store";
 import { insertAgent } from "./agent-actions";

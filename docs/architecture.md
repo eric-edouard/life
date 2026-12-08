@@ -245,6 +245,8 @@ core  ←  records  ←  models, sources, todo-list, payments, web-search, apify
 What the check enforces is the order: no file imports a layer to its right, fallow's boundary zones (`.fallowrc.json`)
 fail any that does, and `scripts/imports.test.ts` fails any import cycle. Within it, a capability's contract has its own
 `contract.ts`. The layers are folders, not packages: a folder becomes a package only when a second app imports it.
+`core/` is shared with the voice server: the core files it imports are listed in `scripts/imports.test.ts`
+(`CORE_USED_BY_VOICE`), so a change to one is a change to voice too.
 The reasons are in the [architecture plan](plans/2026-10-22-architecture.md).
 
 Connectors are built in, not loaded. Every source and to-do backend ships inside Life, behind its contract, and an
