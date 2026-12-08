@@ -74,6 +74,26 @@ const TOTAL_LINE_CAPS: Record<string, number> = {
   "apps/server/src/memory/words.ts": 852,
 };
 
+// Files with lines over 600 characters (8 Dec 2026 audit), each at its exact count, lowered as it shrinks; at 0 it leaves.
+const LONG_LINES: Record<string, number> = {
+  "apps/server/src/desk/door/door-mcp.ts": 9,
+  "apps/server/src/host/change-registered-agent.ts": 1,
+  "apps/server/src/host/command.ts": 1,
+  "apps/server/src/host/http/mcp-action-log.ts": 1,
+  "apps/server/src/host/http/mcp-answer-decision.ts": 1,
+  "apps/server/src/host/http/mcp-deletions.ts": 1,
+  "apps/server/src/host/http/mcp-integrations.ts": 1,
+  "apps/server/src/host/http/mcp-main-session.ts": 3,
+  "apps/server/src/host/http/mcp-spending.ts": 1,
+  "apps/server/src/host/http/mcp.ts": 15,
+  "apps/server/src/memory/decisions/decision-request.ts": 6,
+  "apps/server/src/memory/needs.ts": 5,
+  "apps/server/src/models/prompt-parts.ts": 1,
+  "apps/server/src/records/answer-blocks.ts": 1,
+  "apps/server/src/records/main-session-wire.ts": 1,
+  "scripts/bench.ts": 1,
+};
+
 let code: Map<string, string> | undefined;
 /** Every .ts file of the server, the scripts and voice, tests included: listed and read once, inside the first test that needs it. */
 const codeOf = () => {
@@ -338,6 +358,20 @@ test("a file over 800 lines never grows: its cap in CAPS is its length, lowered 
       return lines > 800 ? [`${f}:${lines}`] : [];
     });
   expect(uncappedOver).toEqual([]);
+});
+
+test("no line over 600 characters: LONG_LINES holds each older file's exact count", () => {
+  const long = Object.fromEntries(
+    repoFiles(LIFE_CODE_DIR, ["apps", "scripts", "packages"], [".ts"]).flatMap(
+      (f) => {
+        const n = readFileSync(join(LIFE_CODE_DIR, f), "utf8")
+          .split(LINE_BREAK)
+          .filter((line) => line.length > 600).length;
+        return n > 0 ? [[f, n]] : [];
+      }
+    )
+  );
+  expect(long).toEqual(LONG_LINES);
 });
 
 // The desk is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the
