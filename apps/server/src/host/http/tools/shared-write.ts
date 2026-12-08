@@ -48,8 +48,10 @@ interface SurfaceInput {
 
 /**
  * A shared write: its `input`, every field its `run` reads (one only a surface shows optional there), and what each
- * surface shows of it (`connector`, `door`: `inputAt`); `says` and `access`, the connector's (the door gives its own
- * text when it registers it, every tool there but a read being a `write`); `doorRoles`, the agents whose door lists it.
+ * surface shows of it (`connector`, `door`: `inputAt`); `says`, its one text: the connector shows its line and opens its
+ * page, the door shows its role line then its whole text (`wholeTextOf`); a clause true at one surface alone says so
+ * ("Ask Life only", "the connector only"); `access`, the connector's (every tool at the door but a read is a `write`);
+ * `doorRoles`, the agents whose door lists it.
  */
 export interface SharedWrite<S extends z.ZodObject>
   extends Omit<ToolDefinition<S>, "isData" | "run"> {
@@ -58,6 +60,15 @@ export interface SharedWrite<S extends z.ZodObject>
   doorRoles: readonly DoorRole[];
   run: (args: z.infer<S>, caller: WriteCaller) => ReturnType<Tool<S>>;
 }
+
+/** A shared write's whole text: its page, else its one line (a write with no page). */
+export const wholeTextOf = ({ says }: SharedWrite<z.ZodObject>) => {
+  if (typeof says === "string") {
+    return says;
+  }
+  const [, page] = says;
+  return typeof page === "string" ? page : page();
+};
 
 /** `def` as its family lists it, its `run` typed by its own `input`. */
 export const sharedWrite = <S extends z.ZodObject>(

@@ -75,7 +75,7 @@ export const CHANGE_TODO_ITEM = sharedWrite({
     return line;
   },
   says: [
-    "Change the owner's to-do list (his to-dos in Apple Reminders or Google Tasks, whichever this install uses), only for what he explicitly asked (in this chat, or an ask), or, for an add only, with `obs`, a to-do or promise he said aloud (his auto-add permission): add, edit, done, undone (ticked back open), remove or restore (back into `list`); undo one with its inverse. A change the app cannot do (Google Tasks: restore, a section, urgent, an alarm) is refused, saying so.",
+    "Change the owner's to-do list (in Apple Reminders or Google Tasks), only for what he explicitly asked (in this chat, or an ask), or, for an add only, with `obs` (the connector only), a to-do or promise he said aloud (his auto-add permission): add, edit, done, undone (ticked back open), remove or restore (back into `list`); undo one with its inverse. A change the app cannot do (Google Tasks: restore, a section, urgent, an alarm) is refused, saying so.",
     "`target` is an item's id as `read_open_todo_items` gives it (all but add). Logged in Life's history; `read_day` shows it.",
   ].join(" "),
 });

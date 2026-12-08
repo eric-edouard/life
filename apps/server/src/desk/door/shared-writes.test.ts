@@ -3,6 +3,18 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "../../core/hash";
+import { CHANGE_REGISTERED_AGENT } from "../../host/http/tools/agent-tools";
+import { CHANGE_APPOINTMENT } from "../../host/http/tools/appointment-tools";
+import { REQUEST_DECISION } from "../../host/http/tools/decision-tools";
+import {
+  CHANGE_DIRECTORY_ENTRY,
+  CHANGE_SETTING,
+  CORRECT_MEMORY,
+  DELETE_FROM_MEMORY,
+  TELL_LIFE,
+} from "../../host/http/tools/his-word-tools";
+import { wholeTextOf } from "../../host/http/tools/shared-write";
+import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
@@ -11,30 +23,31 @@ import { register } from "./agent-actions";
 
 // The nine writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
 // surface lists for them, name, description, schema and annotations, pinned as a digest of its `tools/list` entry. A
-// digest changes only with a deliberate change of what a client reads: update it in that change's PR.
+// digest changes only with a deliberate change of what a client reads: update it in that change's PR. Each has one text
+// (`says`): the connector's line, and at the door its role line then its whole text.
 
 const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
   change_appointment: {
     connector: "f2c466855ae7af4a",
-    door: "044cb13e2aaf3b01",
+    door: "595b3d331838b52f",
   },
   change_directory_entry: {
     connector: "9d4befb350811695",
-    door: "2878fb83056d075b",
+    door: "88a9a27d5bb986c5",
   },
   change_registered_agent: {
-    connector: "a6578a59d5c864ce",
-    door: "a8243bac708fa0db",
+    connector: "4ce9586a5ce4d30b",
+    door: "7ac50ea50cc7c559",
   },
-  change_setting: { connector: "7785866504ee27a4", door: "49ca929ae89f7f94" },
-  change_todo_item: { connector: "5078b0f8a805024c", door: "89d33b2819b82709" },
-  correct_memory: { connector: "5b3d70c7bc2fa59b", door: "78e2028d41ab55da" },
+  change_setting: { connector: "7785866504ee27a4", door: "fdf3dcad2b64b631" },
+  change_todo_item: { connector: "2288cfbbbba46acf", door: "268cecdd2a8f186a" },
+  correct_memory: { connector: "5b3d70c7bc2fa59b", door: "e5a11272f086b93a" },
   delete_from_memory: {
     connector: "707b5e36b924e1dc",
-    door: "feabe2f81d5fc9e3",
+    door: "2f9c6180c8e8ad48",
   },
-  request_decision: { connector: "673ed197cd579cb8", door: "7ee6b33d1c2378f2" },
-  tell_life: { connector: "88f8cd47f807770b", door: "6fb5e6bde29a2927" },
+  request_decision: { connector: "673ed197cd579cb8", door: "ee01273d1321c2d2" },
+  tell_life: { connector: "8c1d8aa5ce2f9953", door: "3c34af3fbe1b025e" },
 };
 
 const dir = mkdtempSync(join(tmpdir(), "life-shared-writes-"));
@@ -43,18 +56,16 @@ const desk: Desk = {
   runtimes: { fake: fakeRuntime().runtime },
 };
 
-type Listed = { name: string }[];
+type Listed = { description: string; name: string }[];
 
-/** The main session's door, which lists all nine. */
-function mainDoorTools() {
-  const id = register(desk, {
-    brief: "Test brief",
-    folder: dir,
-    runtime: "fake",
-  });
-  desk.db.run("update agent set role = 'main' where id = ?", [id]);
-  return doorToolsOf(desk, id);
-}
+/** The main session's door, which lists all nine (one main session per desk: made once). */
+const main = register(desk, {
+  brief: "Test brief",
+  folder: dir,
+  runtime: "fake",
+});
+desk.db.run("update agent set role = 'main' where id = ?", [main]);
+const mainDoorTools = () => doorToolsOf(desk, main);
 
 const digestsOf = (tools: Listed) =>
   Object.fromEntries(
@@ -75,4 +86,37 @@ test("each shared write lists exactly as before on the connector and at the door
       ])
     )
   ).toEqual(SHARED_WRITES);
+});
+
+test("each shared write has one text: the connector shows its line, the door its role line then its whole text", async () => {
+  const { json } = await rpc(await token(), "tools/list");
+  const connector: Listed = json.result.tools;
+  const door: Listed = await mainDoorTools();
+  const said = (tools: Listed, name: string) =>
+    tools.find((t) => t.name === name)?.description;
+  const mainOnly =
+    "The main session only, on his words (`said`, his own words of this ask, verbatim): ";
+  const mainOrCaretaker =
+    "The main session, on his words (`said`, his own words of this ask, verbatim), or the caretaker, on his complaint's (`said`, the words of a complaint it is fixing, verbatim): ";
+  for (const w of [
+    REQUEST_DECISION,
+    CHANGE_REGISTERED_AGENT,
+    CORRECT_MEMORY,
+    DELETE_FROM_MEMORY,
+    CHANGE_TODO_ITEM,
+    CHANGE_APPOINTMENT,
+    TELL_LIFE,
+    CHANGE_SETTING,
+    CHANGE_DIRECTORY_ENTRY,
+  ]) {
+    const line = typeof w.says === "string" ? w.says : w.says[0];
+    const role = { "caretaker,main": mainOrCaretaker, main: mainOnly }[
+      [...w.doorRoles].sort().join()
+    ];
+    expect([w.name, said(connector, w.name)]).toEqual([w.name, line]);
+    expect([w.name, said(door, w.name)]).toEqual([
+      w.name,
+      `${role ?? ""}${wholeTextOf(w)}`,
+    ]);
+  }
 });
