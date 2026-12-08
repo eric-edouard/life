@@ -11,7 +11,8 @@ import { findMatter } from "../memory/matters/matter-store";
 import { MATTER_LOG } from "../memory/memory-files";
 import type { Matter } from "../records/matter-version";
 import { seedMatters } from "../test-data/test-matters";
-import { askDecision, register } from "./door/agent-actions";
+import { askDecision } from "./decisions/decision-asks";
+import { register } from "./door/agent-actions";
 import {
   CHANGE_ASKED,
   tellAgent,

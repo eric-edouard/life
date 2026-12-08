@@ -19,7 +19,7 @@ import type {
   MainSessionAsk,
   MainSessionLine,
 } from "../../records/main-session-wire";
-import { pendingDecisionsOf } from "../door/agent-actions";
+import { pendingDecisionsOf } from "../decisions/decision-asks";
 import { askAssignment, QUESTION_WAIT } from "../door/main-questions";
 import { ownAssignmentOf } from "../role-agents";
 import { type Desk, recordToldWork } from "../store/desk-writes";

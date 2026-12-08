@@ -20,6 +20,7 @@ import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { sessionAgentFor } from "../agent-turns/settle-agent-turn";
+import { type SpendingStop, spendingStopNow } from "../decisions/spending-stop";
 import { readPacket } from "../door/agent-actions";
 import { movedLinesOf } from "../moves/agent-moves";
 import { takeBackIfLeft } from "../moves/continue-on-mac";
@@ -33,7 +34,6 @@ import {
   matterCodingRepoOf,
 } from "../t3/coding-worktree";
 import { unreadLinesOf } from "./desk-polls";
-import { type SpendingStop, spendingStopNow } from "./spending-stop";
 import {
   assignmentWakeOf,
   eventLineOf,

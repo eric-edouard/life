@@ -34,7 +34,7 @@ import { begin, readsOf } from "../../memory/run";
 import { clip } from "../../memory/units";
 import { dayNow, dayStart, zoneNow } from "../../memory/zones";
 import type { Desk } from "../store/desk-writes";
-import { queue } from "./event-queue";
+import { queue } from "../wakes/event-queue";
 
 type Instruction = ReturnType<typeof instructionsFor>[number];
 

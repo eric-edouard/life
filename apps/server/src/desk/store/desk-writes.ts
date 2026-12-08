@@ -136,6 +136,17 @@ export const writeWait = (
     [JSON.stringify(w.events), w.until, w.reason, isDefault ? 1 : 0, id]
   );
 
+/** Marks the desk turn running on assignment `s`, if any, as heard from now, and how it ends (`outcome`) when given: a turn on another assignment of its agent is never touched. */
+export const markTurnHeard = (
+  db: Database,
+  s: { agent_id: string; id: string },
+  outcome?: "waited" | "finished"
+) =>
+  db.run(
+    "update turn set heard_at = ?, outcome = coalesce(?, outcome) where agent_id = ? and assignment_id = ? and ended_at is null",
+    [clock().toISOString(), outcome ?? null, s.agent_id, s.id]
+  );
+
 const quietLineTurns = new WeakMap<Database, Map<string, Promise<void>>>();
 
 /** Serializes `set_wait` and `write_notes` per assignment in submission order across concurrent door calls. */

@@ -10,6 +10,7 @@ import {
   MainSessionAsk,
   type MainSessionLine,
 } from "../../records/main-session-wire";
+import { spendingStopInTurn } from "../decisions/spending-stop";
 import {
   askMainSession,
   keepMainSession,
@@ -27,7 +28,6 @@ import { keyOf, writeDoorFile } from "../runtimes/door-keys";
 import { readSendFacts } from "../runtimes/host-sessions";
 import { type SendFacts, sendRefusalOf } from "../runtimes/send-guard";
 import type { Desk } from "../store/desk-writes";
-import { spendingStopInTurn } from "../wakes/spending-stop";
 import { doorServer } from "./door-mcp";
 
 // The door (the desk spec, 5.2): the desk's HTTP server for its registered agents, on loopback only, at `/mcp/<agt_…>`

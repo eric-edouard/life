@@ -24,13 +24,12 @@ import {
 } from "../../memory/matters/matter-list";
 import { readCorrections, recordCorrection } from "../../memory/memory-files";
 import { pollAnswers } from "../decisions/answer-poll";
+import { askDecision, withdrawOpenDecisions } from "../decisions/decision-asks";
 import {
-  askDecision,
   finish,
   openAssignment,
   readPacket,
   register,
-  withdrawOpenDecisions,
 } from "../door/agent-actions";
 import { recordHandedWork } from "../store/desk-writes";
 import {

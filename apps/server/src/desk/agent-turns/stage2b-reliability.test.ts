@@ -27,7 +27,9 @@ import {
 import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
 import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { pollAnswers } from "../decisions/answer-poll";
-import { askDecision, register, setWait } from "../door/agent-actions";
+import { askDecision } from "../decisions/decision-asks";
+import { spendingStopInTurn } from "../decisions/spending-stop";
+import { register, setWait } from "../door/agent-actions";
 import { askAssignment, readQuestion } from "../door/main-questions";
 import { refusalOf } from "../door/turn-refusal";
 import { askMainSession } from "../main-session/main-session";
@@ -36,7 +38,6 @@ import { askLifeRefOf } from "../main-session/main-session-turn-state";
 import { type Connection, sessionRuntime } from "../runtimes/session-runtime";
 import { openDesk } from "../store/desk-writes";
 import { advance, on, setup } from "../test-support/test-desk";
-import { spendingStopInTurn } from "../wakes/spending-stop";
 import { wakeDue } from "../wakes/wake-due";
 import { trackActiveTurn } from "./active-turns";
 import {

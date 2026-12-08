@@ -24,13 +24,15 @@ import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import {
   askDecision,
   hasAsked,
+  withdrawOpenDecisions,
+} from "../decisions/decision-asks";
+import { decisionHomeOf } from "../decisions/decision-home";
+import {
   openAssignment,
   register,
   setWait,
-  withdrawOpenDecisions,
   writeNotes,
 } from "../door/agent-actions";
-import { decisionHomeOf } from "../door/decision-home";
 import type { Desk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import {

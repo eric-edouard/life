@@ -11,6 +11,7 @@ import type { WriteCaller } from "../../host/http/tools/shared-write";
 import { requestDecision } from "../../memory/decisions/agent-questions";
 import { askedOrPreviewOf } from "../../memory/decisions/decision-preview";
 import { complaintWordsIn } from "../caretaker/complaint-intake";
+import { askDecision } from "../decisions/decision-asks";
 import {
   askLifeRefOf,
   changedOn,
@@ -19,7 +20,6 @@ import {
   keepAct,
 } from "../main-session/main-session-turn-state";
 import type { Desk } from "../store/desk-writes";
-import { askDecision } from "./agent-actions";
 
 /** Whose word a desk agent acts on, by its role: the main session on his, the caretaker on his complaint's. */
 const WORD_OF_ROLE: Record<string, WriteCaller["word"]> = {

@@ -26,8 +26,6 @@ import {
 import { CONTEST_WAIT } from "../../memory/draft-contest";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat
 import * as draftSend from "../../memory/draft-send";
-import { pollAnswers } from "../decisions/answer-poll";
-import { askDecision, readCard } from "../door/agent-actions";
 import {
   advance,
   ahead,
@@ -36,7 +34,9 @@ import {
   pastFirstDecision,
   setup,
 } from "../test-support/test-desk";
-import { nextWakeOf } from "./wake-rule";
+import { nextWakeOf } from "../wakes/wake-rule";
+import { pollAnswers } from "./answer-poll";
+import { askDecision, readContestedDecision } from "./decision-asks";
 
 // The desk's side of a draft's contest, made up: two agents each draft into Noa's group chat.
 
@@ -110,7 +110,7 @@ test("a waiting card wakes its holder once, at once, with facts only; the holder
     cause: "answer",
   });
   // The holder reads it, as data; a card in no contest with its own is refused.
-  expect(readCard(desk, on(desk, holder), w.id)).toMatchObject({
+  expect(readContestedDecision(desk, on(desk, holder), w.id)).toMatchObject({
     asker,
     draft: { text: "See you at seven", to: "Climbing group" },
     kept: null,
@@ -125,7 +125,7 @@ test("a waiting card wakes its holder once, at once, with facts only; the holder
       ],
     })
   );
-  expect(() => readCard(desk, on(desk, holder), other.id)).toThrow(
+  expect(() => readContestedDecision(desk, on(desk, holder), other.id)).toThrow(
     "in no contest"
   );
   // A keep is the holder's alone, through its own door.
@@ -141,7 +141,9 @@ test("a waiting card wakes its holder once, at once, with facts only; the holder
   expect(
     eventsOf(desk, asker).map((e) => [e.name, JSON.parse(e.payload)])
   ).toEqual([[DRAFT_KEPT, { held: held.id, id: w.id }]]);
-  expect(readCard(desk, on(desk, asker), w.id).kept).toBe("mine answers first");
+  expect(readContestedDecision(desk, on(desk, asker), w.id).kept).toBe(
+    "mine answers first"
+  );
 });
 
 test("a merged card's answer wakes both agents", async () => {

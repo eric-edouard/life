@@ -397,7 +397,7 @@ test("a matter's cap is its latest budget: at it the line offers one more step; 
   const { recordDelivered } = await import(
     "../../memory/decisions/decision-delivery"
   );
-  const { askDecision } = await import("./agent-actions");
+  const { askDecision } = await import("../decisions/decision-asks");
   setSettings({ budget: { monthlyUsd: 100 } });
   try {
     await withMatters(

@@ -25,8 +25,8 @@ import {
   wholeTextOf,
 } from "../../host/http/tools/shared-write";
 import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
+import { pendingDecisionsOf } from "../decisions/decision-asks";
 import type { Desk } from "../store/desk-writes";
-import { pendingDecisionsOf } from "./agent-actions";
 import { doorCallerOf } from "./door-caller";
 import { type DoorTool, doorRoleOf } from "./door-tool";
 import { mainSessionToolsOf } from "./main-session-tools";

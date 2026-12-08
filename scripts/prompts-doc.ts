@@ -289,7 +289,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Fills: what the work spent, its stop, the next stop, the two option ids.",
     subgroup: "Briefs",
-    when: "Inside a turn that reached its assignment's spending stop (`desk/wakes/spending-stop.ts`).",
+    when: "Inside a turn that reached its assignment's spending stop (`desk/decisions/spending-stop.ts`).",
   },
   "t3-thread-opening": {
     frame: "brief",

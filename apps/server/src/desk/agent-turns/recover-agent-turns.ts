@@ -255,15 +255,15 @@ export async function endUnbegunTurns(desk: Desk) {
 }
 
 /**
- * Deletes unconsumed/undropped `decision.answered` rows of card `cardId` other than `keepEventId` (returning affected
+ * Deletes unconsumed/undropped `decision.answered` rows of decision `decisionId` other than `keepEventId` (returning affected
  * `assignment_id`s): shared by `stopWithdrawn` and `pollAnswers`.
  */
 export function deleteStaleDecisionAnswers(
   db: Desk["db"],
-  cardId: string,
+  decisionId: string,
   keepEventId = ""
 ) {
-  const { base, glob } = decisionAnswerEventMatchOf(cardId);
+  const { base, glob } = decisionAnswerEventMatchOf(decisionId);
   return db
     .query<{ assignment_id: string }, [string, string, string]>(
       "delete from event where (event_id = ?1 or event_id glob ?2) and event_id <> ?3 and consumed_at is null and dropped_at is null returning assignment_id"
