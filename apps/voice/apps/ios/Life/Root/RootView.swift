@@ -451,6 +451,8 @@ struct RootView: View {
         case .voices:
             door.replace(with: .ask(.voices()))
         case .messaging:
+            // Onboarding draws no tab bar and keeps Life the tab (spec §10.1): the link opens nothing under it.
+            guard !showsDedicatedOnboarding else { return }
             door.closeAll(in: .messaging, animated: false)
         case .settings(let key):
             door.replace(with: .settings(key))

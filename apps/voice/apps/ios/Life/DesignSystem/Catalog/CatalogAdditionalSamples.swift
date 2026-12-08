@@ -19,6 +19,7 @@
                     PageLoadingSkeleton(kind: .ask)
                     PageLoadingSkeleton(kind: .matter(title: "Renew the lease"))
                     PageLoadingSkeleton(kind: .profile(title: "Ana", party: nil))
+                    PageLoadingSkeleton(kind: .chatList)
                 },
                 Sample("PairsOrStack") {
                     PairsOrStack(spacing: Metrics.Spacing.s) {
@@ -365,6 +366,10 @@
         }
     }
     extension CatalogView {
+        /// The samples' open-in-app links.
+        private static let whatsApp = URL(string: "https://wa.me/") ?? URL(filePath: "/")
+        private static let telegram = URL(string: "https://t.me/") ?? URL(filePath: "/")
+
         /// Messaging's pieces over made-up chats (§10.7), each state a screen shows.
         var messagingSamples: [Sample] {
             let ana = Self.people[0]
@@ -432,8 +437,8 @@
                                         networks: isTyping ? ["whatsapp", "imessage"] : ["telegram"],
                                         isTyping: isTyping,
                                         open: isTyping
-                                            ? ("WhatsApp", URL(string: "https://wa.me/")!)
-                                            : ("Telegram", URL(string: "https://t.me/")!))
+                                            ? ("WhatsApp", Self.whatsApp)
+                                            : ("Telegram", Self.telegram))
                                 }
                         }
                         .frame(height: Metrics.listRow + Metrics.Spacing.l)
@@ -466,14 +471,14 @@
                     FileBubble(kind: .photo, name: "IMG_2042.jpg", look: whatsapp)
                     FileBubble(
                         kind: .photo, name: "IMG_2043.jpg", look: whatsapp, hasFailed: true,
-                        open: ("WhatsApp", URL(string: "https://wa.me/")!))
+                        open: ("WhatsApp", Self.whatsApp))
                     FileBubble(kind: .pdf, name: "Lease.pdf", size: 482_000, look: whatsapp, isMine: true)
                     FileBubble(
                         kind: .audio, name: "voice.ogg", look: whatsapp,
                         voice: ("Voice message, 0:08", "I'll be a bit late, start without me", Self.sampleVoice, 8))
                     FileBubble(
                         kind: .photo, name: "IMG_2044.jpg", look: whatsapp, isPresent: false,
-                        open: ("WhatsApp", URL(string: "https://wa.me/")!))
+                        open: ("WhatsApp", Self.whatsApp))
                 },
                 Sample("StickerView", route: ("messaging", 8)) {
                     HStack {
@@ -490,7 +495,7 @@
                 },
                 Sample("LoopingVideo", route: ("messaging", 9)) {
                     // A GIF's loop from its page's file; none in the gallery, so what it says when it can't play.
-                    LoopingVideo(url: URL(filePath: "/dev/null"), open: ("WhatsApp", URL(string: "https://wa.me/")!))
+                    LoopingVideo(url: URL(filePath: "/dev/null"), open: ("WhatsApp", Self.whatsApp))
                         .frame(width: Metrics.Chat.thumb, height: Metrics.Chat.sticker)
                 },
                 Sample("CallLine", route: ("messaging", 10)) {
@@ -514,8 +519,8 @@
                 },
                 Sample("UnreadDivider", route: ("messaging", 13)) { UnreadDivider() },
                 Sample("OpenInAppLink", route: ("messaging", 14)) {
-                    OpenInAppLink(UICopy.openChat("WhatsApp"), url: URL(string: "https://wa.me/")!)
-                    OpenInAppLink("Check in Telegram", url: URL(string: "https://t.me/")!)
+                    OpenInAppLink(UICopy.openChat("WhatsApp"), url: Self.whatsApp)
+                    OpenInAppLink("Check in Telegram", url: Self.telegram)
                 },
             ]
         }

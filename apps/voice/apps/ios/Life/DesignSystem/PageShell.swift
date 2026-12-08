@@ -50,11 +50,13 @@ struct PageShell<Content: View>: View {
     }
 }
 
-/// Editorial loading skeleton shared by full-screen Ask, Evidence, Matter, and Profile pages when waiting for data:
-/// shows any already-known title or party immediately, with redacted placeholder lines underneath.
+/// The one loading skeleton: full-screen Ask, Evidence, Matter and Profile pages and the Messaging tab's chat list while
+/// their first read runs. It shows any already-known title or party at once, with redacted placeholders under it.
 struct PageLoadingSkeleton: View {
     enum Kind {
         case ask, evidence
+        /// The chat list's first load: 8 rows' shapes (spec §10.2).
+        case chatList
         case matter(title: String?)
         case profile(title: String?, party: Party?)
     }
@@ -76,6 +78,14 @@ struct PageLoadingSkeleton: View {
                     Text("Opening from your memory").font(.profileName)
                     Text("The details and context for this item are loading from Life right now.").font(.threadBody)
                     Text("A second line of reading context while your Mac answers.").font(.threadBody)
+                }
+                .redacted(reason: .placeholder)
+            case .chatList:
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    ForEach(0..<8, id: \.self) { _ in
+                        ChatListRow(
+                            faces: [], name: "A chat's name", time: "08:12", preview: "The newest message, two lines")
+                    }
                 }
                 .redacted(reason: .placeholder)
             case .matter(let title):

@@ -35,6 +35,28 @@ import XCTest
     }
 }
 
+/// MS1: the two tabs (spec §10.1, risk R5): no tab bar in onboarding; once paired, Life's thread first, Messaging a tap away.
+@MainActor final class MS1TabsOncePairedTests: FlowTest {
+    func testNoTabBarUntilPaired() {
+        launch("S1", paired: nil, open: Self.link("a", code: "ABC234"))
+        appears(element(AID.pairConfirm), "the pairing turn")
+        XCTAssertFalse(app.tabBars.firstMatch.exists, "no tab bar in onboarding")
+        tap(AID.pairConfirm)
+        tap(AID.pairDone)
+        appears(field, "the thread, on Life")
+        tap(AID.messagingTab)
+        appears(element(AID.messagingList), "the chat list")
+    }
+
+    func testColdLaunchLandsOnLife() {
+        launch("OP1")
+        appears(field, "the thread, on Life")
+        XCTAssertFalse(element(AID.messagingList).exists, "Messaging, not shown")
+        tap(AID.messagingTab)
+        appears(element(AID.messagingList), "the chat list, a tap away")
+    }
+}
+
 /// C1: Send on a draft: one call, one key, then the row is Settled.
 @MainActor final class C1SendADraftTests: FlowTest {
     func testSendADraft() {
