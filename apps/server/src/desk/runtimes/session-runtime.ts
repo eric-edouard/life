@@ -511,9 +511,11 @@ export function sessionRuntime(
     };
   }
 
-  /** The kept session on `ref` while its talk runs. */
+  /** The kept session on `ref` while its talk runs; never a compaction run (`isCompact`), which takes no words. */
   const answeringOn = (ref: string) =>
-    [...kept.values()].find((k) => k.ref === ref && k.isPrompting && k.c);
+    [...kept.values()].find(
+      (k) => k.ref === ref && k.isPrompting && !k.isCompact && k.c
+    );
 
   const runtime: Runtime = {
     block: row.block,

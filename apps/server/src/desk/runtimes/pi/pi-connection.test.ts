@@ -276,3 +276,28 @@ test("Life's compaction of an idle session is pi's own `compact` command: done o
   expect(readFileSync(seenFile, "utf8")).toContain("compact");
   await pi.stop(run.ref);
 });
+
+test("a pi compaction stopped while it runs fails at once: nothing waits on the process it ended", async () => {
+  const script = `
+    import { createInterface } from "node:readline";
+    const rl = createInterface({ input: process.stdin });
+    rl.on("line", (raw) => {
+      const m = JSON.parse(raw);
+      if (m.type === "get_commands") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } }));
+      } else if (m.type === "prompt") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true }));
+        console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop" } }));
+        console.log(JSON.stringify({ type: "agent_settled" }));
+      }
+    });
+    rl.on("close", () => process.exit(0));
+  `;
+  const pi = piRuntime({ ...fakePiRow(script), canCompact: true });
+  const run = await pi.start(agent, "Hi.");
+  await run.ended;
+  const compacting = pi.compact?.(agent, run.ref);
+  await Bun.sleep(300);
+  await pi.stop(run.ref);
+  await expect(compacting).rejects.toThrow("pi exited");
+});

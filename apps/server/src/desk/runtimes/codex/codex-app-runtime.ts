@@ -352,10 +352,13 @@ function heardCompaction(
   if (method === "item/completed" && item?.type === "contextCompaction") {
     c.isCompacted = true;
   } else if (method === "turn/completed") {
-    if (c.isCompacted) {
+    const turn = params.turn as
+      | { error?: { message?: string } | null; status?: string }
+      | undefined;
+    if (c.isCompacted && turn?.status === "completed") {
       c.resolve();
     } else {
-      c.reject(new Error("it did not compact"));
+      c.reject(new Error(turn?.error?.message ?? "it did not compact"));
     }
   }
 }
@@ -428,6 +431,8 @@ const openOf =
     /** Lets the thread go: unsubscribed, the server kept for the others. */
     const close = () => {
       isClosed = true;
+      // A compaction stopped (his ask, its deadline) hears no more of its thread: it ends here.
+      compacting?.reject(new Error("cancelled"));
       if (ref) {
         server.release(ref);
       }
@@ -552,10 +557,13 @@ const openOf =
 
     /** Codex's own compaction of the thread (`thread/compact/start`), between turns. */
     const compact = async () => {
-      compacting = { ...Promise.withResolvers<void>(), isCompacted: false };
+      const c = { ...Promise.withResolvers<void>(), isCompacted: false };
+      // Settled by a notice, the server's exit or `close`, whichever comes first; awaited below.
+      c.promise.catch(() => undefined);
+      compacting = c;
       try {
         await server.request("thread/compact/start", { threadId: ref });
-        await compacting.promise;
+        await c.promise;
       } finally {
         compacting = undefined;
       }
