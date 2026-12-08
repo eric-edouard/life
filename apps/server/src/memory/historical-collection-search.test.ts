@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeWhole } from "../core/files";
@@ -14,6 +14,11 @@ import { lifeChat, messageUnits } from "./units";
 import { readPeople } from "./who";
 import { chatHits, chatsOf, mailHits } from "./words";
 import { localDate, noteZones } from "./zones";
+
+// Midday in the test zone (Lagos), and still: a message minutes before "now" is on today's date whatever the real hour
+// (they failed in the minutes after its midnight).
+beforeEach(() => setSystemTime(new Date("2026-12-07T12:00:00.000Z")));
+afterEach(() => setSystemTime());
 
 const event = (
   id: string,
@@ -227,7 +232,11 @@ test("who: a 1:1 chat-day only he wrote in is theirs (its key names them), and t
     text,
   });
   const sent = mine("w1", "2026-11-02T09:00:00.000Z", "Are you free Sunday?");
-  const today = mine("w2", new Date().toISOString(), "On my way");
+  const today = mine(
+    "w2",
+    new Date(Date.now() - 60_000).toISOString(),
+    "On my way"
+  );
   const whatsapp = (from: Date, to?: Date) =>
     [sent, today].filter(
       (e) => e.at >= from.toISOString() && (!to || e.at < to.toISOString())
@@ -338,7 +347,7 @@ test("who: a day only he wrote in a LINE room her name names is hers; so is a me
     "Test Ana"
   );
   const fresh: SourceEvent = {
-    at: new Date().toISOString(),
+    at: new Date(Date.now() - 60_000).toISOString(),
     chat: "+66600000009",
     fromMe: true,
     id: "i1",

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { readSettings, setSettings } from "../core/settings";
 import { Correction } from "../records/observation";
@@ -10,6 +10,11 @@ import { gather } from "./gather";
 import { CORRECTIONS, FILES } from "./memory-files";
 import { loadTruth } from "./read-truth";
 import { localDate } from "./zones";
+
+// Midday in the test zone (Lagos), and still: a message minutes before "now" is on today's date whatever the real hour
+// (they failed in the minutes after its midnight).
+beforeEach(() => setSystemTime(new Date("2026-12-07T12:00:00.000Z")));
+afterEach(() => setSystemTime());
 
 const read = (ref: string): FileEntry => ({
   description: "a receipt for a made-up order",
