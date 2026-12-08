@@ -715,7 +715,7 @@ test("a failure before the hand-off is not sent, whatever it says: the archive's
   const failed = (await sendDraft(stored, "t", { since: NOW }, [net]).catch(
     (e: unknown) => e
   )) as Error;
-  expect(failed.message).toBe("not sent: database is locked");
+  expect(failed.message).toContain("not sent: sendnet can't be read now");
   expect(send).not.toHaveBeenCalled();
 });
 

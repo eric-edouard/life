@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { clock, DAY, readEndOf } from "../core/clock";
 import { digest } from "../core/hash";
 import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import type { SourceName } from "../core/names";
 import { redact } from "../core/redact";
 import { refuseOutwardInCopy } from "../core/replay";
@@ -524,32 +525,58 @@ type OnStep = (step: string, detail?: Record<string, unknown>) => void;
  * What was written in each card's draft chat (or any chat or mail thread, by its channel and id) after its `since`,
  * oldest first, his own messages too: the one test of "someone wrote since" (the send's refusal, `withdrawDraftsAnsweredInChat`, and an
  * arrival he answered before its wake). None for a draft with no chat (a mail draft has none). Each channel is read
- * once, from its earliest `since`; a chat matches under each of its keys (`keysOf`: a new 1:1 chat's `@lid` too).
+ * once, from its earliest `since`; a chat matches under each of its keys (`keysOf`: a new 1:1 chat's `@lid` too). A
+ * channel that can't be read now leaves its cards `undefined` (logged), never the others' (#1845): the send refuses on
+ * it, the watcher and the arrivals wait for the next read.
  * ponytail: the archive's copy can trail the network by its copier's interval, so a message written seconds ago may be missed.
  */
 export function wroteSince(
   cards: { draft: Pick<StoredDraft, "channel" | "chat">; since: Date }[],
   sources = enabledSources()
 ) {
-  const read = new Map<string | undefined, SourceEvent[]>(
+  const read = new Map<string | undefined, SourceEvent[] | undefined>(
     sources.filter(isSending).flatMap((s) => {
       const since = cards
         .filter((c) => c.draft.channel === s.name && c.draft.chat)
         .map((c) => c.since.getTime());
       return since.length > 0
-        ? [[s.name, readRaw(s, new Date(Math.min(...since)))] as const]
+        ? [[s.name, readOrLog(s, new Date(Math.min(...since)))] as const]
         : [];
     })
   );
   return cards.map(({ draft, since }) => {
-    const send = sources.find((s) => s.name === draft.channel)?.send;
-    const keys = new Set(
+    const events = read.has(draft.channel) ? read.get(draft.channel) : [];
+    const keys = events && keysOrLog(draft, sources);
+    return keys
+      ? events
+          ?.filter((e) => keys.has(e.chat) && e.at > since.toISOString())
+          .toSorted((a, b) => a.at.localeCompare(b.at))
+      : undefined;
+  });
+}
+
+/** A draft's chat under each of its keys (`keysOf`), or `undefined` when its source can't tell now (logged). */
+function keysOrLog(
+  draft: Pick<StoredDraft, "channel" | "chat">,
+  sources: Descriptor[]
+) {
+  const send = sources.find((s) => s.name === draft.channel)?.send;
+  try {
+    return new Set(
       draft.chat ? (send?.keysOf?.(draft.chat) ?? [draft.chat]) : []
     );
-    return (read.get(draft.channel) ?? [])
-      .filter((e) => keys.has(e.chat) && e.at > since.toISOString())
-      .toSorted((a, b) => a.at.localeCompare(b.at));
-  });
+  } catch (error) {
+    log("source.read", { ...errorOf(error), ok: false, source: draft.channel });
+  }
+}
+
+/** A source's events since `since`, or `undefined` when it can't be read now (logged). */
+function readOrLog(s: ChatSource, since: Date) {
+  try {
+    return readRaw(s, since);
+  } catch (error) {
+    log("source.read", { ...errorOf(error), ok: false, source: s.name });
+  }
 }
 
 /** Everything before the hand-off: the draft as its path takes it, and that path, or why nothing goes (`sendDraft`). */
@@ -588,7 +615,13 @@ async function readySend(
     throw never(refusal);
   }
   if (isChat(s)) {
-    const wrote = wroteSince([{ draft, since }], [s])[0]?.at(-1);
+    const [read] = wroteSince([{ draft, since }], [s]);
+    if (!read) {
+      throw new Error(
+        `not sent: ${s.label} can't be read now to check no one wrote in ${draft.to} since this card was asked`
+      );
+    }
+    const wrote = read.at(-1);
     if (wrote) {
       throw Object.assign(
         new Error(

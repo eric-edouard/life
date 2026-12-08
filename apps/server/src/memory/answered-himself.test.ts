@@ -156,6 +156,47 @@ test("a new 1:1 chat opened by its phone is withdrawn when his message there is 
   expect(withdrawAt(6, keyed)).toEqual([id]);
 });
 
+// Regression case: unreadable-source-spares-others
+test("unreadable-source-spares-others: a chat source that can't be read now leaves the others' cards to be withdrawn (#1845)", async () => {
+  const { id } = await draftCard();
+  const tg = { channel: "telegram", text: "Friday?", to: "Ana" };
+  const stuck = await requestDecision(
+    "planner",
+    ask({
+      draft: tg,
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      title: "Ask Ana",
+    }),
+    NOW,
+    () => Promise.resolve({ ...tg, chat: "77" })
+  );
+  let tried = false;
+  const broken = {
+    ...kitChat([]),
+    name: "telegram",
+    read: () => {
+      tried = true;
+      throw new Error("database is locked");
+    },
+  } as Descriptor;
+  const chat = kitChat([{ fromMe: true, min: 5 }]);
+  const [unread] = draftSend.wroteSince(
+    [{ draft: { channel: "telegram", chat: "77" }, since: NOW }],
+    [broken, chat]
+  );
+  expect(unread).toBeUndefined();
+  expect(
+    withdrawDraftsAnsweredInChat(later(6 * MIN), (c) =>
+      draftSend.wroteSince(c, [broken, chat])
+    )
+  ).toEqual([id]);
+  expect(tried).toBe(true);
+  expect(stateOf(stuck.id, later(6 * MIN))).toBe("open");
+});
+
 test("his own message in a draft's chat after the ask withdraws the card, by code; its asker hears it once", async () => {
   const { id } = await draftCard();
   const chat = kitChat([{ fromMe: true, min: 5 }]);
