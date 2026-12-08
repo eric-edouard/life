@@ -132,7 +132,7 @@ export const waitingAsksOf = (db: Database, since: string) =>
     .all(since);
 
 /** The last row the desk handed the answerer before `at` (0 when none). */
-export const lastAnswererRowBefore = (db: Database, at: string) =>
+export const latestAnswererRowBefore = (db: Database, at: string) =>
   db
     .query<{ n: number | null }, [string]>(
       "select max(rowid) as n from answerer_event where handed_at < ?"

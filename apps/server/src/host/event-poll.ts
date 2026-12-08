@@ -8,7 +8,7 @@ import { askFilePathOf, askFilesOf } from "../desk-store/ask-files";
 import { readDesk } from "../desk-store/desk-read";
 import {
   answererEventsAfter,
-  lastAnswererRowBefore,
+  latestAnswererRowBefore,
   waitingAsksOf,
 } from "../desk-store/thread-reads";
 import {
@@ -138,7 +138,7 @@ export function pollAnswererArrivals(
       // A first poll starts past the last row handed before the look-back, so its cursor is right even when it reads none.
       const after =
         cursor === null
-          ? lastAnswererRowBefore(
+          ? latestAnswererRowBefore(
               db,
               new Date(clock().getTime() - FIRST_POLL_LOOK_BACK).toISOString()
             )
