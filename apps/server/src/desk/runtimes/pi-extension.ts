@@ -51,7 +51,7 @@ export const PI_EXTENSION_ENV = {
   /** The file holding what is in force on every request (`Agent.inForce`), rewritten by the runtime before each prompt. */
   inForce: "LIFE_PI_IN_FORCE",
   key: "LIFE_PI_KEY",
-  /** `1` for the main session (`Agent.isMainSession`): no `web_fetch`, `web_search` or `subagent`. */
+  /** `1` for the main session (`Agent.isMainSession`): no `subagent`; the web it has (his word of 8 Dec 2026). */
   main: "LIFE_PI_MAIN",
   /** `1` for an agent of his own Life: his hooks and the web tools; a second Life's agent gets neither. */
   own: "LIFE_PI_OWN",
@@ -414,13 +414,13 @@ export const lifeDeskOf =
         })
       );
     }
-    if (config.isOwn && !config.isMainSession) {
+    if (config.isOwn) {
       registerWebFetch(pi);
       // Only while one of his providers has its key: a search that cannot answer would only cost the agent calls.
       if (searchableOf(config.search).length > 0) {
         registerWebSearch(pi, config.search);
       }
-      if (config.door) {
+      if (config.door && !config.isMainSession) {
         registerSubagent(
           pi,
           lifeDeskOf({

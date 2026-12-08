@@ -216,7 +216,7 @@ test("piRowOf routes fast sessions to fastProvider and background sessions to ch
   expect(fg.env[PI_EXTENSION_ENV.provider]).toContain('"morph/fast"');
 });
 
-test("main session on pi runs with isolated tools, no skills or context files, no web search; each session has its own config folder, one untouched a day swept", async () => {
+test("main session on pi runs with isolated tools, no skills or context files, the web but search without a key; each session has its own config folder, one untouched a day swept", async () => {
   const claude = mkdtempSync(join(tmpdir(), "life-pi-claude-"));
   writeFileSync(join(claude, "CLAUDE.md"), "His global rules");
   const place = {
@@ -241,12 +241,13 @@ test("main session on pi runs with isolated tools, no skills or context files, n
   expect(main.command).toContain("--no-context-files");
   expect(main.command).toContain("--no-skills");
   expect(main.command.join(" ")).toContain(
-    "--tools bash,read,mcp__desk__*,mcp__life_connector__*"
+    "--tools bash,read,web_fetch,mcp__desk__*,mcp__life_connector__*"
   );
   expect(main.env[PI_EXTENSION_ENV.own]).toBe("1");
   expect(main.env[PI_EXTENSION_ENV.main]).toBe("1");
   expect(main.env[PI_EXTENSION_ENV.reads]).toBe(readsOf(agent).url);
-  expect(main.env[PI_EXTENSION_ENV.search]).toBeUndefined();
+  // The web, for a public fact he asks: search only while a provider has its key (none in this test).
+  expect(main.env[PI_EXTENSION_ENV.search]).toBeDefined();
   // Two sessions at once never share a config folder: each its own settings, the main session no AGENTS.md.
   expect(regular.env.PI_CODING_AGENT_DIR).toBe(
     sessionConfigOf(place.dir, "ref-regular")

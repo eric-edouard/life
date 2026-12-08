@@ -270,3 +270,13 @@ test("a leading 👀 in the session's text stays words: 👀 is code's alone, fo
   expect(answer).toMatchObject({ kind: "reply", text: "👀 On it." });
   expect(answer).not.toHaveProperty("reaction");
 });
+
+// Regression main-session-direct-answer (8 Dec 2026): "what time is checkout today?" was answered "most likely noon, ask
+// the front desk" from one unit, with no source. A one-fact answer leads as a heading, is looked for on the web before any
+// hedge, and links its source.
+test("a question with one short answer: the answer alone as a heading, then why, then its source; the web before a hedge", () => {
+  const brief = readMainBrief();
+  expect(brief).toContain('as a heading ("# 12:00")');
+  expect(brief).toContain("then the web for a public fact");
+  expect(brief).toContain("or the web page it was read on");
+});

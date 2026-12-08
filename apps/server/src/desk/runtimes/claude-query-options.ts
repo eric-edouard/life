@@ -41,7 +41,7 @@ const CLAUDE_ENGINE_KEYS = [
  * Claude Code's own tools the main session keeps (`Agent.isMainSession`): a shell and a file reader, for his CLIs and a
  * read Claude Code saved to a file. Its ~30 others are about 27k tokens on every request; deep work goes to an agent.
  */
-export const MAIN_SESSION_TOOLS = ["Bash", "Read"];
+export const MAIN_SESSION_TOOLS = ["Bash", "Read", "WebSearch", "WebFetch"];
 
 /**
  * The oldest Claude Code the desk runs: it takes the door's servers at `initialize`, their key never in its arguments

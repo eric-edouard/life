@@ -457,7 +457,7 @@ test("live pi main session drops AGENTS.md, skills, and non-main tools while kee
   }
 }, 30_000);
 
-test("LIFE_PI_MAIN gates web_fetch, web_search and subagent independently of --tools", async () => {
+test("LIFE_PI_MAIN gates subagent alone: the main session has the web (a public fact he asks), never a subagent", async () => {
   const run = async (isMain: boolean) => {
     const tools: string[] = [];
     const saved: Record<string, string | undefined> = {};
@@ -509,8 +509,8 @@ test("LIFE_PI_MAIN gates web_fetch, web_search and subagent independently of --t
     return tools;
   };
   const mainTools = await run(true);
-  expect(mainTools).not.toContain("web_fetch");
-  expect(mainTools).not.toContain("web_search");
+  expect(mainTools).toContain("web_fetch");
+  expect(mainTools).toContain("web_search");
   expect(mainTools).not.toContain("subagent");
   const agentTools = await run(false);
   expect(agentTools).toContain("web_fetch");

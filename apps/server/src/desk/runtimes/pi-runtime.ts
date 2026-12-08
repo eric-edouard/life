@@ -24,7 +24,7 @@ import {
 } from "../../host/open-session-records";
 import { ASK_EFFORT, piRouteOf, type RouteSpeed } from "../../models/llm";
 import { MAX_TOKENS, routingOf } from "../../models/routers";
-import { WEB_SEARCH_CHAIN } from "../../web-search/backend";
+import { searchableOf, WEB_SEARCH_CHAIN } from "../../web-search/backend";
 import type { ClaudeHookGroup } from "./claude-hooks";
 import { isSecondLifeReading, readsOf } from "./connector-reads";
 import {
@@ -280,7 +280,11 @@ export const readClaudeHooks = (claude: string): ClaudeHookGroup[] => {
 };
 
 /** CLI flags isolating pi's tools, skills and context files for the main session and for a second Life's agents. */
-function isolationFlagsOf(isOwn: boolean, isMainSession?: boolean): string[] {
+function isolationFlagsOf(
+  isOwn: boolean,
+  isMainSession?: boolean,
+  canSearch?: boolean
+): string[] {
   if (!isOwn) {
     // Its door's and its reads' tools alone: no built-in tool, no extension tool (`web_fetch`, `subagent`).
     return [
@@ -294,12 +298,13 @@ function isolationFlagsOf(isOwn: boolean, isMainSession?: boolean): string[] {
     ];
   }
   if (isMainSession) {
-    // The main session: Life's door and reads plus bash and read, none of his skills or CLAUDE.md (`MAIN_SESSION_TOOLS`).
+    // The main session: Life's door and reads plus bash, read and the web (a public fact he asks, his word of 8 Dec
+    // 2026), none of his skills or CLAUDE.md (`MAIN_SESSION_TOOLS`). `web_search` only while a provider has its key.
     return [
       "--no-context-files",
       "--no-skills",
       "--tools",
-      `bash,read,mcp__desk__*,mcp__${READS_SERVER}__*`,
+      `bash,read,web_fetch,${canSearch ? "web_search," : ""}mcp__desk__*,mcp__${READS_SERVER}__*`,
     ];
   }
   return [];
@@ -473,6 +478,7 @@ export function piRowOf(
       window
     );
     const inForceFile = join(place.dir, "in-force", `${ref}.md`);
+    const search = settings().desk?.webSearch ?? WEB_SEARCH_CHAIN;
     return {
       command: [
         process.execPath,
@@ -490,7 +496,11 @@ export function piRowOf(
         ...(effort ? ["--thinking", effort] : []),
         "-e",
         extension,
-        ...isolationFlagsOf(isOwn, a.isMainSession),
+        ...isolationFlagsOf(
+          isOwn,
+          a.isMainSession,
+          searchableOf(search).length > 0
+        ),
       ],
       env: {
         BUN_BE_BUN: "1",
@@ -519,13 +529,8 @@ export function piRowOf(
               [PI_EXTENSION_ENV.own]: "1",
               [PI_EXTENSION_ENV.session]: ref,
               [AGENT_ACTS_ENV]: AGENT_ACTS,
-              ...(a.isMainSession
-                ? { [PI_EXTENSION_ENV.main]: "1" }
-                : {
-                    [PI_EXTENSION_ENV.search]: JSON.stringify(
-                      settings().desk?.webSearch ?? WEB_SEARCH_CHAIN
-                    ),
-                  }),
+              ...(a.isMainSession ? { [PI_EXTENSION_ENV.main]: "1" } : {}),
+              [PI_EXTENSION_ENV.search]: JSON.stringify(search),
             }
           : {}),
         [PI_EXTENSION_ENV.key]: process.env[KEY] ?? "",
