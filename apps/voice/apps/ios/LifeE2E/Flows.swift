@@ -9,7 +9,7 @@ import XCTest
         launch("S1", paired: nil, open: Self.link("a", code: "ABC234"))
         appears(element(AID.pairConfirm), "the pairing turn")
         tap(AID.pairConfirm)
-        tap(AID.pairDone)
+        // Paired moves on by itself.
         appears(field, "the thread")
         let steps = calls().compactMap { ($0["authorize"] ?? $0["token"] ?? $0["tool"]) as? String }
         // Signed in, the thread is the first read (the catalog's and integrations' follow it).
@@ -42,7 +42,6 @@ import XCTest
         appears(element(AID.pairConfirm), "the pairing turn")
         XCTAssertFalse(app.tabBars.firstMatch.exists, "no tab bar in onboarding")
         tap(AID.pairConfirm)
-        tap(AID.pairDone)
         appears(field, "the thread, on Life")
         tap(AID.messagingTab)
         appears(element(AID.messagingList), "the chat list")

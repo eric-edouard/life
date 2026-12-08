@@ -92,9 +92,10 @@ struct OnboardingFlowView: View {
         (includesPair ? 1 : 0) + permissionSteps.count
     }
 
+    /// None while a pairing is confirmed and runs: that screen moves on by itself, and a re-pairing has no steps after it.
     private var currentProgressIndex: Int? {
         switch currentStage {
-        case .pair: 0
+        case .pair: isWaitingForQR ? 0 : nil
         case .access(let access):
             (permissionSteps.firstIndex(of: access) ?? 0) + (includesPair ? 1 : 0)
         case .allSet: nil

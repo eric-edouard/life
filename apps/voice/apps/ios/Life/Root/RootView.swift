@@ -84,12 +84,13 @@ struct RootView: View {
                 .transition(.opacity)
             } else {
                 TabView(selection: Bindable(door).selectedTab) {
-                    // Life's own L and bubble (`Glyph.bubble`), never a house; each outlined until its tab is chosen, so
-                    // the choice never rests on the lens alone.
+                    // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
+                    // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
+                    // rests on the lens alone.
                     Tab(value: AppTab.life) {
                         lifeTab
                     } label: {
-                        Label("Life", image: door.selectedTab == .life ? "tab.life" : "tab.life.outline")
+                        Label("Life", image: "tab.life")
                     }
                     Tab(value: AppTab.messaging) {
                         MessagingTab()

@@ -3159,7 +3159,7 @@ One detector, one mark. No `ConnectionToast` and no phone-side `asleep` of Messa
   `Notices.line` says "What you do waits" or "N waiting to go", true in the thread where answers queue, false in
   Messaging where nothing is queued (P6). Messaging's line is its own, chosen per reason by the same
   `OutOfReachNotice.of(why:)` (it returns the title, the mark and Messaging's line), so the two screens never disagree:
-  "Nothing is sent until your Mac answers" when the Mac isn't answering, "Nothing is sent until you're back online"
+  "Nothing is sent until your Mac answers" when the Mac isn't answering, "Nothing is sent until you're online"
   when the phone is offline; plus its network lines ("Telegram is signed out on your Mac"; on a chat page only that
   chat's network). "Back online" stays the thread's only.
 - **Where it shows: on every Messaging screen**, at the top of its content column, never an overlay: the list, the
@@ -4444,7 +4444,7 @@ review's screenshots, D29). Each regression case below is named by exactly one t
   before any call (the fake records none: marks, swipes, menu acts, read on open); back in reach, read on open runs
   once if the newest is still on screen; the title, the mark and Messaging's line come from `OutOfReachNotice.of`,
   the one function `Notices` also uses: "Nothing is sent until your Mac answers" for the Mac, "Nothing is sent until
-  you're back online" offline, never `Notices.line`'s "What you do waits"; every Messaging screen (list, chat page,
+  you're online" offline, never `Notices.line`'s "What you do waits"; every Messaging screen (list, chat page,
   `.chatInfo`, `.messageVersions`, a `.file` from Messaging) carries the mark.
 - A network down (case `signed-out-keeps-life-only-marks`): on a `signed_out` or `down` network's chats, Pin, Mute,
   Archive, Mark read, Mark unread, Delete for me and Unhide still record their `change_chat_marks`; no `act_in_chat

@@ -14,10 +14,13 @@ struct Notices: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if life.isOutOfReach {
                 let notice = OutOfReachNotice.of(isOffline: life.isOffline)
-                NoticeBlock(title: notice.title, message: line, mark: notice.mark, id: AID.noticeOutOfReach)
-                    .transition(Motion.appears)
-                    .onAppear { was = notice }
-                    .onChange(of: notice) { was = notice }
+                NoticeBlock(
+                    title: notice.title(since: life.outOfReachSince), message: line, mark: notice.mark,
+                    id: AID.noticeOutOfReach
+                )
+                .transition(Motion.appears)
+                .onAppear { was = notice }
+                .onChange(of: notice) { was = notice }
             } else if let back = life.asks.caughtUp, let was {
                 NoticeBlock(
                     title: was.title,
@@ -42,12 +45,9 @@ struct Notices: View {
         .animation(Motion.standard, value: life.isOutOfReach)
     }
 
-    /// The prototype's line under the title: what he does waits (or how many wait), and since when.
+    /// The prototype's line under the title: what he does waits (or how many wait).
     private var line: String {
         let waiting = life.asks.queued.entries.count
-        let what =
-            life.isOffline
-            ? (waiting > 0 ? "\(waiting) waiting to go" : "What you do waits") : "Nothing is lost"
-        return OutOfReachNotice.line(what, since: life.outOfReachSince)
+        return life.isOffline ? (waiting > 0 ? "\(waiting) waiting to go" : "What you do waits") : "Nothing is lost"
     }
 }

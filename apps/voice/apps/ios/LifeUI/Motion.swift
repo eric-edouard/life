@@ -20,6 +20,10 @@ public enum Motion {
     public static let appears = AnyTransition.asymmetric(
         insertion: .opacity.combined(with: .offset(y: -8)).animation(rise),
         removal: .opacity.combined(with: .offset(y: -8)).animation(leave))
+    /// One state of a screen taking another's place where it stood (a first load giving way to a notice): the old fades
+    /// out first, then the new fades in, neither moving, so the two never show over each other.
+    public static let replaces = AnyTransition.asymmetric(
+        insertion: .opacity.animation(standard.delay(leaving)), removal: .opacity.animation(leave))
     /// An ask he answered: slides off to the leading edge as the next comes in from the trailing one, and back from the
     /// leading edge on Undo.
     public static let passes = AnyTransition.move(edge: .leading)

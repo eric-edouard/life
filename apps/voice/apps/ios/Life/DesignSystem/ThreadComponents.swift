@@ -453,26 +453,30 @@ struct RatingRow: View {
     }
 }
 
-/// What the one out-of-reach mark says, the same in the thread (`Notices`) and on every Messaging screen
-/// (`OutOfReachLine`): the title and mark by why Life can't be reached, and Messaging's own words, where nothing waits
-/// to go (P6). Both lines end with the same "· since HH:mm" (`line`).
+/// What the one out-of-reach mark says, the same `NoticeBlock` in the thread (`Notices`) and on every Messaging screen:
+/// the title and mark by why Life can't be reached, with since when beside the title (so the line under it stays
+/// short at any text size), and Messaging's own words, where nothing waits to go (P6).
 struct OutOfReachNotice: Equatable {
     let title: String
     let mark: Glyph.Mark
     /// Under the title in Messaging; the thread says what waits instead (`Notices`).
     let messagingWords: String
+    /// The chat list's place with nothing loaded yet, worded by the same cause.
+    let emptyList: String
 
     static func of(isOffline: Bool) -> OutOfReachNotice {
         isOffline
             ? OutOfReachNotice(
-                title: "You're offline", mark: .offline, messagingWords: "Nothing is sent until you're back online")
+                title: "You're offline", mark: .offline, messagingWords: "Nothing is sent until you're online",
+                emptyList: "Your chats show here once you're back online.")
             : OutOfReachNotice(
-                title: "Your Mac isn't answering", mark: .mac, messagingWords: "Nothing is sent until your Mac answers")
+                title: "Your Mac isn't answering", mark: .mac, messagingWords: "Nothing is sent until your Mac answers",
+                emptyList: "Your chats show here once your Mac answers.")
     }
 
-    /// The line under the title on every screen: what holds, then since when.
-    static func line(_ words: String, since: Date?) -> String {
-        since.map { "\(words) · since \($0.clock)" } ?? words
+    /// The title on every screen, then since when: "You're offline · since 17:00".
+    func title(since: Date?) -> String {
+        since.map { "\(title) · since \($0.clock)" } ?? title
     }
 }
 

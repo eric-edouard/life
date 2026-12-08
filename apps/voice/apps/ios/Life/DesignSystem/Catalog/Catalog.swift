@@ -339,6 +339,14 @@ import Wire
                         }
                     }
                     NoticeBlock(title: "Back online", isSettled: true, mark: .tick)
+                    section("In Messaging, where nothing waits to go") {
+                        ForEach([true, false], id: \.self) { isOffline in
+                            let notice = OutOfReachNotice.of(isOffline: isOffline)
+                            NoticeBlock(
+                                title: notice.title + " · since 10:42", message: notice.messagingWords,
+                                mark: notice.mark)
+                        }
+                    }
                 },
                 Sample("StepsLine", route: ("thread", 5)) {
                     StepsLine(verb: "Looking at", what: "your calendar")

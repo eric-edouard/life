@@ -451,28 +451,3 @@ struct UnreadDivider: View {
             .accessibilityAddTraits(.isHeader)
     }
 }
-
-/// The one out-of-reach mark on a Messaging screen (P6): a state of the screen, not a chat, so no disc. A small muted
-/// glyph before the title, the line under it, on the list's leading edge and in its rows' rhythm.
-struct OutOfReachLine: View {
-    let notice: OutOfReachNotice
-    /// The words, then "· since HH:mm" (`OutOfReachNotice.line`).
-    let line: String
-    /// The glyph grows with the title's text size.
-    @ScaledMetric(relativeTo: .body) private var glyph = Metrics.Chat.badge
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-            Label {
-                Text(notice.title).font(.rowTitle).foregroundStyle(Palette.fg)
-            } icon: {
-                Glyph(notice.mark, size: glyph).foregroundStyle(Palette.muted)
-            }
-            .labelStyle(.titleAndIcon)
-            Text(line).font(.line).foregroundStyle(Palette.muted)
-        }
-        .padding(.vertical, Metrics.Spacing.s)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-}

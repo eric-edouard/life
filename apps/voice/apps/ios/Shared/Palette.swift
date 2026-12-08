@@ -48,12 +48,11 @@ public nonisolated enum Palette {
 }
 
 extension Palette {
-    /// Cream at a strength, as tokens.css's `--tint`, `--glass`, `--wash`, `--placeholder`: a quiet pill; a floating
-    /// control; an unfolded item; a loading shape, at least 1.5:1 on either page. The only greys the phone draws.
+    /// Cream at a strength, as tokens.css's `--tint`, `--glass`, `--wash`: a quiet pill or a loading shape; a floating
+    /// control; an unfolded item. The only greys the phone draws.
     public static let tint = fg.opacity(0.10)
     public static let glass = fg.opacity(0.14)
     public static let wash = fg.opacity(0.05)
-    public static let placeholder = fg.opacity(0.20)
 
     /// The aura's colours, in hue order (tokens.css `--aura-*`, checked by `brand.test.ts`). Life blue is `ai` and
     /// cream is `fg`: they are the two ends the aura's own ones sit between.

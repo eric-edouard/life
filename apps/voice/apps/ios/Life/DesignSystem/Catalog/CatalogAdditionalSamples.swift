@@ -522,12 +522,6 @@
                     OpenInAppLink(UICopy.openChat("WhatsApp"), url: Self.whatsApp)
                     OpenInAppLink("Check in Telegram", url: Self.telegram)
                 },
-                Sample("OutOfReachLine", route: ("messaging", 15)) {
-                    ForEach([true, false], id: \.self) { isOffline in
-                        let notice = OutOfReachNotice.of(isOffline: isOffline)
-                        OutOfReachLine(notice: notice, line: notice.messagingWords + " · since 10:42")
-                    }
-                },
             ]
         }
 

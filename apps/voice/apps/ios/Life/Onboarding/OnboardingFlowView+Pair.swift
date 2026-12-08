@@ -236,7 +236,13 @@ extension OnboardingFlowView {
                     advanceFromPair()
                 }
             }
+            cancelSlot
         }
+    }
+
+    /// Where Cancel stood, kept once it goes, so the primary button never moves between Confirm and Paired.
+    private var cancelSlot: some View {
+        OnboardingQuietButton(title: "Cancel") {}.hidden().accessibilityHidden(true)
     }
 
     @ViewBuilder func realOfferFooter(_ offer: PairOffer) -> some View {
@@ -276,6 +282,7 @@ extension OnboardingFlowView {
                 advanceFromPair()
             }
             .accessibilityIdentifier(AID.pairDone)
+            cancelSlot
         case .done:
             OnboardingActionButton(
                 title: "Try again",
@@ -354,15 +361,15 @@ extension OnboardingFlowView {
                 devPairPhase = .paired
                 pairButtonState = .approved
             }
-            // Let the calm Paired state breathe (~2.2 s), or advance immediately if tapped in a rush.
             schedulePairAutoAdvance()
         }
     }
 
+    /// A confirmed state moves on by itself, 1.5 s after the last tick lands; a tap on Paired goes early.
     func schedulePairAutoAdvance() {
         pairAutoAdvanceTask?.cancel()
         pairAutoAdvanceTask = Task {
-            try? await Task.sleep(for: .milliseconds(2200))
+            try? await Task.sleep(for: .milliseconds(1500))
             guard !Task.isCancelled else { return }
             advanceFromPair()
         }
@@ -396,10 +403,6 @@ extension OnboardingFlowView {
         if offer.isAllKept {
             Motion.animate(Motion.onboardingApproved) { pairButtonState = .approved }
             await onboarding.refresh()
-            #if DEBUG
-                if E2E.isOn { return }
-            #endif
-            // Let the calm Paired state breathe (~2.2 s), or advance immediately if tapped in a rush.
             schedulePairAutoAdvance()
         } else {
             Motion.animate(Motion.standard) { pairButtonState = .idle }

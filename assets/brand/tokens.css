@@ -27,12 +27,11 @@
     sans-serif;
   /* Code, figures and the pairing code. */
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
-  /* Cream at a strength, over whatever it sits on (the phone's `Palette.tint`, `glass`, `wash`, `placeholder`). Quiet
-     pills and his bubble; floating controls; an unfolded item; a loading shape (at least 1.5:1 on either page). */
+  /* Cream at a strength, over whatever it sits on (the phone's `Palette.tint`, `glass`, `wash`). Quiet
+     pills, his bubble and a loading shape; floating controls; an unfolded item. */
   --tint: color-mix(in srgb, var(--fg) 10%, transparent);
   --glass: color-mix(in srgb, var(--fg) 14%, transparent);
   --wash: color-mix(in srgb, var(--fg) 5%, transparent);
-  --placeholder: color-mix(in srgb, var(--fg) 20%, transparent);
   /* Four shapes: a button is a full pill; a small control 12; a block in the thread (option card, box, settings
      block) 18; a sheet 22. */
   --control-radius: 12px;
