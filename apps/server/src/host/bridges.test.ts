@@ -25,7 +25,7 @@ import {
   withKeys,
   writeBridgeConfig,
 } from "./bridges";
-import type { PortalJoins } from "./portal-joins";
+import { type PortalJoins, readPortalJoins } from "./portal-joins";
 
 // A made-up program: says it started, and that it was stopped on TERM.
 const program = (name: string) =>
@@ -127,26 +127,27 @@ test("double-puppet-gate-closes: double puppeting is on only for a listed networ
       permissions: {},
       tag_only_on_create: false,
     },
-    double_puppet: { secrets: { "life.local": "as_token:t0k" } },
+    double_puppet: {
+      secrets: {
+        "example.com": "as_token:foobar",
+        "life.local": "as_token:t0k",
+      },
+    },
   });
-  // Another network, a failed proof, no file at all: never on, and a config that had it loses it.
+  expect(
+    bridgeConfigOf(on, { asToken: "t0k", gate: OPEN, network: "linkedin" })
+  ).toEqual(on);
+  // A failed proof, LinkedIn no longer listed, portal-joins.json deleted: the config returns to its pre-pass keys exactly.
+  const neverPassed = { ...GENERATED, backfill: CAUGHT_UP };
   const closed = [
-    { ...OPEN, doublePuppet: [] },
     { ...OPEN, failedWhy: "lost a session", passedAt: null },
-    { doublePuppet: [], failedWhy: null, passedAt: null, proofRooms: [] },
+    { ...OPEN, doublePuppet: [] },
+    readPortalJoins(join(mkdtempSync(join(tmpdir(), "joins-")), "gone.json")),
   ];
   for (const gate of closed) {
     expect(
       bridgeConfigOf(on, { asToken: "t0k", gate, network: "linkedin" })
-    ).toEqual({
-      backfill: CAUGHT_UP,
-      bridge: {
-        mute_only_on_create: true,
-        permissions: {},
-        tag_only_on_create: true,
-      },
-      double_puppet: { secrets: {} },
-    });
+    ).toEqual(neverPassed);
   }
   expect(
     bridgeConfigOf(GENERATED, { asToken: "t0k", gate: OPEN, network: "line" })

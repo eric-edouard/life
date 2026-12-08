@@ -3728,8 +3728,9 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
     - one config function, `bridgeConfigOf(config, {network, asToken, gate})` (built on `withKeys`), replacing
       `withCatchUp` at both call sites (`healBridges`, `:159`, and the add path, `:304`): it applies the catch-up keys
       as today and, **only while `portal-joins.json` has `passedAt`, no `failedWhy`, and lists `network` in
-      `doublePuppet`**, `double_puppet.secrets: {"life.local": "as_token:<token>"}` (the example `example.com` entry
-      dropped), `bridge.tag_only_on_create: false` and `bridge.mute_only_on_create: false`. Without the two flags, his
+      `doublePuppet`**, `double_puppet.secrets` gains `"life.local": "as_token:<token>"` (the example `example.com` entry
+      kept: no account lives there, so mautrix never uses it, and keeping it lets a closing gate restore the config
+      exactly), `bridge.tag_only_on_create: false` and `bridge.mute_only_on_create: false`. Without the two flags, his
       real-app mutes and pins after a room's creation still never reach Matrix, so §3.6's bridged `network` marks would
       stay empty;
     - **the gate closes as well as opens.** `withKeys` keeps every existing key, so "not adding" is not enough: when the
@@ -3935,7 +3936,7 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
   their own cursor parts; a cursor whose `marks` part is older than the oldest of the 200 kept `changed` entries gets
   one `reread`; an agent's token is refused.
 - `host/bridges.test.ts` (`double-puppet-gate-closes`): `bridgeConfigOf` with the gate passed and the network listed
-  sets the secret under `life.local`, drops `example.com`, sets both `*_only_on_create` flags false, keeps every other
+  sets the secret under `life.local`, keeps `example.com`, sets both `*_only_on_create` flags false, keeps every other
   key and the catch-up keys, and is idempotent; with the gate not passed (or the network not listed) on a fresh config
   it equals today's `withCatchUp` output; **a pass followed by a fail** (and, separately, a pass followed by deleting
   `portal-joins.json`, and LinkedIn removed from `doublePuppet`) returns that config to its pre-pass keys exactly, and

@@ -98,8 +98,9 @@ const isAdded = (n: Network) => isBridgeAdded(n.name);
  * stopped is bridged once it is back (up to 500 messages a chat); a chat first seen keeps the bridge's own initial count
  * (50), since a chat begun while signed out would lose its messages at 0 (`docs/use/bridges.md`). Double puppeting on
  * only while the portal joins gate is open and lists `network` (it joins his account to every portal of that network):
- * the token as this homeserver's secret, the example's entry dropped, his real-app tags and mutes bridged after a room's
- * creation too. Otherwise the gate closes: the secret removed, both flags back to the bridges' default.
+ * the token as this homeserver's secret, his real-app tags and mutes bridged after a room's creation too. Otherwise the
+ * gate closes: the secret removed, both flags back to the bridges' default, so a pass then a fail leaves the config as it
+ * was. The example's `example.com` entry stays: no account lives there, so mautrix never uses it.
  */
 export function bridgeConfigOf(
   config: unknown,
@@ -115,9 +116,7 @@ export function bridgeConfigOf(
   const had = (config as { double_puppet?: { secrets?: object } }).double_puppet
     ?.secrets;
   const kept = Object.fromEntries(
-    Object.entries(had ?? {}).filter(
-      ([server]) => server !== SERVER && !(on && server === "example.com")
-    )
+    Object.entries(had ?? {}).filter(([server]) => server !== SERVER)
   );
   return withKeys(config, {
     "backfill.enabled": true,
