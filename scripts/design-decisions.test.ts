@@ -141,7 +141,7 @@ const checks: Record<string, () => void> = {
     expect(words).toContain(
       "attributes[.foregroundColor] = UIColor(Palette.ai)"
     );
-    expect(words).toContain("piece.foregroundColor = Palette.ai");
+    expect(words).toContain("Text(c.styled(bodyFaces).forText)");
   },
   "inline-chevron-rows": () => {
     const linkRow = app("DesignSystem/ChatLinkRow");

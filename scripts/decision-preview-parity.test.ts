@@ -106,7 +106,7 @@ test("decisionShownOf stays aligned with iOS option hiding, footers, and bank ap
       "payment",
     ],
   ];
-  expect(askLook).toContain("check.needsFoot");
+  expect(askLook).toContain("decision.needsFoot");
   for (const [line, ask, doneSeenBy] of footers) {
     expect(decisionSwift).toContain(line);
     expect(decisionShownOf(ask, undefined, doneSeenBy)).toContain(
