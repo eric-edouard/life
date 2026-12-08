@@ -6,7 +6,6 @@ import Testing
 @Test func otherPayloadsOpenNothing() {
     #expect(NotificationRoute(userInfo: [:]) == nil)
     #expect(NotificationRoute(userInfo: ["voice": "processing"]) == nil)
-    #expect(NotificationRoute(userInfo: ["lifelog": "processing"]) == nil)
     // An alert about nothing to name (`voice.waiting`): the Pendant's audio waits, nothing to open.
     #expect(
         NotificationRoute(userInfo: ["aps": ["alert": ["title": "Open Life", "body": "Audio waiting."]]]) == nil)

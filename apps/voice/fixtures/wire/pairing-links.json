@@ -171,13 +171,5 @@
       "code": "ABC234"
     },
     "macLink": null
-  },
-  {
-    "case": "legacy lifelog:// scheme accepted for one build",
-    "link": "lifelog://pair?url=https%3A%2F%2Fmac.example.ts.net&token=abc_123-XYZ_456-tok",
-    "pairing": {
-      "server": "https://mac.example.ts.net",
-      "token": "abc_123-XYZ_456-tok"
-    }
   }
 ]

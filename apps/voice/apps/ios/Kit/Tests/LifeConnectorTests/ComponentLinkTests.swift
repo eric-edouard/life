@@ -12,12 +12,10 @@ import Testing
     #expect(link.state == "unfolded")
     #expect(link.props == Data(#"{"columns":["Bags"],"rows":[["3"]]}"#.utf8))
     #expect(ComponentLink(url: url, isDebugBuild: false) == nil)
-    // Legacy lifelog:// and dev life-dev:// schemes stay accepted.
-    for scheme in ["lifelog", "life-dev"] {
-        let alt = try #require(
-            URL(string: "\(scheme)://component/answer%20block%3A%20table?state=unfolded&layout=pager&props=\(props)"))
-        #expect(ComponentLink(url: alt, isDebugBuild: true)?.kind == "table")
-    }
+    // The dev build's life-dev:// scheme is accepted too.
+    let dev = try #require(
+        URL(string: "life-dev://component/answer%20block%3A%20table?state=unfolded&layout=pager&props=\(props)"))
+    #expect(ComponentLink(url: dev, isDebugBuild: true)?.kind == "table")
     for bad in [
         "life://component/answer%20block%3A%20table?props=%7Bnot",
         "life://component/table",

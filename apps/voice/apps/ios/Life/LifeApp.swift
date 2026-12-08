@@ -246,7 +246,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         PushToken.keep(token)
     }
 
-    /// The server's silent push (`"voice": "processing"`, accepting legacy `"lifelog"` for one build): words or a summary landed, or blocks are wanted; or Life's
+    /// The server's silent push (`"voice": "processing"`): words or a summary landed, or blocks are wanted; or Life's
     /// cards that left its inbox, whose notifications go. A push carries its kind and ids, never words: an alert's fixed
     /// words per kind go through the notification center instead.
     func application(
@@ -258,8 +258,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             await life.refreshItems(sparingResults: true)
             return .newData
         }
-        let kind = (userInfo["voice"] as? String) ?? (userInfo["lifelog"] as? String)
-        guard kind == "processing" else { return .noData }
+        guard userInfo["voice"] as? String == "processing" else { return .noData }
         await sync.pushed()
         return .newData
     }
