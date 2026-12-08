@@ -70,7 +70,7 @@
   "SettingsBlock": "DesignSystem/AskComponents.swift",
   "SetupExample": "DesignSystem/OnboardingBlocks.swift",
   "SetupPill": "DesignSystem/OnboardingBlocks.swift",
-  "SheetHeader": "DesignSystem/Pieces.swift",
+  "SheetHeader": "DesignSystem/Sheets.swift",
   "ShimmerText": "DesignSystem/Motion.swift",
   "SituationView": "Thread/AnswerView.swift",
   "SpendLine": "DesignSystem/AskParts.swift",
