@@ -112,6 +112,7 @@ const BLOCK_KINDS = Object.keys(BLOCKS)
  */
 export const CHANGE_REGISTERED_AGENT = sharedWrite({
   access: "write",
+  doorRoles: ["main"],
   input: RegisteredAgentChange,
   isHisOnly: true,
   name: "change_registered_agent",

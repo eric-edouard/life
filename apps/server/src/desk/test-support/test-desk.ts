@@ -459,6 +459,29 @@ export async function callDoorOf(
   return await res.text();
 }
 
+/** What agent `id`'s door lists (`tools/list`): the tools of its role, each as a client reads it. */
+export async function doorToolsOf(desk: Desk, id: string) {
+  const res = await doorFetch(desk)(
+    new Request(`http://127.0.0.1/mcp/${id}`, {
+      body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "tools/list" }),
+      headers: {
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${doorOf(id).key}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+    })
+  );
+  const data = (await res.text())
+    .split("\n")
+    .find((l) => l.startsWith("data:"));
+  return JSON.parse(data?.slice(5) ?? "{}").result.tools as {
+    annotations: { readOnlyHint: boolean };
+    description: string;
+    name: string;
+  }[];
+}
+
 /** A reply as the phone gets it: its Markdown, no acts or refs unless given. */
 export const reply = (text: string, more: Record<string, unknown> = {}) => ({
   acts: [],

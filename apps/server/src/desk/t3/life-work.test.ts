@@ -159,7 +159,9 @@ test("through the door: the main session alone, on his own words, sends it once 
       expect(await call(main, "Not the owner's words.")).toContain(
         "must be his own words"
       );
-      expect(await call(worker, words)).toContain("the main session's alone");
+      expect(await call(worker, words)).toContain(
+        "Tool hand_life_work not found"
+      );
       expect(sends()).toBe("");
       expect(await call(main, words)).toContain("t-core");
       expect(await call(main, words)).toContain("t-core");
@@ -178,7 +180,9 @@ test("through the door: the main session alone, on his own words, sends it once 
           said,
           what: "Answers say it once",
         });
-      expect(await follow(worker, words)).toContain("the main session's alone");
+      expect(await follow(worker, words)).toContain(
+        "Tool follow_life_work not found"
+      );
       expect(await follow(main, "Not the owner's words.")).toContain(
         "must be his own words"
       );

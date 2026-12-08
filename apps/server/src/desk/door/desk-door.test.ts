@@ -2,20 +2,29 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { APIFY_KEY_ENV } from "../../apify/backend";
 import { clock, DAY, HOUR, iso } from "../../core/clock";
 import { recentEvents } from "../../core/log";
 import { DESK_AGENT } from "../../core/names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as outputs from "../../core/outputs";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
-import { currentAssignmentOf, eventHeard } from "../../desk-store/desk-read";
+import {
+  agentInRole,
+  currentAssignmentOf,
+  eventHeard,
+} from "../../desk-store/desk-read";
 import { ASK_SPOKEN } from "../../events/events";
 import { ask as recordAsk } from "../../host/asks";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as sources from "../../memory/sources";
 import { AgentWait } from "../../records/registered-agent";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { on } from "../test-support/test-desk";
+import { doorToolsOf, on } from "../test-support/test-desk";
 import { readPacket, register } from "./agent-actions";
 import { doorFetch } from "./desk-door";
 import { doorOf } from "./door-keys";
@@ -209,24 +218,7 @@ test("an agent's card comes back as its preview, asked only when repeated unchan
 test("a worker's door marks only its reads read-only, and wraps their answers as data but its packet", async () => {
   const id = agent();
   const { key } = doorOf(id);
-  const res = await fetchDoor(
-    new Request(`http://127.0.0.1/mcp/${id}`, {
-      body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "tools/list" }),
-      headers: {
-        accept: "application/json, text/event-stream",
-        authorization: `Bearer ${key}`,
-        "content-type": "application/json",
-      },
-      method: "POST",
-    })
-  );
-  const data = (await res.text())
-    .split("\n")
-    .find((l) => l.startsWith("data:"));
-  const { tools } = JSON.parse(data?.slice(5) ?? "{}").result as {
-    tools: { annotations: { readOnlyHint: boolean }; name: string }[];
-  };
-  for (const t of tools) {
+  for (const t of await doorToolsOf(desk, id)) {
     expect([t.name, t.annotations.readOnlyHint]).toEqual([
       t.name,
       t.name.startsWith("read_"),
@@ -532,10 +524,11 @@ test("the door serves the connector's reads beside an agent's tools, by its key,
   }
 });
 
-// Regression case `every-door-tool-passes-the-send-guard` (#2325): `send_life_work` shipped refused by the guard as a
-// send (#2322), so his code asks reached no thread. Every tool the door offers, the optional ones on, goes through.
-test("the send guard lets every tool of the door through", async () => {
+/** What the door of an agent of each role lists, every tool offered: his own Life, its Life work, T3 and Apify set, his to-do list and `told-life` on. */
+async function everyRoleDoor() {
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  const todoList = spyOn(outputs, "isOn").mockReturnValue(true);
+  const toldLife = spyOn(sources, "isSourceOn").mockReturnValue(true);
   const was = settings().desk;
   setSettings({
     desk: {
@@ -545,35 +538,137 @@ test("the send guard lets every tool of the door through", async () => {
       t3Seat: { model: "test-model", provider: "testProvider" },
     },
   });
+  process.env[APIFY_KEY_ENV] = "test-apify-token";
   try {
-    const id = agent();
-    const res = await fetchDoor(
-      new Request(`http://127.0.0.1/mcp/${id}`, {
-        body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "tools/list" }),
-        headers: {
-          accept: "application/json, text/event-stream",
-          authorization: `Bearer ${doorOf(id).key}`,
-          "content-type": "application/json",
-        },
-        method: "POST",
-      })
-    );
-    const names = [...(await res.text()).matchAll(/"name":"(\w+)"/g)].map(
-      (m) => m[1] ?? ""
-    );
-    expect(names).toContain("hand_life_work");
-    expect(names).toContain("code_in_t3");
-    expect(
-      names.flatMap((name) => {
-        const why = sendRefusalOf(
-          { tool_input: {}, tool_name: `mcp__desk__${name}` },
-          { ownAddresses: [], postRepos: [] }
-        );
-        return why ? [`${name}: ${why}`] : [];
-      })
-    ).toEqual([]);
+    // One agent per standing role (`one_agent_per_role`), made once.
+    const ofRole = (role: "caretaker" | "main") => {
+      const held = agentInRole(desk.db, role)?.id;
+      if (held) {
+        return held;
+      }
+      const id = agent(`Test brief: a made-up ${role}`);
+      desk.db.run("update agent set role = ? where id = ?", [role, id]);
+      return id;
+    };
+    return {
+      caretaker: await doorToolsOf(desk, ofRole("caretaker")),
+      main: await doorToolsOf(desk, ofRole("main")),
+      worker: await doorToolsOf(desk, agent()),
+    };
   } finally {
+    delete process.env[APIFY_KEY_ENV];
     setSettings({ desk: was ?? null });
     own.mockRestore();
+    todoList.mockRestore();
+    toldLife.mockRestore();
+  }
+}
+
+// Regression case `every-door-tool-passes-the-send-guard` (#2325): `send_life_work` shipped refused by the guard as a
+// send (#2322), so his code asks reached no thread. Every tool the door offers, the optional ones on, goes through.
+test("the send guard lets every tool of the door through", async () => {
+  const names = Object.values(await everyRoleDoor()).flatMap((tools) =>
+    tools.map((t) => t.name)
+  );
+  expect(names).toContain("hand_life_work");
+  expect(names).toContain("code_in_t3");
+  expect(
+    names.flatMap((name) => {
+      const why = sendRefusalOf(
+        { tool_input: {}, tool_name: `mcp__desk__${name}` },
+        { ownAddresses: [], postRepos: [] }
+      );
+      return why ? [`${name}: ${why}`] : [];
+    })
+  ).toEqual([]);
+});
+
+// Each tool declares the roles whose door lists it (`doorRoles`): the main session its acts on his words, the caretaker
+// and workers their own work; the caretaker alone reads a complaint, and fixes his memory and Life's code on one. Pinned
+// here, with what each role's door costs its agent to read, capped at its size on 8 Dec 2026 (lowered as texts shrink):
+// its longest description and all of them, in characters.
+const ROLE_DOORS = {
+  caretaker: {
+    longest: 3794,
+    tools: [
+      "answer_question",
+      "code_in_t3",
+      "correct_memory",
+      "find_apify_actors",
+      "finish",
+      "hand_life_work",
+      "open_matter",
+      "read_apify_run",
+      "read_complaint",
+      "read_decision",
+      "read_handed_conversation",
+      "read_packet",
+      "read_question",
+      "read_spoken_ask",
+      "read_t3_thread",
+      "request_decision",
+      "set_wait",
+      "write_notes",
+    ],
+    total: 13_885,
+  },
+  main: {
+    longest: 3794,
+    tools: [
+      "change_appointment",
+      "change_design",
+      "change_directory_entry",
+      "change_registered_agent",
+      "change_setting",
+      "change_todo_item",
+      "complain",
+      "correct_memory",
+      "delete_from_memory",
+      "follow_life_work",
+      "hand_life_work",
+      "open_matter",
+      "read_assignment",
+      "record_instruction",
+      "request_decision",
+      "tell_agent",
+      "tell_life",
+    ],
+    total: 16_167,
+  },
+  worker: {
+    longest: 3794,
+    tools: [
+      "answer_question",
+      "code_in_t3",
+      "find_apify_actors",
+      "finish",
+      "open_matter",
+      "read_apify_run",
+      "read_decision",
+      "read_handed_conversation",
+      "read_packet",
+      "read_question",
+      "read_spoken_ask",
+      "read_t3_thread",
+      "request_decision",
+      "set_wait",
+      "write_notes",
+    ],
+    total: 10_594,
+  },
+};
+
+test("each role's door lists its own tools alone, within its description budget", async () => {
+  const doors = await everyRoleDoor();
+  for (const [role, tools] of Object.entries(doors)) {
+    const {
+      longest,
+      total,
+      tools: names,
+    } = ROLE_DOORS[role as keyof typeof ROLE_DOORS];
+    expect([role, tools.map((t) => t.name).sort()]).toEqual([role, names]);
+    const sizes = tools.map((t) => t.description.length);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(longest);
+    expect(sizes.reduce((n, size) => n + size, 0)).toBeLessThanOrEqual(total);
   }
 });

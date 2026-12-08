@@ -22,6 +22,7 @@ import { connectorWriteOf, sharedWrite } from "./shared-write";
 export const REQUEST_DECISION = sharedWrite({
   access: "reversible",
   connector: { omit: ["previewed", "said"] },
+  doorRoles: ["caretaker", "main", "worker"],
   input: DecisionRequest.extend({
     previewed: z
       .string()
