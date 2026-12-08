@@ -178,6 +178,10 @@ test("who: their one-to-one chats whole and their own words in groups, deleted o
     expect(await chatsOf({ who: "Nobody Atall" }, { line })).toContain(
       "No one goes by Nobody Atall"
     );
+    // #2607: an address no one goes by points to mail, which chats never hold.
+    expect(await chatsOf({ who: "notary@example.com" }, { line })).toContain(
+      "mail is not a chat: `search` that address"
+    );
   } finally {
     rmSync(UNITS, { force: true, recursive: true });
     rmSync(INDEX, { force: true });

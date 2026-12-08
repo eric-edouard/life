@@ -570,8 +570,9 @@ const AROUND = 10;
 
 /**
  * The talk around his thread entry `entry`, as an agent given work from it reads it (`read_handed_conversation`): that
- * entry and up to `AROUND` before it within a day, his words and Life's answers, oldest first; none he deleted (blanked,
- * named by a deletion, or citing what one removed), as `readThread` hides them.
+ * entry and up to `AROUND` before it within a day, his words and Life's answers with what each answer cited (`refs`: the
+ * chats and messages it read, so the agent starts from them), oldest first; none he deleted (blanked, named by a
+ * deletion, or citing what one removed), as `readThread` hides them.
  */
 export function conversationAroundOf(db: Database, entry: number) {
   const at = shownEntryOf(db, entry)?.asked_at;
@@ -593,6 +594,7 @@ export function conversationAroundOf(db: Database, entry: number) {
       answer: e.answer,
       at: e.asked_at,
       id: e.id,
+      refs: JSON.parse(e.refs) as string[],
       words: e.words,
     }));
 }
