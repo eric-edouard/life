@@ -1,10 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DERIVED, RESULT } from "./e2e-dirs";
 import { inHeavyLane } from "./heavy-lane";
 import { APP_ID } from "./simulator";
 
-// The iPhone app's end-to-end flows (apps/voice/apps/ios/LifeE2E): build once when Swift changed, boot one cloned
+// The iPhone app's end-to-end flows (apps/voice/apps/ios/LifeE2E): build once when what it reads changed, boot one cloned
 // simulator, run the flows on it one after another, print failures only. In the heavy lane, like every simulator job.
 // Usage: `bun run e2e:phone [TestClass …]`.
 await inHeavyLane();
@@ -27,37 +27,34 @@ const t0 = performance.now();
 const lap = (what: string) =>
   console.log(`${((performance.now() - t0) / 1000).toFixed(0)}s  ${what}`);
 
-// Build when a Swift, project, fixture or font file (Life's fonts live in `assets/fonts`) is newer than the last build.
+// What the build reads, as git sees it in this checkout (uncommitted and untracked files included, every kind of file):
+// the iOS app's tree, its fixtures and Life's fonts (`assets/fonts`). Built again when it changed since the last build.
+const INPUTS = [
+  ".",
+  "../../fixtures/wire",
+  "../../fixtures/e2e",
+  "../../../../assets/fonts",
+];
+const gitOnInputs = (...words: string[]) =>
+  run(["git", ...words, "--", ...INPUTS]).out;
+const untracked = gitOnInputs(
+  "ls-files",
+  "--others",
+  "--exclude-standard",
+  "-z"
+)
+  .split("\0")
+  .filter(Boolean);
+const key = new Bun.CryptoHasher("sha256")
+  .update(gitOnInputs("ls-files", "--stage"))
+  .update(gitOnInputs("diff", "--binary"))
+  .update(untracked.join("\0"));
+for (const f of untracked) {
+  key.update(readFileSync(join(IOS, f)));
+}
+const builtKey = key.digest("hex");
 const stale = () =>
-  !existsSync(STAMP) ||
-  run([
-    "find",
-    ".",
-    "../../fixtures/wire",
-    "../../../../assets/fonts",
-    "../../fixtures/e2e",
-    "-newer",
-    STAMP,
-    "(",
-    "-name",
-    "*.swift",
-    "-o",
-    "-name",
-    "project.yml",
-    "-o",
-    "-name",
-    "*.json",
-    "-o",
-    "-name",
-    "*.ttf",
-    ")",
-    "-not",
-    "-path",
-    "*/.build/*",
-    "-not",
-    "-path",
-    "*.xcodeproj/*",
-  ]).out.trim() !== "";
+  !existsSync(STAMP) || readFileSync(STAMP, "utf8") !== builtKey;
 
 if (stale()) {
   run(["xcodegen", "generate", "--quiet"]);
@@ -85,7 +82,7 @@ if (stale()) {
     );
     process.exit(1);
   }
-  run(["touch", STAMP]);
+  writeFileSync(STAMP, builtKey);
   lap("built");
 }
 
