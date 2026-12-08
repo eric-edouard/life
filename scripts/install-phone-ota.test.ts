@@ -5,7 +5,6 @@ import { join } from "node:path";
 import project from "../apps/voice/apps/ios/project.yml";
 import {
   exportOptionsPlist,
-  normalizeHexSerial,
   otaInstallLink,
   otaLaunchAgentPlist,
   otaManifestPlist,
@@ -21,6 +20,7 @@ import {
   otaLandingHtml,
   statusOf,
 } from "./ota-server";
+import { normalizeHexSerial } from "./ota-signing";
 
 test("otaVariantOf defines full prod targets and slim dev target", () => {
   const prod = otaVariantOf("prod", "com.example.life");

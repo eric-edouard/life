@@ -1,7 +1,6 @@
-import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildNumber, clock } from "@life/server/src/core/clock";
 import { $ } from "bun";
@@ -9,45 +8,26 @@ import project from "../apps/voice/apps/ios/project.yml";
 import { archive as archiveDsyms } from "../apps/voice/scripts/dsyms";
 import { inHeavyLane } from "./heavy-lane";
 import type { OtaBuild } from "./ota-server";
+import {
+  ensureAdHocSigning,
+  type OtaTargetSpec,
+  SIGNING_CERT,
+  VOICE_SUPPORT_DIR,
+} from "./ota-signing";
 
 // Fast remote Ad Hoc OTA install over private tailnet HTTPS (`tailscale serve --bg --https=<port>`):
 //   bun run install:phone:ota [--notes "what changed"] [--port 8445] [--debug] [--refresh-profile] [--no-serve]
 //   bun run install:phone:dev [--notes "what changed"] [--port 8444] [--release] [--refresh-profile] [--no-serve]
 // Default (`prod`) builds the full `Life` app (Bluetooth, Watch, Widgets, notification extensions) in Release;
 // `--dev` builds the slim phone-only `LifeDev` variant (`DEV_VARIANT`, Bluetooth off) in Debug.
-// Both share one locally cached `Apple Distribution` cert in `life-dev-signing.keychain-db`, bootstrap `IOS_APP_ADHOC`
-// profiles via `asc`, and serve the page (`ota-server.ts`) + `manifest.plist` + `.ipa` from a standing folder outside any worktree.
+// Both sign with `ota-signing.ts` and serve the page (`ota-server.ts`) + `manifest.plist` + `.ipa` from a standing folder outside any worktree.
 
-const SIGNING_CERT = "Apple Distribution";
-const VOICE_SUPPORT_DIR = join(
-  homedir(),
-  "Library/Application Support/Life/voice"
-);
-const PROFILES_DIR = join(
-  homedir(),
-  "Library/Developer/Xcode/UserData/Provisioning Profiles"
-);
-const SIGNING_KEYCHAIN = join(
-  homedir(),
-  "Library/Keychains/life-dev-signing.keychain-db"
-);
-const KEYCHAIN_PASS_FILE = join(VOICE_SUPPORT_DIR, "ota-dev/keychain.pass");
 const ROOT = join(import.meta.dir, "..");
 const IOS = join(ROOT, "apps/voice/apps/ios");
 
 const TRAILING_DOT = /\.$/;
-const NON_HEX = /[^0-9a-fA-F]/g;
-const LEADING_ZEROES = /^0+/;
-const QUOTED = /"([^"]+)"/g;
-const AD_HOC_DEVICE_CLASSES = new Set(["IPHONE", "IPAD", "APPLE_WATCH"]);
 
 export type OtaVariantKind = "dev" | "prod";
-
-export interface OtaTargetSpec {
-  bundleId: string;
-  name: string;
-  profileName: string;
-}
 
 export interface OtaVariant {
   bundleId: string;
@@ -238,10 +218,6 @@ export function parseTailscaleHost(statusJson: string): string {
   return host;
 }
 
-export function normalizeHexSerial(raw: string): string {
-  return raw.replaceAll(NON_HEX, "").replace(LEADING_ZEROES, "").toUpperCase();
-}
-
 /** `git log --format=%h%x09%cI%x09%s` lines, newest first: the merges the page lists. */
 export function parseChanges(log: string): OtaBuild["changes"] {
   return log
@@ -410,271 +386,6 @@ async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
   return out;
 }
 
-const ascJson = async <T>(...args: string[]) =>
-  (await $`asc ${args} --output json`.quiet().json()) as T;
-
-async function ensureSigningKeychain(): Promise<string> {
-  await mkdir(dirname(KEYCHAIN_PASS_FILE), { recursive: true });
-  let pass: string;
-  if (existsSync(SIGNING_KEYCHAIN) && existsSync(KEYCHAIN_PASS_FILE)) {
-    pass = (await Bun.file(KEYCHAIN_PASS_FILE).text()).trim();
-  } else {
-    pass = randomBytes(24).toString("hex");
-    await rm(SIGNING_KEYCHAIN, { force: true });
-    await $`security create-keychain -p ${pass} ${SIGNING_KEYCHAIN}`.quiet();
-    await $`security set-keychain-settings ${SIGNING_KEYCHAIN}`.quiet();
-    await Bun.write(KEYCHAIN_PASS_FILE, `${pass}\n`, { mode: 0o600 });
-  }
-  await $`security unlock-keychain -p ${pass} ${SIGNING_KEYCHAIN}`.quiet();
-  const listed = await $`security list-keychains -d user`.quiet().text();
-  const keychains = [...listed.matchAll(QUOTED)]
-    .map((m) => m[1] ?? "")
-    .filter(Boolean);
-  if (!keychains.includes(SIGNING_KEYCHAIN)) {
-    await $`security list-keychains -d user -s ${[...keychains, SIGNING_KEYCHAIN]}`.quiet();
-  }
-  return pass;
-}
-
-async function findLocalDistributionSerial(
-  teamId: string
-): Promise<string | null> {
-  if (!existsSync(SIGNING_KEYCHAIN)) {
-    return null;
-  }
-  const identities =
-    await $`security find-identity -v -p codesigning ${SIGNING_KEYCHAIN}`
-      .quiet()
-      .nothrow()
-      .text();
-  const match = identities.match(
-    new RegExp(`"(${SIGNING_CERT}: [^"]*\\(${teamId}\\))"`)
-  );
-  if (!match?.[1]) {
-    return null;
-  }
-  const pem =
-    await $`security find-certificate -c ${match[1]} -p ${SIGNING_KEYCHAIN}`
-      .quiet()
-      .text();
-  const serialOut =
-    await $`/usr/bin/openssl x509 -noout -serial < ${Buffer.from(pem)}`
-      .quiet()
-      .text();
-  const serial = serialOut.split("=")[1]?.trim() ?? "";
-  return serial ? normalizeHexSerial(serial) : null;
-}
-
-async function ensureLocalDistributionCert(
-  teamId: string,
-  keychainPass: string
-): Promise<string> {
-  const existing = await findLocalDistributionSerial(teamId);
-  if (existing) {
-    const certs = await ascJson<{
-      data: { id: string; attributes: { serialNumber?: string } }[];
-    }>("certificates", "list", "--certificate-type", "DISTRIBUTION");
-    const found = certs.data.find(
-      (c) =>
-        c.attributes.serialNumber &&
-        normalizeHexSerial(c.attributes.serialNumber) === existing
-    );
-    if (found) {
-      return found.id;
-    }
-  }
-
-  const work = await mkdtemp(join(tmpdir(), "life-ota-cert-"));
-  try {
-    const keyPath = join(work, "dist.key");
-    const csrPath = join(work, "dist.csr");
-    const derPath = join(work, "dist.cer");
-    const pemPath = join(work, "dist.pem");
-    const p12Path = join(work, "dist.p12");
-    const created = await ascJson<{
-      data: { id: string; attributes: { certificateContent: string } };
-    }>(
-      "certificates",
-      "create",
-      "--certificate-type",
-      "DISTRIBUTION",
-      "--generate-csr",
-      "--key-out",
-      keyPath,
-      "--csr-out",
-      csrPath
-    );
-    await Bun.write(
-      derPath,
-      Buffer.from(created.data.attributes.certificateContent, "base64")
-    );
-    await $`/usr/bin/openssl x509 -inform DER -in ${derPath} -out ${pemPath}`.quiet();
-    const pass = randomBytes(16).toString("hex");
-    await $`/usr/bin/openssl pkcs12 -export -out ${p12Path} -inkey ${keyPath} -in ${pemPath} -passout ${`pass:${pass}`}`.quiet();
-    await $`security import ${p12Path} -k ${SIGNING_KEYCHAIN} -P ${pass} -T /usr/bin/codesign -T /usr/bin/security -A`.quiet();
-    await $`security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ${keychainPass} ${SIGNING_KEYCHAIN}`.quiet();
-    return created.data.id;
-  } finally {
-    await rm(work, { force: true, recursive: true });
-  }
-}
-
-interface CachedProfile {
-  expiresAt: string;
-  profileName: string;
-  profilePath: string;
-  profileUuid: string;
-}
-
-interface SigningCache {
-  profiles: Record<string, CachedProfile>;
-}
-
-async function ensureAdHocSigning(opts: {
-  force: boolean;
-  otaDir: string;
-  targets: OtaTargetSpec[];
-  teamId: string;
-}): Promise<Record<string, string>> {
-  const keychainPass = await ensureSigningKeychain();
-  const cachePath = join(opts.otaDir, "signing.json");
-  const now = clock().getTime();
-  if (!opts.force && existsSync(cachePath)) {
-    const { profiles } = (await Bun.file(
-      cachePath
-    ).json()) as Partial<SigningCache>;
-    const allValid =
-      profiles !== undefined &&
-      opts.targets.every((target) => {
-        const entry = profiles[target.bundleId];
-        return (
-          entry !== undefined &&
-          entry.profileName === target.profileName &&
-          existsSync(entry.profilePath) &&
-          Date.parse(entry.expiresAt) - now > 24 * 60 * 60 * 1000
-        );
-      });
-    if (allValid && (await findLocalDistributionSerial(opts.teamId))) {
-      return Object.fromEntries(
-        opts.targets.map((t) => [t.bundleId, t.profileName])
-      );
-    }
-  }
-
-  return await step("adhoc signing", async () => {
-    const certId = await ensureLocalDistributionCert(opts.teamId, keychainPass);
-    const [bundleList, devices, existingProfiles] = await Promise.all([
-      ascJson<{
-        data: { id: string; attributes: { identifier: string } }[];
-      }>("bundle-ids", "list", "--paginate"),
-      ascJson<{
-        data: {
-          id: string;
-          attributes: { deviceClass: string; platform: string; status: string };
-        }[];
-      }>("devices", "list", "--paginate"),
-      ascJson<{
-        data: { id: string; attributes: { name: string } }[];
-      }>("profiles", "list", "--profile-type", "IOS_APP_ADHOC", "--paginate"),
-    ]);
-
-    const iosDeviceIds = devices.data
-      .filter(
-        (d) =>
-          d.attributes.status === "ENABLED" &&
-          d.attributes.platform === "IOS" &&
-          AD_HOC_DEVICE_CLASSES.has(d.attributes.deviceClass)
-      )
-      .map((d) => d.id);
-    if (iosDeviceIds.length === 0) {
-      throw new Error(
-        "no enabled iPhone, iPad, or Apple Watch registered in App Store Connect"
-      );
-    }
-
-    const bundleIdsByIdentifier = new Map(
-      bundleList.data.map((b) => [b.attributes.identifier, b.id])
-    );
-    const wantedProfileNames = new Set(opts.targets.map((t) => t.profileName));
-    await Promise.all(
-      existingProfiles.data
-        .filter((old) => wantedProfileNames.has(old.attributes.name))
-        .map((old) => $`asc profiles delete --id ${old.id} --confirm`.quiet())
-    );
-
-    await mkdir(PROFILES_DIR, { recursive: true });
-    const createdEntries = await Promise.all(
-      opts.targets.map(async (target): Promise<[string, CachedProfile]> => {
-        let bundleRecordId = bundleIdsByIdentifier.get(target.bundleId);
-        if (!bundleRecordId) {
-          const createdBundle = await ascJson<{ data: { id: string } }>(
-            "bundle-ids",
-            "create",
-            "--identifier",
-            target.bundleId,
-            "--name",
-            target.name,
-            "--platform",
-            "IOS"
-          );
-          bundleRecordId = createdBundle.data.id;
-        }
-
-        const created = await ascJson<{
-          data: {
-            id: string;
-            attributes: {
-              expirationDate: string;
-              name: string;
-              profileContent: string;
-              uuid: string;
-            };
-          };
-        }>(
-          "profiles",
-          "create",
-          "--name",
-          target.profileName,
-          "--profile-type",
-          "IOS_APP_ADHOC",
-          "--bundle",
-          bundleRecordId,
-          "--certificate",
-          certId,
-          "--device",
-          iosDeviceIds.join(",")
-        );
-
-        const profilePath = join(
-          PROFILES_DIR,
-          `${created.data.attributes.uuid}.mobileprovision`
-        );
-        await Bun.write(
-          profilePath,
-          Buffer.from(created.data.attributes.profileContent, "base64")
-        );
-        return [
-          target.bundleId,
-          {
-            expiresAt: created.data.attributes.expirationDate,
-            profileName: created.data.attributes.name,
-            profilePath,
-            profileUuid: created.data.attributes.uuid,
-          },
-        ];
-      })
-    );
-    const cachedProfiles = Object.fromEntries(createdEntries);
-
-    const cache: SigningCache = { profiles: cachedProfiles };
-    await mkdir(opts.otaDir, { recursive: true });
-    await Bun.write(cachePath, `${JSON.stringify(cache, null, 2)}\n`);
-    return Object.fromEntries(
-      opts.targets.map((t) => [t.bundleId, t.profileName])
-    );
-  });
-}
-
 async function main() {
   await inHeavyLane("release");
 
@@ -687,12 +398,14 @@ async function main() {
   const otaDir = join(VOICE_SUPPORT_DIR, variant.otaDirName);
   const publicDir = join(otaDir, "public");
 
-  const profiles = await ensureAdHocSigning({
-    force: opts.refreshProfile,
-    otaDir,
-    targets: variant.targets,
-    teamId,
-  });
+  const profiles = await step("adhoc signing", () =>
+    ensureAdHocSigning({
+      force: opts.refreshProfile,
+      otaDir,
+      targets: variant.targets,
+      teamId,
+    })
+  );
 
   const commonGitDir = (
     await $`git rev-parse --path-format=absolute --git-common-dir`
