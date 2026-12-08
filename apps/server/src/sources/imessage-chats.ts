@@ -362,7 +362,7 @@ function readChatList(
   path: string,
   since: Date,
   before: Date | undefined,
-  named: string[]
+  { chats: named = [] }: { chats?: string[] } = {}
 ) {
   return withReadOnlyDb(
     path,
@@ -596,8 +596,7 @@ export function imessageMessaging({
 } = {}): MessagingReads {
   return {
     changed: (from) => readChanged(path, from),
-    chatList: (since, before, options) =>
-      readChatList(path, since, before, options?.chats ?? []),
+    chatList: (...args) => readChatList(path, ...args),
     fileOf: (_chat, id, part: FilePart) =>
       withReadOnlyDb(
         path,

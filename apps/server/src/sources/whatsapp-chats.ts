@@ -279,7 +279,7 @@ function readChatList(
   ctx: Ctx,
   since: Date,
   before: Date | undefined,
-  named: string[]
+  { chats: named = [] }: { chats?: string[] } = {}
 ) {
   return withArchive(
     ctx,
@@ -565,8 +565,7 @@ export function whatsappMessaging({
   const store = join(whatsapp, "ChatStorage.sqlite");
   return {
     changed: (from) => readChanged(ctx, from),
-    chatList: (since, before, options) =>
-      readChatList(ctx, since, before, options?.chats ?? []),
+    chatList: (...args) => readChatList(ctx, ...args),
     chatOfRoom: (room) => {
       const id = withBridgeDb(
         "whatsapp",

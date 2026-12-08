@@ -488,7 +488,7 @@ function readChatList(
   ctx: Ctx,
   since: Date,
   before: Date | undefined,
-  named: string[]
+  { chats: named = [] }: { chats?: string[] } = {}
 ) {
   return withArchive(
     ctx,
@@ -714,8 +714,7 @@ export function bridgedMessaging(
   };
   return {
     changed: (from) => readChanged(ctx, from),
-    chatList: (since, before, options) =>
-      readChatList(ctx, since, before, options?.chats ?? []),
+    chatList: (...args) => readChatList(ctx, ...args),
     chatOfRoom: (room) => (isPortalRoom(ctx, room) ? room : undefined),
     fileOf: (chat, id, part) => readFile(ctx, chat, id, part),
     page: (chat, at, limit) =>
