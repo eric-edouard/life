@@ -501,7 +501,7 @@ type OnStep = (step: string, detail?: Record<string, unknown>) => void;
  * What was written in each card's draft chat (or any chat or mail thread, by its channel and id) after its `since`,
  * oldest first, his own messages too: the one test of "someone wrote since" (the send's refusal, `withdrawDraftsAnsweredInChat`, and an
  * arrival he answered before its wake). None for a draft with no chat (a mail draft has none). Each channel is read
- * once, from its earliest `since`.
+ * once, from its earliest `since`; a chat matches under each of its keys (`keysOf`: a new 1:1 chat's `@lid` too).
  * ponytail: the archive's copy can trail the network by its copier's interval, so a message written seconds ago may be missed.
  */
 export function wroteSince(
@@ -518,11 +518,15 @@ export function wroteSince(
         : [];
     })
   );
-  return cards.map(({ draft, since }) =>
-    (read.get(draft.channel) ?? [])
-      .filter((e) => e.chat === draft.chat && e.at > since.toISOString())
-      .toSorted((a, b) => a.at.localeCompare(b.at))
-  );
+  return cards.map(({ draft, since }) => {
+    const send = sources.find((s) => s.name === draft.channel)?.send;
+    const keys = new Set(
+      draft.chat ? (send?.keysOf?.(draft.chat) ?? [draft.chat]) : []
+    );
+    return (read.get(draft.channel) ?? [])
+      .filter((e) => keys.has(e.chat) && e.at > since.toISOString())
+      .toSorted((a, b) => a.at.localeCompare(b.at));
+  });
 }
 
 /** Everything before the hand-off: the draft as its path takes it, and that path, or why nothing goes (`sendDraft`). */

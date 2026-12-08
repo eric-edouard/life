@@ -107,11 +107,14 @@ beforeEach(() => {
 afterEach(() => setSystemTime());
 
 /** Kit's made-up WhatsApp chat holding `messages` (at minutes after the card, his own or Kit's), and a send path that sends. */
-const kitChat = (messages: { fromMe: boolean; min: number }[]) => {
+const kitChat = (
+  messages: { fromMe: boolean; min: number }[],
+  chat = "155@s.whatsapp.net"
+) => {
   const events = messages.map(
     ({ fromMe, min }): SourceEvent => ({
       at: later(min * MIN).toISOString(),
-      chat: "155@s.whatsapp.net",
+      chat,
       chatName: "Kit Moreau",
       fromMe,
       id: `m${min}`,
@@ -141,6 +144,17 @@ const withdrawAt = (min: number, chat: Descriptor) =>
   withdrawDraftsAnsweredInChat(later(min * MIN), (cards) =>
     draftSend.wroteSince(cards, [chat])
   );
+
+test("a new 1:1 chat opened by its phone is withdrawn when his message there is filed under its @lid (#2514)", async () => {
+  const { id } = await draftCard();
+  const lid = kitChat([{ fromMe: true, min: 5 }], "900@lid");
+  expect(withdrawAt(6, lid)).toEqual([]);
+  const keyed = {
+    ...lid,
+    send: { ...lid.send, keysOf: (c: string) => [c, "900@lid"] },
+  } as Descriptor;
+  expect(withdrawAt(6, keyed)).toEqual([id]);
+});
 
 test("his own message in a draft's chat after the ask withdraws the card, by code; its asker hears it once", async () => {
   const { id } = await draftCard();

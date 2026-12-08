@@ -27,6 +27,7 @@ import {
   readWhatsapp,
   readWhatsappPushName,
   WHATSAPP,
+  whatsappChatKeysOf,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
@@ -549,6 +550,29 @@ test("a chat's room in the WhatsApp bridge: by its id, a phone's through the bri
   expect(whatsappRoomOf("120@g.us", bridges)).toBe("!group:life.local");
   expect(whatsappRoomOf("156@s.whatsapp.net", bridges)).toBeUndefined();
   expect(whatsappRoomOf("157@s.whatsapp.net", bridges)).toBeUndefined();
+});
+
+test("a chat opened by a phone is read under that phone and each @lid mapped to it; any other chat under its own key (#2514)", () => {
+  const bridges = join(BRIDGES, "..", `wa-${crypto.randomUUID()}`);
+  mkdirSync(join(bridges, "whatsapp"), { recursive: true });
+  const db = new Database(join(bridges, "whatsapp", "whatsapp.db"));
+  db.run(
+    "create table whatsmeow_lid_map (lid text primary key, pn text unique not null)"
+  );
+  db.run("insert into whatsmeow_lid_map values ('900', '155'), ('901', '156')");
+  db.close();
+  const nowhere = join(bridges, "no-app");
+  expect(whatsappChatKeysOf("155@s.whatsapp.net", bridges, nowhere)).toEqual([
+    "155@s.whatsapp.net",
+    "900@lid",
+  ]);
+  expect(whatsappChatKeysOf("157@s.whatsapp.net", bridges, nowhere)).toEqual([
+    "157@s.whatsapp.net",
+  ]);
+  expect(whatsappChatKeysOf("900@lid", bridges, nowhere)).toEqual(["900@lid"]);
+  expect(whatsappChatKeysOf("120@g.us", bridges, nowhere)).toEqual([
+    "120@g.us",
+  ]);
 });
 
 test("a person's chat id is the handle the bridge opens a chat by; a group's or a name is not", () => {
