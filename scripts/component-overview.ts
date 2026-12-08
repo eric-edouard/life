@@ -25,7 +25,7 @@ const COMPONENT = /^[A-Z]/;
 const APP_VIEW =
   /^(?:public )?struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\bView\b/gm;
 const launchHosts: Record<string, string> = {
-  "DesignSystem/Catalog.swift": "CatalogView",
+  "DesignSystem/Catalog/Catalog.swift": "CatalogView",
   "DesignSystem/ComponentLinkView.swift": "ComponentLinkView",
 };
 const COMMENT = /^(?:\/\/[^\n]*\n)+/;

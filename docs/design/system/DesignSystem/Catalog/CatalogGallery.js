@@ -1,5 +1,5 @@
 // CatalogGallery: the Debug index and its selected sample. The page supplies the sample markup.
-import { esc } from "../parts.js";
+import { esc } from "../../parts.js";
 
 export function render({ groups = [], search = "", selected, sample = "" } = {}) {
   if (selected) {

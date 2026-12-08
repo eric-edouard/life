@@ -47,7 +47,7 @@ The design data (`apps/voice/fixtures/design/`, one JSON file per connector read
   The device token goes in through `SIMCTL_CHILD_VOICE_DEVICE_TOKEN` with `SIMCTL_CHILD_VOICE_SERVER_URL`, read from the file without printing it.
 - **Run the end-to-end flows** with `bun run e2e:phone [TestClass …]` (failures only); `--watch O7` runs one flow on a visible simulator, slowed, and records it. The flows
   are in `LifeE2E/`, each with its scenario in `LifeE2E/scenarios/`; the app's fake Life is `Life/E2E/` (Debug
-  only). Screens are found by the ids in `Life/AccessibilityIDs.swift`: keep them when a screen changes, and never put
+  only). Screens are found by the ids in `Life/Root/AccessibilityIDs.swift`: keep them when a screen changes, and never put
   an id on a container (it overrides its children's).
 - **A UI change reruns the flow that reaches it** (`bun run e2e:phone <TestClass>`): its prototype scene is in
   `docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html`, drawn over made-up data.
