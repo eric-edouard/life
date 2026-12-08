@@ -1,4 +1,3 @@
-import Incidents
 import LifeConnector
 import LifeUI
 import PhotosUI
