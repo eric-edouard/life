@@ -22,19 +22,19 @@ struct OnboardingFlowView: View {
     var isDevReplay: Bool = false
     var onFinished: () -> Void
 
-    @Environment(LifeStore.self) private var life
-    @Environment(SyncStore.self) private var sync
+    @Environment(LifeStore.self) var life
+    @Environment(SyncStore.self) var sync
     @Environment(CaptureStore.self) private var capture
-    @Environment(OnboardingStore.self) private var onboarding
-    @Environment(OutsideThreadDoor.self) private var door
+    @Environment(OnboardingStore.self) var onboarding
+    @Environment(OutsideThreadDoor.self) var door
     @Environment(\.scenePhase) private var scenePhase
 
     /// Latched on entry so the stage sequence never mutates mid-flow when pairing completes or a permission is granted.
     @State private var startedWithPair: Bool?
     @State private var flowSteps: [PhoneAccess]?
-    @State private var currentStage: Stage = .pair
-    @State private var stageVisible = false
-    @State private var transitionDirection = 1
+    @State var currentStage: Stage = .pair
+    @State var stageVisible = false
+    @State var transitionDirection = 1
     @State private var isTransitioning = false
     @State private var didStartEntry = false
 
@@ -53,18 +53,18 @@ struct OnboardingFlowView: View {
     @State private var detailsOpen: Set<PhoneAccess> = []
 
     /// Pairing stage state.
-    @State private var inlineScanError: String?
-    @State private var cameraAuth = AVCaptureDevice.authorizationStatus(for: .video)
-    @State private var pairButtonState: ActionPillState = .idle
-    @State private var pairCardVisible = true
-    @State private var pairAutoAdvanceTask: Task<Void, Never>?
+    @State var inlineScanError: String?
+    @State var cameraAuth = AVCaptureDevice.authorizationStatus(for: .video)
+    @State var pairButtonState: ActionPillState = .idle
+    @State var pairCardVisible = true
+    @State var pairAutoAdvanceTask: Task<Void, Never>?
     /// Simulated pairing state in `DEV_VARIANT` so the owner can step through the full flow cleanly.
-    @State private var devPairPhase: DevPairPhase = .waiting
-    @State private var devPairPassedChecks = 0
+    @State var devPairPhase: DevPairPhase = .waiting
+    @State var devPairPassedChecks = 0
 
-    private enum DevPairPhase: Equatable { case waiting, confirming, pairing, paired }
+    enum DevPairPhase: Equatable { case waiting, confirming, pairing, paired }
 
-    private var isSimulatingPair: Bool {
+    var isSimulatingPair: Bool {
         #if DEV_VARIANT
             return devPairPhase != .waiting
         #else
@@ -76,7 +76,7 @@ struct OnboardingFlowView: View {
         startedWithPair ?? (isDevReplay || !life.isPaired || life.pairOffer?.isFirst == true)
     }
 
-    private var permissionSteps: [PhoneAccess] {
+    var permissionSteps: [PhoneAccess] {
         if let flowSteps { return flowSteps }
         if isDevReplay || isSimulatingPair { return OnboardingStore.activeAccesses }
         return onboarding.pendingAccesses
@@ -239,291 +239,6 @@ struct OnboardingFlowView: View {
             accessFooter(access, state: state, needsSettings: needsSettings)
         case .allSet:
             OnboardingActionButton(title: "Open Life", action: finishFlow)
-        }
-    }
-
-    // MARK: - Step 0: Pair with your Mac
-
-    private var isWaitingForQR: Bool {
-        if isSimulatingPair { return devPairPhase == .waiting }
-        return life.pairOffer == nil
-    }
-
-    private var pairBodyContent: some View {
-        VStack(alignment: .center, spacing: Metrics.Spacing.xxl) {
-            VStack(alignment: .center, spacing: Metrics.Spacing.l) {
-                OnboardingHeroMark(kind: .pair)
-                    .stageElement(isPresented: stageVisible, order: 0, direction: transitionDirection)
-
-                VStack(alignment: .center, spacing: Metrics.Spacing.m) {
-                    Text(pairTitle)
-                        .font(.onboardingTitle)
-                        .foregroundStyle(Palette.fg)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if isWaitingForQR {
-                        PairMenuBarInstruction()
-                    } else {
-                        Text(pairLead)
-                            .font(.onboardingLead)
-                            .foregroundStyle(Palette.muted)
-                            .multilineTextAlignment(.center)
-                            .lineSpacing(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .opacity(pairCardVisible ? 1 : 0)
-                .animation(Motion.onboardingExit, value: pairCardVisible)
-                .stageElement(isPresented: stageVisible, order: 1, direction: transitionDirection)
-            }
-
-            pairStageCenter
-                .opacity(pairCardVisible ? 1 : 0)
-                .offset(y: pairCardVisible ? 0 : 8)
-                .animation(pairCardVisible ? Motion.onboardingEnter : Motion.onboardingExit, value: pairCardVisible)
-                .stageElement(isPresented: stageVisible, order: 2, direction: transitionDirection)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var pairTitle: String {
-        if isSimulatingPair {
-            switch devPairPhase {
-            case .waiting: return "Pair with your Mac"
-            case .confirming: return "Confirm your Mac"
-            case .pairing: return "Connecting…"
-            case .paired: return "Paired with your Mac"
-            }
-        } else if let offer = life.pairOffer {
-            switch offer.phase {
-            case .confirming: return "Confirm your Mac"
-            case .pairing: return "Connecting…"
-            case .done: return offer.isAllKept ? "Paired with your Mac" : "Could not pair"
-            }
-        } else {
-            return "Pair with your Mac"
-        }
-    }
-
-    /// Deduplicates identical hostnames across `.life` and `.voice` connections (e.g. `life.ericedouard.com` once).
-    private func uniqueAddresses(for offer: PairOffer) -> String {
-        var seen = Set<String>()
-        let unique = offer.connections.map(offer.address).filter { seen.insert($0).inserted }
-        return unique.joined(separator: " · ")
-    }
-
-    private var pairLead: String {
-        if isSimulatingPair {
-            switch devPairPhase {
-            case .waiting: return ""
-            case .confirming: return "Connect this iPhone privately\nto macbook-pro.local."
-            case .pairing: return "Checking your link and opening\nyour private thread."
-            case .paired: return "Your Mac is connected."
-            }
-        } else if let offer = life.pairOffer {
-            let addresses = uniqueAddresses(for: offer)
-            switch offer.phase {
-            case .confirming: return "Connect this iPhone privately\nto \(addresses)."
-            case .pairing: return "Checking \(addresses)\nand opening your private thread."
-            case .done:
-                return offer.isAllKept
-                    ? "Your Mac is connected."
-                    : "Something interrupted the connection.\nYou can try again."
-            }
-        } else {
-            return ""
-        }
-    }
-
-    private var inlineScannerState: InlineScannerState {
-        switch cameraAuth {
-        case .authorized: .live
-        case .notDetermined: .notAsked
-        default: .denied
-        }
-    }
-
-    private var isInlineCameraActive: Bool {
-        currentStage == .pair
-            && stageVisible
-            && inlineScannerState == .live
-            && !isSimulatingPair
-            && life.pairOffer == nil
-            && door.shown.isEmpty
-    }
-
-    @ViewBuilder private var pairStageCenter: some View {
-        if isSimulatingPair {
-            devPairBody
-        } else if let offer = life.pairOffer {
-            realOfferBody(offer)
-        } else {
-            OnboardingPairStage(
-                scannerState: inlineScannerState,
-                errorMessage: inlineScanError
-            ) {
-                InlineQRPreview(isActive: isInlineCameraActive, onCode: handleInlineScanned)
-            }
-        }
-    }
-
-    @ViewBuilder private var devPairBody: some View {
-        DevPairBody(isConfirming: devPairPhase == .confirming, passed: devPairPassedChecks)
-    }
-
-    @ViewBuilder private func realOfferBody(_ offer: PairOffer) -> some View {
-        if offer.phase == .confirming {
-            VStack(spacing: Metrics.Spacing.m) {
-                OnboardingNoteCard(
-                    icon: .shield,
-                    title: uniqueAddresses(for: offer),
-                    message: "End-to-end encrypted.\nYour data stays on your Mac."
-                )
-                if let replaced = offer.replaced(life: life, sync: sync) {
-                    Text(replaced)
-                        .font(.line)
-                        .foregroundStyle(Palette.muted)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        } else {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                ForEach(offer.connections) { connection in
-                    if offer.connections.count > 1 { Caps(connection.name) }
-                    CheckLines(lines: offer.checkLines(for: connection, hostLabel: "Mac"))
-                }
-                if offer.phase == .done {
-                    ForEach(offer.connections) { connection in
-                        if let reason = offer.runs[connection]?.reason {
-                            let keptOld =
-                                offer.runs[connection]?.isKept == false
-                                && (connection == .life ? life.isPaired : sync.isPaired)
-                            Text(reason + (keptOld ? " Your old pairing still works." : ""))
-                                .font(.line)
-                                .foregroundStyle(Palette.flag)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-            }
-            .padding(Metrics.Spacing.l)
-            .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.block))
-        }
-    }
-
-    @ViewBuilder private var pairFooter: some View {
-        VStack(spacing: Metrics.Spacing.s) {
-            if isSimulatingPair {
-                devPairFooter
-            } else if let offer = life.pairOffer {
-                realOfferFooter(offer)
-            } else {
-                switch inlineScannerState {
-                case .notAsked:
-                    OnboardingActionButton(title: "Allow camera", action: requestCameraAccess)
-                case .denied:
-                    OnboardingActionButton(title: "Open Settings", action: openIOSSettings)
-                case .live:
-                    EmptyView()
-                }
-                OnboardingQuietButton(
-                    title: "Other options",
-                    look: inlineScannerState == .live ? .pill : .text,
-                    action: openOtherOptions
-                )
-            }
-        }
-        .opacity(pairCardVisible ? 1 : 0)
-        .animation(Motion.onboardingExit, value: pairCardVisible)
-    }
-
-    @ViewBuilder private var devPairFooter: some View {
-        switch devPairPhase {
-        case .waiting:
-            EmptyView()
-        case .confirming:
-            OnboardingActionButton(
-                title: "Pair this phone",
-                loadingTitle: "Pairing…",
-                approvedTitle: "Paired",
-                state: pairButtonState
-            ) {
-                runSimulatedPair()
-            }
-            OnboardingQuietButton(title: "Cancel", isDisabled: pairButtonState != .idle) {
-                swapPairSubstate {
-                    devPairPhase = .waiting
-                }
-            }
-        case .pairing, .paired:
-            OnboardingActionButton(
-                title: "Pair this phone",
-                loadingTitle: "Pairing…",
-                approvedTitle: "Paired",
-                state: devPairPhase == .paired ? .approved : .loading,
-                allowTapWhenApproved: true
-            ) {
-                if devPairPhase == .paired {
-                    advanceFromPair()
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private func realOfferFooter(_ offer: PairOffer) -> some View {
-        switch offer.phase {
-        case .confirming:
-            OnboardingActionButton(
-                title: "Pair this phone",
-                loadingTitle: "Pairing…",
-                approvedTitle: "Paired",
-                state: pairButtonState
-            ) {
-                Task { await runRealPair(offer) }
-            }
-            .accessibilityIdentifier(AID.pairConfirm)
-            OnboardingQuietButton(title: "Cancel", isDisabled: pairButtonState != .idle) {
-                swapPairSubstate {
-                    life.pairOffer = nil
-                }
-            }
-            .accessibilityIdentifier(AID.pairCancel)
-        case .pairing:
-            OnboardingActionButton(
-                title: "Pair this phone",
-                loadingTitle: "Pairing…",
-                approvedTitle: "Paired",
-                state: .loading
-            ) {}
-            OnboardingQuietButton(title: "Cancel") { offer.cancel() }
-                .accessibilityIdentifier(AID.pairCancel)
-        case .done where offer.isAllKept:
-            OnboardingActionButton(
-                title: "Continue",
-                approvedTitle: "Paired",
-                state: .approved,
-                allowTapWhenApproved: true
-            ) {
-                advanceFromPair()
-            }
-            .accessibilityIdentifier(AID.pairDone)
-        case .done:
-            OnboardingActionButton(
-                title: "Try again",
-                loadingTitle: "Pairing…",
-                approvedTitle: "Paired",
-                state: pairButtonState
-            ) {
-                Task { await runRealPair(offer) }
-            }
-            .accessibilityIdentifier(AID.pairRetry)
-            OnboardingQuietButton(title: "Cancel") {
-                swapPairSubstate {
-                    life.pairOffer = nil
-                }
-            }
-            .accessibilityIdentifier(AID.pairCancel)
         }
     }
 
@@ -734,7 +449,7 @@ struct OnboardingFlowView: View {
         }
     }
 
-    private func latchFlowStepsIfNeeded() {
+    func latchFlowStepsIfNeeded() {
         guard flowSteps == nil else { return }
         if isDevReplay || isSimulatingPair {
             flowSteps = OnboardingStore.activeAccesses
@@ -744,7 +459,7 @@ struct OnboardingFlowView: View {
     }
 
     /// Clean two-beat transition: current stage exits completely to invisible before the next stage swaps and glides in.
-    private func transition(to next: Stage, direction: Int = 1, beforeEnter: (() -> Void)? = nil) {
+    func transition(to next: Stage, direction: Int = 1, beforeEnter: (() -> Void)? = nil) {
         guard !isTransitioning else { return }
         pendingAdvanceTask?.cancel()
         pendingAdvanceTask = nil
@@ -763,7 +478,7 @@ struct OnboardingFlowView: View {
     }
 
     /// Sequential fade-out -> swap -> fade-in for Pair screen sub-states (waiting <-> confirming) to prevent ghosting.
-    private func swapPairSubstate(_ mutate: @escaping () -> Void) {
+    func swapPairSubstate(_ mutate: @escaping () -> Void) {
         pairCardVisible = false
         Task {
             try? await Task.sleep(for: .milliseconds(210))
@@ -788,98 +503,7 @@ struct OnboardingFlowView: View {
 
     // MARK: - Actions
 
-    private func requestCameraAccess() {
-        Task {
-            let granted = await AVCaptureDevice.requestAccess(for: .video)
-            Motion.animate(Motion.onboardingStep) {
-                cameraAuth = granted ? .authorized : .denied
-            }
-        }
-    }
-
-    private func handleInlineScanned(_ raw: String) {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: trimmed), let offer = PairOffer(link: url) else {
-            Motion.animate(Motion.standard) {
-                inlineScanError = "That isn’t a Life pairing code."
-            }
-            return
-        }
-        inlineScanError = nil
-        swapPairSubstate {
-            if isDevReplay {
-                devPairPhase = .confirming
-            } else {
-                offer.isFirst = !life.isPaired
-                life.pairOffer = offer
-            }
-        }
-    }
-
-    private func openOtherOptions() {
-        #if DEV_VARIANT
-            let preview: (() -> Void)? = {
-                swapPairSubstate {
-                    devPairPhase = .confirming
-                }
-            }
-        #else
-            let preview: (() -> Void)? = nil
-        #endif
-        door.open(.pairOtherOptions(onPreviewFlow: preview))
-    }
-
-    private func runSimulatedPair() {
-        guard pairButtonState == .idle else { return }
-        Motion.animate(Motion.onboardingButton) {
-            pairButtonState = .loading
-            devPairPhase = .pairing
-            devPairPassedChecks = 1
-        }
-        Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            Motion.animate(Motion.standard) { devPairPassedChecks = 2 }
-            try? await Task.sleep(for: .milliseconds(520))
-            Motion.animate(Motion.onboardingApproved) {
-                devPairPassedChecks = 3
-                devPairPhase = .paired
-                pairButtonState = .approved
-            }
-            // Let the calm Paired state breathe (~2.2 s), or advance immediately if tapped in a rush.
-            schedulePairAutoAdvance()
-        }
-    }
-
-    private func schedulePairAutoAdvance() {
-        pairAutoAdvanceTask?.cancel()
-        pairAutoAdvanceTask = Task {
-            try? await Task.sleep(for: .milliseconds(2200))
-            guard !Task.isCancelled else { return }
-            advanceFromPair()
-        }
-    }
-
-    private func advanceFromPair() {
-        pairAutoAdvanceTask?.cancel()
-        pairAutoAdvanceTask = nil
-        // When onboarding did not begin (e.g., E2E flows or re-pairing an already-set-up phone), return straight to Thread.
-        if !(isDevReplay || isSimulatingPair), !onboarding.record.isBegun {
-            life.pairOffer = nil
-            pairButtonState = .idle
-            onFinished()
-            return
-        }
-        latchFlowStepsIfNeeded()
-        let nextStage: Stage = permissionSteps.first.map { .access($0) } ?? .allSet
-        transition(to: nextStage, direction: 1) {
-            if !isSimulatingPair {
-                life.pairOffer = nil
-            }
-            pairButtonState = .idle
-        }
-    }
-
-    private func advance(after access: PhoneAccess) {
+    func advance(after access: PhoneAccess) {
         guard let idx = permissionSteps.firstIndex(of: access) else {
             transition(to: .allSet, direction: 1)
             return
@@ -994,29 +618,9 @@ struct OnboardingFlowView: View {
         onFinished()
     }
 
-    private func openIOSSettings() {
+    func openIOSSettings() {
         if let url = URL(string: UIApplication.openSettingsURLString) {
             UIApplication.shared.open(url)
-        }
-    }
-
-    // MARK: - Real Mac Pairing Execution (delegated to PairOffer)
-
-    private func runRealPair(_ offer: PairOffer) async {
-        guard offer.phase != .pairing else { return }
-        Motion.animate(Motion.onboardingButton) { pairButtonState = .loading }
-        offer.start(life: life, sync: sync, onboarding: onboarding)
-        await offer.task?.value
-        if offer.isAllKept {
-            Motion.animate(Motion.onboardingApproved) { pairButtonState = .approved }
-            await onboarding.refresh()
-            #if DEBUG
-                if E2E.isOn { return }
-            #endif
-            // Let the calm Paired state breathe (~2.2 s), or advance immediately if tapped in a rush.
-            schedulePairAutoAdvance()
-        } else {
-            Motion.animate(Motion.standard) { pairButtonState = .idle }
         }
     }
 }
