@@ -48,13 +48,17 @@ public struct ServerClient: Sendable {
     let macLink: @Sendable () -> MacLinkAddress?
     /// Whether this client's pairing is still active; false stops in-flight work before sending or applying answers.
     let isCurrent: @Sendable () -> Bool
+    /// Each request's outcome as it lands, its error or nil, and when (`MacReach`).
+    let heard: @Sendable ((any Error)?, Date) -> Void
     let session: URLSession
 
     public init(
         server: @escaping @Sendable () -> URL?, session: URLSession = MacLinkURLProtocol.makeURLSession(),
         token: @escaping @Sendable () -> String?, macLink: @escaping @Sendable () -> MacLinkAddress? = { nil },
-        isCurrent: @escaping @Sendable () -> Bool = { true }
+        isCurrent: @escaping @Sendable () -> Bool = { true },
+        heard: @escaping @Sendable ((any Error)?, Date) -> Void = { _, _ in }
     ) {
+        self.heard = heard
         self.server = server
         self.session = session
         self.token = token
@@ -65,11 +69,12 @@ public struct ServerClient: Sendable {
     /// A client pinned to `pairing`'s snapshot of server/token/MacLink and fenced by `isCurrent`.
     public static func pinned(
         _ pairing: PinnedPairing, session: URLSession = MacLinkURLProtocol.makeURLSession(),
-        isCurrent: @escaping @Sendable () -> Bool = { true }
+        isCurrent: @escaping @Sendable () -> Bool = { true },
+        heard: @escaping @Sendable ((any Error)?, Date) -> Void = { _, _ in }
     ) -> ServerClient {
         ServerClient(
             server: { pairing.server }, session: session, token: { pairing.token },
-            macLink: { pairing.macLink }, isCurrent: isCurrent)
+            macLink: { pairing.macLink }, isCurrent: isCurrent, heard: heard)
     }
 
     // MARK: Plumbing
@@ -110,6 +115,22 @@ public struct ServerClient: Sendable {
     /// A read retries once when the connection drops: the first request after the app was suspended often finds the
     /// pooled connection already closed (`networkConnectionLost`), and a pass would otherwise lose its first step.
     func send(_ request: URLRequest, body: Data? = nil) async throws -> Data {
+        try await reporting { try await answer(request, body: body) }
+    }
+
+    /// Runs one request, telling `heard` how it ended.
+    func reporting<T>(_ request: () async throws -> T) async throws -> T {
+        do {
+            let value = try await request()
+            heard(nil, .now)
+            return value
+        } catch {
+            heard(error, .now)
+            throw error
+        }
+    }
+
+    private func answer(_ request: URLRequest, body: Data?) async throws -> Data {
         guard isCurrent() else { throw CancellationError() }
         let data: Data
         let response: URLResponse
