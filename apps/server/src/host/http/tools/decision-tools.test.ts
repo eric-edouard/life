@@ -1,0 +1,200 @@
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { rmSync } from "node:fs";
+// biome-ignore lint/performance/noNamespaceImport: a test ticks the clock
+import * as clocks from "../../../core/clock";
+import { DAY, HOUR } from "../../../core/clock";
+import { OWNER_ASKER } from "../../../core/names";
+import { DECISIONS } from "../../../memory/decisions/agent-question-lines";
+import { readAll } from "../../../memory/decisions/agent-question-state";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../../../memory/decisions/agent-questions";
+import {
+  TYPED_ANSWER_REFUSAL,
+  TYPED_ONLY_REFUSAL,
+  typedRequestOf,
+} from "../../../memory/decisions/decision-request";
+import type { MessageDraft } from "../../../memory/draft";
+// biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat and its send
+import * as draftSend from "../../../memory/draft-send";
+import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../../test-data/connector/wire-fixture";
+import { memoryCommand } from "../../command";
+
+// His typed card (chats-tab spec §5.1): asked and answered from his phone's Life app alone, silently, preempting an
+// agent's draft only at his Send. Made-up people and chats.
+
+const CHAT = "166@s.whatsapp.net";
+const typedDraft = { channel: "whatsapp", text: "On my way", to: CHAT };
+/** Life's reading of the chat, made up: Mai's one WhatsApp chat. */
+const readChat = ({ files: _, ...d }: MessageDraft) =>
+  Promise.resolve({ ...d, chat: CHAT, to: "Mai Tran" });
+
+const PHONE = { agent: undefined, phone: true };
+const PLAIN = { agent: undefined };
+const AGENT = {};
+/** One tool call as a token with `over`'s claims (the harness's default: a paired agent's). */
+const call = async (
+  name: string,
+  args: object,
+  over: Record<string, unknown>
+) =>
+  (await rpc(await token(over), "tools/call", { arguments: args, name })).json
+    .result as { content: { text: string }[]; isError: boolean };
+const askTyped = (over: Record<string, unknown>, extra: object = {}) =>
+  call("request_decision", { typed: { draft: typedDraft }, ...extra }, over);
+
+let resolved: ReturnType<typeof spyOn>;
+let sends: ReturnType<typeof spyOn>;
+beforeEach(() => {
+  rmSync(DECISIONS, { force: true });
+  resolved = spyOn(draftSend, "resolveDraft").mockImplementation(readChat);
+  sends = spyOn(draftSend, "sendDraft").mockResolvedValue(["$ev1"]);
+});
+afterEach(() => {
+  resolved.mockRestore();
+  sends.mockRestore();
+  rmSync(DECISIONS, { force: true });
+});
+
+test("typed-card-only-from-his-app: asked only by his phone's token, never by an agent, another app on his token or a forged origin (the door: `shared-writes.test.ts`)", async () => {
+  for (const over of [AGENT, PLAIN]) {
+    // biome-ignore lint/performance/noAwaitInLoops: one caller at a time
+    const r = await askTyped(over);
+    expect(r).toMatchObject({ isError: true });
+    expect(r.content[0]?.text).toBe(TYPED_ONLY_REFUSAL);
+  }
+  // `origin` is Life's stamp alone; `typed` comes alone.
+  const forged = await call(
+    "request_decision",
+    { ...typedRequestOf({ draft: typedDraft }, new Date()), origin: "typed" },
+    PLAIN
+  );
+  expect(forged).toMatchObject({ isError: true });
+  expect(await askTyped(PHONE, { title: "To Mai" })).toMatchObject({
+    isError: true,
+  });
+  expect(readAll().size).toBe(0);
+  // His phone's token asks it, with one `now` however the clock ticks between reads.
+  let at = Date.now();
+  using _ticks = spyOn(clocks, "clock").mockImplementation(() => {
+    at += 1000;
+    return new Date(at);
+  });
+  const asked = await askTyped(PHONE);
+  expect(asked.isError, asked.content[0]?.text).toBe(false);
+  expectWire("request_decision_typed", asked.content[0]?.text, true);
+  const { ref } = JSON.parse(asked.content[0]?.text ?? "{}");
+  expect(readAll().get(ref)).toMatchObject({
+    asker: OWNER_ASKER,
+    delivered: { silent: true },
+    onSilence: "drop",
+    options: [
+      { id: "send", outgoing: true },
+      { icon: "drop", id: "drop", label: "Don't send" },
+    ],
+    origin: "typed",
+  });
+});
+
+test("typed-card-only-from-his-app: his open typed card is answered from his phone alone, never another app on his token or the command line", async () => {
+  const { ref } = JSON.parse((await askTyped(PHONE)).content[0]?.text ?? "{}");
+  for (const args of [
+    { options: ["send"], ref },
+    { edit: "On my way, 5 min", ref },
+    { options: ["drop"], ref },
+  ]) {
+    // biome-ignore lint/performance/noAwaitInLoops: one answer at a time
+    const r = await call("answer_decision", args, PLAIN);
+    expect(r.content[0]?.text).toBe(TYPED_ANSWER_REFUSAL);
+  }
+  using errors = spyOn(console, "error").mockImplementation(() => undefined);
+  expect(await memoryCommand(["answer-decision", ref, "send"])).toBe(1);
+  expect(errors).toHaveBeenCalledWith(TYPED_ANSWER_REFUSAL);
+  expect(sends).not.toHaveBeenCalled();
+  expect(
+    agentQuestionsNow(new Date(), { withTyped: true }).find((d) => d.id === ref)
+      ?.state
+  ).toBe("open");
+  const sent = await call("answer_decision", { options: ["send"], ref }, PHONE);
+  expect(sent.isError).toBe(false);
+  expect(sends).toHaveBeenCalledTimes(1);
+});
+
+test("a draft card the main session asks as the owner, with no typed flag, must carry its styleDigest", async () => {
+  const card = {
+    context: "A made-up reason to ask.",
+    deadline: new Date(Date.now() + DAY).toISOString(),
+    draft: typedDraft,
+    options: [
+      { id: "send", label: "Send it", outgoing: true },
+      { id: "no", label: "Not now" },
+    ],
+    question: "Send Mai this?",
+    title: "Answer Mai",
+  };
+  await expect(requestDecision(OWNER_ASKER, card)).rejects.toThrow(
+    "communication style"
+  );
+  expect(
+    await requestDecision(OWNER_ASKER, { ...card, styleDigest: "none" })
+  ).toHaveProperty("id");
+});
+
+test("typed-preempts-at-answer: his typed card asked leaves an agent's open draft in the chat open; his Send withdraws it with today's reason", async () => {
+  const agentCard = await requestDecision("planner", {
+    context: "A made-up reason to ask.",
+    deadline: new Date(Date.now() + DAY).toISOString(),
+    draft: { channel: "whatsapp", text: "Running late", to: "Mai" },
+    options: [
+      { id: "send", label: "Send it", outgoing: true },
+      { id: "wait", label: "Wait" },
+    ],
+    question: "Tell Mai you are late?",
+    styleDigest: "none",
+    title: "Answer Mai",
+  });
+  const { ref } = JSON.parse((await askTyped(PHONE)).content[0]?.text ?? "{}");
+  const of = (id: string) =>
+    agentQuestionsNow(new Date(), { withTyped: true }).find((d) => d.id === id);
+  // Asked, it contests and waits on nothing, and withdraws nothing.
+  expect(of(ref)?.state).toBe("open");
+  expect(of(ref)?.contests).toBeUndefined();
+  expect(of(agentCard.id)?.state).toBe("open");
+  await call("answer_decision", { options: ["send"], ref }, PHONE);
+  expect(of(agentCard.id)).toMatchObject({
+    state: "withdrawn",
+    withdrawn: {
+      replacedBy: ref,
+      why: "he sent a newer draft into its chat instead",
+    },
+  });
+});
+
+test("his typed card never takes the place of the main session's card past its deadline, nor lapses for one", async () => {
+  const past = new Date(Date.now() + 2 * HOUR);
+  const main = await requestDecision(OWNER_ASKER, {
+    context: "A made-up reason to ask.",
+    deadline: new Date(Date.now() + HOUR).toISOString(),
+    draft: { channel: "whatsapp", text: "Running late", to: "Mai" },
+    options: [
+      { id: "send", label: "Send it", outgoing: true },
+      { id: "wait", label: "Wait" },
+    ],
+    question: "Tell Mai you are late?",
+    styleDigest: "none",
+    title: "Answer Mai",
+  });
+  const now = new Date(Date.now() + 90 * 60_000);
+  const typed = await requestDecision(
+    OWNER_ASKER,
+    typedRequestOf({ draft: typedDraft }, now),
+    now,
+    readChat,
+    { typed: true }
+  );
+  const all = agentQuestionsNow(past, { withTyped: true });
+  expect(all.find((d) => d.id === main.id)?.supersededBy).toBeUndefined();
+  expect(all.find((d) => d.id === typed.id)?.state).toBe("open");
+});

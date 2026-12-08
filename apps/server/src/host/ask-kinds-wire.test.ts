@@ -141,6 +141,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
         { ...OPTION, outgoing: true },
         { id: "no", label: "No" },
       ],
+      styleDigest: "none",
     }),
     await ask("Edit by words", {
       changed: ["edit:words", "message"],
@@ -150,6 +151,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
         { ...OPTION, outgoing: true },
         { id: "no", label: "No" },
       ],
+      styleDigest: "none",
     }),
     await ask("I've paid", {
       doneSeenBy: "payment",
@@ -184,6 +186,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
           { ...OPTION, outgoing: true },
           { id: "no", label: "No" },
         ],
+        styleDigest: "none",
       },
       () =>
         Promise.resolve({
@@ -203,6 +206,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       { ...OPTION, outgoing: true },
       { id: "no", label: "No" },
     ],
+    styleDigest: "none",
   };
   const redoing = (
     await ask("Being redone", draftCard, toChat("157@s.whatsapp.net"))

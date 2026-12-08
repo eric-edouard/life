@@ -327,7 +327,9 @@ async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
     case "matter":
       return named("matter", matterTitleOf(id));
     case "decision": {
-      const card = agentQuestionsNow().find((d) => d.id === id);
+      const card = agentQuestionsNow(clock(), { withTyped: true }).find(
+        (d) => d.id === id
+      );
       if (!card) {
         throw new Error(`Not done: no decision ${id}.`);
       }
@@ -511,7 +513,7 @@ export async function planDeletion(
     matterDeletionLayers().map((m) => [m.id, m.steps])
   );
   const layers: DeletionLayers = {
-    cards: [...agentQuestionsNow()].map((d) => ({
+    cards: [...agentQuestionsNow(clock(), { withTyped: true })].map((d) => ({
       id: d.id,
       refs: lifeRefsOf(d.context ?? ""),
       ...(d.subject === undefined ? {} : { subject: d.subject }),

@@ -27,6 +27,8 @@ import {
   type Asked,
   DECISIONS,
   DECISIONS_VERSION,
+  type Delivered,
+  isTypedCard,
   Kept,
   Line,
   Withdrawn,
@@ -34,6 +36,7 @@ import {
 } from "./agent-question-lines";
 import {
   actDueOf,
+  actOutcomeOf,
   readAll,
   stateOf,
   withOutcomeOf,
@@ -46,7 +49,13 @@ import {
   outgoingProblemOf,
   pageHintOf,
 } from "./decision-problems";
-import { Ask, draftPartsRefusalOf, Keep, Withdrawal } from "./decision-request";
+import {
+  Ask,
+  draftPartsRefusalOf,
+  Keep,
+  styleDigestProblemOf,
+  Withdrawal,
+} from "./decision-request";
 
 // The decisions: a question an agent puts to him, as one card: a title and a question of one line each, the exact
 // draft he approves when there is one, 2 or 3 options (the recommended one first; older lines hold up to 4), its
@@ -66,13 +75,56 @@ import { Ask, draftPartsRefusalOf, Keep, Withdrawal } from "./decision-request";
 
 const PROJECT_OR_AREA = /^(?:project|area):/;
 
-/** Every decision with where it stands at `now`: open (past its deadline too: his until he answers), waiting (on another card holding its chat), answered, seen (Life saw its step done, no answer of his), lapsed (a newer card took its place past its deadline: `supersededBy`) or withdrawn. */
-export function agentQuestionsNow(now = clock()): AgentQuestion[] {
+/**
+ * Each card that reads the same at any `now` and beside any other card, by its stored object (`readAll` keeps an
+ * unchanged card's object, and a new line about it makes a new one): withdrawn, seen, or answered with its act's outcome
+ * in, and on no matter (a matter may fold into another). Worked out once per process, so a reader of years of typed
+ * cards pays for the cards still moving only (PR B's bench: 438,000 cards, 1.7 M lines, from 301 ms to the ms below).
+ */
+const settledReads = new WeakMap<object, AgentQuestion>();
+
+const isSettledRead = (d: AgentQuestion) => {
+  if (d.matter !== undefined) {
+    return false;
+  }
+  if (d.state === "withdrawn" || d.state === "seen") {
+    return true;
+  }
+  const act = actDueOf(d);
+  return d.state === "answered" && (!act || actOutcomeOf(d, act) !== undefined);
+};
+
+/** Card `stored` as it stands at `now` on its own: its act's outcome (or one that never ended), its matter as folded, its state. */
+function ownReadOf(
+  stored: Omit<AgentQuestion, "state">,
+  matterNow: ReturnType<typeof readMatterNow>,
+  now: Date
+): AgentQuestion {
+  const kept = settledReads.get(stored);
+  if (kept) {
+    return kept;
+  }
+  const o = withOutcomeOf(stored, now);
+  const read = { ...o, matter: matterNow(o.matter), state: stateOf(o, now) };
+  if (isSettledRead(read)) {
+    settledReads.set(stored, read);
+  }
+  return read;
+}
+
+/**
+ * Every decision with where it stands at `now`: open (past its deadline too: his until he answers), waiting (on another
+ * card holding its chat), answered, seen (Life saw its step done, no answer of his), lapsed (a newer card took its place
+ * past its deadline: `supersededBy`) or withdrawn. His typed cards (`isTypedCard`: his phone's composer) are left out
+ * unless `withTyped`: only the readers of what is true of a chat or a record take them (chats-tab spec §5.1, the
+ * keepers, pinned by `typed-card-readers.test.ts`), so no agent's poll, matter, Ask Life or push ever reads his composer.
+ */
+export function agentQuestionsNow(
+  now = clock(),
+  { withTyped = false }: { withTyped?: boolean } = {}
+): AgentQuestion[] {
   const matterNow = readMatterNow();
-  const own = [...readAll().values()].map((d) => {
-    const o = withOutcomeOf(d, now);
-    return { ...o, matter: matterNow(o.matter), state: stateOf(o, now) };
-  });
+  const own = [...readAll().values()].map((d) => ownReadOf(d, matterNow, now));
   const mergers = new Map(
     own.flatMap((d) => (d.merges ? [[d.merges, d] as const] : []))
   );
@@ -80,9 +132,15 @@ export function agentQuestionsNow(now = clock()): AgentQuestion[] {
   // only lapses or releases, so at most one pass per card). ponytail: O(n²) worst case; one or two passes in practice.
   let settled: AgentQuestion[] = own;
   for (let pass = 0; pass <= own.length; pass += 1) {
-    const byId = new Map(settled.map((d) => [d.id, d]));
+    // Made only when a card contests: most passes over years of cards have none.
+    let byId: Map<string, AgentQuestion> | undefined;
+    const before = settled;
+    const byIdNow = () => {
+      byId ??= new Map(before.map((d) => [d.id, d]));
+      return byId;
+    };
     const next = withSupersededOf(
-      own.map((d) => contestedOf(d, byId, mergers, settled, now)),
+      own.map((d) => contestedOf(d, byIdNow, mergers, settled, now)),
       now
     );
     const isSettled = next.every(
@@ -95,13 +153,13 @@ export function agentQuestionsNow(now = clock()): AgentQuestion[] {
       break;
     }
   }
-  return settled;
+  return withTyped ? settled : settled.filter((d) => !isTypedCard(d));
 }
 
 /** Card `d` as its draft contest leaves it (`contestOf`): a merge settles it, whatever its deadline. */
 function contestedOf(
   d: AgentQuestion,
-  byId: Map<string, AgentQuestion>,
+  byId: () => Map<string, AgentQuestion>,
   mergers: Map<string, AgentQuestion>,
   own: AgentQuestion[],
   now: Date
@@ -113,7 +171,7 @@ function contestedOf(
   const isSending = own.some((x) => isSendingOf(x) && isSameChat(x, d));
   return contestOf(
     d,
-    heldNowOf(byId, d.contests),
+    heldNowOf(byId(), d.contests),
     mergers.get(d.id),
     isSending,
     now
@@ -131,12 +189,18 @@ export function withSupersededOf<D extends AgentQuestion>(
   now: Date
 ): D[] {
   return list.map((d, i) => {
-    if (d.state !== "open" || Date.parse(d.deadline) > now.getTime()) {
+    // His typed cards neither lapse nor take another card's place: his composer is no asker's card.
+    if (
+      d.state !== "open" ||
+      isTypedCard(d) ||
+      Date.parse(d.deadline) > now.getTime()
+    ) {
       return d;
     }
     const next = list.findLast(
       (x, j) =>
         j > i &&
+        !isTypedCard(x) &&
         isSameAsker(x, d) &&
         x.state !== "waiting" &&
         x.state !== "withdrawn" &&
@@ -153,9 +217,13 @@ export function withSupersededOf<D extends AgentQuestion>(
 export const isSendingOf = (d: AgentQuestion) =>
   d.state === "answered" && actDueOf(d) === "send" && !d.send;
 
-/** Decision `id` while it is open (`isWaitingToo`: or waiting); throws otherwise. */
-export function readOpenDecision(id: string, now: Date, isWaitingToo = false) {
-  const d = agentQuestionsNow(now).find((x) => x.id === id);
+/** Decision `id` while it is open (`isWaitingToo`: or waiting; `withTyped`: his typed cards too, `agentQuestionsNow`); throws otherwise. */
+export function readOpenDecision(
+  id: string,
+  now: Date,
+  { isWaitingToo = false, withTyped = false } = {}
+) {
+  const d = agentQuestionsNow(now, { withTyped }).find((x) => x.id === id);
   if (!d) {
     throw new Error(`Not done: no decision ${id}.`);
   }
@@ -186,7 +254,9 @@ export function withdrawDeletedDecisions(
   now = clock()
 ) {
   const open = new Set(
-    agentQuestionsNow(now).flatMap((d) => (d.state === "open" ? [d.id] : []))
+    agentQuestionsNow(now, { withTyped: true }).flatMap((d) =>
+      d.state === "open" ? [d.id] : []
+    )
   );
   const lines = ids
     .filter((id) => open.has(id))
@@ -236,7 +306,7 @@ function withdrawDecision(asker: string, request: object, now: Date) {
   if (!w.success) {
     throw new Error(`Not done: ${z.prettifyError(w.error)}`);
   }
-  const d = readOpenDecision(w.data.withdraw, now, true);
+  const d = readOpenDecision(w.data.withdraw, now, { isWaitingToo: true });
   // Every registered agent asks as `desk`: its own `agent` tells them apart.
   if (d.asker !== asker || d.agent !== w.data.agent) {
     throw new Error(`Not done: ${d.id} was asked by another agent.`);
@@ -278,6 +348,8 @@ interface Held {
   prefer?: string;
   /** The preview's digest the asker saw (`previewed`), or null for none: given, the card is asked only when it matches, else its preview is refused in its place (`DecisionPreview`). */
   seen?: string | null;
+  /** His typed card (`typedRequestOf`), from his phone's token alone (the connector checks the caller): `origin: "typed"` on its asked line, delivered silently in the same append. */
+  typed: true;
 }
 
 /** Whose a card is (the desk's claim): handed the subject Life will store, the matter it files the card under, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
@@ -314,6 +386,7 @@ async function askCard(
     instructions = [],
     prefer,
     seen,
+    typed,
   }: Partial<Held> = {}
 ) {
   const parsed = Ask.safeParse(request);
@@ -323,7 +396,8 @@ async function askCard(
     );
   }
   const ask = parsed.data;
-  const refusal = draftPartsRefusalOf(ask.draft);
+  const refusal =
+    draftPartsRefusalOf(ask.draft, typed) ?? styleDigestProblemOf(ask, typed);
   if (refusal) {
     throw new Error(refusal);
   }
@@ -366,12 +440,11 @@ async function askCard(
     matter && matter.id === ask.subject ? newest?.ref : ask.subject;
   const draft = await resolveAskDraft(ask, readChat, now);
   const shown = previewOrShown(ask, draft, seen, now);
-  const { at, claims, contests, merged, replacing, revised } = contestOfAskIn(
-    agentQuestionsNow(now),
+  const { at, claims, contests, merged, replacing, revised } = askContestOf(
     ask,
     asker,
     draft,
-    isSendingOf,
+    typed,
     now
   );
   const id = newId("dec");
@@ -387,6 +460,7 @@ async function askCard(
         ...(contests ? { contests } : {}),
         ...(draft ? { draft } : {}),
         ...(subject ? { subject } : {}),
+        ...(typed ? { origin: "typed" as const } : {}),
         asker,
         at,
         // In UTC, so deadlines sort as strings (`decisionsOf`).
@@ -396,6 +470,8 @@ async function askCard(
         schemaVersion: DECISIONS_VERSION,
       },
       ...revisionDeliveryOf(revised, id, now),
+      // His typed card is never pushed nor in his inbox: delivered silently in its own append, so no reader ever sees it undelivered.
+      ...(typed ? [silentDeliveryOf(id, at)] : []),
     ]);
   claim(subject, matter?.id, id, claims, write);
   logAsked(ask, asker, id, draft !== undefined, [
@@ -403,6 +479,42 @@ async function askCard(
   ]);
   return { id, ...shown, ...waitsOf(contests, draft, now) };
 }
+
+/** A new card's contest (`contestOfAskIn`); his typed card holds and waits on nothing when asked: it preempts only at his Send (`answerAgentQuestion`). */
+const askContestOf = (
+  ask: z.infer<typeof Ask>,
+  asker: string,
+  draft: Awaited<ReturnType<typeof resolveAskDraft>>,
+  typed: true | undefined,
+  now: Date
+) =>
+  typed
+    ? {
+        at: now.toISOString(),
+        claims: undefined,
+        contests: undefined,
+        merged: undefined,
+        replacing: undefined,
+        revised: undefined,
+      }
+    : contestOfAskIn(
+        agentQuestionsNow(now),
+        ask,
+        asker,
+        draft,
+        isSendingOf,
+        now
+      );
+
+/** The silent delivery of his typed card `id`, at its ask (`at`). */
+const silentDeliveryOf = (id: string, at: string): Delivered => ({
+  at,
+  id,
+  kind: "delivered",
+  schemaVersion: DECISIONS_VERSION,
+  silent: true,
+  verdict: "deliver",
+});
 
 /** A card's `decision.asked` line, after the `decision.withdrawn` lines of the cards a merge or a redraft withdraws. */
 function logAsked(

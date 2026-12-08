@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { PUSH_ID } from "../../../core/push";
 import { MAX_PAGE } from "../../../memory/changes";
+import { isTypedCard } from "../../../memory/decisions/agent-question-lines";
+import { readAll } from "../../../memory/decisions/agent-question-state";
 import {
   DECISION_RULES,
   DecisionRequest,
+  TYPED_ANSWER_REFUSAL,
 } from "../../../memory/decisions/decision-request";
 import { askRevision } from "../../../memory/decisions/decision-revision";
 import { editDraftByHand } from "../../../memory/hand-edit";
@@ -14,7 +17,7 @@ import { ConnectorDraft } from "../../draft-files";
 import { readInbox } from "../../inbox";
 import { readThread } from "../../life-thread";
 import { connectorTool, IfNot, isHisRead } from "../mcp-tool";
-import { connectorWriteOf, sharedWrite } from "./shared-write";
+import { connectorWriteOf, sharedWrite, TypedPart } from "./shared-write";
 
 // The connector's decisions: what waits on his word (`read_inbox`), his thread with Life (`read_thread`), a card asked
 // of him (`request_decision`) and his answer to one (`answer_decision`: his answer, or his own text for a draft, `edit`).
@@ -26,6 +29,8 @@ import { connectorWriteOf, sharedWrite } from "./shared-write";
 export const REQUEST_DECISION = sharedWrite({
   access: "reversible",
   connector: { fields: { draft: ConnectorDraft.optional() }, omit: ["said"] },
+  // His phone's typed card is the connector's alone (`askCardAtConnector`); the door's `askCard` refuses one forced in.
+  door: { omit: ["typed"] },
   doorRoles: ["caretaker", "main", "worker"],
   input: DecisionRequest.extend({
     previewed: z
@@ -40,6 +45,7 @@ export const REQUEST_DECISION = sharedWrite({
       .describe(
         "The main session only, and always: his own words of this ask asking for the card, verbatim. Its card is asked as his own (`owner`): his answer wakes no agent."
       ),
+    typed: TypedPart.optional(),
   }),
   name: "request_decision",
   run: ({ previewed, said, ...ask }, caller) => {
@@ -156,6 +162,11 @@ export const DECISION_TOOLS = [
     isHisOnly: true,
     name: "answer_decision",
     run: ({ edit, rate, ref, revise, undo, ...a }, call) => {
+      // A card typed on his phone (a "Not sent" reopened, a remainder) is answered there alone: any option, edit, undo or mark.
+      const stored = readAll().get(ref);
+      if (stored && isTypedCard(stored) && !call.isHisPhone) {
+        throw new Error(TYPED_ANSWER_REFUSAL);
+      }
       if (edit || revise) {
         // His edit or change comes alone: never silently beside a pick, an undo or a mark.
         if (

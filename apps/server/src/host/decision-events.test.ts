@@ -77,6 +77,7 @@ test("his answer that sends a card's draft wakes its asker with the send's outco
           { id: "no", label: "Don't" },
         ],
         question: "Send Kit this?",
+        styleDigest: "none",
         title: "Confirm Friday",
       },
       start,
@@ -125,7 +126,7 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
       {
         context: "A made-up reason to ask.",
         deadline: new Date(start.getTime() + 2 * HOUR).toISOString(),
-        ...(draft ? { draft } : {}),
+        ...(draft ? { draft, styleDigest: "none" } : {}),
         onSilence: null,
         options: [
           {
@@ -217,6 +218,7 @@ test("card-past-deadline: a catch-up poll after his late Send hears the lapse at
           { id: "no", label: "Don't" },
         ],
         question: "Send Kit this?",
+        styleDigest: "none",
         title: "Confirm Friday",
       },
       start,
@@ -277,6 +279,7 @@ test("card-past-deadline: his late Send that was not sent never tells the lapse 
           { id: "no", label: "Don't" },
         ],
         question: "Send Kit this?",
+        styleDigest: "none",
         title: "Confirm Friday",
       },
       start,

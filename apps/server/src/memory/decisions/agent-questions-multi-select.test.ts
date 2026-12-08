@@ -59,6 +59,7 @@ test("a multi-select card takes several picks, its plain no alone; any other car
           { id: "send", label: "Send it", outgoing: true },
           ...pick.options.slice(1),
         ],
+        styleDigest: "none",
       }),
       NOW,
       readChat

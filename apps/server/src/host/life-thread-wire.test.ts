@@ -36,6 +36,7 @@ const card = async (channel: string, title: string) => {
       options: OPTIONS,
       question: "Send Kit the message?",
       recommended: "send",
+      styleDigest: "none",
       title,
     },
     new Date(Date.now() - 3_600_000),

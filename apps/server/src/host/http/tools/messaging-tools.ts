@@ -90,7 +90,13 @@ export function messagingToolsOf(
       }),
       isHisOnly: true,
       name: "read_chat_list",
-      run: (a) => readList(a),
+      // `owner.sendsFromHere`: whether this app may send and act (his phone's `phone` claim); else it shows "Pair again".
+      run: async (a, { isHisPhone }) => {
+        const list = await readList(a);
+        return "unchanged" in list
+          ? list
+          : { ...list, owner: { sendsFromHere: isHisPhone === true } };
+      },
       says: [
         'His token only. His chats on every app but mail, as Messaging lists them. Fields: `fetch("ask/read_chat_list")`.',
         "His chats on every messaging app but mail, newest first (pinned first), as the Messaging tab lists them: each row's last message, unread, marks and open draft; `networkReach` per app. `merged`: one row per person. Paged by `earlier`. With no messaging source on: no chats.",

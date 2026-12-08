@@ -72,7 +72,9 @@ export function withdrawDraftsAnsweredInChat(
     now: Date
   ) => HisMail[] = readAllHisMailTo
 ) {
-  const open = agentQuestionsNow(now).filter((d) => d.state === "open");
+  const open = agentQuestionsNow(now, { withTyped: true }).filter(
+    (d) => d.state === "open"
+  );
   const inChats = open.flatMap((d) =>
     d.draft?.chat ? [{ d, draft: d.draft }] : []
   );

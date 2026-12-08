@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DAY } from "../core/clock";
+import { clock, DAY } from "../core/clock";
 import { readJson } from "../core/files";
 import { newestWithin } from "../core/lists";
 import { AGENT_WORD } from "../core/names";
@@ -216,7 +216,7 @@ export async function communicationStyles({ events, failed }: WithPeople) {
   const targets = communicationStyleTargetsOf(
     await pagedNow(people),
     direct,
-    sentDraftsOf(agentQuestionsNow())
+    sentDraftsOf(agentQuestionsNow(clock(), { withTyped: true }))
   ).map((t) => {
     const input = inputOf(people.nameOf(t.ref), t.sample);
     return { ...t, input, inputs: inputsOf(COMMUNICATION_STYLE_PROMPT, input) };

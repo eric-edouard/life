@@ -121,6 +121,7 @@ const draftCard = (to: string, text: string) => ({
     { id: "wait", label: "Wait" },
   ],
   question: `Send this to ${to}?`,
+  styleDigest: "none",
   subject: MATTER,
   title: "Get the deposit back",
 });
@@ -225,6 +226,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     ],
     question: "Send this?",
     recommended: "send",
+    styleDigest: "none",
     subject: MATTER,
     title: "Reply to Ana",
   });

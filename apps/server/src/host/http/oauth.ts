@@ -50,7 +50,12 @@ const DOCUMENT_HOSTS = new Set(["chatgpt.com", "claude.ai", "claude.com"]);
 const Stored = z.object({
   clients: z.record(
     z.string(),
-    z.object({ name: z.string(), redirects: z.array(z.string()) })
+    z.object({
+      name: z.string(),
+      // His phone (the `phone` claim): signed in by a pairing a Mac-link phone proved (`spendPairing`); cleared only by the client's removal.
+      phone: z.literal(true).optional(),
+      redirects: z.array(z.string()),
+    })
   ),
   key: z.record(z.string(), z.unknown()).optional(),
   pairing: z
@@ -143,18 +148,37 @@ function checkPairing(s: Stored, code: string, now: number) {
   return { pairing: p };
 }
 
-/** The pairing `code` is the live one of, or none; a right one is spent (and `client`, if any, persisted) atomically. */
-function spendPairing(code: string, now: number, client?: [string, Client]) {
+/**
+ * The pairing `code` is the live one of, or none; a right one is spent atomically with the client signing in (`id`):
+ * a newly registered one (`registered`) is persisted, and the client, new or already stored, gets the `phone` claim
+ * when a Mac-link phone proved the code (`prover`). A browser or agent pairing marks nothing.
+ */
+function spendPairing(
+  code: string,
+  now: number,
+  id: string,
+  registered?: Client
+) {
   return withState((s) => {
     const { next, pairing: p } = checkPairing(s, code, now);
     if (!p) {
       return { next, result: undefined };
     }
+    const client = registered ?? s.clients[id];
+    const isPhone = p.prover !== undefined && !p.agent;
     return {
       next: {
         ...s,
         ...(client
-          ? { clients: { ...s.clients, [client[0]]: client[1] } }
+          ? {
+              clients: {
+                ...s.clients,
+                [id]: {
+                  ...client,
+                  ...(isPhone ? { phone: true as const } : {}),
+                },
+              },
+            }
           : {}),
         pairing: undefined,
       },
@@ -252,6 +276,7 @@ const publicJwk = ({ d: _, ...pub }: Record<string, unknown>) => pub as JWK;
 
 interface Client {
   name: string;
+  phone?: true;
   redirects: string[];
 }
 const parsed = (raw: string): unknown => {
@@ -369,8 +394,11 @@ export function createIssuer(
   async function tokens(client: string, agent: string | undefined) {
     const { key, pub } = await signingKey();
     const at = Math.floor(now() / 1000);
+    // Re-read at every exchange and refresh: the stored client alone holds the claim, so its removal ends it.
+    const isPhone = !agent && read().clients[client]?.phone === true;
     const access = await new SignJWT({
       ...(agent ? { agent } : {}),
+      ...(isPhone ? { phone: true } : {}),
       client_id: client,
       scope: `${SCOPE} offline_access`,
     })
@@ -433,11 +461,7 @@ export function createIssuer(
     const registered = pending.get(a.data.client_id);
     const pairing =
       req.method === "POST"
-        ? spendPairing(
-            typed,
-            now(),
-            registered ? [a.data.client_id, registered] : undefined
-          )
+        ? spendPairing(typed, now(), a.data.client_id, registered)
         : undefined;
     if (!pairing) {
       return approvalPage(client, a.data, req.method === "POST");

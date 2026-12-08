@@ -36,6 +36,8 @@ export const Asked = Ask.extend({
   kind: z.literal("asked"),
   /** The matter it was asked on, as the ask resolved it: the finder's pick (`prefer`) among the matters its `subject` step rides on; cards before it, or off a matter, have none. */
   matter: z.string().min(1).optional(),
+  /** `typed`: his own card from his phone's composer (a typed card), written only from the connector's `typed` flag for his phone's token (`requestDecision`'s `typed`), never from an asker's words. */
+  origin: z.literal("typed").optional(),
   /** The asking agent's project, on cards from 4 to 8 Dec 2026 only (no new card carries it): his instructions on it still hold on them at the gate and the push (`decisionInstructionsOf`). */
   project: z.string().min(1).optional(),
   schemaVersion: z.literal(DECISIONS_VERSION),
@@ -88,6 +90,8 @@ export const Sent = z
     schemaVersion: z.literal(DECISIONS_VERSION),
   })
   .strict();
+/** Whether `d` is his typed card (`origin: "typed"`): read only by `agentQuestionsNow`'s keepers (`withTyped`). */
+export const isTypedCard = (d: { origin?: string }) => d.origin === "typed";
 /** Which of his answers to card `d` is the current one: 0 for his first, one more for each a `not sent:`, `not_found` or Undo voided. */
 export const answerRevisionOf = (d: Pick<AgentQuestion, "voided">) =>
   d.voided?.length ?? 0;

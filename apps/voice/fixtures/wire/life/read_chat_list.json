@@ -51,5 +51,8 @@
     }
   ],
   "unreadChats": 0,
-  "version": "v_2144d3cf0ee9"
+  "version": "v_2144d3cf0ee9",
+  "owner": {
+    "sendsFromHere": false
+  }
 }

@@ -207,6 +207,18 @@ test("messaging-his-only: every Messaging tool refuses an agent's token and serv
   }
 });
 
+// typed-card-only-from-his-app: his phone's sign-in alone sends from Messaging; any other app on his token reads only.
+test("read_chat_list says sendsFromHere only to his phone's token (the `phone` claim)", async () => {
+  const phone = { ...HIS_APP, extra: { phone: true } };
+  expect((await answerOf("read_chat_list", {})).owner).toEqual({
+    sendsFromHere: false,
+  });
+  const fromPhone = JSON.parse(
+    (await call("read_chat_list", {}, phone)).content[0].text
+  );
+  expect(fromPhone.owner).toEqual({ sendsFromHere: true });
+});
+
 test("chat-list-offered-with-no-source: with no messaging source only read_chat_list is offered, and it answers no chats", async () => {
   sources = [];
   const listed = await call("tools/list", {});

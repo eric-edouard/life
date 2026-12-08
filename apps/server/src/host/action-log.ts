@@ -1,4 +1,5 @@
 import { AgentAct } from "../core/agent-acts";
+import { clock } from "../core/clock";
 import { readAppended, rowsOf } from "../core/files";
 import { readOwnerChanges } from "../core/owner-changes";
 import { AGENT_ACTS } from "../core/paths";
@@ -147,7 +148,7 @@ const instructionActs = (): Act[] =>
 
 /** What his answers to cards did outside Life: each draft sent, each calendar event written, each Apify run started. */
 const cardActs = (): Act[] =>
-  agentQuestionsNow().flatMap((d) => {
+  agentQuestionsNow(clock(), { withTyped: true }).flatMap((d) => {
     if (!d.answer) {
       return [];
     }

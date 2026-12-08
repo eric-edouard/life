@@ -159,7 +159,9 @@ public struct DecisionNotification: Sendable, Equatable {
         if isMismatchedStamp(life: life, client: client, pairedWith: paired, clientID: clientID) {
             return .notFound
         }
-        if let decision = decision(kept, pushId: pushId, life: life, client: client, pairedWith: paired, clientID: clientID) {
+        if let decision = decision(
+            kept, pushId: pushId, life: life, client: client, pairedWith: paired, clientID: clientID)
+        {
             return .found(decision)
         }
         guard let paired else { return .notFound }
@@ -324,7 +326,8 @@ public struct DecisionNotification: Sendable, Equatable {
         _ action: String, typed: String?, to decision: Decision, in category: String, asksFaceID: Bool
     ) -> AnswerRequest? {
         if action == reply {
-            guard decision.takesOwnWords, let typed, !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            guard decision.takesOwnWords, let typed, !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
                 return nil
             }
             return decision.answer(words: typed)

@@ -4,5 +4,8 @@
   "earlier": null,
   "networkReach": [],
   "unreadChats": 0,
-  "version": "v_e80daf360acd"
+  "version": "v_e80daf360acd",
+  "owner": {
+    "sendsFromHere": false
+  }
 }

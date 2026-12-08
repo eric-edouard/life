@@ -84,7 +84,7 @@ export interface ChatReadDeps {
 }
 
 export const chatReadDepsNow: ChatReadDeps = {
-  cards: () => agentQuestionsNow(),
+  cards: () => agentQuestionsNow(clock(), { withTyped: true }),
   chatPictures: readChatPictureIndex,
   decisionsStamp: () => JSON.stringify(readFileStamp(DECISIONS) ?? null),
   deletions: () => deletionsNow(),

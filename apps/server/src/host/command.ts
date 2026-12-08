@@ -11,7 +11,10 @@ import {
   NIGHT_CALLS,
   readConversationSummaryWork,
 } from "../memory/conversation-summaries";
+import { isTypedCard } from "../memory/decisions/agent-question-lines";
+import { readAll } from "../memory/decisions/agent-question-state";
 import { answerDecision } from "../memory/decisions/answer-decision";
+import { TYPED_ANSWER_REFUSAL } from "../memory/decisions/decision-request";
 import { decisionsText } from "../memory/decisions/decisions-text";
 import { episodesStep } from "../memory/episodes";
 import { writeExchangeCounts } from "../memory/exchange-counts";
@@ -168,11 +171,17 @@ const count = (n?: string) => (n === undefined ? undefined : Number(n));
 const MAX_SOURCE_USE_DAYS = 90;
 
 const HANDLERS: Record<string, Handler> = {
-  /** `answer-decision <ref> <option> [note] [--person person:<id>]`: his answer to an open check (`answerDecision`), through its kind's writer. */
+  /** `answer-decision <ref> <option> [note] [--person person:<id>]`: his answer to an open check (`answerDecision`), through its kind's writer; never his typed card (his phone's alone), and never a Send (`via` session sends nothing). */
   "answer-decision": (values, [ref = "", option = "", ...note]) =>
     ref && option
       ? json(
-          openDecisionOf(ref)
+          Promise.try(() => {
+            const stored = readAll().get(ref);
+            if (stored && isTypedCard(stored)) {
+              throw new Error(TYPED_ANSWER_REFUSAL);
+            }
+            return openDecisionOf(ref);
+          })
             .then((check) =>
               answerDecision(
                 check,

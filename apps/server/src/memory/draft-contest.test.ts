@@ -40,6 +40,7 @@ const card = (agent: string, over = {}) => ({
     { id: "skip", label: "Skip" },
   ],
   question: "Send this to the group?",
+  styleDigest: "none",
   title: "Reply to the group",
   ...over,
 });

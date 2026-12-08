@@ -139,7 +139,9 @@ function isHoldingFiles(d: AgentQuestion, now: Date) {
  * Removes the draft files no card holds (`isHoldingFiles`) once over an hour old, and the folders left empty; the
  * cards are read only when one is that old. The watcher's, hourly. Returns how many it removed.
  */
-export function sweepDraftFiles(cards = () => agentQuestionsNow()) {
+export function sweepDraftFiles(
+  cards = () => agentQuestionsNow(clock(), { withTyped: true })
+) {
   if (!existsSync(DRAFT_FILES_DIR)) {
     return 0;
   }

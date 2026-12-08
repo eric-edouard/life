@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "../../core/hash";
+import type { Caller } from "../../host/http/mcp-tool";
 import { CHANGE_REGISTERED_AGENT } from "../../host/http/tools/agent-tools";
 import { CHANGE_APPOINTMENT } from "../../host/http/tools/appointment-tools";
 import { REQUEST_DECISION } from "../../host/http/tools/decision-tools";
@@ -15,11 +16,13 @@ import {
 } from "../../host/http/tools/his-word-tools";
 import { wholeTextOf } from "../../host/http/tools/shared-write";
 import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
+import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { register } from "../assignments/assignment-writes";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { doorToolsOf } from "../test-support/test-desk";
+import { doorCallerOf } from "./door-caller";
 
 // The nine writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
 // surface lists for them, name, description, schema and annotations, pinned as a digest of its `tools/list` entry. A
@@ -46,7 +49,7 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "707b5e36b924e1dc",
     door: "2f9c6180c8e8ad48",
   },
-  request_decision: { connector: "b71efa3854a7b2e3", door: "9ae26c70a5dd6f65" },
+  request_decision: { connector: "5f19d25cbb41da4f", door: "496849bd2eb60d6b" },
   tell_life: { connector: "8c1d8aa5ce2f9953", door: "3c34af3fbe1b025e" },
 };
 
@@ -119,4 +122,24 @@ test("each shared write has one text: the connector shows its line, the door its
       `${role ?? ""}${wholeTextOf(w)}`,
     ]);
   }
+});
+
+// typed-card-only-from-his-app: his typed card is his phone's alone, never the main session's, even forced in.
+test("the door's request_decision shows no `typed`, and its caller refuses one forced in", async () => {
+  const listed = (await mainDoorTools()).find(
+    (t) => t.name === "request_decision"
+  ) as unknown as { inputSchema: { properties: object } };
+  expect(listed.inputSchema.properties).not.toHaveProperty("typed");
+  const caller = doorCallerOf(
+    desk,
+    { role: "main" } as never,
+    {} as never,
+    undefined,
+    {} as Caller
+  );
+  await expect(
+    caller.askCard({
+      typed: { draft: { channel: "whatsapp", text: "Hi", to: "Mai" } },
+    })
+  ).rejects.toThrow(TYPED_ONLY_REFUSAL);
 });

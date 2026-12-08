@@ -39,7 +39,9 @@ export const EDITED_BY_HAND =
  */
 /** Card `id`, open now, for his gesture on it; refused otherwise. */
 export function openAgentQuestionOf(id: string, now: Date) {
-  const d = agentQuestionsNow(now).find((x) => x.id === id);
+  const d = agentQuestionsNow(now, { withTyped: true }).find(
+    (x) => x.id === id
+  );
   if (d?.state !== "open") {
     throw new Error(`Not done: ${id} is ${d ? d.state : "no card"}.`);
   }

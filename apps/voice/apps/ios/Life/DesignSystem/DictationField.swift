@@ -646,5 +646,7 @@ extension FieldDictationRun {
         DictationKeys(dictation: dictation, hasWords: hasWords, send: send, start: start, isCard: true)
     }
 
-    func liveWords(head: String, tail: String) -> some View { LiveWordsText(head: head, words: live?.words ?? [], tail: tail) }
+    func liveWords(head: String, tail: String) -> some View {
+        LiveWordsText(head: head, words: live?.words ?? [], tail: tail)
+    }
 }

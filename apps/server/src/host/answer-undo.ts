@@ -109,7 +109,9 @@ export const undoAnswer = (ref: string) =>
   oneAnswerAtATime(ref, "undo", () => undo(ref));
 
 async function undo(ref: string) {
-  const d = agentQuestionsNow().find((x) => x.id === ref);
+  const d = agentQuestionsNow(clock(), { withTyped: true }).find(
+    (x) => x.id === ref
+  );
   if (!d?.answer) {
     // His Mark as done or Drop on a your move card: what it closed opens again.
     const reopened = ref.startsWith("move:")

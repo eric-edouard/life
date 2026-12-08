@@ -10,6 +10,7 @@ import type { Caller } from "../../host/http/mcp-tool";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
 import { requestDecision } from "../../memory/decisions/agent-questions";
 import { askedOrPreviewOf } from "../../memory/decisions/decision-preview";
+import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
 import { complaintWordsIn } from "../caretaker/complaint-intake";
 import { askDecision } from "../decisions/decision-asks";
 import {
@@ -53,6 +54,10 @@ export function doorCallerOf(
       return named ? shortNameOf(named) : "A new agent";
     },
     askCard: async (ask, previewed) => {
+      // His typed card is his phone's alone: never asked through the door, even forced past its input.
+      if (ask.typed) {
+        throw new Error(TYPED_ONLY_REFUSAL);
+      }
       if (word !== "his") {
         // Every card is previewed first: the agent reads it as he will, then asks it (his word of 22 Nov 2026).
         return await askedOrPreviewOf(

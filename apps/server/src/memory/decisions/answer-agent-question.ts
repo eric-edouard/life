@@ -207,7 +207,7 @@ export async function answerAgentQuestion(
     via?: Answered["via"];
   } = {}
 ) {
-  const d = readOpenDecision(id, now);
+  const d = readOpenDecision(id, now, { withTyped: true });
   const problem = answerProblemOf(d, options, note, {
     canAdd: Boolean(add),
     canEnd: Boolean(end),
@@ -268,7 +268,7 @@ export async function answerAgentQuestion(
   }
   // His Send withdraws every other card into its chats first, open or waiting (the one it `replaces`, any other a contest opened): one draft per chat when it goes.
   appendWithdrawals(
-    agentQuestionsNow(now)
+    agentQuestionsNow(now, { withTyped: true })
       .filter((x) => x.id !== id && isPending(x) && isSameChat(x, d))
       .map((x) =>
         withdrawnOf(x.id, now, "he sent a newer draft into its chat instead", {

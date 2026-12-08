@@ -109,14 +109,18 @@ test("a request is one card: one-line title and question, a draft only with its 
     },
     "five words"
   );
-  await refused({ draft: { text: "Can you come Friday?" } }, "to");
+  await refused(
+    { draft: { text: "Can you come Friday?" }, styleDigest: "none" },
+    "to"
+  );
   const send = { id: "send", label: "Send it", outgoing: true as const };
-  await refused({ draft }, "outgoing");
+  await refused({ draft, styleDigest: "none" }, "outgoing");
   await refused(
     {
       draft,
       onSilence: null,
       options: [send, { ...send, id: "also", label: "Also send" }],
+      styleDigest: "none",
     },
     "the one option"
   );
@@ -125,12 +129,17 @@ test("a request is one card: one-line title and question, a draft only with its 
       draft,
       onSilence: "send",
       options: [send, { id: "wait", label: "Wait" }],
+      styleDigest: "none",
     },
     "never takes an `outgoing` option"
   );
   await requestDecision(
     "planner",
-    ask({ draft, options: [send, { id: "wait", label: "Wait" }] }),
+    ask({
+      draft,
+      options: [send, { id: "wait", label: "Wait" }],
+      styleDigest: "none",
+    }),
     NOW,
     readChat
   );
@@ -145,7 +154,11 @@ test("a request is one card: one-line title and question, a draft only with its 
   await expect(
     requestDecision(
       "planner",
-      ask({ draft, options: [send, { id: "wait", label: "Wait" }] }),
+      ask({
+        draft,
+        options: [send, { id: "wait", label: "Wait" }],
+        styleDigest: "none",
+      }),
       NOW,
       () => Promise.reject(new Error("Not done: Kit has 2 chats on whatsapp"))
     )
@@ -164,7 +177,7 @@ test("a draft whose bridge is off is still asked: his to copy, with no outgoing 
   await expect(
     requestDecision(
       "planner",
-      ask({ draft, options: [send, wait] }),
+      ask({ draft, options: [send, wait], styleDigest: "none" }),
       NOW,
       blocked
     )
@@ -177,6 +190,7 @@ test("a draft whose bridge is off is still asked: his to copy, with no outgoing 
       draft,
       onSilence: "wait",
       options: [wait, { ...wait, id: "drop", label: "Drop it" }],
+      styleDigest: "none",
     }),
     NOW,
     blocked
@@ -201,6 +215,7 @@ const draftCard = () =>
         { id: "send", label: "Send it", outgoing: true },
         { id: "wait", label: "Wait" },
       ],
+      styleDigest: "none",
     }),
     NOW,
     readChat
@@ -271,6 +286,7 @@ test("nothing is sent for another option, his words added, the command line, or 
           { id: "send", label: "Send", outgoing: true },
           { id: "wait", label: "Wait" },
         ],
+        styleDigest: "none",
       }),
       asker: "planner",
       at: NOW.toISOString(),
@@ -404,6 +420,7 @@ test("a not-sent that found a message carries it to the card: wrote, else null",
         { id: "send", label: "Send it", outgoing: true },
         { id: "wait", label: "Wait" },
       ],
+      styleDigest: "none",
     }),
     NOW,
     readChat
@@ -437,6 +454,7 @@ test("a lapse whose answer a late not-sent voided settles when it was voided, so
         { id: "send", label: "Send it", outgoing: true },
         { id: "wait", label: "Wait" },
       ],
+      styleDigest: "none",
     }),
     NOW,
     readChat
