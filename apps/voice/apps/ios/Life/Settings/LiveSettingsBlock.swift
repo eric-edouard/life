@@ -245,7 +245,7 @@ struct LiveSettingsBlock: View {
     private func ask(_ kind: PermissionsStore.Kind) {
         Task {
             await permissions.ask(kind)
-            if kind == .appleHealth { await appleHealth.sync() }
+            if kind == .appleHealth { await appleHealth.sync(sync.client) }
         }
     }
 

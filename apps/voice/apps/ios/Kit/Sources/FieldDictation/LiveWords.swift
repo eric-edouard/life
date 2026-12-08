@@ -38,7 +38,6 @@ public struct LiveWord: Equatable, Sendable {
 /// recording, today's path. One microphone at a time, so one stream.
 @MainActor @Observable
 public final class LiveWords {
-    public static let shared = LiveWords()
 
     private let makeSocket: (URL) -> LiveWordsSocket
     /// How long the stream stays quiet after a commit, once he paused, before the words are his: a commit voice
@@ -66,6 +65,9 @@ public final class LiveWords {
             self.waitForTokenTimeout
         ) = (socket, settleAfter, finishWithin, tokenTTL, warmCooldown, clock, waitForTokenTimeout)
     }
+
+    /// The app's one stream, owned by its sync store: one microphone at a time.
+    public convenience init() { self.init(socket: LiveWords.webSocket) }
 
     /// `URLSession`'s socket; a binary frame is skipped.
     nonisolated static func webSocket(_ url: URL) -> LiveWordsSocket {

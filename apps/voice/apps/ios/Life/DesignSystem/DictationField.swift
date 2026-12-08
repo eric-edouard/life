@@ -46,16 +46,18 @@ struct DictationField: View {
                         if isTallLive {
                             let (head, tail) = DictatedText.parts(in: text, at: run.keptCaret)
                             // The caller's line limit holds; past it, the newest words stay in sight.
-                            LiveWordsText(head: head, words: run.live.words, tail: tail).truncationMode(.head)
+                            LiveWordsText(head: head, words: run.live?.words ?? [], tail: tail).truncationMode(.head)
                         }
                     }
                     .overlay(alignment: .leading) {
                         if isLineInPlace {
-                            ListeningLine(dictation: dictation, live: run.isLive ? run.live : nil).appears()
+                            ListeningLine(
+                                dictation: dictation, live: run.isLive ? run.live : nil, isOnTheMac: run.isOnTheMac
+                            ).appears()
                         }
                     }
                     if !isLineInPlace, dictation.phase != .rest {
-                        ListeningLine(dictation: dictation, live: nil).appears()
+                        ListeningLine(dictation: dictation, live: nil, isOnTheMac: run.isOnTheMac).appears()
                     }
                 }
                 // One line sits centred on the keys; more grow up from them.
@@ -80,17 +82,22 @@ struct DictationField: View {
 @MainActor @Observable final class FieldDictationRun {
     let dictation = Dictation(
         begin: { _ in throw Dictation.StartFailure.notStarted },
-        words: { try await ServerClient.production.dictationWords($0) },
+        words: { _ in throw ServerClient.ClientError.notPaired },
         refused: { AVAudioApplication.shared.recordPermission == .denied })
     var selection: TextSelection?
     /// The text and caret when the run started: the keyboard goes away while he speaks, and the words land there
     /// (at the end when the text changed since).
     private var caret: (text: String, selection: TextSelection?)?
-    let live = LiveWords.shared
+    /// Instant dictation's stream, the app's one (`SyncStore.liveWords`): set with the run's `begin` and `words` as the
+    /// field appears.
+    var live: LiveWords?
 
     /// This field's run is heard instantly and has words (a stream that failed keeps them until the Mac's land): only
     /// one microphone runs at a time.
-    var isLive: Bool { dictation.phase != .rest && !live.words.isEmpty }
+    var isLive: Bool { dictation.phase != .rest && live?.words.isEmpty == false }
+
+    /// The stream failed: the Mac writes this run.
+    var isOnTheMac: Bool { live?.hasFailed == true }
 
     /// The text and caret when the run started, as `DictatedText` reads them.
     var keptCaret: (text: String, selection: Range<String.Index>?)? {
@@ -115,7 +122,7 @@ struct DictationField: View {
     /// The words at the caret he left, then, for a run stopped by Send, the Send, which reads the text with them.
     /// Dropped if `cancel()` already cleared `caret` (e.g. re-pair or draft closure mid-transcription).
     func land(_ landed: Dictation.Landed, in text: Binding<String>, send: (() -> Void)?) {
-        live.clear()
+        live?.clear()
         guard let kept = keptCaret else { return }
         caret = nil
         // A run that heard nothing still sends what the field holds, when it was stopped by Send.
@@ -130,7 +137,7 @@ struct DictationField: View {
     /// Stops the run and drops its words and captured caret.
     func cancel() {
         dictation.cancel()
-        live.clear()
+        live?.clear()
         caret = nil
     }
 
@@ -184,6 +191,8 @@ private struct Dictating: ViewModifier {
             .sensoryFeedback(.error, trigger: dictation.problem) { _, new in new != nil }
             .onAppear {
                 dictation.begin = DictationCapture.run(library: library, sync: sync)
+                dictation.words = { [sync] in try await sync.dictationWords($0) }
+                run.live = sync.liveWords
                 if listens { run.start(text: text, focused: focused) }
             }
             .onDisappear { dictation.cancel() }
@@ -462,6 +471,7 @@ private struct VoiceMark: View {
 private struct ListeningLine: View {
     let dictation: Dictation
     let live: LiveWords?
+    var isOnTheMac = false
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.s) {
@@ -484,12 +494,11 @@ private struct ListeningLine: View {
     }
 
     private func status(at now: Date) -> String {
-        let onTheMac = LiveWords.shared.hasFailed
         if dictation.phase == .writing {
             if dictation.isSending { return UICopy.sending }
-            return onTheMac ? "Writing on your Mac…" : "Writing…"
+            return isOnTheMac ? "Writing on your Mac…" : "Writing…"
         }
-        return onTheMac ? "\(elapsed(at: now)) · On your Mac" : elapsed(at: now)
+        return isOnTheMac ? "\(elapsed(at: now)) · On your Mac" : elapsed(at: now)
     }
 
     private func elapsed(at now: Date) -> String {
@@ -636,5 +645,5 @@ extension FieldDictationRun {
         DictationKeys(dictation: dictation, hasWords: hasWords, send: send, start: start, isCard: true)
     }
 
-    func liveWords(head: String, tail: String) -> some View { LiveWordsText(head: head, words: live.words, tail: tail) }
+    func liveWords(head: String, tail: String) -> some View { LiveWordsText(head: head, words: live?.words ?? [], tail: tail) }
 }

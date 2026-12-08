@@ -191,7 +191,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             "sinceHeartbeatS": HealthReporter.saved?.lastSent.map { "\(Int(Date.now.timeIntervalSince($0)))" } ?? "",
         ]
         capture.onAudioSaved = { [sync] in sync.run(audio: true) }
-        capture.start()
+        capture.start(client: { [sync] in sync.client })
         appEvent("app.launch", launch)
         #if DEBUG
             E2E.start(life: life)
@@ -205,7 +205,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             #endif
             if !isEndToEnd {
                 startLocation()
-                appleHealth.start()
+                appleHealth.start { [sync] in sync.client }
             }
             application.registerForRemoteNotifications()
         #endif
@@ -238,7 +238,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func applicationProtectedDataDidBecomeAvailable(_ application: UIApplication) {
-        Task { await appleHealth.sync() }
+        Task { await appleHealth.sync(sync.client) }
     }
 
     /// Kept for the runs to send (`PushToken`) until the paired server has it.
