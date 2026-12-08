@@ -34,7 +34,7 @@ const WITH_PARTS = [
   "memory-mentions.v2",
   "memory-pages.v6",
   "memory-persona.v3",
-  "message-file-description.v2",
+  "message-file-description.v3",
 ];
 const file = (p: string) =>
   readFileSync(join(LIFE_CODE_DIR, "prompts", `${p}.md`), "utf8");

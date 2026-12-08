@@ -726,11 +726,7 @@ export async function chatsOf(
     start,
   } = readWhoChats(o, known, ref, o, before, sources, people);
   if (person && !known && shown.length === 0) {
-    // An address no one goes by is mail's: chats never hold it (#2607).
-    const mail = o.who?.includes("@")
-      ? "; mail is not a chat: `search` that address or its name"
-      : "";
-    return asData([`(${nameRefusalOf(o.who as string, people)}${mail})`]);
+    return asData([`(${nameRefusalOf(o.who as string, people)})`]);
   }
   // Newest first by instant, the edge instant kept whole: `before` names where the next page starts.
   const { next, taken } = newestDays(
