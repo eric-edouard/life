@@ -348,7 +348,9 @@ public struct DecisionNotification: Sendable, Equatable {
             ([to + (draft.text.map { ": \"\($0)\"" } ?? "")]
             + (draft.files ?? []).map { "File \($0.name) (\($0.size.formatted(.byteCount(style: .file))))" }
             + [
-                draft.quoted.map { "\(reacts.map { "\($0) to" } ?? "Reply to") \($0.sender): \"\($0.text)\"" }
+                draft.quoted.map {
+                    "\(reacts.map { "\($0) to" } ?? "Reply to") \($0.sender): \"\($0.text.isEmpty ? ($0.file?.name ?? "") : $0.text)\""
+                }
                     ?? reacts
             ]
             + [draft.mentions.flatMap { $0.isEmpty ? nil : "Mentions " + $0.map(\.name).joined(separator: ", ") }]

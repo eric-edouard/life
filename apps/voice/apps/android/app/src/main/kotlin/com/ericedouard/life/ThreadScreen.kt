@@ -289,7 +289,7 @@ private fun DraftBlock(draft: Draft) {
         draft.quoted?.let { quoted ->
             val subject = quoted.subject?.let { " ($it)" }.orEmpty()
             BasicText(
-                "${if (draft.reaction != null) "Reaction to" else "Reply to"} ${quoted.sender}$subject: \"${quoted.text}\"",
+                "${if (draft.reaction != null) "Reaction to" else "Reply to"} ${quoted.sender}$subject: \"${quoted.words}\"",
                 style = small(brand.muted),
             )
         }

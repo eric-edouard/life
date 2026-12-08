@@ -166,12 +166,15 @@ struct DraftBlock: View {
         }
     }
 
-    /// The message a reply or a reaction is on, as Life stamped it: its sender as the network named them, and its
-    /// whole text, in the platform's quote (WhatsApp's with its bar).
+    /// The message a reply or a reaction is on, as Life stamped it: its sender as the network named them, its file, and
+    /// its whole text, in the platform's quote (WhatsApp's with its bar).
     private func quote(_ quoted: Decision.Draft.Quoted) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(quoted.sender).font(.heading).foregroundStyle(look.bar)
-            Text(quoted.text).font(.line).fixedSize(horizontal: false, vertical: true).opacity(0.9)
+            if let file = quoted.file { fileRow(file.name, size: file.size, glyph: file.kind.glyph).font(.line) }
+            if !quoted.text.isEmpty {
+                Text(quoted.text).font(.line).fixedSize(horizontal: false, vertical: true).opacity(0.9)
+            }
         }
         .padding(.horizontal, 9).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
         .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))

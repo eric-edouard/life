@@ -162,6 +162,8 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
             public let sender: String
             public let subject: String?
             public let text: String
+            /// A chat message's first file: a photo sent alone is all there is of it.
+            public let file: Recent.File?
         }
         public struct Mention: Decodable, Sendable, Equatable {
             public let name: String

@@ -303,6 +303,7 @@ async function readWhere(
       `Not done: \`onMessage\` ${draft.onMessage} isn't a message of ${mail ? s.label : name}: give an id from \`read_chats\` for that ${mail ? "mail" : "chat"}.`
     );
   }
+  refuseGoneTarget(found, name, now);
   const stranger = draft.mentions?.find(
     (m) => !there.some((e) => !e.fromMe && e.sender === m.sender)
   );
@@ -320,12 +321,29 @@ async function readWhere(
     ...(mail && found.chatName ? { subject: redact(found.chatName) } : {}),
     // A reaction's message is shown whole (it is all he sees); a reply's, its first 300 characters.
     text: draft.reaction
-      ? redact(found.text)
-      : redact(found.text).slice(0, 300),
+      ? redact(messageWordsOf(found.text))
+      : redact(messageWordsOf(found.text)).slice(0, 300),
+    // Its first file, as a recent message's: a photo sent alone is all there is of it.
+    ...(!mail && found.files?.[0]
+      ? { file: await recentFileOf(found.files[0]) }
+      : {}),
   };
   const shown = mail ? [found].filter((e) => e !== undefined) : there;
   const recent = await recentOf(shown, mail, people, now);
   return { chat, name, quoted, recent };
+}
+
+/** His card can't stand on a message its sender took back, nor one dated after it is asked (#807). */
+function refuseGoneTarget(
+  found: SourceEvent | undefined,
+  name: string,
+  now: Date
+) {
+  if (found && (found.deleted || found.at > now.toISOString())) {
+    throw new Error(
+      `Not done: \`onMessage\` ${found.id} was ${found.deleted ? "deleted for everyone" : "sent after this card"}: pick a message still in ${name}.`
+    );
+  }
 }
 
 /**
