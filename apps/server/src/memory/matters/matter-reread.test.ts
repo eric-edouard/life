@@ -259,7 +259,7 @@ test("a source citing a unit is cited as the unit's line or episode its quote is
     readInRun = new Map<string, FreshRead>()
   ) => {
     const cited = await citeUnitLines(turn, reads, readUnit, readInRun);
-    const [write] = cited?.resolves ?? [];
+    const [write] = cited.resolves;
     const { sources } = write as (typeof turn.resolves)[number];
     return {
       readInRun,
