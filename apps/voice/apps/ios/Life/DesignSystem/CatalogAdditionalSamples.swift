@@ -17,6 +17,13 @@
                     PageLoadingSkeleton(kind: .matter(title: "Renew the lease"))
                     PageLoadingSkeleton(kind: .profile(title: "Ana", party: nil))
                 },
+                Sample("PairsOrStack") {
+                    PairsOrStack(spacing: Metrics.Spacing.s) {
+                        ForEach(["Yes", "No", "Not now"], id: \.self) {
+                            Button($0) {}.buttonStyle(.pill(.quiet, size: .row))
+                        }
+                    }
+                },
                 Sample("PageLoadNotice") {
                     PageLoadNotice.unreachable {}
                     PageLoadNotice.failed {}

@@ -6,8 +6,9 @@ import SwiftUI
 /// ("whatsapp" or "WhatsApp").
 struct NetworkMark: View {
     let network: String?
-    private var key: String? { network?.lowercased() }
     var size: CGFloat = 16
+
+    init(network: String?, size: CGFloat = 16) { (self.network, self.size) = (network?.lowercased(), size) }
 
     private static let ownMarks: Set = [
         "whatsapp", "imessage", "messenger", "instagram", "linkedin", "telegram", "line",
@@ -17,11 +18,11 @@ struct NetworkMark: View {
         Group {
             if let asset {
                 Image(asset).resizable().scaledToFit()
-            } else if key == "contacts" {
+            } else if network == "contacts" {
                 // His Contacts card: the person-in-a-card glyph.
                 Image(systemName: "person.text.rectangle").resizable().scaledToFit().foregroundStyle(Palette.fg)
             } else {
-                Image(systemName: key == "phone" ? "phone" : "bubble.left").resizable().scaledToFit()
+                Image(systemName: network == "phone" ? "phone" : "bubble.left").resizable().scaledToFit()
                     .foregroundStyle(Palette.muted)
             }
         }
@@ -30,7 +31,7 @@ struct NetworkMark: View {
     }
 
     private var asset: String? {
-        switch key {
+        switch network {
         case "gmail", "mail": "network.gmail"
         case let app? where Self.ownMarks.contains(app): "network.\(app)"
         default: nil

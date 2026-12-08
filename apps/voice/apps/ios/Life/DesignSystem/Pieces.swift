@@ -86,15 +86,6 @@ extension ButtonStyle where Self == PillStyle {
     }
 }
 
-extension View {
-    /// One of several answers while one is taken: the tapped one spins, then turns done; the others dim and wait.
-    func answerPill(_ kind: PillStyle.Kind, isBusy: Bool, isDone: Bool, isDimmed: Bool) -> some View {
-        buttonStyle(.pill(isDone ? .done : kind, size: .row, isBusy: isBusy))
-            .opacity(isDimmed ? Metrics.Opacity.dim : 1)
-            .animation(Motion.standard, value: isDimmed)
-    }
-}
-
 /// The label of an in-app navigation link (decision 85).
 enum TextLink {
     static func label(_ title: String) -> some View {

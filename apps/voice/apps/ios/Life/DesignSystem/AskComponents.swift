@@ -111,6 +111,15 @@ struct AnswerPills: View {
     }
 }
 
+extension View {
+    /// One of several answers while one is taken: the tapped one spins, then turns done; the others dim and wait.
+    func answerPill(_ kind: PillStyle.Kind, isBusy: Bool, isDone: Bool, isDimmed: Bool) -> some View {
+        buttonStyle(.pill(isDone ? .done : kind, size: .row, isBusy: isBusy))
+            .opacity(isDimmed ? Metrics.Opacity.dim : 1)
+            .animation(Motion.standard, value: isDimmed)
+    }
+}
+
 /// A draft's quick edits (the card's `edits`): up to three chips under the draft, at its trailing edge, muted, then
 /// `more` (the draft's own Change and Edit chips) in the same flow. A tapped edit's chip goes (`ItemRow`); the round
 /// back arrow that would undo it needs the server (the lab's #1429). Its frame is the capsules', not their tap areas,
