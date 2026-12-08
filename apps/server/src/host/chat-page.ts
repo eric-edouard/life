@@ -256,13 +256,18 @@ function reactionsOf(m: ChatMessage, nameOf: (handle: string) => string) {
   }));
 }
 
-/** A message's files as a page names them: each by its part (sealed into a chat file token by the connector), no Mac path. */
-const filesOf = (m: ChatMessage) => {
-  const others = m.files.filter((f) => f.kind !== "sticker");
-  return m.files.map((file) => {
-    const { path: _, ref: __, ...f } = file;
+/**
+ * The files `shown` keeps of `stored` (the message as read), as a page names them: each by its part (sealed into a chat
+ * file token by the connector), no Mac path. A part numbers the stored files, as each source's `fileOf` does, so a
+ * sibling file he deleted never shifts it.
+ */
+const filesOf = (stored: ChatMessage, shown: ChatMessage) => {
+  const others = stored.files
+    .filter((f) => f.kind !== "sticker")
+    .map((f) => f.ref);
+  return shown.files.map(({ path: _, ref, ...f }) => {
     const part: FilePart =
-      f.kind === "sticker" ? "sticker" : { file: others.indexOf(file) };
+      f.kind === "sticker" ? "sticker" : { file: others.indexOf(ref) };
     return { ...f, part };
   });
 };
@@ -356,7 +361,7 @@ function shownOf(fold: ChatFoldNow, taken: Read[], pageChat: string) {
         deleted: shown.deleted,
         delivery: shown.delivery,
         edited: shown.edited,
-        files: filesOf(shown),
+        files: filesOf(m, shown),
         fromMe: shown.fromMe,
         hidden: (fold.marks[chat]?.hidden ?? []).includes(shown.id),
         id: messageRefOf(stream.source, shown.id),

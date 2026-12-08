@@ -61,7 +61,11 @@ export interface ChatFilesDeps {
   cacheMax: number;
   deletions: typeof chatReadDepsNow.deletions;
   ffmpeg: string;
+  /** ffmpeg's input cap, in bytes. */
+  ffmpegInMax: number;
   ffmpegMs: number;
+  /** A converted form's cap, in bytes (ffmpeg's `-fs`, then checked for every form). */
+  ffmpegOutMax: number;
   /** The chat file key (by default its secret). */
   key?: string;
   sources: typeof chatReadDepsNow.sources;
@@ -73,7 +77,9 @@ export const chatFilesDepsNow: ChatFilesDeps = {
   cacheMax: 2048 * MB,
   deletions: chatReadDepsNow.deletions,
   ffmpeg: "ffmpeg",
+  ffmpegInMax: FFMPEG_IN_MAX,
   ffmpegMs: FFMPEG_MS,
+  ffmpegOutMax: FFMPEG_OUT_MAX,
   sources: chatReadDepsNow.sources,
   toJpeg,
 };
@@ -110,7 +116,7 @@ function evict(dir: string, max: number, incoming: number) {
 
 /**
  * `named`'s `form` from the cache, else made by `make` into a file of its own and kept (whole or not at all); none when
- * `make` failed or its output is past `FFMPEG_OUT_MAX`. A file served is touched, so the least recently served goes first.
+ * `make` failed or its output is past `ffmpegOutMax`. A file served is touched, so the least recently served goes first.
  */
 async function cachedOf(
   deps: ChatFilesDeps,
@@ -133,7 +139,7 @@ async function cachedOf(
   );
   try {
     const size = (await make(tmp)) && existsSync(tmp) ? statSync(tmp).size : 0;
-    if (!size || size > FFMPEG_OUT_MAX) {
+    if (!size || size > deps.ffmpegOutMax) {
       return;
     }
     evict(deps.cacheDir, deps.cacheMax, size);
@@ -151,12 +157,12 @@ async function ffmpegCapped(
   args: string[],
   out: string
 ) {
-  if (statSync(path).size > FFMPEG_IN_MAX) {
+  if (statSync(path).size > deps.ffmpegInMax) {
     return false;
   }
   const made = await ffmpegInto(
     path,
-    [...args, "-fs", String(FFMPEG_OUT_MAX)],
+    [...args, "-fs", String(deps.ffmpegOutMax)],
     out,
     deps.ffmpegMs,
     deps.ffmpeg

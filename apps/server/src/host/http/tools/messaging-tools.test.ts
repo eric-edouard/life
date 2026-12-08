@@ -246,6 +246,38 @@ test("read_chat_page gives every file, link image and sticker as a sealed token 
   expectWire("read_chat_list", await answerOf("read_chat_list", {}));
 });
 
+test("chat-file-part-after-deleted-sibling: a file's token names its stored file when a file before it was deleted on its own", async () => {
+  const photo = (n: number) => ({
+    kind: "photo" as const,
+    mime: "image/jpeg",
+    name: `IMG_${n}.jpg`,
+    path: `/made/up/IMG_${n}.jpg`,
+    present: true,
+    ref: `${id("4")}#${n}`,
+    size: 1000,
+  });
+  wa.add(BEN, {
+    at: "2026-12-09T09:14:00.000Z",
+    files: [photo(0), photo(1), photo(2)],
+    id: id("4"),
+    kind: "photo",
+    sender: "+33600000001",
+    text: "",
+  });
+  deletions = { ...NO_DELETIONS, refs: new Set([`file:${id("4")}#1`]) };
+  const page = await answerOf("read_chat_page", ARGS.read_chat_page as never);
+  const shown = page.messages.find(
+    (m: { id: string }) => m.id === `msg:whatsapp|${id("4")}`
+  );
+  expect(shown.files.map((f: { name: string }) => f.name)).toEqual([
+    "IMG_0.jpg",
+    "IMG_2.jpg",
+  ]);
+  expect(
+    shown.files.map((f: { token: string }) => chatFileOf(f.token, KEY)?.p)
+  ).toEqual([{ file: 0 }, { file: 2 }]);
+});
+
 test("read_message_versions gives an edited message's texts oldest first, none once he deleted it", async () => {
   const versions = await answerOf(
     "read_message_versions",

@@ -90,6 +90,13 @@ writeFileSync(at("slow-ffmpeg"), "#!/bin/sh\nexec sleep 30\n");
 writeFileSync(at("failing-ffmpeg"), "#!/bin/sh\nexit 1\n");
 chmodSync(at("slow-ffmpeg"), 0o755);
 chmodSync(at("failing-ffmpeg"), 0o755);
+// Writes 2 KB into its output (its last argument) and exits 0, as `-fs` truncates; leaves `ran` behind.
+writeFileSync(
+  at("big-ffmpeg"),
+  `#!/bin/sh\ntouch ${at("ran")}\nfor last; do :; done\nhead -c 2048 /dev/zero > "$last"\n`
+);
+chmodSync(at("big-ffmpeg"), 0o755);
+writeFileSync(at("big.ogg"), Buffer.alloc(4096));
 if (hasTools) {
   const ff = (args: string) =>
     Bun.$`ffmpeg -loglevel error -y ${{ raw: args }}`.quiet();
@@ -127,9 +134,9 @@ const file = (
 };
 file("photo", { file: 0 }, "photo.jpg", "image/jpeg", { kind: "photo" });
 file("photo", "preview", "photo.jpg", "image/jpeg");
-file("photo", "thumbnail", "photo.jpg", "image/jpeg");
 file("ogg", { file: 0 }, "note.ogg", "audio/ogg", { kind: "voice" });
 file("caf", { file: 0 }, "note.caf", "audio/x-caf", { kind: "voice" });
+file("big", { file: 0 }, "big.ogg", "audio/ogg", { kind: "voice" });
 file("webm", "sticker", "sticker.webm", "video/webm", { kind: "sticker" });
 for (const name of [
   "sticker.tgs",
@@ -164,7 +171,9 @@ const depsOf = (over: Partial<ChatFilesDeps> = {}): ChatFilesDeps => ({
   cacheMax: 512 * 1024 * 1024,
   deletions: () => deletions,
   ffmpeg: "ffmpeg",
+  ffmpegInMax: 100 * 1024 * 1024,
   ffmpegMs: 30_000,
+  ffmpegOutMax: 50 * 1024 * 1024,
   key: KEY,
   sources: () => [source],
   toJpeg: (src, out, px) => {
@@ -237,11 +246,10 @@ test.skipIf(!hasTools)(
       full.body.equals(Buffer.from(await Bun.file(at("photo.jpg")).bytes()))
     ).toBe(true);
     expectNoPath(full);
-    // A link preview's image and a thumbnail each serve their file.
-    for (const p of ["preview", "thumbnail"] as const) {
-      // biome-ignore lint/performance/noAwaitInLoops: one file at a time, each its own cache entry
-      expect((await get(tokenOf("photo", p), "full")).res.status).toBe(200);
-    }
+    // A link preview's image serves its file.
+    expect((await get(tokenOf("photo", "preview"), "full")).res.status).toBe(
+      200
+    );
   }
 );
 
@@ -276,6 +284,22 @@ test.skipIf(!hasTools)(
     expect(existsSync(cache) ? readdirSync(cache) : []).toEqual([]);
   }
 );
+
+test("ffmpeg-caps: an output past its cap is 404 and nothing is cached; an input past its cap is 404 and ffmpeg never runs", async () => {
+  const t = tokenOf("big", { file: 0 });
+  const ffmpeg = at("big-ffmpeg");
+  rmSync(at("ran"), { force: true });
+  const over = await get(t, "playable", depsOf({ ffmpeg, ffmpegOutMax: 1024 }));
+  expect(over.res.status).toBe(404);
+  expect(existsSync(at("ran"))).toBe(true);
+  expect(existsSync(cache) ? readdirSync(cache) : []).toEqual([]);
+  rmSync(at("ran"), { force: true });
+  const big = await get(t, "playable", depsOf({ ffmpeg, ffmpegInMax: 1024 }));
+  expect(big.res.status).toBe(404);
+  expect(existsSync(at("ran"))).toBe(false);
+  // Under both caps the same file is served, so the 404s above are the caps'.
+  expect((await get(t, "playable", depsOf({ ffmpeg }))).res.status).toBe(200);
+});
 
 test("lottie: a .tgs and a .was give their Lottie JSON; a bomb, too many entries, too much, a climbing name or no Lottie are 404 and write nothing", async () => {
   for (const name of ["sticker.tgs", "sticker.was"]) {

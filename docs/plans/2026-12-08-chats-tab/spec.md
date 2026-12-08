@@ -150,7 +150,7 @@ These words are already taken, so the new names avoid them:
 | messaging reads | A chat source's descriptor capability `messaging` (`sources/contract.ts`): chat list, page, read state, changes. Code asks for the capability, never the source's name. Not a listened source (below). | A |
 | calls with | A descriptor capability `callsWith` (`sources/contract.ts`): a source with calls but no messaging reads (Phone & FaceTime) gives its calls with given contact keys, which merge into the 1:1 chat page of the same contact key (§3.3). Code asks for the capability, never the source's name. | A |
 | listened source | A chat or mail source whose new messages reach agents as `message.received` (`ListenedSource`, `listenedSources()`, `events/events.ts`). Renamed in A from `Messaging`/`messaging()`, which would collide with messaging reads. | A |
-| chat file token | `cf_` plus a sealed (AEAD) payload naming one message file, link-preview image, thumbnail or sticker, issued by a thread read and served by `/chat-files` (§4.4). Not a push id. | A |
+| chat file token | `cf_` plus a sealed (AEAD) payload naming one message file, link-preview image or sticker, issued by a thread read and served by `/chat-files` (§4.4). Not a push id. | A |
 | chat changes | `derived/chat-changes.sqlite`: the bounded log of `chat.changed` facts, typing, receipt fingerprints, network reach and the `/sync` position, written only by `chat-sync`, read by the gateway's held poll (§4.7). | A |
 | chat ref | `chat:<source>\|<chat key>`: a chat as the connector, links and the phone name it, beside `msg:<source>\|<id>` (`memory/refs.ts`). Only `chat:` refs are chat refs: a merged row carries its person's id as a key (Kit `ChatRef.person`), never as a link or event ref, since `person:` in a link opens the profile. | A |
 | chat row | One row of the chat list (`read_chat_list`): one chat, or, merged, one person's 1:1 chats. Derived at read, never stored. | A |
@@ -477,7 +477,7 @@ export interface MessagingReads {
   /** Every text version of one message, oldest first ("Edited" tap, D11); empty when it was never edited. */
   versions: (chat: string, id: string) => { at: string; text: string }[];
   /**
-   * The file a chat file token names (§4.4): a message's nth file, its link preview's image, its thumbnail or a
+   * The file a chat file token names (§4.4): a message's nth file, its link preview's image or a
    * sticker, as a `ChatFile` (below).
    */
   fileOf: (chat: string, id: string, part: FilePart) => ChatFile | undefined;
@@ -495,7 +495,9 @@ export interface MessagingReads {
   the file isn't on disk, so it can't tell offloaded to iCloud (`present: false`, 410) from gone from disk
   (`present: true` and no file at `path`, 404), and it has no size or dimensions. The readers build it beside the
   `SourceFile` `read` makes, from the same row.
-- `FilePart = { file: number } | "preview" | "thumbnail" | "sticker"`.
+- `FilePart = { file: number } | "preview" | "sticker"`: `n` numbers the message's stored non-sticker files, before
+  his deletions, as each `fileOf` reads them. No thumbnail part: no page carries one (a video's `thumbnail_url` stays
+  archived in `message_details`, unserved).
 - `ChatSummary`, `ChatMessage` and `ReadThrough` are zod records in `server/records/chat-message.ts` (new).
 - `SourceEvent` (`records/source.ts`) is unchanged.
 
@@ -1042,7 +1044,7 @@ Answer:
 | `draft` | the chat's open card (agent or his own); absent otherwise. It carries the card's `options` (each `{id, label, outgoing?, ends?}`, so the chat page draws every one, §9.1), and, on a remainder card, `remainderOf` and `notSent` (the stop's reason, §5.2), so a remainder whose answer the phone lost still shows its Not sent bubbles |
 
 - **Ordering:** messages come newest first, and the phone reverses them.
-- **Files:** every `token` (a file, `link.image`, a thumbnail, a sticker) is a chat file token (§4.4): sealed, so the
+- **Files:** every `token` (a file, `link.image`, a sticker) is a chat file token (§4.4): sealed, so the
   route reads back what it names with no stored map. No Mac path reaches the phone.
 - **`edited.at`** is the newest version's edit time, per source (§3.2): bridged its `m.replace` event's own `ts`
   (`message_details.editedAt`, exact); WhatsApp its version row's `seenAt`, `approximate: true` only when copied too
@@ -1112,7 +1114,7 @@ file route: his app's token only, never an agent's.
 **The token is sealed, so no map is stored.** At about 600k messages a one-way HMAC (`pushIdOf`'s shape) can't be
 turned back into a file without a stored token map, which would be lost on a restart (404s for pages the phone holds)
 or be new state. So a chat file token is `cf_` + base64url of AES-256-GCM over `{s: source, c: chat, i: read id, p:
-part}` (`FilePart`, §3.3: `{file: n}`, `"preview"`, `"thumbnail"` or `"sticker"`), sealed by `chatFileTokenOf` and
+part}` (`FilePart`, §3.3: `{file: n}`, `"preview"` or `"sticker"`), sealed by `chatFileTokenOf` and
 opened by `chatFileOf` (`core/chat-file-token.ts`, new). Its key is its own secret, `secretIn("chatFileKey")`
 (`core/secret.ts`, made once like `pushIdKey`, mode 0600), never the push-id key: one key per purpose. A token survives a
 gateway restart and needs no lookup. It reveals nothing without the key; GCM's tag makes a tampered token fail to open.
@@ -3973,7 +3975,8 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
   - `playable` turns the ogg and the caf into AAC m4a and the WebM into an mp4 loop; `lottie` gives the `.tgs` and
     `.was` as Lottie JSON; with ffmpeg failing (a fake that exits non-zero) or a Lottie that doesn't parse, the thread
     answer's `sticker.alt` is the fallback and the route answers 404, never a 500;
-  - a token for a link-preview image, a thumbnail and a sticker each serve their file;
+  - a token for a link-preview image and a sticker each serve their file; a file's token still names its file after a
+    sibling file before it is deleted on its own; an input past 100 MB is refused without running ffmpeg;
   - a token survives a fresh route instance (a gateway restart) with no stored state;
   - a message deleted from memory makes its token a 404, as do a file deleted on its own and a file gone from disk;
   - an iMessage `ChatFile` with `present: false` is a 410 with `{"reason": "On iCloud, not on this Mac"}`, while one

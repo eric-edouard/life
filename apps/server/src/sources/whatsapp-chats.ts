@@ -532,7 +532,7 @@ function readVersions(ctx: Ctx, id: string) {
 /** The file a token names: the message's own (a document, a photo), its link's preview image, or the sticker it is. */
 function readFile(ctx: Ctx, id: string, part: FilePart) {
   const parts = idPartsOf("whatsapp", id);
-  if (!parts || part === "thumbnail") {
+  if (!parts) {
     return;
   }
   return withArchive(

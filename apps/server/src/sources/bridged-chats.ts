@@ -626,7 +626,7 @@ function readVersions(ctx: Ctx, chat: string, id: string) {
   );
 }
 
-/** The file a token names: a sticker's, a message's nth, or its preview image or thumbnail (their newest). */
+/** The file a token names: a sticker's, a message's nth, or its link preview's image (the newest). */
 function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
   return withArchive(
     ctx,
@@ -667,23 +667,14 @@ function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
         const f = parse<StoredFile[]>(files, [])[part.file];
         return f && chatFileOf(ctx, f);
       }
-      const details = event
+      const preview = event
         ? db
-            .query<
-              { preview: string | null; thumbnail: string | null },
-              [string, string]
-            >(
-              "select preview, thumbnail from message_details where chat = ? and eventId = ? order by stream"
+            .query<{ preview: string }, [string, string]>(
+              "select preview from message_details where chat = ? and eventId = ? and preview is not null order by stream desc limit 1"
             )
-            .all(chat, event)
-        : [];
-      const url =
-        part === "preview"
-          ? parse<Partial<Preview>>(
-              details.findLast((d) => d.preview)?.preview,
-              {}
-            ).image
-          : details.findLast((d) => d.thumbnail)?.thumbnail;
+            .get(chat, event)?.preview
+        : undefined;
+      const url = parse<Partial<Preview>>(preview, {}).image;
       return url ? chatFileOf(ctx, { id: url }) : undefined;
     },
     undefined

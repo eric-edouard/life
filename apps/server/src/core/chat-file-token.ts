@@ -11,8 +11,8 @@ import { secretIn } from "./secret";
 /** The cache of a chat file's converted forms (`derived/chat-files/`, `host/http/chat-files-routes.ts`): rebuildable, never exported. */
 export const CHAT_FILES = join(LIFE_STATE_DIR, "chat-files");
 
-/** Which file of a message: its nth file, its link preview's image, its thumbnail, or the sticker it is. */
-export type FilePart = { file: number } | "preview" | "thumbnail" | "sticker";
+/** Which file of a message: its nth file, its link preview's image, or the sticker it is. */
+export type FilePart = { file: number } | "preview" | "sticker";
 
 /** What a token names: a message's source, chat key, read id and part. */
 export interface ChatFileNamed {
@@ -28,7 +28,7 @@ const Named = z
     i: z.string(),
     p: z.union([
       z.object({ file: z.int().min(0) }).strict(),
-      z.enum(["preview", "thumbnail", "sticker"]),
+      z.enum(["preview", "sticker"]),
     ]),
     s: z.string(),
   })
