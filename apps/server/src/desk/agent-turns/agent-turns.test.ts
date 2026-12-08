@@ -12,10 +12,8 @@ import {
   turnOf,
 } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
-import {
-  answerAgentQuestion,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
 import {
   openAssignment,

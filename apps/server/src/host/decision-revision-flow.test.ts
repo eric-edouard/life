@@ -12,9 +12,9 @@ import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { REVISION_WAIT } from "../memory/decisions/agent-question-state";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
   requestDecision,
 } from "../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { askRevision } from "../memory/decisions/decision-revision";
 import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 

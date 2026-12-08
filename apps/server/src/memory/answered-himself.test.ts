@@ -9,9 +9,9 @@ import { DECISIONS } from "./decisions/agent-question-lines";
 import { settledBetween } from "./decisions/agent-question-state";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
   requestDecision,
 } from "./decisions/agent-questions";
+import { answerAgentQuestion } from "./decisions/answer-agent-question";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
 import { findMatter } from "./matters/matter-store";

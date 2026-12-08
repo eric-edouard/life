@@ -24,10 +24,8 @@ import {
   DECISIONS_VERSION,
   Line,
 } from "../memory/decisions/agent-question-lines";
-import {
-  answerAgentQuestion,
-  withdrawDeletedDecisions,
-} from "../memory/decisions/agent-questions";
+import { withdrawDeletedDecisions } from "../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { recordDelivered } from "../memory/decisions/decision-delivery";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as visibility from "../memory/visibility";

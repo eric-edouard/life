@@ -8,9 +8,9 @@ import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
   requestDecision,
 } from "../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "../memory/draft-send";

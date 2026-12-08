@@ -6,9 +6,9 @@ import { DECISIONS } from "./decisions/agent-question-lines";
 import { settledBetween } from "./decisions/agent-question-state";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
   requestDecision,
 } from "./decisions/agent-questions";
+import { answerAgentQuestion } from "./decisions/answer-agent-question";
 import { deliveredAtOf } from "./decisions/decision-delivery";
 import { askRevision } from "./decisions/decision-revision";
 import { CONTEST_WAIT, openCardsByChat } from "./draft-contest";

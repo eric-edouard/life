@@ -15,11 +15,8 @@ import * as draftSendParts from "../draft-send-parts";
 import type { AgentQuestion } from "./agent-question-lines";
 import { DECISIONS } from "./agent-question-lines";
 import { lapsedBetween, settledBetween } from "./agent-question-state";
-import {
-  agentQuestionsNow,
-  answerAgentQuestion,
-  requestDecision,
-} from "./agent-questions";
+import { agentQuestionsNow, requestDecision } from "./agent-questions";
+import { answerAgentQuestion } from "./answer-agent-question";
 import { notSentOf } from "./decision-after-answer";
 
 const DECISION_ID = /^dec_[0-9a-f]{12}$/;

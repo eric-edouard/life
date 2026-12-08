@@ -16,10 +16,8 @@ import {
   openTurn,
   queuedEvents,
 } from "../desk-store/desk-read";
-import {
-  agentQuestionsNow,
-  answerAgentQuestion,
-} from "../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import type { EventFilter } from "../records/registered-agent";
 import { closeAssignment } from "./agent-turns/recover-agent-turns";
 import {

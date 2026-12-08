@@ -184,7 +184,7 @@ merges, without asking him).
 - Design lane (owner's ruling): a designs-only PR (`docs/design/`, brand tokens and images; not `apps/design`)
   runs the design checks alone and merges on them, with no verdict (paths: `scripts/check-scope.ts`, `.work-on-code.json`).
 - **Strict paths** (never fast, always plan review): `apps/server/src/desk/`,
-  `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/draft-send-parts.ts`, `memory/decisions/agent-questions.ts`, each source's `send`,
+  `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/draft-send-parts.ts`, `memory/decisions/answer-agent-question.ts`, `memory/decisions/agent-questions.ts`, each source's `send`,
   `host/report.ts`), writers of `memory/` and the ledger, `host/chat-marks.ts`, `host/chat-sync.ts` (joins his account to portals), `host/bridges.ts`'s `bridgeConfigOf` (double puppeting), migrations and store steps (`desk-store/desk-shape.ts`, `desk/store/store-step.ts`), `prompts/`.
 - **Pairing from a worktree:** always pass `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` when running `bun life pair` so it never creates stray `mac-link.key` files in a worktree's `derived/` folder.
 - A bug fix merges with its regression case (`docs/operations.md`, "Regression cases"). Every PR's `## Debt plan` ends

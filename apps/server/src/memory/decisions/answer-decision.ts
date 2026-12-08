@@ -42,7 +42,7 @@ import {
   answerAgentQuestion,
   type EndByHisWord,
   type LookForDone,
-} from "./agent-questions";
+} from "./answer-agent-question";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
 import type { Decision, LIFE_DECISIONS } from "./life-decisions";
 

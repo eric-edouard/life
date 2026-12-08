@@ -3,10 +3,8 @@ import { tmpdir } from "node:os";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { agentOf } from "../../desk-store/desk-read";
 import { DECISION_ANSWERED, DRAFT_CONTESTED } from "../../events/events";
-import {
-  answerAgentQuestion,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { requestDecision } from "../../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { register } from "../assignments/assignment-writes";
 import { pollAnswers } from "../decisions/answer-poll";
 import { moveAssignment } from "../store/desk-writes";

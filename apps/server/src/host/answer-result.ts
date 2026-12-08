@@ -20,10 +20,8 @@ import {
   actOutcomeOf,
   LOOK_LIMIT_MS,
 } from "../memory/decisions/agent-question-state";
-import {
-  agentQuestionsNow,
-  type EndByHisWord,
-} from "../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import type { EndByHisWord } from "../memory/decisions/answer-agent-question";
 import {
   answerDecision,
   type DecisionAnswer,

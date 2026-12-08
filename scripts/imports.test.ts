@@ -203,7 +203,7 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
 // Life sends only a card's draft, on his answer to its outgoing option (.claude/rules/acts-and-sends.md): one path, from his answer to the bridge.
 test("only his answer to a decision sends: answerAgentQuestion alone calls sendDraft, which sends through a source's send path, and only matrixSend, the one Matrix send, is built by the sources", () => {
   expect(importers(["sendDraft"], "draft-send")).toEqual([
-    "apps/server/src/memory/decisions/agent-questions.ts",
+    "apps/server/src/memory/decisions/answer-agent-question.ts",
   ]);
   expect(importers(["matrixSend"], "matrix-send")).toEqual([
     "apps/server/src/sources/bridged.ts",
