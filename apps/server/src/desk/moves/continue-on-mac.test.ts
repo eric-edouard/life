@@ -17,10 +17,11 @@ import {
   TERMINAL_ENTRYPOINT,
   TERMINAL_SESSIONS,
 } from "../../host/open-session-records";
-import { tick, wakeDue } from "../desk-clock";
+import { tick } from "../desk-tick";
 import { register } from "../door/agent-actions";
 import { applyAgentChanges } from "../door/agent-changes";
 import { advance, setup } from "../test-support/test-desk";
+import { wakeDue } from "../wakes/wake-due";
 import { BUSY } from "./continue-on-mac";
 
 // His tap "Continue on your Mac" (22 Nov 2026): refused while a turn runs; while open there the desk holds its wakes;

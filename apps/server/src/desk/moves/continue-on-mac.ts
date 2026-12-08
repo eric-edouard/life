@@ -22,7 +22,7 @@ import type { Desk } from "../store/desk-writes";
 
 // His word to continue an agent's session on his Mac (`continue_on_mac`, his app's tap; his decision of 22 Nov 2026):
 // the desk opens it there through its runtime (`Runtime.continueOnMac`: pi in Terminal, Claude in his Claude app). While
-// it is open there its runtime says `running`, so the desk's wakes wait (`wake`, `desk-clock.ts`) and resume on their own
+// it is open there its runtime says `running`, so the desk's wakes wait (`wake`, `wakes/wake-due.ts`) and resume on their own
 // once he leaves it: closed, or quiet when a wake is due (`takeBackIfLeft`). No button takes it back.
 
 /** His one refusal while a turn runs: the words his phone shows. */

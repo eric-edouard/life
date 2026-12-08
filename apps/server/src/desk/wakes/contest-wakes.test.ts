@@ -26,9 +26,8 @@ import {
 import { CONTEST_WAIT } from "../../memory/draft-contest";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat
 import * as draftSend from "../../memory/draft-send";
-import { pollAnswers } from "../desk-clock";
+import { pollAnswers } from "../decisions/answer-poll";
 import { askDecision, readCard } from "../door/agent-actions";
-import { nextWakeOf } from "../door/agent-wait";
 import {
   advance,
   ahead,
@@ -37,6 +36,7 @@ import {
   pastFirstDecision,
   setup,
 } from "../test-support/test-desk";
+import { nextWakeOf } from "./wake-rule";
 
 // The desk's side of a draft's contest, made up: two agents each draft into Noa's group chat.
 

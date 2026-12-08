@@ -21,7 +21,6 @@ import {
 import * as readMatters from "../../memory/matters/matter-list";
 import type { AgentChange } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
-import { wakeDue } from "../desk-clock";
 import {
   askDecision,
   hasAsked,
@@ -45,6 +44,7 @@ import {
   withBook,
   withMatters,
 } from "../test-support/test-desk";
+import { wakeDue } from "../wakes/wake-due";
 import {
   advanceMoves,
   applyHandOver,

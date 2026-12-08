@@ -22,12 +22,7 @@ import {
 } from "../memory/decisions/agent-questions";
 import type { EventFilter } from "../records/registered-agent";
 import { closeAssignment } from "./agent-turns/recover-agent-turns";
-import {
-  pollAnswers,
-  pollMessages,
-  readPeopleOnce,
-  wakeDue,
-} from "./desk-clock";
+import { pollAnswers } from "./decisions/answer-poll";
 import {
   askDecision,
   openAssignment,
@@ -52,8 +47,10 @@ import {
   started,
   withMatters,
 } from "./test-support/test-desk";
+import { pollMessages, readPeopleOnce } from "./wakes/desk-polls";
 import { agentWakesOf, routeOf, type WakeWhy } from "./wakes/event-queue";
 import { steerRunningTurns } from "./wakes/steer-running-turns";
+import { wakeDue } from "./wakes/wake-due";
 
 // Assignments of one agent keep apart (agents and matters, PR 1): a turn consumes only its own assignment's events, and
 // nothing from before an assignment was opened is new to it.

@@ -24,8 +24,8 @@ import {
   setup,
   withMatters,
 } from "../test-support/test-desk";
+import { nextWakeOf } from "../wakes/wake-rule";
 import { askDecision, finish, openAssignment, register } from "./agent-actions";
-import { nextWakeOf } from "./agent-wait";
 import {
   answerQuestion,
   askAssignment,

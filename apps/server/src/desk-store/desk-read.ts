@@ -9,7 +9,7 @@ import { DESK_STORE, LIFE_STATE_DIR } from "../core/paths";
 import { slashed } from "../core/platform";
 import { settings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
-import { COMPLAINT_RECEIVED } from "../events/events";
+import { COMPLAINT_RECEIVED, MAIN_QUESTION } from "../events/events";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import type { BeingFixed } from "../memory/decisions/life-decisions";
 import type { AgentHold, StandingAgent } from "../memory/matters/held-matters";
@@ -114,7 +114,7 @@ export interface EventRow {
 export const MAIN_ASK = "main_ask";
 
 /** The turns that answer his own words (his ask of the main session, his question to a worker through it): the spending stop never stops them nor counts them. */
-export const HIS_ASK_CAUSES = [MAIN_ASK, "main_question"];
+export const HIS_ASK_CAUSES = [MAIN_ASK, MAIN_QUESTION];
 
 /** A wake that asks him about a piece of work at its spending stop. */
 export const SPENDING_STOP = "spending_stop";
@@ -217,6 +217,35 @@ export const queuedEvents = (db: Database, id: string) =>
       "select event_id, name, payload, received_at from event where assignment_id = ? and consumed_at is null and dropped_at is null order by rowid"
     )
     .all(id);
+
+/** An exact assignment-scoped event row frozen at selection and revalidated before dispatch. */
+export interface SelectedEvent {
+  assignmentId: string;
+  eventId: string;
+  name: string;
+  payload: string;
+  receivedAt: string;
+  rowid: number;
+}
+
+/** Freezes the exact queued event rows currently pending for `assignmentId`, oldest first. */
+export const selectQueuedEvents = (
+  db: Database,
+  assignmentId: string
+): SelectedEvent[] =>
+  db
+    .query<EventRow & { rowid: number }, [string]>(
+      "select rowid, event_id, name, payload, received_at from event where assignment_id = ? and consumed_at is null and dropped_at is null order by rowid"
+    )
+    .all(assignmentId)
+    .map((r) => ({
+      assignmentId,
+      eventId: r.event_id,
+      name: r.name,
+      payload: r.payload,
+      receivedAt: r.received_at,
+      rowid: r.rowid,
+    }));
 
 /** Whether `a` is active and its assignment `s` open: only then does a wait of `s` stand. */
 export const isWaiting = (a: AgentRow, s: AssignmentRow) =>

@@ -1,9 +1,10 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { agentOf } from "../../desk-store/desk-read";
-import { pollMessages, readPeopleOnce, wakeDue } from "../desk-clock";
-import { DEFAULT_SETTLE_MS } from "../door/agent-wait";
 import { advance, setup } from "../test-support/test-desk";
+import { pollMessages, readPeopleOnce } from "./desk-polls";
+import { wakeDue } from "./wake-due";
+import { DEFAULT_SETTLE_MS } from "./wake-rule";
 
 // A deadline wake says since when to sweep; an event wake and a first turn do not. Made-up agent and chat.
 

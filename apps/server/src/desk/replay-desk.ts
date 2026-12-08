@@ -8,8 +8,8 @@
 import { isReplayedCopy, MIN } from "../core/clock";
 import { publishToday } from "../host/watch";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
-import { tick } from "./desk-clock";
 import { openDeskHelper } from "./desk-helper";
+import { tick } from "./desk-tick";
 
 /** An event's turns past this are left cut; the next event's start ends them (`endTurnsCutByRestart`). */
 const SETTLE_WITHIN = 20 * MIN;

@@ -8,6 +8,7 @@ import {
   lastTurns,
   MAIN_ASK,
 } from "../../desk-store/desk-read";
+import { MAIN_QUESTION } from "../../events/events";
 import { ownerMomentNow } from "../../host/owner-state";
 import { recordArrivalHome } from "../../memory/arrival-home";
 import {
@@ -32,7 +33,6 @@ import { OWNER } from "../../memory/read-truth";
 import { begin, readsOf } from "../../memory/run";
 import { clip } from "../../memory/units";
 import { dayNow, dayStart, zoneNow } from "../../memory/zones";
-import { MAIN_QUESTION } from "../door/main-questions";
 import type { Desk } from "../store/desk-writes";
 import { queue } from "./event-queue";
 

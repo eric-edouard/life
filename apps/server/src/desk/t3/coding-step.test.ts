@@ -16,11 +16,11 @@ import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { MATTER_LOG } from "../../memory/memory-files";
 import type { Matter } from "../../records/matter-version";
 import { seedMatters } from "../../test-data/test-matters";
-import { wakeDue } from "../desk-clock";
 import { register, setWait } from "../door/agent-actions";
 import type { Agent } from "../runtimes/contract";
 import { advance, ahead, asgOf, on, setup } from "../test-support/test-desk";
 import { pollHandBacks } from "../wakes/hand-back";
+import { wakeDue } from "../wakes/wake-due";
 import { codingFolderOf } from "./coding-worktree";
 
 // A matter's coding step (plan step 6, #2065): an agent on any runtime works in its own worktree of his repo, never his checkout;

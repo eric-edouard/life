@@ -28,7 +28,6 @@ import { COMPLAINTS, stageOf } from "../../memory/complaint-record";
 import type { AgentQuestionState } from "../../memory/decisions/agent-question-lines";
 import { LEDGER, readLedger } from "../../memory/memory-files";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
-import { wakeDue } from "../desk-clock";
 import { readPacket, rulesOf } from "../door/agent-actions";
 import { doorFetch } from "../door/desk-door";
 import { doorOf } from "../runtimes/door-keys";
@@ -37,6 +36,7 @@ import { closeAssignmentRow, type Desk, openDesk } from "../store/desk-writes";
 import * as t3Seat from "../t3/t3-seat";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { doorToolsOf, markAllHanded } from "../test-support/test-desk";
+import { wakeDue } from "../wakes/wake-due";
 import { caretakerBriefOf } from "./caretaker-brief";
 import { receiveComplaints } from "./complaint-intake";
 

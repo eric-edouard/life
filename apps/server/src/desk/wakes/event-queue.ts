@@ -1,13 +1,11 @@
-import { clock, iso } from "../../core/clock";
+import { clock } from "../../core/clock";
 import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
 import {
   type AssignmentRow,
   anchorsOf,
   filtersOf,
-  openAssignments,
 } from "../../desk-store/desk-read";
-import { EVENT_CHANNELS, isOnOrAfter } from "../../events/event-channels";
+import { isOnOrAfter } from "../../events/event-channels";
 import { type Matchable, matcherOf } from "../../events/event-match";
 import type { People } from "../../memory/who";
 import {
@@ -16,8 +14,8 @@ import {
 } from "../../records/registered-agent";
 import type { Desk } from "../store/desk-writes";
 
-// Queueing an agent's events (the desk's clock, `desk-clock.ts`, polls): the one insert, which assignment of each agent an
-// event wakes (`routeOf`), and the poll of the event channels a wait names.
+// Queueing an agent's events (the desk's polls, `desk-polls.ts`): the one insert, and which assignment of each agent an
+// event wakes (`routeOf`).
 
 /** Who his people are, read when a poll first needs them: once per poll (`readPeopleOnce`). */
 export type ReadPeople = () => Promise<People>;
@@ -154,77 +152,3 @@ export function agentWakesOf<T>(
   });
   return routeOf(wakes, holdersOf(db, assignments)).map(({ by, ...w }) => w);
 }
-
-/** Each event channel's last read, and since when it has failed and why, in this process (never stored). */
-const channelReads = new WeakMap<
-  Desk["db"],
-  Map<string, { at: number; failedSince?: string; why?: string }>
->();
-function channelReadsIn(db: Desk["db"]) {
-  const reads = channelReads.get(db) ?? new Map();
-  channelReads.set(db, reads);
-  return reads;
-}
-
-/**
- * Reads each event channel some open assignment's wait names, when its beat is due, and queues its events for every
- * assignment whose wait wants one (`agentWakesOf`: once per assignment and event, the queue the dedupe). A channel no wait names is never
- * read; one that is off (its `block`) is not read, and one that is off or fails queues nothing, stalls nothing, and is said
- * in the next wakes (`unreadLinesOf`).
- */
-export async function pollChannels(desk: Desk, readPeopleNow: ReadPeople) {
-  const { db } = desk;
-  const assignments = openAssignments(db);
-  const filters = assignments.flatMap(filtersOf);
-  const reads = channelReadsIn(db);
-  const t = clock().getTime();
-  for (const c of desk.channels ?? EVENT_CHANNELS) {
-    const last = reads.get(c.name);
-    const naming = filters.filter((f) => f.channels?.includes(c.name));
-    if (naming.length === 0) {
-      continue;
-    }
-    if (last && t - last.at < c.beat) {
-      continue;
-    }
-    const failed = (why: string) =>
-      reads.set(c.name, {
-        at: t,
-        failedSince: last?.failedSince ?? iso(t),
-        why,
-      });
-    const blocked = c.block();
-    if (blocked) {
-      failed(blocked);
-      continue;
-    }
-    // biome-ignore lint/performance/noAwaitInLoops: one channel at a time, each read bounded by its own timeout
-    const people = await readPeopleNow();
-    try {
-      const events = await c.read(t, naming, people);
-      reads.set(c.name, { at: t });
-      const wakes = agentWakesOf(db, assignments, people, events);
-      queue(db, c.event, wakes);
-    } catch (error) {
-      const why = errorOf(error);
-      failed(why.error);
-      log("desk.runtime", { ...why, ok: false, what: c.name });
-    }
-  }
-}
-
-/** The lines a wake of assignment `s` carries for each channel its wait names that cannot be read now: since when, and why. */
-export const unreadLinesOf = (
-  db: Desk["db"],
-  s: Pick<AssignmentRow, "wait_events">
-) => {
-  const reads = channelReadsIn(db);
-  return [...new Set(filtersOf(s).flatMap((f) => f.channels ?? []))].flatMap(
-    (name) => {
-      const r = reads.get(name);
-      return r?.failedSince
-        ? [`${name} could not be read since ${r.failedSince}: ${r.why}`]
-        : [];
-    }
-  );
-};

@@ -6,6 +6,7 @@ import {
   agentOf,
   assignmentOf,
   openTurn,
+  type SelectedEvent,
   type TurnRow,
   turnModelOf,
   turnOf,
@@ -24,11 +25,7 @@ import {
   setMatterWorkLease,
   upsertMatterWork,
 } from "../store/desk-writes";
-import {
-  type SelectedEvent,
-  trackActiveTurn,
-  unwatchTurn,
-} from "./active-turns";
+import { trackActiveTurn, unwatchTurn } from "./active-turns";
 import {
   markTurnBegun,
   settleAgentTurn,
@@ -41,34 +38,6 @@ import {
 // `settleAgentTurn`.
 
 const now = () => clock().toISOString();
-
-/** Freezes the exact queued event rows currently pending for `assignmentId`, oldest first. */
-export const selectQueuedEvents = (
-  db: Desk["db"],
-  assignmentId: string
-): SelectedEvent[] =>
-  db
-    .query<
-      {
-        event_id: string;
-        name: string;
-        payload: string;
-        received_at: string;
-        rowid: number;
-      },
-      [string]
-    >(
-      "select rowid, event_id, name, payload, received_at from event where assignment_id = ? and consumed_at is null and dropped_at is null order by rowid"
-    )
-    .all(assignmentId)
-    .map((r) => ({
-      assignmentId,
-      eventId: r.event_id,
-      name: r.name,
-      payload: r.payload,
-      receivedAt: r.received_at,
-      rowid: r.rowid,
-    }));
 
 /** Revalidates frozen event rows at dispatch time so any row withdrawn since selection stays out of the prompt. */
 export const revalidateSelectedEvents = (

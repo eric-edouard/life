@@ -99,7 +99,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the card (title, question, draft, options), the owner's instructions, now, its state and wait.",
     subgroup: "Cards",
-    when: "On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateDecisions`, `desk/desk-clock.ts`).",
+    when: "On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateDecisions`, `desk/desk-tick.ts`).",
   },
   "eval-judge": {
     input: "Input: the facts to judge and the memory's lines.",

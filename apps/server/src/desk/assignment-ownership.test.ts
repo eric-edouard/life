@@ -11,7 +11,6 @@ import {
 import { agentsNow, agentsOnMatter } from "../host/agents-now";
 import { decisionHoldersOf } from "../host/inbox";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
-import { wakeDue } from "./desk-clock";
 import {
   askDecision,
   openAssignment,
@@ -27,6 +26,7 @@ import {
   toDo,
   withBook,
 } from "./test-support/test-desk";
+import { wakeDue } from "./wakes/wake-due";
 
 // The debt verdict on PR 3 (#810, 21 Nov 2026): an agent and its assignments are not one thing. Each test is one of its
 // findings, made up.

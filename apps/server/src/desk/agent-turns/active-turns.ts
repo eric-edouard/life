@@ -1,16 +1,7 @@
+import type { SelectedEvent } from "../../desk-store/desk-read";
 import type { Desk } from "../store/desk-writes";
 
 // The turns this process claimed or drives, in memory only: a restart cuts them (`endLostTurns`).
-
-/** An exact assignment-scoped event row frozen at selection and revalidated before dispatch. */
-export interface SelectedEvent {
-  assignmentId: string;
-  eventId: string;
-  name: string;
-  payload: string;
-  receivedAt: string;
-  rowid: number;
-}
 
 /** In-process state for a turn this process claimed and drives. */
 export interface ActiveTurn {

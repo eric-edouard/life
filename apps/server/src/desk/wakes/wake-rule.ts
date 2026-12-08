@@ -1,13 +1,17 @@
 import { z } from "zod";
 import { DAY, iso, MIN, SECOND } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import { readPreferences } from "../../core/settings";
 import {
   type AssignmentRow,
   type EventRow,
   filtersOf,
   handedCountOf,
+  lastTurns,
+  selectQueuedEvents,
   type TurnRow,
 } from "../../desk-store/desk-read";
+import { moveOn } from "../../desk-store/move-read";
 import {
   ASK_SPOKEN,
   DECISION_ANSWERED,
@@ -15,10 +19,14 @@ import {
   DECISION_REVISION_ASKED,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
+  MAIN_QUESTION,
   MATTER_HANDED_BACK,
   REPLY_REACTED,
   T3_THREAD_CHANGED,
 } from "../../events/events";
+import type { readIsDirect } from "../../memory/matters/matter-direct";
+import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
+import { readIsOutMatter } from "../../memory/matters/matter-list";
 import {
   type AgentWait,
   AgentWaitAsk,
@@ -26,10 +34,10 @@ import {
   type WaitFilter,
 } from "../../records/registered-agent";
 import type { Desk } from "../store/desk-writes";
-import { MAIN_QUESTION } from "./main-questions";
 
-// The wait contract's rules (docs: the desk spec, section 6), pure: rows and the time in, a decision out. The clock
-// (`desk-clock.ts`) and the agent's actions (`agent-actions.ts`) apply them.
+// The wake rule (docs: the desk spec, section 6): when an assignment wakes and why, what holds it, and the wait
+// contract's rules. Its own fallow zone below the turns: it reads the store and the memory, never the desk above it.
+// The due wakes (`wake-due.ts`), the steering (`steer-running-turns.ts`), the turns and the agent's actions apply it.
 
 /** An agent wait ends 5 minutes to 7 days ahead. */
 const WAIT_FROM = 5 * MIN;
@@ -249,4 +257,82 @@ export function nextWakeOf(
     cause: "event",
   };
   return event.at < deadline.at ? event : deadline;
+}
+
+/**
+ * Whether an assignment waits on him (#2302): its matter is his (`readIsOwnerHolding`), or Life handed it out
+ * (`opened_by` desk) and his `out` mode holds on its matter (`readIsOutMatter`). Then only his own words or answer wake
+ * it; an assignment he started himself keeps working under `out`.
+ */
+export type IsHeld = (
+  s: Pick<AssignmentRow, "matter_id" | "opened_by">
+) => boolean;
+
+/** `IsHeld` as read now, once a tick. */
+export function readIsHeld(): IsHeld {
+  const isOwnerHolding = readIsOwnerHolding();
+  const isOut = readIsOutMatter();
+  return (s) =>
+    isOwnerHolding(s.matter_id) ||
+    (s.opened_by === "desk" && isOut(s.matter_id));
+}
+
+/** Whether his `direct` holds on an event of an assignment on `matter` (`readIsDirect`, read once a tick). */
+export type IsDirect = ReturnType<typeof readIsDirect>;
+
+/** The events of his own answer to a card: they wake its agent first. */
+const HIS_ANSWER = [DECISION_ANSWERED, DECISION_REVISION_ASKED];
+
+/**
+ * When assignment `s` would next wake and why (`nextWakeOf`), as read now, with its rank: his answer 0, a first turn 1,
+ * any other 2. Null before a move's commit, or while he holds its matter and nothing of his came (`isHeld` and
+ * `isDirect` read once a tick). The one wake rule: `dueOf` (`wake-due.ts`) adds that its agent is free,
+ * `steerRunningTurns` reads it for a busy agent's other assignments.
+ */
+export function assignmentWakeOf(
+  db: Desk["db"],
+  s: AssignmentRow,
+  isHeld: IsHeld,
+  isDirect: IsDirect
+) {
+  const m = moveOn(db, s);
+  if (m && !m.moved_at) {
+    // Before a move's commit nothing runs on what it moves.
+    return null;
+  }
+  // A committed move's turns name it until one begins (`unfinishedMoves`): its first, or a fresh one after a failed resume.
+  const move = m ? m.ask : null;
+  const turns = lastTurns(db, s.id);
+  // On a matter he holds, or a handed-out one under his `out`, only his own words or answer wake it and are handed: no
+  // deadline, no arrival; the rest stays queued for after his hand-back or his `out` lifted.
+  const held = isHeld(s);
+  const selectedEvents = wakingEventsOf(selectQueuedEvents(db, s.id), held);
+  const events: EventRow[] = selectedEvents.map((e) => ({
+    event_id: e.eventId,
+    name: e.name,
+    payload: e.payload,
+    received_at: e.receivedAt,
+  }));
+  const d =
+    held && events.length === 0
+      ? null
+      : nextWakeOf(
+          s,
+          turns,
+          events,
+          settleMsOf(filtersOf(s), readPreferences().wakeSettleSeconds),
+          (e) => isDirect(s.matter_id, e.payload)
+        );
+  if (!d) {
+    return null;
+  }
+  const isFirst = turns.length === 0;
+  // His answer (or his change asked of a card) first; a contest or a lapse (also at once) goes with the first turns.
+  let rank = 2;
+  if (events.some((e) => HIS_ANSWER.includes(e.name))) {
+    rank = 0;
+  } else if (d.cause === "answer" || isFirst || move) {
+    rank = 1;
+  }
+  return { ...d, events, isFirst, move, rank, s, selectedEvents };
 }

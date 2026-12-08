@@ -7,8 +7,8 @@ import { HOME } from "../core/platform";
 import { agentOf } from "../desk-store/desk-read";
 import { agentsNow } from "../host/agents-now";
 import { agentLine } from "../host/registered-agents";
-import { wakeDue } from "./desk-clock";
 import { advance, setup } from "./test-support/test-desk";
+import { wakeDue } from "./wakes/wake-due";
 
 // The 22 Nov incident: his Claude app kept a process on an agent's session for hours, and its wakes waited silently.
 // A wake on a session open outside the desk still waits, and now says so: one log line per opening, and the agent's

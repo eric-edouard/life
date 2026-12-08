@@ -14,19 +14,14 @@ import {
   lastTurns,
   MAIN_ASK,
   modelOf,
+  type SelectedEvent,
   type TurnRow,
   turnOf,
 } from "../../desk-store/desk-read";
+import { MAIN_QUESTION } from "../../events/events";
 import { inForceOf } from "../../memory/instructions";
 import type { TurnOutcome } from "../../records/registered-agent";
 import { commitAgentFiles, rulesOf, stopOpenRun } from "../door/agent-actions";
-import {
-  defaultWaitOf,
-  failuresOf,
-  HIS_WORDS,
-  MAX_HANDED,
-} from "../door/agent-wait";
-import { MAIN_QUESTION } from "../door/main-questions";
 import {
   type Run,
   type RunEnd,
@@ -43,10 +38,15 @@ import {
 } from "../store/desk-writes";
 import { codingFolderOf } from "../t3/coding-worktree";
 import {
+  defaultWaitOf,
+  failuresOf,
+  HIS_WORDS,
+  MAX_HANDED,
+} from "../wakes/wake-rule";
+import {
   activeTurnOf,
   drivenTurnOf,
   refusedStepAt,
-  type SelectedEvent,
   trackActiveTurn,
   unwatchTurn,
 } from "./active-turns";

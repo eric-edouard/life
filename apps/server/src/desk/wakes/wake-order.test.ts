@@ -7,10 +7,11 @@ import {
   answerAgentQuestion,
   requestDecision,
 } from "../../memory/decisions/agent-questions";
-import { pollAnswers, wakeDue } from "../desk-clock";
+import { pollAnswers } from "../decisions/answer-poll";
 import { register } from "../door/agent-actions";
 import { moveAssignment } from "../store/desk-writes";
 import { advance, ahead, on, setup } from "../test-support/test-desk";
+import { wakeDue } from "./wake-due";
 
 // Which turn starts, and for whom (one due rule, `dueOf`): his answer first, only for the agent holding the assignment
 // now, never lost while its agent is stopped (decision 78's plan, rules 2 and 9). Made up.

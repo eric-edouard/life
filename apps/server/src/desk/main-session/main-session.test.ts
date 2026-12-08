@@ -32,7 +32,6 @@ import type { MainSessionLine } from "../../records/main-session-wire";
 import type { AgentChange } from "../../records/registered-agent";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import { receiveComplaints } from "../caretaker/complaint-intake";
-import { wakeDue } from "../desk-clock";
 import { openAssignment, register, rulesOf } from "../door/agent-actions";
 import { applyAgentChanges } from "../door/agent-changes";
 import { doorFetch } from "../door/desk-door";
@@ -47,6 +46,7 @@ import {
   setup,
   type TestDesk,
 } from "../test-support/test-desk";
+import { wakeDue } from "../wakes/wake-due";
 import { askMainSession, keepMainSession } from "./main-session";
 import { readMainBrief, SETUP_INTERVIEW } from "./main-session-prompt";
 import { endWithinLimit } from "./main-turn-limit";

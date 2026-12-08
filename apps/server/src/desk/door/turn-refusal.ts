@@ -12,7 +12,7 @@ import {
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { drivenTurnOf, refusedStepAt } from "../agent-turns/active-turns";
 import type { Desk } from "../store/desk-writes";
-import { isHoldingHisWords } from "./agent-wait";
+import { isHoldingHisWords } from "../wakes/wake-rule";
 import { hasUnreadQuestion } from "./main-questions";
 
 // What an agent's turn may call at the door (`door-mcp.ts` asks it before each tool): one rule over its turn's state,
