@@ -9,7 +9,7 @@ import { clock, isMeasuredCopy } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { logEvents, logFileOf } from "../../core/log";
 import { endWithDriver } from "../../core/proc";
-import { askDesk } from "../../host/http/mcp-main-session";
+import { askDesk } from "../../host/http/tools/agent-tools";
 import { RUNTIMES } from "../desk-helper";
 import { openDoor } from "../door/desk-door";
 import { openDesk } from "../store/desk-writes";

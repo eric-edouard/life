@@ -52,9 +52,9 @@ import { stage } from "./export";
 import { gateway } from "./gateway";
 import { connectorOrigin, phonePairProblemOf } from "./http/http";
 import { macLinkAddress } from "./http/mac-link";
-import { askDesk } from "./http/mcp-main-session";
 import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
+import { askDesk } from "./http/tools/agent-tools";
 import {
   ENGINE_CHOICES,
   engineSettingsOf,

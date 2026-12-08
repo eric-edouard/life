@@ -14,7 +14,7 @@ public final class PictureCache {
     /// Ids asked of Life since launch, so a picture Life does not have is asked once, not on every read.
     @ObservationIgnored private var asked: Set<String> = []
 
-    /// At most this many ids in one call (`MAX_IDS`, `host/http/mcp-people.ts`).
+    /// At most this many ids in one call (`MAX_IDS`, `host/http/tools/memory-read-tools.ts`).
     static let batch = 64
 
     public init(directory: URL, api: (any LifeAPI)? = nil) {

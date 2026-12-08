@@ -79,13 +79,6 @@ const LONG_LINES: Record<string, number> = {
   "apps/server/src/desk/door/door-mcp.ts": 9,
   "apps/server/src/host/change-registered-agent.ts": 1,
   "apps/server/src/host/command.ts": 1,
-  "apps/server/src/host/http/mcp-action-log.ts": 1,
-  "apps/server/src/host/http/mcp-answer-decision.ts": 1,
-  "apps/server/src/host/http/mcp-deletions.ts": 1,
-  "apps/server/src/host/http/mcp-integrations.ts": 1,
-  "apps/server/src/host/http/mcp-main-session.ts": 3,
-  "apps/server/src/host/http/mcp-spending.ts": 1,
-  "apps/server/src/host/http/mcp.ts": 15,
   "apps/server/src/memory/decisions/decision-request.ts": 6,
   "apps/server/src/memory/needs.ts": 5,
   "apps/server/src/models/prompt-parts.ts": 1,
@@ -240,7 +233,7 @@ test("only the payments backend imports money, and only money.ts runs the money 
 // goal (`change-registered-agent.ts`) record one.
 test("forward and recordCorrection have only their known importers", () => {
   expect(importers(["forward"], "voice-corrections")).toEqual([
-    "apps/server/src/host/http/mcp.ts",
+    "apps/server/src/host/http/tools/his-word-tools.ts",
   ]);
   expect(importers(["recordCorrection"], "memory-files")).toEqual([
     "apps/server/src/host/change-registered-agent.ts",
@@ -250,11 +243,11 @@ test("forward and recordCorrection have only their known importers", () => {
   ]);
   expect(importers(["recordHisCorrection"], "correct-matter")).toEqual([
     "apps/server/src/host/command.ts",
-    "apps/server/src/host/http/mcp.ts",
+    "apps/server/src/host/http/tools/his-word-tools.ts",
   ]);
   expect(importers(["correctByHisWord"], "correct-matter")).toEqual([
     "apps/server/src/desk/door/door-mcp.ts",
-    "apps/server/src/host/http/mcp.ts",
+    "apps/server/src/host/http/tools/his-word-tools.ts",
   ]);
 });
 

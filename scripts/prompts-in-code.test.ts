@@ -13,18 +13,21 @@ const LONG = 300;
 
 /**
  * The files that still hold such prose and exactly how many, so none grows back: a file that loses some lowers its
- * count here. Tool descriptions (door-mcp, the connector's mcp*, events, card-request, needs, answer-blocks) stay short
+ * count here. Tool descriptions (door-mcp, the connector's mcp* and tools/, events, card-request, needs, answer-blocks) stay short
  * (each tool's whole answer is its `ask/` page); oauth's page is a page, not an instruction, and the owner rule
  * itself is the one rule `promptText` puts first.
  */
 const STILL_IN_CODE: Record<string, number> = {
   "apps/server/src/desk/door/door-mcp.ts": 8,
   "apps/server/src/events/events.ts": 2,
-  "apps/server/src/host/http/mcp-action-log.ts": 2,
-  "apps/server/src/host/http/mcp-answer-decision.ts": 1,
-  "apps/server/src/host/http/mcp-main-session.ts": 2,
-  "apps/server/src/host/http/mcp.ts": 8,
+  "apps/server/src/host/http/mcp.ts": 1,
   "apps/server/src/host/http/oauth.ts": 1,
+  "apps/server/src/host/http/tools/agent-tools.ts": 3,
+  "apps/server/src/host/http/tools/decision-tools.ts": 4,
+  "apps/server/src/host/http/tools/event-tools.ts": 2,
+  "apps/server/src/host/http/tools/life-status-tools.ts": 1,
+  "apps/server/src/host/http/tools/matter-tools.ts": 1,
+  "apps/server/src/host/http/tools/memory-read-tools.ts": 1,
   "apps/server/src/memory/decisions/decision-request.ts": 6,
   "apps/server/src/memory/needs.ts": 4,
   "apps/server/src/models/prompt-parts.ts": 1,
