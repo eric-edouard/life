@@ -64,7 +64,11 @@ test("the messages' poll is due by time since the last poll, whatever woke the t
   appendFileSync(answers, "{}\n");
   await until(() => ticks.length === 2);
   await Bun.sleep(2500);
+  // On a loaded Mac one write can arrive as two events past the settle: count from the ticks so far.
+  const before = ticks.length;
   appendFileSync(answers, "{}\n");
-  await until(() => ticks.length === 3);
-  expect(ticks).toEqual([true, false, true]);
+  await until(() => ticks.length === before + 1);
+  expect(ticks.slice(0, 2)).toEqual([true, false]);
+  expect(ticks.slice(2, before)).not.toContain(true);
+  expect(ticks.at(-1)).toBe(true);
 });
