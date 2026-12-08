@@ -284,7 +284,10 @@ function advancesOf(c: ChatMarksChange, messagingOf: MessagingOf) {
   });
 }
 
-/** Read-through after `advances`, each entry at or behind the network's own read through dropped (one read per source). */
+/**
+ * Read-through after `advances`, each entry at or behind the network's own read through dropped (one read per source).
+ * A network whose store can't be read keeps its entries, so one unreadable store never blocks reads in the others.
+ */
 function readThroughAfter(
   file: ChatReadThroughFile,
   advances: { at: ChatCursor; ref: string }[],
@@ -302,7 +305,12 @@ function readThroughAfter(
       continue;
     }
     const keyOf = (ref: string) => messaging.chatKeyOf(chatOf(ref).chat);
-    const network = messaging.readThrough([...new Set(refs.map(keyOf))]);
+    let network: ReturnType<MessagingReads["readThrough"]>;
+    try {
+      network = messaging.readThrough([...new Set(refs.map(keyOf))]);
+    } catch {
+      continue;
+    }
     for (const ref of refs) {
       const mine = network.get(keyOf(ref))?.mine;
       const at = chats[ref];
@@ -384,6 +392,11 @@ export function changeChatMarks(
     const before = readMarksFile();
     const after = marksAfter(before, change);
     const advances = advancesOf(change, messagingOf);
+    // Every read that can throw runs before the first write, so the change lands whole or not at all.
+    const through =
+      advances.length > 0
+        ? readThroughAfter(readReadThroughFile(), advances, messagingOf)
+        : readReadThroughFile();
     if (
       JSON.stringify([before.chats, before.people, before.sources]) !==
       JSON.stringify([after.chats, after.people, after.sources])
@@ -394,9 +407,7 @@ export function changeChatMarks(
         clientNameOf(by.clientId) ?? `the app ${by.clientId}`
       );
     }
-    let through = readReadThroughFile();
     if (advances.length > 0) {
-      through = readThroughAfter(through, advances, messagingOf);
       writeJson(CHAT_READ_THROUGH, through);
     }
     return Promise.resolve({

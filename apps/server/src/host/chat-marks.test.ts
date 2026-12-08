@@ -217,6 +217,40 @@ test("read-through: at or behind the network's own drops the entry, past it keep
   expect(readOwnerChanges()).toEqual([]);
 });
 
+test("an unreadable network keeps its read-through entries and blocks no read elsewhere; both files land together", async () => {
+  await change({
+    chats: [{ chat: MAI, readInLifeThrough: "msg:line|m1" }],
+    markedUnread: true,
+  });
+  const lineDown = (source: string) =>
+    source === "line"
+      ? ({
+          ...fake,
+          readThrough: () => {
+            throw new Error("line store unreadable");
+          },
+        } as MessagingReads)
+      : fake;
+  await changeChatMarks(
+    {
+      chats: [{ chat: MAI, readInLifeThrough: "msg:line|m2" }],
+      markedUnread: false,
+    },
+    PHONE,
+    lineDown
+  );
+  expect(marksFile().chats[MAI]).toBeUndefined();
+  expect(readChatReadThrough(lineDown).chats[MAI]?.id).toBe("m2");
+  await changeChatMarks(
+    { chats: [{ chat: BEN, readInLifeThrough: "msg:whatsapp|m3" }] },
+    PHONE,
+    lineDown
+  );
+  expect(Object.keys(readChatReadThrough(lineDown).chats).sort()).toEqual(
+    [BEN, MAI].sort()
+  );
+});
+
 test("each mark is one owner change naming the app's OAuth client; a read clearing marked unread is none", async () => {
   await change({ chats: [{ chat: BEN }], pinned: 1 }, CLAUDE);
   await change({ chats: [{ chat: BEN }], mutedUntil: "always" });
