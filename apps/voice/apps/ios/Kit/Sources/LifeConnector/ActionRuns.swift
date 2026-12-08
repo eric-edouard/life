@@ -82,11 +82,13 @@ public final class ActionRuns<Key: Hashable & Sendable> {
     }
 
     /// Runs `request`, his answer on its card, as `perform` does, held as the card's running answer until it ends
-    /// (`runningAnswer`): true when it ended on the Mac's silence.
+    /// (`runningAnswer`): true when it ended on the Mac's silence. A second answer while one runs under `key` is ignored
+    /// and leaves the running one's entry.
     @discardableResult public func performAnswer(
         _ request: AnswerRequest, under key: Key, tap: String,
         _ body: @escaping @Sendable (@escaping LifeActions.Emit) async -> Void
     ) async -> Bool {
+        guard book[key]?.isRunning != true else { return false }
         let token = UUID()
         answers[request.ref] = (token, request)
         defer {

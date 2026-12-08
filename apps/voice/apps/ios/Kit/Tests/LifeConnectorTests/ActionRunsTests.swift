@@ -89,3 +89,56 @@ private final class Clock: Sendable {
     // The run begun under the earlier pairing traces nothing at its end.
     #expect(traces.ended.map(\.tap) == ["tap-1"])
 }
+
+/// A second answer on a card while one runs under its key is ignored, and the running one stays the card's answer.
+@MainActor @Test func aSecondAnswerOnARunningCardIsIgnored() async {
+    let (clock, traces) = (Clock(), Traces())
+    let book = runs(clock, traces)
+    let send = AnswerRequest(ref: "obs_1", options: ["send"])
+    let later = AnswerRequest(ref: "obs_1", options: ["later"])
+    await book.performAnswer(send, under: "answer:obs_1", tap: "tap-1") { emit in
+        emit(.started)
+        let again = await book.performAnswer(later, under: "answer:obs_1", tap: "tap-2") { _ in
+            Issue.record("a second answer ran")
+        }
+        #expect(!again)
+        await MainActor.run { #expect(book.runningAnswer(on: "obs_1") == send) }
+        emit(.succeeded(.recorded))
+    }
+    #expect(book.runningAnswer(on: "obs_1") == nil)
+}
+
+/// An answer silenced by the Mac that ends late leaves a newer answer on the same card running.
+@MainActor @Test func aSilencedAnswersLateEndLeavesANewerAnswerRunning() async {
+    let (clock, traces) = (Clock(), Traces())
+    let book = runs(clock, traces)
+    let send = AnswerRequest(ref: "obs_1", options: ["send"])
+    let later = AnswerRequest(ref: "obs_1", options: ["later"])
+    let (firstEnds, endFirst) = AsyncStream.makeStream(of: Void.self)
+    let (secondEnds, endSecond) = AsyncStream.makeStream(of: Void.self)
+    let first = Task {
+        await book.performAnswer(send, under: "answer:obs_1", tap: "tap-1") { emit in
+            emit(.started)
+            for await _ in firstEnds {}
+        }
+    }
+    while book["answer:obs_1"]?.isRunning != true { try? await Task.sleep(for: .milliseconds(5)) }
+    clock.pass(MacSilence.noAnswerAfter + 1)
+    while book["answer:obs_1"]?.isRunning == true { try? await Task.sleep(for: .milliseconds(5)) }
+
+    let second = Task {
+        await book.performAnswer(later, under: "answer:obs_1", tap: "tap-2") { emit in
+            emit(.started)
+            for await _ in secondEnds {}
+            emit(.succeeded(.recorded))
+        }
+    }
+    while book.runningAnswer(on: "obs_1") != later { try? await Task.sleep(for: .milliseconds(5)) }
+    endFirst.finish()
+    #expect(await first.value)
+    #expect(book.runningAnswer(on: "obs_1") == later)
+
+    endSecond.finish()
+    #expect(await !second.value)
+    #expect(book.runningAnswer(on: "obs_1") == nil)
+}
