@@ -7,7 +7,7 @@ import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { DESK_AGENT } from "../../core/names";
 import { queuedEvents } from "../../desk-store/desk-read";
-import type { Messaging } from "../../events/events";
+import type { ListenedSource } from "../../events/events";
 import {
   DECISIONS,
   DECISIONS_VERSION,
@@ -45,7 +45,7 @@ const sourceOf = (
     name,
     read: (since: Date) => list.filter((e) => e.at >= since.toISOString()),
     silentAfter: 0,
-  }) as Messaging;
+  }) as ListenedSource;
 
 test("a wait omitting `from_me` wakes on the owner's own message; `from_me: false` does not", async () => {
   const { desk, waiting } = setup();

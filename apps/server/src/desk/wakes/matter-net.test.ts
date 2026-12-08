@@ -11,7 +11,7 @@ import {
   queuedEvents,
 } from "../../desk-store/desk-read";
 import { hasLiveMatterLease } from "../../desk-store/move-read";
-import type { Messaging } from "../../events/events";
+import type { ListenedSource } from "../../events/events";
 import { asksFor } from "../../host/asks";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
@@ -92,7 +92,7 @@ function setup() {
         name: "whatsapp",
         read: () => messages,
         silentAfter: 0,
-      } as Messaging,
+      } as ListenedSource,
     ],
   };
   let page = asksFor(DESK_AGENT);

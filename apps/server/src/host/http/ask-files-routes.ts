@@ -15,7 +15,7 @@ import { MAX_FILES } from "../../memory/draft";
 import { readVerifiedFile } from "../../memory/draft-send";
 import { deletionsNow } from "../../memory/memory-files";
 import { isGoneOf } from "../life-thread";
-import type { Verify } from "./auth";
+import { isHis, type Verify } from "./auth";
 import { text } from "./http";
 
 // Ask Life's files on the connector (his ask of 5 Dec 2026), his app's token only, never a paired agent's: `POST /files`
@@ -29,17 +29,6 @@ const ID = /^file_[0-9a-f]{64}$/;
 
 /** `/files` behind `verify`: his own app's token (no agent claim), else 401 or 403. */
 export function askFileRoutes(verify: Verify) {
-  const isHis = async (header: string | undefined) => {
-    const auth = await verify(
-      header?.startsWith("Bearer ") ? header.slice(7) : ""
-    );
-    if ("refusal" in auth) {
-      return auth.refusal === "forbidden"
-        ? text("forbidden", 403)
-        : text("unauthorized", 401);
-    }
-    return auth.extra?.agent ? text("his app's token only", 403) : undefined;
-  };
   return new Hono()
     .post(
       "/files",
@@ -48,7 +37,7 @@ export function askFileRoutes(verify: Verify) {
         onError: () => text("over 25 MiB", 413),
       }),
       async (c) => {
-        const refused = await isHis(c.req.header("authorization"));
+        const refused = await isHis(verify, c.req.header("authorization"));
         if (refused) {
           return refused;
         }
@@ -60,7 +49,7 @@ export function askFileRoutes(verify: Verify) {
       }
     )
     .get("/files/:id", async (c) => {
-      const refused = await isHis(c.req.header("authorization"));
+      const refused = await isHis(verify, c.req.header("authorization"));
       if (refused) {
         return refused;
       }
@@ -79,7 +68,7 @@ export function askFileRoutes(verify: Verify) {
       return downloadOf(Bun.file(file.path), file.name, file.type);
     })
     .get("/files/:card/:n", async (c) => {
-      const refused = await isHis(c.req.header("authorization"));
+      const refused = await isHis(verify, c.req.header("authorization"));
       if (refused) {
         return refused;
       }

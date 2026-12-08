@@ -12,7 +12,7 @@ import {
 } from "../events/event-channels";
 import { type Matchable, matcherOf } from "../events/event-match";
 import {
-  type Messaging,
+  type ListenedSource,
   messageMatchableOf,
   readMessageEvents,
 } from "../events/events";
@@ -451,7 +451,7 @@ export async function lookForMatterWaits(
     indexFile?: string;
     logFile?: string;
     people?: People;
-    sources?: Messaging[];
+    sources?: ListenedSource[];
   } = {}
 ) {
   if (looking && !opts.cursorFile) {

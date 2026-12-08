@@ -1,0 +1,259 @@
+import type { Database } from "bun:sqlite";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { parse } from "yaml";
+import { MACHINE_DIR } from "../core/platform";
+import { SECRETS } from "../core/secret";
+import { openReadOnly } from "../core/sqlite";
+import type { Picture } from "./contract";
+import type { RoomFeatures } from "./matrix-content";
+
+// The bridges' local Matrix homeserver (docs/use/bridges.md): its rooms and their features, each bridge's config and
+// database, the ghosts a bridge makes, and the one join of a room (`joinRoom`). A bridge's logins are
+// `sources/matrix-login.ts`, the one Matrix send `sources/matrix-send.ts`; reading the bridges' messages is
+// `sources/bridged.ts`.
+
+/** Each bridge's folder: its config (the provisioning secret), its database (its rooms); and the homeserver's. */
+export const BRIDGES = join(MACHINE_DIR, "bridges");
+/** The homeserver's name: every user id on it ends `:life.local`. */
+export const SERVER = "life.local";
+/** His account on the homeserver. */
+export const OWNER = `@owner:${SERVER}`;
+/** A Matrix user id on the homeserver. */
+export const userOn = (localpart: string) => `@${localpart}:${SERVER}`;
+
+/** A YAML file's content, the one reader of bridge and homeserver configs. */
+export const readYaml = (path: string) =>
+  parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+
+/** A bridge's own config (`config.yaml`), the one place its settings are read from: never copied. */
+export const configOf = (bridge: string) =>
+  readYaml(join(BRIDGES, bridge, "config.yaml")) as {
+    appservice?: {
+      bot?: { username?: string };
+      port?: number;
+      username_template?: string;
+    };
+    provisioning?: { shared_secret?: string };
+  };
+/** The homeserver's address on this Mac. */
+export const HOMESERVER_URL = "http://127.0.0.1:8008";
+
+/** His account on the homeserver as `bun life bridge` saved it (`SECRETS.matrix`); empty before it is set up. */
+export const readOwnerAccount = (): { password?: string; token?: string } =>
+  existsSync(SECRETS.matrix)
+    ? JSON.parse(readFileSync(SECRETS.matrix, "utf8"))
+    : {};
+
+/** The homeserver's database. */
+export const SYNAPSE = join(BRIDGES, "synapse", "homeserver.db");
+
+/** An `mxc://<server>/<id>` file at the homeserver's own copy (`media_store/local_content/<2>/<2>/<rest>`). */
+const MXC = /^mxc:\/\/[^/]+\/(.{2})(.{2})(.+)$/;
+export const mediaOf = (url: string, synapse = SYNAPSE) => {
+  const m = url.match(MXC);
+  return m?.[3]
+    ? join(
+        dirname(synapse),
+        "media_store/local_content",
+        `${m[1]}`,
+        `${m[2]}`,
+        m[3]
+      )
+    : undefined;
+};
+
+/**
+ * The pictures a bridge's ghosts show (their avatars, kept by the homeserver), from the bridge's own record of each:
+ * by Life's senders for its network id (`sendersOf`, by default its localpart, as `bridged.ts` reads a sender) and its
+ * username when the bridge keeps one (an export names people by it). Throws when the bridge's database is gone: the
+ * caller keeps what it had.
+ */
+export function ghostPicturesOf(
+  bridge: string,
+  sendersOf = (id: string) => [localpartOf(id)],
+  bridges = BRIDGES,
+  synapse = SYNAPSE
+): Picture[] {
+  const pictures = withBridgeDb(
+    bridge,
+    (db) =>
+      db
+        .query<{ id: string; metadata: string | null; url: string }, []>(
+          "select id, avatar_mxc as url, metadata from ghost where avatar_mxc like 'mxc://%'"
+        )
+        .all()
+        .flatMap((r) => {
+          const file = mediaOf(r.url, synapse);
+          if (!(file && existsSync(file))) {
+            return [];
+          }
+          const { username } = JSON.parse(r.metadata ?? "{}") as {
+            username?: string;
+          };
+          return [
+            {
+              bytes: readFileSync(file),
+              handles: [...sendersOf(r.id), ...(username ? [username] : [])],
+            },
+          ];
+        }),
+    bridges
+  );
+  if (!pictures) {
+    throw new Error(`${bridge}: no bridge database`);
+  }
+  return pictures;
+}
+
+/** The homeserver's database opened for `read`; none when it isn't on this Mac. */
+export function withHomeserver<T>(synapse: string, read: (hs: Database) => T) {
+  if (!existsSync(synapse)) {
+    return;
+  }
+  const hs = openReadOnly(synapse);
+  try {
+    return read(hs);
+  } finally {
+    hs.close();
+  }
+}
+
+/** A bridge's own database (`<bridges>/<bridge>/<bridge>.db`) opened for `read`; none when the bridge isn't on this Mac. */
+export function withBridgeDb<T>(
+  bridge: string,
+  read: (db: Database) => T,
+  bridges = BRIDGES
+) {
+  const file = join(bridges, bridge, `${bridge}.db`);
+  if (!existsSync(file)) {
+    return;
+  }
+  const db = openReadOnly(file);
+  try {
+    return read(db);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * The rooms on Life's homeserver (a room's id has no server part since room version 12, so only the homeserver can say
+ * which are its own); the homeserver is never made again, so the set only grows. One read per call, never per event.
+ */
+export function readHomeserverRooms(synapse = SYNAPSE) {
+  return (
+    withHomeserver(synapse, (hs) =>
+      hs
+        .query<{ room: string }, []>("select room_id as room from rooms")
+        .all()
+        .map((r) => r.room)
+    ) ?? []
+  );
+}
+
+/**
+ * What the bridge says the room takes: the content of its `com.beeper.room_features` state event, none when it never
+ * sent one (a room not opened yet). Read from the homeserver, never from a table of ours.
+ */
+export function roomFeaturesOf(room: string, synapse = SYNAPSE) {
+  return withHomeserver(synapse, (hs) => {
+    const row = hs
+      .query<{ json: string }, [string]>(
+        `select j.json from current_state_events c join event_json j on j.event_id = c.event_id
+          where c.room_id = ? and c.type = 'com.beeper.room_features' limit 1`
+      )
+      .get(room);
+    return row
+      ? (JSON.parse(row.json).content as RoomFeatures | undefined)
+      : undefined;
+  });
+}
+
+/**
+ * How many people a bridged room holds, him included: its joined ghosts (`ghost`, the bridge's ghost of an empty
+ * localpart, gives their common start), so neither his Matrix account nor the bridge's bot counts; none without the
+ * homeserver.
+ */
+export function roomPeopleOf(room: string, ghost: string, synapse = SYNAPSE) {
+  const prefix = ghost.slice(0, -`:${SERVER}`.length);
+  return withHomeserver(
+    synapse,
+    (hs) =>
+      hs
+        .query<{ n: number }, [string, number, string]>(
+          `select count(*) as n from current_state_events
+            where room_id = ? and type = 'm.room.member' and membership = 'join' and substr(state_key, 1, ?) = ?`
+        )
+        .get(room, prefix.length, prefix)?.n
+  );
+}
+
+/**
+ * A Matrix user id's localpart as a bridge writes it from a network id (mautrix's `EncodeUserLocalpart`): lowercase,
+ * digits and `-./` kept, an uppercase letter as `_` and itself lowercased, `_` doubled, anything else `=` and its hex.
+ */
+const KEPT = /[a-z0-9\-./]/;
+const UPPER = /[A-Z]/;
+export const localpartOf = (id: string) =>
+  [...id]
+    .map((c) => {
+      if (KEPT.test(c)) {
+        return c;
+      }
+      if (UPPER.test(c)) {
+        return `_${c.toLowerCase()}`;
+      }
+      return c === "_"
+        ? "__"
+        : [...new TextEncoder().encode(c)]
+            .map((b) => `=${b.toString(16).padStart(2, "0")}`)
+            .join("");
+    })
+    .join("");
+
+/** The Matrix user a bridge makes for a network user whose id's localpart is `localpart` (its `username_template`, from its own config). */
+export const ghostOf = (bridge: string, localpart: string) =>
+  userOn(
+    (
+      configOf(bridge).appservice?.username_template ?? `${bridge}_{{.}}`
+    ).replace("{{.}}", localpart)
+  );
+
+/** A hung bridge fails a call after 10 s. */
+export const CALL_MS = 10_000;
+
+/** A call to the homeserver or a bridge as `auth`; throws `<status> <error>` when it refuses or answers nothing readable. */
+export async function matrixCall(
+  url: string,
+  auth: string,
+  init: RequestInit = {}
+) {
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(CALL_MS),
+    ...init,
+    headers: {
+      Authorization: `Bearer ${auth}`,
+      "Content-Type": "application/json",
+    },
+  });
+  const body = await res.json().catch(() => undefined); // Unreadable: failed.
+  if (!(res.ok && body)) {
+    throw new Error(`${res.status} ${body?.error ?? body?.errcode ?? url}`);
+  }
+  return body as Record<string, unknown>;
+}
+
+/**
+ * Joins `room` as him (his `token` on the homeserver at `homeserver`): he is only invited to most rooms the bridges
+ * made, and joining is the same call whether or not he is in. The one join (`scripts/imports.test.ts`).
+ */
+export const joinRoom = (
+  room: string,
+  { homeserver, token }: { homeserver: string; token: string }
+) =>
+  matrixCall(
+    `${homeserver}/_matrix/client/v3/join/${encodeURIComponent(room)}`,
+    token,
+    { body: "{}", method: "POST" }
+  );

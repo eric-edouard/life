@@ -184,18 +184,19 @@ const HEAR_VOICE_NOTES_MS = 60_000;
 // The extension's provisional error code for an unknown event name.
 export const NOT_FOUND = -32_023;
 
-export type Messaging = Descriptor & {
+/** A chat or mail source whose new messages reach agents as `message.received`: it says what it wrote after a row. */
+export type ListenedSource = Descriptor & {
   incoming: NonNullable<Descriptor["incoming"]>;
   kind: "chat" | "mail";
   read: (since: Date) => SourceEvent[];
 };
 
 /** Whether a source's new messages can wake a wait: a chat or mail app that says what it wrote after a row. */
-const isListened = (s: Descriptor): s is Messaging =>
+const isListened = (s: Descriptor): s is ListenedSource =>
   (s.kind === "chat" || s.kind === "mail") && Boolean(s.incoming);
 
 /** The sources with events now: on, readable and listened. */
-const messaging = () => readySources().filter(isListened);
+const listenedSources = () => readySources().filter(isListened);
 
 /**
  * The apps a message wait may name: every listened source he turned on, readable this second or not. One that cannot
@@ -525,7 +526,7 @@ export const PollParams = z.object({
  * as `read` makes them: a row it skips (a newsletter, a draft) is no message. With no `from`, none: the cursor starts at
  * the source's end, now.
  */
-function readNewMessages(s: Messaging, from: number | undefined) {
+function readNewMessages(s: ListenedSource, from: number | undefined) {
   const { end, rows } = s.incoming(from);
   // No cursor yet, or Mail rebuilt its index (renumbered): start at its end, and say so on a rebuild.
   if (from === undefined || from > end) {
@@ -617,7 +618,7 @@ export async function readMessageEvents<T>(
   max: number,
   people: People,
   item: (m: MessagePayload, e: SourceEvent) => T | null,
-  sources = messaging()
+  sources = listenedSources()
 ) {
   const at = parseCursor(cursor ?? undefined);
   let truncated = false;
@@ -681,10 +682,10 @@ export async function readMessageEvents<T>(
 /** The messages matching `arguments` past `cursor`. */
 export async function pollMessagesReceived(
   p: z.infer<typeof PollParams>,
-  readable?: Messaging[],
-  turnedOn?: Messaging[]
+  readable?: ListenedSource[],
+  turnedOn?: ListenedSource[]
 ) {
-  const sources = readable ?? messaging();
+  const sources = readable ?? listenedSources();
   const names =
     turnedOn?.map((s) => s.name) ??
     (readable ? sources.map((s) => s.name) : listenedNames());

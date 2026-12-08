@@ -26,10 +26,7 @@ import {
   configOf,
   ghostOf,
   ghostPicturesOf,
-  isBridgeAdded,
   localpartOf,
-  loginIdsOf,
-  matrixSend,
   mediaOf,
   OWNER,
   readHomeserverRooms,
@@ -37,7 +34,9 @@ import {
   SYNAPSE,
   userOn,
   withBridgeDb,
-} from "./matrix";
+} from "./matrix-homeserver";
+import { isBridgeAdded, loginIdsOf } from "./matrix-login";
+import { matrixSend } from "./matrix-send";
 import type { CallNotice, Network } from "./networks";
 
 // A network bridged on his local homeserver (LINE, Instagram, Messenger: docs/use/bridges.md), read from Life's own archive. The

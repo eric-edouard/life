@@ -4,12 +4,12 @@ import { WINDOWS } from "../core/platform";
 import {
   isBridgeAdded,
   type LoginStep,
-  REFUSED,
   readLogins,
   signInOf,
   startLogin,
   submitLoginStep,
-} from "../sources/matrix";
+} from "../sources/matrix-login";
+import { REFUSED } from "../sources/matrix-send";
 import { NETWORKS, type Network } from "../sources/networks";
 import { rememberForm } from "../sources/remembered-sign-in";
 import { pendingAppKeys } from "./app-keys";

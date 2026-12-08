@@ -1,4 +1,5 @@
 import { clock } from "../core/clock";
+import { isIntegrationWorking } from "./integration-health";
 import { networkIntegrationsOf, readIntegrationReads } from "./integrations";
 
 // `bun life bridge` without a verb (docs/use/bridges.md): every messaging integration that is on, one line each: ✓ when
@@ -19,7 +20,7 @@ export async function messagingStatus() {
     return 0;
   }
   const lines = on.map((i) => {
-    const ok = i.state === "working" || i.state === "connecting";
+    const ok = isIntegrationWorking(i.state);
     const command = reads.bridges.get(i.id.slice("network:".length))?.command;
     return {
       ok,

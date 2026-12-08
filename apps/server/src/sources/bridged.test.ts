@@ -12,7 +12,7 @@ import {
   openBridged,
   readBridged,
 } from "./bridged";
-import { BRIDGES, localpartOf, SYNAPSE } from "./matrix";
+import { BRIDGES, localpartOf, SYNAPSE } from "./matrix-homeserver";
 import { NETWORKS, type Network } from "./networks";
 
 const BOT = "@linebot:life.local";

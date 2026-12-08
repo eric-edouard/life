@@ -450,7 +450,7 @@ test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits 
 
 test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked bridge is not reported broken (#1949)", async () => {
   const { readBridgeCheck } = await import("./bridge-check");
-  const matrixMod = await import("../sources/matrix");
+  const matrixMod = await import("../sources/matrix-login");
   const wa = NETWORKS.find((n) => n.name === "whatsapp");
   if (!wa) {
     throw new Error("missing whatsapp network");

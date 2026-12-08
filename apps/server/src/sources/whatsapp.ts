@@ -25,10 +25,10 @@ import {
   BRIDGES,
   ghostOf,
   ghostPicturesOf,
-  isBridgeAdded,
   localpartOf,
   withBridgeDb,
-} from "./matrix";
+} from "./matrix-homeserver";
+import { isBridgeAdded } from "./matrix-login";
 
 // The Mac app's own store, opened read-only by its copy into the archive.
 export const WHATSAPP = join(

@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { queuedEvents } from "../../desk-store/desk-read";
 import { paymentsChannelOf } from "../../events/event-channels";
-import type { Messaging } from "../../events/events";
+import type { ListenedSource } from "../../events/events";
 import type { Payment, PaymentsBackend } from "../../payments/contract";
 import type { EventFilter } from "../../records/registered-agent";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
@@ -197,7 +197,7 @@ test("a failing read queues nothing and the next wake says so", async () => {
 
 test("a wait refuses payments off, an unknown or off channel, and keys its channels cannot answer", async () => {
   const { desk, money, rewait } = await waitingOn({ channels: ["payments"] });
-  desk.sources = [{ ...chatSource([]), name: "phone" } as Messaging];
+  desk.sources = [{ ...chatSource([]), name: "phone" } as ListenedSource];
   const refusals = async (...filters: Partial<EventFilter>[]) =>
     (await Promise.all(filters.map((f) => rewait(f)))).map((r) =>
       "error" in r ? r.error : null

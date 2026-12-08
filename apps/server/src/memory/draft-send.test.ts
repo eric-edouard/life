@@ -16,7 +16,7 @@ import { OWNER_DATA_DIR } from "../core/paths";
 import type { SourceEvent } from "../records/source";
 import { ME } from "../records/truth";
 import type { Descriptor, Outgoing, SendPath } from "../sources/contract";
-import { BRIDGES } from "../sources/matrix";
+import { BRIDGES } from "../sources/matrix-homeserver";
 import { StoredDraft } from "./draft";
 import {
   chatTakesLinesOf,

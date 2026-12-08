@@ -25,6 +25,7 @@ const GOG_CONTACTS = GOG_KIND("contacts");
 const MONEY = /\["money",/;
 const MESSAGES_APP = /tell application "Messages"/;
 const MATRIX_SEND = /\/send\/|\/media\/v3\/upload/;
+const MATRIX_JOIN = /\/join\//;
 const BARE_IMPORTANCE = /importance\s*(?:[<>=!]=?=?)\s*\d|importance,\s*\d\)/;
 const DIRECT_CLOCK = /Date\.now\(\)|new Date\(\)/;
 const SECRET_COMPARE = /timingSafeEqual/;
@@ -202,11 +203,20 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
   expect(importers(["sendDraft"], "draft-send")).toEqual([
     "apps/server/src/memory/decisions/agent-questions.ts",
   ]);
-  expect(importers(["matrixSend"], "matrix")).toEqual([
+  expect(importers(["matrixSend"], "matrix-send")).toEqual([
     "apps/server/src/sources/bridged.ts",
     "apps/server/src/sources/whatsapp-source.ts",
   ]);
-  expect(running(MATRIX_SEND)).toEqual(["apps/server/src/sources/matrix.ts"]);
+  expect(running(MATRIX_SEND)).toEqual([
+    "apps/server/src/sources/matrix-send.ts",
+  ]);
+  // The one join of a room: only the send joins one.
+  expect(running(MATRIX_JOIN)).toEqual([
+    "apps/server/src/sources/matrix-homeserver.ts",
+  ]);
+  expect(importers(["joinRoom"], "matrix-homeserver")).toEqual([
+    "apps/server/src/sources/matrix-send.ts",
+  ]);
   // Each other send is wired into its source's descriptor alone.
   expect(importers(["gmailSend"], "gmail")).toEqual([
     "apps/server/src/sources/mail-sources.ts",

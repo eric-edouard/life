@@ -9,7 +9,7 @@ import {
   isBridgeLinked,
   readLogins,
   signInOf,
-} from "../sources/matrix";
+} from "../sources/matrix-login";
 import { NETWORKS, type Network } from "../sources/networks";
 import { needsAppKeys } from "./app-keys";
 

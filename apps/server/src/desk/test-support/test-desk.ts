@@ -9,7 +9,7 @@ import {
   handedCountOf,
   openTurn,
 } from "../../desk-store/desk-read";
-import type { Messaging } from "../../events/events";
+import type { ListenedSource } from "../../events/events";
 import { answerAgentQuestion } from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
 import * as memoryFiles from "../../memory/memory-files";
@@ -77,7 +77,7 @@ export const chatSource = (list: SourceEvent[]) =>
     name: "whatsapp",
     read: (since: Date) => list.filter((e) => e.at >= since.toISOString()),
     silentAfter: 0,
-  }) as Messaging;
+  }) as ListenedSource;
 
 /** A test's desk, its clock faked from `T0` until the test ends (call it in a test or `beforeEach`, never a file's top). */
 export function setup() {

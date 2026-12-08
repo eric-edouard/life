@@ -18,8 +18,8 @@ import { callMatchableOf, readEndedCalls } from "./ended-calls";
 import { matcherOf } from "./event-match";
 import {
   isWaitable,
+  type ListenedSource,
   MESSAGE_RECEIVED,
-  type Messaging,
   pollMessagesReceived,
 } from "./events";
 
@@ -40,7 +40,7 @@ function fake(
     name,
     read: (since: Date) => list.filter((e) => e.at >= since.toISOString()),
     silentAfter: 0,
-  } as Messaging;
+  } as ListenedSource;
 }
 
 let n = 0;
@@ -81,9 +81,9 @@ async function stores() {
 const at = (
   args: Record<string, unknown>,
   cursor: string,
-  sources: Messaging[],
+  sources: ListenedSource[],
   maxEvents?: number,
-  turnedOn?: Messaging[]
+  turnedOn?: ListenedSource[]
 ) =>
   pollMessagesReceived(
     {

@@ -3,13 +3,13 @@ import { join } from "node:path";
 import { clock, MIN } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { writePrivate } from "../../core/secret";
+import { BRIDGES } from "../../sources/matrix-homeserver";
 import {
-  BRIDGES,
   isBridgeAdded,
   type Login,
   readLogins,
   signInOf,
-} from "../../sources/matrix";
+} from "../../sources/matrix-login";
 import { NETWORKS } from "../../sources/networks";
 import { readPin } from "../../sources/remembered-sign-in";
 import {

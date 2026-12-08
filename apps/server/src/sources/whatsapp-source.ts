@@ -1,7 +1,7 @@
 import { HOUR } from "../core/clock";
 import { incomingArchived, readArchivedMessageAt } from "./archived";
 import type { Descriptor } from "./contract";
-import { matrixSend } from "./matrix";
+import { matrixSend } from "./matrix-send";
 import { networkNamed } from "./networks";
 import {
   copyWhatsapp,

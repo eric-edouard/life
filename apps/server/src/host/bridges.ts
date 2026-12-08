@@ -21,22 +21,24 @@ import { readSettings, setSettings, settings } from "../core/settings";
 import { forgetSignIn } from "../memory/decisions/fix-decisions";
 import {
   BRIDGES,
-  type CookieStep,
-  cookieValues,
   HOMESERVER_URL,
-  hasStates,
-  isBridgeAdded,
-  type LoginStep,
   OWNER,
-  readBlock,
-  readLogins,
   readOwnerAccount,
   readYaml,
   SERVER,
+} from "../sources/matrix-homeserver";
+import {
+  type CookieStep,
+  cookieValues,
+  hasStates,
+  isBridgeAdded,
+  type LoginStep,
+  readBlock,
+  readLogins,
   startLogin,
   submitLoginStep,
   unlinkBridge,
-} from "../sources/matrix";
+} from "../sources/matrix-login";
 import { NETWORKS, type Network } from "../sources/networks";
 import { pastedValues } from "../sources/pasted-request";
 import { forgetForm, rememberForm } from "../sources/remembered-sign-in";
@@ -278,10 +280,9 @@ async function addHomeserver() {
   );
 }
 
-/** The registrations the homeserver loads, one per bridge. */
-function setRegistration(network: string, on: boolean) {
+/** The registrations the homeserver loads (`path`, one registration file), the one writer of its list. */
+function setRegistration(path: string, on: boolean) {
   const c = readYaml(HOMESERVER_YAML);
-  const path = join(BRIDGES, network, "registration.yaml");
   const files = ((c.app_service_config_files ?? []) as string[]).filter(
     (f) => f !== path
   );
@@ -321,7 +322,7 @@ async function writeConfig(n: Network, bin: string, dir: string) {
     [bin, "-g", "-c", config, "-r", join(dir, "registration.yaml")],
     { cwd: dir }
   );
-  setRegistration(n.name, true);
+  setRegistration(join(BRIDGES, n.name, "registration.yaml"), true);
 }
 
 /** Why a messaging network can't be added on Windows, the CLI's line and the sign-in's alike. */
@@ -602,7 +603,7 @@ async function remove(n: Network) {
     rmSync(join(BRIDGES, n.name), { force: true, recursive: true });
     forgetForm(n.name);
     if (existsSync(HOMESERVER_YAML)) {
-      setRegistration(n.name, false);
+      setRegistration(join(BRIDGES, n.name, "registration.yaml"), false);
       await restartBridges();
     }
     if (!n.readByItsApp) {

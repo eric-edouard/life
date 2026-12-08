@@ -70,43 +70,50 @@ const newestOf = async () =>
     )
   );
 
-/** What the integration facts read, each cached (the snapshot's reads hold the same, under the same cache keys). */
-export async function readIntegrationReads(now: Date) {
-  const revision = readGoogleConsentRevision();
-  const [failingStores, bridgeChecks, life, newest, turn, mac, google] =
-    await Promise.all([
-      cached("failing", 15_000, async () => new Map(await archiveFailing())),
-      latestBridgeChecks(),
-      cached("voice-server", 30_000, () => safe(readVoiceServerStatus)),
-      newestOf(),
-      cached("turn", 3000, () => safe(newestTurn)),
-      // What each source still lacks and Full Disk Access: each a disk read, so read once per window.
-      cached("integration mac", 5000, () => ({
-        fullDiskAccess: readFullDiskAccess(),
-        missing: new Map(SOURCES.map((d) => [d.name as string, d.missing?.()])),
-        on: new Set(enabledSources().map((d) => d.name as string)),
-      })),
-      // Who is signed in with Google: gog's own list, read once per 5 minutes and no accounts when it fails.
-      readGoogleAccounts(),
-    ]);
-  // Only while Google is set: one cheap read per service per working account proves Google granted what gog asked for
-  // (his consent screen lets him untick any, #1667); its answers are dropped. Keep them 6 hours, unless the
-  // accounts, validity or consent revision change.
-  const accountsShortOfGrant = isGoogleSet(mac.on)
-    ? await readAccountsShortOfGrant(google, revision)
-    : [];
+/**
+ * What a messaging network's integration facts read, each cached: the bridge checks, the archive's failing stores and
+ * each source's read state. No Google, voice server or AI reads, so a process that only needs the networks calls no
+ * one else.
+ */
+export async function readNetworkIntegrationReads(now: Date) {
+  const [failingStores, bridgeChecks, newest, mac] = await Promise.all([
+    cached("failing", 15_000, async () => new Map(await archiveFailing())),
+    latestBridgeChecks(),
+    newestOf(),
+    // What each source still lacks and Full Disk Access: each a disk read, so read once per window.
+    cached("integration mac", 5000, () => ({
+      fullDiskAccess: readFullDiskAccess(),
+      missing: new Map(SOURCES.map((d) => [d.name as string, d.missing?.()])),
+      on: new Set(enabledSources().map((d) => d.name as string)),
+    })),
+  ]);
   return {
     ...mac,
-    accountsShortOfGrant,
     bridges: bridgeChecks,
     failingStores,
-    google,
-    life,
     newest,
     now,
     t: now.getTime(),
-    turn,
   };
+}
+
+/** What the integration facts read, each cached (the snapshot's reads hold the same, under the same cache keys). */
+export async function readIntegrationReads(now: Date) {
+  const revision = readGoogleConsentRevision();
+  const [network, life, turn, google] = await Promise.all([
+    readNetworkIntegrationReads(now),
+    cached("voice-server", 30_000, () => safe(readVoiceServerStatus)),
+    cached("turn", 3000, () => safe(newestTurn)),
+    // Who is signed in with Google: gog's own list, read once per 5 minutes and no accounts when it fails.
+    readGoogleAccounts(),
+  ]);
+  // Only while Google is set: one cheap read per service per working account proves Google granted what gog asked for
+  // (his consent screen lets him untick any, #1667); its answers are dropped. Keep them 6 hours, unless the
+  // accounts, validity or consent revision change.
+  const accountsShortOfGrant = isGoogleSet(network.on)
+    ? await readAccountsShortOfGrant(google, revision)
+    : [];
+  return { ...network, accountsShortOfGrant, google, life, turn };
 }
 export type IntegrationReads = Awaited<ReturnType<typeof readIntegrationReads>>;
 
