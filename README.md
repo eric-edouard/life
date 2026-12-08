@@ -30,7 +30,7 @@
 
 Life reads your messages, mail, notes, calls and photos where they already are, and keeps what the apps forget:
 deleted messages and old versions of a note. Each source is a switch, so it reads only what you turn on. It works
-best with a pendant that hears your conversations, and works without one.
+best with a pendant that hears your conversations (a Limitless Pendant or an Omi), and works without one.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/capture-dark.png">
@@ -44,11 +44,20 @@ networks Life reads through its own bridges: [bridges](docs/use/bridges.md).
 
 Every night Life works out what happened, who matters to you, where things stand with each of them and what is still
 open. Ask it anything in the app, by text or by voice, and every answer quotes what it read, word for word.
+Nothing is ready the first day: tonight Life reads your last 7 days, then every night after.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/answer-dark.png">
   <img src="assets/readme/answer-light.png" alt="Asked whether the week matched the goals, Life answers 'Mostly, yes' with a table of each goal, a quote from a voice note and a link to a friend's birthday dinner." width="100%">
 </picture>
+
+The models misread: a fact can name the wrong person or the wrong day. Check its source before you act on it, and
+when Life is wrong, say so: your word is kept and wins. Tell it, in your own words, what it may not keep, and it
+writes nothing of it from then on.
+
+Without being asked, Life sends you a [nightly report](docs/use/settings.md#the-report-by-email) of what's new and
+what you promised, tells you the day a source stops reading, and can put the appointments it reads in your messages
+into your calendar. Your to-do list, in Apple Reminders or Google Tasks, changes only when you ask.
 
 More questions to ask, with full answers: [examples](docs/examples.md). How the memory is built:
 [architecture](docs/architecture.md).
