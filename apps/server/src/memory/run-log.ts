@@ -10,9 +10,9 @@ import {
   logFileOf,
   recentEvents,
 } from "../core/log";
-import type { Quota } from "../models/llm";
 import { add, NONE, type ReadCounts, type Tokens } from "../models/model-call";
 import { isPromptVersion } from "../models/prompt-parts";
+import type { Quota } from "../models/quota";
 import { decode, encode, PAGE } from "./changes";
 import { runAt } from "./memory-files";
 import { processingSince } from "./memory-lock";

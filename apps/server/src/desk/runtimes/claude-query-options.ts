@@ -9,7 +9,8 @@ import { RULES_HEADING } from "../../core/names";
 import { cliEnv } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { settings } from "../../core/settings";
-import { AGENT_CONTEXT_TOKENS, readClaudeAuthStatus } from "../../models/llm";
+import { AGENT_CONTEXT_TOKENS } from "../../models/llm";
+import { readClaudeAuthStatus } from "../../models/providers/claude";
 import {
   SEND_GUARD_HOOK,
   type SendFacts,

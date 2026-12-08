@@ -3,7 +3,8 @@ import { clock, daysBefore, HOUR, MIN } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import type { Engine } from "../core/names";
 import { systemZone } from "../core/platform";
-import { type Quota, quota } from "../models/llm";
+import { quota } from "../models/llm";
+import type { Quota } from "../models/quota";
 import { OUT } from "./memory-files";
 import { dayStart, localTime, type Window, wall } from "./zones";
 

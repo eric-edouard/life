@@ -2,12 +2,12 @@ import { errorOf, fromModel } from "../../core/log-line";
 import { RULES_HEADING } from "../../core/names";
 import { isOwnLife } from "../../core/platform";
 import { readProgram } from "../../core/proc";
+import { AGENT_CONTEXT_TOKENS } from "../../models/llm";
 import {
-  AGENT_CONTEXT_TOKENS,
   CODEX_AGENT_OFF,
   CODEX_HOME,
   CODEX_OFF,
-} from "../../models/llm";
+} from "../../models/providers/codex";
 import { type CodexServer, codexServerOf } from "./codex-server";
 import {
   type ActiveTurn,

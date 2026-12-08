@@ -228,7 +228,7 @@ core  ←  records  ←  models, sources, todo-list, payments, web-search, apify
 |---|---|
 | `core/` | Clock (with calendar-day arithmetic, `daysBefore`), list cuts (`lists.ts`), paths and the platform, settings and Life's fixed names (`names.ts`), process, lock, log, secrets, redaction, hashing, small JSON files, which outputs are on |
 | `records/` | Every record Life writes, as zod schemas, one file per record (`unit.ts`, `episode.ts`, `observation.ts`, `fact-check.ts`, `ledger-entry.ts`, `source.ts`), plus `truth.ts` and the fields they share (`fields.ts`) |
-| `models/` | The model providers (`PROVIDERS`), the call and its cache |
+| `models/` | The call and its cache (`llm.ts`, the one entry: `askOnce`, `PROVIDERS`), each provider in `providers/` (`claude.ts`, `codex.ts`, `api-engines.ts` through `routers.ts`), his Codex quota (`quota.ts`) |
 | `sources/` | One reader per outside store, and the source contract (`contract.ts`) |
 | `todo-list/` | The to-do list contract (`TodoListBackend`), its two backends |
 | `payments/` | The payments contract (`PaymentsBackend`: its payments, its last sync, its terms) and its one backend, his `money` CLI |

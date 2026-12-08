@@ -284,7 +284,7 @@ late with harm), or spoken asks above about one a day for a month.
 
 ## Model engines
 
-- Calls go through `apps/server/src/models/llm.ts` (an API engine's through `routers.ts`): `claude -p` or the pinned `codex` on the owner's subscription, or
+- Calls go through `apps/server/src/models/llm.ts`, to its provider in `models/providers/` (an API engine's through `routers.ts`): `claude -p` or the pinned `codex` on the owner's subscription, or
   an API engine with his keys (allmodels since 28 Oct 2026, openrouter since 8 Nov), chosen with
   `bun life engine <engine>` or by asking Life. A new install's engine is his pick in the Mac's setup (`init --engine`: Claude,
   OpenRouter, or both, memory on OpenRouter and agents on Claude; changed later with `bun life ai <pick>`, which also moves
@@ -324,7 +324,7 @@ late with harm), or spoken asks above about one a day for a month.
 - Codex is pinned in `package.json` and run as its native binary: other `codex` installs may reject the model.
 - Codex always loads `AGENTS.md` from its home, so Life gives it a home of its own, `MACHINE_DIR/codex`, with no instruction
   files and one login: `CODEX_HOME="$HOME/Library/Application Support/Life/codex" codex login --device-auth`.
-- Model calls see no tools and no instruction files: `apps/server/src/models/llm.ts` runs them in an empty temp folder.
+- Model calls see no tools and no instruction files: `models/providers/cli-engines.ts` runs them in an empty temp folder.
 - The model bench names its candidates through `LIFE_LLM` (`engine/model[/effort]`, an API engine's as its routes), only
   on a copy of the data; `LIFE_LLM` is refused on the live data.
 

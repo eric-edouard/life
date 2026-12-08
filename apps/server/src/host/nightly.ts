@@ -103,7 +103,8 @@ import {
   type Window,
   windowRanges,
 } from "../memory/zones";
-import { hasQuota, isOnline, type Quota, quota } from "../models/llm";
+import { hasQuota, isOnline, quota } from "../models/llm";
+import type { Quota } from "../models/quota";
 import { histories, readHistoryWork, storyTextOf } from "../personal/histories";
 import { personaReadingsOf, personas } from "../personal/personas";
 import { isListed, type LedgerEntry } from "../records/ledger-entry";

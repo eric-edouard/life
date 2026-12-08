@@ -52,7 +52,8 @@ const MODEL_CALL_FILES = [
   "apps/server/src/desk/runtimes/host-sessions.ts",
   "apps/server/src/desk/runtimes/pi-runtime.ts",
   "apps/server/src/models/describer.ts",
-  "apps/server/src/models/llm.ts",
+  "apps/server/src/models/providers/claude.ts",
+  "apps/server/src/models/providers/codex.ts",
   "apps/server/src/models/routers.ts",
 ];
 // Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines).
@@ -379,7 +380,7 @@ test("every model call is made in a known file, and every memory call goes throu
     "scripts/memory-pilot.ts",
   ]);
   expect(importers(["askRoutes", "ROUTERS"], "routers", withScripts())).toEqual(
-    ["apps/server/src/models/llm.ts"]
+    ["apps/server/src/models/providers/api-engines.ts"]
   );
   expect(importers(["startDescriber"], "describer", withScripts())).toEqual([
     "apps/server/src/host/describe-photos.ts",

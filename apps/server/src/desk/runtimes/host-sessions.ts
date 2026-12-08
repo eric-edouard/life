@@ -15,7 +15,7 @@ import {
 import { deskClaudeHome, settings } from "../../core/settings";
 import { readOpenSessionRecords } from "../../host/open-session-records";
 import { mailedTo } from "../../host/report";
-import { CODEX_HOME } from "../../models/llm";
+import { CODEX_HOME } from "../../models/providers/codex";
 import { readOwnMailAddresses } from "../../sources/mail";
 import {
   SEND_FACTS_ENV,
