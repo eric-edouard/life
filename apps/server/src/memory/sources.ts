@@ -9,7 +9,7 @@ import type { SourceEvent } from "../records/source";
 import { appleHealthSource } from "../sources/apple-health";
 import { archiveDb, readArchivedHolding } from "../sources/archived";
 import { assistantSources } from "../sources/assistants";
-import { bridgedSources } from "../sources/bridged";
+import { bridgedSources } from "../sources/bridged-sources";
 import type { AppStore, Descriptor } from "../sources/contract";
 import { githubSource, gitSource } from "../sources/github";
 import { gmailSource, mailSource } from "../sources/mail-sources";

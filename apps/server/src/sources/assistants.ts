@@ -1,12 +1,21 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { writeWhole } from "../core/files";
+import { digest } from "../core/hash";
 import { log } from "../core/log";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { ShapeReport, shapeKeysOf, shapeOf } from "../core/shape-report";
 import type { SourceEvent } from "../records/source";
 import {
   type Descriptor,
+  type ExportDoor,
   type Holding,
   isWithin,
   type Newest,
@@ -297,6 +306,68 @@ const COPY = /^conversations(\.[0-9a-f]{12})?\.json$/;
 export const hasExportCopy = (source: Assistant, dir = exportsDir(source)) =>
   existsSync(dir) && readdirSync(dir).some((f) => COPY.test(f));
 
+/** A file of a ChatGPT export too large for one: `conversations-000.json`, `-001`… */
+const PART = /^conversations-\d+\.json$/;
+
+/** An export folder's conversation files: its `conversations.json`, else a large ChatGPT export's parts by their number; none for anything else. */
+function exportFilesOf(folder: string) {
+  if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
+    return [];
+  }
+  if (existsSync(join(folder, "conversations.json"))) {
+    return ["conversations.json"];
+  }
+  return readdirSync(folder)
+    .filter((f) => PART.test(f))
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+/** An export folder's conversations as JSON, and the one file kept of them (`copy`): its `conversations.json`, or its parts joined. */
+function exportJsonOf(folder: string, files = exportFilesOf(folder)) {
+  if (files[0] === "conversations.json") {
+    const copy = readFileSync(join(folder, files[0]));
+    return { copy, json: JSON.parse(copy.toString("utf8")) as unknown };
+  }
+  const json = files.flatMap((f): unknown =>
+    JSON.parse(readFileSync(join(folder, f), "utf8"))
+  );
+  return { copy: Buffer.from(JSON.stringify(json)), json };
+}
+
+/** An export folder's conversations: which assistant's they are, his messages only, and the one file kept of them (`copy`). */
+export function readAssistantExport(folder: string) {
+  const { copy, json } = exportJsonOf(folder);
+  const source = formatOf(json);
+  if (!source) {
+    throw new Error(`${folder} is neither a claude.ai nor a ChatGPT export`);
+  }
+  return { conversations: parsedExport(source, json), copy, source };
+}
+
+/**
+ * An assistant's export through `import`: a folder holding its conversations in its own format. Kept as a copy of its
+ * own beside the older ones, never replacing or merging one; the import's judging (`memory/imports.ts`) runs before.
+ * ponytail: each check parses the export again (a one-off command); keep one parse if a large export is slow.
+ */
+const assistantExportDoor = (name: Assistant): ExportDoor => ({
+  isExport(folder) {
+    const files = exportFilesOf(folder);
+    return (
+      files.length > 0 && formatOf(exportJsonOf(folder, files).json) === name
+    );
+  },
+  keep(folder) {
+    const { copy } = exportJsonOf(folder);
+    const dir = exportsDir(name);
+    mkdirSync(dir, { recursive: true });
+    const file = hasExportCopy(name, dir)
+      ? `conversations.${digest("sha256", copy, 12)}.json`
+      : "conversations.json";
+    writeWhole(join(dir, file), copy);
+    return {};
+  },
+});
+
 export interface Copy {
   conversations: Conversation[];
   path: string;
@@ -534,6 +605,7 @@ export const assistantSources = (["claude", "chatgpt"] as const).map(
   (name): Descriptor => {
     const { label } = FORMATS[name];
     return {
+      exports: assistantExportDoor(name),
       holding: () => readAssistantHolding(name),
       imported: true,
       integration: {

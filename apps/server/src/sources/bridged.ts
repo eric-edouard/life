@@ -38,7 +38,7 @@ import {
   userOn,
   withBridgeDb,
 } from "./matrix";
-import { type CallNotice, NETWORKS, type Network } from "./networks";
+import { type CallNotice, type Network } from "./networks";
 
 // A network bridged on his local homeserver (LINE, Instagram, Messenger: docs/use/bridges.md), read from Life's own archive. The
 // homeserver keeps every event, a deleted message's text included (`redaction_retention_period: null`): the buffer the
@@ -650,8 +650,3 @@ export const bridgedSource = (network: Network): Descriptor => {
     },
   };
 };
-
-/** Every bridged network as a source, in NETWORKS order: all but the one read by its own app (WhatsApp). */
-export const bridgedSources = NETWORKS.filter(
-  (n: Network) => !n.readByItsApp
-).map(bridgedSource);

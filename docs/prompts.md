@@ -2065,14 +2065,14 @@ Describe this personal photo in one or two factual sentences: what the people ar
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [import-keep](#import-keep) | v1 | On `life import <folder>` of an assistant chat export (`importExport`, `host/cli.ts`). |
+| [import-keep](#import-keep) | v1 | On `life import <folder>` of an assistant chat export (`importFolder`, `memory/imports.ts`). |
 
 #### import-keep
 
 | | |
 |---|---|
 | File | [prompts/import-keep.v1.md](../prompts/import-keep.v1.md), v1 |
-| Used when | On `life import <folder>` of an assistant chat export (`importExport`, `host/cli.ts`). |
+| Used when | On `life import <folder>` of an assistant chat export (`importFolder`, `memory/imports.ts`). |
 | Called from | [apps/server/src/memory/imports.ts](../apps/server/src/memory/imports.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the assistant's name and its conversations (id, title, gist). Context: the owner and their areas. |

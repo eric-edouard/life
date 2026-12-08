@@ -117,7 +117,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the assistant's name and its conversations (id, title, gist). Context: the owner and their areas.",
     subgroup: "Imports",
-    when: "On `life import <folder>` of an assistant chat export (`importExport`, `host/cli.ts`).",
+    when: "On `life import <folder>` of an assistant chat export (`importFolder`, `memory/imports.ts`).",
   },
   "life-voice": {
     frame: "voice",

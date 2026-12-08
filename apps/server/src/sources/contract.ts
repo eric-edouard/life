@@ -136,6 +136,41 @@ export interface MessageAt {
   last: string;
 }
 
+/** What reading an export takes from memory (a source reads none): his names in truth/ (his own side), and the instant a wall clock reads as now. */
+export interface ExportContext {
+  atWall: (day: string, hm: string) => string;
+  ownerNames: string[];
+}
+
+/** What keeping an export did: `message`, the line it prints; `isRefused`, nothing kept (not this source's after all); its messages' span; its counts, printed with the step's result. */
+export interface KeptExport {
+  counts?: Record<string, unknown>;
+  first?: string;
+  isRefused?: true;
+  last?: string;
+  message?: string;
+}
+
+/** How `bun life import` brings in a source's own export: the one door (`importFolder`, `memory/imports.ts`) picks the source whose `isExport` says yes. */
+export interface ExportDoor {
+  /** What importing it would bring, counted, nothing kept; `isUnreadable` when Life can't read its shape. None for an imported source: memory counts what its judging would read (`dryRun`). */
+  dry?: (
+    path: string,
+    ctx: ExportContext
+  ) => {
+    counts: Record<string, unknown>;
+    isUnreadable?: true;
+  };
+  /** The messages whose files it brought, written from `since` on: what an import describes. None when an import only keeps it, for its source's own reader. */
+  filesOf?: (since: Date) => SourceEvent[];
+  /** Whether `path` (a folder or a file) is this source's export. */
+  isExport: (path: string) => boolean;
+  /** Keeps it in his data, never replacing an earlier one. */
+  keep: (path: string, ctx: ExportContext) => KeptExport;
+  /** `keep` writes into the archive: it runs as the archive's one writer (its lock held). */
+  writesArchive?: true;
+}
+
 export type Descriptor = {
   /** The bridge network it sends or reads through (`NETWORKS`); none for a source on no bridge. */
   bridge?: Network;
@@ -164,6 +199,8 @@ export type Descriptor = {
   capturesOnItsOwn?: true;
   /** What keeps it from being read now (a permission, an app never opened, a part not set up); nothing when it can be. */
   missing?: () => string | undefined;
+  /** How `bun life import` brings in its own export; none for a source without one. */
+  exports?: ExportDoor;
   /** Imported from exports: its conversations' units are read only once the import step kept them (the `not-kept` rule). */
   imported?: boolean;
   /** Its terms as an integration (`records/integration.ts`), a bridged source's its network's; none only for Told Life and Agents. */

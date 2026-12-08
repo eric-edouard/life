@@ -20,6 +20,7 @@ import {
   whatsappLinkOf,
   whatsappRoomOf,
 } from "./whatsapp";
+import { whatsappExportDoor } from "./whatsapp-export";
 
 // WhatsApp as a source: read from the archive's copy of its app store, sent through its bridge.
 
@@ -30,6 +31,7 @@ export const whatsappSource: Descriptor = {
   capturesOnItsOwn: true,
   chatDays: 7,
   chatLinkOf: whatsappLinkOf,
+  exports: whatsappExportDoor,
   group: isWhatsappGroup,
   // A 1:1 chat's handle: its phone, else its `@lid` (read as its phone where the bridge knows it).
   handleOf: (key: string) => phoneOf(key) ?? whatsappHandleOf(key),

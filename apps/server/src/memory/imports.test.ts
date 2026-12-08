@@ -12,8 +12,12 @@ import { join } from "node:path";
 import { appendJsonl } from "../core/files";
 import { setSettings, settings } from "../core/settings";
 import { Imported } from "../records/observation";
-import { conversationsOf, exportsDir } from "../sources/assistants";
-import { dryRun, importExport, parseJudged, readExport } from "./imports";
+import {
+  conversationsOf,
+  exportsDir,
+  readAssistantExport,
+} from "../sources/assistants";
+import { dryRun, exportSourceOf, importFolder, parseJudged } from "./imports";
 import { IMPORTED } from "./memory-files";
 
 beforeEach(() =>
@@ -66,6 +70,22 @@ test("the dry run counts an export's conversations and days", () => {
   ]).toEqual(["claude", { all: 2, kept: 1 }, 1, 1, "2026-03-02", 1]);
 });
 
+test("importFolder routes each export to its source's door", () => {
+  const claude = folderWith(exportOf("My sister Ada moves to Lyon in May."));
+  const chat = join(mkdtempSync(join(tmpdir(), "whatsapp-")), "_chat.txt");
+  writeFileSync(chat, "[02/03/2026, 09:15:00] Ada: See you in Lyon\n");
+  // Instagram's export holds a chat's .txt too: it is still Instagram's.
+  const instagram = mkdtempSync(join(tmpdir(), "instagram-"));
+  mkdirSync(join(instagram, "your_instagram_activity/messages/inbox"), {
+    recursive: true,
+  });
+  writeFileSync(join(instagram, "_chat.txt"), "");
+  const nothing = mkdtempSync(join(tmpdir(), "nothing-"));
+  expect(
+    [claude, chat, instagram, nothing].map((p) => exportSourceOf(p)?.name)
+  ).toEqual(["claude", "whatsapp", "instagram", undefined]);
+});
+
 // ChatGPT's own shape: a tree of messages, his the `user` ones.
 const chatgptConversation = (id: string, text: string) => ({
   conversation_id: id,
@@ -94,14 +114,14 @@ test("a ChatGPT export split into numbered files is one export, in the files' or
   writeFileSync(join(dir, "conversations-1000.json"), JSON.stringify([second]));
   writeFileSync(join(dir, "conversations-999.json"), JSON.stringify([first]));
   writeFileSync(join(dir, "conversation_asset_file_names.json"), "{}");
-  const read = readExport(dir);
+  const read = readAssistantExport(dir);
   expect([read.source, read.conversations.map((c) => c.id)]).toEqual([
     "chatgpt",
     ["c1", "c2"],
   ]);
   // What Life keeps is the two as one file, the same bytes on every read: a repeated import is not another export.
   expect(JSON.parse(read.copy.toString())).toEqual([first, second]);
-  expect(readExport(dir).copy.equals(read.copy)).toBe(true);
+  expect(readAssistantExport(dir).copy.equals(read.copy)).toBe(true);
 });
 
 test("a judging reply is checked: one line per conversation asked about", () => {
@@ -142,7 +162,7 @@ test("an import with no engine of its own runs on his engine, never on none", as
   });
   try {
     setSettings({ backfillEngine: null });
-    await importExport(folder);
+    await importFolder(folder);
     expect(quota).toHaveBeenCalledWith("claude");
     expect(ask.mock.calls[0]?.[0].llm.engine).toBe("claude");
     expect(existsSync(exportsDir("claude"))).toBe(true);
@@ -233,11 +253,11 @@ test("imports route quota and calls to the historical engine and keep import-kee
     });
   try {
     setSettings({ backfillEngine: "codex" });
-    const deferred = await importExport(folder);
+    const deferred = await importFolder(folder);
     expect(deferred).toMatchObject({ asked: 1, failed: 1, unjudged: 1 });
     expect(ask).toHaveBeenCalledTimes(1);
     expect(ask.mock.calls[0]?.[0].llm.engine).toBe("codex");
-    const result = await importExport(folder);
+    const result = await importFolder(folder);
     expect(quota).toHaveBeenCalledWith("codex");
     expect(ask).toHaveBeenCalledTimes(2);
     expect(ask.mock.calls[1]?.[0].llm.engine).toBe("codex");
@@ -249,10 +269,10 @@ test("imports route quota and calls to the historical engine and keep import-kee
       units: { days: 2, from: "2001-01-01", to: "2026-03-02" },
       unjudged: 0,
     });
-    expect(result.read.from).toBe("2001-01-02");
-    expect(result.read.to).toBe("2026-03-03");
-    const again = await importExport(folder);
-    expect(again.asked).toBe(0);
+    expect(result).toMatchObject({
+      read: { from: "2001-01-02", to: "2026-03-03" },
+    });
+    expect(await importFolder(folder)).toMatchObject({ asked: 0 });
     expect(ask).toHaveBeenCalledTimes(2);
   } finally {
     ask.mockRestore();
@@ -337,13 +357,13 @@ test("a newer export lands beside the older and only what changed is asked, read
       .map((c) => c.id);
   try {
     setSettings({ backfillEngine: "codex" });
-    await importExport(folderWith(older));
+    await importFolder(folderWith(older));
     expect(asked()).toEqual(["g1", "g2", "g5"]);
     const newerFolder = folderWith(newer);
     const dry = dryRun(newerFolder);
     expect(dry.new).toEqual({ changed: 2, conversations: 1, messages: 3 });
     expect(dry.calls).toBe(1);
-    const result = await importExport(newerFolder);
+    const result = await importFolder(newerFolder);
     // g1 grew past its gist: not asked again. g5's words changed and g3 is new.
     expect(asked().slice(3)).toEqual(["g5", "g3"]);
     // g5's old day (its edited message moved) is collected too, with every day a change touched.
@@ -363,7 +383,7 @@ test("a newer export lands beside the older and only what changed is asked, read
     ]);
     expect(readdirSync(exportsDir("claude"))).toHaveLength(2);
     // The same export again adds no copy and asks nothing.
-    const again = await importExport(newerFolder);
+    const again = await importFolder(newerFolder);
     // Nothing is asked again, but the days it changed are planned again: a crash after the copy never loses them.
     expect(again).toMatchObject({ asked: 0, units: result.units });
     expect(readdirSync(exportsDir("claude"))).toHaveLength(2);
