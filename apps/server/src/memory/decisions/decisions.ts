@@ -508,7 +508,9 @@ export const decisionsOf = (inputs: DecisionInputs): Decision[] => {
           day,
           matterRank,
         };
-      })
+      }),
+    // A deadline from today on still ranks: one passed before today no longer does.
+    new Date(c.today)
   ).map(({ day: _, matterRank: __, ...check }) => check);
   return withDraftConfirms(found, c.people);
 };

@@ -1,6 +1,6 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
 import { clock, daysBefore, MIN } from "../core/clock";
 import { appendJsonl, readAppended } from "../core/files";
@@ -28,7 +28,7 @@ import { dayNow, localDate } from "./zones";
 // message's audio) is heard by the voice server's speech pipeline, its words kept like a PDF's text. Video and a file never
 // read on this Mac stay a tag.
 
-const MESSAGE_FILE_DESCRIPTION_PROMPT = "message-file-description.v2";
+const MESSAGE_FILE_DESCRIPTION_PROMPT = "message-file-description.v3";
 const PER_CALL = 8;
 /**
  * The model-described files of one day that arrival describes (about $0.02 a day); the rest stay tags until the night.
@@ -42,6 +42,10 @@ const TEXT_MAX = 1000;
 const READ_TEXT_MAX = 800;
 /** The characters kept of a voice note: ten minutes of speech, the voice server's longest. */
 const VOICE_TEXT_MAX = 10_000;
+/** A scanned PDF's pages a model is shown, from its first (the valuation of 8 Dec 2026 had its figures on pages 2 and 3). */
+const PDF_PAGES = 4;
+/** A scanned page's resolution: an A4 page about 1,500 pixels tall, near `IMAGE_PX`. */
+const PDF_DPI = 130;
 /** The long side, in pixels, of the image a model is shown. */
 const IMAGE_PX = 1600;
 /** What textutil reads as text: Word, RTF, OpenDocument text, plain text. */
@@ -55,6 +59,8 @@ const KINDS: [string, string][] = [
   ["application/pdf", "pdf"],
 ];
 const SPACE = /\s+/g;
+/** `pdftoppm`'s page number in a file it made: `<base>-<n>.jpg`. */
+const PAGE = /-(\d+)\.jpg$/;
 
 /** What a file is, by its mime: photo, video, audio, pdf, else document. */
 export const fileKindOf = (mime: string) =>
@@ -137,7 +143,7 @@ interface Content {
   hash: string;
   refs: string[];
 }
-type Read = { image: string } | { text: string };
+type Read = { images: string[] } | { text: string };
 
 const isVoiceNote = (f: SourceFile) => f.mime.startsWith("audio/");
 /** A voice note the voice server did not answer is asked again after this, by whichever pass meets it. */
@@ -209,9 +215,39 @@ export async function toJpeg(src: string, out: string, px: number) {
   return made !== undefined;
 }
 
+/** A PDF's first `PDF_PAGES` pages as JPEGs beside `base`, in order (poppler's `pdftoppm`); none when it failed. */
+async function pdfPages(src: string, base: string) {
+  const made = await run([
+    ...["pdftoppm", "-jpeg", "-r", String(PDF_DPI)],
+    ...["-l", String(PDF_PAGES), src, base],
+  ]);
+  if (made === undefined) {
+    return [];
+  }
+  const dir = dirname(base);
+  const name = basename(base);
+  return (await readdir(dir))
+    .filter((n) => n.startsWith(`${name}-`) && n.endsWith(".jpg"))
+    .toSorted((a, b) => Number(a.match(PAGE)?.[1]) - Number(b.match(PAGE)?.[1]))
+    .map((n) => join(dir, n));
+}
+
+/** What a model is shown of a file at `src`: a scanned PDF's first pages, else one JPEG (a photo, a PDF without poppler). */
+async function imagesOf(mime: string, src: string, base: string) {
+  const pages =
+    mime === "application/pdf" && Bun.which("pdftoppm")
+      ? await pdfPages(src, base)
+      : [];
+  if (pages.length > 0) {
+    return { images: pages };
+  }
+  const image = `${base}.jpg`;
+  return (await toJpeg(src, image, IMAGE_PX)) ? { images: [image] } : undefined;
+}
+
 /**
  * Read by code: a document's text, a PDF's text layer, a voice note's words (the voice server, keyed by the file's own sha256
- * so a note is paid for once; nothing while it is busy). Else the JPEG a model is shown: a photo, a scan's first page.
+ * so a note is paid for once; nothing while it is busy). Else the JPEGs a model is shown: a photo, a scan's first pages.
  */
 async function prepare(
   { at, file: f, refs }: Content,
@@ -250,8 +286,7 @@ async function prepare(
   if (layer) {
     return { text: layer };
   }
-  const image = `${base}.jpg`;
-  return (await toJpeg(src, image, IMAGE_PX)) ? { image } : undefined;
+  return await imagesOf(f.mime, src, base);
 }
 
 /**
@@ -348,7 +383,7 @@ export async function describeFiles(
       "text" in p ? lines(p, p.text ? { text: p.text } : {}) : []
     );
     appendNew([...copies, ...read]);
-    const images = prepared.filter((p) => "image" in p);
+    const images = prepared.filter((p) => "images" in p);
     const shown = images.slice(0, atMost);
     const madeBy = step.madeBy(MESSAGE_FILE_DESCRIPTION_PROMPT);
     let described = 0;
@@ -358,11 +393,12 @@ export async function describeFiles(
         Reply.parse(
           await step.ask({
             dir,
-            images: batch.map((b) => b.image),
+            images: batch.flatMap((b) => b.images),
             input: {
               files: batch.map((b, i) => ({
                 id: String(i + 1),
                 name: b.file.name ?? null,
+                pages: b.images.length,
                 type: b.file.mime,
               })),
             },
@@ -489,11 +525,13 @@ export async function describeFilesOnArrival(events: SourceEvent[]) {
     triedOnArrival
   );
   const online = due.length > 0 && (await isOnline());
-  // Offline, only what code reads: a photo waits for its model.
+  // Offline, only what code reads on this Mac: a photo waits for its model, a Gmail file for the network.
   const read = online
     ? due
     : due.flatMap((e) => {
-        const files = e.files.filter((f) => !f.mime.startsWith("image/"));
+        const files = e.files.filter(
+          (f) => !(f.mime.startsWith("image/") || isGmailFileRef(f.ref))
+        );
         return files.length > 0 ? [{ ...e, files }] : [];
       });
   if (read.length === 0) {

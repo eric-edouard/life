@@ -267,7 +267,8 @@ export const CATALOG: Record<string, Entry> = {
     when: "While `voiceNaming` is on: by day by the watcher (`nameVoicesOnArrival`), and at night inside `conversation summaries`.",
   },
   "message-file-description": {
-    input: "Input: the files (id, name, type), each image attached.",
+    input:
+      "Input: the files (id, name, type, pages), each image attached (a scanned PDF: its first pages).",
     subgroup: "Files and photos",
     when: "By day on arrival (`describeFilesOnArrival`), at night for recent files (`gather`), and in an Instagram import.",
   },

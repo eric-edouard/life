@@ -101,17 +101,26 @@ const matterRankOf = (c: Orderable) =>
 
 const isQuiet = (c: Orderable) => Boolean(c[HOW_ASKED]?.isQuiet);
 
-const before = (a: Orderable, b: Orderable) =>
-  Number(Boolean(a.beingFixed)) - Number(Boolean(b.beingFixed)) ||
-  Number(isQuiet(a)) - Number(isQuiet(b)) ||
-  Number(b.group === "fix") - Number(a.group === "fix") ||
-  Number(b.group === "agent question") - Number(a.group === "agent question") ||
-  matterRankOf(a) - matterRankOf(b) ||
-  Number(b.deadline !== null) - Number(a.deadline !== null) ||
-  (a.deadline ?? "").localeCompare(b.deadline ?? "") ||
-  Number(!isImportant(a)) - Number(!isImportant(b)) ||
-  a.day.localeCompare(b.day) ||
-  a.ref.localeCompare(b.ref);
+/** A deadline still ahead: one passed no longer ranks a card first, so weeks-old asks never bury a live one (8 Dec 2026). */
+const liveDeadlineOf = (c: Orderable, now: number) =>
+  c.deadline !== null && Date.parse(c.deadline) >= now ? c.deadline : null;
+
+const beforeAt = (now: number) => (a: Orderable, b: Orderable) => {
+  const [da, db] = [liveDeadlineOf(a, now), liveDeadlineOf(b, now)];
+  return (
+    Number(Boolean(a.beingFixed)) - Number(Boolean(b.beingFixed)) ||
+    Number(isQuiet(a)) - Number(isQuiet(b)) ||
+    Number(b.group === "fix") - Number(a.group === "fix") ||
+    Number(b.group === "agent question") -
+      Number(a.group === "agent question") ||
+    matterRankOf(a) - matterRankOf(b) ||
+    Number(db !== null) - Number(da !== null) ||
+    (da ?? "").localeCompare(db ?? "") ||
+    Number(!isImportant(a)) - Number(!isImportant(b)) ||
+    a.day.localeCompare(b.day) ||
+    a.ref.localeCompare(b.ref)
+  );
+};
 
 /** A matter's place among the asks: those the caretaker is fixing keep to their own group, never pulled ahead with its other asks. */
 const matterKeyOf = (c: Orderable) => {
@@ -122,11 +131,14 @@ const matterKeyOf = (c: Orderable) => {
 /**
  * His inbox's order, the one rule: what is broken first, then the decisions his agents ask (his pick of 4 Dec 2026:
  * old steps of his own buried them), then his your move cards by his ranking of their matters (`matterRankOf`), then by
- * deadline, soonest first, then what is important (`isImportant`), then the longest waiting; a quiet your move card (a
+ * deadline still ahead, soonest first (a passed one ranks as none), then what is important (`isImportant`), then the longest waiting; a quiet your move card (a
  * private, uncertain or low impact matter's, `matterGateOf`) after all of those; the asks the caretaker is fixing last. Then a matter's asks follow its first one; an ask with no matter keeps its place.
  */
-export const inboxOrderOf = <C extends Orderable>(list: C[]): C[] => {
-  const sorted = list.toSorted(before);
+export const inboxOrderOf = <C extends Orderable>(
+  list: C[],
+  now = clock()
+): C[] => {
+  const sorted = list.toSorted(beforeAt(now.getTime()));
   const ofMatter = Map.groupBy(sorted, matterKeyOf);
   const placed = new Set<string>();
   return sorted.flatMap((c) => {

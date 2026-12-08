@@ -12,8 +12,8 @@ Each chat and mail reader also names a message's files (`SourceFile`, `records/s
 path when the file is on this Mac). One place, `showFiles` in `apps/server/src/memory/message-files.ts`, turns them into lines of the message,
 such as `[photo IMG_2910.HEIC, described by Life: … | text: …]` or `[video clip.mp4, not on this Mac]`, so every memory
 step, search and the connector see them. Each file on this Mac is read once, when its message arrives (else at night), into `memory/files.jsonl`: a document's text
-(`textutil`) and a PDF's text layer (`pdftotext`) by code, a photo or a scanned PDF's first page (`sips`, as JPEG) by
-the fast model (`prompts/message-file-description.v2.md`), 8 per call, and a voice note (a chat message's audio; mail's and Notes' stay tags, `asChatOrNot`)
+(`textutil`) and a PDF's text layer (`pdftotext`) by code, a photo (`sips`, as JPEG) or a scanned PDF's first 4 pages (`pdftoppm`, one file) by
+the fast model (`prompts/message-file-description.v3.md`), 8 per call, and a voice note (a chat message's audio; mail's and Notes' stay tags, `asChatOrNot`)
 by the voice server's speech pipeline (`POST /voice-notes/transcript`, `sources/chat-voice-notes.ts`; Thai turns through Scribe, as the
 pendant's; anything not Ogg Opus made so by `ffmpeg` first), its words kept as its `text`. No model call reads a voice
 note, so it is read offline too; without the voice server set up it stays a tag; the voice server busy, it is asked again after 5 minutes. The event reader hears a page's voice notes

@@ -69,14 +69,14 @@ export function latestPushToken(db: Db) {
 // `apns.failed` when no answer came; `apns.skipped` without a token, so it sends nothing. A
 // token APNs calls dead (410: the app was removed; or BadDeviceToken) is dropped, unless a fresh
 // one already replaced it: pushes wait for the phone's next token instead of failing on the old
-// one. Never throws.
+// one. Never throws. What reached Apple's yes: `sent`, else the reason it didn't (`no_token`, Apple's, or `failed`).
 export async function sendPush(
   db: Db,
   pusher: Pusher,
   about: string,
   push: Push,
   fields: Fields = {}
-) {
+): Promise<{ reason?: string; sent: boolean }> {
   let logged: Fields = { about, ...fields };
   const started = performance.now();
   try {
@@ -86,7 +86,7 @@ export async function sendPush(
         ...logged,
         reason: "no_token",
       });
-      return;
+      return { reason: "no_token", sent: false };
     }
     logged = { ...logged, token: tokenPrefix(pushToken) };
     const response = await pusher(pushToken, push);
@@ -106,8 +106,12 @@ export async function sendPush(
       reason,
       status: response.status,
     });
+    return response.status === 200
+      ? { sent: true }
+      : { reason: reason || String(response.status), sent: false };
   } catch (error) {
     record(db, "apns.failed", { ...logged, error: String(error) });
+    return { reason: "failed", sent: false };
   }
 }
 
@@ -144,14 +148,15 @@ type NudgeReason =
 // waits on the server. `open` is the visible one: it asks the owner to open the app, as the Pendant
 // holds audio to sync. Never throws.
 export function phoneNudger(db: Db, pusher: Pusher) {
-  return (ready: NudgeReason, fields: Fields = {}) =>
-    sendPush(
+  return async (ready: NudgeReason, fields: Fields = {}) => {
+    await sendPush(
       db,
       pusher,
       "processing",
       ready === "open" ? { kind: "voice.waiting" } : { kind: "voice.ready" },
       { ready, ...fields }
     );
+  };
 }
 
 export type Nudge = ReturnType<typeof phoneNudger>;

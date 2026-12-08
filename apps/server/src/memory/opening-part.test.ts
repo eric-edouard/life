@@ -67,12 +67,11 @@ test("a your move card blocks only when `askOfStep` says so (`isBlocking`); a bl
     "now",
   ]);
   expect(nowCountOf(list)).toBe(1);
-  expect(inboxOrderOf(list).map((c: { ref: string }) => c.ref)).toEqual([
-    "move-soon",
-    "move-later",
-    "guess",
-    "move-undated",
-  ]);
+  expect(
+    inboxOrderOf(list, new Date("2026-11-01")).map(
+      (c: { ref: string }) => c.ref
+    )
+  ).toEqual(["move-soon", "move-later", "guess", "move-undated"]);
 });
 
 // Card sort (his words of 28 Nov 2026): his step blocks only when due within 3 days.
@@ -120,23 +119,26 @@ const ask = (
   }) as never;
 
 test("the order: his agents' asks first, then deadlines soonest, then important, then the longest waiting; a matter's asks together", () => {
-  const order = inboxOrderOf([
-    ask("ending", "ending", { day: "2026-11-01" }),
-    ask("offer", "new matter", { day: "2026-11-04" }),
-    ask("decision-new", "agent question", { day: "2026-11-03" }),
-    ask("due-late", "agent question", { deadline: "2026-11-09" }),
-    ask("due-soon", "voice", { deadline: "2026-11-07" }),
-    Object.assign(ask("high", "agent question", { day: "2026-11-05" }), {
-      importance: "high",
-    }),
-    ask("marked", "guessed person", {
-      day: "2026-11-05",
-      important: true,
-      matter: "m1",
-    }),
-    // Of m1, asked long ago, but not important: it moves up behind m1's first ask.
-    ask("name-on-m1", "name", { day: "2026-11-02", matter: "m1" }),
-  ]).map((c: { ref: string }) => c.ref);
+  const order = inboxOrderOf(
+    [
+      ask("ending", "ending", { day: "2026-11-01" }),
+      ask("offer", "new matter", { day: "2026-11-04" }),
+      ask("decision-new", "agent question", { day: "2026-11-03" }),
+      ask("due-late", "agent question", { deadline: "2026-11-09" }),
+      ask("due-soon", "voice", { deadline: "2026-11-07" }),
+      Object.assign(ask("high", "agent question", { day: "2026-11-05" }), {
+        importance: "high",
+      }),
+      ask("marked", "guessed person", {
+        day: "2026-11-05",
+        important: true,
+        matter: "m1",
+      }),
+      // Of m1, asked long ago, but not important: it moves up behind m1's first ask.
+      ask("name-on-m1", "name", { day: "2026-11-02", matter: "m1" }),
+    ],
+    new Date("2026-11-01")
+  ).map((c: { ref: string }) => c.ref);
   expect(order).toEqual([
     "due-late",
     "high",
@@ -146,6 +148,35 @@ test("the order: his agents' asks first, then deadlines soonest, then important,
     "name-on-m1",
     "ending",
     "offer",
+  ]);
+});
+
+// The notary card (8 Dec 2026): asked minutes ago, due in 3 days, it sat 31st of 33, behind agents' asks whose deadlines
+// passed weeks before. A passed deadline no longer ranks a card first.
+test("a card with its deadline ahead comes before agents' asks whose deadlines passed", () => {
+  const order = inboxOrderOf(
+    [
+      ask("passed-nov-21", "agent question", {
+        day: "2026-11-20",
+        deadline: "2026-11-21T06:00:00.000Z",
+      }),
+      ask("passed-nov-25", "agent question", {
+        day: "2026-11-24",
+        deadline: "2026-11-25T06:00:00.000Z",
+      }),
+      ask("notary", "agent question", {
+        day: "2026-12-08",
+        deadline: "2026-12-11T11:00:00.000Z",
+      }),
+      ask("no-deadline", "agent question", { day: "2026-12-01" }),
+    ],
+    new Date("2026-12-08T14:30:00.000Z")
+  ).map((c: { ref: string }) => c.ref);
+  expect(order).toEqual([
+    "notary",
+    "passed-nov-21",
+    "passed-nov-25",
+    "no-deadline",
   ]);
 });
 

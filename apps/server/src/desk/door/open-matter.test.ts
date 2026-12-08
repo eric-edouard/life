@@ -11,7 +11,7 @@ import { projectMatterLog } from "../../memory/matters/matter-events";
 import { LEDGER, MATTER_LOG } from "../../memory/memory-files";
 import { readHandedConversation } from "../main-session/main-session-handed-work";
 import { turnsIn } from "../main-session/main-session-turn-state";
-import { openEntry } from "../main-session/thread-entries";
+import { answerEntry, openEntry } from "../main-session/thread-entries";
 import { type Desk, openDesk, recordHandedWork } from "../store/desk-store";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { on } from "../test-support/test-desk";
@@ -202,5 +202,31 @@ test("readHandedConversation returns the handed entry and prior same-day thread 
     e3,
   ]);
   expect(readHandedConversation(desk, s, eOther)).toHaveProperty("error");
+  desk.db.close();
+});
+
+// Parity run of 8 Dec 2026 (#2607): Life's answer had read a chat (a split table), the agent handed the work never saw it.
+test("a handed conversation carries the chats Life's answer cited", () => {
+  const { desk } = setup();
+  const s = on(desk, register(desk, { brief: "Worker", runtime: "fake" }));
+  const e1 = openEntry(desk.db, { words: "What did my aunt send?" });
+  answerEntry(desk.db, e1, {
+    refs: ["msg:whatsapp|chat-a|m1"],
+    text: "Her split table.",
+  });
+  setSystemTime(new Date(T0 + MIN));
+  const e2 = openEntry(desk.db, { words: "Send it to the lawyer" });
+  recordHandedWork(
+    desk.db,
+    e2,
+    s.id,
+    "other",
+    new Date(T0 + MIN).toISOString()
+  );
+  const conv = readHandedConversation(desk, s, e2);
+  expect("entries" in conv ? conv.entries?.map((x) => x.refs) : []).toEqual([
+    ["msg:whatsapp|chat-a|m1"],
+    [],
+  ]);
   desk.db.close();
 });

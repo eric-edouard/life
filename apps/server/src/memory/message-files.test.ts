@@ -31,7 +31,7 @@ import { locate } from "./quote-check";
 const madeBy = {
   engine: "codex" as const,
   model: "m",
-  prompt: "message-file-description.v2",
+  prompt: "message-file-description.v3",
   run: "r",
 };
 const hashOf = (s: string) => digest("sha256", s, 16);
@@ -513,4 +513,72 @@ test("only a chat's audio is heard: mail's keeps no audio file to read, a chat k
   expect(asChatOrNot(withAudio, false).files?.map((f) => f.ref)).toEqual([
     "t:p",
   ]);
+});
+
+// Review of #2600: offline, a Gmail file was fetched, failed and marked tried, so it waited for the night.
+test("offline, a Gmail file waits for the network: nothing read, nothing marked tried", async () => {
+  const gmail = await import("../sources/gmail-archive");
+  const fetch = spyOn(gmail, "readGmailFileBytes");
+  const online = spyOn(models, "isOnline").mockResolvedValue(false);
+  const pdf: SourceFile = {
+    mime: "application/pdf",
+    name: "Valuation.pdf",
+    ref: "gmail:g9#1",
+  };
+  try {
+    expect(await describeFilesOnArrival([event(pdf)])).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    fetch.mockRestore();
+    online.mockRestore();
+  }
+});
+
+// The valuation of 8 Dec 2026: a 3-page scan whose figures were on pages 2 and 3, of which the model saw only page 1.
+test.skipIf(
+  !(Bun.which("sips") && Bun.which("pdftoppm") && Bun.which("pdfunite"))
+)("a scanned PDF shows the model its first pages, as one file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "scan-"));
+  const pages = ["p1", "p2", "p3"].map((n) => {
+    const pdf = join(dir, `${n}.pdf`);
+    Bun.spawnSync([
+      "sips",
+      "-s",
+      "format",
+      "pdf",
+      image(dir, `${n}.png`),
+      "--out",
+      pdf,
+    ]);
+    return pdf;
+  });
+  const scan = join(dir, "Valuation.pdf");
+  Bun.spawnSync(["pdfunite", ...pages, scan]);
+  const seen: { images: string[]; input: { files: { pages: number }[] } }[] =
+    [];
+  const ask = spyOn(models, "askOnce").mockImplementation(((
+    o: (typeof seen)[0]
+  ) => {
+    seen.push(o);
+    return Promise.resolve({
+      files: [{ description: "A valuation.", id: "1" }],
+    });
+  }) as never);
+  const online = spyOn(models, "isOnline").mockResolvedValue(true);
+  const pdf: SourceFile = {
+    mime: "application/pdf",
+    name: "Valuation.pdf",
+    path: scan,
+    ref: "t:scan",
+  };
+  try {
+    await describeFilesOnArrival([event(pdf)]);
+    expect(seen[0]?.images).toHaveLength(3);
+    expect(seen[0]?.input.files[0]?.pages).toBe(3);
+    expect(readFiles().get("t:scan")?.description).toBe("A valuation.");
+  } finally {
+    ask.mockRestore();
+    online.mockRestore();
+    rmSync(dir, { force: true, recursive: true });
+  }
 });
