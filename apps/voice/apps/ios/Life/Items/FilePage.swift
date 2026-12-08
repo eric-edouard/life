@@ -22,6 +22,7 @@ struct FilePresentation: Identifiable {
 struct FilePage: View {
     let presentation: FilePresentation
     @Environment(LifeStore.self) private var life
+    @Environment(\.pageID) private var pageID
     /// Nil while it comes from Life; `.none` once Life had no file to give.
     @State private var url: URL??
 
@@ -40,12 +41,9 @@ struct FilePage: View {
             }
         }
         .padding(.top, Metrics.Spacing.s)
-        .task(id: presentation.id) { url = .some(await life.fileOnPhone(presentation)) }
-        .onDisappear {
-            // A card's copy lives only while its page shows (`LifeStore.fileOnPhone`).
-            if case .card = presentation.source, case .some(.some(let url)) = url {
-                try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
-            }
+        .task(id: presentation.id) {
+            guard let pageID else { return url = .some(nil) }
+            url = .some(await life.fileOnPhone(presentation, pageID: pageID))
         }
     }
 }

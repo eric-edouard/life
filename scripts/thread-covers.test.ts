@@ -62,8 +62,8 @@ test("every OutsideThread case has a live caller", () => {
   for (const name of cases) {
     expect(
       allCode,
-      `OutsideThread.${name} must have a .open(.${name} caller`
-    ).toMatch(new RegExp(`\\.open\\(\\s*\\.${name}\\b`));
+      `OutsideThread.${name} must have a .open(.${name} or .replace(with: .${name} caller`
+    ).toMatch(new RegExp(`\\.(?:open\\(|replace\\(with:)\\s*\\.${name}\\b`));
   }
 });
 
@@ -165,6 +165,14 @@ test("external deep links close open modals before opening the target (deep-link
   expect(root).not.toMatch(MANUAL_REPLACE);
   const door = code("Root/OutsideThread.swift").join("\n");
   expect(door).toContain(
-    "func replace(with what: OutsideThread) {\n        closeAll(animated: false)\n        open(what, animated: false)\n    }"
+    "func replace(with what: OutsideThread) {\n        animate(false) { pages.replace(with: what) }\n    }"
+  );
+  // Every modal and the target tab's pages close (Life's for a modal target), the tab is selected, then it opens.
+  const pages = readFileSync(
+    join(APP, "../Kit/Sources/LifeConnector/Navigation/TabbedPages.swift"),
+    "utf8"
+  );
+  expect(pages).toContain(
+    "public func replace(with what: Page) {\n        let tab = what.isPushed ? what.tab ?? .life : .life\n        close(shown.filter { !$0.what.isPushed || $0.tab == tab })\n        if what.isPushed { selectedTab = tab }\n        open(what)\n    }"
   );
 });

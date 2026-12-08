@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // Everything presented over the chat thread goes through `OutsideThreadDoor` and is presented here alone:
-// - Pages (`.ask`, `.matter`, `.profile`, `.file`) are pushed on `RootView`'s `NavigationStack` (`overlayPath`): the system's
+// - Pages (`.ask`, `.matter`, `.profile`, `.file`) are pushed on `RootView`'s `NavigationStack` (`lifePath`): the system's
 //   push, back button and edge swipe, under the ONE persistent `AskField`.
 // - Modal sheets and system dialogs (`.settings`, `.pendant`, `.confirm`, `.filesPicker`, etc.) present over the root
 //   window and cover `AskField`.
@@ -51,109 +51,85 @@ enum OutsideThread {
         let action: String
         let act: () -> Void
     }
+}
 
-    /// Pages pushed on the thread's `NavigationStack`, beneath the persistent `AskField`.
-    var isOverlay: Bool {
+/// How the door's bookkeeping sees each case: the one place `OutsideThread` meets `TabbedPages`.
+extension OutsideThread: TabbedPage {
+    /// Every page opens on the tab it is opened from.
+    var tab: AppTab? { nil }
+
+    /// Pages pushed on a tab's `NavigationStack`, beneath the persistent `AskField`.
+    var isPushed: Bool {
         switch self {
         case .ask, .matter, .profile, .file: true
         default: false
         }
     }
 
+    /// Every page but a file's, which only shows the file over the page below it, so opening one keeps the field's
+    /// words, attachments and draft edit.
+    var isFieldPage: Bool { if case .file = self { false } else { true } }
+
+    /// An Ask page's id: `ThreadAsks` reads the top one's ask from them (`openRef(onTop:)`).
+    var askID: UUID? { if case .ask(let page) = self { page.id } else { nil } }
 }
 
-/// What is open over the thread, split into pushed pages (`.ask`, `.matter`, `.profile`, `.file`) and root-level modals
-/// (`.settings`, `.pendant`, confirmations, pickers).
+/// What is open over each tab, kept by `TabbedPages` (Kit, where it is tested); the door adds only SwiftUI's animation.
 @Observable final class OutsideThreadDoor {
-    struct Shown: Identifiable, Hashable {
-        let id = UUID()
-        let what: OutsideThread
-        /// The view it grows from and shrinks back into (`pageZoomSource`); nil pushes as usual (a notification, a link
-        /// inside Life's words).
-        var zoomFrom: String?
-        /// Called once it has gone, however it went.
-        let closed: (() -> Void)?
+    typealias Shown = TabbedPages<OutsideThread>.Shown
 
-        static func == (a: Self, b: Self) -> Bool { a.id == b.id }
-        func hash(into hasher: inout Hasher) { hasher.combine(id) }
+    private let pages = TabbedPages<OutsideThread>()
+
+    var shown: [Shown] { pages.shown }
+    var modals: [Shown] { pages.modals }
+    var selectedTab: AppTab {
+        get { pages.selectedTab }
+        set { pages.selectedTab = newValue }
     }
-
-    private(set) var shown: [Shown] = []
-
-    /// Pages pushed over the thread beneath `AskField` (oldest -> newest).
-    var overlays: [Shown] { shown.filter { $0.what.isOverlay } }
-
-    /// Root-level modal sheets/alerts currently open over `AskField`.
-    var modals: [Shown] { shown.filter { !$0.what.isOverlay } }
-
-    /// The pages `AskField` speaks to: every page but a file's, which only shows the file over the page below it, so
-    /// opening one keeps the field's words, attachments and draft edit.
-    var fieldPages: [Shown] { overlays.filter { if case .file = $0.what { false } else { true } } }
-
-    /// The Ask pages' ids (oldest -> newest): `ThreadAsks` reads the top one's ask from them (`openRef(onTop:)`).
-    var askPages: [UUID] { overlays.compactMap { if case .ask(let page) = $0.what { page.id } else { nil } } }
-
-    /// The top page (Ask, Matter, or Profile) `AskField` speaks to.
-    var topOverlay: OutsideThread? { fieldPages.last?.what }
-
-    /// The thread's `NavigationStack` path: the pages' ids. The system's back and swipe set it shorter.
-    var overlayPath: [Shown] {
-        get { overlays }
-        set {
-            let kept = Set(newValue.map(\.id))
-            let gone = overlays.filter { !kept.contains($0.id) }
-            guard !gone.isEmpty else { return }
-            let goneIDs = Set(gone.map(\.id))
-            shown.removeAll { goneIDs.contains($0.id) }
-            gone.reversed().forEach { $0.closed?() }
-        }
+    /// Life's `NavigationStack` path: the system's back and swipe set it shorter.
+    var lifePath: [Shown] {
+        get { pages.lifePath }
+        set { pages.lifePath = newValue }
     }
+    /// The Life pages `AskField` speaks to, whatever tab is selected.
+    var fieldPages: [Shown] { pages.fieldPages }
+    var askPages: [UUID] { pages.askPages }
+    /// The top Life page (Ask, Matter, or Profile) `AskField` speaks to.
+    var topField: OutsideThread? { pages.topField }
+
+    func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool { pages.isTopLayer(page, in: tab) }
 
     /// Opens `what` over whatever is open. Pass `animated: false` for instant notification launches.
     func open(_ what: OutsideThread, animated: Bool = true, zoomFrom: String? = nil, closed: (() -> Void)? = nil) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = !animated
-        withTransaction(transaction) { shown.append(Shown(what: what, zoomFrom: zoomFrom, closed: closed)) }
+        animate(animated) { pages.open(what, zoomFrom: zoomFrom, closed: closed) }
     }
 
-    /// Closes every open modal/overlay and opens `what` directly with zero animation (external deep links and pushes).
+    /// External deep links and pushes: opens `what` in place of what its tab shows, with zero animation.
     func replace(with what: OutsideThread) {
-        closeAll(animated: false)
-        open(what, animated: false)
+        animate(false) { pages.replace(with: what) }
     }
 
-    /// Pops every page, back to the thread.
+    /// Pops the selected tab's pages.
     func closeOverlays(animated: Bool = true) {
+        animate(animated) { pages.closeOverlays() }
+    }
+
+    /// Closes every modal and `tab`'s pages.
+    func closeAll(in tab: AppTab, animated: Bool = true) {
+        animate(animated) { pages.closeAll(in: tab) }
+    }
+
+    /// Closes everything on both tabs: only for another pairing.
+    func closeAll(animated: Bool = true) {
+        animate(animated) { pages.closeAll() }
+    }
+
+    fileprivate func closeModal(from level: Int) { pages.closeModal(from: level) }
+
+    private func animate(_ animated: Bool, _ change: () -> Void) {
         var transaction = Transaction()
         transaction.disablesAnimations = !animated
-        withTransaction(transaction) { overlayPath = [] }
-    }
-
-    /// Closes everything: back to the thread alone.
-    func closeAll(animated: Bool = true) {
-        if animated {
-            close(from: 0)
-        } else {
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) { close(from: 0) }
-        }
-    }
-
-    fileprivate func closeModal(from level: Int) {
-        let list = modals
-        guard list.indices.contains(level) else { return }
-        let gone = Array(list[level...])
-        let removeIDs = Set(gone.map(\.id))
-        shown.removeAll { removeIDs.contains($0.id) }
-        gone.reversed().forEach { $0.closed?() }
-    }
-
-    fileprivate func close(from level: Int) {
-        guard shown.indices.contains(level) else { return }
-        let gone = shown[level...]
-        shown.removeSubrange(level...)
-        gone.reversed().forEach { $0.closed?() }
+        withTransaction(transaction, change)
     }
 }
 
@@ -192,7 +168,8 @@ struct OverlayPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.bg.ignoresSafeArea())
-        .environment(\.isTopLayer, page.id == door.shown.last?.id)
+        .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
+        .environment(\.pageID, page.id)
     }
 }
 

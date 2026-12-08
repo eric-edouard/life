@@ -26,7 +26,7 @@ enum ComposerOwner: Equatable {
 
     @MainActor static func current(door: OutsideThreadDoor, life: LifeStore) -> Self {
         if let naming = life.asks.naming { return .naming(naming) }
-        guard let top = door.topOverlay else { return .thread }
+        guard let top = door.topField else { return .thread }
         switch top {
         case .ask(let presentation):
             if life.asks.isOpenedAskSettled(id: presentation.id) { return .settled(presentation.id) }

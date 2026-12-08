@@ -203,7 +203,7 @@ const checks: Record<string, () => void> = {
   "native-push-pages": () => {
     const rootView = app("Root/RootView");
     expect(rootView).toContain(
-      "NavigationStack(path: Bindable(door).overlayPath)"
+      "NavigationStack(path: Bindable(door).lifePath)"
     );
     expect(rootView).toContain(
       ".navigationDestination(for: OutsideThreadDoor.Shown.self)"
@@ -223,7 +223,7 @@ const checks: Record<string, () => void> = {
     const rootView = app("Root/RootView");
     expect(rootView).toContain("GlassEffectContainer(");
     expect(rootView).toContain('.glassEffectID("primary-nav", in: navGlass)');
-    expect(rootView).toContain("door.open(.pendant)");
+    expect(rootView).toContain("door.replace(with: .pendant)");
     expect(rootView).toContain("door.open(.settings(.connection))");
     const door = app("Root/OutsideThread");
     expect(door).toContain("case settings(SettingsKey?)");

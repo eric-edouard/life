@@ -82,12 +82,12 @@ struct RootView: View {
                 .id(splashReplayToken)
                 .transition(.opacity)
             } else {
-                NavigationStack(path: Bindable(door).overlayPath) {
+                NavigationStack(path: Bindable(door).lifePath) {
                     ZStack {
                         Palette.bg.ignoresSafeArea()
                         ThreadView(thread: thread, isInterviewShown: $isInterviewShown)
                             .id(life.parties.generation.current)
-                            .environment(\.isTopLayer, door.shown.isEmpty)
+                            .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
                             .environment(\.isInThread, true)
                     }
                     .safeAreaBar(edge: .top, spacing: 0) { topControls }
@@ -147,7 +147,7 @@ struct RootView: View {
             // Any screen opened or closed ends naming: the field never answers an ask he no longer sees.
             life.asks.naming = nil
             guard let edit = life.asks.draftEdit else { return }
-            if case .ask(let presentation) = door.topOverlay {
+            if case .ask(let presentation) = door.topField {
                 let topRef: String? =
                     switch presentation.kind {
                     case .ref(let id, _, _), .evidence(let id, _, _): id
@@ -210,8 +210,7 @@ struct RootView: View {
             {
                 UIApplication.shared.open(url)
             } else if case .pendant = route {
-                door.closeAll(animated: false)
-                door.open(.pendant)
+                door.replace(with: .pendant)
             } else {
                 toThread()
                 thread.scroll.go(.follow(nil))
@@ -258,7 +257,7 @@ struct RootView: View {
             OpenURLAction { url in
                 guard let ref = URL.lifeRef(url) else { return .systemAction }
                 let activeAskRef: String? =
-                    if case .ask(let presentation) = door.topOverlay {
+                    if case .ask(let presentation) = door.topField {
                         life.asks.openedAsk(for: presentation.id)
                     } else {
                         nil
@@ -284,7 +283,7 @@ struct RootView: View {
     }
 
     private var activeOverlayContext: OverlayContext? {
-        guard let top = door.topOverlay else { return nil }
+        guard let top = door.topField else { return nil }
         switch top {
         case .ask(let presentation):
             if life.asks.isOpenedAskSettled(id: presentation.id) { return nil }
@@ -379,8 +378,11 @@ struct RootView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    /// Back to the thread, nothing open over it.
-    private func toThread() { door.closeAll() }
+    /// Back to the thread on Life, nothing open over it.
+    private func toThread(animated: Bool = true) {
+        door.closeAll(in: .life, animated: animated)
+        door.selectedTab = .life
+    }
 
     /// Sends pending draft hand-backs, queued card answers, and offline typed asks once Life is reachable again.
     private func flushOnReconnect() async {
@@ -419,7 +421,7 @@ struct RootView: View {
         dismissKeyboard()
         switch screen {
         case .thread:
-            door.closeAll(animated: false)
+            toThread(animated: false)
             thread.scroll.go(.follow(nil))
         case .pendant:
             door.replace(with: .pendant)
@@ -452,7 +454,7 @@ struct RootView: View {
         let about = activeOverlayContext
         let screen = Onboarding.screen(
             life.asks.threadScreen(onTop: door.askPages), asking: onboarding.next,
-            isOpeningShown: life.isPaired && isInterviewShown && door.shown.isEmpty)
+            isOpeningShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
         let sent =
             if let about {
                 thread.tell(about: about.ref, titled: about.title, matter: about.matter, text, files: files)

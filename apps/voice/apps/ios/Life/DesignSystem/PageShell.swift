@@ -171,6 +171,9 @@ extension EnvironmentValues {
     /// Whether this layer (the thread, or one pushed page) is the one on top: the thread and every page stay mounted
     /// together, so a screen-wide event acts only on the top one.
     @Entry var isTopLayer = true
+    /// The id of the pushed page this view is drawn in (`OutsideThreadDoor.Shown`): its files live as long as it does
+    /// (`PageTempFiles`). Nil in the thread.
+    @Entry var pageID: UUID?
     /// Whether this view is drawn in the thread itself, not in a page pushed over it.
     @Entry var isInThread = false
     /// The thread's namespace for the system zoom: a page grows from the row tapped to open it.

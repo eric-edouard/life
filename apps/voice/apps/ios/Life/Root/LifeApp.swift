@@ -193,6 +193,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         capture.onAudioSaved = { [sync] in sync.run(audio: true) }
         capture.start(client: { [sync] in sync.client })
         appEvent("app.launch", launch)
+        // No page is open at launch: no page's file stays.
+        PageTempFiles.shared.sweepAtLaunch()
         #if DEBUG
             E2E.start(life: life)
         #endif
