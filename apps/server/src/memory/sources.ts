@@ -85,6 +85,7 @@ import {
   readWhatsapp,
   readWhatsappPictures,
   readWhatsappPushName,
+  whatsappChatKeysOf,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
@@ -182,6 +183,7 @@ const LISTED: Descriptor[] = [
         idOf: whatsappIdOf,
         roomsOf: () => whatsappRoomOf,
       }),
+      keysOf: (chat: string) => whatsappChatKeysOf(chat),
       opensHint:
         "a new person's id as <digits>@s.whatsapp.net (a group it never saw can't be opened)",
     },

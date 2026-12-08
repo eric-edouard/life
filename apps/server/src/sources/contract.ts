@@ -90,6 +90,8 @@ export interface SendPath {
   block: () => Promise<string | undefined>;
   /** Of these chats, the ones it can send into today. */
   holds: (chats: string[]) => string[];
+  /** Every key the archive may read one chat under (a 1:1 chat opened by its phone is read under the `@lid` the network then gives it), the chat's own first; none when a chat has one key. */
+  keysOf?: (chat: string) => string[];
   /** How long a send of this draft may take, at most (its own waits added up): the app draws it. */
   limitMs: (draft: Outgoing) => number;
   /** For a chat it can open (a new 1:1 chat, a new issue): its name there, none when it has no such chat. */

@@ -124,6 +124,26 @@ export const readLidPhones = (bridges = BRIDGES) =>
     bridges
   ) ?? new Map<string, string>();
 
+/**
+ * Every key the archive may read a chat under: a 1:1 chat by its phone (`<digits>@s.whatsapp.net`, how a new chat is
+ * opened) is also each `@lid` the bridge or the address book maps to that phone, since WhatsApp files a new chat under
+ * its `@lid` (#2514). Any other chat is its own key.
+ */
+export function whatsappChatKeysOf(
+  chat: string,
+  bridges = BRIDGES,
+  whatsapp = WHATSAPP
+) {
+  const phone = phoneOf(chat);
+  if (!phone) {
+    return [chat];
+  }
+  const lids = [...readLidPhones(bridges), ...phonesOfLids(whatsapp)].flatMap(
+    ([lid, p]) => (p === phone ? [lid] : [])
+  );
+  return [...new Set([chat, ...lids])];
+}
+
 /** Whether a chat is a group: a group's id is `…@g.us`. */
 export const isWhatsappGroup = (chat: string) => chat.endsWith("@g.us");
 /**
