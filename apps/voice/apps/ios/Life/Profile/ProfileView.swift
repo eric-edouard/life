@@ -60,7 +60,7 @@ struct ProfileView: View {
             } else if case .failed(let message)? = life.person[ref]?.phase {
                 PageLoadNotice.failed(message) { Task { await refresh() } }
             } else {
-                PageLoadingSkeleton(kind: .profile, title: name, party: life.parties.byRef[ref])
+                PageLoadingSkeleton(kind: .profile(title: name, party: life.parties.byRef[ref]))
             }
         }
         .motion(Motion.standard, value: read != nil)

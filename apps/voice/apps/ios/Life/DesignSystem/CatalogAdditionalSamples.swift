@@ -14,8 +14,8 @@
                 },
                 Sample("PageLoadingSkeleton") {
                     PageLoadingSkeleton(kind: .ask)
-                    PageLoadingSkeleton(kind: .matter, title: "Renew the lease")
-                    PageLoadingSkeleton(kind: .profile, title: "Ana")
+                    PageLoadingSkeleton(kind: .matter(title: "Renew the lease"))
+                    PageLoadingSkeleton(kind: .profile(title: "Ana", party: nil))
                 },
                 Sample("PageLoadNotice") {
                     PageLoadNotice.unreachable {}

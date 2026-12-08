@@ -52,11 +52,13 @@ struct PageShell<Content: View>: View {
 /// Editorial loading skeleton shared by full-screen Ask, Evidence, Matter, and Profile pages when waiting for data:
 /// shows any already-known title or party immediately, with redacted placeholder lines underneath.
 struct PageLoadingSkeleton: View {
-    enum Kind { case ask, evidence, matter, profile }
+    enum Kind {
+        case ask, evidence
+        case matter(title: String?)
+        case profile(title: String?, party: Party?)
+    }
 
     let kind: Kind
-    var title: String? = nil
-    var party: Party? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -75,7 +77,7 @@ struct PageLoadingSkeleton: View {
                     Text("A second line of reading context while your Mac answers.").font(.threadBody)
                 }
                 .redacted(reason: .placeholder)
-            case .matter:
+            case .matter(let title):
                 if let title, !title.isEmpty {
                     Text(title)
                         .font(.profileName)
@@ -92,7 +94,7 @@ struct PageLoadingSkeleton: View {
                     Text("Loading recent context and open items.").font(.threadBody)
                 }
                 .redacted(reason: .placeholder)
-            case .profile:
+            case .profile(let title, let party):
                 VStack(spacing: Metrics.Spacing.s) {
                     if let party {
                         Face(party: party, size: Metrics.profileFace)
