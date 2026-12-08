@@ -21,7 +21,7 @@ import {
   readBridged,
 } from "./bridged";
 import { BRIDGES, readHomeserverRooms } from "./matrix";
-import { NETWORKS, type Network } from "./networks";
+import { networkNamed } from "./networks";
 
 // Instagram's own export of his account (Meta's "Download your information", JSON), brought into the Instagram
 // archive as export rows (docs/sources.md): each chat's messages land in the chat the bridge or Beeper already
@@ -397,10 +397,9 @@ const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
 /** The messages whose files an export brought, written from `since` on: what an import describes. */
 export const readExportFileEvents = (since: Date) =>
-  readBridged(
-    NETWORKS.find((n) => n.name === NETWORK) as Network,
-    since
-  ).filter((e) => e.files?.some((f) => f.ref.startsWith(`${NETWORK}:export:`)));
+  readBridged(networkNamed(NETWORK), since).filter((e) =>
+    e.files?.some((f) => f.ref.startsWith(`${NETWORK}:export:`))
+  );
 
 /**
  * Brings an Instagram export into the Instagram archive (`dry`: only counts). A chat lands in the bridge's room for
