@@ -50,13 +50,12 @@ import {
 import { readEndedLineCalls } from "../sources/line-calls";
 import {
   incomingMail,
-  mailRoot,
   newestMail,
   readMail,
-  readMailAt,
   readMailHolding,
   readMailSentTo,
 } from "../sources/mail";
+import { mailRoot, readMailAt } from "../sources/mail-lookup";
 import { matrixSend } from "../sources/matrix";
 import { messagesAppSend } from "../sources/messages-app";
 import { NETWORKS, type Network } from "../sources/networks";

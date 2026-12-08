@@ -1,0 +1,160 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { RawRef } from "../../records/matter-event";
+import { NO_DELETIONS } from "../deletions";
+import { closeJunkedMatters } from "./close-retired-matters";
+import { appendMatterEvent, projectMatterLog } from "./matter-events";
+
+// junked-mail-closes-matter (#2531): a matter raised by a mail Mail later moved to junk closes by code, `why` junked; one
+// with a chat source too stays open; his reopen afterwards stays final. Made-up mail and people.
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) {
+    rmSync(d, { force: true, recursive: true });
+  }
+});
+
+const SCAM: RawRef = {
+  at: "2026-12-01T08:00:00.000Z",
+  channel: "mail",
+  ref: "msg:mail|mail:redeliver@parcel.test",
+};
+const QUOTE: RawRef = {
+  at: "2026-12-01T08:10:00.000Z",
+  channel: "mail",
+  ref: "msg:mail|mail:quote@shop.test",
+};
+const CHAT: RawRef = {
+  at: "2026-12-01T08:30:00.000Z",
+  channel: "whatsapp",
+  ref: "msg:whatsapp|c1",
+};
+
+function logWith(rests: Record<string, RawRef[]>) {
+  const dir = mkdtempSync(join(tmpdir(), "life-close-junked-"));
+  dirs.push(dir);
+  const file = join(dir, "matter-log.jsonl");
+  for (const [matterId, [primary, ...rest]] of Object.entries(rests)) {
+    appendMatterEvent(
+      {
+        at: "2026-12-01T09:00:00.000Z",
+        by: "code",
+        goal: "Pay the redelivery fee",
+        kind: "opened",
+        matterId,
+        origin: "inferred",
+        people: [],
+        primary,
+        projects: [],
+      } as Parameters<typeof appendMatterEvent>[0],
+      { file }
+    );
+    if (rest.length > 0) {
+      appendMatterEvent(
+        {
+          at: "2026-12-01T09:01:00.000Z",
+          by: "code",
+          kind: "step",
+          matterId,
+          owes: "owner",
+          refs: rest,
+          text: "Answer Ana",
+        } as Parameters<typeof appendMatterEvent>[0],
+        { file }
+      );
+    }
+  }
+  return file;
+}
+
+const junk = (ids: string[]) =>
+  new Set(ids.filter((id) => id === "mail:redeliver@parcel.test"));
+const matters = (file: string) =>
+  projectMatterLog(NO_DELETIONS, undefined, file).matters;
+
+test("junked-mail-closes-matter: a matter resting only on mail moved to junk closes, why junked", () => {
+  const file = logWith({
+    matter_00000000a001: [SCAM],
+    matter_00000000a002: [SCAM, CHAT],
+  });
+  const run = () =>
+    closeJunkedMatters(matters(file), junk, {
+      at: "2026-12-03T05:00:00.000Z",
+      d: NO_DELETIONS,
+      file,
+    });
+  expect(run()).toEqual(["matter_00000000a001"]);
+  const [closed, open] = matters(file);
+  expect(closed?.closed).toMatchObject({
+    ending: "dropped",
+    proof: "code",
+    why: "junked",
+  });
+  expect(open?.lifecycle).toBe("open");
+  expect(run()).toEqual([]);
+  expect(
+    closeJunkedMatters(matters(file), () => new Set(), {
+      at: "2026-12-03T05:00:00.000Z",
+      d: NO_DELETIONS,
+      file,
+    })
+  ).toEqual([]);
+});
+
+test("junked-mail-closes-matter: his reopen stays final", () => {
+  const file = logWith({ matter_00000000a003: [SCAM] });
+  const at = "2026-12-03T05:00:00.000Z";
+  expect(
+    closeJunkedMatters(matters(file), junk, { at, d: NO_DELETIONS, file })
+  ).toEqual(["matter_00000000a003"]);
+  appendMatterEvent(
+    {
+      at: "2026-12-03T08:00:00.000Z",
+      by: "owner",
+      kind: "reopened",
+      matterId: "matter_00000000a003",
+      refs: [],
+    } as Parameters<typeof appendMatterEvent>[0],
+    { file }
+  );
+  expect(matters(file)[0]?.lifecycle).toBe("open");
+  expect(
+    closeJunkedMatters(matters(file), junk, {
+      at: "2026-12-04T05:00:00.000Z",
+      d: NO_DELETIONS,
+      file,
+    })
+  ).toEqual([]);
+  expect(matters(file)[0]?.lifecycle).toBe("open");
+});
+
+test("junked-mail-closes-matter: a later reading's source counts, and one mail still in the inbox keeps it open", () => {
+  const file = logWith({
+    matter_00000000a004: [SCAM],
+    matter_00000000a005: [SCAM, QUOTE],
+  });
+  appendMatterEvent(
+    {
+      at: "2026-12-02T09:00:00.000Z",
+      by: "code",
+      kind: "revised",
+      matterId: "matter_00000000a004",
+      refs: [CHAT],
+      title: "Pay the redelivery fee",
+    } as Parameters<typeof appendMatterEvent>[0],
+    { file }
+  );
+  expect(
+    matters(file).find((m) => m.id === "matter_00000000a004")?.sources
+  ).toContainEqual(CHAT);
+  expect(
+    closeJunkedMatters(matters(file), junk, {
+      at: "2026-12-03T05:00:00.000Z",
+      d: NO_DELETIONS,
+      file,
+    })
+  ).toEqual([]);
+});

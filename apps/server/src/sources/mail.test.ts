@@ -7,12 +7,12 @@ import {
   emlxPart,
   incomingMail,
   mailAccounts,
-  mailRoot,
   ownWordsOf,
   readMail,
   readMailSentTo,
   readSentMailDates,
 } from "./mail";
+import { mailRoot } from "./mail-lookup";
 
 const emlx = (message: string) => {
   const bytes = Buffer.from(message.replace(/\n/g, "\r\n"), "utf8");

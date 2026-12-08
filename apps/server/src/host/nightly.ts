@@ -34,9 +34,13 @@ import {
 import { extract } from "../memory/extract";
 import { gather } from "../memory/gather";
 import { reindex } from "../memory/index-writer";
-import { closeRetiredMatters } from "../memory/matters/close-retired-matters";
+import {
+  closeJunkedMatters,
+  closeRetiredMatters,
+} from "../memory/matters/close-retired-matters";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { pickMatterIcons } from "../memory/matters/matter-icons";
+import { readOpenMattersIndexed } from "../memory/matters/matter-index";
 import { matterSituations } from "../memory/matters/matter-situations";
 import { markOfferedForInbox } from "../memory/matters/matter-store";
 import { sweepMatters } from "../memory/matters/matter-sweep";
@@ -106,6 +110,7 @@ import { isListed, type LedgerEntry } from "../records/ledger-entry";
 import type { Extracted, Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { TOP_AT } from "../records/unit";
+import { readSkippedMail } from "../sources/mail-lookup";
 import { readScreen } from "../sources/screen";
 import { checks } from "../todo-list/backend";
 import { ARCHIVE_LOOKBACK, openIncidents } from "./archive";
@@ -279,6 +284,16 @@ async function runNightlyMatterSweep(now: Date) {
     .catch((e: Error) =>
       log("run.error", { ...errorOf(e), step: "matter.retired" })
     );
+  // A matter resting only on mail Mail since moved to junk or trash closes (case junked-mail-closes-matter).
+  try {
+    if (enabledSources().some((s) => s.name === "mail")) {
+      closeJunkedMatters(readOpenMattersIndexed(), readSkippedMail, {
+        at: now.toISOString(),
+      });
+    }
+  } catch (e) {
+    log("run.error", { ...errorOf(e), step: "matter.junked" });
+  }
   await sweepMatters({ now }).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );

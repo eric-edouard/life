@@ -241,7 +241,14 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
     .strict(),
   z.object({ ...head, kind: z.literal("closing"), refs }).strict(),
   z
-    .object({ ...head, ending: MatterEnding, kind: z.literal("closed"), refs })
+    .object({
+      ...head,
+      ending: MatterEnding,
+      kind: z.literal("closed"),
+      refs,
+      /** Why code closed it, when its proof alone doesn't say: `junked`, its mail since moved to junk or trash. */
+      why: z.enum(["junked"]).optional(),
+    })
     .strict(),
   z.object({ ...head, kind: z.literal("reopened"), refs }).strict(),
   z
@@ -337,6 +344,7 @@ export interface MatterNow {
     ending: MatterEnding;
     proof: MatterClosureProof;
     refs: RawRef[];
+    why?: "junked";
   };
   /** The records its `closing` rests on, while it is closing. */
   closingRefs?: RawRef[];

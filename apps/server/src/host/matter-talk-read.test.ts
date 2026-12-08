@@ -199,6 +199,26 @@ test("matter-wire-v2: a closed matter reads closed, with its ending and its proo
   });
 });
 
+test("junked-mail-closes-matter: a close because its mail went to junk reads why, in its history too", () => {
+  const id = "matter_00000000aa09";
+  storedMatter(id, { ownerHoldsSince: undefined, wait: undefined });
+  appendMatterEvent({
+    at: "2026-12-04T05:00:00.000Z",
+    by: "code",
+    ending: "dropped",
+    kind: "closed",
+    matterId: id,
+    refs: [{ at: "2026-12-03T09:30:00Z", ref: "msg:whatsapp|1" }],
+    why: "junked",
+  });
+  const talk = readMatterTalk(id);
+  expect(talk.closed).toMatchObject({ proof: "code", why: "junked" });
+  expect(talk.history?.at(-1)).toMatchObject({
+    kind: "closed",
+    text: "Closed: its mail was moved to junk or trash",
+  });
+});
+
 test("matter-wire-v2: a matter's work is its matter_work row: agent, lease and last result; idle with no agent when none", () => {
   const id = "matter_00000000aa04";
   storedMatter(id);

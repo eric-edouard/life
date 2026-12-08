@@ -1,7 +1,7 @@
-import type { RawRef } from "../../records/matter-event";
+import type { MatterNow, RawRef } from "../../records/matter-event";
 import type { Deletions } from "../deletions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
-import { isDerivedRefOf } from "../refs";
+import { isDerivedRefOf, parseRef } from "../refs";
 import { appendMatterEvent, projectMatterLog } from "./matter-events";
 import { isActionable, type MatterStepNow } from "./matter-steps";
 import type { MatterView } from "./matters";
@@ -51,8 +51,9 @@ export function closeRetiredMatters(
       continue;
     }
     const byRef = new Map<string, RawRef>();
-    for (const s of ended.toSorted((a, b) =>
-      (a.ending?.at ?? "").localeCompare(b.ending?.at ?? "")
+    for (const s of ended.toSorted(
+      (a, b) =>
+        Date.parse(a.ending?.at ?? a.at) - Date.parse(b.ending?.at ?? b.at)
     )) {
       const ref = proofRefOf(s, unitOf);
       if (!isDerivedRefOf(ref)) {
@@ -84,6 +85,79 @@ export function closeRetiredMatters(
     );
     if ("isWritten" in r) {
       written.push(v.id);
+    }
+  }
+  return written;
+}
+
+/** The raw records `m` rests on: its primary, its sources and its steps' refs, newest last, one per ref. */
+function rawRefsOf(m: MatterNow) {
+  const byRef = new Map<string, RawRef>();
+  for (const r of [
+    m.primary,
+    ...(m.sources ?? []),
+    ...m.steps.flatMap((s) => s.refs),
+  ]) {
+    if (!isDerivedRefOf(r.ref)) {
+      byRef.set(r.ref, r);
+    }
+  }
+  return [...byRef.values()].toSorted(
+    (a, b) => Date.parse(a.at) - Date.parse(b.at)
+  );
+}
+
+/** Mail's own id of a raw ref when it is a mail Mail.app read (`msg:mail|mail:<Message-ID>`), else none. */
+function mailIdOfRef(ref: string) {
+  const r = parseRef(ref);
+  return "kind" in r && r.kind === "message" && r.source === "mail"
+    ? r.message
+    : undefined;
+}
+
+/**
+ * Appends to the matter log the close of each open matter (`matters`, the index's) whose every raw record is a mail
+ * Mail now keeps in junk or trash (`readSkipped`, case junked-mail-closes-matter): Mail's move is the reader's verdict
+ * that it was spam, so code drops it, `why` junked. No `instantOf`: his reopen stays final, as the log's fold reads it.
+ * The ids written.
+ */
+export function closeJunkedMatters(
+  matters: readonly MatterNow[],
+  readSkipped: (mailIds: string[]) => ReadonlySet<string>,
+  opts: { at: string; d?: Deletions; file?: string }
+) {
+  const resting = matters
+    .filter((m) => m.lifecycle !== "closed" && !m.mergedInto)
+    .map((m) => ({ m, refs: rawRefsOf(m) }))
+    .filter(
+      ({ refs }) => refs.length > 0 && refs.every((r) => mailIdOfRef(r.ref))
+    );
+  const ids = resting.flatMap(({ refs }) =>
+    refs.map((r) => mailIdOfRef(r.ref) ?? "")
+  );
+  if (ids.length === 0) {
+    return [];
+  }
+  const skipped = readSkipped([...new Set(ids)]);
+  const written: string[] = [];
+  for (const { m, refs } of resting) {
+    if (!refs.every((r) => skipped.has(mailIdOfRef(r.ref) ?? ""))) {
+      continue;
+    }
+    const result = appendMatterEvent(
+      {
+        at: opts.at,
+        by: "code",
+        ending: "dropped",
+        kind: "closed",
+        matterId: m.id,
+        refs: refs.slice(-6),
+        why: "junked",
+      },
+      { d: opts.d, file: opts.file }
+    );
+    if ("isWritten" in result) {
+      written.push(m.id);
     }
   }
   return written;

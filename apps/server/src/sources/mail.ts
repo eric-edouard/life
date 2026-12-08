@@ -11,40 +11,27 @@ import { errorOf } from "../core/log-line";
 import { HOME } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
-import type { Holding, MessageAt, Newest, NewRow, SentMail } from "./contract";
+import type { Holding, Newest, NewRow, SentMail } from "./contract";
 import { isSentToAny, sourceFile } from "./contract";
+import {
+  isSkippedMailbox,
+  mailboxName,
+  mailIdOf,
+  mailRoot,
+  openIndex,
+  parseMailboxUrl,
+} from "./mail-lookup";
 
 // Apple Mail's local store, every account Mail.app syncs, opened read-only. Never written.
 
-const MAIL = join(HOME, "Library", "Mail");
 const ACCOUNTS_DB = join(HOME, "Library", "Accounts", "Accounts4.sqlite");
 // A whole word of the plain name: "Sent Mail", "Messages envoyés", never "Consent forms" or "À envoyer".
 const SENT = /\b(?:sent|envoyes?)\b/i;
-// Drafts were never sent: read as mail, an unsent draft would pass for something he wrote to someone.
-const SKIP =
-  /junk|spam|trash|corbeille|deleted|supprim|indesirable|draft|brouillon/i;
-const VERSION_DIR = /^V\d+$/;
-const MAILBOX_URL = /^\w+:\/\/([^/]+)\/(.*)$/;
 const BLANK_LINE = /\r?\n\r?\n/;
 const LEADING_BLANK_LINE = /^\r?\n\r?\n/;
 const LEADING_NEWLINE = /^\r?\n/;
 const FOLDED = /\r?\n[ \t]+/g;
 const NEWLINE = /\r?\n/;
-
-/** The newest `~/Library/Mail/V<n>` directory. */
-export function mailRoot(base = MAIL): string {
-  const versions = readdirSync(base)
-    .filter((d) => VERSION_DIR.test(d))
-    .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
-  const latest = versions.at(-1);
-  if (!latest) {
-    throw new Error(`no Mail store under ${base}`);
-  }
-  return join(base, latest);
-}
-
-const openIndex = (root: string) =>
-  openReadOnly(join(root, "MailData", "Envelope Index"));
 
 /** What Mail holds: how many messages and the first in its index; no message file or body is opened. */
 export function readMailHolding(root = mailRoot()): Holding {
@@ -82,17 +69,6 @@ export function newestMail(): Newest {
     db.close();
   }
 }
-
-// "imap://<uuid>/%5BGmail%5D/Sent%20Mail" -> { account: uuid, path: ["[Gmail]", "Sent Mail"] }
-function parseMailboxUrl(url: string) {
-  const m = url.match(MAILBOX_URL);
-  return m?.[1] && m[2] !== undefined
-    ? { account: m[1], path: m[2].split("/").map(decodeURIComponent) }
-    : null;
-}
-const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "");
-const mailboxName = (url: string) =>
-  plain(parseMailboxUrl(url)?.path.at(-1) ?? "");
 
 export interface MailAccount {
   /** The address mail reaching it carries (`SourceEvent.account`): its sign-in address when it sends from it or from none, else the first it sends from; none when it has no address. */
@@ -505,46 +481,6 @@ interface Row {
 const idOf = (r: Pick<Row, "globalId" | "header">) =>
   mailIdOf(r.header?.replace(/^<|>$/g, "") || r.globalId);
 
-/** Life's id of a mail by its RFC Message-ID (no angle brackets): `mailIdOf`, and back by `messageIdOfMail`. */
-export const mailIdOf = (messageId: string | number) => `mail:${messageId}`;
-/**
- * The RFC Message-ID an id `read` gives names: Mail's `mail:<Message-ID>`, or a Gmail message's
- * `gmail:<thread>/<Message-ID>` (a thread's own id holds no `/`); none for another id.
- */
-export const messageIdOfMail = (id: string) => {
-  if (id.startsWith("mail:")) {
-    return id.slice(5);
-  }
-  const gmail = id.startsWith("gmail:") ? id.slice(6) : "";
-  const at = gmail.indexOf("/");
-  return at > 0 ? gmail.slice(at + 1) : undefined;
-};
-
-/** When a mail `readMail` gives as `id` was received; none when Mail has no such message. */
-export function readMailAt(
-  id: string,
-  root = mailRoot()
-): MessageAt | undefined {
-  const header = messageIdOfMail(id);
-  if (!header) {
-    return;
-  }
-  const db = openIndex(root);
-  try {
-    const row = db
-      .query<{ received: number }, [string, string, string]>(
-        `select min(m.date_received) as received from messages m
-           left join message_global_data g on g.ROWID = m.global_message_id
-          where m.deleted = 0 and (g.message_id_header in (?, ?) or m.global_message_id = ?)`
-      )
-      .get(header, `<${header}>`, header);
-    const at = row?.received && new Date(row.received * 1000).toISOString();
-    return at ? { first: at, last: at } : undefined;
-  } finally {
-    db.close();
-  }
-}
-
 /**
  * The messages Mail first stored from row `from` on (`incoming`): a copy in another mailbox (Gmail's All Mail, a move)
  * shares its global id and is not new. Mail can rebuild its index, renumbering every row: a cursor past its end then
@@ -698,7 +634,7 @@ export function readMail(
   );
   // A message in a skipped mailbox is skipped everywhere: Gmail keeps a draft's copy in All Mail too.
   const seen = new Set(
-    rows.filter((r) => SKIP.test(mailboxName(r.mailbox))).map(idOf)
+    rows.filter((r) => isSkippedMailbox(r.mailbox)).map(idOf)
   );
   const events: SourceEvent[] = [];
   for (const r of rows) {
@@ -746,7 +682,7 @@ function ownSentRows(
   );
   const rows = messagesSince(since, root, before);
   const skipped = new Set(
-    rows.filter((r) => SKIP.test(mailboxName(r.mailbox))).map(idOf)
+    rows.filter((r) => isSkippedMailbox(r.mailbox)).map(idOf)
   );
   const seen = new Set<string>();
   return rows.flatMap((r) => {

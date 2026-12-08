@@ -106,7 +106,13 @@ const APPLY: {
       "snoozedUntil",
       "watch"
     ),
-    closed: { at: e.at, ending: e.ending, proof: e.by, refs: e.refs },
+    closed: {
+      at: e.at,
+      ending: e.ending,
+      proof: e.by,
+      refs: e.refs,
+      ...(e.why && { why: e.why }),
+    },
     control: "life",
     lifecycle: "closed",
   }),
