@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// How one ask of Life's own is drawn, from what the wire already sends (the owner's lab picks, 26 Nov 2026): its

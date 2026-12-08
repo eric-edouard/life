@@ -7,13 +7,16 @@ import SwiftUI
 /// Markdown as `ContextMarkdown` reads it, drawn in the app's type. Its words are `SelectableText`, a run of text blocks
 /// to each view, so a long press selects in place across paragraphs and lists; a quote or code block selects on its own
 /// and a table's cells copy whole.
-struct MarkdownView: View {
-    let text: String
+public struct MarkdownView: View {
+    public let text: String
     /// The reading size for this passage, including its lists.
-    var paragraph: TypeStep?
-    var isAnswer = false
+    public var paragraph: TypeStep?
+    public var isAnswer = false
     /// The words' colour (a UIKit view takes no `foregroundStyle`).
-    var tone: Color = Palette.fg
+    public var tone: Color = Palette.fg
+    public init(text: String, paragraph: TypeStep? = nil, isAnswer: Bool = false, tone: Color = Palette.fg) {
+        (self.text, self.paragraph, self.isAnswer, self.tone) = (text, paragraph, isAnswer, tone)
+    }
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.designCatalog) private var catalog
     private var bodyStep: TypeStep { (isAnswer ? TypeStep.threadBody : (paragraph ?? .body15)).resolved(catalog) }
@@ -60,7 +63,7 @@ struct MarkdownView: View {
         return runs
     }
 
-    var body: some View {
+    public var body: some View {
         let runs = runs(ContextMarkdown.blocks(text))
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
@@ -191,12 +194,13 @@ struct MarkdownView: View {
 
 /// Where a quote came from, under its bar: the channel's icon, who, where and when ("Relay Co, Mail, 7 Dec"), and a
 /// the `open` mark when it opens the message (his ask of 7 Dec 2026).
-struct QuoteSourceRow: View {
-    let source: QuoteSource
-    let step: TypeStep
+public struct QuoteSourceRow: View {
+    public let source: QuoteSource
+    public let step: TypeStep
+    public init(source: QuoteSource, step: TypeStep) { (self.source, self.step) = (source, step) }
     @Environment(\.openURL) private var openURL
 
-    var body: some View {
+    public var body: some View {
         if let link = source.link {
             Button {
                 if let url = link.opening(name: source.words) { openURL(url) }
@@ -248,7 +252,9 @@ extension NSMutableAttributedString {
     /// Sets one paragraph style over the whole string (keeping any the runs set): line spacing, the hanging indent of
     /// a list item or quote, and the space before its first line.
     @discardableResult
-    func styled(lineSpacing: CGFloat, indent: CGFloat = 0, firstLine: CGFloat? = nil, before: CGFloat = 0) -> Self {
+    func styled(lineSpacing: CGFloat, indent: CGFloat = 0, firstLine: CGFloat? = nil, before: CGFloat = 0)
+        -> Self
+    {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = lineSpacing
         style.headIndent = indent
@@ -274,19 +280,19 @@ extension NSMutableAttributedString {
 extension URL {
     /// A `life:` ref as a link `RootView` opens (`life-open:`), the one way to open a profile, an ask or a page; `name`,
     /// the words it was written under (a profile turn's words), after `#`.
-    static func lifeOpen(_ ref: String, name: String? = nil) -> URL? {
+    public static func lifeOpen(_ ref: String, name: String? = nil) -> URL? {
         let encoded = { (s: String) in s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s }
         return URL(string: "life-open:" + encoded(ref) + (name.map { "#" + encoded($0) } ?? ""))
     }
 
     /// The `life:` ref a `lifeOpen` link names; nil for any other link.
-    static func lifeRef(_ url: URL) -> String? {
+    public static func lifeRef(_ url: URL) -> String? {
         guard url.scheme == "life-open" else { return nil }
         return url.absoluteString.dropFirst("life-open:".count).prefix { $0 != "#" }.removingPercentEncoding
     }
 
     /// The name a `lifeOpen` link was written under.
-    static func lifeName(_ url: URL) -> String? { url.fragment?.removingPercentEncoding }
+    public static func lifeName(_ url: URL) -> String? { url.fragment?.removingPercentEncoding }
 }
 
 extension ContextLink {

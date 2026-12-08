@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// The expanded notification view for any Life card: drafts render their full platform chat or mail strip

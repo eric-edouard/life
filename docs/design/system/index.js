@@ -5,7 +5,7 @@ import { render as CardNotification } from "./Notifications/CardNotification.js"
 import { render as CatalogComponent } from "./DesignSystem/Blocks/CatalogComponent.js";
 import { render as CatalogGallery } from "./DesignSystem/CatalogGallery.js";
 import { render as DocumentBlock } from "./DesignSystem/DocumentBlock.js";
-import { render as DraftBlock } from "./DesignSystem/DraftBlock.js";
+import { render as DraftBlock } from "./LifeUI/DraftBlock.js";
 import { render as EdgeView } from "./Edge/EdgeView.js";
 import { render as ItemRow } from "./Items/ItemRow.js";
 import { render as ItemsBlock } from "./Items/ItemsBlock.js";

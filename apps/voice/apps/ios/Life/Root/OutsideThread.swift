@@ -1,5 +1,6 @@
 import Incidents
 import LifeConnector
+import LifeUI
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers

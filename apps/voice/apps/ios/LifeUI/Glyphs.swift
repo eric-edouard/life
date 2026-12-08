@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The prototype's own marks (`docs/design/2026-11-23-chat-first/2026-11-25-app-v4.html`), drawn from its SVG paths on a 24 grid:
 /// the one place they live. A mark is stroked in the surrounding foreground style, `weight` as the prototype strokes it.
-struct Glyph: View {
-    enum Mark {
+public struct Glyph: View {
+    public enum Mark {
         case search, mic, plus, photo, clip, send, close, fold, offline, mac, open, tick, bubble, calendar, pin, doc,
             person, undo, back,
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
@@ -95,12 +95,12 @@ struct Glyph: View {
         }
     }
 
-    let mark: Mark
-    var size: CGFloat = 18
+    public let mark: Mark
+    public var size: CGFloat = 18
 
-    init(_ mark: Mark, size: CGFloat = 18) { (self.mark, self.size) = (mark, size) }
+    public init(_ mark: Mark, size: CGFloat = 18) { (self.mark, self.size) = (mark, size) }
 
-    var body: some View {
+    public var body: some View {
         let (d, weight) = mark.path
         let shape = SVGPath(d)
         Group {
@@ -116,7 +116,7 @@ struct Glyph: View {
 
 extension Glyph {
     /// The mark as an image, for a system menu's row (which draws only images): tinted like the menu's text.
-    @MainActor static func menuIcon(_ mark: Mark) -> Image {
+    @MainActor public static func menuIcon(_ mark: Mark) -> Image {
         if let drawn = menuIcons[mark] { return Image(uiImage: drawn) }
         let renderer = ImageRenderer(content: Glyph(mark, size: 22).foregroundStyle(.black))
         renderer.scale = 3

@@ -1,5 +1,6 @@
 import AVFoundation
 import LifeConnector
+import LifeUI
 import MacLink
 import ServerAPI
 import SwiftUI

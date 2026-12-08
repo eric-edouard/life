@@ -13,7 +13,7 @@ extension EnvironmentValues {
 
 extension View {
     /// Adds `items` to every selection's edit menu below, after what the views above add.
-    func selectionMenu(_ items: @escaping @MainActor (String) -> [UIMenuElement]) -> some View {
+    public func selectionMenu(_ items: @escaping @MainActor (String) -> [UIMenuElement]) -> some View {
         transformEnvironment(\.selectionMenu) { menu in
             let above = menu
             menu = SelectionMenu { words in (above?.items(words) ?? []) + items(words) }

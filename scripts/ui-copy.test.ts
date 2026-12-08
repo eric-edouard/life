@@ -6,12 +6,13 @@ import { repoFiles } from "@life/server/src/core/proc";
 
 const system = "docs/design/system";
 const app = "apps/voice/apps/ios/Life";
+const lifeUI = "apps/voice/apps/ios/LifeUI";
 const source = (file: string) =>
   readFileSync(join(LIFE_CODE_DIR, file), "utf8");
 const { uiCopy } = await import(join(LIFE_CODE_DIR, system, "ui-copy.js"));
 const { AskCard, DraftBlock, ItemRow, SentLine, StepsLine, TableBlock } =
   await import(join(LIFE_CODE_DIR, system, "index.js"));
-const swiftCopy = source(`${app}/DesignSystem/UICopy.swift`);
+const swiftCopy = source(`${lifeUI}/UICopy.swift`);
 const swiftString = /static let (\w+) = "([^"]+)"/g;
 const shared = Object.entries(uiCopy).filter(
   (pair): pair is [string, string] => typeof pair[1] === "string"
@@ -53,7 +54,7 @@ const comments = /^\s*\/\/.*$/gm;
 test("new library and Swift literals cannot bypass the shared words", () => {
   for (const file of repoFiles(
     LIFE_CODE_DIR,
-    [system, app],
+    [system, app, lifeUI],
     [".swift", ".js"]
   ).filter((f) => !production.test(f))) {
     const text = source(file).replace(comments, "");

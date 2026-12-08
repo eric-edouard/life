@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// An ask's answers inline under its card (Option A): why his last tap failed, the pills with their live progress
@@ -129,7 +130,8 @@ struct AskActionsSection: View {
         let multi = decision.isMultiSelect ? [AnswerPills.Answer(id: Self.donePicks, label: "Done")] : []
         let hasGuess = look.guess != nil
         let pick =
-            decision.isMultiSelect ? Self.donePicks : decision.recommended ?? (options.count > 1 ? options.first?.id : nil)
+            decision.isMultiSelect
+            ? Self.donePicks : decision.recommended ?? (options.count > 1 ? options.first?.id : nil)
         let handedPassed = action.steps.contains { $0.id == "handed" && $0.passedAt != nil }
         let blocked = !isConfirmed && failure?.canTryAgain == false ? tapped : nil
         // Never a second send or a retry Life refuses (`mayHaveHappened` or `retry == .no`). A name's pill ("Someone

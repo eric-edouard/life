@@ -1,5 +1,6 @@
 import LifeConnector
 import ContextMarkdown
+import LifeUI
 import SwiftUI
 import Wire
 
@@ -202,6 +203,7 @@ import Wire
                     }
                 },
                 Sample("ShimmerText") { ShimmerText(text: Text("Looking at your calendar")) },
+                Sample("Face") { Face(party: Self.people[0], size: Metrics.profileFace) },
                 Sample("FlowLayout") {
                     FlowLayout(spacing: Metrics.Spacing.s) {
                         ForEach(["Sunday", "Saturday", "Neither"], id: \.self) { Text($0) }

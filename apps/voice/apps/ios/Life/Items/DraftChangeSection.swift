@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// A draft card's chat strip and what changes it: "Change something…" (his words) and Edit (his hand edit), both in the

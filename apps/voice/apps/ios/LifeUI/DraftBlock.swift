@@ -9,23 +9,23 @@ import UIKit
 /// on a shadow, with "Not sent" where the ticks will be. Mail is a small mail sheet instead. Kit decides what
 /// each line is (`chatLines`, `textRuns`, `DraftDelivery`); a reply, a reaction, mentions or a file show only when the
 /// draft carries them, never by network. The look alone is the network's (`ChatLook`).
-struct DraftBlock: View {
-    let decision: Decision
-    let draft: Decision.Draft
+public struct DraftBlock: View {
+    public let decision: Decision
+    public let draft: Decision.Draft
     /// Where the send stands: the ticks spring in and the shadow fades as its steps pass.
-    var delivery = DraftDelivery.notSent
+    public var delivery = DraftDelivery.notSent
     /// A send he tried that went nowhere: only then does the chat say "Not sent". A draft still waiting for his answer
     /// says nothing under it.
     /// On paper of its own (the notification); in an ask it sits on the thing's `tile` with no box.
-    var isBoxed = true
+    public var isBoxed = true
     /// The chat's own scroll, for a notification that cannot scroll; none on a page, which scrolls once, whole.
-    var maxChatHeight: CGFloat?
+    public var maxChatHeight: CGFloat?
 
     @Environment(\.calendar) private var calendar
     @Environment(\.draftFileOpening) private var opening
     @State private var zoomScope = UUID()
 
-    init?(
+    public init?(
         decision: Decision, delivery: DraftDelivery = .notSent, isBoxed: Bool = true,
         maxChatHeight: CGFloat? = nil
     ) {
@@ -40,7 +40,7 @@ struct DraftBlock: View {
     /// Life's steps say it went: the shadow fades. One that may have gone stays drafted.
     private var isSent: Bool { delivery == .handed || delivery == .sent }
 
-    var body: some View {
+    public var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             ChatHead(decision: decision, draft: draft, look: look).padding(.bottom, Metrics.Spacing.s)
             if decision.replaces != nil {
@@ -154,7 +154,9 @@ struct DraftBlock: View {
     /// One bubble of his per file, in order.
     @ViewBuilder private func fileBubbles(_ files: ArraySlice<Decision.Draft.File>) -> some View {
         ForEach(Array(zip(files.indices, files)), id: \.0) { index, file in
-            side(isMine: true) { opens(index, file) { drafted(fileRow(file.name, size: file.size, glyph: file.glyph)) } }
+            side(isMine: true) {
+                opens(index, file) { drafted(fileRow(file.name, size: file.size, glyph: file.glyph)) }
+            }
         }
     }
 
@@ -164,9 +166,13 @@ struct DraftBlock: View {
     ) -> some View {
         if let opening {
             let id = "\(zoomScope)/file\(index)"
-            Button { opening.open(decision.id, index, file.name, id) } label: { content() }
-                .buttonStyle(.plain).accessibilityHint("Opens it")
-                .matchedTransitionSource(id: id, in: opening.namespace)
+            Button {
+                opening.open(decision.id, index, file.name, id)
+            } label: {
+                content()
+            }
+            .buttonStyle(.plain).accessibilityHint("Opens it")
+            .matchedTransitionSource(id: id, in: opening.namespace)
         } else {
             content()
         }
@@ -177,7 +183,9 @@ struct DraftBlock: View {
         VStack(alignment: .leading, spacing: 5) {
             if let subject = draft.subject { Text(subject).font(.bodyBold) }
             if let quoted = draft.quoted { quote(quoted) }
-            if let file = draft.files?.first { opens(0, file) { fileRow(file.name, size: file.size, glyph: file.glyph) } }
+            if let file = draft.files?.first {
+                opens(0, file) { fileRow(file.name, size: file.size, glyph: file.glyph) }
+            }
             if draft.text != nil { words.textSelection(.enabled) }
         }
     }
@@ -293,13 +301,18 @@ struct DraftBlock: View {
 
 /// What a tap on a draft's file does where the app draws it (the notification's draft opens none): opens the
 /// `index`th file of card `card` full page, growing from the view `zoomFrom` names in `namespace`.
-struct DraftFileOpening {
-    let open: (_ card: String, _ index: Int, _ name: String, _ zoomFrom: String) -> Void
-    let namespace: Namespace.ID
+public struct DraftFileOpening {
+    public let open: (_ card: String, _ index: Int, _ name: String, _ zoomFrom: String) -> Void
+    public let namespace: Namespace.ID
+
+    public init(
+        open: @escaping (_ card: String, _ index: Int, _ name: String, _ zoomFrom: String) -> Void,
+        namespace: Namespace.ID
+    ) { (self.open, self.namespace) = (open, namespace) }
 }
 
 extension EnvironmentValues {
-    @Entry var draftFileOpening: DraftFileOpening?
+    @Entry public var draftFileOpening: DraftFileOpening?
 }
 
 /// A draft card's head: the network's mark, the chat's name (Life's guess of who with a "~", no more), and, when the
@@ -464,11 +477,12 @@ extension Decision.Draft.File {
 /// muted, inside its bubble (a draft's chat strip, a guessed person's message). On the phone, by Apple's on-device
 /// Translation: the words never leave it. Nothing shows while the language is unsure, the same as his, or not
 /// downloaded for Translation on his phone.
-struct LineTranslation: View {
-    let text: String
+public struct LineTranslation: View {
+    public let text: String
+    public init(text: String) { self.text = text }
     @State private var english: String?
 
-    var body: some View {
+    public var body: some View {
         Group {
             if let english {
                 Text(english).font(.line).foregroundStyle(Palette.muted).textSelection(.enabled)

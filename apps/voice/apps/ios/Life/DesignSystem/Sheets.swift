@@ -1,3 +1,4 @@
+import LifeUI
 import SwiftUI
 
 /// A sheet's top: its name, and its Close.

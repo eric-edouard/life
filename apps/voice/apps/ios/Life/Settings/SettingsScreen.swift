@@ -1,5 +1,6 @@
 import Incidents
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// Reusable native Settings root content (can be pushed inside `PendantView`'s `NavigationStack` or presented directly

@@ -54,6 +54,7 @@ test("otaVariantOf prod covers every transitive target dependency of Life in pro
     {
       dependencies?: { target?: string }[];
       settings?: { base?: { PRODUCT_BUNDLE_IDENTIFIER?: string } };
+      type?: string;
     }
   >;
   const expected = new Set<string>();
@@ -63,7 +64,8 @@ test("otaVariantOf prod covers every transitive target dependency of Life in pro
       return;
     }
     const rawId = spec.settings?.base?.PRODUCT_BUNDLE_IDENTIFIER;
-    if (rawId) {
+    // A static framework is linked into its host's binary: no bundle of its own to sign.
+    if (rawId && spec.type !== "framework.static") {
       expected.add(rawId.replace("$(PHONE_BUNDLE_ID)", baseBundleId));
     }
     for (const dep of spec.dependencies ?? []) {

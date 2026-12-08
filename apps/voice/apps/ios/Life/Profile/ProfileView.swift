@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// What opens inside the full-screen Person profile view (`OutsideThread.profile`).

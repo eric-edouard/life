@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// What the edge shows: at rest two soft lights turn over a faint ring; while he speaks they run faster; while Life

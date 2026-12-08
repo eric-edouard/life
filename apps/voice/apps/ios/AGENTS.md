@@ -2,8 +2,10 @@
 
 `Life/` is the SwiftUI app: one `@Observable` store per feature, the long-lived ones built at launch. `Kit/` is the
 Swift package with everything that doesn't need UIKit, so it builds and tests on the Mac in seconds. `Watch/` and
-`Widgets/` are the glances; `Shared/` holds code and copy that the app and its extensions share. `project.yml`
-generates the gitignored `.xcodeproj`.
+`Widgets/` are the glances; `Shared/` holds code and copy that the app and its extensions share. `LifeUI/` is the
+static framework of the card UI the app and the expanded notification both draw (type, motion, glyphs, Life's words,
+a card's blocks and its draft), with `Shared/Palette.swift` and `Shared/Metrics.swift`; anything either uses from it is
+`public`. `project.yml` generates the gitignored `.xcodeproj`.
 
 What the phone shows and how it behaves is in `docs/product.md` ("The phone") and the dated picks in
 `docs/design/philosophy.md`; this file keeps the rules for its code.
@@ -29,9 +31,9 @@ settled in place (`ThreadAsks.keepAnswered`). A matter's holder goes through `co
 
 `LinkAction` (Kit) decides what a link does: one pairing at a time. Sheets are centred, the system's default: no `presentationPlacement` (`.leading` is missing on iOS 27.0 and crashes). Actions go through `LifeStore`'s `ActionState`.
 
-SF Pro handles all legible body/UI text (`<= 19 pt`) and the brand display face handles large titles (`>= 24 pt`) (`DesignSystem/Typography.swift`).
+SF Pro handles all legible body/UI text (`<= 19 pt`) and the brand display face handles large titles (`>= 24 pt`) (`LifeUI/Typography.swift`).
 
-`Shared/Palette.swift` is the phone's one copy of Life's brand (`assets/brand/tokens.css`), checked by `scripts/brand.test.ts`: no colour literal elsewhere, except a draft's chat strip, drawn in its platform's own colours (`ChatLook` in `DesignSystem/DraftBlock.swift`). `docs/architecture.md` names every store and owner and says where a new screen or derived value goes.
+`Shared/Palette.swift` is the phone's one copy of Life's brand (`assets/brand/tokens.css`), checked by `scripts/brand.test.ts`: no colour literal elsewhere, except a draft's chat strip, drawn in its platform's own colours (`ChatLook` in `LifeUI/DraftBlock.swift`). `docs/architecture.md` names every store and owner and says where a new screen or derived value goes.
 
 Every free-text field is a `DictationField` (`DesignSystem/DictationField.swift`): typing, two glass discs, the microphone and, with a single submit, Send; Ask Life's field (`AskComposer`) runs the same dictation (`FieldDictationRun`). A tap on the microphone talks until the next tap, a hold talks while held, a hold slid up sends (Kit's `DictationPress`); each run is one `DictationCapture`, driven by Kit's `Dictation`; no screen draws a `TextField` of its own. The spec's components live in `Life/DesignSystem/Pieces.swift` and screens draw none of their own; one radius per job (`Metrics.Radius`). `scripts/design-system.test.ts` counts what screens still draw by hand; its caps only go down.
 

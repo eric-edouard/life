@@ -15,6 +15,7 @@ const locations = [
   "",
   "docs/design",
   "docs/design/system",
+  "apps/voice/apps/ios",
   "apps/voice/apps/ios/Life",
   "apps/server/src/records",
   "apps/server/src/memory",

@@ -124,9 +124,7 @@ test("the phone's tint, glass, wash, aura colours, type scale and block radius a
   ].map((m) => [m[1], hex(m[2] ?? ""), hex(m[3] ?? "")]);
   expect(aura.length).toBe(8);
   expect(copies).toEqual(aura);
-  const type = await asset(
-    "apps/voice/apps/ios/Life/DesignSystem/Typography.swift"
-  );
+  const type = await asset("apps/voice/apps/ios/LifeUI/Typography.swift");
   const textTokens = Object.fromEntries(
     [...tokens.matchAll(/--text-([a-z-]+):\s*([\d.]+)px/g)].map((m) => [
       m[1] ?? "",
@@ -135,7 +133,7 @@ test("the phone's tint, glass, wash, aura colours, type scale and block radius a
   );
   const sizes = Object.values(textTokens);
   const used = new Set(
-    [...type.matchAll(/TypeStep\(size: ([\d.]+), weight: (\d+)/g)]
+    [...type.matchAll(/TypeStep\(\s*size: ([\d.]+), weight: (\d+)/g)]
       .filter(
         (m) =>
           !IS_MONO.test(
@@ -172,7 +170,7 @@ test("the phone's tint, glass, wash, aura colours, type scale and block radius a
     const expected = textTokens[token];
     expect(expected, `--text-${token} exists`).toBeDefined();
     const match = type.match(
-      new RegExp(`static let ${step} = TypeStep\\(size: ([\\d.]+),`)
+      new RegExp(`static let ${step} = TypeStep\\(\\s*size: ([\\d.]+),`)
     );
     expect(Number(match?.[1]), `TypeStep.${step} matches --text-${token}`).toBe(
       expected as number

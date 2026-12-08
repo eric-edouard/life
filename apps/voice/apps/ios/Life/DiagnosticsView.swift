@@ -1,5 +1,6 @@
 import Capture
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// What works, in one place (the "diagnostics" turn): both connections as their pages say it, the Pendant, the audio waiting on the phone. "Run

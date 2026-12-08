@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// Text-first bulleted link row inside chat for an ask, matter, or voice item:

@@ -38,11 +38,15 @@ targetTemplates:
         excludes:
           - Info.plist
           - Life.entitlements
-      - Shared
+      # Palette and Metrics are LifeUI's.
+      - path: Shared
+        excludes: [Palette.swift, Metrics.swift]
       # Life's type, one copy for every app (`assets/fonts`).
       - ../../../../assets/fonts/DMSans.ttf
       - ../../../../assets/fonts/DMSans-Italic.ttf
     dependencies:
+      - target: LifeUI
+        embed: false
       - package: LifeKit
         product: Capture
       - package: LifeKit
@@ -260,31 +264,41 @@ targets:
         com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
         # The app's own Keychain group, first: the app's tokens are there, and a new item goes to the first listed.
         keychain-access-groups: [$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID)]
+  # The card UI the app and the expanded notification share (`LifeUI/`): Life's type, palette, metrics, motion and
+  # glyphs, its words, and a card's blocks and draft. Static, so each links its own copy and nothing is embedded.
+  LifeUI:
+    type: framework.static
+    platform: iOS
+    sources:
+      - LifeUI
+      - Shared/Palette.swift
+      - Shared/Metrics.swift
+    dependencies:
+      - package: LifeKit
+        product: ContextMarkdown
+      - package: LifeKit
+        product: LifeConnector
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID).lifeui
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
   # A card's expanded notification: its own answers as buttons (`NotificationViewController`), from the card it carries.
   LifeNotificationContent:
     type: app-extension
     platform: iOS
-    # A draft drawn whole, as on the card's screen: its view and the pieces it is drawn with.
+    # A draft drawn whole, as on the card's screen, from LifeUI.
     sources:
       - NotificationContent
-      - Life/DesignSystem/LifeWords.swift
-      - Life/DesignSystem/SelectableText.swift
-      - Life/DesignSystem/CardBlocks.swift
-      - Life/DesignSystem/DraftBlock.swift
-      - Life/DesignSystem/Glass.swift
-      - Life/DesignSystem/Glyphs.swift
-      - Life/DesignSystem/Motion.swift
-      - Life/DesignSystem/Typography.swift
-      - Life/DesignSystem/UICopy.swift
-      - Life/Items/Face.swift
       # Life's type, one copy for every app (`assets/fonts`).
       - ../../../../assets/fonts/DMSans.ttf
       - ../../../../assets/fonts/DMSans-Italic.ttf
-      - Shared/Palette.swift
-      - Shared/Metrics.swift
       # His Face ID setting (`AppGroup.asksFaceIDToSend`).
       - Shared/AppGroup.swift
     dependencies:
+      - target: LifeUI
+        embed: false
       - package: LifeKit
         product: ContextMarkdown
       - package: LifeKit

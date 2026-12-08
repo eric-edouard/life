@@ -1,6 +1,7 @@
 #if DEBUG
     import Incidents
     import LifeConnector
+    import LifeUI
     import SwiftUI
     import Wire
 

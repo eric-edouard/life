@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// The opening screen and the conversation in one continuous chat-first scroll view: the lines `ThreadTimeline` works

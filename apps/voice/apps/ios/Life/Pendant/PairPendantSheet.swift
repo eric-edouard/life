@@ -1,5 +1,6 @@
 import Capture
 import Incidents
+import LifeUI
 import SwiftUI
 
 /// Pairing a pendant as a sheet: it looks nearby, then the checks as they pass (found, paired with this phone, first sync), then Paired, or Not paired with the reason. The phone takes the first pendant it finds, so nothing is picked.

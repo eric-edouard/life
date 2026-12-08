@@ -2,6 +2,7 @@ import Capture
 import Foundation
 import Incidents
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// The first pairing, in the thread under the greeting: "Set up your phone" (showing only unfinished items),

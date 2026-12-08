@@ -57,7 +57,7 @@ The default iOS way, done with care: deliberate transitions and small delightful
 Dynamic Type, VoiceOver and Increase Contrast fully supported, and no cost to performance. Nothing on the Pendant
 screen moves while it scrolls (`stillWhileScrolling()`): any animation there redraws the whole screen every frame.
 
-Every move is a named one in `DesignSystem/Motion.swift` (the motion table of the design's `components.md`, 5b); a view
+Every move is a named one in `LifeUI/Motion.swift` (the motion table of the design's `components.md`, 5b); a view
 gets its transition through `appears(_:)`, a cross-fade under Reduce Motion. What a tap opens unfolds in place, under
 what opened it. An answered ask slides off to the left as the next comes in from
 the right, and comes back from the left on Undo (`Motion.passes`). His tap's result rises once the ask has faded

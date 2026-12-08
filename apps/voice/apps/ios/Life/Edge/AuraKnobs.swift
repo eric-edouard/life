@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// What the edge draws now: his saved look, or the halo settings' draft while he tunes, and the state they show.

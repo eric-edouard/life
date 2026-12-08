@@ -1,3 +1,4 @@
+import LifeUI
 import SwiftUI
 
 /// A document Life shows (an invoice): its title, its lines, its total, printed on light paper.

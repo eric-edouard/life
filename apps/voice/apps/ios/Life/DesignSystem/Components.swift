@@ -1,3 +1,4 @@
+import LifeUI
 import SwiftUI
 
 /// A label whose icon only decorates its words: assistive technologies get the words alone, never the symbol's name

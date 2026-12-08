@@ -1,3 +1,4 @@
+import LifeUI
 import SwiftUI
 
 /// Life's table: its columns muted, its rows, its total.

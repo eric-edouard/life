@@ -1,3 +1,4 @@
+import LifeUI
 import SwiftUI
 
 /// A question inside Life's answer: its answers as equal pills two to a line, the likelier one filled and last (owner,

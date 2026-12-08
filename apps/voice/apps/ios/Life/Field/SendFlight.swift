@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// His sent words fly into his new bubble, as a message does in Messages: from the composer, or from the quick answer

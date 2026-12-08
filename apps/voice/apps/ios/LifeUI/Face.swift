@@ -2,12 +2,13 @@ import LifeConnector
 import SwiftUI
 
 /// Someone's face: their picture when Life gave one and it is on hand, else their initial. One size, a disc.
-struct Face: View {
-    let party: Party
-    var size: CGFloat = 36
+public struct Face: View {
+    public let party: Party
+    public var size: CGFloat = 36
+    public init(party: Party, size: CGFloat = 36) { (self.party, self.size) = (party, size) }
     @Environment(PictureCache.self) private var pictures: PictureCache?
 
-    var body: some View {
+    public var body: some View {
         Group {
             if let id = party.picture?.id, let data = pictures?.shown[id], let image = UIImage(data: data) {
                 Image(uiImage: image).resizable().scaledToFill()

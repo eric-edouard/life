@@ -1,4 +1,5 @@
 import LifeConnector
+import LifeUI
 import LocalAuthentication
 import SwiftUI
 import UIKit

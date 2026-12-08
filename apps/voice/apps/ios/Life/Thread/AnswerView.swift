@@ -1,5 +1,6 @@
 import ContextMarkdown
 import LifeConnector
+import LifeUI
 import SwiftUI
 
 /// What Life says: its Markdown (headings, lists, quotes, code, tables) and, between, its own semantic blocks.
