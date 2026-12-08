@@ -827,10 +827,10 @@ export function builtFor(unit: Unit, resolve: Resolve) {
         e.at <= unit.end &&
         localDate(e.at) === unit.date
     );
-  const gmail = sourceOf("gmail");
+  const gmail = unit.source === "mail" ? sourceOf("gmail") : source;
   const read = day(source);
   const events = showFiles(
-    read.length || !ids.size || !hasReader(gmail) ? read : day(gmail),
+    read.length || gmail === source || !hasReader(gmail) ? read : day(gmail),
     readFiles()
   );
   if (events.length > 0) {

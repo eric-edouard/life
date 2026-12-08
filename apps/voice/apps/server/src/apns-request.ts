@@ -137,8 +137,8 @@ export function apnsPusher(
     }
     // A token of the other host (an Ad Hoc OTA build's is production, an Xcode build's sandbox; 5 Dec 2026): try it there.
     // ponytail: two requests per push for such a phone, nothing remembered; cache the host per token if pushes grow.
-    const second = await send(other);
-    return second.status === 200 ? second : first;
+    // Its answer stands: still bad there drops the token; a passing outage keeps it.
+    return send(other);
   };
 }
 

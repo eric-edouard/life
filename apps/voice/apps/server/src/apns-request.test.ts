@@ -44,6 +44,23 @@ test("a token the configured host calls bad is tried once on the other host", as
   ).toBe(200);
   expect(origins).toEqual(["https://api.sandbox.push.apple.com"]);
   origins.length = 0;
+  // A passing outage on the other host is its answer, so the token is kept for the next push.
+  const outage = apnsPusher(
+    {
+      environment: "sandbox",
+      keyId: "KEY1234567",
+      privateKey,
+      teamId: "TEAM123456",
+    },
+    APP_TOPIC,
+    (origin) =>
+      Promise.resolve(
+        origin === "https://api.push.apple.com"
+          ? { body: "", status: 503 }
+          : { body: '{"reason":"BadDeviceToken"}', status: 400 }
+      )
+  );
+  expect((await outage(TOKEN, push)).status).toBe(503);
   const refused = await pusherAnswering("nowhere")(TOKEN, push);
   expect(refused).toEqual({ body: '{"reason":"BadDeviceToken"}', status: 400 });
   expect(origins).toHaveLength(2);

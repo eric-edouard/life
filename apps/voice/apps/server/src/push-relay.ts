@@ -2,8 +2,8 @@
 // user's server never holds that key. It composes nothing itself: `apns-request.ts` says what each kind says, and here it
 // only checks that a push is ids only, keeps hourly limits per phone and per caller, and signs with the key in its env.
 //
-// Always APNs production, so only a TestFlight or App Store build's token works through it: a development build's is a
-// sandbox token, which Apple's production host refuses.
+// APNs production first; a token production calls bad is tried once on sandbox (`apnsPusher`), so a development
+// build's token works through it too.
 //
 // What it sees: the phone's push token, the push kind, its ids and its level. It keeps none of them, and logs only the
 // kind and the token's first 8 characters, never the token whole and never an id.
