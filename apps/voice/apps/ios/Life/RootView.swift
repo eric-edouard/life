@@ -156,8 +156,13 @@ struct RootView: View {
             .environment(devVariants)
         #endif
         .outsideThreadDoor(door)
+        // An answer may have changed the design or settled a card (his words naming a guessed person).
         .onChange(of: thread.latestLandedAnswer) {
-            Task { await life.refreshDesignCatalog() }
+            Task {
+                async let design: Void = life.refreshDesignCatalog()
+                async let asks: Void = life.refreshItems()
+                _ = await (design, asks)
+            }
         }
         .environment(\.windowSizeClass, sizeClass)
         .preferredColorScheme(appearance.scheme)
@@ -172,8 +177,6 @@ struct RootView: View {
         // A new card's push reads the asks again; a tapped notification opens the full-screen Ask directly with zero
         // flash of chat and zero keyboard autofocus.
         .onChange(of: capture.cardPushes) { Task { await life.refreshItems() } }
-        // An answer of Ask Life may have settled a card (his words naming a guessed person): read the asks again.
-        .onChange(of: life.thread.latestLandedAnswer) { Task { await life.refreshItems() } }
         .onChange(of: keptFileIDs, initial: true) { _, ids in life.dropFiles(except: ids) }
         // Another pairing (even at the same URL): unsent words, attachments, open overlays, and confirmations belong to
         // the last one.

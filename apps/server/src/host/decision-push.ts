@@ -210,11 +210,6 @@ const pushNewAgentQuestions = () =>
     false
   );
 
-/**
- * On a new decision line (the watcher's trigger on `DECISIONS`, `onFileChange`) and every minute: `pushNewDecisions`, whose inbox is read again only when what it is read from changed (`decisionsNow`),
- * a run's end, a desk start and a new day included. A run holding the memory lock (a night's writes are half done) is not
- * read: only a new open decision still pushes, from the decisions' lines; the run's end shows as the next full look.
- */
 /** What makes the watcher look at once (`onFileChange`): a decision line, or his correction that settles a card (a
  * guessed person named), so its removal reaches his phone in a moment, not at the minute's look. */
 export const DECISIONS_TRIGGER = {
@@ -223,6 +218,11 @@ export const DECISIONS_TRIGGER = {
     n === basename(DECISIONS) || n === basename(CORRECTIONS),
 };
 
+/**
+ * On a new decision line or his correction (`DECISIONS_TRIGGER`) and every minute: `pushNewDecisions`, whose inbox is read again only when what it is read from changed (`decisionsNow`),
+ * a run's end, a desk start and a new day included. A run holding the memory lock (a night's writes are half done) is not
+ * read: only a new open decision still pushes, from the decisions' lines; the run's end shows as the next full look.
+ */
 export async function pushNewDecisionsIfChanged() {
   const failed = (e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.decisions" });
