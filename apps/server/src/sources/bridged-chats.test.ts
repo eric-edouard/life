@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { ChatMessage } from "../records/chat-message";
 import {
   ANA,
+  BOT,
   lineHomeserver,
   ME,
   ROOM,
@@ -229,6 +230,20 @@ test("calls: a Meta start and end are one call line with its length, also with t
   expect(start?.call).toEqual({ missed: false, seconds: 300, video: false });
 });
 
+test("calls: a chat whose newest event ends a call still pages and lists, the dropped end refilled from older rows", () => {
+  const { copy, notice, reads, text } = setUp("instagram");
+  text("hello", ANA, {}, T0);
+  notice("Ana started an audio call", T0 + 1000);
+  notice("Audio call ended", T0 + 301_000);
+  copy();
+  expect(reads.page(ROOM, {}, 1).map((m) => m.kind)).toEqual(["call"]);
+  expect(reads.page(ROOM, {}, 5).map((m) => m.text)).toEqual([
+    "Ana started an audio call",
+    "hello",
+  ]);
+  expect(reads.chatList(new Date(0)).map((c) => c.last.kind)).toEqual(["call"]);
+});
+
 test("calls: LINE's missed call is missed; Telegram's notices read through its chat-only call reader", () => {
   const line = setUp();
   line.notice("Missed voice call");
@@ -373,8 +388,25 @@ test("changed: rows past the cursor in every table name their chats and messages
   });
 });
 
-test("a room is a chat only on its own network's homeserver", () => {
-  const { reads } = setUp();
+test("a room is a chat only for its own bridge: never another bridge's portal on the shared homeserver, nor its bot's DM", () => {
+  const { hs, reads } = setUp();
+  const joined = (room: string, user: string) => {
+    hs.run("insert into rooms values (?)", [room]);
+    hs.run("insert into room_memberships values (?, ?, 'join', null, 1)", [
+      room,
+      user,
+    ]);
+  };
+  joined("!whatsapp", "@whatsappbot:life.local");
+  hs.run(
+    "insert into room_memberships values ('!whatsapp', '@whatsapp_1:life.local', 'join', null, 1)"
+  );
+  joined("!botdm", BOT);
+  hs.run(
+    "insert into room_memberships values ('!botdm', '@owner:life.local', 'join', null, 1)"
+  );
   expect(reads.chatOfRoom?.(ROOM)).toBe(ROOM);
+  expect(reads.chatOfRoom?.("!whatsapp")).toBeUndefined();
+  expect(reads.chatOfRoom?.("!botdm")).toBeUndefined();
   expect(reads.chatOfRoom?.("!elsewhere")).toBeUndefined();
 });

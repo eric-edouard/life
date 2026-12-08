@@ -30,6 +30,7 @@ import {
   DB,
   fromAppleNs,
   fromAppleS,
+  imessageTextOf,
   isImessageGroup,
   messageIdOf,
   textFromAttributedBody,
@@ -58,7 +59,7 @@ const COLUMNS = `m.ROWID as row, m.guid, m.date, m.is_from_me as fromMe, m.text,
   m.message_summary_info as summary, m.is_audio_message as isAudio, m.balloon_bundle_id as balloon,
   m.payload_data as payload, m.date_read as readAt, m.date_delivered as deliveredAt, m.is_delivered as isDelivered,
   (select json_group_array(json_object('ref', 'imessage:' || a.guid, 'mime', a.mime_type, 'name', a.transfer_name,
-      'path', a.filename, 'size', a.total_bytes, 'sticker', a.is_sticker))
+      'path', a.filename, 'size', a.total_bytes, 'sticker', a.is_sticker, 'inIcloud', a.ck_sync_state > 0))
      from message_attachment_join x join attachment a on a.ROWID = x.attachment_id
     where x.message_id = m.ROWID and not a.hide_attachment) as files`;
 
@@ -84,6 +85,7 @@ interface Row {
 }
 
 interface StoredFile {
+  inIcloud: number;
   mime: string | null;
   name: string | null;
   path: string | null;
@@ -95,10 +97,6 @@ interface StoredFile {
 const isSet = (n: number | bigint | null | undefined) =>
   n !== null && n !== undefined && BigInt(n) > 0n;
 const guidOf = (id: string) => id.slice("imessage:".length);
-
-/** A message's text as `read` gives it, byte for byte: its `text`, else its archived attributed string. */
-const textOf = (r: Pick<Row, "attributedBody" | "text">) =>
-  r.text ?? textFromAttributedBody(r.attributedBody);
 
 /** What a link balloon's `LPLinkMetadata` archive says: its title, summary and URL, wherever they sit in it. */
 export function linkOf(payload: Uint8Array | null) {
@@ -167,7 +165,7 @@ function versionsOf(r: Row) {
       : [
           {
             at: fromAppleNs(r.edited as number).toISOString(),
-            text: textOf(r),
+            text: imessageTextOf(r),
           },
         ]),
   ]);
@@ -227,8 +225,8 @@ const chatFileOf = (f: StoredFile): ChatFile => {
     mime,
     ...(f.name ? { name: f.name } : {}),
     ...(path ? { path } : {}),
-    // ponytail: on this Mac only when its file is; an iCloud-offloaded file can't yet be told from one gone from disk.
-    present: Boolean(path && existsSync(path)),
+    // Not on this Mac only when its file is missing and Messages synced it to iCloud (offloaded); else gone from disk.
+    present: Boolean(path && existsSync(path)) || f.inIcloud !== 1,
     ref: f.ref,
     ...(f.size ? { size: f.size } : {}),
   };
@@ -249,7 +247,7 @@ function messageOf(
   let unsentAt: number | bigint | null = null;
   if (isSet(r.retracted)) {
     unsentAt = r.retracted;
-  } else if (isSet(r.edited) && textOf(r) === "" && all.length === 0) {
+  } else if (isSet(r.edited) && imessageTextOf(r) === "" && all.length === 0) {
     unsentAt = r.edited;
   }
   const link = r.balloon === LINK_BALLOON ? linkOf(r.payload) : undefined;
@@ -290,19 +288,23 @@ function messageOf(
     sticker: format
       ? { alt: null, animated: format !== "image", format }
       : null,
-    text: textOf(r),
+    text: imessageTextOf(r),
   };
 }
 
 /** One side of a chat's page over the union of its rows, by `(date, guid)`; a cursor's exact date read by its guid. */
 function readSide(db: Database, chat: string, side: PageSide) {
   const isBefore = side.direction === "before";
-  const date = side.cursor
+  const stored = side.cursor
     ? db
         .query<{ date: number | bigint }, [string]>(
           "select date from message where guid = ?"
         )
         .get(guidOf(side.cursor.id))?.date
+    : undefined;
+  // A cursor whose message he deleted since keeps its own instant (to the millisecond).
+  const date = side.cursor
+    ? (stored ?? toAppleNs(new Date(side.cursor.at)))
     : undefined;
   const op = isBefore ? "<" : ">";
   const window =

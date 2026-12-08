@@ -70,6 +70,12 @@ export function textFromAttributedBody(blob: Uint8Array | null): string {
   return bytes.subarray(i, i + length).toString("utf8");
 }
 
+/** A message's text as `read` gives it, the one text path every iMessage reader shares: its `text`, else its archived attributed string. */
+export const imessageTextOf = (r: {
+  attributedBody: Uint8Array | null;
+  text: string | null;
+}) => r.text ?? textFromAttributedBody(r.attributedBody);
+
 interface Row {
   attributedBody: Uint8Array | null;
   chat: string | null;
@@ -147,7 +153,7 @@ export function readImessage(
         id: messageIdOf(r.guid),
         sender: r.fromMe === 1 ? "me" : (r.sender ?? "unknown"),
         source: "imessage" as const,
-        text: r.text ?? textFromAttributedBody(r.attributedBody),
+        text: imessageTextOf(r),
       };
     });
   } finally {

@@ -50,7 +50,8 @@ function setUp() {
     create table chat_message_join (chat_id integer, message_id integer, message_date integer);
     create table chat_handle_join (chat_id integer, handle_id integer);
     create table attachment (ROWID integer primary key, guid text, filename text, mime_type text, transfer_name text,
-      total_bytes integer, is_sticker integer default 0, hide_attachment integer default 0);
+      total_bytes integer, is_sticker integer default 0, hide_attachment integer default 0,
+      ck_sync_state integer default 0);
     create table message_attachment_join (message_id integer, attachment_id integer);
     insert into handle values (1, '${BEN}');
     insert into chat (ROWID, chat_identifier, display_name) values (1, '${BEN}', ''), (2, '${BEN}', '');
@@ -148,6 +149,21 @@ test("one handle's iMessage and SMS rows are one chat: one list row, one unread 
   expect([...(reads.inPlace?.().keys() ?? [])]).toEqual([BEN]);
 });
 
+test("a cursor whose message he deleted since still pages from its own instant, both ways", () => {
+  const { add, db, reads } = setUp();
+  for (const n of [1, 2, 3, 4, 5]) {
+    add(`g${n}`, n, `m${n}`);
+  }
+  db.run("delete from message where guid = 'g3'");
+  const cursor = { at: at(3), id: id("g3") };
+  expect(reads.page(BEN, { before: cursor }, 2).map((m) => m.id)).toEqual(
+    ["g2", "g1"].map(id)
+  );
+  expect(reads.page(BEN, { after: cursor }, 2).map((m) => m.id)).toEqual(
+    ["g5", "g4"].map(id)
+  );
+});
+
 test("a sticker, a voice note, a link and a reply; the page's text is `read`'s, an attributed body's too", () => {
   const { add, db, path, reads } = setUp();
   add("p1", 1, null, { attributedBody: attributed("Ça marche") });
@@ -158,8 +174,9 @@ test("a sticker, a voice note, a link and a reply; the page's text is `read`'s, 
     payload_data: LINK,
     thread_originator_guid: "p1",
   });
-  db.run(`insert into attachment values (1, 'a1', null, 'image/png', 'sticker.png', 10, 1, 0),
-    (2, 'a2', null, 'audio/x-caf', 'Audio.caf', 20, 0, 0)`);
+  // The voice note offloaded to iCloud, the sticker gone from disk.
+  db.run(`insert into attachment values (1, 'a1', null, 'image/png', 'sticker.png', 10, 1, 0, 0),
+    (2, 'a2', null, 'audio/x-caf', 'Audio.caf', 20, 0, 0, 1)`);
   db.run("insert into message_attachment_join values (?, 1), (?, 2)", [
     sticker,
     voice,
@@ -185,6 +202,7 @@ test("a sticker, a voice note, a link and a reply; the page's text is `read`'s, 
   });
   expect(reads.fileOf(BEN, id("k1"), "sticker")).toMatchObject({
     kind: "sticker",
+    present: true,
     ref: "imessage:a1",
   });
   const read = new Map(

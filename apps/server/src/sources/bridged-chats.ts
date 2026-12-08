@@ -9,7 +9,7 @@ import {
 import type { SourceEvent } from "../records/source";
 import { ARCHIVE, archiveDb, archivedMessageId } from "./archived";
 import { CALL_CONTEXT, withCalls } from "./bridge-calls";
-import { asReadOf } from "./bridged";
+import { asReadOf, bridgeContextOf } from "./bridged";
 import { readBridgedThrough, readRoomMembers } from "./bridged-read-through";
 import {
   chatFileKindOf,
@@ -25,15 +25,20 @@ import {
   withReadOnlyDb,
 } from "./chat-reads";
 import type { MessagingReads } from "./contract";
-import { mediaOf, readHomeserverRooms, SYNAPSE } from "./matrix-homeserver";
+import {
+  mediaOf,
+  OWNER,
+  readHomeserverRooms,
+  SYNAPSE,
+  withHomeserver,
+} from "./matrix-homeserver";
+import { isBridgeAdded } from "./matrix-login";
 import type { CallNotice, Network } from "./networks";
 
 // A bridged network's chats as Messaging reads them (glossary "messaging reads"), from its archive: pages over the
 // `(chat, at)` index of `messages` (never `LATEST_VERSIONS`), each message's latest version as `read` takes it
 // (`asReadOf`), its stickers, chat reactions and details beside it. Read through is `bridged-read-through.ts`'s. A chat
 // is its room (an export's chat its own key): nothing folds.
-
-/** How far `changed` reads in one call, per table. */
 
 /** One bridged network's archive and homeserver, as its chat reads use them. */
 interface Ctx {
@@ -379,8 +384,8 @@ function messagesOf(
   });
 }
 
-/** One side of a chat's page: its messages and stickers merged by `(at, stream)`, then everything beside them. */
-function readSide(
+/** One keyset read of a chat's rows: its messages and stickers merged by `(at, stream)`. */
+function readRows(
   ctx: Ctx,
   db: Database,
   history: string,
@@ -408,13 +413,41 @@ function readSide(
         order by ${s.order} limit ?4`
     )
     .all(...bindings);
-  const rows = mergedSide<MessageRow | StickerRow>(
+  return mergedSide<MessageRow | StickerRow>(
     [messages, stickers],
     side.direction,
     (r) => r.id,
     side.limit
   );
-  return messagesOf(ctx, db, history, chat, rows);
+}
+
+/**
+ * One side of a chat's page, everything beside its rows read with them. A notice that only ends a call is dropped
+ * after the read, so the side reads on past its last row until `limit` messages are kept or the chat runs out.
+ */
+function readSide(
+  ctx: Ctx,
+  db: Database,
+  history: string,
+  chat: string,
+  side: PageSide
+) {
+  const kept: ChatMessage[] = [];
+  let next = side;
+  for (;;) {
+    const rows = readRows(ctx, db, history, chat, next);
+    kept.push(...messagesOf(ctx, db, history, chat, rows));
+    const last = rows.at(-1);
+    if (!last || rows.length < next.limit || kept.length >= side.limit) {
+      return kept;
+    }
+    next = {
+      cursor: { at: last.at, id: archivedMessageId(ctx.source, chat, last.id) },
+      direction: side.direction,
+      isInclusive: false,
+      limit: side.limit - kept.length,
+    };
+  }
 }
 
 /** Where a page around a message starts: that message's (or sticker's) `(at, id)`. */
@@ -641,6 +674,26 @@ function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
   );
 }
 
+/**
+ * Whether a room on the shared homeserver is this bridge's chat, as `copyBridged` copies it: its bot joined, and someone
+ * but the bot and him in it (not the bot's own DM). Every bridge shares one homeserver, so its room list alone can't say.
+ */
+function isPortalRoom(ctx: Ctx, room: string) {
+  if (!isBridgeAdded(ctx.source)) {
+    return false;
+  }
+  const { bot } = bridgeContextOf(ctx.source);
+  const row = withHomeserver(ctx.synapse, (hs) =>
+    hs
+      .query<{ bot: number; others: number }, [string, string, string]>(
+        `select (select count(*) from room_memberships where room_id = ?1 and user_id = ?2 and membership = 'join') as bot,
+          (select count(*) from room_memberships where room_id = ?1 and user_id <> ?2 and user_id <> ?3) as others`
+      )
+      .get(room, bot, OWNER)
+  );
+  return Boolean(row?.bot && row.others);
+}
+
 /** One bridged network's messaging reads, over its archive and the homeserver, both read-only. */
 export function bridgedMessaging(
   network: Network,
@@ -657,8 +710,7 @@ export function bridgedMessaging(
     chatKeyOf: (key) => key,
     chatList: (since, before, options) =>
       readChatList(ctx, since, before, options?.chats ?? []),
-    chatOfRoom: (room) =>
-      readHomeserverRooms(synapse).includes(room) ? room : undefined,
+    chatOfRoom: (room) => (isPortalRoom(ctx, room) ? room : undefined),
     fileOf: (chat, id, part) => readFile(ctx, chat, id, part),
     page: (chat, at, limit) =>
       withArchive(

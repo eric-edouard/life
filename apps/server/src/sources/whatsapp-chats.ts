@@ -47,7 +47,6 @@ import { readWhatsappPage, type WhatsappRow } from "./whatsapp-window";
 // Chat reactions are not read yet: where ChatStorage keeps them is unverified (no read-only probe of his store yet;
 // spec §3.2's fallback), so a page shows none. Receipts ("theirs", "delivered") wait on the same probe of `ZMESSAGESTATUS`.
 
-/** How far `changed` reads in one call, per table. */
 /** WhatsApp allows an edit for 15 minutes; a version copied later than this after its message was not seen live. */
 const EDIT_SEEN_LIVE_MS = 20 * 60 * 1000;
 /** How far back `inPlace` fingerprints chats. */
