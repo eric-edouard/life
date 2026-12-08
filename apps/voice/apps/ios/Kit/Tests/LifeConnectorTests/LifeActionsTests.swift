@@ -74,6 +74,24 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readFile(_ id: String, at origin: URL?, clientID: String?) async throws -> Data { Data() }
     func readCardFile(_ card: String, index: Int, at origin: URL?, clientID: String?) async throws -> Data { Data() }
     func readChatFile(token: String, form: ChatFileForm) async throws -> Data { Data() }
+    func readChatList(archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?)
+        async throws -> String
+    { try wireText(archived ? "life/read_chat_list_archived.json" : "life/read_chat_list.json") }
+    func readChatPage(_ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?)
+        async throws -> String
+    { try wireText("life/read_chat_page.json") }
+    func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> String {
+        try wireText("life/search_chat_messages.json")
+    }
+    func readMessageVersions(message: MessageRef) async throws -> String {
+        try wireText("life/read_message_versions.json")
+    }
+    func changeChatMarks(_ change: ChatMarksChange) async throws -> String {
+        try wireText("life/change_chat_marks.json")
+    }
+    func pollChatChanges(cursor: String?, wait: Duration) async throws -> String {
+        try wireText("life/events_poll_chat_changed.json")
+    }
 
     func answerDecision(
         _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String?,

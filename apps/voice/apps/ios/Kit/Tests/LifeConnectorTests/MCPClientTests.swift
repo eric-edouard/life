@@ -300,3 +300,61 @@ private func header(_ seen: Seen, _ name: String) -> String? {
     #expect(sent.timeout == 60)
     await #expect(throws: MCPError.gone) { try await mcp.readChatFile("cf_offloaded", form: .full) }
 }
+
+@Test func aHeldPollIsAnEventsPollWithItsOwnTimeoutAndSharesTheBearerRefresh() async throws {
+    let seen = Mutex<[Seen]>([])
+    let poll = try wireText("life/events_poll_chat_changed.json")
+    let mcp = client(host: newHost()) { request in
+        if request.url.path.hasSuffix("/token") { return tokenReply(access: "access-2") }
+        seen.withLock { $0.append(request) }
+        let bearer = request.headers.first { $0.key.lowercased() == "authorization" }?.value
+        guard bearer == "Bearer access-2" else { return Reply(status: 401) }
+        let method = request.json["method"] as? String
+        return .json(
+            method == "events/poll"
+                ? #"{"jsonrpc":"2.0","id":1,"result":\#(poll)}"# : resultMessage("{}"))
+    }
+    let api = MCPLifeAPI(client: mcp)
+    let text = try await api.pollChatChanges(cursor: "c1", wait: .seconds(50))
+    #expect(try JSONDecoder.wire.decode(ChatChangedPoll.self, from: Data(text.utf8)).events.count == 4)
+    _ = try await api.readChatList(archived: false, before: nil, ifNot: nil, merged: true, sources: nil)
+    let requests = seen.withLock { $0 }
+    // The poll's 401, then its retry with the fresh token, then the read: one request path for both methods.
+    #expect(requests.count == 3)
+    let header = { (request: Seen, name: String) in request.headers.first { $0.key.lowercased() == name }?.value }
+    let polled = requests[1]
+    #expect(header(polled, "mcp-method") == "events/poll")
+    #expect(header(polled, "mcp-name") == nil)
+    #expect(polled.timeout == 65)
+    let params = try #require(polled.json["params"] as? [String: Any])
+    #expect(params["name"] as? String == "chat.changed")
+    #expect(params["cursor"] as? String == "c1")
+    #expect(params["wait"] as? Int == 50000)
+    #expect(params["_meta"] is [String: Any])
+    let read = requests[2]
+    #expect(header(read, "mcp-method") == "tools/call")
+    #expect(header(read, "mcp-name") == "read_chat_list")
+    #expect(read.timeout == MCPClient.readTimeoutSeconds)
+    let arguments = try #require((read.json["params"] as? [String: Any])?["arguments"] as? [String: Any])
+    #expect(arguments["merged"] as? Bool == true && arguments["archived"] == nil)
+}
+
+@Test func aChatMarksChangeIsTheServersShapeWithAClearedPinAsNull() async throws {
+    let ben = try #require(ChatRef("chat:whatsapp|33600000001@s.whatsapp.net"))
+    let change = ChatMarksChange(
+        .chats([.init(ben, readInLifeThrough: MessageRef("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/9"))]),
+        pinned: .clear, mutedUntil: .set(.always), archived: true)
+    let json = try #require(
+        JSONSerialization.jsonObject(with: JSONEncoder().encode(change)) as? [String: Any])
+    let chats = try #require(json["chats"] as? [[String: Any]])
+    #expect(chats.first?["chat"] as? String == "chat:whatsapp|33600000001@s.whatsapp.net")
+    #expect(chats.first?["readInLifeThrough"] as? String == "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/9")
+    #expect(json["pinned"] is NSNull)
+    #expect(json["mutedUntil"] as? String == "always")
+    #expect(json["archived"] as? Bool == true)
+    #expect(Set(json.keys) == ["chats", "pinned", "mutedUntil", "archived"])
+    let notify = try #require(
+        JSONSerialization.jsonObject(with: JSONEncoder().encode(ChatMarksChange(.source("line"), notify: .quiet)))
+            as? [String: String])
+    #expect(notify == ["source": "line", "notify": "quiet"])
+}

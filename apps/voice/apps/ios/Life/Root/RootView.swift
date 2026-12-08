@@ -433,22 +433,24 @@ struct RootView: View {
         replaceAll: Bool = false
     ) {
         dismissKeyboard()
-        let destination: OutsideThread =
-            switch LifeRefPage(ref, kind: kind, hasHeldAsk: life.asks.ask(ref) != nil) {
-            case .matter:
-                .matter(
-                    MatterPresentation(
-                        matterId: ref, title: name,
-                        origin: origin ?? life.pairedOrigin?.absoluteString,
-                        client: client ?? life.pairedClientID,
-                        pairing: life.asks.pairing))
-            case .profile:
-                .profile(
-                    ProfilePresentation(
-                        ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, client: client))
-            case .ask: .ask(.ref(ref, origin: origin, client: client))
-            case .evidence: .ask(.evidence(ref, origin: origin, client: client))
-            }
+        let destination: OutsideThread
+        switch LifeRefPage(ref, kind: kind, hasHeldAsk: life.asks.ask(ref) != nil) {
+        case .matter:
+            destination = .matter(
+                MatterPresentation(
+                    matterId: ref, title: name,
+                    origin: origin ?? life.pairedOrigin?.absoluteString,
+                    client: client ?? life.pairedClientID,
+                    pairing: life.asks.pairing))
+        case .profile:
+            destination = .profile(
+                ProfilePresentation(
+                    ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, client: client))
+        case .ask: destination = .ask(.ref(ref, origin: origin, client: client))
+        case .evidence: destination = .ask(.evidence(ref, origin: origin, client: client))
+        // ponytail: the Messaging tab's list until the chat page lands (piece C5), which opens this chat.
+        case .chat: return openScreen(.messaging)
+        }
         if replaceAll { door.replace(with: destination) } else { door.open(destination) }
     }
 

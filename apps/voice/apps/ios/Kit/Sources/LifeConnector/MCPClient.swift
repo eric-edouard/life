@@ -34,9 +34,14 @@ public struct MCPClient: Sendable {
         _ tool: String, _ arguments: some Encodable & Sendable = [String: String](), answerKey: String? = nil,
         at origin: URL? = nil, clientID: String? = nil, onProgress: (@Sendable (Data) -> Void)? = nil
     ) async throws -> String {
+        let token = onProgress == nil ? nil : UUID().uuidString
         do {
             return try await attempt(
-                tool, arguments, answerKey: answerKey, at: origin, clientID: clientID, onProgress: onProgress)
+                Envelope(
+                    method: "tools/call", name: tool, arguments: arguments, progressToken: token,
+                    answerKey: answerKey),
+                timeout: onProgress == nil ? Self.readTimeoutSeconds : Self.actionIdleTimeoutSeconds,
+                at: origin, clientID: clientID, onProgress: onProgress)
         } catch {
             // A call with no progress streamed is recorded here, whatever the tool (`life.call.failed`); one that acts
             // streams its steps, so its failure is its `life.action`'s, and recording both would count one twice.
@@ -48,13 +53,27 @@ public struct MCPClient: Sendable {
         }
     }
 
+    /// One held `events/poll` of event `name` past `cursor` (nil: from now), answered within `wait` or at once on news:
+    /// the poll's result as JSON. Its read gives up after `wait` + 15 s, never the 10 s of a read: a quiet poll is not a
+    /// sleeping Mac. Its outcome is its caller's to note, never `life.call.failed` (a sleeping Mac fails one every 5 s).
+    public func poll(_ name: String, cursor: String?, wait: Duration) async throws -> String {
+        let milliseconds = Int(wait / .milliseconds(1))
+        return try await attempt(
+            Envelope(
+                method: "events/poll", name: name, arguments: [String: String](), cursor: cursor, wait: milliseconds),
+            timeout: Double(milliseconds) / 1000 + Self.pollMarginSeconds, at: nil, clientID: nil, onProgress: nil)
+    }
+
+    /// How long past its `wait` a held poll may take before the Mac counts as out of reach.
+    static let pollMarginSeconds: TimeInterval = 15
+
+    /// One JSON-RPC request (`tools/call` or `events/poll`) to `/mcp`, with the pairing's bearer, again once with a
+    /// fresh one after a 401: the one request path of every connector call.
     private func attempt(
-        _ tool: String, _ arguments: some Encodable & Sendable, answerKey: String?, at origin: URL?,
-        clientID: String?, onProgress: (@Sendable (Data) -> Void)?
+        _ envelope: Envelope<some Encodable>, timeout: TimeInterval, at origin: URL?, clientID: String?,
+        onProgress: (@Sendable (Data) -> Void)?
     ) async throws -> String {
-        let token = onProgress == nil ? nil : UUID().uuidString
-        let body = try JSONEncoder().encode(
-            Envelope(tool: tool, arguments: arguments, progressToken: token, answerKey: answerKey))
+        let body = try JSONEncoder().encode(envelope)
         // One pairing for the whole call, its retry included: its URL, clientID and bearer, never a later pairing's.
         let pairing = try await session.pairing(at: origin, clientID: clientID)
         let url = pairing.origin.appending(path: "mcp")
@@ -64,13 +83,19 @@ public struct MCPClient: Sendable {
             request.macLink = pairing.macLink
             request.httpMethod = "POST"
             request.httpBody = body
-            request.timeoutInterval = onProgress == nil ? Self.readTimeoutSeconds : Self.actionIdleTimeoutSeconds
+            request.timeoutInterval = timeout
             for (name, value) in [
                 ("authorization", "Bearer \(bearer)"), ("content-type", "application/json"),
                 ("accept", "application/json, text/event-stream"), ("mcp-protocol-version", Self.protocolVersion),
-                ("mcp-method", "tools/call"), ("mcp-name", tool),
+                ("mcp-method", envelope.method),
             ] { request.setValue(value, forHTTPHeaderField: name) }
-            do { return try await send(request, progressToken: token, onProgress: onProgress) } catch is Unauthorized {
+            // MCP mirrors `params.name` in `mcp-name` for a tool call only; an event's name is no header.
+            if envelope.method == "tools/call" { request.setValue(envelope.name, forHTTPHeaderField: "mcp-name") }
+            do {
+                return try await send(
+                    request, progressToken: envelope.progressToken, isToolCall: envelope.method == "tools/call",
+                    onProgress: onProgress)
+            } catch is Unauthorized {
                 guard attempt == 0 else { throw MCPError.notPaired }
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
             }
@@ -153,14 +178,15 @@ public struct MCPClient: Sendable {
         }
     }
 
-    private func send(_ request: URLRequest, progressToken: String?, onProgress: (@Sendable (Data) -> Void)?)
-        async throws -> String
-    {
+    private func send(
+        _ request: URLRequest, progressToken: String?, isToolCall: Bool, onProgress: (@Sendable (Data) -> Void)?
+    ) async throws -> String {
         // A call with no progress to give is one JSON body: read whole (`AsyncBytes` is slow byte by byte, and the inbox is large).
         guard let onProgress else {
             let (data, answer) = try await http.data(for: request)
             try Self.check(answer)
-            guard let result = try Self.message(data, progressToken: nil, onProgress: nil) else {
+            guard let result = try Self.message(data, progressToken: nil, isToolCall: isToolCall, onProgress: nil)
+            else {
                 throw MCPError.failed("Life's answer holds no result.")
             }
             return result
@@ -184,7 +210,7 @@ public struct MCPClient: Sendable {
                 }
                 if let event = parser.feed(byte),
                     let result = try Self.message(
-                        Data(event.utf8), progressToken: progressToken, onProgress: onProgress)
+                        Data(event.utf8), progressToken: progressToken, isToolCall: isToolCall, onProgress: onProgress)
                 {
                     return result
                 }
@@ -193,16 +219,20 @@ public struct MCPClient: Sendable {
             throw MCPError.timedOut
         } catch { throw MCPError.streamDropped }
         guard !isStream else { throw MCPError.streamDropped }
-        guard let result = try Self.message(whole, progressToken: progressToken, onProgress: onProgress) else {
+        guard
+            let result = try Self.message(
+                whole, progressToken: progressToken, isToolCall: isToolCall, onProgress: onProgress)
+        else {
             throw MCPError.failed("Life's answer holds no result.")
         }
         return result
     }
 
-    /// One JSON-RPC message: a progress of ours goes to `onProgress`; the result gives the tool's text. Nil: neither.
-    private static func message(_ data: Data, progressToken: String?, onProgress: (@Sendable (Data) -> Void)?) throws
-        -> String?
-    {
+    /// One JSON-RPC message: a progress of ours goes to `onProgress`; the result gives the tool's text, or (not a tool
+    /// call: a poll) the whole result as JSON. Nil: neither.
+    private static func message(
+        _ data: Data, progressToken: String?, isToolCall: Bool, onProgress: (@Sendable (Data) -> Void)?
+    ) throws -> String? {
         guard let message = try? JSONDecoder().decode(Message.self, from: data) else {
             throw MCPError.failed("Life's answer is not JSON-RPC.")
         }
@@ -213,25 +243,37 @@ public struct MCPClient: Sendable {
             return nil
         }
         if let error = message.error { throw MCPError.failed(error.message) }
-        guard message.id == 1, let result = message.result, let text = result.content.first?.text else { return nil }
+        guard message.id == 1, let result = message.result else { return nil }
+        guard isToolCall else {
+            let whole = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            guard let raw = whole?["result"] else { return nil }
+            return String(decoding: try JSONSerialization.data(withJSONObject: raw), as: UTF8.self)
+        }
+        guard let text = result.content?.first?.text else { return nil }
         if result.isError == true { throw MCPError.refused(text) }
         return text
     }
 
+    /// A JSON-RPC request: `tools/call` of tool `name` with its arguments, or `events/poll` of event `name` past `cursor`.
     private struct Envelope<Arguments: Encodable>: Encodable {
-        let tool: String
+        let method: String
+        let name: String
         let arguments: Arguments
-        let progressToken: String?
-        let answerKey: String?
+        var progressToken: String? = nil
+        var answerKey: String? = nil
+        var cursor: String? = nil
+        var wait: Int? = nil
 
         func encode(to encoder: any Encoder) throws {
             var root = encoder.container(keyedBy: Key.self)
             try root.encode("2.0", forKey: .jsonrpc)
             try root.encode(1, forKey: .id)
-            try root.encode("tools/call", forKey: .method)
+            try root.encode(method, forKey: .method)
             var params = root.nestedContainer(keyedBy: Key.self, forKey: .params)
-            try params.encode(tool, forKey: .name)
+            try params.encode(name, forKey: .name)
             try params.encode(arguments, forKey: .arguments)
+            try params.encodeIfPresent(cursor, forKey: .cursor)
+            try params.encodeIfPresent(wait, forKey: .wait)
             var meta = params.nestedContainer(keyedBy: Key.self, forKey: .meta)
             try meta.encode([String: String](), forKey: .capabilities)
             try meta.encode(["name": "Life for iPhone", "version": "1"], forKey: .clientInfo)
@@ -241,7 +283,7 @@ public struct MCPClient: Sendable {
         }
 
         enum Key: String, CodingKey {
-            case jsonrpc, id, method, params, name, arguments
+            case jsonrpc, id, method, params, name, arguments, cursor, wait
             case meta = "_meta"
             case capabilities = "io.modelcontextprotocol/clientCapabilities"
             case clientInfo = "io.modelcontextprotocol/clientInfo"
@@ -258,7 +300,8 @@ public struct MCPClient: Sendable {
         }
         struct Result: Decodable {
             struct Content: Decodable { let text: String? }
-            let content: [Content]
+            /// A tool call's; a poll's result has none.
+            let content: [Content]?
             let isError: Bool?
         }
         struct Failure: Decodable { let message: String }
