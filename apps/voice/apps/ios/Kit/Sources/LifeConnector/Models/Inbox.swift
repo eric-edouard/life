@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 /// `read_inbox`: every open ask, what blocks first then most urgent, with the counts the badge and the tabs show.
 public struct Inbox: Decodable, Sendable, Equatable {
@@ -18,7 +18,7 @@ public struct Inbox: Decodable, Sendable, Equatable {
     /// The badge a `read_inbox` reply gives (`badge`), for the reads that keep only one card of it: the service
     /// extension sets the app's badge from the same answer it writes a notification with. Nil when it does not decode.
     public static func badge(in inbox: String) -> Int? {
-        (try? LibraryStore.feedDecoder.decode(Self.self, from: Data(inbox.utf8)))?.badge
+        (try? JSONDecoder.wire.decode(Self.self, from: Data(inbox.utf8)))?.badge
     }
 }
 

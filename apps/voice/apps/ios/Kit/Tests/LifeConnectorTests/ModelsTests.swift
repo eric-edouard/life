@@ -1,12 +1,12 @@
 import Foundation
 import Testing
 
-import Library
+import Wire
 
 @testable import LifeConnector
 
 private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
-    try LibraryStore.feedDecoder.decode(type, from: Data(text.utf8))
+    try JSONDecoder.wire.decode(type, from: Data(text.utf8))
 }
 
 /// What Life's server tests wrote (`fixtures/wire/life/`) read with the phone's models: a read that changes shape fails
@@ -344,7 +344,7 @@ private func everyKindOfCheck() throws -> [Decision] {
         change(&json)
         return try JSONSerialization.data(withJSONObject: json)
     }
-    let decoder = LibraryStore.feedDecoder
+    let decoder = JSONDecoder.wire
     let agents = try decoder.decode(
         RegisteredAgents.self,
         from: edited("life/read_registered_agents.json") { json in

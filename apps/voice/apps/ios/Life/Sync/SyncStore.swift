@@ -1,5 +1,6 @@
 import AudioPipeline
 import BackgroundTasks
+import FieldDictation
 import Foundation
 import Library
 import MacLink

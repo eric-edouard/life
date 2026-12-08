@@ -1,11 +1,11 @@
 import Foundation
-import Library
 import Testing
+import Wire
 
 @testable import LifeConnector
 
 private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
-    try LibraryStore.feedDecoder.decode(type, from: Data(text.utf8))
+    try JSONDecoder.wire.decode(type, from: Data(text.utf8))
 }
 
 /// An appointment as the wire carries it: the made-up dinner, a field of it replaced by `swap` (its old text, its new).

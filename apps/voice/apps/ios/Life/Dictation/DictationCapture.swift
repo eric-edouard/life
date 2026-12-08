@@ -1,5 +1,6 @@
 import AVFAudio
 import AudioPipeline
+import FieldDictation
 import Library
 import ServerAPI
 import Timeline

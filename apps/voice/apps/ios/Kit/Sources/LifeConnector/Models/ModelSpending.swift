@@ -1,10 +1,10 @@
 import Foundation
-import Library
+import Wire
 
 // Model spending (decision 83): what Life costs, on two bases never added: billed dollars, and his Claude and Codex
 // plans' tokens at list price (`equivalent`). The glossary's "model spending"; `spending` alone is a payment's flag.
 
-/// A spend's provider, by Life's own name (`SPEND_PROVIDERS`, `memory/spends.ts`; checked by `ContractTests`).
+/// A spend's provider, by Life's own name (`SPEND_PROVIDERS`, `memory/spends.ts`; checked by `LifesEnumsTests`).
 public enum SpendProvider: String, UnknownTolerant, Sendable {
     case openrouter, allmodels, elevenlabs, claude, codex, describer, apple, speech, apify
     case webSearch = "web_search"
@@ -30,7 +30,7 @@ public enum SpendProvider: String, UnknownTolerant, Sendable {
     var isOnThisMac: Bool { self == .describer || self == .apple || self == .speech }
 }
 
-/// What a spend was for (`SpendKind`, `memory/spends.ts`; checked by `ContractTests`), in the page's order.
+/// What a spend was for (`SpendKind`, `memory/spends.ts`; checked by `LifesEnumsTests`), in the page's order.
 public enum SpendKind: String, UnknownTolerant, Sendable {
     case night, daytime, agents
     case webSearch = "web_search"

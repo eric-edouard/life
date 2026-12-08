@@ -1,6 +1,7 @@
 import Foundation
 import SourceStore
 import Timeline
+import Wire
 
 public enum LibraryCacheError: Error, Equatable {
     /// A feed page without its cursor: nothing of it is applied.
@@ -86,7 +87,7 @@ extension LibraryStore {
             for row in page[kind] as? [[String: Any]] ?? [] {
                 let key = fields.map { "\(row[$0] ?? NSNull())" }.joined(separator: "|")
                 let instant = { (names: [String]) in
-                    names.lazy.compactMap { row[$0] as? String }.first.flatMap(Self.instant)
+                    names.lazy.compactMap { row[$0] as? String }.first.flatMap { Date(wire: $0).map(CaptureInstant.init) }
                 }
                 rows.append(
                     Row(
@@ -109,7 +110,7 @@ extension LibraryStore {
             for key in ["mac", "held", "switches", "vocabulary"] where page[key] != nil {
                 state[key] = page[key]
             }
-            state["pulledAt"] = now.formatted(Self.iso)
+            state["pulledAt"] = now.formatted(.wire)
             singles = try JSONSerialization.data(withJSONObject: state, options: .sortedKeys)
         }
         try db.transaction {
@@ -313,7 +314,7 @@ extension LibraryStore {
     private func cached<T: Decodable>(_ sql: String, _ values: [SQLValue] = []) throws -> [T] {
         try db.query(sql, values) { row -> T? in
             do {
-                return try Self.feedDecoder.decode(T.self, from: row.blob(2))
+                return try JSONDecoder.wire.decode(T.self, from: row.blob(2))
             } catch {
                 report(UndecodableRow(kind: row.text(0), key: row.text(1), error: error))
                 return nil
@@ -337,25 +338,5 @@ extension LibraryStore {
             hash = hash &* 0x100_0000_01b3
         }
         return Int64(bitPattern: hash >> 1)
-    }
-
-    /// Dates on the wire are ISO 8601 with milliseconds, as the server writes them.
-    public static let iso = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
-
-    /// Every server answer's dates: ISO 8601, with milliseconds or without.
-    public static let feedDecoder = {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .custom { decoder in
-            let text = try decoder.singleValueContainer().decode(String.self)
-            guard let date = instant(text)?.date else {
-                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: text))
-            }
-            return date
-        }
-        return decoder
-    }()
-
-    private static func instant(_ text: String) -> CaptureInstant? {
-        ((try? iso.parse(text)) ?? (try? Date.ISO8601FormatStyle().parse(text))).map(CaptureInstant.init)
     }
 }

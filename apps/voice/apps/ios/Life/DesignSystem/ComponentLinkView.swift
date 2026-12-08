@@ -1,6 +1,6 @@
 import LifeConnector
-import Library
 import SwiftUI
+import Wire
 
 #if DEBUG
     /// One shown kind from a component link (docs/glossary.md, Debug only), full screen, drawn by the view the app draws
@@ -68,7 +68,7 @@ import SwiftUI
                 (isItem ? nil : link.props).map { String(decoding: $0, as: UTF8.self) }
                 ?? CatalogView.cardJSON("whatsapp", group: link.list == "decision group" ? link.kind : "agent question")
             let wrapped = #"{"ref":"dec_link","state":"\#(isItem ? link.kind : "needs_you")","decision":\#(card)}"#
-            return try? LibraryStore.feedDecoder.decode(
+            return try? JSONDecoder.wire.decode(
                 ThreadAsk.self, from: (isItem ? link.props : nil) ?? Data(wrapped.utf8))
         }
 

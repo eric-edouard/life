@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import ServerAPI
 
 /// One run of a field's dictation as `Dictation` drives it: its loudness since last asked (0 to 1), its end, which closes the
 /// microphone and returns what it heard (Ogg Opus), and, once ended, the words instant dictation heard (`LiveWords`):

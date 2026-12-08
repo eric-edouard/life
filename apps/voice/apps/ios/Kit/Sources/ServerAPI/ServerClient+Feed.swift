@@ -2,6 +2,7 @@ import Foundation
 import Glance
 import Library
 import Timeline
+import Wire
 
 extension ServerClient {
     /// Whether the Mac can run language-model calls on the owner's subscription, and why not.
@@ -58,7 +59,7 @@ extension LibraryStore {
     /// The feed's single values; empty before the first pull.
     public func feed() throws -> ServerClient.FeedState {
         guard let data = try feedState() else { return ServerClient.FeedState() }
-        return try LibraryStore.feedDecoder.decode(ServerClient.FeedState.self, from: data)
+        return try JSONDecoder.wire.decode(ServerClient.FeedState.self, from: data)
     }
 }
 

@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 /// One line of what will wake a waiting agent (`wakesOn` of `RegisteredAgent`), in the agent's own order. A kind the app
 /// does not know yet (`places`, `calendar`...) decodes as `unknown` and reads "Something new in <its name>".

@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 /// What a decision is, for counting and for the card's look (`DecisionGroup`, `core/names.ts`).
 public enum DecisionGroup: String, UnknownTolerant, Sendable {
@@ -736,7 +736,7 @@ extension String {
     }
 }
 
-/// An answer icon: each key Life sends (`ANSWER_ICONS`, `apps/server/src/records/answer-icon.ts`: `ContractTests`
+/// An answer icon: each key Life sends (`ANSWER_ICONS`, `apps/server/src/records/answer-icon.ts`: `LifesEnumsTests`
 /// decisions), with its SF Symbol; `agent` is the asking agent's mark, drawn by the app. A key this build doesn't know
 /// draws nothing.
 public enum AnswerIcon: String, UnknownTolerant, Sendable {

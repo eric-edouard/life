@@ -1,6 +1,6 @@
-import Library
 import LifeConnector
 import SwiftUI
+import Wire
 
 /// A clip of what was said, only its words with a Play (owner, 26 Nov 2026: "the clip is only its words read along").
 /// While it plays, the words said so far are `fg` and the ones to come `muted`: colour only, so no line moves. A tap on

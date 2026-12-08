@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 // The thread's asks as `read_thread` gives them (`host/life-thread.ts`). Life works out each one's state; the phone
 // stores none and adds only `queued`, the answer it holds for when Life is back.

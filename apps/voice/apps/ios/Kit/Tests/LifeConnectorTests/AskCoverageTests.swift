@@ -1,11 +1,11 @@
 import Foundation
-import Library
 import Testing
+import Wire
 
 @testable import LifeConnector
 
 private func decoded<V: Decodable>(_ type: V.Type, _ name: String) throws -> V {
-    try LibraryStore.feedDecoder.decode(type, from: Data(wireText("life/\(name).json").utf8))
+    try JSONDecoder.wire.decode(type, from: Data(wireText("life/\(name).json").utf8))
 }
 
 private let kit = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -108,14 +108,14 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
         let text = try String(contentsOf: root.appending(path: path), encoding: .utf8)
         guard var object = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
             let items = object["items"] as? [[String: Any]],
-            let read = try? LibraryStore.feedDecoder.decode(ThreadRead.self, from: Data(text.utf8))
+            let read = try? JSONDecoder.wire.decode(ThreadRead.self, from: Data(text.utf8))
         else { continue }
         object["items"] = withoutIsOpen(items)
         if var opening = object["opening"] as? [String: Any] {
             opening["asks"] = withoutIsOpen(opening["asks"])
             object["opening"] = opening
         }
-        let old = try LibraryStore.feedDecoder.decode(
+        let old = try JSONDecoder.wire.decode(
             ThreadRead.self, from: JSONSerialization.data(withJSONObject: object))
         #expect(read.asks.count >= items.filter { $0["kind"] as? String == "ask" }.count, "\(path)")
         #expect(old.asks == read.asks, "\(path)")

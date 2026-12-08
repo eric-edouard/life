@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 public enum AgentStatus: String, UnknownTolerant, Sendable {
     case running, waiting, stopped, ended
@@ -7,7 +7,7 @@ public enum AgentStatus: String, UnknownTolerant, Sendable {
     case unknown
 }
 
-/// The runtime an agent works in, by the desk's own name for it (`RuntimeName` in `core/names.ts`, checked by `ContractTests`).
+/// The runtime an agent works in, by the desk's own name for it (`RuntimeName` in `core/names.ts`, checked by `LifesEnumsTests`).
 public enum RuntimeName: String, UnknownTolerant, Sendable {
     case claude, codex, pi
     case unknown

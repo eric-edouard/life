@@ -1,12 +1,12 @@
 import Foundation
 import Testing
 
-import Library
+import Wire
 
 @testable import LifeConnector
 
 private func lines(_ json: String) throws -> [WakeLine] {
-    try LibraryStore.feedDecoder.decode([WakeLine].self, from: Data(json.utf8))
+    try JSONDecoder.wire.decode([WakeLine].self, from: Data(json.utf8))
 }
 
 private let utc = TimeZone(identifier: "UTC")!
@@ -31,10 +31,10 @@ private func waker(_ json: String) throws -> Waker {
 @Test func theWireFixturesDecodeEveryKind() throws {
     for name in ["read_registered_agents", "read_matter", "read_matter_found"] {
         let text = try wireText("life/\(name).json")
-        let all = try LibraryStore.feedDecoder.decode(AnyAgents.self, from: Data(text.utf8)).agents
+        let all = try JSONDecoder.wire.decode(AnyAgents.self, from: Data(text.utf8)).agents
         #expect(all.contains { $0.wakesOn.count == 8 }, "\(name)")
     }
-    let agents = try LibraryStore.feedDecoder.decode(
+    let agents = try JSONDecoder.wire.decode(
         RegisteredAgents.self, from: Data(wireText("life/read_registered_agents.json").utf8))
     #expect(agents.agents[0].wakesOn.isEmpty)
     #expect(agents.agents[0].statusSince != nil)
@@ -156,7 +156,7 @@ private struct AnyAgents: Decodable {
              "outcome":null,"notStarted":null,"project":null,"matter":null,"wait":\(until),"statusSince":\(since),
              "wakesOn":\(wakes),"amber":[]}
             """
-        return try LibraryStore.feedDecoder.decode(RegisteredAgent.self, from: Data(json.utf8))
+        return try JSONDecoder.wire.decode(RegisteredAgent.self, from: Data(json.utf8))
     }
     let dead = try agent(
         "waiting",
@@ -186,7 +186,7 @@ private struct AnyAgents: Decodable {
              "notStarted":\(notStarted),"project":null,"matter":null,"wait":null,"statusSince":\(since),"wakesOn":[],
              "amber":[]}
             """
-        return try LibraryStore.feedDecoder.decode(RegisteredAgent.self, from: Data(json.utf8))
+        return try JSONDecoder.wire.decode(RegisteredAgent.self, from: Data(json.utf8))
     }
     #expect(try agent("running").stateWord == "Working")
     #expect(try agent("stopped").stateWord == "Stopped")
@@ -207,7 +207,7 @@ private struct AnyAgents: Decodable {
          "amber":["session open in your Claude app"],"sessionOpenIn":"claude_app",
          "sessionOpenSince":"2026-11-22T09:12:00.000Z"}
         """
-    let agent = try LibraryStore.feedDecoder.decode(RegisteredAgent.self, from: Data(json.utf8))
+    let agent = try JSONDecoder.wire.decode(RegisteredAgent.self, from: Data(json.utf8))
     #expect(agent.rowLine(locale: english, timeZone: utc) == "Paused: open in your Claude app since 09:12")
 }
 
@@ -218,7 +218,7 @@ private struct AnyAgents: Decodable {
          "amber":["session open in Terminal on your Mac"],"sessionOpenIn":"terminal",
          "sessionOpenSince":"2026-11-22T14:05:00.000Z"}
         """
-    let agent = try LibraryStore.feedDecoder.decode(RegisteredAgent.self, from: Data(json.utf8))
+    let agent = try JSONDecoder.wire.decode(RegisteredAgent.self, from: Data(json.utf8))
     #expect(agent.rowLine(locale: english, timeZone: utc) == "Paused: open on your Mac since 14:05")
 }
 

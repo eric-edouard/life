@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 /// How close someone is to him, as Life judged it (`ClosenessLevel`, `records/observation.ts`), closest first.
 public enum ClosenessLevel: String, UnknownTolerant, Sendable, CaseIterable {

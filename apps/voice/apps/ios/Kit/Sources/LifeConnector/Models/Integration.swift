@@ -1,5 +1,5 @@
 import Foundation
-import Library
+import Wire
 
 /// One thing he can turn on and where it stands (`read_integrations`): a source, a messaging network, the AI, a
 /// permission, the pendant. The onboarding reads it for what he still has to answer.
