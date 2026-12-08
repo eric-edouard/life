@@ -16,6 +16,7 @@ import {
 } from "../records/chat-message";
 import {
   CHANGED_SLICE,
+  changedMessagesOf,
   chatFileKindOf,
   chatListOf,
   fingerprintOf,
@@ -563,19 +564,20 @@ function readChanged(path: string, from: ChangeCursor) {
       return {
         chats: [...new Set(rows.map((r) => r.chat))],
         // A tapback moves the message it is on.
-        ids: [
-          ...new Set(
-            rows.map((r) =>
+        messages: changedMessagesOf(
+          new Map(
+            rows.map((r) => [
               messageIdOf(
                 r.type && r.on ? r.on.replace(TAPBACK_PREFIX, "") : r.guid
-              )
-            )
-          ),
-        ],
+              ),
+              r.chat,
+            ])
+          )
+        ),
         to: { ...from, message: rows.at(-1)?.row ?? from.message ?? 0 },
       };
     },
-    { chats: [], ids: [], to: from }
+    { chats: [], messages: [], to: from }
   );
 }
 

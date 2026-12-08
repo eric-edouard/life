@@ -30,6 +30,7 @@ import { execOk } from "../core/proc";
 import { SECRET_DIRS, SECRETS } from "../core/secret";
 import { copyDb, openReadOnly } from "../core/sqlite";
 import { notesOutsideOf } from "../desk-store/desk-read";
+import { CHAT_SEARCH } from "../memory/chat-search-index";
 import {
   EXCHANGE_COUNTS,
   INDEX,
@@ -66,6 +67,7 @@ const KEPT_OUT = [
   EXCHANGE_COUNTS,
   MENTIONS,
   RECORDED_DAYS,
+  CHAT_SEARCH,
   ...Object.values(SECRETS),
   ...Object.values(SECRET_DIRS),
 ].map((p) => pathIn(LIFE_STATE_DIR, p));

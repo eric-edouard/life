@@ -21,6 +21,7 @@ import { CALL_CONTEXT, withCalls } from "./bridge-calls";
 import { asReadOf, bridgeContextOf } from "./bridged";
 import { readBridgedThrough, readRoomMembers } from "./bridged-read-through";
 import {
+  changedMessagesOf,
   chatFileKindOf,
   chatListOf,
   idPartsOf,
@@ -548,13 +549,13 @@ function readChatList(
   );
 }
 
-/** Rows past `from` in every table a page reads: the chats they moved and their messages' read ids. */
+/** Rows past `from` in every table a page reads: the chats they moved and their messages, each with its chat. */
 function readChanged(ctx: Ctx, from: Record<string, number>) {
   return withArchive(
     ctx,
     (db) => {
       const chats = new Set<string>();
-      const ids = new Set<string>();
+      const messages = new Map<string, string>();
       const to = { ...from };
 
       const tables = [
@@ -576,13 +577,13 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
               ? readMessageIdOfEvent(ctx, db, r.chat, r.eventId)
               : archivedMessageId(ctx.source, r.chat, r.id);
           if (read) {
-            ids.add(read);
+            messages.set(read, r.chat);
           }
         }
       }
-      return { chats: [...chats], ids: [...ids], to };
+      return { chats: [...chats], messages: changedMessagesOf(messages), to };
     },
-    { chats: [], ids: [], to: from }
+    { chats: [], messages: [], to: from }
   );
 }
 

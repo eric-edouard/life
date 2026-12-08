@@ -271,8 +271,15 @@ test("a portal room is its chat's canonical key; changed names the chats and mes
   expect(reads.chatOfRoom?.("!unknown")).toBeUndefined();
   add(BEN_LID, "L1", 1, "hi");
   const first = reads.changed({});
-  expect(first).toMatchObject({ chats: [BEN], ids: [id(BEN_LID, "L1")] });
-  expect(reads.changed(first.to)).toEqual({ chats: [], ids: [], to: first.to });
+  expect(first).toMatchObject({
+    chats: [BEN],
+    messages: [{ chat: BEN, id: id(BEN_LID, "L1") }],
+  });
+  expect(reads.changed(first.to)).toEqual({
+    chats: [],
+    messages: [],
+    to: first.to,
+  });
 });
 
 test("whatsapp-call-ends-changed: a call's length landing as a new phone_calls row names its chat and message", () => {
@@ -285,7 +292,7 @@ test("whatsapp-call-ends-changed: a call's length landing as a new phone_calls r
   ]);
   expect(reads.changed(first.to)).toMatchObject({
     chats: [BEN],
-    ids: [id(BEN, "C1")],
+    messages: [{ chat: BEN, id: id(BEN, "C1") }],
   });
 });
 
@@ -326,7 +333,7 @@ test("an archive not reopened since it learned message_details reads as if it ha
   const { add, db, reads } = setUp();
   add(BEN, "O1", 0, "old");
   db.run("drop table message_details");
-  expect(reads.changed({}).ids).toEqual([id(BEN, "O1")]);
+  expect(reads.changed({}).messages.map((m) => m.id)).toEqual([id(BEN, "O1")]);
   expect(reads.page(BEN, {}, 5).map((m) => m.text)).toEqual(["old"]);
 });
 

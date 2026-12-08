@@ -123,7 +123,9 @@ test("imessage-tapback-is-chat-reaction: a tapback is a reaction on its message,
       (e) => e.id
     )
   ).toEqual(["g1", "t1", "t2", "t3", "t4"].map(id));
-  expect(reads.changed({ message: 1 }).ids).toEqual([id("g1")]);
+  expect(reads.changed({ message: 1 }).messages.map((m) => m.id)).toEqual([
+    id("g1"),
+  ]);
 });
 
 test("one handle's iMessage and SMS rows are one chat: one list row, one unread count, one page in order, one fingerprint", () => {

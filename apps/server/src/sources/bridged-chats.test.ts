@@ -306,7 +306,7 @@ test("bridged-pre-chat-tables-archive: an archive no copier reopened since it le
   expect(reads.chatList(new Date(0)).map((c) => c.last.text)).toEqual([
     "before the update",
   ]);
-  expect(reads.changed({}).ids).toEqual([idOf(1)]);
+  expect(reads.changed({}).messages.map((m) => m.id)).toEqual([idOf(1)]);
 });
 
 test("pages and the list leave out what the bridge backfilled before a cutover", () => {
@@ -391,14 +391,24 @@ test("changed: rows past the cursor in every table name their chats and messages
   const hi = text("hi");
   copy();
   const first = reads.changed({});
-  expect(first).toMatchObject({ chats: [ROOM], ids: [idOf(1)] });
-  expect(reads.changed(first.to)).toEqual({ chats: [], ids: [], to: first.to });
+  expect(first).toMatchObject({
+    chats: [ROOM],
+    messages: [{ chat: ROOM, id: idOf(1) }],
+  });
+  expect(reads.changed(first.to)).toEqual({
+    chats: [],
+    messages: [],
+    to: first.to,
+  });
   event("m.reaction", ANA, {
     "m.relates_to": { event_id: hi, key: "👍", rel_type: "m.annotation" },
   });
   copy();
   const second = reads.changed(first.to);
-  expect(second).toMatchObject({ chats: [ROOM], ids: [idOf(1)] });
+  expect(second).toMatchObject({
+    chats: [ROOM],
+    messages: [{ chat: ROOM, id: idOf(1) }],
+  });
   // A reaction on a sticker names the sticker's message.
   const cat = event("m.sticker", ANA, {
     body: "😺",
@@ -413,7 +423,7 @@ test("changed: rows past the cursor in every table name their chats and messages
   copy();
   expect(reads.changed(third.to)).toMatchObject({
     chats: [ROOM],
-    ids: [idOf(streamOf(cat))],
+    messages: [{ chat: ROOM, id: idOf(streamOf(cat)) }],
   });
 });
 

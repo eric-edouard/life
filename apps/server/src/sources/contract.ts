@@ -157,11 +157,12 @@ export interface Picture {
 export interface MessagingReads {
   /**
    * Rows past `from` in every table a chat page reads (messages, reactions, stickers, details, edit versions): the chats
-   * they moved and the message ids. Not `incoming`, which gives only a message's first row and feeds agents.
+   * they moved and the messages, each by its read id and chat. Not `incoming`, which gives only a message's first row and
+   * feeds agents.
    */
   changed: (from: ChangeCursor) => {
     chats: string[];
-    ids: string[];
+    messages: { chat: string; id: string }[];
     to: ChangeCursor;
   };
   /**

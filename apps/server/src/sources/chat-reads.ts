@@ -70,6 +70,10 @@ export function readRowsPast<R>(
   return rows;
 }
 
+/** `changed`'s messages from each read id to its chat. */
+export const changedMessagesOf = (byId: ReadonlyMap<string, string>) =>
+  [...byId].map(([id, chat]) => ({ chat, id }));
+
 /** The chats with a message (in any of `tables`) in `[since, before)`. */
 export const readChatsActive = (
   db: Database,

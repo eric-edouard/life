@@ -8,8 +8,9 @@ import {
 import { pageOf } from "../sources/chat-reads";
 import type { MessagingReads } from "../sources/contract";
 
-// A made-up source's messaging reads, in memory, for the host's chat reads (chat list, chat page): every message added
-// is a new row `changed` sees, and each `chatList` call names the chats it was asked, so a test counts what a miss reads.
+// A made-up source's messaging reads, in memory, for the host's chat reads (chat list, chat page) and the chat search
+// index: every message added or edited is a new row `changed` sees (one removed is not: a row gone from the store), and
+// each `chatList` call names the chats it was asked, so a test counts what a miss reads.
 
 /** A made-up chat message: text from someone else unless told otherwise. */
 export const chatMessage = (
@@ -56,6 +57,8 @@ export function fakeMessaging(
   const isAfter = (a: ChatCursor, b: ChatCursor) =>
     a.at > b.at || (a.at === b.at && isIdAfter(a.id, b.id));
   const rows: ChatMessage[] = [];
+  // What `changed` sees, one entry per row written.
+  const log: { chat: string; id: string }[] = [];
   const asked: string[][] = [];
   const throughs = new Map<string, Partial<ReadThrough>>();
   const byKey = new Map(chats.map((c) => [c.chat, c]));
@@ -84,11 +87,11 @@ export function fakeMessaging(
   };
   const reads: MessagingReads = {
     changed: (from) => {
-      const past = rows.slice(from.messages ?? 0);
+      const past = log.slice(from.messages ?? 0);
       return {
         chats: [...new Set(past.map((m) => m.chat))],
-        ids: past.map((m) => m.id),
-        to: { ...from, messages: rows.length },
+        messages: past,
+        to: { ...from, messages: log.length },
       };
     },
     chatList: (since, before, options) => {
@@ -163,9 +166,25 @@ export function fakeMessaging(
       m: Partial<ChatMessage> & Pick<ChatMessage, "at" | "id">
     ) => {
       rows.push(chatMessage({ ...m, chat }));
+      log.push({ chat, id: m.id });
     },
     asked,
+    /** Changes a message's text in its row, a change `changed` sees (an edit's row). */
+    edit: (chat: string, id: string, text: string) => {
+      const m = rows.find((r) => r.chat === chat && r.id === id);
+      if (m) {
+        m.text = text;
+      }
+      log.push({ chat, id });
+    },
     reads,
+    /** Removes a message's row, unseen by `changed` (deleted in its app). */
+    remove: (chat: string, id: string) => {
+      rows.splice(
+        rows.findIndex((r) => r.chat === chat && r.id === id),
+        1
+      );
+    },
     /** Sets what the network keeps of a chat's read through. */
     through: (chat: string, t: Partial<ReadThrough>) => throughs.set(chat, t),
   };

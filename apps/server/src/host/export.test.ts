@@ -16,6 +16,8 @@ import { dirname, join, relative } from "node:path";
 import { sha256Of } from "../core/hash";
 import { LIFE_STATE_DIR, PROJECT_WORK_FOLDERS } from "../core/paths";
 import { SECRETS, writeSecret } from "../core/secret";
+import { CHAT_SEARCH, indexChatsOnce } from "../memory/chat-search-index";
+import { NO_DELETIONS } from "../memory/deletions";
 import { PASSAGES } from "../memory/memory-files";
 import { isLocked, LOCK } from "../memory/memory-lock";
 import { writePassages } from "../memory/passages";
@@ -63,6 +65,8 @@ test("an export holds everything with its checksum and counts, and never a secre
       { notes: () => [] }
     );
     expect(existsSync(PASSAGES)).toBe(true);
+    indexChatsOnce([], NO_DELETIONS);
+    expect(existsSync(CHAT_SEARCH)).toBe(true);
 
     // A one-off project's work folder: what a project made, exported apart from the filters.
     const project = join(PROJECT_WORK_FOLDERS, "bakery-page");
@@ -104,6 +108,10 @@ test("an export holds everything with its checksum and counts, and never a secre
       paths.some((p) => p.startsWith("state/memory/passages.sqlite"))
     ).toBe(false);
     expect(m.counts.rows["state/memory/passages.sqlite"]).toBeUndefined();
+    // The chat search index is rebuildable: never exported.
+    expect(paths.some((p) => p.startsWith("state/chat-search.sqlite"))).toBe(
+      false
+    );
     for (const f of m.files.slice(0, 20)) {
       // biome-ignore lint/performance/noAwaitInLoops: a few files
       expect(await sha256Of(join(dir, f.path))).toBe(f.sha256);

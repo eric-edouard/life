@@ -19,6 +19,7 @@ import {
   messageDetailsOf,
 } from "./archived";
 import {
+  changedMessagesOf,
   chatFileKindOf,
   chatListOf,
   fingerprintOf,
@@ -471,7 +472,7 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
       const lids = readWhatsappLidPhones(ctx.bridges, ctx.whatsapp);
       const canonical = (key: string) => whatsappChatKeyOf(key, lids);
       const chats = new Set<string>();
-      const ids = new Set<string>();
+      const messages = new Map<string, string>();
       const to = { ...from };
       const tables = ["messages", "message_details"];
       // A call's length lands as a new `phone_calls` row, its message unchanged.
@@ -486,13 +487,17 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
           to
         );
         for (const r of rows.filter((x) => x.chat !== null)) {
-          chats.add(canonical(r.chat as string));
-          ids.add(archivedMessageId("whatsapp", r.chat as string, r.id));
+          const chat = canonical(r.chat as string);
+          chats.add(chat);
+          messages.set(
+            archivedMessageId("whatsapp", r.chat as string, r.id),
+            chat
+          );
         }
       }
-      return { chats: [...chats], ids: [...ids], to };
+      return { chats: [...chats], messages: changedMessagesOf(messages), to };
     },
-    { chats: [], ids: [], to: from }
+    { chats: [], messages: [], to: from }
   );
 }
 
