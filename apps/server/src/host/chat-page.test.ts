@@ -188,6 +188,13 @@ test("chat-ids-are-read-refs: a page's ids, readThrough, replyTo and around name
   await expect(
     page({ around: `msg:imessage|${imId(1)}`, chat: `chat:whatsapp|${WA}` })
   ).rejects.toThrow("is not a message of this chat");
+  // A cursor that is not one the page gave is refused, never read as-is.
+  await expect(
+    page({
+      before: Buffer.from('{"at":1}').toString("base64url"),
+      chat: `chat:whatsapp|${WA}`,
+    })
+  ).rejects.toThrow("bad cursor");
   const imAnswer = await page({ chat: `chat:imessage|${IM}` });
   expect(imAnswer.messages.map((m) => m.id)).toEqual([
     `msg:imessage|${imId(1)}`,

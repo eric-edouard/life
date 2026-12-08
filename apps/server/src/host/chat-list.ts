@@ -1,4 +1,6 @@
+import { z } from "zod";
 import { digest } from "../core/hash";
+import { decode, encode } from "../memory/changes";
 import { chatMessagesShownOf } from "../memory/chat-deletions";
 import { messageRefOf } from "../memory/deletions";
 import type { ChatMarks } from "../records/chat-mark";
@@ -7,6 +9,7 @@ import {
   type NetworkMarks,
   NO_NETWORK_MARKS,
 } from "../records/chat-message";
+import { isoDateTime } from "../records/fields";
 import type { Descriptor } from "../sources/contract";
 import {
   type Card,
@@ -296,21 +299,20 @@ const keyOf = (r: ChatRow): RowKey => [
 const compareKeys = (a: RowKey, b: RowKey) =>
   a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : Number(a[2] > b[2]));
 
-/** The list cursor: the sort key of a page's last row, opaque. */
+/** The list cursor: the sort key of a page's last row, opaque (`encode`d). */
+const ListCursor = z.object({
+  at: isoDateTime,
+  pinned: z.number().nullable(),
+  ref: z.string(),
+});
 const cursorOf = (k: RowKey) =>
-  Buffer.from(
-    JSON.stringify({
-      at: new Date(-k[1]).toISOString(),
-      pinned: Number.isFinite(k[0]) ? k[0] : null,
-      ref: k[2],
-    })
-  ).toString("base64url");
+  encode({
+    at: new Date(-k[1]).toISOString(),
+    pinned: Number.isFinite(k[0]) ? k[0] : null,
+    ref: k[2],
+  });
 function keyOfCursor(cursor: string): RowKey {
-  const c = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as {
-    at: string;
-    pinned: number | null;
-    ref: string;
-  };
+  const c = decode(cursor, ListCursor);
   return [c.pinned ?? Number.POSITIVE_INFINITY, -Date.parse(c.at), c.ref];
 }
 

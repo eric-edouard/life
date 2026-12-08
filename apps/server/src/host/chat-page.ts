@@ -1,9 +1,11 @@
+import { z } from "zod";
 import type { FilePart } from "../core/chat-file-token";
+import { decode, encode } from "../memory/changes";
 import { chatMessagesShownOf, replyShownOf } from "../memory/chat-deletions";
 import { messageRefOf } from "../memory/deletions";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
-import type { ChatCursor, ChatMessage } from "../records/chat-message";
+import { ChatCursor, type ChatMessage } from "../records/chat-message";
 import type { SourceEvent } from "../records/source";
 import { writtenContactKeyOf } from "../sources/contacts";
 import type { Descriptor, MessagingReads } from "../sources/contract";
@@ -79,18 +81,15 @@ function mergeNewestFirst(lists: Read[][]): Read[] {
 }
 const cursorOfRow = (m: ChatMessage): ChatCursor => ({ at: m.at, id: m.id });
 
-/** A page cursor, opaque: one `{at, id}`, or (a merged chat) one per member chat ref. */
-const encode = (c: ChatCursor | Record<string, ChatCursor>) =>
-  Buffer.from(JSON.stringify(c)).toString("base64url");
-function decode(
+/** A page cursor, opaque (`encode`d): one `{at, id}`, or (a merged chat) one per member chat ref. */
+const PageCursor = z.union([ChatCursor, z.record(z.string(), ChatCursor)]);
+function cursorOfPage(
   cursor: string | null | undefined
 ): ((key: string) => ChatCursor | undefined) | undefined {
   if (!cursor) {
     return undefined;
   }
-  const c = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as
-    | ChatCursor
-    | Record<string, ChatCursor>;
+  const c = decode(cursor, PageCursor);
   return "at" in c && typeof c.at === "string"
     ? () => c as ChatCursor
     : (key) => (c as Record<string, ChatCursor>)[key];
@@ -568,7 +567,13 @@ export function chatPageReader(
     const page =
       direction === "around"
         ? aroundPage(members, chats, calls, request.around ?? "", limit)
-        : pageOver(chats, calls, decode(request[direction]), direction, limit);
+        : pageOver(
+            chats,
+            calls,
+            cursorOfPage(request[direction]),
+            direction,
+            limit
+          );
     const single = members.length === 1;
     const ends = endsOf(page, single, direction, Boolean(request.before));
     return {

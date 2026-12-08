@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { chatFileTokenOf, type FilePart } from "../../../core/chat-file-token";
+import { decode, encode } from "../../../memory/changes";
 import { chatVersionsShownOf } from "../../../memory/chat-deletions";
 import {
   chatsNamedOf,
@@ -64,13 +65,6 @@ function sealedOf(m: PageMessage, key?: string) {
     sticker: sticker && { ...sticker, token: seal("sticker") },
   };
 }
-
-const encode = (c: ChatCursor) =>
-  Buffer.from(JSON.stringify(c)).toString("base64url");
-const decode = (cursor: string) =>
-  ChatCursor.parse(
-    JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"))
-  );
 
 /** The Messaging tools over `deps` (his live sources by default); `key`, the chat file key (a test's). */
 export function messagingToolsOf(
@@ -183,7 +177,7 @@ export function messagingToolsOf(
           fold.sources.filter((s) => isAsked(s.name)),
           fold.deletions,
           {
-            ...(before ? { before: decode(before) } : {}),
+            ...(before ? { before: decode(before, ChatCursor) } : {}),
             ...(chat ? { chat: chatOf(chat) } : {}),
           },
           limit ?? SEARCH_MAX
