@@ -120,7 +120,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - A card about who someone is (a person, a name, a voice) has Skip in Later's place: Skip goes to the next card and
   this one waits until he says; its field asks "Who is this person?" (his ask of 7 Dec 2026).
 - A card's buttons are its options. One that needs a person, a name or a note asks for it on tap; one this build
-  doesn't know opens "Tell the agent…". Its context is one link that opens a sheet (a `life:` link inside it opens
+  doesn't know opens "Tell the agent…". A multi-select card's options are rows he ticks (the recommended one comes
+  ticked), sent together by one full-width Done; its Drop and Later stay single taps (8 Dec 2026). Its context is one link that opens a sheet (a `life:` link inside it opens
   there, with Back; a web link opens in Safari's view). Its needs are rows; a link shows its full host and opens only on
   his tap. A QR is the card's hero with its text, a transfer's bank adds its app's card, and its amount has a copy
   button. These cards are clear Liquid Glass; a copy button is a round glass button whose tap shows "Copied" just above

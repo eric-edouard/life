@@ -656,3 +656,19 @@ private func asks(
     #expect(!MatterHolderAnswer.isWritten(#"{"done":[]}"#))
     #expect(!MatterHolderAnswer.isWritten("Not done: no matter mat_1."))
 }
+
+/// A multi-select card reads as one, its plain no marked; an older Life's card, without the field, is single-pick.
+@Test func aMultiSelectCardReadsItsTicksAndItsPlainNo() throws {
+    let card = try decoded(
+        Decision.self,
+        #"{"group":"agent question","ref":"d","title":"Plan the party","question":"Which venues?","asker":"a","multiSelect":true,"recommended":"park","options":[{"id":"park","label":"Park","takes":null},{"id":"drop","label":"Drop","takes":null,"icon":"drop","plainNo":true}],"clips":[],"likelyPeople":[],"links":[]}"#
+    )
+    #expect(card.isMultiSelect && card.options.map { $0.plainNo == true } == [false, true])
+    // Its ticks need the app: only its plain no is a notification's one tap.
+    #expect(card.options.map { DecisionNotification.isOneTap($0, of: card) } == [false, true])
+    let old = try decoded(
+        Decision.self,
+        #"{"group":"agent question","ref":"d","title":"T","question":"Q?","asker":"a","options":[{"id":"a","label":"A"}],"clips":[],"likelyPeople":[],"links":[]}"#
+    )
+    #expect(!old.isMultiSelect)
+}

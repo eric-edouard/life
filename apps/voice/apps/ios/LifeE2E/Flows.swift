@@ -187,6 +187,25 @@ import XCTest
     }
 }
 
+/// C22: a multi-select card: he ticks options (the recommended one comes ticked), Done sends them all in one answer.
+@MainActor final class C22SeveralPicksTests: FlowTest {
+    func testSeveralPicksInOneAnswer() {
+        launch("C22")
+        askLife("Plan the party")
+        tap(AID.askRow(Self.ask))
+        let done = element(AID.askAnswer(Self.ask, "done-picks"))
+        appears(done, "Done")
+        XCTAssertTrue(element(AID.askAnswer(Self.ask, "park")).isSelected, "the recommended one, ticked")
+        tap(AID.askAnswer(Self.ask, "beach"))
+        XCTAssertTrue(element(AID.askAnswer(Self.ask, "beach")).isSelected)
+        XCTAssertTrue(answers().isEmpty, "a tick answers nothing")
+        tap(AID.askAnswer(Self.ask, "done-picks"))
+        poll("the answer reached Life") { !answers().isEmpty }
+        XCTAssertEqual(answers().count, 1)
+        XCTAssertEqual(answers()[0]["options"] as? [String], ["park", "beach"])
+    }
+}
+
 /// W2: a card about who someone is offers Skip, not Later; Skip leaves it open and answers nothing.
 @MainActor final class W2SkipAWhoCardTests: FlowTest {
     func testSkipAWhoCard() {

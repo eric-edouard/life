@@ -81,7 +81,7 @@ import {
   doneSeenByOf,
   doneSeenShownOf,
 } from "./agent-question-lines";
-import { isRevisingOf, readAll } from "./agent-question-state";
+import { isPlainNoOf, isRevisingOf, readAll } from "./agent-question-state";
 import { agentQuestionsNow, isOnMatter } from "./agent-questions";
 import { fixingOf, withComplaintFields } from "./complaint-decisions";
 import { notSentOf } from "./decision-after-answer";
@@ -140,12 +140,15 @@ export const decisionOfAgentQuestion = (
   doneSeenBy: doneSeenByOf(d),
   edits: d.edits ?? null,
   gathered: d.gathered ?? null,
+  ...(d.multiSelect ? { multiSelect: true } : {}),
   needs: needsShownOf(d.needs, access, payWith),
   notSent: notSentOf(d),
-  options: d.options.map((o) => {
-    const role = d.plan && planRoleOf(o.id);
-    return { ...o, ...(role ? { role } : {}), takes: o.takes ?? null };
-  }),
+  options: d.options.map((o) => ({
+    ...o,
+    ...(d.plan && planRoleOf(o.id) ? { role: planRoleOf(o.id) } : {}),
+    ...(d.multiSelect && isPlainNoOf(o) ? { plainNo: true } : {}),
+    takes: o.takes ?? null,
+  })),
   plan: d.plan ?? null,
   recommended: d.recommended ?? null,
   replaces: d.replaces ?? null,
@@ -531,11 +534,8 @@ export const decisionsOnMatterOf = <
 ) =>
   list.filter((c) => c.matter?.id === id || c.ridesOn.matterIds.includes(id));
 
-/**
- * The people and organizations a check is about: who it may be (`likelyPeople`, never a guess's `suggestedPeople`), and the person refs its `ref` and
- * `subject` name (a guessed person's own ref, the pair a same person or an at organization card joins, the person a
- * voice is guessed to be). Pure.
- */
+/** The people and organizations a check is about: who it may be (`likelyPeople`, never a guess's `suggestedPeople`), and the person refs its `ref` and
+ * `subject` name (a guessed person's own ref, the pair a same person or an at organization card joins, the person a voice is guessed to be). Pure. */
 type CheckParties = Pick<Decision, "likelyPeople" | "ref" | "subject">;
 const partiesOf = (c: CheckParties) =>
   [

@@ -145,7 +145,7 @@ function answerLinesOf(ask: z.infer<typeof Ask>) {
     "[Tell the agent…]",
   ];
   return [
-    `Answers: ${pills.join(" ")}`,
+    `Answers${ask.multiSelect ? " (he ticks any, then Done)" : ""}: ${pills.join(" ")}`,
     ...(hidden.length > 0 ? [`Hidden on phone: ${hidden.join("; ")}`] : []),
   ];
 }

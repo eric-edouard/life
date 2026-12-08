@@ -789,4 +789,3 @@ private let drafted = check(pushId: "0123456789abcdef", extra: #","draft":{"to":
     #expect(thirdView.value == delivered)
     #expect(weakToken == nil)
 }
-

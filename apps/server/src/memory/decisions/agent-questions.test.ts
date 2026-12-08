@@ -691,7 +691,7 @@ test("close-each-open-step: a done option ending a whole matter must link each o
   expect(agentQuestionsNow(NOW)).toHaveLength(2);
 });
 
-test("his pick of an `ends` option alone ends it once; with his words, another option or from a session, nothing ends", async () => {
+test("his pick of an `ends` option alone ends it once; with his words, a second pick (refused) or from a session, nothing ends", async () => {
   const ended: string[] = [];
   const end = (d: Omit<AgentQuestion, "state">) => {
     ended.push(d.id);
@@ -728,11 +728,13 @@ test("his pick of an `ends` option alone ends it once; with his words, another o
     via: "connector",
   });
   const third = await card();
-  await answerAgentQuestion(third.id, ["done", "later"], undefined, {
-    end,
-    now: later(HOUR),
-    via: "connector",
-  });
+  await expect(
+    answerAgentQuestion(third.id, ["done", "later"], undefined, {
+      end,
+      now: later(HOUR),
+      via: "connector",
+    })
+  ).rejects.toThrow("one pick");
   expect(ended).toEqual([first.id]);
   const byId = new Map(
     agentQuestionsNow(later(2 * HOUR)).map((d) => [d.id, d])

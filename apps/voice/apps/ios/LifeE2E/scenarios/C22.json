@@ -1,0 +1,27 @@
+{
+  "name": "Several picks as the answer",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_thread": "e2e/opening/multi.json"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000001",
+      "options": [
+        "park",
+        "beach"
+      ],
+      "then": "wire/life/answer_decision_sent.json"
+    }
+  ],
+  "items": [
+    "dec_000000000001"
+  ],
+  "text": "Three venues are free."
+}

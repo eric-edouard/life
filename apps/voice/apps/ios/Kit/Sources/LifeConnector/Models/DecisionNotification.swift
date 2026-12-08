@@ -235,7 +235,9 @@ public struct DecisionNotification: Sendable, Equatable {
     /// `looks` actions are allowed only on explicit `.access` cards ("I'm at my Mac"): payment checks (whether
     /// delivered as `.payment` or `.tap`) stay in the app so stale notifications never confirm live bank matches.
     public static func isOneTap(_ option: Decision.Option, of check: Decision) -> Bool {
-        check.group != .voice && option.takes == nil && option.outgoing != true && option.ends == nil
+        // A multi-select card's ticks need the app: only its plain no is one tap.
+        (!check.isMultiSelect || option.plainNo == true)
+            && check.group != .voice && option.takes == nil && option.outgoing != true && option.ends == nil
             && (option.looks != true || check.doneSeenBy == .access)
             && !check.isHandOver(option) && !check.createsOrganizationBySheet(option)
     }
