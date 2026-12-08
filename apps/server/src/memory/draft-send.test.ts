@@ -257,7 +257,7 @@ test("the message replied or reacted to is stamped as its sender and first 300 c
   const react = (onMessage: string, events = net) =>
     resolveDraft({ ...base, onMessage, reaction: "👍" }, NOW, [events]);
   expect((await react("m2")).quoted?.sender).toBe("me");
-  // A reaction's message is all he sees of it: stamped whole, its file too, however old (#807).
+  // reaction-target-file-and-gone: a reaction's message is all he sees of it, stamped whole, its file too (#807).
   expect((await react(ana().id)).quoted?.text).toHaveLength(400);
   const files = [{ mime: "image/jpeg", name: "boat.jpg", ref: "x:9" }];
   const old = ana({ at: "2026-01-02T08:00:00Z", files, text: "" });
