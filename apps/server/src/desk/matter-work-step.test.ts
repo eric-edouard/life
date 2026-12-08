@@ -9,24 +9,22 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clock, HOUR, iso } from "../../core/clock";
-import { gitOut } from "../../core/proc";
-import { openWritable } from "../../core/sqlite";
-import { agentOf, openTurn } from "../../desk-store/desk-read";
+import { clock, HOUR, iso } from "../core/clock";
+import { gitOut } from "../core/proc";
+import { openWritable } from "../core/sqlite";
+import { agentOf, openTurn } from "../desk-store/desk-read";
 import {
   hasLiveMatterLease,
   holderOfMatter,
   liveMatterWorks,
   matterWorkOf,
-} from "../../desk-store/move-read";
+} from "../desk-store/move-read";
 import {
   claimAgentTurn,
   rollbackUnstartedTurn,
-} from "../agent-turns/run-agent-turn";
-import { closeTurnInTx } from "../agent-turns/settle-agent-turn";
-import { openAssignment, register } from "../door/agent-actions";
-import { codingFolderOf } from "../t3/coding-worktree";
-import { fakeRuntime } from "../test-support/fake-runtime";
+} from "./agent-turns/run-agent-turn";
+import { closeTurnInTx } from "./agent-turns/settle-agent-turn";
+import { openAssignment, register } from "./door/agent-actions";
 import {
   closeAssignmentRow,
   type Desk,
@@ -35,8 +33,10 @@ import {
   parkAgentMatterWork,
   recordSession,
   unparkAgentMatterWork,
-} from "./desk-store";
-import { stepMatterWork } from "./store-step";
+} from "./store/desk-writes";
+import { stepMatterWork } from "./store/store-step";
+import { codingFolderOf } from "./t3/coding-worktree";
+import { fakeRuntime } from "./test-support/fake-runtime";
 
 const dirs: string[] = [];
 const tempDir = (prefix: string) => {

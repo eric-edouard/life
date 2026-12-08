@@ -8,7 +8,7 @@ import type {
   MainSessionAct,
   MainSessionLine,
 } from "../../records/main-session-wire";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 import { askEntryOf, react } from "./thread-entries";
 
 // A running turn of his words on the main session (`main-session.ts`), as its door's acts read it: his words (the one

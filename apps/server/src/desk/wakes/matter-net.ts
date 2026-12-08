@@ -17,7 +17,7 @@ import type { People } from "../../memory/who";
 import { dayNow } from "../../memory/zones";
 import type { OpenedBy } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 import type { ReadPeople } from "./event-queue";
 
 // Retired as a waker (#2443, C2): embedding wide-net (`matter.related`) wakes are removed (candidate lookup by meaning

@@ -9,7 +9,7 @@ import { selectWorkerOf } from "../memory/matters/held-matters";
 import { briefText } from "../models/prompt-parts";
 import { insertAgent, openAssignment, register } from "./door/agent-actions";
 import { startBlockOf } from "./runtime-fallback";
-import type { Desk } from "./store/desk-store";
+import type { Desk } from "./store/desk-writes";
 
 // The desk's standing roles (the main session, the caretaker, the Personal agent): the one place their agent is found, or
 // registered by the desk itself: the main session and the caretaker from the desk's start (`standUp`, his word of 22 Nov

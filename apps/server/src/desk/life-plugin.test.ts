@@ -25,7 +25,7 @@ import { DOOR_PORT } from "../host/http/http";
 import { openAssignment, register } from "./door/agent-actions";
 import { doorFetch, writeDoorFiles } from "./door/desk-door";
 import { DOORS_DIR, writeDoorFile } from "./door/door-keys";
-import { type Desk, openDesk } from "./store/desk-store";
+import { type Desk, openDesk } from "./store/desk-writes";
 import { fakeRuntime } from "./test-support/fake-runtime";
 
 // The Life plugin (door.ts, and life.ts through a fake engine) against the desk's own door (`doorFetch`): a session he opened himself finds its agent's door, its

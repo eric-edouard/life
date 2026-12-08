@@ -26,7 +26,7 @@ import {
   RETRIES,
 } from "../door/agent-wait";
 import type { RunEnd, Runtime } from "../runtimes/contract";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 import { activeTurnOf, isWatchedTurn } from "./active-turns";
 import { closeTurnInTx, settleAgentTurn } from "./settle-agent-turn";
 

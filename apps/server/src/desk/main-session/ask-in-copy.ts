@@ -12,7 +12,7 @@ import { endWithDriver } from "../../core/proc";
 import { askDesk } from "../../host/http/mcp-main-session";
 import { RUNTIMES } from "../desk-helper";
 import { openDoor } from "../door/desk-door";
-import { openDesk } from "../store/desk-store";
+import { openDesk } from "../store/desk-writes";
 
 endWithDriver(Number(process.env.LIFE_DRIVER_PID));
 const [out] = process.argv.slice(2);

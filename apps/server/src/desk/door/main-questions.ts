@@ -5,7 +5,7 @@ import { agentOf, assignmentOf } from "../../desk-store/desk-read";
 import { checkedTextOf } from "../main-session/main-session-lines";
 import { blankDeletedThreadEntries } from "../main-session/thread-deletions";
 import { followEntry } from "../main-session/thread-entries";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 import { queue } from "../wakes/event-queue";
 
 // The main session's question to an agent about its matter (agents together, his yes of 25 Nov 2026): the agent's

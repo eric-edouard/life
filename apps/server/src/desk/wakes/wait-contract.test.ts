@@ -35,7 +35,7 @@ import {
   DEFAULT_SETTLE_MS,
   nextWakeOf,
 } from "../door/agent-wait";
-import { type Desk, openDesk } from "../store/desk-store";
+import { type Desk, openDesk } from "../store/desk-writes";
 import {
   ANA,
   advance,

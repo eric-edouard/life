@@ -2,7 +2,7 @@ import { clock } from "../../core/clock";
 import { asksAnswererOf } from "../../core/settings";
 import { askFilesOf } from "../../desk-store/ask-files";
 import { ASK_KEPT_FOR, WAITING_ASKS } from "../../host/event-poll";
-import { type Desk, readSpokenAsksCursor } from "../store/desk-store";
+import { type Desk, readSpokenAsksCursor } from "../store/desk-writes";
 import { askMainSession } from "./main-session";
 import { CUT_BY_RESTART } from "./spoken-ask-intake";
 import { endEntryWith, screenOf } from "./thread-entries";

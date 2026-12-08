@@ -11,7 +11,7 @@ import {
 } from "../../desk-store/desk-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { drivenTurnOf, refusedStepAt } from "../agent-turns/active-turns";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 import { isHoldingHisWords } from "./agent-wait";
 import { hasUnreadQuestion } from "./main-questions";
 

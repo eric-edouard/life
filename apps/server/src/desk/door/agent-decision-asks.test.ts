@@ -15,7 +15,7 @@ import {
 } from "../agent-turns/recover-agent-turns";
 import { firstTurnOf } from "../first-turns";
 import { react } from "../main-session/thread-entries";
-import { openDesk } from "../store/desk-store";
+import { openDesk } from "../store/desk-writes";
 import {
   advance,
   ahead,

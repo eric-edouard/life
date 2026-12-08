@@ -24,7 +24,7 @@ import { CORRECTIONS } from "../../memory/memory-files";
 import { MainSessionAsk } from "../../records/main-session-wire";
 import { Correction } from "../../records/observation";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";
-import { openDesk } from "../store/desk-store";
+import { openDesk } from "../store/desk-writes";
 import { carriedOf } from "./main-session-fresh";
 import { messageOf } from "./main-session-prompt";
 import { blankDeletedThreadEntries } from "./thread-deletions";

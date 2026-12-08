@@ -17,7 +17,7 @@ import { deskCard } from "../host/status/desk-card";
 import { readPeople } from "../memory/who";
 import { readPacket } from "./door/agent-actions";
 import { applyAgentChanges } from "./door/agent-changes";
-import { postReportLine } from "./store/desk-store";
+import { postReportLine } from "./store/desk-writes";
 import { matterView, on, withMatters } from "./test-support/test-desk";
 import { NO_ONE, setupOversight } from "./test-support/test-oversight";
 

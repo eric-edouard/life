@@ -12,7 +12,7 @@ import { LEDGER, MATTER_LOG } from "../../memory/memory-files";
 import { readHandedConversation } from "../main-session/main-session-handed-work";
 import { turnsIn } from "../main-session/main-session-turn-state";
 import { answerEntry, openEntry } from "../main-session/thread-entries";
-import { type Desk, openDesk, recordHandedWork } from "../store/desk-store";
+import { type Desk, openDesk, recordHandedWork } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { on } from "../test-support/test-desk";
 import { openAssignment, register } from "./agent-actions";

@@ -64,6 +64,12 @@ import { briefText } from "../../models/prompt-parts";
 import type { AgentWait, OpenedBy } from "../../records/registered-agent";
 import { caretakerBriefOf } from "../caretaker/caretaker-brief";
 import { firstTurnOf } from "../first-turns";
+import {
+  handStepsTo,
+  intentionLineOf,
+  marksLinesOf,
+  othersOnProjectsOf,
+} from "../packet-records";
 import { isSecondLifeReading } from "../runtimes/connector-reads";
 import {
   closeAssignmentRow,
@@ -72,13 +78,7 @@ import {
   releaseMatterWork,
   upsertMatterWork,
   writeWait,
-} from "../store/desk-store";
-import {
-  handStepsTo,
-  intentionLineOf,
-  marksLinesOf,
-  othersOnProjectsOf,
-} from "../store/packet-records";
+} from "../store/desk-writes";
 import { readLifeWork } from "../t3/life-work";
 import { FIRST_TURN_WAIT } from "../wakes/hand-out";
 import { recordSpendingStopDecision } from "../wakes/spending-stop";

@@ -21,14 +21,14 @@ import {
   handedSteps,
   heldByAgents,
 } from "../../desk-store/desk-read";
-import { isOldShape, NOT_MIGRATED } from "../../desk-store/desk-shape";
-import { AgentWait } from "../../records/registered-agent";
 import {
   MOVE_TABLES,
   ONE_AGENT_PER_ROLE,
-  openDesk,
   SCHEMA,
-} from "./desk-store";
+} from "../../desk-store/desk-schema";
+import { isOldShape, NOT_MIGRATED } from "../../desk-store/desk-shape";
+import { AgentWait } from "../../records/registered-agent";
+import { openDesk } from "./desk-writes";
 import {
   stepFallbackModel,
   stepFollowsAndStops,

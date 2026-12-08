@@ -25,7 +25,7 @@ import * as readMatters from "../../memory/matters/matter-list";
 import type { AgentChange } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { wakeDue } from "../desk-clock";
-import { type Desk, openDesk } from "../store/desk-store";
+import { type Desk, openDesk } from "../store/desk-writes";
 import { stepMoves } from "../store/store-step";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import {

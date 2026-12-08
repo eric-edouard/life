@@ -9,7 +9,7 @@ import {
 } from "../../memory/decisions/agent-questions";
 import { pollAnswers, wakeDue } from "../desk-clock";
 import { register } from "../door/agent-actions";
-import { moveAssignment } from "../store/desk-store";
+import { moveAssignment } from "../store/desk-writes";
 import { advance, ahead, on, setup } from "../test-support/test-desk";
 
 // Which turn starts, and for whom (one due rule, `dueOf`): his answer first, only for the agent holding the assignment

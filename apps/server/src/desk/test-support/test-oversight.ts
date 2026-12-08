@@ -12,7 +12,7 @@ import { requested } from "../../host/change-todo-item";
 import { CORRECTIONS } from "../../memory/memory-files";
 import type { AgentChange } from "../../records/registered-agent";
 import { applyAgentChanges } from "../door/agent-changes";
-import { type Desk, openDesk, saveCursor } from "../store/desk-store";
+import { type Desk, openDesk, saveCursor } from "../store/desk-writes";
 import { fakeRuntime } from "./fake-runtime";
 
 export function setupOversight() {

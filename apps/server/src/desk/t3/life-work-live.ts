@@ -9,7 +9,7 @@ import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import { readVoiceServerStatus } from "../../sources/voice-server/voice-server-status";
 import { checkedTextOf } from "../main-session/main-session-lines";
 import { followEntry } from "../main-session/thread-entries";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 import { lifeWorkIdOf, readLifeWork } from "./life-work";
 import SHIPPED from "./life-work-shipped.json";
 

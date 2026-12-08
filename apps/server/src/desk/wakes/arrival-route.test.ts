@@ -23,7 +23,7 @@ import { seedMatters } from "../../test-data/test-matters";
 import { readPeopleOnce } from "../desk-clock";
 import { insertAgent, openAssignment } from "../door/agent-actions";
 import { readPersonalBrief, standingAgentOf } from "../role-agents";
-import { parkAgentMatterWork } from "../store/desk-store";
+import { parkAgentMatterWork } from "../store/desk-writes";
 import { advance, asgOf, setup } from "../test-support/test-desk";
 import {
   hasAnsweredOf,

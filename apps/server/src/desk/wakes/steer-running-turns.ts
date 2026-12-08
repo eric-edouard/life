@@ -29,7 +29,7 @@ import {
   settleMsOf,
   wakingEventsOf,
 } from "../door/agent-wait";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 
 /**
  * Whether an assignment waits on him (#2302): its matter is his (`readIsOwnerHolding`), or Life handed it out

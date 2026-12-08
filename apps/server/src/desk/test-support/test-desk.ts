@@ -32,7 +32,7 @@ import { doorFetch } from "../door/desk-door";
 import { doorOf } from "../door/door-keys";
 import { refuseAtDoor } from "../door/turn-refusal";
 import { askMainSession } from "../main-session/main-session";
-import { type Desk, openDesk } from "../store/desk-store";
+import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "./fake-runtime";
 
 export type TestDesk = ReturnType<typeof setup>;

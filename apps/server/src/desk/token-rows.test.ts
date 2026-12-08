@@ -1,15 +1,15 @@
 import { afterAll, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { DESK_STORE } from "../../core/paths";
-import { setSettings } from "../../core/settings";
-import { tokensSince } from "../../desk-store/desk-turn-reads";
+import { DESK_STORE } from "../core/paths";
+import { setSettings } from "../core/settings";
+import { tokensSince } from "../desk-store/desk-turn-reads";
 import {
   handOutRowsOf,
   readAgentSection,
   tokenRowsOf,
-} from "../../host/registered-agents";
-import { openDesk } from "./desk-store";
+} from "../host/registered-agents";
+import { openDesk } from "./store/desk-writes";
 
 // The nightly report's token rows: turns summed by his local day and by matter, from made-up turns. The test zones
 // have him in Jakarta (UTC+7) until 6 Oct 2026.

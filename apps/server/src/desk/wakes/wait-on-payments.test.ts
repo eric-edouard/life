@@ -8,7 +8,7 @@ import type { EventFilter } from "../../records/registered-agent";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import { readPeopleOnce, wakeDue } from "../desk-clock";
 import { openAssignment, register, setWait } from "../door/agent-actions";
-import { writeWait } from "../store/desk-store";
+import { writeWait } from "../store/desk-writes";
 import {
   advance,
   ahead,

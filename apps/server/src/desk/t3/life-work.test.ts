@@ -14,7 +14,7 @@ import { setSettings, settings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
 import { hisOwnWordsOf } from "../../records/main-session-wire";
 import { register } from "../door/agent-actions";
-import { openDesk } from "../store/desk-store";
+import { openDesk } from "../store/desk-writes";
 import { askedOf, callDoorOf, setup } from "../test-support/test-desk";
 import { handLifeWork, readLifeWork } from "./life-work";
 import type { T3 } from "./t3-seat";

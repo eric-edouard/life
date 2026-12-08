@@ -42,7 +42,7 @@ import type { Matter } from "../../records/matter-version";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";
-import { type Desk, markDeskWritten } from "../store/desk-store";
+import { type Desk, markDeskWritten } from "../store/desk-writes";
 import { queue, type ReadPeople } from "./event-queue";
 
 // Unified matter wake router (#2443, C2): routes facts-only `matter.woke` wakes from the single watch loop

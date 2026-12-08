@@ -13,7 +13,7 @@ import { ASK_SPOKEN } from "../../events/events";
 import { ask as recordAsk } from "../../host/asks";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { AgentWait } from "../../records/registered-agent";
-import { type Desk, openDesk } from "../store/desk-store";
+import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { on } from "../test-support/test-desk";
 import { readPacket, register } from "./agent-actions";

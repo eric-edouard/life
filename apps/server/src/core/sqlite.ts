@@ -1,4 +1,7 @@
 import { Database } from "bun:sqlite";
+import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { clock } from "./clock";
 
 /**
  * A SQLite store opened to write, in WAL mode. The wait comes first: a reader rebuilding the WAL index just after
@@ -24,4 +27,40 @@ export function openReadOnly(path: string) {
   const db = new Database(path, { readonly: true });
   db.run("pragma busy_timeout = 5000");
   return db;
+}
+
+/**
+ * One SQLite file copied whole while it is written to (`VACUUM INTO`: one consistent read, the path a bound value), as a
+ * file of its own (a rollback journal, no WAL beside it): it opens anywhere, read-only too, and restores as one file.
+ */
+export function copyDb(from: string, to: string) {
+  const source = openReadOnly(from);
+  try {
+    source.run("VACUUM INTO ?", [to]);
+  } finally {
+    source.close();
+  }
+}
+
+/**
+ * One consistent pre-migration snapshot of a SQLite store in `dir` (`VACUUM INTO`), published atomically under
+ * `<prefix><iso>.sqlite` and reused across retries so an interrupted step never duplicates backups.
+ */
+export function backUpDb(path: string, prefix: string, dir = dirname(path)) {
+  mkdirSync(dir, { recursive: true });
+  const done = readdirSync(dir).find(
+    (f) => f.startsWith(prefix) && f.endsWith(".sqlite")
+  );
+  if (done) {
+    return join(dir, done);
+  }
+  const partial = join(dir, `${prefix}partial`);
+  const to = join(
+    dir,
+    `${prefix}${clock().toISOString().replaceAll(":", "-")}.sqlite`
+  );
+  rmSync(partial, { force: true });
+  copyDb(path, partial);
+  renameSync(partial, to);
+  return to;
 }

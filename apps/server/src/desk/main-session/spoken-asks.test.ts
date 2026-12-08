@@ -15,7 +15,7 @@ import {
   closeAssignmentRow,
   readSpokenAsksCursor,
   saveSpokenAsksCursor,
-} from "../store/desk-store";
+} from "../store/desk-writes";
 import {
   asgOf,
   callDoorOf,

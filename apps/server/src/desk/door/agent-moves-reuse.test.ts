@@ -12,7 +12,7 @@ import { PARKED_FOR, parkedSessionOf } from "../../desk-store/move-read";
 import type { AgentChange } from "../../records/registered-agent";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import { wakeDue } from "../desk-clock";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import {
   ANA,

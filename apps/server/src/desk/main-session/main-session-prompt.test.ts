@@ -7,7 +7,7 @@ import { requestDecision } from "../../memory/decisions/agent-questions";
 import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { CORRECTIONS } from "../../memory/memory-files";
 import { Correction } from "../../records/observation";
-import { openDesk } from "../store/desk-store";
+import { openDesk } from "../store/desk-writes";
 import { messageOf, steeredOf } from "./main-session-prompt";
 import { react } from "./thread-entries";
 

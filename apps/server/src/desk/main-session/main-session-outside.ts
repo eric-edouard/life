@@ -7,7 +7,7 @@ import type {
   MainSessionAnswer,
   MainSessionLine,
 } from "../../records/main-session-wire";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 import { checkedTextOf, hearAnswer } from "./main-session-lines";
 import type { Ask } from "./main-session-prompt";
 import { blankDeletedThreadEntries } from "./thread-deletions";

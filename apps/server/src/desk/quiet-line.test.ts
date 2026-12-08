@@ -154,7 +154,7 @@ async function pauseFirstWait(waitForQueueAt = 2, advanceMs = 0) {
     }
     return people;
   });
-  const deskStore = await import("./store/desk-store");
+  const deskStore = await import("./store/desk-writes");
   const realOrder = deskStore.inQuietLineOrder;
   const queued = Promise.withResolvers<void>();
   let orderCalls = 0;
@@ -201,7 +201,7 @@ test("concurrent quiet-line updates on one assignment keep submission order", as
   });
   const assignmentId = on(t.desk, id).id;
   const gate = await pauseFirstWait(3, 20);
-  const deskStore = await import("./store/desk-store");
+  const deskStore = await import("./store/desk-writes");
   const realWrite = deskStore.writeQuietLine;
   const revs: string[] = [];
   const writeSpy = spyOn(deskStore, "writeQuietLine").mockImplementation(

@@ -20,7 +20,7 @@ import { openAssignment, register, setWait } from "../door/agent-actions";
 import { BEGIN_WITHIN_MS, MAX_HANDED, nextWakeOf } from "../door/agent-wait";
 import { MAIN_QUESTION } from "../door/main-questions";
 import { SessionLive } from "../runtimes/contract";
-import { openDesk, recordHandedWork } from "../store/desk-store";
+import { openDesk, recordHandedWork } from "../store/desk-writes";
 import {
   advance,
   ahead,

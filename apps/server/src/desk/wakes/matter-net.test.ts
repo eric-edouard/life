@@ -23,7 +23,7 @@ import {
 import type { SourceEvent } from "../../records/source";
 import { pollMessages, readPeopleOnce, tick } from "../desk-clock";
 import { openAssignment, register, setWait } from "../door/agent-actions";
-import { type Desk, openDesk, saveCursor } from "../store/desk-store";
+import { type Desk, openDesk, saveCursor } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { asgOf, type on } from "../test-support/test-desk";
 import {

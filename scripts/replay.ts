@@ -40,7 +40,7 @@ import {
   REPLAY_INTENTS,
   WakePointer,
 } from "@life/server/src/core/replay";
-import { copyDb } from "@life/server/src/host/export";
+import { copyDb } from "@life/server/src/core/sqlite";
 import { ARRIVAL_QUIET } from "@life/server/src/memory/arrival-gate";
 import {
   decidingOf,

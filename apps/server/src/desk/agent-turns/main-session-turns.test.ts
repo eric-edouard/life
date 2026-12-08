@@ -19,7 +19,7 @@ import {
 } from "../main-session/main-session";
 import { askEntryOf, openEntry } from "../main-session/thread-entries";
 import { sessionRuntime } from "../runtimes/session-runtime";
-import { openDesk } from "../store/desk-store";
+import { openDesk } from "../store/desk-writes";
 import { advance, setup } from "../test-support/test-desk";
 import {
   endLostTurns,

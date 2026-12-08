@@ -36,7 +36,8 @@ import {
 } from "@life/server/src/core/paths";
 import { MACHINE_DIR } from "@life/server/src/core/platform";
 import { SECRETS, secretIn } from "@life/server/src/core/secret";
-import { copyDb, stage } from "@life/server/src/host/export";
+import { copyDb } from "@life/server/src/core/sqlite";
+import { stage } from "@life/server/src/host/export";
 import {
   EXCHANGE_COUNTS,
   INDEX,

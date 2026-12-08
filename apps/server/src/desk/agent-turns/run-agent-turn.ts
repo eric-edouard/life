@@ -11,6 +11,7 @@ import {
   turnOf,
 } from "../../desk-store/desk-read";
 import type { TurnOutcome } from "../../records/registered-agent";
+import { writeDoorFile } from "../door/door-keys";
 import {
   PrePromptCancelled,
   type Run,
@@ -22,7 +23,7 @@ import {
   recordSession,
   setMatterWorkLease,
   upsertMatterWork,
-} from "../store/desk-store";
+} from "../store/desk-writes";
 import {
   type SelectedEvent,
   trackActiveTurn,
@@ -245,6 +246,28 @@ export type RunAgentTurnResult =
   | { kind: "started"; turn: number }
   | { end: RunEnd; kind: "settled"; turn: number };
 
+/** Records a fresh session (`recordSession`), then writes its door file; a door file that fails is logged like the record. */
+function startSession(
+  desk: Desk,
+  agent: RunAgentTurnOptions["agent"],
+  turn: number,
+  session: { link: string; ref: string }
+) {
+  if (!recordSession(desk, agent, turn, session)) {
+    return;
+  }
+  try {
+    writeDoorFile(agent.id, session.ref);
+  } catch (error) {
+    log("desk.runtime", {
+      agent: agent.id,
+      ...errorOf(error),
+      ok: false,
+      what: "session",
+    });
+  }
+}
+
 /** Finishes a launched run: stops and exits cleanly if cancelled/closed during dispatch, else records any fresh session and watches or awaits settlement. */
 async function finishLaunchedTurn(
   desk: Desk,
@@ -285,7 +308,7 @@ async function finishLaunchedTurn(
     });
   }
   if (isFresh && session) {
-    recordSession(desk, options.agent, turn, session);
+    startSession(desk, options.agent, turn, session);
   }
   options.onDispatched?.(turn, session?.ref);
   if (!options.awaitEnd) {

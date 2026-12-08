@@ -40,7 +40,7 @@ import {
   type Desk,
   recordMatterWorkTurn,
   writeWait,
-} from "../store/desk-store";
+} from "../store/desk-writes";
 import { codingFolderOf } from "../t3/coding-worktree";
 import {
   activeTurnOf,

@@ -33,7 +33,7 @@ import { askMainSession } from "../main-session/main-session";
 import { tellAgent } from "../main-session/main-session-handed-work";
 import { askLifeRefOf } from "../main-session/main-session-turn-state";
 import { type Connection, sessionRuntime } from "../runtimes/session-runtime";
-import { openDesk } from "../store/desk-store";
+import { openDesk } from "../store/desk-writes";
 import { advance, on, setup } from "../test-support/test-desk";
 import { spendingStopInTurn } from "../wakes/spending-stop";
 import { trackActiveTurn } from "./active-turns";

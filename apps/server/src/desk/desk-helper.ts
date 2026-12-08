@@ -21,7 +21,7 @@ import { claudeSdkRuntime } from "./runtimes/claude-sdk-runtime";
 import { codexAppRuntime } from "./runtimes/codex-app-runtime";
 import type { Runtime } from "./runtimes/contract";
 import { piRuntime } from "./runtimes/pi-runtime";
-import { type Desk, openDesk, postReportLine } from "./store/desk-store";
+import { type Desk, openDesk, postReportLine } from "./store/desk-writes";
 import {
   stepDecisionTables,
   stepFallbackModel,

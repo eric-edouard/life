@@ -89,7 +89,7 @@ import {
   type Desk,
   inQuietLineOrder,
   writeQuietLine,
-} from "../store/desk-store";
+} from "../store/desk-writes";
 import { handLifeWork, readLifeWork } from "../t3/life-work";
 import { followLifeWork, LIFE_WORK_ID } from "../t3/life-work-live";
 import { readT3Seat } from "../t3/t3-seat";

@@ -36,7 +36,7 @@ import {
   parkAgentMatterWork,
   saveCursor,
   unparkAgentMatterWork,
-} from "../store/desk-store";
+} from "../store/desk-writes";
 import {
   openAssignment,
   register,
