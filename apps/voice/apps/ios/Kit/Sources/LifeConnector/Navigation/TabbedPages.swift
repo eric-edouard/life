@@ -88,8 +88,11 @@ public final class TabbedPages<Page: TabbedPage> {
     /// Pops the selected tab's pages.
     public func closeOverlays() { setPath(of: selectedTab, to: []) }
 
-    /// Closes every modal and `tab`'s pages.
-    public func closeAll(in tab: AppTab) { close(shown.filter { !$0.what.isPushed || $0.tab == tab }) }
+    /// Back to `tab`: closes every modal and `tab`'s pages, then selects it.
+    public func closeAll(in tab: AppTab) {
+        close(shown.filter { !$0.what.isPushed || $0.tab == tab })
+        selectedTab = tab
+    }
 
     /// Closes everything, on both tabs, and selects Life: another pairing, nothing of the last one stays open.
     public func closeAll() {

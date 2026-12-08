@@ -74,12 +74,22 @@ enum FakePage: TabbedPage {
     #expect(pages.messagingPath.map(\.id) == [replacedChat])
     #expect(pages.selectedTab == .messaging)
 
-    // Back to the thread: Life's pages and the modals go, Messaging's stay.
+    // Back to the thread from Messaging: Life's pages and the modals go, Messaging's stay, Life is selected.
     pages.selectedTab = .life
     pages.open(.ask(UUID()))
+    pages.selectedTab = .messaging
     pages.closeAll(in: .life)
     #expect(pages.shown.map(\.id) == [replacedChat])
     #expect(pages.isTopLayer(nil, in: .life))
+    #expect(pages.selectedTab == .life)
+
+    // Back to Messaging from Life: Messaging's pages go, Life's stay, Messaging is selected.
+    pages.open(.matter)
+    let lifePage = pages.shown.last!.id
+    pages.closeAll(in: .messaging)
+    #expect(pages.shown.map(\.id) == [lifePage])
+    #expect(pages.messagingPath.isEmpty)
+    #expect(pages.selectedTab == .messaging)
 
     // Another pairing: everything goes and Life is selected.
     pages.selectedTab = .messaging
@@ -89,7 +99,7 @@ enum FakePage: TabbedPage {
     #expect(pages.selectedTab == .life)
 
     // Every page opened was dropped once, when it closed.
-    #expect(dropped.ids.count == 10)
+    #expect(dropped.ids.count == 11)
     #expect(Set(dropped.ids).count == dropped.ids.count)
 }
 

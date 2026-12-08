@@ -114,7 +114,7 @@ extension OutsideThread: TabbedPage {
         animate(animated) { pages.closeOverlays() }
     }
 
-    /// Closes every modal and `tab`'s pages.
+    /// Back to `tab`: closes every modal and `tab`'s pages, then selects it.
     func closeAll(in tab: AppTab, animated: Bool = true) {
         animate(animated) { pages.closeAll(in: tab) }
     }

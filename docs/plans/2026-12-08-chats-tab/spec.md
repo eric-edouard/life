@@ -2896,7 +2896,7 @@ anyway). So it is unit-tested:
   | `Onboarding/OnboardingFlowView+Pair.swift:118` `isInlineCameraActive` | `door.shown.isEmpty`, unchanged: no tab bar while unpaired, so Messaging holds nothing then |
   | `RootView.swift:136` `onChange(of: door.shown.count)` (keyboard) | unchanged (any page opening dismisses it) |
 
-- `closeOverlays()` pops the selected tab's pages. `closeAll(in: tab)` closes every modal and that tab's pages.
+- `closeOverlays()` pops the selected tab's pages. `closeAll(in: tab)` closes every modal and that tab's pages, then selects it.
   `replace(with:)` (a link or a push) closes every modal and **the target's tab's pages only**, selects that tab,
   then opens the target: a push for a chat never closes Life's open ask, and a link to an ask never closes an open
   chat. **A modal target** (`openScreen(.settings)`, `.pendant`, the capture route's `.pendant`, `RootView.swift:

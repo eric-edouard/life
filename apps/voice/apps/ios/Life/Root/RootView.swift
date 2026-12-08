@@ -381,7 +381,6 @@ struct RootView: View {
     /// Back to the thread on Life, nothing open over it.
     private func toThread(animated: Bool = true) {
         door.closeAll(in: .life, animated: animated)
-        door.selectedTab = .life
     }
 
     /// Sends pending draft hand-backs, queued card answers, and offline typed asks once Life is reachable again.
