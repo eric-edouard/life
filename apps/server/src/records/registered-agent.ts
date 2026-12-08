@@ -95,10 +95,9 @@ export const EventFilter = z
     radius_m: z
       .number()
       .positive()
-      .max(50_000)
       .optional()
       .describe(
-        "With `latitude` and `longitude`: how near, in meters (100 by default, as `read_places_visited`'s `radiusM`; up to 50 km, a whole city)"
+        "With `latitude` and `longitude`: how near, in meters (100 by default, as `read_places_visited`'s `radiusM`), sized to the place and to how he arrives: a building or a door ~100; a neighbourhood or a station on foot 500 to 1,000; a city by car or train its whole area (tens of km); by plane its airport, or the whole region. Check where he is now and how he travels first (`read_places_visited`, his calendar, bookings)"
       ),
     text_matches: z
       .string()

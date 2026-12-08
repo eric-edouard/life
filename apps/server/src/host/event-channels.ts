@@ -230,7 +230,7 @@ export const placesChannelOf = (
   ) => Promise<Stay[]> = visits
 ): EventChannel => ({
   about:
-    "each arrival at a place (`stay.arrived`), a few minutes after he gets there: name the place by `latitude`, `longitude` and `radius_m` (100 by default) as `read_places_visited` gives them (a city: its center, up to 50 km), or by `text_matches` on `arrived <place>`; read it with `read_places_visited` at its `at`. Departures are not events yet",
+    "each arrival at a place (`stay.arrived`), a few minutes after he gets there: name the place by `latitude`, `longitude` and `radius_m` (100 by default) as `read_places_visited` gives them (`radius_m` sized to the place and how he arrives), or by `text_matches` on `arrived <place>`; read it with `read_places_visited` at its `at`. Departures are not events yet",
   // Every poll (the desk's 30 seconds), only while a wait names it.
   beat: 0,
   // The voice server is Life's own service on the Mac: a failing read is the poll's "could not be read" line.
