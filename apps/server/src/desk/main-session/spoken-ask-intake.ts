@@ -11,6 +11,7 @@ import {
 import { ASK_SPOKEN } from "../../host/events";
 import { askOf, LEDGER, parseLedgerEntry } from "../../memory/memory-files";
 import { isSpokenAsk, type LedgerEntry } from "../../records/ledger-entry";
+import type { MainSessionScreen } from "../../records/main-session-wire";
 import { notifyPhone, pushIdOf } from "../../sources/voice-server-push";
 import { openAssignment } from "../door/agent-actions";
 import {
@@ -305,7 +306,7 @@ const entryOfAsk = (db: Desk["db"], a: LedgerEntry) =>
 /**
  * His words through Ask Life that the main session told an agent (`tell_agent`), as that agent reads them through its
  * door (`read_spoken_ask`): only one received on assignment `s` (its `ask.spoken` event there). Verbatim, as data,
- * with his thread entry they came from (`entry`, for `read_handed_conversation`), when kept.
+ * with his thread entry they came from (`entry`, for `read_handed_conversation`) and his screen then (`screen`), when kept.
  */
 export function readSpokenAsk(
   { db }: Desk,
@@ -316,9 +317,20 @@ export function readSpokenAsk(
   if (!(a?.instruction && isSpokenAsk(a) && toldToOf(a))) {
     return { error: `Not done: no spoken ask ${ask} was received here.` };
   }
+  const entry = entryOfAsk(db, a);
+  const screen =
+    entry === undefined
+      ? undefined
+      : db
+          .query<{ screen: string | null }, [number]>(
+            "select screen from thread_entry where id = ?"
+          )
+          .get(entry)?.screen;
   return {
     at: a.instruction.at,
-    entry: entryOfAsk(db, a),
+    entry,
+    // What was open on his screen as he asked: "it" or "this" in his words may be one of its refs.
+    ...(screen && { screen: JSON.parse(screen) as MainSessionScreen }),
     words: a.instruction.quote,
   };
 }

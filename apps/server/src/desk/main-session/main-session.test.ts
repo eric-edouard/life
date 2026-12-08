@@ -452,6 +452,12 @@ test("on his words the main session acts through its door: each act's `said` mus
     at: told?.instruction?.at ?? "",
     words: "book the dentist",
   });
+  // Regression case `told-ask-carries-screen`: his "it" was what his screen showed, which the agent never saw.
+  const screen = { open: "unit_test_mail", title: "A made-up valuation mail" };
+  t.desk.db.run("update thread_entry set screen = ?", [JSON.stringify(screen)]);
+  expect(readSpokenAsk(t.desk, { id: own }, told?.id ?? "")).toMatchObject({
+    screen,
+  });
   // The card is his own (`owner`): his answer wakes no agent.
   expect(agentQuestionsNow().find((d) => d.question === "Friday?")?.asker).toBe(
     OWNER_ASKER
