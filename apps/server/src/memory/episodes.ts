@@ -116,8 +116,9 @@ const isState = (m: Episode, corrections: Correction[]) =>
 /**
  * What a reading of `day` is shown as `earlier`: its own episodes as they stand, those of the days before that may
  * continue into it, ending no earlier than the day before, and its own episodes the owner hid, each with his correction
- * (`hidden`: what he said, in his words), so it is not made again. An episode by an older prompt is not state: under a
- * new prompt the day is read as if for the first time.
+ * (`hidden`: what he said, in his words), so it is not made again. The day's own episodes by an older prompt are not
+ * state: under a new prompt the day is read as if for the first time; a day before keeps whatever prompt read it, so a
+ * trip crossing a reread's first day continues under its id (#1852).
  */
 export function earlierFor(
   day: string,
@@ -126,7 +127,9 @@ export function earlierFor(
 ): (Episode & { hidden?: { kind: string; note?: string } })[] {
   const since = daysBefore(day, CARRY_DAYS);
   const shown = episodesNow(
-    lines.filter((m) => m.day <= day && isState(m, corrections)),
+    lines.filter(
+      (m) => m.day < day || (m.day === day && isState(m, corrections))
+    ),
     corrections
   ).filter((m) => m.day === day || daysOf(m)[1] >= since);
   return [...shown, ...hiddenOn(day, lines, corrections)];
@@ -283,6 +286,26 @@ const isLived = (units: Unit[]) =>
   });
 
 /**
+ * The id a new episode takes over from the day's earlier lines (#1852): the one sharing most of its units, by an older
+ * prompt or deleted (one shown as `earlier` the model would have reused), not taken by this reply. A reread then keeps
+ * an episode's id though its units changed: one he deleted stays deleted, a trip read day by day in any order stays one.
+ */
+const priorIdOf = (
+  units: string[],
+  before: Episode[],
+  earlier: Set<string>,
+  found: Map<string, Episode>
+) =>
+  before
+    .filter((p) => !(earlier.has(p.id) || found.has(p.id)))
+    .map((p) => ({
+      id: p.id,
+      shared: p.units.filter((u) => units.includes(u)).length,
+    }))
+    .filter((p) => p.shared > 0)
+    .toSorted((a, b) => b.shared - a.shared)[0]?.id;
+
+/**
  * The model's reply for one day, checked: a verdict for a unit of the day (its content hash in `units`), its area one
  * of `areas` (by id or name) or null, commits at importance 1 at most (never extracted); an episode of the day's units
  * (`isLived`), people resolved through the directory (the owner left out), an earlier episode's id kept, a new one minted from
@@ -293,6 +316,8 @@ export function parseDay(
   reply: unknown,
   ctx: {
     areas: Map<string, string>;
+    /** Every line of the day before its reading began, any prompt, deleted ones included (`priorIdOf`). */
+    before: Episode[];
     day: string;
     earlier: Set<string>;
     /** The ids of this day's episodes he hid (`earlierFor`). */
@@ -325,7 +350,9 @@ export function parseDay(
     // Taken: by an episode of this reply, or, unless the model reused it, by one he hid (read again, it stands on the same units).
     const isTaken = (x: string) =>
       found.has(x) || (!isReused && ctx.hidden.has(x));
-    let id = isReused ? m.id : episodeId(key);
+    let id = isReused
+      ? m.id
+      : (priorIdOf(units, ctx.before, ctx.earlier, found) ?? episodeId(key));
     for (let salt = [m.title]; isTaken(id); salt = [...salt, "again"]) {
       id = episodeId([...key, ...salt]);
     }
@@ -527,6 +554,7 @@ export async function episodes(evidence: Evidence) {
     // parts, in time order: each part its next new units, those judged as stubs, the rest left for the next part.
     // The new conversations' words, fetched once for the day: each part takes the ones still new.
     let heard: Built[] | undefined;
+    const before = lines.filter((m) => m.day === day);
     while (unread(units, verdicts, rereads)) {
       // Who they are today, as the units and the directory show them.
       const earlier = earlierFor(day, lines, corrections).map((m) =>
@@ -658,6 +686,7 @@ export async function episodes(evidence: Evidence) {
         });
         const reading = parseDay(json, {
           areas,
+          before,
           day,
           earlier: new Set(earlier.map((m) => m.id)),
           hidden: new Set(earlier.flatMap((m) => (m.hidden ? [m.id] : []))),
@@ -666,6 +695,12 @@ export async function episodes(evidence: Evidence) {
           resolve,
           units: new Map(shown.map((b) => [b.unit.id, b.unit])),
         });
+        // A reply that judged none of the new units is a failed reading, never a day replaced by nothing (#1852).
+        if (reading.verdicts.length === 0 && texts.size > 0) {
+          throw new Error(
+            `episodes ${day}: the reply judged none of its ${texts.size} new units`
+          );
+        }
         const who = checkPeople(reading.who, {
           areas,
           at: step.now.toISOString(),

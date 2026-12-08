@@ -121,7 +121,7 @@ stay) and which facts are its own (`readBy`) are derived, never stored. Model-ow
 
 | Field | Meaning |
 |---|---|
-| `id` | `ep_` + 12 hex of SHA-1 over its day and units, or the id of the earlier episode it continues. |
+| `id` | `ep_` + 12 hex of SHA-1 over its day and units, or the id of the earlier episode it continues, or of the day's line by an older prompt or deleted that shares most of its units (so a reread keeps ids, and a deleted episode stays deleted). A reply judging none of a part's new units fails the part; the day stays as stored. |
 | `day` | The day whose units it was read from. |
 | `title` | Short and factual, naming who and what. |
 | `what` | One to three factual sentences: what happened and what came of it (`why`, a reason, before Nov 2026). |
