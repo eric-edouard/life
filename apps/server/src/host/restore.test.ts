@@ -21,7 +21,7 @@ import {
 } from "../core/paths";
 import { insertVersions, openBridged, readBridged } from "../sources/bridged";
 import { NETWORKS } from "../sources/networks";
-import { migrateMatrixArchive } from "./archive";
+import { migrateRevertFix } from "./archive";
 import { designCatalogAt } from "./design-catalog-store";
 import { linesIn, rowsIn, stage } from "./export";
 import { started } from "./init";
@@ -610,9 +610,9 @@ test("a pre-migration backup passes occupied-archive restore against a migrated 
   await stage(beforeDir, liveArchive);
 
   // Migrate live archive and append an A -> B -> A revert.
-  expect(
-    migrateMatrixArchive("line", liveArchive, join(root, "migrations"))
-  ).toBe("migrated");
+  expect(migrateRevertFix("line", liveArchive, join(root, "migrations"))).toBe(
+    "migrated"
+  );
   const db = openBridged("line", liveArchive);
   try {
     expect(
