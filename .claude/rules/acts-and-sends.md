@@ -87,7 +87,8 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 
 Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`, "The connector"):
 
-- reads; his corrections and fact-check answers; `tell_life`; `request_decision`
+- reads; his corrections and fact-check answers; `tell_life`; `request_decision` (a paired agent's card previewed first,
+  asked only when repeated with `previewed`, as at the door; his own at once)
 - `answer_decision`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
   desk), `adds` (`addEventByHisWord`), `runs` (`runApifyByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark as done or Drop on a your move
   card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: the card's copy with his

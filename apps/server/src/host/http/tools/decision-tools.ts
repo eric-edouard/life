@@ -19,19 +19,19 @@ import { connectorWriteOf, sharedWrite } from "./shared-write";
 // of him (`request_decision`) and his answer to one (`answer_decision`: his answer, or his own text for a draft, `edit`).
 
 /**
- * A card asked of him, as its caller asks it (`WriteCaller.askCard`): the main session's only on his words of its turn
- * (`said`, the door's), as his own.
+ * A card asked of him, as its caller asks it (`WriteCaller.askCard`): an agent's previewed first (`previewed`), his own
+ * at once; the main session's only on his words of its turn (`said`, the door's), as his own.
  */
 export const REQUEST_DECISION = sharedWrite({
   access: "reversible",
-  connector: { omit: ["previewed", "said"] },
+  connector: { omit: ["said"] },
   doorRoles: ["caretaker", "main", "worker"],
   input: DecisionRequest.extend({
     previewed: z
       .string()
       .optional()
       .describe(
-        "Not the main session. The digest of the card's preview you read: a card is asked only when you repeat it unchanged with it. Without it, or changed, you get its preview (as his phone shows it) and nothing is asked."
+        "An agent only (a desk agent, or a paired agent's token), never his own card. The digest of the card's preview you read: a card is asked only when you repeat it unchanged with it. Without it, or changed, you get its preview (as his phone shows it) and nothing is asked."
       ),
     said: z
       .string()
@@ -49,11 +49,11 @@ export const REQUEST_DECISION = sharedWrite({
   },
   says: [
     [
-      'Ask the owner a decision instead of mailing or messaging him: one card on his list (`read_inbox`, a push to his phone). The one way to send a message for him: its `draft`, sent when he picks its outgoing option (in his own app, by `answer_decision` once he approved the exact text in this chat). Before your first card, read its rules and self-check: `fetch("ask/decision")`. Or `withdraw` (a decision id you asked) or `keep`, with `why`. Returns its id, `shown` and, to an agent,',
-      'a `cursor` for `read_new_events`. A chat another card holds, and what comes back: `fetch("ask/request_decision")`.',
+      'Ask the owner a decision instead of messaging him: one card on his list (`read_inbox`, a push to his phone). The one way to message for him: its `draft`, sent when he picks its outgoing option (in his own app, by `answer_decision` once he approved the exact text in this chat). Rules and self-check: `fetch("ask/decision")`. An agent gets its card back as a preview first: repeat it unchanged with `previewed` to ask it. Or `withdraw` (yours) or `keep`, with `why`. Returns its id and, to an agent,',
+      'a `cursor` for `read_new_events`. A held chat, what comes back: `fetch("ask/request_decision")`.',
     ].join(" "),
     [
-      `Ask the owner one decision (one open at a time per matter). ${DECISION_RULES} A desk agent's card first comes back as its preview, as his phone shows it, and nothing is asked: read it as he will, run the self-check, then repeat it unchanged with \`previewed\` to ask it, or change it; one through the connector, or the main session's (\`said\`), is asked at once, \`shown\` in the response. A desk worker or the caretaker: the subject may be any matter it holds, or one of its steps (none given: this turn's matter's id,`,
+      `Ask the owner one decision (one open at a time per matter). ${DECISION_RULES} An agent's card (at the door or the connector) first comes back as its preview, as his phone shows it, and nothing is asked: read it as he will, run the self-check, then repeat it unchanged with \`previewed\` to ask it, or change it; his own (his app's, or the main session's, \`said\`) is asked at once, \`shown\` in the response. A desk worker or the caretaker: the subject may be any matter it holds, or one of its steps (none given: this turn's matter's id,`,
       `so for \`ends: "step"\` name the open step); a card on another assignment's matter is filed under it, and his answer wakes that one; a matter it does not hold is refused. Or \`withdraw\` (a card you asked; at the door, one of this turn's assignment, or filed under another and withdrawn from its turn) with \`why\`. A draft into a chat another asker's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and his`,
       "Send withdraws it. Another card waiting on yours: yield (`withdraw` yours), merge (one card for both: `merges` its id; yours is withdrawn and its asker hears his answer too) or keep (`keep` its id, with `why`: it waits until yours settles, and its asker reads why). A desk agent only: `draft.contested` wakes it to read that card first (`read_decision`); `draft.kept` (the holder kept its card against yours) wakes it to read why (`read_decision` yours), then withdraw yours or let it wait. Returns its id and `shown` (what his phone",
       "actually renders, hidden buttons and footers included); at the connector also `deepLink` (`life://open?…`, opens this card in the Life app) and, to a paired agent, a `cursor`: poll `read_new_events` from it for `decision.answered` (his answer) and `decision.lapsed` (no answer by the deadline: take `onSilence`). A desk agent's card: his answer wakes it. His card also shows in the nightly report.",

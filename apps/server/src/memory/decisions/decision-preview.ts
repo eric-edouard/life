@@ -12,9 +12,9 @@ import {
   type Option,
 } from "./decision-request";
 
-// The decision preview: a decision as his phone shows it, in text, handed to the asking agent before it is asked (the door's
-// `request_decision`, his word of 22 Nov 2026: put yourself in his shoes, then ask whether that is the lightest way to
-// put it) and returned as `shown` on connector `request_decision` calls. It mirrors the iOS app (`AskLook.swift`,
+// The decision preview: a decision as his phone shows it, in text, handed to the asking agent before it is asked (any
+// agent's `request_decision`, at the door or the connector, his word of 22 Nov 2026: put yourself in his shoes, then ask
+// whether that is the lightest way to put it) and returned as `shown` on his own card. It mirrors the iOS app (`AskLook.swift`,
 // `AskFullScreenView.swift`, `AskComponents.swift`, `DraftBlock.swift`, `Payment.swift`) without clipping, so the asker
 // reads every word and knows which buttons are hidden or replaced on his phone. `scripts/decision-preview-parity.test.ts`
 // keeps this aligned with Swift.
@@ -29,6 +29,15 @@ export class DecisionPreview extends Error {
     this.digest = digest;
   }
 }
+
+/** An agent's card as its asker reads the answer: asked, or its preview (nothing asked) and the digest to repeat it with. */
+export const askedOrPreviewOf = <T>(asking: Promise<T>) =>
+  asking.catch((e) => {
+    if (e instanceof DecisionPreview) {
+      return { asked: false as const, preview: e.preview, previewed: e.digest };
+    }
+    throw e;
+  });
 
 /** The digest of a checked card and its draft as Life resolved it (its chat's last messages included), with his own mail to them (`readHisMailTo`). */
 export const decisionDigestOf = (
@@ -197,8 +206,8 @@ export function decisionShownOf(
 }
 
 /**
- * When `seen` is given (desk door), throws the card's preview unless `seen` matches its digest, returning `{}` once
- * matched; when omitted (connector / main session), returns `{ shown }` so the caller sees what his phone renders.
+ * When `seen` is given (an agent's card), throws the card's preview unless `seen` matches its digest, returning `{}` once
+ * matched; when omitted (his own card: his app's or the main session's), returns `{ shown }` so he sees what his phone renders.
  */
 export function previewOrShown(
   ask: z.infer<typeof Ask>,

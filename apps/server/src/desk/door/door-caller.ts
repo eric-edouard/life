@@ -9,7 +9,7 @@ import { shortNameOf } from "../../desk-store/move-read";
 import type { Caller } from "../../host/http/mcp-tool";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
 import { requestDecision } from "../../memory/decisions/agent-questions";
-import { DecisionPreview } from "../../memory/decisions/decision-preview";
+import { askedOrPreviewOf } from "../../memory/decisions/decision-preview";
 import { complaintWordsIn } from "../caretaker/complaint-intake";
 import {
   askLifeRefOf,
@@ -55,12 +55,9 @@ export function doorCallerOf(
     askCard: async (ask, previewed) => {
       if (word !== "his") {
         // Every card is previewed first: the agent reads it as he will, then asks it (his word of 22 Nov 2026).
-        return await askDecision(desk, s, ask, previewed ?? null).catch((e) => {
-          if (e instanceof DecisionPreview) {
-            return { asked: false, preview: e.preview, previewed: e.digest };
-          }
-          throw e;
-        });
+        return await askedOrPreviewOf(
+          askDecision(desk, s, ask, previewed ?? null)
+        );
       }
       const asked = await requestDecision(OWNER_ASKER, {
         ...ask,
