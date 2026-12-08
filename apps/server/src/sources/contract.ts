@@ -26,8 +26,17 @@ export interface Newest {
 }
 
 /**
+ * What one copy of a store wrote: `messages`, the new rows of its `copies` table (versions, with their files); `chatRows`,
+ * the rows beside them only a chat page reads (chat reactions, stickers, message details), 0 for a store with none.
+ */
+export interface Copied {
+  chatRows: number;
+  messages: number;
+}
+
+/**
  * An app's own store the archive copies (`archive.ts`), because the app wipes what is deleted or ages out. `app` writes
- * it and is kept running: closed, it receives nothing. `copy` copies what is new and says how many versions (none for a
+ * it and is kept running: closed, it receives nothing. `copy` copies what is new and says what it wrote (none for a
  * store Life no longer copies, which stays in the archive and its exports); `copies` is the table each copy is a row of.
  * `deleted`: what the app deletes is kept in the archive's `deleted` view, `media` its column that names a copied file.
  */
@@ -35,8 +44,8 @@ export interface AppStore {
   /** The app that writes it, kept open; none for a bridge (the bridges' one job keeps it running). */
   app?: string;
   copies: string;
-  /** Copies what is new into the archive and counts it (a chat's > 0 marks `MESSAGES_ARRIVED`), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
-  copy?: () => number | Promise<number>;
+  /** Copies what is new into the archive (a chat's `messages` mark `MESSAGES_ARRIVED`, its `chatRows` `CHATS_CHANGED`), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
+  copy?: () => Copied | Promise<Copied>;
   deleted?: { media?: string };
 }
 /**

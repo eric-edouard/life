@@ -74,23 +74,23 @@ test("an edit reverted (A -> B -> A) reads as A, and a repeat pass adds nothing 
   add(1, "S1", 0, "OK");
   copyWhatsapp(source, dir, now);
   wa.run("update ZWAMESSAGE set ZTEXT = 'No' where ZSTANZAID = 'S1'");
-  expect(copyWhatsapp(source, dir, now + 5000)).toBe(1);
+  expect(copyWhatsapp(source, dir, now + 5000).messages).toBe(1);
   wa.run("update ZWAMESSAGE set ZTEXT = 'OK' where ZSTANZAID = 'S1'");
-  expect(copyWhatsapp(source, dir, now + 10_000)).toBe(1);
-  expect(copyWhatsapp(source, dir, now + 15_000)).toBe(0);
+  expect(copyWhatsapp(source, dir, now + 10_000).messages).toBe(1);
+  expect(copyWhatsapp(source, dir, now + 15_000).messages).toBe(0);
   expect(readIn(dir, source, new Date(now - HOUR)).map((e) => e.text)).toEqual([
     "OK",
   ]);
   // Two store rows under one id and type never add versions pass after pass.
   add(2, "S2", 0, "first");
   add(3, "S2", 0, "second");
-  expect(copyWhatsapp(source, dir, now + 20_000)).toBe(2);
-  expect(copyWhatsapp(source, dir, now + 25_000)).toBe(0);
+  expect(copyWhatsapp(source, dir, now + 20_000).messages).toBe(2);
+  expect(copyWhatsapp(source, dir, now + 25_000).messages).toBe(0);
   // A file WhatsApp cleared from the phone is no new version.
   add(4, "S4", 1, "caption", 60, "Media/a.jpg");
   copyWhatsapp(source, dir, now + 30_000);
   wa.run("update ZWAMEDIAITEM set ZMEDIALOCALPATH = null");
-  expect(copyWhatsapp(source, dir, now + 35_000)).toBe(0);
+  expect(copyWhatsapp(source, dir, now + 35_000).messages).toBe(0);
 });
 
 test("a call is a message of its chat: its details copied as they change, read as its length and kind", () => {
@@ -362,7 +362,7 @@ test("an archived source range excludes its end instant", () => {
 test("a full older-store copy is append-only and repeatable, including missing media and orphan calls", () => {
   const { add, dir, now, source, wa } = whatsappFixture();
   add(1, "recent", 0, "already archived");
-  expect(copyWhatsapp(source, dir, now)).toBe(1);
+  expect(copyWhatsapp(source, dir, now).messages).toBe(1);
   const archive = new Database(join(dir, "whatsapp.sqlite"));
   try {
     const original = archive.query("select rowid, * from messages").all();
@@ -392,8 +392,8 @@ test("a full older-store copy is append-only and repeatable, including missing m
     wa.run("update ZWAMESSAGE set ZMEDIAITEM = Z_PK where Z_PK in (3, 4)");
     wa.run("update ZWAMESSAGE set ZCHATSESSION = null where Z_PK = 4");
     rmSync(join(source, "Message"), { recursive: true });
-    expect(copyWhatsapp(source, dir, now + 5000)).toBe(0);
-    expect(copyWhatsapp(source, dir, now + 10_000, true)).toBe(3);
+    expect(copyWhatsapp(source, dir, now + 5000).messages).toBe(0);
+    expect(copyWhatsapp(source, dir, now + 10_000, true).messages).toBe(3);
     expect(
       archive.query("select rowid, * from messages where id = 'recent'").all()
     ).toEqual(original);
@@ -409,7 +409,7 @@ test("a full older-store copy is append-only and repeatable, including missing m
       .query("select rowid, * from phone_calls order by rowid")
       .all();
     expect(calls).toHaveLength(3);
-    expect(copyWhatsapp(source, dir, now + 15_000, true)).toBe(0);
+    expect(copyWhatsapp(source, dir, now + 15_000, true).messages).toBe(0);
     expect(
       archive.query("select rowid, * from messages order by rowid").all()
     ).toEqual(messages);
@@ -447,7 +447,7 @@ test("a backup without ContactsV2 uses the Mac's contacts for sender LIDs", () =
   rmSync(join(source, "ContactsV2.sqlite"));
   try {
     add(1, "backup", 0, "a made-up message");
-    expect(copyWhatsapp(source, dir, now, true)).toBe(1);
+    expect(copyWhatsapp(source, dir, now, true).messages).toBe(1);
     expect(readIn(dir, dir, new Date(0))[0]?.sender).toBe("+66600000001");
   } finally {
     rmSync(contacts);
@@ -480,7 +480,7 @@ test("an older snapshot fills missing identities without replacing archived mess
       details(0),
     ]);
     add(4, "missing", 0, "only in snapshot");
-    expect(copyWhatsapp(source, dir, now + 5000, true)).toBe(1);
+    expect(copyWhatsapp(source, dir, now + 5000, true).messages).toBe(1);
     expect(
       archive
         .query(
@@ -523,7 +523,7 @@ test("an older deletion placeholder cannot delete an archived live message with 
   try {
     copyWhatsapp(source, dir, now + 5000, true);
     expect(readIn(dir, source, new Date(0))).toEqual(before);
-    expect(copyWhatsapp(source, dir, now + 10_000)).toBe(1);
+    expect(copyWhatsapp(source, dir, now + 10_000).messages).toBe(1);
     expect(readIn(dir, source, new Date(0))[0]?.deleted).toBe(true);
   } finally {
     wa.close();
@@ -683,7 +683,7 @@ test("imported export rows never make native WhatsApp setup look complete", () =
     add(1, "old-native", 0, "thirty days ago", 30 * 86_400);
     add(2, "recent-native", 0, "one minute ago", 60);
 
-    expect(copyWhatsapp(source, dir, now)).toBe(2);
+    expect(copyWhatsapp(source, dir, now).messages).toBe(2);
     expect(
       readIn(dir, source, new Date(0))
         .map((e) => e.text)
@@ -699,7 +699,7 @@ test("an offline gap over 7 days catches up from the LIFE_STATE_DIR native check
   try {
     // Seed a completed native poll 20 days before `now`.
     add(1, "seed", 0, "before offline", 20 * 86_400 + 60);
-    expect(copyWhatsapp(source, dir, now - 20 * DAY)).toBe(1);
+    expect(copyWhatsapp(source, dir, now - 20 * DAY).messages).toBe(1);
     expect(existsSync(archiveCheckpointPath("whatsapp", dir))).toBe(true);
     expect(readdirSync(dir).some((f) => f.endsWith(".json"))).toBe(false);
 
@@ -711,7 +711,7 @@ test("an offline gap over 7 days catches up from the LIFE_STATE_DIR native check
     // An explicit full backup copy does not overwrite the routine checkpoint.
     const backup = whatsappFixture();
     try {
-      expect(copyWhatsapp(backup.source, dir, now, true)).toBe(0);
+      expect(copyWhatsapp(backup.source, dir, now, true).messages).toBe(0);
     } finally {
       backup.wa.close();
     }
@@ -731,7 +731,7 @@ test("an offline gap over 7 days catches up from the LIFE_STATE_DIR native check
     }
 
     // Next routine copy resumes from the 20-day-old checkpoint minus 7-day overlap (now - 27d).
-    expect(copyWhatsapp(source, dir, now)).toBe(2);
+    expect(copyWhatsapp(source, dir, now).messages).toBe(2);
     expect(
       readIn(dir, source, new Date(0))
         .map((e) => e.text)
@@ -747,7 +747,7 @@ test("a pre-checkpoint WhatsApp archive persists its baseline before inserts so 
   try {
     // Seed a native archive at now - 20d, then remove the checkpoint file to simulate a pre-checkpoint upgrade.
     add(1, "seed", 0, "before upgrade", 20 * 86_400 + 60);
-    expect(copyWhatsapp(source, dir, now - 20 * DAY)).toBe(1);
+    expect(copyWhatsapp(source, dir, now - 20 * DAY).messages).toBe(1);
     const checkpoint = archiveCheckpointPath("whatsapp", dir);
     rmSync(checkpoint, { force: true });
     expect(existsSync(checkpoint)).toBe(false);
@@ -771,7 +771,7 @@ test("a pre-checkpoint WhatsApp archive persists its baseline before inserts so 
     // Fix the media file and retry: still queries from the 20-day baseline and clones `gap.jpg` too.
     rmSync(join(source, "Message/Media/recent.jpg"), { recursive: true });
     writeFileSync(join(source, "Message/Media/recent.jpg"), "recent-bytes");
-    expect(copyWhatsapp(source, dir, now + 5000)).toBe(0);
+    expect(copyWhatsapp(source, dir, now + 5000).messages).toBe(0);
     expect(readFileSync(join(dir, "media/Media/recent.jpg"), "utf8")).toBe(
       "recent-bytes"
     );

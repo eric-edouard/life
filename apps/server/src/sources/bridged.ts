@@ -6,12 +6,17 @@ import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
+  archiveCheckpointPath,
   archiveDb,
   archivedMessageId,
+  BRIDGED_CHAT_TABLES,
+  backfilledTo,
+  backfillRangeOf,
   EXPORT_ROW,
   incomingArchived,
   LATEST_VERSIONS,
   matrixArchive,
+  messageDetailsOf,
   newestArchived,
   openArchive,
   type Row,
@@ -20,7 +25,17 @@ import {
 } from "./archived";
 
 import { CALL_CONTEXT, earlierCallNotices, withCalls } from "./bridge-calls";
-import { type Descriptor, isWithin, sourceFile } from "./contract";
+import {
+  addChatRowOf,
+  bridgedHandleOf,
+  COPIED_TYPES,
+  type DetailsContent,
+  insertChatRows,
+  type MatrixEvent,
+  noChatRows,
+  versionDetailsOf,
+} from "./bridged-details";
+import { type Copied, type Descriptor, isWithin, sourceFile } from "./contract";
 import {
   BRIDGES,
   configOf,
@@ -53,19 +68,11 @@ export const openBridged = (name: string, dir: string) =>
     dir,
     name,
     `${matrixArchive("")};
+  ${BRIDGED_CHAT_TABLES};
+  ${messageDetailsOf("eventId")};
   create table if not exists copied (stream integer not null);
   create table if not exists cutover (at text not null)`
   );
-
-interface Event {
-  id: string;
-  json: string;
-  room: string;
-  sender: string;
-  stream: number;
-  ts: number;
-  type: string;
-}
 
 const EVENTS = `select e.stream_ordering as stream, e.event_id as id, e.room_id as room, e.type, e.sender,
     e.origin_server_ts as ts, j.json
@@ -148,11 +155,11 @@ function roomNamer(
 
 /** One event as the archive's rows: its version of a message, and its file; none for what changes no message. */
 function archivedVersion(
-  e: Event,
+  e: MatrixEvent,
   ctx: {
     bot: string;
     isChat: (room: string) => boolean;
-    find: (id: string) => Event | null;
+    find: (id: string) => MatrixEvent | null;
     mine: Set<string>;
     nameOf: (room: string) => string | null;
     prefix: string;
@@ -170,11 +177,14 @@ function archivedVersion(
     return;
   }
   const { original: o, content: c, deleted } = version;
-  const handle = o.sender.startsWith(ctx.prefix)
-    ? (o.sender.slice(ctx.prefix.length).split(":")[0] ?? o.sender)
-    : o.sender;
   const row = [
-    ...[o.stream, o.id, o.room, ctx.nameOf(o.room), handle],
+    ...[
+      o.stream,
+      o.id,
+      o.room,
+      ctx.nameOf(o.room),
+      bridgedHandleOf(o.sender, ctx.prefix),
+    ],
     ctx.senderName(o.room, o.sender),
     ctx.mine.has(o.sender) ? 1 : 0,
     new Date(o.ts).toISOString(),
@@ -188,6 +198,9 @@ function archivedVersion(
     mimeType: c.info?.mimetype,
   };
   return {
+    details: deleted
+      ? undefined
+      : versionDetailsOf(e, o, c as DetailsContent, ctx.seenAt),
     files: !deleted && c.url ? [[o.room, o.id, JSON.stringify([file])]] : [],
     row,
   };
@@ -248,20 +261,25 @@ export function insertVersions(
   })();
 }
 
+/** How many events one pass reads (the live copy's, and a backfill slice's): a first copy catches up a few passes in. */
+const SLICE = 5000;
+
 /**
- * Copies the bridge's new message events from the homeserver into the archive, by its event number (`copied`): a
- * message is its own version, an edit a new version of the original, the redaction of a message a deleted version of
- * it (a redacted edit or reaction changes nothing). Returns how many versions were new. An event that doesn't parse is
- * skipped and logged.
+ * Copies the bridge's new events from the homeserver into the archive, by its event number (`copied`): a message is its
+ * own version, an edit a new version of the original, the redaction of a message a deleted version of it (a redacted
+ * edit changes nothing); a chat reaction or sticker, and its redaction, a row of its own table, never a message; a
+ * version with details its `message_details` row (`sources/bridged-details.ts`). Then one slice of the one-time
+ * backfill of those chat rows, for the events copied before they existed. An event that doesn't parse is skipped and
+ * logged.
  */
 export function copyBridged(
   bridge: string,
   dir = ARCHIVE,
   now = clock().getTime(),
   synapse = SYNAPSE
-): number {
+): Copied {
   if (!(existsSync(synapse) && isBridgeAdded(bridge))) {
-    return 0;
+    return { chatRows: 0, messages: 0 };
   }
   const { appservice } = configOf(bridge);
   const bot = userOn(`${appservice?.bot?.username}`);
@@ -286,24 +304,19 @@ export function copyBridged(
         `${bridge}: copied past the homeserver's newest event (${after} > ${newest}): was its database made again?`
       );
     }
-    // ponytail: 5000 events a pass (a first backfill catches up a few passes in); paging by event number keeps it cheap.
-    const events = hs
-      .query<Event, [number, string]>(
-        `${EVENTS} where e.stream_ordering > ? and e.type in ('m.room.message', 'm.room.redaction')
-           and e.rejection_reason is null and not e.outlier
-           and e.room_id in (select room_id from room_memberships where user_id = ? and membership = 'join')
-         order by e.stream_ordering limit 5000`
-      )
-      .all(after, bot);
-    const byId = hs.query<Event, [string]>(`${EVENTS} where e.event_id = ?`);
-    const nameOf = roomNamer(hs, bot, mine);
+    const eventsIn = hs.query<MatrixEvent, [number, number, string]>(
+      `${EVENTS} where e.stream_ordering > ? and e.stream_ordering <= ? and e.type in ${COPIED_TYPES}
+         and e.rejection_reason is null and not e.outlier
+         and e.room_id in (select room_id from room_memberships where user_id = ? and membership = 'join')
+       order by e.stream_ordering limit ${SLICE}`
+    );
+    const byId = hs.query<MatrixEvent, [string]>(
+      `${EVENTS} where e.event_id = ?`
+    );
     const senderName = hs.query<{ name: string | null }, [string, string]>(
       `select display_name as name from room_memberships where room_id = ? and user_id = ?
         order by event_stream_ordering desc limit 1`
     );
-    const seenAt = new Date(now).toISOString();
-    const rows: (string | number | null)[][] = [];
-    const files: string[][] = [];
     const others = hs.query<{ n: number }, [string, string, string]>(
       "select count(*) as n from room_memberships where room_id = ? and user_id <> ? and user_id <> ?"
     );
@@ -312,38 +325,70 @@ export function copyBridged(
       find: (id: string) => byId.get(id),
       isChat: (room: string) => (others.get(room, bot, OWNER)?.n ?? 0) > 0,
       mine,
-      nameOf,
+      nameOf: roomNamer(hs, bot, mine),
       prefix,
-      seenAt,
+      seenAt: new Date(now).toISOString(),
       senderName: (room: string, user: string) =>
         senderName.get(room, user)?.name ?? null,
     };
-    for (const e of events) {
-      try {
-        const v = archivedVersion(e, ctx);
-        if (v) {
-          rows.push(v.row);
-          files.push(...v.files);
+    const rowsOf = (read: MatrixEvent[]) => {
+      const rows: (string | number | null)[][] = [];
+      const files: string[][] = [];
+      const chat = noChatRows();
+      for (const e of read) {
+        try {
+          if (addChatRowOf(e, ctx, chat)) {
+            continue;
+          }
+          const v = archivedVersion(e, ctx);
+          if (v) {
+            rows.push(v.row);
+            files.push(...v.files);
+            if (v.details) {
+              chat.details.push(v.details);
+            }
+          }
+        } catch (error) {
+          // Skipped for good: the cursor moves past it, so one event that never parses can't stop the copy.
+          log("run.error", {
+            error: `${e.id}: ${(error as Error).message}`,
+            step: `archive.${bridge}.event`,
+          });
         }
-      } catch (error) {
-        // Skipped for good: the cursor moves past it, so one event that never parses can't stop the copy.
-        log("run.error", {
-          error: `${e.id}: ${(error as Error).message}`,
-          step: `archive.${bridge}.event`,
-        });
       }
-    }
+      return { chat, files, rows };
+    };
+    const events = eventsIn.all(after, newest, bot);
+    const live = rowsOf(events);
     const last = events.at(-1)?.stream;
-    // One transaction: the versions and how far they were copied land together.
-    const added = archive.transaction(() => {
-      const n = insertVersions(archive, files, rows);
+    // One transaction: the versions, their chat rows and how far they were copied land together.
+    const copied = archive.transaction(() => {
+      const messages = insertVersions(archive, live.files, live.rows);
+      const chatRows = insertChatRows(archive, live.chat);
       if (last) {
         archive.run("delete from copied");
         archive.run("insert into copied values (?)", [last]);
       }
-      return n;
+      return { chatRows, messages };
     })();
-    return added;
+    // The backfill writes chat rows only, on its own cursor, up to where the live copier stood when it started.
+    const checkpoint = archiveCheckpointPath(`${bridge}-details`, dir);
+    const range = backfillRangeOf(checkpoint, last ?? after);
+    if (range) {
+      const slice = eventsIn.all(range.after, range.through, bot);
+      const { chat } = rowsOf(slice);
+      copied.chatRows += archive.transaction(() =>
+        insertChatRows(archive, chat)
+      )();
+      backfilledTo(
+        checkpoint,
+        slice.length === SLICE
+          ? (slice.at(-1)?.stream ?? range.through)
+          : range.through,
+        range.through
+      );
+    }
+    return copied;
   } finally {
     hs.close();
     archive.close();
@@ -355,7 +400,10 @@ export function copyBridged(
  * message is itself; an edit (`m.replace`) a version of its original; a redaction deletes the message it removes, and
  * only a message (never an edit or a reaction). None for anything else.
  */
-export function versionOf(e: Event, find: (id: string) => Event | null) {
+export function versionOf(
+  e: MatrixEvent,
+  find: (id: string) => MatrixEvent | null
+) {
   const content =
     (JSON.parse(e.json) as { content?: Content; redacts?: string }).content ??
     {};

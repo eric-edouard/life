@@ -15,7 +15,12 @@ import { HOUR, MIN } from "../core/clock";
 import { log, recentEvents } from "../core/log";
 import { APP_MACHINE_DIR, MACHINE_DIR, WINDOWS } from "../core/platform";
 import { ARCHIVED, keptStores } from "../memory/sources";
-import { ARCHIVE, MESSAGES_ARRIVED } from "../sources/archived";
+import {
+  ARCHIVE,
+  CHATS_CHANGED,
+  COPY_NOW_DIR,
+  MESSAGES_ARRIVED,
+} from "../sources/archived";
 import { insertVersions, openBridged, readBridged } from "../sources/bridged";
 import { toAppleS } from "../sources/imessage";
 import { NETWORKS } from "../sources/networks";
@@ -79,7 +84,7 @@ test("a message deleted for everyone keeps its text and media in the archive", (
     "create table ZWACHATSESSION (Z_PK integer, ZCONTACTJID text, ZPARTNERNAME text)"
   );
   wa.run(
-    "create table ZWAMEDIAITEM (Z_PK integer, ZMEDIALOCALPATH text, ZMETADATA blob)"
+    "create table ZWAMEDIAITEM (Z_PK integer, ZMEDIALOCALPATH text, ZMETADATA blob, ZTITLE text, ZMEDIAURL text)"
   );
   wa.run(
     "create table ZWAGROUPMEMBER (Z_PK integer, ZMEMBERJID text, ZCONTACTNAME text)"
@@ -97,7 +102,7 @@ test("a message deleted for everyone keeps its text and media in the archive", (
   mkdirSync(join(source, "Message/Media"), { recursive: true });
   writeFileSync(join(source, "Message/Media/a.jpg"), "photo");
 
-  expect(copyWhatsapp(source, dir, now)).toBe(1);
+  expect(copyWhatsapp(source, dir, now).messages).toBe(1);
   // Delete for everyone: WhatsApp removes the original and adds a placeholder with a new id at the same time.
   wa.run("delete from ZWAMESSAGE");
   wa.run("delete from ZWAMEDIAITEM");
@@ -105,8 +110,8 @@ test("a message deleted for everyone keeps its text and media in the archive", (
     "insert into ZWAMESSAGE values (2, 'S2', 14, 0, ?, null, null, 1, null, '66@s.whatsapp.net', null)",
     [date]
   );
-  expect(copyWhatsapp(source, dir, now + 5000)).toBe(1);
-  expect(copyWhatsapp(source, dir, now + 10_000)).toBe(0);
+  expect(copyWhatsapp(source, dir, now + 5000).messages).toBe(1);
+  expect(copyWhatsapp(source, dir, now + 10_000).messages).toBe(0);
 
   const deleted = new Database(join(dir, "whatsapp.sqlite"))
     .query<{ chatName: string; media: string; text: string }, []>(
@@ -177,8 +182,22 @@ test("an incident opened 10 minutes before a restart is still open at startup, s
 });
 
 /** A made-up kept store: `copy` is what the pass calls. */
+/** What a store's copy says it wrote. */
+const wrote = (messages: number, chatRows = 0) => ({ chatRows, messages });
+/** A kept store whose copy runs `copy`: one that says nothing wrote nothing. */
 const kept = (name: string, copy: () => unknown, kind = "chat") =>
-  ({ kind, name, store: { copy } }) as never;
+  ({
+    kind,
+    name,
+    store: {
+      copy: () => {
+        const r = copy();
+        return r instanceof Promise
+          ? r.then((x) => x ?? wrote(0))
+          : (r ?? wrote(0));
+      },
+    },
+  }) as never;
 
 // messages-arrived-stamp (6 Dec 2026): a message archived wakes its readers (withdrawal, today's units, held polls) at
 // once, instead of their 30 s and 5 min timers.
@@ -188,27 +207,91 @@ test("messages-arrived-stamp: a chat or mail copy that wrote something touches t
   rmSync(MESSAGES_ARRIVED, { force: true });
   const failing = new Set<string>();
   await copyAll(failing, [
-    kept("quietchat", () => 0),
-    kept("screen", () => 3, "activity"),
+    kept("quietchat", () => wrote(0)),
+    kept("screen", () => wrote(3), "activity"),
     kept("brokenchat", () => {
       throw new Error("no access");
     }),
-    kept("slowmail", () => Promise.resolve(0), "mail"),
+    kept("slowmail", () => Promise.resolve(wrote(0)), "mail"),
   ]);
   expect(existsSync(MESSAGES_ARRIVED)).toBe(false);
-  await copyAll(failing, [kept("netmail", () => Promise.resolve(2), "mail")]);
+  await copyAll(failing, [
+    kept("netmail", () => Promise.resolve(wrote(2)), "mail"),
+  ]);
   expect(existsSync(MESSAGES_ARRIVED)).toBe(true);
   rmSync(MESSAGES_ARRIVED);
-  copyAll(failing, [kept("chat", () => 1)]);
+  copyAll(failing, [kept("chat", () => wrote(1))]);
   expect(existsSync(MESSAGES_ARRIVED)).toBe(true);
   // A stamp that can't be written fails no copy.
   rmSync(MESSAGES_ARRIVED);
   mkdirSync(MESSAGES_ARRIVED);
   failing.clear();
-  await copyAll(failing, [kept("chat", () => 1)]);
+  await copyAll(failing, [kept("chat", () => wrote(1))]);
   expect(failing.size).toBe(0);
   rmSync(MESSAGES_ARRIVED, { recursive: true });
   quiet.mockRestore();
+});
+
+test("chats-changed-stamp: a pass that wrote only chat rows touches CHATS_CHANGED and not MESSAGES_ARRIVED", async () => {
+  mkdirSync(ARCHIVE, { recursive: true });
+  rmSync(MESSAGES_ARRIVED, { force: true });
+  rmSync(CHATS_CHANGED, { force: true });
+  await copyAll(new Set(), [kept("chat", () => wrote(0, 3))]);
+  expect([existsSync(MESSAGES_ARRIVED), existsSync(CHATS_CHANGED)]).toEqual([
+    false,
+    true,
+  ]);
+  rmSync(CHATS_CHANGED);
+  await copyAll(new Set(), [kept("chat", () => wrote(2))]);
+  expect([existsSync(MESSAGES_ARRIVED), existsSync(CHATS_CHANGED)]).toEqual([
+    true,
+    false,
+  ]);
+});
+
+/** Waits until `ok`, 3 s at most. */
+async function until(ok: () => boolean) {
+  for (let i = 0; i < 300 && !ok(); i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: polling test condition
+    await Bun.sleep(10);
+  }
+  return ok();
+}
+
+test("copy asks: a store's stamp copies that store alone, and asks inside a second coalesce into one copy after it", async () => {
+  const copies = { line: 0, whatsapp: 0 };
+  const stop = new AbortController();
+  const loop = runArchiveLoop({
+    failing: new Set<string>(),
+    keepOpen: () => Promise.resolve(),
+    signal: stop.signal,
+    stores: () => [
+      kept("line", () => {
+        copies.line += 1;
+      }),
+      kept("whatsapp", () => {
+        copies.whatsapp += 1;
+      }),
+    ],
+  });
+  const ask = (name: string) =>
+    writeFileSync(join(COPY_NOW_DIR, `${name}.stamp`), "");
+  try {
+    expect(await until(() => copies.line === 1)).toBe(true);
+    ask("line");
+    expect(await until(() => copies.line === 2)).toBe(true);
+    ask("line");
+    ask("line");
+    ask("nosuchstore");
+    await Bun.sleep(300);
+    expect(copies).toEqual({ line: 2, whatsapp: 1 });
+    expect(await until(() => copies.line === 3)).toBe(true);
+    await Bun.sleep(300);
+    expect(copies).toEqual({ line: 3, whatsapp: 1 });
+  } finally {
+    stop.abort();
+    await loop;
+  }
 });
 
 test("copyAll: a copy that never ends holds no other store, and the next pass skips it while it runs", () => {
@@ -384,7 +467,7 @@ test("a WhatsApp A -> B -> A edit revert survives the migration: rows and rowids
   copyWhatsapp(source, dir, now + 5000);
   wa.run("update ZWAMESSAGE set ZTEXT = 'OK' where ZSTANZAID = 'S1'");
   // Before: the unique key drops the revert.
-  expect(copyWhatsapp(source, dir, now + 10_000)).toBe(0);
+  expect(copyWhatsapp(source, dir, now + 10_000).messages).toBe(0);
   const rows = () => {
     const db = new Database(path, { readonly: true });
     try {
@@ -407,8 +490,8 @@ test("a WhatsApp A -> B -> A edit revert survives the migration: rows and rowids
       f.startsWith("whatsapp-before-revert-fix-")
     )
   ).toHaveLength(1);
-  expect(copyWhatsapp(source, dir, now + 15_000)).toBe(1);
-  expect(copyWhatsapp(source, dir, now + 20_000)).toBe(0);
+  expect(copyWhatsapp(source, dir, now + 15_000).messages).toBe(1);
+  expect(copyWhatsapp(source, dir, now + 20_000).messages).toBe(0);
   expect(
     readWhatsapp(new Date(now - HOUR), undefined, {
       archive: dir,
@@ -465,7 +548,7 @@ test("migrateRevertFix drops legacy unique constraint, preserves rowids and dele
     migrateRevertFix("line", join(APP_MACHINE_DIR, "archive"), backups)
   ).toBe("skipped");
 
-  // Verify the migrated DB itself has `messages_by_event` and no legacy unique autoindex before `openBridged` runs.
+  // Verify the migrated DB itself has its indexes and no legacy unique autoindex before `openBridged` runs.
   const checkIdx = new Database(path, { readonly: true });
   try {
     expect(
@@ -475,7 +558,10 @@ test("migrateRevertFix drops legacy unique constraint, preserves rowids and dele
         )
         .all()
         .map(({ name, origin }) => ({ name, origin }))
-    ).toEqual([{ name: "messages_by_event", origin: "c" }]);
+    ).toEqual([
+      { name: "messages_by_chat_at", origin: "c" },
+      { name: "messages_by_event", origin: "c" },
+    ]);
   } finally {
     checkIdx.close();
   }

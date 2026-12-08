@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { clock, DAY, HOUR } from "../core/clock";
+import { clock, DAY, HOUR, MIN, realTime } from "../core/clock";
+import { onFileChange } from "../core/file-trigger";
+import { isSameStamp, readFileStamp } from "../core/files";
 import { hold } from "../core/lock";
 import { type LogEvent, log, recentEvents } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -11,14 +13,22 @@ import { exec, readRunning } from "../core/proc";
 import { backUpDb, openReadOnly, openWritable } from "../core/sqlite";
 import { ownerNamesOf } from "../memory/arrival-intake";
 import { loadTruth } from "../memory/read-truth";
-import { ARCHIVED, type Archived, keptStores } from "../memory/sources";
+import {
+  ARCHIVED,
+  type Archived,
+  type CopyingStore,
+  keptStores,
+} from "../memory/sources";
 import { wallClockAt } from "../memory/zones";
 import {
   ARCHIVE,
   archiveDb,
+  CHATS_CHANGED,
+  COPY_NOW_DIR,
   MESSAGES_ARRIVED,
   matrixArchive,
 } from "../sources/archived";
+import type { Copied } from "../sources/contract";
 import { NETWORKS } from "../sources/networks";
 import { copyWhatsapp, WHATSAPP_SCHEMA } from "../sources/whatsapp";
 import { importWhatsappExports } from "../sources/whatsapp-export";
@@ -166,12 +176,12 @@ export async function archiveFailing(now = clock().getTime()) {
   );
 }
 
-/** A failed stamp fails no copy: the readers' own timers still come. */
-function markMessagesArrived() {
+/** Touches one of the archive's stamps (`MESSAGES_ARRIVED`, `CHATS_CHANGED`). A failed stamp fails no copy: the readers' own timers still come. */
+function touch(stamp: string, step: string) {
   try {
-    writeFileSync(MESSAGES_ARRIVED, "");
+    writeFileSync(stamp, "");
   } catch (e) {
-    log("run.error", { ...errorOf(e), step: "archive.messages_arrived" });
+    log("run.error", { ...errorOf(e), step });
   }
 }
 
@@ -183,12 +193,15 @@ const copying = new Set<string>();
  * async one runs on without holding the others, and the next pass skips it until it ends. The promise ends with all.
  */
 export function copyAll(failing: Set<string>, stores = keptStores()) {
-  const ended = ({ kind, name }: Archived, copied: number) => {
+  const ended = ({ kind, name }: Archived, copied: Copied) => {
     if (failing.delete(name)) {
       log("run.end", { step: `archive.${name}` });
     }
-    if (copied > 0 && (kind === "chat" || kind === "mail")) {
-      markMessagesArrived();
+    if (copied.messages > 0 && (kind === "chat" || kind === "mail")) {
+      touch(MESSAGES_ARRIVED, "archive.messages_arrived");
+    }
+    if (copied.chatRows > 0) {
+      touch(CHATS_CHANGED, "archive.chats_changed");
     }
   };
   const failed = (name: string, error: unknown) => {
@@ -243,6 +256,65 @@ const sleepUntil = (ms: number, signal?: AbortSignal) =>
     signal?.addEventListener("abort", onAbort, { once: true });
   });
 
+/** A store copied on a copy ask is copied on another at most this often: asks inside it coalesce into one copy after it. */
+const COPY_ASK_EVERY_MS = 1000;
+
+const stampsIn = (dir: string) => {
+  try {
+    return readdirSync(dir)
+      .filter((n) => n.endsWith(".stamp"))
+      .map((n) => [n, readFileStamp(join(dir, n))] as const);
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Hears the copy asks (`COPY_NOW_DIR`, glossary "copy ask") and copies only the stores whose stamp moved since it last
+ * looked, each at most once per `COPY_ASK_EVERY_MS` (asks inside it coalesce into one copy after it). Returns its stop.
+ */
+export function onCopyAsks(
+  copy: (stores: CopyingStore[]) => Promise<void>,
+  stores: () => CopyingStore[],
+  dir = COPY_NOW_DIR
+) {
+  mkdirSync(dir, { recursive: true });
+  const looked = new Map(stampsIn(dir));
+  const copiedAt = new Map<string, number>();
+  return onFileChange({
+    debounceMs: 20,
+    dir,
+    fallbackMs: MIN,
+    job: "archive.copy-asks",
+    named: (n) => n.endsWith(".stamp"),
+    run: async () => {
+      const now = realTime();
+      const due: CopyingStore[] = [];
+      const waits: number[] = [];
+      for (const [file, stamp] of stampsIn(dir)) {
+        if (isSameStamp(looked.get(file), stamp)) {
+          continue;
+        }
+        const store = stores().find((s) => `${s.name}.stamp` === file);
+        const wait = COPY_ASK_EVERY_MS - (now - (copiedAt.get(file) ?? 0));
+        if (store && wait > 0) {
+          waits.push(wait);
+          continue;
+        }
+        looked.set(file, stamp);
+        if (store) {
+          copiedAt.set(file, now);
+          due.push(store);
+        }
+      }
+      if (due.length > 0) {
+        await copy(due);
+      }
+      return waits.length > 0 ? { againInMs: Math.min(...waits) } : undefined;
+    },
+  });
+}
+
 export interface ArchiveLoopOptions {
   failing: Set<string>;
   keepOpen?: () => Promise<void>;
@@ -271,8 +343,8 @@ export async function runArchiveLoop({
 }: ArchiveLoopOptions): Promise<void> {
   const wait = sleep ?? (() => sleepUntil(5000, signal));
   const pending = new Set<Promise<void>>();
-  const launch = () => {
-    const pass = copyAll(failing, stores()).then(
+  const launch = (some = stores()) => {
+    const pass = copyAll(failing, some).then(
       () => undefined,
       (error) => {
         console.error(clock().toISOString(), "archive", error);
@@ -289,6 +361,7 @@ export async function runArchiveLoop({
     readExports();
     return;
   }
+  const stopAsks = onCopyAsks(launch, stores);
   try {
     launch();
     readExports();
@@ -303,6 +376,7 @@ export async function runArchiveLoop({
       readExports();
     }
   } finally {
+    stopAsks();
     await Promise.allSettled(pending);
   }
 }
@@ -444,7 +518,7 @@ export async function archiveCommand(args: string[]): Promise<number> {
     }
     await hold("archive");
     console.log(
-      `${copyWhatsapp(folder, ARCHIVE, clock().getTime(), true)} new WhatsApp message versions`
+      `${copyWhatsapp(folder, ARCHIVE, clock().getTime(), true).messages} new WhatsApp message versions`
     );
     return 0;
   }

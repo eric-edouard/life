@@ -196,5 +196,8 @@ export const phoneSource: Descriptor = {
   read: readPhone,
   readEnded: (since, through) => readEndedPhoneCalls(since, through),
   silentAfter: 72 * HOUR,
-  store: { copies: "calls", copy: copyPhone },
+  store: {
+    copies: "calls",
+    copy: () => ({ chatRows: 0, messages: copyPhone() }),
+  },
 };

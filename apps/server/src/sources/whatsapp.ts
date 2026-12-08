@@ -12,6 +12,7 @@ import {
   archiveCheckpointPath,
   archiveDb,
   insertAll,
+  messageDetailsOf,
   newestArchived,
   openArchive,
   phoneMap,
@@ -19,7 +20,7 @@ import {
   readArchived,
 } from "./archived";
 import { PHONE_WRITTEN } from "./contacts";
-import { sourceFile } from "./contract";
+import { type Copied, sourceFile } from "./contract";
 import { fromAppleS, toAppleS } from "./imessage";
 import {
   BRIDGES,
@@ -29,6 +30,7 @@ import {
   withBridgeDb,
 } from "./matrix-homeserver";
 import { isBridgeAdded } from "./matrix-login";
+import { copyWhatsappDetails, fillWhatsappDetails } from "./whatsapp-details";
 import {
   hasPhoneCallsTable,
   type WhatsappRow,
@@ -533,6 +535,7 @@ export const WHATSAPP_SCHEMA = `create table if not exists messages (
     at text not null, type integer not null, text text not null, media text not null, seenAt text not null);
   create index if not exists messages_by_id on messages (chat, id);
   create index if not exists messages_by_chat_at on messages (chat, at);
+  ${messageDetailsOf("id")};
   drop view if exists deleted;
   create view deleted as
     select m.*, d.seenAt as deletedSeenAt from messages m
@@ -581,14 +584,17 @@ function nativeWindowStartMs(
   return Math.min(now, anchor) - WINDOW_S * SECOND;
 }
 
-/** Copies new and changed messages (and their media) into the archive. Returns how many versions were new. */
+/**
+ * Copies new and changed messages (and their media) into the archive, with their details (`sources/whatsapp-details.ts`):
+ * those of the rows it read, then, on a routine pass, a slice of the one-time fill of the older ones.
+ */
 export function copyWhatsapp(
   source = WHATSAPP,
   dir = ARCHIVE,
   now = clock().getTime(),
   isFull = false,
   checkpointPath = archiveCheckpointPath("whatsapp", dir)
-): number {
+): Copied {
   const archive = openWhatsapp(dir);
   const whatsapp = openReadOnly(join(source, "ChatStorage.sqlite"));
   try {
@@ -695,11 +701,14 @@ export function copyWhatsapp(
         copyFileSync(from, to, constants.COPYFILE_FICLONE);
       }
     }
+    const chatRows =
+      copyWhatsappDetails(whatsapp, archive, since, seenAt) +
+      (isFull ? 0 : fillWhatsappDetails(whatsapp, archive, dir, seenAt));
     // Only a completed routine/initial native copy advances the checkpoint (never an explicit older-backup import).
     if (!isFull) {
       writeJson(checkpointPath, { completedAt: now });
     }
-    return added;
+    return { chatRows, messages: added };
   } finally {
     whatsapp.close();
     archive.close();

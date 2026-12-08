@@ -782,6 +782,26 @@ full-text table `unit_search` (title, a chapter's or repo-day's summary, verdict
 episodes' day files (`readEpisodesWith`, `memory/person-episodes.ts`). Delete it (with its
 `-wal` and `-shm` files) any time. Agents read it, and the pages, through `bun life memory search|fetch|day|person|area|topics|decisions|chats|places` (read-only).
 
+## The archive's chat rows (not in memory/)
+
+Beside each chat archive's `messages` (`archive/<source>.sqlite`), appended by the archive process only, read only by
+the chat page; nothing of them reaches units (`sources/memory-reads-unchanged.test.ts`):
+
+- `reactions` (bridged stores): one row per version of a chat reaction, `{chat, eventId, onEventId, sender, fromMe, key,
+  at, removed, seenAt}`, unique `(chat, eventId, removed)`: added, then `removed = 1` for its redaction; removed whenever
+  such a row exists, whatever the order. WhatsApp's and iMessage's are read live, never copied.
+- `stickers` (bridged stores): one row per version of a sticker (an `m.sticker`, never a `messages` row), `{chat,
+  eventId, stream, sender, fromMe, at, alt, file, removed, seenAt}`, `file` JSON `{url, mime, name, size, w, h}`, unique
+  `(chat, eventId, removed)` as `reactions`.
+- `message_details` (bridged and WhatsApp stores): one row per message version that carries details or is an edit,
+  `{chat, eventId|id, stream, editedAt, replyTo, kind, preview, thumbnail, seenAt}`; `stream` the version's own order
+  (a bridged event's stream ordering; WhatsApp: the archive rowid of the message's first version), `editedAt` an edit's
+  own time (bridged), `kind` `gif` or `voice` (bridged; WhatsApp's is its row's type), `preview` JSON `{url, title,
+  description, image}`. Read per field by `stream`, never by rowid; no unique key, every write deduped
+  (`insertDetails`, `sources/archived.ts`).
+
+The one-time backfill (bridged) and fill (WhatsApp) of these rows keep their cursors in `LIFE_STATE_DIR/archive-<source>-details.json`.
+
 ## The open-matter index (not in memory/)
 
 `derived/memory/matter-index.json` (`memory/matters/matter-index.ts`): the matter log's open and closing matters as

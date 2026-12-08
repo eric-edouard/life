@@ -82,5 +82,8 @@ export const gmailSource: Descriptor = {
   send: gmailSend(),
   setupBy: "google",
   silentAfter: 12 * HOUR,
-  store: { copies: "messages", copy: copyGmail },
+  store: {
+    copies: "messages",
+    copy: async () => ({ chatRows: 0, messages: await copyGmail() }),
+  },
 };
