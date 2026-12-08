@@ -151,6 +151,16 @@ const macSteps: Record<string, string[]> = {
     ".build/kit",
     "--quiet",
   ],
+  // What Life.app decodes (`LifeAppWire`), against the fixtures the server's tests write; after the build, so Sparkle is there.
+  "swift test life": [
+    "swift",
+    "test",
+    "--package-path",
+    lifeMac,
+    "--scratch-path",
+    ".build/life-mac",
+    "--quiet",
+  ],
   "swift test mac": [
     "swift",
     "test",
@@ -222,12 +232,13 @@ if (passed) {
     }
   }
 } else if (swift) {
-  // The three Swift builds and xcodebuild each take every core: one after another, so they and the server tests are not
+  // The Swift builds and tests and xcodebuild each take every core: one after another, so they and the server tests are not
   // all starved at once (load 188 with 0% idle at a landing, 21 Nov).
   const SERIAL = [
     "swift test",
     "swift test mac",
     "swift build life",
+    "swift test life",
     "xcodebuild",
   ];
   const quoted = (cmd: string[]) =>

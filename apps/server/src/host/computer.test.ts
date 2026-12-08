@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import {
   computerLineOf,
   freeSpaceOf,
   isCapable,
   LOCAL_LANGUAGES,
+  macComputerOf,
 } from "./computer";
 
 test("the line names the Mac, its chip without Apple, its memory and its free space", () => {
@@ -33,4 +35,19 @@ test("only an Apple chip, macOS 14 and 16 GB of memory can hear his voice", () =
   expect(isCapable({ ...apple, gigabytes: 8 })).toBe(false);
   expect(LOCAL_LANGUAGES).toContain("English");
   expect(LOCAL_LANGUAGES).not.toContain("Thai");
+});
+
+test("a Mac's `life computer` answer, as Life.app decodes it (its LifeAppWireTests read this fixture)", () => {
+  expectWire(
+    "life_computer",
+    macComputerOf(
+      {
+        chip_type: "Apple M2",
+        machine_name: "MacBook Air",
+        physical_memory: "16 GB",
+      },
+      "15.1\n",
+      "212 GB"
+    )
+  );
 });

@@ -1,4 +1,5 @@
 import AppKit
+import LifeAppWire
 import Observation
 
 /// What launchd did for the owner's checkout, for the app: the helper commands the helper says a host keeps running

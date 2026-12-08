@@ -1,4 +1,5 @@
 import AppKit
+import LifeAppWire
 import SwiftUI
 
 /// Step 1, this Mac: what it is, whether it can hear his voice itself, and the answer that starts Life.

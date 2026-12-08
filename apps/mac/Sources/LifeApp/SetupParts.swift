@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage.CIFilterBuiltins
+import LifeAppWire
 import SwiftUI
 
 /// One step's page (the design's `.page`): padding 8/56/28, a scrolling body whose parts rise in one after another, and the

@@ -1,0 +1,123 @@
+[
+  {
+    "group": "ai",
+    "howFarBack": {
+      "choices": [
+        {
+          "from": "2026-08-29",
+          "label": "The last 3 months",
+          "hours": 0.2853035,
+          "tokens": 570607,
+          "usd": 0.08559105
+        },
+        {
+          "from": "2025-11-28",
+          "label": "The last year",
+          "pick": true,
+          "hours": 1.14435,
+          "tokens": 2288700,
+          "usd": 0.343305
+        },
+        {
+          "from": "2014-05-02",
+          "label": "Everything",
+          "hours": 14.4,
+          "tokens": 28800000,
+          "usd": 4.32
+        }
+      ],
+      "picked": "2025-11-28"
+    },
+    "icon": "openrouter",
+    "id": "ai",
+    "name": "OpenRouter",
+    "privacy": "What Life reads goes to OpenRouter, only to hosts that keep no data, paid from your OpenRouter credits.",
+    "requirements": [
+      {
+        "name": "OPENROUTER_API_KEY",
+        "opens": "https://openrouter.ai",
+        "done": true,
+        "kind": "key"
+      },
+      {
+        "kind": "credits",
+        "with": "openrouter",
+        "done": true
+      }
+    ],
+    "state": "working",
+    "value": {
+      "answer": "Ana's invoice, the trip dates and the review you owe Sam.",
+      "ask": "What matters this week?"
+    }
+  },
+  {
+    "group": "sources",
+    "icon": "notes",
+    "id": "source:notes",
+    "name": "Notes",
+    "privacy": "Read on this computer from the Notes app's store; what Life reads goes to the AI you chose, and turning the source off stops it.",
+    "requirements": [
+      {
+        "check": "full_disk_access",
+        "kind": "permission",
+        "done": false
+      }
+    ],
+    "state": "off",
+    "value": {
+      "answer": "Your note from 4 October: the order for Sam's birthday, to collect at 10.",
+      "ask": "What did I write down about the bakery?"
+    }
+  },
+  {
+    "group": "sources",
+    "icon": "gmail",
+    "id": "source:gmail",
+    "isHiddenInSetup": true,
+    "name": "Gmail",
+    "privacy": "Read from Gmail by this computer with your own Google sign-in; Google Contacts' names come with it; what Life reads goes to the AI you chose, and turning the source off stops both.",
+    "requirements": [
+      {
+        "kind": "sign_in",
+        "with": "google",
+        "done": false
+      }
+    ],
+    "state": "off",
+    "value": {
+      "answer": "Ana wrote on Monday about the invoice; you said you would send it that week.",
+      "ask": "What did Ana write me about the invoice?"
+    }
+  },
+  {
+    "backfill": "reading 2019, about 3 hours left",
+    "bridgeLinked": false,
+    "group": "messaging",
+    "holds": "48,000 messages since 2014",
+    "icon": "telegram",
+    "id": "network:telegram",
+    "name": "Telegram",
+    "needsSignIn": true,
+    "privacy": "Signed in through Life's bridge on this computer: your Telegram messages come straight to it, then what Life reads goes to the AI you chose.",
+    "requirements": [
+      {
+        "kind": "key",
+        "name": "telegram",
+        "opens": "https://my.telegram.org",
+        "done": false
+      },
+      {
+        "kind": "sign_in",
+        "with": "network",
+        "done": false
+      }
+    ],
+    "state": "waiting_on_user",
+    "value": {
+      "answer": "Sam's message: the link to the new docs, on Tuesday.",
+      "ask": "What did Sam send in the channel?"
+    },
+    "why": "Add your key from my.telegram.org."
+  }
+]

@@ -9,6 +9,7 @@ import {
 import { join } from "node:path";
 import { readSettings, setSettings } from "../core/settings";
 import { BRIDGES, readLogins } from "../sources/matrix";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import { refuseBridgesOn } from "./bridges";
 import { HOLD, NetworkSignIn, signInToNetwork } from "./network-sign-in";
 
@@ -210,6 +211,8 @@ test("Telegram pending app_keys are returned before reading logins, then saved a
       type: "app_keys",
     },
   });
+  // Life.app's LifeAppWireTests decode this step.
+  expectWire("network_sign_in_step", step);
 
   const next = await signInToNetwork(
     {

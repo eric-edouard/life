@@ -4,17 +4,22 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
 
 - `Sources/LifeApp`: the app, one line each:
   - `LifeApp.swift`: the app and its one scene (the menu bar item), Sparkle's updater, and setup's first opening.
-  - `SetupWindow.swift`: the setup window, its model (`Setup`), its steps and the state a flow runs through.
+  - `SetupWindow.swift`: the setup window, its model (`Setup`), its steps and the state a flow runs through;
+    `SetupAI.swift`, `SetupLanguages.swift` and `SetupSources.swift` hold its steps 3, 4, 5 and 6.
   - `SetupSteps.swift`: one view per setup step, from this Mac to his phone.
   - `SetupParts.swift`: the pieces the steps are drawn from (the page, its parts, the question, the cards, the rows).
   - `MenuBar.swift`: the menu-bar window (one row per integration that is on, the Voice export and import, setup and Quit)
     and the L in the menu bar, with the flag's dot while something is broken.
-  - `Integration.swift`: one integration as `/status/integrations` serves it, its state, its helpers and its icon.
+  - `IntegrationIcon.swift`: an integration's icon.
+  - `NetworkSignIn.swift`: a messaging sign-in, step by step; `NetworkSignInView.swift` its window and web view.
   - `Brand.swift`: Life's colours, type, radii and the L, copied from `assets/brand/tokens.css` (`docs/brand.md`).
   - `Helper.swift`: runs the helper with `LIFE_CODE_DIR`, `LIFE_OWNER_DATA_DIR` and `LIFE_STATE_DIR` (Life's secrets are
-    files there), and decodes its `app` and `computer` answers and the gateway's status reads.
+    files there), and reads its `app` and `computer` answers.
   - `Supervisor.swift`: keeps the helper commands a host keeps running (`supervised`), starts the nightly tick at its
     interval, and reads `life app` and the integrations every minute.
+- `Sources/LifeAppWire`: what the app decodes (Foundation only): `life app` and `life computer`'s answers, the gateway's
+  status reads (`Status`, `Integration`) and a network sign-in's request, step and reply. `Tests/LifeAppWireTests` decodes
+  the fixtures the server's tests write (`apps/voice/fixtures/wire/life/`), so a shape changed on one side fails the gate.
 - `Sources/LifeEventKit`: `life-eventkit`, the permissions helper: one-shot commands for an access card (`access status|ask`) and the Past calendar through EventKit.
 - The app never reads Life's files: it asks the helper (`life app`, `life settings`, …).
 

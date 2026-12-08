@@ -1,4 +1,5 @@
 import AppKit
+import LifeAppWire
 import Observation
 import ServiceManagement
 import SwiftUI
@@ -108,8 +109,6 @@ final class Setup {
 
   /// The languages setup offers, in the design's order, plus Other for languages outside local speech and Thai routing.
   static let languages = ["English", "French", "German", "Spanish", "Thai", "Italian", "Portuguese", "Other"]
-  /// Fallback list until `life computer` answers with `localLanguages`.
-  private static let fallbackLocalLanguages = ["English", "French", "German", "Spanish", "Italian", "Portuguese"]
   /// What each Mac reports for a language (`Locale`), so the Mac's own language starts ticked.
   private static let languageCodes = [
     "en": "English", "fr": "French", "de": "German", "es": "Spanish", "th": "Thai", "it": "Italian",
@@ -117,10 +116,6 @@ final class Setup {
   ]
   /// The three answers of "How far back", by the range's place: the helper offers exactly these three ranges.
   static let farAnswers = ["Read 3 months", "Read the last year", "Read everything"]
-  /// The Mac's own language, named in English: Life writes his memory in it.
-  private static let memoryLanguage =
-    Locale(identifier: "en").localizedString(
-      forLanguageCode: Locale.current.language.languageCode?.identifier ?? "en") ?? "English"
 
   let supervisor: Supervisor
 
@@ -131,16 +126,16 @@ final class Setup {
   var email = ""
   var phone = ""
   // Step 3: how Life thinks.
-  private(set) var ai: AIPick?
+  var ai: AIPick?
   /// Whether the AI's pick still has to be started: the command `pick` chose, run before its flow's first line and again
   /// by that line's fix, cleared once the command worked.
-  private var needsAICommand = false
+  var needsAICommand = false
   // Step 4: his languages, and ElevenLabs' key when it is needed.
   var langs: Set<String> = []
   private(set) var voiceKeySet = false
-  private(set) var isStartingVoice = false
+  var isStartingVoice = false
   var elevenKey = ""
-  private(set) var elevenWhy: String?
+  var elevenWhy: String?
   // Step 5: what Life reads.
   var ticked: Set<String> = []
   var say: [String] = []
@@ -321,7 +316,7 @@ final class Setup {
   }
 
   /// What voice says of itself (`life voice status`): its ElevenLabs key is set when it says so.
-  private func readVoiceKey() async {
+  func readVoiceKey() async {
     struct Voice: Decodable { let elevenLabsKey: Bool? }
     let out = await Helper.run(["voice", "status"]).out
     voiceKeySet = (try? JSONDecoder().decode(Voice.self, from: Data(out.utf8)))?.elevenLabsKey == true
@@ -397,212 +392,6 @@ final class Setup {
   func begin() {
     try? SMAppService.mainApp.register()
     advance()
-  }
-
-  // MARK: - Step 3: how Life thinks
-
-  /// He picked how Life thinks: the flow's lines, then the command it starts with. A tap while the flow runs changes
-  /// nothing, since two commands would race for the same settings.
-  func pick(_ pick: AIPick) async {
-    guard flows["ai"]?.running != true else { return }
-    ai = pick
-    needsAICommand = true
-    flows["ai"] = Flow(lines: aiLines(pick))
-    await runFlow("ai")
-  }
-
-  /// Strips spaces and punctuation from a phone input; valid when it matches E.164 (`+<6–15 digits>`).
-  static func cleanPhone(_ raw: String) -> String {
-    raw.trimmed.replacingOccurrences(of: #"[\s().-]+"#, with: "", options: .regularExpression)
-  }
-
-  var hasInvalidPhone: Bool {
-    guard !phone.trimmed.isEmpty else { return false }
-    return Self.cleanPhone(phone).wholeMatch(of: /^\+\d{6,15}$/) == nil
-  }
-
-  /// The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name,
-  /// his email, optional phone and the Mac's language.
-  private var aiCommand: [String]? {
-    guard let ai else { return nil }
-    if supervisor.info?.started == true { return ["ai", ai.rawValue] }
-    let normalized = Self.cleanPhone(phone)
-    let phoneArgs = !normalized.isEmpty && !hasInvalidPhone ? ["--phone", normalized] : []
-    return ["init", "--name", name, "--engine", ai.rawValue, "--language", Self.memoryLanguage]
-      + (email.trimmed.isEmpty ? [] : ["--email", email.trimmed])
-      + phoneArgs
-  }
-
-  /// Step 3's lines, in the design's order: Claude found or installed and signed in, then OpenRouter's key, its credits
-  /// and a first word with DeepSeek. A failed line stops the flow until its fix runs it again.
-  private func aiLines(_ pick: AIPick) -> [FlowLine] {
-    var lines: [FlowLine] = []
-    if pick != .openrouter { lines += claudeLines() }
-    if pick != .claude { lines += openRouterLines() }
-    return lines
-  }
-
-  /// Claude Code, on this Mac or installed here, then his own sign-in: the helper's `sign-in` commands do both, so the
-  /// app only reads their lines.
-  private func claudeLines() -> [FlowLine] {
-    [
-      FlowLine(
-        text: "Claude Code, found on this Mac", wait: "Checking…", why: "Claude Code didn't install.",
-        fix: "Try again"
-      ) { [weak self] in
-        let code = await Helper.stream(["sign-in", "claude", "install"]) { line in
-          if line == "installing" {
-            self?.reword("ai", at: 0, text: "Install Claude Code", wait: "Installing…")
-          }
-        }
-        return code == 0 ? .done : .failed(nil)
-      },
-      FlowLine(
-        text: "Sign in to Claude", wait: "Waiting for you to sign in…",
-        why: "You didn't finish signing in to Claude.", fix: "Try again"
-      ) {
-        let code = await Helper.stream(["sign-in", "claude"]) { _ in }
-        return code == 0 ? .done : .failed(nil)
-      },
-    ]
-  }
-
-  /// OpenRouter's key and its $10 of credits, then the first word DeepSeek answers: the flow that makes a memory possible.
-  private func openRouterLines() -> [FlowLine] {
-    [
-      FlowLine(
-        text: "Sign in to OpenRouter, or make an account",
-        wait: "Waiting for you to allow Life…",
-        why: "You didn't allow Life on OpenRouter.", fix: "Try again"
-      ) { [weak self] in
-        guard let self else { return .failed(nil) }
-        let code = await Helper.stream(["sign-in", "openrouter"]) { line in
-          guard line.hasPrefix("open: "), let page = URL(string: String(line.dropFirst(6))) else { return }
-          self.open(page, in: "ai")
-        }
-        guard code == 0 else { return .failed(nil) }
-        // Back he comes, from the browser he allowed Life in.
-        NSApp.activate()
-        await self.supervisor.restart()
-        return .done
-      },
-      FlowLine(
-        text: "Add $10 of credits to start", wait: "Waiting for your credits…",
-        why: "No credits yet: the payment didn't go through.", fix: "Open the payment again"
-      ) { [weak self] in
-        guard let self else { return .failed(nil) }
-        self.open(URL(string: "https://openrouter.ai/settings/credits")!, in: "ai")
-        // The balance decides, read every few seconds for ten minutes; Life comes back to the front once it's in.
-        for _ in 0..<200 {
-          await self.supervisor.refresh()
-          if self.creditsDone {
-            NSApp.activate()
-            return .done
-          }
-          try? await Task.sleep(for: .seconds(3))
-        }
-        return .failed(nil)
-      },
-      FlowLine(
-        text: "A first word with DeepSeek", wait: "Asking…", why: "DeepSeek didn't answer yet.",
-        fix: "Try again"
-      ) { [weak self] in
-        guard let self else { return .failed(nil) }
-        for _ in 0..<40 {
-          await self.supervisor.refreshIntegrations()
-          if self.aiIntegration?.state == .working { return .done }
-          try? await Task.sleep(for: .seconds(3))
-        }
-        return .failed(nil)
-      },
-    ]
-  }
-
-  /// A page a line waits on, in his default browser; the flow keeps it for the link to his other browsers.
-  private func open(_ page: URL, in flow: String) {
-    flows[flow]?.opened = page
-    Browser.open(page)
-  }
-
-  /// Where he makes his ElevenLabs key: the page the voice flow opens, and the one its link opens again.
-  static let elevenLabsKeys = URL(string: "https://elevenlabs.io/app/settings/api-keys")!
-
-  /// Whether OpenRouter's credits reached Life: the AI integration's own `credits` requirement is done.
-  private var creditsDone: Bool {
-    aiIntegration?.requirements.contains { $0.kind == "credits" && $0.done } == true
-  }
-
-  // MARK: - Step 4: his languages
-
-  /// The languages local speech handles on this Mac, read from `life computer`.
-  var localLanguages: [String] {
-    mac?.localLanguages ?? Self.fallbackLocalLanguages
-  }
-
-  /// The languages he ticked that this Mac can't hear: what ElevenLabs hears.
-  var hearsElsewhere: [String] {
-    Self.languages.filter { langs.contains($0) && !localLanguages.contains($0) }
-  }
-
-  /// Voice's language mode (its `transcriber` switch) from his languages: all on this Mac, ElevenLabs for Thai
-  /// (`speech` mode routes Thai turns only), or ElevenLabs whole when this Mac can't hear locally or Other is ticked.
-  var languageMode: String {
-    if mac?.capable != true || langs.contains("Other") { return "scribe" }
-    return hearsElsewhere.isEmpty ? "local" : "speech"
-  }
-
-  /// A language's pill: ticking one is the whole answer, so it is taken at once (keeping at least one ticked).
-  func toggle(_ language: String) {
-    if langs.contains(language) {
-      if langs.count > 1 { langs.remove(language) }
-    } else {
-      langs.insert(language)
-    }
-  }
-
-  /// "Set up ElevenLabs": their API keys page in his browser, then the field where he pastes his key.
-  func setUpElevenLabs() async {
-    flows["voice"] = Flow(lines: [
-      FlowLine(text: "Sign in to ElevenLabs, or make an account") {
-        Browser.open(Self.elevenLabsKeys)
-        return .done
-      }
-    ])
-    await runFlow("voice")
-  }
-
-  /// The Save chip under the key field: voice keeps the key (`voice key elevenLabsKey`, on stdin, never an argument),
-  /// and its own words are the line's why when it fails.
-  func saveElevenLabsKey() async {
-    let saved = await Helper.run(["voice", "key", "elevenLabsKey"], input: elevenKey)
-    guard saved.code == 0 else {
-      elevenWhy = saved.err.trimmed.isEmpty ? "That key didn't work." : saved.err.trimmed
-      return
-    }
-    elevenWhy = nil
-    elevenKey = ""
-    await readVoiceKey()
-  }
-
-  /// The languages answered: voice starts on this Mac (`life voice start`; its own words show in the menu if it can't),
-  /// and the pendant becomes a source Life reads.
-  func startVoice() async {
-    guard !isStartingVoice else { return }
-    isStartingVoice = true
-    defer { isStartingVoice = false }
-    _ = await Helper.run(["voice", "start"])
-    _ = await Helper.run(["voice", "language-mode", languageMode])
-    if await addSources(["voice"]) { await supervisor.restart() }
-    advance()
-  }
-
-  /// The ElevenLabs lines when voice already has its key: both show done, as if he had just given it.
-  var elevenDone: Flow {
-    Flow(
-      lines: [
-        FlowLine(text: "Sign in to ElevenLabs, or make an account"),
-        FlowLine(text: "Paste your key here"),
-      ], at: 2)
   }
 
   // MARK: - Step 7: how far back
@@ -762,12 +551,5 @@ final class Setup {
       flow.at += 1
     }
     flow.running = false
-  }
-
-  /// A line whose words depend on what it found (Claude Code, there or not) says so before it goes on.
-  private func reword(_ key: String, at index: Int, text: String, wait: String) {
-    guard let flow = flows[key], flow.lines.indices.contains(index) else { return }
-    flow.lines[index].text = text
-    flow.lines[index].wait = wait
   }
 }

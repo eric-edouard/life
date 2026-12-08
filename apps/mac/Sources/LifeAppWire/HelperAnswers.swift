@@ -1,0 +1,31 @@
+import Foundation
+
+/// The helper's `app` answer (`apps/server/src/host/app-answer.ts`): what the app knows about this Mac without reading
+/// Life's files.
+public struct Info: Decodable, Sendable {
+  public struct Owner: Decodable, Sendable {
+    public let name: String
+    public let email: String?
+    public let phone: String?
+  }
+
+  public let started: Bool
+  /// The owner's persisted name, email and phone from truth/people.yaml once started.
+  public let owner: Owner?
+  /// No phone paired means setup never finished: the app opens its window.
+  public let phonePaired: Bool
+  /// How often the nightly's due work runs, and how long a stopped helper command waits before it starts again.
+  public let nightlyEveryMinutes: Int
+  public let restartAfterSeconds: Int
+  /// The helper commands the host keeps running, each as its arguments (`supervisedOf`, host/supervised.ts).
+  public let supervised: [[String]]
+  public let status: Status
+}
+
+/// What this computer is (`life computer`, `apps/server/src/host/computer.ts`): its line for setup's first step, whether
+/// it can hear his voice itself, and which languages local speech handles.
+public struct Computer: Decodable, Sendable {
+  public let line: String
+  public let capable: Bool
+  public let localLanguages: [String]?
+}

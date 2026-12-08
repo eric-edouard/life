@@ -14,8 +14,12 @@ let package = Package(
     // Sparkle's release build, fetched and checked by `scripts/app.ts` (SwiftPM's own download stalls here).
     .binaryTarget(name: "Sparkle", path: "Frameworks/Sparkle.xcframework"),
     .executableTarget(
-      name: "LifeApp", dependencies: ["Sparkle"], path: "Sources/LifeApp",
+      name: "LifeApp", dependencies: ["Sparkle", "LifeAppWire"], path: "Sources/LifeApp",
       linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
+    // What the app decodes from the helper and the gateway (Foundation only), tested against the fixtures the server's
+    // tests write (`apps/voice/fixtures/wire/life/`).
+    .target(name: "LifeAppWire", path: "Sources/LifeAppWire"),
+    .testTarget(name: "LifeAppWireTests", dependencies: ["LifeAppWire"], path: "Tests/LifeAppWireTests"),
     // A one-shot command: its top-level state is single-threaded.
     .executableTarget(
       name: "LifeEventKit", path: "Sources/LifeEventKit",
