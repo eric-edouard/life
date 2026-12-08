@@ -299,8 +299,8 @@ test("after a turn the desk commits the agent's home and the assignment's folder
   gitOut(repo, ["init", "-q"]);
   gitOut(repo, ["config", "user.email", "test@example.test"]);
   gitOut(repo, ["config", "user.name", "Test"]);
-  mkdirSync(join(repo, "personal"));
-  writeFileSync(join(repo, "personal", "AGENTS.md"), "Test rules");
+  mkdirSync(join(repo, "worker"));
+  writeFileSync(join(repo, "worker", "AGENTS.md"), "Test rules");
   writeFileSync(join(repo, "elsewhere.md"), "not the desk's");
   const was = settings().desk;
   setSettings({ desk: { agentsRepo: repo, runtimes: {} } });
@@ -308,7 +308,7 @@ test("after a turn the desk commits the agent's home and the assignment's folder
     const { desk, end } = setup();
     const id = register(desk, {
       brief: "Test brief",
-      role: "personal",
+      folder: join(repo, "worker"),
       runtime: "fake",
     });
     await wakeDue(desk);
@@ -324,10 +324,7 @@ test("after a turn the desk commits the agent's home and the assignment's folder
     );
     expect(
       gitOut(repo, ["show", "--name-only", "--format="]).split("\n").toSorted()
-    ).toEqual([
-      `assignments/${asgOf(desk, id)}/NOTES.md`,
-      "personal/AGENTS.md",
-    ]);
+    ).toEqual([`assignments/${asgOf(desk, id)}/NOTES.md`, "worker/AGENTS.md"]);
   } finally {
     setSettings({ desk: was ?? null });
   }
@@ -703,8 +700,7 @@ test("a card on a step its assignment's matter shares with a smaller matter is f
 // Regression: a closed assignment kept its anchors, so it refused its agent's other assignment a step it can never ask on.
 test("a step goes to its sibling assignment while that one is open, and is free once it closes", async () => {
   const { desk, id, onA, own } = await twoAssignments();
-  // The Personal agent takes a matter under no project: once A closes, its own assignment.
-  desk.db.run("update agent set role = 'personal' where id = ?", [id]);
+  // The worker takes a matter under no project: once A closes, its own assignment.
   await withMatters(MATTERS, async () => {
     const { id: first } = await askDecision(desk, own(), yesNo("obs_a1"));
     expect(assignmentOfDecision(desk.db, { agent: id, id: first })).toBe(

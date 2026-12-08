@@ -53,8 +53,7 @@ export function intentionLineOf(steps: readonly string[]) {
 }
 
 /**
- * The records of the other open assignments under projects `ids` (by their matter's projects in `book`, or their
- * agent's own project), for a packet, read-only: each one's subject, newest plan's steps and last note line.
+ * The records of the other open assignments under projects `ids` (by their matter's projects in `book`), for a packet, read-only: each one's subject, newest plan's steps and last note line.
  * Never their sessions.
  */
 /** Formats one sibling open assignment under `ids` as a read-only packet line, or null if unrelated. */
@@ -75,16 +74,14 @@ function otherProjectLineOf(
     (steps.length > 0
       ? matterOfSteps(book, steps, o.matter_id ?? undefined)
       : undefined);
-  const projects =
-    v?.projects ?? (steps.length === 0 && a.project ? [a.project] : []);
-  if (!projects.some((p) => ids.includes(p))) {
+  if (!v?.projects.some((p) => ids.includes(p))) {
     return null;
   }
   const plan =
     list.findLast((d) => d.plan && assignmentOfDecision(db, d) === o.id)
       ?.plan ?? [];
   const last = readNotes(o).trim().split("\n").at(-1) ?? "";
-  return `- \`${o.id}\` on ${v ? `${v.name} (${v.id})` : `project ${a.project}`}; its plan: ${plan.map((x) => x.text).join("; ") || "none"}; its last note: ${clip(last, OTHER_NOTE_CHARS) || "none"}`;
+  return `- \`${o.id}\` on ${v.name} (${v.id}); its plan: ${plan.map((x) => x.text).join("; ") || "none"}; its last note: ${clip(last, OTHER_NOTE_CHARS) || "none"}`;
 }
 
 export function othersOnProjectsOf(

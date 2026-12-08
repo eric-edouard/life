@@ -3,7 +3,6 @@ import { DAY, HOUR, MIN } from "../core/clock";
 import { type AgentRole, capabilitiesOf } from "../core/names";
 import { isOwnLife } from "../core/platform";
 import {
-  agentRowsOnProjects,
   agentRowsOnSteps,
   agentsEndedSince,
   droppedEventsSince,
@@ -25,6 +24,7 @@ import {
   MAX_ACTIVE,
   modelOf,
   readNotes,
+  roleOf,
   type TurnRow,
 } from "../desk-store/desk-read";
 import { runtimeBlocksOf, runtimeFallbackOf } from "../desk-store/move-read";
@@ -110,8 +110,7 @@ export interface AgentNow {
   notStarted: string | null;
   /** How it ended, when it did. */
   outcome: string | null;
-  project: string | null;
-  /** Its standing role (`personal`, `caretaker`): what the app calls it ("the Personal agent"); null for any other. */
+  /** Its standing role (`caretaker`, `main`): what the app calls it ("the caretaker"); null for any other. */
   role: AgentRole | null;
   runtime: string;
   /** Where its session is open outside the desk while it waits (his Claude app, Claude Code elsewhere): its wakes wait until that lets go (`isSessionOpen`); null when it is not. */
@@ -347,8 +346,7 @@ function nowOf(
       : null,
     link: a.link,
     outcome: a.outcome,
-    project: a.project,
-    role: a.role,
+    role: roleOf(a.role),
     runtime: a.runtime,
     sessionOpenIn: openIn,
     sessionOpenSince: openIn ? (record?.since ?? null) : null,
@@ -373,7 +371,7 @@ export function agentsNow(db: Database, now: number, isForWakes = false) {
   return rows.map((a) => nowOf(db, a, now, isForWakes, around));
 }
 
-/** How many past agents a matter's or a project's read lists, after its active ones. */
+/** How many past agents a matter's read lists, after its active ones. */
 const PAST_SHOWN = 10;
 
 /** The agents ever on any of `steps` (a matter's; not those handed over), active first, then the newest past ones; each read by its assignment on those steps (an open one first), never another it holds. */
@@ -402,19 +400,4 @@ export function agentsOnSteps(
         assignmentOf(db, r.on_assignment) ?? undefined
       )
     );
-}
-
-/** The agents on any of `projects` (not those handed over), active first, then the newest past ones. */
-export function agentsOnProjects(
-  db: Database,
-  projects: string[],
-  now: number
-) {
-  if (projects.length === 0) {
-    return [];
-  }
-  const around = readAround(db, false);
-  return agentRowsOnProjects(db, projects, MAX_ACTIVE + PAST_SHOWN).map((a) =>
-    nowOf(db, a, now, false, around)
-  );
 }

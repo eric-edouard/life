@@ -27,7 +27,7 @@ export function setupOversight() {
   const fake = fakeRuntime();
   const desk: Desk = { db: openDesk(), runtimes: { claude: fake.runtime } };
   // The ledger is shared by every test file of the run: this desk reads only the asks made from here on (another file's
-  // start of the Personal agent would be applied here first).
+  // start of an agent would be applied here first).
   let page = asksFor(DESK_AGENT);
   while (page.asks.length > 0) {
     page = asksFor(DESK_AGENT, page.cursor);

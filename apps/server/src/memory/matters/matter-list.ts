@@ -33,9 +33,9 @@ import { isMoveHiddenOf, type MoveGate, moveGateNow } from "../your-move";
 import { dayNow } from "../zones";
 import {
   type AgentHold,
-  agentForOf,
   isHeldOf,
   type StandingAgent,
+  selectWorkerOf,
 } from "./held-matters";
 import { isStoreBack } from "./matter-controls";
 import { subjectOfMatter } from "./matter-filter";
@@ -412,7 +412,7 @@ export interface HandOutFacts {
  * as it reads now (`nextStepNow`), its project is parked, his mode on it is `out` (`modeOf`), its your move card is
  * hidden (`isMoveHiddenOf`), its direction is due (news may have overtaken it), he
  * dismissed it, an agent holds it, he holds it, it waits on its expected fact until its next look, it is not one of his (`isOneOfHis`, so a stranger's matter reads "not his"), no
- * agent takes it (`agentFor`: no agent of its project and no Personal agent). The one rule of the hand-out, the new
+ * agent takes it (`agentFor`: no worker stands). The one rule of the hand-out, the new
  * matter check and the report's agent coverage. Pure.
  */
 export function handOutGateOf(
@@ -507,20 +507,18 @@ export function readIsOutMatter(file = MATTER_LOG, indexFile = MATTER_INDEX) {
 }
 
 /**
- * Which agent takes matter `v`, by id, among `standing` (`agentForOf`): a project's agent only when the project it shows
- * under (`projectOf`) has a repo, since code work needs that folder and its rules; else the Personal agent, which reads
- * the project's context all the same (his yes of 25 Nov 2026, question 6). Pure.
+ * Which worker takes matter `v`, by id, among `standing` (`selectWorkerOf`): a coding-capable one when the project it
+ * shows under (`projectOf`) has a repo, since code work needs that folder and its rules; else the default worker, which
+ * reads the project's context all the same. Pure.
  */
 export const agentForMatterOf = (
   standing: readonly StandingAgent[],
   truth: Pick<People["truth"], "projects">
 ) => {
-  const take = agentForOf(standing);
+  const select = selectWorkerOf(standing);
   const shown = projectOf(truth);
-  return (v: Pick<MatterView, "projects">) => {
-    const p = shown(v);
-    return take(p?.repos.length ? p.id : undefined)?.id;
-  };
+  return (v: Pick<MatterView, "projects">) =>
+    select({ needsCoding: Boolean(shown(v)?.repos.length) })?.id;
 };
 
 /**
@@ -584,27 +582,20 @@ export const readMatterProjectIds = async (
   )?.projects ?? [];
 
 /**
- * What a packet reads of the matters, from one book: the matter `refs` find (`oneMatter`, `prefer` the matter it was given; none for an agent on its
- * project), the ids of its projects with the agent's own `project`, and each one's situation text (`readProjectSituationsNow`), in order; and the book.
+ * What a packet reads of the matters, from one book: the matter `refs` find (`oneMatter`, `prefer` the matter it was
+ * given), the ids of its projects, and each one's situation text (`readProjectSituationsNow`), in order; and the book.
  */
 export async function readPacketMatter(
   refs: readonly string[],
-  project: string | null,
-  isOnProject: boolean,
   truth: Pick<People["truth"], "projects">,
   prefer?: string
 ) {
   const book = await readMatterBook(await readPeople(), dayNow());
-  const projectIds = [
-    ...new Set([
-      ...(project ? [project] : []),
-      ...(isOnProject ? [] : await readMatterProjectIds(refs, prefer, book)),
-    ]),
-  ];
+  const projectIds = await readMatterProjectIds(refs, prefer, book);
   return {
     book,
     ids: projectIds,
-    matter: isOnProject ? undefined : await oneMatter(refs, { book, prefer }),
+    matter: await oneMatter(refs, { book, prefer }),
     situations: readProjectSituationsNow(truth, projectIds, book),
   };
 }

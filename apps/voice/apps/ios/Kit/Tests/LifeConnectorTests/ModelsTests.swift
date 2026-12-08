@@ -36,9 +36,9 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
 @Test func aCardsAnswerNamesWhoHearsHisWords() throws {
     let inbox = try decoded(Inbox.self, wireText("life/read_inbox.json"))
     let agents = try decoded(RegisteredAgents.self, wireText("life/read_registered_agents.json")).agents
-    #expect(agents.map(\.role) == [.personal, nil])
+    #expect(agents.map(\.role) == [nil, nil])
     let held = try #require(inbox.decisions.first { $0.agent == agents[0].id })
-    #expect(held.hearer(among: agents) == "the Personal agent")
+    #expect(held.hearer(among: agents) == "the agent")
     #expect(held.ownWordsTitle == "Tell the agent…")
     let lifes = try #require(inbox.decisions.first { $0.isLifesOwn })
     #expect(lifes.hearer(among: agents) == "Life")

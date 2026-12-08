@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { z } from "zod";
 import { apifyToken } from "../../apify/backend";
@@ -35,7 +35,6 @@ import { EVENT_CHANNELS } from "../../events/event-channels";
 import { unknownInFilterOf } from "../../events/event-match";
 import { waitChannelsOf } from "../../events/events";
 import { filterRefusalOf } from "../../events/wait-filters";
-import { communicationStylesOf } from "../../memory/communication-styles";
 import { askerStateOf } from "../../memory/decisions/agent-question-state";
 import {
   agentQuestionsNow,
@@ -55,7 +54,6 @@ import {
   loadTruth,
   PROJECT_NOTES_MAX,
   projectHeaderOf,
-  projectPeopleAndChatsOf,
   type Truth,
 } from "../../memory/read-truth";
 import { clip } from "../../memory/units";
@@ -128,48 +126,42 @@ const notesPathOf = (id: string) =>
 
 /**
  * Writes assignment `assignment`'s subject, replacing the old one (his re-point): binds directly by `matter` in
- * `assignment.matter_id` and `matter_work` (legacy `steps` anchors only when no `matter` is given), and clears
- * `agent.project` ownership. Nothing of the old subject counts as shown on the new (`forgetShownSteps`).
+ * `assignment.matter_id` and `matter_work` (legacy `steps` anchors only when no `matter` is given). Nothing of the old
+ * subject counts as shown on the new (`forgetShownSteps`).
  */
 export function writeSubject(
   { db }: Desk,
   agent: string,
   assignment: string,
-  s: { matter?: string; project?: string; role?: "personal"; steps?: string[] }
+  s: { matter?: string; steps?: string[] }
 ) {
   const now = clock().toISOString();
-  const prev = assignment ? assignmentOf(db, assignment) : null;
+  const prev = assignmentOf(db, assignment);
   if (prev?.matter_id && prev.matter_id !== s.matter) {
     releaseMatterWork(db, prev.matter_id, agent);
   }
-  if (assignment) {
-    db.run("update assignment set matter_id = ? where id = ?", [
-      s.matter ?? null,
-      assignment,
-    ]);
-    db.run("delete from anchor where assignment_id = ?", [assignment]);
-    forgetShownSteps(db, assignment);
-    if (s.matter) {
-      const a = agentOf(db, agent);
-      upsertMatterWork(db, {
-        agentId: agent,
-        lease: a?.status === "stopped" ? "parked" : "idle",
-        matterId: s.matter,
-        session: a?.session ?? null,
-      });
-    } else {
-      for (const step of s.steps ?? []) {
-        db.run(
-          "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
-          [assignment, step, now]
-        );
-      }
+  db.run("update assignment set matter_id = ? where id = ?", [
+    s.matter ?? null,
+    assignment,
+  ]);
+  db.run("delete from anchor where assignment_id = ?", [assignment]);
+  forgetShownSteps(db, assignment);
+  if (s.matter) {
+    const a = agentOf(db, agent);
+    upsertMatterWork(db, {
+      agentId: agent,
+      lease: a?.status === "stopped" ? "parked" : "idle",
+      matterId: s.matter,
+      session: a?.session ?? null,
+    });
+  } else {
+    for (const step of s.steps ?? []) {
+      db.run(
+        "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
+        [assignment, step, now]
+      );
     }
   }
-  db.run("update agent set project = null, role = ? where id = ?", [
-    s.role ?? null,
-    agent,
-  ]);
 }
 
 /** Opens an assignment for agent `agent` bound directly by `matter` (creating its `matter_work` lease; legacy `steps` anchors only when no `matter` is given, e.g. intentions). Its id. */
@@ -206,14 +198,7 @@ export function openAssignment(
   return id;
 }
 
-/** Where the Personal agent's sessions start when none is named: its home in his agents repo (`agentHomeOf`), else under the desk's folders. */
-const personalHome = () =>
-  join(settings().desk?.agentsRepo ?? DESK_AGENT_FOLDERS, "personal");
-/** What the Personal agent's home holds until direction writes its rules (his word of 20 Nov 2026). */
-const PERSONAL_RULES_PLACEHOLDER =
-  "The rules of this agent are being written.\n";
-
-/** Writes a new active registered agent runtime profile (`project` is always null: no project ownership). Its id and folder. */
+/** Writes a new active registered agent runtime profile. Its id and folder. */
 export function insertAgent(
   db: Desk["db"],
   a: {
@@ -222,7 +207,6 @@ export function insertAgent(
     folder?: string;
     model?: string;
     name?: string;
-    project?: string;
     role?: AgentRole;
     runtime: string;
   }
@@ -250,8 +234,7 @@ export function insertAgent(
 /**
  * Registers an agent on his words (`insertAgent`), with its own assignment (`steps`: on a matter instead): active, its
  * first turn due now, in its standing `role` when it has one (one active or stopped of each: the store refuses a
- * second). The Personal agent gets a placeholder `AGENTS.md` in its folder when none is there. Refused while the desk
- * keeps its most agents.
+ * second). Refused while the desk keeps its most agents.
  */
 export function register(
   desk: Desk,
@@ -261,19 +244,11 @@ export function register(
   if (isFull(db)) {
     throw new Error("Not done: the desk keeps 50 agents active at most.");
   }
-  const { folder, id } = db.transaction(() => {
-    const made = insertAgent(db, {
-      ...a,
-      folder: a.folder ?? (a.role === "personal" ? personalHome() : undefined),
-    });
-    openAssignment(desk, made.id, { openedBy: "owner", steps: a.steps });
-    return made;
+  return db.transaction(() => {
+    const { id } = insertAgent(db, a);
+    openAssignment(desk, id, { openedBy: "owner", steps: a.steps });
+    return id;
   })();
-  const rules = join(folder, "AGENTS.md");
-  if (a.role === "personal" && !existsSync(rules)) {
-    writeFileSync(rules, PERSONAL_RULES_PLACEHOLDER);
-  }
-  return id;
 }
 
 /** Withdraws the open cards of assignment `s`, or of every assignment of its agent when `s` names none (the desk asked them, as `desk`): it closed or its agent stopped, so no answer could reach them. */
@@ -495,7 +470,7 @@ export async function askDecision(
   }
   const { home, matter, subject } = await decisionHomeOf(db, s, ask.subject);
   const steps = anchorsOf(db, home.id);
-  const { link, project } = agentOf(db, id) ?? {};
+  const link = agentOf(db, id)?.link;
   // He never answered: any agent's card that lapsed, and this assignment's own it withdrew (one Life withdrew is not his silence).
   const all = agentQuestionsNow();
   const own = new Set(assignmentDecisionsOf(db, home, all).map((d) => d.id));
@@ -504,7 +479,7 @@ export async function askDecision(
     all
       .map((d) => ({ ...d, state: askerStateOf(d, clock()) }))
       .filter((d) => d.state === "lapsed" || own.has(d.id)),
-    { isAsked: home.opened_by === "owner", matter, project }
+    { isAsked: home.opened_by === "owner", matter }
   );
   if (problem) {
     throw new Error(`Not done: ${problem}.`);
@@ -573,7 +548,7 @@ export async function askDecision(
     },
     undefined,
     undefined,
-    { claim, instructions, prefer: matter, project, seen }
+    { claim, instructions, prefer: matter, seen }
   );
 }
 
@@ -635,38 +610,6 @@ export const rulesOf = (
 ) =>
   `${a.role === "caretaker" ? caretakerBriefOf(readLifeWork(isOwn)) : a.brief}\n\n${contractOf(a.id, isOwn)}`;
 
-const NONE =
-  "(none in his directory: find them with `read_chats` and `read_people_and_organizations`, and tell him who or which chat is missing)";
-
-/** A project agent's subject: the project, then its people and chats as his directory holds them (what a wait's `person` and `chat` take). */
-async function projectLinesOf(project: string) {
-  const line = `Your subject: the project ${project} (\`read_area_page\`). A matter of it that has its own agent is that agent's to draft on.`;
-  const { nameOf, truth } = await readPeople();
-  const held = projectPeopleAndChatsOf(truth, project);
-  if (!held) {
-    return line;
-  }
-  const people = held.people.map(
-    (p) =>
-      `- ${p.id}: ${p.name}${p.aliases.length ? ` (also: ${p.aliases.join(", ")})` : ""}${p.handles.map((h) => `; ${h.platform} ${h.values.join(", ")}`).join("")}`
-  );
-  const chats = held.chats.map(
-    (c) =>
-      `- ${c.key}: ${c.name}${c.isSure ? "" : " (a room id he wrote down: check it against `read_chats` before you wait on it)"}`
-  );
-  return [
-    line,
-    "Its people, as his directory holds them (a wait's `person` takes the id):",
-    ...(people.length ? people : [NONE]),
-    "Its chats (a wait's `chat` takes the key):",
-    ...(chats.length ? chats : [NONE]),
-    ...communicationStylesOf(
-      held.people.map((p) => `person:${p.id}`),
-      nameOf
-    ),
-  ].join("\n");
-}
-
 /**
  * A project in a packet, read as data: its line and his notes from his directory (`projectHeaderOf`, clipped to
  * `PROJECT_NOTES_MAX`), then its situation (`readProjectSituationNow`); its running matters are `read_matters`'. Nothing for a project no longer in his directory.
@@ -691,10 +634,9 @@ function projectContextOf(
     : [];
 }
 
-/** An assignment's subject as its packet opens: a standing role's (the caretaker's: Life's data, never a matter), else its project's lines on its own assignment, else its matter as read now. */
-async function subjectLineOf(
-  a: Pick<AgentRow, "project" | "role">,
-  isOnProject: boolean,
+/** An assignment's subject as its packet opens: a standing role's (the caretaker's: Life's data, never a matter), else its intention, else its matter as read now. */
+function subjectLineOf(
+  a: Pick<AgentRow, "role">,
   matter: { id: string } | undefined,
   steps: readonly string[]
 ) {
@@ -705,14 +647,12 @@ async function subjectLineOf(
   if (intention) {
     return intention;
   }
-  return isOnProject && a.project
-    ? await projectLinesOf(a.project)
-    : `Your subject, the matter as read now (\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it again):\n${JSON.stringify(matter ?? `No matter holds ${steps.join(", ")} now.`)}`;
+  return `Your subject, the matter as read now (\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it again):\n${JSON.stringify(matter ?? `No matter holds ${steps.join(", ")} now.`)}`;
 }
 
 /**
  * `read_packet`: what a fresh session starts from: its one matter as read now (`oneMatter`: where it stands, its goal and
- * next step, its steps so far), or its project; then each project's context (`projectContextOf`), the brief, the
+ * next step, its steps so far); then each of its projects' context (`projectContextOf`), the brief, the
  * contract, its notes, its agent wait, its queued events (facts only) and its open decision. When it starts turn `turn`'s
  * fresh session, that turn is handed every step of the matter this one read holds (`handStepsTo`). The brief and the contract (`rulesOf`) are left out when its runtime pins them.
  */
@@ -731,12 +671,9 @@ export async function readPacket(
   const held = agentWaitOf(a, s);
   const events = (selectedEvents ?? queuedEvents(db, s.id)).map(eventLineOf);
   const steps = s.matter_id ? [s.matter_id] : anchorsOf(db, s.id);
-  const isOnProject = !s.matter_id && steps.length === 0 && a.project !== null;
   const truth = await loadTruth();
   const { book, ids, matter, situations } = await readPacketMatter(
     steps,
-    a.project,
-    isOnProject,
     truth,
     s.matter_id ?? undefined
   );
@@ -752,7 +689,7 @@ export async function readPacket(
   );
   const others = othersOnProjectsOf(db, s, ids, book);
   return [
-    await subjectLineOf(a, isOnProject, matter, steps),
+    subjectLineOf(a, matter, steps),
     ...projects.flat(),
     ...(others.length > 0
       ? [

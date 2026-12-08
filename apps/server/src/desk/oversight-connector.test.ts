@@ -1,7 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
-import { readSettings, setSettings } from "../core/settings";
+import { setSettings } from "../core/settings";
 import { agentOf, openAssignmentOfMatter } from "../desk-store/desk-read";
 import { matterWorkOf } from "../desk-store/move-read";
 import { changeRegisteredAgent } from "../host/change-registered-agent";
@@ -14,19 +12,14 @@ const { desk, folder } = setupOversight();
 
 test("change_registered_agent records his word and answers with what the desk did", async () => {
   setSettings({ desk: { runtimes: {} } });
-  const personal = register(desk, {
-    brief: "Test personal",
-    role: "personal",
-    runtime: "claude",
-  });
+  const worker = register(desk, { brief: "Test worker", runtime: "claude" });
   const shopAgent = register(desk, {
     brief: "Test shop",
     folder,
-    project: "test-shop",
     runtime: "claude",
   });
-  // Both standing agents are waiting on their projects when the matter starts arrive.
-  waitAssignments(desk, on(desk, personal).id, on(desk, shopAgent).id);
+  // Both standing agents are waiting on their own listening when the matter starts arrive.
+  waitAssignments(desk, on(desk, worker).id, on(desk, shopAgent).id);
   let stopTicking: (() => Promise<void>) | undefined;
   const matters = await import("../memory/matters/matters");
   const book = spyOn(matters, "readMatterBook").mockResolvedValue([
@@ -66,57 +59,24 @@ test("change_registered_agent records his word and answers with what the desk di
       ],
     },
   ] as never);
-  const readTruth = await import("../memory/read-truth");
-  const made = await readTruth.loadTruth();
-  const truth = spyOn(readTruth, "loadTruth").mockResolvedValue({
-    ...made,
-    projects: [
-      ...made.projects,
-      {
-        chats: [],
-        deadlines: [],
-        id: "test-shop",
-        name: "Test shop",
-        notes: "",
-        people: [],
-        repos: ["test-shop-site"],
-        status: "active",
-      },
-    ],
-  } as never);
-  // His repo folder holds the project's repo, so a start naming no folder begins there.
-  const repo = join(folder, "test-shop-site");
-  mkdirSync(join(repo, ".git"), { recursive: true });
-  const { reposFolder } = readSettings();
-  setSettings({ reposFolder: folder });
   try {
-    await expect(
-      changeRegisteredAgent({
-        action: "start",
-        folder,
-        project: "no-such",
-        said: "Test",
-      })
-    ).rejects.toThrow("no project no-such");
     stopTicking = ticking(desk);
     const done = await changeRegisteredAgent({
       action: "start",
       said: "Test: work on the repair",
       step: "obs_00000000a202",
     });
-    // A matter of no project goes to the Personal agent; its first turn there begins.
+    // A matter goes to the default worker, the oldest; its first turn there begins.
     expect(done).toMatchObject({
       action: "start",
-      agent: personal,
+      agent: worker,
       state: "started",
     });
     // Bound directly by matter_id + matter_work (no step anchor rows for new matter work).
     expect(
       openAssignmentOfMatter(desk.db, "matter_00000000a002")?.agent_id
-    ).toBe(personal);
-    expect(matterWorkOf(desk.db, "matter_00000000a002")?.agent_id).toBe(
-      personal
-    );
+    ).toBe(worker);
+    expect(matterWorkOf(desk.db, "matter_00000000a002")?.agent_id).toBe(worker);
     expect(
       desk.db
         .query<{ n: number }, [string]>(
@@ -125,7 +85,7 @@ test("change_registered_agent records his word and answers with what the desk di
         .get(openAssignmentOfMatter(desk.db, "matter_00000000a002")?.id ?? "")
         ?.n
     ).toBe(0);
-    // A matter tagged with a project goes to the capable registered agent (no agent.project ownership), his words kept.
+    // A matter of a project with a repo goes to the first coding-capable worker, his words kept.
     const sign = (
       await changeRegisteredAgent({
         action: "start",
@@ -133,10 +93,8 @@ test("change_registered_agent records his word and answers with what the desk di
         step: "matter_00000000a003",
       })
     ).agent;
-    expect(agentOf(desk.db, sign ?? "")?.project).toBeNull();
-    expect(matterWorkOf(desk.db, "matter_00000000a003")?.agent_id).toBe(
-      sign ?? ""
-    );
+    expect(sign).toBe(worker);
+    expect(matterWorkOf(desk.db, "matter_00000000a003")?.agent_id).toBe(worker);
     expect(
       desk.db
         .query<{ said: string }, []>(
@@ -144,21 +102,20 @@ test("change_registered_agent records his word and answers with what the desk di
         )
         .get()
     ).toBeTruthy();
-    // Starting a runtime profile with a project context uses its repo folder when none is named, keeping project null.
+    // A start on no matter registers a worker in the folder named.
     const shop = (
       await changeRegisteredAgent({
         action: "start",
-        project: "test-shop",
+        folder,
         runtime: "claude",
         said: "Keep the shop's site up to date",
       })
     ).agent;
-    expect(agentOf(desk.db, shop ?? "")?.folder).toBe(repo);
-    expect(agentOf(desk.db, shop ?? "")?.project).toBeNull();
-    // The same start again (a retried call): the same agent, not a second one on the project.
+    expect(agentOf(desk.db, shop ?? "")).toMatchObject({ folder, role: null });
+    // The same start again (a retried call): the same agent, not a second one.
     const again = await changeRegisteredAgent({
       action: "start",
-      project: "test-shop",
+      folder,
       runtime: "claude",
       said: "Keep the shop's site up to date",
     });
@@ -166,7 +123,5 @@ test("change_registered_agent records his word and answers with what the desk di
   } finally {
     await stopTicking?.();
     book.mockRestore();
-    truth.mockRestore();
-    setSettings({ reposFolder: reposFolder ?? null });
   }
 }, 30_000);

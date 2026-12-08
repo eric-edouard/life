@@ -19,7 +19,7 @@ export const PLAYBOOK = join(
 
 /** What an assignment's first turn does: the caretaker's by its role, else who gave it and his mode on its matter. */
 export const firstTurnOf = (
-  a: Pick<AgentRow, "project" | "role">,
+  a: Pick<AgentRow, "role">,
   s: Pick<AssignmentRow, "id" | "matter_id" | "opened_by">
 ) => {
   if (a.role === "caretaker") {
@@ -27,12 +27,7 @@ export const firstTurnOf = (
   }
   const m = s.matter_id ? findMatter(s.matter_id) : undefined;
   const of = m ? subjectOfMatter(m) : { matter: s.matter_id ?? undefined };
-  const mode = modeOf(
-    instructionsFor({
-      ...of,
-      projects: [...(of.projects ?? []), ...(a.project ? [a.project] : [])],
-    })
-  );
+  const mode = modeOf(instructionsFor(of));
   return briefText("first-turn.v1", [s.opened_by, mode], {
     goal: JSON.stringify(""),
     notes: "",

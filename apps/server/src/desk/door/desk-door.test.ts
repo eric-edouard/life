@@ -24,7 +24,7 @@ import * as sources from "../../memory/sources";
 import { AgentWait } from "../../records/registered-agent";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { doorToolsOf, on } from "../test-support/test-desk";
+import { doorToolsOf, matterView, on, withMatters } from "../test-support/test-desk";
 import { readPacket, register } from "./agent-actions";
 import { doorFetch } from "./desk-door";
 import { doorOf } from "./door-keys";
@@ -384,7 +384,7 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
   }
 });
 
-test("a project's cap is its latest budget: at it the line offers one more step; his answer gives it; a budget recorded after a stop is its own number", async () => {
+test("a matter's cap is its latest budget: at it the line offers one more step; his answer gives it; a budget recorded after a stop is its own number", async () => {
   const { recordInstruction } = await import("../../memory/instructions");
   const { answerAgentQuestion } = await import(
     "../../memory/decisions/agent-questions"
@@ -395,89 +395,93 @@ test("a project's cap is its latest budget: at it the line offers one more step;
   const { askDecision } = await import("./agent-actions");
   setSettings({ budget: { monthlyUsd: 100 } });
   try {
-    const id = register(desk, {
-      brief: "Test brief: a made-up bakery's site",
-      folder: dir,
-      runtime: "fake",
-    });
-    // Legacy project column on a standing row still honors project budgets until retired; matters honor project budgets via matter.projects.
-    desk.db.run("update agent set project = 'test-bakery-site' where id = ?", [
-      id,
-    ]);
-    const s = on(desk, id);
-    const cap = (text: string) =>
-      recordInstruction({
-        effect: "budget",
-        said: text,
-        scope: "project:test-bakery-site",
-        text,
-      }).at;
-    const at = cap("Up to 5 dollars");
-    const turn = (cause: string) =>
-      desk.db.run(
-        "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, ?, ?)",
-        [id, s.id, cause, at]
-      ).lastInsertRowid;
-    const end = (t: number | bigint, usd: number) =>
-      desk.db.run("update turn set cost_usd = ?, ended_at = ? where id = ?", [
-        usd,
-        at,
-        t,
-      ]);
-    const spent = async (usd: number) =>
-      ((await (await spending(id, usd)).json()) as { stop: string | null })
-        .stop;
-    const first = turn("first");
-    // Its cap, not 2% of the month's 100 dollars.
-    expect(await spent(4)).toBeNull();
-    expect(await spent(6)).toContain(
-      'past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options, labelled in Test\'s language: id `keep_going`, keep going up to 10.00 dollars, and id `stop_here`, stop here'
+    await withMatters(
+      [matterView("matter_00000000b001", ["obs_00000000b0a1"])],
+      async () => {
+        const id = register(desk, {
+          brief: "Test brief: a made-up bakery's site",
+          folder: dir,
+          runtime: "fake",
+        });
+        const s = on(desk, id);
+        desk.db.run("update assignment set matter_id = ? where id = ?", [
+          "matter_00000000b001",
+          s.id,
+        ]);
+        const cap = (text: string) =>
+          recordInstruction({
+            effect: "budget",
+            said: text,
+            scope: "matter:matter_00000000b001",
+            text,
+          }).at;
+        const at = cap("Up to 5 dollars");
+        const turn = (cause: string) =>
+          desk.db.run(
+            "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, ?, ?)",
+            [id, s.id, cause, at]
+          ).lastInsertRowid;
+        const end = (t: number | bigint, usd: number) =>
+          desk.db.run(
+            "update turn set cost_usd = ?, ended_at = ? where id = ?",
+            [usd, at, t]
+          );
+        const spent = async (usd: number) =>
+          ((await (await spending(id, usd)).json()) as { stop: string | null })
+            .stop;
+        const first = turn("first");
+        // Its cap, not 2% of the month's 100 dollars.
+        expect(await spent(4)).toBeNull();
+        expect(await spent(6)).toContain(
+          'past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options, labelled in Test\'s language: id `keep_going`, keep going up to 10.00 dollars, and id `stop_here`, stop here'
+        );
+        // spending-card-option-by-id (#2167): his "keep going" is known by its id, whatever the labels' language or order.
+        const card = (
+          options: { id: string; label: string }[],
+          recommended: string
+        ) =>
+          askDecision(desk, s, {
+            ask: "Continuer le site de la boulangerie ?",
+            context: "Spent 6.00 of 5.00; next stop 10.00.",
+            deadline: new Date(Date.now() + 86_400_000).toISOString(),
+            options,
+            question: "Continuer le site de la boulangerie ?",
+            recommended,
+            title: "Bakery site spending stop",
+          });
+        // A stop card without the fixed ids is refused.
+        await expect(
+          card(
+            [
+              { id: "oui", label: "Continuer" },
+              { id: "non", label: "Arrêter là" },
+            ],
+            "oui"
+          )
+        ).rejects.toThrow("`keep_going` and `stop_here`");
+        const asked = await card(
+          [
+            { id: "stop_here", label: "Arrêter là" },
+            { id: "keep_going", label: "Continuer" },
+          ],
+          "stop_here"
+        );
+        recordDelivered(asked.id, { rules: ["test"], verdict: "deliver" });
+        end(first, 6);
+        await answerAgentQuestion(asked.id, ["keep_going"]);
+        // His approval gives one more step: 6 + 3 is under 10.
+        const answer = turn("answer");
+        expect(await spent(3)).toBeNull();
+        expect(await spent(5)).toContain("past its spending stop of 10.00");
+        end(answer, 5);
+        await Bun.sleep(5);
+        // He says the matter may go to 50: its own number, not 50 times the stops before it (11 spent).
+        cap("Up to 50 dollars");
+        turn("answer");
+        expect(await spent(38)).toBeNull();
+        expect(await spent(40)).toContain("past its spending stop of 50.00");
+      }
     );
-    // spending-card-option-by-id (#2167): his "keep going" is known by its id, whatever the labels' language or order.
-    const card = (
-      options: { id: string; label: string }[],
-      recommended: string
-    ) =>
-      askDecision(desk, s, {
-        ask: "Continuer le site de la boulangerie ?",
-        context: "Spent 6.00 of 5.00; next stop 10.00.",
-        deadline: new Date(Date.now() + 86_400_000).toISOString(),
-        options,
-        question: "Continuer le site de la boulangerie ?",
-        recommended,
-        title: "Bakery site spending stop",
-      });
-    // A stop card without the fixed ids is refused.
-    await expect(
-      card(
-        [
-          { id: "oui", label: "Continuer" },
-          { id: "non", label: "Arrêter là" },
-        ],
-        "oui"
-      )
-    ).rejects.toThrow("`keep_going` and `stop_here`");
-    const asked = await card(
-      [
-        { id: "stop_here", label: "Arrêter là" },
-        { id: "keep_going", label: "Continuer" },
-      ],
-      "stop_here"
-    );
-    recordDelivered(asked.id, { rules: ["test"], verdict: "deliver" });
-    end(first, 6);
-    await answerAgentQuestion(asked.id, ["keep_going"]);
-    // His approval gives one more step: 6 + 3 is under 10.
-    const answer = turn("answer");
-    expect(await spent(3)).toBeNull();
-    expect(await spent(5)).toContain("past its spending stop of 10.00");
-    end(answer, 5);
-    await Bun.sleep(5);
-    // He says the project may go to 50: its own number, not 50 times the stops before it (11 spent).
-    cap("Up to 50 dollars");
-    turn("answer");
-    expect(await spent(38)).toBeNull();
-    expect(await spent(40)).toContain("past its spending stop of 50.00");
   } finally {
     setSettings({ budget: null });
   }

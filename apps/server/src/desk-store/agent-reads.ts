@@ -77,18 +77,6 @@ export const agentRowsOnSteps = (db: Database, steps: string[]) =>
     )
     .all(...steps);
 
-/** The agents on any of `projects` (not those handed over), active first, then newest, `limit` at most. */
-export const agentRowsOnProjects = (
-  db: Database,
-  projects: string[],
-  limit: number
-) =>
-  db
-    .query<AgentRow, (string | number)[]>(
-      `select * from agent where status <> 'handed_over' and project in (${projects.map(() => "?").join(",")}) order by status = 'active' desc, created_at desc limit ?`
-    )
-    .all(...projects, limit);
-
 /** The agents holding an assignment bound to any of `matters` (`assignment.matter_id`). */
 export const agentIdsOnMatters = (db: Database, matters: string[]) =>
   db

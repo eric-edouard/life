@@ -11,6 +11,7 @@ import {
   runtimeOf,
 } from "../desk-store/desk-read";
 import { parkedSessionOf, runtimeFallbackOf } from "../desk-store/move-read";
+import { AgentChange } from "../records/registered-agent";
 import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
 import { insertAgent, openAssignment } from "./door/agent-actions";
 import { movedLinesOf, writeRuntimeBlocks } from "./door/agent-moves";
@@ -49,12 +50,22 @@ afterAll(() => {
 test("a role takes its own runtime from the settings, a role left out the desk's default", async () => {
   // Claude not driven: the caretaker still starts, pi being able to run (`startBlockOf`).
   expect(await roleStartBlockOf(desk, "caretaker", () => "")).toBeUndefined();
-  expect(await roleStartBlockOf(desk, "personal", () => "")).toBeUndefined();
+  expect(await roleStartBlockOf(desk, "main", () => "")).toBeUndefined();
   desk.runtimes.claude = fakeRuntime().runtime;
   roleAssignmentOf(desk, "caretaker", "fix what went wrong", undefined);
-  roleAssignmentOf(desk, "personal", "take his asks", undefined);
+  roleAssignmentOf(desk, "main", "answer his words", undefined);
   expect(agentInRole(desk.db, "caretaker")?.runtime).toBe("claude");
-  expect(agentInRole(desk.db, "personal")?.runtime).toBe("pi");
+  expect(agentInRole(desk.db, "main")?.runtime).toBe("pi");
+});
+
+// #2443: no Personal role and no project subject; an old change naming either is refused whole.
+test("a change naming a role or a project is refused by its schema", () => {
+  for (const extra of [{ role: "personal" }, { project: "test-shop" }]) {
+    expect(AgentChange.safeParse({ action: "start", ...extra }).success).toBe(
+      false
+    );
+  }
+  expect(AgentChange.safeParse({ action: "start" }).success).toBe(true);
 });
 
 test("the main session and the caretaker stand from the desk's start: an agent row with no assignment, so no turn; once each; none after one never began; a finished one stands again", () => {
@@ -118,19 +129,16 @@ test("the main session is marked so and runs at low effort unless one is set; an
   expect(sessionAgentOf(c).isMainSession).toBeUndefined();
 });
 
-test("a fresh install, no runtime in its settings: every role and every project's agent runs on pi", () => {
+test("a fresh install, no runtime in its settings: every role and every worker runs on pi", () => {
   setSettings({ desk: { runtimes: {} } });
   const { db } = desk;
   db.run("delete from assignment");
   db.run("delete from agent");
   standUp(desk, "main", "answer his words");
   standUp(desk, "caretaker", "fix what went wrong");
-  roleAssignmentOf(desk, "personal", "take his asks", undefined);
   expect(
-    (["main", "caretaker", "personal"] as const).map(
-      (r) => agentInRole(db, r)?.runtime
-    )
-  ).toEqual(["pi", "pi", "pi"]);
+    (["main", "caretaker"] as const).map((r) => agentInRole(db, r)?.runtime)
+  ).toEqual(["pi", "pi"]);
   expect(runtimeOf({})).toBe("pi");
   setSettings({
     desk: {

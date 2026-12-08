@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { clock, DAY } from "../core/clock";
-import { type AgentRole, BUILT_IN_RUNTIME } from "../core/names";
+import { AgentRole, BUILT_IN_RUNTIME } from "../core/names";
 import { off } from "../core/outputs";
 import { pathInside } from "../core/path-inside";
 import { DESK_STORE, LIFE_STATE_DIR } from "../core/paths";
@@ -41,9 +41,7 @@ export interface AgentRow {
   name: string | null;
   /** How it ended: its last assignment's close; null for one never started. */
   outcome: string | null;
-  /** Its project of `truth/`, when its own assignment listens to one. */
-  project: string | null;
-  /** Its standing role, one active or stopped at most of each; null for every other agent. */
+  /** Its standing role, one active or stopped at most of each; null for every other agent (a worker). */
   role: AgentRole | null;
   runtime: string;
   session: string | null;
@@ -151,15 +149,30 @@ export const handedOutActive = (db: Database) =>
     )
     .all();
 
+/** A stored role as read: one no longer kept (`personal`, until the store step clears it) is none, a worker's. */
+export const roleOf = (role: string | null): AgentRole | null =>
+  AgentRole.safeParse(role).data ?? null;
+
+/** Agent row `a` with its role as read (`roleOf`). */
+const agentRowOf = <T extends Pick<AgentRow, "role">>(a: T): T => ({
+  ...a,
+  role: roleOf(a.role),
+});
+
 export const activeAgents = (db: Database) =>
   db
     .query<AgentRow, [number]>(
       "select * from agent where status = 'active' order by created_at limit ?"
     )
-    .all(MAX_ACTIVE);
+    .all(MAX_ACTIVE)
+    .map(agentRowOf);
 
-export const agentOf = (db: Database, id: string) =>
-  db.query<AgentRow, [string]>("select * from agent where id = ?").get(id);
+export const agentOf = (db: Database, id: string) => {
+  const a = db
+    .query<AgentRow, [string]>("select * from agent where id = ?")
+    .get(id);
+  return a ? agentRowOf(a) : a;
+};
 
 export const assignmentOf = (db: Database, id: string) =>
   db
@@ -315,19 +328,9 @@ export const readNotes = (s: Pick<AssignmentRow, "notes_path">) => {
   return path && existsSync(path) ? readFileSync(path, "utf8") : "";
 };
 
-/**
- * Agent `a`'s home in his agents repo (`agentsRepo`): its folder when that sits in the repo (the Personal agent's
- * `personal/`), else `project-<its project>`; none for an agent with no project. Its rules and know-how live there.
- */
-export function agentHomeOf(
-  agentsRepo: string,
-  a: Pick<AgentRow, "folder" | "project">
-) {
-  if (pathInside(agentsRepo, a.folder)) {
-    return a.folder;
-  }
-  return a.project ? join(agentsRepo, `project-${a.project}`) : null;
-}
+/** Agent `a`'s home in his agents repo (`agentsRepo`): its folder when that sits in the repo, else none. Its rules and know-how live there. */
+export const agentHomeOf = (agentsRepo: string, a: Pick<AgentRow, "folder">) =>
+  pathInside(agentsRepo, a.folder) ? a.folder : null;
 
 /** Which assignment owns card `d`: the one that asked it, written once when asked (`card`, `askDecision`), never worked out from anchors that move; with no row (the desk stopped before it committed), the assignment its line names; one asked before the desk kept owners (20 Nov 2026), its asker's first assignment (its one then); none for a card no registered agent asked. */
 export const assignmentOfDecision = (
@@ -450,9 +453,10 @@ export const openAssignmentOfMatter = (db: Database, matter: string) =>
 export const standingAgents = (db: Database): StandingAgent[] =>
   db
     .query<StandingAgent, [number]>(
-      "select id, name, project, role, runtime from agent where status = 'active' and (role is null or role not in ('main', 'caretaker')) order by created_at limit ?"
+      "select id, name, role, runtime from agent where status = 'active' and (role is null or role not in ('main', 'caretaker')) order by created_at limit ?"
     )
-    .all(MAX_ACTIVE);
+    .all(MAX_ACTIVE)
+    .map(agentRowOf);
 
 /** How long an ended agent's subject is read for the hold rule (bounded read). */
 export const HOLD_DAYS = 90;
@@ -511,6 +515,14 @@ export const agentInRole = (db: Database, role: AgentRole) =>
       "select a.*, s.why_not_started from agent a left join assignment s on s.agent_id = a.id where a.role = ? order by a.status in ('active', 'stopped') desc, a.created_at desc, s.opened_at desc limit 1"
     )
     .get(role);
+
+/** The newest worker (no role) registered on `brief`, with why its newest assignment's first turn never began, if it did not. None ever: null. */
+export const newestWorkerOn = (db: Database, brief: string) =>
+  db
+    .query<AgentRow & Pick<AssignmentRow, "why_not_started">, [string]>(
+      "select a.*, s.why_not_started from agent a left join assignment s on s.agent_id = a.id where a.brief = ? and a.role is null order by a.created_at desc, s.opened_at desc limit 1"
+    )
+    .get(brief);
 
 /** The caretaker's events named `name`, of every caretaker it ever had: one received by one is received for good. */
 const caretakerEventsOf = (name: string) =>

@@ -13,14 +13,7 @@ import { ASK_SPOKEN } from "../../events/events";
 import { askOf, LEDGER, parseLedgerEntry } from "../../memory/memory-files";
 import { isSpokenAsk, type LedgerEntry } from "../../records/ledger-entry";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
-import { openAssignment } from "../door/agent-actions";
-import {
-  defaultWorkerOf,
-  ownAssignmentOf,
-  readPersonalBrief,
-  roleAssignmentOf,
-  roleStartBlockOf,
-} from "../role-agents";
+import { workerAssignmentOf, workerStartBlockOf } from "../role-agents";
 import {
   type Desk,
   readSpokenAsksCursor,
@@ -43,8 +36,8 @@ import {
 // answer or its error (`askMainSession`). Its receipt is that entry (`ask_key`: the ask's id), so an ask is asked once;
 // it waits in the cursor until its entry is answered. One cut by a restart (its turn begun, held by no process) ends
 // with a line saying so, never asked again: its acts would run twice. His words the main session handed to one agent
-// (`after.to`, `tell_agent`) go to that assignment, else its agent's open one, else (its agent ended) to the Personal
-// agent's (`toldPlaceOf`); their receipt is their `ask.spoken` event row, looked for across every agent. An assignment
+// (`after.to`, `tell_agent`) go to that assignment, else its agent's open one, else (its agent ended) to the default
+// worker's, registered on the worker brief when none is active (`workerAssignmentOf`); their receipt is their `ask.spoken` event row, looked for across every agent. An assignment
 // that closes gives back what it never handed (`giveBack`). From its own cursor, at most `ROWS_PER_TICK` new lines a
 // tick, plus the asks that wait; never dropped, no age limit.
 
@@ -68,7 +61,7 @@ const toldToOf = (a: LedgerEntry) =>
 
 /**
  * Where his words told to assignment `to` go: there while it is open, else its agent's open assignment now; null when
- * there is none (its agent ended: they go to the Personal agent).
+ * there is none (its agent ended: they go to the default worker, `workerAssignmentOf`).
  */
 function toldPlaceOf(db: Desk["db"], to: string) {
   const s = assignmentOf(db, to);
@@ -216,61 +209,32 @@ export async function receiveSpokenAsks(desk: Desk) {
   })();
   const orphans = told.filter(({ place }) => !place);
   if (orphans.length > 0) {
-    const worker = defaultWorkerOf(db);
-    if (worker) {
+    const newest = orphans.reduce((n, { a }) => (a.at > n ? a.at : n), "");
+    const blocked = await workerStartBlockOf(desk, () => newest);
+    try {
       db.transaction(() => {
-        const assignment =
-          ownAssignmentOf(db, worker.id) ??
-          openAssignment(desk, worker.id, { openedBy: "owner" });
-        queue(
-          db,
-          ASK_SPOKEN,
-          orphans.flatMap(({ a, to }) =>
-            receiptOf(db, a.id)
-              ? []
-              : [
-                  {
-                    assignment,
-                    eventId: a.id,
-                    payload: payloadOf(a, to),
-                  },
-                ]
-          )
-        );
-      })();
-    } else {
-      const newest = orphans.reduce((n, { a }) => (a.at > n ? a.at : n), "");
-      const blocked = await roleStartBlockOf(desk, "personal", () => newest);
-      try {
-        db.transaction(() => {
-          const place = roleAssignmentOf(
-            desk,
-            "personal",
-            readPersonalBrief(),
-            blocked
+        const place = workerAssignmentOf(desk, blocked);
+        if ("assignment" in place) {
+          queue(
+            db,
+            ASK_SPOKEN,
+            orphans.flatMap(({ a, to }) =>
+              receiptOf(db, a.id)
+                ? []
+                : [
+                    {
+                      assignment: place.assignment,
+                      eventId: a.id,
+                      payload: payloadOf(a, to),
+                    },
+                  ]
+            )
           );
-          if ("assignment" in place) {
-            queue(
-              db,
-              ASK_SPOKEN,
-              orphans.flatMap(({ a, to }) =>
-                receiptOf(db, a.id)
-                  ? []
-                  : [
-                      {
-                        assignment: place.assignment,
-                        eventId: a.id,
-                        payload: payloadOf(a, to),
-                      },
-                    ]
-              )
-            );
-          }
-        })();
-      } catch (error) {
-        // Registering the fallback agent failed: its asks wait for the next tick.
-        log("desk.asks", { ...errorOf(error), ok: false });
-      }
+        }
+      })();
+    } catch (error) {
+      // Registering the worker failed: its asks wait for the next tick.
+      log("desk.asks", { ...errorOf(error), ok: false });
     }
   }
   // The cursor as it stands now (an assignment that closed meanwhile gave asks back into it), in one transaction.

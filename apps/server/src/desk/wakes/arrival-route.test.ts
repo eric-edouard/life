@@ -22,8 +22,8 @@ import type { Descriptor } from "../../sources/contract";
 import { seedMatters } from "../../test-data/test-matters";
 import { readPeopleOnce } from "../desk-clock";
 import { insertAgent, openAssignment } from "../door/agent-actions";
-import { readPersonalBrief, standingAgentOf } from "../role-agents";
-import { parkAgentMatterWork } from "../store/desk-writes";
+import { readWorkerBrief } from "../role-agents";
+import { type Desk, parkAgentMatterWork } from "../store/desk-writes";
 import { advance, asgOf, setup } from "../test-support/test-desk";
 import {
   hasAnsweredOf,
@@ -36,6 +36,13 @@ import {
 import { queue } from "./event-queue";
 import { pollHandBacks } from "./hand-back";
 import { assignmentWakeOf, readIsHeld } from "./steer-running-turns";
+
+/** Every agent of desk `d`, oldest first: what a wake must never add to. */
+const agentIdsOf = (d: Desk) =>
+  d.db
+    .query<{ id: string }, []>("select id from agent order by created_at")
+    .all()
+    .map((r) => r.id);
 
 // Unified `matter.woke` routing (#2443, C2): watch matches, `until` expiries, and observer news route facts-only wakes
 // to the worker holding the matter's `matter_work` lease, respecting `ownerHoldsSince` / `control === "owner"`.
@@ -157,7 +164,7 @@ test("an arrival of two people resolves each by its ref alone (regression: map's
 });
 
 // Regression case: one-watch-facts-only-wake
-test("one-watch-facts-only-wake: non-ending watch and until wakes route facts-only matter.woke to the leased worker; unleased or parked matters do not spawn Personal", async () => {
+test("one-watch-facts-only-wake: non-ending watch and until wakes route facts-only matter.woke to the leased worker; unleased or parked matters spawn no agent", async () => {
   const s = setup();
   const worker = await s.waiting();
   const leasedId = "matter_00000000a101";
@@ -219,7 +226,7 @@ test("one-watch-facts-only-wake: non-ending watch and until wakes route facts-on
     `${leasedId}:until:${at}`,
   ]);
   expect(res.unleased.map((w) => w.matter)).toEqual([unleasedId, parkedId]);
-  expect(standingAgentOf(s.desk.db, "personal")).toBeUndefined();
+  expect(agentIdsOf(s.desk)).toEqual([worker, parkedWorker]);
 
   const queued = queuedEvents(s.desk.db, leasedAsg);
   expect(queued.map((e) => [e.name, e.event_id])).toEqual([
@@ -322,7 +329,7 @@ test("one-watch-owner-hold-until-hand-back: ownerHoldsSince / control:owner bloc
   ]);
 });
 
-test("observer news wakes the leased worker with facts-only matter.woke; unleased news marks offered without spawning Personal", async () => {
+test("observer news wakes the leased worker with facts-only matter.woke; unleased news marks offered without spawning an agent", async () => {
   const s = setup();
   const worker = await s.waiting();
   const leasedId = "matter_00000000c301";
@@ -357,7 +364,7 @@ test("observer news wakes the leased worker with facts-only matter.woke; unlease
     },
     why: "news",
   });
-  expect(standingAgentOf(s.desk.db, "personal")).toBeUndefined();
+  expect(agentIdsOf(s.desk)).toEqual([worker]);
   expect(
     readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((m) => m.state)
   ).toEqual(["offered", "offered"]);
@@ -588,13 +595,12 @@ test("a stopped agent holds no news: unleased news goes to the answerer once, it
     desk: { asksAnsweredBy: "t3-test", defaultRuntime: "claude", runtimes: {} },
   });
   try {
-    const { id: personal } = insertAgent(s.desk.db, {
-      brief: readPersonalBrief(),
-      role: "personal",
+    const { id: stopped } = insertAgent(s.desk.db, {
+      brief: readWorkerBrief(),
       runtime: "claude",
     });
     s.desk.db.run("update agent set status = 'stopped' where id = ?", [
-      personal,
+      stopped,
     ]);
     const arrivals = arrivalsOf(
       [["whatsapp|whatsapp:21", ["person:ana"], clock().toISOString()]],

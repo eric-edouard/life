@@ -25,7 +25,6 @@ export interface HealthAgent {
   id: string;
   /** Its matter as the agent list resolved it, with the matter he chose (`readRegisteredAgents`): the finder's pick on a tie. */
   matter?: { id: string } | null;
-  project: string | null;
   status: string;
   steps: readonly string[];
 }

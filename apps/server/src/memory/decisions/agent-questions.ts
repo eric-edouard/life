@@ -295,8 +295,6 @@ interface Held {
   /** The ids of his instructions in force on the card (`instructionsFor`), kept on its `asked` line. */
   instructions: string[];
   prefer?: string;
-  /** The asking agent's project, kept on its `asked` line. */
-  project?: string | null;
   /** The preview's digest the asker saw (`previewed`), or null for none: given, the card is asked only when it matches, else its preview is refused in its place (`DecisionPreview`). */
   seen?: string | null;
 }
@@ -334,7 +332,6 @@ async function askCard(
     claim = (_subject, _matter, _id, _replacing, write) => write({}),
     instructions = [],
     prefer,
-    project,
     seen,
   }: Partial<Held> = {}
 ) {
@@ -402,7 +399,6 @@ async function askCard(
         ...stamps,
         ...(matter ? { matter: matter.id } : {}),
         ...(instructions.length > 0 ? { instructions } : {}),
-        ...(project ? { project } : {}),
         ...(contests ? { contests } : {}),
         ...(draft ? { draft } : {}),
         ...(subject ? { subject } : {}),

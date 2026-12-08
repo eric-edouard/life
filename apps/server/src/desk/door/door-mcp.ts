@@ -42,7 +42,7 @@ const NO_TURN =
 
 /** One open assignment as a line: its id, its matter, its wait and its open card. */
 const assignmentLineOf = (desk: Desk, s: AssignmentRow) =>
-  `- \`${s.id}\`: ${s.matter_id ? `matter ${s.matter_id}` : "your project"}; waits until ${s.wait_until ?? "nothing"} (${s.wait_reason ?? "no reason"}); open cards: ${
+  `- \`${s.id}\`: ${s.matter_id ? `matter ${s.matter_id}` : "your own"}; waits until ${s.wait_until ?? "nothing"} (${s.wait_reason ?? "no reason"}); open cards: ${
     pendingDecisionsOf(desk.db, s)
       .map((d) => d.id)
       .join(", ") || "none"
@@ -155,7 +155,7 @@ export function doorServer(desk: Desk, id: string) {
   sharedAtDoor(
     CHANGE_REGISTERED_AGENT,
     [
-      "The main session only, on his words (`said`, his own words of this ask, verbatim): his word about his registered agents, as the connector's tool takes it. Start one (on a matter's `step`: it goes to the agent that takes it, his words its goal; on a `project`; or `role` `personal`), `stop`, `resume`, `re_point`, `rename`, `change_model`, or `hand_over` (decision 78: `step` with `agent`, the matter to that agent; `step` with `runtime`, the matter to a new agent of its own",
+      "The main session only, on his words (`said`, his own words of this ask, verbatim): his word about his registered agents, as the connector's tool takes it. Start one (on a matter's `step`: it goes to the agent that takes it, his words its goal; with none, a new worker), `stop`, `resume`, `re_point`, `rename`, `change_model`, or `hand_over` (decision 78: `step` with `agent`, the matter to that agent; `step` with `runtime`, the matter to a new agent of its own",
       "there; `agent` with `runtime`, the whole agent there; the new holder is told what the old session did since its notes, and the move's phase is then on `read_matter`). Never on the main session itself. The same change twice in one ask is done once. Returns what the desk did, or why not.",
     ].join(" ")
   );

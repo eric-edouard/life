@@ -21,7 +21,7 @@ import { ticking } from "./test-support/test-ticker";
 const folder = mkdtempSync(join(tmpdir(), "life-start-"));
 const fake = fakeRuntime();
 let desk: Desk;
-let personal = "";
+let worker = "";
 const NO_ONE = {
   areas: [],
   lone: false,
@@ -65,16 +65,15 @@ beforeAll(async () => {
   rmSync(CORRECTIONS, { force: true });
   setSettings({ desk: { defaultRuntime: "claude", runtimes: {} } });
   desk = { db: openDesk(), runtimes: { claude: fake.runtime } };
-  // The Personal agent takes every matter here (none has a project); its own listening waits.
-  personal = register(desk, {
-    brief: "Test: the Personal agent",
+  // The worker takes every matter here (none has a project); its own listening waits.
+  worker = register(desk, {
+    brief: "Test: a worker",
     folder,
-    role: "personal",
     runtime: "claude",
   });
   desk.db.run("update assignment set wait_until = ? where agent_id = ?", [
     "2099-01-01T00:00:00.000Z",
-    personal,
+    worker,
   ]);
   book = spyOn(
     await import("../memory/matters/matters"),
@@ -113,16 +112,16 @@ async function start(n: number, said: string, limitMs = 5000, after = 300) {
     limitMs
   );
   await stop();
-  // Its turn ends: the Personal agent runs one turn at a time, and the next start's first turn must begin.
+  // Its turn ends: the worker runs one turn at a time, and the next start's first turn must begin.
   for (const session of fake.sessions.values()) {
     session.running = false;
   }
   // With a wait set: a turn that ends with none is reminded, and runs again.
   desk.db.run(
     "update turn set outcome = 'waited' where agent_id = ? and ended_at is null",
-    [personal]
+    [worker]
   );
-  await settleAgentTurn(desk, openTurn(desk.db, personal)?.id ?? 0, {
+  await settleAgentTurn(desk, openTurn(desk.db, worker)?.id ?? 0, {
     ok: true,
   });
   return { result, steps };
@@ -202,11 +201,11 @@ test("a matter start whose words cannot be a goal is refused before the desk is 
 
 test("a runtime that does not answer is not_started at its stage, with nothing running", async () => {
   fake.blocked = "claude: command not found";
-  // A new agent needs its runtime, or else pi (a matter's start does not): the Personal agent, while none is registered.
-  desk.db.run("update agent set status = 'ended' where id = ?", [personal]);
+  // A new agent needs its runtime, or else pi (a matter's start does not), while no worker is active.
+  desk.db.run("update agent set status = 'ended' where id = ?", [worker]);
   const stop = ticking(desk, 300);
   const result = await changeRegisteredAgent(
-    { action: "start", role: "personal", said: "Test: be my Personal agent" },
+    { action: "start", said: "Test: be my new agent" },
     {
       reader: { clientId: "test", kind: "app" as const },
       report: () => undefined,
@@ -214,7 +213,7 @@ test("a runtime that does not answer is not_started at its stage, with nothing r
     5000
   );
   await stop();
-  desk.db.run("update agent set status = 'active' where id = ?", [personal]);
+  desk.db.run("update agent set status = 'active' where id = ?", [worker]);
   fake.blocked = undefined;
   expect(result).toMatchObject({
     agent: null,
@@ -253,7 +252,7 @@ test("a first turn that never begins is not_started at turn_begun: its assignmen
   });
   expect((result as { stages: unknown[] }).stages).toHaveLength(2);
   expect(
-    desk.db.query("select status from agent where id = ?").get(personal)
+    desk.db.query("select status from agent where id = ?").get(worker)
   ).toEqual({
     status: "active",
   });
@@ -274,7 +273,7 @@ test("a desk that does not act within the limit is unconfirmed, at the stage rea
 test("a start on a matter already held answers with the agent that holds it", async () => {
   const { result } = await start(1, "Test: other words on matter 1");
   expect(result).toMatchObject({
-    agent: personal,
+    agent: worker,
     failed: null,
     runtime: "claude",
     state: "started",

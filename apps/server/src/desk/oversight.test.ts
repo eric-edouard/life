@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clock, DAY, MIN } from "../core/clock";
 import { DESK_AGENT_FOLDERS, DESK_STORE } from "../core/paths";
@@ -7,7 +7,6 @@ import { setSettings } from "../core/settings";
 import { agentOf, currentAssignmentOf, modelOf } from "../desk-store/desk-read";
 import { changeRegisteredAgent } from "../host/change-registered-agent";
 import {
-  agentLinesOnProjects,
   readActiveAgentOf,
   readAgentSection,
   readAgentsOnSteps,
@@ -25,37 +24,27 @@ const { desk, fake, folder, applied } = setupOversight();
 const STEP = "obs_00000000a101";
 const people = await readPeople();
 
-/** The agent the second test changes; the Personal agent the first starts. */
+/** The agent the second test changes; the worker the first starts. */
 let agent = "";
-let personal = "";
+let worker = "";
 
-test("his word starts the Personal agent once, named, in its home with placeholder rules; a second is refused", async () => {
-  const started = await applied({
-    action: "start",
-    name: "Personal",
-    role: "personal",
-  });
-  personal = started?.agent_id ?? "";
+test("his word starts a worker, named, in its own folder, with no role", async () => {
+  const started = await applied({ action: "start", name: "Errands" });
+  worker = started?.agent_id ?? "";
   expect(started?.error).toBeNull();
-  const a = agentOf(desk.db, personal);
+  const a = agentOf(desk.db, worker);
   expect(a).toMatchObject({
-    folder: join(DESK_AGENT_FOLDERS, "personal"),
-    name: "Personal",
-    role: "personal",
+    folder: join(DESK_AGENT_FOLDERS, worker),
+    name: "Errands",
+    role: null,
     status: "active",
   });
-  expect(readFileSync(join(a?.folder ?? "", "AGENTS.md"), "utf8")).toBe(
-    "The rules of this agent are being written.\n"
-  );
   // The runtime's default model, from the desk's settings, until his word changes it.
   expect(a && modelOf(a)).toEqual({ effort: null, model: "test-model" });
-  expect((await applied({ action: "start", role: "personal" }))?.error).toBe(
-    `the Personal agent is ${personal} (active)`
-  );
   // Its own listening waits: the matter tests below wake only matters.
   desk.db.run("update assignment set wait_until = ? where agent_id = ?", [
     new Date(clock().getTime() + 30 * DAY).toISOString(),
-    personal,
+    worker,
   ]);
 });
 
@@ -63,7 +52,7 @@ test("his word on a matter gives it to the agent that takes it; a bad start is r
   const matter = "obs_00000000a1f1";
   await withMatters([matterView("matter_00000000a1f1", [matter])], async () => {
     const given = await applied({ action: "start", steps: [matter] });
-    expect(given).toMatchObject({ agent_id: personal, error: null });
+    expect(given).toMatchObject({ agent_id: worker, error: null });
     const s = desk.db
       .query<{ opened_by: string; said: string | null }, [string]>(
         "select s.opened_by, s.said from assignment s join anchor n on n.assignment_id = s.id where n.step = ?"
@@ -74,28 +63,18 @@ test("his word on a matter gives it to the agent that takes it; a bad start is r
     // Again: the agent that holds it answers.
     expect(
       (await applied({ action: "start", steps: [matter] }))?.agent_id
-    ).toBe(personal);
+    ).toBe(worker);
     // A matter the book does not hold has no agent to take it.
     expect(
       (await applied({ action: "start", steps: ["obs_00000000a1fe"] }))?.error
     ).toStartWith("no agent takes this matter");
   });
   expect(
-    (
-      await applied({
-        action: "start",
-        folder,
-        project: "test-shop",
-        steps: [STEP],
-      })
-    )?.error
-  ).toStartWith("name at most one subject");
-  expect(
-    (await applied({ action: "start", folder: "/nowhere", project: "test-x" }))
+    (await applied({ action: "start", folder: "/nowhere", name: "Test x" }))
       ?.error
   ).toStartWith("the folder its sessions start in must be absolute");
   // No folder: one of its own, under the desk's state.
-  const own = (await applied({ action: "start", project: "test-own" }))
+  const own = (await applied({ action: "start", name: "Test own" }))
     ?.agent_id as string;
   expect(agentOf(desk.db, own)?.folder).toBe(join(DESK_AGENT_FOLDERS, own));
   expect(existsSync(join(DESK_AGENT_FOLDERS, own))).toBe(true);
@@ -105,13 +84,12 @@ test("his word on a matter gives it to the agent that takes it; a bad start is r
       await applied({
         action: "start",
         folder,
-        project: "test-y",
         runtime: "nope",
       })
     )?.error
   ).toStartWith("name a runtime");
   agent =
-    (await applied({ action: "start", folder, project: "test-bakery" }))
+    (await applied({ action: "start", folder, name: "Test bakery" }))
       ?.agent_id ?? "";
 });
 
@@ -146,16 +124,15 @@ test("his word stops, resumes, re-points, renames and changes the model of an ag
   desk.db.run("update turn set ended_at = ? where session = 'sess-stop'", [
     clock().toISOString(),
   ]);
-  await applied({ action: "re_point", agent, project: "test-shop" });
-  expect(agentOf(desk.db, agent)?.project).toBeNull();
   await applied({ action: "resume", agent });
   expect(agentOf(desk.db, agent)?.status).toBe("active");
-  // Re-pointed as the Personal agent while one is: refused.
+  // A re-point names the matter it moves to.
+  expect((await applied({ action: "re_point", agent }))?.error).toBe(
+    "name a matter (`step`)"
+  );
   expect(
-    (await applied({ action: "re_point", agent, role: "personal" }))?.error
-  ).toBe(`the Personal agent is ${personal} (active)`);
-  await applied({ action: "re_point", agent, steps: [STEP] });
-  expect(agentOf(desk.db, agent)?.project).toBeNull();
+    (await applied({ action: "re_point", agent, steps: [STEP] }))?.error
+  ).toBeNull();
 
   // His name for it titles its sessions; a rename with no name is refused.
   await applied({ action: "rename", agent, name: "Bakery" });
@@ -186,7 +163,7 @@ test("his word stops, resumes, re-points, renames and changes the model of an ag
   expect(count()).toBe(before);
 });
 
-test("what his agents are doing: each with its matter, status, wait, link and amber; the matter's, project's and report's parts", async () => {
+test("what his agents are doing: each with its matter, status, wait, link and amber; the matter's and report's parts", async () => {
   const matters = await import("../memory/matters/matters");
   const bakery = [
     {
@@ -223,15 +200,14 @@ test("what his agents are doing: each with its matter, status, wait, link and am
     records: { directions: [], observations: [], refOf: (r: string) => r },
   } as never);
   try {
-    const project = (
-      await applied({ action: "start", folder, project: "test-shop" })
-    )?.agent_id;
+    const shop = (await applied({ action: "start", folder, name: "Test shop" }))
+      ?.agent_id;
     desk.db.run(
       "update assignment set wait_is_default = 1 where agent_id = ?",
-      [project ?? ""]
+      [shop ?? ""]
     );
     desk.db.run("update agent set link = 'fake://p' where id = ?", [
-      project ?? "",
+      shop ?? "",
     ]);
     const r = await readRegisteredAgents();
     expect(r.desk).toBe("ok");
@@ -242,10 +218,9 @@ test("what his agents are doing: each with its matter, status, wait, link and am
       model: "other",
       status: "waiting",
     });
-    expect(r.agents.find((a) => a.id === project)).toMatchObject({
+    expect(r.agents.find((a) => a.id === shop)).toMatchObject({
       amber: ["default wait"],
       link: "fake://p",
-      project: null,
     });
 
     expect(
@@ -254,9 +229,7 @@ test("what his agents are doing: each with its matter, status, wait, link and am
       id: onMatter?.id,
       status: "waiting",
     });
-    // Legacy project rows in desk.sqlite still show on agentLinesOnProjects; new profiles have project = null.
-    expect(agentLinesOnProjects(["test-shop"])).toEqual([]);
-    // A matter's agent is the one an open assignment anchors on it; a project's agent holds only what is assigned to it.
+    // A matter's agent is the one an open assignment anchors on it.
     expect(readActiveAgentOf()([STEP])).toBe(onMatter?.id);
     expect(readActiveAgentOf()(["obs_00000000a999"])).toBeUndefined();
     expect(readAgentsOnSteps([STEP], people).map((a) => a.id)).toEqual([

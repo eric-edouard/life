@@ -214,19 +214,17 @@ test("a piece of work's budget: in time order a later, narrower cap replaces a b
     recordInstruction({ effect: "budget", said, scope, text });
   try {
     budget("all", "$9");
-    expect(budgetOf("m1", "boat")?.text).toBe("$9");
-    budget("project:boat", "$5");
-    expect(budgetOf("m1", "boat")?.text).toBe("$5");
+    expect(budgetOf("m1")?.text).toBe("$9");
     budget("matter:m1", "$2");
     budget("matter:m1", "$3");
-    expect(budgetOf("m1", "boat")?.text).toBe("$3");
-    expect(budgetOf(undefined, "boat")?.text).toBe("$5");
+    expect(budgetOf("m1")?.text).toBe("$3");
+    expect(budgetOf(undefined)).toBeUndefined();
     // A later, broader cap never lifts the matter's narrower one, and holds where it is smaller.
     budget("all", "$8");
-    expect(budgetOf("m1", "boat")?.text).toBe("$3");
-    expect(budgetOf("m2", "boat")?.text).toBe("$5");
+    expect(budgetOf("m1")?.text).toBe("$3");
+    expect(budgetOf("m2")?.text).toBe("$8");
     budget("all", "$1");
-    expect(budgetOf("m1", "boat")?.text).toBe("$1");
+    expect(budgetOf("m1")?.text).toBe("$1");
   } finally {
     rmSync(INSTRUCTIONS, { force: true });
   }

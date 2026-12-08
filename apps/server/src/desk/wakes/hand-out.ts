@@ -8,7 +8,7 @@ import {
 
 // The hand-out: what the desk gives an agent by itself, on every matter of his that needs work (his word of 20 Nov
 // 2026, and of 3 Dec 2026: Life starts on his matters without his Start, within the spending stop; the desk on is the
-// hand-out on). Code picks the matters from his ranking and the agent that takes each (`agentForOf`); the agent reads
+// hand-out on). Code picks the matters from his ranking and the worker that takes each (`agentForMatterOf`); the agent reads
 // the matter as data. Pure, as `agent-wait.ts` is: the tick (`hand-out-tick.ts`) reads and assigns.
 
 /** How many matters the hand-out keeps at work at once (`isWorkingOf`): the work in flight, never his cards or his day. */

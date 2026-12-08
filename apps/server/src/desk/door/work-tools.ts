@@ -157,7 +157,7 @@ export function workToolsOf(desk: Desk, id: string): DoorTool<z.ZodObject>[] {
       isData: false,
       name: "read_packet",
       run: (_, s) => readPacket(desk, s, isOwnLife()),
-      says: "Your subject (this turn's matter, or your project), your project's context (its line and his notes), your brief and this contract (unless your runtime holds them as standing instructions), your notes, your wait, the events waiting for you and your open decisions.",
+      says: "Your subject (this turn's matter), its projects' context (each one's line and his notes), your brief and this contract (unless your runtime holds them as standing instructions), your notes, your wait, the events waiting for you and your open decisions.",
     }),
     doorTool({
       access: "read",

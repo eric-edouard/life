@@ -36,7 +36,6 @@ const book = [running, done];
 const find = matterFinderOf(book);
 const agent = (id: string, status: string, steps: string[]) => ({
   id,
-  project: null,
   status,
   steps,
 });

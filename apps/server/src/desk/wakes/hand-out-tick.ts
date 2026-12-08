@@ -31,7 +31,7 @@ import {
 
 // The hand-out's step of the desk's tick (`hand-out.ts` decides): a look at most every `LOOK_EVERY`, opening as many
 // assignments as `WORKING_AT_ONCE` leaves room for, each gate cheaper than the next, so a look with no room reads no
-// matter book. It starts no agent: it gives each matter to the agent that takes it (`agentForOf`).
+// matter book. It starts no agent: it gives each matter to the worker that takes it (`agentForMatterOf`).
 
 const CURSOR = "hand_out";
 const LOOK_EVERY = 10 * MIN;
@@ -52,7 +52,7 @@ const intentionAssignmentsOf = (db: Desk["db"]) =>
 
 /**
  * His standing intentions (`intention` instructions in force): each opens one assignment, once, anchored on it, on the
- * agent `agentForOf` names (a project's scope: its agent when it has a repo; else the Personal agent), his words its
+ * worker `agentForMatterOf` names (a coding-capable one for a project's scope with a repo, else the default), his words its
  * own; one whose intention ended (replaced, past `until`) is closed. Not paced: they are his words, not Life's pick.
  * Never opened again once closed: an assignment is never retried.
  */

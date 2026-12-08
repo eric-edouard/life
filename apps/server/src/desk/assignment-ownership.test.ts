@@ -38,11 +38,8 @@ afterEach(() => {
 const later = () => new Date(clock().getTime() + 30 * DAY).toISOString();
 
 /** An agent of the made-up desk, its own listening waiting a month. */
-function standing(
-  desk: ReturnType<typeof setup>["desk"],
-  a: { project?: string; role?: "personal" }
-) {
-  const id = register(desk, { brief: "Test brief", runtime: "fake", ...a });
+function standing(desk: ReturnType<typeof setup>["desk"]) {
+  const id = register(desk, { brief: "Test brief", runtime: "fake" });
   desk.db.run("update assignment set wait_until = ? where agent_id = ?", [
     later(),
     id,
@@ -52,12 +49,12 @@ function standing(
 
 test("a start on matter A hands over only A of the stopped agent: its matter B keeps its wait, its own stays, it stays stopped", () => {
   const { desk } = setup();
-  const personal = standing(desk, { role: "personal" });
-  const a = openAssignment(desk, personal, {
+  const worker = standing(desk);
+  const a = openAssignment(desk, worker, {
     openedBy: "owner",
     steps: ["obs_test_a"],
   });
-  const b = openAssignment(desk, personal, {
+  const b = openAssignment(desk, worker, {
     openedBy: "owner",
     steps: ["obs_test_b"],
   });
@@ -65,8 +62,8 @@ test("a start on matter A hands over only A of the stopped agent: its matter B k
     "update assignment set wait_until = ?, wait_reason = 'Test: B waits' where id = ?",
     [later(), b]
   );
-  desk.db.run("update agent set status = 'stopped' where id = ?", [personal]);
-  const shop = standing(desk, { project: "test-shop" });
+  desk.db.run("update agent set status = 'stopped' where id = ?", [worker]);
+  const shop = standing(desk);
   expect(
     start(desk, { action: "start", steps: ["obs_test_a"] }, "Test: A", {
       taker: shop,
@@ -77,12 +74,12 @@ test("a start on matter A hands over only A of the stopped agent: its matter B k
     closed_at: null,
     wait_reason: "Test: B waits",
   });
-  expect(agentOf(desk.db, personal)?.status).toBe("stopped");
+  expect(agentOf(desk.db, worker)?.status).toBe("stopped");
 });
 
 test("an agent's 51st open assignment is read and woken like its first", async () => {
   const { desk } = setup();
-  const id = standing(desk, {});
+  const id = standing(desk);
   const opened = Array.from({ length: 51 }, (_, i) =>
     openAssignment(desk, id, { openedBy: "desk", steps: [`obs_test_${i}`] })
   );
@@ -104,7 +101,7 @@ test("an agent's 51st open assignment is read and woken like its first", async (
 
 test("a card asked before the desk kept its owner stays its agent's first assignment's when another runs a turn", () => {
   const { desk } = setup();
-  const id = standing(desk, {});
+  const id = standing(desk);
   const first = openAssignments(desk.db)[0]?.id ?? null;
   const card = { agent: id, id: "dec_test_before_owners" };
   expect(assignmentOfDecision(desk.db, card)).toBe(first);
@@ -123,7 +120,7 @@ test("a card asked before the desk kept its owner stays its agent's first assign
 // left the card to its agent's first assignment. The line names the assignment that asked it.
 test("a card whose owner row never committed stays with the assignment that asked it, not its agent's first", async () => {
   const { desk } = setup();
-  const id = standing(desk, {});
+  const id = standing(desk);
   const second = openAssignment(desk, id, { openedBy: "owner" });
   const s = assignmentOf(desk.db, second);
   if (!s) {
@@ -164,8 +161,8 @@ test("a fold onto an agent leaves its own older card on its own assignment", asy
         steps: [step],
       });
       advance(MIN);
-      const personal = standing(desk, { role: "personal" });
-      const own = openAssignments(desk.db).find((s) => s.agent_id === personal);
+      const worker = standing(desk);
+      const own = openAssignments(desk.db).find((s) => s.agent_id === worker);
       const onOld = openAssignments(desk.db).find((s) => s.agent_id === old);
       if (!(own && onOld)) {
         throw new Error("no own assignment");
@@ -185,12 +182,12 @@ test("a fold onto an agent leaves its own older card on its own assignment", asy
       });
       // Asked before the desk kept owners.
       desk.db.run("delete from decision_owner where decision_id = ?", [id]);
-      const card = { agent: personal, id };
+      const card = { agent: worker, id };
       expect(assignmentOfDecision(desk.db, card)).toBe(own.id);
-      moveAssignment(desk.db, onOld.id, personal, agentQuestionsNow());
-      endWhenIdle(desk.db, old, "ended", `moved to ${personal}`);
+      moveAssignment(desk.db, onOld.id, worker, agentQuestionsNow());
+      endWhenIdle(desk.db, old, "ended", `moved to ${worker}`);
       expect(
-        openAssignments(desk.db).filter((s) => s.agent_id === personal)
+        openAssignments(desk.db).filter((s) => s.agent_id === worker)
       ).toHaveLength(2);
       expect(agentOf(desk.db, old)?.status).toBe("ended");
       expect(assignmentOfDecision(desk.db, card)).toBe(own.id);
@@ -201,7 +198,7 @@ test("a fold onto an agent leaves its own older card on its own assignment", asy
 
 test("a repeated Start reports the open assignment it found by matter_id, never a newer closed one on that matter", () => {
   const { desk } = setup();
-  const id = standing(desk, {});
+  const id = standing(desk);
   const open = openAssignment(desk, id, {
     matter: "matter_00000000b001",
     openedBy: "owner",
@@ -239,7 +236,7 @@ test("moving an assignment shows its card as asked by the new holder, and the ag
         runtime: "fake",
         steps: [step],
       });
-      const personal = standing(desk, { role: "personal" });
+      const worker = standing(desk);
       const onMatter = openAssignments(desk.db).find((s) => s.agent_id === old);
       if (!onMatter) {
         throw new Error("no matter assignment");
@@ -257,16 +254,16 @@ test("moving an assignment shows its card as asked by the new holder, and the ag
         recommended: "yes",
         title: "a test",
       });
-      moveAssignment(desk.db, onMatter.id, personal, agentQuestionsNow());
-      endWhenIdle(desk.db, old, "ended", `moved to ${personal}`);
+      moveAssignment(desk.db, onMatter.id, worker, agentQuestionsNow());
+      endWhenIdle(desk.db, old, "ended", `moved to ${worker}`);
       expect(decisionOwnersOf(desk.db, [{ agent: old, id }])[id]).toEqual({
         assignment: onMatter.id,
-        holder: personal,
+        holder: worker,
       });
       expect(
         agentsNow(desk.db, clock().getTime()).find((a) => a.id === old)
       ).toMatchObject({ status: "ended", steps: [] });
-      await withdrawOpenDecisions(desk.db, { agent_id: personal }, "test over");
+      await withdrawOpenDecisions(desk.db, { agent_id: worker }, "test over");
     }
   );
 });
@@ -278,7 +275,7 @@ test("each open card is its own assignment's, so an agent holding two shows each
     [toDo(step, "I'll paint the fence")],
     { id: "matter_00000000f063", steps: [step] },
     async () => {
-      const id = standing(desk, {});
+      const id = standing(desk);
       const own = openAssignments(desk.db).find((s) => s.agent_id === id);
       const other = assignmentOf(
         desk.db,
@@ -323,8 +320,8 @@ test("each open card is its own assignment's, so an agent holding two shows each
 
 test("a folded card opens its holder's session now, or none: never a session it was asked from", () => {
   const { desk } = setup();
-  const asker = standing(desk, {});
-  const holder = standing(desk, { project: "test-shop" });
+  const asker = standing(desk);
+  const holder = standing(desk);
   const held = openAssignment(desk, holder, {
     openedBy: "owner",
     steps: ["obs_test_fold"],
@@ -392,17 +389,17 @@ test("a card goes on any matter its agent holds, filed under the assignment hold
       steps: [step],
     })),
     async () => {
-      const personal = standing(desk, { role: "personal" });
-      const own = openAssignments(desk.db).find((s) => s.agent_id === personal);
+      const worker = standing(desk);
+      const own = openAssignments(desk.db).find((s) => s.agent_id === worker);
       const onA = assignmentOf(
         desk.db,
-        openAssignment(desk, personal, { openedBy: "owner", steps: [a] })
+        openAssignment(desk, worker, { openedBy: "owner", steps: [a] })
       );
-      const onB = openAssignment(desk, personal, {
+      const onB = openAssignment(desk, worker, {
         openedBy: "desk",
         steps: [b],
       });
-      const other = standing(desk, {});
+      const other = standing(desk);
       const onD = assignmentOf(
         desk.db,
         openAssignment(desk, other, { openedBy: "owner", steps: [d] })
@@ -413,12 +410,12 @@ test("a card goes on any matter its agent holds, filed under the assignment hold
       // Its own assignment gets a card below; onB, the desk's, holds no plan card.
       await pastFirstDecision(desk, own);
       const ownerOf = (id: string) =>
-        decisionOwnersOf(desk.db, [{ agent: personal, id }])[id]?.assignment;
+        decisionOwnersOf(desk.db, [{ agent: worker, id }])[id]?.assignment;
       // Woken on A, asks on B's matter: filed under B.
       expect(ownerOf((await askOn(desk, onA, b)).id)).toBe(onB);
-      // A matter under no project, which the Personal agent takes: asked from its own assignment, filed under its own.
+      // A matter under no project, which the worker takes: asked from its own assignment, filed under its own.
       expect(ownerOf((await askOn(desk, own, c)).id)).toBe(own.id);
-      // Another agent, on a matter it neither is assigned nor takes (the Personal agent takes it): refused.
+      // Another agent, on a matter it neither is assigned nor takes (the worker takes it): refused.
       await expect(askOn(desk, onD, c)).rejects.toThrow(
         "is not on a matter you hold"
       );
@@ -432,7 +429,7 @@ test("a card goes on any matter its agent holds, filed under the assignment hold
       await expect(askOn(desk, otherOwn, c)).rejects.toThrow(
         "is not on a matter you hold"
       );
-      await withdrawOpenDecisions(desk.db, { agent_id: personal }, "test over");
+      await withdrawOpenDecisions(desk.db, { agent_id: worker }, "test over");
     }
   );
 });

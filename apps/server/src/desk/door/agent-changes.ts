@@ -28,7 +28,6 @@ import { dayNow } from "../../memory/zones";
 import { AgentChange, hasFixedSubject } from "../../records/registered-agent";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import { continueOnMac } from "../continue-on-mac";
-import { ownAssignmentOf, standingAgentOf } from "../role-agents";
 import { startBlockOf } from "../runtime-fallback";
 import {
   closeAssignmentRow,
@@ -76,27 +75,14 @@ const resumeRefusal = (desk: Desk, id: string | undefined) =>
   statusRefusal(desk, id, ["stopped"]) ??
   (isFull(desk.db) ? "the desk keeps 50 agents active at most" : null);
 
-/** Why a change names conflicting subjects: at most one of a matter (`steps`), legacy `project`, or `role`. */
-const subjectCountRefusal = (c: AgentChange) =>
-  [c.steps, c.project, c.role].filter(Boolean).length <= 1
-    ? null
-    : "name at most one subject: a matter (`step`), or none for a runtime profile";
-
-/** Why a subject is refused: conflicting subjects; fixed-role re-point; duplicate Personal role; matter held by another active agent. */
-function subjectRefusal(desk: Desk, c: AgentChange, self?: string) {
-  const role = self ? (agentOf(desk.db, self)?.role ?? null) : null;
+/** Why re-pointing agent `self` is refused: a fixed role, no matter named, or the matter held by another active agent. */
+function rePointRefusal(desk: Desk, c: AgentChange, self: string) {
+  const role = agentOf(desk.db, self)?.role ?? null;
   if (hasFixedSubject(role)) {
     return `the ${role} agent takes no other subject`;
   }
-  const counted = subjectCountRefusal(c);
-  if (counted) {
-    return counted;
-  }
-  if (c.role === "personal") {
-    const other = standingAgentOf(desk.db, "personal");
-    return other && other.id !== self
-      ? `the Personal agent is ${other.id} (${other.status})`
-      : null;
+  if (!(c.matter || c.steps)) {
+    return "name a matter (`step`)";
   }
   const holder = holderOf(desk.db, c.steps ?? [], c.matter);
   return holder && holder !== self
@@ -107,7 +93,7 @@ function subjectRefusal(desk: Desk, c: AgentChange, self?: string) {
 /**
  * Starts on his words (`brief`). On a matter: binds `matter_id` + `matter_work` on the capable registered agent
  * (`taker`, selected by step needs or his explicit pick); an agent already holding it answers. Otherwise: registers a
- * new runtime-profile registered agent (`project: null`), leaving existing stopped project agents stopped.
+ * new worker, leaving existing stopped agents stopped.
  */
 export function start(
   desk: Desk,
@@ -115,10 +101,6 @@ export function start(
   brief: string,
   { blocked, taker }: { blocked?: string; taker?: string } = {}
 ): { error: string } | { id: string } {
-  const counted = subjectCountRefusal(c);
-  if (counted) {
-    return { error: counted };
-  }
   if (c.matter || c.steps) {
     const holder = holderOf(desk.db, c.steps ?? [], c.matter);
     if (holder) {
@@ -138,13 +120,12 @@ export function start(
     replaceStoppedOnMatter(desk, c, taker);
     return { id: taker };
   }
-  const refused = subjectRefusal(desk, c);
   const runtime = runtimeOf(c);
   const repeat = desk.db
-    .query<{ id: string }, [string, string | null]>(
-      "select id from agent where status = 'active' and brief = ?1 and (?2 is null or role = ?2) limit 1"
+    .query<{ id: string }, [string]>(
+      "select id from agent where status = 'active' and brief = ? limit 1"
     )
-    .get(brief, c.role ?? null)?.id;
+    .get(brief)?.id;
   if (repeat) {
     return { id: repeat };
   }
@@ -161,16 +142,12 @@ export function start(
   if (blocked) {
     return { error: `${runtime} does not answer: ${blocked}` };
   }
-  if (refused) {
-    return { error: refused };
-  }
   const id = register(desk, {
     brief,
     effort: c.effort,
     folder: c.folder,
     model: c.model,
     name: c.name,
-    role: c.role,
     runtime,
   });
   return { id };
@@ -178,7 +155,7 @@ export function start(
 
 /**
  * Closes stopped assignments on the same matter (`matter_id`, or legacy `anchor` when `matter_id` is absent) when he
- * starts a matter on `id`. Never touches stopped project agents' own assignments.
+ * starts a matter on `id`. Never touches stopped agents' own assignments.
  */
 function replaceStoppedOnMatter(desk: Desk, c: AgentChange, id: string) {
   const refs = [...(c.matter ? [c.matter] : []), ...(c.steps ?? [])];
@@ -210,22 +187,9 @@ const writeColumns = ({ db }: Desk, id: string, c: AgentChange) =>
         id,
       ]);
 
-/**
- * His re-point of agent `id`: on a matter, the assignment it works on is anchored there; on a project or as the Personal
- * agent, the agent's own subject changes and its matters' assignments keep their anchors, and an agent that had none of
- * its own (a matter's agent until now) gets one, so it stands when the fold moves its matters away.
- */
-function rePoint(desk: Desk, id: string, c: AgentChange) {
-  const { db } = desk;
-  if (c.matter || c.steps) {
-    writeSubject(desk, id, currentAssignmentOf(db, id)?.id ?? "", c);
-    return;
-  }
-  writeSubject(desk, id, "", c);
-  if (!ownAssignmentOf(db, id)) {
-    openAssignment(desk, id, { openedBy: "owner" });
-  }
-}
+/** His re-point of agent `id` onto a matter: the assignment it works on is bound there. */
+const rePoint = (desk: Desk, id: string, c: AgentChange) =>
+  writeSubject(desk, id, currentAssignmentOf(desk.db, id)?.id ?? "", c);
 
 /** Applies one change (his ask `ask`) in the store; what it touched, or why not. */
 function apply(
@@ -276,7 +240,7 @@ function apply(
       }
       break;
     case "re_point":
-      refused = refusal(["active", "stopped"]) ?? subjectRefusal(desk, c, id);
+      refused = refusal(["active", "stopped"]) ?? rePointRefusal(desk, c, id);
       if (!refused) {
         rePoint(desk, id, c);
         if (agentOf(db, id)?.status === "active") {
@@ -379,16 +343,7 @@ function applyAsk(
   | { agent?: string; id: string } {
   const parsed = AgentChange.safeParse(ask.agentChange);
   if (!parsed.success) {
-    // One the connector took before the Personal agent was named by its role: never applied, his to ask again.
-    const isOldForm =
-      typeof ask.agentChange === "object" &&
-      ask.agentChange !== null &&
-      "personal" in ask.agentChange;
-    return {
-      error: isOldForm
-        ? 'asked in an old form: ask again with role "personal"'
-        : "only a change from `change_registered_agent` is applied",
-    };
+    return { error: "only a change from `change_registered_agent` is applied" };
   }
   if (
     parsed.data.action !== "stop" &&

@@ -460,19 +460,18 @@ test("sessionSpeedOf picks fast for interactive starts, cheap for background sta
     })
   ).toBe("fast");
 
-  const personal = register(desk, {
-    brief: "Personal",
-    role: "personal",
-    runtime: "fake",
+  const worker = register(desk, { brief: "Worker", runtime: "fake" });
+  const workerRow = agentOf(desk.db, worker);
+  const workerAsg = openAssignment(desk, worker, {
+    openedBy: "desk",
+    steps: ["obs_bg_worker"],
   });
-  const personalRow = agentOf(desk.db, personal);
-  const personalAsg = currentAssignmentOf(desk.db, personal)?.id ?? "";
-  if (!personalRow) {
-    throw new Error("Test: no personal agent");
+  if (!workerRow) {
+    throw new Error("Test: no worker");
   }
   expect(
-    sessionSpeedOf(desk.db, personalRow, {
-      assignmentId: personalAsg,
+    sessionSpeedOf(desk.db, workerRow, {
+      assignmentId: workerAsg,
       at: "2026-12-01T10:00:00Z",
       cause: "event",
       session: null,
@@ -480,27 +479,27 @@ test("sessionSpeedOf picks fast for interactive starts, cheap for background sta
   ).toBe("cheap");
   desk.db.run(
     "insert into turn (agent_id, assignment_id, session, cause, started_at) values (?, ?, 'ses_bg', 'event', '2026-12-01T10:00:00Z')",
-    [personal, personalAsg]
+    [worker, workerAsg]
   );
-  recordHandedWork(desk.db, 1, personalAsg, "other", "2026-12-01T10:05:00Z");
+  recordHandedWork(desk.db, 1, workerAsg, "other", "2026-12-01T10:05:00Z");
   expect(
-    sessionSpeedOf(desk.db, personalRow, {
-      assignmentId: personalAsg,
+    sessionSpeedOf(desk.db, workerRow, {
+      assignmentId: workerAsg,
       at: "2026-12-01T10:06:00Z",
       cause: "answer",
       session: "ses_bg",
     })
   ).toBe("cheap");
   expect(
-    sessionSpeedOf(desk.db, personalRow, {
-      assignmentId: personalAsg,
+    sessionSpeedOf(desk.db, workerRow, {
+      assignmentId: workerAsg,
       at: "2026-12-01T10:06:00Z",
       cause: "deadline",
       session: null,
     })
   ).toBe("fast");
   expect(
-    sessionSpeedOf(desk.db, personalRow, {
+    sessionSpeedOf(desk.db, workerRow, {
       assignmentId: deskAsg,
       cause: MAIN_QUESTION,
       session: null,

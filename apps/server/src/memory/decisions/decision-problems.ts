@@ -537,7 +537,7 @@ export function decisionInstructionsOf(
 
 /**
  * What refuses an agent's card at the desk's door beyond `decisionProblemOf`, and the ids of his instructions in force on it
- * (`instructionsFor`: its matter, its agent's `project`, its draft's channel, chat and person), kept on its line: a field
+ * (`instructionsFor`: its matter, its draft's channel, chat and person), kept on its line: a field
  * every agent's card writes missing, a draft he refused, a subject asked again unanswered with no real change (`earlier`:
  * any agent's lapsed cards and the assignment's own withdrawn ones), and the stamp of its matter's sources (`sourceVersions`) its line keeps.
  */
@@ -545,14 +545,13 @@ export function agentDecisionOf(
   ask: Parameters<typeof askFieldsProblemOf>[0] &
     Pick<z.infer<typeof Ask>, "changed" | "draft" | "subject">,
   earlier: Parameters<typeof repeatProblemOf>[1],
-  on: { isAsked?: boolean; matter?: string; project?: string | null }
+  on: { isAsked?: boolean; matter?: string }
 ) {
   const matter = on.matter ? findMatter(on.matter) : undefined;
   const sources = matter?.sources;
   const inForce = decisionInstructionsOf({
     draft: ask.draft,
     matter: on.matter,
-    project: on.project,
   });
   return {
     instructions: inForce.map((i) => i.id),
