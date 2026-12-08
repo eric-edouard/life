@@ -469,16 +469,19 @@ const CORE_USED_BY_VOICE = [
   "sqlite",
   "time-zone",
 ];
-const CORE_SPEC = /\bfrom\s+"@life\/server\/src\/core\/([^"]+)"/g;
+const SERVER_SPEC = /\bfrom\s+"@life\/server\/([^"]+)"/g;
 test("the voice server imports only the core files listed as shared with it", () => {
   const used = new Set(
     [...codeOf()].flatMap(([f, text]) =>
       f.startsWith("apps/voice/")
-        ? [...text.matchAll(CORE_SPEC)].map(([, file = ""]) => file)
+        ? [...text.matchAll(SERVER_SPEC)].map(([, file = ""]) => file)
         : []
     )
   );
-  expect([...used].sort()).toEqual(CORE_USED_BY_VOICE);
+  // Any other server file it imports (a model, a reader) fails here too.
+  expect([...used].sort()).toEqual(
+    CORE_USED_BY_VOICE.map((f) => `src/core/${f}`)
+  );
 });
 
 // The push relay deploys alone (`apps/voice/apps/server/push-relay/Dockerfile` copies five files), so its two modules
