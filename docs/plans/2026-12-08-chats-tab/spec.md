@@ -4364,6 +4364,9 @@ new enums in `lifesEnumsAreTheServers`; `call()`'s per-call read `timeout` toget
 only caller; `MainSessionWire`'s `messagingRows`, `chat`, `person` and `phoneSettingsAreTheServers`;
 `LifeRefPage.chat`, `LifeLink.Kind.chat` and cases `chat-ref-in-answer-opens-page` and `msg-ref-keeps-evidence`.
 No hand-made wire shape stands in before then.
+The stores built on that wire (`MessagingStore` with the reach seam, `ChatListStore` with the held poll, the badge
+and marks, `ChatPageStore`, `ChatSearchStore`) land with or after C3b: each one's calls and tests name the chat
+wire's models, so none is built before A and B are on main.
 
 **Files:**
 
