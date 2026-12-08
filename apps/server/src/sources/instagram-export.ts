@@ -395,6 +395,13 @@ function chatRows(
 
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
+/** The messages whose files an export brought, written from `since` on: what an import describes. */
+export const readExportFileEvents = (since: Date) =>
+  readBridged(
+    NETWORKS.find((n) => n.name === NETWORK) as Network,
+    since
+  ).filter((e) => e.files?.some((f) => f.ref.startsWith(`${NETWORK}:export:`)));
+
 /**
  * Brings an Instagram export into the Instagram archive (`dry`: only counts). A chat lands in the bridge's room for
  * it (`portalsOf`, by the chat's export id), else in the chat of the archive that shares `SAME_CHAT_AT` message
@@ -405,13 +412,6 @@ const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
  * ponytail: two messages of one side in one chat at the same millisecond are one; a message the archive holds over
  * 2 s away or under other words is doubled (about 44 of 1,400 on his archive).
  */
-/** The messages whose files an export brought, written from `since` on: what an import describes. */
-export const readExportFileEvents = (since: Date) =>
-  readBridged(
-    NETWORKS.find((n) => n.name === NETWORK) as Network,
-    since
-  ).filter((e) => e.files?.some((f) => f.ref.startsWith(`${NETWORK}:export:`)));
-
 export function copyInstagramExport(
   folder: string,
   o: { archive?: string; bridges?: string; dry?: boolean; now?: number } = {}

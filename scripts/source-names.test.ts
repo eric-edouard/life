@@ -10,6 +10,7 @@ import { repoFiles } from "@life/server/src/core/proc";
 
 const NAMES = SourceName.options.join("|");
 const NAMED = "[\\w.]*(?:name|source|Name|Source)\\b";
+// \s spans a line break: the formatter may wrap a branch after its `===`.
 const BRANCH = new RegExp(
   `${NAMED}\\s*[!=]==\\s*"(?:${NAMES})"|"(?:${NAMES})"\\s*[!=]==\\s*${NAMED}`
 );
@@ -18,6 +19,7 @@ test("the guard sees a name branch either way round", () => {
   expect(BRANCH.test('d.name === "gmail"')).toBe(true);
   expect(BRANCH.test('"whatsapp" !== e.source')).toBe(true);
   expect(BRANCH.test('s.kind === "mail"')).toBe(false);
+  expect(BRANCH.test('d.source ===\n    "telegram"')).toBe(true);
 });
 
 test("no code outside sources/ branches on a source's name", () => {
@@ -26,10 +28,11 @@ test("no code outside sources/ branches on a source's name", () => {
       (f) =>
         !(f.startsWith("apps/server/src/sources/") || f.endsWith(".test.ts"))
     )
-    .flatMap((f) =>
-      readFileSync(join(LIFE_CODE_DIR, f), "utf8")
-        .split("\n")
-        .flatMap((line, i) => (BRANCH.test(line) ? [`${f}:${i + 1}`] : []))
-    );
+    .flatMap((f) => {
+      const text = readFileSync(join(LIFE_CODE_DIR, f), "utf8");
+      return [...text.matchAll(new RegExp(BRANCH.source, "g"))].map(
+        (m) => `${f}:${text.slice(0, m.index).split("\n").length}`
+      );
+    });
   expect(found).toEqual([]);
 });
