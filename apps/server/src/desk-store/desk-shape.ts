@@ -12,6 +12,19 @@ export const hasTable = (db: Database, table: string) =>
     .query("select 1 from sqlite_master where type = 'table' and name = ?")
     .get(table) !== null;
 
+/**
+ * Whether the store is before the runtime-profiles step (`desk/store/store-step.ts`): an agent still has a `project`
+ * column, a row the retired `personal` role, or the empty `project_handoff` table is still there.
+ */
+export const isBeforeRuntimeProfiles = (db: Database) =>
+  hasTable(db, "project_handoff") ||
+  (hasTable(db, "agent") &&
+    db
+      .query(
+        "select 1 from pragma_table_info('agent') where name = 'project' union all select 1 from agent where role = 'personal'"
+      )
+      .get() !== null);
+
 /** Each table's columns at `db`, sorted and joined: one query. */
 function columnsOf(db: Database) {
   const columns = new Map<string, string[]>();

@@ -596,10 +596,10 @@ test("`tell_agent` on an assignment the agent holds open puts his words there; o
     folder: t.dir,
     runtime: "pi",
   });
-  openAssignment(t.desk, other, { openedBy: "owner", steps: ["obs_test_one"] });
+  openAssignment(t.desk, other, { matter: "obs_test_one", openedBy: "owner" });
   const second = openAssignment(t.desk, other, {
+    matter: "obs_test_two",
     openedBy: "owner",
-    steps: ["obs_test_two"],
   });
   const results: string[] = [];
   await asked(

@@ -9,9 +9,9 @@ import {
   agentWaitOf,
   currentAssignmentOf,
   heldByAgents,
-  holderOf,
   openTurn,
 } from "../../desk-store/desk-read";
+import { holderOfMatter } from "../../desk-store/move-read";
 import { DECISION_ANSWERED, DECISION_LAPSED } from "../../events/events";
 import { flagsOf } from "../../host/agents-now";
 import {
@@ -46,9 +46,9 @@ import {
   started,
 } from "../test-support/test-desk";
 
-/** Whether the hold rule holds a matter of one step, `step`, whose newest step is at `at` (the start of time by default). */
-const holds = (desk: Desk, step: string, at = "") =>
-  Boolean(isHeldOf(heldByAgents(desk.db))({ steps: [{ at, ref: step }] }));
+/** Whether the hold rule holds matter `id`, whose newest step is at `at` (the start of time by default). */
+const holds = (desk: Desk, id: string, at = "") =>
+  Boolean(isHeldOf(heldByAgents(desk.db))({ id, steps: [{ at }] }));
 
 // The wait contract's cases (the desk spec, section 6, W1 to W20): a fake runtime, the clock faked, made-up agents and
 // chats. The test plays each agent: its door calls (`setWait`, `finish`) and its turn's end (`settleAgentTurn`).
@@ -548,7 +548,7 @@ test("with `desk` unset, the desk helper runs nothing: no lock, no store", () =>
 test("a run reporting begun writes the turn's begun_at once", async () => {
   const { desk, fake } = setup();
   fake.holdBegun();
-  const id = await started(desk, "obs_00000000b001");
+  const id = await started(desk, "matter_b001");
   const ref = agentOf(desk.db, id)?.session ?? "";
   expect(openTurn(desk.db, id)?.begun_at).toBeNull();
   fake.begin(ref);
@@ -559,22 +559,22 @@ test("a run reporting begun writes the turn's begun_at once", async () => {
 test("a runtime that cannot start ends a new agent, not started, and frees its matter", async () => {
   const { desk, fake, turns } = setup();
   fake.isFailing = true;
-  const id = await started(desk, "obs_00000000b002");
+  const id = await started(desk, "matter_b002");
   expect(agentOf(desk.db, id)?.status).toBe("ended");
   expect(currentAssignmentOf(desk.db, id)).toMatchObject({
     outcome: null,
     why_not_started: "cannot start",
   });
-  expect(holderOf(desk.db, ["obs_00000000b002"])).toBeNull();
+  expect(holderOfMatter(desk.db, "matter_b002")).toBeNull();
   // Not held for the inbox either: the new matter card comes back for another Start.
-  expect(holds(desk, "obs_00000000b002")).toBe(false);
+  expect(holds(desk, "matter_b002")).toBe(false);
   expect(turns(id)).toEqual([{ cause: "deadline", outcome: "failed" }]);
 });
 
 test("a first turn whose run ends before it began ends its agent; one that had begun is retried", async () => {
   const { desk, fake, turns } = setup();
   fake.holdBegun();
-  const lost = await started(desk, "obs_00000000b003");
+  const lost = await started(desk, "matter_b003");
   fake.exit(agentOf(desk.db, lost)?.session ?? "", false);
   await Bun.sleep(5);
   expect(agentOf(desk.db, lost)?.status).toBe("ended");
@@ -582,7 +582,7 @@ test("a first turn whose run ends before it began ends its agent; one that had b
     "its first turn ended before it began"
   );
 
-  const begun = await started(desk, "obs_00000000b004");
+  const begun = await started(desk, "matter_b004");
   const ref = agentOf(desk.db, begun)?.session ?? "";
   fake.begin(ref);
   await Bun.sleep(0);
@@ -595,8 +595,8 @@ test("a first turn whose run ends before it began ends its agent; one that had b
 test("a restart never ends an agent whose first turn had begun, and ends one whose first turn had not", async () => {
   const { desk, fake, path } = setup();
   fake.holdBegun();
-  const never = await started(desk, "obs_00000000b005");
-  const did = await started(desk, "obs_00000000b006");
+  const never = await started(desk, "matter_b005");
+  const did = await started(desk, "matter_b006");
   fake.begin(agentOf(desk.db, did)?.session ?? "");
   await Bun.sleep(0);
   fake.sessions.clear();
@@ -609,7 +609,7 @@ test("a restart never ends an agent whose first turn had begun, and ends one who
 test("a first turn that began in the instant its run failed is retried, not ended as not started", async () => {
   const { desk, fake, turns } = setup();
   fake.holdBegun();
-  const id = await started(desk, "obs_00000000b007");
+  const id = await started(desk, "matter_b007");
   const ref = agentOf(desk.db, id)?.session ?? "";
   // It exits failed and `begun` settles right after `ended`.
   fake.exit(ref, false, { isBegunLate: true });
@@ -621,7 +621,7 @@ test("a first turn that began in the instant its run failed is retried, not ende
 test("a runtime that can't say a lost turn's state leaves it alone this poll: never marked begun, never ended", async () => {
   const { desk, fake, path } = setup();
   fake.holdBegun();
-  const id = await started(desk, "obs_00000000b009");
+  const id = await started(desk, "matter_b009");
   const again: Desk = {
     ...desk,
     db: openDesk(path),
@@ -643,7 +643,7 @@ test("a first turn not begun within its runtime's limit ends its agent not start
   const { desk, fake, turns, waiting } = setup();
   const later = await waiting();
   fake.holdBegun();
-  const id = await started(desk, "obs_00000000b010");
+  const id = await started(desk, "matter_b010");
   const ref = agentOf(desk.db, id)?.session ?? "";
   advance(BEGIN_WITHIN_MS - MIN);
   await tick(desk, false);
@@ -655,8 +655,8 @@ test("a first turn not begun within its runtime's limit ends its agent not start
     "it did not begin within 5 minutes"
   );
   expect(fake.stopped).toEqual([ref]);
-  expect(holderOf(desk.db, ["obs_00000000b010"])).toBeNull();
-  expect(holds(desk, "obs_00000000b010")).toBe(false);
+  expect(holderOfMatter(desk.db, "matter_b010")).toBeNull();
+  expect(holds(desk, "matter_b010")).toBe(false);
   // An agent that had begun before: its turn that never begins fails and is retried; it stays active.
   advance(HOUR);
   await wakeDue(desk);
@@ -668,19 +668,19 @@ test("a first turn not begun within its runtime's limit ends its agent not start
 
 test("an agent that finished in its own words, even 'not started: …', keeps its matter: only the desk's field frees it", async () => {
   const { desk } = setup();
-  const id = await started(desk, "obs_00000000b011");
+  const id = await started(desk, "matter_b011");
   await finish(desk, on(desk, id), "not started: the client never replied");
   expect(currentAssignmentOf(desk.db, id)?.why_not_started).toBeNull();
-  expect(holds(desk, "obs_00000000b011")).toBe(true);
+  expect(holds(desk, "matter_b011")).toBe(true);
 });
 
 test("an agent that finished holds its step until its matter has a newer step, however long ago it ended", async () => {
   const { desk } = setup();
-  const id = await started(desk, "obs_00000000b012");
+  const id = await started(desk, "matter_b012");
   await finish(desk, on(desk, id), "done");
   advance(8 * DAY);
-  expect(holds(desk, "obs_00000000b012")).toBe(true);
-  expect(holds(desk, "obs_00000000b012", clock().toISOString())).toBe(false);
+  expect(holds(desk, "matter_b012")).toBe(true);
+  expect(holds(desk, "matter_b012", clock().toISOString())).toBe(false);
 });
 
 test("an agent that finished while another's wake was launching gets no turn: each is read again as its turn is written", async () => {
@@ -725,7 +725,7 @@ test("a run launched whose session write fails is still watched: its turn is not
     return run(sql, ...rest);
   }) as never);
   fake.holdBegun();
-  const id = await started(desk, "obs_00000000b013");
+  const id = await started(desk, "matter_b013");
   failing.mockRestore();
   expect(agentOf(desk.db, id)?.status).toBe("active");
   const [ref] = [...fake.sessions.keys()];

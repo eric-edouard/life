@@ -40,7 +40,7 @@ beforeEach(async () => {
     "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_a', 'agt_a', '', 'owner', '', ''), ('asg_b', 'agt_b', '', 'owner', '', ''), ('asg_p', 'agt_p', '', 'owner', '', '')"
   );
   db.run(
-    "insert into agent (id, project, status, created_at, brief, runtime, folder) values ('agt_a', null, 'active', '', '', 'claude', ''), ('agt_b', null, 'active', '', '', 'claude', ''), ('agt_p', null, 'active', '', '', 'claude', '')"
+    "insert into agent (id, status, created_at, brief, runtime, folder) values ('agt_a', 'active', '', '', 'claude', ''), ('agt_b', 'active', '', '', 'claude', ''), ('agt_p', 'active', '', '', 'claude', '')"
   );
   spies.push(
     spyOn(await import("./inbox"), "openDecisionsNow").mockResolvedValue([]),

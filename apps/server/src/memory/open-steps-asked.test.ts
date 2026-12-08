@@ -98,7 +98,9 @@ test("every open step of his is asked, or has a recorded ending; an owner step b
   const ownerSteps = ownerStepsOf(records, held, TODAY);
   const checks = decisionsOf(
     inputs([], {
-      heldByAgents: [holdOn(byStopped.id, { status: "stopped" })],
+      heldByAgents: [
+        holdOn(matter(7, [byStopped.id]).id, { status: "stopped" }),
+      ],
       matterGateOf: (id) =>
         id === matter(4, [quiet.id]).id ? "hidden" : undefined,
       matters: book,

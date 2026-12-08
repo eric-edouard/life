@@ -79,9 +79,9 @@ export async function openIntentions(desk: Desk) {
     const agent = agentFor({ projects: project ? [project] : [] });
     if (agent) {
       const assignment = openAssignment(desk, agent, {
+        intention: i.id,
         openedBy: "owner",
         said: i.said,
-        steps: [i.id],
       });
       log("desk.intention", { agent, assignment, intention: i.id });
     }

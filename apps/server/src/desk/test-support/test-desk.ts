@@ -264,8 +264,8 @@ export async function started(desk: Desk, step: string) {
   const id = register(desk, {
     brief: "Test brief: watch the repair",
     folder: tmpdir(),
+    matter: step,
     runtime: "fake",
-    steps: [step],
   });
   await wakeDue(desk);
   return id;

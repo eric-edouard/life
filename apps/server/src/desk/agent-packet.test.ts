@@ -94,7 +94,7 @@ test("an agent on a project's matter gets the project's line, his notes clipped 
       desk,
       on(
         desk,
-        register(desk, { brief: "Test brief", runtime: "fake", steps: [step] })
+        register(desk, { brief: "Test brief", matter: step, runtime: "fake" })
       ),
       true
     );
@@ -189,7 +189,7 @@ test("a fresh session of an agent woken on a matter starts from that matter, its
     { events: [], reason: "r", until: iso(clock().getTime() + DAY) },
     false
   );
-  openAssignment(d, id, { openedBy: "owner", steps: ["obs_mine"] });
+  openAssignment(d, id, { matter: "obs_mine", openedBy: "owner" });
   await withMatters(
     [{ ...matterView("mine", ["obs_mine"]), projects: ["test-bakery"] }],
     () => wakeDue(d)

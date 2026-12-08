@@ -196,8 +196,6 @@ export const needsYouOf = (
   isYourMove;
 
 /** A matter's steps' ids: what an agent working on it is anchored on. */
-const refsOf = (v: MatterView) => v.steps.map((s) => s.ref);
-
 /**
  * Whether a matter is in a scope: of an area and of a project when given, or in no project (`noProject`: the project it
  * shows under, `projectOf`, is none). The one rule of the matters list.
@@ -303,13 +301,13 @@ export async function rankedMatters<R extends { book: MatterView[] }>(
 
 /**
  * The matters in a state (`rankedMatters`: running when not given), of one `person`, `project` or `area` when given: each
- * as `MatterRow`, with `agentOf`'s registered agent on it (from host: the one an open assignment anchors on the matter). Throws when a person, project or area named goes by no name known.
+ * as `MatterRow`, with `agentOf`'s registered agent on it (from host: the one holding the matter). Throws when a person, project or area named goes by no name known.
  * Of one project, its page's head too (`project`): its name, status as stored and the first of his goals naming it; a
  * matter is parked by the project its row shows under (`projectOf`), not by this one.
  */
 export async function openMatters(
   q: Parameters<typeof rankedMatters>[0],
-  agentOf: (steps: string[]) => string | undefined = () => undefined
+  agentOf: (matter: string) => string | undefined = () => undefined
 ) {
   const { book, decisions, nextBefore, people, project, ranked } =
     await rankedMatters(q, async (p, t) => ({
@@ -335,7 +333,7 @@ export async function openMatters(
     }),
     matters: ranked.map((v) => ({
       ...rowOf(v, people, decisions, picks),
-      agent: agentOf(refsOf(v)),
+      agent: agentOf(v.id),
       // Since when he holds it (as `read_matter` gives it); absent while Life does.
       ownerHoldsSince: holders.get(v.id) ?? undefined,
     })),
@@ -614,16 +612,12 @@ export async function oneMatter<A, S = undefined>(
     prefer,
     spendingOf,
   }: {
-    agentsOf?: (steps: string[], people: People) => A[];
+    agentsOf?: (matter: string, people: People) => A[];
     /** The book when the caller read it already. */
     book?: readonly MatterView[];
     prefer?: string;
-    // What the matter spent, by the book's own finder (host's desk reads; memory reads no desk).
-    spendingOf?: (
-      find: ReturnType<typeof matterFinderOf<MatterView>>,
-      id: string,
-      steps: string[]
-    ) => S;
+    // What the matter spent (host's desk reads; memory reads no desk).
+    spendingOf?: (id: string) => S;
   } = {}
 ) {
   const people = await readPeople();
@@ -641,13 +635,13 @@ export async function oneMatter<A, S = undefined>(
     ...(context && row.nextStep
       ? { nextStep: { ...row.nextStep, context } }
       : {}),
-    agents: agentsOf(refsOf(v), people),
+    agents: agentsOf(v.id, people),
     communicationStyles: communicationStylesOf(
       knownPeopleOf(v, people),
       people.nameOf
     ),
     situation: readMatterSituationNow(v.id),
-    spending: spendingOf?.(find, v.id, [v.id, ...refsOf(v)]),
+    spending: spendingOf?.(v.id),
     steps: stepsWithUndoOf(v, people),
   };
 }

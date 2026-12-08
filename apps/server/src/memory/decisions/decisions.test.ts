@@ -28,9 +28,9 @@ import { decisionsNow, decisionsOf, decisionsOnMatterOf } from "./decisions";
 import { decisionsText } from "./decisions-text";
 import type { Decision } from "./life-decisions";
 
-/** One registered agent anchored on `step`, active unless `over` says otherwise (`heldByAgents`' facts). */
-const anchored = (step: string, over: Partial<AgentHold> = {}) => [
-  holdOn(step, over),
+/** One registered agent on matter `matterId`, active unless `over` says otherwise (`heldByAgents`' facts). */
+const heldOn = (matterId: string, over: Partial<AgentHold> = {}) => [
+  holdOn(matterId, over),
 ];
 
 const ASKED_UNTIL_22_NOV =
@@ -480,7 +480,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
   expect(
     decisionsOf({
       ...base,
-      heldByAgents: anchored("obs_000000000071", {
+      heldByAgents: heldOn(matter.id, {
         closedAt: "2026-11-17T01:00:00.000Z",
       }),
     })
@@ -495,9 +495,9 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
   for (const list of [
     none({ today: "2026-11-23" }),
     none({ heldByAgents: null }),
-    none({ heldByAgents: anchored("unit_000000000072") }),
+    none({ heldByAgents: heldOn(matter.id) }),
     none({
-      heldByAgents: anchored("obs_000000000071", {
+      heldByAgents: heldOn(matter.id, {
         closedAt: "2026-11-17T09:00:00.000Z",
       }),
     }),
@@ -594,7 +594,7 @@ test("the inbox is read again only when what it reads changed: not a unit sync; 
     expect(reads).toHaveBeenCalledTimes(1);
     // What agents hold keys on its stamp alone: the facts are read only when the list is.
     const held = (stamp: string) => ({
-      read: () => anchored("obs_000000000001"),
+      read: () => heldOn("matter_000000000001"),
       stamp,
     });
     await decisionsNow(held("1"));

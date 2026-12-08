@@ -248,8 +248,8 @@ test("steered-parallel-finish: his spoken ask steered in refuses both finish cal
 test("what is due on the busy agent's other assignment goes into its running turn as a fact, once, never handed: that assignment still gets its own turn", async () => {
   const { desk, end, eventRow, fake, id, queue } = await running();
   const other = openAssignment(desk, id, {
+    matter: "matter_b1",
     openedBy: "owner",
-    steps: ["obs_b1"],
   });
   desk.db.run(
     "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'whatsapp:m2', 'message.received', '{}', ?)",
@@ -263,7 +263,9 @@ test("what is due on the busy agent's other assignment goes into its running tur
   const text = fake.steered[0]?.text ?? "";
   expect(text).toContain("This came while you were working.");
   expect(text).toContain("Your door acts stay on this assignment");
-  expect(text).toContain(`Assignment ${other}: its first turn is due.`);
+  expect(text).toContain(
+    `Assignment ${other} (matter matter_b1): its first turn is due.`
+  );
   expect(eventRow(id, "whatsapp:m1")?.handed).toBe(1);
   expect(
     desk.db

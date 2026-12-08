@@ -16,11 +16,11 @@ const agentOn = (desk: ReturnType<typeof setup>["desk"], subject: object) =>
     runtime: "fake",
     ...subject,
   });
-test("every anchored step is a fact for the hold rule: when its assignment closed, who opened it, how it closed; a project's agent's own listening holds nothing; none closed over HOLD_DAYS ago", async () => {
+test("every matter assignment is a fact for the hold rule: when it closed, who opened it, how it closed; an agent's own listening holds nothing; none closed over HOLD_DAYS ago", async () => {
   const { desk } = setup();
   const ended = new Date(clock().getTime() - 30 * DAY).toISOString();
-  const handed = await started(desk, "obs_00000000b020");
-  const never = await started(desk, "obs_00000000b021");
+  const handed = await started(desk, "matter_b020");
+  const never = await started(desk, "matter_b021");
   /** The agent ended at `at`: its agent and its assignment closed as the desk writes them. */
   const endedAt = (
     id: string,
@@ -40,7 +40,7 @@ test("every anchored step is a fact for the hold rule: when its assignment close
   endedAt(handed, ended, ", opened_by = 'desk', outcome = ?", ["nothing left"]);
   endedAt(never, ended, ", why_not_started = 'x'");
   agentOn(desk, { project: "test-p" });
-  const old = await started(desk, "obs_00000000b022");
+  const old = await started(desk, "matter_b022");
   endedAt(
     old,
     new Date(clock().getTime() - (HOLD_DAYS + 1) * DAY).toISOString()
@@ -51,17 +51,17 @@ test("every anchored step is a fact for the hold rule: when its assignment close
       ...fact,
       agent: handed,
       closedAt: ended,
+      matterId: "matter_b020",
       openedBy: "desk",
       outcome: "nothing left",
-      step: "obs_00000000b020",
     },
     {
       ...fact,
       agent: never,
       closedAt: ended,
+      matterId: "matter_b021",
       openedBy: "owner",
       outcome: null,
-      step: "obs_00000000b021",
       whyNotStarted: "x",
     },
   ]);

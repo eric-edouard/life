@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { clock, DAY } from "../core/clock";
-import { AgentRole, BUILT_IN_RUNTIME } from "../core/names";
+import { type AgentRole, BUILT_IN_RUNTIME } from "../core/names";
 import { off } from "../core/outputs";
 import { pathInside } from "../core/path-inside";
 import { DESK_STORE, LIFE_STATE_DIR } from "../core/paths";
@@ -149,30 +149,15 @@ export const handedOutActive = (db: Database) =>
     )
     .all();
 
-/** A stored role as read: one no longer kept (`personal`, until the store step clears it) is none, a worker's. */
-export const roleOf = (role: string | null): AgentRole | null =>
-  AgentRole.safeParse(role).data ?? null;
-
-/** Agent row `a` with its role as read (`roleOf`). */
-const agentRowOf = <T extends Pick<AgentRow, "role">>(a: T): T => ({
-  ...a,
-  role: roleOf(a.role),
-});
-
 export const activeAgents = (db: Database) =>
   db
     .query<AgentRow, [number]>(
       "select * from agent where status = 'active' order by created_at limit ?"
     )
-    .all(MAX_ACTIVE)
-    .map(agentRowOf);
+    .all(MAX_ACTIVE);
 
-export const agentOf = (db: Database, id: string) => {
-  const a = db
-    .query<AgentRow, [string]>("select * from agent where id = ?")
-    .get(id);
-  return a ? agentRowOf(a) : a;
-};
+export const agentOf = (db: Database, id: string) =>
+  db.query<AgentRow, [string]>("select * from agent where id = ?").get(id);
 
 export const assignmentOf = (db: Database, id: string) =>
   db
@@ -372,23 +357,17 @@ export const decisionOwnersOf = (
     })
   );
 
-/** Another open assignment of `s`'s agent on the same matter or step, if one is: a card on it is that one's to ask (`askDecision`). */
+/** Another open assignment of `s`'s agent on matter `matterId`, if one is: a card on it is that one's to ask (`askDecision`). */
 export const siblingOn = (
   db: Database,
   s: Pick<AssignmentRow, "agent_id" | "id">,
-  step: string,
-  matterId?: string
+  matterId: string
 ) =>
   db
-    .query<{ id: string }, [string, string | null, string, string]>(
-      "select s.id from assignment s left join anchor n on n.assignment_id = s.id where s.agent_id = ?1 and s.closed_at is null and s.id <> ?4 and (s.matter_id = ?2 or n.step = ?3) limit 1"
+    .query<{ id: string }, [string, string, string]>(
+      "select id from assignment where agent_id = ?1 and closed_at is null and id <> ?3 and matter_id = ?2 limit 1"
     )
-    .get(
-      s.agent_id,
-      matterId ?? (step.startsWith("matter_") ? step : null),
-      step,
-      s.id
-    )?.id ?? null;
+    .get(s.agent_id, matterId, s.id)?.id ?? null;
 
 /** The matter steps assignment `id` was shown, by records and packets of its turns that ended unfailed (`turn_input`). */
 export const handedSteps = (db: Database, id: string) =>
@@ -425,22 +404,6 @@ export const anchorsOf = (db: Database, id: string) =>
     .all(id)
     .map((r) => r.step);
 
-/** The active agent holding `matterId` or any of `steps` (direct `matter_id` first, legacy `anchor` fallback). */
-export const holderOf = (
-  db: Database,
-  steps: string[],
-  matterId?: string | null
-) => {
-  const refs = [...new Set([...(matterId ? [matterId] : []), ...steps])];
-  return refs.length === 0
-    ? null
-    : (db
-        .query<{ id: string }, [string]>(
-          "select a.id from assignment s join agent a on a.id = s.agent_id left join anchor n on n.assignment_id = s.id where a.status = 'active' and s.closed_at is null and (s.matter_id in (select value from json_each(?1)) or n.step in (select value from json_each(?1))) order by s.matter_id is not null desc limit 1"
-        )
-        .get(JSON.stringify(refs))?.id ?? null);
-};
-
 /** The open assignment on the matter he chose, by its id (`matter_id`), if one is. */
 export const openAssignmentOfMatter = (db: Database, matter: string) =>
   db
@@ -455,20 +418,18 @@ export const standingAgents = (db: Database): StandingAgent[] =>
     .query<StandingAgent, [number]>(
       "select id, name, role, runtime from agent where status = 'active' and (role is null or role not in ('main', 'caretaker')) order by created_at limit ?"
     )
-    .all(MAX_ACTIVE)
-    .map(agentRowOf);
+    .all(MAX_ACTIVE);
 
 /** How long an ended agent's subject is read for the hold rule (bounded read). */
 export const HOLD_DAYS = 90;
 
-/** Direct `matter_id`-bound holds (open or closed in `HOLD_DAYS`) plus legacy `anchor` holds when `matter_id` is null. */
-const HELD_ROWS = `select s.rowid as seq, a.rowid as agent, a.id as agent_id, a.status, s.matter_id, null as step, s.closed_at, s.opened_by, s.outcome, s.why_not_started from assignment s join agent a on a.id = s.agent_id where s.matter_id is not null and (s.closed_at is null or s.closed_at >= ?1)
-  union all
-  select n.rowid as seq, a.rowid as agent, a.id as agent_id, a.status, null as matter_id, n.step, s.closed_at, s.opened_by, s.outcome, s.why_not_started from anchor n join assignment s on s.id = n.assignment_id join agent a on a.id = s.agent_id where s.matter_id is null and (s.closed_at is null or s.closed_at >= ?1)`;
+/** Matter assignments (`matter_id`), open or closed in `HOLD_DAYS`. */
+const HELD_ROWS =
+  "select s.rowid as seq, a.rowid as agent, a.id as agent_id, a.status, s.matter_id, s.closed_at, s.opened_by, s.outcome, s.why_not_started from assignment s join agent a on a.id = s.agent_id where s.matter_id is not null and (s.closed_at is null or s.closed_at >= ?1)";
 const heldSince = () =>
   new Date(clock().getTime() - HOLD_DAYS * DAY).toISOString();
 
-/** Matters registered agents hold, as facts (`AgentHold`), keyed by `matterId` (legacy `step` when `matter_id` is null). */
+/** Matters registered agents hold, as facts (`AgentHold`), keyed by `matterId`. */
 export const heldByAgents = (db: Database): AgentHold[] =>
   db
     .query<
@@ -480,18 +441,17 @@ export const heldByAgents = (db: Database): AgentHold[] =>
           | "opened_by"
           | "outcome"
           | "why_not_started"
-        > & { agent_id: string; step: string | null },
+        > & { agent_id: string; matter_id: string },
       [string]
     >(`${HELD_ROWS} order by agent, seq`)
     .all(heldSince())
     .map((r) => ({
       agent: r.agent_id,
       closedAt: r.closed_at,
-      ...(r.matter_id ? { matterId: r.matter_id } : {}),
+      matterId: r.matter_id,
       openedBy: r.opened_by,
       outcome: r.outcome,
       status: r.status,
-      ...(r.step ? { step: r.step } : {}),
       whyNotStarted: r.why_not_started,
     }));
 
@@ -606,24 +566,23 @@ export const agentChangeOf = (db: Database, ask: string) =>
 
 /**
  * What the desk did with a start (`change_registered_agent`), as facts: the ask's `agent_change` row and, for its agent,
- * the assignment it opened or found (on a matter, its agent's newest anchored on any of its `steps`; else the agent's own), its agent's
+ * the assignment it opened or found (on a matter, its agent's newest on it; else the agent's own), its agent's
  * newest session and that assignment's first turn, each null until written.
  */
 export function readStartFacts(
   db: Database,
   ask: string,
-  { matter, steps }: { matter?: string; steps?: string[] } = {}
+  { matter }: { matter?: string } = {}
 ) {
   const change = agentChangeOf(db, ask);
   const id = change?.agent_id;
-  // On a matter, match `matter_id` directly first (falling back to legacy `anchor`); else its own assignment.
   const assignment =
     (id &&
       db
-        .query<AssignmentRow, [string, string | null, string | null]>(
-          "select * from assignment s where agent_id = ?1 and iif(?2 is null and ?3 is null, matter_id is null and id not in (select assignment_id from anchor), matter_id = ?3 or (?2 is not null and id in (select assignment_id from anchor where step in (select value from json_each(?2))))) order by closed_at is not null, matter_id is not ?3, opened_at desc limit 1"
+        .query<AssignmentRow, [string, string | null]>(
+          "select * from assignment where agent_id = ?1 and iif(?2 is null, matter_id is null and id not in (select assignment_id from anchor), matter_id = ?2) order by closed_at is not null, opened_at desc limit 1"
         )
-        .get(id, steps ? JSON.stringify(steps) : null, matter ?? null)) ||
+        .get(id, matter ?? null)) ||
     null;
   const one = <T>(sql: string, key?: string | null) =>
     (key ? db.query<T, [string]>(sql).get(key) : null) ?? null;

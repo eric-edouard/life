@@ -449,8 +449,8 @@ test("sessionSpeedOf picks fast for interactive starts, cheap for background sta
     [ownerAgent, ownerAsg]
   );
   const deskAsg = openAssignment(desk, ownerAgent, {
+    matter: "obs_bg",
     openedBy: "desk",
-    steps: ["obs_bg"],
   });
   expect(
     sessionSpeedOf(desk.db, ownerRow, {
@@ -463,8 +463,8 @@ test("sessionSpeedOf picks fast for interactive starts, cheap for background sta
   const worker = register(desk, { brief: "Worker", runtime: "fake" });
   const workerRow = agentOf(desk.db, worker);
   const workerAsg = openAssignment(desk, worker, {
+    matter: "obs_bg_worker",
     openedBy: "desk",
-    steps: ["obs_bg_worker"],
   });
   if (!workerRow) {
     throw new Error("Test: no worker");

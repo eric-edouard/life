@@ -371,13 +371,13 @@ test("a card on a step another agent holds stays with its asker: its slot, and h
     async () => {
       const asker = register(desk, {
         brief: "Test brief",
+        matter: mine,
         runtime: "claude",
-        steps: [mine],
       });
       const holder = register(desk, {
         brief: "Test brief",
+        matter: theirs,
         runtime: "claude",
-        steps: [theirs],
       });
       await pastFirstDecision(desk, on(desk, asker));
       await pastFirstDecision(desk, on(desk, holder));
@@ -487,7 +487,7 @@ test("an assignment on a lone matter that closed is closed; one on a step no mat
     null,
     async () => {
       const startOn = (step: string) =>
-        openAssignment(desk, worker, { openedBy: "desk", steps: [step] });
+        openAssignment(desk, worker, { matter: step, openedBy: "desk" });
       const ended = startOn(lone);
       const stays = startOn(open);
       await recordCorrection({

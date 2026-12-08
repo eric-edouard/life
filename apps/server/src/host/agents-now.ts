@@ -3,7 +3,7 @@ import { DAY, HOUR, MIN } from "../core/clock";
 import { type AgentRole, capabilitiesOf } from "../core/names";
 import { isOwnLife } from "../core/platform";
 import {
-  agentRowsOnSteps,
+  agentRowsOnMatter,
   agentsEndedSince,
   droppedEventsSince,
   failedInARowOf,
@@ -24,7 +24,6 @@ import {
   MAX_ACTIVE,
   modelOf,
   readNotes,
-  roleOf,
   type TurnRow,
 } from "../desk-store/desk-read";
 import { runtimeBlocksOf, runtimeFallbackOf } from "../desk-store/move-read";
@@ -346,7 +345,7 @@ function nowOf(
       : null,
     link: a.link,
     outcome: a.outcome,
-    role: roleOf(a.role),
+    role: a.role,
     runtime: a.runtime,
     sessionOpenIn: openIn,
     sessionOpenSince: openIn ? (record?.since ?? null) : null,
@@ -374,17 +373,14 @@ export function agentsNow(db: Database, now: number, isForWakes = false) {
 /** How many past agents a matter's read lists, after its active ones. */
 const PAST_SHOWN = 10;
 
-/** The agents ever on any of `steps` (a matter's; not those handed over), active first, then the newest past ones; each read by its assignment on those steps (an open one first), never another it holds. */
-export function agentsOnSteps(
+/** The agents ever on matter `matter` (not those handed over), active first, then the newest past ones; each read by its assignment on it (an open one first), never another it holds. */
+export function agentsOnMatter(
   db: Database,
-  steps: string[],
+  matter: string,
   now: number,
   isForWakes = false
 ) {
-  if (steps.length === 0) {
-    return [];
-  }
-  const rows = agentRowsOnSteps(db, steps);
+  const rows = agentRowsOnMatter(db, matter);
   const seen = new Set<string>();
   const around = readAround(db, isForWakes);
   return rows

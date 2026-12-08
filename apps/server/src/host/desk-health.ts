@@ -55,41 +55,21 @@ export const activeOnIdleMatterOf = (
       : [];
   });
 
-/** Each matter held by two agents or more, active or stopped (`holds`: keyed by `matterId`, legacy `step` fallback). */
+/** Each matter held by two agents or more, active or stopped (`holds`, keyed by `matterId`). */
 export function heldByTwoOf(
-  book: readonly Pick<MatterView, "id" | "name" | "steps">[],
+  book: readonly Pick<MatterView, "id" | "name">[],
   holds: readonly AgentHold[]
 ) {
   const live = holds.filter((h) => h.closedAt === null);
   return book.flatMap((v) => {
-    const refs = new Set(v.steps.map((s) => s.ref));
     const agents = [
-      ...new Set(
-        live
-          .filter((h) =>
-            h.matterId ? h.matterId === v.id : refs.has(h.step ?? "")
-          )
-          .map((h) => h.agent)
-      ),
+      ...new Set(live.filter((h) => h.matterId === v.id).map((h) => h.agent)),
     ];
     return agents.length > 1
       ? [oddity(v.name, `held by ${agents.join(" and ")}`)]
       : [];
   });
 }
-
-/** Each active or stopped agent whose anchors no one matter holds all of: a re-group split them. */
-export const splitAnchorsOf = (agents: readonly HealthAgent[], find: Find) =>
-  agents.flatMap((a) => {
-    if (a.status === "ended" || a.steps.length === 0) {
-      return [];
-    }
-    const v = find(a.steps, a.matter?.id);
-    const refs = new Set([v?.id, ...(v?.steps.map((s) => s.ref) ?? [])]);
-    return a.steps.every((r) => refs.has(r))
-      ? []
-      : [oddity(a.id, "its anchors no longer sit in one matter")];
-  });
 
 /** Each stopped agent whose matter is running: it still holds it. */
 export const stoppedOnRunningOf = (
@@ -201,7 +181,6 @@ export function healthRowsOf(i: {
   return [
     ...activeOnIdleMatterOf(i.agents, find),
     ...heldByTwoOf(i.book, i.holds),
-    ...splitAnchorsOf(i.agents, find),
     ...stoppedOnRunningOf(i.agents, find),
     ...decisionOnIdleMatterOf(i.decisions, find),
     ...agentCoverageOf(i.matters, i.facts),

@@ -1,18 +1,10 @@
-import type { Database } from "bun:sqlite";
 import { clock, daysBefore } from "../core/clock";
-import {
-  anchorsOf,
-  assignmentOf,
-  type DeskRead,
-  readDesk,
-} from "../desk-store/desk-read";
+import { assignmentOf, type DeskRead, readDesk } from "../desk-store/desk-read";
 import {
   matterDirectTurnsOf,
   sessionTurnsOf,
-  stepTurnsOf,
   turnsEndedIn,
 } from "../desk-store/desk-turn-reads";
-import { matterFinderOf } from "../memory/matters/matter-steps";
 import { readMatterBook } from "../memory/matters/matters";
 import {
   type Basis,
@@ -147,54 +139,35 @@ function topOf(
     .slice(0, TOP);
 }
 
-type Finder = (
-  refs: readonly string[],
-  prefer?: string
-) => { id: string; name: string } | undefined;
-
-/** What finds an assignment's matter: its anchors, and the matter he chose for it on a tie (`assignment.matter_id`). */
-interface Chosen {
-  prefer?: string;
-  steps: string[];
-}
-const chosenOf = (db: Database, id: string): Chosen => ({
-  prefer: assignmentOf(db, id)?.matter_id ?? undefined,
-  steps: anchorsOf(db, id),
-});
-
-/**
- * The month's matters by their turns' tokens, by id, named last: a matter by its assignment's anchors (`matterFinderOf`, the one rule `tokenRowsOf` and `read_matter` follow). The book
- * is read only when an assignment has anchors.
- */
+/** The month's matters by their turns' tokens, by id, named last: a turn's matter is its assignment's (`matter_id`). The book is read only when one has a matter. */
 async function readTops(from: string, to: string) {
-  const { anchors, turns } = deskValueOf(
+  const { matters, turns } = deskValueOf(
     readDesk(
       (db) => {
         const ended = turnsEndedIn(db, from, to);
         return {
-          anchors: [...new Set(ended.map((t) => t.assignment_id))].map(
-            (id) => [id, chosenOf(db, id)] as const
+          matters: [...new Set(ended.map((t) => t.assignment_id))].flatMap(
+            (id) => {
+              const matter = assignmentOf(db, id)?.matter_id;
+              return matter ? [[id, matter] as const] : [];
+            }
           ),
           turns: ended,
         };
       },
-      { anchors: [], turns: [] },
+      { matters: [], turns: [] },
       true
     ),
-    { anchors: [], turns: [] }
+    { matters: [], turns: [] }
   );
-  const anchored = anchors.filter(([, c]) => c.prefer || c.steps.length > 0);
   const book =
-    anchored.length > 0
+    matters.length > 0
       ? await readMatterBook(await readPeople(), dayNow())
       : [];
   const byId = new Map(book.map((v) => [v.id, v]));
-  const find: Finder =
-    anchored.length > 0 ? matterFinderOf(book) : () => undefined;
   const matterOf = new Map(
-    anchored.flatMap(([asg, c]) => {
-      const m =
-        (c.prefer ? byId.get(c.prefer) : undefined) ?? find(c.steps, c.prefer);
+    matters.flatMap(([asg, id]) => {
+      const m = byId.get(id);
       return m ? [[asg, m] as const] : [];
     })
   );
@@ -299,44 +272,8 @@ export function withAgentSpending(read: RegisteredAgents) {
   };
 }
 
-/** The turns of `id`'s matter: those whose assignment's anchors `find` names it, his chosen matter first on a tie (the one rule), each assignment looked up once. Pure. */
-export function matterTurnsOf(
-  turns: TurnSpent[],
-  chosenOfAssignment: (id: string) => Chosen,
-  find: Finder,
-  id: string
-) {
-  const isHers = new Map<string, boolean>();
-  return turns.filter((t) => {
-    const known = isHers.get(t.assignment_id);
-    if (known !== undefined) {
-      return known;
-    }
-    const c = chosenOfAssignment(t.assignment_id);
-    const is = find(c.steps, c.prefer)?.id === id;
-    isHers.set(t.assignment_id, is);
-    return is;
-  });
-}
-
-/** A matter's spending (`read_matter`): its `matter_id`-bound assignments' turns plus legacy anchor turns, read even while the desk is off; none when the desk can't be read. */
-export function readMatterSpending(find: Finder, id: string, steps: string[]) {
-  const desk = readDesk(
-    (db) => {
-      const direct = matterDirectTurnsOf(db, id);
-      const seenAssignments = new Set(direct.map((t) => t.assignment_id));
-      const legacy = matterTurnsOf(
-        stepTurnsOf(db, steps).filter(
-          (t) => !seenAssignments.has(t.assignment_id)
-        ),
-        (a) => chosenOf(db, a),
-        find,
-        id
-      );
-      return [...direct, ...legacy];
-    },
-    [],
-    true
-  );
+/** A matter's spending (`read_matter`): the turns of its assignments (`matter_id`), read even while the desk is off; none when the desk can't be read. */
+export function readMatterSpending(id: string) {
+  const desk = readDesk((db) => matterDirectTurnsOf(db, id), [], true);
   return desk.state === "ok" ? turnSpendingOf(desk.value) : undefined;
 }

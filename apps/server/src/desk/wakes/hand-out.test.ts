@@ -31,16 +31,15 @@ const book = [
   m("mat_b", ["obs_b1"]),
   m("mat_c", ["obs_c1"]),
 ];
-const heldOn = (...steps: string[]) =>
+const heldOn = (...matters: string[]) =>
   isHeldOf(
-    steps.map((step) => ({
+    matters.map((matterId) => ({
       agent: "agt_000000000001",
       closedAt: null,
+      matterId,
       openedBy: "owner" as const,
       outcome: null,
-      project: null,
       status: "active",
-      step,
       whyNotStarted: null,
     }))
   );
@@ -75,20 +74,20 @@ test("the top matter is the first of his ranking, and none when the ranking is e
   expect(pick({ matters: [] })).toBeUndefined();
 });
 
-test("a matter an agent is anchored on is skipped", () => {
-  expect(pick({ isHeld: heldOn("obs_a2") })).toBe("mat_b");
+test("a matter an agent holds is skipped", () => {
+  expect(pick({ isHeld: heldOn("mat_a") })).toBe("mat_b");
 });
 
-test("his stopped agent holds its matter; a project's agent holds none", () => {
+test("his stopped agent holds its matter; an agent on its own holds none", () => {
   const { desk } = setup();
   const own = (subject: object) =>
     register(desk, { brief: "Test brief", runtime: "fake", ...subject });
-  const stopped = own({ steps: ["obs_a1"] });
+  const stopped = own({ matter: "mat_a" });
   desk.db.run("update agent set status = 'stopped' where id = ?", [stopped]);
-  own({ project: "test-bakery" });
+  own({});
   const holds = heldByAgents(desk.db);
-  // A project's agent's own listening holds nothing.
-  expect(holds.map((h) => h.step)).toEqual(["obs_a1"]);
+  // An agent's own assignment holds nothing.
+  expect(holds.map((h) => h.matterId)).toEqual(["mat_a"]);
   expect(pick({ isHeld: isHeldOf(holds) })).toBe("mat_b");
 });
 
@@ -98,9 +97,7 @@ test("a matter he dismissed is skipped, found by the steps it was pinned to", ()
 });
 
 test("no matter qualifies: none", () => {
-  expect(
-    pick({ isHeld: heldOn("obs_a1", "obs_b1", "obs_c1") })
-  ).toBeUndefined();
+  expect(pick({ isHeld: heldOn("mat_a", "mat_b", "mat_c") })).toBeUndefined();
 });
 
 test("a look takes the first matters that qualify, as many as its room", () => {
@@ -109,7 +106,7 @@ test("a look takes the first matters that qualify, as many as its room", () => {
       facts: {
         decisions: [],
         dismissed: new Set(),
-        isHeld: heldOn("obs_b1"),
+        isHeld: heldOn("mat_b"),
         isHis: () => true,
         isParked: () => false,
       },

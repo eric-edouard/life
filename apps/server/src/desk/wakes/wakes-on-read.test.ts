@@ -7,7 +7,7 @@ import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { agentsNow } from "../../host/agents-now";
 import {
-  readAgentsOnSteps,
+  readAgentsOnMatter,
   readRegisteredAgents,
 } from "../../host/registered-agents";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
@@ -72,13 +72,10 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
   const onMatter = register(desk, {
     brief: "Test brief",
     folder,
+    matter: "matter_00000000c001",
     runtime: "claude",
   });
-  desk.db.run(
-    "insert into anchor (assignment_id, step, added_at) values (?, ?, ?)",
-    [asgOf(desk, onMatter), "obs_00000000c001", "2026-11-20T08:00:00.000Z"]
-  );
-  // A matter its agent's anchor finds, and an agent anchored on a step no matter holds.
+  // Its matter, and an agent anchored on a step no matter holds.
   const matters = await import("../../memory/matters/matters");
   const book = spyOn(matters, "readMatterBook").mockResolvedValue([
     {
@@ -97,14 +94,11 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
     "insert into anchor (assignment_id, step, added_at) values (?, ?, ?)",
     [asgOf(desk, lost), "obs_00000000c002", "2026-11-20T08:00:00.000Z"]
   );
-  const onProject = register(desk, {
+  const onItsOwn = register(desk, {
     brief: "Test brief",
     folder,
     runtime: "claude",
   });
-  desk.db.run("update agent set project = 'test-shop' where id = ?", [
-    onProject,
-  ]);
   const running = register(desk, {
     brief: "Test brief",
     folder,
@@ -129,11 +123,11 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
   ]);
 
   const chatWait = [filter({ chat: DM })];
-  for (const id of [onMatter, lost, onProject, running, stopped]) {
+  for (const id of [onMatter, lost, onItsOwn, running, stopped]) {
     on(id, chatWait);
   }
   turn(onMatter, "2026-11-20T08:10:00.000Z");
-  turn(onProject, "2026-11-20T08:20:00.000Z");
+  turn(onItsOwn, "2026-11-20T08:20:00.000Z");
   turn(running, null);
   // Only the matter's agent has heard from that chat: another's name for it is not shown to this one.
   event(onMatter, "Test Ben");
@@ -168,8 +162,8 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
     },
     { kind: "wide_net" },
   ]);
-  // A project's agent has no wide net, and no name for a chat only another agent heard from.
-  expect(by(onProject)?.wakesOn).toEqual([
+  // An agent on its own has no wide net, and no name for a chat only another agent heard from.
+  expect(by(onItsOwn)?.wakesOn).toEqual([
     {
       calls: true,
       chat: { app: null, group: null, name: null },
@@ -193,7 +187,7 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
   expect(by(onMatter)).not.toHaveProperty("chatsSeen");
 
   // The matter's read carries the same lines, without what they are made of.
-  const [onIt] = readAgentsOnSteps(["obs_00000000c001"], await readPeople());
+  const [onIt] = readAgentsOnMatter("matter_00000000c001", await readPeople());
   expect(onIt?.wakesOn).toEqual(by(onMatter)?.wakesOn ?? []);
   expect(onIt).not.toHaveProperty("filters");
   expect(onIt).not.toHaveProperty("chatsSeen");

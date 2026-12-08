@@ -157,17 +157,17 @@ export function inputs(
   };
 }
 
-/** One registered agent's hold on `step`: active, asked by him, unless `over` says otherwise (`heldByAgents`' facts). */
+/** One registered agent's hold on matter `matterId`: active, asked by him, unless `over` says otherwise (`heldByAgents`' facts). */
 export const holdOn = (
-  step: string,
+  matterId: string,
   over: Partial<AgentHold> = {}
 ): AgentHold => ({
   agent: "agt_000000000001",
   closedAt: null,
+  matterId,
   openedBy: "owner",
   outcome: null,
   status: "active",
-  step,
   whyNotStarted: null,
   ...over,
 });
