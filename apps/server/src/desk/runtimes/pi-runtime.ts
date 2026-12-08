@@ -279,8 +279,16 @@ export const readClaudeHooks = (claude: string): ClaudeHookGroup[] => {
   }
 };
 
+/** His Claude hooks for agent `a`: never the main session's (`readClaudeHooks`). */
+const ownHooksOf = (a: Agent, claude: string) =>
+  a.isMainSession ? [] : readClaudeHooks(claude);
+
 /** CLI flags isolating pi's tools, skills and context files for the main session and for a second Life's agents. */
-function isolationFlagsOf(isOwn: boolean, isMainSession?: boolean): string[] {
+export function isolationFlagsOf(
+  isOwn: boolean,
+  isMainSession?: boolean,
+  canSearch?: boolean
+): string[] {
   if (!isOwn) {
     // Its door's and its reads' tools alone: no built-in tool, no extension tool (`web_fetch`, `subagent`).
     return [
@@ -294,12 +302,14 @@ function isolationFlagsOf(isOwn: boolean, isMainSession?: boolean): string[] {
     ];
   }
   if (isMainSession) {
-    // The main session: Life's door and reads plus bash and read, none of his skills or CLAUDE.md (`MAIN_SESSION_TOOLS`).
+    // The main session: Life's door and reads plus bash, read and the web (a public fact he asks, his word of 8 Dec
+    // 2026), none of his skills, hooks or CLAUDE.md (`MAIN_SESSION_TOOLS`). `web_search` whenever an order is set: the
+    // extension registers it on the same value (`LIFE_PI_SEARCH`), never on keys only pi's environment holds.
     return [
       "--no-context-files",
       "--no-skills",
       "--tools",
-      `bash,read,mcp__desk__*,mcp__${READS_SERVER}__*`,
+      `bash,read,web_fetch,${canSearch ? "web_search," : ""}mcp__desk__*,mcp__${READS_SERVER}__*`,
     ];
   }
   return [];
@@ -473,6 +483,7 @@ export function piRowOf(
       window
     );
     const inForceFile = join(place.dir, "in-force", `${ref}.md`);
+    const search = settings().desk?.webSearch ?? WEB_SEARCH_CHAIN;
     return {
       command: [
         process.execPath,
@@ -490,7 +501,7 @@ export function piRowOf(
         ...(effort ? ["--thinking", effort] : []),
         "-e",
         extension,
-        ...isolationFlagsOf(isOwn, a.isMainSession),
+        ...isolationFlagsOf(isOwn, a.isMainSession, search.length > 0),
       ],
       env: {
         BUN_BE_BUN: "1",
@@ -513,19 +524,15 @@ export function piRowOf(
           : {}),
         ...(isOwn
           ? {
+              // His own Claude hooks: never the main session's (kept small and quick, like Claude's `settingSources: []`).
               [PI_EXTENSION_ENV.hooks]: JSON.stringify(
-                readClaudeHooks(place.claude)
+                ownHooksOf(a, place.claude)
               ),
               [PI_EXTENSION_ENV.own]: "1",
               [PI_EXTENSION_ENV.session]: ref,
               [AGENT_ACTS_ENV]: AGENT_ACTS,
-              ...(a.isMainSession
-                ? { [PI_EXTENSION_ENV.main]: "1" }
-                : {
-                    [PI_EXTENSION_ENV.search]: JSON.stringify(
-                      settings().desk?.webSearch ?? WEB_SEARCH_CHAIN
-                    ),
-                  }),
+              ...(a.isMainSession ? { [PI_EXTENSION_ENV.main]: "1" } : {}),
+              [PI_EXTENSION_ENV.search]: JSON.stringify(search),
             }
           : {}),
         [PI_EXTENSION_ENV.key]: process.env[KEY] ?? "",

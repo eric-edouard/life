@@ -220,13 +220,17 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
 - To a registered agent's runtime (his Claude subscription, his Codex subscription: OpenAI, or pi on OpenRouter with Life's key, to zero-retention hosts only — DeepInfra and Morph for background sessions, and Morph, Together and Baseten priority endpoints falling back to DeepInfra and Morph for interactive sessions and their follow-throughs: the owner's yes of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): its brief and packet
   (his words, its notes, the facts of its queued events (for a payment: its amount, in EUR too, its currency, whether it is spending, the money app's category, and when; for an arrival at a place: when he arrived, and where: its coordinates), its open decision) (his yes to the desk, 18 Nov 2026; his
   yes to Codex as a runtime, 18 Nov 2026).
-- From an agent of his own Life on pi, its `web_search` queries, with his key, to the providers his `desk.webSearch`
+- From an agent of his own Life on pi (the main session included, for a public fact he asks: his word of 8 Dec 2026), its `web_search` queries, with his key, to the providers his `desk.webSearch`
   names, else in Life's order (the owner's yes of 22 Nov 2026, relayed by the orchestrator session): Tavily (`api.tavily.com`; 1,000 free
   credits a month; the account's terms, not reviewed here), Serper (`google.serper.dev`; Google's
   results; its privacy policy, reviewed 5 Nov 2025, keeps access and activity logs while the account exists and names
   no shorter term for queries), the Brave Search API (`api.search.brave.com`), then Perplexity's Search API (`api.perplexity.ai`); SerpAPI
   (`serpapi.com`) only when he names it. With no key for any, no search leaves. Each
   paid search's price counts in the agent's turn.
+- From the main session, for a public fact he asks (his word of 8 Dec 2026): on Claude, its `WebSearch` queries to
+  Anthropic, which searches for it under his subscription; on both runtimes, a page it fetches (`WebFetch`, pi's
+  `web_fetch`) goes from this Mac to that page's site, which sees the request like any browser's. Turning the desk off
+  stops it.
 - To Apify (`api.apify.com`), with the token he gave Life's Mac app: his agents' store searches (`find_apify_actors`,
   a query), and, only on his pick of a card's `runs` option alone, that card's actor and input exactly as he saw
   them, held under the card's dollar cap by Apify (his word of 22 Nov 2026: "don't waste his credits without him

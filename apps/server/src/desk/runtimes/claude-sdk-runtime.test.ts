@@ -218,6 +218,8 @@ test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpSer
   // Main session isolation: strictMcpConfig, MAIN_SESSION_TOOLS, disable-slash-commands, no CLAUDE.md, the reads at the door.
   expect(ask.strictMcpConfig).toBe(true);
   expect(ask.tools).toEqual(MAIN_SESSION_TOOLS);
+  // Regression main-session-direct-answer: a public fact he asks (a hotel's checkout) is looked up on the web.
+  expect(ask.tools).toEqual(["Bash", "Read", "WebSearch", "WebFetch"]);
   expect(ask.extraArgs?.["disable-slash-commands"]).toBeNull();
   expect(ask.env?.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1");
   // None of his own Claude settings (regression case main-session-runs-his-hooks): his plugins' hooks cost ~18 s a

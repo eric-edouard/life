@@ -15,7 +15,7 @@ import lifeExtension, {
   PI_PROVIDER,
   recentImagesOf,
 } from "./pi-extension";
-import { PI_CLI } from "./pi-runtime";
+import { isolationFlagsOf, PI_CLI } from "./pi-runtime";
 import { OUTSIDE_NOTICE, outsideDataOf } from "./tool-results";
 
 // Life's pi extension in a real pi (the pinned one, `--mode rpc`, under Bun as the helper runs it) against a made-up
@@ -372,8 +372,7 @@ test("live pi main session drops AGENTS.md, skills, and non-main tools while kee
         join(import.meta.dir, "pi-extension.ts"),
         "--no-context-files",
         "--no-skills",
-        "--tools",
-        `bash,read,mcp__desk__*,mcp__${READS_SERVER}__*`,
+        ...isolationFlagsOf(true, true, true),
       ],
       {
         cwd: repo,
@@ -398,6 +397,7 @@ test("live pi main session drops AGENTS.md, skills, and non-main tools while kee
           [PI_EXTENSION_ENV.provider]: JSON.stringify(made),
           [PI_EXTENSION_ENV.reads]: `http://127.0.0.1:${reads.port}/reads/agt_1`,
           [PI_EXTENSION_ENV.rules]: "Main session brief.",
+          [PI_EXTENSION_ENV.search]: JSON.stringify(["tavily"]),
         },
         stderr: "ignore",
         stdin: "pipe",
@@ -428,6 +428,9 @@ test("live pi main session drops AGENTS.md, skills, and non-main tools while kee
     );
     expect(toolNames).toContain("bash");
     expect(toolNames).toContain("read");
+    // The web, as the launcher names it: its order set, search registered even with no key here (it says why).
+    expect(toolNames).toContain("web_fetch");
+    expect(toolNames).toContain("web_search");
     expect(toolNames.some((n) => n.startsWith(`mcp__${READS_SERVER}__`))).toBe(
       true
     );
@@ -437,8 +440,6 @@ test("live pi main session drops AGENTS.md, skills, and non-main tools while kee
       "grep",
       "find",
       "ls",
-      "web_fetch",
-      "web_search",
       "subagent",
     ]) {
       expect(toolNames).not.toContain(forbidden);
@@ -457,7 +458,7 @@ test("live pi main session drops AGENTS.md, skills, and non-main tools while kee
   }
 }, 30_000);
 
-test("LIFE_PI_MAIN gates web_fetch, web_search and subagent independently of --tools", async () => {
+test("LIFE_PI_MAIN gates subagent alone: the main session has the web (a public fact he asks), never a subagent", async () => {
   const run = async (isMain: boolean) => {
     const tools: string[] = [];
     const saved: Record<string, string | undefined> = {};
@@ -509,8 +510,8 @@ test("LIFE_PI_MAIN gates web_fetch, web_search and subagent independently of --t
     return tools;
   };
   const mainTools = await run(true);
-  expect(mainTools).not.toContain("web_fetch");
-  expect(mainTools).not.toContain("web_search");
+  expect(mainTools).toContain("web_fetch");
+  expect(mainTools).toContain("web_search");
   expect(mainTools).not.toContain("subagent");
   const agentTools = await run(false);
   expect(agentTools).toContain("web_fetch");

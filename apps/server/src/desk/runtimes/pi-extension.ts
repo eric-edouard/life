@@ -51,7 +51,7 @@ export const PI_EXTENSION_ENV = {
   /** The file holding what is in force on every request (`Agent.inForce`), rewritten by the runtime before each prompt. */
   inForce: "LIFE_PI_IN_FORCE",
   key: "LIFE_PI_KEY",
-  /** `1` for the main session (`Agent.isMainSession`): no `web_fetch`, `web_search` or `subagent`. */
+  /** `1` for the main session (`Agent.isMainSession`): no `subagent`; the web it has (his word of 8 Dec 2026). */
   main: "LIFE_PI_MAIN",
   /** `1` for an agent of his own Life: his hooks and the web tools; a second Life's agent gets neither. */
   own: "LIFE_PI_OWN",
@@ -372,6 +372,29 @@ function stopAtSpendingStop(
   });
 }
 
+/** His own agent's extra tools: the web, and a subagent but for the main session. */
+function registerOwnTools(pi: ExtensionAPI, config: LifeDeskConfig) {
+  registerWebFetch(pi);
+  // Only while one of his providers has its key: a search that cannot answer would only cost the agent calls. The main
+  // session's on its order alone, as its `--tools` names it (`isolationFlagsOf`): a keyless search says why.
+  const { isMainSession, search } = config;
+  if ((isMainSession ? search : searchableOf(search)).length > 0) {
+    registerWebSearch(pi, search);
+  }
+  if (config.door && !isMainSession) {
+    registerSubagent(
+      pi,
+      lifeDeskOf({
+        ...config,
+        door: undefined,
+        inForce: undefined,
+        reads: undefined,
+        rules: undefined,
+      })
+    );
+  }
+}
+
 /** The extension on `config`: the default export's, and each subagent's (`pi-subagent.ts`) with no door or reads. */
 export const lifeDeskOf =
   (config: LifeDeskConfig) => async (pi: ExtensionAPI) => {
@@ -414,24 +437,8 @@ export const lifeDeskOf =
         })
       );
     }
-    if (config.isOwn && !config.isMainSession) {
-      registerWebFetch(pi);
-      // Only while one of his providers has its key: a search that cannot answer would only cost the agent calls.
-      if (searchableOf(config.search).length > 0) {
-        registerWebSearch(pi, config.search);
-      }
-      if (config.door) {
-        registerSubagent(
-          pi,
-          lifeDeskOf({
-            ...config,
-            door: undefined,
-            inForce: undefined,
-            reads: undefined,
-            rules: undefined,
-          })
-        );
-      }
+    if (config.isOwn) {
+      registerOwnTools(pi, config);
     }
     const { rules } = config;
     if (rules) {
