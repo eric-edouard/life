@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import {
   CHAT_CHANGES_SCHEMA,
   type ChatChangedReads,
@@ -163,6 +164,44 @@ test("chat.changed: marks and cards come through their own cursor parts; marks o
         })
       ).toThrow("his own app's");
     }
+  } finally {
+    rmSync(f.dir, { force: true, recursive: true });
+  }
+});
+
+test("chat.changed's wire: a message with its newest, a receipt with its read through, typing, a network reach; a gap's one reread", () => {
+  const f = pollFixture();
+  try {
+    const db = openChatChanges(f.path);
+    // The file's own id is random; a made-up one keeps the fixture's cursor the same every run.
+    db.run("update cursors set cursor = 'file_made_up' where source = 'file'");
+    const start = f.poll(null);
+    recordChatChanges(db, f.deps, [
+      {
+        ...f.fact("chat:line|!a", ["message"]),
+        newest: { at: "2026-12-09T09:59:00.000Z", id: "msg:line|line:!a/48" },
+      },
+      {
+        ...f.fact("chat:line|!a", ["receipt"]),
+        readThrough: {
+          delivered: "msg:line|line:!a/47",
+          theirs: "msg:line|line:!a/46",
+        },
+      },
+      { ...f.fact("chat:line|!a", ["typing"]), typing: ["Mai"] },
+      { changes: ["networkReach"], chat: null, source: "line" },
+    ]);
+    const poll = f.poll(start.cursor);
+    expect(changesOf(poll)).toEqual([
+      "chat:line|!a message",
+      "chat:line|!a receipt",
+      "chat:line|!a typing",
+      " networkReach",
+    ]);
+    expectWire("events_poll_chat_changed", poll);
+    db.run("delete from changes");
+    db.close();
+    expectWire("events_poll_chat_changed_reread", f.poll(poll.cursor));
   } finally {
     rmSync(f.dir, { force: true, recursive: true });
   }

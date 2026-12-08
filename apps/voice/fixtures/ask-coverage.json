@@ -56,8 +56,8 @@
     },
     {
       "kind": "draft field: onMessage",
-      "lacks": ["fixture", "decode", "view"],
-      "reason": "no server test writes a fixture with it yet; the Kit does not name it yet; awaiting the owner's design approval (design lab, PR #1410)",
+      "lacks": ["fixture", "view"],
+      "reason": "no server test writes a fixture with it yet; Kit decodes it only on a chat page's draft (ChatPage.Draft); awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
@@ -140,8 +140,8 @@
     },
     {
       "kind": "decision line: answer-withdrawn",
-      "lacks": ["fixture", "decode", "view"],
-      "reason": "no server test writes a fixture with it yet; the Kit does not name it yet; awaiting the owner's design approval (design lab, PR #1410)",
+      "lacks": ["fixture", "view"],
+      "reason": "no server test writes a fixture with it yet; Kit decodes it only on a chat page's draft (ChatPage.Draft); awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
