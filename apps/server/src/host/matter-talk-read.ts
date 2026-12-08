@@ -75,6 +75,9 @@ const workOf = (row: MatterWorkRow | null): MatterWork =>
     : IDLE;
 
 /** One dated line of a matter's history: what happened (`kind`), when, and its words or record when it has them. */
+/** A matter closed because its mail went to junk or trash, as its history says it. */
+const JUNKED = "Closed: its mail was moved to junk or trash";
+
 interface HistoryLine {
   at: string;
   ending?: string;
@@ -101,7 +104,14 @@ function matterHistoryOf(m: MatterNow): HistoryLine[] {
       : []),
     ...(m.deferredAt ? [{ at: m.deferredAt, kind: "deferred" as const }] : []),
     ...(m.closed
-      ? [{ at: m.closed.at, ending: m.closed.ending, kind: "closed" as const }]
+      ? [
+          {
+            at: m.closed.at,
+            ending: m.closed.ending,
+            kind: "closed" as const,
+            ...(m.closed.why === "junked" && { text: JUNKED }),
+          },
+        ]
       : []),
   ];
   return lines.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -124,6 +134,7 @@ const matterWireOf = (m: MatterNow, mode: MatterMode, work: MatterWork) => ({
       ending: m.closed.ending,
       proof: m.closed.proof,
       refs: m.closed.refs,
+      ...(m.closed.why && { why: m.closed.why }),
     },
   }),
   ...(m.watch && {

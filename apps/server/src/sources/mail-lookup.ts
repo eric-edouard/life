@@ -1,0 +1,125 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { HOME } from "../core/platform";
+import { openReadOnly } from "../core/sqlite";
+import type { MessageAt } from "./contract";
+
+// Apple Mail's store found and read by message: where it lives, its mailboxes' names, one mail by its id. Read-only.
+
+const MAIL = join(HOME, "Library", "Mail");
+const VERSION_DIR = /^V\d+$/;
+const MAILBOX_URL = /^\w+:\/\/([^/]+)\/(.*)$/;
+// Drafts were never sent: read as mail, an unsent draft would pass for something he wrote to someone.
+const SKIP =
+  /junk|spam|trash|corbeille|deleted|supprim|indesirable|draft|brouillon/i;
+
+/** The newest `~/Library/Mail/V<n>` directory. */
+export function mailRoot(base = MAIL): string {
+  const versions = readdirSync(base)
+    .filter((d) => VERSION_DIR.test(d))
+    .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  const latest = versions.at(-1);
+  if (!latest) {
+    throw new Error(`no Mail store under ${base}`);
+  }
+  return join(base, latest);
+}
+
+export const openIndex = (root: string) =>
+  openReadOnly(join(root, "MailData", "Envelope Index"));
+
+// "imap://<uuid>/%5BGmail%5D/Sent%20Mail" -> { account: uuid, path: ["[Gmail]", "Sent Mail"] }
+export function parseMailboxUrl(url: string) {
+  const m = url.match(MAILBOX_URL);
+  return m?.[1] && m[2] !== undefined
+    ? { account: m[1], path: m[2].split("/").map(decodeURIComponent) }
+    : null;
+}
+const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "");
+export const mailboxName = (url: string) =>
+  plain(parseMailboxUrl(url)?.path.at(-1) ?? "");
+/** Whether Life never reads mail in the mailbox at `url`: junk, trash or drafts. */
+export const isSkippedMailbox = (url: string) => SKIP.test(mailboxName(url));
+
+/** Life's id of a mail by its RFC Message-ID (no angle brackets): `mailIdOf`, and back by `messageIdOfMail`. */
+export const mailIdOf = (messageId: string | number) => `mail:${messageId}`;
+/**
+ * The RFC Message-ID an id `read` gives names: Mail's `mail:<Message-ID>`, or a Gmail message's
+ * `gmail:<thread>/<Message-ID>` (a thread's own id holds no `/`); none for another id.
+ */
+export const messageIdOfMail = (id: string) => {
+  if (id.startsWith("mail:")) {
+    return id.slice(5);
+  }
+  const gmail = id.startsWith("gmail:") ? id.slice(6) : "";
+  const at = gmail.indexOf("/");
+  return at > 0 ? gmail.slice(at + 1) : undefined;
+};
+
+/** When a mail `readMail` gives as `id` was received; none when Mail has no such message. */
+export function readMailAt(
+  id: string,
+  root = mailRoot()
+): MessageAt | undefined {
+  const header = messageIdOfMail(id);
+  if (!header) {
+    return;
+  }
+  const db = openIndex(root);
+  try {
+    const row = db
+      .query<{ received: number }, [string, string, string]>(
+        `select min(m.date_received) as received from messages m
+           left join message_global_data g on g.ROWID = m.global_message_id
+          where m.deleted = 0 and (g.message_id_header in (?, ?) or m.global_message_id = ?)`
+      )
+      .get(header, `<${header}>`, header);
+    const at = row?.received && new Date(row.received * 1000).toISOString();
+    return at ? { first: at, last: at } : undefined;
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Of Mail's ids (`mail:<Message-ID>`), those Mail now keeps in a skipped mailbox (`isSkippedMailbox`: moved to junk or
+ * trash since it was read). A copy there skips it everywhere, as `readMail` reads it. One read of the index.
+ */
+export function readSkippedMail(ids: readonly string[], root = mailRoot()) {
+  const byHeader = new Map(
+    ids.flatMap((id) => {
+      const h = id.startsWith("mail:") ? id.slice(5) : undefined;
+      return h ? [[h, id] as const] : [];
+    })
+  );
+  const skipped = new Set<string>();
+  if (byHeader.size === 0) {
+    return skipped;
+  }
+  const db = openIndex(root);
+  try {
+    const keys = JSON.stringify(
+      [...byHeader.keys()].flatMap((h) => [h, `<${h}>`])
+    );
+    const rows = db
+      .query<{ global: number; header: string | null; url: string }, [string]>(
+        `select g.message_id_header as header, m.global_message_id as global, mb.url
+           from messages m join mailboxes mb on mb.ROWID = m.mailbox
+           left join message_global_data g on g.ROWID = m.global_message_id
+          where m.deleted = 0 and (g.message_id_header in (select value from json_each(?1))
+             or cast(m.global_message_id as text) in (select value from json_each(?1)))`
+      )
+      .all(keys);
+    for (const r of rows) {
+      const id =
+        byHeader.get(r.header?.replace(/^<|>$/g, "") ?? "") ??
+        byHeader.get(String(r.global));
+      if (id && isSkippedMailbox(r.url)) {
+        skipped.add(id);
+      }
+    }
+    return skipped;
+  } finally {
+    db.close();
+  }
+}

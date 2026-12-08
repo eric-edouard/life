@@ -17,7 +17,7 @@ import type {
   SentMail,
 } from "../sources/contract";
 import { isMailAddress } from "../sources/gmail";
-import { messageIdOfMail } from "../sources/mail";
+import { messageIdOfMail } from "../sources/mail-lookup";
 import { directOf } from "./closeness";
 import { sentIdsOf } from "./decisions/agent-question-lines";
 import {
