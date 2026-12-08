@@ -10,7 +10,7 @@ Blocking
 
 Should
 - CONNECTOR_WRITES (core/names.ts) gets act_in_chat (and change_chat_marks from A).
-- imports.test.ts:202 pin follows sendDraft if it moves to memory/decisions/answer-send.ts.
+- imports.test.ts:202 pin follows sendDraft if it moves to memory/decisions/answer-agent-question.ts.
 - Validate `upload` ids /^file_[0-9a-f]{64}$/ in host/draft-files.ts; strip newlines and clip chat names in typedRequestOf.
 
 D31 new acts (edit via replacesMessage, widened unsend, the iMessage automation live test): passed this review under his overnight ruling; each is named in the morning email for his veto.
