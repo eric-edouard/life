@@ -162,11 +162,15 @@ test("a Mail unit of an account Gmail now reads is read again from Gmail's copy,
     kind: "mail",
     read: () => reads[name] ?? [],
   }));
+  const on = spyOn(sources, "otherMailReadersOf").mockImplementation(
+    () => [sources.sourceOf("gmail")] as never
+  );
   try {
     expect(builtFor(held, () => null)?.messages.map((m) => m.text)).toEqual([
       "Valuation attached",
     ]);
   } finally {
     stub.mockRestore();
+    on.mockRestore();
   }
 });

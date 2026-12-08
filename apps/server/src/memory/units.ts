@@ -33,6 +33,7 @@ import {
   isDirect,
   isWithPeople,
   kindOf,
+  otherMailReadersOf,
   type Readable,
   sourceOf,
 } from "./sources";
@@ -816,7 +817,7 @@ export function builtFor(unit: Unit, resolve: Resolve) {
   if (!hasReader(source)) {
     return storedDay(unit);
   }
-  // A Mail unit of an account Gmail now reads (Mail leaves it out): its messages from Gmail's copy, by Message-ID.
+  // A mail unit its source no longer reads (an account Gmail now reads): another mail source's copy, by Message-ID.
   const ids = new Set(unit.refs.flatMap((r) => messageIdOfMail(r) ?? []));
   const day = (s: Readable) =>
     screenDayStints(
@@ -827,10 +828,9 @@ export function builtFor(unit: Unit, resolve: Resolve) {
         e.at <= unit.end &&
         localDate(e.at) === unit.date
     );
-  const gmail = unit.source === "mail" ? sourceOf("gmail") : source;
   const read = day(source);
   const events = showFiles(
-    read.length || gmail === source || !hasReader(gmail) ? read : day(gmail),
+    read.length ? read : otherMailReadersOf(source).flatMap(day),
     readFiles()
   );
   if (events.length > 0) {
