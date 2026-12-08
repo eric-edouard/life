@@ -42,20 +42,10 @@
       font-size: 12px;
       color: var(--muted);
     }
-    .card {
-      padding: 20px;
-      background: var(--card);
-      border-radius: var(--panel-radius);
-    }
     .row {
       display: flex;
       gap: 0;
       align-items: stretch;
-    }
-    .arrow,
-    .down {
-      font-size: 22px;
-      color: var(--muted);
     }
     .arrow {
       display: flex;
@@ -63,13 +53,8 @@
       align-items: center;
       justify-content: center;
       width: 36px;
-    }
-    .down {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      height: 28px;
-      padding-right: 84px;
+      font-size: 22px;
+      color: var(--muted);
     }
     ul {
       list-style: none;
@@ -86,11 +71,6 @@
       color: var(--fg);
     }
     li span {
-      font-size: 13px;
-      color: var(--muted);
-    }
-    .sub {
-      margin-top: 4px;
       font-size: 13px;
       color: var(--muted);
     }
@@ -141,11 +121,6 @@
       padding: 72px 80px;
       text-align: center;
     }
-    #banner .icon {
-      flex: none;
-      width: 148px;
-      height: 148px;
-    }
     #banner .mark {
       display: block;
       width: 260px;
@@ -183,10 +158,6 @@
       }
       .phone .dark {
         display: block;
-      }
-      #banner .icon {
-        outline: 1px solid var(--line);
-        border-radius: 22%;
       }
     }
     #hero {
@@ -362,7 +333,7 @@
             />
           </g>
         </svg>
-        <p>
+        <p class="tagline">
           <b>Your whole life, captured and remembered</b>
           on your own computer. Then ask it anything, or plug in your own agent.
         </p>

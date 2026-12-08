@@ -78,7 +78,8 @@ woken by Life: [your agents](docs/use/agent.md).
 ### Yours alone
 
 Your memory is plain text in a folder on your own computer, and nothing of it goes to us. The only text that leaves
-goes to the AI you pick, to read your day. Don't take our word for it. Give this to your own coding agent in a clone
+goes to the AI you pick, to read your day, and to the services you turn on yourself, each named in
+[what leaves your computer](SECURITY.md#what-leaves-the-mac). Don't take our word for it. Give this to your own coding agent in a clone
 of this repository:
 
 ```text
