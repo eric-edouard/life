@@ -38,6 +38,15 @@ interface FileTrigger {
   statEveryMs?: number;
 }
 
+/** `files` as triggers take them: one per folder, naming each of its files. */
+export const foldersOf = (files: readonly string[]) =>
+  [...new Set(files.map((f) => dirname(f)))].map((dir) => {
+    const names = new Set(
+      files.filter((f) => dirname(f) === dir).map((f) => basename(f))
+    );
+    return { dir, named: (n: string) => names.has(n) };
+  });
+
 /** One file, as a trigger takes it: its folder, and its name alone. */
 export const fileAt = (path: string) => ({
   dir: dirname(path),

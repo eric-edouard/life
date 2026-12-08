@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { clock, MIN } from "../core/clock";
-import { onFileChange } from "../core/file-trigger";
+import { foldersOf, onFileChange } from "../core/file-trigger";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { SourceName } from "../core/names";
@@ -532,38 +532,33 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
     indexSoon();
   };
   const stops = [
-    onFileChange({
-      debounceMs: 50,
-      dir: dirname(MESSAGES_ARRIVED),
-      fallbackMs: MIN,
-      job: "chat-sync.changed",
-      named: (n) =>
-        n === basename(MESSAGES_ARRIVED) || n === basename(CHATS_CHANGED),
-      run: changed,
-    }),
+    ...foldersOf([MESSAGES_ARRIVED, CHATS_CHANGED]).map((f) =>
+      onFileChange({
+        debounceMs: 50,
+        fallbackMs: MIN,
+        job: "chat-sync.changed",
+        ...f,
+        run: changed,
+      })
+    ),
     // ponytail: the in-place stores are those on at start; a source turned on later is read at the next restart.
-    ...deps.sources().flatMap((s) => {
-      const files = s.messaging.inPlaceFiles ?? [];
-      const [first] = files;
-      if (!(first && s.messaging.inPlace)) {
-        return [];
-      }
-      const names = new Set(files.map((f) => basename(f)));
-      return [
-        onFileChange({
-          debounceMs: 50,
-          dir: dirname(first),
-          fallbackMs: IN_PLACE_FALLBACK_MS,
-          job: "chat-sync.in-place",
-          named: (n) => names.has(n),
-          run: () => {
-            inPlacePass(db, deps, s);
-            indexSoon();
-          },
-          statEveryMs: IN_PLACE_STAT_MS,
-        }),
-      ];
-    }),
+    ...deps.sources().flatMap((s) =>
+      s.messaging.inPlace
+        ? foldersOf(s.messaging.inPlaceFiles ?? []).map((f) =>
+            onFileChange({
+              debounceMs: 50,
+              fallbackMs: IN_PLACE_FALLBACK_MS,
+              job: "chat-sync.in-place",
+              ...f,
+              run: () => {
+                inPlacePass(db, deps, s);
+                indexSoon();
+              },
+              statEveryMs: IN_PLACE_STAT_MS,
+            })
+          )
+        : []
+    ),
   ];
   const typing = setInterval(() => {
     try {

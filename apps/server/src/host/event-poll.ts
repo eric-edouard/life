@@ -1,8 +1,7 @@
-import { basename, dirname } from "node:path";
 import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { clock, HOUR, MIN } from "../core/clock";
-import { onFileChange } from "../core/file-trigger";
+import { foldersOf, onFileChange } from "../core/file-trigger";
 import { CHAT_CHANGES_WRITTEN, DESK_WRITTEN } from "../core/paths";
 import { asksAnswererOf } from "../core/settings";
 import { askFilePathOf, askFilesOf } from "../desk-store/ask-files";
@@ -228,15 +227,6 @@ const signalOf = (name: string): string[] => {
     ? [DESK_WRITTEN]
     : [];
 };
-
-/** `files` as file triggers take them: one per folder, naming each of its files. */
-const foldersOf = (files: readonly string[]) =>
-  [...new Set(files.map((f) => dirname(f)))].map((dir) => {
-    const names = new Set(
-      files.filter((f) => dirname(f) === dir).map((f) => basename(f))
-    );
-    return { dir, named: (n: string) => names.has(n) };
-  });
 
 type Poll = Awaited<ReturnType<typeof pollEvents>>;
 
