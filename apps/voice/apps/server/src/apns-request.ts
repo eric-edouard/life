@@ -93,7 +93,8 @@ export type Pusher = (token: string, push: Push) => Promise<PushResponse>;
 
 /**
  * The app's own key signing and sending: each push at `/3/device/<token>` on the device's APNs host, composed by
- * `apnsRequestOf` for `topic`, with a provider token renewed every `TOKEN_RENEW_S`. `transport` is the test's way to see
+ * `apnsRequestOf` for `topic`, with a provider token renewed every `TOKEN_RENEW_S`; a token the host calls bad is tried
+ * once on the other host. `transport` is the test's way to see
  * the request.
  */
 export function apnsPusher(
@@ -113,20 +114,31 @@ export function apnsPusher(
 ): Pusher {
   const key = createPrivateKey(privateKey);
   const origin = ORIGINS[environment];
+  const other =
+    ORIGINS[environment === "production" ? "sandbox" : "production"];
   let issuedAt = 0;
   let token = "";
-  return (pushToken, push) => {
+  return async (pushToken, push) => {
     const now = Math.floor(clock().getTime() / 1000);
     if (now - issuedAt >= TOKEN_RENEW_S) {
       issuedAt = now;
       token = providerToken(key, keyId, teamId, now);
     }
     const request = apnsRequestOf(push, topic);
-    return transport(origin, {
-      ...request,
-      headers: { ...request.headers, authorization: `bearer ${token}` },
-      path: `/3/device/${pushToken}`,
-    });
+    const send = (to: string) =>
+      transport(to, {
+        ...request,
+        headers: { ...request.headers, authorization: `bearer ${token}` },
+        path: `/3/device/${pushToken}`,
+      });
+    const first = await send(origin);
+    if (!(first.status === 400 && first.body.includes("BadDeviceToken"))) {
+      return first;
+    }
+    // A token of the other host (an Ad Hoc OTA build's is production, an Xcode build's sandbox; 5 Dec 2026): try it there.
+    // ponytail: two requests per push for such a phone, nothing remembered; cache the host per token if pushes grow.
+    // Its answer stands: still bad there drops the token; a passing outage keeps it.
+    return send(other);
   };
 }
 

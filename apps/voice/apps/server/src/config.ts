@@ -170,8 +170,8 @@ const Env = z.object({
   ALERT_EMAIL_TO: z.email().optional(),
   // Pushes to the phone (apns.ts), with a token-based .p8 key: an install holding the app's own key (the
   // developer's) signs and sends its pushes itself, to APNS_ENVIRONMENT and with APNS_TOPIC; every other
-  // install sends them through the push relay (PUSH_RELAY_URL), which holds that key. The owner's builds
-  // are development-signed, so their tokens are sandbox tokens.
+  // install sends them through the push relay (PUSH_RELAY_URL), which holds that key. A token APNS_ENVIRONMENT
+  // calls bad is tried on the other host (an Xcode build's token is sandbox, an Ad Hoc OTA build's production).
   APNS_ENVIRONMENT: z.enum(["sandbox", "production"]).default("sandbox"),
   APNS_KEY_ID: z.string().min(1).optional(),
   // The .p8 file's contents.

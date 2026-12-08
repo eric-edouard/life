@@ -13,6 +13,7 @@ import { isPromptFamily } from "../models/prompt-parts";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { FileEntry } from "../records/unit";
 import { readVoiceNoteWords, toOggOpus } from "../sources/chat-voice-notes";
+import { isGmailFileRef, readGmailFileBytes } from "../sources/gmail-archive";
 import { emlxPart } from "../sources/mail";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { fileRefOf, isGone } from "./deletions";
@@ -67,7 +68,7 @@ export const messageWordsOf = (text: string) =>
 function fileLine(f: SourceFile, e: FileEntry | undefined) {
   const kind = fileKindOf(f.mime);
   const read = `${e?.description ? `, described by Life: ${e.description}` : ""}${e?.text ? ` | text: ${e.text}` : ""}`;
-  return `[${kind}${f.name ? ` ${f.name}` : ""}${read || (f.path ? "" : ", not on this Mac")}]`;
+  return `[${kind}${f.name ? ` ${f.name}` : ""}${read || (isOnHand(f) ? "" : ", not on this Mac")}]`;
 }
 
 /**
@@ -128,12 +129,11 @@ function appendNew(entries: FileEntry[]) {
   );
 }
 
-type Readable = SourceFile & { path: string };
 /** One content: the file first met with it, by its hash, and every ref it was met under. */
 interface Content {
   /** When its first message was sent: where he was then routes a voice note's Thai. */
   at: string;
-  file: Readable;
+  file: SourceFile;
   hash: string;
   refs: string[];
 }
@@ -156,28 +156,33 @@ export const asChatOrNot = (e: SourceEvent, isChat: boolean): SourceEvent =>
     ? e
     : { ...e, files: e.files.filter((f) => !isVoiceNote(f)) };
 
+/** Whether Life can get a file's bytes: on this Mac, or a Gmail file (got from Google on demand). */
+const isOnHand = (f: SourceFile) => !!f.path || isGmailFileRef(f.ref);
+
 /**
- * Whether a file is worth reading: on this Mac, and an image, a PDF, a document or a voice note while the voice server is set up
+ * Whether a file is worth reading: on this Mac or in Gmail, and an image, a PDF, a document or a voice note while the voice server is set up
  * and the note not asked in the last minutes (never a video).
  */
-const readable = (f: SourceFile): f is Readable =>
-  !!f.path &&
+const readable = (f: SourceFile) =>
+  isOnHand(f) &&
   (f.mime.startsWith("image/") ||
     (isVoiceNote(f) && !voiceServerMissing() && isVoiceDue(f.ref)) ||
     f.mime === "application/pdf" ||
     DOCUMENT.test(f.mime));
 
 /**
- * A file's bytes: the file, or its part of the .emlx that holds it; nothing when it is gone, unreadable or empty (a
- * download that failed: every empty file has the same hash, and must not take another's line).
+ * A file's bytes: the file, its part of the .emlx that holds it, or its part of its Gmail message; nothing when it is
+ * gone, unreadable or empty (a download that failed: every empty file has the same hash, and must not take another's line).
  */
-const bytesOf = (f: Readable): Promise<Buffer | undefined> =>
-  (f.path.endsWith(".emlx")
-    ? Promise.resolve().then(() => emlxPart(f.path, f.ref))
-    : Bun.file(f.path)
-        .bytes()
-        .then((b) => Buffer.from(b))
-  )
+const bytesOf = ({ path, ref }: SourceFile): Promise<Buffer | undefined> =>
+  (async () => {
+    if (!path) {
+      return readGmailFileBytes(ref);
+    }
+    return path.endsWith(".emlx")
+      ? emlxPart(path, ref)
+      : Buffer.from(await Bun.file(path).bytes());
+  })()
     .then((b) => (b?.length ? b : undefined))
     .catch(() => undefined);
 
@@ -216,7 +221,7 @@ async function prepare(
   if (!bytes) {
     return;
   }
-  const src = `${base}${extname(f.name ?? "") || extname(f.path)}`;
+  const src = `${base}${extname(f.name ?? "") || extname(f.path ?? "")}`;
   await Bun.write(src, bytes);
   if (isVoiceNote(f)) {
     const ogg = await toOggOpus(src, f.mime);

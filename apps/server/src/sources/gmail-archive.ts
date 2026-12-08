@@ -29,6 +29,7 @@ import {
 import { isSentToAny, type SentMail } from "./contract";
 import {
   isToSelf,
+  mimePart,
   ownWordsOf,
   readOwnMailAddresses,
   recipientsFieldOf,
@@ -563,6 +564,68 @@ const rowsSql = (mine: string[]) => `select m.id, m.chat, m.chatName, m.sender,
     where x.chat = m.chat and x.eventId = m.eventId)
   where m.at >= ?
     and m.rowid = (select min(x.rowid) from messages x where x.id = m.id)`;
+
+/** A file `filesOf` named: `gmail:<Gmail id>#<Gmail part id>`. */
+const GMAIL_FILE = /^gmail:([^#/]+)#(\d+(?:\.\d+)*)$/;
+
+/** Whether `ref` is a Gmail message's file, its bytes got from Google on demand (`readGmailFileBytes`). */
+export const isGmailFileRef = (ref: string) => GMAIL_FILE.test(ref);
+
+/** The last message `readGmailFileBytes` downloaded, so a mail's several files cost one download. */
+let lastRaw: { id: string; raw: string } | undefined;
+
+/**
+ * The bytes of a Gmail file (`filesOf`'s ref), read as him through gog from the account the archive copied its message
+ * under: the raw message, then its part (Gmail numbers parts from 0, IMAP from 1). Nothing when the archive has no such
+ * message, or gog (logged) or the part fails: the file stays a tag and is tried again.
+ */
+export async function readGmailFileBytes(
+  ref: string,
+  { archive = ARCHIVE, run }: { archive?: string; run?: GogRunner } = {}
+) {
+  const [, id = "", partId = ""] = GMAIL_FILE.exec(ref) ?? [];
+  if (!(id && existsSync(archiveDb("gmail", archive)))) {
+    return;
+  }
+  if (lastRaw?.id !== id) {
+    const db = openReadOnly(archiveDb("gmail", archive));
+    const account = (() => {
+      try {
+        return db
+          .query<{ account: string }, [string, string]>(
+            "select account from messages where eventId in (?, ?) limit 1"
+          )
+          .get(id, `export:${id}`)?.account;
+      } finally {
+        db.close();
+      }
+    })();
+    if (!account) {
+      return;
+    }
+    const got = await gogJson<{ message?: { raw?: string } }>(
+      "gmail",
+      account,
+      ["get", id, "--format=raw", "--readonly"],
+      run,
+      CALL_MS
+    ).catch((error: unknown) => {
+      log("file.read", { ...errorOf(error), ok: false, ref });
+    });
+    if (!got?.message?.raw) {
+      return;
+    }
+    lastRaw = {
+      id,
+      raw: Buffer.from(got.message.raw, "base64url").toString("latin1"),
+    };
+  }
+  const section = partId
+    .split(".")
+    .map((n) => Number(n) + 1)
+    .join(".");
+  return mimePart(lastRaw.raw, section);
+}
 
 /** The accounts the archive holds a message of; none before its first copy. */
 function accountsIn(archive: string) {

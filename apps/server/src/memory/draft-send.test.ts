@@ -611,7 +611,7 @@ test("a mail draft has no chat: its addresses as given, and a reply quotes the m
   });
   await expect(
     resolveDraft({ ...draft, onMessage: "mail:none@x" }, NOW, [mail])
-  ).rejects.toThrow("isn't a message of mail");
+  ).rejects.toThrow("give the id `search` cites for that mail, after `msg:");
   expect(await sendDraft(reply, "t", { since: NOW }, [mail])).toEqual(["g1"]);
 });
 

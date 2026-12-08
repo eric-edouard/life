@@ -591,6 +591,15 @@ export type Readable = Descriptor & {
 export const hasReader = (s: Descriptor): s is Readable =>
   s.kind !== "voice" && Boolean(s.read);
 
+/** The other mail sources Life reads, which may hold a copy of `source`'s mail (Gmail, for an account Mail leaves out). */
+export const otherMailReadersOf = (source: Descriptor) =>
+  source.kind === "mail"
+    ? enabledSources()
+        .filter((s) => s.kind === "mail" && s.name !== source.name)
+        .map((s) => sourceOf(s.name))
+        .filter(hasReader)
+    : [];
+
 /** A stored-only source has no reader (`read`), only its previously built units. */
 export const isStoredOnly = (s: Descriptor) =>
   s.kind !== "voice" && !hasReader(s);

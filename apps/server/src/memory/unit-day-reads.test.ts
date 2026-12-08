@@ -128,3 +128,49 @@ test("a written unit's original range never rereads another date's messages", as
     restore();
   }
 });
+
+test("a Mail unit of an account Gmail now reads is read again from Gmail's copy, by its Message-ID", async () => {
+  const day = "2030-04-03";
+  const held = unit({
+    date: day,
+    end: `${day}T08:38:17.000Z`,
+    key: "mail:352144",
+    refs: ["mail:valuation/1@example.com"],
+    source: "mail",
+    start: `${day}T08:38:17.000Z`,
+  });
+  const mail = (id: string, text: string): SourceEvent => ({
+    at: `${day}T08:38:17.000Z`,
+    chat: "th-1",
+    fromMe: false,
+    id,
+    sender: "ana@example.com",
+    source: "gmail",
+    text,
+  });
+  const sources = await import("./sources");
+  const real = sources.sourceOf;
+  const reads: Record<string, SourceEvent[]> = {
+    gmail: [
+      mail("gmail:th-1/valuation/1@example.com", "Valuation attached"),
+      mail("gmail:th-1/other@example.com", "Another mail that day"),
+    ],
+    mail: [],
+  };
+  const stub = spyOn(sources, "sourceOf").mockImplementation((name) => ({
+    ...real(name),
+    kind: "mail",
+    read: () => reads[name] ?? [],
+  }));
+  const on = spyOn(sources, "otherMailReadersOf").mockImplementation(
+    () => [sources.sourceOf("gmail")] as never
+  );
+  try {
+    expect(builtFor(held, () => null)?.messages.map((m) => m.text)).toEqual([
+      "Valuation attached",
+    ]);
+  } finally {
+    stub.mockRestore();
+    on.mockRestore();
+  }
+});
