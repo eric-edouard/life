@@ -562,7 +562,7 @@ when that folder exists:
 
 - shape: `audit` (the write-up's path), `class` (stage letters), `evidence` (ids), `expected`, `mustNot` (what the fix
   must never do), `status` (`pending` until a fix lands, then `test`, `facts` or `scenario`), `check` and `why`;
-- code stages: a `bun test` with made-up data that fails before the fix and passes after, living in `apps/server/src/` and naming
+- code stages: a `bun test` with made-up data that fails before the fix and passes after, living in `apps/server/src/` (or a phone Kit test in `apps/voice/apps/ios/Kit/Tests/`) and naming
   the case;
 - model stages: facts graded by `bun scripts/eval.ts`, rerun when a prompt changes (a flaky case passes 2 runs of 3);
 - the judge itself: judge cases (`docs/evals/judge-cases-*.json`, `bun scripts/eval.ts --judge-cases <file>`), the grades
