@@ -227,32 +227,50 @@ async function readHeardInPerson(
   return turns.filter((t) => answered.has(`${t.job} ${t.id}`) && !onCall(t));
 }
 
-/** Reads the shared voice-naming context once for a run (single-pass `companyMessagesOf`, bounded days/visits/screen). */
-export async function readNamingContext(
+export type NamingBasis = Awaited<ReturnType<typeof readNamingBasis>>;
+
+const firstOf = (parts: SpokenPart[]) =>
+  parts.reduce((a, p) => (p.at < a ? p.at : a), parts[0]?.at ?? "");
+
+/**
+ * What `isWorthNaming` reads, for every due part of a run: the naming queue and the messages since `HEARD_WITHIN`
+ * before the first (single-pass `companyMessagesOf`). The rest is read only for the parts worth naming (`readNamingContext`).
+ */
+export async function readNamingBasis(
   parts: SpokenPart[],
   people: People,
-  open = openStore,
   chats?: SourceEvent[]
-): Promise<NamingContext> {
+) {
   const queue = new Map(
     (await readNamingQueueNow()).flatMap((item) =>
       item.voices.map((v) => [voiceKey(v.jobId, v.speakerLabel), item] as const)
     )
   );
-  const first = parts.reduce(
-    (a, p) => (p.at < a ? p.at : a),
-    parts[0]?.at ?? ""
-  );
-  const last = parts.reduce(
-    (a, p) => (p.until > a ? p.until : a),
-    parts[0]?.until ?? ""
-  );
-  const since = new Date(Date.parse(first) - HEARD_WITHIN);
+  const since = new Date(Date.parse(firstOf(parts)) - HEARD_WITHIN);
   const sinceIso = since.toISOString();
   const events = chats
     ? chats.filter((e) => e.at >= sinceIso)
     : (await readWithPeople(since)).events;
-  const { company, direct } = companyMessagesOf(events, people.resolve);
+  return {
+    ...companyMessagesOf(events, people.resolve),
+    events,
+    people,
+    queue,
+    since,
+  };
+}
+
+/** The whole voice-naming context of a run, read once over `basis` for the parts worth naming (bounded days/visits/screen). */
+export async function readNamingContext(
+  { company, direct, events, people, queue, since }: NamingBasis,
+  parts: SpokenPart[],
+  open = openStore
+): Promise<NamingContext> {
+  const first = firstOf(parts);
+  const last = parts.reduce(
+    (a, p) => (p.until > a ? p.until : a),
+    parts[0]?.until ?? ""
+  );
   const turns = await withStore(
     (store) => heardTurnsOf(store, people.resolve, since),
     open
