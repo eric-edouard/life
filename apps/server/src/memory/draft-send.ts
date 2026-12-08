@@ -359,7 +359,8 @@ async function draftToCopyOf(
 /**
  * A forward's draft as its card is asked: the message `forwards` names, copied as it is now (its words, its files'
  * paths on this Mac), what he deleted applied. Refused when it is gone (deleted, by him or for everyone, or no reader
- * finds it), when a file of it isn't on this Mac, or when it holds nothing to send.
+ * finds it), when a file of it isn't on this Mac or sits inside its mail (an `.emlx` path is the whole raw mail), or when it
+ * holds nothing to send.
  */
 function forwardedOf(
   draft: MessageDraft & { forwards: NonNullable<MessageDraft["forwards"]> },
@@ -380,6 +381,13 @@ function forwardedOf(
   if (away) {
     throw new Error(
       `Not asked: that message's file ${away.name ?? away.ref} isn't on this Mac.`
+    );
+  }
+  // A mail part stored inside its mail has the whole .emlx as its path: sending that path sends the raw mail.
+  const inside = files.find((f) => f.path?.endsWith(".emlx"));
+  if (inside) {
+    throw new Error(
+      `Not asked: that message's file ${inside.name ?? inside.ref} is inside its mail, not a file of its own on this Mac.`
     );
   }
   const text = messageWordsOf(found.event.text);

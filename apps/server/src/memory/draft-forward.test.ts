@@ -139,6 +139,29 @@ test("a forward of a message he deleted, or one no reader finds, is refused", as
   ).rejects.toThrow("Not asked: that message was deleted");
 });
 
+test("forward-mail-part-inside-emlx: a mail whose attachment is stored inside the .emlx is refused, never sent as the raw mail", async () => {
+  const line = chatSource("line", () => [room]);
+  const emlx = join(dir, "4217.emlx");
+  writeFileSync(emlx, "From: someone\n\nmade-up raw mail");
+  const mail: Descriptor = {
+    ...chatSource("mail", () => [
+      message({
+        files: [{ name: "invoice.pdf", path: emlx, ref: "2" }],
+        id: "m-1",
+        source: "mail",
+      }),
+    ]),
+    kind: "mail",
+  };
+  await expect(
+    resolveDraft(
+      forward(shown, { forwards: { digest: shown, message: "msg:mail|m-1" } }),
+      NOW,
+      [mail, line]
+    )
+  ).rejects.toThrow("invoice.pdf is inside its mail");
+});
+
 test("a forward with files into a chat that takes none is refused with words; a text-only one is asked", async () => {
   const noFiles = chatSource(
     "line",
