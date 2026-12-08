@@ -369,7 +369,8 @@
         /// The samples' chat open links, as §9.2 sends them.
         private static func chatOpen(_ label: String, _ url: String, fallback: String? = nil) -> ChatOpen {
             ChatOpen(
-                label: label, url: URL(string: url) ?? URL(filePath: "/"), fallback: fallback.flatMap(URL.init(string:)))
+                label: label, url: URL(string: url) ?? URL(filePath: "/"), fallback: fallback.flatMap(URL.init(string:))
+            )
         }
         private static let whatsApp = chatOpen("Open in WhatsApp", "whatsapp://send?phone=33600000000")
         private static let telegram = chatOpen("Open in Telegram", "tg://resolve?domain=lena_moreau")
@@ -443,7 +444,7 @@
                                         open: isTyping ? Self.whatsApp : Self.telegram)
                                 }
                         }
-                        .frame(height: Metrics.listRow + Metrics.Spacing.l)
+                        .frame(height: Metrics.listRow * 2)
                     }
                 },
                 Sample("PlatformFilterBar", route: ("messaging", 4)) {
@@ -498,7 +499,6 @@
                 Sample("LoopingVideo", route: ("messaging", 9)) {
                     // A GIF's loop from its page's file; none in the gallery, so what it says when it can't play.
                     LoopingVideo(url: URL(filePath: "/dev/null"), open: Self.whatsApp)
-                        .frame(width: Metrics.Chat.thumb, height: Metrics.Chat.sticker)
                 },
                 Sample("CallLine", route: ("messaging", 10)) {
                     VStack(spacing: Metrics.Spacing.s) {
@@ -521,14 +521,22 @@
                 },
                 Sample("UnreadDivider", route: ("messaging", 13)) { UnreadDivider() },
                 Sample("OpenInAppLink", route: ("messaging", 14)) {
-                    OpenInAppLink("Check in Telegram", url: Self.telegram.url)
+                    // Its one use besides `ChatOpenLink`: a draft that may have gone, checked in its chat.
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("May have gone").font(.meta).foregroundStyle(Palette.flag)
+                        OpenInAppLink("Check in Telegram", url: Self.telegram.url)
+                    }
                 },
                 Sample("ChatOpenLink", route: ("messaging", 15)) {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                        Text("The gallery counts every app as on this phone; a tap shows what this one has.")
+                            .font(.meta).foregroundStyle(Palette.muted)
+                        // An exact thread is "Open in", an app's root "Open" (§9.2): the label says where a tap lands.
                         ChatOpenLink(open: Self.whatsApp)
                         ChatOpenLink(
                             open: Self.chatOpen(
-                                "Open in Instagram", "https://ig.me/m/lena.moreau", fallback: "instagram://direct-inbox"))
+                                "Open in Instagram", "https://ig.me/m/lena.moreau", fallback: "instagram://direct-inbox"
+                            ))
                         ChatOpenLink(open: Self.chatOpen("Open LINE", "line://"))
                     }
                 },

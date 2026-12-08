@@ -13,8 +13,6 @@ struct BlockActions {
 struct BlockView: View {
     let block: LifeBlock
     let actions: BlockActions
-    @Environment(\.openURL) private var openURL
-    @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     @Environment(LifeStore.self) private var life
 
     var body: some View {
@@ -34,16 +32,7 @@ struct BlockView: View {
         case .phrase(let phrase):
             PhraseBlock(text: phrase.text, mine: phrase.mine, lang: phrase.lang)
                 .contextMenu { copy([phrase.text]) }
-        case .place(let place):
-            let opens = MapsApp.offered { isAppInstalled($0.probe, isEveryAppInstalled: isEveryAppInstalled) }
-                .compactMap { app in
-                    app.url(for: place).map { url in PlaceBlock.Open(name: app.name) { openURL(url) } }
-                }
-            PlaceBlock(name: place.name, address: place.address, opens: opens)
-                .contextMenu {
-                    ForEach(opens) { open in Button("Open in \(open.name)", action: open.run) }
-                    copy([place.name, place.address], title: "Copy address")
-                }
+        case .place(let place): PlaceAnswer(place: place)
         case .question(let q):
             if let say = actions.say {
                 QuestionBlock(answers: q.answers, recommended: q.recommended, say: { _ = say($0) })
@@ -60,6 +49,25 @@ struct BlockView: View {
                 LiveSettingsBlock(keys: keys)
             }
         }
+    }
+}
+
+/// A place in an answer: its tile with a chip for each maps app on the phone, the same in its menu beside Copy address.
+struct PlaceAnswer: View {
+    let place: LifeBlock.Place
+    @Environment(\.openURL) private var openURL
+    @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
+
+    var body: some View {
+        let opens = MapsApp.offered { isAppInstalled($0.probe, isEveryAppInstalled: isEveryAppInstalled) }
+            .compactMap { app in
+                app.url(for: place).map { url in PlaceBlock.Open(name: app.name) { openURL(url) } }
+            }
+        PlaceBlock(name: place.name, address: place.address, opens: opens)
+            .contextMenu {
+                ForEach(opens) { open in Button("Open in \(open.name)", action: open.run) }
+                copy([place.name, place.address], title: "Copy address")
+            }
     }
 }
 

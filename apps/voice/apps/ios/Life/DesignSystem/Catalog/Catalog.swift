@@ -394,9 +394,10 @@ import Wire
                     PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
                 },
                 Sample("PlaceBlock", route: ("asks", 8), model: .place) {
-                    PlaceBlock(
-                        name: "Café Lune", address: "12 Rue Neuve, Lille",
-                        opens: [.init(name: "Apple Maps") {}, .init(name: "Google Maps") {}])
+                    // Through an answer's maps chips: every maps app, as the gallery counts them, then this phone's.
+                    let place = LifeBlock.Place(address: "12 Rue Neuve, Lille", name: "Café Lune")
+                    PlaceAnswer(place: place)
+                    PlaceAnswer(place: place).environment(\.isEveryAppInstalled, false)
                 },
                 Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
                 Sample("LiveSettingsBlock", model: .settings) { settings },

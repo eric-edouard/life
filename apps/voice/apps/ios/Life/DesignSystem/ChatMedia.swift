@@ -110,14 +110,15 @@ private struct PlayDisc: View {
 }
 
 /// A file Life can't show (its thumb unread, a video that won't play, one the Mac never got): its mark, what went
-/// wrong, and the app that holds it (`ChatOpenLink`) when there is one. Photos, videos and loops say it the same way.
+/// wrong, and the app that holds it (`ChatOpenLink`) when there is one. Photos, videos and loops say it the same way, in
+/// one compact bubble.
 private struct CouldntShow: View {
     let mark: Glyph.Mark
     let text: String
     let open: ChatOpen?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             HStack(spacing: Metrics.Spacing.xs) {
                 Glyph(mark, size: Metrics.Chat.badge)
                 Text(text).font(.lineStrong)
@@ -295,8 +296,8 @@ private final class FrameRun {
 }
 
 /// A short video played muted, round and round (`AVPlayerLooper`): a GIF or a video sticker, from its page's temp file.
-/// Its first frame, still, when animated images are off; when the file can't play, says so on its tile, with the app
-/// that holds it.
+/// Its first frame, still, when animated images are off; when the file can't play, says so in a bubble fitted to its
+/// words, with the app that holds it.
 struct LoopingVideo: View {
     let url: URL
     var open: ChatOpen?
@@ -308,10 +309,10 @@ struct LoopingVideo: View {
             switch isPlayable {
             case true?: LoopingPlayer(url: url, isPlaying: playsAnimated)
             case false?:
-                CouldntShow(mark: .play, text: "Couldn't play the video", open: open)
-                    .padding(Metrics.Spacing.m)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
+                MessageBubble(tone: .theirs, look: .of(nil)) {
+                    CouldntShow(mark: .play, text: "Couldn't play the video", open: open)
+                }
+                .font(.line)
             case nil: Color.clear
             }
         }

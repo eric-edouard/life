@@ -87,8 +87,8 @@ const checks: Record<string, () => void> = {
       phone("Kit/Sources/LifeConnector/Thread/AnswerBlocks.swift")
     ).toContain('case .google: "Google Maps"');
     const place = app("Thread/BlockViews")
-      .split("case .place(let place):")[1]
-      ?.split("case .question")[0];
+      .split("struct PlaceAnswer: View {")[1]
+      ?.split("\n}\n")[0];
     expect(place).toContain("MapsApp.offered");
     expect(place).toContain("openURL(url)");
   },

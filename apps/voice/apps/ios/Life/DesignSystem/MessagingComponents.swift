@@ -189,8 +189,9 @@ struct ChatListRow: View {
 }
 
 /// A chat page's head in the navigation bar (§10.4): its face or faces over the name and a subline (the network and
-/// who is in it, or "typing…" in `ai`), on the page's leading edge, a tap opening the chat's info; trailing, its
-/// `ChatOpenLink`, on no glass of its own. A merged chat shows its networks' marks in the subline.
+/// who is in it, or "typing…" in `ai`), on the page's leading edge, a tap opening the chat's info; its `ChatOpenLink` on
+/// its own line under them, so no link ever cuts the name short. On no glass of its own. A merged chat shows its
+/// networks' marks in the subline.
 struct ChatPageHead: ToolbarContent {
     let faces: [Party]
     let name: String
@@ -205,35 +206,38 @@ struct ChatPageHead: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button(action: openInfo) {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                    if faces.count > 1 {
-                        StackedFaces(parties: faces)
-                    } else if let party = faces.first {
-                        Face(party: party, size: Metrics.Chat.headFace)
-                    }
-                    Text(name).font(.rowTitle).foregroundStyle(Palette.fg).lineLimit(1)
-                    HStack(spacing: Metrics.Spacing.xs) {
-                        if networks.count > 1 {
-                            ForEach(networks, id: \.self) { NetworkMark(network: $0, size: Metrics.Chat.badge / 4 * 3) }
-                        }
-                        Text(isTyping ? "typing…" : subline).font(.meta)
-                            .foregroundStyle(isTyping ? Palette.ai : Palette.muted).lineLimit(1)
-                            .contentTransition(.opacity)
-                    }
-                    .motion(Motion.standard, value: isTyping)
-                }
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                head
+                // Room under it for its tap frame, which reaches past its words.
+                if let open { ChatOpenLink(open: open).padding(.bottom, Metrics.Spacing.m) }
             }
-            .buttonStyle(.plain)
-            .accessibilityHint("Shows the chat's details")
+            .fixedSize()
         }
         .sharedBackgroundVisibility(.hidden)
-        if let open {
-            ToolbarItem(placement: .topBarTrailing) {
-                ChatOpenLink(open: open)
+    }
+
+    private var head: some View {
+        Button(action: openInfo) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                if faces.count > 1 {
+                    StackedFaces(parties: faces)
+                } else if let party = faces.first {
+                    Face(party: party, size: Metrics.Chat.headFace)
+                }
+                Text(name).font(.rowTitle).foregroundStyle(Palette.fg).lineLimit(1)
+                HStack(spacing: Metrics.Spacing.xs) {
+                    if networks.count > 1 {
+                        ForEach(networks, id: \.self) { NetworkMark(network: $0, size: Metrics.Chat.badge / 4 * 3) }
+                    }
+                    Text(isTyping ? "typing…" : subline).font(.meta)
+                        .foregroundStyle(isTyping ? Palette.ai : Palette.muted).lineLimit(1)
+                        .contentTransition(.opacity)
+                }
+                .motion(Motion.standard, value: isTyping)
             }
-            .sharedBackgroundVisibility(.hidden)
         }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the chat's details")
     }
 }
 
@@ -455,24 +459,42 @@ struct UnreadDivider: View {
 
 /// A chat's open link (`ChatOpen`, §9.2) in the one open-in-app look: shown only when an app on the phone takes it
 /// (`ChatOpen.isShown`, its scheme in `LSApplicationQueriesSchemes`). A tap opens the exact thread; an `https` link
-/// opens only in its app (`.universalLinksOnly`), never Safari, and when it can't, the app's root does.
+/// opens only in its app (`.universalLinksOnly`), never Safari, and when it can't, the app's root does. When nothing
+/// opens (the app gone since, or the gallery's every-app pretence), a quiet line takes its place: `ai` only opens.
+/// Laid out at its words, its 44 pt tap frame reaching past them, so it sits on the 8 pt rhythm under what it follows.
 struct ChatOpenLink: View {
     let open: ChatOpen
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var isMissing = false
 
     var body: some View {
-        if open.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) }) {
+        if isMissing {
+            Text("The app isn't on this phone").font(.meta).foregroundStyle(Palette.muted)
+        } else if open.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) }) {
             OpenInAppLink(open.label, url: open.url)
+                .buttonStyle(.plain)
                 .environment(
                     \.openURL,
                     OpenURLAction { _ in
-                        UIApplication.shared.open(
-                            open.url, options: open.isUniversal ? [.universalLinksOnly: true] : [:]
-                        ) { isOpened in
-                            if !isOpened, let fallback = open.fallback { UIApplication.shared.open(fallback) }
-                        }
+                        Task { isMissing = !(await Self.opens(open)) }
                         return .handled
-                    })
+                    }
+                )
+                .padding(.vertical, -reach)
         }
+    }
+
+    /// How far the tap frame runs past the words, above and below.
+    private var reach: CGFloat {
+        max(0, (Metrics.tapTarget - TypeStep.lineStrong.uiFont(at: typeSize).lineHeight) / 2)
+    }
+
+    /// Opens the link, else its app's root; false when neither opens.
+    private static func opens(_ open: ChatOpen) async -> Bool {
+        let app = UIApplication.shared
+        if await app.open(open.url, options: open.isUniversal ? [.universalLinksOnly: true] : [:]) { return true }
+        guard let fallback = open.fallback else { return false }
+        return await app.open(fallback)
     }
 }
