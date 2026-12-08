@@ -88,13 +88,15 @@ export function personPicturesOf(
 
 /**
  * Preserves previously saved pictures for any source whose reader threw this run: carries over each entry whose source
- * is in `failed` and whose JPEG file still exists on disk, so one failing reader never wipes earlier avatars.
+ * is in `failed`, whose person `isPersonNow` (not merged or removed since) and whose JPEG file still exists on disk,
+ * so one failing reader never wipes earlier avatars.
  */
 export function mergeFailedPictureSources(
   shown: PictureIndex,
   previous: PictureIndex,
   failed: ReadonlySet<string>,
-  hasFile: (file: string) => boolean
+  hasFile: (file: string) => boolean,
+  isPersonNow: (ref: string) => boolean
 ): { kept: Set<string>; people: PictureIndex } {
   const kept = new Set<string>();
   const people: PictureIndex = {};
@@ -109,22 +111,19 @@ export function mergeFailedPictureSources(
   if (failed.size === 0) {
     return { kept, people };
   }
-  for (const [ref, prevList] of Object.entries(previous)) {
-    for (const entry of prevList) {
-      if (!failed.has(entry.source)) {
-        continue;
-      }
-      const file = pictureFileOf(entry.id);
-      if (!hasFile(file)) {
-        continue;
-      }
-      const list = people[ref] ?? [];
-      if (!list.some((p) => p.id === entry.id)) {
-        list.push(entry);
-        people[ref] = list;
-      }
-      kept.add(file);
+  const carried = Object.entries(previous)
+    .filter(([ref]) => isPersonNow(ref))
+    .flatMap(([ref, list]) =>
+      list
+        .filter((e) => failed.has(e.source) && hasFile(pictureFileOf(e.id)))
+        .map((entry) => ({ entry, ref }))
+    );
+  for (const { entry, ref } of carried) {
+    const list = people[ref] ?? [];
+    if (!list.some((p) => p.id === entry.id)) {
+      people[ref] = [...list, entry];
     }
+    kept.add(pictureFileOf(entry.id));
   }
   return { kept, people };
 }
@@ -192,7 +191,8 @@ export async function writePersonPictures() {
     freshShown,
     previous,
     failed,
-    (file) => existsSync(join(PERSON_PICTURES, file))
+    (file) => existsSync(join(PERSON_PICTURES, file)),
+    (ref) => people.names.has(ref) && people.canon(ref) === ref
   );
   writeJson(`${PERSON_PICTURES_INDEX}.tmp`, {
     built: iso(clock().getTime()),

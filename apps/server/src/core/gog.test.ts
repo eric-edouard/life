@@ -44,16 +44,22 @@ test("the command line is the one both callers built before", () => {
 });
 
 // Regression case gog-flag-value-split: a `--name value` after a dash value would reach gog as a bare flag, its value a query word.
-test("a flag and its value as two words beside a dash value is refused", () => {
-  expect(() =>
-    gogCall("gmail", "a@example.test", [
-      "messages",
-      "search",
-      "-in:drafts",
-      "--max",
-      "50",
-    ])
-  ).toThrow("write --max as --name=value");
+// Regression case gog-split-flag-every-call: refused only beside a dash value, so only production data caught it.
+test("a flag and its value as two words is refused on every call; a known boolean flag is not", () => {
+  for (const query of ["-in:drafts", "in:inbox"]) {
+    expect(() =>
+      gogCall("gmail", "a@example.test", [
+        "messages",
+        "search",
+        query,
+        "--max",
+        "50",
+      ])
+    ).toThrow("write --max as --name=value");
+  }
+  expect(
+    gogCall("tasks", "a@example.test", ["list", "--show-completed", "l1"])[0]
+  ).toContain("--show-completed");
 });
 
 // Regression case gmail-query-read-as-flag: the backfill's "-in:drafts -in:spam" reached gog as the flag `-i`.

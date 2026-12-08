@@ -11,22 +11,23 @@ export const failureOf = (failure: string, message: string) =>
 
 /**
  * The model's reply is meant to be bare JSON; tolerate a fence or a stray line around it, and a reply that corrects
- * itself with a second fenced object (the last one wins).
+ * itself with a second fenced object (the last one wins). Neither parses: a `not_json` failure, whichever runner asked.
  */
 export function extractJson(text: string): unknown {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end < start) {
-    throw new Error("no JSON object in the model's reply");
+    throw failureOf("not_json", "no JSON object in the model's reply");
   }
   try {
     return JSON.parse(text.slice(start, end + 1));
-  } catch (e) {
+  } catch {
     const last = [...text.matchAll(FENCED)].at(-1)?.[1];
-    if (last === undefined) {
-      throw e;
+    try {
+      return JSON.parse(last ?? "");
+    } catch (e) {
+      throw failureOf("not_json", (e as Error).message);
     }
-    return JSON.parse(last);
   }
 }
 

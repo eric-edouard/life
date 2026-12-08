@@ -1,6 +1,7 @@
 import { parse } from "yaml";
 import { z } from "zod";
 import { type AddOn, hasAddOn } from "../core/add-ons";
+import { wordCountOf } from "../core/clip-words";
 import { daysBefore } from "../core/clock";
 import { digest } from "../core/hash";
 import { MadeBy } from "../records/fields";
@@ -82,8 +83,6 @@ const BULLET = /^- /;
 const DATED = /^(\d{4}-\d{2}-\d{2}) · (.*)$/;
 const FRONT = /^---\n([\s\S]*?)\n---\n/;
 const HEADING = /^## (.+)$/;
-const WORD = /[\p{L}\p{N}]/u;
-const SPACE = /\s+/;
 
 /** A generated line: its words, the observations it rests on and, in Earlier, the day it is about. */
 export interface PageLine {
@@ -197,11 +196,8 @@ export function generated(p: Parsed): Sections {
   return out;
 }
 
-/** Words a reader sees in `text`: cites, bullets and bare punctuation do not count. */
-export const wordsOf = (text: string) =>
-  bare(text)
-    .split(SPACE)
-    .filter((w) => WORD.test(w)).length;
+/** Words a reader sees in `text`: cites and bullets do not count (`wordCountOf`). */
+export const wordsOf = (text: string) => wordCountOf(bare(text));
 
 export function renderPage(opts: {
   hold: string;
@@ -540,6 +536,8 @@ export function checkReply(reply: unknown, c: ReplyLimits) {
       rejects.push({ reason, text: r.data.text });
     } else {
       rewrite.set(r.data.line, { cites, text: r.data.text });
+      // Duplicates are checked against the page as it will be written: the replaced words are free again.
+      said.delete(bare(was.line.text));
       said.add(bare(r.data.text));
       for (const id of added) {
         used.add(id);

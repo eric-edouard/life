@@ -31,7 +31,11 @@ import {
   topSoundMatchesOf,
   voiceGroupsOf,
 } from "./naming-context";
-import { type NamingContext, readNamingContext } from "./naming-day";
+import {
+  type NamingContext,
+  readNamingBasis,
+  readNamingContext,
+} from "./naming-day";
 import {
   checkedVoices,
   evidenceOf,
@@ -520,14 +524,22 @@ export async function readVoiceNamingWork(
       parts,
     }))
     .filter((t) => t.due.length > 0);
-  if (talks.length > 0) {
+  const basis =
+    talks.length > 0
+      ? await readNamingBasis(
+          talks.flatMap((t) => t.due),
+          people,
+          chats
+        )
+      : undefined;
+  // The day reads (observations, calendar, stays, screen) wait until a conversation is worth naming.
+  const worth = basis ? talks.filter((t) => isWorthNaming(t.parts, basis)) : [];
+  if (basis && worth.length > 0) {
     const c = await readNamingContext(
-      talks.flatMap((t) => t.due),
-      people,
-      open,
-      chats
+      basis,
+      worth.flatMap((t) => t.due),
+      open
     );
-    const worth = talks.filter((t) => isWorthNaming(t.parts, c));
     let existingGuesses = new Map<string, VoiceGuess>();
     if (!(again || hiding) && c.queue.size > 0 && worth.length > 0) {
       const queuedJobs = [

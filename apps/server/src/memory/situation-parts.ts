@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { wordCountOf } from "../core/clip-words";
 import { filesIn, readJson } from "../core/files";
 import { MAY_KEEP, promptNameOf, readOwnerName } from "../models/prompt-parts";
 import { Situation, SituationPart } from "../records/situation";
@@ -189,7 +190,6 @@ export function situationPartsOf(
   return withinWords(parts, maxWords);
 }
 
-const WHITESPACE = /\s+/;
 /**
  * The parts, in order, that fit `maxWords` together, the prompt's "never more than" (4 of 10 project situations ran
  * over on 5 Dec 2026): a part that would run over is left out whole, never cut, so a checked quote or link stays as
@@ -198,7 +198,7 @@ const WHITESPACE = /\s+/;
 export const withinWords = (parts: SituationPart[], maxWords: number) => {
   let words = 0;
   const kept = parts.filter((p) => {
-    const more = p.markdown.split(WHITESPACE).filter(Boolean).length;
+    const more = wordCountOf(p.markdown);
     if (words + more > maxWords) {
       return false;
     }

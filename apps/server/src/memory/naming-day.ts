@@ -38,27 +38,35 @@ export const addTo = <K, V>(m: Map<K, Set<V>>, k: K, v: V) =>
 /**
  * The timed events of his calendar (`appointmentsCalendar`'s, the one Google calendar Life is given) on each of `dates`,
  * Life's own (`lifeOutput`) left out, each with its guests but him, a room and those who declined (his yes of 22 Nov
- * 2026). Read only; none when it can't be read.
+ * 2026), in one read from the first day to the last (a long backfill starts one gog, not one a day). Read only; none
+ * when it can't be read.
  */
 async function readCalendarDay(dates: string[]): Promise<DayEvent[]> {
   const cal = settings().appointmentsCalendar;
-  if (!cal) {
+  const sorted = [...dates].sort();
+  const [first, last] = [sorted[0], sorted.at(-1)];
+  if (!(cal && first && last)) {
     return [];
   }
-  try {
-    const listed = await Promise.all(
-      dates.map((d) =>
-        readCalendarEvents(
-          cal.calendar,
-          cal.account,
-          dayStart(d).toISOString(),
-          dayStart(daysBefore(d, -1)).toISOString()
-        )
-      )
+  const days = dates.map(
+    (d) => [dayStart(d), dayStart(daysBefore(d, -1))] as const
+  );
+  const isOnADay = (at: string, until: string) =>
+    days.some(
+      ([from, to]) =>
+        Date.parse(at) < to.getTime() && Date.parse(until) > from.getTime()
     );
-    return listed.flat().flatMap((e) =>
+  try {
+    const listed = await readCalendarEvents(
+      cal.calendar,
+      cal.account,
+      dayStart(first).toISOString(),
+      dayStart(daysBefore(last, -1)).toISOString()
+    );
+    return listed.flatMap((e) =>
       e.start?.dateTime &&
       e.end?.dateTime &&
+      isOnADay(e.start.dateTime, e.end.dateTime) &&
       e.extendedProperties?.private?.lifeOutput === undefined
         ? [
             {
@@ -227,32 +235,50 @@ async function readHeardInPerson(
   return turns.filter((t) => answered.has(`${t.job} ${t.id}`) && !onCall(t));
 }
 
-/** Reads the shared voice-naming context once for a run (single-pass `companyMessagesOf`, bounded days/visits/screen). */
-export async function readNamingContext(
+export type NamingBasis = Awaited<ReturnType<typeof readNamingBasis>>;
+
+const firstOf = (parts: SpokenPart[]) =>
+  parts.reduce((a, p) => (p.at < a ? p.at : a), parts[0]?.at ?? "");
+
+/**
+ * What `isWorthNaming` reads, for every due part of a run: the naming queue and the messages since `HEARD_WITHIN`
+ * before the first (single-pass `companyMessagesOf`). The rest is read only for the parts worth naming (`readNamingContext`).
+ */
+export async function readNamingBasis(
   parts: SpokenPart[],
   people: People,
-  open = openStore,
   chats?: SourceEvent[]
-): Promise<NamingContext> {
+) {
   const queue = new Map(
     (await readNamingQueueNow()).flatMap((item) =>
       item.voices.map((v) => [voiceKey(v.jobId, v.speakerLabel), item] as const)
     )
   );
-  const first = parts.reduce(
-    (a, p) => (p.at < a ? p.at : a),
-    parts[0]?.at ?? ""
-  );
-  const last = parts.reduce(
-    (a, p) => (p.until > a ? p.until : a),
-    parts[0]?.until ?? ""
-  );
-  const since = new Date(Date.parse(first) - HEARD_WITHIN);
+  const since = new Date(Date.parse(firstOf(parts)) - HEARD_WITHIN);
   const sinceIso = since.toISOString();
   const events = chats
     ? chats.filter((e) => e.at >= sinceIso)
     : (await readWithPeople(since)).events;
-  const { company, direct } = companyMessagesOf(events, people.resolve);
+  return {
+    ...companyMessagesOf(events, people.resolve),
+    events,
+    people,
+    queue,
+    since,
+  };
+}
+
+/** The whole voice-naming context of a run, read once over `basis` for the parts worth naming (bounded days/visits/screen). */
+export async function readNamingContext(
+  { company, direct, events, people, queue, since }: NamingBasis,
+  parts: SpokenPart[],
+  open = openStore
+): Promise<NamingContext> {
+  const first = firstOf(parts);
+  const last = parts.reduce(
+    (a, p) => (p.until > a ? p.until : a),
+    parts[0]?.until ?? ""
+  );
   const turns = await withStore(
     (store) => heardTurnsOf(store, people.resolve, since),
     open
