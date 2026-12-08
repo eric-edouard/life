@@ -50,14 +50,32 @@
     },
     {
       "kind": "draft field: mentions",
-      "lacks": ["view"],
-      "reason": "the check matches the key name: the `mentions` a fixture holds is a chat's takes (read_chat_page_draft), not a draft's; no server test writes a draft with mentions yet; awaiting the owner's design approval (design lab, PR #1410)",
+      "lacks": ["fixture", "view"],
+      "reason": "no server test writes a fixture with it yet; awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
       "kind": "draft field: onMessage",
-      "lacks": ["view"],
-      "reason": "a chat page's draft carries it (read_chat_page_draft, ChatPage.Draft); awaiting the owner's design approval (design lab, PR #1410)",
+      "lacks": ["fixture", "decode", "view"],
+      "reason": "no server test writes a fixture with it yet; the Kit does not name it yet; awaiting the owner's design approval (design lab, PR #1410)",
+      "issue": 1411
+    },
+    {
+      "kind": "draft field: reaction",
+      "lacks": ["fixture"],
+      "reason": "no server test writes a card's draft with it yet",
+      "issue": 1411
+    },
+    {
+      "kind": "draft field: subject",
+      "lacks": ["fixture"],
+      "reason": "no server test writes a card's draft with it yet",
+      "issue": 1411
+    },
+    {
+      "kind": "draft field: translation",
+      "lacks": ["fixture"],
+      "reason": "no server test writes a card's draft with it yet",
       "issue": 1411
     },
     {
@@ -188,8 +206,8 @@
     },
     {
       "kind": "draft field: from",
-      "lacks": ["view"],
-      "reason": "the mail's from address is decoded but no view shows it; awaiting the owner's design approval (design lab, PR #1410)",
+      "lacks": ["fixture", "view"],
+      "reason": "no server test writes a card's draft with it yet; the mail's from address is decoded but no view shows it; awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {

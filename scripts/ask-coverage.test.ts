@@ -14,19 +14,59 @@ const text = (root: string, ext: string) =>
     .filter((f) => f.endsWith(ext))
     .map((f) => readFileSync(join(root, f), "utf8"))
     .join("\n");
-const fixtures = text(`${VOICE}/fixtures/wire/life`, ".json");
+const WIRE = `${VOICE}/fixtures/wire/life`;
+const fixtures = text(WIRE, ".json");
 const kit = text(`${VOICE}/apps/ios/Kit/Sources`, ".swift");
+// A draft field counts only on a card's draft (a `draft` with a `to`) and in Kit's `Decision.Draft`: a chat page's
+// draft and a chat's takes share key names (`onMessage`, `mentions`) without being a card's draft.
+const cardDraftKeys = new Set<string>();
+const walk = (v: unknown): void => {
+  if (Array.isArray(v)) {
+    v.forEach(walk);
+  } else if (v && typeof v === "object") {
+    const { draft } = v as Record<string, unknown>;
+    if (draft && typeof draft === "object" && "to" in draft) {
+      for (const key of Object.keys(draft)) {
+        cardDraftKeys.add(key);
+      }
+    }
+    Object.values(v).forEach(walk);
+  }
+};
+for (const file of dir(WIRE)) {
+  if (file.endsWith(".json")) {
+    walk(JSON.parse(readFileSync(join(WIRE, file), "utf8")));
+  }
+}
+const kitCardDraft =
+  /public struct Draft: [^\n]*\n([\s\S]*?)\n {4}\}\n/.exec(
+    readFileSync(
+      `${VOICE}/apps/ios/Kit/Sources/LifeConnector/Models/Decision.swift`,
+      "utf8"
+    )
+  )?.[1] ?? "";
 // A kind is drawn only when a view of the app references it.
 const views = readAppViews();
 const camel = (k: string) =>
   k.replace(/[ :_-]+(.)/g, (_, c: string) => c.toUpperCase());
 const word = (k: string) => new RegExp(`\\b${camel(k)}\\b`, "i");
+const isDraftField = (list: string) => list === "draft field";
 const lacks = (list: string, k: string): string[] =>
   [
-    fixtures.includes(`"${k}"`) || fixtures.includes(`"${k}":`)
+    (
+      isDraftField(list)
+        ? cardDraftKeys.has(k)
+        : fixtures.includes(`"${k}"`) || fixtures.includes(`"${k}":`)
+    )
       ? ""
       : "fixture",
-    word(k).test(kit) || kit.includes(`"${k}"`) ? "" : "decode",
+    (
+      isDraftField(list)
+        ? word(k).test(kitCardDraft)
+        : word(k).test(kit) || kit.includes(`"${k}"`)
+    )
+      ? ""
+      : "decode",
     drawnAs[shownKindOf(list, k)]?.test(views) ? "" : "view",
   ].filter(Boolean);
 
