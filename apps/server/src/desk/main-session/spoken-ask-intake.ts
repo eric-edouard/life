@@ -28,7 +28,12 @@ import {
 } from "../store/desk-store";
 import { queue } from "../wakes/event-queue";
 import { askMainSession, isAsking } from "./main-session";
-import { askEntryOf, endEntryWith, openEntry } from "./thread-entries";
+import {
+  askEntryOf,
+  endEntryWith,
+  openEntry,
+  screenOf,
+} from "./thread-entries";
 
 // The desk's intake of his spoken asks ("hey Life", `host/hear.ts`: asks of the desk in the ledger), each tick after his
 // complaints. Every spoken ask is one ask of the main session, as his words through Ask Life are (his decision of 27 Nov
@@ -305,7 +310,7 @@ const entryOfAsk = (db: Desk["db"], a: LedgerEntry) =>
 /**
  * His words through Ask Life that the main session told an agent (`tell_agent`), as that agent reads them through its
  * door (`read_spoken_ask`): only one received on assignment `s` (its `ask.spoken` event there). Verbatim, as data,
- * with his thread entry they came from (`entry`, for `read_handed_conversation`), when kept.
+ * with his thread entry they came from (`entry`, for `read_handed_conversation`) and his screen then (`screen`), when kept.
  */
 export function readSpokenAsk(
   { db }: Desk,
@@ -316,9 +321,20 @@ export function readSpokenAsk(
   if (!(a?.instruction && isSpokenAsk(a) && toldToOf(a))) {
     return { error: `Not done: no spoken ask ${ask} was received here.` };
   }
+  const entry = entryOfAsk(db, a);
   return {
     at: a.instruction.at,
-    entry: entryOfAsk(db, a),
+    entry,
+    // What was open on his screen as he asked: "it" or "this" in his words may be one of its refs.
+    ...screenOf(
+      entry === undefined
+        ? undefined
+        : db
+            .query<{ screen: string | null }, [number]>(
+              "select screen from thread_entry where id = ?"
+            )
+            .get(entry)?.screen
+    ),
     words: a.instruction.quote,
   };
 }

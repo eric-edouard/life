@@ -1,6 +1,9 @@
 import { clock } from "../../core/clock";
 import { REPLY_REACTED } from "../../host/events";
-import type { MainSessionAsk } from "../../records/main-session-wire";
+import type {
+  MainSessionAsk,
+  MainSessionScreen,
+} from "../../records/main-session-wire";
 import { type Desk, markDeskWritten } from "../store/desk-store";
 import { queue } from "../wakes/event-queue";
 
@@ -10,6 +13,10 @@ import { queue } from "../wakes/event-queue";
 // writes its answers (`main-session.ts`); his deletions have their own writer (`thread-deletions.ts`).
 
 /** His ask as a new thread entry, with its files in his order: its id. */
+/** His screen as entry kept it with his ask (`openEntry` writes it), or nothing; its `title` is the open thing's, never his words. */
+export const screenOf = (stored: string | null | undefined) =>
+  stored ? { screen: JSON.parse(stored) as MainSessionScreen } : {};
+
 export const openEntry = (db: Desk["db"], ask: MainSessionAsk) => {
   const entry = db.transaction(() => {
     const id = Number(
