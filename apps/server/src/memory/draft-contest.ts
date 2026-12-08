@@ -4,6 +4,7 @@ import {
   type AgentQuestion,
   DECISIONS_VERSION,
   type Delivered,
+  isTypedCard,
   type Withdrawn,
   withdrawnOf,
 } from "./decisions/agent-question-lines";
@@ -150,7 +151,8 @@ export function heldChatOf(
   );
   const blocking =
     same.find((d) => d.state === "waiting") ??
-    same.find((d) => isSameAsker(d, asker));
+    // His sending typed card is never the main session's own (both ask as the owner): it waits on it.
+    same.find((d) => isSameAsker(d, asker) && !isTypedCard(d));
   if (blocking) {
     throw new Error(
       `Not done: ${blocking.id} already ${blocking.state === "waiting" ? "waits to ask" : "asks"} a draft into ${draft?.to}; wait until it is answered or withdrawn, then read the chat again.`
@@ -251,13 +253,15 @@ function revisedOf(
  * (`contests`).
  */
 export function contestOfAskIn(
-  all: AgentQuestion[],
+  cards: AgentQuestion[],
   ask: Pick<AgentQuestion, "agent" | "changed" | "merges" | "revises">,
   asker: string,
   draft: StoredDraft | undefined,
   isSending: (d: AgentQuestion) => boolean,
   now: Date
 ) {
+  // His typed card holds its chat only while its send runs (chats-tab spec §5.1): open, it holds nothing.
+  const all = cards.filter((d) => !isTypedCard(d) || isSending(d));
   const by = { agent: ask.agent, asker };
   if (ask.revises && ask.merges) {
     throw new Error("Not done: a revision merges nothing; ask it alone.");

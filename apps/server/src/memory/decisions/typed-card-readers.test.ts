@@ -17,20 +17,16 @@ const KEEPERS: Record<string, string> = {
   "host/chat-changes.ts": "the chat page's draft (his own Not sent)",
   "host/chat-fold.ts": "the chat list's draft (his own Not sent)",
   "host/draft-files.ts": "the sweep keeps a typed card's files",
-  "host/http/tools/decision-tools.ts":
-    "answer_decision's phone gate (reads the stored card)",
   "memory/answered-himself.ts": "his own message withdraws his open card",
   "memory/communication-styles.ts": "his typed words teach his style",
-  "memory/decisions/agent-question-state.ts": "where a card stands",
   "memory/decisions/agent-questions.ts":
     "the contest, the Send withdrawal, a deletion's withdrawals",
   "memory/decisions/answer-agent-question.ts": "his answer and its send",
-  "memory/decisions/decision-send.ts": "the send of his answer",
   "memory/delete-from-memory.ts": "a deleted message reaches every card",
   "memory/hand-edit.ts": "his hand edit of a card",
 };
 
-test("typed-card-readers: only the keepers read his typed cards (`withTyped: true`); every other reader leaves them out", () => {
+test("typed-card-readers: exactly the keepers read his typed cards (`withTyped: true`); every other reader leaves them out", () => {
   const callers = [...new Bun.Glob("**/*.ts").scanSync(SRC)]
     .filter(
       (f) =>
@@ -38,7 +34,8 @@ test("typed-card-readers: only the keepers read his typed cards (`withTyped: tru
         readFileSync(join(SRC, f), "utf8").includes("withTyped: true")
     )
     .sort();
-  expect(callers.filter((f) => !(f in KEEPERS))).toEqual([]);
+  // Exactly the keepers: a stale entry would pre-approve a new reader there unreviewed.
+  expect(callers).toEqual(Object.keys(KEEPERS).sort());
   for (const reader of [
     "desk/main-session/main-session-prompt.ts",
     "host/life-thread.ts",

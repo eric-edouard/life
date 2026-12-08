@@ -491,7 +491,7 @@ const askContestOf = (
         revised: undefined,
       }
     : contestOfAskIn(
-        agentQuestionsNow(now),
+        agentQuestionsNow(now, { withTyped: true }),
         ask,
         asker,
         draft,

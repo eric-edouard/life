@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { appendFileSync, rmSync } from "node:fs";
 // biome-ignore lint/performance/noNamespaceImport: a test ticks the clock
 import * as clocks from "../../../core/clock";
 import { DAY, HOUR } from "../../../core/clock";
 import { OWNER_ASKER } from "../../../core/names";
-import { DECISIONS } from "../../../memory/decisions/agent-question-lines";
+import {
+  DECISIONS,
+  DECISIONS_VERSION,
+} from "../../../memory/decisions/agent-question-lines";
 import { readAll } from "../../../memory/decisions/agent-question-state";
 import {
   agentQuestionsNow,
@@ -157,6 +160,44 @@ test("typed-preempts-at-answer: his typed card asked leaves an agent's open draf
     },
   });
 });
+
+for (const asker of ["planner", OWNER_ASKER]) {
+  test(`typed-preempts-at-answer: a card of ${asker}'s asked while his typed card's send runs in the chat waits on it, never throws`, async () => {
+    const now = new Date();
+    const typed = await requestDecision(
+      OWNER_ASKER,
+      typedRequestOf({ draft: typedDraft, name: "Mai Tran" }, now),
+      now,
+      readChat,
+      { typed: true }
+    );
+    // His Send, its send still running: answered, no `sent` line yet.
+    appendFileSync(
+      DECISIONS,
+      `${JSON.stringify({ at: now.toISOString(), id: typed.id, kind: "answered", options: ["send"], schemaVersion: DECISIONS_VERSION, via: "connector" })}\n`
+    );
+    const card = await requestDecision(
+      asker,
+      {
+        context: "A made-up reason to ask.",
+        deadline: new Date(now.getTime() + DAY).toISOString(),
+        draft: { channel: "whatsapp", text: "Running late", to: CHAT },
+        options: [
+          { id: "send", label: "Send it", outgoing: true },
+          { id: "wait", label: "Wait" },
+        ],
+        question: "Tell Mai you are late?",
+        title: "Answer Mai",
+      },
+      now,
+      readChat
+    );
+    expect(agentQuestionsNow(now).find((d) => d.id === card.id)).toMatchObject({
+      contests: typed.id,
+      state: "waiting",
+    });
+  });
+}
 
 test("his typed card never takes the place of the main session's card past its deadline, nor lapses for one", async () => {
   const past = new Date(Date.now() + 2 * HOUR);

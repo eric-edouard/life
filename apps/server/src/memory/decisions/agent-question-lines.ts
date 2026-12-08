@@ -90,7 +90,7 @@ export const Sent = z
     schemaVersion: z.literal(DECISIONS_VERSION),
   })
   .strict();
-/** Whether `d` is his typed card (`origin: "typed"`): read only by `agentQuestionsNow`'s keepers (`withTyped`). */
+/** Whether `d` is his typed card (`origin: "typed"`): `agentQuestionsNow` leaves it out unless `withTyped`. */
 export const isTypedCard = (d: { origin?: string }) => d.origin === "typed";
 /** Which of his answers to card `d` is the current one: 0 for his first, one more for each a `not sent:`, `not_found` or Undo voided. */
 export const answerRevisionOf = (d: Pick<AgentQuestion, "voided">) =>
