@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterAll, expect, test } from "bun:test";
 import {
   existsSync,
@@ -6,13 +7,15 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { appendJsonl } from "../core/files";
 import { AGENT_WORD } from "../core/names";
 import { LedgerEntry } from "../records/ledger-entry";
 import { Unresolved } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { Person } from "../records/truth";
+import { BRIDGES } from "../sources/matrix-homeserver";
+import { readLidPhones } from "../sources/whatsapp";
 import {
   action,
   inferred,
@@ -518,5 +521,28 @@ test("the people stamp moves when a file readPeople reads changes, and only then
     } else {
       rmSync(PERSON_PICTURES_INDEX, { force: true });
     }
+  }
+});
+
+test("the people stamp moves with the lid map's rows, never with another bridge write, and with WhatsApp turned off", () => {
+  const bridges = join(BRIDGES, "..", `wa-${crypto.randomUUID()}`);
+  mkdirSync(join(bridges, "whatsapp"), { recursive: true });
+  const db = new Database(join(bridges, "whatsapp", "whatsapp.db"));
+  try {
+    db.run("create table message (id text)");
+    db.run(
+      "create table whatsmeow_lid_map (lid text primary key, pn text unique not null)"
+    );
+    db.run("insert into whatsmeow_lid_map values ('900', '155')");
+    const stampNow = () => peopleStampOf(readLidPhones(bridges));
+    const before = stampNow();
+    db.run("insert into message values ('m1')");
+    expect(stampNow()).toBe(before);
+    expect(peopleStampOf(new Map())).not.toBe(before);
+    db.run("insert into whatsmeow_lid_map values ('901', '156')");
+    expect(stampNow()).not.toBe(before);
+  } finally {
+    db.close();
+    rmSync(bridges, { force: true, recursive: true });
   }
 });

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { OWNER_CHANGES, readOwnerChanges } from "../core/owner-changes";
 import { SECRETS, writeSecret } from "../core/secret";
+import { HIDDEN_MAX } from "../records/chat-mark";
 import type { ChatCursor, ReadThrough } from "../records/chat-message";
 import { NO_NETWORK_MARKS } from "../records/chat-message";
 import type { MessagingReads } from "../sources/contract";
@@ -27,14 +28,19 @@ const CLAUDE = { clientId: "claude-client" };
 /** The network's own read through per chat key, set by each test. */
 let network = new Map<string, ChatCursor>();
 /** A fake source: every message `m<n>` exists at minute n; a `@lid` folds to Ben's phone JID. */
+/** How many times a source read its chat key rule (its lid map), counted per test. */
+let keyRuleReads = 0;
 const fake = {
-  chatKeyOf: (key: string) =>
-    key === "9000@lid" ? "33600000001@s.whatsapp.net" : key,
   page: (_chat: string, at: { around?: string }) => {
     const n = Number(at.around?.slice(1));
     return Number.isFinite(n)
       ? [{ at: atMinute(n), id: at.around as string }]
       : [];
+  },
+  readChatKeyOf: () => {
+    keyRuleReads += 1;
+    return (key: string) =>
+      key === "9000@lid" ? "33600000001@s.whatsapp.net" : key;
   },
   readThrough: (chats: string[]) =>
     new Map(
@@ -68,6 +74,7 @@ const marksFile = () => JSON.parse(readFileSync(CHAT_MARKS, "utf8"));
 let keptOauth: Buffer | null = null;
 beforeEach(() => {
   network = new Map();
+  keyRuleReads = 0;
   keptOauth = existsSync(SECRETS.oauth) ? readFileSync(SECRETS.oauth) : null;
   writeSecret(
     "oauth",
@@ -295,9 +302,9 @@ test("each write raises seq and keeps at most 200 changed entries", async () => 
 
 /** The same source before its @lid map knew Ben's phone JID: the @lid is its own key. */
 const beforeLidMap = () =>
-  ({ ...fake, chatKeyOf: (key: string) => key }) as MessagingReads;
+  ({ ...fake, readChatKeyOf: () => (key: string) => key }) as MessagingReads;
 
-test("stored keys fold through chatKeyOf at read: marks under a @lid apply to its phone-JID chat", async () => {
+test("stored keys fold through readChatKeyOf at read: marks under a @lid apply to its phone-JID chat", async () => {
   await changeChatMarks(
     { chats: [{ chat: LID }], markedUnread: true, pinned: 2 },
     PHONE,
@@ -348,4 +355,43 @@ test("two concurrent changes both land", async () => {
   ]);
   expect(marksFile().seq).toBe(2);
   expect(Object.keys(marksFile().chats).sort()).toEqual([BEN, ANA].sort());
+});
+
+// Regression case chat-marks-fold-hidden-max: two stored keys of one chat, each near the ceiling, never fold past it.
+test("stored keys that fold to one chat keep its hidden messages within HIDDEN_MAX, so the file stays readable and unhide works", async () => {
+  const ids = (from: number) =>
+    Array.from({ length: 300 }, (_, i) => `msg:whatsapp|h${from + i}`);
+  await changeChatMarks(
+    { chats: [{ chat: LID }], hide: ids(0) },
+    PHONE,
+    beforeLidMap
+  );
+  await changeChatMarks(
+    { chats: [{ chat: BEN }], hide: ids(300) },
+    PHONE,
+    beforeLidMap
+  );
+  await change({ chats: [{ chat: BEN }], pinned: 1 });
+  expect(marksFile().chats[BEN].hidden).toHaveLength(HIDDEN_MAX);
+  expect(
+    readChatMarks(new Date(), messagingOf).chats[BEN]?.hidden
+  ).toHaveLength(HIDDEN_MAX);
+  await change({ chats: [{ chat: BEN }], unhide: ids(300) });
+  expect(marksFile().chats[BEN].hidden).toHaveLength(HIDDEN_MAX - 300);
+});
+
+test("a read or a change reads each source's chat key rule once, however many chats are marked", async () => {
+  const chats = Array.from({ length: 50 }, (_, i) => ({
+    chat: `chat:whatsapp|3361000${String(i).padStart(4, "0")}@s.whatsapp.net`,
+  }));
+  await change({ archived: true, chats });
+  keyRuleReads = 0;
+  readChatMarks(new Date(), messagingOf);
+  expect(keyRuleReads).toBe(1);
+  keyRuleReads = 0;
+  await change({
+    chats: [{ chat: LID, readInLifeThrough: "msg:whatsapp|m3" }, ...chats],
+    markedUnread: true,
+  });
+  expect(keyRuleReads).toBe(1);
 });

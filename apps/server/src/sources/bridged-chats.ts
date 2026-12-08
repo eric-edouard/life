@@ -722,7 +722,6 @@ export function bridgedMessaging(
   };
   return {
     changed: (from) => readChanged(ctx, from),
-    chatKeyOf: (key) => key,
     chatList: (since, before, options) =>
       readChatList(ctx, since, before, options?.chats ?? []),
     chatOfRoom: (room) => (isPortalRoom(ctx, room) ? room : undefined),
@@ -741,6 +740,7 @@ export function bridgedMessaging(
         },
         []
       ),
+    readChatKeyOf: () => (key) => key,
     readThrough: (chats) =>
       withArchive(
         ctx,

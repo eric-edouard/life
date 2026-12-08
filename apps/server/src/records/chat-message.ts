@@ -84,7 +84,7 @@ export const ChatMessage = z
       })
       .strict()
       .nullable(),
-    // The chat's canonical key (`chatKeyOf`); `id` keeps the key the row was stored under.
+    // The chat's canonical key (`readChatKeyOf`); `id` keeps the key the row was stored under.
     chat: z.string(),
     // Its sender deleted it for everyone; `text` is what the archive kept (an iMessage unsend: empty).
     deleted: z.object({ at: isoDateTime }).strict().nullable(),

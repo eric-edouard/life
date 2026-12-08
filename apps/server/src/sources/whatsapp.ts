@@ -24,7 +24,6 @@ import { type Copied, sourceFile } from "./contract";
 import { fromAppleS, toAppleS } from "./imessage";
 import {
   BRIDGES,
-  bridgeDbFile,
   ghostOf,
   ghostPicturesOf,
   localpartOf,
@@ -90,9 +89,6 @@ export const phonesOfLids = (dir: string) =>
     join(dir, "ContactsV2.sqlite"),
     "select ZLID as key, ZPHONENUMBER as phone from ZWAADDRESSBOOKCONTACT where ZLID <> '' and ZPHONENUMBER <> ''"
   );
-
-/** The bridge's database holding its lid map (`readLidPhones`): what a people stamp watches. */
-export const LID_MAP_DB = bridgeDbFile("whatsapp");
 
 /** The phone behind each WhatsApp `<n>@lid` its bridge knows (`whatsmeow_lid_map`), as `+<digits>`: none while the bridge isn't on this Mac. */
 export const readLidPhones = (bridges = BRIDGES) =>

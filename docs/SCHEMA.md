@@ -844,7 +844,7 @@ order (1 the top), `mutedUntil` an instant or `"always"` (a past instant reads a
 ids, `notify` `on`, `quiet` or `off`; an unset mark is absent. `seq` rises with each write and `changed` keeps its last
 200 scopes. At most 4,000 chats carry a mark. `LIFE_STATE_DIR/chat-read-through.json`, by the same writer under the
 same lock: `{seq, chats: {<chat ref>: {at, id}}}`, where Life read a chat through, kept only past the network's own.
-Keys are chat refs as written, folded through their source's `chatKeyOf` when read. State: never rebuilt, migrated by
+Keys are chat refs as written, folded through their source's `readChatKeyOf` when read. State: never rebuilt, migrated by
 hand or exported away.
 
 ## The desk's store (not in memory/)

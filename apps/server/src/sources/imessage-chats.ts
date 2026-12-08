@@ -594,7 +594,6 @@ export function imessageMessaging({
 } = {}): MessagingReads {
   return {
     changed: (from) => readChanged(path, from),
-    chatKeyOf: (key) => key,
     chatList: (since, before, options) =>
       readChatList(path, since, before, options?.chats ?? []),
     fileOf: (_chat, id, part: FilePart) =>
@@ -617,6 +616,7 @@ export function imessageMessaging({
     inPlace: () => readInPlace(path, now()),
     inPlaceFiles: [path, `${path}-wal`],
     page: (chat, at, limit) => readPage(path, chat, at, limit),
+    readChatKeyOf: () => (key) => key,
     readThrough: (chats) => readThroughOf(path, chats),
     versions: (_chat, id) =>
       withReadOnlyDb(

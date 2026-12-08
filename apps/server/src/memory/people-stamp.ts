@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { readChangeStamp } from "../core/files";
 import { OWNER_DATA_DIR } from "../core/paths";
-import { LID_MAP_DB } from "../sources/whatsapp";
 import {
   CONTACT_PEOPLE,
   CORRECTIONS,
@@ -10,11 +9,13 @@ import {
   INFERRED,
 } from "./memory-files";
 import { PERSON_PICTURES_INDEX } from "./party";
+import { lidPhonesNow } from "./who";
 
-// The people stamp (glossary): what last changed in the files `readPeople` (`memory/who.ts`) reads, so a cache of who
-// people are (the chat list's merged rows) knows when to fold again without reading them. Stats only.
+// The people stamp (glossary): what last changed in what `readPeople` (`memory/who.ts`) reads, so a cache of who people
+// are (the chat list's merged rows) knows when to fold again without reading them. Stats, and the lid map's own rows:
+// the bridge's database changes on every message it bridges, its lid map rarely.
 
-/** The files `readPeople` reads: truth/, his Contacts' people, Life's inferred people, his corrections and fact-check answers, the lid map, the pictures' index. */
+/** The files `readPeople` reads: truth/, his Contacts' people, Life's inferred people, his corrections and fact-check answers, the pictures' index. */
 const PEOPLE_READS = [
   join(OWNER_DATA_DIR, "truth"),
   CONTACT_PEOPLE,
@@ -22,10 +23,9 @@ const PEOPLE_READS = [
   FACT_CHECKS,
   FACT_CHECK_ANSWERS,
   INFERRED,
-  LID_MAP_DB,
-  `${LID_MAP_DB}-wal`,
   PERSON_PICTURES_INDEX,
 ];
 
-/** The people stamp now: it moves whenever one of `readPeople`'s files does. */
-export const peopleStampOf = () => readChangeStamp(PEOPLE_READS);
+/** The people stamp now: it moves whenever one of `readPeople`'s files does, or the lid map it reads (none while WhatsApp is off). */
+export const peopleStampOf = (lids: Map<string, string> = lidPhonesNow()) =>
+  `${readChangeStamp(PEOPLE_READS)}/${Bun.hash(JSON.stringify([...lids])).toString(36)}`;

@@ -55,7 +55,7 @@ import {
 // WhatsApp's chats as Messaging reads them (glossary "messaging reads"): pages from the archive's copy through the
 // window query (`whatsapp-window.ts`), read through and in-place fingerprints live from the app's own store, read-only.
 // One 1:1 conversation is filed under its phone JID and each `@lid` WhatsApp later gives it: the chat key is the phone
-// JID when one is known for a `@lid` (`chatKeyOf`), and a page reads every key; ids keep the key a row was archived under.
+// JID when one is known for a `@lid` (`readChatKeyOf`), and a page reads every key; ids keep the key a row was archived under.
 // Chat reactions are not read yet: where ChatStorage keeps them is unverified (no read-only probe of his store yet;
 // spec §3.2's fallback), so a page shows none. Receipts ("theirs", "delivered") wait on the same probe of `ZMESSAGESTATUS`.
 
@@ -560,8 +560,6 @@ export function whatsappMessaging({
   const store = join(whatsapp, "ChatStorage.sqlite");
   return {
     changed: (from) => readChanged(ctx, from),
-    chatKeyOf: (key) =>
-      whatsappChatKeyOf(key, readWhatsappLidPhones(ctx.bridges, ctx.whatsapp)),
     chatList: (since, before, options) =>
       readChatList(ctx, since, before, options?.chats ?? []),
     chatOfRoom: (room) => {
@@ -586,6 +584,10 @@ export function whatsappMessaging({
     inPlace: () => readInPlace(ctx, now()),
     inPlaceFiles: [store, `${store}-wal`],
     page: (chat, at, limit) => readPage(ctx, chat, at, limit),
+    readChatKeyOf: () => {
+      const lids = readWhatsappLidPhones(ctx.bridges, ctx.whatsapp);
+      return (key) => whatsappChatKeyOf(key, lids);
+    },
     readThrough: (chats) => readThroughOf(ctx, chats, now()),
     versions: (_chat, id) => readVersions(ctx, id),
   };

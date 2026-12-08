@@ -76,7 +76,7 @@ test("chat keys: a phone JID and its @lid are one chat, one list row, one page h
     "insert into ZWACHATSESSION values (1, ?, 2, 0, 0), (2, ?, 1, 0, 0)",
     [BEN, BEN_LID]
   );
-  expect(reads.chatKeyOf(BEN_LID)).toBe(BEN);
+  expect(reads.readChatKeyOf()(BEN_LID)).toBe(BEN);
   const list = reads.chatList(new Date(0));
   expect(list.map((c) => [c.chat, c.last.text, c.isGroup])).toEqual([
     [BEN, "mine", false],
@@ -107,12 +107,12 @@ test("chat keys: a phone JID and its @lid are one chat, one list row, one page h
 test("whatsapp-lid-key-drift: a @lid is its own key until a phone mapping appears, then folds to the phone JID", () => {
   const { add, contacts, reads } = setUp();
   add(BEN_LID, "L1", 2, "by lid");
-  expect(reads.chatKeyOf(BEN_LID)).toBe(BEN_LID);
+  expect(reads.readChatKeyOf()(BEN_LID)).toBe(BEN_LID);
   expect(reads.chatList(new Date(0)).map((c) => c.chat)).toEqual([BEN_LID]);
   contacts.run("insert into ZWAADDRESSBOOKCONTACT values (?, '+33600000001')", [
     BEN_LID,
   ]);
-  expect(reads.chatKeyOf(BEN_LID)).toBe(BEN);
+  expect(reads.readChatKeyOf()(BEN_LID)).toBe(BEN);
   expect(reads.chatList(new Date(0)).map((c) => c.chat)).toEqual([BEN]);
   expect(
     reads
@@ -341,7 +341,7 @@ test("whatsapp-lid-one-phone: a @lid the bridge and the address book map to two 
     BEN_LID,
   ]);
   const OTHER = "33600000002@s.whatsapp.net";
-  expect(reads.chatKeyOf(BEN_LID)).toBe(OTHER);
+  expect(reads.readChatKeyOf()(BEN_LID)).toBe(OTHER);
   const lids = readWhatsappLidPhones(bridges, whatsapp);
   for (const chat of [BEN, OTHER]) {
     for (const key of whatsappChatKeysOf(chat, bridges, whatsapp)) {

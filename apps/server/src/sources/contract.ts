@@ -152,7 +152,7 @@ export interface Picture {
 /**
  * A chat source's reads for Messaging (glossary "messaging reads"): its chats and their pages, read live or from the
  * archive. Every read bounds `at` or reads through a `(chat, …)` index (`messaging-query-plans.test.ts`). Ids are the ids
- * `read` gives; chats are canonical keys (`chatKeyOf`).
+ * `read` gives; chats are canonical keys (`readChatKeyOf`).
  */
 export interface MessagingReads {
   /**
@@ -164,8 +164,6 @@ export interface MessagingReads {
     ids: string[];
     to: ChangeCursor;
   };
-  /** The canonical key of any key a chat is stored or drafted under (WhatsApp folds a `@lid` to its phone JID; else itself). */
-  chatKeyOf: (key: string) => string;
   /**
    * Each chat's newest message, name, group flag and members, newest first: chats whose newest message is at or after
    * `since` and before `before`, plus every chat in `chats` whatever its age.
@@ -198,6 +196,11 @@ export interface MessagingReads {
     at: { after?: ChatCursor; around?: string; before?: ChatCursor },
     limit: number
   ) => ChatMessage[];
+  /**
+   * The chat key rule read once: the canonical key of any key a chat is stored or drafted under (WhatsApp folds a `@lid`
+   * to its phone JID; else itself). Read it once per call and apply it to every key.
+   */
+  readChatKeyOf: () => (key: string) => string;
   /** Read through, live from the network's own store, of each chat given (canonical keys). */
   readThrough: (chats: string[]) => Map<string, ReadThrough>;
   /** Every text version of one message, oldest first, each with its edit's instant; empty when it was never edited. */

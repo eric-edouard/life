@@ -22,7 +22,7 @@ import { clientNameOf } from "./http/oauth";
 // `changeChatMarks`, under one cross-process lock. `chat-marks.json` holds the marks; `chat-read-through.json` where Life
 // read each chat through, apart so a chat opened never rewrites the marks (nor wakes the held poll waiting on them).
 // Each mark he sets is one owner change naming the app that set it; a read and an unhide are none. Stored keys are chat
-// refs folded through their source's `chatKeyOf` when read; a write folds the stored keys and its own refs first, so a
+// refs folded through their source's chat key rule (`readChatKeyOf`) when read; a write folds the stored keys and its own refs first, so a
 // key that drifted (a WhatsApp `@lid` now known by its phone JID) merges into its chat and a mark under it can be undone.
 
 export const CHAT_MARKS = join(LIFE_STATE_DIR, "chat-marks.json");
@@ -36,6 +36,28 @@ const inTurn = oneAtATimeAcross(join(LIFE_STATE_DIR, "chat-marks.lock"));
 export type MessagingOf = (source: string) => MessagingReads | undefined;
 const messagingNow: MessagingOf = (source) =>
   enabledSources().find((d) => d.name === source)?.messaging;
+
+/** `messagingOf` for one call: each source looked up once, its chat key rule read once (one lid-map read, not one per key). */
+function readOnceEach(messagingOf: MessagingOf): MessagingOf {
+  const kept = new Map<string, MessagingReads | undefined>();
+  return (source) => {
+    if (!kept.has(source)) {
+      const m = messagingOf(source);
+      let rule: ((key: string) => string) | undefined;
+      kept.set(
+        source,
+        m && {
+          ...m,
+          readChatKeyOf: () => {
+            rule ??= m.readChatKeyOf();
+            return rule;
+          },
+        }
+      );
+    }
+    return kept.get(source);
+  };
+}
 
 const readMarksFile = () =>
   ChatMarksFile.parse(
@@ -64,7 +86,7 @@ function chatOf(ref: string) {
 /** A stored chat ref as its source names the chat now (a WhatsApp `@lid` folded to its phone JID). */
 function foldedRefOf(ref: string, messagingOf: MessagingOf) {
   const { chat, source } = chatOf(ref);
-  return `chat:${source}|${messagingOf(source)?.chatKeyOf(chat) ?? chat}`;
+  return `chat:${source}|${messagingOf(source)?.readChatKeyOf()(chat) ?? chat}`;
 }
 
 /** Whether cursor `a` is past `b` in its chat. */
@@ -110,8 +132,21 @@ export function foldedMarksOf(list: readonly ChatMarks[]): ChatMarks {
   };
 }
 
+/**
+ * Stored keys that fold to one chat as one chat's marks, its hidden messages kept within `HIDDEN_MAX` (the last listed),
+ * so a fold never makes the file one its schema refuses.
+ */
+function withinHiddenMax(list: readonly ChatMarks[]): ChatMarks {
+  const m = foldedMarksOf(list);
+  // ponytail: "last listed" is the later stored key's newest; a fold past the ceiling shows its oldest hidden ids again.
+  return m.hidden && m.hidden.length > HIDDEN_MAX
+    ? { ...m, hidden: m.hidden.slice(-HIDDEN_MAX) }
+    : m;
+}
+
 /** The chat marks now: each chat's under its chat ref as its source names it now, lapsed mutes dropped. */
-export function readChatMarks(now = clock(), messagingOf = messagingNow) {
+export function readChatMarks(now = clock(), messaging = messagingNow) {
+  const messagingOf = readOnceEach(messaging);
   const file = readMarksFile();
   const grouped = new Map<string, ChatMarks[]>();
   for (const [ref, m] of Object.entries(file.chats)) {
@@ -124,14 +159,15 @@ export function readChatMarks(now = clock(), messagingOf = messagingNow) {
   const chats = Object.fromEntries(
     [...grouped].map(([ref, list]) => [
       ref,
-      list.length === 1 ? (list[0] as ChatMarks) : foldedMarksOf(list),
+      list.length === 1 ? (list[0] as ChatMarks) : withinHiddenMax(list),
     ])
   );
   return { ...file, chats };
 }
 
 /** Where Life read each chat through, under its chat ref as its source names it now; two stored keys of one chat take the later. */
-export function readChatReadThrough(messagingOf = messagingNow) {
+export function readChatReadThrough(messaging = messagingNow) {
+  const messagingOf = readOnceEach(messaging);
   const file = readReadThroughFile();
   const chats: Record<string, ChatCursor> = {};
   for (const [ref, at] of Object.entries(file.chats)) {
@@ -274,7 +310,7 @@ function advancesOf(c: ChatMarksChange, messagingOf: MessagingOf) {
     const { chat: key, source } = chatOf(chat);
     const id = readIdOf(readInLifeThrough, source);
     const messaging = messagingOf(source);
-    const canonical = messaging?.chatKeyOf(key) ?? key;
+    const canonical = messaging?.readChatKeyOf()(key) ?? key;
     const found = messaging
       ?.page(canonical, { around: id }, 1)
       .find((m) => m.id === id);
@@ -305,7 +341,8 @@ function readThroughAfter(
     if (!messaging) {
       continue;
     }
-    const keyOf = (ref: string) => messaging.chatKeyOf(chatOf(ref).chat);
+    const rule = messaging.readChatKeyOf();
+    const keyOf = (ref: string) => rule(chatOf(ref).chat);
     let network: ReturnType<MessagingReads["readThrough"]>;
     try {
       network = messaging.readThrough([...new Set(refs.map(keyOf))]);
@@ -389,9 +426,10 @@ function writeMarks(after: ChatMarksFile, c: ChatMarksChange, app: string) {
 export function changeChatMarks(
   change: ChatMarksChange,
   by: { clientId: string },
-  messagingOf: MessagingOf = messagingNow
+  messaging: MessagingOf = messagingNow
 ) {
   return inTurn(() => {
+    const messagingOf = readOnceEach(messaging);
     // Stored keys and the change's refs both as their sources name the chats now, so the write lands on the keys a read shows.
     const c: ChatMarksChange = change.chats
       ? {
