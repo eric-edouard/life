@@ -86,7 +86,7 @@ import {
 import { screenLine } from "../memory/screen-blocks";
 import { situations } from "../memory/situations";
 import { readSourceUse, sourceUseLine } from "../memory/source-use";
-import { enabledSources, keptStores, quietly } from "../memory/sources";
+import { isSourceOn, keptStores, quietly } from "../memory/sources";
 import { forReaders } from "../memory/status-inputs";
 import { publishUnits } from "../memory/unit-writer";
 import type { Built } from "../memory/units";
@@ -201,7 +201,7 @@ async function readAgentsFor(rec: Pick<RunRecorder, "error">, since: string) {
 function screenYesterday(day: string, rec: Pick<RunRecorder, "error">) {
   try {
     const yesterday = daysBefore(day, 1);
-    const line = enabledSources().some((s) => s.name === "screen")
+    const line = isSourceOn("screen")
       ? screenLine(
           windowRanges({ from: yesterday, to: yesterday }).flatMap(
             ({ from, to }) =>
@@ -287,7 +287,7 @@ async function runNightlyMatterSweep(now: Date) {
     );
   // A matter resting only on mail Mail since moved to junk or trash closes (case junked-mail-closes-matter).
   try {
-    if (enabledSources().some((s) => s.name === "mail")) {
+    if (isSourceOn("mail")) {
       closeJunkedMatters(readOpenMattersIndexed(), readSkippedMail, {
         at: now.toISOString(),
       });

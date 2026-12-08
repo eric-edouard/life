@@ -15,7 +15,7 @@ import {
   screenWindowStart,
   wantedScreen,
 } from "../memory/screen-blocks";
-import { enabledSources } from "../memory/sources";
+import { isSourceOn } from "../memory/sources";
 import { dayNow } from "../memory/zones";
 import { googleCalendar } from "./google-calendar";
 
@@ -167,9 +167,7 @@ export async function syncPast(since: Date | undefined, now = clock()) {
   // listing) keeps its old copy until the night's whole sync.
   // Screen blocks (`memory/screen-blocks.ts`) are read for the last 3 local days only: older ones are kept.
   const screenFrom = screenWindowStart(since, now);
-  const screen = enabledSources().some((s) => s.name === "screen")
-    ? wantedScreen(screenFrom)
-    : [];
+  const screen = isSourceOn("screen") ? wantedScreen(screenFrom) : [];
   const rows = await cal.held(
     since ? iso(since.getTime() - DAY) : "2000-01-01T00:00:00Z",
     daysBefore(dayNow(now), -2)

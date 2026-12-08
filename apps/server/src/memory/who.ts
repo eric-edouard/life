@@ -1,6 +1,5 @@
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { settings } from "../core/settings";
 import { isSameBirthday } from "../records/fields";
 import {
   CONTACT_PREFIX,
@@ -48,7 +47,7 @@ import {
   latestInUseOf,
   organizationTestOf,
 } from "./ref-kinds";
-import { kindOf, sourceOf } from "./sources";
+import { isSourceOn, kindOf, sourceOf } from "./sources";
 import type { Tie } from "./ties";
 import { dayUnitId } from "./unit-ids";
 import {
@@ -467,7 +466,7 @@ export const decisionOwnerOf =
 
 /** The bridge's map of WhatsApp lids to phones while WhatsApp is a source he turned on; a store it cannot read is logged, and no lid reads as a phone. */
 function lidPhonesNow() {
-  if (!settings().sources.includes("whatsapp")) {
+  if (!isSourceOn("whatsapp")) {
     return new Map<string, string>();
   }
   try {

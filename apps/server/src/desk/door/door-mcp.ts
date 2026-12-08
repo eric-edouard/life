@@ -56,7 +56,7 @@ import {
 } from "../../memory/instructions";
 import { startCatchUp } from "../../memory/matters/matter-catch";
 import { applyRuleToOpenMatters } from "../../memory/rule-matches";
-import { isToldLife } from "../../memory/sources";
+import { isSourceOn } from "../../memory/sources";
 import { recordToldLife, TellLife } from "../../memory/told-life";
 import { AppointmentId } from "../../records/appointment";
 import { DesignChange } from "../../records/design-basics";
@@ -480,7 +480,7 @@ export function doorServer(desk: Desk, id: string) {
       return done;
     }
   );
-  if (isToldLife()) {
+  if (isSourceOn("told-life")) {
     door(
       "tell_life",
       'The main session only, when he asks Life to remember something ("remember that…"): `said` his own words of this ask, verbatim, never your summary; `asked` the question he answered, if any. Life reads it with the rest of his day, at the night\'s run.',

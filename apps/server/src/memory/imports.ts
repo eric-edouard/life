@@ -27,9 +27,10 @@ import {
   parsedExport,
   pruned,
 } from "../sources/assistants";
-import { readBridged } from "../sources/bridged";
-import { copyInstagramExport } from "../sources/instagram-export";
-import { NETWORKS, type Network } from "../sources/networks";
+import {
+  copyInstagramExport,
+  readExportFileEvents,
+} from "../sources/instagram-export";
 import { IMPORTED, keptConversations, readJudgments } from "./memory-files";
 import { describeFiles } from "./message-files";
 import { meContext } from "./model-context";
@@ -348,11 +349,8 @@ export async function importInstagramExport(folder: string) {
   if (!(copied.first && copied.last)) {
     return { ...copied, failed: 0, units: undefined };
   }
-  const network = NETWORKS.find((n) => n.name === "instagram") as Network;
   const described = await describeFiles(
-    readBridged(network, new Date(copied.first)).filter((e) =>
-      e.files?.some((f) => f.ref.startsWith(`${network.name}:export:`))
-    ),
+    readExportFileEvents(new Date(copied.first)),
     { engine }
   );
   return {

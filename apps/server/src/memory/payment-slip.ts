@@ -6,7 +6,7 @@ import {
 } from "./decisions/agent-question-state";
 import { agentQuestionsNow } from "./decisions/agent-questions";
 import { amountOf } from "./needs";
-import { enabledSources } from "./sources";
+import { isSourceOn } from "./sources";
 
 // A payment card's slip (`payment-slip:<dec_id>`, `fetch`): the images in his Photos library that may be its bank's
 // slip, for the asker to put on a draft to whoever asked for proof. Read when fetched, never stored.
@@ -29,7 +29,7 @@ export function readPaymentSlip(
   if (!(amount && paidAt)) {
     return { refused: `${card} is not a paid payment card` };
   }
-  if (!enabledSources().some((s) => s.name === "photos")) {
+  if (!isSourceOn("photos")) {
     return { slips: [], why: "the Photos source is off" };
   }
   try {

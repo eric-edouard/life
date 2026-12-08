@@ -26,7 +26,7 @@ import { offersOf } from "../../memory/read-person-page";
 import { askDeepLinkOf, deepLinkOf } from "../../memory/refs";
 import { runs } from "../../memory/run-log";
 import { searchInWorker } from "../../memory/search-in-worker";
-import { isToldLife } from "../../memory/sources";
+import { isSourceOn } from "../../memory/sources";
 import { recordToldLife, TellLife } from "../../memory/told-life";
 import { chatsOf } from "../../memory/words";
 import { payments } from "../../payments/backend";
@@ -576,7 +576,7 @@ export function buildServer(readsOnly = false) {
     REVERSIBLE
   );
   // What he tells Life in a chat, only while the `told-life` source is on: off, nothing would read it.
-  if (isToldLife()) {
+  if (isSourceOn("told-life")) {
     tool(
       server,
       "tell_life",

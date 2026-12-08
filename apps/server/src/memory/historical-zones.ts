@@ -9,7 +9,7 @@ import type { Zone } from "../records/unit";
 import { readSentMailDates } from "../sources/mail";
 import { readPhotoOffsets } from "../sources/photos";
 import { EPISODES, MEMORY, UNITS } from "./memory-files";
-import { readySources } from "./sources";
+import { isSourceOn, readySources } from "./sources";
 import {
   dayStart,
   localDate,
@@ -200,7 +200,7 @@ export function readEvidence(): ZoneEvidence {
   const ready = readySources();
   const [since, before] = [new Date(0), clock()];
   return {
-    mail: ready.some((s) => s.name === "mail")
+    mail: isSourceOn("mail", ready)
       ? mailEvidenceOf(readSentMailDates(since, before))
       : [],
     photos: ready.some((s) => s.kind === "photos")

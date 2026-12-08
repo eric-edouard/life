@@ -1,6 +1,6 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { clock, DAY, HOUR } from "../core/clock";
+import { clock, DAY, HOUR, SECOND } from "../core/clock";
 import { log } from "../core/log";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
@@ -38,7 +38,7 @@ import {
   userOn,
   withBridgeDb,
 } from "./matrix";
-import type { CallNotice, Network } from "./networks";
+import { type CallNotice, lineCallOf, type Network } from "./networks";
 
 // A network bridged on his local homeserver (LINE, Instagram, Messenger: docs/use/bridges.md), read from Life's own archive. The
 // homeserver keeps every event, a deleted message's text included (`redaction_retention_period: null`): the buffer the
@@ -580,6 +580,68 @@ export function readEndedBridgedCalls(
   }
 }
 
+const LINE_NOTICE = "type like '%notice%'";
+/** Upper bound on a LINE call's length so desk polls never scan unbounded history. */
+const MAX_LINE_CALL = 2 * DAY;
+
+/** LINE stores the start and length together. Scan bounded notice bodies for hangups, then read identities in those chats. */
+export function readEndedLineCalls(since: Date, through: Date) {
+  const contextStart = since.getTime() - DAY;
+  const scanFrom = new Date(since.getTime() - MAX_LINE_CALL).toISOString();
+  let earliest = contextStart;
+  const db = openReadOnly(archiveDb("line"));
+  const chats = new Set<string>();
+  const versions: number[] = [];
+  try {
+    const notices = db.query<
+      { at: string; chat: string; text: string; version: number },
+      [string, string]
+    >(
+      `select m.rowid as version, m.at, m.chat, m.text from messages m where ${LINE_NOTICE} and m.at between ?1 and ?2`
+    );
+    for (const row of notices.iterate(scanFrom, through.toISOString())) {
+      const call = lineCallOf(row.text);
+      if (!call?.seconds) {
+        continue;
+      }
+      const start = Date.parse(row.at);
+      const end = start + call.seconds * SECOND;
+      if (end >= since.getTime() && end <= through.getTime()) {
+        earliest = Math.min(earliest, start);
+        chats.add(row.chat);
+        versions.push(row.version);
+      }
+    }
+  } finally {
+    db.close();
+  }
+  if (!versions.length) {
+    return [];
+  }
+  // Latest-version and cutover rules apply to the call itself as well as to its usual eight days of sender context.
+  const rows = `${LATEST_VERSIONS}
+    and m.rowid in (select value from json_each(?2)
+      union all select rowid from messages where chat in (select value from json_each(?3))
+        and at between ?4 and ?5)
+    and ${asReadOf(readHomeserverRooms())}`;
+  return readArchived(
+    "line",
+    `select id, chat, chatName, sender, fromMe, at, deleted,
+       case when ${LINE_NOTICE} then text else '' end as text from (${rows})`,
+    new Date(earliest),
+    ARCHIVE,
+    (sender) => sender,
+    (r) => ({ files: [], phoneCall: lineCallOf(r.text) }),
+    undefined,
+    [
+      JSON.stringify(versions),
+      JSON.stringify([...chats]),
+      new Date(contextStart).toISOString(),
+      through.toISOString(),
+    ]
+  );
+}
+
 /** A bridged network as a source: its archive's copy, its reading and newest. */
 export const bridgedSource = (network: Network): Descriptor => {
   const { chatLinkOf, label, name } = network;
@@ -596,10 +658,12 @@ export const bridgedSource = (network: Network): Descriptor => {
       newestArchived(name, "select at from messages order by at desc limit 1"),
     pictures: () => (isBridgeAdded(name) ? ghostPicturesOf(name) : []),
     read: (since, before) => readBridged(network, since, undefined, before),
-    ...("callOf" in network && name !== "line"
+    ...("callOf" in network
       ? {
           readEnded: (since: Date, through: Date) =>
-            readEndedBridgedCalls(network, since, through),
+            name === "line"
+              ? readEndedLineCalls(since, through)
+              : readEndedBridgedCalls(network, since, through),
         }
       : {}),
     // A chat the bridge copied is its room; one an earlier import or export copied is not the bridge's.

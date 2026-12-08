@@ -25,7 +25,7 @@ import {
 } from "./naming-context";
 import { staysOnDays } from "./places";
 import { chunks } from "./run";
-import { enabledSources, kindOf } from "./sources";
+import { isSourceOn, kindOf } from "./sources";
 import type { SpokenPart } from "./spoken-conversations";
 import { callWindowsOf, isAnsweredCall } from "./units";
 import { observationsNow, type People } from "./who";
@@ -105,7 +105,7 @@ async function readStaysForDays(dates: string[]): Promise<Stay[]> {
  * Bounded Screen Time stints over `[from, to]` for pending parts' span. Read-only; returns empty on error.
  */
 function readScreenForSpan(span?: [string, string]): SourceEvent[] {
-  if (!(span && enabledSources().some((s) => s.name === "screen"))) {
+  if (!(span && isSourceOn("screen"))) {
     return [];
   }
   try {
@@ -128,7 +128,9 @@ export async function readNamingDays(
   span?: [string, string]
 ) {
   const pictured = new Map<string, Set<string>>();
-  for (const u of readUnitsOf(dates).filter((x) => x.source === "photos")) {
+  for (const u of readUnitsOf(dates).filter(
+    (x) => kindOf(x.source) === "photos"
+  )) {
     for (const p of u.people.map((x) => people.refOf(x, u.source))) {
       addTo(pictured, u.date, p);
     }

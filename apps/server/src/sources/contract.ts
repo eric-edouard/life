@@ -180,12 +180,19 @@ export type Descriptor = {
    * number is a network's id, read exactly as written.
    */
   hasPhoneHandles?: true;
+  /**
+   * Its calls come as two records that must agree (its chat's and its app's call history, `phoneCall.history`): a call's
+   * exact span is their shared part, and its line says when they disagree (`callSpanOf`, units.ts). Without it, one record.
+   */
+  hasTwoCallRecords?: true;
   /** The pictures its people show (a bridge's ghosts' avatars, the photos shared through Messages); none without. */
   pictures?: () => Picture[];
   /** No longer offered to new installs (kept only to read existing archives/units when already turned on). */
   retired?: true;
   /** How a card's draft goes into one of its chats (`memory/draft-send.ts`); a source without it sends nothing. */
   send?: SendPath;
+  /** What turns it on instead of its own row in setup: his Google sign-in (Gmail), the phone's app (Apple Health). */
+  setupBy?: "google" | "phone";
   /** The app store the archive keeps a copy of; its units are read from that copy. */
   store?: AppStore;
   name: SourceName;

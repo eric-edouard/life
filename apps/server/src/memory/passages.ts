@@ -13,6 +13,7 @@ import {
   isSearched,
   kindOf,
   readySources,
+  sourceOf,
   type Tables,
   tables,
 } from "./sources";
@@ -36,10 +37,10 @@ create table if not exists passages (id text primary key, unit text, source text
 create index if not exists passages_dates on passages(source, start, end);
 create table if not exists coverage (source text, start text, end text, primary key(source,start));`;
 
-/** Cache a WhatsApp call as text. An observed outcome conflict survives without its exact window. */
+/** Cache a call with two records (`hasTwoCallRecords`) as text. An observed outcome conflict survives without its exact window. */
 function passageEvent(e: SourceEvent): SourceEvent {
   const { phoneCall, ...message } = e;
-  return e.source === "whatsapp" && phoneCall
+  return phoneCall && sourceOf(e.source).hasTwoCallRecords
     ? { ...message, text: textOf(e, false) }
     : { ...e, text: textOf(e) };
 }

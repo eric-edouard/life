@@ -1,4 +1,5 @@
 import type { MatterNow, RawRef } from "../../records/matter-event";
+import { mailIdOfMessage } from "../../sources/mail-lookup";
 import type { Deletions } from "../deletions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { isDerivedRefOf, parseRef } from "../refs";
@@ -110,8 +111,8 @@ function rawRefsOf(m: MatterNow) {
 /** Mail's own id of a raw ref when it is a mail Mail.app read (`msg:mail|mail:<Message-ID>`), else none. */
 function mailIdOfRef(ref: string) {
   const r = parseRef(ref);
-  return "kind" in r && r.kind === "message" && r.source === "mail"
-    ? r.message
+  return "kind" in r && r.kind === "message"
+    ? mailIdOfMessage(r.source, r.message)
     : undefined;
 }
 
