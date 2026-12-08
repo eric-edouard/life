@@ -4,7 +4,13 @@ import type { Matter } from "../../records/matter-version";
 import { isUnderway, type Project } from "../../records/truth";
 import { communicationStylesOf } from "../communication-styles";
 import { agentQuestionsNow } from "../decisions/agent-questions";
-import { instructionsNow, instructionsOn, modeOf } from "../instructions";
+import {
+  instructionsNow,
+  instructionsOn,
+  isLiveOf,
+  modeOf,
+  readInstructions,
+} from "../instructions";
 import {
   deletionsNow,
   MATTER_LOG,
@@ -467,9 +473,16 @@ export const isOutOf =
 
 /**
  * Whether his `out` mode holds on an open matter now (`isOutOf`), read once from the open-matter index, never the whole
- * log: a merged id answers for the matter it went into (`readMatterNow`). A closed or unknown matter is not out.
+ * log: a merged id answers for the matter it went into (`readMatterNow`). A closed or unknown matter is not out; with no
+ * `out` line in force, false at the cost of reading the instruction file (as `readIsDirect`).
  */
 export function readIsOutMatter(file = MATTER_LOG, indexFile = MATTER_INDEX) {
+  const all = readInstructions();
+  const replaced = new Set(all.flatMap((i) => i.replaces ?? []));
+  const now = clock();
+  if (!all.some((i) => i.effect === "out" && isLiveOf(i, replaced, now))) {
+    return () => false;
+  }
   const d = deletionsNow();
   const open = new Map(
     readOpenMattersIndexed(d, file, indexFile)
