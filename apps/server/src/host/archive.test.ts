@@ -410,7 +410,10 @@ test("a WhatsApp A -> B -> A edit revert survives the migration: rows and rowids
   expect(copyWhatsapp(source, dir, now + 15_000)).toBe(1);
   expect(copyWhatsapp(source, dir, now + 20_000)).toBe(0);
   expect(
-    readWhatsapp(new Date(now - HOUR), dir, source).map((e) => e.text)
+    readWhatsapp(new Date(now - HOUR), undefined, {
+      archive: dir,
+      whatsapp: source,
+    }).map((e) => e.text)
   ).toEqual(["OK"]);
 });
 
@@ -521,13 +524,10 @@ test("migrateRevertFix drops legacy unique constraint, preserves rowids and dele
     migrated.close();
   }
   expect(
-    readBridged(
-      NETWORKS[0],
-      new Date(0),
-      dir,
-      undefined,
-      join(root, "no.db")
-    ).map((e) => [e.text, e.deleted ?? false])
+    readBridged(NETWORKS[0], new Date(0), undefined, {
+      archive: dir,
+      synapse: join(root, "no.db"),
+    }).map((e) => [e.text, e.deleted ?? false])
   ).toEqual([
     ["A", false],
     ["gone", true],

@@ -119,7 +119,7 @@ test("a bridged chat keeps every version: the message, its edit, its deletion wi
   event("m.room.message", ANA, { body: "here", msgtype: "m.text" });
   expect(copyBridged("line", archive, Date.now(), synapse)).toBe(1);
 
-  const read = readBridged(NETWORKS[0], new Date(0), archive);
+  const read = readBridged(NETWORKS[0], new Date(0), undefined, { archive });
   expect(
     read.map((e) => [e.text, e.fromMe, e.sender, e.deleted ?? false])
   ).toEqual([
@@ -163,7 +163,8 @@ test("a network's call notices are phone calls: a start takes its length from it
   const read = readBridged(
     { ...line, callOf: instagram.callOf },
     new Date(0),
-    archive
+    undefined,
+    { archive }
   );
   expect(read.map((e) => [e.text, e.phoneCall])).toEqual([
     [
@@ -221,14 +222,16 @@ test("a trailing notice can finish a bounded call without bringing other events 
   copyBridged("line", archive, Date.now(), synapse);
 
   const until = new Date(at + 2000).toISOString();
-  const read = readBridged(network, new Date(at), archive, new Date(at + 1000));
+  const read = readBridged(network, new Date(at), new Date(at + 1000), {
+    archive,
+  });
   expect(read.map((e) => [e.text, e.phoneCall])).toEqual([
     ["ana started an audio call", { seconds: 2, until, video: false }],
     ["same time, ordinary message", undefined],
   ]);
-  expect(readBridged(network, new Date(at + 1000), archive)).toMatchObject([
-    { text: "outside" },
-  ]);
+  expect(
+    readBridged(network, new Date(at + 1000), undefined, { archive })
+  ).toMatchObject([{ text: "outside" }]);
 });
 
 test("overlapping indistinguishable starts do not acquire arbitrary durations", () => {
@@ -248,7 +251,8 @@ test("overlapping indistinguishable starts do not acquire arbitrary durations", 
   const read = readBridged(
     { ...line, callOf: instagram.callOf },
     new Date(0),
-    archive
+    undefined,
+    { archive }
   );
   expect(read.map((e) => e.phoneCall)).toEqual([
     { video: false },
@@ -274,7 +278,9 @@ test("an ambiguous miss cannot create another call and short observed ends are p
   const net = { ...line, callOf: instagram.callOf };
   const ended = new Date(at + 1200).toISOString();
   expect(
-    readBridged(net, new Date(at), archive).map((e) => e.phoneCall)
+    readBridged(net, new Date(at), undefined, { archive }).map(
+      (e) => e.phoneCall
+    )
   ).toEqual([
     { video: false },
     { video: false },
@@ -295,10 +301,9 @@ test("an incoming missed bridge call leaves the owner's outgoing start open", ()
   notice(ME, "Audio call ended", 4000);
   copyBridged("line", archive, Date.now(), synapse);
   const read = (from: number) =>
-    readBridged(network, new Date(at + from), archive).map((e) => [
-      e.fromMe,
-      e.phoneCall,
-    ]);
+    readBridged(network, new Date(at + from), undefined, { archive }).map(
+      (e) => [e.fromMe, e.phoneCall]
+    );
   const until = new Date(at + 4000).toISOString();
   expect(read(0)).toEqual([
     [true, { seconds: 4, until, video: false }],
@@ -326,10 +331,12 @@ test.each([
     notice(ANA, "You missed an audio call", at + 400);
     copyBridged("line", archive, Date.now(), synapse);
     expect(
-      readBridged(network, new Date(at), archive).map((e) => e.phoneCall)
+      readBridged(network, new Date(at), undefined, { archive }).map(
+        (e) => e.phoneCall
+      )
     ).toEqual([{ video: false }, { video: false }]);
     expect(
-      readBridged(network, new Date(at + 350), archive, new Date(at + 500))
+      readBridged(network, new Date(at + 350), new Date(at + 500), { archive })
     ).toEqual([]);
   }
 );
@@ -358,7 +365,9 @@ test("an ambiguous miss does not discard an outgoing start that can still explai
   notice(ANA, "You missed an audio call", 43_213);
   copyBridged("line", archive, Date.now(), synapse);
   expect(
-    readBridged(network, new Date(at), archive).map((e) => e.phoneCall)
+    readBridged(network, new Date(at), undefined, { archive }).map(
+      (e) => e.phoneCall
+    )
   ).toEqual([
     { video: false },
     { video: false },
@@ -388,7 +397,9 @@ test("an incoming miss after an unrelated ambiguous outgoing end keeps its confi
   notice(ANA, "You missed an audio call", 4);
   copyBridged("line", archive, Date.now(), synapse);
   expect(
-    readBridged(network, new Date(at), archive).map((e) => e.phoneCall)
+    readBridged(network, new Date(at), undefined, { archive }).map(
+      (e) => e.phoneCall
+    )
   ).toEqual([{ video: false }, { video: false }, { seconds: 0, video: false }]);
 });
 
@@ -408,7 +419,7 @@ test("a long chain of hourly calls after an unmatched start stays fast", () => {
   }
   copyBridged("line", archive, Date.now(), synapse);
   const started = performance.now();
-  const events = readBridged(network, new Date(at), archive);
+  const events = readBridged(network, new Date(at), undefined, { archive });
   expect(performance.now() - started).toBeLessThan(1000);
   expect(events).toHaveLength(251);
 });
@@ -426,13 +437,13 @@ test("a full bridge read and a bounded one pair a miss with the same unexpired s
   notice("kit started an audio call", at - 3 * hour);
   notice("You missed an audio call", at + hour);
   copyBridged("line", archive, Date.now(), synapse);
-  const full = readBridged(network, new Date(0), archive);
+  const full = readBridged(network, new Date(0), undefined, { archive });
   expect(full.map((e) => e.phoneCall)).toEqual([
     { video: false },
     { seconds: 0, video: false },
   ]);
   expect(
-    readBridged(network, new Date(at), archive, new Date(at + 2 * hour))
+    readBridged(network, new Date(at), new Date(at + 2 * hour), { archive })
   ).toEqual(full.filter((e) => Date.parse(e.at) >= at));
 });
 
@@ -468,12 +479,12 @@ test.each([
     }
     notice("You missed an audio call", 0);
     copyBridged("line", archive, Date.now(), synapse);
-    const whole = readBridged(network, new Date(0), archive);
+    const whole = readBridged(network, new Date(0), undefined, { archive });
     expect(whole.map((e) => e.phoneCall)).toEqual(
       starts.map(() => ({ video: false }))
     );
     expect(
-      readBridged(network, new Date(at), archive, new Date(at + hour))
+      readBridged(network, new Date(at), new Date(at + hour), { archive })
     ).toEqual([]);
   }
 );
@@ -562,9 +573,10 @@ test("an archive of export rows and bridge rows honors its cutover and adds none
   );
   igDb.close();
   const read = () =>
-    readBridged(NETWORKS[0], new Date(0), ig, undefined, synapse).map(
-      (e) => e.text
-    );
+    readBridged(NETWORKS[0], new Date(0), undefined, {
+      archive: ig,
+      synapse,
+    }).map((e) => e.text);
   expect(read()).toEqual(["from the export", "arrived"]);
   copyBridged("line", ig, Date.now(), synapse);
   expect(stored(ig).cutovers).toHaveLength(1);
@@ -612,7 +624,7 @@ test("bridged edits that revert (A -> B -> A, ping-pong, delete, empty caption) 
   edit(second, "one");
   expect(copyBridged("line", archive, Date.now(), synapse)).toBe(1);
   expect(
-    readBridged(NETWORKS[0], new Date(0), archive, undefined, synapse).map(
+    readBridged(NETWORKS[0], new Date(0), undefined, { archive, synapse }).map(
       (e) => e.text
     )
   ).toEqual(["A", "one", "with caption"]);
@@ -627,13 +639,10 @@ test("bridged edits that revert (A -> B -> A, ping-pong, delete, empty caption) 
   edit(photo, "");
   expect(copyBridged("line", archive, Date.now(), synapse)).toBe(5);
 
-  const read = readBridged(
-    NETWORKS[0],
-    new Date(0),
+  const read = readBridged(NETWORKS[0], new Date(0), undefined, {
     archive,
-    undefined,
-    synapse
-  );
+    synapse,
+  });
   expect(read.map((e) => [e.text, e.deleted ?? false])).toEqual([
     ["A", false],
     ["one", true],

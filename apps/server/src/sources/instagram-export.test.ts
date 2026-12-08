@@ -146,7 +146,9 @@ test("an export is copied once: a second import adds nothing, its rows are read 
     photos: 1,
   });
   // A dry run writes nothing.
-  expect(readBridged(INSTAGRAM, new Date(0), archive)).toEqual([]);
+  expect(readBridged(INSTAGRAM, new Date(0), undefined, { archive })).toEqual(
+    []
+  );
   expect(copyInstagramExport(root, { archive, bridges, now })).toEqual(dry);
   // A second run adds nothing, and still says the export's span: what a stopped import left is described and collected.
   expect(copyInstagramExport(root, { archive, bridges, now })).toMatchObject({
@@ -156,7 +158,7 @@ test("an export is copied once: a second import adds nothing, its rows are read 
     last: new Date(T + 70_000).toISOString(),
     otherNames: 0,
   });
-  const read = readBridged(INSTAGRAM, new Date(0), archive);
+  const read = readBridged(INSTAGRAM, new Date(0), undefined, { archive });
   // With no bridge and no earlier copy, a chat is named by its export id and a person by their name.
   expect(read.map((e) => [e.chat, e.sender, e.text])).toEqual([
     ["10001", "Ana López", "Café at 5? \u{1f600}"],
@@ -222,7 +224,9 @@ test("a chat lands where the archive already holds it: the bridge's room by the 
     added: 2,
     duplicates: 4,
   });
-  const added = readBridged(INSTAGRAM, new Date(0), archive).filter(
+  const added = readBridged(INSTAGRAM, new Date(0), undefined, {
+    archive,
+  }).filter(
     (e) => e.id.endsWith(String(T + 4 * 60_000)) || e.chat === "!ben:life.local"
   );
   // Ana's fifth message joins Beeper's chat under the id Beeper gave her; Ben's is in the bridge's room, under the bridge's id for him.
@@ -267,7 +271,7 @@ test("two chats with a file of the same millisecond keep two files", () => {
   }
   copyInstagramExport(root, { archive, bridges });
   expect(
-    readBridged(INSTAGRAM, new Date(0), archive).flatMap((e) =>
+    readBridged(INSTAGRAM, new Date(0), undefined, { archive }).flatMap((e) =>
       (e.files ?? []).map((f) => f.ref)
     )
   ).toEqual([`instagram:export:10001/${T}/1`, `instagram:export:10002/${T}/1`]);

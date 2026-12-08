@@ -616,10 +616,12 @@ const chatOf = (r: Row, subject: string) =>
 /** His mail since `since`, less the accounts in `gmailReads`: gog reads those (`accountsGmailReads`). */
 export function readMail(
   since: Date,
-  root = mailRoot(),
-  accountsDb = ACCOUNTS_DB,
   before?: Date,
-  gmailReads: readonly string[] = []
+  {
+    root = mailRoot(),
+    accountsDb = ACCOUNTS_DB,
+    gmailReads = [],
+  }: { root?: string; accountsDb?: string; gmailReads?: readonly string[] } = {}
 ): SourceEvent[] {
   const accounts = mailAccounts(root, accountsDb);
   const mine = new Set(

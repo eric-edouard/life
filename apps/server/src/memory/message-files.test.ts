@@ -148,7 +148,7 @@ test("a photo-only message carries its attachments as files, a link preview left
     // Never downloaded to this Mac, and Messages left its type out.
     { mime: null, name: "Audio Message.caf", path: null },
   ]);
-  const read = (d: Date) => readImessage(d, db);
+  const read = (d: Date) => readImessage(d, undefined, { path: db });
   const since = new Date(Date.now() - HOUR);
   expect(read(since)[0]?.files).toEqual([
     {
@@ -188,7 +188,8 @@ test("media rows are files: the archive's copy, a document's name, a photo never
   // A link's media is its preview, not a file.
   add(4, "L1", 7, "https://example.com", 50, "Media/120@g.us/c/preview.jpg");
   copyWhatsapp(source, dir, now);
-  const read = (d: Date) => readWhatsapp(d, dir, source);
+  const read = (d: Date) =>
+    readWhatsapp(d, undefined, { archive: dir, whatsapp: source });
   const since = new Date(now - HOUR);
   expect(read(since).map((e) => e.files)).toEqual([
     [

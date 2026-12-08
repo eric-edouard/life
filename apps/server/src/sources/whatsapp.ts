@@ -304,14 +304,11 @@ function readWhatsappMessages(
   const phones = phonesOfLids(whatsapp);
   return readArchived<
     Row & { call: Uint8Array | null; media: string; name: string; type: number }
-  >(
-    "whatsapp",
-    sqlOf,
-    since,
+  >("whatsapp", sqlOf, since, {
     archive,
-    senderOf(phones),
+    before,
     // The archive keeps a copy of each file under media/.
-    (r) => ({
+    more: (r) => ({
       ...(r.call && { phoneCall: phoneCallOf(r.call) }),
       files:
         r.media || r.name || SENT_AS[r.type]
@@ -325,8 +322,8 @@ function readWhatsappMessages(
             ]
           : [],
     }),
-    before
-  );
+    sender: senderOf(phones),
+  });
 }
 
 const hasPhoneCallsTable = (db: Database) =>
@@ -373,9 +370,8 @@ function uniqueCallChatsOf(archive: string, ids: string[]) {
 /** Live call history adds timing evidence after the archive resolves the messages. */
 export function readWhatsapp(
   since: Date,
-  archive = ARCHIVE,
-  whatsapp = WHATSAPP,
-  before?: Date
+  before?: Date,
+  { archive = ARCHIVE, whatsapp = WHATSAPP } = {}
 ): SourceEvent[] {
   const events = readWhatsappMessages(since, archive, whatsapp, before);
   const calls = Map.groupBy(
@@ -513,19 +509,21 @@ export function readEndedWhatsappCalls(
        where chat not like '%@newsletter' and chat not like '%@broadcast'`;
     },
     new Date(since.getTime() - DAY),
-    archive,
-    senderOf(phonesOfLids(whatsapp)),
-    (r) => ({
-      files: [],
-      ...(r.type === CALL && {
-        phoneCall: {
-          ...(r.call ? phoneCallOf(r.call) : { video: false }),
-          history: history.get(r.id) ?? null,
-        },
+    {
+      archive,
+      before: new Date(through.getTime() + 1),
+      bindings: [JSON.stringify([...history.keys()])],
+      more: (r) => ({
+        files: [],
+        ...(r.type === CALL && {
+          phoneCall: {
+            ...(r.call ? phoneCallOf(r.call) : { video: false }),
+            history: history.get(r.id) ?? null,
+          },
+        }),
       }),
-    }),
-    new Date(through.getTime() + 1),
-    [JSON.stringify([...history.keys()])]
+      sender: senderOf(phonesOfLids(whatsapp)),
+    }
   );
 }
 

@@ -127,24 +127,32 @@ export function readArchived<R extends Row>(
   source: SourceEvent["source"],
   sql: string | ((db: Database) => string),
   since: Date,
-  archive: string | Database,
-  sender: (raw: string) => string,
-  more: (r: R) => Partial<
-    Pick<
-      SourceEvent,
-      | "account"
-      | "bulk"
-      | "marked"
-      | "phoneCall"
-      | "recipients"
-      | "sendId"
-      | "text"
-    >
-  > & {
-    files: SourceFile[];
-  },
-  before?: Date,
-  bindings: SQLQueryBindings[] = []
+  {
+    archive,
+    sender,
+    more,
+    before,
+    bindings = [],
+  }: {
+    archive: string | Database;
+    sender: (raw: string) => string;
+    more: (r: R) => Partial<
+      Pick<
+        SourceEvent,
+        | "account"
+        | "bulk"
+        | "marked"
+        | "phoneCall"
+        | "recipients"
+        | "sendId"
+        | "text"
+      >
+    > & {
+      files: SourceFile[];
+    };
+    before?: Date;
+    bindings?: SQLQueryBindings[];
+  }
 ): SourceEvent[] {
   const db =
     typeof archive === "string"

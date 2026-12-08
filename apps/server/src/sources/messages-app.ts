@@ -291,7 +291,7 @@ export const imessageSource: Descriptor = {
   name: "imessage",
   newest: newestImessage,
   pictures: () => readSharedPictures(),
-  read: (since, before) => readImessage(since, undefined, undefined, before),
+  read: readImessage,
   send: messagesAppSend(),
   silentAfter: 24 * HOUR,
 };

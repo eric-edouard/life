@@ -661,13 +661,10 @@ test("a pre-migration backup passes occupied-archive restore against a migrated 
   };
   await restore(afterDir, fresh);
   expect(
-    readBridged(
-      NETWORKS[0],
-      new Date(0),
-      fresh.archive,
-      undefined,
-      join(root, "no.db")
-    ).map((e) => e.text)
+    readBridged(NETWORKS[0], new Date(0), undefined, {
+      archive: fresh.archive,
+      synapse: join(root, "no.db"),
+    }).map((e) => e.text)
   ).toEqual(["A"]);
   rmSync(root, { force: true, recursive: true });
 });

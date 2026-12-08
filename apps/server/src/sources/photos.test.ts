@@ -169,7 +169,7 @@ test("a photo is one event of its day: Apple's place, address, point, scenes, wo
     },
     { kind: 1, moment: 2, uuid: "A2" },
   ]);
-  const events = readPhotos(since, undefined, dir, []);
+  const events = readPhotos(since, undefined, { contacts: [], library: dir });
   expect(events.map((e) => SourceEvent.parse(e).id)).toEqual([
     "photos:A1",
     "photos:A2",
@@ -219,7 +219,7 @@ test("trashed, hidden, screenshots, unpicked burst frames and undated photos are
     { date: "2026-10-20T00:00:00Z", uuid: "after-window" },
   ]);
   const read = (before?: Date) =>
-    readPhotos(since, before, dir, []).map((e) => e.id);
+    readPhotos(since, before, { contacts: [], library: dir }).map((e) => e.id);
   expect(read(new Date("2026-10-15T00:00:00Z"))).toEqual(["photos:keep"]);
   expect(read()).toEqual(["photos:keep", "photos:after-window"]);
   expect(readPhotoHolding(dir)).toEqual({
@@ -255,7 +255,7 @@ test("two people with one name stay two, and a library without a search index is
     ]
   );
   rmSync(join(dir, "search"), { recursive: true });
-  const [twins] = readPhotos(since, undefined, dir, []);
+  const [twins] = readPhotos(since, undefined, { contacts: [], library: dir });
   expect(twins?.photo?.pictured).toEqual([{ name: "Tom" }, { name: "Tom" }]);
   expect(twins?.photo?.scenes).toEqual([]);
 });
@@ -272,10 +272,13 @@ test("who is pictured: Apple's named people, a merged one as its target, the own
       ["tom", 3],
     ]
   );
-  const [group, tom] = readPhotos(since, undefined, dir, [
-    card({ handles: ["+33 6 11 11 11 11", "ana@example.com"] }),
-    card({ handles: ["+33 6 99 99 99 99"], id: "other-card" }),
-  ]);
+  const [group, tom] = readPhotos(since, undefined, {
+    contacts: [
+      card({ handles: ["+33 6 11 11 11 11", "ana@example.com"] }),
+      card({ handles: ["+33 6 99 99 99 99"], id: "other-card" }),
+    ],
+    library: dir,
+  });
   expect(group?.photo?.pictured).toEqual([
     { handle: "+33 6 11 11 11 11", name: "Ana Test" },
     { name: "Tom" },
@@ -284,8 +287,10 @@ test("who is pictured: Apple's named people, a merged one as its target, the own
   expect(tom?.photo?.pictured).toEqual([{ name: "Tom" }]);
   // A Contacts card Photos links to but that has no phone or email: the name alone.
   expect(
-    readPhotos(since, undefined, dir, [card({ handles: [] })])[0]?.photo
-      ?.pictured[0]
+    readPhotos(since, undefined, {
+      contacts: [card({ handles: [] })],
+      library: dir,
+    })[0]?.photo?.pictured[0]
   ).toEqual({ name: "Ana Test" });
 });
 
@@ -358,13 +363,11 @@ test("a photo carries Life's description of it, in its facts and its text", () =
     ],
     descriptions
   );
-  const [described, plain] = readPhotos(
-    since,
-    undefined,
-    dir,
-    [],
-    descriptions
-  );
+  const [described, plain] = readPhotos(since, undefined, {
+    contacts: [],
+    descriptions,
+    library: dir,
+  });
   expect(described?.photo?.description).toBe("Two people on a beach.");
   expect(described?.text).toBe(
     "photo · Seaside · described: Two people on a beach."

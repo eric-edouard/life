@@ -44,7 +44,7 @@ export const whatsappSource: Descriptor = {
   name: "whatsapp",
   newest: newestWhatsapp,
   pictures: () => readWhatsappPictures(),
-  read: (since, before) => readWhatsapp(since, undefined, undefined, before),
+  read: readWhatsapp,
   readEnded: (since, through) => readEndedWhatsappCalls(since, through),
   send: {
     ...matrixSend("whatsapp", {

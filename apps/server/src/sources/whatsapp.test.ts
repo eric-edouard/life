@@ -35,6 +35,14 @@ import {
   whatsappRoomOf,
 } from "./whatsapp";
 
+/** WhatsApp's reader over the archive in `archive` and the store in `whatsapp`. */
+const readIn = (
+  archive: string,
+  whatsapp: string,
+  since: Date,
+  before?: Date
+) => readWhatsapp(since, before, { archive, whatsapp });
+
 test("the archive reads deleted and edited messages by their last text, with senders resolved to phones", () => {
   const { add, dir, now, source, wa } = whatsappFixture();
   add(1, "S1", 0, "pay the carpenter");
@@ -47,7 +55,7 @@ test("the archive reads deleted and edited messages by their last text, with sen
   add(4, "S4", 14, null);
   copyWhatsapp(source, dir, now + 5000);
 
-  const events = readWhatsapp(new Date(now - HOUR), dir, source);
+  const events = readIn(dir, source, new Date(now - HOUR));
   expect(events.map((e) => e.text).sort()).toEqual([
     "meet at 10",
     "pay the carpenter",
@@ -70,9 +78,9 @@ test("an edit reverted (A -> B -> A) reads as A, and a repeat pass adds nothing 
   wa.run("update ZWAMESSAGE set ZTEXT = 'OK' where ZSTANZAID = 'S1'");
   expect(copyWhatsapp(source, dir, now + 10_000)).toBe(1);
   expect(copyWhatsapp(source, dir, now + 15_000)).toBe(0);
-  expect(
-    readWhatsapp(new Date(now - HOUR), dir, source).map((e) => e.text)
-  ).toEqual(["OK"]);
+  expect(readIn(dir, source, new Date(now - HOUR)).map((e) => e.text)).toEqual([
+    "OK",
+  ]);
   // Two store rows under one id and type never add versions pass after pass.
   add(2, "S2", 0, "first");
   add(3, "S2", 0, "second");
@@ -101,7 +109,7 @@ test("a call is a message of its chat: its details copied as they change, read a
   ]);
   copyWhatsapp(source, dir, now + 5000);
 
-  const [call] = readWhatsapp(new Date(now - HOUR), dir, source);
+  const [call] = readIn(dir, source, new Date(now - HOUR));
   expect(call?.phoneCall).toEqual({ history: null, seconds: 412, video: true });
   const history = new Database(join(source, "CallHistory.sqlite"));
   history.run(
@@ -109,7 +117,7 @@ test("a call is a message of its chat: its details copied as they change, read a
   );
   history.run("insert into ZWACDCALLEVENT values ('C1', 0, 412)");
   const readCall = () =>
-    readWhatsapp(new Date(now - HOUR), dir, source)[0]?.phoneCall;
+    readIn(dir, source, new Date(now - HOUR))[0]?.phoneCall;
   expect(readCall()?.history).toEqual({
     at: "2001-01-01T00:00:00.000Z",
     seconds: 412,
@@ -127,7 +135,7 @@ test("a call is a message of its chat: its details copied as they change, read a
   old.run("drop table phone_calls");
   old.close();
   expect(
-    readWhatsapp(new Date(now - HOUR), dir, source)[0]?.phoneCall
+    readIn(dir, source, new Date(now - HOUR))[0]?.phoneCall
   ).toBeUndefined();
 });
 
@@ -208,7 +216,7 @@ test("hangup recovery reads one archived call and bounded participant context in
   wa.run("update ZWAMESSAGE set ZCHATSESSION = 2 where Z_PK = 6");
   copyWhatsapp(source, dir, now, true);
   expect(read()).toEqual([]);
-  const narrow = readWhatsapp(new Date(now - HOUR), dir, source);
+  const narrow = readIn(dir, source, new Date(now - HOUR));
   expect(
     narrow.find((e) => e.id === "whatsapp:120@g.us/call")?.phoneCall?.history
   ).toBeNull();
@@ -217,7 +225,7 @@ test("hangup recovery reads one archived call and bounded participant context in
   copyWhatsapp(source, dir, now, true);
   expect(read()).toEqual([]);
   expect(
-    readWhatsapp(new Date(now - HOUR), dir, source).find(
+    readIn(dir, source, new Date(now - HOUR)).find(
       (e) => e.id === "whatsapp:120@g.us/call"
     )?.phoneCall?.history
   ).toBeNull();
@@ -246,7 +254,7 @@ test("one malformed WhatsApp call protobuf leaves valid candidates readable in b
       toAppleS(now) - 60,
     ]);
     history.close();
-    const byRange = readWhatsapp(new Date(now - HOUR), dir, source);
+    const byRange = readIn(dir, source, new Date(now - HOUR));
     expect(
       byRange.find((e) => e.id === "whatsapp:120@g.us/bad")?.phoneCall?.seconds
     ).toBeUndefined();
@@ -334,7 +342,7 @@ test("incoming: an edit or a delete is a later row of the same message, never a 
   wa.run("update ZWAMESSAGE set ZTEXT = 'meet at 10' where ZSTANZAID = 'S1'");
   add(2, "S2", 0, "on my way");
   copyWhatsapp(source, dir, now + 5000);
-  const ids = readWhatsapp(new Date(now - HOUR), dir, source).map((e) => e.id);
+  const ids = readIn(dir, source, new Date(now - HOUR)).map((e) => e.id);
   const fresh = incomingArchived("whatsapp", "id", 1, dir);
   expect(fresh.rows.map((r) => r.id).sort()).toEqual(ids.sort());
   expect(incomingArchived("whatsapp", "id", fresh.end, dir).rows).toEqual([]);
@@ -344,11 +352,11 @@ test("an archived source range excludes its end instant", () => {
   const { add, dir, now, source } = whatsappFixture();
   add(1, "bounded", 0, "a made-up message");
   copyWhatsapp(source, dir, now);
-  const [event] = readWhatsapp(new Date(0), dir, source);
+  const [event] = readIn(dir, source, new Date(0));
   expect(event).toBeDefined();
-  expect(
-    readWhatsapp(new Date(0), dir, source, new Date(event?.at ?? ""))
-  ).toEqual([]);
+  expect(readIn(dir, source, new Date(0), new Date(event?.at ?? ""))).toEqual(
+    []
+  );
 });
 
 test("a full older-store copy is append-only and repeatable, including missing media and orphan calls", () => {
@@ -408,7 +416,7 @@ test("a full older-store copy is append-only and repeatable, including missing m
     expect(
       archive.query("select rowid, * from phone_calls order by rowid").all()
     ).toEqual(calls);
-    const photo = readWhatsapp(new Date(0), dir, dir).find((e) =>
+    const photo = readIn(dir, dir, new Date(0)).find((e) =>
       e.id.endsWith("/old-photo")
     );
     expect(photo).toMatchObject({
@@ -440,7 +448,7 @@ test("a backup without ContactsV2 uses the Mac's contacts for sender LIDs", () =
   try {
     add(1, "backup", 0, "a made-up message");
     expect(copyWhatsapp(source, dir, now, true)).toBe(1);
-    expect(readWhatsapp(new Date(0), dir, dir)[0]?.sender).toBe("+66600000001");
+    expect(readIn(dir, dir, new Date(0))[0]?.sender).toBe("+66600000001");
   } finally {
     rmSync(contacts);
     wa.close();
@@ -483,7 +491,7 @@ test("an older snapshot fills missing identities without replacing archived mess
     expect(
       archive.query("select rowid, * from phone_calls order by rowid").all()
     ).toEqual(originalCalls);
-    const events = readWhatsapp(new Date(0), dir, source);
+    const events = readIn(dir, source, new Date(0));
     expect(events.find((e) => e.id.endsWith("/edited"))?.text).toBe(
       "latest text"
     );
@@ -497,9 +505,8 @@ test("an older snapshot fills missing identities without replacing archived mess
     wa.run("update ZWAMESSAGE set ZTEXT = 'live edit' where Z_PK = 4");
     copyWhatsapp(source, dir, now + 10_000);
     expect(
-      readWhatsapp(new Date(0), dir, source).find((e) =>
-        e.id.endsWith("/missing")
-      )?.text
+      readIn(dir, source, new Date(0)).find((e) => e.id.endsWith("/missing"))
+        ?.text
     ).toBe("live edit");
   } finally {
     archive.close();
@@ -511,13 +518,13 @@ test("an older deletion placeholder cannot delete an archived live message with 
   const { add, dir, now, source, wa } = whatsappFixture();
   add(1, "live", 0, "current message");
   copyWhatsapp(source, dir, now);
-  const before = readWhatsapp(new Date(0), dir, source);
+  const before = readIn(dir, source, new Date(0));
   add(2, "old-deletion", 14, null);
   try {
     copyWhatsapp(source, dir, now + 5000, true);
-    expect(readWhatsapp(new Date(0), dir, source)).toEqual(before);
+    expect(readIn(dir, source, new Date(0))).toEqual(before);
     expect(copyWhatsapp(source, dir, now + 10_000)).toBe(1);
-    expect(readWhatsapp(new Date(0), dir, source)[0]?.deleted).toBe(true);
+    expect(readIn(dir, source, new Date(0))[0]?.deleted).toBe(true);
   } finally {
     wa.close();
   }
@@ -529,7 +536,7 @@ test("a full copy keeps a deletion its own store holds beside the message", () =
   add(2, "deletion", 14, null);
   try {
     copyWhatsapp(source, dir, now, true);
-    expect(readWhatsapp(new Date(0), dir, source)[0]?.deleted).toBe(true);
+    expect(readIn(dir, source, new Date(0))[0]?.deleted).toBe(true);
   } finally {
     wa.close();
   }
@@ -656,7 +663,7 @@ test("a message is found by its id whatever its age, at its versions' instants",
     "update ZWAMESSAGE set ZTEXT = 'pay the plumber' where ZSTANZAID = 'S1'"
   );
   copyWhatsapp(source, dir, now + 5000);
-  const [event] = readWhatsapp(new Date(0), dir, source);
+  const [event] = readIn(dir, source, new Date(0));
   const at = readArchivedMessageAt("whatsapp", event?.id ?? "", dir);
   expect(at?.first).toBe(event?.at);
   expect(readArchivedMessageAt("whatsapp", "whatsapp:120@g.us/S9", dir)).toBe(
@@ -678,7 +685,7 @@ test("imported export rows never make native WhatsApp setup look complete", () =
 
     expect(copyWhatsapp(source, dir, now)).toBe(2);
     expect(
-      readWhatsapp(new Date(0), dir, source)
+      readIn(dir, source, new Date(0))
         .map((e) => e.text)
         .sort()
     ).toEqual(["imported", "one minute ago", "thirty days ago"]);
@@ -726,7 +733,7 @@ test("an offline gap over 7 days catches up from the LIFE_STATE_DIR native check
     // Next routine copy resumes from the 20-day-old checkpoint minus 7-day overlap (now - 27d).
     expect(copyWhatsapp(source, dir, now)).toBe(2);
     expect(
-      readWhatsapp(new Date(0), dir, source)
+      readIn(dir, source, new Date(0))
         .map((e) => e.text)
         .sort()
     ).toEqual(["before offline", "twelve days ago", "twenty-two days ago"]);
