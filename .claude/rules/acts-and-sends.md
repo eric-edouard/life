@@ -55,6 +55,11 @@ Models return JSON that zod validates; every quote is checked against its source
   delete for everyone (`deleteLineOf`, never a table of Life's).
 - His chat marks (`change_chat_marks`, his token only): Life-only state of a chat, person or network, written by
   `changeChatMarks` alone, never the network's own marks and never memory.
+- His account's joins to bridged rooms take two paths through one function (`joinRoom`, `sources/matrix-homeserver.ts`):
+  a card's send joins its one room, and `chat-sync` (`host/chat-sync.ts`) joins his other invited portals only while
+  `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/portal-joins.ts`). Its one
+  writer, `recordPortalJoinProof`, runs only by hand (`bun life chat-sync join-proof|double-puppet`); no file, or a
+  failure, means no join by `chat-sync`, ever. `scripts/imports.test.ts` pins both callers.
 
 ## Life sends only a card's draft
 

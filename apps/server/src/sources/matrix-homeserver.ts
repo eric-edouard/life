@@ -294,3 +294,76 @@ export const joinRoom = (
     token,
     { body: "{}", method: "POST" }
   );
+
+/** What `/sync` answers that `chat-sync` reads: per joined room its typing and receipts and whether its timeline moved; the rooms he is invited to. */
+export interface SyncAnswer {
+  next_batch: string;
+  rooms?: {
+    invite?: Record<string, unknown>;
+    join?: Record<
+      string,
+      {
+        ephemeral?: { events?: { content?: unknown; type: string }[] };
+        timeline?: { events?: unknown[] };
+      }
+    >;
+  };
+}
+
+/** Typing and receipts, and at most one timeline event per room (enough to know it moved); no state, presence or account data. */
+const SYNC_FILTER = JSON.stringify({
+  account_data: { types: [] },
+  presence: { types: [] },
+  room: {
+    account_data: { types: [] },
+    ephemeral: { types: ["m.typing", "m.receipt"] },
+    state: { types: [] },
+    timeline: { limit: 1 },
+  },
+});
+
+/** How long `/sync` holds when nothing happens. */
+export const SYNC_HOLD_MS = 30_000;
+
+/**
+ * One `/sync` long poll as him, from `since` (none: an initial sync), held up to `SYNC_HOLD_MS`. The one `/sync`
+ * (`scripts/imports.test.ts`); `chat-sync` alone calls it.
+ */
+export const readSync = (
+  since: string | undefined,
+  { homeserver, token }: { homeserver: string; token: string }
+) =>
+  matrixCall(
+    `${homeserver}/_matrix/client/v3/sync?${new URLSearchParams({
+      filter: SYNC_FILTER,
+      timeout: String(SYNC_HOLD_MS),
+      ...(since ? { since } : {}),
+    })}`,
+    token,
+    { signal: AbortSignal.timeout(SYNC_HOLD_MS + CALL_MS) }
+  ) as Promise<unknown> as Promise<SyncAnswer>;
+
+/** The names `users` show in `room` (their member event's `displayname`, else the id's localpart), in their order. */
+export function memberNamesOf(
+  room: string,
+  users: readonly string[],
+  synapse = SYNAPSE
+) {
+  const shown =
+    withHomeserver(synapse, (hs) => {
+      const read = hs.query<{ json: string }, [string, string]>(
+        `select j.json from current_state_events c join event_json j on j.event_id = c.event_id
+          where c.room_id = ? and c.type = 'm.room.member' and c.state_key = ? limit 1`
+      );
+      return new Map(
+        users.map((u) => {
+          const row = read.get(room, u);
+          const name = row
+            ? (JSON.parse(row.json).content?.displayname as string | undefined)
+            : undefined;
+          return [u, name];
+        })
+      );
+    }) ?? new Map<string, string | undefined>();
+  return users.map((u) => shown.get(u) || u.slice(1).split(":")[0] || u);
+}

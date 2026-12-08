@@ -1,8 +1,9 @@
+import { basename, dirname } from "node:path";
 import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { clock, HOUR, MIN } from "../core/clock";
-import { fileAt, onFileChange } from "../core/file-trigger";
-import { DESK_WRITTEN } from "../core/paths";
+import { onFileChange } from "../core/file-trigger";
+import { CHAT_CHANGES_WRITTEN, DESK_WRITTEN } from "../core/paths";
 import { asksAnswererOf } from "../core/settings";
 import { askFilePathOf, askFilesOf } from "../desk-store/ask-files";
 import { readDesk } from "../desk-store/desk-read";
@@ -30,6 +31,8 @@ import { decode, encode } from "../memory/changes";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { hiddenFor, type Reader } from "../memory/visibility";
 import { MESSAGES_ARRIVED } from "../sources/archived";
+import { CHAT_CHANGED, pollChatChanges } from "./chat-changes";
+import { CHAT_MARKS } from "./chat-marks";
 import { conversationAroundOf, decisionsAroundOf } from "./life-thread";
 
 // `events/poll`'s one dispatcher (`pollEvents`), and its `ask.received` (his T3 trial, his yes of 4 Dec 2026): his asks to Life, for the one paired agent that answers them
@@ -192,6 +195,9 @@ export const pollEvents = async (
   if (p.name === ARRIVAL_CONFIRMED) {
     return pollAnswererArrivals(agent, p.cursor);
   }
+  if (p.name === CHAT_CHANGED) {
+    return pollChatChanges(p.arguments, p.cursor, agent);
+  }
   if (isChannelEvent(p.name)) {
     return await pollChannelEvents(p, () => hiddenFor(reader));
   }
@@ -203,18 +209,34 @@ export const pollEvents = async (
 /** A held poll's look again whatever its signal: the only one for channels, and for messages iMessage and Apple Mail bring (never archived). */
 const HOLD_REPOLL_MS = 10_000;
 
-/** The file each held event is signalled by (written when it happens), if any. `decision.lapsed` happens by time: its re-poll finds it; so does a message no archive copied. */
-const signalOf = (name: string) => {
+/**
+ * The files each held event is signalled by (each written open-write-close when it happens), none for an event with no
+ * file. `decision.lapsed` happens by time: its re-poll finds it; so does a message no archive copied. `chat.changed`
+ * waits on `chat-sync`'s stamp, never its store's `-wal` (a watch never hears a WAL its writer holds open).
+ */
+const signalOf = (name: string): string[] => {
   if (DECISION_EVENTS.includes(name)) {
-    return DECISIONS;
+    return [DECISIONS];
   }
   if (name === MESSAGE_RECEIVED) {
-    return MESSAGES_ARRIVED;
+    return [MESSAGES_ARRIVED];
+  }
+  if (name === CHAT_CHANGED) {
+    return [CHAT_CHANGES_WRITTEN, CHAT_MARKS, DECISIONS];
   }
   return name === ASK_RECEIVED || name === ARRIVAL_CONFIRMED
-    ? DESK_WRITTEN
-    : undefined;
+    ? [DESK_WRITTEN]
+    : [];
 };
+
+/** `files` as file triggers take them: one per folder, naming each of its files. */
+const foldersOf = (files: readonly string[]) =>
+  [...new Set(files.map((f) => dirname(f)))].map((dir) => {
+    const names = new Set(
+      files.filter((f) => dirname(f) === dir).map((f) => basename(f))
+    );
+    return { dir, named: (n: string) => names.has(n) };
+  });
 
 type Poll = Awaited<ReturnType<typeof pollEvents>>;
 
@@ -270,15 +292,24 @@ export async function pollEventsHeld(
       abort.removeEventListener("abort", atEnd);
       Promise.resolve().then(last).then(answer, fail);
     };
+    /** A signal heard while a read ran: read once more after it (two files' triggers may fire together). */
+    let isAgain = false;
     const run = async () => {
-      if (isOver || reading) {
+      if (isOver) {
+        return;
+      }
+      if (reading) {
+        isAgain = true;
         return;
       }
       try {
+        isAgain = false;
         const r = await read();
         cursor = r.cursor || cursor;
         if (isNewsOf(p, r)) {
           end(() => r);
+        } else if (isAgain) {
+          await run();
         }
       } catch (e) {
         end(() => Promise.reject(e));
@@ -287,20 +318,30 @@ export async function pollEventsHeld(
     const atEnd = () => end(() => reading ?? read());
     const deadline = setTimeout(atEnd, abort.aborted ? 0 : wait);
     abort.addEventListener("abort", atEnd);
-    const file = signalOf(p.name);
+    const folders = foldersOf(signalOf(p.name));
     // Armed before the first read (`onFileChange` arms, then runs), so no change falls between them.
-    const stop = file
-      ? onFileChange({
-          debounceMs: 20,
-          fallbackMs: HOLD_REPOLL_MS,
-          job: "events/poll",
-          ...fileAt(file),
-          run,
-        })
-      : (() => {
-          run();
-          const every = setInterval(run, HOLD_REPOLL_MS);
-          return () => clearInterval(every);
-        })();
+    const stop =
+      folders.length > 0
+        ? (() => {
+            const stops = folders.map((f) =>
+              onFileChange({
+                debounceMs: 20,
+                fallbackMs: HOLD_REPOLL_MS,
+                job: "events/poll",
+                ...f,
+                run,
+              })
+            );
+            return () => {
+              for (const s of stops) {
+                s();
+              }
+            };
+          })()
+        : (() => {
+            run();
+            const every = setInterval(run, HOLD_REPOLL_MS);
+            return () => clearInterval(every);
+          })();
   });
 }

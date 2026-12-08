@@ -116,7 +116,7 @@ interface Fold {
 }
 
 /** The chats a source's rows past `from` moved, read to its end, and where it ends now. */
-function drainChanged(m: MessagingReads, from: ChangeCursor) {
+export function drainChanged(m: MessagingReads, from: ChangeCursor) {
   const chats = new Set<string>();
   let at = from;
   for (;;) {

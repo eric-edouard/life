@@ -20,6 +20,8 @@ import { clock } from "../core/clock";
 import { sha256Of } from "../core/hash";
 import { pathInside } from "../core/path-inside";
 import {
+  CHAT_CHANGES,
+  CHAT_CHANGES_WRITTEN,
   DESK_STORE,
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
@@ -57,7 +59,7 @@ export const FORMAT = 1;
 export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
 
 /**
- * In Life's state but never exported: rebuilt (the index, passages, vectors, the exchange counts, the mentions, the recorded days, the chat search index, the chat files' cache), the watcher's store (copied whole on its own) and the
+ * In Life's state but never exported: rebuilt (the index, passages, vectors, the exchange counts, the mentions, the recorded days, the chat search index, the chat files' cache, `chat-sync`'s changes and their stamp), the watcher's store (copied whole on its own) and the
  * secrets.
  */
 const KEPT_OUT = [
@@ -70,6 +72,8 @@ const KEPT_OUT = [
   RECORDED_DAYS,
   CHAT_SEARCH,
   CHAT_FILES,
+  CHAT_CHANGES,
+  CHAT_CHANGES_WRITTEN,
   ...Object.values(SECRETS),
   ...Object.values(SECRET_DIRS),
 ].map((p) => pathIn(LIFE_STATE_DIR, p));

@@ -26,6 +26,8 @@ const MONEY = /\["money",/;
 const MESSAGES_APP = /tell application "Messages"/;
 const MATRIX_SEND = /\/send\/|\/media\/v3\/upload/;
 const MATRIX_JOIN = /\/join\//;
+const MATRIX_SYNC = /\/client\/v3\/sync\?/;
+const STORE_COPY = /\.copy\(\)/;
 const BARE_IMPORTANCE = /importance\s*(?:[<>=!]=?=?)\s*\d|importance,\s*\d\)/;
 const DIRECT_CLOCK = /Date\.now\(\)|new Date\(\)/;
 const SECRET_COMPARE = /timingSafeEqual/;
@@ -210,12 +212,20 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
   expect(running(MATRIX_SEND)).toEqual([
     "apps/server/src/sources/matrix-send.ts",
   ]);
-  // The one join of a room: only the send joins one.
+  // The one join of a room: a card's send joins its one room; chat-sync the invited portals, behind the portal joins gate.
   expect(running(MATRIX_JOIN)).toEqual([
     "apps/server/src/sources/matrix-homeserver.ts",
   ]);
   expect(importers(["joinRoom"], "matrix-homeserver")).toEqual([
+    "apps/server/src/host/chat-sync.ts",
     "apps/server/src/sources/matrix-send.ts",
+  ]);
+  // The one `/sync`, read by chat-sync alone.
+  expect(running(MATRIX_SYNC)).toEqual([
+    "apps/server/src/sources/matrix-homeserver.ts",
+  ]);
+  expect(importers(["readSync"], "matrix-homeserver")).toEqual([
+    "apps/server/src/host/chat-sync.ts",
   ]);
   // Each other send is wired into its source's descriptor alone.
   expect(importers(["gmailSend"], "gmail")).toEqual([
@@ -226,6 +236,11 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
   expect(running(MESSAGES_APP)).toEqual([
     "apps/server/src/sources/messages-app.ts",
   ]);
+});
+
+// One archiver (chat-sync-never-copies): only the archive process copies a store; chat-sync and a bubble ask it to.
+test("only host/archive.ts calls a store's copy()", () => {
+  expect(running(STORE_COPY)).toEqual(["apps/server/src/host/archive.ts"]);
 });
 
 // Life reads his payments only through money's `tx` contract, behind `payments()`.

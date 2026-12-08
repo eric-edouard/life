@@ -1,6 +1,14 @@
-import { join } from "node:path";
-import { LIFE_STATE_DIR } from "../core/paths";
+import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { clock } from "../core/clock";
+import { CHAT_CHANGES } from "../core/paths";
+import { decode, encode } from "../memory/changes";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import { chatRefOf } from "../memory/refs";
+import { enabledSources } from "../memory/sources";
+import type { ChatMarksFile } from "../records/chat-mark";
 import { withMissingTablesEmpty, withReadOnlyDb } from "../sources/chat-reads";
+import { readMarksFile } from "./chat-marks";
 import {
   NETWORK_REACH_TABLE,
   type NetworkReach,
@@ -10,7 +18,8 @@ import {
 // Chat changes (glossary): `chat-sync`'s one file, the bounded log of `chat.changed` facts, typing, in-place
 // fingerprints, network reach and its cursors. `chat-sync` writes it; the gateway only reads it, here.
 
-export const CHAT_CHANGES = join(LIFE_STATE_DIR, "chat-changes.sqlite");
+/** The `cursors` row naming this file's own id: a file rebuilt under a cursor gets a new one, so that cursor rereads. */
+export const CHANGES_FILE_ID = "file";
 
 /** Its tables. `changes`: one `chat.changed` fact per row, `chat` its chat ref, `changes` a JSON list of what moved. */
 export const CHAT_CHANGES_SCHEMA = `create table if not exists changes (seq integer primary key autoincrement,
@@ -65,5 +74,263 @@ export function readSyncState(
       };
     },
     none
+  );
+}
+
+/** His app's held-poll event: a chat moved (message, receipt, typing, marks, draft, network reach). Facts only, his token only. */
+export const CHAT_CHANGED = "chat.changed";
+
+/** A `chat.changed` cursor: the `changes` row, the `chat-marks.json` write and the newest card line it has read past. */
+const ChatChangedCursor = z
+  .object({
+    decisions: z.string(),
+    file: z.string(),
+    marks: z.int().min(0),
+    sync: z.int().min(0),
+  })
+  .strict();
+type ChatChangedCursor = z.infer<typeof ChatChangedCursor>;
+
+const ChatChangedArguments = z
+  .object({ chats: z.array(z.string().min(1)).max(200).optional() })
+  .strict();
+
+/** One `chat.changed` fact as the poll hands it. */
+export interface ChatChangedFact {
+  at: string;
+  changes: string[];
+  chat: string | null;
+  newest?: { at: string; id: string };
+  readThrough?: { delivered: string | null; theirs: string | null };
+  source: string | null;
+  typing?: string[];
+}
+
+type Card = Pick<
+  ReturnType<typeof agentQuestionsNow>[number],
+  "answer" | "at" | "draft" | "end" | "id" | "send"
+>;
+
+/** What the poll reads beside `chat-changes.sqlite`, each injectable for tests. */
+export interface ChatChangedReads {
+  cards: () => Card[];
+  marks: () => Pick<ChatMarksFile, "changed" | "seq">;
+  now: () => Date;
+  path: string;
+  /** A card's chat as its chat ref, folded through its source's chat key rule. */
+  refOf: (source: string, chat: string) => string;
+}
+
+export const chatChangedReadsNow = (): ChatChangedReads => {
+  const keys = new Map<string, (k: string) => string>();
+  return {
+    cards: () => agentQuestionsNow(),
+    marks: readMarksFile,
+    now: clock,
+    path: CHAT_CHANGES,
+    refOf: (source, chat) => {
+      if (!keys.has(source)) {
+        const m = enabledSources().find((d) => d.name === source)?.messaging;
+        keys.set(source, m ? m.readChatKeyOf() : (k) => k);
+      }
+      return chatRefOf(
+        source,
+        (keys.get(source) as (k: string) => string)(chat)
+      );
+    },
+  };
+};
+
+/** When a card last moved: asked, answered, sent or ended. */
+const movedAtOf = (c: Card) =>
+  [c.at, c.answer?.at, c.send?.at, c.end?.at]
+    .filter((a): a is string => Boolean(a))
+    .sort()
+    .at(-1) as string;
+
+interface Row {
+  at: string;
+  changes: string;
+  chat: string | null;
+  newest: string | null;
+  readThrough: string | null;
+  seq: number;
+  source: string | null;
+  typing: string | null;
+}
+
+const factOf = (r: Row): ChatChangedFact => ({
+  at: r.at,
+  changes: JSON.parse(r.changes),
+  chat: r.chat,
+  source: r.source,
+  ...(r.newest ? { newest: JSON.parse(r.newest) } : {}),
+  ...(r.readThrough ? { readThrough: JSON.parse(r.readThrough) } : {}),
+  ...(r.typing ? { typing: JSON.parse(r.typing) } : {}),
+});
+
+/** How many `changes` rows one poll hands at most; past it, `hasMore`. */
+const POLL_ROWS = 500;
+
+/** The file's id, its kept span and the rows past `after` (or, with none, the live typing). */
+function readChangesFile(path: string, after: number | null, now: Date) {
+  const empty = { file: "", newest: 0, oldest: 1, rows: [] as Row[] };
+  return withReadOnlyDb(
+    path,
+    (db) => {
+      withMissingTablesEmpty(db, CHAT_CHANGES_SCHEMA);
+      const file =
+        db
+          .query<{ cursor: string }, [string]>(
+            "select cursor from cursors where source = ?"
+          )
+          .get(CHANGES_FILE_ID)?.cursor ?? "";
+      const newest =
+        db
+          .query<{ seq: number | null }, []>(
+            "select max(seq) as seq from changes"
+          )
+          .get()?.seq ?? 0;
+      const oldest =
+        db
+          .query<{ seq: number | null }, []>(
+            "select min(seq) as seq from changes"
+          )
+          .get()?.seq ?? newest + 1;
+      const rows =
+        after === null
+          ? db
+              .query<{ chat: string; names: string }, [string]>(
+                "select chat, names from typing where until > ?"
+              )
+              .all(now.toISOString())
+              .map((t) => ({
+                at: now.toISOString(),
+                changes: JSON.stringify(["typing"]),
+                chat: t.chat,
+                newest: null,
+                readThrough: null,
+                seq: 0,
+                source: null,
+                typing: t.names,
+              }))
+          : db
+              .query<Row, [number, number]>(
+                "select * from changes where seq > ? order by seq limit ?"
+              )
+              .all(after, POLL_ROWS + 1);
+      return { file, newest, oldest, rows };
+    },
+    empty
+  );
+}
+
+/**
+ * `chat.changed` past `cursor` for his own app (no agent claim): `chat-sync`'s rows, a `marks` fact per chat-marks write,
+ * a `draft` fact per card into a chat that moved. A cursor that can't be continued (the file rebuilt, its rows or the
+ * marks' kept entries past it) answers one `reread` fact; no cursor answers the live typing.
+ */
+export function pollChatChanges(
+  args: Record<string, unknown>,
+  cursor: string | null,
+  agent: string | undefined,
+  reads: ChatChangedReads = chatChangedReadsNow()
+) {
+  if (agent) {
+    throw new ProtocolError(
+      INVALID_PARAMS,
+      "chat.changed is his own app's: an agent keeps message.received"
+    );
+  }
+  const parsed = ChatChangedArguments.safeParse(args);
+  if (!parsed.success) {
+    throw new ProtocolError(INVALID_PARAMS, z.prettifyError(parsed.error));
+  }
+  const chats = parsed.data.chats && new Set(parsed.data.chats);
+  const now = reads.now();
+  const was = cursor ? decode(cursor, ChatChangedCursor) : null;
+  const read = readChangesFile(reads.path, was?.sync ?? null, now);
+  const marks = reads.marks();
+  const cards = reads.cards();
+  const newestCard = cards.map(movedAtOf).sort().at(-1) ?? "";
+  const answer = (
+    events: ChatChangedFact[],
+    to: ChatChangedCursor,
+    hasMore = false
+  ) => ({
+    cursor: encode(to),
+    events: events.map((data, i) => ({
+      data,
+      eventId: `${CHAT_CHANGED}:${to.file}:${to.sync}:${to.marks}:${i}`,
+      name: CHAT_CHANGED,
+      timestamp: data.at,
+    })),
+    hasMore,
+    nextPollMs: 1000,
+    resultType: "complete" as const,
+    truncated: false,
+  });
+  const latest: ChatChangedCursor = {
+    decisions: newestCard,
+    file: read.file,
+    marks: marks.seq,
+    sync: read.newest,
+  };
+  const isFor = (chat: string | null) =>
+    !chats || chat === null || chats.has(chat);
+  if (!was) {
+    return answer(
+      read.rows.map(factOf).filter((f) => isFor(f.chat)),
+      latest
+    );
+  }
+  const oldestMark = marks.changed[0]?.seq ?? marks.seq + 1;
+  const isGap =
+    was.file !== read.file ||
+    was.sync > read.newest ||
+    read.oldest > was.sync + 1 ||
+    was.marks > marks.seq ||
+    oldestMark > was.marks + 1;
+  if (isGap) {
+    const reread = {
+      at: now.toISOString(),
+      changes: ["reread"],
+      chat: null,
+      source: null,
+    };
+    return answer([reread], latest);
+  }
+  const more = read.rows.length > POLL_ROWS;
+  const rows = read.rows.slice(0, POLL_ROWS);
+  const at = now.toISOString();
+  const facts: ChatChangedFact[] = [
+    ...rows.map(factOf),
+    ...marks.changed
+      .filter((c) => c.seq > was.marks)
+      .map((c) => ({
+        at,
+        changes: ["marks"],
+        chat: c.scope.startsWith("chat:") ? c.scope : null,
+        source: null,
+      })),
+    ...cards
+      .filter(
+        (c) => c.draft?.chat && c.draft.channel && movedAtOf(c) > was.decisions
+      )
+      .map((c) => ({
+        at: movedAtOf(c),
+        changes: ["draft"],
+        chat: reads.refOf(c.draft?.channel as string, c.draft?.chat as string),
+        source: c.draft?.channel as string,
+      })),
+  ];
+  return answer(
+    facts.filter((f) => isFor(f.chat)),
+    {
+      ...latest,
+      // A cut page resumes after its last row, never past what it did not hand.
+      sync: more ? (rows.at(-1)?.seq ?? was.sync) : read.newest,
+    },
+    more
   );
 }

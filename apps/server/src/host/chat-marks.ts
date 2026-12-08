@@ -59,7 +59,8 @@ export function readOnceEach(messagingOf: MessagingOf): MessagingOf {
   };
 }
 
-const readMarksFile = () =>
+/** `chat-marks.json` as written, keys unfolded: its `seq` and `changed` are the held poll's (`pollChatChanges`). */
+export const readMarksFile = () =>
   ChatMarksFile.parse(
     readJson(CHAT_MARKS) ?? {
       changed: [],
