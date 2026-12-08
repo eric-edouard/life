@@ -3,7 +3,7 @@ import { redact } from "../core/redact";
 import { payments } from "../payments/backend";
 import type { Payment } from "../payments/contract";
 import type { Episode } from "../records/episode";
-import type { Stay } from "../sources/voice-server";
+import type { Stay } from "../sources/voice-server/voice-places";
 import {
   type EpisodeSpan,
   episodeRangesOf,

@@ -2,6 +2,7 @@ import { clock, HOUR } from "../../core/clock";
 import { readLines } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { pushIdOf } from "../../core/push-id";
 import {
   type AssignmentRow,
   assignmentOf,
@@ -11,7 +12,7 @@ import {
 import { ASK_SPOKEN } from "../../host/events";
 import { askOf, LEDGER, parseLedgerEntry } from "../../memory/memory-files";
 import { isSpokenAsk, type LedgerEntry } from "../../records/ledger-entry";
-import { notifyPhone, pushIdOf } from "../../sources/voice-server-push";
+import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import { openAssignment } from "../door/agent-actions";
 import {
   defaultWorkerOf,

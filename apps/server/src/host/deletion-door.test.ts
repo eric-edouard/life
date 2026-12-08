@@ -41,7 +41,9 @@ import {
   turnFixture,
   voiceServer,
 } from "../sources/store-fixtures";
-import { apply, openStore, turnRef, WATCH } from "../sources/voice-server";
+import { apply } from "../sources/voice-server/voice-feed";
+import { openStore, WATCH } from "../sources/voice-server/voice-store";
+import { turnRef } from "../sources/voice-server/voice-turns";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 
 // A deletion end to end, on made-up data: a voice turn's words cut in a recorded conversation, previewed, refused on a

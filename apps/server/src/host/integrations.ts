@@ -27,7 +27,8 @@ import { payments } from "../payments/backend";
 import type { IntegrationTerms, Requirement } from "../records/integration";
 import type { Descriptor, Holding, Newest } from "../sources/contract";
 import { NETWORKS, type Network } from "../sources/networks";
-import { newestTurn, readVoiceServerStatus } from "../sources/voice-server";
+import { readVoiceServerStatus } from "../sources/voice-server/voice-server-status";
+import { newestTurn } from "../sources/voice-server/voice-store";
 import { archiveFailing } from "./archive";
 import {
   type BackfillState,

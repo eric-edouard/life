@@ -5,16 +5,16 @@ import { redact } from "../core/redact";
 import { settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
+import { voiceKey } from "../sources/voice-server/voice-speakers";
+import type { Store } from "../sources/voice-server/voice-store";
 import {
   authorOf,
   liveConversations,
   parseTurnRef,
-  type Store,
   turnRef,
   type VoiceConversation,
   type VoiceTurn,
-} from "../sources/voice-server";
-import { voiceKey } from "../sources/voice-speakers";
+} from "../sources/voice-server/voice-turns";
 import {
   deviceDayText,
   measurementDayText,

@@ -13,8 +13,9 @@ import {
   pageFixture,
   turnFixture,
 } from "../sources/store-fixtures";
-import { apply, openStore, storeFiles } from "../sources/voice-server";
-import { readSpokenTurns } from "../sources/voice-server-conversations";
+import { apply } from "../sources/voice-server/voice-feed";
+import { readSpokenTurns } from "../sources/voice-server/voice-server-conversations";
+import { openStore, storeFiles } from "../sources/voice-server/voice-store";
 import { currentSummaries } from "./conversation-summaries";
 import { cutOf, type Deletions, NO_DELETIONS } from "./deletions";
 import { buildIndex, reindexUnits } from "./index-writer";
@@ -155,7 +156,7 @@ test("search survives an absent or broken voice store without creating or modify
     "embedQuery"
   ).mockResolvedValue({});
   const voice = spyOn(
-    await import("../sources/voice-server-search"),
+    await import("../sources/voice-server/voice-server-search"),
     "searchVoice"
   ).mockResolvedValue([
     {

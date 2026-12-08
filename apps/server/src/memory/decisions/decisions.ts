@@ -3,12 +3,12 @@ import { readChangeStamp } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_ASKER } from "../../core/names";
+import { pushIdOf } from "../../core/push-id";
 import { secretIn } from "../../core/secret";
 import { type PayWith, SETTINGS, settings } from "../../core/settings";
 import { KEEP_AT } from "../../records/unit";
 import { readContactStores } from "../../sources/contacts";
-import { pushIdOf } from "../../sources/voice-server-push";
-import { readNamingQueue } from "../../sources/voice-speakers";
+import { readNamingQueue } from "../../sources/voice-server/voice-speakers";
 import {
   ACCESS_STATUSES,
   type AccessStatuses,

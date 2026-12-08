@@ -41,8 +41,9 @@ import {
 } from "../sources/apple-health";
 import { MESSAGES_ARRIVED } from "../sources/archived";
 import { signBackIn } from "../sources/remembered-sign-in";
-import { lastSeen, openStore, poll, type Store } from "../sources/voice-server";
-import { voiceServerMissing } from "../sources/voice-server-call";
+import { lastSeen, poll } from "../sources/voice-server/voice-feed";
+import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
+import { openStore, type Store } from "../sources/voice-server/voice-store";
 import { syncAppointments } from "./appointments-calendar";
 import { afterLinked } from "./bridges";
 import { DECISIONS_TRIGGER, pushNewDecisionsIfChanged } from "./decision-push";

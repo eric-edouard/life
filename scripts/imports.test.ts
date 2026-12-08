@@ -58,7 +58,7 @@ const MODEL_CALL_FILES = [
 ];
 // Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines).
 const CAPS: Record<string, number> = {
-  "apps/server/src/memory/units.test.ts": 1147,
+  "apps/server/src/memory/units.test.ts": 1146,
   "apps/voice/apps/server/src/speakers/recognize.test.ts": 982,
 };
 
@@ -71,8 +71,7 @@ const TOTAL_LINE_CAPS: Record<string, number> = {
   "apps/server/src/host/windows/setup/setup.js": 1038, // #2556
   "apps/server/src/memory/memory-files.ts": 825,
   "apps/server/src/memory/units.ts": 852,
-  "apps/server/src/memory/words.ts": 853,
-  "apps/server/src/sources/voice-server.ts": 840,
+  "apps/server/src/memory/words.ts": 852,
 };
 
 let code: Map<string, string> | undefined;
@@ -215,7 +214,7 @@ test("only the payments backend imports money, and only money.ts runs the money 
 // `recordHisCorrection` or `correctByHisWord`, which checks a next step's context), his answer to a check (`answer-decision.ts`) and a start's
 // goal (`change-registered-agent.ts`) record one.
 test("forward and recordCorrection have only their known importers", () => {
-  expect(importers(["forward"], "voice-server")).toEqual([
+  expect(importers(["forward"], "voice-corrections")).toEqual([
     "apps/server/src/host/http/mcp.ts",
   ]);
   expect(importers(["recordCorrection"], "memory-files")).toEqual([
@@ -396,7 +395,8 @@ test("every model call is made in a known file, and every memory call goes throu
 });
 
 // The push relay deploys alone (`apps/voice/apps/server/push-relay/Dockerfile` copies five files), so its two modules
-// import nothing of the server but Life's clock and push schema, plus node, zod, and the app's project.yml for the topic.
+// import nothing of the server but Life's clock and push schema, plus node, zod, and the app's project.yml for the topic;
+// the clock and push schema themselves import only node and zod (`pushIdOf` lives in `core/push-id.ts` for that).
 test("the push relay's modules import only what its container carries", () => {
   const allowed = [
     "@life/server/src/core/clock",
@@ -409,6 +409,8 @@ test("the push relay's modules import only what its container carries", () => {
   const SPEC = /\bfrom\s+"([^"]+)"/g;
   expect(
     [
+      "apps/server/src/core/clock.ts",
+      "apps/server/src/core/push.ts",
       "apps/voice/apps/server/src/apns-request.ts",
       "apps/voice/apps/server/src/push-relay.ts",
     ].flatMap((f) =>

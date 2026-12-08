@@ -2,14 +2,15 @@ import { iso } from "../core/clock";
 import { newestWithin } from "../core/lists";
 import { VOICE_NAMING_READ } from "../records/read-reply";
 import type { SourceEvent } from "../records/source";
-import { openStore, parseTurnRef } from "../sources/voice-server";
 import {
   ownAnswerOf,
   readJobMonths,
   readVoices,
   type VoiceRow,
   voiceKey,
-} from "../sources/voice-speakers";
+} from "../sources/voice-server/voice-speakers";
+import { openStore } from "../sources/voice-server/voice-store";
+import { parseTurnRef } from "../sources/voice-server/voice-turns";
 import type { ConversationSummaryWork } from "./conversation-summaries";
 import { shownClipsOf } from "./decisions/voice-decisions";
 import { withOf } from "./exchange-reads";

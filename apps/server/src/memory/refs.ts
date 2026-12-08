@@ -11,7 +11,7 @@ import {
 import { LedgerEntry } from "../records/ledger-entry";
 import { MatterId } from "../records/matter";
 import { ObservationId } from "../records/observation";
-import { parseTurnRef } from "../sources/voice-server";
+import { parseTurnRef } from "../sources/voice-server/voice-turns";
 import { AgentQuestionId } from "./decisions/agent-question-lines";
 import { isAskPage } from "./decisions/decision-request";
 import { parseReadPartRef, type ReadPartRef } from "./read-part";

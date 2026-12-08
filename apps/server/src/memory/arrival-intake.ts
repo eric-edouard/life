@@ -1,6 +1,7 @@
 import { daysBefore } from "../core/clock";
 import { firstNameOf, ownerIn } from "../records/truth";
-import { readStore, type VoiceTurn, withStore } from "../sources/voice-server";
+import { readStore, withStore } from "../sources/voice-server/voice-store";
+import type { VoiceTurn } from "../sources/voice-server/voice-turns";
 import { closedConversations } from "./extract";
 import { voiceUnits } from "./gather";
 import { keptConversations } from "./memory-files";

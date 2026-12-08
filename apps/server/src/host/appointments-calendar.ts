@@ -8,6 +8,7 @@ import { log } from "../core/log";
 import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { PREFERENCE_DEFAULTS } from "../core/preferences";
+import { pushIdOf } from "../core/push-id";
 import { refuseOutwardInCopy } from "../core/replay";
 import { readPreferences, settings } from "../core/settings";
 import {
@@ -41,7 +42,7 @@ import {
 import { clip } from "../memory/units";
 import { AppointmentEvent } from "../records/appointment";
 import type { CalendarEvent } from "../sources/google-calendar-events";
-import { notifyPhone, pushIdOf } from "../sources/voice-server-push";
+import { notifyPhone } from "../sources/voice-server/voice-server-push";
 import { type GoogleCalendar, googleCalendar } from "./google-calendar";
 
 // The appointments in his calendar (his request, 8 Nov 2026): `memory/appointments.json` and the appointments agreed

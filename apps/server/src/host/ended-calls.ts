@@ -11,15 +11,15 @@ import type { EventFilter } from "../records/registered-agent";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
 import {
+  pickedUpCallEndOf,
+  recordingsOf,
+} from "../sources/voice-server/voice-server-speech";
+import {
   readStore,
   storeFiles,
   WATCH,
   withStore,
-} from "../sources/voice-server";
-import {
-  pickedUpCallEndOf,
-  recordingsOf,
-} from "../sources/voice-server-speech";
+} from "../sources/voice-server/voice-store";
 import { EVENT_CHANNELS } from "./event-channels";
 import type { Matchable } from "./event-match";
 import {

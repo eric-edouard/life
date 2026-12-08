@@ -1,8 +1,8 @@
 import type { SourceName } from "../../core/names";
 import type { Unresolved } from "../../records/observation";
 import type { Unit } from "../../records/unit";
-import { parseTurnRef } from "../../sources/voice-server";
-import { readTurnClip } from "../../sources/voice-speakers";
+import { readTurnClip } from "../../sources/voice-server/voice-speakers";
+import { parseTurnRef } from "../../sources/voice-server/voice-turns";
 import { isCut, isGone } from "../deletions";
 import { plain } from "../doubts";
 import { offerEndOf } from "../matters/matters";

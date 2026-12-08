@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
 import type { DecisionGroup } from "../../core/names";
-import type { NamingQueueItem } from "../../sources/voice-speakers";
+import type { NamingQueueItem } from "../../sources/voice-server/voice-speakers";
 import { laterOf, laterTimeOf } from "../later-time";
 import { laterUntilOf } from "../matters/matters";
 import { CORRECTIONS, readCorrections } from "../memory-files";
@@ -349,7 +349,7 @@ test("voice answers given at once are read and answered one at a time, and all l
   }));
   let open = [...items];
   const seen: string[] = [];
-  const voices = await import("../../sources/voice-speakers");
+  const voices = await import("../../sources/voice-server/voice-speakers");
   const queue = spyOn(voices, "readNamingQueueNow").mockImplementation(
     async () => {
       const now = open;
@@ -407,7 +407,7 @@ test("a voice answer naming someone by a typed name reads his people once", asyn
   const resolve = (s: string) => (s === DANA_ID ? "person:dana" : null);
   const voice = check(voiceDecisionRefOf(whoOf(resolve), item), "voice");
   const queue = spyOn(
-    await import("../../sources/voice-speakers"),
+    await import("../../sources/voice-server/voice-speakers"),
     "readNamingQueueNow"
   ).mockResolvedValue([item]);
   const people = spyOn(await import("../who"), "readPeople").mockResolvedValue({
@@ -419,7 +419,7 @@ test("a voice answer naming someone by a typed name reads his people once", asyn
     ...whoOf(resolve),
   } as never);
   const send = spyOn(
-    await import("../../sources/voice-speakers"),
+    await import("../../sources/voice-server/voice-speakers"),
     "answerNamingQueue"
   ).mockResolvedValue({ personId: "p" });
   try {
@@ -442,7 +442,7 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
   const resolve = (s: string) => (s === DANA_ID ? "person:dana" : null);
   const voice = check(voiceDecisionRefOf(whoOf(resolve), item), "voice");
   const queue = spyOn(
-    await import("../../sources/voice-speakers"),
+    await import("../../sources/voice-server/voice-speakers"),
     "readNamingQueueNow"
   ).mockResolvedValue([item]);
   const people = spyOn(await import("../who"), "readPeople").mockResolvedValue({
@@ -450,7 +450,7 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
     ...whoOf(resolve),
   } as never);
   const send = spyOn(
-    await import("../../sources/voice-speakers"),
+    await import("../../sources/voice-server/voice-speakers"),
     "answerNamingQueue"
   ).mockResolvedValue({ personId: "p" });
   // The voice naming guessed Dana for the voices the voice server calls Dana: the card asks "Is this Dana?".
@@ -674,7 +674,7 @@ test("someone else, named as a person lifelog knows by an id the card does not l
   const KOFI_ID = "00000000-0000-4000-8000-000000000002";
   const resolve = (s: string) =>
     ({ [DANA_ID]: "person:dana", Kofi: "person:kofi" })[s] ?? null;
-  const voices = await import("../../sources/voice-speakers");
+  const voices = await import("../../sources/voice-server/voice-speakers");
   const voice = check(voiceDecisionRefOf(whoOf(resolve), item), "voice");
   const queue = spyOn(voices, "readNamingQueueNow").mockResolvedValue([item]);
   const names = spyOn(voices, "readVoiceNames").mockResolvedValue({
@@ -708,7 +708,9 @@ test("someone else, named as a person lifelog knows by an id the card does not l
 test("a voice named him is assigned to lifelog's owner, and refused before lifelog has heard him", async () => {
   const resolve = (s: string) => (s === DANA_ID ? "person:dana" : null);
   const voice = check(voiceDecisionRefOf(whoOf(resolve), item), "voice");
-  const voiceSpeakers = await import("../../sources/voice-speakers");
+  const voiceSpeakers = await import(
+    "../../sources/voice-server/voice-speakers"
+  );
   const queue = spyOn(voiceSpeakers, "readNamingQueueNow").mockResolvedValue([
     item,
   ]);

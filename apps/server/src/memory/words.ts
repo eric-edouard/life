@@ -5,22 +5,21 @@ import { redact } from "../core/redact";
 import { chatGroups, type SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { readImportedConversation } from "../sources/assistants";
+import { readTranscript } from "../sources/voice-server/voice-server-transcript";
+import {
+  readVoiceKinds,
+  type VoiceKind,
+  voiceKey,
+} from "../sources/voice-server/voice-speakers";
+import { openStore, withStore } from "../sources/voice-server/voice-store";
 import {
   authorOf,
-  openStore,
   parseTurnRef,
   turnRef,
   turnsBetween,
   turnsOverlapping,
   type VoiceTurn,
-  withStore,
-} from "../sources/voice-server";
-import { readTranscript } from "../sources/voice-server-transcript";
-import {
-  readVoiceKinds,
-  type VoiceKind,
-  voiceKey,
-} from "../sources/voice-speakers";
+} from "../sources/voice-server/voice-turns";
 import { PAGE, readChats, readWhoChats } from "./chat-events";
 import { communicationStylesOf } from "./communication-styles";
 import { deletedWordsOf } from "./deletions";

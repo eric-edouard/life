@@ -11,7 +11,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../sources/store-fixtures";
-import { apply } from "../sources/voice-server";
+import { apply } from "../sources/voice-server/voice-feed";
 import { UNITS, ZONES } from "./memory-files";
 import { unit } from "./record-fixtures";
 import { builtFor } from "./units";

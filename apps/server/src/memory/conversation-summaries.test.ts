@@ -13,7 +13,8 @@ import {
   turnFixture,
   voiceServer,
 } from "../sources/store-fixtures";
-import { apply, openStore } from "../sources/voice-server";
+import { apply } from "../sources/voice-server/voice-feed";
+import { openStore } from "../sources/voice-server/voice-store";
 import {
   conversationSummaries,
   conversationSummaryPart,

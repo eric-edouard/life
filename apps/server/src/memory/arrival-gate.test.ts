@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { MIN } from "../core/clock";
 import { eventKey, type SourceEvent } from "../records/source";
-import type { VoiceConversation } from "../sources/voice-server";
+import type { VoiceConversation } from "../sources/voice-server/voice-turns";
 import { type ArrivalReads, arrivalsDue } from "./arrival-gate";
 import { unread } from "./episodes";
 import { applyRules, messageUnits, voiceUnitsOf } from "./units";

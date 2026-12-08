@@ -1,6 +1,6 @@
 import { daysBefore } from "../core/clock";
 import type { Episode } from "../records/episode";
-import { voiceServerMissing } from "../sources/voice-server-call";
+import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { episodesWhere } from "./memory-files";
 import { byTime, euros, paid, paymentLine, placedOn } from "./payments";
 import { staysOnDays } from "./places";

@@ -3,48 +3,28 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { z } from "zod";
-import { Push } from "../core/push";
-import { AppleHealthPage } from "./apple-health";
-import { VoiceNoteWords } from "./chat-voice-notes";
 import {
   conversation,
   pageFixture,
   voiceStore as store,
   turnFixture,
   voiceServer,
-} from "./store-fixtures";
+} from "../store-fixtures";
+import { apply, ownerSpoke, Page, poll } from "./voice-feed";
+import { visits } from "./voice-places";
+import { conversationsWith } from "./voice-server-conversations";
+import { searchVoice } from "./voice-server-search";
+import { endedOnSilence, isConversationClosed } from "./voice-server-speech";
+import { readPhoneZone, VoiceServerStatus } from "./voice-server-status";
+import { voiceNamesOf } from "./voice-speakers";
+import { newestTurn, openStore, storeFiles } from "./voice-store";
 import {
-  apply,
-  newestTurn,
-  openStore,
-  ownerSpoke,
-  Page,
-  poll,
   readConversations,
-  readPhoneZone,
-  Stays,
   speakers,
-  storeFiles,
   turnPlace,
   turnsBetween,
-  VoiceServerStatus,
-  visits,
   writeMarks,
-} from "./voice-server";
-import { conversationsWith } from "./voice-server-conversations";
-import { Recorded } from "./voice-server-recorded";
-import { Hits, searchVoice } from "./voice-server-search";
-import { endedOnSilence, isConversationClosed } from "./voice-server-speech";
-import { VoiceSpending } from "./voice-server-spending";
-import { Transcript } from "./voice-server-transcript";
-import {
-  Clip,
-  ConversationAnswer,
-  NamingQueueItem,
-  Voices,
-  voiceNamesOf,
-} from "./voice-speakers";
+} from "./voice-turns";
 
 const since = new Date("2026-10-01T00:00:00Z");
 const JEAN = "person-jean";
@@ -397,164 +377,6 @@ test("a store made before the contract's closed and endedOnSilence opens, drops 
     rmSync(dir, { force: true, recursive: true });
   }
 });
-
-// The voice server's published contract, in this repo, kept current by the gate's openapi step.
-const CONTRACT = join(
-  import.meta.dir,
-  "../../../voice/apps/server/openapi.json"
-);
-
-interface Json {
-  $ref?: string;
-  allOf?: Json[];
-  anyOf?: Json[];
-  const?: unknown;
-  enum?: unknown[];
-  items?: Json;
-  oneOf?: Json[];
-  properties?: Record<string, Json>;
-  required?: string[];
-  type?: string | string[];
-}
-
-/** A schema's alternatives as plain schemas: refs followed, each `oneOf` branch apart, `allOf` parts merged into each. */
-function branchesOf(s: Json, defs: Record<string, Json>): Json[] {
-  if (s.$ref) {
-    const target = defs[s.$ref.split("/").at(-1) ?? ""] ?? {};
-    return branchesOf(target, defs);
-  }
-  if (s.oneOf) {
-    return s.oneOf.flatMap((b) => branchesOf(b, defs));
-  }
-  return s.allOf
-    ? s.allOf.reduce<Json[]>(
-        (held, part) =>
-          held.flatMap((h) =>
-            branchesOf(part, defs).map((b) => ({
-              ...h,
-              ...b,
-              properties: { ...h.properties, ...b.properties },
-              required: [...(h.required ?? []), ...(b.required ?? [])],
-            }))
-          ),
-        [{}]
-      )
-    : [s];
-}
-const valuesOf = (s?: Json) =>
-  s?.enum ?? (s && "const" in s ? [s.const] : undefined);
-
-/**
- * Where Life's schema would refuse what the contract allows: a null it does not take, a field it needs that may be
- * absent, a value it does not list, a kind of a union (told apart by `kind`) none of its branches reads.
- */
-function drift(
-  life: Json,
-  theirs: Json,
-  defs: Record<string, Json>,
-  at = ""
-): string[] {
-  const nullable = (s: Json) =>
-    [s.type].flat().includes("null") ||
-    !!s.anyOf?.some((x) => x.type === "null");
-  const nonNull = (s: Json) => s.anyOf?.find((x) => x.type !== "null") ?? s;
-  const kinds = branchesOf(nonNull(theirs), defs);
-  const [t = {}] = kinds;
-  const l = nonNull(life);
-  const out =
-    (nullable(theirs) || nullable(t)) && life.type && !nullable(life)
-      ? [`${at}: null`]
-      : [];
-  if (kinds.length > 1) {
-    const mine = branchesOf(l, {});
-    return [
-      ...out,
-      ...kinds.flatMap((theirKind) => {
-        const [kind] = valuesOf(theirKind.properties?.kind) ?? [];
-        const reader = mine.find((b) =>
-          valuesOf(b.properties?.kind)?.includes(kind)
-        );
-        return reader
-          ? drift(reader, theirKind, defs, `${at}(${kind})`)
-          : [`${at}: ${kind} not read`];
-      }),
-    ];
-  }
-  const read = valuesOf(l);
-  if (read) {
-    out.push(
-      ...(valuesOf(t) ?? ["any value"])
-        .filter((v) => !read.includes(v))
-        .map((v) => `${at}: ${v} not read`)
-    );
-  }
-  for (const [k, v] of Object.entries(l.properties ?? {})) {
-    const theirsK = t.properties?.[k];
-    if (!theirsK) {
-      out.push(`${at}.${k}: not in the contract`);
-      continue;
-    }
-    if (l.required?.includes(k) && !t.required?.includes(k)) {
-      out.push(`${at}.${k}: may be absent`);
-    }
-    out.push(...drift(v, theirsK, defs, `${at}.${k}`));
-  }
-  return l.items && t.items
-    ? [...out, ...drift(l.items, t.items, defs, `${at}[]`)]
-    : out;
-}
-
-test("Life reads lifelog's API with the contract's nullability: a field lifelog may send null or leave out never stops the watcher", async () => {
-  const api = await Bun.file(CONTRACT).json();
-  const answer = (path: string, method: string) =>
-    api.paths[path][method].responses["200"].content["application/json"].schema;
-  const ours = (s: z.ZodType) =>
-    z.toJSONSchema(s, { io: "input", unrepresentable: "any" }) as Json;
-  const defs = api.components.schemas;
-  expect([
-    ...drift(ours(Page), answer("/changes", "get"), defs, "changes"),
-    ...drift(
-      ours(Transcript),
-      answer("/transcription-jobs/{id}/transcript", "get"),
-      defs,
-      "transcript"
-    ),
-    ...drift(
-      ours(ConversationAnswer),
-      answer("/conversations/{id}", "get"),
-      defs,
-      "conversation"
-    ),
-    ...drift(ours(Voices), answer("/speakers/voices", "get"), defs, "voices"),
-    ...drift(
-      ours(z.array(NamingQueueItem)),
-      answer("/naming-queue", "get"),
-      defs,
-      "naming-queue"
-    ),
-    ...drift(ours(Clip), answer("/turns/clip", "get"), defs, "turns-clip"),
-    ...drift(ours(Hits), answer("/search", "post"), defs, "search"),
-    ...drift(ours(Recorded), answer("/recorded", "get"), defs, "recorded"),
-    ...drift(ours(VoiceSpending), answer("/spending", "get"), defs, "spending"),
-    ...drift(
-      ours(VoiceNoteWords),
-      answer("/voice-notes/transcript", "post"),
-      defs,
-      "voice-notes"
-    ),
-    ...drift(ours(Stays), answer("/visits", "get"), defs, "visits"),
-    ...drift(ours(Stays), answer("/where", "get"), defs, "where"),
-    ...drift(
-      ours(AppleHealthPage),
-      answer("/apple-health", "get"),
-      defs,
-      "apple-health"
-    ),
-    // Not /status: its contract leaves pendant and phoneHeartbeat untyped, so VoiceServerStatus takes each field as
-    // optional and nullable (tested below) and there is nothing to compare.
-  ]).toEqual([]);
-});
-
 test("a feed page with a turn not yet in a conversation and a conversation retired with no successor is read", () => {
   const p = Page.parse(
     pageFixture({
@@ -741,17 +563,6 @@ test("the phone's zone: a zone Intl knows, from the voice server's newest heartb
   }
 });
 
-test("the phone's zone comes from a field lifelog's heartbeat contract holds: `timeZone`", async () => {
-  // `/status` leaves `phoneHeartbeat` untyped, so the drift check above can't see it: the heartbeat's own schema can.
-  const api = JSON.parse(await Bun.file(CONTRACT).text());
-  const beat = api.components.schemas.HeartbeatUpload.properties;
-  expect(beat.timeZone.type).toBe("string");
-  expect(
-    VoiceServerStatus.parse({ phoneHeartbeat: { timeZone: "Asia/Jakarta" } })
-      .phoneHeartbeat
-  ).toEqual({ timeZone: "Asia/Jakarta" });
-});
-
 test("the newest turn is read without creating or changing the store: no store, no file", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-newest-turn-"));
   expect(await newestTurn(join(dir, "watch"))).toBeNull();
@@ -767,24 +578,4 @@ test("the name lifelog gave a person id is the newest one, and no name leaves th
     { at: "2026-10-01T00:00:00.000Z", id: "p2", name: null },
   ]);
   expect([...names]).toEqual([["p1", "Dana"]]);
-});
-
-/** What a push may never carry (SECURITY.md): words, or a badge. */
-const NOT_A_PUSH = /"(badge|body|title)"/;
-
-test("a push Life asks the voice server for is the contract's: every kind read, its ids, and no word at all", async () => {
-  const api = await Bun.file(CONTRACT).json();
-  const theirs =
-    api.paths["/notifications"].post.requestBody.content["application/json"]
-      .schema;
-  expect(
-    drift(
-      z.toJSONSchema(Push, { io: "input", unrepresentable: "any" }) as Json,
-      theirs,
-      api.components.schemas,
-      "push"
-    )
-  ).toEqual([]);
-  // It goes through Apple (SECURITY.md): a push is its kind, its ids and its level, never a word of his or Life's.
-  expect(JSON.stringify(theirs)).not.toMatch(NOT_A_PUSH);
 });

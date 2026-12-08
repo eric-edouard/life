@@ -3,7 +3,7 @@ import type { Episode } from "../records/episode";
 import type { Extracted, Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
-import type { VoiceConversation } from "../sources/voice-server";
+import type { VoiceConversation } from "../sources/voice-server/voice-turns";
 import {
   byDays,
   closedConversations,

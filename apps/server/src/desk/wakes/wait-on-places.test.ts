@@ -4,7 +4,7 @@ import { queuedEvents } from "../../host/desk-read";
 import { paymentsChannelOf, placesChannelOf } from "../../host/event-channels";
 import { PAYMENTS_FIXTURE } from "../../payments/backend-fixture";
 import type { EventFilter } from "../../records/registered-agent";
-import type { Stay } from "../../sources/voice-server";
+import type { Stay } from "../../sources/voice-server/voice-places";
 import { readPeopleOnce, wakeDue } from "../desk-clock";
 import { register, setWait } from "../door/agent-actions";
 import { advance, ahead, asgOf, on, setup } from "../test-desk";

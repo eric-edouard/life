@@ -35,7 +35,11 @@ import { isoDateTime } from "../../records/fields";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { entryLine } from "../../records/ledger-entry";
 import { ObservationId } from "../../records/observation";
-import { Fix, FORWARD_KINDS, forward } from "../../sources/voice-server";
+import {
+  Fix,
+  FORWARD_KINDS,
+  forward,
+} from "../../sources/voice-server/voice-corrections";
 import { openItemsNow, openOf, sectionsOf } from "../../todo-list/backend";
 import { Change } from "../../todo-list/contract";
 import {

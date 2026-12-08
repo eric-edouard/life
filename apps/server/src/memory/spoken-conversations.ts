@@ -1,6 +1,10 @@
 import { CONVERSATION_ENDS_AFTER } from "../core/quiet";
-import { authorOf, turnRef, type VoiceTurn } from "../sources/voice-server";
-import { voiceKey } from "../sources/voice-speakers";
+import { voiceKey } from "../sources/voice-server/voice-speakers";
+import {
+  authorOf,
+  turnRef,
+  type VoiceTurn,
+} from "../sources/voice-server/voice-turns";
 import { exchangesOf, isFinished } from "./exchanges";
 import { OWNER } from "./read-truth";
 import { voiceUnitId } from "./unit-ids";

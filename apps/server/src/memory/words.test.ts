@@ -17,7 +17,8 @@ import {
   voiceStore,
   whatsappFixture,
 } from "../sources/store-fixtures";
-import { apply, readConversations } from "../sources/voice-server";
+import { apply } from "../sources/voice-server/voice-feed";
+import { readConversations } from "../sources/voice-server/voice-turns";
 import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
 import { LIFE_MAIL } from "./email";
 import { batchLines } from "./exchanges";

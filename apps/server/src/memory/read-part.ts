@@ -1,5 +1,5 @@
 import { SubjectRef } from "../records/fields";
-import { parseTurnRef } from "../sources/voice-server";
+import { parseTurnRef } from "../sources/voice-server/voice-turns";
 import { isDay } from "./zones";
 
 // A read part: one bounded piece of what Life holds about a subject, opened by its ref through `fetch` (and `person

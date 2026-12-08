@@ -1,12 +1,12 @@
 import { CONVERSATION_ENDS_AFTER } from "../core/quiet";
 import { isOnline } from "../models/llm";
 import { VOICE_NAMING_READ } from "../records/read-reply";
-import { turnRef } from "../sources/voice-server";
 import {
   type NamingQueueItem,
   readNamingQueue,
   voiceKey,
-} from "../sources/voice-speakers";
+} from "../sources/voice-server/voice-speakers";
+import { turnRef } from "../sources/voice-server/voice-turns";
 import type { RecentVoice } from "./arrival-intake";
 import { exchangesOf } from "./exchanges";
 import { READ_REPLIES } from "./memory-files";

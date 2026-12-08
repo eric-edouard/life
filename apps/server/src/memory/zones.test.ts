@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { writeWhole } from "../core/files";
 import { voiceServer } from "../sources/store-fixtures";
-import { readPhoneZone } from "../sources/voice-server";
+import { readPhoneZone } from "../sources/voice-server/voice-server-status";
 import { ZONES } from "./memory-files";
 import {
   cutAt,

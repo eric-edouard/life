@@ -9,7 +9,8 @@ import {
   voiceServer,
   voiceStore,
 } from "../sources/store-fixtures";
-import { apply, readConversations, whose } from "../sources/voice-server";
+import { apply } from "../sources/voice-server/voice-feed";
+import { readConversations, whose } from "../sources/voice-server/voice-turns";
 import { hear, spansIn, speechIn, type Turn, wakes } from "./hear";
 
 test('"hey Life" wakes Life as lifelog writes it (audit of 21 Oct), never an idiom', () => {

@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { connect } from "node:net";
 import { gzipSync } from "node:zlib";
 import { Hono } from "hono";
-import { VOICE_URL } from "../../sources/voice-server-call";
+import { VOICE_URL } from "../../sources/voice-server/voice-server-call";
 import { publicPortRoutes, voiceAddressOf } from "./server";
 
 // A made-up voice server: echoes what reached it, a gzipped answer, a long wait, and its map page.

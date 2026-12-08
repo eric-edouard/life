@@ -41,7 +41,7 @@ import {
 import { LOCK, locked } from "../memory/memory-lock";
 import { ARCHIVED } from "../memory/sources";
 import { ARCHIVE, archiveDb } from "../sources/archived";
-import { storeFiles, WATCH } from "../sources/voice-server";
+import { storeFiles, WATCH } from "../sources/voice-server/voice-store";
 import { notesOutsideOf } from "./desk-read";
 import { isEmpty } from "./init";
 

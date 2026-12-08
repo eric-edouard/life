@@ -8,9 +8,10 @@ import {
   pageFixture,
   voiceStore as store,
   turnFixture,
-} from "./store-fixtures";
-import { apply, openStore, Page, storeFiles } from "./voice-server";
+} from "../store-fixtures";
+import { apply, Page } from "./voice-feed";
 import { pickedUpCallEndOf, recordingsOf } from "./voice-server-speech";
+import { openStore, storeFiles } from "./voice-store";
 
 const FROM = "2026-10-14T10:00:00.000Z";
 const TO = "2026-10-14T10:10:00.000Z";

@@ -11,8 +11,9 @@ import {
   voiceServer,
   voiceStore,
 } from "../sources/store-fixtures";
-import { apply, readConversations } from "../sources/voice-server";
-import type { NamingQueueItem } from "../sources/voice-speakers";
+import { apply } from "../sources/voice-server/voice-feed";
+import type { NamingQueueItem } from "../sources/voice-server/voice-speakers";
+import { readConversations } from "../sources/voice-server/voice-turns";
 import { READ_REPLIES } from "./memory-files";
 import { READS, storeReply } from "./read-replies";
 import type { Truth } from "./read-truth";

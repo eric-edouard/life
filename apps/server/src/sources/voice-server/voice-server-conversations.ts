@@ -1,11 +1,11 @@
+import type { Store } from "./voice-store";
 import {
   LIVE,
   nameOf,
-  type Store,
   type VoiceTurn,
   type VoiceTurnRow,
   voiceTurnOf,
-} from "./voice-server";
+} from "./voice-turns";
 
 // The live conversations Life lists by who spoke or when, each with what its label needs (`conversationLabel`).
 

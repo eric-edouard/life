@@ -1,7 +1,7 @@
 import { isOn } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { readOwner } from "../memory/read-truth";
-import { readVoiceSecrets } from "../sources/voice-server-call";
+import { readVoiceSecrets } from "../sources/voice-server/voice-server-call";
 import { LOCAL_PORT } from "./http/http";
 import { localKey } from "./http/local-key";
 import { hasPairedPhone } from "./http/oauth";

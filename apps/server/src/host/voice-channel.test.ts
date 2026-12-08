@@ -12,7 +12,8 @@ import {
   pageFixture,
   turnFixture,
 } from "../sources/store-fixtures";
-import { apply, openStore, Page } from "../sources/voice-server";
+import { apply, Page } from "../sources/voice-server/voice-feed";
+import { openStore } from "../sources/voice-server/voice-store";
 import { pollChannelEvents } from "./channel-events-poll";
 import { voiceChannelOf } from "./event-channels";
 import { matcherOf } from "./event-match";

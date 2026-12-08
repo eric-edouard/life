@@ -31,11 +31,6 @@ import { llmFor } from "@life/server/src/models/llm";
 import { isPromptVersion } from "@life/server/src/models/prompt-parts";
 import type { ReadReply } from "@life/server/src/records/read-reply";
 import {
-  openStore,
-  parseTurnRef,
-  withStore,
-} from "@life/server/src/sources/voice-server";
-import {
   isTurnNamed,
   ownAnswerOf,
   readVoices,
@@ -43,7 +38,12 @@ import {
   type VoiceRow,
   voiceKey,
   voiceNamesOf,
-} from "@life/server/src/sources/voice-speakers";
+} from "@life/server/src/sources/voice-server/voice-speakers";
+import {
+  openStore,
+  withStore,
+} from "@life/server/src/sources/voice-server/voice-store";
+import { parseTurnRef } from "@life/server/src/sources/voice-server/voice-turns";
 
 /** One guess on one voice, with what is known of the voice now. `answer`: his person ref, `not_relevant`, `unknown` ("A stranger"), or null when he did not answer the whole voice. */
 export interface Guessed {

@@ -8,7 +8,8 @@ import {
   turnFixture,
   voiceStore,
 } from "../sources/store-fixtures";
-import { apply, type Stay } from "../sources/voice-server";
+import { apply } from "../sources/voice-server/voice-feed";
+import type { Stay } from "../sources/voice-server/voice-places";
 import { placesOf } from "./places";
 
 test("places: a conversation's label names who spoke as the directory does, not as lifelog heard", async () => {
