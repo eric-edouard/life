@@ -1,23 +1,59 @@
 import { z } from "zod";
-import { clock } from "../../../core/clock";
-import { OWNER_ASKER } from "../../../core/names";
 import { PUSH_ID } from "../../../core/push";
-import { decisionCursorOf } from "../../../events/events";
 import { MAX_PAGE } from "../../../memory/changes";
-import { requestDecision } from "../../../memory/decisions/agent-questions";
 import { DecisionRequest } from "../../../memory/decisions/decision-request";
 import { askRevision } from "../../../memory/decisions/decision-revision";
 import { editDraftByHand } from "../../../memory/hand-edit";
-import { askDeepLinkOf } from "../../../memory/refs";
 import { isoDateTime } from "../../../records/fields";
 import { answerWithResult } from "../../answer-result";
 import { AFTER_ANSWER, afterAnswer } from "../../answer-undo";
 import { readInbox } from "../../inbox";
 import { readThread } from "../../life-thread";
-import { connectorTool, hisOnly, IfNot, isHisRead } from "../mcp-tool";
+import { connectorTool, IfNot, isHisRead } from "../mcp-tool";
+import { connectorWriteOf, sharedWrite } from "./shared-write";
 
 // The connector's decisions: what waits on his word (`read_inbox`), his thread with Life (`read_thread`), a card asked
 // of him (`request_decision`) and his answer to one (`answer_decision`: his answer, or his own text for a draft, `edit`).
+
+/**
+ * A card asked of him, as its caller asks it (`WriteCaller.askCard`): the main session's only on his words of its turn
+ * (`said`, the door's), as his own.
+ */
+export const REQUEST_DECISION = sharedWrite({
+  access: "reversible",
+  connector: { omit: ["previewed", "said"] },
+  input: DecisionRequest.extend({
+    previewed: z
+      .string()
+      .optional()
+      .describe(
+        "Not the main session. The digest of the card's preview you read: a card is asked only when you repeat it unchanged with it. Without it, or changed, you get its preview (as his phone shows it) and nothing is asked."
+      ),
+    said: z
+      .string()
+      .optional()
+      .describe(
+        "The main session only, and always: his own words of this ask asking for the card, verbatim. Its card is asked as his own (`owner`): his answer wakes no agent."
+      ),
+  }),
+  name: "request_decision",
+  run: ({ previewed, said, ...ask }, caller) => {
+    if (caller.word === "his") {
+      caller.hisWords(said);
+    }
+    return caller.askCard(ask, previewed);
+  },
+  says: [
+    [
+      'Ask the owner a decision instead of mailing or messaging him: one card on his list (`read_inbox`, a push to his phone). The one way to send a message for him: its `draft`, sent when he picks its outgoing option (in his own app, by `answer_decision` once he approved the exact text in this chat). Before your first card, read its rules and self-check: `fetch("ask/decision")`. Or `withdraw` (a decision id you asked) or `keep`, with `why`. Returns its id, `shown` and, to an agent,',
+      'a `cursor` for `read_new_events`. A chat another card holds, and what comes back: `fetch("ask/request_decision")`.',
+    ].join(" "),
+    [
+      "A draft into a chat another asker's open card holds waits on it (the result's `waits`): asked once that card settles, or after 10 minutes, replacing it (his Send withdraws it). Holding a chat yourself, `keep` a card waiting on yours (its id, with `why`), or ask one card for both with `merges` (its id). Returns its id, `deepLink` (`life://open?…`, opens this card directly in the Life app), `shown` (what his phone actually renders, including any hidden buttons or footers), and",
+      "to an agent a `cursor`: poll `read_new_events` from it for `decision.answered` (his answer) and `decision.lapsed` (no answer by the deadline: take `onSilence`). His card also shows in the nightly report.",
+    ].join(" "),
+  ],
+});
 
 export const DECISION_TOOLS = [
   connectorTool({
@@ -65,8 +101,9 @@ export const DECISION_TOOLS = [
         .describe("An instant: the page ending there"),
       ifNot: IfNot,
     }),
+    isHisOnly: true,
     name: "read_thread",
-    run: hisOnly(({ before, ifNot }) => readThread({ before, ifNot })),
+    run: ({ before, ifNot }) => readThread({ before, ifNot }),
     says: [
       "His token only. His thread with Life, a page of 3 days, oldest first (JSON `items`: his asks with Life's answers and the work handed on, and cards with their state); `earlier` as `before` pages back; the first page also has `opening`, his phone's opening screen. Fields: `fetch(\"ask/read_thread\")`.",
       [
@@ -78,37 +115,7 @@ export const DECISION_TOOLS = [
     ],
     surfaces: ["connector"],
   }),
-  connectorTool({
-    access: "reversible",
-    input: DecisionRequest,
-    name: "request_decision",
-    run: async ({ keep, withdraw, why, ...ask }, { agent }) => {
-      // Taken before the ask, so its answer is past the cursor.
-      const cursor = agent && decisionCursorOf(clock());
-      const asked = await requestDecision(
-        agent ?? OWNER_ASKER,
-        withdraw || keep ? { ...(keep ? { keep } : { withdraw }), why } : ask
-      );
-      return {
-        ...asked,
-        ...(!(withdraw || keep) && "id" in asked && typeof asked.id === "string"
-          ? { deepLink: askDeepLinkOf(asked.id) }
-          : {}),
-        ...(cursor ? { cursor } : {}),
-      };
-    },
-    says: [
-      [
-        'Ask the owner a decision instead of mailing or messaging him: one card on his list (`read_inbox`, a push to his phone). The one way to send a message for him: its `draft`, sent when he picks its outgoing option (in his own app, by `answer_decision` once he approved the exact text in this chat). Before your first card, read its rules and self-check: `fetch("ask/decision")`. Or `withdraw` (a decision id you asked) or `keep`, with `why`. Returns its id, `shown` and, to an agent,',
-        'a `cursor` for `read_new_events`. A chat another card holds, and what comes back: `fetch("ask/request_decision")`.',
-      ].join(" "),
-      [
-        "A draft into a chat another asker's open card holds waits on it (the result's `waits`): asked once that card settles, or after 10 minutes, replacing it (his Send withdraws it). Holding a chat yourself, `keep` a card waiting on yours (its id, with `why`), or ask one card for both with `merges` (its id). Returns its id, `deepLink` (`life://open?…`, opens this card directly in the Life app), `shown` (what his phone actually renders, including any hidden buttons or footers), and",
-        "to an agent a `cursor`: poll `read_new_events` from it for `decision.answered` (his answer) and `decision.lapsed` (no answer by the deadline: take `onSilence`). His card also shows in the nightly report.",
-      ].join(" "),
-    ],
-    surfaces: ["connector"],
-  }),
+  connectorWriteOf(REQUEST_DECISION),
   connectorTool({
     access: "write",
     input: z
@@ -139,8 +146,9 @@ export const DECISION_TOOLS = [
       })
       // An argument it doesn't know is refused, never dropped.
       .strict(),
+    isHisOnly: true,
     name: "answer_decision",
-    run: hisOnly(({ edit, rate, ref, revise, undo, ...a }, call) => {
+    run: ({ edit, rate, ref, revise, undo, ...a }, call) => {
       if (edit || revise) {
         // His edit or change comes alone: never silently beside a pick, an undo or a mark.
         if (
@@ -165,7 +173,7 @@ export const DECISION_TOOLS = [
         return afterAnswer(ref, { rate, undo });
       }
       return answerWithResult(ref, a, call);
-    }),
+    },
     says: [
       'His token only. Record his answer to a decision `read_inbox` lists, as he gave it in this chat: `ref`, `options` (the ids he picked, by their `label`; none when he answered in words), `note`, and what the option `takes`. Life acts at once. His pick of a draft\'s `outgoing` option alone sends it. Alone: `options: ["later"]`, `edit`, `revise`, `rate` or `undo`. Each: `fetch("ask/answer_decision")`; option marks: `fetch("ask/options")`.',
       [

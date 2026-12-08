@@ -13,6 +13,7 @@ import {
   changeAskedTodoItem,
 } from "../../change-todo-item";
 import { connectorTool } from "../mcp-tool";
+import { connectorWriteOf, sharedWrite } from "./shared-write";
 
 // The to-do list's tools, only while it is on (`isOn("todoList")`): off, the connector offers none. Their names say
 // what they do whatever the backend (a rename forces a costly reconnect: renames ship in one batch).
@@ -24,54 +25,62 @@ const ChangeTodoItemArgs = Change.extend({
   said: AskedChange.shape.said.optional(),
 });
 
-/** Does what the owner asked for in a chat, through `changeTodoItem`: the one line saying what changed. A failed action is an error to the client (it was also emailed to him). */
-async function changeTodoItemAsked({
-  obs,
-  said,
-  ...change
-}: z.infer<typeof ChangeTodoItemArgs>) {
-  if (obs && said) {
-    throw new Error("Not done: pass `said` or `obs`, not both.");
-  }
-  let done: LedgerEntry;
-  if (obs) {
-    const autoAdded = AutoAdded.safeParse(change);
-    if (!autoAdded.success) {
+/**
+ * Does what the owner asked for, through `changeTodoItem`, on his words (`said`), or, for an add at the connector, on his
+ * spoken to-do (`obs`): the one line saying what changed. A failed action is an error to the caller (it was also emailed to him).
+ */
+export const CHANGE_TODO_ITEM = sharedWrite({
+  access: "reversible",
+  door: {
+    fields: { said: z.string().min(1).max(8000) },
+    omit: ["obs"],
+  },
+  input: ChangeTodoItemArgs,
+  isOffered: () => isOn("todoList"),
+  name: "change_todo_item",
+  run: async ({ obs, said, ...change }, caller) => {
+    if (obs && said) {
+      throw new Error("Not done: pass `said` or `obs`, not both.");
+    }
+    let done: LedgerEntry;
+    if (obs) {
+      const autoAdded = AutoAdded.safeParse(change);
+      if (!autoAdded.success) {
+        throw new Error(
+          "Not done: with `obs`, only an add, with title, list, due and section."
+        );
+      }
+      done = await autoAddTodoItem(await readObservation(obs), autoAdded.data);
+    } else if (said) {
+      const isDoor = caller.surface === "door";
+      done = await changeAskedTodoItem(
+        {
+          ...change,
+          said: caller.hisWords(said),
+          why: isDoor ? "asked through Ask Life" : "asked in a chat",
+        },
+        isDoor ? "session" : "connector"
+      );
+    } else {
       throw new Error(
-        "Not done: with `obs`, only an add, with title, list, due and section."
+        "Not done: pass his own words as `said` (or, for an add, `obs`)."
       );
     }
-    done = await autoAddTodoItem(await readObservation(obs), autoAdded.data);
-  } else if (said) {
-    done = await changeAskedTodoItem(
-      { ...change, said, why: "asked in a chat" },
-      "connector"
-    );
-  } else {
-    throw new Error(
-      "Not done: pass his own words as `said` (or, for an add, `obs`)."
-    );
-  }
-  const line = entryLine(done);
-  if (done.result === "failed") {
-    throw new Error(line);
-  }
-  return line;
-}
+    const line = entryLine(done);
+    if (done.result === "failed") {
+      throw new Error(line);
+    }
+    caller.acted({ kind: "done" });
+    return line;
+  },
+  says: [
+    "Change the owner's to-do list (his to-dos in Apple Reminders or Google Tasks, whichever this install uses), only for what he explicitly asked (in this chat, or an ask), or, for an add only, with `obs`, a to-do or promise he said aloud (his auto-add permission): add, edit, done, undone (ticked back open), remove or restore (back into `list`); undo one with its inverse. A change the app cannot do (Google Tasks: restore, a section, urgent, an alarm) is refused, saying so.",
+    "`target` is an item's id as `read_open_todo_items` gives it (all but add). Logged in Life's history; `read_day` shows it.",
+  ].join(" "),
+});
 
 export const TODO_LIST_TOOLS = [
-  connectorTool({
-    access: "reversible",
-    input: ChangeTodoItemArgs,
-    isOffered: () => isOn("todoList"),
-    name: "change_todo_item",
-    run: (a) => changeTodoItemAsked(a),
-    says: [
-      "Change the owner's to-do list (his to-dos in Apple Reminders or Google Tasks, whichever this install uses), only for what he explicitly asked (in this chat, or an ask), or, for an add only, with `obs`, a to-do or promise he said aloud (his auto-add permission): add, edit, done, undone (ticked back open), remove or restore (back into `list`); undo one with its inverse. A change the app cannot do (Google Tasks: restore, a section, urgent, an alarm) is refused, saying so.",
-      "`target` is an item's id as `read_open_todo_items` gives it (all but add). Logged in Life's history; `read_day` shows it.",
-    ].join(" "),
-    surfaces: ["connector"],
-  }),
+  connectorWriteOf(CHANGE_TODO_ITEM),
   connectorTool({
     access: "read",
     input: z.object({
