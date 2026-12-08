@@ -170,6 +170,12 @@ export function isDoneOf(
   }
 }
 
+/** Whether setup leaves a source out: Gmail (Google's row turns it on), Apple Health (the phone does), an export not imported. */
+export const isHiddenInSetupOf = (d: Descriptor, r: IntegrationReads) =>
+  d.name === "gmail" ||
+  d.name === "apple-health" ||
+  (d.imported === true && !r.on.has(d.name));
+
 /** An integration's facts, from its registry entry and the reads: the one builder the snapshot and the list share. */
 export function integrationFactsOf(
   d: Descriptor,
@@ -256,6 +262,8 @@ export interface Integration {
   howFarBack?: HowFarBack;
   icon: string;
   id: string;
+  /** Setup never offers it: Gmail (Google's row turns it on), Apple Health (the phone does), Payments (its own setting), an export source not imported. */
+  isHiddenInSetup?: true;
   name: string;
   /** On a messaging integration: true only when its bridge needs app keys or signing in on the Mac (never missing FDA or a down store). */
   needsSignIn?: true;
@@ -276,6 +284,7 @@ function integrationOf(o: {
   howFarBack?: HowFarBack;
   icon: string;
   id: string;
+  isHiddenInSetup?: boolean;
   name: string;
   needsSignIn?: true;
   terms: IntegrationTerms;
@@ -289,6 +298,7 @@ function integrationOf(o: {
     ...(o.howFarBack ? { howFarBack: o.howFarBack } : {}),
     icon: o.icon,
     id: o.id,
+    ...(o.isHiddenInSetup ? { isHiddenInSetup: true } : {}),
     name: o.name,
     ...(o.needsSignIn ? { needsSignIn: true } : {}),
     privacy: o.terms.privacy,
@@ -666,6 +676,7 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
       group: d.kind === "voice" ? "voice" : "sources",
       icon: d.name,
       id: d.kind === "voice" ? "pendant" : `source:${d.name}`,
+      isHiddenInSetup: isHiddenInSetupOf(d, reads),
       name: d.label,
       terms: d.integration as IntegrationTerms,
     })
@@ -677,6 +688,7 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
           group: "sources",
           icon: "payments",
           id: "payments",
+          isHiddenInSetup: true,
           name: "Payments",
         }),
       ]
