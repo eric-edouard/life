@@ -66,10 +66,11 @@ const CAPS: Record<string, number> = {
 
 /**
  * Files over 800 total lines (blanks and comments included) that pre-date the total-line guard: server files that still
- * pass Biome's non-blank rule (so NOT in `biome.json`'s override), and, since 6 Dec 2026, scripts and Swift, each with
- * its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
+ * pass Biome's non-blank rule (so NOT in `biome.json`'s override), and, since 6 Dec 2026, scripts and Swift (since 8 Dec,
+ * Kotlin, Python, the designs app, the edge and Windows' setup page too), each with its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
+  "apps/server/src/host/windows/setup/setup.js": 1038, // #2556
   "apps/server/src/memory/memory-files.ts": 825,
   "apps/server/src/memory/units.ts": 852,
   "apps/server/src/memory/words.ts": 853,
@@ -319,14 +320,20 @@ test("a file over 800 lines never grows: its cap in CAPS is its length, lowered 
   expect(totalCapEntries).toEqual(
     Object.entries(TOTAL_LINE_CAPS).map(([path, cap]) => [path, cap, true])
   );
-  const swift = repoFiles(LIFE_CODE_DIR, ["apps"], [".swift"]).map(
-    (f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const
-  );
+  // Beyond `codeOf`: Swift, Kotlin and Python anywhere in apps/, the designs app, the edge and Windows' setup page.
+  const others = [
+    ...repoFiles(LIFE_CODE_DIR, ["apps"], [".swift", ".kt", ".py"]),
+    ...repoFiles(
+      LIFE_CODE_DIR,
+      ["apps/design", "apps/edge", "apps/server/src/host/windows/setup"],
+      [".ts", ".tsx", ".js"]
+    ),
+  ].map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const);
   const uncappedOver = [
     ...[...codeOf()].filter(
       ([f]) => !(f.startsWith("apps/server/src/") && f.endsWith(".test.ts"))
     ),
-    ...swift,
+    ...others,
   ]
     .filter(([f]) => !(f in CAPS || f in TOTAL_LINE_CAPS))
     .flatMap(([f, text]) => {
