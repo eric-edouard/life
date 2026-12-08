@@ -254,26 +254,26 @@ test("the message replied or reacted to is stamped as its sender and first 300 c
   } finally {
     writeFileSync(file, was);
   }
-  expect(
-    (
-      await resolveDraft({ ...base, onMessage: "m2", reaction: "👍" }, NOW, [
-        net,
-      ])
-    ).quoted?.sender
-  ).toBe("me");
-  // A reaction's message is all he sees of it: stamped whole.
-  expect(
-    (
-      await resolveDraft({ ...base, onMessage: ana().id, reaction: "❤️" }, NOW, [
-        net,
-      ])
-    ).quoted?.text
-  ).toHaveLength(400);
-  await expect(
-    resolveDraft({ ...base, onMessage: "sendnet:!other/$e9", text: hi }, NOW, [
-      net,
-    ])
-  ).rejects.toThrow("isn't a message of Test Ana");
+  const react = (onMessage: string, events = net) =>
+    resolveDraft({ ...base, onMessage, reaction: "👍" }, NOW, [events]);
+  expect((await react("m2")).quoted?.sender).toBe("me");
+  // A reaction's message is all he sees of it: stamped whole, its file too, however old (#807).
+  expect((await react(ana().id)).quoted?.text).toHaveLength(400);
+  const files = [{ mime: "image/jpeg", name: "boat.jpg", ref: "x:9" }];
+  const old = ana({ at: "2026-01-02T08:00:00Z", files, text: "" });
+  expect((await react(ana().id, source("sendnet", [old]))).quoted).toEqual({
+    file: { kind: "photo", name: "boat.jpg" },
+    sender: "ana-handle",
+    text: "",
+  });
+  // One deleted for everyone, or dated after the card, is refused (#807).
+  const gone = (over: Partial<SourceEvent>) =>
+    react(ana().id, source("sendnet", [ana(over)]));
+  await expect(gone({ deleted: true })).rejects.toThrow("deleted for");
+  await expect(gone({ at: "2026-11-19T08:00:00Z" })).rejects.toThrow("after");
+  await expect(react("sendnet:!other/$e9")).rejects.toThrow(
+    "isn't a message of Test Ana"
+  );
 });
 
 test("his card shows the chat's last 3 messages within 90 days before it was asked, oldest first: sender, words, first file; no calls", async () => {
