@@ -138,10 +138,12 @@ extension Setup {
         added.append(String(integration.id.dropFirst("source:".count)))
       }
     }
-    await addSources(added)
-    if added.contains("photos"), !hasDescribePhotos {
-      await writeSettings(["describePhotos": ["from": Self.localToday()]])
-    }
+    // One write: Photos and the day its describing starts land together or not at all.
+    await addSources(
+      added,
+      with: added.contains("photos") && !hasDescribePhotos
+        ? ["describePhotos": ["from": Self.localToday()]] : [:]
+    )
     if !added.isEmpty || googleConnected {
       await supervisor.restart()
     }

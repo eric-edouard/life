@@ -312,12 +312,12 @@ final class Setup {
   /// The one way setup adds sources: on settings read fresh, since the helper writes them too (`life init`, a linked
   /// network). True when it wrote any not there yet.
   @discardableResult
-  func addSources(_ names: [String]) async -> Bool {
+  func addSources(_ names: [String], with extra: [String: Any] = [:]) async -> Bool {
     guard !names.isEmpty else { return false }
     await readSettings(refreshVoice: false)
     let new = names.filter { !sources.contains($0) }
     guard !new.isEmpty else { return false }
-    return await writeSettings(["sources": sources + new])
+    return await writeSettings(extra.merging(["sources": sources + new]) { _, own in own })
   }
 
   /// What voice says of itself (`life voice status`): its ElevenLabs key is set when it says so.
