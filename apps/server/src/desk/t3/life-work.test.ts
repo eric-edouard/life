@@ -169,7 +169,7 @@ test("through the door: the main session alone, on his own words, sends it once 
       // The thread is told how the finished work names itself, so Life knows when it is live.
       const id = ID_IN.exec(await call(main, words))?.[0] ?? "";
       expect(sends()).toContain(
-        `"${id}" to apps/server/src/desk/t3/life-work-shipped.json`
+        `"${id}" to \`apps/server/src/desk/t3/life-work-shipped.json\``
       );
       // His yes to be told: the main session's alone, on his words, kept under his ask.
       const follow = (agent: string, said: string) =>

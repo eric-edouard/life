@@ -2,6 +2,10 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { appendJsonl } from "../../core/files";
+import { CORRECTIONS } from "../../memory/memory-files";
+import { Correction } from "../../records/observation";
+import { blankDeletedThreadEntries } from "../main-session/thread-deletions";
 import { openEntry } from "../main-session/thread-entries";
 import { setup } from "../test-desk";
 import { lifeWorkIdOf } from "./life-work";
@@ -98,14 +102,27 @@ test("told once it runs where it changed, once, never while the phone lacks it, 
   ]);
 });
 
-test("his yes deleted: marked told, no entry", async () => {
+test("his yes deleted: its line goes, never told", async () => {
   const { desk, yes } = handed();
   const mac = lifeWorkIdOf("ask 2");
-  followLifeWork(desk, mac, "x", yes);
-  desk.db.run("update thread_entry set deleted_at = ? where id = ?", [
-    "2026-01-06T00:00:00Z",
-    yes,
+  followLifeWork(desk, mac, "Place cards open in Maps", yes);
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: new Date().toISOString(),
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: [`thread:${yes}`],
+      said: "0123456789abcdef",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
   ]);
+  blankDeletedThreadEntries(desk.db);
+  expect(desk.db.query("select what from life_work_follow").get()).toEqual({
+    what: "",
+  });
   await tellLiveLifeWork(
     desk,
     () => Promise.resolve([]),

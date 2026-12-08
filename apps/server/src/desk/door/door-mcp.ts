@@ -79,8 +79,8 @@ import {
 import {
   askLifeRefOf,
   changedOn,
-  entryOfTurn,
   hisAskRefOf,
+  hisWordsEntryOf,
   hisWordsIn,
   isSpokenWords,
   keepAct,
@@ -653,8 +653,8 @@ export function doorServer(desk: Desk, id: string) {
         what: z.string().trim().min(1).max(200),
       }),
       ({ id: work, said, what }, _, turn) => {
-        hisWordsOf(turn, said);
-        const entry = entryOfTurn(desk, turn?.id);
+        // The entry of the ask holding his yes: the turn's own, or one steered into it.
+        const entry = hisWordsEntryOf(desk, turn?.id, said);
         if (entry === undefined) {
           throw new Error("Not done: no ask of his holds this turn.");
         }

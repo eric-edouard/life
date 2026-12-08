@@ -11,9 +11,11 @@ import {
 } from "./main-session";
 import {
   hisAskRefOf,
+  hisWordsEntryOf,
   hisWordsIn,
   isSpokenWords,
 } from "./main-session-turn-state";
+import { askEntryOf } from "./thread-entries";
 
 // Steering (Nod's, 3 Dec 2026; every ask, his ruling of 4 Dec 2026): his ask while the main session's turn opens or runs
 // goes into that turn; only a runtime that refuses it makes it wait. Made-up words.
@@ -131,6 +133,12 @@ test("a steered ask's words are the turn's `said` while it runs; Stop under its 
     "Tuesday, not Monday"
   );
   expect(hisWordsIn(t.desk, turn, "Book the plumber")).toBe("Book the plumber");
+  // Each one's own entry (an act on the steered ask, like a yes to be told when work is live, is kept under it).
+  const steeredEntry = hisWordsEntryOf(t.desk, turn, "Tuesday, not Monday");
+  expect(steeredEntry).toBe(askEntryOf(t.desk.db, "k-2")?.id);
+  expect(hisWordsEntryOf(t.desk, turn, "Book the plumber")).not.toBe(
+    steeredEntry
+  );
   expect(await stopMainSession(t.desk, "k-2")).toBeUndefined();
   onItsWay.resolve();
   expect(await first).toMatchObject({ kind: "error" });

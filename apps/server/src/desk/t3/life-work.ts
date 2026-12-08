@@ -20,10 +20,6 @@ export const readLifeWork = (isOwn = isOwnLife()) =>
 /** Life work's id, which its last PR names where it runs (`life-work-shipped.json`): 10 hex of its handoff's key. */
 export const lifeWorkIdOf = (key: string) => `lw_${digest("sha256", key, 10)}`;
 
-/** What the thread is told to do once the work is done, so Life knows when it is live. */
-const shippedLineOf = (id: string) =>
-  `When this work is done, its last PR adds "${id}" to apps/server/src/desk/t3/life-work-shipped.json, listing where it runs: "mac" (Life.app, its server, prompts), "phone" (the phone app), or both. A revert takes it out.`;
-
 /**
  * `hand_life_work` for an ask (`key`: the caretaker's complaint, or the main session's ask, `hisAskRefOf`): `brief` to
  * his `ui` or `core` Life work thread, once per ask, across restarts (`life_work_handoff`): a repeat gets the first
@@ -64,7 +60,7 @@ export async function handLifeWork(
     await sendT3(
       t3,
       thread,
-      `${briefText("life-work-opening.v1")}\n\n${brief}\n\n${shippedLineOf(lifeWorkIdOf(key))}`
+      `${briefText("life-work-opening.v1", [], { lifeWorkId: lifeWorkIdOf(key) })}\n\n${brief}`
     );
   } catch (e) {
     const error = unconfirmed((e as Error).message.slice(-200));
