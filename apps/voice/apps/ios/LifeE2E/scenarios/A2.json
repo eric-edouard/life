@@ -1,0 +1,16 @@
+{
+  "name": "A short answer leads with its fact, and its web source opens in the browser",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_thread": "e2e/person_ask.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [],
+  "text": "# 12:00\n\nThe booking lists only check-in after 2:00 PM; the hotel's own page gives checkout at noon.\n\n[Hotel policy](https://example.com/policy) · [Your booking](life:unit_test-booking)"
+}
