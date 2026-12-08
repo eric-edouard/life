@@ -477,6 +477,21 @@ const readDismissedChecks = () =>
     )
   );
 
+/** A card as he is shown it: its `life:` links (`lifeLinksOf`) and each option's answer icon (`answerIconOf`), worked out when read. Pure. */
+export const shownCardOf = <
+  O extends Parameters<typeof answerIconOf>[0],
+  C extends { context: string | null; options: readonly O[] },
+>(
+  card: C & { options: readonly O[] }
+) => ({
+  ...card,
+  lifeLinks: lifeLinksOf(card.context),
+  options: card.options.map((o) => {
+    const icon = answerIconOf(o);
+    return icon ? { ...o, icon } : o;
+  }),
+});
+
 export const decisionsOf = (inputs: DecisionInputs): Decision[] => {
   const c = ctxOf(inputs);
   const matterOf = matterFinderOf(inputs.matters);
@@ -496,20 +511,15 @@ export const decisionsOf = (inputs: DecisionInputs): Decision[] => {
           (id) => inputs.where.has(id),
           quote
         );
-        const card = {
+        const card = shownCardOf({
           ...check,
           context,
-          lifeLinks: lifeLinksOf(context),
           matter:
             cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null,
           onMatters: check.ridesOn.matterIds.flatMap(
             (id) => cardMatterOf(byId.get(id)) ?? []
           ),
-          options: check.options.map((o) => {
-            const icon = answerIconOf(o);
-            return icon ? { ...o, icon } : o;
-          }),
-        };
+        });
         return {
           ...withComplaintFields(card, inputs.fixing, basis, quote?.text),
           day,
