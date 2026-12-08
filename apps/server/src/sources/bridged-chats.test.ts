@@ -294,6 +294,19 @@ test("the list: each chat once with its newest message, newest incoming and memb
   ).toEqual(["export-chat"]);
 });
 
+test("bridged-pre-chat-tables-archive: an archive no copier reopened since it learned stickers, reactions and details reads them as empty", () => {
+  const { archive, copy, reads, text } = setUp();
+  text("before the update");
+  copy();
+  openBridged("line", archive).run(
+    "drop table stickers; drop table reactions; drop table message_details"
+  );
+  expect(reads.chatList(new Date(0)).map((c) => c.last.text)).toEqual([
+    "before the update",
+  ]);
+  expect(reads.changed({}).ids).toEqual([idOf(1)]);
+});
+
 test("pages and the list leave out what the bridge backfilled before a cutover", () => {
   const { archive, copy, reads, text } = setUp();
   text("backfilled", ANA, {}, T0 + 1000);

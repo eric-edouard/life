@@ -11,7 +11,12 @@ import {
   type ReadThrough,
   stickerFormatOf,
 } from "../records/chat-message";
-import { ARCHIVE, archiveDb, archivedMessageId } from "./archived";
+import {
+  ARCHIVE,
+  archiveDb,
+  archivedMessageId,
+  messageDetailsOf,
+} from "./archived";
 import {
   chatFileKindOf,
   chatListOf,
@@ -22,6 +27,7 @@ import {
   readChatsActive,
   readRowsPast,
   textVersionsOf,
+  withMissingTablesEmpty,
   withReadOnlyDb,
 } from "./chat-reads";
 import type { MessagingReads } from "./contract";
@@ -82,7 +88,14 @@ const parse = <T>(json: string | null | undefined, fallback: T): T =>
   json ? (JSON.parse(json) as T) : fallback;
 
 const withArchive = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
-  withReadOnlyDb(archiveDb("whatsapp", ctx.archive), read, none);
+  withReadOnlyDb(
+    archiveDb("whatsapp", ctx.archive),
+    (db) => {
+      withMissingTablesEmpty(db, messageDetailsOf("id"));
+      return read(db);
+    },
+    none
+  );
 
 /** The app's own store, read-only; none when it isn't on this Mac. */
 const withStore = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>

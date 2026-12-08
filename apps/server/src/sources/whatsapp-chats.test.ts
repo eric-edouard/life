@@ -267,3 +267,44 @@ test("a portal room is its chat's canonical key; changed names the chats and mes
   expect(first).toMatchObject({ chats: [BEN], ids: [id(BEN_LID, "L1")] });
   expect(reads.changed(first.to)).toEqual({ chats: [], ids: [], to: first.to });
 });
+
+test("whatsapp-export-read-ids: an export row's id holds '/'; paging across a shared minute, around, versions and its file all find it", () => {
+  const { add, archive, reads } = setUp();
+  const CHAT = "export:ab12";
+  const row = (n: number) => `${CHAT}/${T0}/${n}`;
+  for (const n of [1, 2, 3]) {
+    add(CHAT, row(n), 0, `m${n}`);
+  }
+  add(CHAT, row(3), 0, "m3 edited", { seen: 5 });
+  add(CHAT, row(4), 1, "report.pdf", { media: "report.pdf", type: 8 });
+  Bun.write(join(archive, "media", "report.pdf"), "%PDF");
+  const seen: string[] = [];
+  let before: { at: string; id: string } | undefined;
+  for (;;) {
+    const [one] = reads.page(CHAT, { before }, 1);
+    if (!one) {
+      break;
+    }
+    seen.push(one.id);
+    before = { at: one.at, id: one.id };
+  }
+  expect(seen).toEqual([4, 3, 2, 1].map((n) => id(CHAT, row(n))));
+  expect(
+    reads.page(CHAT, { around: id(CHAT, row(2)) }, 3).map((m) => m.text)
+  ).toContain("m2");
+  expect(reads.versions(CHAT, id(CHAT, row(3))).map((v) => v.text)).toEqual([
+    "m3",
+    "m3 edited",
+  ]);
+  expect(reads.fileOf(CHAT, id(CHAT, row(4)), { file: 0 })?.name).toBe(
+    "report.pdf"
+  );
+});
+
+test("an archive not reopened since it learned message_details reads as if it had none", () => {
+  const { add, db, reads } = setUp();
+  add(BEN, "O1", 0, "old");
+  db.run("drop table message_details");
+  expect(reads.changed({}).ids).toEqual([id(BEN, "O1")]);
+  expect(reads.page(BEN, {}, 5).map((m) => m.text)).toEqual(["old"]);
+});

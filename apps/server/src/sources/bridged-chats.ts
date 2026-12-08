@@ -7,7 +7,15 @@ import {
   stickerFormatOf,
 } from "../records/chat-message";
 import type { SourceEvent } from "../records/source";
-import { ARCHIVE, archiveDb, archivedMessageId } from "./archived";
+import {
+  ARCHIVE,
+  archiveDb,
+  archivedMessageId,
+  BRIDGED_CHAT_TABLES,
+  DELETED_OF_SHOWN,
+  messageDetailsOf,
+  SHOWN_VERSIONS,
+} from "./archived";
 import { CALL_CONTEXT, withCalls } from "./bridge-calls";
 import { asReadOf, bridgeContextOf } from "./bridged";
 import { readBridgedThrough, readRoomMembers } from "./bridged-read-through";
@@ -22,6 +30,7 @@ import {
   readChatsActive,
   readRowsPast,
   textVersionsOf,
+  withMissingTablesEmpty,
   withReadOnlyDb,
 } from "./chat-reads";
 import type { MessagingReads } from "./contract";
@@ -103,14 +112,10 @@ interface Preview {
   url: string | null;
 }
 
-/** The latest version of each message `read` takes (alias `m`): the newest with text or not deleted, its newest files, when a redaction deleted it. */
-const VISIBLE = `select m.id, m.eventId, m.chat, m.sender, m.senderName, m.fromMe, m.at, m.type, m.text,
-    (select f.files from files f where f.chat = m.chat and f.eventId = m.eventId order by f.rowid desc limit 1) as files,
-    (select d.seenAt from messages d where d.chat = m.chat and d.eventId = m.eventId and d.deleted = 1
-      order by d.rowid limit 1) as deletedAt
-  from messages m
-  where m.rowid = (select max(x.rowid) from messages x
-      where x.chat = m.chat and x.eventId = m.eventId and (x.text <> '' or not x.deleted))`;
+/** The version of each message `read` shows (`SHOWN_VERSIONS`), with when it was deleted. */
+const VISIBLE = `select m.id, m.eventId, m.chat, m.sender, m.senderName, m.fromMe, m.at, m.type, m.text, f.files,
+    (select min(d.deletedSeenAt) ${DELETED_OF_SHOWN}) as deletedAt
+  ${SHOWN_VERSIONS}`;
 
 const parse = <T>(json: string | null | undefined, fallback: T): T =>
   json ? (JSON.parse(json) as T) : fallback;
@@ -134,7 +139,17 @@ function sideSql(side: PageSide, alias: string, key: string) {
 }
 
 const withArchive = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
-  withReadOnlyDb(archiveDb(ctx.source, ctx.archive), read, none);
+  withReadOnlyDb(
+    archiveDb(ctx.source, ctx.archive),
+    (db) => {
+      withMissingTablesEmpty(
+        db,
+        `${BRIDGED_CHAT_TABLES}; ${messageDetailsOf("eventId")}`
+      );
+      return read(db);
+    },
+    none
+  );
 
 const streamOf = (ctx: Ctx, id: string) =>
   Number(idPartsOf(ctx.source, id)?.key);
@@ -298,7 +313,6 @@ function messagePartsOf(
     d.findLast((x) => x.preview)?.preview,
     null
   );
-  const isDeleted = r.deletedAt !== null && (r.text !== "" || files.length > 0);
   let shownKind = kindOfFiles(files, Boolean(preview));
   if (call) {
     shownKind = "call";
@@ -307,7 +321,7 @@ function messagePartsOf(
   }
   return {
     call: call ?? null,
-    deleted: isDeleted ? { at: r.deletedAt as string } : null,
+    deleted: r.deletedAt === null ? null : { at: r.deletedAt },
     edited: editedOf(db, r, d),
     files,
     kind: shownKind,

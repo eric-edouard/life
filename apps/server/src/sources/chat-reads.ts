@@ -34,6 +34,25 @@ export function withReadOnlyDb<T>(
   }
 }
 
+const CREATE_TABLE = /create table if not exists (\w+)/;
+
+/**
+ * Reads an archive no copier has opened since Life learned `schema`'s tables (`create table if not exists …`
+ * statements; a stale export-only archive, a removed bridge's) as if each were empty: each one missing gets an empty temp
+ * table of its shape, in this read-only connection only.
+ */
+export function withMissingTablesEmpty(db: Database, schema: string) {
+  const isTable = db.query<unknown, [string]>(
+    "select 1 from sqlite_master where type = 'table' and name = ?"
+  );
+  for (const statement of schema.split(";")) {
+    const name = CREATE_TABLE.exec(statement)?.[1];
+    if (name && !isTable.get(name)) {
+      db.run(statement.replace("create table", "create temp table"));
+    }
+  }
+}
+
 /** The next rows of `table` past `from`'s, `columns` beside their rowid; `to` moves on to the last one read. */
 export function readRowsPast<R>(
   db: Database,
@@ -195,10 +214,13 @@ export const kindOfFiles = (
 export const fingerprintOf = (parts: unknown) =>
   digest("sha256", JSON.stringify(parts), 16);
 
-/** The parts of a read id `<source>:<chat>/<id>` (`archivedMessageId`): its chat key and the id in it. */
+/**
+ * The parts of a read id `<source>:<chat>/<id>` (`archivedMessageId`): its chat key and the id in it. A chat key holds no
+ * `/` (a room, a JID, an export's `export:<hex>`); an id may (a WhatsApp export row's `export:<hex>/<ms>/<n>`).
+ */
 export const idPartsOf = (source: string, id: string) => {
-  const at = id.lastIndexOf("/");
-  return id.startsWith(`${source}:`) && at > source.length
+  const at = id.indexOf("/", source.length + 1);
+  return id.startsWith(`${source}:`) && at > source.length + 1
     ? { chat: id.slice(source.length + 1, at), key: id.slice(at + 1) }
     : undefined;
 };

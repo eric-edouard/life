@@ -330,14 +330,24 @@ export const EXPORT_ROW = "m.eventId like 'export:%'";
 /** The same in an archive of its own shape, whose messages key on `id` (WhatsApp's, where an export's chat is one id). */
 export const EXPORT_ROW_ID = "m.id like 'export:%'";
 
-/** From a Matrix-shaped archive: of each message's versions, the latest with a text or not deleted (a photo has no text), with its latest files. */
-export const LATEST_VERSIONS = `select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type, m.text, f.files,
-    exists (select 1 from deleted d where d.chat = m.chat and d.eventId = m.eventId) as deleted
-  from messages m left join files f on f.rowid = (select max(rowid) from files x
+/**
+ * From a Matrix-shaped archive (alias `m`): of each message's versions, the one `read` shows, the latest with a text or
+ * not deleted (a photo has no text), with its latest files (`f`). Every reader of a shown message builds on it (`read`'s
+ * `LATEST_VERSIONS`, Messaging's page): his cuts are offsets into this text, so a page and `read` must agree on it.
+ */
+export const SHOWN_VERSIONS = `from messages m left join files f on f.rowid = (select max(rowid) from files x
     where x.chat = m.chat and x.eventId = m.eventId)
-  where m.at >= ?
-    and m.rowid = (select max(x.rowid) from messages x
+  where m.rowid = (select max(x.rowid) from messages x
       where x.chat = m.chat and x.eventId = m.eventId and (x.text <> '' or not x.deleted))`;
+
+/** The `deleted` view's rows of a shown message (alias `m`): it was deleted when there is one. */
+export const DELETED_OF_SHOWN =
+  "from deleted d where d.chat = m.chat and d.eventId = m.eventId";
+
+/** `SHOWN_VERSIONS` as `read` takes them, from `?` on. */
+export const LATEST_VERSIONS = `select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type, m.text, f.files,
+    exists (select 1 ${DELETED_OF_SHOWN}) as deleted
+  ${SHOWN_VERSIONS} and m.at >= ?`;
 
 /**
  * What a bridged archive keeps beside its messages (`sources/bridged-details.ts`; his OK, 8 Dec 2026): one row per
