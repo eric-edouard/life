@@ -402,10 +402,18 @@ test("every kind's push: the words, the category, and no id or word of ours besi
 });
 
 test("the route takes a kind and its id, and refuses any word or a badge", async () => {
-  storePushToken(env.db, PUSH_TOKEN);
   const app = appWith(pusher());
+  // With no phone to reach, the push is stored and said unsent (#2603).
+  const unsent = await post(app, { kind: "decision.new", pushId: PUSH_ID });
+  expect(await unsent.json()).toEqual({
+    reason: "no_token",
+    sent: false,
+    stored: true,
+  });
+  storePushToken(env.db, PUSH_TOKEN);
   const taken = await post(app, { kind: "decision.new", pushId: PUSH_ID });
   expect(taken.status).toBe(200);
+  expect(await taken.json()).toEqual({ sent: true, stored: true });
   expect(sentBody()).toMatchObject({ kind: "decision.new", pushId: PUSH_ID });
   const refused = await Promise.all(
     [

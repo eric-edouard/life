@@ -1986,7 +1986,7 @@ Reply with ONLY one JSON object, no prose, no code fence, the ids as given:
 | Used when | By day on arrival (`describeFilesOnArrival`), at night for recent files (`gather`), and in an Instagram import. |
 | Called from | [apps/server/src/memory/message-files.ts](../apps/server/src/memory/message-files.ts) |
 | Frame | [A model call](#ask-frame) |
-| Shown | Input: the files (id, name, type), each image attached. |
+| Shown | Input: the files (id, name, type, pages), each image attached (a scanned PDF: its first pages). |
 | Parts | `mayKeep` |
 | Params | `{{language}}`, `{{owner}}` |
 

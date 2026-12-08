@@ -17,6 +17,7 @@ import {
   readPhonePushFailing,
 } from "../../sources/voice-server/voice-server-push";
 import type { Need } from "../needs";
+import { localDate } from "../zones";
 
 // The fix asks (the v4 plan, bundle E): what is broken and needs him, written by code from a fixed list, never by a
 // model: a network's bridge signed out or never linked, and the month's amount about to be passed. The caretaker takes what is not on
@@ -106,7 +107,7 @@ export function fixesOf(
     ...(phonePush
       ? [
           {
-            context: `Since ${phonePush.since.slice(0, 10)}, none of Life's notifications reached your phone (${phonePush.reason}), so new cards came silently. Opening Life on your phone gives it a fresh address; this goes once one reaches it.`,
+            context: `Since ${localDate(phonePush.since)}, none of Life's notifications reached your phone (${phonePush.reason}), so new cards came silently. Opening Life on your phone gives it a fresh address; this goes once one reaches it.`,
             options: ["later"] as const,
             question: "Open Life on your phone once.",
             ref: `fix:phone-push/${phonePush.since}`,

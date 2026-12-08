@@ -108,7 +108,7 @@ export async function sendPush(
     });
     return response.status === 200
       ? { sent: true }
-      : { reason: reason ?? String(response.status), sent: false };
+      : { reason: reason || String(response.status), sent: false };
   } catch (error) {
     record(db, "apns.failed", { ...logged, error: String(error) });
     return { reason: "failed", sent: false };
