@@ -56,6 +56,21 @@ import XCTest
     }
 }
 
+/// MS2: a `msg:` link in an answer still opens the message as evidence (one `fetch`), on Life: never Messaging's chat page
+/// (spec §9.1). The `chat:` links' flows come with the chat wire (piece C3b).
+@MainActor final class MS2MessageLinkKeepsEvidenceTests: FlowTest {
+    func testAMessageLinkOpensEvidence() {
+        launch("MS2")
+        askLife()
+        let link = app.links["in her message"]
+        appears(link, "the message's link")
+        link.tap()
+        poll("the message read") { self.calls().contains { $0["tool"] as? String == "fetch" } }
+        XCTAssertFalse(element(AID.messagingList).exists, "Messaging, not shown")
+        XCTAssertTrue(answers().isEmpty)
+    }
+}
+
 /// C1: Send on a draft: one call, one key, then the row is Settled.
 @MainActor final class C1SendADraftTests: FlowTest {
     func testSendADraft() {

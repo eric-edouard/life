@@ -4384,7 +4384,7 @@ push selected meanwhile as its `target`), the thread-covers pins, and the picks 
 
 **Unfinished in PR C until C3b (A and B on main):** the list's rows, pinned and "Archived (N)", search, swipes and
 menus, the badge, `.chatPage` and `.archivedChats` with their callers, `AID.chatRow` and `chatSearch`, Settings →
-Messaging with `SettingsKey.messaging` and S13, and the first-paint measure. They stay PR C's scope (decisions.md:
+Messaging with `SettingsKey.messaging` and S13, the first-paint measure, and the E2E over the chat wire (piece C9 shipped only the `msg:` flow, MS2): `FakeLife`'s held `events/poll` and `/chat-files/` route, the scenarios reading `read_chat_list*` and `read_chat_page*`, and the `chat:` link flows, since nothing calls those reads or opens a `chat:` link before C3b and this branch's base holds no chat fixture. They stay PR C's scope (decisions.md:
 mute, archive, pin; search across all chats; a chat or a person, a setting; unread and mark read), each needs the
 chat wire or B's `messaging_rows` key, and PR C asks for no debt verdict and never merges until they are in: the
 tab's list shows its first load only inside the unmerged branch.

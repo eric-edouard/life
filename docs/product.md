@@ -128,6 +128,18 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   it (his ask of 6 Dec 2026). Life's "seen it done" is one line above the answers. While Life is looking, one busy answer stands in their
   place.
 - A phrase shown to someone fills the screen while the field and the top controls fade.
+- Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). It opens on Life after a
+  cold launch or 5 minutes or more away, else on the tab he left; a link or push opens on its own tab. A `chat:` link
+  (in an answer or a card's context) opens that chat in Messaging; a `msg:` link still opens the message as evidence.
+- Messaging lists his chats from every network Life reads on his Mac: a network filter, pinned chats first, then the
+  rest, and "Archived (N)" last; search finds chats and messages (newest first). Settings → Messaging's "Show chats
+  by" shows one row per chat or one per person. Pin, Mute, Archive, Read, Unread, Delete for me and Unhide are marks
+  in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
+  he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
+  with Copy and "Open in <app>". Messaging sends nothing yet: replies and reactions come with its composer.
+- Out of reach, every Messaging screen shows the same inline notice as the thread at the top of its content
+  ("Nothing is sent until your Mac answers", or "until you're online"), never a toast, and its marks are off; a
+  network signed out on his Mac keeps its Life-only marks.
 - When his Mac stops answering the phone's syncs for 2 minutes while the phone has a network, one notification says
   so ("Your Mac isn't answering"), and its next answer replaces it with "Your Mac is back" (his ask of 8 Dec 2026). The
   phone watches because a Mac that is down can't speak; it judges only when it runs, so without the Pendant waking it,
