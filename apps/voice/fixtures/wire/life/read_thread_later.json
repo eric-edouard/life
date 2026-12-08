@@ -55,6 +55,12 @@
             "id": "wait",
             "label": "Wait",
             "takes": null
+          },
+          {
+            "icon": "drop",
+            "id": "drop",
+            "label": "Drop",
+            "takes": null
           }
         ],
         "plan": null,

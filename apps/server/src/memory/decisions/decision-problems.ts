@@ -14,7 +14,12 @@ import { findMatter } from "../matters/matter-store";
 import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "../needs";
 import { lifeRefsOf } from "../refs";
 import type { AgentQuestion } from "./agent-question-lines";
-import { type Ask, isRedraftOf, type Option } from "./decision-request";
+import {
+  type Ask,
+  DROP_ICONS,
+  isRedraftOf,
+  type Option,
+} from "./decision-request";
 
 // What breaks a card's rules beyond its shape (`requestDecision`), in words the asking agent can fix, each naming the
 // ask page that explains it (`fetch("ask/<name>")`, `decision-request.ts`).
@@ -140,8 +145,6 @@ const TELL = /^tell the agent\b/i;
 const AGENT_CONTROL = /\b(stop|pause|restart|resume|kill)\b.*\bagent\b/i;
 /** A label after the first shares its row with two others: a third of the phone's row at its size. */
 const SHARED_ROW_CHARS = 14;
-/** The icons an `ends` option may take besides Life's done check: it drops the step or matter unwanted. */
-const DROP_ICONS: readonly string[] = ["drop", "no"];
 
 /** What breaks the one rule of a card's answers (`fetch("ask/options")`): 2 or 3 options, the first at most five words, the others short enough to share a row, no label twice, none repeating his own words or controlling the agent, and no icon of Life's acts; false when nothing does. */
 function answersProblemOf(ask: z.infer<typeof Ask>) {

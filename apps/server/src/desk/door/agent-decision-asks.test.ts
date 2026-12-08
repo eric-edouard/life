@@ -78,6 +78,47 @@ test("an agent's card is refused without `ask` or `recommended`, or with a `reco
   setSystemTime();
 });
 
+// Regression case `card-drop-for-good`: his card offered only "Send it" and "Not now" (a put-off), so nothing dropped it.
+test("a card with no plain no gets Life's Drop; one whose asker gave its no (by icon or id) gets none", async () => {
+  const { desk } = setup();
+  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
+  const optionsOf = async (
+    options: { icon?: "later" | "no"; id: string; label: string }[]
+  ) => {
+    const { id } = await askDecision(desk, on(desk, agent), {
+      ...FIELDS,
+      context: "What I read:\n- the chat",
+      deadline: ahead(DAY),
+      onSilence: null,
+      options,
+      question: `Pick ${options.map((o) => o.id).join(" ")}?`,
+      recommended: options[0]?.id,
+      title: `Card ${options.map((o) => o.id).join(" ")}`,
+    });
+    return agentQuestionsNow()
+      .find((x) => x.id === id)
+      ?.options.map((o) => o.id);
+  };
+  expect(
+    await optionsOf([
+      { id: "send", label: "Send it" },
+      { icon: "later", id: "not-now", label: "Not now" },
+    ])
+  ).toEqual(["send", "not-now", "drop"]);
+  expect(
+    await optionsOf([
+      { id: "go", label: "Go" },
+      { id: "decline", label: "No thanks" },
+    ])
+  ).toEqual(["go", "decline"]);
+  expect(
+    await optionsOf([
+      { id: "keep", label: "Keep" },
+      { icon: "no", id: "leave", label: "Leave it" },
+    ])
+  ).toEqual(["keep", "leave"]);
+});
+
 test("a plan is an optional body of any card: its steps and what they were gathered from reach his card", async () => {
   const { desk } = setup();
   const agent = register(desk, { brief: "Test brief", runtime: "fake" });
