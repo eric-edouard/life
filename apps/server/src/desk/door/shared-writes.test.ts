@@ -6,9 +6,8 @@ import { digest } from "../../core/hash";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
+import { doorToolsOf } from "../test-support/test-desk";
 import { register } from "./agent-actions";
-import { doorFetch } from "./desk-door";
-import { doorOf } from "./door-keys";
 
 // The nine writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
 // surface lists for them, name, description, schema and annotations, pinned as a digest of its `tools/list` entry. A
@@ -46,27 +45,15 @@ const desk: Desk = {
 
 type Listed = { name: string }[];
 
-async function doorTools() {
+/** The main session's door, which lists all nine. */
+function mainDoorTools() {
   const id = register(desk, {
     brief: "Test brief",
     folder: dir,
     runtime: "fake",
   });
-  const res = await doorFetch(desk)(
-    new Request(`http://127.0.0.1/mcp/${id}`, {
-      body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "tools/list" }),
-      headers: {
-        accept: "application/json, text/event-stream",
-        authorization: `Bearer ${doorOf(id).key}`,
-        "content-type": "application/json",
-      },
-      method: "POST",
-    })
-  );
-  const data = (await res.text())
-    .split("\n")
-    .find((l) => l.startsWith("data:"));
-  return JSON.parse(data?.slice(5) ?? "{}").result.tools as Listed;
+  desk.db.run("update agent set role = 'main' where id = ?", [id]);
+  return doorToolsOf(desk, id);
 }
 
 const digestsOf = (tools: Listed) =>
@@ -79,7 +66,7 @@ const digestsOf = (tools: Listed) =>
 test("each shared write lists exactly as before on the connector and at the door", async () => {
   const { json } = await rpc(await token(), "tools/list");
   const connector = digestsOf(json.result.tools);
-  const door = digestsOf(await doorTools());
+  const door = digestsOf(await mainDoorTools());
   expect(
     Object.fromEntries(
       Object.keys(SHARED_WRITES).map((name) => [

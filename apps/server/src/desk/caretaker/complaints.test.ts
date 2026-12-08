@@ -36,7 +36,7 @@ import { closeAssignmentRow, type Desk, openDesk } from "../store/desk-writes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as t3Seat from "../t3/t3-seat";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { markAllHanded } from "../test-support/test-desk";
+import { doorToolsOf, markAllHanded } from "../test-support/test-desk";
 import { caretakerBriefOf } from "./caretaker-brief";
 import { receiveComplaints } from "./complaint-intake";
 
@@ -345,8 +345,10 @@ test("the caretaker reads a complaint through its door only on the assignment th
   } finally {
     recorded.mockRestore();
   }
-  const told = await call("tell_agent", { agent: id, said: WORDS });
-  expect(told.content[0]?.text).toContain("the main session's alone");
+  // The main session's own acts are not on its door.
+  expect((await doorToolsOf(desk, id)).map((t) => t.name)).not.toContain(
+    "tell_agent"
+  );
 });
 
 test("on his own Life with his Life work threads set, the caretaker sends a cause in Life's code to them, once per complaint, on its words", async () => {

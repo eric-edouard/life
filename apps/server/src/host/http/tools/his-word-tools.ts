@@ -49,6 +49,7 @@ export const CORRECT_MEMORY = sharedWrite({
     fields: { correction: MEMORY_CORRECTION, said: SAID_AT_DOOR },
     omit: [...Object.keys(Fix.shape), "kind"],
   },
+  doorRoles: ["caretaker", "main"],
   input: Fix.extend({
     correction: MEMORY_CORRECTION.optional().describe(
       "memory: a Life correction as `bun life memory correct` takes it, e.g. {kind:'wrong', observations:['<obs_ or ep_ id>']}; on a whole matter, `matter` (its id) instead of `observations` or `steps`"
@@ -102,6 +103,7 @@ export const CORRECT_MEMORY = sharedWrite({
 
 export const DELETE_FROM_MEMORY = sharedWrite({
   access: "write",
+  doorRoles: ["main"],
   input: DeletionRequest,
   isHisOnly: true,
   name: "delete_from_memory",
@@ -126,6 +128,7 @@ export const DELETE_FROM_MEMORY = sharedWrite({
 // What he tells Life in a chat, only while the `told-life` source is on: off, nothing would read it.
 export const TELL_LIFE = sharedWrite({
   access: "reversible",
+  doorRoles: ["main"],
   input: TellLife,
   isHisOnly: true,
   isOffered: () => isSourceOn("told-life"),
@@ -148,6 +151,7 @@ export const CHANGE_SETTING = sharedWrite({
   door: {
     fields: { said: z.string().min(1).max(2000) },
   },
+  doorRoles: ["main"],
   input: SettingChange.extend({
     phone: PhoneSetting.optional(),
     said: z
@@ -212,6 +216,7 @@ export const CHANGE_SETTING = sharedWrite({
 // His directory, by his words: always on (it needs no source), his token only like `tell_life`.
 export const CHANGE_DIRECTORY_ENTRY = sharedWrite({
   access: "reversible",
+  doorRoles: ["main"],
   input: DirectoryEntryChange,
   isHisOnly: true,
   name: "change_directory_entry",

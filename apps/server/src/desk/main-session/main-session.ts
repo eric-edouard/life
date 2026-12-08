@@ -75,7 +75,7 @@ import {
 // reaches the same session and its conversation; an ask while one opens or runs steers it (`answer`). His presence on the Ask
 // Life screen keeps the session open (`keepMainSession`). Its answer is its Markdown, with Life's blocks
 // (`records/answer-blocks.ts`) checked before he sees them. It runs as one of his own sessions in full and acts on his
-// word with full power (his yes of 21 Nov 2026): its door's acts (`door-mcp.ts`) each take `said`, his words of this
+// word with full power (his yes of 21 Nov 2026): its door's acts (`main-session-tools.ts`, the shared writes) each take `said`, his words of this
 // ask found by `hisWordsIn`; the send guard still refuses its sends and his connector's writes, so anything outward in
 // his name stays a card he taps.
 

@@ -37,6 +37,9 @@ export interface WriteCaller extends Caller {
   word: "agent" | "complaint" | "his";
 }
 
+/** Which agents' door lists a tool: the main session's, the caretaker's, or a worker's (every other agent). */
+export type DoorRole = "caretaker" | "main" | "worker";
+
 /** What one surface shows of a shared write's `input`: without the fields in `omit`, with `fields` as that surface declares them. */
 interface SurfaceInput {
   fields?: z.ZodRawShape;
@@ -46,12 +49,13 @@ interface SurfaceInput {
 /**
  * A shared write: its `input`, every field its `run` reads (one only a surface shows optional there), and what each
  * surface shows of it (`connector`, `door`: `inputAt`); `says` and `access`, the connector's (the door gives its own
- * text when it registers it, every tool there but a read being a `write`).
+ * text when it registers it, every tool there but a read being a `write`); `doorRoles`, the agents whose door lists it.
  */
 export interface SharedWrite<S extends z.ZodObject>
   extends Omit<ToolDefinition<S>, "isData" | "run"> {
   connector?: SurfaceInput;
   door?: SurfaceInput;
+  doorRoles: readonly DoorRole[];
   run: (args: z.infer<S>, caller: WriteCaller) => ReturnType<Tool<S>>;
 }
 

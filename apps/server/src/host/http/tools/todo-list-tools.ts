@@ -35,6 +35,7 @@ export const CHANGE_TODO_ITEM = sharedWrite({
     fields: { said: z.string().min(1).max(8000) },
     omit: ["obs"],
   },
+  doorRoles: ["main"],
   input: ChangeTodoItemArgs,
   isOffered: () => isOn("todoList"),
   name: "change_todo_item",

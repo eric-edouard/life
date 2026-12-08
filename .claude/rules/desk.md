@@ -23,8 +23,9 @@ Every desk turn, a worker's or the main session's, goes through one path (`desk/
    events are handed to it, durably.
 3. **Steer**: a wake for a busy agent goes into its running turn, never a queue (`steerRunningTurns`; the main session's
    `steerIntoTurn`). Steered events are handed to the turn like its own.
-4. **Refuse**: the door asks before each tool whether this turn may call it (`turnRefusalOf`, `refuseWhileHisWordsUnread`):
-   never a finish or a card while his words wait unread.
+4. **Refuse**: an agent's door lists only its role's tools (`doorRoles`, `door-tool.ts`); before each, it asks whether
+   this turn may call it (`refusalOf`, `turn-refusal.ts`, turn state alone): the main session only on a turn of his
+   words, never a finish or a card while his words wait unread.
 5. **Settle** (`settleAgentTurn`, `closeTurnInTx`): one transaction ends the turn once, records its usage, and consumes
    (or, past `MAX_HANDED`, drops) only the events it was handed; with neither `set_wait` nor `finish`, one reminder,
    then the default wait.

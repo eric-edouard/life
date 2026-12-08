@@ -20,6 +20,7 @@ export const CHANGE_APPOINTMENT = sharedWrite({
   door: {
     fields: { said: z.string().min(1).max(8000) },
   },
+  doorRoles: ["main"],
   input: z.object({
     action: z.enum(["remove", "restore"]),
     appointment: AppointmentId,

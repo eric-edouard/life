@@ -252,7 +252,7 @@ export const CATALOG: Record<string, Entry> = {
   "memory-rule-matches": {
     input: "Input: the open matters and the new rule (said, scope, text).",
     subgroup: "Matters",
-    when: "When the owner records a rule (`record_instruction` → `applyRuleToOpenMatters`, `desk/door/door-mcp.ts`); also `life memory rule-matches` on a copy.",
+    when: "When the owner records a rule (`record_instruction` → `applyRuleToOpenMatters`, `desk/door/main-session-tools.ts`); also `life memory rule-matches` on a copy.",
   },
   "memory-situation": {
     input:

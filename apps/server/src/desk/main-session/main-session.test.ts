@@ -257,7 +257,7 @@ test("the door: his words by the local key stream NDJSON lines then the answer; 
   await Bun.sleep(5);
   const ref = t.fake.said[0]?.ref ?? "";
   t.fake.hear(ref, { kind: "words", text: "Hello." });
-  // On its turn, the door refuses it its tools.
+  // Its door lists no worker's tool: `finish` is unknown to it.
   const id = main()?.id ?? "";
   expect(openTurn(t.desk.db, id)?.cause).toBe("main_ask");
   const call = await fetchDoor(
@@ -276,7 +276,7 @@ test("the door: his words by the local key stream NDJSON lines then the answer; 
       method: "POST",
     })
   );
-  expect(await call.text()).toContain("acts only on a turn of his words");
+  expect(await call.text()).toContain("Tool finish not found");
   t.fake.exit(ref);
   const lines = (await res.text())
     .trim()
@@ -503,7 +503,7 @@ test("on his words the main session acts through its door: each act's `said` mus
   const caretaker = agentInRole(t.desk.db, "caretaker")?.id ?? "";
   expect(
     await callDoor(caretaker, "tell_agent", { agent: other, said: "x" })
-  ).toContain("the main session's alone");
+  ).toContain("Tool tell_agent not found");
   rmSync(dirname(DESK_STORE), { force: true, recursive: true });
 }, 30_000);
 
@@ -713,7 +713,7 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
   }
   expect(
     await callDoor(other, "tell_life", { said: "the test boiler is fixed" })
-  ).toContain("the main session's alone");
+  ).toContain("Tool tell_life not found");
 });
 
 test("a main session's run past its limit is cancelled; one that ignores the cancel has its session stopped; either ends \"I couldn't finish that.\"", async () => {
