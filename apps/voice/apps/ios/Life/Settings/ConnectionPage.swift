@@ -36,7 +36,7 @@ struct ConnectionPage: View {
                     Row(title: "Address") {
                         Text(address?.addressWords ?? "").font(.line).foregroundStyle(Palette.muted)
                     }
-                    if connection == .server, let mac = DeviceToken.macLink {
+                    if connection == .server, let mac = DeviceToken.app.macLink {
                         Row(title: "Link") { Text(mac.fingerprint).font(.line).foregroundStyle(Palette.muted) }
                     }
                 }

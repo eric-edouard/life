@@ -94,7 +94,7 @@ final class LifeStore {
     @ObservationIgnored private var hasReadSinceLaunch = false
 
     init(
-        tokens: any TokenStore = LifeToken(), api: (any LifeAPI)? = nil,
+        tokens: any TokenStore = LifeToken(defaults: AppGroup.defaults), api: (any LifeAPI)? = nil,
         approve: @escaping Approve = { try await LifeOAuth().pair($0) },
         cache: ReadCache = ReadCache(directory: URL.applicationSupportDirectory.appending(path: "lifelog/life-reads")),
         pictures: URL = AppGroup.pictures,

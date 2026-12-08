@@ -151,7 +151,7 @@ targets:
       properties:
         # The app group, read at run time (Shared/AppGroup.swift).
         LifeAppGroup: group.$(PHONE_BUNDLE_ID)
-        # The app's own bundle id, which names its Keychain service in every target that reads it (Keychain.swift).
+        # The app's own bundle id, which names its Keychain service in every target that reads it (`Keychain.app`, Kit MacLink).
         LifeBundleID: $(PHONE_BUNDLE_ID)
         # remote-notification: the server's silent push when a transcript or summary is ready.
         UIBackgroundModes: [bluetooth-central, processing, audio, remote-notification]
@@ -228,11 +228,8 @@ targets:
     platform: iOS
     sources:
       - NotificationService
+      # The app group's defaults, where Life's pairing (`LifeToken`) keeps its endpoint.
       - Shared/AppGroup.swift
-      - Life/Life/Keychain.swift
-      # The secret its Mac link key is derived from, shared with the app (`MacLinkSecret`).
-      - Life/Life/MacLinkSecret.swift
-      - Life/Life/LifeToken.swift
     dependencies:
       - package: LifeKit
         product: LifeConnector
@@ -249,7 +246,7 @@ targets:
     info:
       path: NotificationService/Info.plist
       properties:
-        # The app group and the app's id, read at run time (Shared/AppGroup.swift, Keychain.swift).
+        # The app group and the app's id, read at run time (Shared/AppGroup.swift, `Keychain.app`).
         LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         LifeBundleID: $(PHONE_BUNDLE_ID)
         CFBundleDevelopmentRegion: en
