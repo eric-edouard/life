@@ -4,7 +4,8 @@ An iPhone app (and a thin Android one) that keeps everything a wearable recorder
 records and turns it into searchable, listenable conversations, with a server that runs on the owner's Mac. One owner per install.
 
 - `apps/ios`: the app, the Watch app, widgets, and `Kit/`, the Swift package with the logic.
-- `apps/android`: the thin Android app: pairs, drains an Omi, sends raw pages.
+- `apps/android`: the thin Android app: pairs, drains an Omi, sends raw pages; the server renders them by Kit's
+  rules, ported in `apps/server/src/thin-phone/` (kept on purpose: Android is in the pipeline).
 - `apps/server`: Bun, Hono, Drizzle and one SQLite file, plus an audio folder.
 - `apps/mac-quiet`: the Mac helper (dictation ranges, model calls), run by Life.app's voice jobs (`apps/server/src/host/voice.ts`).
 - `apps/identity`: the optional Python speaker-embedding service.
@@ -13,7 +14,7 @@ records and turns it into searchable, listenable conversations, with a server th
 
 Folded into Life's repo on 24 Oct 2026 (Life's root `AGENTS.md`): one Bun workspace, one TypeScript config and one gate,
 `bun run check` at Life's root, which runs every step below (the Swift ones on a Mac when a branch touches the phone, the
-helper or what they read). The Android app is parked, outside the gate. Its TypeScript follows Life's base, which
+helper or what they read). The Android app is outside the gate. Its TypeScript follows Life's base, which
 adds the unused-code rules and drops voice's `exactOptionalPropertyTypes`. Commands run from Life's root; file paths in voice's docs are relative to this folder.
 
 Each app has its own `AGENTS.md`. Read `docs/architecture.md` before a change that crosses apps, and
@@ -32,7 +33,7 @@ bun run fix                                        # format (Biome and swift for
 bun run --cwd apps/voice/apps/server test src/feed.test.ts   # one server test file
 swift test --package-path apps/voice/apps/ios/Kit --scratch-path .build/kit --filter WireTests   # one Kit suite
 swift test --package-path apps/voice/apps/mac-quiet --scratch-path .build/mac-quiet  # the Mac helper
-(cd apps/voice/apps/android && ./gradlew testDebugUnitTest assembleDebug)   # the Android app (parked)
+(cd apps/voice/apps/android && ./gradlew testDebugUnitTest assembleDebug)   # the Android app (outside the gate)
 bun run ios:project                                # regenerate the Xcode project after editing project.yml
 bun run events --since 30m [prefix]                # the server's, the phone's and the Mac's events in time order
 ```

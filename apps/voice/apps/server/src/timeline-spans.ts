@@ -13,7 +13,7 @@ import {
 } from "@voice/db/schema";
 import { and, asc, eq, gte, inArray, ne } from "drizzle-orm";
 import { markDirty, overlapping } from "./grouping";
-import { unioned } from "./page-rules";
+import { unioned } from "./thin-phone/page-rules";
 
 export const Instant = z.iso.datetime({ offset: true });
 const Interval = z

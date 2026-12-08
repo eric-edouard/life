@@ -6,7 +6,7 @@
 import { env, InferenceSession, Tensor } from "onnxruntime-web";
 // biome-ignore lint/performance/noNamespaceImport: `bun build --compile` drops the named export
 import * as opus from "opus-decoder";
-import modelFile from "../models/silero-vad-v6.0-16k.onnx" with {
+import modelFile from "../../models/silero-vad-v6.0-16k.onnx" with {
   type: "file",
 };
 import type { LabelRequest } from "./page-audio";

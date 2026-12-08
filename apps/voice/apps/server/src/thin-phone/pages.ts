@@ -6,8 +6,8 @@ import type { Db } from "@voice/db";
 import { rawPages, sources } from "@voice/db/schema";
 import { and, between, eq, max } from "drizzle-orm";
 import { z } from "zod";
-import { type AudioStore, pagesKey, storeAudio } from "./audio-store";
-import { Sha256, sha256Hex } from "./config";
+import { type AudioStore, pagesKey, storeAudio } from "../audio-store";
+import { Sha256, sha256Hex } from "../config";
 import { labeledUntil } from "./page-labels";
 
 // What the phone sends beside the bytes (`PUT /sources/{id}/pages/{firstPage}`).

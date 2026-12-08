@@ -7,6 +7,7 @@ import { sql } from "drizzle-orm";
 import { latestSeqOf, VOICE_CHANGE_KINDS } from "./change-log";
 import { reportError } from "./diagnostics";
 import type { Card, readVoiceMap } from "./naming-queue";
+import { VOICE_MAP_WORKER_URL } from "./worker-urls";
 
 export const MAP_RETRY_DELAY = MIN / 2;
 
@@ -16,8 +17,6 @@ export interface QueueCache {
   items: () => Card[] | Promise<Card[]>;
   map: () => VoiceMap | null;
 }
-
-const WORKER_URL = new URL("./voice-map-worker.ts", import.meta.url).href;
 
 function workerSlot<T>(db: Db, kind: "items" | "projection", label: string) {
   let worker: Worker | null = null;
@@ -59,7 +58,7 @@ function workerSlot<T>(db: Db, kind: "items" | "projection", label: string) {
         if (!file) {
           throw new Error(`${label} requires a file-backed archive`);
         }
-        const w = new Worker(WORKER_URL);
+        const w = new Worker(VOICE_MAP_WORKER_URL);
         (w as unknown as { unref: () => void }).unref();
         w.onmessage = ({ data }: MessageEvent<{ seen: number; value: T }>) => {
           if (worker !== w) {

@@ -27,8 +27,10 @@ import {
   max,
   sql,
 } from "drizzle-orm";
-import type { AudioStore } from "./audio-store";
-import { record } from "./events";
+import type { AudioStore } from "../audio-store";
+import { record } from "../events";
+import { quietIn } from "../quiet-ranges";
+import { type SpanFacts, saveSpans } from "../timeline-spans";
 import {
   label,
   type PacketsOf,
@@ -51,8 +53,6 @@ import {
   subtracting,
   unioned,
 } from "./page-rules";
-import { quietIn } from "./quiet-ranges";
-import { type SpanFacts, saveSpans } from "./timeline-spans";
 
 // A missing page is waited for this long (the phone sends its pages in order), then labeling
 // goes on past it: a record the ring overwrote never comes.

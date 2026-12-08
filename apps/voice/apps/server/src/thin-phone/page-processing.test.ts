@@ -11,25 +11,25 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { oggOpusSeconds } from "./audio";
-import { type AudioStore, memoryAudioStore } from "./audio-store";
-import { sha256Hex } from "./config";
-import { cut, withdrawRows } from "./cutter";
-import { markDirty } from "./grouping";
+import { oggOpusSeconds } from "../audio";
+import { type AudioStore, memoryAudioStore } from "../audio-store";
+import { sha256Hex } from "../config";
+import { cut, withdrawRows } from "../cutter";
+import { markDirty } from "../grouping";
+import { storeTranscript, testDb } from "../testing";
+import { loadTurns, startsOf } from "../transcript";
+import { rebuildTurns } from "../turns";
 import { label, stopWorker } from "./page-audio";
 import { pageLabeler } from "./page-labels";
 import { pageProcessor } from "./page-processing";
 import { PACKET_MS } from "./page-rules";
 import { ingestState, storePages } from "./pages";
-import { storeTranscript, testDb } from "./testing";
-import { loadTurns, startsOf } from "./transcript";
-import { rebuildTurns } from "./turns";
 
 // The module itself, to watch what reaches Silero (`watching`).
 const pageAudio = await import("./page-audio");
 
 // fixtures/pages: made-up Omi records and what Kit's code makes of them (page-rules.test.ts).
-const dir = new URL("../../../fixtures/pages/", import.meta.url);
+const dir = new URL("../../../../fixtures/pages/", import.meta.url);
 const bin = new Uint8Array(
   await Bun.file(new URL("omi.bin", dir)).arrayBuffer()
 );

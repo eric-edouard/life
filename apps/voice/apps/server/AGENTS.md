@@ -1,7 +1,7 @@
 # apps/server
 
 Routes are in `src/routes/<domain>.ts` (Hono with Zod OpenAPI schemas); the logic is in `src/<domain>.ts`, tested
-beside it. The database is `packages/db` (`@voice/db`): the Drizzle schema of one SQLite file (`DATABASE_PATH`) in
+beside it; a thin phone's pipeline, Kit's rules ported on purpose, is `src/thin-phone/` (its `README.md`). The database is `packages/db` (`@voice/db`): the Drizzle schema of one SQLite file (`DATABASE_PATH`) in
 `src/schema`, the committed migrations in `src/migrations`, applied at boot, and `connect`. Nothing but the server
 uses it, and the notes below hold for it.
 Model calls go to the Mac over its socket (`mac-socket.ts`), and `openapi.json` is the contract the phone is checked
@@ -18,6 +18,8 @@ against. What the server owns and what the phone copies: `docs/sync.md`.
 
 ## Worth knowing
 
+- A Bun Worker's URL comes from `src/worker-urls.ts` and its file is an entrypoint in `scripts/build-server.ts`: the
+  compiled server gives every module the root's URL.
 - One process writes the file: a server holds `<file>.lock` (`@voice/db` `holdArchive`) and a second one exits before it
   migrates; scripts open it read-only
   (`connect(file, { readonly: true })`). Queries run
@@ -53,5 +55,5 @@ against. What the server owns and what the phone copies: `docs/sync.md`.
 - Events carry ids, states, counts and status codes, never transcript text. Every job's audio is kept in the audio store, a folder
   under `AUDIO_DIR` or an S3 bucket (`audio-store.ts`; keys are relative paths, never `..`): key
   `blocks/<sourceId>/<firstPage>-<sha>.ogg`, a joined job's too, `jobs/<sha256>.ogg` before blocks; a speech fragment's waits under `fragments/<sourceId>/<firstPage>-<sha>.ogg` until its block closes; a thin
-  phone's raw pages are batches under `pages/<sourceId>/<firstPage>-<sha>.bin` (`pages.ts`);
+  phone's raw pages are batches under `pages/<sourceId>/<firstPage>-<sha>.bin` (`thin-phone/pages.ts`);
   `apps/identity` gets excerpts for one request and keeps none.
