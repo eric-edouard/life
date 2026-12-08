@@ -18,7 +18,9 @@ public struct ChatOpen: Decodable, Sendable, Equatable {
     /// The app it opens in, read off the label ("WhatsApp" from "Open in WhatsApp", "LINE" from "Open LINE"): what a
     /// tap nothing took names ("WhatsApp isn't on this phone").
     public var appName: String {
-        for prefix in ["Open in ", "Open "] where label.hasPrefix(prefix) { return String(label.dropFirst(prefix.count)) }
+        for prefix in ["Open in ", "Open "] where label.hasPrefix(prefix) {
+            return String(label.dropFirst(prefix.count))
+        }
         return label
     }
 

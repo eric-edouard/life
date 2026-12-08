@@ -6,7 +6,9 @@ import Testing
 // Every network's bubble words, read on their fill in both themes. Life's own tokens, copied from `Palette.swift`
 // (fg, bg, paper) and `Metrics.Opacity.wash`: a draft and his earlier lines are Life's ink on the network's wash.
 private let fg = ChatColours.Pair(dark: 0xfff8ea, light: 0x0d0e11)
-private let grounds = [ChatColours.Pair(dark: 0x000000, light: 0xf3f4f5), ChatColours.Pair(dark: 0x131416, light: 0xfbfbfa)]
+private let grounds = [
+    ChatColours.Pair(dark: 0x000000, light: 0xf3f4f5), ChatColours.Pair(dark: 0x131416, light: 0xfbfbfa),
+]
 private let wash = 0.14
 
 private func luminance(_ hex: UInt32) -> Double {

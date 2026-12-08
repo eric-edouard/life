@@ -101,7 +101,8 @@ public struct MCPClient: Sendable {
 
     /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), while the card is his.
     func readCardFile(_ card: String, index: Int, at origin: URL? = nil, clientID: String? = nil) async throws -> Data {
-        try await files(method: "GET", path: "files/\(card)/\(index)", body: nil, type: nil, at: origin, clientID: clientID)
+        try await files(
+            method: "GET", path: "files/\(card)/\(index)", body: nil, type: nil, at: origin, clientID: clientID)
     }
 
     /// A chat file's bytes in one form (`GET /chat-files/<token>?form=`), at 60 s: a first `playable` may transcode
