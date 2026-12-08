@@ -72,11 +72,20 @@ import Wire
                     .scrollPosition($position)
                     if page == "aura" { EdgeView(state: state, aura: aura) }
                 }
-                .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(.dark)
+                .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(Self.scheme)
             } else {
                 CatalogGallery(groups: groups, close: close)
             }
         }
+
+        /// `-catalogScheme light` or `dark` draws the catalog in that theme, for screenshots of both; none follows the
+        /// system's.
+        static let scheme: ColorScheme? =
+            switch CommandLine.arguments.drop(while: { $0 != "-catalogScheme" }).dropFirst().first {
+            case "light": .light
+            case "dark": .dark
+            default: nil
+            }
 
         /// `-auraState still` starts the aura page on that state, for screenshots.
         private static var launchState: EdgeState {
@@ -197,7 +206,8 @@ import Wire
                     let marks: [Glyph.Mark] = [
                         .search, .mic, .send, .close, .fold, .offline, .mac, .open, .tick, .bubble, .calendar, .pin,
                         .doc,
-                        .person, .undo, .back, .stop, .clock, .card, .wave, .life, .bank,
+                        .person, .undo, .back, .stop, .clock, .card, .wave, .life, .bank, .pinned, .muted, .pause,
+                        .alert,
                     ]
                     FlowLayout(spacing: Metrics.Spacing.m) {
                         ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in Glyph(mark, size: 24) }
@@ -234,9 +244,16 @@ import Wire
                     }
                 },
                 Sample("LinkCard") {
-                    ForEach(["maps.apple.com", "doctolib.fr", "example.test"], id: \.self) { host in
+                    // Each site with what it would say: a place, an appointment, a host Life doesn't know.
+                    ForEach(
+                        [
+                            ("maps.apple.com", "Café Lune", "12 Rue Neuve, Lille"),
+                            ("doctolib.fr", "Thu 9:30", "Dr Martin, physiotherapy"),
+                            ("example.test", nil, "Opening hours and prices"),
+                        ], id: \.0
+                    ) { host, fact, line in
                         if let url = URL(string: "https://" + host) {
-                            LinkCard(url: url, line: "Sunday", keyFact: "10:00").allowsHitTesting(false)
+                            LinkCard(url: url, line: line, keyFact: fact).allowsHitTesting(false)
                         }
                     }
                     // A chat's link preview: only what the network sent.

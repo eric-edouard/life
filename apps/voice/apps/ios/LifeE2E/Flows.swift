@@ -537,3 +537,20 @@ import XCTest
         appears(element(AID.askFailure("dec_000000000042")), "the reason it did not go")
     }
 }
+
+/// M1: a Messaging filter pill, half off the row's edge, still takes a press by its label: it is a real button, and
+/// it scrolls whole into view (the gallery's sample).
+@MainActor final class M1FilterPillByLabelTests: FlowTest {
+    func testAFilterPillPressedByItsLabel() {
+        app.launchArguments = ["-catalog", "messaging"]
+        app.launch()
+        let telegram = app.buttons.matching(NSPredicate(format: "label == %@", "Telegram")).firstMatch
+        for _ in 0..<10 where !telegram.exists { app.swipeUp() }
+        appears(telegram, "the Telegram pill")
+        XCTAssertEqual(telegram.value as? String, "12 unread")
+        XCTAssertFalse(telegram.isSelected)
+        telegram.tap()
+        poll("Telegram picked") { telegram.isSelected }
+        poll("the picked pill whole on screen") { app.frame.contains(telegram.frame) }
+    }
+}

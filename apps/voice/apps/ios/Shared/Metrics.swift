@@ -62,7 +62,7 @@ public enum Metrics {
         public static let badge: CGFloat = 16
         public static let stackedFace: CGFloat = 20
         public static let headFace: CGFloat = 28
-        public static let sticker: CGFloat = 140
+        public static let sticker: CGFloat = 120
         public static let thumb: CGFloat = 260
         /// A video thumb's play disc.
         public static let playDisc: CGFloat = 56

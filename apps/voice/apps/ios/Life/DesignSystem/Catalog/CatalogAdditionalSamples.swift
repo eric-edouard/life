@@ -384,8 +384,10 @@
                                 .font(.line).messageSide(isMine: false)
                             MessageBubble(tone: .sent, look: look) { Text("Yes, see you there") }
                                 .font(.line).messageSide(isMine: true)
-                            MessageBubble(tone: .washed, look: look, isDashed: true) { Text("A draft, dashed until sent") }
-                                .font(.line).messageSide(isMine: true)
+                            MessageBubble(tone: .washed, look: look, isDashed: true) {
+                                Text("A draft, dashed until sent")
+                            }
+                            .font(.line).messageSide(isMine: true)
                         }
                     }
                 },
@@ -410,7 +412,7 @@
                             preview: "You: thanks!", draft: "8 works for me")
                         ChatListRow(
                             faces: [ana], networks: ["instagram"], name: "Lena Moreau", time: "1 Dec",
-                            preview: "🎤 Voice note 0:42", isMarkedUnread: true, isMuted: true)
+                            preview: "Voice message, 0:42", previewMark: .wave, isMarkedUnread: true, isMuted: true)
                         ChatListRow(
                             faces: [], networks: ["line"], name: "+66 81 234 5678", time: "30 Nov",
                             preview: "Missed call")
@@ -426,9 +428,12 @@
                                     ChatPageHead(
                                         faces: isTyping ? [ana] : group,
                                         name: isTyping ? "Lena Moreau" : "Climbing Sundays",
-                                        subline: "WhatsApp · 5 people",
-                                        networks: isTyping ? ["whatsapp", "imessage"] : ["whatsapp"],
-                                        isTyping: isTyping, open: ("WhatsApp", URL(string: "https://wa.me/")!))
+                                        subline: isTyping ? "WhatsApp" : "Telegram · Lena, Sara and 3 more",
+                                        networks: isTyping ? ["whatsapp", "imessage"] : ["telegram"],
+                                        isTyping: isTyping,
+                                        open: isTyping
+                                            ? ("WhatsApp", URL(string: "https://wa.me/")!)
+                                            : ("Telegram", URL(string: "https://t.me/")!))
                                 }
                         }
                         .frame(height: Metrics.listRow + Metrics.Spacing.l)
@@ -440,15 +445,13 @@
                 },
                 Sample("ReactionPills", route: ("messaging", 5)) {
                     MessageBubble(tone: .theirs, look: whatsapp) { Text("We start at 10") }.font(.line)
+                        .reactions([
+                            .init(emoji: "👍", who: ["You", "Sara"], isMine: true),
+                            .init(emoji: "😂", who: ["Lena Moreau"], isMine: false),
+                        ])
                         .messageSide(isMine: false)
-                    ReactionPills(reactions: [
-                        .init(emoji: "👍", who: ["You", "Sara"], isMine: true),
-                        .init(emoji: "😂", who: ["Lena Moreau"], isMine: false),
-                    ])
-                    .messageSide(isMine: false)
                     MessageBubble(tone: .sent, look: whatsapp) { Text("Yes") }.font(.line)
-                        .messageSide(isMine: true)
-                    ReactionPills(reactions: [.init(emoji: "❤️", who: ["Lena Moreau"], isMine: false)], isOnMine: true)
+                        .reactions([.init(emoji: "❤️", who: ["Lena Moreau"], isMine: false)], isOnMine: true)
                         .messageSide(isMine: true)
                 },
                 Sample("TypingDots", route: ("messaging", 6)) {
@@ -467,7 +470,7 @@
                     FileBubble(kind: .pdf, name: "Lease.pdf", size: 482_000, look: whatsapp, isMine: true)
                     FileBubble(
                         kind: .audio, name: "voice.ogg", look: whatsapp,
-                        voice: ("Voice message, 0:08", "I'll be a bit late, start without me"))
+                        voice: ("Voice message, 0:08", "I'll be a bit late, start without me", Self.sampleVoice, 8))
                     FileBubble(
                         kind: .photo, name: "IMG_2044.jpg", look: whatsapp, isPresent: false,
                         open: ("WhatsApp", URL(string: "https://wa.me/")!))
@@ -486,8 +489,8 @@
                     }
                 },
                 Sample("LoopingVideo", route: ("messaging", 9)) {
-                    // A GIF's loop from its page's file; none in the gallery, so the play mark it shows when it can't.
-                    LoopingVideo(url: URL(filePath: "/dev/null"))
+                    // A GIF's loop from its page's file; none in the gallery, so what it says when it can't play.
+                    LoopingVideo(url: URL(filePath: "/dev/null"), open: ("WhatsApp", URL(string: "https://wa.me/")!))
                         .frame(width: Metrics.Chat.thumb, height: Metrics.Chat.sticker)
                 },
                 Sample("CallLine", route: ("messaging", 10)) {
@@ -510,17 +513,49 @@
                     }
                 },
                 Sample("UnreadDivider", route: ("messaging", 13)) { UnreadDivider() },
+                Sample("OpenInAppLink", route: ("messaging", 14)) {
+                    OpenInAppLink(UICopy.openChat("WhatsApp"), url: URL(string: "https://wa.me/")!)
+                    OpenInAppLink("Check in Telegram", url: URL(string: "https://t.me/")!)
+                },
             ]
         }
 
-        /// A made-up photo: a symbol drawn on a tint.
+        /// A made-up photo: hills under a sky, a picture rather than a placeholder's mark.
         static let samplePhoto: Data? = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 300)).image {
             context in
-            UIColor.systemGray4.setFill()
+            UIColor(red: 0.55, green: 0.72, blue: 0.86, alpha: 1).setFill()
             context.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
-            UIImage(systemName: "mountain.2.fill")?.withTintColor(.systemGray).draw(
-                in: CGRect(x: 120, y: 70, width: 160, height: 160))
+            for (colour, top) in [
+                (UIColor(red: 0.42, green: 0.58, blue: 0.45, alpha: 1), 150.0),
+                (UIColor(red: 0.3, green: 0.46, blue: 0.33, alpha: 1), 200.0),
+            ] {
+                let hill = UIBezierPath()
+                hill.move(to: CGPoint(x: 0, y: 300))
+                hill.addLine(to: CGPoint(x: 0, y: top + 40))
+                hill.addQuadCurve(to: CGPoint(x: 400, y: top + 20), controlPoint: CGPoint(x: 180, y: top - 60))
+                hill.addLine(to: CGPoint(x: 400, y: 300))
+                colour.setFill()
+                hill.fill()
+            }
         }.jpegData(compressionQuality: 0.8)
+
+        /// A made-up voice note: eight seconds of silence (8 kHz, 8-bit mono WAV), so the disc plays and the words
+        /// light.
+        static let sampleVoice: URL? = {
+            let samples = 8 * 8000
+            var wav = Data("RIFF".utf8)
+            func put(_ value: UInt32, _ bytes: Int) {
+                withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0.prefix(bytes)) }
+            }
+            put(UInt32(36 + samples), 4)
+            wav.append(contentsOf: Data("WAVEfmt ".utf8))
+            put(16, 4); put(1, 2); put(1, 2); put(8000, 4); put(8000, 4); put(1, 2); put(8, 2)
+            wav.append(contentsOf: Data("data".utf8))
+            put(UInt32(samples), 4)
+            wav.append(Data(repeating: 128, count: samples))
+            let url = URL.temporaryDirectory.appending(path: "catalog-voice.wav")
+            return (try? wav.write(to: url)) == nil ? nil : url
+        }()
 
         /// A made-up animated GIF: a heart that beats, for ImageIO's frames.
         static let sampleAnimatedImage: Data = {

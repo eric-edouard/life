@@ -132,3 +132,25 @@ extension View {
             .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
     }
 }
+
+/// What leaves Life for the app that holds a chat or its file ("Open in WhatsApp", "Check in WhatsApp"): `ai` words and
+/// the open mark, one look wherever it shows, in a full tap target.
+public struct OpenInAppLink: View {
+    public let title: String
+    public let url: URL
+
+    public init(_ title: String, url: URL) { (self.title, self.url) = (title, url) }
+
+    public var body: some View {
+        Link(destination: url) {
+            HStack(spacing: Metrics.Spacing.xs / 2) {
+                Text(title).font(.lineStrong)
+                Glyph(.open, size: Metrics.Chat.badge)
+            }
+            .foregroundStyle(Palette.ai)
+            .frame(minHeight: Metrics.tapTarget)
+            .contentShape(.rect)
+        }
+        .accessibilityLabel(title)
+    }
+}

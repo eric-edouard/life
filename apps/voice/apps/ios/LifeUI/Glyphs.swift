@@ -8,7 +8,7 @@ public struct Glyph: View {
             person, undo, back,
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
             shield, copy, mail,
-            settings
+            settings, pinned, muted, pause, alert
 
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
@@ -78,6 +78,10 @@ public struct Glyph: View {
                 )
             case .moon: ("M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z", 1.8)
             case .pulse: ("M3 12h4l2.5-6 4 12 2.5-6H21", 1.8)
+            case .pinned: ("M9 3.5h6M10 3.5v5.5L7 13h10l-3-4V3.5M12 13v7.5", 1.8)
+            case .muted: ("M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18c0 0-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0M3.5 3.5l17 17", 1.8)
+            case .pause: ("M8.5 5.5v13M15.5 5.5v13", 2.4)
+            case .alert: ("M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7.5v5M12 16.4v0.2", 1.8)
             case .play: ("M8 6.5 18 12 8 17.5Z", 1.8)
             case .shield: ("M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z", 1.8)
             case .settings:

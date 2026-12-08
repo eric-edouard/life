@@ -21,6 +21,8 @@ public nonisolated enum Palette {
     public static let ai = token(dark: 0x9aa8ec, light: 0x33468f)
     public static let ok = token(dark: 0x78b88a, light: 0x2c7a4b)
     public static let on = token(dark: 0x000000, light: 0xf3f4f5)
+    /// What he hasn't read: a chat's count, its dot, its time. Plain ink, never `ai` (Life's guess) nor `flag`.
+    public static let unread = fg
     /// A line icon beside a row (components.md "Settings row"): `fg` at 85%.
     public static let icon = fg.opacity(0.85)
     /// A QR's paper, white in both themes: a code scans dark on white.

@@ -36,8 +36,8 @@ public struct DraftBlock: View {
     }
 
     private var look: ChatLook { ChatLook.of(draft.channel) }
-    /// Life's steps say it went: the shadow fades. One that may have gone stays drafted.
-    private var isSent: Bool { delivery == .handed || delivery == .sent }
+    /// Not yet handed to the app: dashed. Once it may have gone it is drawn solid, as the app may show it.
+    private var isDrafted: Bool { delivery == .notSent }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
@@ -121,6 +121,8 @@ public struct DraftBlock: View {
         }
     }
 
+    private var network: String { decision.head?.network ?? Channel.name(draft.channel) }
+
     /// Where the send stands, under his last bubble (or the mail) where the app draws its ticks: nothing while it waits
     /// for him.
     @ViewBuilder private var deliveryLine: some View {
@@ -141,8 +143,19 @@ public struct DraftBlock: View {
             }.foregroundStyle(Palette.ok)
                 .modifier(DeliveryLineStyle())
         case .mayHaveGone:
-            Text("May have gone").foregroundStyle(Palette.flag)
-                .modifier(DeliveryLineStyle())
+            // Never sent again from here: he checks the chat itself.
+            VStack(alignment: .trailing, spacing: 0) {
+                Label {
+                    Text("May have gone")
+                } icon: {
+                    Glyph(.alert, size: 12)
+                }
+                .foregroundStyle(Palette.flag)
+                if let url = decision.networkIdentity?.openUrl {
+                    OpenInAppLink("Check in \(Channel.app(network))", url: url)
+                }
+            }
+            .modifier(DeliveryLineStyle())
         }
     }
 
@@ -204,7 +217,7 @@ public struct DraftBlock: View {
     private var draftContent: some View {
         VStack(alignment: .leading, spacing: 5) {
             if let subject = draft.subject { Text(subject).font(.bodyBold) }
-            if let quoted = draft.quoted { quote(quoted, onSent: isSent) }
+            if let quoted = draft.quoted { quote(quoted, onSent: !isDrafted) }
             if let file = draft.files?.first {
                 opens(0, file) { fileRow(file.name, size: file.size, glyph: file.glyph) }
             }
@@ -238,10 +251,10 @@ public struct DraftBlock: View {
         }
     }
 
-    /// A drafted bubble: an outline in the platform's colour, dashed, over a wash of it, until it is sent; then solid.
+    /// A drafted bubble: an outline in the platform's colour, dashed, over a wash of it, until it is handed; then solid.
     private func drafted(_ content: some View) -> some View {
-        MessageBubble(tone: isSent ? .sent : .washed, look: look, isDashed: !isSent) { content.font(.line) }
-            .animation(Motion.undrafted, value: isSent)
+        MessageBubble(tone: isDrafted ? .washed : .sent, look: look, isDashed: isDrafted) { content.font(.line) }
+            .animation(Motion.undrafted, value: isDrafted)
     }
 
     // MARK: Mail
@@ -281,9 +294,10 @@ public struct DraftBlock: View {
         .foregroundStyle(Palette.fg).padding(Metrics.Spacing.m).frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.glass, in: .rect(cornerRadius: Metrics.Radius.control))
         .overlay {
-            if !isSent {
+            if isDrafted {
+                // The same dashes as a chat's draft: Life's own look takes `fg`, softened.
                 RoundedRectangle(cornerRadius: Metrics.Radius.control).strokeBorder(
-                    Palette.line, style: ChatLook.dashed)
+                    look.accent.opacity(Metrics.Opacity.faded), style: ChatLook.dashed)
             }
         }
     }
@@ -343,14 +357,17 @@ private struct ChatHead: View {
             if !decision.isRecipientGuessed, let party = decision.networkIdentity?.party {
                 Face(party: party, size: Metrics.disc)
             } else {
-                Text(SaidWords.initials(name))
-                    .font(.rowTitle).frame(width: Metrics.disc, height: Metrics.disc).background(
-                        Palette.tint, in: .circle)
+                Face(name: name, size: Metrics.disc)
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
                 Text(name).font(.rowTitle).foregroundStyle(Palette.fg)
-                // The network's name ("iMessage"), never the app's ("Messages").
-                Text(network).font(.line).foregroundStyle(Palette.muted)
+                // The network's name ("iMessage"), never the app's ("Messages"); mail with its mark, its subject in the
+                // sheet's own row.
+                HStack(spacing: Metrics.Spacing.xs) {
+                    if draft.isMail { Glyph(.mail, size: Metrics.Chat.badge) }
+                    Text(network)
+                }
+                .font(.line).foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 0)
             if let url {
@@ -369,11 +386,9 @@ private struct ChatHead: View {
 
     private var network: String { decision.head?.network ?? Channel.name(draft.channel) }
 
+    /// Who it goes to, mail as any chat: a face is a person's.
     private var name: String {
-        if draft.isMail {
-            return [network, draft.quoted?.subject ?? draft.subject].compactMap(\.self).joined(separator: " · ")
-        }
-        return decision.isRecipientGuessed
+        decision.isRecipientGuessed
             ? "~ " + (decision.networkIdentity?.shownName ?? draft.to) : decision.head?.name ?? draft.to
     }
 }

@@ -121,7 +121,11 @@ struct LinkCard: View {
                         .accessibilityHidden(true)
                 }
                 HStack(spacing: Metrics.Spacing.m) {
-                    mark(of: kind).frame(width: Metrics.disc, height: Metrics.disc).accessibilityHidden(true)
+                    // On a quiet backing, so a white mark (Apple Maps) still stands off a light card.
+                    mark(of: kind).frame(width: Metrics.disc - 4, height: Metrics.disc - 4)
+                        .frame(width: Metrics.disc, height: Metrics.disc)
+                        .background(Palette.tint, in: .rect(cornerRadius: Metrics.disc / 4 + 2))
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(kind.name).font(.meta).foregroundStyle(Palette.muted)
                         Group {
@@ -132,7 +136,8 @@ struct LinkCard: View {
                         .foregroundStyle(Palette.fg)
                     }
                     Spacer(minLength: 0)
-                    Glyph(.open, size: 16).foregroundStyle(Palette.fg)
+                    Glyph(.open, size: 18).foregroundStyle(Palette.fg)
+                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                         .accessibilityHidden(true)
                 }
                 .padding(Metrics.Spacing.m)
