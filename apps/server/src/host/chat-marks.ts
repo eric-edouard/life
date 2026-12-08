@@ -38,7 +38,7 @@ const messagingNow: MessagingOf = (source) =>
   enabledSources().find((d) => d.name === source)?.messaging;
 
 /** `messagingOf` for one call: each source looked up once, its chat key rule read once (one lid-map read, not one per key). */
-function readOnceEach(messagingOf: MessagingOf): MessagingOf {
+export function readOnceEach(messagingOf: MessagingOf): MessagingOf {
   const kept = new Map<string, MessagingReads | undefined>();
   return (source) => {
     if (!kept.has(source)) {
@@ -90,7 +90,7 @@ function foldedRefOf(ref: string, messagingOf: MessagingOf) {
 }
 
 /** Whether cursor `a` is past `b` in its chat. */
-const isPast = (a: ChatCursor, b: ChatCursor) =>
+export const isPast = (a: ChatCursor, b: ChatCursor) =>
   Date.parse(a.at) > Date.parse(b.at) ||
   (Date.parse(a.at) === Date.parse(b.at) && a.id > b.id);
 

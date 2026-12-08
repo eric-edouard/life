@@ -1,0 +1,396 @@
+import { digest } from "../core/hash";
+import { chatMessagesShownOf } from "../memory/chat-deletions";
+import { messageRefOf } from "../memory/deletions";
+import type { ChatMarks } from "../records/chat-mark";
+import {
+  type ChatMessage,
+  type NetworkMarks,
+  NO_NETWORK_MARKS,
+} from "../records/chat-message";
+import type { Descriptor } from "../sources/contract";
+import {
+  type Card,
+  type ChatEntry,
+  type ChatFoldNow,
+  type ChatPeople,
+  chatRefParts,
+  UNREAD_READ_MAX,
+  type UnreadFrom,
+} from "./chat-fold";
+import { foldedMarksOf } from "./chat-marks";
+import type { NetworkReach } from "./network-reach";
+
+// The chat list (glossary "chat row", `read_chat_list`): the fold's chats as rows, one per chat or one per person
+// (merged), in list order, Life-only marks, open cards, people and pictures folded in at read, never stored. Its version
+// is the fold's stamp with what was asked.
+
+const PREVIEW_MAX = 120;
+/** How many member pictures a group with no picture of its own stacks. */
+const STACK_MAX = 3;
+
+/** A message's preview in the list: its shown text cut at 120 characters, or its kind's word. */
+function previewOf(m: ChatMessage) {
+  if (m.text.trim()) {
+    return m.text.length > PREVIEW_MAX
+      ? `${m.text.slice(0, PREVIEW_MAX - 1)}…`
+      : m.text;
+  }
+  if (m.call) {
+    return m.call.missed ? "Missed call" : "Call";
+  }
+  const words: Partial<Record<ChatMessage["kind"], string>> = {
+    file: "File",
+    gif: "GIF",
+    photo: "Photo",
+    sticker: m.sticker?.alt ? `${m.sticker.alt} Sticker` : "Sticker",
+    video: "Video",
+    voice: "Voice message",
+  };
+  return words[m.kind] ?? m.link?.url ?? "";
+}
+
+/** A chat's newest message as he may see it: the newest left after his deletions (read further only when the newest is gone). */
+function shownLastOf(e: ChatEntry, fold: ChatFoldNow) {
+  const [last] = chatMessagesShownOf(
+    e.source,
+    [e.summary.last],
+    fold.deletions
+  );
+  if (last) {
+    return last;
+  }
+  const m = fold.messagingOf(e.source);
+  return m
+    ? chatMessagesShownOf(
+        e.source,
+        m.page(e.summary.chat, {}, UNREAD_READ_MAX),
+        fold.deletions
+      )[0]
+    : undefined;
+}
+
+/** A row's newest message on the wire. */
+const lastOf = (source: string, m: ChatMessage) => ({
+  at: m.at,
+  deleted: m.deleted !== null,
+  fromMe: m.fromMe,
+  id: messageRefOf(source, m.id),
+  kind: m.kind,
+  preview: previewOf(m),
+  senderName: m.senderName,
+});
+
+const incomingOf = (e: ChatEntry) =>
+  e.summary.lastIncoming && {
+    at: e.summary.lastIncoming.at,
+    id: messageRefOf(e.source, e.summary.lastIncoming.id),
+  };
+
+/** Life's marks as a row shows them. */
+const marksOf = (m: ChatMarks | undefined) => ({
+  archived: Boolean(m?.archived),
+  markedUnread: Boolean(m?.markedUnread),
+  mutedUntil: m?.mutedUntil ?? null,
+  pinned: m?.pinned ?? null,
+});
+
+/** A chat or person picture as a row shows it: its own, else a group's members stacked (at most 3, then how many more). */
+export type RowPicture = { id: string } | { more?: number; stack: string[] };
+
+/** The person a 1:1 chat is with, when its one handle resolves to one. */
+export const personOfChat = (e: ChatEntry, people: ChatPeople) =>
+  !e.summary.isGroup && e.summary.members.length === 1
+    ? people.resolve(
+        e.summary.members[0] as string,
+        e.source as Descriptor["name"]
+      )
+    : null;
+
+/** A chat's picture: a 1:1's person's, a group's own, else its members' stacked; none when nothing shows one. */
+export function chatPictureOf(
+  e: ChatEntry,
+  fold: Pick<ChatFoldNow, "people" | "pictures">
+): RowPicture | null {
+  const person = personOfChat(e, fold.people);
+  if (!e.summary.isGroup) {
+    return person ? (fold.people.partyOf(person).picture ?? null) : null;
+  }
+  const own = fold.pictures[e.ref];
+  if (own) {
+    return { id: own };
+  }
+  const ids = [
+    ...new Set(
+      e.summary.members.flatMap((h) => {
+        const ref = fold.people.resolve(h, e.source as Descriptor["name"]);
+        return ref ? (fold.people.partyOf(ref).picture?.id ?? []) : [];
+      })
+    ),
+  ].slice(0, STACK_MAX);
+  if (ids.length === 0) {
+    return null;
+  }
+  const more = e.summary.members.length - ids.length;
+  return { stack: ids, ...(more > 0 ? { more } : {}) };
+}
+
+/** A chat's name: a 1:1's person as Life knows them, else the network's name, else its members' handles. */
+export function chatRowNameOf(e: ChatEntry, people: ChatPeople) {
+  const person = personOfChat(e, people);
+  return person
+    ? people.partyOf(person).name
+    : (e.summary.name ??
+        (e.summary.members.join(", ") || chatRefParts(e.ref).chat));
+}
+
+/** A chat's open card, newest first: the list's draft. */
+export const draftOf = (cards: Card[] | undefined) => {
+  const card = cards?.at(-1);
+  if (!card) {
+    return null;
+  }
+  const words = card.draft?.text ?? card.draft?.reaction ?? "";
+  return {
+    by: "agent" as const,
+    decision: card.id,
+    preview:
+      words.length > PREVIEW_MAX
+        ? `${words.slice(0, PREVIEW_MAX - 1)}…`
+        : words,
+  };
+};
+
+/** One member chat of a row, as the list and a merged page name it. */
+export interface RowMember {
+  entry: ChatEntry;
+  last: ChatMessage;
+}
+
+/** A chat row (glossary) on the wire: one chat, or (`merged`) one person's 1:1 chats. */
+export interface ChatRow {
+  draft: ReturnType<typeof draftOf>;
+  isGroup: boolean;
+  last: ReturnType<typeof lastOf>;
+  lastIncoming: { at: string; id: string } | null;
+  marks: ReturnType<typeof marksOf>;
+  members: number;
+  merged:
+    | {
+        last: { at: string; id: string };
+        lastIncoming: { at: string; id: string } | null;
+        ref: string;
+        unread: number;
+      }[]
+    | null;
+  name: string;
+  network: NetworkMarks;
+  person?: string;
+  picture: RowPicture | null;
+  ref: string | null;
+  source: string;
+  unread: number;
+  unreadFrom: UnreadFrom;
+}
+
+/** Each chat's own row. */
+function chatRowOf(fold: ChatFoldNow, { entry: e, last }: RowMember): ChatRow {
+  return {
+    draft: draftOf(fold.cards.get(e.ref)),
+    isGroup: e.summary.isGroup,
+    last: lastOf(e.source, last),
+    lastIncoming: incomingOf(e),
+    marks: marksOf(fold.marks[e.ref]),
+    members: e.summary.members.length + 1,
+    merged: null,
+    name: chatRowNameOf(e, fold.people),
+    network: e.through?.network ?? NO_NETWORK_MARKS,
+    picture: chatPictureOf(e, fold),
+    ref: e.ref,
+    source: e.source,
+    unread: e.unread,
+    unreadFrom: e.unreadFrom,
+  };
+}
+
+/**
+ * One person's 1:1 chats as one row (a merged chat): the newest chat's last message, the sum of the unread, the marks
+ * folded (the smallest pin, the latest mute, archived only when every chat is), each member's own unread and newest.
+ */
+function mergedRowOf(
+  fold: ChatFoldNow,
+  person: string,
+  members: RowMember[]
+): ChatRow {
+  const sorted = members.toSorted((a, b) => b.last.at.localeCompare(a.last.at));
+  const newest = sorted[0] as RowMember;
+  const party = fold.people.partyOf(person);
+  const incoming = sorted
+    .flatMap((m) => incomingOf(m.entry) ?? [])
+    .sort((a, b) => b.at.localeCompare(a.at));
+  const draft = sorted
+    .map((m) => draftOf(fold.cards.get(m.entry.ref)))
+    .find(Boolean);
+  return {
+    draft: draft ?? null,
+    isGroup: false,
+    last: lastOf(newest.entry.source, newest.last),
+    lastIncoming: incoming[0] ?? null,
+    marks: marksOf(
+      foldedMarksOf(sorted.map((m) => fold.marks[m.entry.ref] ?? {}))
+    ),
+    members: 2,
+    merged: sorted.map((m) => ({
+      last: {
+        at: m.last.at,
+        id: messageRefOf(m.entry.source, m.last.id),
+      },
+      lastIncoming: incomingOf(m.entry),
+      ref: m.entry.ref,
+      unread: m.entry.unread,
+    })),
+    name: party.name,
+    network: newest.entry.through?.network ?? NO_NETWORK_MARKS,
+    person,
+    picture: party.picture ?? null,
+    ref: null,
+    source: newest.entry.source,
+    unread: sorted.reduce((n, m) => n + m.entry.unread, 0),
+    unreadFrom: newest.entry.unreadFrom,
+  };
+}
+
+/** Every row of the fold: one per chat, or with `merged` one per person for the 1:1 chats whose handle resolves. */
+export function chatRowsOf(fold: ChatFoldNow, merged: boolean) {
+  const members: RowMember[] = [...fold.entries.values()].flatMap((entry) => {
+    const last = shownLastOf(entry, fold);
+    return last ? [{ entry, last }] : [];
+  });
+  if (!merged) {
+    return members.map((m) => chatRowOf(fold, m));
+  }
+  const byPerson = new Map<string, RowMember[]>();
+  const rows: ChatRow[] = [];
+  for (const m of members) {
+    const person = personOfChat(m.entry, fold.people);
+    if (person) {
+      byPerson.set(person, [...(byPerson.get(person) ?? []), m]);
+    } else {
+      rows.push(chatRowOf(fold, m));
+    }
+  }
+  for (const [person, list] of byPerson) {
+    rows.push(mergedRowOf(fold, person, list));
+  }
+  return rows;
+}
+
+/** A row's place in the list: pinned first in pin order, then newest first, then by ref. */
+type RowKey = [number, number, string];
+const keyOf = (r: ChatRow): RowKey => [
+  r.marks.pinned ?? Number.POSITIVE_INFINITY,
+  -Date.parse(r.last.at),
+  r.ref ?? r.person ?? "",
+];
+const compareKeys = (a: RowKey, b: RowKey) =>
+  a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : Number(a[2] > b[2]));
+
+/** The list cursor: the sort key of a page's last row, opaque. */
+const cursorOf = (k: RowKey) =>
+  Buffer.from(
+    JSON.stringify({
+      at: new Date(-k[1]).toISOString(),
+      pinned: Number.isFinite(k[0]) ? k[0] : null,
+      ref: k[2],
+    })
+  ).toString("base64url");
+function keyOfCursor(cursor: string): RowKey {
+  const c = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as {
+    at: string;
+    pinned: number | null;
+    ref: string;
+  };
+  return [c.pinned ?? Number.POSITIVE_INFINITY, -Date.parse(c.at), c.ref];
+}
+
+/** What `read_chat_list` asks. */
+export interface ChatListRequest {
+  archived?: boolean;
+  before?: string | null;
+  ifNot?: string | null;
+  limit?: number;
+  merged?: boolean;
+  sources?: string[] | null;
+}
+
+const LIMIT_MAX = 100;
+
+/** A source's network reach as the list shows it, with the unread messages its chats hold (the filter chips' number). */
+export type ListedReach = NetworkReach & {
+  label: string;
+  source: string;
+  unread: number;
+};
+
+/** `read_chat_list`'s answer: a page of rows, or `unchanged` when its version is the one asked not to repeat. */
+export type ChatListAnswer =
+  | { unchanged: true; version: string }
+  | {
+      archivedCount: number;
+      chats: ChatRow[];
+      earlier: string | null;
+      networkReach: ListedReach[];
+      unreadChats: number;
+      version: string;
+    };
+
+/** Each listed source's network reach. */
+function networkReachOf(fold: ChatFoldNow): ListedReach[] {
+  return fold.sources.map((s) => {
+    const reach: NetworkReach = fold.reach.get(s.name) ?? { state: "ok" };
+    const unread = [...fold.entries.values()]
+      .filter((e) => e.source === s.name)
+      .reduce((n, e) => n + e.unread, 0);
+    return { label: s.label, source: s.name as string, ...reach, unread };
+  });
+}
+
+/**
+ * The chat list (`read_chat_list`): a page of rows in list order, `earlier` the cursor past its last, the version its
+ * inputs make (`unchanged` when it is `ifNot`). `unreadChats` (the tab's badge) counts every row, every source, with
+ * unread or marked unread, neither muted nor archived in Life; `archivedCount` the rows archived in Life.
+ */
+export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
+  return async (request: ChatListRequest): Promise<ChatListAnswer> => {
+    const fold = await readFold();
+    const { ifNot: _, ...asked } = request;
+    const version = `v_${digest("sha256", JSON.stringify([fold.stamp, asked]), 12)}`;
+    if (request.ifNot === version) {
+      return { unchanged: true, version };
+    }
+    const rows = chatRowsOf(fold, Boolean(request.merged));
+    const live = rows.filter((r) => !r.marks.archived);
+    const listed = (
+      request.archived ? rows.filter((r) => r.marks.archived) : live
+    )
+      .filter((r) => !request.sources || request.sources.includes(r.source))
+      .map((r) => ({ key: keyOf(r), row: r }))
+      .sort((a, b) => compareKeys(a.key, b.key));
+    const after = request.before ? keyOfCursor(request.before) : undefined;
+    const limit = Math.min(request.limit ?? 50, LIMIT_MAX);
+    const from = after
+      ? listed.filter((r) => compareKeys(r.key, after) > 0)
+      : listed;
+    const page = from.slice(0, limit);
+    const lastKey = page.at(-1)?.key;
+    return {
+      archivedCount: rows.length - live.length,
+      chats: page.map((r) => r.row),
+      earlier: from.length > limit && lastKey ? cursorOf(lastKey) : null,
+      networkReach: networkReachOf(fold),
+      unreadChats: live.filter(
+        (r) => (r.unread > 0 || r.marks.markedUnread) && !r.marks.mutedUntil
+      ).length,
+      version,
+    };
+  };
+}
