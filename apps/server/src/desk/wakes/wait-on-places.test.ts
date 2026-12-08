@@ -179,3 +179,18 @@ test("a read of stays gives up after 10 seconds, so a hanging lifelog never hold
   }).read(clock().getTime());
   expect(asked).toEqual([10]);
 });
+
+// Regression case `arrival-reminder-city`: "remind me when I arrive in <a city>" could name no wait wide enough.
+test("a wait on a whole city wakes on an arrival 25 km from its center, never 60 km away", async () => {
+  const { list, poll, queued, set } = await waitingOn({
+    channels: ["places"],
+    ...SITE,
+    radius_m: 40_000,
+  });
+  expect(set).not.toHaveProperty("error");
+  list.push(stay(25_000), stay(60_000, { arrivedAt: ahead(-30_000) }));
+  await poll();
+  expect(queued().map((e) => e.event_id)).toEqual([
+    `places:${list[0]?.arrivedAt}/arrived`,
+  ]);
+});
