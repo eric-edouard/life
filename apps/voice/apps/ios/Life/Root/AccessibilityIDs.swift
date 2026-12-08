@@ -9,6 +9,10 @@ enum AID {
     static let pairRetry = "pair.retry"
     static let pairCancel = "pair.cancel"
 
+    // The Messaging tab (`MessagingTab`): its tab bar item and its chat list
+    static let messagingTab = "messaging.tab"
+    static let messagingList = "messaging.list"
+
     // The notices at the top of the thread (`Notices`)
     static let noticeOutOfReach = "notice.outOfReach"
     static let noticeBack = "notice.back"

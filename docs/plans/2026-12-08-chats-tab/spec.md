@@ -4367,6 +4367,14 @@ No hand-made wire shape stands in before then.
 The stores built on that wire (`MessagingStore` with the reach seam, `ChatListStore` with the held poll, the badge
 and marks, `ChatPageStore`, `ChatSearchStore`) land with or after C3b: each one's calls and tests name the chat
 wire's models, so none is built before A and B are on main.
+Piece C7 ships the shell on its own: the `TabView` (paired and past onboarding only), `MessagingTab` with its stack on
+`messagingPath` and the out-of-reach mark, `screen=messaging`, the keyboard on a tab switch, the 5-minute launch rule
+(`launchTab` loses its `target`: a push or link selects its tab in `TabbedPages.replace`), the thread-covers pins, and
+the picks (`messaging-full-history` and `messaging-network-reactions` pending until the chat page). The list's rows,
+pinned and "Archived (N)", search, swipes and menus, the badge, `.chatPage` and `.archivedChats` with their callers,
+`AID.chatRow` and `chatSearch`, Settings → Messaging with `SettingsKey.messaging` and S13, and the first-paint measure
+land with the stores, after C3b: each needs the chat wire or B's `messaging_rows` key. Until then the list shows its
+first load.
 
 **Files:**
 

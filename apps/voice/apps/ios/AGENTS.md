@@ -10,8 +10,9 @@ a card's blocks and its draft), with `Shared/Palette.swift` and `Shared/Metrics.
 What the phone shows and how it behaves is in `docs/product.md` ("The phone") and the dated picks in
 `docs/design/philosophy.md`; this file keeps the rules for its code.
 
-`RootView` keeps `NavigationStack` at the root (iPhone Duo's vertical rail stays native): `ThreadView` is its root, and
-Asks, Matters, Profiles and files (Quick Look, `FilePage`) are pushed on it (`OutsideThreadDoor.lifePath`, `OverlayPage`; `TabbedPages` keeps each tab's path, `lifePath` and `messagingPath`), all under the one
+Once paired and past onboarding, `RootView` draws the system `TabView` (Life and Messaging; never before, so no tab bar in
+onboarding). The Life tab keeps a `NavigationStack` (iPhone Duo's vertical rail stays native): `ThreadView` is its root, and
+Asks, Matters, Profiles and files (Quick Look, `FilePage`) are pushed on it (`OutsideThreadDoor.lifePath`, `OverlayPage`; `TabbedPages` keeps each tab's path, `lifePath` and `messagingPath`; `MessagingTab` binds its own stack to `messagingPath`), all under the one
 `AskField` (`.safeAreaBar(edge: .bottom)` on the thread and on each page but a file's, which keeps the field's words for the page below: `fieldPages`). No custom transitions: a page opened from a row zooms out of it (`pageZoomSource`, `.navigationTransition(.zoom)`), others push; the system draws both and their swipe back.
 
 Everything over the thread (pushed Asks/Matters/Profiles, native `SettingsScreen` sheet, Pendant and its sheets, confirmations, Files picker) is a case of `Root/OutsideThread.swift`, opened through `OutsideThreadDoor` and presented there alone. The thread and every pushed page stay mounted together, so a screen-wide event (the keyboard opening) acts only where `\.isTopLayer` is true. Rows like `ItemRow` draw in both; a thread-only effect checks `\.isInThread`, and new `ThreadAsks` state resets in `startOver()`.

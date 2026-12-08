@@ -3,8 +3,9 @@ import LifeUI
 import SwiftUI
 import UIKit
 
-/// The whole app: a clean chat-first thread with a bottom input bar, top-left Settings button, top-right Pendant dot,
-/// and Asks, Matters, and Profiles pushed natively over it (`OutsideThread`).
+/// The whole app: once paired and past onboarding, two tabs (the system's Liquid Glass tab bar): Life, a clean
+/// chat-first thread with a bottom input bar and a top-right Pendant dot, Asks, Matters, and Profiles pushed natively over
+/// it (`OutsideThread`); and Messaging, his chats (`MessagingTab`). Before that, onboarding alone, no tab bar.
 struct RootView: View {
     @Environment(SyncStore.self) private var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
@@ -28,6 +29,8 @@ struct RootView: View {
     @FocusState private var isAsking: Bool
     /// Whether the setup interview is asking for his words in the thread.
     @State private var isInterviewShown = false
+    /// When the app last left the foreground, for the tab it comes back on (`launchTab`).
+    @State private var awaySince: Date?
 
     /// The system bar stands on this side (the iPhone Duo folded, or unfolded on its side): the buttons go in it.
     @State private var sideBar: HorizontalEdge?
@@ -82,48 +85,17 @@ struct RootView: View {
                 .id(splashReplayToken)
                 .transition(.opacity)
             } else {
-                NavigationStack(path: Bindable(door).lifePath) {
-                    ZStack {
-                        Palette.bg.ignoresSafeArea()
-                        ThreadView(thread: thread, isInterviewShown: $isInterviewShown)
-                            .id(life.parties.generation.current)
-                            .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
-                            .environment(\.isInThread, true)
+                TabView(selection: Bindable(door).selectedTab) {
+                    Tab("Life", systemImage: "house", value: AppTab.life) { lifeTab }
+                    Tab("Messaging", systemImage: "bubble.left.and.bubble.right", value: AppTab.messaging) {
+                        MessagingTab()
                     }
-                    .safeAreaBar(edge: .top, spacing: 0) { topControls }
-                    .safeAreaBar(edge: .bottom, spacing: 0) { askField }
-                    .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
-                        // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
-                        OverlayPage(door: door, page: page)
-                            // A file fills its page: nothing to ask there.
-                            .safeAreaBar(edge: .bottom, spacing: 0) { if case .file = page.what {} else { askField } }
-                    }
-                    .modifier(SideBarReader(edge: $sideBar))
-                    .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
-                    .toolbar {
-                        if hasControlsInSystemBar { rightControls.prefersVerticalRail() }
-                    }
+                    .accessibilityIdentifier(AID.messagingTab)
                 }
-                // On the stack, so the thread and every pushed page take them.
+                .tabBarMinimizeBehavior(.onScrollDown)
+                // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.
                 .environment(\.hasTrailingSideBar, sideBar == .trailing)
-                .environment(\.fillAsk, FillAsk(fill: fillAsk))
                 .environment(\.pageZoom, pageZoom)
-                .environment(
-                    \.draftFileOpening,
-                    DraftFileOpening(
-                        open: { card, index, name, zoomFrom in
-                            door.open(
-                                .file(FilePresentation(name: name, source: .card(card, index: index))),
-                                zoomFrom: zoomFrom)
-                        }, namespace: pageZoom)
-                )
-                .selectionMenu { words in
-                    [
-                        UIAction(title: "Ask Life about this") { _ in
-                            fillAsk("> " + words.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n")
-                        }
-                    ]
-                }
                 .transition(.opacity)
             }
 
@@ -134,6 +106,17 @@ struct RootView: View {
         // Never keep the keyboard open when presenting a new sheet or full-screen Ask/Matter/Profile view.
         .onChange(of: door.shown.count) { old, new in
             if new > old { dismissKeyboard() }
+        }
+        // Nor over the other tab: a focused Life field never keeps it up over the chat list.
+        .onChange(of: door.selectedTab) { dismissKeyboard() }
+        // Back after 5 minutes away, the app is on Life again; sooner, on the tab he left.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                awaySince = awaySince ?? life.now()
+            } else if phase == .active {
+                door.selectedTab = launchTab(last: door.selectedTab, awaySince: awaySince, now: life.now())
+                awaySince = nil
+            }
         }
         // Focus the single persistent AskField when entering draft-edit mode, and dismiss keyboard when leaving it.
         .onChange(of: life.asks.draftEdit) { old, edit in
@@ -269,6 +252,50 @@ struct RootView: View {
         )
         .font(.body15)
         .tint(Palette.fg)
+    }
+
+    /// The Life tab: the thread at the root of its `NavigationStack`, Asks, Matters, Profiles and files pushed on it.
+    private var lifeTab: some View {
+        NavigationStack(path: Bindable(door).lifePath) {
+            ZStack {
+                Palette.bg.ignoresSafeArea()
+                ThreadView(thread: thread, isInterviewShown: $isInterviewShown)
+                    .id(life.parties.generation.current)
+                    .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
+                    .environment(\.isInThread, true)
+            }
+            .safeAreaBar(edge: .top, spacing: 0) { topControls }
+            .safeAreaBar(edge: .bottom, spacing: 0) { askField }
+            .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
+                // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
+                OverlayPage(door: door, page: page)
+                    // A file fills its page: nothing to ask there.
+                    .safeAreaBar(edge: .bottom, spacing: 0) { if case .file = page.what {} else { askField } }
+            }
+            .modifier(SideBarReader(edge: $sideBar))
+            .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
+            .toolbar {
+                if hasControlsInSystemBar { rightControls.prefersVerticalRail() }
+            }
+        }
+        // On the stack, so the thread and every pushed page take them.
+        .environment(\.fillAsk, FillAsk(fill: fillAsk))
+        .environment(
+            \.draftFileOpening,
+            DraftFileOpening(
+                open: { card, index, name, zoomFrom in
+                    door.open(
+                        .file(FilePresentation(name: name, source: .card(card, index: index))),
+                        zoomFrom: zoomFrom)
+                }, namespace: pageZoom)
+        )
+        .selectionMenu { words in
+            [
+                UIAction(title: "Ask Life about this") { _ in
+                    fillAsk("> " + words.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n")
+                }
+            ]
+        }
     }
 
     @ViewBuilder private var topControls: some View {
@@ -426,6 +453,8 @@ struct RootView: View {
             door.replace(with: .pendant)
         case .voices:
             door.replace(with: .ask(.voices()))
+        case .messaging:
+            door.closeAll(in: .messaging, animated: false)
         case .settings(let key):
             door.replace(with: .settings(key))
         }

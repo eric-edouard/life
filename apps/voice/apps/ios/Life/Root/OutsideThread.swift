@@ -91,6 +91,11 @@ extension OutsideThread: TabbedPage {
         get { pages.lifePath }
         set { pages.lifePath = newValue }
     }
+    /// Messaging's `NavigationStack` path (`MessagingTab`).
+    var messagingPath: [Shown] {
+        get { pages.messagingPath }
+        set { pages.messagingPath = newValue }
+    }
     /// The Life pages `AskField` speaks to, whatever tab is selected.
     var fieldPages: [Shown] { pages.fieldPages }
     var askPages: [UUID] { pages.askPages }

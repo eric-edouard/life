@@ -15,6 +15,7 @@ const DOOR = "Root/OutsideThread.swift";
 const PRESENTS =
   /\.(sheet|fullScreenCover|popover|alert|confirmationDialog|inspector|fileImporter|fileExporter|photosPicker|quickLookPreview)\s*\(/;
 const LAYERS = /\.(overlay|safeAreaInset|safeAreaBar)\s*[({]/;
+const TAB_VIEW = /\bTabView\b/;
 const NOTICES = /\bNotices\(\)/;
 /** A line that only closes, continues or binds: no child of the block. */
 const NOT_A_CHILD = /^[}.]|^let /;
@@ -75,12 +76,22 @@ test("the views holding the thread layer only its fixed frame", () => {
   );
   // The thread's Liquid Glass top bar, the ask field (on each pushed page, then on the thread), edge glow, and his sent words' flight.
   expect(layered).toEqual([
+    "Root/RootView.swift: .overlay { if aura.isOn { halo } }",
+    "Root/RootView.swift: .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }",
     "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: 0) { topControls }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { askField }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { if case .file = page.what {} else { askField } }",
-    "Root/RootView.swift: .overlay { if aura.isOn { halo } }",
-    "Root/RootView.swift: .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }",
   ]);
+});
+
+test("the system tab bar is RootView's alone, and the Messaging tab layers nothing over its list", () => {
+  const holders = files.filter((file) =>
+    code(file).some((line) => TAB_VIEW.test(line))
+  );
+  expect(holders).toEqual(["Root/RootView.swift"]);
+  expect(
+    code("Messaging/MessagingTab.swift").filter((line) => LAYERS.test(line))
+  ).toEqual([]);
 });
 
 test("Life out of reach and back online are drawn only in the thread (flow L6 sees both)", () => {
