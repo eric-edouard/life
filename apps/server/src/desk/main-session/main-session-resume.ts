@@ -2,11 +2,10 @@ import { clock } from "../../core/clock";
 import { asksAnswererOf } from "../../core/settings";
 import { askFilesOf } from "../../host/ask-files";
 import { ASK_KEPT_FOR, WAITING_ASKS } from "../../host/event-poll";
-import type { MainSessionScreen } from "../../records/main-session-wire";
 import { type Desk, readSpokenAsksCursor } from "../store/desk-store";
 import { askMainSession } from "./main-session";
 import { CUT_BY_RESTART } from "./spoken-ask-intake";
-import { endEntryWith } from "./thread-entries";
+import { endEntryWith, screenOf } from "./thread-entries";
 
 // An ask answered from outside that a restart caught finishes once Life is back (his ruling of 4 Dec 2026): what
 // waited on it lived in the process (`main-session-outside.ts`). At the desk's start each one still waiting goes back
@@ -46,9 +45,7 @@ export function resumeOutsideAsks(desk: Desk) {
       desk,
       {
         key: e.ask_key,
-        ...(e.screen
-          ? { screen: JSON.parse(e.screen) as MainSessionScreen }
-          : {}),
+        ...screenOf(e.screen),
         ...(e.words ? { words: e.words } : {}),
         ...(files.length ? { files } : {}),
       },

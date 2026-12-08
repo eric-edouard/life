@@ -11,7 +11,6 @@ import {
 import { ASK_SPOKEN } from "../../host/events";
 import { askOf, LEDGER, parseLedgerEntry } from "../../memory/memory-files";
 import { isSpokenAsk, type LedgerEntry } from "../../records/ledger-entry";
-import type { MainSessionScreen } from "../../records/main-session-wire";
 import { notifyPhone, pushIdOf } from "../../sources/voice-server-push";
 import { openAssignment } from "../door/agent-actions";
 import {
@@ -29,7 +28,12 @@ import {
 } from "../store/desk-store";
 import { queue } from "../wakes/event-queue";
 import { askMainSession, isAsking } from "./main-session";
-import { askEntryOf, endEntryWith, openEntry } from "./thread-entries";
+import {
+  askEntryOf,
+  endEntryWith,
+  openEntry,
+  screenOf,
+} from "./thread-entries";
 
 // The desk's intake of his spoken asks ("hey Life", `host/hear.ts`: asks of the desk in the ledger), each tick after his
 // complaints. Every spoken ask is one ask of the main session, as his words through Ask Life are (his decision of 27 Nov
@@ -318,19 +322,19 @@ export function readSpokenAsk(
     return { error: `Not done: no spoken ask ${ask} was received here.` };
   }
   const entry = entryOfAsk(db, a);
-  const screen =
-    entry === undefined
-      ? undefined
-      : db
-          .query<{ screen: string | null }, [number]>(
-            "select screen from thread_entry where id = ?"
-          )
-          .get(entry)?.screen;
   return {
     at: a.instruction.at,
     entry,
     // What was open on his screen as he asked: "it" or "this" in his words may be one of its refs.
-    ...(screen && { screen: JSON.parse(screen) as MainSessionScreen }),
+    ...screenOf(
+      entry === undefined
+        ? undefined
+        : db
+            .query<{ screen: string | null }, [number]>(
+              "select screen from thread_entry where id = ?"
+            )
+            .get(entry)?.screen
+    ),
     words: a.instruction.quote,
   };
 }
