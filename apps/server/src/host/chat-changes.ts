@@ -6,6 +6,7 @@ import { decode, encode } from "../memory/changes";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
+import type { Reader } from "../memory/visibility";
 import type { ChatMarksFile } from "../records/chat-mark";
 import { withMissingTablesEmpty, withReadOnlyDb } from "../sources/chat-reads";
 import { readMarksFile } from "./chat-marks";
@@ -226,17 +227,17 @@ function readChangesFile(path: string, after: number | null, now: Date) {
 }
 
 /**
- * `chat.changed` past `cursor` for his own app (no agent claim): `chat-sync`'s rows, a `marks` fact per chat-marks write,
+ * `chat.changed` past `cursor` for his own app (refused for any agent `reader`: a grant's claim or a reads door's): `chat-sync`'s rows, a `marks` fact per chat-marks write,
  * a `draft` fact per card into a chat that moved. A cursor that can't be continued (the file rebuilt, its rows or the
  * marks' kept entries past it) answers one `reread` fact; no cursor answers the live typing.
  */
 export function pollChatChanges(
   args: Record<string, unknown>,
   cursor: string | null,
-  agent: string | undefined,
+  reader: Reader,
   reads: ChatChangedReads = chatChangedReadsNow()
 ) {
-  if (agent) {
+  if (reader.kind === "agent") {
     throw new ProtocolError(
       INVALID_PARAMS,
       "chat.changed is his own app's: an agent keeps message.received"

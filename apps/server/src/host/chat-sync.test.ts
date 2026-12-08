@@ -9,17 +9,18 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { IndexedSource } from "../memory/chat-search-index";
 import type { SyncAnswer } from "../sources/matrix-homeserver";
 import { fakeMessaging } from "../test-data/messaging-fake";
 import {
   applySyncAnswer,
   type ChatSyncDeps,
-  type ChatSyncSource,
   changedPass,
   expireTyping,
   inPlacePass,
   joinInvitedPortals,
   openChatChanges,
+  parseJoinProofArgs,
   startChatSync,
   TYPING_MS,
 } from "./chat-sync";
@@ -66,7 +67,7 @@ function made(more: Partial<ChatSyncDeps> = {}) {
       return r === room ? chat : undefined;
     },
   });
-  const sources: ChatSyncSource[] = [
+  const sources: IndexedSource[] = [
     { messaging: claiming(line, "!line-room", "!line-room"), name: "line" },
     {
       messaging: claiming(wa, "!wa-room", "66800000001@s.whatsapp.net"),
@@ -296,13 +297,13 @@ test("changed: a source's first pass only records where it ends; a message after
   });
   const db = openChatChanges(m.deps.path);
   const [line] = m.deps.sources();
-  changedPass(db, m.deps, [line as ChatSyncSource]);
+  changedPass(db, m.deps, [line as IndexedSource]);
   expect(rowsOf(m.deps.path)).toEqual([]);
   m.line.add("!line-room", {
     at: "2026-12-09T10:00:00.000Z",
     id: "!line-room/2",
   });
-  changedPass(db, m.deps, [line as ChatSyncSource]);
+  changedPass(db, m.deps, [line as IndexedSource]);
   expect(db.query("select newest from changes").all()).toEqual([
     {
       newest: JSON.stringify({
@@ -318,7 +319,7 @@ test("in place: a chat with no stored fingerprint only records; moved read point
   const m = made();
   const prints = new Map([["chat-a", "p1"]]);
   const f = fakeMessaging([{ chat: "chat-a", members: ["a"] }]);
-  const s: ChatSyncSource = {
+  const s: IndexedSource = {
     messaging: { ...f.reads, inPlace: () => new Map(prints) },
     name: "imessage",
   };
@@ -350,7 +351,7 @@ test("imessage-stat-trigger: a row committed through a writer that holds its WAL
   writer.run("pragma journal_mode = wal");
   writer.run("create table message (id integer primary key)");
   const f = fakeMessaging([{ chat: "chat-a", members: ["a"] }]);
-  const s: ChatSyncSource = {
+  const s: IndexedSource = {
     messaging: {
       ...f.reads,
       inPlace: () => new Map(),
@@ -373,9 +374,9 @@ test("imessage-stat-trigger: a row committed through a writer that holds its WAL
   ]);
 });
 
-test("portal-joins-wait-for-proof: no file, no pass or a failure joins nothing; after the pass each invited portal is joined once", async () => {
+test("portal-joins-wait-for-proof: no file, no pass or a failure joins nothing; after the pass each invited portal is joined once, an invite no source claims never", async () => {
   const m = made();
-  const invited = ["!p1", "!p2", "!p3"];
+  const invited = ["!line-room", "!bot-dm", "!wa-room"];
   const joined = new Set<string>();
   joinInvitedPortals(m.deps, invited, joined);
   recordPortalJoinProof(
@@ -396,7 +397,7 @@ test("portal-joins-wait-for-proof: no file, no pass or a failure joins nothing; 
   joinInvitedPortals(m.deps, invited, joined);
   joinInvitedPortals(m.deps, invited, joined);
   await Bun.sleep(0);
-  expect(m.joins).toEqual(invited);
+  expect(m.joins).toEqual(["!line-room", "!wa-room"]);
 });
 
 test("the gate's one writer: a pass turns double puppeting on LinkedIn alone, a network is widened or narrowed one at a time, a failure turns it all off", () => {
@@ -430,4 +431,24 @@ test("the gate's one writer: a pass turns double puppeting on LinkedIn alone, a 
     failedWhy: "x",
     passedAt: null,
   });
+});
+
+test("join-proof's arguments: the room first or after --pass, --fail's why never taken for the room", () => {
+  expect(parseJoinProofArgs(["!proof:life.local"])).toEqual({
+    isPass: false,
+    room: "!proof:life.local",
+    why: undefined,
+  });
+  expect(parseJoinProofArgs(["!proof:life.local", "--pass"])).toEqual({
+    isPass: true,
+    room: "!proof:life.local",
+    why: undefined,
+  });
+  expect(parseJoinProofArgs(["--fail", "made-up why"])).toEqual({
+    isPass: false,
+    room: undefined,
+    why: "made-up why",
+  });
+  expect(parseJoinProofArgs(["--fail"])).toBeUndefined();
+  expect(parseJoinProofArgs([])).toBeUndefined();
 });

@@ -10,6 +10,7 @@ import {
   readSyncState,
 } from "./chat-changes";
 import { openChatChanges, recordChatChanges } from "./chat-sync";
+import { readerOf } from "./http/mcp-tool";
 
 // What the gateway reads of chat-sync's file: the facts that move a row, never typing; each network's reach.
 
@@ -68,7 +69,12 @@ function pollFixture() {
     refOf: (source: string, chat: string) => `chat:${source}|${chat}`,
   };
   const poll = (cursor: string | null, args = {}) =>
-    pollChatChanges(args, cursor, undefined, reads);
+    pollChatChanges(
+      args,
+      cursor,
+      { clientId: "made-up-app", kind: "app" },
+      reads
+    );
   const fact = (chat: string, changes: string[]) =>
     ({ changes, chat, source: "line" }) as const;
   return { cards, deps, dir, fact, marks, path, poll };
@@ -142,15 +148,21 @@ test("chat.changed: marks and cards come through their own cursor parts; marks o
     f.marks.seq = 3;
     f.marks.changed.splice(0, 1, { scope: "chat:line|!a", seq: 3 });
     expect(changesOf(f.poll(r.cursor))).toEqual([" reread"]);
-    expect(() =>
-      pollChatChanges({}, null, "made-up-agent", {
-        cards: () => [],
-        marks: () => f.marks,
-        now: () => new Date(),
-        path: f.path,
-        refOf: (s, c) => `${s}|${c}`,
-      })
-    ).toThrow("his own app's");
+    // An agent, by its grant's claim or by a reads door (`readsFor`, no claim), is refused.
+    for (const auth of [
+      { extra: { agent: "made-up-agent" } },
+      { extra: { readsFor: "made-up-agent" } },
+    ]) {
+      expect(() =>
+        pollChatChanges({}, null, readerOf(auth as never), {
+          cards: () => [],
+          marks: () => f.marks,
+          now: () => new Date(),
+          path: f.path,
+          refOf: (s, c) => `${s}|${c}`,
+        })
+      ).toThrow("his own app's");
+    }
   } finally {
     rmSync(f.dir, { force: true, recursive: true });
   }

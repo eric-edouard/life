@@ -196,7 +196,7 @@ export const pollEvents = async (
     return pollAnswererArrivals(agent, p.cursor);
   }
   if (p.name === CHAT_CHANGED) {
-    return pollChatChanges(p.arguments, p.cursor, agent);
+    return pollChatChanges(p.arguments, p.cursor, reader);
   }
   if (isChannelEvent(p.name)) {
     return await pollChannelEvents(p, () => hiddenFor(reader));

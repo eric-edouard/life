@@ -8,7 +8,10 @@ import { errorOf } from "../core/log-line";
 import { SourceName } from "../core/names";
 import { CHAT_CHANGES, CHAT_CHANGES_WRITTEN } from "../core/paths";
 import { openWritable } from "../core/sqlite";
-import { indexChatsOnce } from "../memory/chat-search-index";
+import {
+  type IndexedSource,
+  indexChatsOnce,
+} from "../memory/chat-search-index";
 import { messageRefOf } from "../memory/deletions";
 import { deletionsNow } from "../memory/memory-files";
 import { chatRefOf } from "../memory/refs";
@@ -19,7 +22,6 @@ import {
   COPY_NOW_DIR,
   MESSAGES_ARRIVED,
 } from "../sources/archived";
-import type { MessagingReads } from "../sources/contract";
 import {
   HOMESERVER_URL,
   joinRoom,
@@ -61,12 +63,6 @@ import {
 // - Network reach on a 30 s timer; the search index's build on its own, sliced, never awaited by the `/sync` loop.
 // After each commit it rewrites `CHAT_CHANGES_WRITTEN`, the stamp the held poll waits on.
 
-/** A messaging source as `chat-sync` reads it. */
-export interface ChatSyncSource {
-  messaging: MessagingReads;
-  name: string;
-}
-
 /** Everything `chat-sync` reads, calls and writes, injectable for tests. */
 export interface ChatSyncDeps {
   copyNowDir: string;
@@ -81,7 +77,7 @@ export interface ChatSyncDeps {
   path: string;
   portalJoins: string;
   reaches: () => Promise<Map<string, NetworkReach>>;
-  sources: () => ChatSyncSource[];
+  sources: () => IndexedSource[];
   stamp: string;
   /** One `/sync` from `since`; none while he has no homeserver account. */
   sync: (since: string | undefined) => Promise<SyncAnswer | undefined>;
@@ -93,7 +89,7 @@ const account = () => {
 };
 
 /** The messaging sources he turned on. */
-const messagingSources = (): ChatSyncSource[] =>
+const messagingSources = (): IndexedSource[] =>
   enabledSources().flatMap((d) =>
     d.messaging ? [{ messaging: d.messaging, name: d.name }] : []
   );
@@ -195,9 +191,9 @@ function askCopy(dir: string, source: string) {
 
 /** The source and chat key a homeserver room is, asked of every source's `chatOfRoom`; none for a room none claims. */
 export function chatOfRoom(
-  sources: readonly ChatSyncSource[],
+  sources: readonly IndexedSource[],
   room: string
-): { chat: string; source: ChatSyncSource } | undefined {
+): { chat: string; source: IndexedSource } | undefined {
   for (const s of sources) {
     const chat = s.messaging.chatOfRoom?.(room);
     if (chat) {
@@ -216,7 +212,7 @@ const readThroughFactOf = (source: string, t: ReadThrough | undefined) => ({
 function ephemeralFactOf(
   deps: Pick<ChatSyncDeps, "namesOf" | "owner">,
   room: string,
-  claim: { chat: string; source: ChatSyncSource },
+  claim: { chat: string; source: IndexedSource },
   e: { content?: unknown; type: string }
 ): Omit<ChatChangedFact, "at"> | undefined {
   const source = claim.source.name;
@@ -317,18 +313,23 @@ export function expireTyping(db: Database, deps: ChatSyncDeps) {
 }
 
 /**
- * Joins his invited portals once the portal joins gate is open, each once per process (`joined`); none, ever, while it
- * is closed. A failed join is tried again at a later `/sync`.
+ * Joins his invited portals (an invite some source's `chatOfRoom` claims; a bot's DM, a space or any other invite is
+ * never joined) once the portal joins gate is open, each once per process (`joined`); none, ever, while it is closed. A
+ * failed join is tried again at a later `/sync`.
  */
 export function joinInvitedPortals(
-  deps: Pick<ChatSyncDeps, "join" | "portalJoins">,
+  deps: Pick<ChatSyncDeps, "join" | "portalJoins" | "sources">,
   invited: readonly string[],
   joined: Set<string>
 ) {
   if (!isPortalJoinGateOpen(readPortalJoins(deps.portalJoins))) {
     return;
   }
-  for (const room of invited.filter((r) => !joined.has(r))) {
+  const sources = deps.sources();
+  const portals = invited.filter(
+    (r) => !joined.has(r) && chatOfRoom(sources, r)
+  );
+  for (const room of portals) {
     joined.add(room);
     deps.join(room).catch((e) => {
       joined.delete(room);
@@ -344,7 +345,7 @@ export function joinInvitedPortals(
 export function changedPass(
   db: Database,
   deps: ChatSyncDeps,
-  sources: readonly ChatSyncSource[]
+  sources: readonly IndexedSource[]
 ) {
   for (const s of sources) {
     const stored = cursorOf(db, s.name);
@@ -385,7 +386,7 @@ export function changedPass(
 export function inPlacePass(
   db: Database,
   deps: ChatSyncDeps,
-  s: ChatSyncSource
+  s: IndexedSource
 ) {
   changedPass(db, deps, [s]);
   const prints = s.messaging.inPlace?.() ?? new Map<string, string>();
@@ -602,6 +603,20 @@ async function recordAndHeal(c: PortalJoinChange) {
   return 0;
 }
 
+/** `join-proof`'s arguments: a room, `--pass`, `--fail <why>`, in any order; none for a `--fail` with no why or nothing asked. */
+export function parseJoinProofArgs(rest: readonly string[]) {
+  const failAt = rest.indexOf("--fail");
+  const why = failAt >= 0 ? rest[failAt + 1] : undefined;
+  const room = rest.find(
+    (a, i) => !(a.startsWith("--") || (failAt >= 0 && i === failAt + 1))
+  );
+  const isPass = rest.includes("--pass");
+  if ((failAt >= 0 && !why) || !(room || isPass || why)) {
+    return;
+  }
+  return { isPass, room, why };
+}
+
 /**
  * `bun life chat-sync`: runs it (kept running by the app). `join-proof <room>` joins that one room as him and records it;
  * `--pass` or `--fail <why>` records the proof's outcome. `double-puppet <network> [--remove]` widens or narrows the
@@ -614,13 +629,12 @@ export async function chatSyncCommand(args: string[]) {
     return await new Promise<number>(() => undefined);
   }
   if (verb === "join-proof") {
-    const failAt = rest.indexOf("--fail");
-    const why = failAt >= 0 ? rest[failAt + 1] : undefined;
-    const room = rest.find((a, i) => !a.startsWith("--") && i !== failAt + 1);
-    if (failAt >= 0 && !why) {
+    const parsed = parseJoinProofArgs(rest);
+    if (!parsed) {
       console.error(USAGE);
       return 2;
     }
+    const { isPass, room, why } = parsed;
     if (room) {
       const at = account();
       if (!at) {
@@ -632,15 +646,11 @@ export async function chatSyncCommand(args: string[]) {
         JSON.stringify(recordPortalJoinProof({ kind: "proof-room", room }))
       );
     }
-    if (rest.includes("--pass")) {
+    if (isPass) {
       return await recordAndHeal({ at: clock().toISOString(), kind: "pass" });
     }
     if (why) {
       return await recordAndHeal({ kind: "fail", why });
-    }
-    if (!room) {
-      console.error(USAGE);
-      return 2;
     }
     return 0;
   }
