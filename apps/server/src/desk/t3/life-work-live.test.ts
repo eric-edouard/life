@@ -7,7 +7,7 @@ import { setup } from "../test-desk";
 import { lifeWorkIdOf } from "./life-work";
 import {
   followLifeWork,
-  isLiveOf,
+  isLifeWorkLiveOf,
   phoneLifeWorkOf,
   tellLiveLifeWork,
 } from "./life-work-live";
@@ -133,7 +133,7 @@ test("the phone's build: its kept record names its Life work; an unknown build n
     []
   );
   expect(phoneLifeWorkOf(null, dir)).toEqual([]);
-  expect(isLiveOf("lw_a", [], { lw_a: ["phone"] })).toBe(false);
-  expect(isLiveOf("lw_a", ["lw_a"], { lw_a: ["phone"] })).toBe(true);
-  expect(isLiveOf("lw_a", [], { lw_a: [] })).toBe(false);
+  expect(isLifeWorkLiveOf("lw_a", [], { lw_a: ["phone"] })).toBe(false);
+  expect(isLifeWorkLiveOf("lw_a", ["lw_a"], { lw_a: ["phone"] })).toBe(true);
+  expect(isLifeWorkLiveOf("lw_a", [], { lw_a: [] })).toBe(false);
 });

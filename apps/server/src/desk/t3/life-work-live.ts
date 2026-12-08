@@ -43,7 +43,7 @@ export function phoneLifeWorkOf(uuid: string | null | undefined, dir = DSYMS) {
 }
 
 /** Whether work `id` runs everywhere it changed: in this code (`shipped`), and on the phone (`phone`) when it changed there. */
-export const isLiveOf = (
+export const isLifeWorkLiveOf = (
   id: string,
   phone: readonly string[],
   shipped: Record<string, Where[]> = SHIPPED_HERE
@@ -111,7 +111,9 @@ export async function tellLiveLifeWork(
   const phone = waiting.some((f) => shipped[f.id]?.includes("phone"))
     ? await readPhone()
     : [];
-  for (const f of waiting.filter((w) => isLiveOf(w.id, phone, shipped))) {
+  for (const f of waiting.filter((w) =>
+    isLifeWorkLiveOf(w.id, phone, shipped)
+  )) {
     // biome-ignore lint/performance/noAwaitInLoops: one at a time, each its own write
     const checked = await checkedTextOf(db, `Live now: ${f.what}`);
     const told = db.transaction(() => {
