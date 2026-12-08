@@ -27,7 +27,7 @@ const HOLD_THE_THREAD = ["RootView.swift", "Thread/ThreadView.swift"];
 // The app's files, and the card UI it draws from `LifeUI/` (named from the app's folder).
 const files = [
   ...new Glob("**/*.swift").scanSync(APP),
-  ...[...new Glob("*.swift").scanSync(join(APP, "../LifeUI"))].map(
+  ...[...new Glob("**/*.swift").scanSync(join(APP, "../LifeUI"))].map(
     (file) => `../LifeUI/${file}`
   ),
 ].sort();

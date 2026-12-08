@@ -26,8 +26,6 @@ public enum Motion {
     /// His tap's result taking the ask's place: it rises 12 pt once the ask has faded (`leave`), so the two never show
     /// over each other; it goes the way an answered ask goes (`passes`) as the next comes in.
     public static let result = AnyTransition.asymmetric(insertion: resultRises, removal: passes)
-    /// A new state of the result (sending, sent, not sent): the last one fades (`leave`), then the new one rises.
-    public static let resultFace = AnyTransition.asymmetric(insertion: resultRises, removal: .opacity.animation(leave))
     private static let resultRises = AnyTransition.opacity.combined(with: .offset(y: 12)).animation(
         rise.delay(leaving))
     /// The ask coming back after a result: in from the trailing edge, as the next ask does; it fades as the result rises.
@@ -43,11 +41,9 @@ public enum Motion {
     ).animation(rise)
     /// A row's wash on a change of state: it lights and fades, so the eye finds what changed.
     public static let wash = Animation.easeOut(duration: 1.4)
-    public static let washLevel = 0.1
+    static let washLevel = 0.1
     /// One sweep of the thinking line's shimmer.
     public static let shimmer: TimeInterval = 2
-    /// A new line of the live log sliding in from the top.
-    public static let logLine = Animation.spring(duration: 0.25)
     /// The transcript scrolling to follow the spoken passage.
     public static let follow = Animation.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.7)
     /// One breath of the lit lens.
@@ -65,7 +61,7 @@ public enum Motion {
     /// Sent words lifting out of the input pill into their bubble in the thread.
     public static let sendFlight = Animation.spring(duration: 0.44, bounce: 0.14)
     /// A drafted part's shadow going once it is sent.
-    public static let undrafted = Animation.easeOut(duration: 0.2)
+    static let undrafted = Animation.easeOut(duration: 0.2)
     /// Brand L launch splash: smooth critical-damped scale-down + fade-out onto the canvas.
     public static let splashDismiss = Animation.smooth(duration: 0.36)
     /// Full-screen onboarding cinematic stage choreography: critically damped, zero overshoot.

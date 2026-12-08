@@ -14,10 +14,4 @@ extension View {
     public func cardGlass() -> some View {
         glassEffect(.clear, in: .rect(cornerRadius: Metrics.Radius.block))
     }
-
-    /// A screen's one floating primary action: `fg` glass (cream in dark), its label `on` like every filled pill's
-    /// (`PillStyle`); left to the system, the label is light and vanishes on the cream.
-    public func primaryGlassButton() -> some View {
-        buttonStyle(.glassProminent).tint(Palette.fg).foregroundStyle(Palette.on)
-    }
 }

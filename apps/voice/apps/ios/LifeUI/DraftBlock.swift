@@ -377,27 +377,27 @@ private struct ChatHead: View {
 /// A platform's look in a draft's chat, keyed by the draft's channel: a style token table (decision 82), never what a
 /// chat can do. Its colours are the platforms' own, dark then light, the one colour-literal exception besides the
 /// pendant's drawing (`apps/ios/AGENTS.md`); a network it doesn't know takes Life's filled look.
-public struct ChatLook {
-    public var sent: AnyShapeStyle
-    public var text: Color
-    public var quoteTint: Color
+struct ChatLook {
+    var sent: AnyShapeStyle
+    var text: Color
+    var quoteTint: Color
     /// The quoted sender's colour, and the bar at the quote's left where the platform draws one.
-    public var bar: Color
-    public var hasQuoteBar = false
-    public var mention: Color
-    public var radius: CGFloat
+    var bar: Color
+    var hasQuoteBar = false
+    var mention: Color
+    var radius: CGFloat
     /// The corner on his side's foot, a tail.
-    public var tail: CGFloat
+    var tail: CGFloat
     /// A file then its words as a second bubble, as it will really arrive (Messages.app).
-    public var isCaptionApart = false
+    var isCaptionApart = false
 
     /// A group's sender colours, in the order they first wrote.
-    public static let senders = [
+    static let senders = [
         Palette.token(dark: 0xffb162, light: 0xb5640a), Palette.token(dark: 0x7bc8f6, light: 0x0f6fa8),
         Palette.token(dark: 0xe28fd1, light: 0xa23c8f),
     ]
 
-    public static func of(_ channel: String?) -> ChatLook {
+    static func of(_ channel: String?) -> ChatLook {
         switch channel {
         case "whatsapp":
             solid(

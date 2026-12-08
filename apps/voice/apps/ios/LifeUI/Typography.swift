@@ -6,18 +6,18 @@ import UIKit
 /// italics; DM Sans (`isDisplay: true`, variable `opsz` + `wght` with true italics) for large titles (`>= 24 pt`);
 /// system monospace for code and timestamps. Every text uses one step of this scale via `.font(.step)` so Dynamic Type updates live.
 public struct TypeStep: Equatable {
-    public let size: CGFloat
-    public let weight: CGFloat
-    public let style: UIFont.TextStyle
-    public var hasFixedDigits = false
+    let size: CGFloat
+    let weight: CGFloat
+    let style: UIFont.TextStyle
+    var hasFixedDigits = false
     /// The system's monospaced face (`--font-mono`), for code in a context.
-    public var isMono = false
+    var isMono = false
     /// Large display/accent headlines (`>= 24 pt`) use the brand accent face; all reading/body steps use SF Pro.
-    public var isDisplay = false
-    public var basic: String?
-    public var lineSpacing: CGFloat? = nil
+    var isDisplay = false
+    var basic: String?
+    var lineSpacing: CGFloat? = nil
 
-    public static func live(
+    static func live(
         _ name: String, style: UIFont.TextStyle, isMono: Bool = false, isDisplay: Bool = false
     ) -> TypeStep {
         let defaults = DesignCatalog.builtIn
@@ -26,7 +26,7 @@ public struct TypeStep: Equatable {
             isMono: isMono, isDisplay: isDisplay, basic: name)
     }
 
-    public func resolved(_ catalog: DesignCatalog) -> TypeStep {
+    func resolved(_ catalog: DesignCatalog) -> TypeStep {
         guard let basic else { return self }
         return TypeStep(
             size: catalog.number(basic + ".size"), weight: catalog.number(basic + ".weight"), style: style,
@@ -91,13 +91,13 @@ public struct TypeStep: Equatable {
 
     /// The step at a Dynamic Type size. Body/UI text uses native SF Pro (with true italics & optical sizing);
     /// large display titles (`isDisplay`) use the brand accent face.
-    public func font(at size: DynamicTypeSize, italic: Bool = false) -> Font {
+    func font(at size: DynamicTypeSize, italic: Bool = false) -> Font {
         let font = Font(uiFont(at: size, italic: italic))
         return hasFixedDigits ? font.monospacedDigit() : font
     }
 
     /// The step's face at a Dynamic Type size, for UIKit text (`SelectableText`).
-    public func uiFont(at size: DynamicTypeSize, italic: Bool = false) -> UIFont {
+    func uiFont(at size: DynamicTypeSize, italic: Bool = false) -> UIFont {
         let slant = CGAffineTransform(a: 1, b: 0, c: 0.21, d: 1, tx: 0, ty: 0)
         let base: UIFont
         if isMono {

@@ -239,20 +239,20 @@ public struct QuoteSourceRow: View {
 }
 
 /// The UIKit faces of one passage's inline runs, and its colour.
-public struct InlineFaces {
-    public var body: UIFont
-    public var bold: UIFont
-    public var italic: UIFont
-    public var boldItalic: UIFont
-    public var code: UIFont
-    public var color: UIColor
+struct InlineFaces {
+    var body: UIFont
+    var bold: UIFont
+    var italic: UIFont
+    var boldItalic: UIFont
+    var code: UIFont
+    var color: UIColor
 }
 
 extension NSMutableAttributedString {
     /// Sets one paragraph style over the whole string (keeping any the runs set): line spacing, the hanging indent of
     /// a list item or quote, and the space before its first line.
     @discardableResult
-    public func styled(lineSpacing: CGFloat, indent: CGFloat = 0, firstLine: CGFloat? = nil, before: CGFloat = 0)
+    func styled(lineSpacing: CGFloat, indent: CGFloat = 0, firstLine: CGFloat? = nil, before: CGFloat = 0)
         -> Self
     {
         let style = NSMutableParagraphStyle()
@@ -266,7 +266,7 @@ extension NSMutableAttributedString {
     }
 
     /// Adds `gap` before the string's first paragraph.
-    public func spaceBefore(_ gap: CGFloat) {
+    func spaceBefore(_ gap: CGFloat) {
         guard length > 0 else { return }
         let range = (string as NSString).paragraphRange(for: NSRange(location: 0, length: 0))
         let style =
@@ -298,7 +298,7 @@ extension URL {
 extension ContextLink {
     /// The URL a tap on this link opens: a web or system one as it is, one of Life's things as `life-open:` (`name`,
     /// the words it was written under), the one scheme `RootView` and `AnswerView` read.
-    public func opening(name: String) -> URL? {
+    func opening(name: String) -> URL? {
         switch self {
         case .web(let url), .system(let url): url
         case .life(let ref, _): .lifeOpen(ref, name: name)
@@ -309,7 +309,7 @@ extension ContextLink {
 extension [Inline] {
     /// The runs as one UIKit string in `faces`: what `SelectableText` draws. A web or system link opens; a `life:` name is
     /// bold and opens (`life-open:`).
-    public func styled(_ faces: InlineFaces) -> NSMutableAttributedString {
+    func styled(_ faces: InlineFaces) -> NSMutableAttributedString {
         reduce(into: NSMutableAttributedString()) { text, run in
             var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: faces.color]
             let isBold = run.isBold || { if case .life = run.link { true } else { false } }()
@@ -337,7 +337,7 @@ extension [Inline] {
 extension NSAttributedString {
     /// The UIKit string as SwiftUI `Text` draws it (a table's cell, which `Text` lays out in its `Grid`): its faces,
     /// colours, links and lines, so a cell's runs follow the one inline renderer, `[Inline].styled`.
-    public var forText: AttributedString {
+    var forText: AttributedString {
         var out = AttributedString()
         enumerateAttributes(in: NSRange(location: 0, length: length)) { attributes, range, _ in
             var piece = AttributedString((string as NSString).substring(with: range))
