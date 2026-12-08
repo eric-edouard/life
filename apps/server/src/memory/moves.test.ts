@@ -107,14 +107,14 @@ test("a move stays inside its exchange; an exchange the batch does not hold is m
 });
 
 test("two people talked about on one line are two mentions", () => {
-  const line = [msg(0, false, "Marc et Julie ont annulé au dernier moment")];
-  const said = (who: string) => mention(0, "Marc et Julie ont annulé", who);
+  const line = [msg(0, false, "Marc et Odile ont annulé au dernier moment")];
+  const said = (who: string) => mention(0, "Marc et Odile ont annulé", who);
   const { exchanges } = checkedMoves(
-    replyOf([said("Marc"), said("Julie"), said("Marc")]),
+    replyOf([said("Marc"), said("Odile"), said("Marc")]),
     line,
     [0]
   );
-  expect(exchanges[0]?.moves.map((m) => m.who)).toEqual(["Marc", "Julie"]);
+  expect(exchanges[0]?.moves.map((m) => m.who)).toEqual(["Marc", "Odile"]);
 });
 
 const SECOND_LINE = /^\[1\] \d\d:\d\d me: bravo$/;

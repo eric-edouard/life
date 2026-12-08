@@ -36,8 +36,8 @@ Notes:
 
   ```bash
   npx hono batch - <<'EOF'
-  {"method":"POST","path":"/users","body":{"name":"Alice"},"save":{"id":".id"},"expect":{"status":201}}
-  {"path":"/users/{{id}}","expect":{"status":200,"body":{"name":"Alice"}}}
+  {"method":"POST","path":"/users","body":{"name":"Maren"},"save":{"id":".id"},"expect":{"status":201}}
+  {"path":"/users/{{id}}","expect":{"status":200,"body":{"name":"Maren"}}}
   EOF
   ```
 
@@ -163,7 +163,7 @@ c.header('Cache-Control', 'no-store')
 
 ```ts
 // In middleware
-c.set('user', { id: 1, name: 'Alice' })
+c.set('user', { id: 1, name: 'Maren' })
 
 // In handler
 const user = c.get('user')
@@ -400,7 +400,7 @@ const UserCard = ({ name }: { name: string }) => (
 app.get('/', (c) => {
   return c.html(
     <Layout>
-      <UserCard name="Alice" />
+      <UserCard name="Maren" />
     </Layout>
   )
 })
@@ -498,7 +498,7 @@ const res = await app.request('/posts', {
 
 // POST with FormData
 const formData = new FormData()
-formData.append('name', 'Alice')
+formData.append('name', 'Maren')
 const res = await app.request('/users', { method: 'POST', body: formData })
 
 // With mock env (Cloudflare Workers bindings)

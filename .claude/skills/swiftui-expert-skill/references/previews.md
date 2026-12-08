@@ -243,7 +243,7 @@ struct TogglePreviewWrapper: View {
 
 ```swift
 #Preview {
-    @Previewable @State var name = "Alice"
+    @Previewable @State var name = "Maren"
     @Previewable @State var age = 25.0
 
     VStack {

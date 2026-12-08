@@ -443,7 +443,7 @@ extension Collection where Element: Sendable {
 
 // Usage from @MainActor context
 Task { @MainActor in
-    let names = ["Alice", "Bob"]
+    let names = ["Maren", "Bob"]
     let results = await names.sequentialMap { name in
         await process(name) // Inherits @MainActor
     }
