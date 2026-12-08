@@ -16,7 +16,7 @@ import { NETWORKS } from "@life/server/src/sources/networks";
 // git (macOS has none until the developer tools are installed, #1515) and gog in `Helpers/tools/bin`, one folder on the
 // PATH of the helper and its agents (`apps/mac/Sources/LifeApp/Helper.swift`), and each messaging bridge in
 // `Helpers/bridges/<network>` (`bundledBridge`, `host/bridges.ts`), so nothing is built with `go` on the user's Mac.
-// Each is for the build machine's chip. A bridge's release tag is in `NETWORKS` (`tag`): bump one there to ship a newer
+// Each is for the build machine's chip. A bridge's pinned git ref is in `NETWORKS` (`ref`, a release tag or full commit SHA): bump one there to ship a newer
 // bridge. A checkout builds the bridges alone: `bun scripts/bundled-tools.ts <folder>`, then `LIFE_BRIDGES_DIR=<folder>`.
 
 /** Programs git runs as separate files that we keep: the rest of its install is scripts, extra tools and the manual. */
@@ -111,11 +111,11 @@ export async function bundleGog(tools: string, cache: string, sign: Sign) {
 
 const COMMIT_SHA = /^[0-9a-f]{40}$/i;
 
-/** `url` at `tag` (a release tag or full commit SHA) in `src`: a clone already there is reused (a slow network fails `git clone`); a new one lands whole or not at all. */
-export async function cloneAtTag(url: string, tag: string, src: string) {
+/** `url` at `ref` (a release tag or full commit SHA) in `src`: a clone already there is reused (a slow network fails `git clone`); a new one lands whole or not at all. */
+export async function cloneAtRef(url: string, ref: string, src: string) {
   const at = await exec([
     ...["git", `--git-dir=${join(src, ".git")}`, "rev-parse"],
-    ...["HEAD", `${tag}^{commit}`],
+    ...["HEAD", `${ref}^{commit}`],
   ]);
   const [head, pinned] = at.stdout.split("\n");
   if (at.code === 0 && head === pinned) {
@@ -123,10 +123,10 @@ export async function cloneAtTag(url: string, tag: string, src: string) {
   }
   const partial = `${src}.partial`;
   await rm(partial, { force: true, recursive: true });
-  if (COMMIT_SHA.test(tag)) {
+  if (COMMIT_SHA.test(ref)) {
     await execOk(["git", "init", "-q", partial]);
     await execOk(
-      ["git", "-C", partial, "fetch", "-q", "--depth", "1", url, tag],
+      ["git", "-C", partial, "fetch", "-q", "--depth", "1", url, ref],
       {
         timeout: 300_000,
       }
@@ -135,7 +135,7 @@ export async function cloneAtTag(url: string, tag: string, src: string) {
   } else {
     await execOk(
       [
-        ...["git", "clone", "-q", "--depth", "1", "--branch", tag],
+        ...["git", "clone", "-q", "--depth", "1", "--branch", ref],
         ...[url, partial],
       ],
       { timeout: 300_000 }
@@ -145,17 +145,17 @@ export async function cloneAtTag(url: string, tag: string, src: string) {
   await rename(partial, src);
 }
 
-/** Every network's bridge, built from its tag's source (Go, on this machine) into `dest/<network>`. */
+/** Every network's bridge, built from its pinned ref's source (Go, on this machine) into `dest/<network>`. */
 export async function bundleBridges(dest: string, cache: string, sign?: Sign) {
   await mkdir(dest, { recursive: true });
   const cloned = new Set<string>();
   for (const n of NETWORKS) {
-    const { tag } = n;
-    const src = join(cache, `${n.repo.replace("/", "-")}-${tag}`);
+    const { ref } = n;
+    const src = join(cache, `${n.repo.replace("/", "-")}-${ref}`);
     if (!cloned.has(src)) {
       cloned.add(src);
       // biome-ignore lint/performance/noAwaitInLoops: the builds share the machine's cores
-      await cloneAtTag(`https://github.com/${n.repo}`, tag, src);
+      await cloneAtRef(`https://github.com/${n.repo}`, ref, src);
     }
     const bin = join(dest, n.name);
     await execOk(
@@ -183,7 +183,7 @@ export const bundledNotice = () =>
     `gog ${GOG_VERSION}, MIT: https://github.com/steipete/gogcli/tree/v${GOG_VERSION}`,
     ...NETWORKS.map(
       (n) =>
-        `${n.label} bridge ${n.tag}, AGPL v3 (mautrix) or its own licence: built unchanged from https://github.com/${n.repo}/tree/${n.tag}`
+        `${n.label} bridge ${n.ref}, AGPL v3 (mautrix) or its own licence: built unchanged from https://github.com/${n.repo}/tree/${n.ref}`
     ),
     "",
   ].join("\n");

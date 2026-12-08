@@ -139,7 +139,7 @@ export function syncBundledBridge(built: string, bin: string): boolean {
 }
 
 /**
- * The daily heal, when the homeserver is set up: each added bridge updated from the app's bundled binary when newer,
+ * The daily heal, when the homeserver is set up: each added bridge updated from the app's bundled binary when it differs,
  * its config given catch-up (`withCatchUp`), the one job restarted, then each added bridge answering with its
  * logins' states (`hasStates`). A restart makes each bridge check its login
  * anew, so one that hung while saying CONNECTED (LINE, 5 Nov 2026) is running again or shows why not on the status
