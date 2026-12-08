@@ -113,6 +113,11 @@ let steps: Record<string, string[]> = {
   ],
 };
 
+const xcodebuild = [
+  "sh",
+  "-c",
+  `cd '${ios}' && xcodegen generate --quiet && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${process.cwd()}/.build/DerivedData' -skipPackagePluginValidation -quiet build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO`,
+];
 // The phone, the Mac helper and Life.app build on a Mac only, and only when a branch touches them or what they
 // read; otherwise the gate says it skipped them. The Android app is parked: its own gradle build, outside the gate.
 const macSteps: Record<string, string[]> = {
@@ -156,11 +161,7 @@ const macSteps: Record<string, string[]> = {
     ".build/mac-quiet",
     "--quiet",
   ],
-  xcodebuild: [
-    "sh",
-    "-c",
-    `cd '${ios}' && xcodegen generate --quiet && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${process.cwd()}/.build/DerivedData' -skipPackagePluginValidation -quiet build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO`,
-  ],
+  xcodebuild,
 };
 // The phone's, the helper's and Life.app's Swift, and what they read from the server (its wire fixtures and openapi.json).
 const SWIFT =
@@ -247,7 +248,7 @@ if (passed) {
 } else {
   // A push touching the phone compiles it once, landing or not: a Swift error otherwise reaches main's next OTA.
   if (process.platform === "darwin" && files.some(isPhoneFile)) {
-    steps.xcodebuild = macSteps.xcodebuild;
+    steps.xcodebuild = xcodebuild;
   }
   for (const name of Object.keys(macSteps)) {
     if (!steps[name]) {
