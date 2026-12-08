@@ -317,6 +317,20 @@ import XCTest
     }
 }
 
+/// A2: a one-fact answer opens with its fact as a headline; its web source opens in the browser.
+@MainActor final class A2AnswerHeadlineTests: FlowTest {
+    func testTheFactLeadsAndItsWebSourceOpens() {
+        launch("A2")
+        askLife("What time is checkout?")
+        appears(text("12:00"), "the fact, first")
+        let link = app.links["Hotel policy"]
+        appears(link, "the web source")
+        link.tap()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), "the web source opens in the browser")
+    }
+}
+
 /// P1: a person's link opens their page, the ask about them live above Life's reading of them; a matter's link opens its
 /// page, its ask's draft above Life's reading of it. One read each, no model.
 @MainActor final class P1PersonAndMatterPagesTests: FlowTest {
