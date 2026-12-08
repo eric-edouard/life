@@ -22,13 +22,16 @@ import { reportError } from "./diagnostics";
 import { type ExcerptSampler, excerptSampler } from "./excerpts";
 import { type JobWorker, jobWorker } from "./jobs";
 import { type MacSocket, macSocket } from "./mac-socket";
-import { type PageProcessor, pageProcessor } from "./page-processing";
 import { type VoiceUpkeep, voiceUpkeep } from "./people";
 import { macProvider, type Provider } from "./providers";
 import { type Restic, resticFor } from "./restic";
 import { type Rolling, rollingVoices } from "./rolling";
 import type { Search } from "./search";
 import { switches } from "./switches";
+import {
+  type PageProcessor,
+  pageProcessor,
+} from "./thin-phone/page-processing";
 
 export function services(
   config: Config,

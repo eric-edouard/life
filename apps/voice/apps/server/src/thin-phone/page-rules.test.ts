@@ -19,7 +19,7 @@ import {
 
 // fixtures/pages: made-up Omi records (scripts/page-fixture.ts) and what Kit's own code makes of
 // them (PageProcessingParityTests, `WRITE_PAGES=1`).
-const dir = new URL("../../../fixtures/pages/", import.meta.url);
+const dir = new URL("../../../../fixtures/pages/", import.meta.url);
 const bin = new Uint8Array(
   await Bun.file(new URL("omi.bin", dir)).arrayBuffer()
 );

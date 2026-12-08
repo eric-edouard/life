@@ -3,7 +3,8 @@
 // original packets.
 
 import type { JobMap } from "@voice/db/schema";
-import { pendantOggOpus } from "./audio";
+import { pendantOggOpus } from "../audio";
+import { VAD_WORKER_URL } from "../worker-urls";
 import {
   type Interval,
   overlaps,
@@ -77,7 +78,7 @@ function started() {
   if (worker) {
     return worker;
   }
-  const w = new Worker(new URL("./vad-worker.ts", import.meta.url).href);
+  const w = new Worker(VAD_WORKER_URL);
   // Bun's Worker has `unref`; the DOM types it is declared with don't.
   (w as unknown as { unref: () => void }).unref();
   w.onmessage = ({ data }) => {

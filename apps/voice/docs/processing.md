@@ -437,7 +437,7 @@ travel; the history answers a reader's `GET /where` and `GET /visits`.
 
 A thin phone (first the Android app, draining an Omi) labels nothing and renders nothing. It sends its raw pages, byte
 for byte, as soon as they are durable (`raw_pages`, `pages.ts`; the contract is in `docs/sync.md`), and the server
-does what the iPhone does on the phone (the rules ported in `page-rules.ts`), after every stored batch, every word from
+does what the iPhone does on the phone (the rules ported in `page-rules.ts`; all of it in `apps/server/src/thin-phone/`), after every stored batch, every word from
 the Mac and on the 5-minute tick, one bounded pass per source (`page-processing.ts`):
 
 1. **Label** (`page-labels.ts`). The next 3000 pages in index order (about 5 minutes of Omi audio) are placed in time

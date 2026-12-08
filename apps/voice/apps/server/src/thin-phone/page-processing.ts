@@ -33,12 +33,13 @@ import {
   lt,
   max,
 } from "drizzle-orm";
-import type { AudioStore } from "./audio-store";
-import { sha256Hex, singleFlight } from "./config";
-import { storeFragment } from "./cutter";
-import { reportError } from "./diagnostics";
-import { record } from "./events";
-import { regroupAfterCommit } from "./grouping";
+import type { AudioStore } from "../audio-store";
+import { sha256Hex, singleFlight } from "../config";
+import { storeFragment } from "../cutter";
+import { reportError } from "../diagnostics";
+import { record } from "../events";
+import { regroupAfterCommit } from "../grouping";
+import { quietIn } from "../quiet-ranges";
 import { fragmentAudio, type PacketsOf } from "./page-audio";
 import {
   allLabeled,
@@ -58,7 +59,6 @@ import {
   unheld,
   unioned,
 } from "./page-rules";
-import { quietIn } from "./quiet-ranges";
 
 // Capture read at once while cutting (`Uploader.windowMillis`), and fragments stored in one pass.
 const WINDOW_MS = 3_600_000;
