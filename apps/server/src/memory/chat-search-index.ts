@@ -27,6 +27,7 @@ export const CHAT_SEARCH = join(LIFE_STATE_DIR, "chat-search.sqlite");
 const SCHEMA = `create table if not exists messages (n integer primary key, source text not null, chat text not null,
   id text not null, at text not null, unique (id, source));
 create index if not exists messages_by_at on messages (at, id);
+create index if not exists messages_by_chat on messages (source, chat);
 create virtual table if not exists hits using fts5(text, tokenize = 'unicode61 remove_diacritics 2');
 create virtual table if not exists hits_thai using fts5(text, tokenize = 'trigram');
 create table if not exists cursors (source text primary key, cursor text not null);
@@ -330,20 +331,32 @@ export interface ChatSearchHit {
 interface IndexRow extends IndexedRow {
   at: string;
   snippet: string;
+  text: string;
 }
 
-/** The words a snippet marked, each a literal piece of the indexed text. */
-const markedOf = (snippet: string) =>
-  snippet
-    .split(OPEN)
-    .slice(1)
-    .map((part) => part.slice(0, part.indexOf(CLOSE)));
+/** The keys `chat` (canonical) is stored under in the index: every stored key of `source` its key rule folds to `chat`. */
+function storedKeysOf(
+  db: Database,
+  m: MessagingReads,
+  source: string,
+  chat: string
+) {
+  const keyOf = m.readChatKeyOf();
+  return db
+    .query<{ chat: string }, [string]>(
+      "select distinct chat from messages where source = ?"
+    )
+    .all(source)
+    .map((r) => r.chat)
+    .filter((key) => keyOf(key) === chat);
+}
 
 /**
  * Chat messages holding every word of `q`, newest first by `(at, id)`, `limit` at a time before `before`. A Thai query
  * reads `hits_thai` (by trigram; a word of 1 or 2 characters by substring, as trigram needs 3), any other `hits`. Each
- * hit is read back from its source and dropped when it is gone, deleted or cut, or no longer holds its marked words;
- * `earlier` is the last indexed row read, so no page skips or repeats one.
+ * hit is read back from its source and dropped unless its shown text is still the indexed text (so a message gone,
+ * deleted, cut or edited since the last pass is never answered, nor its snippet printed); a chat scope matches every
+ * key the chat is stored under, folded by its source's key rule; `earlier` is the last indexed row read, so no page skips or repeats one.
  */
 export function searchChatIndex(
   q: string,
@@ -371,11 +384,6 @@ export function searchChatIndex(
     ...(isSubstring ? tokens : [ftsQueryOf(tokens)]),
     ...names,
   ];
-  if (at.chat) {
-    // ponytail: a row stored under a chat key that drifted since (a WhatsApp @lid) is missed until chat-sync re-touches it.
-    where.push("m.source = ? and m.chat = ?");
-    params.push(at.chat.source, at.chat.chat);
-  }
   if (at.before) {
     where.push("(m.at < ? or (m.at = ? and m.id < ?))");
     params.push(at.before.at, at.before.at, at.before.id);
@@ -386,9 +394,22 @@ export function searchChatIndex(
   const db = openReadOnly(path);
   let rows: IndexRow[];
   try {
+    if (at.chat) {
+      const scoped = sources.find((s) => s.name === at.chat?.source);
+      const keys = scoped
+        ? storedKeysOf(db, scoped.messaging, scoped.name, at.chat.chat)
+        : [];
+      if (!keys.length) {
+        return { earlier: null, hits: [] };
+      }
+      where.push(
+        `m.source = ? and m.chat in (${keys.map(() => "?").join(", ")})`
+      );
+      params.push(at.chat.source, ...keys);
+    }
     rows = db
       .query<IndexRow, (string | number)[]>(
-        `select m.source, m.chat, m.id, m.at, ${snippet} as snippet
+        `select m.source, m.chat, m.id, m.at, t.text, ${snippet} as snippet
           from ${table} t join messages m on m.n = t.rowid
           where ${where.join(" and ")} order by m.at desc, m.id desc limit ?`
       )
@@ -400,10 +421,14 @@ export function searchChatIndex(
   const hits = rows.flatMap((r): ChatSearchHit[] => {
     const read = readBack(r);
     const shown = read && chatMessagesShownOf(r.source, [read], d)[0];
-    const text = shown && unmarked(shown.text);
-    const s = isSubstring ? snippetOf(r.snippet, tokens) : r.snippet;
-    return shown && markedOf(s).every((w) => text?.includes(w))
-      ? [{ message: shown, snippet: s, source: r.source }]
+    return shown && unmarked(shown.text) === r.text
+      ? [
+          {
+            message: shown,
+            snippet: isSubstring ? snippetOf(r.text, tokens) : r.snippet,
+            source: r.source,
+          },
+        ]
       : [];
   });
   const last = rows.at(-1);

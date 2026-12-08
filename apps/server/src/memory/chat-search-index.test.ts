@@ -166,7 +166,7 @@ test("order: newest first; earlier pages 30 at a time with no gap or duplicate, 
   expect(seen).toEqual(all.toReversed());
 });
 
-test("deletions: a hit is dropped at read before the next pass, which re-indexes its ref and runs optimize", () => {
+test("deletions: a hit is dropped at read before the next pass, which re-indexes its ref and runs optimize; no snippet prints a cut word", () => {
   const { fake, path, source } = setUp();
   fake.add(BEN, { at: ago(5), id: "g", text: "secret plan" });
   fake.add(BEN, { at: ago(4), id: "c", text: "meet at the harbour" });
@@ -181,12 +181,15 @@ test("deletions: a hit is dropped at read before the next pass, which re-indexes
     ]),
     refs: new Set(["msg:whatsapp|g"]),
   };
-  const find = (q: string) =>
-    ids(searchChatIndex(q, [source], d, {}, 30, path));
+  const search = (q: string) => searchChatIndex(q, [source], d, {}, 30, path);
+  const find = (q: string) => ids(search(q));
   expect(find("secret")).toEqual([]);
   expect(find("harbour")).toEqual([]);
-  expect(find("meet")).toEqual(["c"]);
+  // Stale until the pass: its indexed text still holds the cut word.
+  expect(find("meet")).toEqual([]);
   indexChatsOnce([source], d, path);
+  expect(find("meet")).toEqual(["c"]);
+  expect(search("meet").hits[0]?.snippet).not.toContain("harbour");
   expect(countIn(path, "messages")).toBe(1);
   const db = new Database(path, { readonly: true });
   try {
@@ -326,6 +329,41 @@ test("a hit whose message is gone from its store, or whose text changed unseen, 
   expect(
     ids(searchChatIndex("concert", [source], NO_DELETIONS, {}, 30, path))
   ).toEqual(["kept"]);
+});
+
+test("whatsapp-lid-key-drift: a chat-scoped search finds rows stored under a @lid after it maps to a phone", () => {
+  const LID = "123@lid";
+  const fake = fakeMessaging([{ chat: LID, members: [LID], name: "Ben" }]);
+  const path = pathOf();
+  fake.add(LID, { at: ago(5), id: "m1", text: "boat trip sunday" });
+  indexChatsOnce(
+    [{ messaging: fake.reads, name: "whatsapp" }],
+    NO_DELETIONS,
+    path
+  );
+  // The bridge now maps the @lid to Ben's phone: the chat is read under BEN.
+  const mapped: IndexedSource = {
+    messaging: {
+      ...fake.reads,
+      page: (chat, at, limit) =>
+        fake.reads.page(chat === BEN ? LID : chat, at, limit),
+      readChatKeyOf: () => (key) => (key === LID ? BEN : key),
+    },
+    name: "whatsapp",
+  };
+  const scoped = (chat: string) =>
+    ids(
+      searchChatIndex(
+        "boat",
+        [mapped],
+        NO_DELETIONS,
+        { chat: { chat, source: "whatsapp" } },
+        30,
+        path
+      )
+    );
+  expect(scoped(BEN)).toEqual(["m1"]);
+  expect(scoped(ANA)).toEqual([]);
 });
 
 test("chats are at most 5 name matches", () => {
