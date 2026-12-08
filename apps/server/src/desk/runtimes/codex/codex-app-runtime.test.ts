@@ -563,6 +563,8 @@ test("Codex's sign-in check runs in the home its sessions run on: his, or Life's
   chmodSync(probe, 0o755);
   expect(await readCodexBlock(probe, false)).toContain(`home=${CODEX_HOME}`);
   expect(await readCodexBlock(probe, true)).toBe("codex login status: home=");
+});
+
 test("the main session's Codex on his own Life is slim: his MCP servers off, no plugins, apps, project docs or skills; hooks, shell and the web stay; a worker's thread keeps his setup", () => {
   const home = join(fakeDir, "codex-home");
   mkdirSync(home, { recursive: true });
