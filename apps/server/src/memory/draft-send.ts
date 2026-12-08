@@ -7,6 +7,7 @@ import type { SourceName } from "../core/names";
 import { redact } from "../core/redact";
 import { refuseOutwardInCopy } from "../core/replay";
 import type { SourceEvent, SourceFile } from "../records/source";
+import { ME } from "../records/truth";
 import { takesWordsOf } from "../sources/chat-takes";
 import type {
   Descriptor,
@@ -242,13 +243,12 @@ async function chatOf(
   draft: MessageDraft,
   s: ChatSource,
   send: SendPath,
-  now: Date
+  now: Date,
+  people: People
 ) {
   const events = readRaw(s, new Date(now.getTime() - KNOWN_FOR));
   const byKey = events.filter((e) => e.chat === draft.to);
-  const [person] = byKey.length
-    ? []
-    : directOf([draft.to], events, await readPeople());
+  const [person] = byKey.length ? [] : directOf([draft.to], events, people);
   const chats = send.holds([
     ...new Set((person?.messages ?? byKey).map((e) => e.chat)),
   ]);
@@ -286,6 +286,7 @@ async function readWhere(
   now: Date
 ) {
   const mail = s.kind === "mail";
+  const people = await readPeople();
   const { chat, events, name } = mail
     ? {
         chat: undefined,
@@ -294,7 +295,7 @@ async function readWhere(
           : [],
         name: draft.to,
       }
-    : await chatOf(draft, s, send, now);
+    : await chatOf(draft, s, send, now, people);
   const there = mail ? events : events.filter((e) => e.chat === chat);
   const found = there.find((e) => e.id === draft.onMessage);
   if (draft.onMessage && !found) {
@@ -310,11 +311,11 @@ async function readWhere(
       `Not done: ${stranger.sender} never wrote in ${name}: \`mentions\` takes the \`sender\` of a message there.`
     );
   }
-  const people = await readPeople();
-  // His own message keeps `me`; anyone else's is the name his card shows elsewhere (`recent`), never a raw handle.
+  // His own message is `me` (a mail's `sender` stays his address: never read it when `fromMe`); anyone else's is the
+  // name his card shows elsewhere (`recent`), never a raw handle.
   const quoted = found && {
     sender: found.fromMe
-      ? found.sender
+      ? ME
       : people.partyOf(speakerOf(found.source, found, people.resolve)).name,
     ...(mail && found.chatName ? { subject: redact(found.chatName) } : {}),
     // A reaction's message is shown whole (it is all he sees); a reply's, its first 300 characters.

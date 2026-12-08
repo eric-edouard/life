@@ -236,11 +236,7 @@ test("the message replied or reacted to is stamped as its sender and first 300 c
     NOW,
     [net]
   );
-  const people = await readPeople();
-  expect(reply.quoted).toEqual({
-    sender: people.partyOf("unknown:ana-handle").name,
-    text: "x".repeat(300),
-  });
+  expect(reply.quoted).toEqual({ sender: "ana-handle", text: "x".repeat(300) });
   // A known person's handle is stamped as the name his card shows, never the raw phone (#2511).
   const file = join(OWNER_DATA_DIR, "truth", "people.yaml");
   const was = readFileSync(file, "utf8");
@@ -530,6 +526,13 @@ test("a mail draft has no chat: its addresses as given, and a reply quotes the m
         text: `Friday?\nCode 424242 ${"z".repeat(300)} is your OTP`,
       },
       {
+        ...line("thread-1", "Friday?"),
+        fromMe: true,
+        id: "mail:mine@mail.example.com",
+        sender: "me@example.com",
+        text: "Friday?\nHow about Friday?",
+      },
+      {
         ...line("thread-2", "OTP 123456"),
         id: "mail:code@mail.example.com",
         sender: "bo@example.com",
@@ -572,6 +575,13 @@ test("a mail draft has no chat: its addresses as given, and a reply quotes the m
     subject: "Friday?",
   });
   expect(reply.quoted?.text).toHaveLength(300);
+  // His own sent mail is quoted as `me`, never his address (a mail's `sender` stays raw when `fromMe`).
+  const mine = await resolveDraft(
+    { ...draft, onMessage: "mail:mine@mail.example.com" },
+    NOW,
+    [mail]
+  );
+  expect(mine.quoted?.sender).toBe("me");
   // A reply shows its thread's last message: its sender and first line, the subject left out.
   expect(reply.recent).toHaveLength(1);
   expect(reply.recent?.[0]).toMatchObject({
