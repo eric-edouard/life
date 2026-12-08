@@ -7,13 +7,11 @@
 
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { userInfo } from "node:os";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { clock, DAY, MIN } from "@life/server/src/core/clock";
-import { LIFE_STATE_DIR } from "@life/server/src/core/paths";
+import { LIFE_STATE_DIR, real } from "@life/server/src/core/paths";
 import {
-  HOME,
   isAppArchive,
   isAppState,
   isOwnLife,
@@ -125,6 +123,39 @@ function tripleStore(file: string, run: (db: Database) => void) {
 const maxOf = (db: Database, sql: string) =>
   db.query<{ n: number | null }, []>(sql).get()?.n ?? 0;
 
+const WHITESPACE = /\s/;
+// The account's real home from the directory service by uid (Bun's `userInfo` follows HOME and USER), compared by
+// realpath: a trailing slash, `//` or a symlink in HOME can't slip his own Messages or WhatsApp store past the guard.
+const ownHome = () => {
+  const out = Bun.spawnSync([
+    "/usr/bin/dscl",
+    ".",
+    "-search",
+    "/Users",
+    "UniqueID",
+    String(process.getuid?.()),
+  ]);
+  const [name] = out.stdout.toString().split(WHITESPACE);
+  const home = Bun.spawnSync([
+    "/usr/bin/dscl",
+    ".",
+    "-read",
+    `/Users/${name}`,
+    "NFSHomeDirectory",
+  ])
+    .stdout.toString()
+    .replace("NFSHomeDirectory:", "")
+    .trim();
+  if (!(name && home.startsWith("/"))) {
+    throw new Error("--triple can't read this account's home: refusing");
+  }
+  return home;
+};
+const isInLibraryOf = (home: string) => (p: string) =>
+  `${real(resolve(p))}${sep}`.startsWith(
+    `${real(join(home, "Library"))}${sep}`
+  );
+
 /**
  * History tripled (§3.1: 10 years ≈ 600k messages, 3× today): each messaging store's messages copied twice under new
  * ids, in the same chats at the same times, then the copy's search index filled. Refuses anything but a copy.
@@ -134,7 +165,7 @@ function tripleCopy() {
     isOwnLife() ||
     isAppArchive(ARCHIVE) ||
     isAppState(LIFE_STATE_DIR) ||
-    HOME === `/Users/${userInfo().username}` // Bun's `homedir` follows HOME: the account's own home on macOS
+    [DB, WHATSAPP].some(isInLibraryOf(ownHome()))
   ) {
     throw new Error(
       "--triple writes its stores: point HOME, LIFE_STATE_DIR, LIFE_MACHINE_DIR and LIFE_OWNER_DATA_DIR at a copy"
