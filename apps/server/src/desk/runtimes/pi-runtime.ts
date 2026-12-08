@@ -24,7 +24,7 @@ import {
 } from "../../host/open-session-records";
 import { ASK_EFFORT, piRouteOf, type RouteSpeed } from "../../models/llm";
 import { MAX_TOKENS, routingOf } from "../../models/routers";
-import { searchableOf, WEB_SEARCH_CHAIN } from "../../web-search/backend";
+import { WEB_SEARCH_CHAIN } from "../../web-search/backend";
 import type { ClaudeHookGroup } from "./claude-hooks";
 import { isSecondLifeReading, readsOf } from "./connector-reads";
 import {
@@ -279,8 +279,12 @@ export const readClaudeHooks = (claude: string): ClaudeHookGroup[] => {
   }
 };
 
+/** His Claude hooks for agent `a`: never the main session's (`readClaudeHooks`). */
+const ownHooksOf = (a: Agent, claude: string) =>
+  a.isMainSession ? [] : readClaudeHooks(claude);
+
 /** CLI flags isolating pi's tools, skills and context files for the main session and for a second Life's agents. */
-function isolationFlagsOf(
+export function isolationFlagsOf(
   isOwn: boolean,
   isMainSession?: boolean,
   canSearch?: boolean
@@ -299,7 +303,8 @@ function isolationFlagsOf(
   }
   if (isMainSession) {
     // The main session: Life's door and reads plus bash, read and the web (a public fact he asks, his word of 8 Dec
-    // 2026), none of his skills or CLAUDE.md (`MAIN_SESSION_TOOLS`). `web_search` only while a provider has its key.
+    // 2026), none of his skills, hooks or CLAUDE.md (`MAIN_SESSION_TOOLS`). `web_search` whenever an order is set: the
+    // extension registers it on the same value (`LIFE_PI_SEARCH`), never on keys only pi's environment holds.
     return [
       "--no-context-files",
       "--no-skills",
@@ -496,11 +501,7 @@ export function piRowOf(
         ...(effort ? ["--thinking", effort] : []),
         "-e",
         extension,
-        ...isolationFlagsOf(
-          isOwn,
-          a.isMainSession,
-          searchableOf(search).length > 0
-        ),
+        ...isolationFlagsOf(isOwn, a.isMainSession, search.length > 0),
       ],
       env: {
         BUN_BE_BUN: "1",
@@ -523,8 +524,9 @@ export function piRowOf(
           : {}),
         ...(isOwn
           ? {
+              // His own Claude hooks: never the main session's (kept small and quick, like Claude's `settingSources: []`).
               [PI_EXTENSION_ENV.hooks]: JSON.stringify(
-                readClaudeHooks(place.claude)
+                ownHooksOf(a, place.claude)
               ),
               [PI_EXTENSION_ENV.own]: "1",
               [PI_EXTENSION_ENV.session]: ref,

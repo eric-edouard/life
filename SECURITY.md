@@ -227,6 +227,10 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   no shorter term for queries), the Brave Search API (`api.search.brave.com`), then Perplexity's Search API (`api.perplexity.ai`); SerpAPI
   (`serpapi.com`) only when he names it. With no key for any, no search leaves. Each
   paid search's price counts in the agent's turn.
+- From the main session, for a public fact he asks (his word of 8 Dec 2026): on Claude, its `WebSearch` queries to
+  Anthropic, which searches for it under his subscription; on both runtimes, a page it fetches (`WebFetch`, pi's
+  `web_fetch`) goes from this Mac to that page's site, which sees the request like any browser's. Turning the desk off
+  stops it.
 - To Apify (`api.apify.com`), with the token he gave Life's Mac app: his agents' store searches (`find_apify_actors`,
   a query), and, only on his pick of a card's `runs` option alone, that card's actor and input exactly as he saw
   them, held under the card's dollar cap by Apify (his word of 22 Nov 2026: "don't waste his credits without him

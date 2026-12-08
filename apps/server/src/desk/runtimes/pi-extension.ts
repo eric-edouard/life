@@ -372,6 +372,29 @@ function stopAtSpendingStop(
   });
 }
 
+/** His own agent's extra tools: the web, and a subagent but for the main session. */
+function registerOwnTools(pi: ExtensionAPI, config: LifeDeskConfig) {
+  registerWebFetch(pi);
+  // Only while one of his providers has its key: a search that cannot answer would only cost the agent calls. The main
+  // session's on its order alone, as its `--tools` names it (`isolationFlagsOf`): a keyless search says why.
+  const { isMainSession, search } = config;
+  if ((isMainSession ? search : searchableOf(search)).length > 0) {
+    registerWebSearch(pi, search);
+  }
+  if (config.door && !isMainSession) {
+    registerSubagent(
+      pi,
+      lifeDeskOf({
+        ...config,
+        door: undefined,
+        inForce: undefined,
+        reads: undefined,
+        rules: undefined,
+      })
+    );
+  }
+}
+
 /** The extension on `config`: the default export's, and each subagent's (`pi-subagent.ts`) with no door or reads. */
 export const lifeDeskOf =
   (config: LifeDeskConfig) => async (pi: ExtensionAPI) => {
@@ -415,23 +438,7 @@ export const lifeDeskOf =
       );
     }
     if (config.isOwn) {
-      registerWebFetch(pi);
-      // Only while one of his providers has its key: a search that cannot answer would only cost the agent calls.
-      if (searchableOf(config.search).length > 0) {
-        registerWebSearch(pi, config.search);
-      }
-      if (config.door && !config.isMainSession) {
-        registerSubagent(
-          pi,
-          lifeDeskOf({
-            ...config,
-            door: undefined,
-            inForce: undefined,
-            reads: undefined,
-            rules: undefined,
-          })
-        );
-      }
+      registerOwnTools(pi, config);
     }
     const { rules } = config;
     if (rules) {
