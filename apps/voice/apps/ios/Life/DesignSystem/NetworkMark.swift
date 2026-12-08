@@ -2,10 +2,13 @@ import SwiftUI
 
 /// A network's mark (`net_mark`, `net_logo`): the app's own mark in its own colour (`Marks.xcassets`, `network.<app>`;
 /// mail through Gmail takes Gmail's), never a bubble in a brand colour; a network with none of its own (the phone, one
-/// this build doesn't know) keeps its line glyph in `muted`. 16 on its own.
+/// this build doesn't know) keeps its line glyph in `muted`. 16 on its own. `network` is a source's key or its name
+/// ("whatsapp" or "WhatsApp").
 struct NetworkMark: View {
     let network: String?
     var size: CGFloat = 16
+
+    init(network: String?, size: CGFloat = 16) { (self.network, self.size) = (network?.lowercased(), size) }
 
     private static let ownMarks: Set = [
         "whatsapp", "imessage", "messenger", "instagram", "linkedin", "telegram", "line",

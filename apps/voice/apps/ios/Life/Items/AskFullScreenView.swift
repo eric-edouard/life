@@ -105,18 +105,22 @@ struct AskFullScreenView: View {
         return DecisionNotification.isOf(life: origin, pairedWith: life.pairedOrigin)
     }
 
-    /// Active ask ref: falls back directly to cached `life.asks` / `cachedNotifiedAsk` on frame 0 before `onAppear`
-    /// runs so already-loaded asks render immediately with zero skeleton flash.
+    /// Active ask ref: falls back to `cachedRef` on frame 0 before `onAppear` runs so already-loaded asks render
+    /// immediately with zero skeleton flash.
     private var activeRef: String? {
         guard isOriginAllowed, !isNotFound else { return nil }
-        if let resolvedRef { return resolvedRef }
+        return resolvedRef ?? cachedRef(clearNaming: false)
+    }
+
+    /// The ask a link or notification names when it is already cached.
+    private func cachedRef(clearNaming: Bool) -> String? {
         switch presentation.kind {
         case .ref(let ref, _, _):
             let latest = life.asks.latestRef(from: ref)
             return life.asks.ask(latest) != nil ? latest : nil
         case .notification(let pushId, let kept, let origin, let client):
             return life.cachedNotifiedAsk(
-                pushId: pushId, kept: kept, origin: origin, client: client, clearNaming: false)?.ref
+                pushId: pushId, kept: kept, origin: origin, client: client, clearNaming: clearNaming)?.ref
         default:
             return nil
         }
@@ -255,22 +259,13 @@ struct AskFullScreenView: View {
 
     private func seedInitialAsk() {
         switch presentation.kind {
-        case .ref(let ref, _, _):
+        case .ref, .evidence, .notification:
             if !isOriginAllowed {
                 isNotFound = true
                 life.asks.clearOpenedAsk(id: presentation.id)
-            } else if life.asks.ask(life.asks.latestRef(from: ref)) != nil {
+            } else if let ref = cachedRef(clearNaming: true) {
                 open(ref)
-            }
-        case .evidence(_, _, _):
-            if !isOriginAllowed {
-                isNotFound = true
-                life.asks.clearOpenedAsk(id: presentation.id)
-            }
-        case .notification(let pushId, let kept, let origin, let client):
-            if let cached = life.cachedNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client) {
-                open(cached.ref)
-            } else {
+            } else if case .notification = presentation.kind {
                 isLoading = true
             }
         case .people(let refs):

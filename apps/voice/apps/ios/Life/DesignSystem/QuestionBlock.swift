@@ -37,8 +37,8 @@ struct QuestionBlock: View {
 private final class Frames { var byAnswer: [String: CGRect] = [:] }
 
 /// Pills two to a line at equal width, an odd last one the full width; all stacked full width when any one would not
-/// fit its half on one line.
-private struct PairsOrStack: Layout {
+/// fit its half on one line (`QuestionBlock`, `AnswerPills`, `VoicesRow`).
+struct PairsOrStack: Layout {
     let spacing: CGFloat
     var isStacked = false
 

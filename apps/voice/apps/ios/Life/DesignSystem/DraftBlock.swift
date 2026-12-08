@@ -301,7 +301,7 @@ private struct ChatHead: View {
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
                 Text(name).font(.rowTitle).foregroundStyle(Palette.fg)
-                Text(look.app ?? network).font(.line).foregroundStyle(Palette.muted)
+                Text(Channel.app(network)).font(.line).foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 0)
             if let url {
@@ -313,7 +313,7 @@ private struct ChatHead: View {
                         .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                         .background(look.bar.opacity(Metrics.Opacity.wash), in: .circle)
                 }
-                .buttonStyle(.plain).accessibilityLabel(UICopy.openChat(look.app ?? network))
+                .buttonStyle(.plain).accessibilityLabel(UICopy.openChat(Channel.app(network)))
             }
         }
     }
@@ -345,8 +345,6 @@ struct ChatLook {
     var tail: CGFloat
     /// A file then its words as a second bubble, as it will really arrive (Messages.app).
     var isCaptionApart = false
-    /// The app its chat opens in, when it is not named as the network ("Messages" for iMessage).
-    var app: String?
 
     /// A group's sender colours, in the order they first wrote.
     static let senders = [
@@ -364,8 +362,7 @@ struct ChatLook {
         case "imessage":
             solid(
                 Palette.token(dark: 0x0b84ff, light: 0x0b84ff), shade: (0.18, 0.14),
-                bar: Palette.token(dark: 0x64b0ff, light: 0x0b84ff), radius: 18, tail: 6, isCaptionApart: true,
-                app: "Messages")
+                bar: Palette.token(dark: 0x64b0ff, light: 0x0b84ff), radius: 18, tail: 6, isCaptionApart: true)
         case "line":
             solid(
                 Palette.token(dark: 0x06c755, light: 0x06c755), shade: (0.16, 0.12),
@@ -400,12 +397,12 @@ struct ChatLook {
     private static func solid(
         _ sent: Color, text: Color = .white, shade tint: (dark: Double, light: Double), bar: Color,
         mention: Color = .white, radius: CGFloat, tail: CGFloat, hasQuoteBar: Bool = false,
-        isCaptionApart: Bool = false, app: String? = nil
+        isCaptionApart: Bool = false
     ) -> ChatLook {
         ChatLook(
             sent: AnyShapeStyle(sent), text: text, quoteTint: shade(tint.dark, tint.light), bar: bar,
             hasQuoteBar: hasQuoteBar, mention: mention, radius: radius, tail: tail,
-            isCaptionApart: isCaptionApart, app: app)
+            isCaptionApart: isCaptionApart)
     }
 
     /// Black at a strength for dark and one for light: a quote's inset on the bubble.

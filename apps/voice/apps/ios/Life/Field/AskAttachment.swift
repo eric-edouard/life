@@ -4,12 +4,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// A photo or file he picked for his next ask: it waits in the field's tray, uploading to Life's Mac from the moment he
-/// picks it (each on its own, side by side, while he types), until he sends it or removes it.
-struct AskAttachment: Identifiable, Equatable {
+/// picks it (each on its own, side by side, while he types), until he sends it or removes it. Read and encoded off the
+/// main actor: ten large photos would hitch the field.
+nonisolated struct AskAttachment: Identifiable, Equatable {
     let id = UUID()
     let name: String
     let type: UTType
-    let data: Data
+    /// Its bytes until Life's Mac holds them (kept after a failure, for the retry): up to 25 MB each, so freed once sent.
+    var data: Data?
+    let byteCount: Int
     /// A picture's small copy for its tile; any other file shows its name and size.
     let thumbnail: UIImage?
     /// The file once Life's Mac holds it: what his ask carries.
@@ -27,11 +30,15 @@ struct AskAttachment: Identifiable, Equatable {
 
     var isUploading: Bool { sent == nil && failure == nil }
     var mime: String { type.preferredMIMEType ?? "application/octet-stream" }
-    var size: String { ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file) }
+    var size: String { ByteCountFormatter.string(fromByteCount: Int64(byteCount), countStyle: .file) }
+
+    init(name: String, type: UTType, data: Data, thumbnail: UIImage?) {
+        (self.name, self.type, self.data, self.byteCount, self.thumbnail) = (name, type, data, data.count, thumbnail)
+    }
 
     /// A photo goes as a JPEG at 0.8, its long edge at most 3072 px (never enlarged): about 1 MB, small text in a
     /// photographed page still readable.
-    static func photo(_ image: UIImage, named name: String = "Photo.jpg") -> AskAttachment? {
+    @concurrent static func photo(_ image: UIImage, named name: String = "Photo.jpg") async -> AskAttachment? {
         let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
         let shrink = min(1, longEdge / max(pixels.width, pixels.height, 1))
         let size = CGSize(width: (pixels.width * shrink).rounded(), height: (pixels.height * shrink).rounded())
@@ -46,8 +53,10 @@ struct AskAttachment: Identifiable, Equatable {
 
     static let longEdge: CGFloat = 3072
 
-    /// A file from Files, read inside its security scope; nil when unreadable.
-    static func file(at url: URL) -> AskAttachment? {
+    /// Files from Files, each read inside its security scope; an unreadable one is left out.
+    @concurrent static func files(at urls: [URL]) async -> [AskAttachment] { urls.compactMap(file(at:)) }
+
+    private static func file(at url: URL) -> AskAttachment? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url) else { return nil }
@@ -58,21 +67,21 @@ struct AskAttachment: Identifiable, Equatable {
     }
 
     /// The screen as he sees it now (the app's window; the keyboard is its own window and stays out), as a photo.
-    @MainActor static func currentScreen() -> AskAttachment? {
+    @MainActor static func currentScreen() async -> AskAttachment? {
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         guard let window else { return nil }
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
         }
-        return photo(image, named: "Screen.jpg")
+        return await photo(image, named: "Screen.jpg")
     }
 
     /// Picks from the photo library, in the order he chose them.
-    static func photos(_ items: [PhotosPickerItem]) async -> [AskAttachment] {
+    @concurrent static func photos(_ items: [PhotosPickerItem]) async -> [AskAttachment] {
         var picked: [AskAttachment] = []
         for item in items {
             if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
-                let photo = photo(image)
+                let photo = await photo(image)
             {
                 picked.append(photo)
             }

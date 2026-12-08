@@ -29,7 +29,7 @@ enum Metrics {
     /// The cancel disc of the armed "Tell Life" bar over the field.
     static let cancelDisc: CGFloat = 32
     /// A photo or file waiting in the field's tray, and its remove disc.
-    static let attachTile: CGFloat = 88
+    nonisolated static let attachTile: CGFloat = 88
     static let attachRemove: CGFloat = 24
     static let pie: CGFloat = 18
     static let pieSmall: CGFloat = 12

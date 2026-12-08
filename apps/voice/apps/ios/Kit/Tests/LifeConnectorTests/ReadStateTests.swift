@@ -31,6 +31,17 @@ private func shown(_ state: ReadState<[Int]>) -> String {
     #expect(shown(state) == "notPaired")
 }
 
+@Test func trimDropsThePagesReadLongestAgoButNeverTheKeptOne() {
+    func loaded(_ at: Double) -> ReadState<[Int]> {
+        var state = ReadState<[Int]>()
+        state.apply(.succeeded([], Date(timeIntervalSince1970: at)))
+        return state
+    }
+    var pages = ["a": loaded(1), "b": loaded(3), "c": ReadState<[Int]>(), "d": loaded(2)]
+    ReadState.trim(&pages, to: 2, keeping: "c")
+    #expect(Set(pages.keys) == ["b", "c"])
+}
+
 @Test func aLoadedValueIsLoadedOrEmpty() {
     var state = ReadState<[Int]>()
     state.apply(.succeeded([1, 2], then))

@@ -230,14 +230,9 @@ struct VoicesFullScreenContent: View {
             // Life's own options, its labels as written, then Skip: two to a line, an odd last one the full width.
             let rest = decision.options.filter { $0.id != "is-them" && (guess != nil || $0.id != "this-is") }
             let quiet = rest.map { ($0.label, $0.id) } + [(UICopy.skip, AnswerPills.skip)]
-            Grid(horizontalSpacing: Metrics.Spacing.s, verticalSpacing: Metrics.Spacing.s) {
-                ForEach(Array(stride(from: 0, to: quiet.count, by: 2)), id: \.self) { i in
-                    GridRow {
-                        ForEach(quiet[i..<min(i + 2, quiet.count)], id: \.1) { label, id in
-                            pill(label, .quiet, id: id) { answer(decision, id) }
-                                .gridCellColumns(i + 1 == quiet.count ? 2 : 1)
-                        }
-                    }
+            PairsOrStack(spacing: Metrics.Spacing.s) {
+                ForEach(quiet, id: \.1) { label, id in
+                    pill(label, .quiet, id: id) { answer(decision, id) }
                 }
             }
         }
@@ -281,9 +276,7 @@ struct VoicesFullScreenContent: View {
                 Text(title).font(.heading).lineLimit(1).minimumScaleFactor(0.7)
             }
         }
-        .buttonStyle(.pill(isDone ? .done : kind, size: .row, isBusy: isRunning && isMine))
-        .opacity(isWaiting ? Metrics.Opacity.dim : 1)
-        .animation(Motion.standard, value: isWaiting)
+        .answerPill(kind, isBusy: isRunning && isMine, isDone: isDone, isDimmed: isWaiting)
         .identified(AID.voicesAnswer(id))
     }
 

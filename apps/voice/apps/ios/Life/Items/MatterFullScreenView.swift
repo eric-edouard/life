@@ -52,7 +52,7 @@ struct MatterFullScreenView: View {
                 } else if case .failed(let message) = read.phase {
                     PageLoadNotice.failed(message) { Task { await reread() } }
                 } else {
-                    PageLoadingSkeleton(kind: .matter, title: presentation.title)
+                    PageLoadingSkeleton(kind: .matter(title: presentation.title))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

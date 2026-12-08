@@ -68,6 +68,16 @@ public struct ReadState<Value: Sendable>: Sendable {
         return read
     }
 
+    /// Keeps `pages` to `limit`: the one read longest ago goes first (one never read before any), never `kept`.
+    public static func trim<Key: Hashable>(_ pages: inout [Key: ReadState], to limit: Int, keeping kept: Key) {
+        while pages.count > limit,
+            let oldest = pages.filter({ $0.key != kept })
+                .min(by: { ($0.value.loadedAt ?? .distantPast) < ($1.value.loadedAt ?? .distantPast) })?.key
+        {
+            pages[oldest] = nil
+        }
+    }
+
     /// A read with nothing to show and a last try that was cancelled, failed or unreachable must be tried again; a
     /// loaded one (even an empty one) and an unpaired one never.
     public var needsRetry: Bool {
