@@ -92,8 +92,6 @@ const isNarrowEndingWatch = (w: MatterWatch) =>
     ...(w.who ? { who: w.who } : {}),
   }).success;
 
-const PERSON_PREFIX = /^person:/;
-
 /**
  * The open matters with a watch, each with its compiled matcher and owner-hold flag. A filter naming no one Life knows
  * matches nothing. A matter he said to handle directly (`isDirect`, `readIsDirect`) also hears each message of its
@@ -109,7 +107,7 @@ export function openWatchesOf(
     const { watch } = m;
     const isHandledDirectly = isDirect(m.id);
     const direct = isHandledDirectly
-      ? m.people.map((p) => ({ person: p.replace(PERSON_PREFIX, "") }))
+      ? m.people.map((person) => ({ person }))
       : [];
     if (m.lifecycle !== "open" || !(watch || direct.length > 0)) {
       return [];

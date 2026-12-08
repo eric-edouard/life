@@ -741,9 +741,11 @@ export function meant(
   people: Pick<People, "outsideDirectory" | "canon" | "resolve" | "truth">
 ) {
   const all = nameable(people);
-  const resolved = people.resolve(name)?.replace(PERSON, "");
+  // A person ref (`person:<id>`, as stored watches and filters write it) means that person, like its bare id.
+  const asWritten = name.replace(PERSON, "");
+  const resolved = people.resolve(asWritten)?.replace(PERSON, "");
   const one = all.find((p) => p.id === resolved);
-  const same = namedLike(name, all).filter((p) => p.id !== resolved);
+  const same = namedLike(asWritten, all).filter((p) => p.id !== resolved);
   return {
     all,
     known: resolved ?? same[0]?.id,

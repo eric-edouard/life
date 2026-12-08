@@ -161,7 +161,7 @@ test("direct-watch: a direct matter's watch hears each message of its people and
   expect(waiting[0]).toMatchObject({
     canCloseByCode: false,
     since: at,
-    triggers: [{ person: "test-ana" }],
+    triggers: [{ person: "person:test-ana" }],
   });
   const fromAna = {
     channel: "whatsapp",
