@@ -205,8 +205,8 @@ function changes(after: string[], before?: string[]) {
  */
 export function readAppleNotes(
   since: Date,
-  archive = ARCHIVE,
-  before?: Date
+  before?: Date,
+  { archive = ARCHIVE } = {}
 ): SourceEvent[] {
   return readArchived<
     Row & {
@@ -215,13 +215,10 @@ export function readAppleNotes(
       filesBefore: string | null;
       restored: number | null;
     }
-  >(
-    "notes",
-    SQL,
-    since,
+  >("notes", SQL, since, {
     archive,
-    String,
-    (r) => {
+    before,
+    more: (r) => {
       const files: NoteFile[] = JSON.parse(r.files);
       const had: NoteFile[] = JSON.parse(r.filesBefore ?? "[]");
       const ids = new Set(had.map((f) => f.id));
@@ -244,8 +241,8 @@ export function readAppleNotes(
             ].join("\n"),
       };
     },
-    before
-  );
+    sender: String,
+  });
 }
 
 /** The newest note version the archive kept (the status snapshot). */
@@ -418,7 +415,7 @@ export const notesSource: Descriptor = {
   macOnly: true,
   name: "notes",
   newest: newestNote,
-  read: (since, before) => readAppleNotes(since, undefined, before),
+  read: readAppleNotes,
   silentAfter: 7 * 24 * HOUR,
   store: {
     app: "Notes",

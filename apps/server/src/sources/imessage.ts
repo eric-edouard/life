@@ -100,9 +100,11 @@ export const imessageLinkOf = (handle: string) => {
 /** `names`: his Contacts, which name a 1:1 chat that has no name of its own (Messages keeps only the number). */
 export function readImessage(
   since: Date,
-  path = DB,
-  names: Map<string, string> = readContacts(),
-  before?: Date
+  before?: Date,
+  {
+    path = DB,
+    names = readContacts(),
+  }: { path?: string; names?: Map<string, string> } = {}
 ): SourceEvent[] {
   const db = openReadOnly(path);
   try {

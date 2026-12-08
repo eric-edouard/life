@@ -194,7 +194,7 @@ export function nightsOf(segments: Sleep[]): SourceEvent[] {
 export function readAppleHealth(
   since: Date,
   before?: Date,
-  dir = WATCH
+  { dir = WATCH } = {}
 ): SourceEvent[] {
   if (!existsSync(copyPathOf(dir))) {
     return [];

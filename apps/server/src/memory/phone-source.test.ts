@@ -55,7 +55,7 @@ test("phone archives versions once, rescans old calls, and survives Apple prunin
     add(1, null);
     expect(copyPhone(source, dir)).toBe(1);
     expect(copyPhone(source, dir)).toBe(0);
-    const [before] = readPhone(since, dir, new Map());
+    const [before] = readPhone(since, undefined, { contacts: new Map(), dir });
     expect(before?.phoneCall?.seconds).toBeUndefined();
     db.run("update ZCALLRECORD set ZDURATION = 12.6");
     expect(copyPhone(source, dir)).toBe(1);
@@ -63,7 +63,7 @@ test("phone archives versions once, rescans old calls, and survives Apple prunin
     expect(copyPhone(source, dir)).toBe(1);
     db.run("delete from ZCALLRECORD");
     expect(copyPhone(source, dir)).toBe(0);
-    const calls = readPhone(since, dir, new Map());
+    const calls = readPhone(since, undefined, { contacts: new Map(), dir });
     expect(calls).toHaveLength(2);
     expect(calls[0]).toMatchObject({
       at,
@@ -82,12 +82,18 @@ test("phone archives versions once, rescans old calls, and survives Apple prunin
       "2026-10-02",
     ]);
     expect(SourceEvent.safeParse(calls[0]).success).toBe(true);
-    expect(readPhone(new Date("2026-10-02T00:00:00Z"), dir, new Map())).toEqual(
-      []
-    );
+    expect(
+      readPhone(new Date("2026-10-02T00:00:00Z"), undefined, {
+        contacts: new Map(),
+        dir,
+      })
+    ).toEqual([]);
     // The end is exclusive: a history month never takes the next month's calls.
     expect(
-      readPhone(since, dir, new Map(), new Date(calls[0]?.at ?? ""))
+      readPhone(since, new Date(calls[0]?.at ?? ""), {
+        contacts: new Map(),
+        dir,
+      })
     ).toEqual([]);
     expect(textOf(calls[0] as SourceEvent)).toContain("13 s");
     expect(
@@ -132,7 +138,10 @@ test("a call returning to an earlier payload still becomes the latest version", 
     db.run("update ZCALLRECORD set ZDURATION = 0");
     expect(copyPhone(source, dir)).toBe(1);
     expect(copyPhone(source, dir)).toBe(0);
-    expect(readPhone(since, dir, new Map())[0]?.phoneCall?.seconds).toBe(0);
+    expect(
+      readPhone(since, undefined, { contacts: new Map(), dir })[0]?.phoneCall
+        ?.seconds
+    ).toBe(0);
     const archive = new Database(join(dir, "phone.sqlite"), { readonly: true });
     expect(archive.query("select count(*) as n from calls").get()).toEqual({
       n: 3,
@@ -154,7 +163,7 @@ test("phone providers, call types, missing ends and fractional seconds keep thei
     add(6, 60, 1, 1, "unknown");
     add(7, 60, 1, 1, null);
     copyPhone(source, dir);
-    const calls = readPhone(since, dir, new Map());
+    const calls = readPhone(since, undefined, { contacts: new Map(), dir });
     expect(calls.map((e) => e.phoneCall)).toEqual([
       { seconds: 0, video: false },
       { video: false },
@@ -177,11 +186,10 @@ test("joined participants define groups, Contacts only name handles, unresolved 
       insert into Z_2REMOTEPARTICIPANTHANDLES values (2, 2), (2, 1), (2, 1);
       update ZCALLRECORD set ZADDRESS = null where Z_PK = 3`);
     copyPhone(source, dir);
-    const [one, group, unknown] = readPhone(
-      since,
+    const [one, group, unknown] = readPhone(since, undefined, {
+      contacts: new Map([["550000001", "Friend"]]),
       dir,
-      new Map([["550000001", "Friend"]])
-    );
+    });
     expect(one?.chatName).toBe("Friend");
     expect(isPhoneGroup(one?.chat ?? "")).toBe(false);
     expect(isPhoneGroup(group?.chat ?? "")).toBe(true);

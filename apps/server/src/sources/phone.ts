@@ -89,9 +89,8 @@ export const isPhoneGroup = (chat: string) => chat.startsWith("group:");
 /** Call-only chats, read from the latest archived version, with raw handles for the existing people resolver. */
 export function readPhone(
   since: Date,
-  dir = ARCHIVE,
-  contacts = readContacts(),
-  before?: Date
+  before?: Date,
+  { dir = ARCHIVE, contacts = readContacts() } = {}
 ): SourceEvent[] {
   return readCalls(since, before, dir, contacts, "start");
 }
@@ -194,7 +193,7 @@ export const phoneSource: Descriptor = {
   macOnly: true,
   name: "phone",
   newest: newestPhone,
-  read: (since, before) => readPhone(since, undefined, undefined, before),
+  read: readPhone,
   readEnded: (since, through) => readEndedPhoneCalls(since, through),
   silentAfter: 72 * HOUR,
   store: { copies: "calls", copy: copyPhone },

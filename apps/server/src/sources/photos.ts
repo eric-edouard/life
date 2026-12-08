@@ -259,9 +259,11 @@ function eventOf(
 export function readPhotos(
   since: Date,
   before?: Date,
-  library = LIBRARY,
-  contacts: Contact[] = readContactRecords(),
-  descriptions = DESCRIPTIONS
+  {
+    library = LIBRARY,
+    contacts = readContactRecords(),
+    descriptions = DESCRIPTIONS,
+  }: { library?: string; contacts?: Contact[]; descriptions?: string } = {}
 ): SourceEvent[] {
   const from = toAppleS(since.getTime());
   const to = before ? toAppleS(before.getTime()) : null;

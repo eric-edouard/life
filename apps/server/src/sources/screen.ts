@@ -342,9 +342,8 @@ function joined(stints: Stint[]) {
  */
 export function readScreen(
   since: Date,
-  dir = ARCHIVE,
-  biome = BIOME,
-  before?: Date
+  before?: Date,
+  { dir = ARCHIVE, biome = BIOME } = {}
 ) {
   const path = archiveDb("screen", dir);
   if (!existsSync(path)) {
@@ -442,7 +441,7 @@ export const screenSource: Descriptor = {
   macOnly: true,
   name: "screen",
   newest: newestScreen,
-  read: (since, before) => readScreen(since, undefined, undefined, before),
+  read: readScreen,
   silentAfter: 24 * HOUR,
   store: { copies: "events", copy: () => copyScreen() },
 };

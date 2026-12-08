@@ -128,7 +128,10 @@ test("an imported export reads as messages of its chat, never as arrivals", () =
   expect(first).toEqual({ added: 4, failed: [] });
   expect(tried.has(copy.hex)).toBe(true);
 
-  const messages = readWhatsapp(new Date(0), archive, join(dir, "wa"));
+  const messages = readWhatsapp(new Date(0), undefined, {
+    archive,
+    whatsapp: join(dir, "wa"),
+  });
   expect(messages.map((m) => [m.chat, m.fromMe, m.text])).toEqual([
     [`export:${copy.hex}`, true, "morning"],
     [`export:${copy.hex}`, false, "the boiler is broken\nstill dripping"],
@@ -148,7 +151,9 @@ test("an imported export reads as messages of its chat, never as arrivals", () =
     ownerNames,
   });
   expect(second).toEqual({ added: 0, failed: [] });
-  expect(readWhatsapp(new Date(0), archive, join(dir, "wa"))).toHaveLength(4);
+  expect(
+    readWhatsapp(new Date(0), undefined, { archive, whatsapp: join(dir, "wa") })
+  ).toHaveLength(4);
 });
 
 test("a later export of the same chat adds only what is new, its times read in the zone of when it was copied", () => {
@@ -183,7 +188,10 @@ test("a later export of the same chat adds only what is new, its times read in t
   expect(done.added).toBe(5);
   expect(copiedAt).toContain("2025-03-11T10:00:00.000Z");
   expect(
-    readWhatsapp(new Date(0), archive, join(dir, "wa")).map((m) => m.text)
+    readWhatsapp(new Date(0), undefined, {
+      archive,
+      whatsapp: join(dir, "wa"),
+    }).map((m) => m.text)
   ).toEqual([
     "morning",
     "the boiler is broken\nstill dripping",
@@ -215,7 +223,10 @@ test("only messages before the archive's earliest copied message are written", (
     }).added
   ).toBe(2);
   expect(
-    readWhatsapp(new Date(0), archive, join(dir, "wa")).map((m) => m.text)
+    readWhatsapp(new Date(0), undefined, {
+      archive,
+      whatsapp: join(dir, "wa"),
+    }).map((m) => m.text)
   ).toEqual(["morning", "the boiler is broken\nstill dripping", "live"]);
 });
 
@@ -297,7 +308,10 @@ test("identical nearby messages in separate chats are never collapsed across exp
       ownerNames,
     }).added
   ).toBe(2);
-  const oks = readWhatsapp(new Date(0), archive, join(dir, "wa"))
+  const oks = readWhatsapp(new Date(0), undefined, {
+    archive,
+    whatsapp: join(dir, "wa"),
+  })
     .filter((m) => m.text === "Ok")
     .map((m) => m.chatName)
     .sort();
@@ -328,8 +342,9 @@ test("identical nearby messages in separate chats are never collapsed across exp
     }).added
   ).toBe(4);
   expect(
-    readWhatsapp(new Date(0), archive2, join(dir2, "wa")).filter(
-      (m) => m.text === "Ok"
-    )
+    readWhatsapp(new Date(0), undefined, {
+      archive: archive2,
+      whatsapp: join(dir2, "wa"),
+    }).filter((m) => m.text === "Ok")
   ).toHaveLength(2);
 });

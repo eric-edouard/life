@@ -205,12 +205,7 @@ function screenYesterday(day: string, rec: Pick<RunRecorder, "error">) {
       ? screenLine(
           windowRanges({ from: yesterday, to: yesterday }).flatMap(
             ({ from, to }) =>
-              readScreen(
-                from ? new Date(from) : new Date(0),
-                undefined,
-                undefined,
-                new Date(to)
-              )
+              readScreen(from ? new Date(from) : new Date(0), new Date(to))
           )
         )
       : "";

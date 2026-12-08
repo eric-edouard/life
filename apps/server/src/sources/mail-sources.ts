@@ -51,7 +51,7 @@ export const mailSource: Descriptor = {
   name: "mail",
   newest: newestMail,
   read: (since, before) =>
-    readMail(since, undefined, undefined, before, accountsGmailReads()),
+    readMail(since, before, { gmailReads: accountsGmailReads() }),
   readSentTo: (addresses, since) => readMailSentTo(addresses, since),
   send: gmailSend(),
   silentAfter: 12 * HOUR,
@@ -77,7 +77,7 @@ export const gmailSource: Descriptor = {
   messageAt: (id) => readArchivedMessageAt("gmail", id),
   name: "gmail",
   newest: newestGmail,
-  read: (since, before) => readGmail(since, undefined, before),
+  read: readGmail,
   readSentTo: (addresses, since) => readGmailSentTo(addresses, since),
   send: gmailSend(),
   setupBy: "google",

@@ -116,13 +116,13 @@ test("sync pages after its copied cursor, replaces a changed id and rebuilds a l
     cursors.length = 0;
     expect(readAppleHealthHolding(dir)).toBeNull();
     expect(newestAppleHealth(dir)).toEqual({ at: null });
-    expect(readAppleHealth(new Date(0), undefined, dir)).toEqual([]);
+    expect(readAppleHealth(new Date(0), undefined, { dir })).toEqual([]);
     await syncAppleHealth(dir);
     expect(hasAppleHealthCopy(dir)).toBe(true);
     changed = true;
     await syncAppleHealth(dir);
     expect(cursors).toEqual([0, 1, 1, 3]);
-    const read = () => readAppleHealth(new Date(0), undefined, dir);
+    const read = () => readAppleHealth(new Date(0), undefined, { dir });
     expect(read()).toHaveLength(1);
     expect(read()[0]).toMatchObject({
       text: "walking, 280 kcal",
@@ -134,9 +134,9 @@ test("sync pages after its copied cursor, replaces a changed id and rebuilds a l
       noun: "readings",
     });
     expect(newestAppleHealth(dir)).toEqual({ at: base.startAt });
-    expect(readAppleHealth(new Date(0), new Date(base.startAt), dir)).toEqual(
-      []
-    );
+    expect(
+      readAppleHealth(new Date(0), new Date(base.startAt), { dir })
+    ).toEqual([]);
     fail = true;
     await expect(syncAppleHealth(dir)).rejects.toThrow("503");
     expect(read()).toHaveLength(1);
@@ -152,7 +152,7 @@ test("sync pages after its copied cursor, replaces a changed id and rebuilds a l
     const sleepDay = readAppleHealth(
       new Date("2026-10-08T22:00:00Z"),
       new Date("2026-10-09T22:00:00Z"),
-      dir
+      { dir }
     );
     expect(sleepDay.map((e) => [e.at, e.until, e.text])).toEqual([
       [
@@ -164,7 +164,7 @@ test("sync pages after its copied cursor, replaces a changed id and rebuilds a l
     const nextDay = readAppleHealth(
       new Date("2026-10-09T22:00:00Z"),
       new Date("2026-10-10T22:00:00Z"),
-      dir
+      { dir }
     );
     expect(nextDay.map((e) => e.text)).toEqual(["running, 315 kcal"]);
     expect(nextDay.every((e) => SourceEvent.safeParse(e).success)).toBe(true);

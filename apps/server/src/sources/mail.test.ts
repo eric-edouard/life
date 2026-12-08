@@ -205,29 +205,25 @@ test("readMail reads every account, dedupes, skips junk and drafts, and knows th
   expect(signedIn("me@appleid.test")).toBe("me@mine.test");
   expect(signedIn("Me@Other.test")).toBe("me@other.test");
   // A sender his Contacts hold is marked.
-  const events = readMail(
-    new Date("2026-10-08T00:00:00Z"),
+  const events = readMail(new Date("2026-10-08T00:00:00Z"), undefined, {
+    accountsDb: join(base, "none.sqlite"),
     root,
-    join(base, "none.sqlite")
-  );
+  });
   expect(events.at(-1)?.text).toBe("Big prize\nPaid & done\nThanks");
   expect(
     readMail(
       new Date("2026-10-08T00:00:00Z"),
-      root,
-      join(base, "none.sqlite"),
-      new Date("2026-10-09T08:03:00Z")
+      new Date("2026-10-09T08:03:00Z"),
+      { accountsDb: join(base, "none.sqlite"), root }
     )
   ).toHaveLength(2);
   // An account gog reads is left to Gmail.
   expect(
-    readMail(
-      new Date("2026-10-08T00:00:00Z"),
+    readMail(new Date("2026-10-08T00:00:00Z"), undefined, {
+      accountsDb: join(base, "none.sqlite"),
+      gmailReads: ["me@mine.test"],
       root,
-      join(base, "none.sqlite"),
-      undefined,
-      ["me@mine.test"]
-    ).filter((e) => e.account === "me@mine.test")
+    }).filter((e) => e.account === "me@mine.test")
   ).toEqual([]);
   expect(
     readSentMailDates(
@@ -334,11 +330,10 @@ test("readMail reads every account, dedupes, skips junk and drafts, and knows th
   again.run("insert into recipients values (2, 1003, 1, 1, 0)");
   again.close();
   expect(
-    readMail(
-      new Date("2026-10-08T00:00:00Z"),
+    readMail(new Date("2026-10-08T00:00:00Z"), undefined, {
+      accountsDb: join(base, "none.sqlite"),
       root,
-      join(base, "none.sqlite")
-    ).find((e) => e.id === "mail:11")?.marked
+    }).find((e) => e.id === "mail:11")?.marked
   ).toBeUndefined();
   // A file inside the .emlx is read back by its part number; a part that is not there is nothing.
   expect(
@@ -350,11 +345,10 @@ test("readMail reads every account, dedupes, skips junk and drafts, and knows th
   // Each file is read once; a partial message is read again once Mail has it whole, under its own name.
   writeFileSync(join(dir, "1007.emlx"), emlx(ALTERNATIVE));
   expect(
-    readMail(
-      new Date("2026-10-08T00:00:00Z"),
+    readMail(new Date("2026-10-08T00:00:00Z"), undefined, {
+      accountsDb: join(base, "none.sqlite"),
       root,
-      join(base, "none.sqlite")
-    ).at(-1)?.text
+    }).at(-1)?.text
   ).toBe(
     "Big prize\nBonjour, voici le devis pour la cuisine. Ca coûte 1 200 €, livré lundi."
   );
@@ -362,11 +356,10 @@ test("readMail reads every account, dedupes, skips junk and drafts, and knows th
   const unsorted = new Database(join(root, "MailData", "Envelope Index"));
   unsorted.run("alter table message_global_data drop column model_category");
   unsorted.close();
-  const plain = readMail(
-    new Date("2026-10-08T00:00:00Z"),
+  const plain = readMail(new Date("2026-10-08T00:00:00Z"), undefined, {
+    accountsDb: join(base, "none.sqlite"),
     root,
-    join(base, "none.sqlite")
-  );
+  });
   expect(plain.length).toBeGreaterThan(0);
   expect(plain.filter((e) => e.transaction)).toEqual([]);
   // What is new from a row on: a copy in another mailbox (All Mail) is the same message; ids are readMail's.

@@ -415,9 +415,8 @@ const collectNotice =
 export function readBridged(
   { callOf, name: bridge }: Network,
   since: Date,
-  archive = ARCHIVE,
   before?: Date,
-  synapse = SYNAPSE
+  { archive = ARCHIVE, synapse = SYNAPSE } = {}
 ): SourceEvent[] {
   const notices = new Map<string, CallNotice>();
   const within = isWithin(since, before);
@@ -436,10 +435,12 @@ export function readBridged(
       bridge,
       `${LATEST_VERSIONS} and ${history} ${condition}`,
       from,
-      db,
-      (s) => s,
-      collectNotice(bridge, callOf, notices, withFiles),
-      to
+      {
+        archive: db,
+        before: to,
+        more: collectNotice(bridge, callOf, notices, withFiles),
+        sender: (s) => s,
+      }
     );
   try {
     return db.transaction(() => {
@@ -569,11 +570,13 @@ export function readEndedBridgedCalls(
              case when ${NOTICE} then text else '' end as text
            from (${LATEST_VERSIONS} ${condition} and ${history})`,
           from,
-          db,
-          (s) => s,
-          collectNotice(bridge, callOf, notices, false),
-          to,
-          bindings
+          {
+            archive: db,
+            before: to,
+            bindings,
+            more: collectNotice(bridge, callOf, notices, false),
+            sender: (s) => s,
+          }
         );
       const events = read(
         new Date(earliest),
@@ -628,7 +631,7 @@ export const bridgedSource = (network: Network): Descriptor => {
     newest: () =>
       newestArchived(name, "select at from messages order by at desc limit 1"),
     pictures: () => (isBridgeAdded(name) ? ghostPicturesOf(name) : []),
-    read: (since, before) => readBridged(network, since, undefined, before),
+    read: (since, before) => readBridged(network, since, before),
     ...("callOf" in network
       ? {
           readEnded: (since: Date, through: Date) =>

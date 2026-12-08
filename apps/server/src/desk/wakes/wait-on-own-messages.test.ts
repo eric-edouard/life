@@ -236,7 +236,9 @@ test("readGmail exposes `sendId` (`gmail:<id>`) for both live and export rows", 
       "ana@example.test"
     );
     db.close();
-    const events = readGmail(new Date("2026-11-20T00:00:00.000Z"), archive);
+    const events = readGmail(new Date("2026-11-20T00:00:00.000Z"), undefined, {
+      archive,
+    });
     expect(events.map((e) => [e.id, e.sendId, e.recipients])).toEqual([
       ["gmail:th1/m1@ex.test", "gmail:live-1", ["ana@example.test"]],
       ["gmail:th2/m2@ex.test", "gmail:exp-2", ["ana@example.test"]],

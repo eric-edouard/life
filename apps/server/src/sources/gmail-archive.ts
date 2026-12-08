@@ -651,21 +651,18 @@ function accountsIn(archive: string) {
  */
 export function readGmail(
   since: Date,
-  archive = ARCHIVE,
-  before?: Date
+  before?: Date,
+  { archive = ARCHIVE } = {}
 ): SourceEvent[] {
   const accounts = accountsIn(archive);
   if (!accounts.length) {
     return [];
   }
   const mine = new Set([...readOwnMailAddresses(), ...accounts]);
-  return readArchived<GmailRow>(
-    "gmail",
-    rowsSql([...mine]),
-    since,
+  return readArchived<GmailRow>("gmail", rowsSql([...mine]), since, {
     archive,
-    (raw) => raw,
-    (r) => ({
+    before,
+    more: (r) => ({
       account: r.account.toLowerCase(),
       files: JSON.parse(r.files ?? "[]") as SourceFile[],
       text: ownWordsOf(r.text),
@@ -680,8 +677,8 @@ export function readGmail(
           }
         : {}),
     }),
-    before
-  );
+    sender: (raw) => raw,
+  });
 }
 
 /** His own mail since `since`, of every account the copy holds, to any of `addresses` (`SentMail`); none before its first copy. */

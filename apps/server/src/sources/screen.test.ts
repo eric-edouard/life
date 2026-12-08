@@ -150,7 +150,10 @@ test("each device's records are copied once; one synced late with an older time 
     ])
   );
   expect(copyScreen(root, archive)).toBe(2);
-  const events = readScreen(new Date(at(-120)), archive, root);
+  const events = readScreen(new Date(at(-120)), undefined, {
+    biome: root,
+    dir: archive,
+  });
   expect(
     events.map((e) => [e.chat, e.chatName, e.text, e.at, e.until])
   ).toEqual([
@@ -224,7 +227,9 @@ test("a file that fails stops no other, and is copied once it reads", () => {
     "ScreenTime.AppUsage/local/1": Buffer.alloc(0),
   });
   expect(() => copyScreen(root, archive)).toThrow("not a SEGB v2 file");
-  expect(readScreen(new Date(at(-1)), archive, root)).toHaveLength(1);
+  expect(
+    readScreen(new Date(at(-1)), undefined, { biome: root, dir: archive })
+  ).toHaveLength(1);
   expect(() => copyScreen(root, archive)).toThrow();
   write(
     "ScreenTime.AppUsage/local/1",
@@ -299,12 +304,10 @@ test("month-end app and website stints contribute only their overlap with each m
     ]),
   });
   copyScreen(root, archive);
-  const march = readScreen(
-    new Date("2026-03-01"),
-    archive,
-    root,
-    new Date(boundary)
-  );
+  const march = readScreen(new Date("2026-03-01"), new Date(boundary), {
+    biome: root,
+    dir: archive,
+  });
   expect(march.map((e) => [e.text, e.at, e.until])).toEqual([
     [
       "com.example.editor",
@@ -317,12 +320,10 @@ test("month-end app and website stints contribute only their overlap with each m
       "2026-04-01T00:00:00.000Z",
     ],
   ]);
-  const april = readScreen(
-    new Date(boundary),
-    archive,
-    root,
-    new Date("2026-05-01")
-  );
+  const april = readScreen(new Date(boundary), new Date("2026-05-01"), {
+    biome: root,
+    dir: archive,
+  });
   expect(
     april.map((e) => [e.text, e.at.slice(11, 16), e.until?.slice(11, 16)])
   ).toEqual([

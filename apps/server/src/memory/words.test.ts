@@ -274,9 +274,11 @@ test("chats: WhatsApp, LINE and iMessage, deleted messages shown marked, today i
   const ana = lineChat("send the invoice", true);
   const imessage = imessageFixture();
   const sources = {
-    imessage: (since: Date) => readImessage(since, imessage),
+    imessage: (since: Date) =>
+      readImessage(since, undefined, { path: imessage }),
     line: () => [ana],
-    whatsapp: (since: Date) => readWhatsapp(since, wa.dir, wa.source),
+    whatsapp: (since: Date) =>
+      readWhatsapp(since, undefined, { archive: wa.dir, whatsapp: wa.source }),
   };
 
   const team = (await chatsOf({ chat: "120@g.us" }, sources)) ?? "";
@@ -349,9 +351,11 @@ test("search's chats: all words, no accents or case, across the three apps, each
   const ana = lineChat("the glazier can fix the vitre on friday");
   const imessage = imessageFixture("la vitre sera prête mardi");
   const sources = {
-    imessage: (since: Date) => readImessage(since, imessage),
+    imessage: (since: Date) =>
+      readImessage(since, undefined, { path: imessage }),
     line: () => [ana],
-    whatsapp: (since: Date) => readWhatsapp(since, wa.dir, wa.source),
+    whatsapp: (since: Date) =>
+      readWhatsapp(since, undefined, { archive: wa.dir, whatsapp: wa.source }),
   };
   const found = (await chatHits("vitre", {}, sources)).join("\n");
   expect(found).toContain("Team (whatsapp");
@@ -493,7 +497,8 @@ test("search's chats: past the best 10 passages the cut is said; a passage found
   }
   copyWhatsapp(wa.source, wa.dir, wa.now);
   const sources = {
-    whatsapp: (since: Date) => readWhatsapp(since, wa.dir, wa.source),
+    whatsapp: (since: Date) =>
+      readWhatsapp(since, undefined, { archive: wa.dir, whatsapp: wa.source }),
   };
   const out = (await chatHits("vitre", {}, sources)).join("\n");
   expect(out).toContain("(14 more matches not shown: narrow with `from`/`to`)");
@@ -624,7 +629,7 @@ test("search finds a note of any age by any of its words, a long one shown by it
           [old(91 * 86_400), old(89 * 86_400)].filter(
             (e) => e.at >= since.toISOString()
           ),
-        notes: (since) => readAppleNotes(since, dir),
+        notes: (since) => readAppleNotes(since, undefined, { archive: dir }),
       }
     );
   const found = await hits();

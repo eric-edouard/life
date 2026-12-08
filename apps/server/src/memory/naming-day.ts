@@ -111,7 +111,7 @@ function readScreenForSpan(span?: [string, string]): SourceEvent[] {
   }
   try {
     const [from, to] = span;
-    return readScreen(new Date(from), undefined, undefined, new Date(to));
+    return readScreen(new Date(from), new Date(to));
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "voice-naming.screen" });
     return [];

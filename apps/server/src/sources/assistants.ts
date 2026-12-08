@@ -557,7 +557,7 @@ export function readImportedConversation(key: string, dir?: string) {
  */
 export const readAssistant =
   (source: Assistant) =>
-  (since: Date, dir?: string, before?: Date): SourceEvent[] =>
+  (since: Date, before?: Date, { dir }: { dir?: string } = {}): SourceEvent[] =>
     conversationsOf(source, dir)
       .flatMap((c) =>
         c.messages.map(
@@ -622,7 +622,7 @@ export const assistantSources = (["claude", "chatgpt"] as const).map(
       missing: () => (hasExportCopy(name) ? undefined : "not imported"),
       name,
       newest: () => newestAssistant(name),
-      read: (since, before) => readAssistant(name)(since, undefined, before),
+      read: readAssistant(name),
       silentAfter: Number.POSITIVE_INFINITY,
     };
   }

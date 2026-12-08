@@ -37,13 +37,19 @@ test("his Contacts name a 1:1 chat Messages knows only by its number (an empty n
   const since = new Date(Date.now() - HOUR);
   // Contacts write the number their own way: the key is its last digits.
   const names = new Map([[handleKey("06 11 11 11 11"), "Claire Dupont"]]);
-  expect(readImessage(since, db, names)[0]?.chatName).toBe("Claire Dupont");
-  expect(readImessage(since, db, new Map())[0]?.chatName).toBeUndefined();
+  expect(readImessage(since, undefined, { names, path: db })[0]?.chatName).toBe(
+    "Claire Dupont"
+  );
+  expect(
+    readImessage(since, undefined, { names: new Map(), path: db })[0]?.chatName
+  ).toBeUndefined();
   // A group (its identifier `chat…`) is never named after a contact, whatever its digits.
   const group = new Database(db);
   group.run("update chat set chat_identifier = 'chat611111111'");
   group.close();
-  expect(readImessage(since, db, names)[0]?.chatName).toBeUndefined();
+  expect(
+    readImessage(since, undefined, { names, path: db })[0]?.chatName
+  ).toBeUndefined();
 });
 
 test("incoming: the messages Messages stored from a row on, with readImessage's ids", () => {
@@ -51,17 +57,25 @@ test("incoming: the messages Messages stored from a row on, with readImessage's 
   const fresh = incomingImessage(1, db);
   expect(fresh.end).toBe(2);
   expect(fresh.rows.map((r) => [r.row, r.id])).toEqual(
-    readImessage(new Date(0), db, new Map()).map((e) => [1, e.id])
+    readImessage(new Date(0), undefined, { names: new Map(), path: db }).map(
+      (e) => [1, e.id]
+    )
   );
   expect(incomingImessage(fresh.end, db).rows).toEqual([]);
 });
 
 test("a source range excludes its end instant", () => {
   const path = imessageFixture("hello");
-  const [event] = readImessage(new Date(0), path, new Map());
+  const [event] = readImessage(new Date(0), undefined, {
+    names: new Map(),
+    path,
+  });
   expect(event).toBeDefined();
   expect(
-    readImessage(new Date(0), path, new Map(), new Date(event?.at ?? ""))
+    readImessage(new Date(0), new Date(event?.at ?? ""), {
+      names: new Map(),
+      path,
+    })
   ).toEqual([]);
 });
 
@@ -78,6 +92,9 @@ test("a read a millisecond wide holds the message at its start: the bounds keep 
   const db = new Database(path);
   db.run("update message set date = ?", [toAppleNs(at) + 123_456n]);
   db.close();
-  const read = readImessage(at, path, new Map(), new Date(at.getTime() + 1));
+  const read = readImessage(at, new Date(at.getTime() + 1), {
+    names: new Map(),
+    path,
+  });
   expect(read.map((e) => e.text)).toEqual(["hello"]);
 });

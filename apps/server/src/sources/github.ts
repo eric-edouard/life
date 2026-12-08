@@ -23,9 +23,8 @@ const titleOf = (t: string) =>
 /** The issues and comments the archive kept since `since`, as events; a chat's name is its issue's latest title. */
 export function readGithub(
   since: Date,
-  archive = ARCHIVE,
   before?: Date,
-  repos = settings().githubRepos ?? []
+  { archive = ARCHIVE, repos = settings().githubRepos ?? [] } = {}
 ): SourceEvent[] {
   const listed = new Set(repos);
   return readArchived(
@@ -34,10 +33,7 @@ export function readGithub(
       l.sender, l.fromMe, l.at, l.type, l.text, l.deleted
       from (${LATEST_VERSIONS}) l`,
     since,
-    archive,
-    (raw) => raw,
-    () => ({ files: [] }),
-    before
+    { archive, before, more: () => ({ files: [] }), sender: (raw) => raw }
   ).filter((e) => listed.has(ISSUE.exec(e.chat)?.[1] ?? ""));
 }
 
@@ -63,7 +59,7 @@ export const githubSource: Descriptor = {
   messageAt: (id) => readArchivedMessageAt("github", id),
   name: "github",
   newest: newestGithub,
-  read: (since, before) => readGithub(since, undefined, before),
+  read: readGithub,
   retired: true,
   silentAfter: Number.POSITIVE_INFINITY,
   // Copied no more (github.ts): the archive keeps what it holds, and its exports carry it.

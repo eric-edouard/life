@@ -20,6 +20,8 @@ const HOUR_MS = 3600 * 1000;
 const at = (s: number) => setSystemTime(new Date(T0 + s * 1000));
 const ME = "me@example.com";
 const EPOCH = new Date(0);
+/** Everything Gmail's reader gives from this archive. */
+const readAll = (archive: string) => readGmail(EPOCH, undefined, { archive });
 const dir = () => mkdtempSync(join(tmpdir(), "gmail-archive-"));
 /** The live step's query (newer mail), as opposed to the backfill's. */
 const LIVE_SEARCH = /^(newer_than|after:)/;
@@ -154,7 +156,7 @@ test("the copier stores a message under its thread, its Message-ID as its id, an
   ]);
   const when = new Date(T0 - HOUR_MS).toISOString();
   expect(
-    readGmail(EPOCH, archive).map((e) => ({
+    readAll(archive).map((e) => ({
       at: e.at,
       chat: e.chat,
       chatName: e.chatName,
@@ -208,7 +210,7 @@ test("a stored message is never got again, and a message gone from Gmail stays i
   g.messages.set("g2", got("g2"));
   at(240);
   expect(await copy()).toBe(1);
-  expect(readGmail(EPOCH, archive).map((e) => e.id)).toEqual([
+  expect(readAll(archive).map((e) => e.id)).toEqual([
     "gmail:th-g1/g1.mid@mail.example.com",
     "gmail:th-g2/g2.mid@mail.example.com",
   ]);
@@ -236,10 +238,7 @@ test("the backfill walks the mailbox a page a pass, then is done for good", asyn
   ]);
   // Done: only the newer mail is asked for any more.
   expect(backfills().length).toBe(2);
-  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual([
-    "th-b",
-    "th-c",
-  ]);
+  expect(readAll(archive).map((e) => e.chat)).toEqual(["th-b", "th-c"]);
 });
 
 test("a second pass within the minute asks nothing; a failing account pauses on its own and says so meanwhile", async () => {
@@ -257,7 +256,7 @@ test("a second pass within the minute asks nothing; a failing account pauses on 
   at(0);
   await expect(copy()).rejects.toThrow("invalid_grant");
   // The account that answered was copied all the same.
-  expect(readGmail(EPOCH, archive).length).toBe(1);
+  expect(readAll(archive).length).toBe(1);
   const asked = g.calls.length;
   at(30);
   await expect(copy()).rejects.toThrow("invalid_grant");
@@ -307,9 +306,7 @@ test("bulk mail is the list header's, and a mail he sent only to himself is mark
     accountsGmailReads(archive, true, []),
     accountsGmailReads(archive, false),
   ]).toEqual([[ME], [ME], [], []]);
-  expect(
-    readGmail(EPOCH, archive).map((e) => [e.bulk, e.marked, e.fromMe])
-  ).toEqual([
+  expect(readAll(archive).map((e) => [e.bulk, e.marked, e.fromMe])).toEqual([
     [true, undefined, false],
     [undefined, true, true],
   ]);
@@ -385,7 +382,7 @@ test("a mail from his other address reads as his, not as the account it was copi
   at(0);
   await gmailCopier({ accounts: () => [ME, OTHER], archive, run: g.run })();
   expect(
-    readGmail(EPOCH, archive)
+    readAll(archive)
       .map((e) => [e.id, e.fromMe, e.sender, e.account])
       .sort()
   ).toEqual([
@@ -413,7 +410,7 @@ test("recipients are To, Cc and Bcc one a line; a self-mail with someone else on
   const archive = dir();
   at(0);
   await gmailCopier({ accounts: () => [ME], archive, run: g.run })();
-  const read = readGmail(EPOCH, archive);
+  const read = readAll(archive);
   expect(read.map((e) => e.marked)).toEqual([undefined, true]);
   // His sent mail by recipient, by the id `fetch` opens (`msg:gmail|<id>`): the archive's own read's.
   const sent = readGmailSentTo(["ANA@example.com"], EPOCH, archive);
@@ -448,7 +445,7 @@ test("a mail two accounts hold is read once", async () => {
   at(120);
   expect(await copy()).toBe(1);
   expect(
-    readGmail(EPOCH, archive)
+    readAll(archive)
       .map((e) => e.id)
       .sort()
   ).toEqual([
@@ -492,7 +489,7 @@ test("a page of newer mail that is all gone never hides the older mail behind it
   const archive = dir();
   at(0);
   await gmailCopier({ accounts: () => [ME], archive, run: g.run })();
-  expect(readGmail(EPOCH, archive).map((e) => e.id)).toEqual([
+  expect(readAll(archive).map((e) => e.id)).toEqual([
     "gmail:th-older/older.mid@mail.example.com",
   ]);
 });
@@ -513,7 +510,7 @@ test('a display name holding a comma stores only the address: "Duarte, Ana" <ana
   at(0);
   await gmailCopier({ accounts: () => [ME], archive, run: g.run })();
   expect(storedRows(archive)[0]?.recipients).toBe(`ana@example.com\n${ME}`);
-  expect(readGmail(EPOCH, archive)[0]?.sender).toBe("ana@example.com");
+  expect(readAll(archive)[0]?.sender).toBe("ana@example.com");
 });
 
 test("an inline reply is stored whole, quoted history too; the read gives its own words", async () => {
@@ -532,7 +529,7 @@ test("an inline reply is stored whole, quoted history too; the read gives its ow
   } finally {
     db.close();
   }
-  expect(readGmail(EPOCH, archive)[0]?.text).toBe("The invoice\nYes, Friday.");
+  expect(readAll(archive)[0]?.text).toBe("The invoice\nYes, Friday.");
 });
 
 test("an account that fails, then leaves the list, stops failing the copy", async () => {
@@ -556,7 +553,7 @@ test("an account that fails, then leaves the list, stops failing the copy", asyn
 });
 
 test("before any copy, the Gmail read finds nothing rather than throwing", () => {
-  expect(readGmail(EPOCH, dir())).toEqual([]);
+  expect(readAll(dir())).toEqual([]);
 });
 
 const DAY_MS = 24 * HOUR_MS;
@@ -627,17 +624,14 @@ test("a page-2 live failure after page-1 inserts does not advance the checkpoint
   await expect(gmailCopier(options)()).rejects.toThrow(
     "synthetic page-2 failure"
   );
-  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual([
-    "th-seed",
-    "th-newer",
-  ]);
+  expect(readAll(archive).map((e) => e.chat)).toEqual(["th-seed", "th-newer"]);
 
   // Restart: a fresh copier still uses Pass 1's completed checkpoint, skips `newer`, and fetches `gap`.
   heal();
   at((6 * DAY_MS) / 1000 + 60);
   expect(await gmailCopier(options)()).toBe(1);
   expect(new Set(cutoffs).size).toBe(1);
-  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual([
+  expect(readAll(archive).map((e) => e.chat)).toEqual([
     "th-seed",
     "th-gap",
     "th-newer",
@@ -698,17 +692,14 @@ test("an interrupted first pass stays historical until it completes, then later 
     "first-pass page-2 error"
   );
   // Page 1 was inserted as historical export, and the first pass is still incomplete.
-  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual(["th-m1"]);
+  expect(readAll(archive).map((e) => e.chat)).toEqual(["th-m1"]);
   expect(incomingArchived("gmail", "eventId", 0, archive).rows).toEqual([]);
 
   // Restart finishes page 2: `m2` is still written as historical `export:`, not a live arrival.
   failPage2 = false;
   at(60);
   expect(await gmailCopier(options)()).toBe(1);
-  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual([
-    "th-m2",
-    "th-m1",
-  ]);
+  expect(readAll(archive).map((e) => e.chat)).toEqual(["th-m2", "th-m1"]);
   expect(incomingArchived("gmail", "eventId", 0, archive).rows).toEqual([]);
 
   // Now that the first pass completed, subsequent live mail counts as an arrival.
@@ -750,15 +741,13 @@ test("a failing file insert rolls back the Gmail message row in the same SQLite 
       "synthetic file failure"
     );
     // Neither the message nor the file was committed.
-    expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual(["th-seed"]);
+    expect(readAll(archive).map((e) => e.chat)).toEqual(["th-seed"]);
     expect(db.query("select * from files").all()).toEqual([]);
 
     db.run("drop trigger block_gmail_file");
     at(120);
     expect(await gmailCopier(options)()).toBe(1);
-    const saved = readGmail(EPOCH, archive).find(
-      (e) => e.chat === "th-with-file"
-    );
+    const saved = readAll(archive).find((e) => e.chat === "th-with-file");
     expect(saved?.files?.[0]?.name).toBe("receipt.pdf");
   } finally {
     db.close();
@@ -784,17 +773,14 @@ test("a pre-checkpoint Gmail archive persists its baseline before page-1 inserts
   );
   // Pre-upgrade baseline was persisted before page 1 committed.
   expect(existsSync(checkpoint)).toBe(true);
-  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual([
-    "th-seed",
-    "th-newer",
-  ]);
+  expect(readAll(archive).map((e) => e.chat)).toEqual(["th-seed", "th-newer"]);
 
   // Retry uses the persisted pre-upgrade cutoff (not +5d max(at)) and recovers `gap`.
   heal();
   at((6 * DAY_MS) / 1000 + 60);
   expect(await gmailCopier(options)()).toBe(1);
   expect(new Set(cutoffs).size).toBe(1);
-  expect(readGmail(EPOCH, archive).map((e) => e.chat)).toEqual([
+  expect(readAll(archive).map((e) => e.chat)).toEqual([
     "th-seed",
     "th-gap",
     "th-newer",
