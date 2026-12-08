@@ -33,7 +33,7 @@ settled in place (`ThreadAsks.keepAnswered`). A matter's holder goes through `co
 
 SF Pro handles all legible body/UI text (`<= 19 pt`) and the brand display face handles large titles (`>= 24 pt`) (`LifeUI/Typography.swift`).
 
-`Shared/Palette.swift` is the phone's one copy of Life's brand (`assets/brand/tokens.css`), checked by `scripts/brand.test.ts`: no colour literal elsewhere, except a draft's chat strip, drawn in its platform's own colours (`ChatLook` in `LifeUI/DraftBlock.swift`). `docs/architecture.md` names every store and owner and says where a new screen or derived value goes.
+`Shared/Palette.swift` is the phone's one copy of Life's brand (`assets/brand/tokens.css`), checked by `scripts/brand.test.ts`: no colour literal elsewhere, except a chat's bubbles, drawn in each network's own colours (`ChatColours` in Kit, where `ChatColoursTests` checks every bubble's text contrast; `ChatLook` in `LifeUI/MessageBubble.swift` draws them). `docs/architecture.md` names every store and owner and says where a new screen or derived value goes.
 
 Every free-text field is a `DictationField` (`DesignSystem/DictationField.swift`): typing, two glass discs, the microphone and, with a single submit, Send; Ask Life's field (`AskComposer`) runs the same dictation (`FieldDictationRun`). A tap on the microphone talks until the next tap, a hold talks while held, a hold slid up sends (Kit's `DictationPress`); each run is one `DictationCapture`, driven by Kit's `Dictation`; no screen draws a `TextField` of its own. The spec's components live in `Life/DesignSystem/Pieces.swift` and screens draw none of their own; one radius per job (`Metrics.Radius`). `scripts/design-system.test.ts` counts what screens still draw by hand; its caps only go down.
 

@@ -6,7 +6,8 @@ import SwiftUI
 // bubbles. They take plain values; the screens map Kit's chat models onto them. Bubbles are `MessageBubble` (LifeUI),
 // coloured by the network's `ChatLook`; nothing here writes a colour of its own.
 
-/// A group's faces, overlapping, at most `Metrics.Chat.facesShown`, then "+N" for the rest.
+/// A group's faces, overlapping, at most `Metrics.Chat.facesShown`, then "+N" for the rest. Each is cut where the next
+/// sits, so they part on any page with no ring drawn.
 struct StackedFaces: View {
     let parties: [Party]
     var size: CGFloat = Metrics.Chat.stackedFace
@@ -14,15 +15,16 @@ struct StackedFaces: View {
     var body: some View {
         let shown = parties.prefix(Metrics.Chat.facesShown)
         let rest = parties.count - shown.count
-        HStack(spacing: -size / 3) {
-            ForEach(Array(shown.enumerated()), id: \.offset) { _, party in
-                Face(party: party, size: size).padding(size / 16).background(Palette.bg, in: .circle)
+        let step = size * 2 / 3
+        HStack(spacing: step - size) {
+            ForEach(Array(shown.enumerated()), id: \.offset) { i, party in
+                Face(party: party, size: size)
+                    .cutUnder(size: size, at: i < shown.count - 1 || rest > 0 ? CGSize(width: step, height: 0) : nil)
             }
             if rest > 0 {
-                Text("+\(rest)").font(.metaStrong).monospacedDigit().foregroundStyle(Palette.muted)
+                Text("+\(rest)").font(.metaStrong).monospacedDigit().foregroundStyle(Palette.fg)
                     .lineLimit(1).minimumScaleFactor(0.6)
-                    .frame(width: size, height: size).background(Palette.tint, in: .circle)
-                    .padding(size / 16).background(Palette.bg, in: .circle)
+                    .frame(width: size, height: size).background(Palette.glass, in: .circle)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -32,6 +34,21 @@ struct StackedFaces: View {
     static func label(names: [String], rest: Int) -> String {
         let named = names.formatted(.list(type: .and))
         return rest > 0 ? "\(named) and \(rest) more" : named
+    }
+}
+
+extension View {
+    /// Cuts out, with a thin gap, the disc of the same size that sits `offset` from this one: overlapping faces part
+    /// without a stroke (the no-borders rule). Nil cuts nothing.
+    fileprivate func cutUnder(size: CGFloat, at offset: CGSize?) -> some View {
+        mask {
+            Rectangle().overlay {
+                if let offset {
+                    Circle().frame(width: size * 1.16, height: size * 1.16).offset(offset).blendMode(.destinationOut)
+                }
+            }
+            .compositingGroup()
+        }
     }
 }
 
@@ -81,23 +98,40 @@ struct ChatListRow: View {
     }
 
     private var face: some View {
-        Group {
+        let slot = Metrics.Chat.rowFace
+        return Group {
             if faces.count > 1 {
-                // Three faces and "+N" fit the face's width.
-                StackedFaces(parties: faces, size: Metrics.Chat.rowFace / 3)
-                    .frame(width: Metrics.Chat.rowFace, height: Metrics.Chat.rowFace)
+                // A group: two faces, one up-left and one down-right, in the same square as a person's.
+                let small = slot * 0.64
+                ZStack {
+                    Face(party: faces[0], size: small)
+                        .cutUnder(size: small, at: CGSize(width: slot - small, height: slot - small))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    Face(party: faces[1], size: small)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                }
             } else if let party = faces.first {
-                Face(party: party, size: Metrics.Chat.rowFace)
+                Face(party: party, size: slot)
             } else {
-                Circle().fill(Palette.tint).frame(width: Metrics.Chat.rowFace, height: Metrics.Chat.rowFace)
+                // A number no one is known by.
+                Glyph(.person, size: slot / 2).foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Palette.tint, in: .circle)
             }
         }
+        .frame(width: slot, height: slot)
         .overlay(alignment: .bottomTrailing) {
-            HStack(spacing: -Metrics.Spacing.xs) {
-                ForEach(networks.prefix(2), id: \.self) { network in
-                    NetworkMark(network: network, size: Metrics.Chat.badge)
-                        .padding(Metrics.Spacing.xs / 2).background(Palette.bg, in: .circle)
+            // The newest network's mark, and how many more a merged row holds.
+            if let newest = networks.first {
+                HStack(spacing: Metrics.Spacing.xs / 2) {
+                    NetworkMark(network: newest, size: Metrics.Chat.badge)
+                    if networks.count > 1 {
+                        Text("+\(networks.count - 1)").font(.metaStrong).foregroundStyle(Palette.muted)
+                    }
                 }
+                .padding(Metrics.Spacing.xs / 2).background(Palette.bg, in: .capsule)
+                .offset(x: Metrics.Spacing.xs, y: Metrics.Spacing.xs / 2)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(networks.map(Channel.name).formatted(.list(type: .and)))
             }
         }
     }
@@ -148,9 +182,10 @@ struct ChatListRow: View {
     }
 }
 
-/// A chat page's head in the navigation bar (§10.4): its face or faces, centred over the name and a subline (the
-/// network and members, or "typing…" in `ai`), a tap opening the chat's info; trailing, the network's mark and the
-/// label that opens the chat in its app. A merged chat shows its networks' marks in the subline.
+/// A chat page's head in the navigation bar (§10.4): its face or faces over the name and a subline (the network and
+/// members, or "typing…" in `ai`), all on one leading edge, a tap opening the chat's info; trailing, "Open in <app>"
+/// with the open mark, in the network's colour, on no glass of its own. A merged chat shows its networks' marks in the
+/// subline.
 struct ChatPageHead: ToolbarContent {
     let faces: [Party]
     let name: String
@@ -166,7 +201,7 @@ struct ChatPageHead: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             Button(action: openInfo) {
-                VStack(spacing: Metrics.Spacing.xs / 2) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
                     if faces.count > 1 {
                         StackedFaces(parties: faces)
                     } else if let party = faces.first {
@@ -190,19 +225,23 @@ struct ChatPageHead: ToolbarContent {
         if let open {
             ToolbarItem(placement: .topBarTrailing) {
                 Link(destination: open.url) {
-                    HStack(spacing: Metrics.Spacing.xs) {
-                        NetworkMark(network: networks.first, size: Metrics.Chat.badge)
-                        Text(open.label).font(.lineStrong)
+                    HStack(spacing: Metrics.Spacing.xs / 2) {
+                        Text(UICopy.openChat(open.label)).font(.lineStrong)
+                        Glyph(.open, size: Metrics.Chat.badge)
                     }
+                    .foregroundStyle(ChatLook.of(networks.first?.lowercased()).accent)
+                    .frame(minHeight: Metrics.tapTarget)
                 }
                 .accessibilityLabel(UICopy.openChat(open.label))
             }
+            .sharedBackgroundVisibility(.hidden)
         }
     }
 }
 
-/// The list's filter (§10.2): All, then each network with its unread count, in one glass row. A tap keeps one network
-/// on or off; a long press offers "Only this one". An empty selection is All.
+/// The list's filter (§10.2): All, then each network with its unread count, in one row of quiet pills running to the
+/// screen's edges; the chosen ones inverted (`on` on `fg`). A tap keeps one network on or off; a long press offers
+/// "Only this one". An empty selection is All.
 struct PlatformFilterBar: View {
     /// Each network the list reads, in Life's order (`networkReach`), with its unread count.
     let networks: [(network: String, unread: Int)]
@@ -210,37 +249,33 @@ struct PlatformFilterBar: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            GlassEffectContainer(spacing: Metrics.Spacing.s) {
-                HStack(spacing: Metrics.Spacing.s) {
-                    chip(isOn: selection.isEmpty) {
-                        Text("All").font(.lineStrong)
+            HStack(spacing: Metrics.Spacing.s) {
+                chip(isOn: selection.isEmpty) {
+                    Text("All").font(.lineStrong)
+                } tap: {
+                    selection = []
+                }
+                ForEach(networks, id: \.network) { item in
+                    chip(isOn: selection.contains(item.network)) {
+                        NetworkMark(network: item.network)
+                        Text(Channel.name(item.network)).font(.lineStrong)
+                        if item.unread > 0 { Text("\(item.unread)").font(.meta).monospacedDigit() }
                     } tap: {
-                        selection = []
-                    }
-                    ForEach(networks, id: \.network) { item in
-                        chip(isOn: selection.contains(item.network)) {
-                            NetworkMark(network: item.network)
-                            Text(Channel.name(item.network)).font(.lineStrong)
-                            if item.unread > 0 {
-                                Text("\(item.unread)").font(.meta).monospacedDigit().foregroundStyle(Palette.ai)
-                            }
-                        } tap: {
-                            if selection.contains(item.network) {
-                                selection.remove(item.network)
-                            } else {
-                                selection.insert(item.network)
-                            }
+                        if selection.contains(item.network) {
+                            selection.remove(item.network)
+                        } else {
+                            selection.insert(item.network)
                         }
-                        .contextMenu {
-                            Button("Only this one") {
-                                selection = [item.network]
-                            }
+                    }
+                    .contextMenu {
+                        Button("Only this one") {
+                            selection = [item.network]
                         }
                     }
                 }
-                .padding(.horizontal, Metrics.Spacing.l)
             }
         }
+        .contentMargins(.horizontal, Metrics.Spacing.l, for: .scrollContent)
         .scrollIndicators(.hidden)
         .motion(Motion.standard, value: selection)
     }
@@ -248,13 +283,14 @@ struct PlatformFilterBar: View {
     private func chip(isOn: Bool, @ViewBuilder _ label: () -> some View, tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
             HStack(spacing: Metrics.Spacing.xs) { label() }
-                .foregroundStyle(isOn ? Palette.fg : Palette.muted)
+                .foregroundStyle(isOn ? Palette.on : Palette.fg)
                 .padding(.horizontal, Metrics.Spacing.m)
                 .frame(minHeight: Metrics.chip)
-                .contentShape(.capsule)
+                .background(isOn ? Palette.fg : Palette.tint, in: .capsule)
+                .frame(minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .glassEffect(isOn ? .regular.tint(Palette.tint).interactive() : .regular.interactive(), in: .capsule)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
@@ -290,7 +326,10 @@ struct ReactionPills: View {
                     }
                     .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs / 2)
                     .background(
-                        reaction.isMine ? AnyShapeStyle(Palette.ai) : AnyShapeStyle(Palette.paper), in: .capsule)
+                        reaction.isMine ? AnyShapeStyle(Palette.ai) : AnyShapeStyle(Palette.paper), in: .capsule
+                    )
+                    // The pill stays small on the bubble's foot; its tap reaches a full target round it.
+                    .contentShape(.rect.inset(by: -Metrics.Spacing.s))
                 }
                 .menuStyle(.button).buttonStyle(.plain)
                 .accessibilityLabel("\(reaction.emoji), \(StackedFaces.label(names: reaction.who, rest: 0))")
@@ -302,7 +341,8 @@ struct ReactionPills: View {
     }
 }
 
-/// Someone typing: three dots that rise in turn, still under Reduce Motion (they fade instead).
+/// Someone typing: three dots that bob in turn round their line's middle, still under Reduce Motion (they fade
+/// instead).
 struct TypingDots: View {
     /// One rise of each dot, in seconds.
     private static let period = 1.2
@@ -317,11 +357,11 @@ struct TypingDots: View {
                     Circle().fill(Palette.muted)
                         .frame(width: Metrics.flagDot, height: Metrics.flagDot)
                         .opacity(0.35 + 0.65 * phase)
-                        .offset(y: reduceMotion ? 0 : -phase * Metrics.Spacing.xs / 2 * 3)
+                        .offset(y: reduceMotion ? 0 : (0.5 - phase) * Metrics.Spacing.xs)
                 }
             }
         }
-        .frame(minHeight: Metrics.Spacing.l)
+        .frame(minHeight: Metrics.Spacing.l, alignment: .center)
         .accessibilityLabel("Typing")
     }
 }
@@ -339,15 +379,15 @@ struct CallLine: View {
     }
 }
 
-/// A message its sender deleted (D12): its words kept, small and muted, under a small "deleted".
+/// A message its sender deleted (D12): its words kept, muted and italic, under "Deleted".
 struct DeletedLine: View {
     let text: String
     var isMine = false
 
     var body: some View {
         VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.xs / 2) {
-            Text("deleted").font(.meta).foregroundStyle(Palette.faint)
-            Text(text).font(.line).foregroundStyle(Palette.muted)
+            Text("Deleted").font(.metaStrong).foregroundStyle(Palette.muted)
+            Text(text).font(.line).italic().foregroundStyle(Palette.muted)
                 .multilineTextAlignment(isMine ? .trailing : .leading)
         }
         .messageSide(isMine: isMine)
@@ -355,7 +395,7 @@ struct DeletedLine: View {
     }
 }
 
-/// A day's pill between a chat's messages, in glass, sticky at the top while its day scrolls (§10.4).
+/// A day's pill between a chat's messages, a quiet fill, sticky at the top while its day scrolls (§10.4).
 struct DateSeparator: View {
     /// "Today", "Tue 3 Dec".
     let day: String
@@ -363,20 +403,23 @@ struct DateSeparator: View {
     var body: some View {
         Text(day).font(.metaStrong).foregroundStyle(Palette.muted)
             .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.xs)
-            .glassEffect(.regular, in: .capsule)
+            .background(Palette.tint, in: .capsule)
             .frame(maxWidth: .infinity)
             .padding(.vertical, Metrics.Spacing.xs)
             .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// Where his unread messages start on a chat page, captured when it opened (§10.4): a quiet pill, no rule across.
+/// Where his unread messages start on a chat page, captured when it opened (§10.4): a pill on a soft band across the
+/// page, no rule.
 struct UnreadDivider: View {
     var body: some View {
         Text("Unread").font(.metaStrong).foregroundStyle(Palette.ai)
             .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.xs)
             .background(Palette.ai.opacity(Metrics.Opacity.wash), in: .capsule)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, Metrics.Spacing.s)
+            .padding(.vertical, Metrics.Spacing.xs)
+            .background(Palette.wash)
+            .accessibilityAddTraits(.isHeader)
     }
 }

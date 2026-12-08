@@ -124,19 +124,22 @@ struct LinkCard: View {
                     mark(of: kind).frame(width: Metrics.disc, height: Metrics.disc).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(kind.name).font(.meta).foregroundStyle(Palette.muted)
-                        if let title { Text(title).font(.rowTitle).lineLimit(2) }
-                        if let keyFact { Text(keyFact).font(.header) }
-                        if let line { Text(line).font(.line).foregroundStyle(Palette.muted).lineLimit(3) }
+                        Group {
+                            if let title { Text(title).font(.rowTitle).lineLimit(2) }
+                            if let keyFact { Text(keyFact).font(.header) }
+                            if let line { Text(line).font(.line).lineLimit(3) }
+                        }
+                        .foregroundStyle(Palette.fg)
                     }
                     Spacer(minLength: 0)
-                    Glyph(.open, size: 16).foregroundStyle(Palette.muted)
+                    Glyph(.open, size: 16).foregroundStyle(Palette.fg)
                         .accessibilityHidden(true)
                 }
                 .padding(Metrics.Spacing.m)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.paper)
             .clipShape(.rect(cornerRadius: Metrics.Radius.block))
-            .cardGlass()
             .contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityLabel(title.map { "Open \($0), \(kind.name)" } ?? "Open \(kind.name)")

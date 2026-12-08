@@ -11,7 +11,7 @@ import UIKit
 // stops animated images (`accessibilityPlayAnimatedImages`), stickers and loops hold their first frame.
 
 /// A file in a chat (§10.4): a photo or a video as its thumb, at most `Metrics.Chat.thumb` on its longest side, aspect
-/// kept, a spinner on its tile until the bytes come; a voice note as its line and transcript; any other file as its
+/// kept, a spinner on its tile until the bytes come, a short "Couldn't load" when they can't; a voice note as its line and transcript; any other file as its
 /// glyph, name and size in the network's bubble. One the Mac doesn't hold says so, with the app that has it.
 struct FileBubble: View {
     let kind: FileKind
@@ -47,39 +47,44 @@ struct FileBubble: View {
     }
 
     private func bubble(@ViewBuilder _ content: () -> some View) -> some View {
-        MessageBubble(isMine: isMine, look: look) { content() }
-            .font(.line).foregroundStyle(isMine ? look.text : Palette.fg)
+        MessageBubble(tone: isMine ? .sent : .theirs, look: look) { content() }.font(.line)
     }
 
     private var media: some View {
         let shape = RoundedRectangle(cornerRadius: look.radius)
-        return ZStack {
+        return Group {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit()
                     .frame(maxWidth: Metrics.Chat.thumb, maxHeight: Metrics.Chat.thumb)
+                    .overlay { if kind == .video { PlayDisc() } }
+                    .clipShape(shape)
                     .transition(.opacity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(kind == .video ? "Video" : "Photo")
+                    .accessibilityAddTraits(.isImage)
+            } else if hasFailed {
+                bubble { unloaded }
             } else {
-                shape.fill(Palette.tint)
+                Spinner()
                     .frame(width: Metrics.Chat.thumb * 0.75, height: Metrics.Chat.thumb * 0.75)
-                    .overlay {
-                        if hasFailed {
-                            Glyph(kind.mark, size: Metrics.disc / 2).foregroundStyle(Palette.muted)
-                        } else {
-                            Spinner()
-                        }
-                    }
-            }
-            if kind == .video, image != nil {
-                Glyph(.play).foregroundStyle(Palette.fg)
-                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                    .glassEffect(.regular, in: .circle)
+                    .background(Palette.tint, in: shape)
+                    .accessibilityLabel(kind == .video ? "Video, loading" : "Photo, loading")
             }
         }
-        .clipShape(shape)
         .motion(Motion.standard, value: image != nil)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(kind == .video ? "Video" : "Photo")
-        .accessibilityAddTraits(.isImage)
+    }
+
+    /// A photo or video whose thumb couldn't be read: said, with the app that holds it when there is one.
+    private var unloaded: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            HStack(spacing: Metrics.Spacing.xs) {
+                Glyph(kind.mark, size: Metrics.Chat.badge)
+                Text(kind == .video ? "Couldn't load the video" : "Couldn't load the photo").font(.lineStrong)
+            }
+            if let open {
+                Link(UICopy.openChat(open.label), destination: open.url).font(.line).foregroundStyle(Palette.ai)
+            }
+        }
     }
 
     private var row: some View {
@@ -115,6 +120,16 @@ struct FileBubble: View {
                 Link(UICopy.openChat(open.label), destination: open.url).font(.line).foregroundStyle(Palette.ai)
             }
         }
+    }
+}
+
+/// A video's play mark on its thumb: white on a dark disc, read on any picture.
+private struct PlayDisc: View {
+    var body: some View {
+        Glyph(.play, size: Metrics.Chat.playDisc / 2).foregroundStyle(.white)
+            .frame(width: Metrics.Chat.playDisc, height: Metrics.Chat.playDisc)
+            .background(.black.opacity(Metrics.Opacity.dim), in: .circle)
+            .accessibilityHidden(true)
     }
 }
 
@@ -230,13 +245,25 @@ private final class FrameRun {
 }
 
 /// A short video played muted, round and round (`AVPlayerLooper`): a GIF or a video sticker, from its page's temp file.
-/// Its first frame, still, when animated images are off.
+/// Its first frame, still, when animated images are off; a play mark on its tile when the file can't play.
 struct LoopingVideo: View {
     let url: URL
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimated
+    @State private var isPlayable: Bool?
 
     var body: some View {
-        LoopingPlayer(url: url, isPlaying: playsAnimated).accessibilityHidden(true)
+        Group {
+            switch isPlayable {
+            case true?: LoopingPlayer(url: url, isPlaying: playsAnimated)
+            case false?:
+                Glyph(.play, size: Metrics.disc).foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
+            case nil: Color.clear
+            }
+        }
+        .accessibilityHidden(true)
+        .task(id: url) { isPlayable = (try? await AVURLAsset(url: url).load(.isPlayable)) ?? false }
     }
 }
 

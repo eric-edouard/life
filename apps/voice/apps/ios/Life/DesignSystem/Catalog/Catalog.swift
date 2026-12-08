@@ -236,7 +236,7 @@ import Wire
                 Sample("LinkCard") {
                     ForEach(["maps.apple.com", "doctolib.fr", "example.test"], id: \.self) { host in
                         if let url = URL(string: "https://" + host) {
-                            LinkCard(url: url, line: "Sunday", keyFact: "10:00").disabled(true)
+                            LinkCard(url: url, line: "Sunday", keyFact: "10:00").allowsHitTesting(false)
                         }
                     }
                     // A chat's link preview: only what the network sent.
@@ -244,7 +244,7 @@ import Wire
                         LinkCard(
                             url: url, line: "A two-hour loop above the lake, open all year.",
                             title: "The ridge walk", image: Self.samplePhoto
-                        ).disabled(true)
+                        ).allowsHitTesting(false)
                     }
                 },
             ]

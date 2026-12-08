@@ -372,22 +372,22 @@
             let whatsapp = ChatLook.of("whatsapp")
             return [
                 Sample("MessageBubble", route: ("messaging", 0)) {
-                    ForEach(["whatsapp", "imessage", "telegram"], id: \.self) { network in
+                    // A run of theirs (only its last takes the foot corner), his sent one, and his draft, per network.
+                    ForEach(ChatColours.networks, id: \.self) { network in
                         let look = ChatLook.of(network)
-                        MessageBubble(isMine: false, look: look, hasTail: false) { Text("Are you coming Sunday?") }
+                        VStack(spacing: Metrics.Spacing.xs / 2) {
+                            MessageBubble(tone: .theirs, look: look, isLastOfRun: false) {
+                                Text("Are you coming Sunday?")
+                            }
                             .font(.line).messageSide(isMine: false)
-                        MessageBubble(isMine: false, look: look) { Text("We start at 10") }
-                            .font(.line).messageSide(isMine: false)
-                        MessageBubble(isMine: true, look: look) {
-                            Text("Yes, see you there").foregroundStyle(look.text)
+                            MessageBubble(tone: .theirs, look: look) { Text("We start at 10") }
+                                .font(.line).messageSide(isMine: false)
+                            MessageBubble(tone: .sent, look: look) { Text("Yes, see you there") }
+                                .font(.line).messageSide(isMine: true)
+                            MessageBubble(tone: .washed, look: look, isDashed: true) { Text("A draft, dashed until sent") }
+                                .font(.line).messageSide(isMine: true)
                         }
-                        .font(.line).messageSide(isMine: true)
                     }
-                    MessageBubble(
-                        isMine: true, look: whatsapp, fill: AnyShapeStyle(whatsapp.bar.opacity(Metrics.Opacity.wash)),
-                        isDashed: true
-                    ) { Text("A draft, dashed until sent") }
-                    .font(.line).messageSide(isMine: true)
                 },
                 Sample("StackedFaces", route: ("messaging", 1)) {
                     HStack(spacing: Metrics.Spacing.l) {
@@ -419,7 +419,8 @@
                 Sample("ChatPageHead", route: ("messaging", 3)) {
                     ForEach([false, true], id: \.self) { isTyping in
                         NavigationStack {
-                            Color.clear.frame(height: Metrics.listRow)
+                            Color.clear
+                                .containerBackground(Palette.bg, for: .navigation)
                                 .navigationBarTitleDisplayMode(.inline)
                                 .toolbar {
                                     ChatPageHead(
@@ -430,38 +431,39 @@
                                         isTyping: isTyping, open: ("WhatsApp", URL(string: "https://wa.me/")!))
                                 }
                         }
-                        .frame(height: Metrics.Chat.sticker)
+                        .frame(height: Metrics.listRow + Metrics.Spacing.l)
                     }
                 },
                 Sample("PlatformFilterBar", route: ("messaging", 4)) {
-                    PlatformFilterBarSample()
+                    // Out to the screen's edges, past the gallery's gutter, as the list draws it.
+                    PlatformFilterBarSample().padding(.horizontal, -Metrics.Spacing.l)
                 },
                 Sample("ReactionPills", route: ("messaging", 5)) {
-                    MessageBubble(isMine: false, look: whatsapp) { Text("We start at 10") }.font(.line)
+                    MessageBubble(tone: .theirs, look: whatsapp) { Text("We start at 10") }.font(.line)
                         .messageSide(isMine: false)
                     ReactionPills(reactions: [
                         .init(emoji: "👍", who: ["You", "Sara"], isMine: true),
                         .init(emoji: "😂", who: ["Lena Moreau"], isMine: false),
                     ])
                     .messageSide(isMine: false)
-                    MessageBubble(isMine: true, look: whatsapp) { Text("Yes").foregroundStyle(whatsapp.text) }.font(
-                        .line
-                    )
-                    .messageSide(isMine: true)
+                    MessageBubble(tone: .sent, look: whatsapp) { Text("Yes") }.font(.line)
+                        .messageSide(isMine: true)
                     ReactionPills(reactions: [.init(emoji: "❤️", who: ["Lena Moreau"], isMine: false)], isOnMine: true)
                         .messageSide(isMine: true)
                 },
                 Sample("TypingDots", route: ("messaging", 6)) {
-                    HStack(alignment: .bottom, spacing: Metrics.Spacing.s) {
+                    HStack(alignment: .bottom, spacing: Metrics.Spacing.xs) {
                         Face(party: ana, size: Metrics.Chat.headFace)
-                        MessageBubble(isMine: false, look: whatsapp) { TypingDots() }
+                        MessageBubble(tone: .theirs, look: whatsapp) { TypingDots() }
                     }
                 },
                 Sample("FileBubble", route: ("messaging", 7)) {
                     FileBubble(kind: .photo, name: "IMG_2041.jpg", look: whatsapp, thumb: Self.samplePhoto)
                     FileBubble(kind: .video, name: "clip.mp4", look: whatsapp, isMine: true, thumb: Self.samplePhoto)
                     FileBubble(kind: .photo, name: "IMG_2042.jpg", look: whatsapp)
-                    FileBubble(kind: .photo, name: "IMG_2043.jpg", look: whatsapp, hasFailed: true)
+                    FileBubble(
+                        kind: .photo, name: "IMG_2043.jpg", look: whatsapp, hasFailed: true,
+                        open: ("WhatsApp", URL(string: "https://wa.me/")!))
                     FileBubble(kind: .pdf, name: "Lease.pdf", size: 482_000, look: whatsapp, isMine: true)
                     FileBubble(
                         kind: .audio, name: "voice.ogg", look: whatsapp,
@@ -473,7 +475,7 @@
                 Sample("StickerView", route: ("messaging", 8)) {
                     HStack {
                         StickerView(format: .image, alt: "❤️", token: "sample-image") { _ in Self.sampleAnimatedImage }
-                        StickerView(format: .lottie, alt: "🌕", token: "sample-lottie") { _ in
+                        StickerView(format: .lottie, alt: "⭐", token: "sample-lottie") { _ in
                             Data(Self.sampleLottie.utf8)
                         }
                     }
@@ -484,23 +486,28 @@
                     }
                 },
                 Sample("LoopingVideo", route: ("messaging", 9)) {
-                    // A GIF's loop from its page's file; none in the gallery, so the frame alone.
+                    // A GIF's loop from its page's file; none in the gallery, so the play mark it shows when it can't.
                     LoopingVideo(url: URL(filePath: "/dev/null"))
                         .frame(width: Metrics.Chat.thumb, height: Metrics.Chat.sticker)
-                        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
                 },
                 Sample("CallLine", route: ("messaging", 10)) {
-                    CallLine(text: "Missed video call · 21:04", isMissed: true)
-                    CallLine(text: "Missed call · 18:30", isMissed: true)
-                    CallLine(text: "Call · 12 min")
+                    VStack(spacing: Metrics.Spacing.s) {
+                        CallLine(text: "Missed video call · 21:04", isMissed: true)
+                        CallLine(text: "Missed call · 18:30", isMissed: true)
+                        CallLine(text: "Call · 12 min")
+                    }
                 },
                 Sample("DeletedLine", route: ("messaging", 11)) {
-                    DeletedLine(text: "Never mind, found it")
-                    DeletedLine(text: "Wrong chat, sorry", isMine: true)
+                    VStack(spacing: Metrics.Spacing.m) {
+                        DeletedLine(text: "Never mind, found it")
+                        DeletedLine(text: "Wrong chat, sorry", isMine: true)
+                    }
                 },
                 Sample("DateSeparator", route: ("messaging", 12)) {
-                    DateSeparator(day: "Today")
-                    DateSeparator(day: "Tue 3 Dec")
+                    VStack(spacing: Metrics.Spacing.s) {
+                        DateSeparator(day: "Today")
+                        DateSeparator(day: "Tue 3 Dec")
+                    }
                 },
                 Sample("UnreadDivider", route: ("messaging", 13)) { UnreadDivider() },
             ]
@@ -540,9 +547,9 @@
             return data as Data
         }()
 
-        /// A made-up Lottie sticker: a disc that breathes.
+        /// A made-up Lottie sticker: a star that turns and breathes.
         static let sampleLottie =
-            #"{"v":"5.7.4","fr":30,"ip":0,"op":60,"w":140,"h":140,"layers":[{"ty":4,"ind":1,"ip":0,"op":60,"st":0,"ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[70,70,0]},"a":{"a":0,"k":[0,0,0]},"s":{"a":1,"k":[{"t":0,"s":[60,60,100],"i":{"x":[0.5],"y":[1]},"o":{"x":[0.5],"y":[0]}},{"t":30,"s":[100,100,100],"i":{"x":[0.5],"y":[1]},"o":{"x":[0.5],"y":[0]}},{"t":60,"s":[60,60,100]}]}},"shapes":[{"ty":"el","p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[100,100]}},{"ty":"fl","c":{"a":0,"k":[1,0.8,0.3,1]},"o":{"a":0,"k":100}}]}]}"#
+            #"{"v":"5.7.4","fr":30,"ip":0,"op":60,"w":140,"h":140,"layers":[{"ty":4,"ind":1,"ip":0,"op":60,"st":0,"ks":{"o":{"a":0,"k":100},"r":{"a":1,"k":[{"t":0,"s":[0],"i":{"x":[0.5],"y":[1]},"o":{"x":[0.5],"y":[0]}},{"t":60,"s":[72]}]},"p":{"a":0,"k":[70,70,0]},"a":{"a":0,"k":[0,0,0]},"s":{"a":1,"k":[{"t":0,"s":[80,80,100],"i":{"x":[0.5],"y":[1]},"o":{"x":[0.5],"y":[0]}},{"t":30,"s":[100,100,100],"i":{"x":[0.5],"y":[1]},"o":{"x":[0.5],"y":[0]}},{"t":60,"s":[80,80,100]}]}},"shapes":[{"ty":"sr","sy":1,"d":1,"pt":{"a":0,"k":5},"p":{"a":0,"k":[0,0]},"r":{"a":0,"k":0},"ir":{"a":0,"k":26},"is":{"a":0,"k":0},"or":{"a":0,"k":60},"os":{"a":0,"k":0}},{"ty":"fl","c":{"a":0,"k":[1,0.78,0.2,1]},"o":{"a":0,"k":100}}]}]}"#
     }
 
     private struct PlatformFilterBarSample: View {

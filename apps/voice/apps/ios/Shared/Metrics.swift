@@ -64,6 +64,8 @@ public enum Metrics {
         public static let headFace: CGFloat = 28
         public static let sticker: CGFloat = 140
         public static let thumb: CGFloat = 260
+        /// A video thumb's play disc.
+        public static let playDisc: CGFloat = 56
         /// How many faces a group shows before "+N".
         public static let facesShown = 3
     }

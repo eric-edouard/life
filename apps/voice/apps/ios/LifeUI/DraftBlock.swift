@@ -5,17 +5,16 @@ import Translation
 import UIKit
 
 /// The exact message he approves, as a strip of the chat it goes into (decision 82, `gen_drafts.py`): the chat's head,
-/// its last messages in the platform's bubble shapes in Life's greys, then the draft in the platform's full sent colour
-/// on a shadow, with "Not sent" where the ticks will be. Mail is a small mail sheet instead. Kit decides what
+/// its last messages in the platform's bubble shapes in Life's greys, then the draft, dashed on a wash of the platform's
+/// colour until it goes, and under it where its send stands (`DraftDelivery`). Mail is a small mail sheet instead. Kit decides what
 /// each line is (`chatLines`, `textRuns`, `DraftDelivery`); a reply, a reaction, mentions or a file show only when the
 /// draft carries them, never by network. The look alone is the network's (`ChatLook`).
 public struct DraftBlock: View {
     public let decision: Decision
     public let draft: Decision.Draft
-    /// Where the send stands: the ticks spring in and the shadow fades as its steps pass.
+    /// Where the send stands: the outline goes once the app has it, and the line under the draft says each step. A
+    /// draft still waiting for his answer says nothing under it.
     public var delivery = DraftDelivery.notSent
-    /// A send he tried that went nowhere: only then does the chat say "Not sent". A draft still waiting for his answer
-    /// says nothing under it.
     /// On paper of its own (the notification); in an ask it sits on the thing's `tile` with no box.
     public var isBoxed = true
     /// The chat's own scroll, for a notification that cannot scroll; none on a page, which scrolls once, whole.
@@ -63,6 +62,7 @@ public struct DraftBlock: View {
             } else {
                 chat
             }
+            deliveryLine
             if let translation = draft.translation?.trimmingCharacters(in: .whitespacesAndNewlines),
                 !translation.isEmpty
             {
@@ -121,6 +121,31 @@ public struct DraftBlock: View {
         }
     }
 
+    /// Where the send stands, under his last bubble (or the mail) where the app draws its ticks: nothing while it waits
+    /// for him.
+    @ViewBuilder private var deliveryLine: some View {
+        switch delivery {
+        case .notSent: EmptyView()
+        case .handed:
+            Label {
+                Text("Confirming…")
+            } icon: {
+                Glyph(.clock, size: 12)
+            }.foregroundStyle(Palette.muted)
+                .modifier(DeliveryLineStyle())
+        case .sent:
+            Label {
+                Text("Sent")
+            } icon: {
+                Glyph(.tick, size: 12)
+            }.foregroundStyle(Palette.ok)
+                .modifier(DeliveryLineStyle())
+        case .mayHaveGone:
+            Text("May have gone").foregroundStyle(Palette.flag)
+                .modifier(DeliveryLineStyle())
+        }
+    }
+
     @ViewBuilder private func line(_ line: Decision.Draft.ChatLine) -> some View {
         if let day = line.newDay {
             Text(SaidWords.day(day, timeZone: calendar.atZone(line.timeZone).timeZone))
@@ -131,10 +156,7 @@ public struct DraftBlock: View {
             Text(sender.name).font(.heading).foregroundStyle(ChatLook.senders[sender.tone % ChatLook.senders.count])
                 .padding(.leading, Metrics.Spacing.xs).padding(.top, Metrics.Spacing.xs)
         }
-        MessageBubble(
-            isMine: line.isMine, look: look,
-            fill: line.isMine ? AnyShapeStyle(look.bar.opacity(Metrics.Opacity.wash)) : nil
-        ) {
+        MessageBubble(tone: line.isMine ? .washed : .theirs, look: look) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 if let file = line.file {
                     fileRow(file.name, size: file.size, glyph: file.kind.glyph)
@@ -147,7 +169,7 @@ public struct DraftBlock: View {
                 }
                 if let text = line.text, !line.isMine { LineTranslation(text: text) }
             }
-            .font(.line).foregroundStyle(Palette.fg)
+            .font(.line)
         }
         .messageSide(isMine: line.isMine)
     }
@@ -182,7 +204,7 @@ public struct DraftBlock: View {
     private var draftContent: some View {
         VStack(alignment: .leading, spacing: 5) {
             if let subject = draft.subject { Text(subject).font(.bodyBold) }
-            if let quoted = draft.quoted { quote(quoted) }
+            if let quoted = draft.quoted { quote(quoted, onSent: isSent) }
             if let file = draft.files?.first {
                 opens(0, file) { fileRow(file.name, size: file.size, glyph: file.glyph) }
             }
@@ -192,9 +214,10 @@ public struct DraftBlock: View {
 
     /// The message a reply or a reaction is on, as Life stamped it: its sender as the network named them, its file, and
     /// its whole text, in the platform's quote (WhatsApp's with its bar).
-    private func quote(_ quoted: Decision.Draft.Quoted) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(quoted.sender).font(.heading).foregroundStyle(look.bar)
+    private func quote(_ quoted: Decision.Draft.Quoted, onSent: Bool = false) -> some View {
+        let accent = onSent ? look.bar : look.accent
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(quoted.sender).font(.heading).foregroundStyle(accent)
             if let file = quoted.file { fileRow(file.name, size: file.size, glyph: file.kind.glyph).font(.line) }
             if !quoted.text.isEmpty {
                 Text(quoted.text).font(.line).fixedSize(horizontal: false, vertical: true).opacity(0.9)
@@ -202,7 +225,7 @@ public struct DraftBlock: View {
         }
         .padding(.horizontal, 9).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
         .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))
-        .overlay(alignment: .leading) { if look.hasQuoteBar { look.bar.frame(width: 3) } }
+        .overlay(alignment: .leading) { if look.hasQuoteBar { accent.frame(width: 3) } }
         .clipShape(.rect(cornerRadius: Metrics.Radius.control))
     }
 
@@ -215,13 +238,10 @@ public struct DraftBlock: View {
         }
     }
 
-    /// A drafted bubble: an outline in the platform's accent, dashed, over a wash of it, until it is sent; then solid.
+    /// A drafted bubble: an outline in the platform's colour, dashed, over a wash of it, until it is sent; then solid.
     private func drafted(_ content: some View) -> some View {
-        MessageBubble(
-            isMine: true, look: look, fill: isSent ? nil : AnyShapeStyle(look.bar.opacity(Metrics.Opacity.wash)),
-            isDashed: !isSent
-        ) { content.font(.line).foregroundStyle(look.text) }
-        .animation(Motion.undrafted, value: isSent)
+        MessageBubble(tone: isSent ? .sent : .washed, look: look, isDashed: !isSent) { content.font(.line) }
+            .animation(Motion.undrafted, value: isSent)
     }
 
     // MARK: Mail
@@ -329,7 +349,8 @@ private struct ChatHead: View {
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
                 Text(name).font(.rowTitle).foregroundStyle(Palette.fg)
-                Text(Channel.app(network)).font(.line).foregroundStyle(Palette.muted)
+                // The network's name ("iMessage"), never the app's ("Messages").
+                Text(network).font(.line).foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 0)
             if let url {
@@ -337,9 +358,9 @@ private struct ChatHead: View {
                     isUnopened = false
                     openURL(url) { isUnopened = !$0 }
                 } label: {
-                    Glyph(.open, size: 18).foregroundStyle(look.bar)
+                    Glyph(.open, size: 18).foregroundStyle(look.accent)
                         .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                        .background(look.bar.opacity(Metrics.Opacity.wash), in: .circle)
+                        .background(look.accent.opacity(Metrics.Opacity.wash), in: .circle)
                 }
                 .buttonStyle(.plain).accessibilityLabel(UICopy.openChat(Channel.app(network)))
             }
@@ -354,93 +375,6 @@ private struct ChatHead: View {
         }
         return decision.isRecipientGuessed
             ? "~ " + (decision.networkIdentity?.shownName ?? draft.to) : decision.head?.name ?? draft.to
-    }
-}
-
-/// A platform's look in a draft's chat, keyed by the draft's channel: a style token table (decision 82), never what a
-/// chat can do. Its colours are the platforms' own, dark then light, the one colour-literal exception besides the
-/// pendant's drawing (`apps/ios/AGENTS.md`); a network it doesn't know takes Life's filled look. A chat page draws with
-/// it too (`MessageBubble`).
-public struct ChatLook {
-    public var sent: AnyShapeStyle
-    public var text: Color
-    public var quoteTint: Color
-    /// The quoted sender's colour, and the bar at the quote's left where the platform draws one.
-    public var bar: Color
-    public var hasQuoteBar = false
-    public var mention: Color
-    public var radius: CGFloat
-    /// The corner on his side's foot, a tail.
-    public var tail: CGFloat
-    /// A file then its words as a second bubble, as it will really arrive (Messages.app).
-    public var isCaptionApart = false
-
-    /// A draft's outline until it is sent.
-    public static let dashed = StrokeStyle(lineWidth: 1.5, dash: [5, 3])
-
-    /// A group's sender colours, in the order they first wrote.
-    public static let senders = [
-        Palette.token(dark: 0xffb162, light: 0xb5640a), Palette.token(dark: 0x7bc8f6, light: 0x0f6fa8),
-        Palette.token(dark: 0xe28fd1, light: 0xa23c8f),
-    ]
-
-    public static func of(_ channel: String?) -> ChatLook {
-        switch channel {
-        case "whatsapp":
-            solid(
-                Palette.token(dark: 0x005c4b, light: 0xd9fdd3), text: Palette.token(dark: 0xe9edef, light: 0x111b21),
-                shade: (0.22, 0.07), bar: Palette.token(dark: 0x06cf9c, light: 0x1fa855),
-                mention: Palette.token(dark: 0x53bdeb, light: 0x027eb5), radius: 12, tail: 3, hasQuoteBar: true)
-        case "imessage":
-            solid(
-                Palette.token(dark: 0x0b84ff, light: 0x0b84ff), shade: (0.18, 0.14),
-                bar: Palette.token(dark: 0x64b0ff, light: 0x0b84ff), radius: 18, tail: 6, isCaptionApart: true)
-        case "line":
-            solid(
-                Palette.token(dark: 0x06c755, light: 0x06c755), shade: (0.16, 0.12),
-                bar: Palette.token(dark: 0xe6ffef, light: 0xe6ffef), radius: 16, tail: 4)
-        case "telegram":
-            solid(
-                Palette.token(dark: 0x2b5278, light: 0xeffdde), text: Palette.token(dark: 0xffffff, light: 0x000000),
-                shade: (0.2, 0.06), bar: Palette.token(dark: 0x6ab3f3, light: 0x3a8e26),
-                mention: Palette.token(dark: 0x8ecbff, light: 0x168acd), radius: 14, tail: 4)
-        case "messenger":
-            solid(
-                Palette.token(dark: 0x0866ff, light: 0x0866ff), shade: (0.18, 0.14),
-                bar: Palette.token(dark: 0xdbe8ff, light: 0xe6efff), radius: 18, tail: 5)
-        case "instagram":
-            ChatLook(
-                sent: AnyShapeStyle(
-                    LinearGradient(
-                        colors: [
-                            Palette.token(dark: 0x7a3cf7, light: 0x7a3cf7),
-                            Palette.token(dark: 0x2f6bff, light: 0x2f6bff),
-                        ],
-                        startPoint: .topLeading, endPoint: .bottomTrailing)),
-                text: .white, quoteTint: shade(0.18, 0.14), bar: Palette.token(dark: 0xe8dcff, light: 0xefe6ff),
-                mention: .white, radius: 20, tail: 6)
-        default:
-            solid(
-                Palette.fg, text: Palette.on, shade: (0.22, 0.08), bar: Palette.on, mention: Palette.on, radius: 16,
-                tail: 4)
-        }
-    }
-
-    private static func solid(
-        _ sent: Color, text: Color = .white, shade tint: (dark: Double, light: Double), bar: Color,
-        mention: Color = .white, radius: CGFloat, tail: CGFloat, hasQuoteBar: Bool = false,
-        isCaptionApart: Bool = false
-    ) -> ChatLook {
-        ChatLook(
-            sent: AnyShapeStyle(sent), text: text, quoteTint: shade(tint.dark, tint.light), bar: bar,
-            hasQuoteBar: hasQuoteBar, mention: mention, radius: radius, tail: tail,
-            isCaptionApart: isCaptionApart)
-    }
-
-    /// Black at a strength for dark and one for light: a quote's inset on the bubble.
-    /// Nonisolated, as `Palette`'s: SwiftUI resolves the colour on its render thread.
-    private nonisolated static func shade(_ dark: Double, _ light: Double) -> Color {
-        Color(uiColor: UIColor { UIColor(white: 0, alpha: $0.userInterfaceStyle == .light ? light : dark) })
     }
 }
 
@@ -498,5 +432,13 @@ public struct LineTranslation: View {
         ])
         let found = Locale.Language(identifier: language.rawValue)
         return his.contains(found.languageCode) ? nil : found
+    }
+}
+
+/// A draft's delivery line: small, on his side, under his last bubble.
+private struct DeliveryLineStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        content.font(.meta).labelStyle(.titleAndIcon).frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.top, Metrics.Spacing.xs / 2).transition(.opacity)
     }
 }
