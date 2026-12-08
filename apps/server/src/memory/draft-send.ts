@@ -158,7 +158,7 @@ const never = (why: string) =>
   Object.assign(new Error(`not sent: ${why}`), { canRetry: false as const });
 
 /** The bytes of a stamped file, read now: only the ones he saw (the stamp's digest), else `not sent`. */
-async function readVerifiedFile(
+export async function readVerifiedFile(
   file: NonNullable<StoredDraft["files"]>[number]
 ) {
   const bytes = await Bun.file(file.path)

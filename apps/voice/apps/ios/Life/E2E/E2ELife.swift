@@ -272,6 +272,12 @@
                     "access_token": "e2e-access-\(name)", "refresh_token": "e2e-refresh-\(name)", "expires_in": 3600,
                 ])
             case "/mcp": return tool(held: held, name: name, step: step, steps: Array(steps), log: log)
+            case let path where path.hasPrefix("/files/dec_"):
+                // A card's file: one made-up PDF for any of them.
+                log(["file": path])
+                let pdf = try? Data(contentsOf: held.fixtures.appending(path: "e2e/files/sample.pdf"))
+                return pdf.map { Reply(headers: ["content-type": "application/pdf"], chunks: [$0]) }
+                    ?? Self.json([:], status: 404)
             default: return Self.json([:], status: 404)
             }
         }

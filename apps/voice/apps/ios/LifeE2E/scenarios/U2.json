@@ -1,0 +1,22 @@
+{
+  "name": "A draft's file opens full page",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_thread": "e2e/opening.json"
+      }
+    },
+    {
+      "reads": {
+        "read_thread": "e2e/opening/draft_file.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [
+    "dec_000000000001"
+  ]
+}

@@ -529,6 +529,10 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 [parity][parity], [catalog][catalog], [assembly][assembly], [final][final], [integrate 2][integrate-2],
 [layout][layout], [nav][nav].
 
+### 8 Dec 2026
+
+- Every file Life shows (a card's draft files, his asks' photos and files) opens on tap as a full page, zoomed out of its chip, in Quick Look (any kind); Back or the native swipe closes it ("press to see, beautiful native transition", owner, 8 Dec 2026). <!-- picks: files-open-full-page -->
+
 ### 6 Dec 2026
 
 - **His words fly into his bubble:** on send, his bubble lifts from the composer, over its glass, and springs into its place in the thread; a tapped quick answer ("Yes") flies from its button the same way, its label becoming his bubble. Reduce Motion skips the flight ("proper animation from composer to bubble", owner, 6 Dec 2026). <!-- picks: send-flies-to-bubble -->
@@ -609,6 +613,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
 | `later-asks-when` | approved | Later opens a when-menu (hour, evening, tomorrow 9:00, next week, something changes on a matter, Pick a time…); pending spinner, then "Back <when>" with Undo, the ask kept open. | [AskComponents](../../apps/voice/apps/ios/Life/DesignSystem/AskComponents.swift) |
+| `files-open-full-page` | approved | A tap on a file chip (a card's draft file, his ask's file) pushes a Quick Look page zoomed out of the chip; Back or the swipe closes it | [FilePage](../../apps/voice/apps/ios/Life/Items/FilePage.swift) |
 | `send-flies-to-bubble` | approved | A copy of his bubble flies over the composer from where he sent (the composer, or the tapped quick answer) to its place in the thread; the bubble shows once it lands. | [SendFlight](../../apps/voice/apps/ios/Life/Field/SendFlight.swift) |
 | `persistent-input-and-zoom-blur` | approved | One persistent context-aware `AskField` over the thread and its pages (their zoom, blur and custom swipe superseded by `native-push-pages`), native Duo vertical rail, inline Option A Ask actions, live send progress (`Sending…` / `Confirming…` → calm sage `✓ Sent` → 1 s auto-return, his 4 Dec 2026 pick; the row then stays settled in place), and truthful `Not sent:` / `May have gone` errors. | [OutsideThread](../../apps/voice/apps/ios/Life/Root/OutsideThread.swift) |
 | `step-titled-asks-and-selection` | approved | A your move ask titled by its step (Mark as done ends that step; the whole matter closes on the Matter page), no who-moves-next bar on the Ask screen, Life's words selectable in place with native menus, Life's reaction on his bubble's corner. | [SelectableText](../../apps/voice/apps/ios/Life/DesignSystem/SelectableText.swift) |

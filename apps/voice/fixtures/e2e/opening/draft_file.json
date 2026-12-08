@@ -1,0 +1,202 @@
+{
+  "base": "e2e/opening.json",
+  "earlier": null,
+  "version": "opening-1",
+  "items": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "decision": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:00:00.000Z",
+        "clips": [],
+        "context": "Jade asked about Saturday.\n\n> Should I book? 8 or 8:30?\n\n*Jade, WhatsApp*",
+        "deadline": "2026-11-18T09:00:00.000Z",
+        "draft": {
+          "channel": "whatsapp",
+          "text": "Yes, Saturday works. Book for 8, I’ll be there.",
+          "to": "Jade",
+          "chat": "155@s.whatsapp.net",
+          "recent": [
+            {
+              "at": "2026-11-18T09:12:00.000Z",
+              "sender": {
+                "kind": "person",
+                "name": "Jade",
+                "ref": "person:jade"
+              },
+              "text": "Hey! Are we still on for dinner Saturday?"
+            },
+            {
+              "at": "2026-11-18T09:40:00.000Z",
+              "sender": {
+                "kind": "person",
+                "name": "Jade",
+                "ref": "person:jade"
+              },
+              "text": "Should I book? 8 or 8:30?"
+            }
+          ],
+          "files": [
+            {
+              "name": "made-up-quote.pdf",
+              "size": 1240,
+              "mime": "application/pdf"
+            }
+          ]
+        },
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [
+          {
+            "ref": "person:jade",
+            "name": "Jade",
+            "kind": "person",
+            "line": "A friend",
+            "picture": null
+          }
+        ],
+        "links": [],
+        "onMatters": [],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": ["Warmer", "Shorter", "In French"],
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "send",
+            "label": "Send to Jade",
+            "outgoing": true,
+            "takes": null
+          },
+          {
+            "id": "wait",
+            "label": "Later",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "send",
+        "replaces": null,
+        "pushId": "push-dec_000000000001",
+        "question": "Send Jade the message?",
+        "ref": "dec_000000000001",
+        "title": "Reply to Jade",
+        "networkIdentity": {
+          "chat": "155@s.whatsapp.net",
+          "handle": "+155",
+          "network": "WhatsApp",
+          "newest": null,
+          "openUrl": "https://wa.me/155",
+          "shownName": "Jade",
+          "party": {
+            "kind": "person",
+            "name": "Jade",
+            "ref": "person:jade"
+          }
+        },
+        "openingPart": "now"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000001",
+      "state": "needs_you"
+    },
+    {
+      "at": "2026-11-26T07:00:00.000Z",
+      "decision": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:00:00.000Z",
+        "clips": [],
+        "context": "Confirm your new card",
+        "deadline": "2026-11-22T12:00:00.000Z",
+        "draft": null,
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [
+          {
+            "id": "mat_card",
+            "name": "New card",
+            "icon": "bank"
+          }
+        ],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "book",
+            "label": "Done",
+            "takes": null,
+            "outgoing": true
+          },
+          {
+            "id": "other",
+            "label": "Not now",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "book",
+        "replaces": null,
+        "pushId": "push-dec_000000000019",
+        "question": "Call the bank to confirm your new card?",
+        "ref": "dec_000000000019",
+        "title": "Call the bank",
+        "openingPart": "now"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000019",
+      "state": "needs_you"
+    }
+  ],
+  "opening": {
+    "asks": [],
+    "greeting": "Hi Sam!",
+    "parts": [
+      {
+        "part": "now",
+        "refs": [
+          "dec_000000000034",
+          "dec_000000000001",
+          "dec_000000000035",
+          "dec_000000000023",
+          "dec_000000000019"
+        ],
+        "says": "Here's what's waiting on you right now:"
+      },
+      {
+        "part": "questions",
+        "refs": [
+          "dec_000000000041",
+          "dec_000000000042",
+          "dec_000000000043",
+          "dec_000000000044"
+        ],
+        "says": "When you have a moment, I have a few questions:"
+      }
+    ]
+  },
+  "without": ["dec_000000000030"]
+}

@@ -95,7 +95,8 @@ struct RootView: View {
                     .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                         // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
                         OverlayPage(door: door, page: page)
-                            .safeAreaBar(edge: .bottom, spacing: 0) { askField }
+                            // A file fills its page: nothing to ask there.
+                            .safeAreaBar(edge: .bottom, spacing: 0) { if case .file = page.what {} else { askField } }
                     }
                     .modifier(SideBarReader(edge: $sideBar))
                     .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
@@ -107,6 +108,15 @@ struct RootView: View {
                 .environment(\.hasTrailingSideBar, sideBar == .trailing)
                 .environment(\.fillAsk, FillAsk(fill: fillAsk))
                 .environment(\.pageZoom, pageZoom)
+                .environment(
+                    \.draftFileOpening,
+                    DraftFileOpening(
+                        open: { card, index, name, zoomFrom in
+                            door.open(
+                                .file(FilePresentation(name: name, source: .card(card, index: index))),
+                                zoomFrom: zoomFrom)
+                        }, namespace: pageZoom)
+                )
                 .selectionMenu { words in
                     [
                         UIAction(title: "Ask Life about this") { _ in
@@ -133,7 +143,7 @@ struct RootView: View {
                 isAsking = false
             }
         }
-        .onChange(of: door.overlays.map(\.id)) {
+        .onChange(of: door.fieldPages.map(\.id)) {
             // Any screen opened or closed ends naming: the field never answers an ask he no longer sees.
             life.asks.naming = nil
             guard let edit = life.asks.draftEdit else { return }

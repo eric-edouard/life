@@ -71,7 +71,7 @@ test("the views holding the thread layer only its fixed frame", () => {
   expect(layered).toEqual([
     "RootView.swift: .safeAreaBar(edge: .top, spacing: 0) { topControls }",
     "RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { askField }",
-    "RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { askField }",
+    "RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { if case .file = page.what {} else { askField } }",
     "RootView.swift: .overlay { if aura.isOn { halo } }",
     "RootView.swift: .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }",
   ]);

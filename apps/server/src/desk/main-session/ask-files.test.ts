@@ -1,12 +1,25 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, rmSync, utimesSync } from "node:fs";
-import { dirname } from "node:path";
+import {
+  existsSync,
+  mkdtempSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { appendJsonl } from "../../core/files";
+import { digest } from "../../core/hash";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { askFilePathOf, sweepAskFiles } from "../../desk-store/ask-files";
 import { askFileRoutes } from "../../host/http/ask-files-routes";
+import {
+  DECISIONS,
+  DECISIONS_VERSION,
+  Line,
+} from "../../memory/decisions/agent-question-lines";
 import { CORRECTIONS } from "../../memory/memory-files";
 import { MainSessionAsk } from "../../records/main-session-wire";
 import { Correction } from "../../records/observation";
@@ -30,6 +43,7 @@ beforeEach(() => {
 afterEach(() => {
   db.close();
   rmSync(CORRECTIONS, { force: true });
+  rmSync(DECISIONS, { force: true });
   setSettings({ desk: null });
   rmSync(dirname(DESK_STORE), { force: true, recursive: true });
 });
@@ -108,6 +122,90 @@ test("a file is downloaded only while an entry of his thread shows it; a deletio
   await upload("made-up pdf", await his());
   expect(sweepAskFiles(db)).toBe(0);
   expect(existsSync(askFilePathOf(id))).toBe(true);
+});
+
+const deleted = (ref: string) =>
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: new Date().toISOString(),
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: [ref],
+      said: "0123456789abcdef",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
+
+test("a card's draft file is downloaded by its card and place, only as stamped when asked, and never once his deletion hides the card or its step", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "card-file-")), "quote.pdf");
+  writeFileSync(path, "made-up quote");
+  const card = "dec_00000000c0f1";
+  appendJsonl(DECISIONS, Line, [
+    {
+      asker: "t3-test",
+      at: new Date().toISOString(),
+      context: "",
+      deadline: new Date(Date.now() + 86_400_000).toISOString(),
+      draft: {
+        channel: "gmail",
+        files: [
+          {
+            mime: "application/pdf",
+            name: "quote.pdf",
+            path,
+            sha256: digest("sha256", Buffer.from("made-up quote"), 64),
+            size: 13,
+          },
+        ],
+        from: "me@example.com",
+        subject: "The quote",
+        text: "Here it is.",
+        to: "Test Ana",
+      },
+      id: card,
+      kind: "asked",
+      links: [],
+      onSilence: null,
+      options: [
+        { id: "send", label: "Send" },
+        { id: "no", label: "No" },
+      ],
+      question: "Send this?",
+      schemaVersion: DECISIONS_VERSION,
+      subject: "step:made-up",
+      title: "Send the quote",
+    },
+  ]);
+  const got = await download(`${card}/0`);
+  expect(got.status).toBe(200);
+  expect(await got.text()).toBe("made-up quote");
+  expect(got.headers.get("content-type")).toBe("application/pdf");
+  expect(got.headers.get("content-disposition")).toStartWith("attachment");
+  expect(got.headers.get("cache-control")).toBe("no-store");
+  const others = await Promise.all(
+    [`${card}/1`, `${card}/x`, "dec_00000000c0f2/0"].map(download)
+  );
+  expect(others.map((r) => r.status)).toEqual([404, 404, 404]);
+  expect(
+    (
+      await app.request(`/files/${card}/0`, {
+        headers: { authorization: `Bearer ${await token({ agent: "Orbit" })}` },
+      })
+    ).status
+  ).toBe(403);
+  // Changed since the card was asked: no longer the file he was asked about.
+  writeFileSync(path, "another quote");
+  expect((await download(`${card}/0`)).status).toBe(404);
+  writeFileSync(path, "made-up quote");
+  deleted("step:made-up");
+  expect((await download(`${card}/0`)).status).toBe(404);
+  rmSync(CORRECTIONS);
+  deleted(card);
+  expect((await download(`${card}/0`)).status).toBe(404);
+  rmSync(dirname(path), { recursive: true });
 });
 
 test("two uploads of the same bytes at once both keep the file", async () => {

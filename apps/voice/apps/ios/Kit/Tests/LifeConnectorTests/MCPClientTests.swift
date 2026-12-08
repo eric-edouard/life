@@ -253,7 +253,7 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     #expect(recorded.withLock { $0.count } == 2)
 }
 
-@Test func aFileGoesAsItsBytesWithTheBearerAndComesBackByItsId() async throws {
+@Test func aFileGoesAsItsBytesWithTheBearerAndComesBackByItsIdOrItsCard() async throws {
     let host = newHost()
     let seen = Mutex<[Seen]>([])
     let mcp = client(host: host) { request in
@@ -261,6 +261,7 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
         seen.withLock { $0.append(request) }
         if header(request, "authorization") == "Bearer access-1" { return Reply(status: 401) }
         if request.method == "POST" { return .json(#"{"id":"file_a","size":3}"#) }
+        if request.url.path.hasSuffix("/files/dec_000000000001/1") { return Reply(chunks: [Data("pdf".utf8)]) }
         return request.url.path.hasSuffix("/files/file_a")
             ? Reply(chunks: [Data("abc".utf8)]) : Reply(status: 404)
     }
@@ -270,6 +271,8 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     #expect(header(sent, "content-type") == "image/jpeg" && header(sent, "authorization") == "Bearer access-2")
     #expect(try await mcp.readFile("file_a") == Data("abc".utf8))
     await #expect(throws: MCPError.failed("Life no longer has this file.")) { try await mcp.readFile("file_b") }
+    // A card's file, by the card and its place in the draft.
+    #expect(try await mcp.readCardFile("dec_000000000001", index: 1) == Data("pdf".utf8))
     let tooLarge = client(host: newHost()) { _ in Reply(status: 413) }
     await #expect(throws: MCPError.failed("Too large: Life takes files up to 25 MB.")) {
         try await tooLarge.uploadFile(Data("x".utf8), type: "image/jpeg")
