@@ -12,6 +12,7 @@ import {
   HOMESERVER_URL,
   joinRoom,
   matrixCall,
+  REFUSED,
   readOwnerAccount,
   roomFeaturesOf,
   roomPeopleOf,
@@ -28,9 +29,6 @@ import { deleteLineOf, redactMatrixEvent } from "./matrix-redact";
 const MESSAGE_OF = "select 1 from message where mxid = ?";
 /** A file's upload gets 60 s. */
 const UPLOAD_MS = 60_000;
-
-/** A refusal before the homeserver stored anything: a 4xx. A 5xx may come after it stored the event. */
-export const REFUSED = /^4\d\d /;
 
 /** Where a send reaches, and how long it waits: only a test changes it (a send with a file waits 60 s, else 20 s). */
 interface SendAt {

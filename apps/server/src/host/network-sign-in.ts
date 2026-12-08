@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { clock, MIN } from "../core/clock";
 import { WINDOWS } from "../core/platform";
+import { REFUSED } from "../sources/matrix-homeserver";
 import {
   isBridgeAdded,
   type LoginStep,
@@ -9,7 +10,6 @@ import {
   startLogin,
   submitLoginStep,
 } from "../sources/matrix-login";
-import { REFUSED } from "../sources/matrix-send";
 import { NETWORKS, type Network } from "../sources/networks";
 import { rememberForm } from "../sources/remembered-sign-in";
 import { pendingAppKeys } from "./app-keys";

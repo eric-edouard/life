@@ -223,6 +223,9 @@ export const ghostOf = (bridge: string, localpart: string) =>
 /** A hung bridge fails a call after 10 s. */
 export const CALL_MS = 10_000;
 
+/** A refusal `matrixCall` threw before the homeserver stored anything: a 4xx. A 5xx may come after it stored the event. */
+export const REFUSED = /^4\d\d /;
+
 /** A call to the homeserver or a bridge as `auth`; throws `<status> <error>` when it refuses or answers nothing readable. */
 export async function matrixCall(
   url: string,
