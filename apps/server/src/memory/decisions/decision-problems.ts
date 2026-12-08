@@ -146,16 +146,10 @@ const AGENT_CONTROL = /\b(stop|pause|restart|resume|kill)\b.*\bagent\b/i;
 /** A label after the first shares its row with two others: a third of the phone's row at its size. */
 const SHARED_ROW_CHARS = 14;
 
-/** What breaks the one rule of a card's answers (`fetch("ask/options")`): 2 or 3 options, the first at most five words, the others short enough to share a row, no label twice, none repeating his own words or controlling the agent, and no icon of Life's acts; false when nothing does. */
+/** What breaks the one rule of a card's answers (`fetch("ask/options")`): 2 or 3 options (4 on a multi-select card), short labels, no label twice, none repeating his own words or controlling the agent, and no icon of Life's acts; false when nothing does. */
 function answersProblemOf(ask: z.infer<typeof Ask>) {
   const labels = ask.options.map((o) => o.label.trim().toLowerCase());
-  const first = ask.options.find(
-    (o) => o.id === (ask.recommended ?? ask.options[0]?.id)
-  );
-  const rest = ask.options.filter((o) => o !== first);
   const most = ask.multiSelect ? 4 : 3;
-  const wordy = (o: { label: string }) =>
-    o.label.trim().split(WHITESPACE).length > 5;
   return (
     multiSelectProblemOf(ask) ||
     (ask.options.length > most &&
@@ -165,15 +159,7 @@ function answersProblemOf(ask: z.infer<typeof Ask>) {
       'no option is "Tell the agent…": his own words are always the card\'s last answer (fetch("ask/options"))') ||
     (ask.options.some((o) => AGENT_CONTROL.test(o.label.trim())) &&
       "no option controls the agent (stop, pause, restart): that is his agent sheet's, and a pick of it only says the word") ||
-    (ask.multiSelect &&
-      ask.options.some(wordy) &&
-      "each option's `label` is at most five words") ||
-    (first &&
-      wordy(first) &&
-      "the recommended option's `label` is at most five words") ||
-    (!ask.multiSelect &&
-      rest.some((o) => o.label.trim().length > SHARED_ROW_CHARS) &&
-      `an option other than the recommended one is at most ${SHARED_ROW_CHARS} characters: they share the row below it`) ||
+    labelLengthProblemOf(ask) ||
     (ask.options.some((o) => o.icon && isLifeActIcon(o.icon)) &&
       'the icons send, add_to_calendar, done and agent are Life\'s: it draws them on the options it acts on (fetch("ask/options"))') ||
     (ask.options.some(
@@ -182,6 +168,29 @@ function answersProblemOf(ask: z.infer<typeof Ask>) {
       'an `ends` option closes the step or matter: no icon (Life draws done), or `drop` or `no` (fetch("ask/options"))') ||
     (ask.options.some((o) => o.icon && (o.outgoing || o.adds || o.looks)) &&
       'an `outgoing`, `adds` or `looks` option has no `icon`: Life draws its own (fetch("ask/options"))')
+  );
+}
+
+/** Labels that fit their pill: the recommended one (each, on a multi-select card's rows) at most five words, the others short enough to share a row. */
+function labelLengthProblemOf(ask: z.infer<typeof Ask>) {
+  const isWordy = (o: { label: string }) =>
+    o.label.trim().split(WHITESPACE).length > 5;
+  if (ask.multiSelect) {
+    return (
+      ask.options.some(isWordy) && "each option's `label` is at most five words"
+    );
+  }
+  const first = ask.options.find(
+    (o) => o.id === (ask.recommended ?? ask.options[0]?.id)
+  );
+  return (
+    (first &&
+      isWordy(first) &&
+      "the recommended option's `label` is at most five words") ||
+    (ask.options.some(
+      (o) => o !== first && o.label.trim().length > SHARED_ROW_CHARS
+    ) &&
+      `an option other than the recommended one is at most ${SHARED_ROW_CHARS} characters: they share the row below it`)
   );
 }
 
