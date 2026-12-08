@@ -52,7 +52,6 @@ import {
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { CONTEST_WAIT, decisionsHearingOf } from "../memory/draft-contest";
 import { readIsDirect } from "../memory/matters/matter-direct";
-import { readIsOwnerHolding } from "../memory/matters/matter-folds";
 import { type People, readPeople } from "../memory/who";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
 import { WATCH } from "../sources/voice-server";
@@ -117,6 +116,7 @@ import { endAgentsOnOverMatters } from "./wakes/matter-net";
 import { type SpendingStop, spendingStopNow } from "./wakes/spending-stop";
 import {
   assignmentWakeOf,
+  readIsHeld,
   steerRunningTurns,
 } from "./wakes/steer-running-turns";
 
@@ -431,7 +431,7 @@ function dueOf(
   db: Desk["db"],
   agent: string,
   assignment: string,
-  isOwnerHolding = readIsOwnerHolding(),
+  isHeld = readIsHeld(),
   isDirect = readIsDirect()
 ) {
   const a = agentOf(db, agent);
@@ -443,7 +443,7 @@ function dueOf(
   ) {
     return null;
   }
-  const d = assignmentWakeOf(db, s, isOwnerHolding, isDirect);
+  const d = assignmentWakeOf(db, s, isHeld, isDirect);
   return d && { ...d, a };
 }
 
@@ -626,11 +626,11 @@ export async function wakeDue(desk: Desk) {
   const month = monthBudgetOf();
   // Past the month's amount, background work slows: his answers still wake at once (recording and answering never stop).
   const slowBy = month?.isPassed ? SLOW_BY : 0;
-  const isOwnerHolding = readIsOwnerHolding();
+  const isHeld = readIsHeld();
   const isDirect = readIsDirect();
   const due = openAssignments(desk.db)
     .flatMap((s) => {
-      const d = dueOf(desk.db, s.agent_id, s.id, isOwnerHolding, isDirect);
+      const d = dueOf(desk.db, s.agent_id, s.id, isHeld, isDirect);
       return d && d.at + (d.rank > 0 ? slowBy : 0) <= t ? [d] : [];
     })
     .toSorted((x, y) => x.rank - y.rank || x.at - y.at);

@@ -15,6 +15,7 @@ import { DECISION_ANSWERED, DECISION_REVISION_ASKED } from "../../host/events";
 import { moveOn } from "../../host/move-read";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
+import { readIsOutMatter } from "../../memory/matters/matter-list";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf, type SelectedEvent } from "../agent-turns/active-turns";
 import { selectQueuedEvents } from "../agent-turns/run-agent-turn";
@@ -27,6 +28,22 @@ import {
 } from "../door/agent-wait";
 import type { Desk } from "../store/desk-store";
 
+/**
+ * Whether an assignment waits on him (#2302): its matter is his (`readIsOwnerHolding`), or Life handed it out
+ * (`opened_by` desk) and his `out` mode holds on its matter (`readIsOutMatter`). Then only his own words or answer wake
+ * it; an assignment he started himself keeps working under `out`.
+ */
+type IsHeld = (s: Pick<AssignmentRow, "matter_id" | "opened_by">) => boolean;
+
+/** `IsHeld` as read now, once a tick. */
+export function readIsHeld(): IsHeld {
+  const isOwnerHolding = readIsOwnerHolding();
+  const isOut = readIsOutMatter();
+  return (s) =>
+    isOwnerHolding(s.matter_id) ||
+    (s.opened_by === "desk" && isOut(s.matter_id));
+}
+
 /** Whether his `direct` holds on an event of an assignment on `matter` (`readIsDirect`, read once a tick). */
 type IsDirect = ReturnType<typeof readIsDirect>;
 
@@ -36,13 +53,13 @@ type IsDirect = ReturnType<typeof readIsDirect>;
 /**
  * When assignment `s` of agent `a` would next wake and why (`nextWakeOf`), as read now, with its rank: his answer 0, a
  * first turn 1, any other 2. Null before a move's commit, or while he holds its matter and nothing of his came
- * (`isOwnerHolding` and `isDirect` read once a tick). The one wake rule: `dueOf` adds that `a` is free, `steerRunningTurns` reads it
+ * (`isHeld` and `isDirect` read once a tick). The one wake rule: `dueOf` adds that `a` is free, `steerRunningTurns` reads it
  * for a busy agent's other assignments.
  */
 export function assignmentWakeOf(
   db: Desk["db"],
   s: AssignmentRow,
-  isOwnerHolding: (matter: string | null) => boolean,
+  isHeld: IsHeld,
   isDirect: IsDirect
 ) {
   const m = moveOn(db, s);
@@ -53,10 +70,10 @@ export function assignmentWakeOf(
   // A committed move's turns name it until one begins (`unfinishedMoves`): its first, or a fresh one after a failed resume.
   const move = m ? m.ask : null;
   const turns = lastTurns(db, s.id);
-  // On a matter he holds, only his own words or answer wake it and are handed: no deadline, no arrival; the rest stays
-  // queued for after his hand-back.
-  const isHeld = isOwnerHolding(s.matter_id);
-  const selectedEvents = wakingEventsOf(selectQueuedEvents(db, s.id), isHeld);
+  // On a matter he holds, or a handed-out one under his `out`, only his own words or answer wake it and are handed: no
+  // deadline, no arrival; the rest stays queued for after his hand-back or his `out` lifted.
+  const held = isHeld(s);
+  const selectedEvents = wakingEventsOf(selectQueuedEvents(db, s.id), held);
   const events: EventRow[] = selectedEvents.map((e) => ({
     event_id: e.eventId,
     name: e.name,
@@ -64,7 +81,7 @@ export function assignmentWakeOf(
     received_at: e.receivedAt,
   }));
   const d =
-    isHeld && events.length === 0
+    held && events.length === 0
       ? null
       : nextWakeOf(
           s,
@@ -115,18 +132,11 @@ const siblingLinesOf = (
   ].join("\n");
 
 /** The events queued for a busy agent's own assignment `own` that would wake it, his spoken asks included; none before a move's commit. */
-function ownEventsOf(
-  db: Desk["db"],
-  own: AssignmentRow,
-  isOwnerHolding: (matter: string | null) => boolean
-) {
+function ownEventsOf(db: Desk["db"], own: AssignmentRow, isHeld: IsHeld) {
   const move = moveOn(db, own);
   return move && !move.moved_at
     ? []
-    : wakingEventsOf(
-        selectQueuedEvents(db, own.id),
-        isOwnerHolding(own.matter_id)
-      );
+    : wakingEventsOf(selectQueuedEvents(db, own.id), isHeld(own));
 }
 
 /**
@@ -136,7 +146,7 @@ function ownEventsOf(
 function siblingWakesOf(
   db: Desk["db"],
   others: readonly AssignmentRow[],
-  isOwnerHolding: (matter: string | null) => boolean,
+  isHeld: IsHeld,
   isDirect: IsDirect,
   steered: ReadonlySet<string>
 ) {
@@ -150,7 +160,7 @@ function siblingWakesOf(
     return true;
   };
   const siblings = others.flatMap((s) => {
-    const d = assignmentWakeOf(db, s, isOwnerHolding, isDirect);
+    const d = assignmentWakeOf(db, s, isHeld, isDirect);
     if (!d || d.cause === "retry" || d.at > now) {
       return [];
     }
@@ -205,7 +215,7 @@ export async function steerRunningTurns(desk: Desk) {
   if (running.length === 0) {
     return;
   }
-  const isOwnerHolding = readIsOwnerHolding();
+  const isHeld = readIsHeld();
   const isDirect = readIsDirect();
   const assignments = openAssignments(db);
   const handed = db.prepare<{ n: number }, [number, string]>(
@@ -213,7 +223,7 @@ export async function steerRunningTurns(desk: Desk) {
   );
   for (const t of running) {
     // biome-ignore lint/performance/noAwaitInLoops: one turn's steer at a time, each handed in its own transaction
-    await steerTurn(desk, t, assignments, isOwnerHolding, isDirect, (e) =>
+    await steerTurn(desk, t, assignments, isHeld, isDirect, (e) =>
       Boolean(handed.get(t.id, `${e.eventId}@${e.receivedAt}`))
     );
   }
@@ -224,7 +234,7 @@ async function steerTurn(
   desk: Desk,
   t: Pick<TurnRow, "agent_id" | "assignment_id" | "id">,
   assignments: readonly AssignmentRow[],
-  isOwnerHolding: (matter: string | null) => boolean,
+  isHeld: IsHeld,
   isDirect: IsDirect,
   isHandedBefore: (e: SelectedEvent) => boolean
 ) {
@@ -243,13 +253,13 @@ async function steerTurn(
     (s) => s.id === t.assignment_id && s.agent_id === a.id
   );
   const events = own
-    ? ownEventsOf(db, own, isOwnerHolding).filter((e) => !isHandedBefore(e))
+    ? ownEventsOf(db, own, isHeld).filter((e) => !isHandedBefore(e))
     : [];
   active.steeredFacts ??= new Set<string>();
   const { facts, siblings } = siblingWakesOf(
     db,
     assignments.filter((s) => s.agent_id === a.id && s.id !== t.assignment_id),
-    isOwnerHolding,
+    isHeld,
     isDirect,
     active.steeredFacts
   );

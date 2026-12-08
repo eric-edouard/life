@@ -7,6 +7,7 @@ import { agentQuestionsNow } from "../decisions/agent-questions";
 import { instructionsNow, instructionsOn, modeOf } from "../instructions";
 import {
   deletionsNow,
+  MATTER_LOG,
   readCorrections,
   readDismissedMatterPins,
 } from "../memory-files";
@@ -32,8 +33,10 @@ import {
 } from "./held-matters";
 import { isStoreBack } from "./matter-controls";
 import { subjectOfMatter } from "./matter-filter";
-import { readOpenMatterHolders } from "./matter-folds";
+import { readMatterNow, readOpenMatterHolders } from "./matter-folds";
 import { iconNow, readLifeIcons } from "./matter-icons";
+import { MATTER_INDEX, readOpenMattersIndexed } from "./matter-index";
+import { matterOfNow } from "./matter-legacy";
 import {
   isRunning,
   matterEndOf,
@@ -461,6 +464,34 @@ export const isOutOf =
       : { matter: v.id, people, projects: v.projects };
     return modeOf(instructionsOn(live, subject)) === "out";
   };
+
+/**
+ * Whether his `out` mode holds on an open matter now (`isOutOf`), read once from the open-matter index, never the whole
+ * log: a merged id answers for the matter it went into (`readMatterNow`). A closed or unknown matter is not out.
+ */
+export function readIsOutMatter(file = MATTER_LOG, indexFile = MATTER_INDEX) {
+  const d = deletionsNow();
+  const open = new Map(
+    readOpenMattersIndexed(d, file, indexFile)
+      .filter((m) => m.lifecycle === "open")
+      .map((m) => [m.id, matterOfNow(m)])
+  );
+  const isOut = isOutOf(instructionsNow(), open);
+  const matterNow = readMatterNow(d, file);
+  return (id: string | null | undefined) => {
+    const m = id ? open.get(matterNow(id)) : undefined;
+    return Boolean(
+      m &&
+        isOut({
+          id: m.id,
+          owedTo: [],
+          projects: m.projects,
+          waitingOn: [],
+          with: m.people,
+        })
+    );
+  };
+}
 
 /**
  * Which agent takes matter `v`, by id, among `standing` (`agentForOf`): a project's agent only when the project it shows
