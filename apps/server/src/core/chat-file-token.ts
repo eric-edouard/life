@@ -58,7 +58,7 @@ export function chatFileTokenOf(
 }
 
 /** What `token` names; none when it is not one Life sealed under `key` (tampered, path-shaped, another key's). */
-export function chatFileOf(
+export function parseChatFileToken(
   token: string,
   key = secretIn("chatFileKey")
 ): ChatFileNamed | undefined {

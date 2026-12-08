@@ -14,7 +14,7 @@ import { Hono } from "hono";
 import {
   CHAT_FILES,
   type ChatFileNamed,
-  chatFileOf,
+  parseChatFileToken,
 } from "../../core/chat-file-token";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
@@ -318,7 +318,7 @@ export function chatFileRoutes(
     if (refused) {
       return refused;
     }
-    const named = chatFileOf(c.req.param("token"), deps.key);
+    const named = parseChatFileToken(c.req.param("token"), deps.key);
     const file = named && fileNow(named, deps);
     if (!(named && file)) {
       return notFound();
@@ -338,7 +338,7 @@ export function chatFileRoutes(
     return served
       ? new Response(Bun.file(served.path), {
           headers: {
-            "cache-control": "private, max-age=86400",
+            "cache-control": "no-store",
             "content-type": served.type,
           },
         })

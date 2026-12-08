@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
-import { chatFileOf } from "../../../core/chat-file-token";
+import { parseChatFileToken } from "../../../core/chat-file-token";
 import { OWNER_CHANGES } from "../../../core/owner-changes";
 import { CHAT_SEARCH, indexChatsOnce } from "../../../memory/chat-search-index";
 import { type Deletions, NO_DELETIONS } from "../../../memory/deletions";
@@ -229,7 +229,7 @@ test("read_chat_page gives every file, link image and sticker as a sealed token 
   const text = JSON.stringify(page);
   expect(text).not.toContain("/made/up");
   const [sticker, photo] = page.messages;
-  const named = (t: string) => chatFileOf(t, KEY);
+  const named = (t: string) => parseChatFileToken(t, KEY);
   expect(named(photo.files[0].token)).toEqual({
     c: BEN,
     i: id("2"),
@@ -241,7 +241,9 @@ test("read_chat_page gives every file, link image and sticker as a sealed token 
   expect(photo.link).not.toContainKey("hasImage");
   expect(named(sticker.sticker.token)?.p).toBe("sticker");
   // Sealed under another key, a token opens to nothing.
-  expect(chatFileOf(photo.files[0].token, "44".repeat(32))).toBeUndefined();
+  expect(
+    parseChatFileToken(photo.files[0].token, "44".repeat(32))
+  ).toBeUndefined();
   expectWire("read_chat_page", steadyTokens(page));
   expectWire("read_chat_list", await answerOf("read_chat_list", {}));
 });
@@ -274,7 +276,9 @@ test("chat-file-part-after-deleted-sibling: a file's token names its stored file
     "IMG_2.jpg",
   ]);
   expect(
-    shown.files.map((f: { token: string }) => chatFileOf(f.token, KEY)?.p)
+    shown.files.map(
+      (f: { token: string }) => parseChatFileToken(f.token, KEY)?.p
+    )
   ).toEqual([{ file: 0 }, { file: 2 }]);
 });
 

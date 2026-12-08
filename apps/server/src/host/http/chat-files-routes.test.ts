@@ -231,6 +231,7 @@ test.skipIf(!hasTools)(
     const t = tokenOf("photo", { file: 0 });
     const thumb = await get(t, "thumb");
     expect(thumb.res.headers.get("content-type")).toBe("image/jpeg");
+    expect(thumb.res.headers.get("cache-control")).toBe("no-store");
     const out = join(cache, readdirSync(cache)[0] as string);
     const size = (await Bun.$`sips -g pixelWidth -g pixelHeight ${out}`.text())
       .match(/(?<=pixel(?:Width|Height): )\d+/g)

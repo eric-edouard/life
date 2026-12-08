@@ -1115,7 +1115,7 @@ file route: his app's token only, never an agent's.
 turned back into a file without a stored token map, which would be lost on a restart (404s for pages the phone holds)
 or be new state. So a chat file token is `cf_` + base64url of AES-256-GCM over `{s: source, c: chat, i: read id, p:
 part}` (`FilePart`, §3.3: `{file: n}`, `"preview"` or `"sticker"`), sealed by `chatFileTokenOf` and
-opened by `chatFileOf` (`core/chat-file-token.ts`, new). Its key is its own secret, `secretIn("chatFileKey")`
+opened by `parseChatFileToken` (`core/chat-file-token.ts`, new). Its key is its own secret, `secretIn("chatFileKey")`
 (`core/secret.ts`, made once like `pushIdKey`, mode 0600), never the push-id key: one key per purpose. A token survives a
 gateway restart and needs no lookup. It reveals nothing without the key; GCM's tag makes a tampered token fail to open.
 
