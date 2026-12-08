@@ -153,9 +153,11 @@ struct AskField: View {
                     )
                     door.open(
                         .camera { image in
-                            add(
-                                [AskAttachment.photo(image)].compactMap { $0 }, pairing: startPairing,
-                                owner: startOwner, target: target)
+                            Task {
+                                add(
+                                    [await AskAttachment.photo(image)].compactMap { $0 }, pairing: startPairing,
+                                    owner: startOwner, target: target)
+                            }
                         })
                 } label: {
                     Label {
@@ -173,7 +175,7 @@ struct AskField: View {
                 Task {
                     try? await Task.sleep(for: .milliseconds(400))
                     add(
-                        [AskAttachment.currentScreen()].compactMap { $0 }, pairing: startPairing,
+                        [await AskAttachment.currentScreen()].compactMap { $0 }, pairing: startPairing,
                         owner: startOwner, target: target)
                 }
             } label: {
@@ -208,9 +210,11 @@ struct AskField: View {
                 )
                 door.open(
                     .filesPicker(types: [.item]) { result in
-                        add(
-                            ((try? result.get()) ?? []).compactMap(AskAttachment.file(at:)), pairing: startPairing,
-                            owner: startOwner, target: target)
+                        Task {
+                            add(
+                                await AskAttachment.files(at: (try? result.get()) ?? []), pairing: startPairing,
+                                owner: startOwner, target: target)
+                        }
                     })
             } label: {
                 Label {
@@ -249,7 +253,8 @@ struct AskField: View {
         guard let at = attachments.firstIndex(where: { $0.id == id }) else { return }
         let startPairing = life.asks.pairing
         let attachment = attachments[at]
-        guard attachment.data.count <= AskAttachment.largest else {
+        guard let data = attachment.data else { return }
+        guard data.count <= AskAttachment.largest else {
             attachments[at].failure = "Too large: Life takes files up to 25 MB."
             return
         }
@@ -259,7 +264,7 @@ struct AskField: View {
             do {
                 outcome = .success(
                     try await life.upload(
-                        attachment.data, name: attachment.name, type: attachment.mime, for: target, keepLocal: false))
+                        data, name: attachment.name, type: attachment.mime, for: target, keepLocal: false))
             } catch {
                 outcome = .failure(MCPError.of(error))
             }
@@ -268,8 +273,9 @@ struct AskField: View {
             }
             switch outcome {
             case .success(let file):
-                life.keepLocalCopy(attachment.data, as: file)
+                life.keepLocalCopy(data, as: file)
                 attachments[at].sent = file
+                attachments[at].data = nil
             case .failure(let failure): attachments[at].failure = failure.reason
             }
         }
