@@ -43,12 +43,8 @@ final class LifeStore {
         case matter(String)
     }
 
-    /// Every action by what it acts on: its steps as they stream, then its proof or why not.
-    private(set) var actions = ActionBook<ActionKey>()
-    /// The exact `AnswerRequest` currently in flight per card ref, keyed by per-attempt `token` so a different
-    /// concurrent tap (e.g., Send while Later is running) never inherits the other request's `.running` state and a
-    /// late completion after a silence timeout never clears a newer attempt's entry.
-    @ObservationIgnored private var runningAnswers: [String: (token: UUID, request: AnswerRequest)] = [:]
+    /// Every action as it runs, by what it acts on, and which answer runs on each card.
+    let runs: ActionRuns<ActionKey>
     struct FocusRequest: Equatable {
         let id: UUID
         let ref: String
@@ -113,6 +109,9 @@ final class LifeStore {
         linkFetches = ReadFanout(flights: flights, generation: parties.generation)
         matterFetches = ReadFanout(flights: flights, generation: parties.generation)
         runner = LifeActions(api: api, now: now)
+        runs = ActionRuns(now: now) { key, tap, ended, began, finished, limit in
+            traceAction(key, tap: tap, ended, began: began, finished: finished, limit: limit)
+        }
         thread = LifeThread(
             api: api,
             cache: ReadCache(directory: URL.applicationSupportDirectory.appending(path: "lifelog/life-thread")),
@@ -131,8 +130,6 @@ final class LifeStore {
         {
             designRead.apply(.succeeded(value, kept.at))
         }
-        // ponytail: the read kept before LifeThread held it (`read_thread`, Dec 2026); drop once every phone has read since.
-        if thread.keptRead == nil, let old = cache.load("read_thread") { thread.keep(read: old.text, at: old.at) }
         if let kept = thread.keptRead, let value = try? ThreadRead.parsed(kept.text) {
             parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
             asks.items.apply(.succeeded(value, kept.at))
@@ -154,10 +151,10 @@ final class LifeStore {
     /// Whether Life answers: its thread read, the one every screen starts from.
     var link: LinkState { outcome.link(hasRead: asks.items.value != nil) }
 
-    func state(of key: ActionKey) -> ActionState<ActionProof> { actions[key] ?? .idle }
+    func state(of key: ActionKey) -> ActionState<ActionProof> { runs[key] ?? .idle }
 
     /// Forgets an action's result once the screen has shown it.
-    func forget(_ key: ActionKey) { actions.forget(key) }
+    func forget(_ key: ActionKey) { runs.forget(key) }
 
     // MARK: Reads
 
@@ -368,75 +365,6 @@ final class LifeStore {
         }
     }
 
-    /// Removes an appointment from a delivered calendar notification, only when its `(life, client)` stamp matches the
-    /// pairing currently held by the phone, and sends the removal bound to that exact `(origin, clientID)`.
-    @discardableResult
-    func removeNotifiedAppointment(_ id: String, life: String?, client: String?) async -> ActionState<ActionProof> {
-        guard
-            let paired = pairedOrigin,
-            let currentClient = pairedClientID,
-            DecisionNotification.isOf(life: life, client: client, pairedWith: paired, clientID: currentClient)
-        else {
-            return .failed(ActionFailure(.notPaired), steps: [])
-        }
-        return await changeAppointment(id, isOn: false, origin: paired, clientID: currentClient)
-    }
-
-    /// His Remove (`isOn` false) or Undo of one, from its sheet or its notification: Life's `failed` fails it, with
-    /// Life's reason.
-    @discardableResult
-    func changeAppointment(
-        _ id: String, isOn: Bool, origin: URL? = nil, clientID: String? = nil
-    ) async -> ActionState<ActionProof> {
-        let api = api
-        await perform(.appointment(id)) { [runner] in
-            await runner.record(emit: $0) { _ in
-                let text = try await api.changeAppointment(id, isOn: isOn, at: origin, clientID: clientID)
-                try AppointmentChange.checked(text, isOn: isOn)
-                return text
-            }
-        }
-        return state(of: .appointment(id))
-    }
-
-    /// Who moves next on matter `id`: he (`isHis`, "I'm handling it", or his edit field opened on its draft) or Life
-    /// (his hand-back). Bound to the pairing active at tap time (`target`) so a re-pair never sends an old matter ID
-    /// to the new Mac.
-    @discardableResult
-    func holdMatter(_ id: String, isHis: Bool, for target: PairedLife? = nil) async -> Bool {
-        guard let life = target ?? pairedLife, life.generation == parties.generation.current else { return false }
-        let (api, pairing, isWritten) = (api, actions.pairing, OSAllocatedUnfairLock(initialState: false))
-        await perform(.matter(id)) { [runner] in
-            await runner.record(emit: $0) { _ in
-                let text = try await api.holdMatter(id, isHis: isHis, at: life.origin, clientID: life.clientID)
-                isWritten.withLock { $0 = MatterHolderAnswer.isWritten(text) }
-                return text
-            }
-        }
-        // Written on a Life paired before this one: nothing of it is this Life's to hand back.
-        return pairing == actions.pairing && isWritten.withLock { $0 }
-    }
-
-    /// His word that matter `id` is done, or dropped (`isDropped`): its open steps end. Bound to the pairing active
-    /// when the confirmation opened (`target`) so a re-pair never closes a matter on the new Mac.
-    func closeMatter(_ id: String, isDropped: Bool, for target: PairedLife? = nil) async {
-        guard let life = target ?? pairedLife, life.generation == parties.generation.current else { return }
-        let api = api
-        await perform(.matter(id)) { [runner] in
-            await runner.record(emit: $0) { _ in
-                try await api.closeMatter(id, isDropped: isDropped, at: life.origin, clientID: life.clientID)
-            }
-        }
-    }
-
-    /// His halo settings saved: the aura Life kept, as it answered.
-    func saveAura(_ aura: AuraSetting) async throws -> AuraSetting {
-        guard let kept = AuraSetting.saved(in: try await api.changeSetting(aura: aura)) else {
-            throw MCPError.failed("Life did not keep it.")
-        }
-        return kept
-    }
-
     /// The read `key`, one pass at a time (`ReadFlights`): its value applies as of when its pass began, and its text is
     /// kept for a cold start by `keep`, if any. A read of the Life paired before this one applies nothing, not even its
     /// failure (`PairingGeneration`).
@@ -507,208 +435,8 @@ final class LifeStore {
         try V.parsed(text)
     }
 
-    // MARK: Actions
-
-    /// Runs one action under `key`: its events are applied in the order they came, and a second tap while it runs is
-    /// ignored. `succeeded` runs in the step that applies its success, so no frame shows it neither running nor done.
-    /// An answer (`tap`) the Mac has said nothing about for `MacSilence.noAnswerAfter` ends not done, and its late events
-    /// apply nothing (the same tap may run again meanwhile): true then.
-    @discardableResult func perform(
-        _ key: ActionKey, tap: String? = nil, succeeded: @escaping () -> Void = {},
-        _ body: @escaping @Sendable (@escaping LifeActions.Emit) async -> Void
-    ) async -> Bool {
-        let (began, pairing) = (now(), actions.pairing)
-        guard actions.begin(key, at: began) else { return false }
-        let (events, emit) = AsyncStream.makeStream(of: ActionState<ActionProof>.Event.self)
-        var (limit, isSilenced) = (Date?.none, false)
-        let consumer = Task {
-            // Applied only within its pairing: after another, its key may be a new tap's, on that Life's card.
-            for await event in events {
-                guard !isSilenced, actions.apply(event, to: key, begunIn: pairing, at: now()) else { continue }
-                if case .succeeded = event { succeeded() }
-                limit = actions[key]?.limit ?? limit
-            }
-        }
-        // Only an answer has a tap's key that makes trying again safe: only it ends on the Mac's silence.
-        let watch = Task {
-            while tap != nil, (try? await Task.sleep(for: .seconds(1))) != nil, pairing == actions.pairing, !isSilenced
-            {
-                guard actions.endIfSilent(key, at: now()), let ended = actions[key] else { continue }
-                isSilenced = true
-                traceAction(key, tap: tap, ended, began: began, finished: now(), limit: limit)
-            }
-        }
-        await body { emit.yield($0) }
-        emit.finish()
-        await consumer.value
-        watch.cancel()
-        guard pairing == actions.pairing else { return isSilenced }
-        if !isSilenced, let ended = actions[key] {
-            traceAction(key, tap: tap, ended, began: began, finished: now(), limit: limit)
-        }
-        return isSilenced
-    }
-
-    /// His answer to an ask: sent now, or kept for when Life is back while it is out of reach (a tap on a screen; an
-    /// answer from a notification is tried at once). Validates the tap's captured `PairedLife` before either queueing
-    /// or sending so a re-pair between tap and task execution never queues or sends to the new Mac, and returns the
-    /// pairing-scoped action state captured immediately after send (before any post-send refresh).
-    @discardableResult
-    func answer(_ request: AnswerRequest, for life: PairedLife? = nil, queueIfOutOfReach: Bool? = nil) async
-        -> ActionState<ActionProof>
-    {
-        let key = ActionKey.answer(ref: request.ref)
-        let target = life ?? pairedLife
-        guard let target else {
-            guard !state(of: key).isRunning else { return .failed(ActionFailure(.notPaired), steps: []) }
-            await refuseUnpaired(key)
-            return state(of: key)
-        }
-        guard target.generation == parties.generation.current else {
-            return .failed(ActionFailure(.notPaired), steps: [])
-        }
-        // A send in flight is never replaced or queued over: the old and the new would both go out.
-        if state(of: key).isRunning {
-            return runningAnswers[request.ref]?.request == request ? state(of: key) : .anotherAnswerRunning
-        }
-        let shouldQueue = queueIfOutOfReach ?? (life == nil)
-        if shouldQueue, isOutOfReach, let clientID = target.clientID, !clientID.isEmpty, !request.isUndo {
-            asks.queue(request, origin: target.origin, clientID: clientID, at: now())
-            updateBadge()
-            return .idle
-        }
-        // Leaving the app mid-request does not stop the send.
-        let awake = Awake()
-        awake.id = UIApplication.shared.beginBackgroundTask(withName: "answer") { awake.end() }
-        if request.isUndo { asks.unsettle(request.ref) }
-        let (shown, pairing) = (asks.ask(request.ref), asks.pairing)
-        await send(request, for: target)
-        let outcome: ActionState<ActionProof> = target.generation == actions.pairing ? state(of: key) : .idle
-        awake.end()
-        // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
-        if let shown, ThreadAsks.settles(shown, by: request, as: outcome) {
-            if shouldQueue { try? await Task.sleep(for: .seconds(1)) }
-            asks.keepAnswered(shown, by: request, at: now(), pairing: pairing)
-        }
-        await refreshItems()
-        return outcome
-    }
-
-    /// His answer naming who an ask is about: who it is (`who`) or no one (`who` nil).
-    func answerNaming(_ decision: Decision, _ request: AnswerRequest?, who: String?, for target: PairedLife? = nil)
-        async
-    {
-        guard let request else { return }
-        let life = target ?? pairedLife
-        guard let life, life.generation == parties.generation.current else { return }
-        asks.named(decision, who: who)
-        await answer(request, for: life, queueIfOutOfReach: true)
-    }
-
-    /// Starts naming who `decision` is about: his directory is read for the Ask Life field's search.
-    func startNaming(_ decision: Decision) {
-        asks.startNaming(decision)
-        Task { await refreshPeople() }
-    }
-
-    /// The field's Send while naming.
-    func nameTyped(for target: PairedLife? = nil) async {
-        guard let (decision, request, who) = asks.typedName(among: people.value) else { return }
-        await answerNaming(decision, request, who: who, for: target)
-    }
-
-    /// His change of a draft sent: by hand, Life replaces the card with his exact text (ordered after any in-flight
-    /// matter hand-back); by words, its agent redoes it. Bound to the edit session and exact visible words captured at
-    /// Send tap time so typing more words, cancelling/reopening the same card, or a competing answer during hand-back
-    /// never submits stale or newly-typed words or clears the field.
-    func commitDraftEdit(_ submission: ThreadAsks.DraftEditSubmission, for target: PairedLife? = nil) async {
-        guard !state(of: .answer(ref: submission.edit.ref)).isRunning else { return }
-        guard
-            let request = await asks.waitForHandBackAndCommit(
-                submission, isCardBusy: { self.state(of: .answer(ref: submission.edit.ref)).isRunning })
-        else { return }
-        await answer(request, for: target, queueIfOutOfReach: true)
-        asks.changeSettled(request.ref)
-    }
-
-    /// His Later on an ask: until his own time, or (none) Life picks until when.
-    func later(_ ref: String, until: Date? = nil, for target: PairedLife? = nil) async {
-        await answer(.later(ref, until: until), for: target, queueIfOutOfReach: true)
-    }
-
-    /// His Undo of an answer or a send (`answer_decision`'s `undo`): an attempt; the ask says how it went.
-    func undo(_ ref: String, for target: PairedLife? = nil) async {
-        await answer(.undoing(ref), for: target, queueIfOutOfReach: false)
-    }
-
-    /// The Life the phone is paired with now, as an answer decided now captures it (`PairedLife`).
-    var pairedLife: PairedLife? {
-        pairedOrigin.map { PairedLife(origin: $0, clientID: pairedClientID, generation: parties.generation.current) }
-    }
-
-    /// The answer's call alone, until Life's answer to it, to the Life it was decided for (`life`) and no other: one
-    /// decided under an earlier pairing, or none, is refused here and never sent.
-    private func send(_ request: AnswerRequest, for life: PairedLife?) async {
-        let key = ActionKey.answer(ref: request.ref)
-        guard actions[key]?.isRunning != true else { return }
-        guard let life else { return await refuseUnpaired(key) }
-        guard life.generation == parties.generation.current else { return }
-        let (tap, generation) = (asks.taps.key(for: request), parties.generation)
-        let runToken = UUID()
-        runningAnswers[request.ref] = (runToken, request)
-        defer {
-            if runningAnswers[request.ref]?.token == runToken { runningAnswers[request.ref] = nil }
-        }
-        let isSilenced = await perform(key, tap: tap) { [runner] in
-            await runner.answer(
-                request, key: tap, at: life.origin, clientID: life.clientID,
-                whilePaired: { generation.current == life.generation }, emit: $0)
-        }
-        // Silenced, its tap's key stays: the same tap may already run again with it.
-        if !isSilenced, life.generation == actions.pairing, let ended = actions[key] {
-            asks.taps.ended(request, as: ended)
-        }
-    }
-
-    /// An action with no Life to go to: refused before anything leaves the phone, as not paired.
-    private func refuseUnpaired(_ key: ActionKey) async {
-        await perform(key) { emit in
-            emit(.started)
-            emit(.failed(ActionFailure(.notPaired)))
-        }
-    }
-
-    // MARK: Offline
-
-    /// Back in reach, his answers taken meanwhile go (`ThreadAsks.flush`), then the asks are read again.
-    func flushQueued() async {
-        guard !isOutOfReach, let origin = pairedOrigin, let clientID = pairedClientID, !clientID.isEmpty,
-            !asks.queued.entries.isEmpty
-        else { return }
-        let generation = parties.generation
-        await asks.flush(origin: origin, clientID: clientID) { entry in
-            let key = ActionKey.answer(ref: entry.request.ref)
-            // Never overwrite an already-running answer's ownership token; return `.running` so `flush` retains it.
-            if state(of: key).isRunning { return state(of: key) }
-            let life = PairedLife(origin: entry.origin, clientID: entry.clientID, generation: generation.current)
-            let runToken = UUID()
-            runningAnswers[entry.request.ref] = (runToken, entry.request)
-            defer {
-                if runningAnswers[entry.request.ref]?.token == runToken { runningAnswers[entry.request.ref] = nil }
-            }
-            await perform(key, tap: entry.key) { [runner] in
-                await runner.answer(
-                    entry.request, key: entry.key, at: life.origin, clientID: life.clientID,
-                    whilePaired: { generation.current == life.generation }, emit: $0)
-            }
-            return state(of: key)
-        }
-        updateBadge()
-        await refreshItems()
-    }
-
     /// The count of asks waiting on him, once a read says it.
-    private func updateBadge() { if let count = asks.waitingCount { setBadge(count) } }
+    func updateBadge() { if let count = asks.waitingCount { setBadge(count) } }
 
     // MARK: Pairing
 
@@ -737,8 +465,7 @@ final class LifeStore {
         )
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()
-        actions.startOver(pairing: parties.generation.current)
-        runningAnswers.removeAll()
+        runs.startOver(pairing: parties.generation.current)
     }
 
     /// Registers this app with Life, has the pairing code approve it, then reads everything as the first proof. The
