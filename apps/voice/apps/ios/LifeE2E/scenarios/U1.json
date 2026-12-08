@@ -1,0 +1,16 @@
+{
+  "name": "Work under way opens its matter",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_thread": "e2e/handed.json",
+        "read_matter": "wire/life/read_matter.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": []
+}

@@ -212,7 +212,8 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 - A closing check opens with the matter's name, then why Life thinks it is done, then the question (owner, 26 Nov 2026).
 - Your move and the payment ask follow the original prototype (owner, 26 Nov 2026, lab).
 - Long work handed on shows as under way with its estimate, a still ring, never a spinner (owner, 26 Nov 2026, lab
-  pick "on it, with an estimate" A).
+  pick "on it, with an estimate" A). Its title says what is being done (its agent's line, else its kind's), never
+  his words again; it opens the matter its work is on, else is a plain line (owner, 8 Dec 2026).
 - A late reply lands at the bottom when he is free, led by a line that links back (owner, 26 Nov 2026, lab pick A).
 - No "more details" button and no full view of everything: the rest stays behind the field (owner, 23 Nov 2026).
 - Asks are built from a few typed parts; anything they don't fit renders through a plain fallback, recorded as a miss,

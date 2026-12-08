@@ -252,6 +252,8 @@ private struct EntryView: View {
     let actions: BlockActions
     private static let reactions = Reaction.rating.map(\.rawValue)
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @State private var zoomScope = UUID()
     /// Life worked on it while it was on the screen: its answer arrives, part after part.
     @State private var wasLive = false
     /// Its words streamed in on screen: the settled answer takes their place without arriving again.
@@ -272,6 +274,16 @@ private struct EntryView: View {
         let minutes = Int((max(left, Metrics.handedLeastSeconds) / 60).rounded(.up))
         let progress = min(max(1 - left / (Double(ms) / 1000), 0), Metrics.handedPieMost)
         return (progress, progress < 0.1 ? "About \(minutes) min" : "About \(minutes) min left")
+    }
+
+    private func open(_ work: ThreadWireEntry.Handed) {
+        guard let matter = work.matter else { return }
+        door?.open(
+            .matter(
+                MatterPresentation(
+                    matterId: matter, title: nil, origin: life.pairedOrigin?.absoluteString,
+                    client: life.pairedClientID, pairing: life.asks.pairing)),
+            zoomFrom: zoomID(zoomScope, matter))
     }
 
     private func icon(of work: ThreadWireEntry.Handed) -> Glyph.Mark {
@@ -318,12 +330,15 @@ private struct EntryView: View {
                 // "About N min left" counts down: drawn again each minute.
                 if !underWay.isEmpty {
                     TimelineView(.everyMinute) { _ in
-                        ForEach(underWay, id: \.since) { work in
+                        ForEach(Array(underWay.enumerated()), id: \.offset) { _, work in
                             let (progress, estimate) = line(of: work)
+                            // Titled by what is being done; it opens the matter its work is on, when there is one.
                             ThreadItemRow(
-                                title: entry.words, state: .underWay(progress: progress, estimate: estimate),
-                                icon: icon(of: work), canFold: false, toggle: {}
+                                title: work.title, state: .underWay(progress: progress, estimate: estimate),
+                                icon: icon(of: work), canFold: false, isInteractive: work.matter != nil,
+                                toggle: { open(work) }
                             ) { EmptyView() }
+                            .pageZoomSource(zoomID(zoomScope, work.matter ?? ""))
                         }
                     }
                 }
