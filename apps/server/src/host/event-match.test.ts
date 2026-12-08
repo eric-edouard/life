@@ -98,3 +98,27 @@ test("his own sent mail matches a `person` wait via `recipients` (To/Cc, excludi
     )
   ).toBe(true);
 });
+
+// Regression case watch-person-ref-matches: a matter's watch stores its people as refs (`person:<id>`); such a
+// trigger matched no one, so 41 of 72 open watches never woke on a message.
+test("a `person` filter written as a ref (`person:<id>`) matches like the bare id", async () => {
+  const people = await readPeople();
+  const fromAna: SourceEvent = {
+    at: "2026-11-20T10:00:00.000Z",
+    chat: "whatsapp:ana",
+    chatName: "Test Ana",
+    fromMe: false,
+    id: "whatsapp:ana-1",
+    sender: "Test Ana",
+    source: "whatsapp",
+    text: "The slip is attached",
+  };
+  const event = messageMatchableOf(
+    messagePayloadOf(fromAna, people),
+    fromAna,
+    people
+  );
+  expect(matcherOf({ person: "test-ana" }, people)?.(event)).toBe(true);
+  expect(matcherOf({ person: "person:test-ana" }, people)?.(event)).toBe(true);
+  expect(matcherOf({ person: "person:nobody-known" }, people)).toBeNull();
+});
