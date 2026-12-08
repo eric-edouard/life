@@ -9,13 +9,13 @@ import { ASK_SPOKEN } from "../../events/events";
 import { ask } from "../../host/asks";
 import { projectMatterLog } from "../../memory/matters/matter-events";
 import { LEDGER, MATTER_LOG } from "../../memory/memory-files";
+import { openAssignment, register } from "../assignments/assignment-writes";
 import { readHandedConversation } from "../main-session/main-session-handed-work";
 import { turnsIn } from "../main-session/main-session-turn-state";
 import { answerEntry, openEntry } from "../main-session/thread-entries";
 import { type Desk, openDesk, recordHandedWork } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { on } from "../test-support/test-desk";
-import { openAssignment, register } from "./agent-actions";
 import { openMatter } from "./open-matter";
 
 const T0 = Date.UTC(2026, 11, 6, 9, 0);

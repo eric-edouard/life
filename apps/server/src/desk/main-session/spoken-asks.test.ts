@@ -10,7 +10,7 @@ import { ask, asksFor } from "../../host/asks";
 import { LEDGER } from "../../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../../sources/voice-server/voice-server-push";
-import { defaultWorkerOf, readWorkerBrief } from "../role-agents";
+import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";
 import {
   closeAssignmentRow,
   readSpokenAsksCursor,

@@ -41,7 +41,7 @@ import {
   hasFixedSubject,
 } from "../../records/registered-agent";
 import { fenceOpenTurn } from "../agent-turns/recover-agent-turns";
-import { insertAgent } from "../door/agent-actions";
+import { insertAgent } from "../assignments/assignment-writes";
 import { AGENT_CONTEXT_TOKENS } from "../runtimes/contract";
 import {
   isSessionDone,

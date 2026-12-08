@@ -21,7 +21,7 @@ import {
 import { clock, HOUR, iso } from "../core/clock";
 import { AGENTS_GROUP } from "../host/claude-app-listing";
 import { DOOR_PORT } from "../host/http/http";
-import { openAssignment, register } from "./door/agent-actions";
+import { openAssignment, register } from "./assignments/assignment-writes";
 import { doorFetch, writeDoorFiles } from "./door/desk-door";
 import { DOORS_DIR, writeDoorFile } from "./runtimes/door-keys";
 import { type Desk, openDesk } from "./store/desk-writes";

@@ -20,11 +20,12 @@ import {
   type HandedKind,
 } from "../../desk-store/desk-turn-reads";
 import type { EventChannel } from "../../events/event-channels";
-import type { Messaging } from "../../events/events";
 import {
   ASK_SPOKEN,
   COMPLAINT_RECEIVED,
+  decisionAnswerEventMatchOf,
   IMPORT_PAUSED,
+  type Messaging,
 } from "../../events/events";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { askPlaceOf } from "../../memory/memory-files";
@@ -146,6 +147,54 @@ export const markTurnHeard = (
     "update turn set heard_at = ?, outcome = coalesce(?, outcome) where agent_id = ? and assignment_id = ? and ended_at is null",
     [clock().toISOString(), outcome ?? null, s.agent_id, s.id]
   );
+
+/**
+ * Queues `wakes` (one event each) as `name`, each only once per agent: an event already queued for any assignment of
+ * the wake's agent, consumed, dropped or closed, is never queued for another (a poll read again after a restart, or
+ * after the assignment it went to closed, wakes no sibling). The one boundary every poll queues through.
+ */
+export function queue(
+  db: Desk["db"],
+  name: string,
+  wakes: { assignment: string; eventId: string; payload: unknown }[]
+) {
+  for (const w of wakes) {
+    const { changes } = db.run(
+      "insert or ignore into event (assignment_id, event_id, name, payload, received_at) select ?1, ?2, ?3, ?4, ?5 where exists (select 1 from assignment where id = ?1 and closed_at is null) and not exists (select 1 from event e join assignment s on s.id = e.assignment_id where e.event_id = ?2 and s.agent_id = (select agent_id from assignment where id = ?1))",
+      [
+        w.assignment,
+        w.eventId,
+        name,
+        JSON.stringify(w.payload),
+        clock().toISOString(),
+      ]
+    );
+    if (changes > 0) {
+      log("desk.queued", {
+        assignment: w.assignment,
+        event: name,
+        eventId: w.eventId,
+      });
+    }
+  }
+}
+
+/**
+ * Deletes unconsumed/undropped `decision.answered` rows of decision `decisionId` other than `keepEventId` (returning affected
+ * `assignment_id`s): shared by `stopWithdrawn` and `pollAnswers`.
+ */
+export function deleteStaleDecisionAnswers(
+  db: Desk["db"],
+  decisionId: string,
+  keepEventId = ""
+) {
+  const { base, glob } = decisionAnswerEventMatchOf(decisionId);
+  return db
+    .query<{ assignment_id: string }, [string, string, string]>(
+      "delete from event where (event_id = ?1 or event_id glob ?2) and event_id <> ?3 and consumed_at is null and dropped_at is null returning assignment_id"
+    )
+    .all(base, glob, keepEventId);
+}
 
 const quietLineTurns = new WeakMap<Database, Map<string, Promise<void>>>();
 

@@ -21,7 +21,11 @@ import {
 import { MAIN_QUESTION } from "../../events/events";
 import { inForceOf } from "../../memory/instructions";
 import type { TurnOutcome } from "../../records/registered-agent";
-import { commitAgentFiles, rulesOf, stopOpenRun } from "../door/agent-actions";
+import { rulesOf } from "../assignments/agent-packet";
+import {
+  commitAgentFiles,
+  stopOpenRun,
+} from "../assignments/assignment-writes";
 import {
   type Run,
   type RunEnd,

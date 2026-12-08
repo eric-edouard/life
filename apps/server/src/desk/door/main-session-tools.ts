@@ -11,6 +11,7 @@ import { startCatchUp } from "../../memory/matters/matter-catch";
 import { applyRuleToOpenMatters } from "../../memory/rule-matches";
 import { DesignChange } from "../../records/design-basics";
 import { complaintWordsIn } from "../caretaker/complaint-intake";
+import { followLifeWork, LIFE_WORK_ID } from "../main-session/life-work-live";
 import {
   askAgent,
   assignmentRecordOf,
@@ -23,7 +24,6 @@ import {
 } from "../main-session/main-session-turn-state";
 import type { Desk } from "../store/desk-writes";
 import { handLifeWork, readLifeWork } from "../t3/life-work";
-import { followLifeWork, LIFE_WORK_ID } from "../t3/life-work-live";
 import { type DoorTool, doorTool } from "./door-tool";
 
 // The main session's own tools at its door, beside the shared writes, on a turn of his words: his words to an agent,

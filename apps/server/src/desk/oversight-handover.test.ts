@@ -4,7 +4,7 @@ import { agentOf } from "../desk-store/desk-read";
 import { agentsNow } from "../host/agents-now";
 import { RegisteredAgentChange } from "../host/change-registered-agent";
 import type { AgentChange } from "../records/registered-agent";
-import { register } from "./door/agent-actions";
+import { register } from "./assignments/assignment-writes";
 import { matterView, withMatters } from "./test-support/test-desk";
 import { setupOversight } from "./test-support/test-oversight";
 

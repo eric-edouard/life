@@ -17,8 +17,8 @@ import {
   TERMINAL_ENTRYPOINT,
   TERMINAL_SESSIONS,
 } from "../../host/open-session-records";
+import { register } from "../assignments/assignment-writes";
 import { tick } from "../desk-tick";
-import { register } from "../door/agent-actions";
 import { applyAgentChanges } from "../door/agent-changes";
 import { advance, setup } from "../test-support/test-desk";
 import { wakeDue } from "../wakes/wake-due";

@@ -1,12 +1,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { apifyToken } from "../../apify/backend";
 import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { AgentRole } from "../../core/names";
-import { AGENT_POST_SIGNATURE } from "../../core/names";
 import { pathInside } from "../../core/path-inside";
 import { DESK_AGENT_FOLDERS } from "../../core/paths";
 import { commitPaths } from "../../core/proc";
@@ -16,49 +14,21 @@ import {
   type AssignmentRow,
   agentHomeOf,
   agentOf,
-  agentWaitOf,
-  anchorsOf,
   assignmentOf,
-  type EventRow,
   filtersOf,
   isFull,
   openTurn,
-  queuedEvents,
-  readNotes,
   resolveNotesPath,
 } from "../../desk-store/desk-read";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import { unknownInFilterOf } from "../../events/event-match";
 import { waitChannelsOf } from "../../events/events";
 import { filterRefusalOf } from "../../events/wait-filters";
-import { RECIPIENT_RULE } from "../../memory/decisions/decision-request";
-import { lifeVoice } from "../../memory/instructions";
 import { watchOfWait } from "../../memory/matters/matter-carry";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
-import { readPacketMatter } from "../../memory/matters/matter-list";
-import {
-  loadTruth,
-  PROJECT_NOTES_MAX,
-  projectHeaderOf,
-  type Truth,
-} from "../../memory/read-truth";
-import { clip } from "../../memory/units";
 import { readPeople } from "../../memory/who";
-import { briefText } from "../../models/prompt-parts";
 import type { AgentWait, OpenedBy } from "../../records/registered-agent";
-import { caretakerBriefOf } from "../caretaker/caretaker-brief";
-import {
-  pendingDecisionsOf,
-  withdrawOpenDecisions,
-} from "../decisions/decision-asks";
-import { firstTurnOf } from "../first-turns";
-import {
-  handStepsTo,
-  intentionLineOf,
-  marksLinesOf,
-  othersOnProjectsOf,
-} from "../packet-records";
-import { isSecondLifeReading } from "../runtimes/connector-reads";
+import { withdrawOpenDecisions } from "../decisions/decision-asks";
 import {
   closeAssignmentRow,
   type Desk,
@@ -68,13 +38,14 @@ import {
   upsertMatterWork,
   writeWait,
 } from "../store/desk-writes";
-import { readLifeWork } from "../t3/life-work";
-import { FIRST_TURN_WAIT } from "../wakes/hand-out";
-import { eventLineOf, waitOf, withStandingOf } from "../wakes/wake-rule";
+import { waitOf, withStandingOf } from "../wakes/wake-rule";
 
-// What a registered agent does at the desk (the door's tools, `door-mcp.ts`, which checks it is active) and how one is
-// registered. Each writes its row
+// An assignment's lifecycle, written by the desk and by an agent's door tools (`door-mcp.ts`, which checks it is
+// active): how an agent is registered, an assignment opened, re-pointed, waited, noted and closed. Each writes its row
 // at once; a desk turn running notes that it was heard from (`heard_at`) and how it will end.
+
+/** The wait a new assignment opens with (`openAssignment`): due at once, never its agent's own. */
+export const FIRST_TURN_WAIT = "first turn";
 
 /** Where a new assignment's notes file goes: in his agents repo (`desk.agentsRepo`), else under the desk's folders. */
 const notesPathOf = (id: string) =>
@@ -336,140 +307,4 @@ export function writeNotes(desk: Desk, s: AssignmentRow, text: string) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
   markTurnHeard(desk.db, s);
-}
-
-/**
- * What every session of a registered agent is told after its brief (the desk spec, 5.4; `prompts/desk-brief.v2.md`): the
- * door's contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
- * waits; on his own Life, the send guard (`send-guard.ts`) and the repos it may post to itself; while he connected Apify
- * (his word of 22 Nov 2026), how to use it.
- */
-function contractOf(id: string, isOwn: boolean) {
-  const repos = settings().desk?.agentPostRepos ?? [];
-  const on = [
-    isOwn ? "ownLife" : "otherLife",
-    ...(isOwn && repos.length > 0 ? ["agentPostRepos"] : []),
-    ...(!isOwn && isSecondLifeReading() ? ["secondLifeReading"] : []),
-    ...(apifyToken() ? ["apify"] : []),
-  ];
-  return briefText("desk-brief.v2", on, {
-    id,
-    lifeVoice: lifeVoice(),
-    recipientRule: RECIPIENT_RULE,
-    repos: repos.join(", "),
-    signature: AGENT_POST_SIGNATURE,
-  });
-}
-
-/** What every session of `a` must always hold, its brief (a caretaker's read fresh, `caretakerBriefOf`) then the door's contract: every desk runtime pins it natively as standing instructions; `read_packet` still includes it for sessions opened outside the desk (`apps/claude-plugin/hooks/life.ts`). */
-export const rulesOf = (
-  a: Pick<AgentRow, "brief" | "id" | "role">,
-  isOwn: boolean
-) =>
-  `${a.role === "caretaker" ? caretakerBriefOf(readLifeWork(isOwn)) : a.brief}\n\n${contractOf(a.id, isOwn)}`;
-
-/**
- * A project in a packet, read as data: its line and his notes from his directory (`projectHeaderOf`, clipped to
- * `PROJECT_NOTES_MAX`), then its situation (`readProjectSituationNow`); its running matters are `read_matters`'. Nothing for a project no longer in his directory.
- */
-function projectContextOf(
-  { projects }: Pick<Truth, "projects">,
-  id: string,
-  situation: string
-) {
-  const p = projects.find((x) => x.id === id);
-  return p
-    ? [
-        [
-          projectHeaderOf(p),
-          clip(p.notes.trim(), PROJECT_NOTES_MAX),
-          situation,
-          `Its running matters: \`read_matters\` with \`project: "${id}"\`.`,
-        ]
-          .filter(Boolean)
-          .join("\n"),
-      ]
-    : [];
-}
-
-/** An assignment's subject as its packet opens: a standing role's (the caretaker's: Life's data, never a matter), else its intention, else its matter as read now. */
-function subjectLineOf(
-  a: Pick<AgentRow, "role">,
-  matter: { id: string } | undefined,
-  steps: readonly string[]
-) {
-  if (a.role === "caretaker") {
-    return "Your subject: Life's data. Your work is his complaints, each a `complaint.received` event naming one (`read_complaint`); you hold no matter.";
-  }
-  const intention = intentionLineOf(steps);
-  if (intention) {
-    return intention;
-  }
-  return `Your subject, the matter as read now (\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it again):\n${JSON.stringify(matter ?? `No matter holds ${steps.join(", ")} now.`)}`;
-}
-
-/**
- * `read_packet`: what a fresh session starts from: its one matter as read now (`oneMatter`: where it stands, its goal and
- * next step, its steps so far); then each of its projects' context (`projectContextOf`), the brief, the
- * contract, its notes, its agent wait, its queued events (facts only) and its open decision. When it starts turn `turn`'s
- * fresh session, that turn is handed every step of the matter this one read holds (`handStepsTo`). The brief and the contract (`rulesOf`) are left out when its runtime pins them.
- */
-export async function readPacket(
-  desk: Desk,
-  s: AssignmentRow,
-  isOwn: boolean,
-  turn?: number,
-  selectedEvents?: readonly Pick<EventRow, "name" | "payload">[]
-) {
-  const { db } = desk;
-  const a = agentOf(db, s.agent_id);
-  if (!a) {
-    return "";
-  }
-  const held = agentWaitOf(a, s);
-  const events = (selectedEvents ?? queuedEvents(db, s.id)).map(eventLineOf);
-  const steps = s.matter_id ? [s.matter_id] : anchorsOf(db, s.id);
-  const truth = await loadTruth();
-  const { book, ids, matter, situations } = await readPacketMatter(
-    steps,
-    truth,
-    s.matter_id ?? undefined
-  );
-  if (turn !== undefined && steps.length > 0) {
-    handStepsTo(
-      db,
-      turn,
-      (matter?.steps ?? []).map((x) => x.ref)
-    );
-  }
-  const projects = ids.map((p, i) =>
-    projectContextOf(truth, p, situations[i] ?? "")
-  );
-  const others = othersOnProjectsOf(db, s, ids, book);
-  return [
-    subjectLineOf(a, matter, steps),
-    ...projects.flat(),
-    ...(others.length > 0
-      ? [
-          `The other work under the same project, read-only (never their sessions):\n${others.join("\n")}`,
-        ]
-      : []),
-    // Every desk runtime pins `rulesOf` natively (`turn !== undefined`); keep it in `read_packet` (`turn === undefined`)
-    // for sessions opened outside the desk (`apps/claude-plugin/hooks/life.ts`).
-    ...(turn === undefined ? [rulesOf(a, isOwn)] : []),
-    firstTurnOf(a, s).trim(),
-    `Your notes:\n${readNotes(s) || "(none yet)"}`,
-    ...(held
-      ? [
-          `Your wait${held.isDefault ? " (the default: the desk set it, replace it with set_wait)" : ""}: ${JSON.stringify({ events: held.events, reason: held.reason, until: held.until })}`,
-        ]
-      : []),
-    `Events waiting:\n${events.join("\n") || "(none)"}`,
-    `Your open decisions: ${
-      pendingDecisionsOf(db, s)
-        .map((d) => d.id)
-        .join(", ") || "none"
-    }`,
-    ...marksLinesOf(db, s, turn),
-  ].join("\n\n");
 }

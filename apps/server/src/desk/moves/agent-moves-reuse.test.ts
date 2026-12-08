@@ -16,7 +16,7 @@ import {
   register,
   setWait,
   writeNotes,
-} from "../door/agent-actions";
+} from "../assignments/assignment-writes";
 import type { Desk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import {

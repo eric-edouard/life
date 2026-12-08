@@ -7,11 +7,11 @@ import { APP_MACHINE_DIR } from "../../core/platform";
 import { pushIdOf } from "../../core/push-id";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import { readVoiceServerStatus } from "../../sources/voice-server/voice-server-status";
-import { checkedTextOf } from "../main-session/main-session-lines";
-import { followEntry } from "../main-session/thread-entries";
 import type { Desk } from "../store/desk-writes";
-import { lifeWorkIdOf, readLifeWork } from "./life-work";
-import SHIPPED from "./life-work-shipped.json";
+import { lifeWorkIdOf, readLifeWork } from "../t3/life-work";
+import SHIPPED from "../t3/life-work-shipped.json";
+import { checkedTextOf } from "./main-session-lines";
+import { followEntry } from "./thread-entries";
 
 // Told when live (his word of 8 Dec 2026, "Make it work", "and a push notification too"): his yes to "tell me when
 // it's live" on Life work he handed on (`follow_life_work`) is one `life_work_follow` row; once that work runs where it

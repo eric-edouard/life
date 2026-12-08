@@ -3,8 +3,8 @@ import { clock, HOUR } from "../core/clock";
 import { assignmentOf, readNotes } from "../desk-store/desk-read";
 import { quietLineOf } from "../desk-store/thread-reads";
 import { agentsNow } from "../host/agents-now";
-import { register } from "./door/agent-actions";
-import { askAssignment } from "./door/main-questions";
+import { register } from "./assignments/assignment-writes";
+import { askAssignment } from "./main-session/main-questions";
 import {
   ANA,
   advance,

@@ -22,9 +22,14 @@ import {
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { LOCK } from "../../memory/memory-lock";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
+import {
+  finish,
+  register,
+  setWait,
+  writeNotes,
+} from "../assignments/assignment-writes";
 import { pollAnswers } from "../decisions/answer-poll";
 import { tick } from "../desk-tick";
-import { finish, register, setWait, writeNotes } from "../door/agent-actions";
 import { type Desk, openDesk } from "../store/desk-writes";
 import {
   ANA,

@@ -22,17 +22,17 @@ import * as readMatters from "../../memory/matters/matter-list";
 import type { AgentChange } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import {
+  openAssignment,
+  register,
+  setWait,
+  writeNotes,
+} from "../assignments/assignment-writes";
+import {
   askDecision,
   hasAsked,
   withdrawOpenDecisions,
 } from "../decisions/decision-asks";
 import { decisionHomeOf } from "../decisions/decision-home";
-import {
-  openAssignment,
-  register,
-  setWait,
-  writeNotes,
-} from "../door/agent-actions";
 import type { Desk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import {

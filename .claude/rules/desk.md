@@ -76,7 +76,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 - The main session and the caretaker stand from the desk's start (`standUp`), running no turn until his
   words or complaint.
 - With no worker active, the desk registers one on the worker brief for his words to an ended agent
-  (`workerAssignmentOf`). `desk/role-agents.ts` is the one start of a standing role or such a worker.
+  (`workerAssignmentOf`). `desk/assignments/role-agents.ts` is the one start of a standing role or such a worker.
 - An `intention` instruction opens one assignment on a standing agent and starts none (`openIntentions`;
   closed when replaced or past `until`).
 - A matter is never an agent: it is an assignment of the worker that takes it (`selectWorkerOf`: his pick, a coding
@@ -130,11 +130,17 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 - `desk/runtimes/` is the layer every runtime shares (the contract, `sessionRuntime`, the send guard, the door's keys,
   the runtime fallback), with one folder per runtime below it: `claude/`, `codex/`, `pi/`. `desk/moves/` is where an
   agent or its session changes where it runs (`agent-moves.ts`, `continue-on-mac.ts`).
+- An assignment's lifecycle (register, open, re-point, wait, notes, close) is `desk/assignments/assignment-writes.ts`;
+  a fresh session's packet and an agent's rules are `assignments/agent-packet.ts`; the standing roles `role-agents.ts`.
+- The desk's folders, bottom up, each importing only those before it (fallow's zones; tests and `test-support/` sit
+  above them all): `runtimes/contract.ts`, `store/`, `wakes/wake-rule.ts`, `runtimes/`, `t3/`, `decisions/`,
+  `assignments/`, `agent-turns/`, `moves/`, `wakes/`, `caretaker/`, `main-session/`, `door/`, then the top level.
+  An upward import fails fallow: move the code down, never allow the edge.
 - A second Life's agent (`isOwnLife` false) gets its door alone: none of his settings, tools or environment
   (`claude-query-options.ts`, `codex-app-runtime.ts`, `pi-runtime.ts`), never in his Claude or Codex app; a Codex one runs in Life's own Codex home.
   A frozen copy's agent (a question case's, `isSecondLifeReading`) also gets the connector's reads of that copy.
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a decision. No plan
-  card: an agent asks only what is his, and may `finish` or `set_wait` with none (`desk/first-turns.ts`).
+  card: an agent asks only what is his, and may `finish` or `set_wait` with none (`desk/assignments/first-turns.ts`).
 - A handed-out assignment that neither asked nor waits in two hours closes (`isDecisionOverdue`). A turn holding the main
   session's question ends only once it read his words (`main_question`).
 - The caretaker says nothing technical, fixes memory itself with `correct_memory` (`said` from the

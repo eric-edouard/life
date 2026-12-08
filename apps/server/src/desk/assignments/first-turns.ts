@@ -1,12 +1,12 @@
 import { join } from "node:path";
-import { LIFE_CODE_DIR } from "../core/paths";
-import type { AgentRow, AssignmentRow } from "../desk-store/desk-read";
-import { instructionsFor, modeOf } from "../memory/instructions";
-import { subjectOfMatter } from "../memory/matters/matter-filter";
-import { findMatter } from "../memory/matters/matter-store";
-import { briefText } from "../models/prompt-parts";
+import { LIFE_CODE_DIR } from "../../core/paths";
+import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
+import { instructionsFor, modeOf } from "../../memory/instructions";
+import { subjectOfMatter } from "../../memory/matters/matter-filter";
+import { findMatter } from "../../memory/matters/matter-store";
+import { briefText } from "../../models/prompt-parts";
 
-// What an assignment's first turn does, as its contract tells it (`agent-actions.ts`). No plan card (his yes of 25 Nov
+// What an assignment's first turn does, as its contract tells it (`agent-packet.ts`). No plan card (his yes of 25 Nov
 // 2026, question 19): an agent starts work without asking and asks only what is his, each on the exact thing.
 
 /** Life's engineering playbook, shipped with Life (`skills/`): named by its path, so every runtime reads it. */

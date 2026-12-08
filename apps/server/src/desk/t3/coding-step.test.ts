@@ -16,7 +16,7 @@ import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { MATTER_LOG } from "../../memory/memory-files";
 import type { Matter } from "../../records/matter-version";
 import { seedMatters } from "../../test-data/test-matters";
-import { register, setWait } from "../door/agent-actions";
+import { register, setWait } from "../assignments/assignment-writes";
 import type { Agent } from "../runtimes/contract";
 import { advance, ahead, asgOf, on, setup } from "../test-support/test-desk";
 import { pollHandBacks } from "../wakes/hand-back";

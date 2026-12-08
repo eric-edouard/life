@@ -21,6 +21,7 @@ import type { MainSessionLine } from "../records/main-session-wire";
 import type { Matter } from "../records/matter-version";
 import type { Descriptor } from "../sources/contract";
 import { seedMatters } from "../test-data/test-matters";
+import { hisDraftChangesOf } from "./assignments/packet-records";
 import { askDecision } from "./decisions/decision-asks";
 import { refusalOf } from "./door/turn-refusal";
 import {
@@ -28,7 +29,6 @@ import {
   tellMatter,
 } from "./main-session/main-session-handed-work";
 import { hisWordsIn } from "./main-session/main-session-turn-state";
-import { hisDraftChangesOf } from "./packet-records";
 import {
   advance,
   decisionFields,

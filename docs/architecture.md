@@ -239,7 +239,7 @@ core  ←  records  ←  models, sources, todo-list, payments, web-search, apify
 | `events/` | What wakes an agent: the events (MCP's Events extension, `events.ts`), the event channels (`event-channels.ts`) and their poll (`channel-events-poll.ts`), ended calls, the one matcher (`event-match.ts`) and the wait filters' checks. Imports `memory/` and below, never `host/` or `desk/` |
 | `desk-store/` | The desk store's schema (`desk-schema.ts`) and reads, never a write to it: `readDesk` (`desk-read.ts`), whether its columns are `SCHEMA`'s (`desk-shape.ts`), a move's (`move-read.ts`), his thread's entries, waiting asks and quiet lines (`thread-reads.ts`), an agent's turns, events and matters as read now (`agent-reads.ts`), turns for spending (`desk-turn-reads.ts`) and the bytes of his ask files beside it (`ask-files.ts`); work on a copy of the store, never the live one: a restore's staged copy (`store-copies.ts`). Imports `events/` and what `host/` may; only the desk writes the store; no SQL in `host/` or `events/` names a desk table (`scripts/imports.test.ts`) |
 | `host/` | What runs, and the only layer that knows which host it is on: the jobs (watch, hear, archive, nightly, backup, gateway), the asks (`asks.ts`), `changeTodoItem` and `inbound`, the CLI and its commands (import, export, init, health), `http/` (the connector, the issuer, the brand), `status/` (the status snapshot, Life's status), and the outputs (report, the Past calendar, the appointments) |
-| `desk/` | The desk, which starts and wakes his registered agents. Top level: the helper and its tick (`desk-helper.ts`, `desk-tick.ts`: the tick is the ordered list of its steps), the standing roles (`role-agents.ts`), first turns and the command line's entry (`life-entry.ts`, host's commands and the desk's). `store/`: the store's writes and its one writable opener (`desk-writes.ts`, its shape changed only by `STORE_STEPS`, `store-step.ts`); it imports only the layers below, the desk store's zone and the runtimes' contract (fallow pins it). A packet's records (`packet-records.ts`) are top level. `wakes/`: what wakes an agent and what reaches him: the wake rule and wait contract (`wake-rule.ts`, its own fallow zone: it imports only the store and the layers below, never the desk above), the due wakes (`wake-due.ts`), the polls (`desk-polls.ts`), the event queue, matter wakes (`arrival-route.ts`) and the over-matter closer (`matter-net.ts`), steering, the hand-out and hand-back. `decisions/`: every rule about a card: asking one, reading one in a contest and withdrawing them (`decision-asks.ts`), its home (`decision-home.ts`), the gate cards pass (`gate.ts`), the spending stop (`spending-stop.ts`), and his answers, polled (`answer-poll.ts`). `door/`: the door and its tools (`desk-door.ts`, `door-mcp.ts`, each role's tools in `work-tools.ts`, `main-session-tools.ts`, `outside-work-tools.ts`), the turn refusal and the agents' acts. `main-session/`: Ask Life's main session, his spoken asks and his thread. `caretaker/`: the caretaker and complaint intake. `t3/`: his T3 seat, Life work and coding worktrees. `agent-turns/`: the turn lifecycle. `runtimes/`: the layer every runtime shares (one contract, the send guard, the door's keys, the runtime fallback), and one folder per runtime it drives (`claude/`, `codex/`, `pi/`). `moves/`: an agent or its session changing where it runs (`agent-moves.ts`, `continue-on-mac.ts`). `test-support/`: the desk's fakes and test desk, for its tests only. Nothing imports it |
+| `desk/` | The desk, which starts and wakes his registered agents: its folders, in their order, are listed below the table |
 | `test-data/` | The made-up data tests read, and the fixtures and harnesses tests share (`connector/`: the connector's). No production file imports it, nor names a file as a fixture, fake or harness outside it (`scripts/imports.test.ts`) |
 
 What the check enforces is the order: no file imports a layer to its right, fallow's boundary zones (`.fallowrc.json`)
@@ -248,6 +248,24 @@ fail any that does, and `scripts/imports.test.ts` fails any import cycle. Within
 `core/` is shared with the voice server: the core files it imports are listed in `scripts/imports.test.ts`
 (`CORE_USED_BY_VOICE`), so a change to one is a change to voice too.
 The reasons are in the [architecture plan](plans/2026-10-22-architecture.md).
+
+The desk's folders, bottom up: each imports only the ones before it (one fallow zone each; its tests and
+`test-support/`, the fakes and test desk, sit above them all, and nothing else imports those):
+
+1. `runtimes/contract.ts`: the contract every runtime implements.
+2. `store/`: the store's writes and its one writable opener (`desk-writes.ts`, the event queue's one insert `queue` among them; its shape changed only by `STORE_STEPS`, `store-step.ts`).
+3. `wakes/wake-rule.ts`: the wake rule and wait contract, pure.
+4. `runtimes/`: the layer every runtime shares (the send guard, the door's keys, the runtime fallback), one folder per runtime (`claude/`, `codex/`, `pi/`).
+5. `t3/`: his T3 seat, Life work's hand-off and coding worktrees.
+6. `decisions/`: every rule about a card: asking, its home, the gate, the spending stop, his answers polled.
+7. `assignments/`: an assignment's lifecycle (`assignment-writes.ts`), a fresh session's packet and an agent's rules (`agent-packet.ts`), packet records, first turns and the standing roles (`role-agents.ts`).
+8. `agent-turns/`: the turn lifecycle: run, settle, recover.
+9. `moves/`: an agent or its session changing where it runs (`agent-moves.ts`, `continue-on-mac.ts`).
+10. `wakes/`: what wakes an agent: the due wakes (`wake-due.ts`), the polls (`desk-polls.ts`), event routing, matter wakes, steering, the hand-out and hand-back.
+11. `caretaker/`: the caretaker's complaint intake.
+12. `main-session/`: Ask Life's main session, his spoken asks, his thread, its questions to agents (`main-questions.ts`) and Life work's "Live now" (`life-work-live.ts`).
+13. `door/`: the door and its tools (`desk-door.ts`, `door-mcp.ts`, each role's tools in `work-tools.ts`, `main-session-tools.ts`, `outside-work-tools.ts`) and the turn refusal.
+14. The top level: the helper and its tick (`desk-helper.ts`, `desk-tick.ts`: the tick is the ordered list of its steps), the command line's entry (`life-entry.ts`), a replay's desk and a question case's ask (`replay-desk.ts`, `ask-in-copy.ts`).
 
 Connectors are built in, not loaded. Every source and to-do backend ships inside Life, behind its contract, and an
 install turns on the ones it wants in its settings (`sources`, `todoList`). That is what packaging Life for others

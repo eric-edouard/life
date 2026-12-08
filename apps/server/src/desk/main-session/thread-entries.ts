@@ -4,8 +4,7 @@ import type {
   MainSessionAsk,
   MainSessionScreen,
 } from "../../records/main-session-wire";
-import { type Desk, markDeskWritten } from "../store/desk-writes";
-import { queue } from "../wakes/event-queue";
+import { type Desk, markDeskWritten, queue } from "../store/desk-writes";
 
 // The thread entries of his asks (`thread_entry`, the desk's store: `desk-store/desk-schema.ts`): the one place that opens one,
 // reads one by its key, ends one with a line, writes one that follows his ask (an agent's late reply, the asks

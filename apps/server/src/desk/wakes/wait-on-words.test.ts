@@ -4,7 +4,7 @@ import { appendJsonl } from "../../core/files";
 import { FILES } from "../../memory/memory-files";
 import type { SourceEvent } from "../../records/source";
 import { FileEntry } from "../../records/unit";
-import { register, setWait } from "../door/agent-actions";
+import { register, setWait } from "../assignments/assignment-writes";
 import {
   advance,
   ahead,

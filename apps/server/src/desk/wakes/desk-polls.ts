@@ -30,11 +30,10 @@ import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { decisionsHearingOf } from "../../memory/draft-contest";
 import { type People, readPeople } from "../../memory/who";
 import { WATCH } from "../../sources/voice-server/voice-store";
-import { type Desk, saveCursor } from "../store/desk-writes";
+import { type Desk, queue, saveCursor } from "../store/desk-writes";
 import {
   agentWakesOf,
   holdersOf,
-  queue,
   type ReadPeople,
   routeOf,
   type WakeWhy,

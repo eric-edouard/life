@@ -6,7 +6,11 @@ import type { Messaging } from "../../events/events";
 import type { Payment, PaymentsBackend } from "../../payments/contract";
 import type { EventFilter } from "../../records/registered-agent";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
-import { openAssignment, register, setWait } from "../door/agent-actions";
+import {
+  openAssignment,
+  register,
+  setWait,
+} from "../assignments/assignment-writes";
 import { writeWait } from "../store/desk-writes";
 import {
   advance,

@@ -11,8 +11,8 @@ import { readCorrections } from "../../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as openByIdModule from "../../memory/open-by-id";
 import { BLOCKS, blockGuideOf } from "../../records/answer-blocks";
-import { openAssignment, register } from "../door/agent-actions";
-import { ownAssignmentOf } from "../role-agents";
+import { openAssignment, register } from "../assignments/assignment-writes";
+import { ownAssignmentOf } from "../assignments/role-agents";
 import {
   askedOf,
   callDoorOf,

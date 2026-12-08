@@ -11,12 +11,12 @@ import {
 } from "../../desk-store/desk-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { drivenTurnOf, refusedStepAt } from "../agent-turns/active-turns";
+import { hasUnreadQuestion } from "../main-session/main-questions";
 import type { Desk } from "../store/desk-writes";
 import { isHoldingHisWords } from "../wakes/wake-rule";
-import { hasUnreadQuestion } from "./main-questions";
 
 // What an agent's turn may call at the door (`door-mcp.ts` asks it before each tool): one rule over its turn's state,
-// read-only, beside the acts themselves (`agent-actions.ts`); which tools an agent has at all, its door lists by role
+// read-only, beside the acts themselves (`assignments/assignment-writes.ts`); which tools an agent has at all, its door lists by role
 // (`doorRoles`). A refusal for his steered words applies them (`applyRefusal`), at the door alone.
 
 /** The refusal that makes a worker read his words steered into its turn: applied by the door (`applyRefusal`). */

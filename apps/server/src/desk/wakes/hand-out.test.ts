@@ -4,14 +4,9 @@ import { heldByAgents } from "../../desk-store/desk-read";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { matterFinderOf } from "../../memory/matters/matter-steps";
 import { dismissedIdsOf } from "../../memory/matters/matters";
-import { register } from "../door/agent-actions";
+import { FIRST_TURN_WAIT, register } from "../assignments/assignment-writes";
 import { setup } from "../test-support/test-desk";
-import {
-  DECISION_WITHIN_MS,
-  FIRST_TURN_WAIT,
-  handOutOf,
-  isDecisionOverdue,
-} from "./hand-out";
+import { DECISION_WITHIN_MS, handOutOf, isDecisionOverdue } from "./hand-out";
 
 // What the desk starts an agent on. Made-up matters, steps and agents.
 

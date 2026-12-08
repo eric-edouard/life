@@ -17,7 +17,7 @@ import {
   endUnbegunTurns,
   stopWithdrawn,
 } from "./agent-turns/recover-agent-turns";
-import { caretakerBriefOf } from "./caretaker/caretaker-brief";
+import { caretakerBriefOf, standUp } from "./assignments/role-agents";
 import {
   receiveComplaints,
   receivePausedImports,
@@ -25,15 +25,14 @@ import {
 import { pollAnswers } from "./decisions/answer-poll";
 import { gateDecisions } from "./decisions/gate";
 import { applyAgentChanges } from "./door/agent-changes";
+import { tellLiveLifeWork } from "./main-session/life-work-live";
 import { compactMainSession } from "./main-session/main-session";
 import { readMainBrief } from "./main-session/main-session-prompt";
 import { receiveSpokenAsks } from "./main-session/spoken-ask-intake";
 import { blankDeletedThreadEntries } from "./main-session/thread-deletions";
 import { advanceMoves, writeRuntimeBlocks } from "./moves/agent-moves";
 import { takeBackMainIfLeft } from "./moves/continue-on-mac";
-import { standUp } from "./role-agents";
 import type { Desk } from "./store/desk-writes";
-import { tellLiveLifeWork } from "./t3/life-work-live";
 import { pollT3Threads } from "./t3/t3-thread";
 import { pollMatterWakes } from "./wakes/arrival-route";
 import {

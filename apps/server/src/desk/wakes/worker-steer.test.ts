@@ -2,7 +2,11 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { agentOf, openTurn } from "../../desk-store/desk-read";
 import { trackActiveTurn } from "../agent-turns/active-turns";
 import { watchTurnRun } from "../agent-turns/settle-agent-turn";
-import { openAssignment, register, setWait } from "../door/agent-actions";
+import {
+  openAssignment,
+  register,
+  setWait,
+} from "../assignments/assignment-writes";
 import { ANA, ahead, finishAtDoor, on, setup } from "../test-support/test-desk";
 import { steerRunningTurns } from "./steer-running-turns";
 import { wakeDue } from "./wake-due";

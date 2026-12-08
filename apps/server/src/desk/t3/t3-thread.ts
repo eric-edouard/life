@@ -10,8 +10,7 @@ import {
   readOpenMatterHolders,
 } from "../../memory/matters/matter-folds";
 import { briefText } from "../../models/prompt-parts";
-import type { Desk } from "../store/desk-writes";
-import { queue } from "../wakes/event-queue";
+import { type Desk, queue } from "../store/desk-writes";
 import { codingRepoOf } from "./coding-worktree";
 import {
   readT3Block,

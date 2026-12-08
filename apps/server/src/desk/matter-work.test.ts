@@ -21,7 +21,7 @@ import {
   rollbackUnstartedTurn,
 } from "./agent-turns/run-agent-turn";
 import { closeTurnInTx } from "./agent-turns/settle-agent-turn";
-import { openAssignment, register } from "./door/agent-actions";
+import { openAssignment, register } from "./assignments/assignment-writes";
 import {
   closeAssignmentRow,
   type Desk,

@@ -20,9 +20,9 @@ import type { Matter } from "../../records/matter-version";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";
 import { seedMatters } from "../../test-data/test-matters";
-import { insertAgent, openAssignment } from "../door/agent-actions";
-import { readWorkerBrief } from "../role-agents";
-import { type Desk, parkAgentMatterWork } from "../store/desk-writes";
+import { insertAgent, openAssignment } from "../assignments/assignment-writes";
+import { readWorkerBrief } from "../assignments/role-agents";
+import { type Desk, parkAgentMatterWork, queue } from "../store/desk-writes";
 import { advance, asgOf, setup } from "../test-support/test-desk";
 import {
   hasAnsweredOf,
@@ -33,7 +33,6 @@ import {
   routeMatterWakes,
 } from "./arrival-route";
 import { readPeopleOnce } from "./desk-polls";
-import { queue } from "./event-queue";
 import { pollHandBacks } from "./hand-back";
 import { assignmentWakeOf, readIsHeld } from "./wake-rule";
 

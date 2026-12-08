@@ -11,15 +11,15 @@ import {
   type TurnRow,
   turnOf,
 } from "../../desk-store/desk-read";
-import {
-  decisionAnswerEventIdOf,
-  decisionAnswerEventMatchOf,
-} from "../../events/events";
+import { decisionAnswerEventIdOf } from "../../events/events";
 import { answerRevisionOf } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { closeWithdrawing, stopOpenRun } from "../door/agent-actions";
+import {
+  closeWithdrawing,
+  stopOpenRun,
+} from "../assignments/assignment-writes";
 import type { RunEnd, Runtime } from "../runtimes/contract";
-import type { Desk } from "../store/desk-writes";
+import { type Desk, deleteStaleDecisionAnswers } from "../store/desk-writes";
 import {
   BEGIN_WITHIN_MS,
   failuresOf,
@@ -252,23 +252,6 @@ export async function endUnbegunTurns(desk: Desk) {
       t
     );
   });
-}
-
-/**
- * Deletes unconsumed/undropped `decision.answered` rows of decision `decisionId` other than `keepEventId` (returning affected
- * `assignment_id`s): shared by `stopWithdrawn` and `pollAnswers`.
- */
-export function deleteStaleDecisionAnswers(
-  db: Desk["db"],
-  decisionId: string,
-  keepEventId = ""
-) {
-  const { base, glob } = decisionAnswerEventMatchOf(decisionId);
-  return db
-    .query<{ assignment_id: string }, [string, string, string]>(
-      "delete from event where (event_id = ?1 or event_id glob ?2) and event_id <> ?3 and consumed_at is null and dropped_at is null returning assignment_id"
-    )
-    .all(base, glob, keepEventId);
 }
 
 /**

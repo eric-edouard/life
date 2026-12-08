@@ -1,20 +1,28 @@
 import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { clock } from "../core/clock";
-import { DESK_STORE } from "../core/paths";
-import { setSettings } from "../core/settings";
+import { clock } from "../../core/clock";
+import { DESK_STORE } from "../../core/paths";
+import { setSettings } from "../../core/settings";
 import {
   agentInRole,
   agentOf,
   currentAssignmentOf,
   runtimeOf,
-} from "../desk-store/desk-read";
-import { parkedSessionOf, runtimeFallbackOf } from "../desk-store/move-read";
-import { AgentChange } from "../records/registered-agent";
-import { sessionAgentOf } from "./agent-turns/settle-agent-turn";
-import { insertAgent, openAssignment } from "./door/agent-actions";
-import { movedLinesOf, writeRuntimeBlocks } from "./moves/agent-moves";
+} from "../../desk-store/desk-read";
+import { parkedSessionOf, runtimeFallbackOf } from "../../desk-store/move-read";
+import { AgentChange } from "../../records/registered-agent";
+import { sessionAgentOf } from "../agent-turns/settle-agent-turn";
+import { movedLinesOf, writeRuntimeBlocks } from "../moves/agent-moves";
+import {
+  returnFromFallbacks,
+  runnableAgentOf,
+  startBlockOf,
+  switchRuntime,
+} from "../runtimes/runtime-fallback";
+import { type Desk, openDesk } from "../store/desk-writes";
+import { fakeRuntime } from "../test-support/fake-runtime";
+import { insertAgent, openAssignment } from "./assignment-writes";
 import {
   readWorkerBrief,
   roleAssignmentOf,
@@ -22,14 +30,6 @@ import {
   standUp,
   workerStartBlockOf,
 } from "./role-agents";
-import {
-  returnFromFallbacks,
-  runnableAgentOf,
-  startBlockOf,
-  switchRuntime,
-} from "./runtimes/runtime-fallback";
-import { type Desk, openDesk } from "./store/desk-writes";
-import { fakeRuntime } from "./test-support/fake-runtime";
 
 // A runtime per role (`desk.roleRuntimes`): a standing role's agent starts on its role's runtime; a role left out takes
 // the desk's default. Made-up briefs.
