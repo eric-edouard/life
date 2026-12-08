@@ -34,7 +34,7 @@ import { ADD_LIMIT_MS, RUN_LIMIT_MS } from "../memory/decisions/decision-add";
 import { notSentOf } from "../memory/decisions/decision-after-answer";
 import type { Decision } from "../memory/decisions/life-decisions";
 import type { StoredDraft } from "../memory/draft";
-import { sendLimitMs, sendStepsOf } from "../memory/draft-send";
+import { sendLimitMs, sendStepsOf } from "../memory/draft-send-parts";
 import {
   isAwaitingHisWord,
   type MatterStepNow,

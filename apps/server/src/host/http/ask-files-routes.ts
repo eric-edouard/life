@@ -12,7 +12,7 @@ import {
   readAll,
 } from "../../memory/decisions/agent-question-state";
 import { MAX_FILES } from "../../memory/draft";
-import { readVerifiedFile } from "../../memory/draft-send";
+import { readVerifiedFile } from "../../memory/draft-send-parts";
 import { deletionsNow } from "../../memory/memory-files";
 import { isGoneOf } from "../life-thread";
 import { isHis, type Verify } from "./auth";

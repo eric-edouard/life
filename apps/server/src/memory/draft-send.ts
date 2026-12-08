@@ -10,12 +10,7 @@ import { refuseOutwardInCopy } from "../core/replay";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { ME } from "../records/truth";
 import { takesWordsOf } from "../sources/chat-takes";
-import type {
-  Descriptor,
-  Outgoing,
-  SendPath,
-  SentMail,
-} from "../sources/contract";
+import type { Descriptor, SendPath, SentMail } from "../sources/contract";
 import { isMailAddress } from "../sources/gmail";
 import { messageIdOfMail } from "../sources/mail-lookup";
 import { directOf } from "./closeness";
@@ -28,6 +23,13 @@ import {
   type RecentMessage,
   type StoredDraft,
 } from "./draft";
+import {
+  isChat,
+  never,
+  outgoingOf,
+  readVerifiedFile,
+  STEP,
+} from "./draft-send-parts";
 import { fileKindOf, messageWordsOf } from "./message-files";
 import { OWNER } from "./read-truth";
 import { enabledSources, sourceOf } from "./sources";
@@ -152,76 +154,6 @@ async function stampFile(path: string, room: number) {
     },
   };
 }
-
-/** A `not sent:` that his next tap would meet again (the file, the chat or the channel is not there): the outcome stores `canRetry: false`. */
-const never = (why: string) =>
-  Object.assign(new Error(`not sent: ${why}`), { canRetry: false as const });
-
-/** The bytes of a stamped file, read now: only the ones he saw (the stamp's digest), else `not sent`. */
-export async function readVerifiedFile(
-  file: NonNullable<StoredDraft["files"]>[number]
-) {
-  const bytes = await Bun.file(file.path)
-    .bytes()
-    .catch(() => {
-      throw never("the file is gone");
-    });
-  if (digest("sha256", Buffer.from(bytes), 64) !== file.sha256) {
-    throw never("the file changed since the card was asked");
-  }
-  return bytes;
-}
-
-/** The draft as a send path takes it, its files with `bytes` (each file's, in order). */
-const outgoingOf = (d: StoredDraft, bytes: Uint8Array[] = []): Outgoing => ({
-  ...(d.cc ? { cc: d.cc } : {}),
-  chat: d.chat ?? d.to,
-  ...(d.files
-    ? {
-        files: d.files.map((f, i) => ({
-          bytes: bytes[i] ?? new Uint8Array(),
-          mime: f.mime,
-          name: f.name,
-        })),
-      }
-    : {}),
-  ...(d.from ? { from: d.from, to: d.to } : {}),
-  ...(d.mentions ? { mentions: d.mentions } : {}),
-  ...(d.onMessage ? { onMessage: d.onMessage } : {}),
-  ...(d.reaction ? { reaction: d.reaction } : {}),
-  ...(d.subject ? { subject: d.subject } : {}),
-  ...(d.text ? { text: d.text } : {}),
-});
-
-/**
- * The steps a send of `draft` reports, in order, the one place that decides them: a chat is checked
- * for anyone writing since (`chat_checked`), a mail has no chat; then the network takes it (`handed`) and it is seen
- * (`confirmed`).
- */
-export const sendStepsOf = (
-  draft: StoredDraft | undefined,
-  sources = enabledSources()
-) =>
-  draft
-    ? [
-        ...(isChat(sources.find((x) => x.name === draft.channel))
-          ? [STEP.chatChecked]
-          : []),
-        STEP.handed,
-        STEP.confirmed,
-      ]
-    : [];
-
-/** The names of a send's steps, as `onStep` hears them and the progress plan lists them: written here only. */
-const STEP = {
-  chatChecked: "chat_checked",
-  confirmed: "confirmed",
-  handed: "handed",
-} as const;
-
-/** Whether a send goes into a chat (checked for writing since), not a mail: the one test the steps and the check share. */
-const isChat = (s?: Descriptor): s is Descriptor & { kind: "chat" } =>
-  s?.kind === "chat";
 
 /** A source whose messages a draft goes into: chat or mail, with its reader. */
 type Sending = Descriptor & {
@@ -742,17 +674,6 @@ export async function unsendDraft(
     });
   }
 }
-
-/** How long sending this card's draft may take, at most (its send path's own waits), 0 for none or a source that doesn't send. */
-export const sendLimitMs = (
-  draft: StoredDraft | undefined,
-  sources = enabledSources()
-) =>
-  (draft &&
-    sources
-      .find((x) => x.name === draft.channel)
-      ?.send?.limitMs(outgoingOf(draft))) ??
-  0;
 
 /**
  * Who a decision's draft goes to, as a person ref: its stored chat's handle (its source's `handleOf`), or a mail's `to`,

@@ -3,7 +3,7 @@ import { MIN } from "../../core/clock";
 import { readAppended } from "../../core/files";
 import { isSendable } from "../draft";
 import { CHANGED_DRAFT } from "../draft-contest";
-import { sendLimitMs } from "../draft-send";
+import { sendLimitMs } from "../draft-send-parts";
 import { apifyRunOf, eventOf } from "../needs";
 import {
   type AgentQuestion,

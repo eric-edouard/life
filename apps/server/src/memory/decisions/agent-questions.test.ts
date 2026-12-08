@@ -11,7 +11,7 @@ import { dirname } from "node:path";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { isSendable, type StoredDraft } from "../draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as draftSend from "../draft-send";
+import * as draftSendParts from "../draft-send-parts";
 import type { AgentQuestion } from "./agent-question-lines";
 import { DECISIONS } from "./agent-question-lines";
 import { lapsedBetween, settledBetween } from "./agent-question-state";
@@ -476,7 +476,7 @@ test("an answer's key is kept on its line", async () => {
 
 // 19 Nov 2026 (review A, B1): a fixed 5 minutes declared a slow mail "may have gone" while gog still sent it.
 test("a send that never ended (a crash) is told as such a minute past its path's own limit, however long that is", async () => {
-  const limit = spyOn(draftSend, "sendLimitMs").mockReturnValue(5 * MIN);
+  const limit = spyOn(draftSendParts, "sendLimitMs").mockReturnValue(5 * MIN);
   const { id } = await draftCard();
   appendFileSync(
     DECISIONS,
