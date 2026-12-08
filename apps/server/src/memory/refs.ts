@@ -46,6 +46,9 @@ const THREAD = /^([^/]+)\/thread(?:\/before\/([^/]+))?$/;
 const MESSAGE = "msg:";
 /** A chat ref (glossary): `chat:<source>|<chat key>`, as Messaging, the connector and links name a chat. */
 const CHAT = "chat:";
+/** A chat ref of `source`'s chat `chat` (its chat key). */
+export const chatRefOf = (source: string, chat: string) =>
+  `${CHAT}${source}|${chat}`;
 const SOURCED = /^(?:msg|chat):/;
 const FILE = "file:";
 /** His payments of some days, as `read_payments` shows them: `payments-days:<from>/<to>`, real days, `to` included, a year at most. */

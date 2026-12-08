@@ -3,12 +3,12 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { DAY, MIN } from "../core/clock";
 import { OWNER_CHANGES } from "../core/owner-changes";
 import { type Deletions, NO_DELETIONS } from "../memory/deletions";
+import { chatRefOf } from "../memory/refs";
 import { fakeMessaging, fakePeople } from "../test-data/messaging-fake";
 import {
   type ChatPeople,
   type ChatReadDeps,
   chatFoldReader,
-  chatRefOf,
   type MessagingSource,
 } from "./chat-fold";
 import { type ChatListAnswer, chatListReader } from "./chat-list";
@@ -404,6 +404,43 @@ test("a miss after one arrival re-reads only that chat; a people change re-reads
   await list({});
   expect(state.peopleReads).toBe(reads + 1);
   expect(wa.asked).toEqual([[ANA]]);
+});
+
+test("chat-fold-rekeys-drifted-chat: a WhatsApp `@lid` chat whose phone JID the bridge learns stays one row", async () => {
+  const LID = "999@lid";
+  const lid = fakeMessaging([{ chat: LID, members: ["+33600000007"] }]);
+  lid.add(LID, { at: ago(0, -50), id: "l1", sender: "+33600000007" });
+  const phoneOf: Record<string, string> = {};
+  const keyOf = (k: string) => phoneOf[k] ?? k;
+  const stored = (k: string) =>
+    Object.keys(phoneOf).find((l) => phoneOf[l] === k) ?? k;
+  const r = lid.reads;
+  state.sources = [
+    {
+      ...source("whatsapp", wa),
+      messaging: {
+        ...r,
+        changed: (from) => {
+          const c = r.changed(from);
+          return { ...c, chats: c.chats.map(keyOf) };
+        },
+        chatList: (since, before, options) =>
+          r
+            .chatList(since, before, {
+              chats: options?.chats?.map(stored),
+            })
+            .map((x) => ({ ...x, chat: keyOf(x.chat) })),
+        page: (chat, at, limit) => r.page(stored(chat), at, limit),
+        readChatKeyOf: () => keyOf,
+      },
+    },
+  ];
+  const { list } = reader();
+  expect(refsOf(await list({}))).toEqual([chatRefOf("whatsapp", LID)]);
+  phoneOf[LID] = BEN;
+  state.peopleStamp = "s1";
+  lid.add(LID, { at: ago(0, -1), id: "l2", sender: "+33600000007" });
+  expect(refsOf(await list({}))).toEqual([chatRefOf("whatsapp", BEN)]);
 });
 
 test("a read in Life writes chat-read-through.json only and moves that chat's unread alone", async () => {

@@ -181,6 +181,9 @@ test("chat-ids-are-read-refs: a page's ids, readThrough, replyTo and around name
     limit: 1,
   });
   expect(around.messages.map((m) => m.id)).toEqual([`msg:whatsapp|${waId(1)}`]);
+  await expect(
+    page({ around: `msg:imessage|${imId(1)}`, chat: `chat:whatsapp|${WA}` })
+  ).rejects.toThrow("is not a message of this chat");
   const imAnswer = await page({ chat: `chat:imessage|${IM}` });
   expect(imAnswer.messages.map((m) => m.id)).toEqual([
     `msg:imessage|${imId(1)}`,

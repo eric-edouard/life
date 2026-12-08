@@ -13,7 +13,6 @@ import {
   type ChatEntry,
   type ChatFoldNow,
   type ChatPeople,
-  chatRefParts,
   UNREAD_READ_MAX,
   type UnreadFrom,
 } from "./chat-fold";
@@ -139,17 +138,20 @@ export function chatRowNameOf(e: ChatEntry, people: ChatPeople) {
   const person = personOfChat(e, people);
   return person
     ? people.partyOf(person).name
-    : (e.summary.name ??
-        (e.summary.members.join(", ") || chatRefParts(e.ref).chat));
+    : (e.summary.name ?? (e.summary.members.join(", ") || e.summary.chat));
 }
 
+/** A card's draft as words: its text, else its reaction. */
+export const draftWordsOf = (card: Card) =>
+  card.draft?.text ?? card.draft?.reaction ?? "";
+
 /** A chat's open card, newest first: the list's draft. */
-export const draftOf = (cards: Card[] | undefined) => {
+const rowDraftOf = (cards: Card[] | undefined) => {
   const card = cards?.at(-1);
   if (!card) {
     return null;
   }
-  const words = card.draft?.text ?? card.draft?.reaction ?? "";
+  const words = draftWordsOf(card);
   return {
     by: "agent" as const,
     decision: card.id,
@@ -168,7 +170,7 @@ export interface RowMember {
 
 /** A chat row (glossary) on the wire: one chat, or (`merged`) one person's 1:1 chats. */
 export interface ChatRow {
-  draft: ReturnType<typeof draftOf>;
+  draft: ReturnType<typeof rowDraftOf>;
   isGroup: boolean;
   last: ReturnType<typeof lastOf>;
   lastIncoming: { at: string; id: string } | null;
@@ -195,7 +197,7 @@ export interface ChatRow {
 /** Each chat's own row. */
 function chatRowOf(fold: ChatFoldNow, { entry: e, last }: RowMember): ChatRow {
   return {
-    draft: draftOf(fold.cards.get(e.ref)),
+    draft: rowDraftOf(fold.cards.get(e.ref)),
     isGroup: e.summary.isGroup,
     last: lastOf(e.source, last),
     lastIncoming: incomingOf(e),
@@ -228,7 +230,7 @@ function mergedRowOf(
     .flatMap((m) => incomingOf(m.entry) ?? [])
     .sort((a, b) => b.at.localeCompare(a.at));
   const draft = sorted
-    .map((m) => draftOf(fold.cards.get(m.entry.ref)))
+    .map((m) => rowDraftOf(fold.cards.get(m.entry.ref)))
     .find(Boolean);
   return {
     draft: draft ?? null,

@@ -26,6 +26,7 @@ import {
   readChatPictureIndex,
   readPictureIndex,
 } from "./party";
+import { chatRefOf, parseRef } from "./refs";
 import { enabledSources } from "./sources";
 import type { Resolve } from "./units";
 import { readPeople } from "./who";
@@ -39,11 +40,6 @@ const CONTACTS = "contacts";
 /** A picture's id: its original bytes' digest. */
 export const pictureIdOf = (bytes: Uint8Array) =>
   digest("sha256", Buffer.from(bytes), 32);
-
-/** A chat picture's chat ref (`chat:<source>|<chat key>`), as the index keys it. */
-const chatRefOf = (source: string, chat: string) => `chat:${source}|${chat}`;
-/** The source a chat ref names. */
-const sourceOfChatRef = (ref: string) => ref.slice(5, ref.indexOf("|"));
 
 /**
  * Each person's pictures, Contacts' first then each source's in the order given, the same picture once per person, each
@@ -126,9 +122,11 @@ export function mergeFailedPictureSources(
   }
   const chats: ChatPictureIndex = { ...shown.chats };
   for (const [ref, id] of Object.entries(previous.chats)) {
+    const r = parseRef(ref);
     if (
       !(ref in chats) &&
-      failed.has(sourceOfChatRef(ref)) &&
+      "source" in r &&
+      failed.has(r.source) &&
       hasFile(pictureFileOf(id))
     ) {
       chats[ref] = id;

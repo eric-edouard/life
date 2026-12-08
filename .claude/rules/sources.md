@@ -34,6 +34,8 @@ Moved from the root `AGENTS.md`.
   (`voice-server/voice-server-contract.test.ts` checks them against `apps/voice/apps/server/openapi.json`).
 
 - **Every desk-polled archive reader must bound `m.at`:** never pass `new Date(0)` or scan unindexed `messages` without a lower time bound (e.g. `CALL_CONTEXT` or a bounded max call age).
+  One exemption: the gateway's Messaging reads over the `(chat, at)` index (the chat fold's cold `chatList`, a chat
+  page's calls range, `host/chat-fold.ts`, `host/chat-page.ts`). A desk-polled reader is never exempt.
 
 - **Chat rows never enter `messages`:** an `m.reaction` or `m.sticker` (and its redaction) goes to `reactions` or
   `stickers`, a version's details to `message_details` (`sources/bridged-details.ts`, `sources/whatsapp-details.ts`).

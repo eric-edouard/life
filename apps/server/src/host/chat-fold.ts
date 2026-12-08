@@ -8,6 +8,7 @@ import { openCardsByChat } from "../memory/draft-contest";
 import { deletionsNow } from "../memory/memory-files";
 import { type Party, readChatPictureIndex } from "../memory/party";
 import { peopleStampOf } from "../memory/people-stamp";
+import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
 import { readPeople } from "../memory/who";
 import type { ChatMarks } from "../records/chat-mark";
@@ -21,6 +22,7 @@ import type {
 import type { Descriptor, MessagingReads } from "../sources/contract";
 import { readSyncState, type SyncState } from "./chat-changes";
 import {
+  chatOf,
   isPast,
   type MessagingOf,
   readChatMarks,
@@ -94,15 +96,6 @@ export const chatReadDepsNow: ChatReadDeps = {
       Boolean(d.messaging)
     ),
   sync: (after, sources) => readSyncState(after, sources),
-};
-
-/** A chat ref (glossary): `chat:<source>|<chat key>`. */
-export const chatRefOf = (source: string, chat: string) =>
-  `chat:${source}|${chat}`;
-/** A chat ref's source and chat key. */
-export const chatRefParts = (ref: string) => {
-  const at = ref.indexOf("|");
-  return { chat: ref.slice(at + 1), source: ref.slice("chat:".length, at) };
 };
 
 export type Card = ReturnType<typeof agentQuestionsNow>[number];
@@ -281,10 +274,28 @@ function movedSince(
     ...refsDiffering(fold.marks, marks),
     ...refsDiffering(fold.life, life),
   ]) {
-    const { chat, source } = chatRefParts(ref);
+    const { chat, source } = chatOf(ref);
     moved.get(source)?.add(chat);
   }
   return moved;
+}
+
+/**
+ * The chats whose key their source's rule names otherwise now (a WhatsApp `@lid` the bridge has learnt the phone JID of):
+ * each dropped and its key now added to `moved`, so one chat never stands as two rows.
+ */
+function rekeyDrifted(
+  entries: Map<string, ChatEntry>,
+  moved: Map<string, Set<string>>,
+  messagingOf: MessagingOf
+) {
+  for (const [ref, e] of entries) {
+    const key = messagingOf(e.source)?.readChatKeyOf()(e.summary.chat);
+    if (key !== undefined && key !== e.summary.chat) {
+      entries.delete(ref);
+      moved.get(e.source)?.add(key);
+    }
+  }
 }
 
 /** Re-reads the chats that moved, each source once; a chat no longer read leaves the fold. */
@@ -314,7 +325,7 @@ function foldWhole(sources: MessagingSource[], named: string[], at: FoldAt) {
   for (const s of sources) {
     cursors.set(s.name, drainChanged(s.messaging, {}).to);
     const chats = named
-      .map(chatRefParts)
+      .map(chatOf)
       .filter((r) => r.source === s.name)
       .map((r) => r.chat);
     foldSummaries(
@@ -357,10 +368,11 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
     const decisionsStamp = deps.decisionsStamp();
     if (isWarm && fold) {
       const moved = movedSince(fold, sources, sync, marks, through.chats);
-      refoldMoved(fold.entries, sources, moved, at);
       if (peopleStamp !== fold.peopleStamp) {
+        rekeyDrifted(fold.entries, moved, messagingOf);
         fold.people = await deps.people();
       }
+      refoldMoved(fold.entries, sources, moved, at);
       if (decisionsStamp !== fold.decisionsStamp) {
         fold.cards = cardsByRef(deps.cards(), messagingOf);
       }

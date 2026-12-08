@@ -4,7 +4,7 @@ import { readJson, writeJson } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
 import { recordOwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
-import { parseRef } from "../memory/refs";
+import { chatRefOf, parseRef } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
 import {
   CHANGED_KEPT,
@@ -75,7 +75,7 @@ const readReadThroughFile = () =>
   );
 
 /** A chat ref's source and chat key; refused with words when `ref` is no chat ref. */
-function chatOf(ref: string) {
+export function chatOf(ref: string) {
   const r = parseRef(ref);
   if ("error" in r || r.kind !== "chat") {
     throw new Error(`Not done: "${ref}" is not a chat ref.`);
@@ -86,7 +86,7 @@ function chatOf(ref: string) {
 /** A stored chat ref as its source names the chat now (a WhatsApp `@lid` folded to its phone JID). */
 function foldedRefOf(ref: string, messagingOf: MessagingOf) {
   const { chat, source } = chatOf(ref);
-  return `chat:${source}|${messagingOf(source)?.readChatKeyOf()(chat) ?? chat}`;
+  return chatRefOf(source, messagingOf(source)?.readChatKeyOf()(chat) ?? chat);
 }
 
 /** Whether cursor `a` is past `b` in its chat. */
@@ -203,7 +203,7 @@ function checkChange(c: ChatMarksChange) {
 }
 
 /** A message ref's read id, refused when it is not a message of `source`. */
-function readIdOf(ref: string, source: string) {
+export function readIdOf(ref: string, source: string) {
   const r = parseRef(ref);
   if ("error" in r || r.kind !== "message" || r.source !== source) {
     throw new Error(`Not done: "${ref}" is not a message of this chat.`);
