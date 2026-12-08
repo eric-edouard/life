@@ -459,11 +459,14 @@ struct UnreadDivider: View {
 /// `https` link opens only in its app (`.universalLinksOnly`), never Safari, and when it can't, the app's root does.
 struct ChatOpenLink: View {
     /// The server's shown label as is ("Open in WhatsApp" for the exact thread, "Open LINE" for only the app's root),
-    /// the link, and the app's root when the thread may not open.
+    /// the link, and the app's root, which the server sends exactly when the link is `https` (§9.2).
     let open: (label: String, url: URL, fallback: URL?)
 
     var body: some View {
-        if (UIApplication.shared as any InstalledAppProbe).canOpenURL(open.fallback ?? open.url) {
+        // `canOpenURL` of an `https` link is always true, so it says nothing installed: such a link shows only with its root.
+        if let probe = open.fallback ?? (Self.isUniversal(open.url) ? nil : open.url),
+            (UIApplication.shared as any InstalledAppProbe).canOpenURL(probe)
+        {
             OpenInAppLink(open.label, url: open.url)
                 .environment(
                     \.openURL,
@@ -476,9 +479,10 @@ struct ChatOpenLink: View {
 
     /// Opens `url` in its app, else `fallback`. A custom scheme opens as is: `.universalLinksOnly` would refuse it.
     private static func open(_ url: URL, fallback: URL?) {
-        let isUniversal = url.scheme == "https" || url.scheme == "http"
-        UIApplication.shared.open(url, options: isUniversal ? [.universalLinksOnly: true] : [:]) { isOpened in
+        UIApplication.shared.open(url, options: isUniversal(url) ? [.universalLinksOnly: true] : [:]) { isOpened in
             if !isOpened, let fallback { UIApplication.shared.open(fallback) }
         }
     }
+
+    private static func isUniversal(_ url: URL) -> Bool { url.scheme == "https" || url.scheme == "http" }
 }

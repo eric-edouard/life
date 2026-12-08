@@ -866,7 +866,7 @@ adds them as required keys and re-records the `read_chat_list` and `read_chat_pa
 | `owner` {`languages`, `translateInto`} (list) | absent | step 7 (truth schema); `languages` is `null` while his entry has none (nothing translated, §6.1) |
 | `owner.sendsFromHere` (list) | absent | step 3: the caller's `isHisPhone`; false shows "Pair again to send from Messaging" (§5.1) |
 | `languages` (thread `chat`) | absent | step 7: the person's `languages` (1:1) or each member's first, by count (group), from truth; data, never a guess. The phone's one derivation of the chat's language reads it (§6.3) |
-| `open` {`url`, `label`} (list row, thread `chat`) | absent | step 12 (`chatOpenOf`) |
+| `open` {`url`, `label`, `fallback`} (list row, thread `chat`) | absent | step 12 (`chatOpenOf`); `fallback`, the app's root from §9.2's Fallback column, is sent exactly when `url` is `https` (the phone gates and falls back on it), absent for a custom scheme |
 | `signals` (thread `chat`, list rows, `merged[]` entries) | absent | step 5: his `messaging.readReceipts[source]` and `messaging.typing[source]` switches, which decide whether the phone calls `read` and `typing` at all (§10.4, §10.5) |
 | `takes` (thread `chat`) | today's `ChatTakes` from `takes(chat)`: `file`, `mentions`, `reaction`, `reply` only | step 5: `edit`, `unsend`, `typing`, `readReceipts`, `maxText` |
 | `takes` (list rows, `merged[]` entries) | absent | step 5: `{readReceipts}` only, from the same `takes(chat)` (§4.1 "Receipts from the list") |
@@ -2805,18 +2805,21 @@ his phone; not `chatLinkOf`, a handle's link that opens anywhere").
   review) with its row in `networks.test.ts` moved to the root, and the shortfall line in `docs/use/messaging.md`, all
   in PR D.
 
-- The server sends `open: {url, label}`. The label is "Open in WhatsApp" for an exact thread, or "Open WhatsApp" for
-  the app only, so he knows where the tap lands.
+- The server sends `open: {url, label, fallback}`. The label is "Open in WhatsApp" for an exact thread, or "Open WhatsApp" for
+  the app only, so he knows where the tap lands. `fallback` is the table's Fallback root, sent exactly when `url` is
+  `https` (Instagram, LinkedIn): `canOpenURL` of an `https` URL is always true, so the phone gates the button on
+  `canOpenURL(fallback)` and opens `fallback` when `.universalLinksOnly` fails. A custom-scheme `url` carries none.
 - **Tested in PR B** (`sources/networks.test.ts`, case `chat-open-link-exact-or-root`), one row per table line:
   - WhatsApp 1:1 from a phone handle gives `whatsapp://send?phone=<digits>`; an `@lid` handle or a group gives the root;
   - iMessage 1:1 gives `sms:<handle>`, a group `sms:/open?addresses=a,b` from its members' handles;
   - Telegram with a username gives `tg://resolve?domain=<user>`; no username, or a group, gives `tg://`;
   - Messenger 1:1 gives `fb-messenger://user-thread/<id>`; a group the root;
   - Instagram 1:1 with an `instagram:<username>` ghost identifier gives `https://ig.me/m/<username>`; without one, and
-    for a group, `https://www.instagram.com/direct/t/<thread id>/`;
+    for a group, `https://www.instagram.com/direct/t/<thread id>/`; both with `fallback: "instagram://direct-inbox"`;
   - LINE, 1:1 or group, gives `line://`;
   - LinkedIn gives `https://www.linkedin.com/messaging/thread/<id>/` with `<id>` cut from the `urn:li:msg_conversation`
-    portal id;
+    portal id, with `fallback: "linkedin://messaging"`;
+  - `fallback` is present exactly when `url` is `https`, never for a custom scheme;
   - the label is "Open in <app>" exactly when the URL is a thread, "Open <app>" for every root;
   - `chatLinkOf`'s outputs are unchanged (its readers' existing tests pass untouched);
   - `fetch("chat:<source>|<chat>")` (the `fetch` tool, `host/http/tools/memory-read-tools.ts`; test beside its existing
