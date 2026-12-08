@@ -268,7 +268,8 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   sign-in (`connectGoogle`, `host/connect-google.ts`), to Google's APIs (`www.googleapis.com`, `gmail.googleapis.com`,
   `people.googleapis.com`); the sign-in is between this computer and Google, and gog's tokens stay in its file keyring
   on this computer. With the `gmail` source on, requests for each signed-in mailbox's messages (copied into
-  `archive/gmail.sqlite`, `sources/gmail-archive.ts`) and for his Google Contacts' names and handles
+  `archive/gmail.sqlite`, `sources/gmail-archive.ts`), a message's raw copy when Life reads one of its files
+  (`readGmailFileBytes`), and for his Google Contacts' names and handles
   (`sources/google-contacts.ts`). While any of these is set, and at each `connectGoogle`, one cheap read per service
   (Gmail labels, calendars, task lists, one contact) per signed-in account every 5 minutes, proving Google granted what
   was asked; the answers are dropped (his issue life#1667). Nothing goes to Life's developer.

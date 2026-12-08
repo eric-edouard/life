@@ -301,7 +301,9 @@ async function readWhere(
   const found = there.find((e) => e.id === draft.onMessage);
   if (draft.onMessage && !found) {
     throw new Error(
-      `Not done: \`onMessage\` ${draft.onMessage} isn't a message of ${mail ? s.label : name}: give an id from \`read_chats\` for that ${mail ? "mail" : "chat"}.`
+      mail
+        ? `Not done: \`onMessage\` ${draft.onMessage} isn't a message of ${s.label}: give the id \`search\` cites for that mail, after \`msg:${s.name}|\` (\`read_chats\` reads no mail).`
+        : `Not done: \`onMessage\` ${draft.onMessage} isn't a message of ${name}: give an id from \`read_chats\` for that chat.`
     );
   }
   refuseGoneTarget(found, name, now);
@@ -455,7 +457,8 @@ export type HisMail = SentMail & { source: string };
 const HIS_MAIL_DAYS = 14;
 
 /**
- * His own mail to any of a draft's mail addresses (`to`, `cc`) in the last `HIS_MAIL_DAYS`, from every source that
+ * His own mail to any of a draft's recipients (`to`; never only its `cc`: his everyday mail to someone copied in, like
+ * his father, answers nothing) in the last `HIS_MAIL_DAYS`, from every source that
  * reads his sent mail (`readSentTo`: Mail's every account, the Gmail archive's), whichever inbox the draft would go
  * from, newest first, at most `most`; none for a chat draft (a mail draft has a `subject`). Read before a card is asked,
  * so he is never asked to send what he already sent from another inbox (the shop report, 3 Dec 2026), and by the
@@ -463,14 +466,14 @@ const HIS_MAIL_DAYS = 14;
  * says nothing.
  */
 export function readHisMailTo(
-  d: Pick<MessageDraft, "cc" | "subject" | "to"> | undefined,
+  d: Pick<MessageDraft, "subject" | "to"> | undefined,
   now = clock(),
   sources = enabledSources(),
   most = 3
 ): HisMail[] {
   const addresses = d?.subject
-    ? [d.to, d.cc ?? ""]
-        .flatMap((a) => a.split(","))
+    ? d.to
+        .split(",")
         .map((a) => a.trim())
         .filter(isMailAddress)
     : [];

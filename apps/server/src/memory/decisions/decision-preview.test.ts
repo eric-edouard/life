@@ -138,6 +138,20 @@ test("his own mail to a draft: mail drafts only, from every mail source whicheve
   expect(ids({ ...mail, channel: "work-mail" })).toEqual(newest);
   expect(ids({ channel: "whatsapp", to: "ana@example.test" })).toEqual([]);
   expect(ids({ channel: "mail", subject: "Report", to: "Ana" })).toEqual([]);
+  // Only to its recipients, never its cc alone: his mail to his father, copied on a notary's draft, is no reply (8 Dec 2026).
+  const asked: string[][] = [];
+  const cc = [
+    {
+      kind: "mail",
+      name: "gmail",
+      readSentTo: (a: string[]) => {
+        asked.push(a);
+        return [];
+      },
+    },
+  ] as never;
+  readHisMailTo({ ...mail, cc: "bo@example.test" } as never, NOW, cc);
+  expect(asked).toEqual([["ana@example.test"]]);
 });
 
 const baseAsk = (

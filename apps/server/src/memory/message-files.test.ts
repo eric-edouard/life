@@ -72,6 +72,10 @@ test("a file read once shows its description by its ref, also once it is gone; o
   expect(showFiles([event(photo("imessage:at_1"))], known)[0]?.text).toBe(
     "[photo IMG_2910.HEIC, not on this Mac]"
   );
+  // A Gmail file is got from Google when read: not yet read is no "not on this Mac".
+  expect(showFiles([event(photo("gmail:g1#1"))], known)[0]?.text).toBe(
+    "[photo IMG_2910.HEIC]"
+  );
 });
 
 test("a file he deleted is left out of every read that shows it, and the pass that describes files still knows it", () => {
@@ -124,8 +128,8 @@ test("triage: a known ref is not opened, a known hash is copied under its new re
     ],
     [id],
     (f) => {
-      opened.push(f.path);
-      return Promise.resolve(Buffer.from(bytes[f.path] ?? ""));
+      opened.push(f.path ?? "");
+      return Promise.resolve(Buffer.from(bytes[f.path ?? ""] ?? ""));
     }
   );
   expect(opened).toEqual(["/a.heic", "/b.heic", "/c.heic"]);

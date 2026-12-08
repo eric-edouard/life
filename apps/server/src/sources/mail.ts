@@ -382,9 +382,12 @@ function filesOf(part: Part, emlx: string, id: string, at = ""): SourceFile[] {
 }
 
 /** The bytes of the file `ref` cites (`mail:<Message-ID>#<part>`, as `filesOf` makes it) in the .emlx at `emlx`, if it is there. */
-export function emlxPart(emlx: string, ref: string) {
-  let part: Part | undefined = splitPart(rfc822(readFileSync(emlx)));
-  for (const i of ref.slice(ref.lastIndexOf("#") + 1).split(".")) {
+export const emlxPart = (emlx: string, ref: string) =>
+  mimePart(rfc822(readFileSync(emlx)), ref.slice(ref.lastIndexOf("#") + 1));
+/** The bytes of the part at `section` ("2", "2.1": IMAP's numbering) of the raw message `raw` (latin1), if it is there. */
+export function mimePart(raw: string, section: string) {
+  let part: Part | undefined = splitPart(raw);
+  for (const i of section.split(".")) {
     const parts: Part[] | null = childrenOf(part);
     // A message that is not multipart is its own part 1.
     if (parts || i !== "1") {
