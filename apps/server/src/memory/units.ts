@@ -461,11 +461,7 @@ export function callWindowsOf({ at, phoneCall }: SourceEvent) {
 export const isAnsweredCall = ({ phoneCall: call, source }: SourceEvent) =>
   Boolean(call?.answeredElsewhere) ||
   (Boolean(call?.seconds) &&
-    !(
-      call?.history &&
-      call.history.seconds <= 0 &&
-      sourceOf(source).hasTwoCallRecords
-    ));
+    !(call?.history?.seconds === 0 && sourceOf(source).hasTwoCallRecords));
 
 /** Exact cuts use the shared part of two agreeing records (`hasTwoCallRecords`: WhatsApp's). */
 export function callSpanOf(e: SourceEvent) {
