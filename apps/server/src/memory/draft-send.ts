@@ -17,6 +17,7 @@ import { directOf } from "./closeness";
 import { sentIdsOf } from "./decisions/agent-question-lines";
 import {
   draftProblemOf,
+  forwardDigestOf,
   isOneEmoji,
   isSendable,
   type MessageDraft,
@@ -30,8 +31,10 @@ import {
   readVerifiedFile,
   STEP,
 } from "./draft-send-parts";
+import { findMessageIn } from "./message-by-id";
 import { fileKindOf, messageWordsOf } from "./message-files";
 import { OWNER } from "./read-truth";
+import { parseRef } from "./refs";
 import { enabledSources, sourceOf } from "./sources";
 import { oneLineOf, speakerOf } from "./units";
 import { type People, readPeople } from "./who";
@@ -239,6 +242,7 @@ async function readWhere(
     );
   }
   refuseGoneTarget(found, name, now);
+  refuseNotHisMessage(draft.replacesMessage, there, name);
   const stranger = draft.mentions?.find(
     (m) => !there.some((e) => !e.fromMe && e.sender === m.sender)
   );
@@ -277,6 +281,23 @@ function refuseGoneTarget(
   if (found && (found.deleted || found.at > now.toISOString())) {
     throw new Error(
       `Not done: \`onMessage\` ${found.id} was ${found.deleted ? "deleted for everyone" : "sent after this card"}: pick a message still in ${name}.`
+    );
+  }
+}
+
+/** An edit stands only on his own message still in the chat. */
+function refuseNotHisMessage(
+  id: string | undefined,
+  there: SourceEvent[],
+  name: string
+) {
+  if (id === undefined) {
+    return;
+  }
+  const edited = there.find((e) => e.id === id);
+  if (!(edited?.fromMe && !edited.deleted)) {
+    throw new Error(
+      `Not asked: \`replacesMessage\` ${id} isn't a message of his still in ${name}.`
     );
   }
 }
@@ -328,30 +349,73 @@ async function draftToCopyOf(
 }
 
 /**
+ * A forward's draft as its card is asked: the message `forwards` names, copied as it is now (its words, its files'
+ * paths on this Mac), what he deleted applied. Refused when it is gone (deleted, by him or for everyone, or no reader
+ * finds it), when a file of it isn't on this Mac, or when it holds nothing to send.
+ */
+function forwardedOf(
+  draft: MessageDraft & { forwards: NonNullable<MessageDraft["forwards"]> },
+  sources: Descriptor[]
+): MessageDraft {
+  const ref = parseRef(draft.forwards.message);
+  const message = "error" in ref || ref.kind !== "message" ? undefined : ref;
+  const s = sources.find(
+    (x) =>
+      x.name === message?.source && (x.kind === "chat" || x.kind === "mail")
+  );
+  const found = s && message && findMessageIn(s, message.message);
+  if (!found?.found || found.event.deleted) {
+    throw new Error("Not asked: that message was deleted.");
+  }
+  const files = found.event.files ?? [];
+  const away = files.find((f) => !f.path);
+  if (away) {
+    throw new Error(
+      `Not asked: that message's file ${away.name ?? away.ref} isn't on this Mac.`
+    );
+  }
+  const text = messageWordsOf(found.event.text);
+  if (!(text || files.length)) {
+    throw new Error(
+      "Not asked: that message has no words or files to forward."
+    );
+  }
+  return {
+    ...draft,
+    ...(text ? { text } : {}),
+    ...(files.length ? { files: files.map((f) => f.path as string) } : {}),
+  };
+}
+
+/**
  * The draft as it is stored when its card is asked: the one chat it names, on the source `channel` names (`to` a chat
  * key there, or a person with exactly one 1:1 chat there the source can send into, else a chat the source can open: a
  * new 1:1 chat by its id), the message it replies to or reacts to, how many people a group holds, the chat's last messages (`recentOf`), its files as read now, the chat's own refusal of
- * anything it can't take. A send path blocked now (its bridge isn't on this Mac) still stores a text draft, its chat read
+ * anything it can't take. A forward is the message it names, copied now (`forwardedOf`), its digest stamped only when
+ * it is still the one his preview showed; an edit names his own message still in the chat. A send path blocked now (its bridge isn't on this Mac) still stores a text draft, its chat read
  * from the archive alone, with `sendBlocked`: his to copy, never sent. Throws `Not done: …` in words the asking agent can fix.
  */
 export async function resolveDraft(
-  draft: MessageDraft,
+  asked: MessageDraft,
   now = clock(),
   sources = enabledSources()
 ): Promise<StoredDraft> {
   const sending = sources.filter(
     (x): x is Sending => Boolean(x.send) && isSending(x)
   );
-  const s = sending.find((x) => x.name === draft.channel);
+  const s = sending.find((x) => x.name === asked.channel);
   if (!s?.send) {
     throw new Error(
       `Not done: a draft's \`channel\` is the source it goes through: one of ${sending.map((x) => x.name).join(", ") || "none on this Mac"}.`
     );
   }
-  const problem = draftProblemOf(draft, s.kind === "mail" ? "mail" : "chat");
+  const problem = draftProblemOf(asked, s.kind === "mail" ? "mail" : "chat");
   if (problem) {
     throw new Error(`Not done: ${problem}.`);
   }
+  const draft = asked.forwards
+    ? forwardedOf({ ...asked, forwards: asked.forwards }, sources)
+    : asked;
   const block = await s.send.block();
   if (block) {
     return draftToCopyOf(draft, s, s.send, block, now);
@@ -359,6 +423,15 @@ export async function resolveDraft(
   const { chat, name, quoted, recent } = await readWhere(draft, s, s.send, now);
   const { files: paths, ...fields } = draft;
   const files = paths ? await stampFiles(paths) : [];
+  if (
+    draft.forwards &&
+    forwardDigestOf(
+      draft.text ?? "",
+      files.map((f) => f.stamp.sha256)
+    ) !== draft.forwards.digest
+  ) {
+    throw new Error("Not asked: that message changed since you previewed it.");
+  }
   const people = chat ? (s.send.people?.(chat) ?? 0) : 0;
   const stored: StoredDraft = {
     ...fields,

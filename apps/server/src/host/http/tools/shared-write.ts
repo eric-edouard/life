@@ -7,6 +7,7 @@ import { askedOrPreviewOf } from "../../../memory/decisions/decision-preview";
 import type { DecisionRequest } from "../../../memory/decisions/decision-request";
 import { askDeepLinkOf } from "../../../memory/refs";
 import type { MainSessionAct } from "../../../records/main-session-wire";
+import { withDraftFilesOf } from "../../draft-files";
 import type { Caller, ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
 
 // A shared write: one of the writes both the connector and the desk's door offer (`correct_memory`, `tell_life`…), one
@@ -89,13 +90,15 @@ export const inputAt = (input: z.ZodObject, at?: SurfaceInput) =>
 /**
  * A card asked from the connector: his token's as his own (`owner`), at once; a paired agent's as its, previewed first
  * like any agent's (asked only when repeated unchanged with its preview's digest, `previewed`), with a `cursor` for its
- * answer. A withdraw or keep is never previewed.
+ * answer. Its draft's uploads are copied to draft files first (`withDraftFilesOf`). A withdraw or keep is never previewed.
  */
 async function askCardAtConnector(
   agent: string | undefined,
-  { keep, withdraw, why, ...ask }: Card,
+  { keep, withdraw, why, draft, ...card }: Card,
   previewed: string | undefined
 ) {
+  const files = withDraftFilesOf(draft, agent);
+  const ask = files ? { ...card, draft: files } : card;
   // Taken before the ask, so its answer is past the cursor.
   const cursor = agent && decisionCursorOf(clock());
   const asked = await askedOrPreviewOf(

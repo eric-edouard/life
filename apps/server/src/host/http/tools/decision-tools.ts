@@ -10,6 +10,7 @@ import { editDraftByHand } from "../../../memory/hand-edit";
 import { isoDateTime } from "../../../records/fields";
 import { answerWithResult } from "../../answer-result";
 import { AFTER_ANSWER, afterAnswer } from "../../answer-undo";
+import { ConnectorDraft } from "../../draft-files";
 import { readInbox } from "../../inbox";
 import { readThread } from "../../life-thread";
 import { connectorTool, IfNot, isHisRead } from "../mcp-tool";
@@ -24,7 +25,7 @@ import { connectorWriteOf, sharedWrite } from "./shared-write";
  */
 export const REQUEST_DECISION = sharedWrite({
   access: "reversible",
-  connector: { omit: ["said"] },
+  connector: { fields: { draft: ConnectorDraft.optional() }, omit: ["said"] },
   doorRoles: ["caretaker", "main", "worker"],
   input: DecisionRequest.extend({
     previewed: z

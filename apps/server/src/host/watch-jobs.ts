@@ -22,6 +22,7 @@ import { syncAppointments } from "./appointments-calendar";
 import { afterLinked } from "./bridges";
 import { describePhotos } from "./describe-photos";
 import { lookForAccessDone, lookForPaymentsDone } from "./done-seen";
+import { sweepDraftFiles } from "./draft-files";
 import { lookForMatterWaitsLogged } from "./matter-waits";
 import { lockReport, sendReport } from "./report";
 import { sampleResources } from "./resource-sample";
@@ -212,6 +213,15 @@ function describeEvery() {
   );
 }
 
+/** The draft files no card holds, swept each hour (`sweepDraftFiles`). */
+function sweepDraftFilesEvery() {
+  try {
+    sweepDraftFiles();
+  } catch (e) {
+    log("run.error", { ...errorOf(e as Error), step: "watch.draft-files" });
+  }
+}
+
 /** Each timed job and how often it runs, in the order the watcher starts them. */
 export const WATCH_JOBS = [
   { every: MIN, run: minute },
@@ -219,4 +229,5 @@ export const WATCH_JOBS = [
   { every: DESCRIBE_EVERY, run: describeEvery },
   { every: HOUR, run: picturesEvery },
   { every: APPOINTMENTS_EVERY, run: appointmentsEvery },
+  { every: HOUR, run: sweepDraftFilesEvery },
 ];

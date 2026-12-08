@@ -72,6 +72,23 @@ export const CHANGES = [
 /** Whether `changed` says the card is a redraft (`edit:tap` or `edit:words`). */
 export const isRedraftOf = (changed: readonly string[] | undefined) =>
   changed?.some((c) => c.startsWith("edit:")) === true;
+/** Draft parts no card carries until his phone draws them (it reads only `text`): PR D deletes this, its words and its test. */
+const UNTIL_THE_PHONE_DRAWS = ["bubbles"] as const;
+/** Draft parts only his typed card carries, for good: a forward, an edit of his own message. */
+const TYPED_ONLY = ["forwards", "replacesMessage"] as const;
+
+/** Why a card can't carry its draft's parts (`UNTIL_THE_PHONE_DRAWS`, `TYPED_ONLY`), in whole words; none when it can. */
+export function draftPartsRefusalOf(
+  d: MessageDraft | undefined
+): string | undefined {
+  if (UNTIL_THE_PHONE_DRAWS.some((k) => d?.[k] !== undefined)) {
+    return "Not asked: this draft kind needs the phone update.";
+  }
+  if (TYPED_ONLY.some((k) => d?.[k] !== undefined)) {
+    return "Not asked: a typed card is asked only from his phone's Life app.";
+  }
+}
+
 /** What an asker gives (`requestDecision`, the connector's `request_decision`): an `asked` line less what Life stamps. */
 export const Ask = z
   .object({

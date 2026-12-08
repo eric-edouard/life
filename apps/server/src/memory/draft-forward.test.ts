@@ -1,0 +1,191 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { appendJsonl } from "../core/files";
+import { digest } from "../core/hash";
+import { Correction } from "../records/observation";
+import type { SourceEvent } from "../records/source";
+import { takesProblemOf } from "../sources/chat-takes";
+import type { Descriptor, SendPath } from "../sources/contract";
+import { DECISIONS } from "./decisions/agent-question-lines";
+import { requestDecision } from "./decisions/agent-questions";
+import { forwardDigestOf, type MessageDraft } from "./draft";
+import { resolveDraft } from "./draft-send";
+import { CORRECTIONS } from "./memory-files";
+
+// A forward (D11): a typed card into the target chat whose words and files Life copies from the message it names when the
+// card is asked, only while they are still what his preview showed.
+
+const NOW = new Date("2026-11-18T09:00:00.000Z");
+const dir = mkdtempSync(join(tmpdir(), "forward-"));
+const photo = join(dir, "boat.jpg");
+writeFileSync(photo, "made-up jpeg bytes");
+const photoSha = digest("sha256", Buffer.from("made-up jpeg bytes"), 64);
+
+const message = (over: Partial<SourceEvent> = {}): SourceEvent => ({
+  at: "2026-11-17T08:00:00.000Z",
+  chat: "66812345678@s.whatsapp.net",
+  chatName: "Test Mai",
+  files: [{ mime: "image/jpeg", name: "boat.jpg", path: photo, ref: "f1" }],
+  fromMe: false,
+  id: "wa-1",
+  sender: "66812345678@s.whatsapp.net",
+  source: "whatsapp",
+  text: "Boat leaves at 7",
+  ...over,
+});
+
+const TAKES = { file: true, mentions: false, reaction: false, reply: false };
+
+/** A made-up chat source: its messages, found by id, and a send path that holds every `!` room. */
+const chatSource = (
+  name: string,
+  events: () => SourceEvent[],
+  refusal: SendPath["refusal"] = async () => undefined
+): Descriptor => ({
+  kind: "chat",
+  label: name,
+  messageAt: (id) => {
+    const e = events().find((x) => x.id === id);
+    return e && { first: e.at, last: e.at };
+  },
+  name: name as never,
+  read: () => events(),
+  send: {
+    block: async () => undefined,
+    holds: (chats) => chats.filter((c) => c.startsWith("!")),
+    limitMs: () => 1000,
+    refusal,
+    send: async () => ["$ev"],
+    takes: () => TAKES,
+  },
+  silentAfter: 0,
+});
+
+const room: SourceEvent = {
+  at: "2026-11-10T12:00:00.000Z",
+  chat: "!kit:life.local",
+  chatName: "Test Kit",
+  fromMe: false,
+  id: "ln-1",
+  sender: "Test Kit",
+  source: "line",
+  text: "hi",
+};
+
+let source = message();
+const whatsapp = chatSource("whatsapp", () => [source]);
+const forward = (digestShown: string, over: Partial<MessageDraft> = {}) => ({
+  channel: "line",
+  forwards: { digest: digestShown, message: "msg:whatsapp|wa-1" },
+  to: "!kit:life.local",
+  ...over,
+});
+const shown = forwardDigestOf("Boat leaves at 7", [photoSha]);
+
+beforeEach(() => {
+  source = message();
+});
+afterEach(() => rmSync(CORRECTIONS, { force: true }));
+
+test("forward-copies-at-ask: a WhatsApp message forwards into a LINE chat, its words and files copied and stamped at ask; a source changed since the preview is refused", async () => {
+  const line = chatSource("line", () => [room]);
+  const stored = await resolveDraft(forward(shown), NOW, [whatsapp, line]);
+  expect(stored).toMatchObject({
+    channel: "line",
+    chat: "!kit:life.local",
+    forwards: { digest: shown, message: "msg:whatsapp|wa-1" },
+    text: "Boat leaves at 7",
+    to: "Test Kit",
+  });
+  expect(stored.files?.map((f) => f.sha256)).toEqual([photoSha]);
+  // Edited after the ask: the card keeps what was copied.
+  source = message({ text: "Boat leaves at 8" });
+  expect(stored.text).toBe("Boat leaves at 7");
+  // Edited between the preview and the ask: refused.
+  await expect(
+    resolveDraft(forward(shown), NOW, [whatsapp, line])
+  ).rejects.toThrow("Not asked: that message changed since you previewed it");
+});
+
+test("a forward of a message he deleted, or one no reader finds, is refused", async () => {
+  const line = chatSource("line", () => [room]);
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: NOW.toISOString(),
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: ["msg:whatsapp|wa-1"],
+      said: "0123456789abcdef",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
+  await expect(
+    resolveDraft(forward(shown), NOW, [whatsapp, line])
+  ).rejects.toThrow("Not asked: that message was deleted");
+  rmSync(CORRECTIONS, { force: true });
+  await expect(
+    resolveDraft(
+      forward(shown, {
+        forwards: { digest: shown, message: "msg:whatsapp|wa-9" },
+      }),
+      NOW,
+      [whatsapp, line]
+    )
+  ).rejects.toThrow("Not asked: that message was deleted");
+});
+
+test("a forward with files into a chat that takes none is refused with words; a text-only one is asked", async () => {
+  const noFiles = chatSource(
+    "line",
+    () => [room],
+    async (o) => takesProblemOf(o, { ...TAKES, file: false })
+  );
+  await expect(
+    resolveDraft(forward(shown), NOW, [whatsapp, noFiles])
+  ).rejects.toThrow("line can't send this: this chat takes no files");
+  source = message({ files: undefined });
+  expect(
+    await resolveDraft(forward(forwardDigestOf("Boat leaves at 7", [])), NOW, [
+      whatsapp,
+      noFiles,
+    ])
+  ).toMatchObject({ text: "Boat leaves at 7" });
+});
+
+test("agent card with bubbles refused, and forwards or replacesMessage on a card that is not typed", async () => {
+  rmSync(DECISIONS, { force: true });
+  const ask = (draft: object) =>
+    requestDecision(
+      "planner",
+      {
+        context: "Mai asked when the boat leaves.",
+        deadline: new Date(NOW.getTime() + 2 * 3_600_000).toISOString(),
+        draft: { channel: "line", to: "!kit:life.local", ...draft },
+        links: [],
+        onSilence: null,
+        options: [
+          { id: "send", label: "Send", outgoing: true },
+          { icon: "drop", id: "drop", label: "Don't send" },
+        ],
+        question: "Send this to Kit?",
+        title: "To Kit",
+      },
+      NOW
+    );
+  await expect(ask({ bubbles: ["Boat at 7", "See you"] })).rejects.toThrow(
+    "Not asked: this draft kind needs the phone update"
+  );
+  await expect(ask({ forwards: forward(shown).forwards })).rejects.toThrow(
+    "Not asked: a typed card is asked only from his phone's Life app"
+  );
+  await expect(
+    ask({ replacesMessage: "ln-2", text: "Boat at 7" })
+  ).rejects.toThrow(
+    "Not asked: a typed card is asked only from his phone's Life app"
+  );
+});
