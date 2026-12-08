@@ -39,6 +39,20 @@ export function gogKeyringPassword(): string | undefined {
   return kept || undefined;
 }
 
+/** The flags Life passes gog that take no value; every other is written `--name=value`. */
+const BOOLEAN_FLAGS = new Set([
+  "--all-day",
+  "--check",
+  "--force",
+  "--force-consent",
+  "--ids-only",
+  "--no-reminders",
+  "--readonly",
+  "--show-completed",
+  "--show-deleted",
+  "--show-hidden",
+]);
+
 /** The client Life's OAuth credentials and tokens live under (gog's `--client`), unless a process names its own. */
 export const gogClient = () => process.env.GOG_CLIENT?.trim() || "life";
 
@@ -69,22 +83,22 @@ export function gogCall(
     ...(signingIn ? [] : ["--no-input"]),
   ];
   // gog reads any word starting with "-" as a flag (Gmail's query "-in:drafts" read as `-i`): from the first value
-  // that does, every flag goes first and the values after "--". Life's own flags are always `--name[=value]`: a
-  // `--name value` there would lose its value behind "--", so it is refused.
-  const at = args.findIndex((a) => a.startsWith("-") && !a.startsWith("--"));
+  // that does, every flag goes first and the values after "--". Life's own flags are always `--name=value` or one of
+  // `BOOLEAN_FLAGS`: a `--name value` would lose its value behind "--", so it is refused on every call.
+  const isFlag = (a: string) => a.startsWith("--");
+  const split = args.find(
+    (a) => isFlag(a) && !a.includes("=") && !BOOLEAN_FLAGS.has(a)
+  );
+  if (split) {
+    throw new Error(
+      `gog: write ${split} as --name=value: its value would be cut off behind "--".`
+    );
+  }
+  const at = args.findIndex((a) => a.startsWith("-") && !isFlag(a));
   if (at < 0) {
     return [["gog", kind, ...args, ...own], { env }];
   }
   const rest = args.slice(at);
-  const isFlag = (a: string) => a.startsWith("--");
-  const split = rest.findIndex(
-    (a, i) => isFlag(a) && !a.includes("=") && !isFlag(rest[i + 1] ?? "--")
-  );
-  if (split >= 0) {
-    throw new Error(
-      `gog: write ${rest[split]} as --name=value: its value would be cut off behind "--".`
-    );
-  }
   return [
     [
       "gog",
