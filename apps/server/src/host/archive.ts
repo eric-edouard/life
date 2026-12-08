@@ -8,7 +8,7 @@ import { errorOf } from "../core/log-line";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { isAppArchive, WINDOWS } from "../core/platform";
 import { exec, readRunning } from "../core/proc";
-import { openReadOnly, openWritable } from "../core/sqlite";
+import { backUpDb, openReadOnly, openWritable } from "../core/sqlite";
 import { ownerNamesOf } from "../memory/arrival-intake";
 import { loadTruth } from "../memory/read-truth";
 import { ARCHIVED, type Archived, keptStores } from "../memory/sources";
@@ -22,7 +22,6 @@ import {
 import { NETWORKS } from "../sources/networks";
 import { copyWhatsapp, WHATSAPP_SCHEMA } from "../sources/whatsapp";
 import { importWhatsappExports } from "../sources/whatsapp-export";
-import { backUpDb } from "./export";
 
 // Keeps every message the Mac's WhatsApp app receives, and every LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges
 // hold, before a delete for everyone wipes it, and every version of each Apple Note, which Notes overwrites in place.

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { DESK_STORE, DESK_WRITTEN } from "../../core/paths";
-import { openDesk } from "../store/desk-store";
+import { openDesk } from "../store/desk-writes";
 import { openEntry } from "./thread-entries";
 
 // long-poll-wait (6 Dec 2026): a held `ask.received` poll hears a new ask by the desk's stamp, written once it is stored.

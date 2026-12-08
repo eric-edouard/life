@@ -11,7 +11,7 @@ import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
 import { register } from "./door/agent-actions";
-import { type Desk, openDesk } from "./store/desk-store";
+import { type Desk, openDesk } from "./store/desk-writes";
 import { fakeRuntime } from "./test-support/fake-runtime";
 import { ticking } from "./test-support/test-ticker";
 

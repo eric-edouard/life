@@ -25,7 +25,7 @@ import {
   eventFilterOf,
   type WaitFilter,
 } from "../../records/registered-agent";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 import { MAIN_QUESTION } from "./main-questions";
 
 // The wait contract's rules (docs: the desk spec, section 6), pure: rows and the time in, a decision out. The clock

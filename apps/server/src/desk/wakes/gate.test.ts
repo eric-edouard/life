@@ -21,7 +21,7 @@ import { replyHourOf } from "../../memory/exchange-counts";
 import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as run from "../../memory/run";
-import { openDesk } from "../store/desk-store";
+import { openDesk } from "../store/desk-writes";
 import {
   effectsOf,
   type GateReadings,

@@ -10,8 +10,8 @@ import {
   requestDecision,
 } from "../memory/decisions/agent-questions";
 import { rateDecision } from "../memory/decisions/decision-after-answer";
-import { openDesk } from "./store/desk-store";
-import { marksLinesOf } from "./store/packet-records";
+import { marksLinesOf } from "./packet-records";
+import { openDesk } from "./store/desk-writes";
 
 // His marks on an agent's cards reach its next turn. Made-up card and agent.
 

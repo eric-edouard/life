@@ -4,8 +4,9 @@ import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { APP_FOLDERS } from "../../core/platform";
+import { SCHEMA } from "../../desk-store/desk-schema";
 import { NOT_MIGRATED } from "../../desk-store/desk-shape";
-import { openDesk, SCHEMA } from "./desk-store";
+import { openDesk } from "./desk-writes";
 import { stepDecisionTables } from "./store-step";
 
 // The decision tables' store step (6 Dec 2026), deleted with it once run on his store.

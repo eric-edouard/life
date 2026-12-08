@@ -1,5 +1,5 @@
 import { tick } from "../desk-clock";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 
 /**
  * The desk ticking for a test, as its clock does (`tick` without its polls) every `everyMs`, one tick at a

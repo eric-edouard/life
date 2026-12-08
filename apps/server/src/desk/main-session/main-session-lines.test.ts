@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { MainSessionLine } from "../../records/main-session-wire";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 import { hearAnswer, stepOf } from "./main-session-lines";
 
 test("a search step never shows its query (it may hold an address or a number)", () => {

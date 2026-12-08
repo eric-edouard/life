@@ -5,8 +5,18 @@ import { DESK_STORE, LIFE_STATE_DIR } from "../../core/paths";
 import { isAppState } from "../../core/platform";
 import { commitPaths } from "../../core/proc";
 import { settings } from "../../core/settings";
-import { openWritable } from "../../core/sqlite";
+import { backUpDb, openWritable } from "../../core/sqlite";
 import { agentHomeOf, filtersOf } from "../../desk-store/desk-read";
+import {
+  AGENT_INDEXES,
+  AGENT_TABLE,
+  DECISION_TABLES,
+  MATTER_WORK_TABLE,
+  MOVE_TABLES,
+  ONE_AGENT_PER_ROLE,
+  SCHEMA,
+  TURN_INPUT_TABLE,
+} from "../../desk-store/desk-schema";
 import {
   GITHUB_WAIT_ROWS,
   hasColumn,
@@ -24,18 +34,7 @@ import {
   isBeforeTurnModel,
   isBeforeTurnSearchCost,
 } from "../../desk-store/desk-shape";
-import { backUpDb } from "../../host/export";
 import type { EventFilter } from "../../records/registered-agent";
-import {
-  AGENT_INDEXES,
-  AGENT_TABLE,
-  DECISION_TABLES,
-  MATTER_WORK_TABLE,
-  MOVE_TABLES,
-  ONE_AGENT_PER_ROLE,
-  SCHEMA,
-  TURN_INPUT_TABLE,
-} from "./desk-store";
 
 // The desk's store steps (.claude/rules/memory.md, "A rename or a new field backfills"), each with its own check and its own dated
 // copy. `stepStore`, of the agents and matters plan (PR 1): an agent becomes an identity and a session, and its subject,

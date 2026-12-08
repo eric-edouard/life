@@ -19,7 +19,7 @@ import {
   withdrawOpenDecisions,
 } from "./door/agent-actions";
 import { start } from "./door/agent-changes";
-import { endWhenIdle, moveAssignment } from "./store/desk-store";
+import { endWhenIdle, moveAssignment } from "./store/desk-writes";
 import {
   advance,
   pastFirstDecision,

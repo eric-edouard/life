@@ -38,7 +38,7 @@ import {
   writeNotes,
   writeSubject,
 } from "./door/agent-actions";
-import { type Desk, openDesk, writeWait } from "./store/desk-store";
+import { type Desk, openDesk, writeWait } from "./store/desk-writes";
 import {
   ANA,
   advance,

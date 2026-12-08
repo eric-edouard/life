@@ -78,6 +78,14 @@
         "patterns": ["apps/server/src/host/**"]
       },
       {
+        "name": "runtime-contract",
+        "patterns": ["apps/server/src/desk/runtimes/contract.ts"]
+      },
+      {
+        "name": "desk-store-writes",
+        "patterns": ["apps/server/src/desk/store/**"]
+      },
+      {
         "name": "desk",
         "patterns": ["apps/server/src/desk/**"]
       }
@@ -176,6 +184,21 @@
         ]
       },
       {
+        "from": "runtime-contract",
+        "allow": ["core"]
+      },
+      {
+        "from": "desk-store-writes",
+        "allow": [
+          "core",
+          "records",
+          "memory",
+          "events",
+          "desk-store",
+          "runtime-contract"
+        ]
+      },
+      {
         "from": "desk",
         "allow": [
           "core",
@@ -190,7 +213,9 @@
           "records",
           "host",
           "events",
-          "desk-store"
+          "desk-store",
+          "desk-store-writes",
+          "runtime-contract"
         ]
       }
     ]

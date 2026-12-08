@@ -28,7 +28,7 @@ import {
   tellMatter,
 } from "./main-session/main-session-handed-work";
 import { hisWordsIn } from "./main-session/main-session-turn-state";
-import { hisDraftChangesOf } from "./store/packet-records";
+import { hisDraftChangesOf } from "./packet-records";
 import {
   advance,
   decisionFields,

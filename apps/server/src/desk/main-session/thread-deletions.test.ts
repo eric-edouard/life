@@ -23,7 +23,7 @@ import {
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
-import { openDesk } from "../store/desk-store";
+import { openDesk } from "../store/desk-writes";
 import { askedOf, setup } from "../test-support/test-desk";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 

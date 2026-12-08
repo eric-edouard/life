@@ -15,7 +15,7 @@ import type { MatterView } from "../../memory/matters/matters";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/who";
 import { dayNow } from "../../memory/zones";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 
 /** Whether a matter (`isOnMatter`) was moved by him from `agent` to another agent (decision 78): that agent's alone, whoever's project it is, its holder stopped too. */
 function isMovedAwayOf(

@@ -18,7 +18,7 @@ import {
   hisWordsIn,
 } from "../main-session/main-session-turn-state";
 import { readSpokenAsk } from "../main-session/spoken-ask-intake";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 
 // `open_matter` on the desk door (#2443): replaces `promote` and one-off projects with strictly less power.
 // Opens a matter directly from the owner's verbatim words (via `said` on a main-session turn, or a received

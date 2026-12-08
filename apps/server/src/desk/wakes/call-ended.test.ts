@@ -29,7 +29,7 @@ import {
 } from "../desk-clock";
 import { openAssignment } from "../door/agent-actions";
 import { DEFAULT_SETTLE_MS } from "../door/agent-wait";
-import { openDesk, writeWait } from "../store/desk-store";
+import { openDesk, writeWait } from "../store/desk-writes";
 import {
   ANA,
   advance,

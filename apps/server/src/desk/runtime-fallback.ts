@@ -7,7 +7,7 @@ import {
   runtimeBlocksOf,
   unfinishedMoves,
 } from "../desk-store/move-read";
-import { type Desk, forgetShownSteps } from "./store/desk-store";
+import { type Desk, forgetShownSteps } from "./store/desk-writes";
 
 // The runtime fallback (the owner's word of 22 Nov 2026: a new user may have no Claude or Codex, and everything must
 // still work through pi). A start is refused only when pi can't run either; an agent with no session yet whose runtime

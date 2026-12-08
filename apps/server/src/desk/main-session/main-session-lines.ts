@@ -19,7 +19,7 @@ import {
 } from "../../records/answer-blocks";
 import type { MainSessionLine } from "../../records/main-session-wire";
 import type { Update } from "../runtimes/contract";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 
 // What a main session's turn shows his phone beside its words (`main-session.ts`): a step for each tool call, written by
 // code from the tool and its arguments, and each block once it passed its checks.

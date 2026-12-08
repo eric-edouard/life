@@ -1,7 +1,7 @@
 import { readRun } from "../../apify/backend";
 import type { AssignmentRow } from "../../desk-store/desk-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 import { assignmentDecisionsOf } from "./agent-actions";
 
 // The door's Apify read (his word of 22 Nov 2026), free: a run his yes started on one of the agent's own cards. No door tool starts a run: only his pick of a card's `runs` option does

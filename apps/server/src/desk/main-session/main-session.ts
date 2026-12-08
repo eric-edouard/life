@@ -26,7 +26,7 @@ import {
 } from "../role-agents";
 import { runnableAgentOf } from "../runtime-fallback";
 import { PrePromptCancelled } from "../runtimes/contract";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 import {
   carriedOf,
   compactSession,

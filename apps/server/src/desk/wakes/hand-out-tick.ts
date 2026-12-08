@@ -20,7 +20,7 @@ import {
 import { loadTruth } from "../../memory/read-truth";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { hasAsked, openAssignment } from "../door/agent-actions";
-import { type Desk, saveCursor } from "../store/desk-store";
+import { type Desk, saveCursor } from "../store/desk-writes";
 import {
   handOutOf,
   isDecisionOverdue,

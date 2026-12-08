@@ -3,7 +3,7 @@ import { digest } from "../../core/hash";
 import { isOwnLife } from "../../core/platform";
 import { readSettings } from "../../core/settings";
 import { briefText } from "../../models/prompt-parts";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 import { sendT3, type T3, t3Of } from "./t3-seat";
 
 // Life work (his word of 5 Dec 2026): on the Life of the one who builds it (`desk.lifeWork`), a bug he reports or a

@@ -12,7 +12,7 @@ import { readRegisteredAgents } from "../host/registered-agents";
 import { CORRECTIONS } from "../memory/memory-files";
 import { register } from "./door/agent-actions";
 import { start } from "./door/agent-changes";
-import { type Desk, openDesk, saveCursor } from "./store/desk-store";
+import { type Desk, openDesk, saveCursor } from "./store/desk-writes";
 import { fakeRuntime } from "./test-support/fake-runtime";
 import {
   matterView,

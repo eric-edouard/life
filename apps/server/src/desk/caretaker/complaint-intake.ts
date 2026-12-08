@@ -20,7 +20,7 @@ import {
 import { locate } from "../../memory/quote-check";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
 import { roleAssignmentOf, roleStartBlockOf } from "../role-agents";
-import { COMPLAINTS_CURSOR, type Desk, saveCursor } from "../store/desk-store";
+import { COMPLAINTS_CURSOR, type Desk, saveCursor } from "../store/desk-writes";
 import { queue } from "../wakes/event-queue";
 import { caretakerBriefOf } from "./caretaker-brief";
 

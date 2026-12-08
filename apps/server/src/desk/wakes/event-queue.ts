@@ -14,7 +14,7 @@ import {
   type EventFilter,
   eventFilterOf,
 } from "../../records/registered-agent";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 
 // Queueing an agent's events (the desk's clock, `desk-clock.ts`, polls): the one insert, which assignment of each agent an
 // event wakes (`routeOf`), and the poll of the event channels a wait names.

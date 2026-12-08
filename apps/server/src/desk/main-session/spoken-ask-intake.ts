@@ -26,7 +26,7 @@ import {
   readSpokenAsksCursor,
   recordToldWork,
   saveSpokenAsksCursor,
-} from "../store/desk-store";
+} from "../store/desk-writes";
 import { queue } from "../wakes/event-queue";
 import { askMainSession, isAsking } from "./main-session";
 import {

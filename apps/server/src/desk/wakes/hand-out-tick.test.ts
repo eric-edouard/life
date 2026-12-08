@@ -32,7 +32,7 @@ import {
   register,
   withdrawOpenDecisions,
 } from "../door/agent-actions";
-import { recordHandedWork } from "../store/desk-store";
+import { recordHandedWork } from "../store/desk-writes";
 import {
   asgOf,
   decisionFields as fields,

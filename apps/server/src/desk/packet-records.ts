@@ -1,4 +1,4 @@
-import { clock } from "../../core/clock";
+import { clock } from "../core/clock";
 import {
   type AgentRow,
   type AssignmentRow,
@@ -10,17 +10,17 @@ import {
   openAssignments,
   readNotes,
   resolveNotesPath,
-} from "../../desk-store/desk-read";
-import { toldOnMatterOf } from "../../host/matter-talk-read";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { isPending } from "../../memory/draft-contest";
-import { intentionsNow } from "../../memory/instructions";
-import { oneMatter } from "../../memory/matters/matter-list";
-import { matterOfSteps } from "../../memory/matters/matter-steps";
-import type { MatterView } from "../../memory/matters/matters";
-import { clip } from "../../memory/units";
-import { firstTurnOf } from "../first-turns";
-import type { Desk } from "./desk-store";
+} from "../desk-store/desk-read";
+import { toldOnMatterOf } from "../host/matter-talk-read";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import { isPending } from "../memory/draft-contest";
+import { intentionsNow } from "../memory/instructions";
+import { oneMatter } from "../memory/matters/matter-list";
+import { matterOfSteps } from "../memory/matters/matter-steps";
+import type { MatterView } from "../memory/matters/matters";
+import { clip } from "../memory/units";
+import { firstTurnOf } from "./first-turns";
+import type { Desk } from "./store/desk-writes";
 
 // What a packet holds beside its own matter (the v4.1 plan): the standing intention an assignment is anchored on
 // (`openIntentions`), the records of the other work under the same project (read-only, never their sessions), and the

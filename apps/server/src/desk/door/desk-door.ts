@@ -24,7 +24,7 @@ import {
 } from "../main-session/main-session-outside";
 import { isReadingThisLife } from "../runtimes/connector-reads";
 import { readSendFacts } from "../runtimes/host-sessions";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 import { spendingStopInTurn } from "../wakes/spending-stop";
 import { keyOf, writeDoorFile } from "./door-keys";
 import { doorServer } from "./door-mcp";

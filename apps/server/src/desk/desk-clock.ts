@@ -82,11 +82,11 @@ import { compactMainSession } from "./main-session/main-session";
 import { readMainBrief } from "./main-session/main-session-prompt";
 import { receiveSpokenAsks } from "./main-session/spoken-ask-intake";
 import { blankDeletedThreadEntries } from "./main-session/thread-deletions";
+import { resumedRecordOf } from "./packet-records";
 import { standUp } from "./role-agents";
 import { blockOf, runnableAgentOf } from "./runtime-fallback";
 import { PrePromptCancelled } from "./runtimes/contract";
-import { type Desk, saveCursor } from "./store/desk-store";
-import { resumedRecordOf } from "./store/packet-records";
+import { type Desk, saveCursor } from "./store/desk-writes";
 import {
   codingFolderOf,
   isSessionElsewhere,

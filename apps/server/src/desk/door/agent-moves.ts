@@ -50,7 +50,7 @@ import {
 } from "../runtime-fallback";
 import { AGENT_CONTEXT_TOKENS } from "../runtimes/contract";
 import { keepOutAtOf } from "../runtimes/tool-results";
-import { type Desk, endWhenIdle, moveAssignment } from "../store/desk-store";
+import { type Desk, endWhenIdle, moveAssignment } from "../store/desk-writes";
 import { insertAgent } from "./agent-actions";
 
 // A move (decision 78, his `hand_over`): a matter's assignment to a new agent on another runtime or to the agent he

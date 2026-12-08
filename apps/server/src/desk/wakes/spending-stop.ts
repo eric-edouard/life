@@ -19,7 +19,7 @@ import { spendOfTurn, type TurnSpent } from "../../memory/spends";
 import { readPeople } from "../../memory/who";
 import { dayNow } from "../../memory/zones";
 import { briefText } from "../../models/prompt-parts";
-import type { Desk } from "../store/desk-store";
+import type { Desk } from "../store/desk-writes";
 
 // Per-assignment spending-stop evaluation and wait binding (`spending_stop_decision`): holds non-answer wakes only while
 // a visible approval card for this exact assignment is open, and raises the stop only on his visible approval of that

@@ -1,4 +1,4 @@
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import {
   constants,
@@ -17,8 +17,8 @@ import { sha256Of } from "../core/hash";
 import { DESK_STORE, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { expand, SETTINGS } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
-import { notesOutsideOf, resolveNotesPath } from "../desk-store/desk-read";
-import { isBeforeAssignments } from "../desk-store/desk-shape";
+import { notesOutsideOf } from "../desk-store/desk-read";
+import { rehomeRestoredDeskNotes } from "../desk-store/store-copies";
 import { ARCHIVED } from "../memory/sources";
 import { ARCHIVE, archiveDb } from "../sources/archived";
 import { storeFiles } from "../sources/voice-server/voice-store";
@@ -377,47 +377,6 @@ function readRestoredAgentsRepo(stateDir: string) {
     join(stateDir, "settings.json")
   )?.desk?.agentsRepo;
   return raw ? expand(raw) : undefined;
-}
-
-/**
- * Rehomes absolute `assignment.notes_path` values in the staged desk store for the target install root
- * (opened in rollback-journal mode so no WAL side files are created before the store is renamed in place).
- */
-function rehomeRestoredDeskNotes(
-  store: string,
-  stateDir: string,
-  agentsRepo?: string
-) {
-  if (!existsSync(store)) {
-    return;
-  }
-  const db = new Database(store);
-  try {
-    if (isBeforeAssignments(db)) {
-      return;
-    }
-    const rows = db
-      .query<{ id: string; notes_path: string }, []>(
-        "select id, notes_path from assignment"
-      )
-      .all();
-    const update = db.prepare(
-      "update assignment set notes_path = ? where id = ?"
-    );
-    db.transaction(() => {
-      for (const row of rows) {
-        const rehomed = resolveNotesPath(row.notes_path, {
-          agentsRepo,
-          stateDir,
-        });
-        if (rehomed !== row.notes_path) {
-          update.run(rehomed, row.id);
-        }
-      }
-    }).immediate();
-  } finally {
-    db.close();
-  }
 }
 
 /**
