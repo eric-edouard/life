@@ -186,6 +186,7 @@ export function earlierCallNotices(
   read: (from: Date, until: Date, chats: string[]) => SourceEvent[]
 ) {
   const earlier: SourceEvent[] = [];
+  const alreadyRead = new Set(events.map((e) => e.id));
   const open = neededCallHistory(events, notices, within);
   let edge = start;
   while (open.size) {
@@ -217,7 +218,10 @@ export function earlierCallNotices(
       if (head.at - at >= CALL_CONTEXT) {
         open.delete(key);
       } else {
-        earlier.push(event);
+        // A long call already read (it ended inside the window) still extends its chain, but is not read twice.
+        if (!alreadyRead.has(event.id)) {
+          earlier.push(event);
+        }
         head.at = at;
       }
     }

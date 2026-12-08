@@ -393,6 +393,33 @@ test("default LINE poll recovers a long call by hangup and keeps its chat partic
   }
 });
 
+test("line-long-call-before-context-read-once: a long LINE call that began before the context window is read once", async () => {
+  const pollAt = Date.parse("2026-11-25T12:00:00Z");
+  const since = pollAt - 7 * DAY;
+  const contextStart = since - DAY;
+  const on = settings().sources;
+  const db = openBridged("line", ARCHIVE);
+  try {
+    setSettings({ sources: ["line"] });
+    const add = (id: number, instant: number, text: string) =>
+      db.run(
+        "insert into messages values (?, ?, '!team', 'Team', 'Test Ana', null, 1, ?, 'm.notice', ?, 0, ?)",
+        [id, String(id), iso(instant), text, iso(instant)]
+      );
+    add(1, since - 26 * HOUR, "Voice call (28h0s)");
+    add(2, contextStart + 2 * HOUR, "Missed voice call");
+    add(3, since + 3 * HOUR, "Missed voice call");
+    const people = await readPeople();
+    expect(readEndedCalls(people, undefined, pollAt).map((c) => c.id)).toEqual([
+      "line:!team/1",
+    ]);
+  } finally {
+    db.close();
+    rmSync(archiveDb("line"), { force: true });
+    setSettings({ sources: on });
+  }
+});
+
 test("a LINE call recovered outside the chat window cannot name people on a recent call", async () => {
   const now = Date.parse("2026-11-25T12:00:00Z");
   const on = settings().sources;
