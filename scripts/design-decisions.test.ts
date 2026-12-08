@@ -76,11 +76,15 @@ const checks: Record<string, () => void> = {
       'href="https://maps.apple.com/?q=Example%2C%20Test%20village"'
     );
     expect(html).toContain(">Maps<");
-    expect(app("DesignSystem/PlaceBlock")).toContain('Text("Maps")');
+    // The phone names each maps app it has (his pick, 8 Dec 2026): "Apple Maps", "Google Maps", each a chip.
+    expect(app("DesignSystem/PlaceBlock")).toContain("QuietChip(open.name");
+    expect(
+      phone("Kit/Sources/LifeConnector/Thread/AnswerBlocks.swift")
+    ).toContain('case .google: "Google Maps"');
     const place = app("Thread/BlockViews")
       .split("case .place(let place):")[1]
       ?.split("case .question")[0];
-    expect(place).toContain('maps(place, at: "https://maps.apple.com/"');
+    expect(place).toContain("MapsApp.offered");
     expect(place).toContain("openURL(url)");
   },
   "faces-stay": () => {

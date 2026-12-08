@@ -641,7 +641,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `tell-life-join` | superseded by `persistent-input-and-zoom-blur` | Join B · The open item arms a single block containing the item bar and field. | [Join B](2026-11-30-tell-life-about-this-v2.html#join-b) |
 | `chat-window` | approved | Relevant messages have a bounded height, open at the bottom, and the arrow opens the real chat. | [Chat card](system/DesignSystem/DraftBlock.js) |
 | `send-cancellation` | approved | The app only offers undo when available and shows the confirmation for deletion. | [Send line](system/DesignSystem/SentLine.js) |
-| `destination-words` | approved | A destination word identifies Maps and its tile opens Maps. | [Place tile](system/DesignSystem/PlaceBlock.js) |
+| `destination-words` | approved | A destination word names the maps app: a place offers a chip for each one the phone has, "Apple Maps", "Google Maps" or both (8 Dec 2026). | [Place tile](system/DesignSystem/PlaceBlock.js) |
 | `permission-reason` | superseded by `inline-setup-card` | The permission row opens its own Why? in place. | [Permission list](2026-11-29-setup-permissions/index.html) |
 | `semantic-answers` | approved | The brief's answer kinds match the actual block registry. | [Answer components](2026-11-23-chat-first/2026-11-25-answer-components.html) |
 | `latest-suggestions` | approved | Follow-ups belong under the latest answer. Rotating suggestions in the empty field are superseded. The brief carries both parts. | [Thread](2026-11-28-turn-by-turn-v3/index.html) |
