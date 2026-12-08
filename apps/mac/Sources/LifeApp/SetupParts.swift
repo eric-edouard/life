@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 /// One step's page (the design's `.page`): padding 8/56/28, a scrolling body whose parts rise in one after another, and the
@@ -657,4 +658,86 @@ enum AIPick: String, CaseIterable, Identifiable {
   }
 
   var figSmall: String? { self == .openrouter ? "a month, by use" : nil }
+}
+
+/// A cloud folder the helper offers a copy in (`life backup folders`), named as he knows it, with what its volume has free when it can be read.
+struct CloudFolder: Decodable, Identifiable {
+  let name: String
+  let path: String
+  let free: String?
+
+  var id: String { path }
+}
+
+/// One line of a flow: what it does, how long he may wait for it, and the one fix offered when it fails.
+struct FlowLine {
+  var text: String
+  var wait = ""
+  /// What to say when it fails without words of its own, and the one chip that runs it again.
+  var why = ""
+  var fix = ""
+  /// Runs it, and how it ended.
+  var run: @MainActor () async -> Outcome = { .done }
+
+  /// How a line ended: done, or failed with the words to show (`nil` when the line's own `why` says it).
+  enum Outcome {
+    case done
+    case failed(String?)
+  }
+}
+
+/// A flow's progress: its lines in order, the one running, and, when one failed, his why until its fix runs it again.
+@MainActor @Observable
+final class Flow {
+  var lines: [FlowLine]
+  var at: Int
+  var why: String?
+  var running = false
+  /// The page the running line opened in his browser: the step offers his other browsers for it.
+  var opened: URL?
+
+  init(lines: [FlowLine], at: Int = 0) {
+    self.lines = lines
+    self.at = at
+  }
+
+  /// Whether every line has run: the flow's answer is there.
+  var done: Bool { at >= lines.count }
+
+  /// Whether the line now showing failed: the flow stopped on it.
+  var failed: Bool { why != nil }
+}
+
+/// The pairing link as a QR code: the system's generator, its squares dark, so the page's cream shows between them (and
+/// stays the quiet zone a camera needs).
+enum QR {
+  static func image(_ text: String) -> NSImage? {
+    let filter = CIFilter.qrCodeGenerator()
+    filter.message = Data(text.utf8)
+    filter.correctionLevel = "M"
+    guard let code = filter.outputImage,
+      // The generator draws black squares on white; the white becomes nothing, so the page's cream shows between them.
+      let drawn = CIContext().createCGImage(
+        code.applyingFilter(
+          "CIFalseColor",
+          parameters: ["inputColor0": CIColor.black, "inputColor1": CIColor.clear]),
+        from: code.extent)
+    else { return nil }
+    return NSImage(cgImage: drawn, size: NSSize(width: drawn.width, height: drawn.height))
+  }
+}
+
+extension String {
+  /// The words without the blank lines a command's output carries.
+  var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
+extension Data {
+  /// Base64 as OAuth exchanges it: URL-safe letters, no padding.
+  var base64URL: String {
+    base64EncodedString()
+      .replacingOccurrences(of: "+", with: "-")
+      .replacingOccurrences(of: "/", with: "_")
+      .replacingOccurrences(of: "=", with: "")
+  }
 }

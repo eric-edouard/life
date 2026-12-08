@@ -1,5 +1,4 @@
 import AppKit
-import CoreImage.CIFilterBuiltins
 import Observation
 import ServiceManagement
 import SwiftUI
@@ -143,12 +142,12 @@ final class Setup {
   var elevenKey = ""
   private(set) var elevenWhy: String?
   // Step 5: what Life reads.
-  private(set) var ticked: Set<String> = []
-  private(set) var say: [String] = []
-  private(set) var rowWhy: [String: String] = [:]
+  var ticked: Set<String> = []
+  var say: [String] = []
+  var rowWhy: [String: String] = [:]
   var googleEmail = ""
   var extraGoogle = ""
-  private var askedFullDiskAccess = false
+  var askedFullDiskAccess = false
   // Step 7: how far back.
   private(set) var far: String?
   /// What the helper said when it refused a settings write: the step that asked shows it.
@@ -173,7 +172,7 @@ final class Setup {
   var flows: [String: Flow] = [:]
   // The helper's settings: what step 7 skips on, and the sources/defaults step 5 adds to.
   private(set) var sources: [String] = []
-  private var hasDescribePhotos = false
+  private(set) var hasDescribePhotos = false
   private var current: SetupStep
   private var polling: Task<Void, Never>?
 
@@ -232,7 +231,7 @@ final class Setup {
   /// The helper's settings as JSON (`life settings`): setup reads `backup` and `sources` there and writes only through it.
   /// Backup is marked ready only when its key is readable and any existing repository opens with it (never on
   /// `settings.json` alone, which survives restore without `backup.key`).
-  private func readSettings(refreshVoice: Bool = true) async {
+  func readSettings(refreshVoice: Bool = true) async {
     let out = await Helper.run(["settings"]).out
     guard let json = (try? JSONSerialization.jsonObject(with: Data(out.utf8))) as? [String: Any] else { return }
     let repository = (json["backup"] as? [String: Any])?["repository"] as? String
@@ -295,7 +294,7 @@ final class Setup {
   /// One settings write, checked whole by the helper before anything is written (`life settings set`); what it said when it
   /// refused is kept for the step that asked.
   @discardableResult
-  private func writeSettings(_ change: [String: Any]) async -> Bool {
+  func writeSettings(_ change: [String: Any]) async -> Bool {
     guard let data = try? JSONSerialization.data(withJSONObject: change),
       let json = String(data: data, encoding: .utf8)
     else { return false }
@@ -308,6 +307,17 @@ final class Setup {
     }
     saveWhy = nil
     return true
+  }
+
+  /// The one way setup adds sources: on settings read fresh, since the helper writes them too (`life init`, a linked
+  /// network). True when it wrote any not there yet.
+  @discardableResult
+  func addSources(_ names: [String]) async -> Bool {
+    guard !names.isEmpty else { return false }
+    await readSettings(refreshVoice: false)
+    let new = names.filter { !sources.contains($0) }
+    guard !new.isEmpty else { return false }
+    return await writeSettings(["sources": sources + new])
   }
 
   /// What voice says of itself (`life voice status`): its ElevenLabs key is set when it says so.
@@ -582,10 +592,7 @@ final class Setup {
     defer { isStartingVoice = false }
     _ = await Helper.run(["voice", "start"])
     _ = await Helper.run(["voice", "language-mode", languageMode])
-    if !sources.contains("voice") {
-      await writeSettings(["sources": sources + ["voice"]])
-      await supervisor.restart()
-    }
+    if await addSources(["voice"]) { await supervisor.restart() }
     advance()
   }
 
@@ -596,207 +603,6 @@ final class Setup {
         FlowLine(text: "Sign in to ElevenLabs, or make an account"),
         FlowLine(text: "Paste your key here"),
       ], at: 2)
-  }
-
-  // MARK: - Step 5: what Life reads
-
-  /// The sources setup offers, Google first, without Gmail duplicate, Apple Health (enabled automatically from iPhone),
-  /// unimported export sources (`claude`/`chatgpt`, `#1953`), or Payments (its `payments` setting).
-  var sourceIntegrations: [Integration] {
-    let all = supervisor.integrations.filter {
-      $0.group == "sources" && $0.id != "source:gmail" && $0.id != "source:apple-health"
-        && $0.id != "payments"
-        && !(($0.id == "source:claude" || $0.id == "source:chatgpt") && !$0.isOn)
-    }
-    return all.filter { $0.id == "google" } + all.filter { $0.id != "google" }
-  }
-
-  /// The messaging integrations setup offers on this Mac, WhatsApp first.
-  var messagingIntegrations: [Integration] {
-    let all = supervisor.integrations.filter { $0.group == "messaging" }
-    return all.filter { $0.id == "network:whatsapp" } + all.filter { $0.id != "network:whatsapp" }
-  }
-
-  /// Whether at least one source or messaging app is already turned on.
-  var hasEnabledSources: Bool {
-    sourceIntegrations.contains(where: \.isOn) || messagingIntegrations.contains(where: \.isOn)
-  }
-
-  /// Whether Google is already signed in and working.
-  var isGoogleConnected: Bool {
-    supervisor.integrations.first { $0.id == "google" }?.state == .working
-  }
-
-  /// The sources that need Full Disk Access, which macOS grants by hand in System Settings, and the rest.
-  var permissionSources: [Integration] { sourceIntegrations.filter(\.needsFullDiskAccess) }
-  var otherSources: [Integration] { sourceIntegrations.filter { !$0.needsFullDiskAccess } }
-
-  /// Whether any messaging app is turned on (WhatsApp reader or a linked bridge).
-  var hasEnabledMessaging: Bool { messagingIntegrations.contains(where: \.isOn) }
-
-  /// Enables WhatsApp's Mac app reader (under Full Disk Access) and restarts the supervisor so it starts reading.
-  func enableWhatsAppReader() async {
-    await readSettings(refreshVoice: false)
-    guard !sources.contains("whatsapp") else { return }
-    let ok = await writeSettings(["sources": sources + ["whatsapp"]])
-    guard ok else { return }
-    await supervisor.restart()
-    await refresh()
-  }
-
-  /// Opens the Mac-native bridge sign-in window for `integration` (WhatsApp send bridge, Telegram, LINE, Instagram, Messenger, LinkedIn).
-  func openNetworkSignIn(_ integration: Integration) {
-    guard let network = integration.network else { return }
-    NetworkSignInWindow.show(network: network, title: integration.name, supervisor: supervisor) { [weak self] in
-      Task {
-        await self?.readSettings(refreshVoice: false)
-        await self?.refresh()
-      }
-    }
-  }
-
-  /// A source's tick: toggles while off, and lets the user untick an unfinished source (`.connecting` / `.waitingOnUser`)
-  /// so a skipped permission or empty local store never traps Step 5.
-  func toggle(_ integration: Integration) {
-    if integration.state == .off {
-      if ticked.contains(integration.id) { ticked.remove(integration.id) } else { ticked.insert(integration.id) }
-      if integration.id == "google", ticked.contains("google"), googleEmail.isEmpty { googleEmail = email }
-      return
-    }
-    guard integration.state == .connecting || integration.state == .waitingOnUser,
-      integration.id.hasPrefix("source:")
-    else { return }
-    ticked.remove(integration.id)
-    let name = String(integration.id.dropFirst("source:".count))
-    Task { await disableSource(name) }
-  }
-
-  private func disableSource(_ name: String) async {
-    await readSettings(refreshVoice: false)
-    guard sources.contains(name) else { return }
-    if await writeSettings(["sources": sources.filter { $0 != name }]) {
-      await supervisor.restart()
-      await refresh()
-    }
-  }
-
-  /// The ticked sources, as the integrations read now.
-  var tickedSources: [Integration] { sourceIntegrations.filter { ticked.contains($0.id) || $0.isOn } }
-
-  /// Whether any ticked row is still off and needs connecting before advancing.
-  var hasFreshTickedSources: Bool { tickedSources.contains { $0.state == .off } }
-
-  /// Whether Full Disk Access is granted: the server's own answer, the permission requirement's `done`.
-  var fullDiskAccess: Bool {
-    supervisor.integrations.contains { $0.fullDiskAccessRequirement?.done == true }
-  }
-
-  /// The answer: connects newly ticked sources, or advances even when some sources are still connecting or waiting on
-  /// System Settings so Step 5 never dead-ends.
-  var sourcesAnswer: String? {
-    let on = tickedSources
-    if on.isEmpty { return "Skip for now" }
-    let fresh = on.filter { $0.state == .off }.count
-    if fresh > 0 { return "Connect \(fresh)" }
-    let pending = on.filter { $0.state == .broken || $0.state == .connecting || $0.state == .waitingOnUser }.count
-    return pending > 0 ? "Continue, finish \(pending) later" : "Continue"
-  }
-
-  /// Primary button on Step 5: connects newly ticked sources, or advances when none remain to connect.
-  func connectOrAdvance() async {
-    if hasFreshTickedSources {
-      await connect()
-    } else {
-      advance()
-    }
-  }
-
-  /// Local Gregorian calendar day (`YYYY-MM-DD`) in the Mac's current timezone, for `describePhotos.from`.
-  private static func localToday() -> String {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = .current
-    let parts = calendar.dateComponents([.year, .month, .day], from: Date())
-    return String(format: "%04d-%02d-%02d", parts.year ?? 2026, parts.month ?? 1, parts.day ?? 1)
-  }
-
-  /// The answer "Connect": Google's consent first (it opens in his browser), then every other ticked row becomes a source
-  /// the helper reads, and Life starts again on the settings that say so.
-  func connect() async {
-    var added: [String] = []
-    var googleConnected = false
-    for integration in tickedSources where integration.state == .off {
-      if integration.id == "google" {
-        let address = googleEmail.trimmed
-        guard address.contains("@") else {
-          rowWhy["google"] = "Enter your Google email address to sign in."
-          continue
-        }
-        let signedIn = await Helper.run(["connect-google", address])
-        guard signedIn.code == 0 else {
-          rowWhy["google"] = signedIn.err.trimmed
-          continue
-        }
-        rowWhy["google"] = nil
-        // `connect-google` already enabled gmail, appointmentsCalendar and todoList; restart picks them up.
-        googleConnected = true
-      } else if integration.id.hasPrefix("source:") {
-        added.append(String(integration.id.dropFirst("source:".count)))
-      }
-    }
-    if !added.isEmpty {
-      await readSettings(refreshVoice: false)
-      var patch: [String: Any] = ["sources": sources + added.filter { !sources.contains($0) }]
-      if added.contains("photos"), !hasDescribePhotos {
-        patch["describePhotos"] = ["from": Self.localToday()]
-      }
-      await writeSettings(patch)
-    }
-    if !added.isEmpty || googleConnected {
-      await supervisor.restart()
-    }
-    await refresh()
-  }
-
-  /// Connects an additional Google account (e.g. work + personal) after Google is already connected.
-  func connectAnotherGoogle() async {
-    let address = extraGoogle.trimmed
-    guard address.contains("@") else {
-      rowWhy["google"] = "Enter a Google email address to connect."
-      return
-    }
-    let signedIn = await Helper.run(["connect-google", address])
-    guard signedIn.code == 0 else {
-      rowWhy["google"] = signedIn.err.trimmed.isEmpty ? "Google sign-in didn't finish." : signedIn.err.trimmed
-      return
-    }
-    rowWhy["google"] = nil
-    extraGoogle = ""
-    await refresh()
-  }
-
-  /// macOS hasn't granted Full Disk Access to what he ticked: System Settings opens beside the window, and the page says
-  /// what to switch, then what macOS asks once it is on.
-  private func askForFullDiskAccess() {
-    let candidates = step == .messaging ? messagingIntegrations.filter(\.isOn) : tickedSources
-    let waiting = candidates.contains {
-      $0.needsFullDiskAccess && ($0.state == .waitingOnUser || $0.state == .broken)
-    }
-    guard waiting, !askedFullDiskAccess else { return }
-    askedFullDiskAccess = true
-    openFullDiskAccess()
-    say = [
-      "System Settings opened beside this window. Switch Life on.",
-      "Choose Quit & Reopen when macOS asks: Life comes back right here.",
-    ]
-  }
-
-  /// Full Disk Access' own pane in System Settings, macOS draws it: never a drawn copy behind it.
-  func openFullDiskAccess() {
-    guard
-      let url = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
-    else { return }
-    NSWorkspace.shared.open(url)
   }
 
   // MARK: - Step 7: how far back
@@ -864,7 +670,7 @@ final class Setup {
     return folder.name.components(separatedBy: " ").first ?? "Life"
   }
 
-  // MARK: - Step 8: his phone
+  // MARK: - Step 9: his phone
 
   /// The phone step shown: whether Life was already paired when he came (then nothing closes this window),
   /// and automatically generates a fresh 5-minute QR code so he never hits a redundant second button.
@@ -963,87 +769,5 @@ final class Setup {
     guard let flow = flows[key], flow.lines.indices.contains(index) else { return }
     flow.lines[index].text = text
     flow.lines[index].wait = wait
-  }
-}
-
-/// A cloud folder the helper offers a copy in (`life backup folders`), named as he knows it, with what its volume has free when it can be read.
-struct CloudFolder: Decodable, Identifiable {
-  let name: String
-  let path: String
-  let free: String?
-
-  var id: String { path }
-}
-
-/// One line of a flow: what it does, how long he may wait for it, and the one fix offered when it fails.
-struct FlowLine {
-  var text: String
-  var wait = ""
-  /// What to say when it fails without words of its own, and the one chip that runs it again.
-  var why = ""
-  var fix = ""
-  /// Runs it, and how it ended.
-  var run: @MainActor () async -> Outcome = { .done }
-
-  /// How a line ended: done, or failed with the words to show (`nil` when the line's own `why` says it).
-  enum Outcome {
-    case done
-    case failed(String?)
-  }
-}
-
-/// A flow's progress: its lines in order, the one running, and, when one failed, his why until its fix runs it again.
-@MainActor @Observable
-final class Flow {
-  var lines: [FlowLine]
-  var at: Int
-  var why: String?
-  var running = false
-  /// The page the running line opened in his browser: the step offers his other browsers for it.
-  var opened: URL?
-
-  init(lines: [FlowLine], at: Int = 0) {
-    self.lines = lines
-    self.at = at
-  }
-
-  /// Whether every line has run: the flow's answer is there.
-  var done: Bool { at >= lines.count }
-
-  /// Whether the line now showing failed: the flow stopped on it.
-  var failed: Bool { why != nil }
-}
-
-/// The pairing link as a QR code: the system's generator, its squares dark, so the page's cream shows between them (and
-/// stays the quiet zone a camera needs).
-enum QR {
-  static func image(_ text: String) -> NSImage? {
-    let filter = CIFilter.qrCodeGenerator()
-    filter.message = Data(text.utf8)
-    filter.correctionLevel = "M"
-    guard let code = filter.outputImage,
-      // The generator draws black squares on white; the white becomes nothing, so the page's cream shows between them.
-      let drawn = CIContext().createCGImage(
-        code.applyingFilter(
-          "CIFalseColor",
-          parameters: ["inputColor0": CIColor.black, "inputColor1": CIColor.clear]),
-        from: code.extent)
-    else { return nil }
-    return NSImage(cgImage: drawn, size: NSSize(width: drawn.width, height: drawn.height))
-  }
-}
-
-extension String {
-  /// The words without the blank lines a command's output carries.
-  var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
-}
-
-extension Data {
-  /// Base64 as OAuth exchanges it: URL-safe letters, no padding.
-  var base64URL: String {
-    base64EncodedString()
-      .replacingOccurrences(of: "+", with: "-")
-      .replacingOccurrences(of: "/", with: "_")
-      .replacingOccurrences(of: "=", with: "")
   }
 }

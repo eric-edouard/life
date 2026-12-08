@@ -65,7 +65,6 @@ const CAPS: Record<string, number> = {
  * its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
-  "apps/mac/Sources/LifeApp/SetupWindow.swift": 1049, // #2346
   "apps/server/src/memory/memory-files.ts": 825,
   "apps/server/src/memory/units.ts": 852,
   "apps/server/src/memory/words.ts": 853,
