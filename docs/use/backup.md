@@ -1,15 +1,16 @@
 # Back up and restore
 
-How-to: keep a daily encrypted copy of everything Life holds, and bring it back on a new install. Backups are optional
-and off until you set one up. They need [restic](https://restic.net) (`brew install restic`) and a folder to keep the
-snapshots in, for example in iCloud Drive.
+How-to: keep a daily encrypted copy of everything Life holds, and bring it back on a new install. Backups are optional.
+Life's setup window offers one: pick a cloud folder (iCloud Drive, Google Drive or OneDrive) and keep the backup key it
+shows you. Life carries [restic](https://restic.net) inside the app, so you install nothing.
 
 A snapshot holds your memory, Life's state and the archive of deleted messages and old note versions. It holds none of
 Life's secrets (nor a project's files starting `.env`; a project's secret kept in another file is in it): API keys, the voice server token and paired apps are listed by name, and you give them again after a restore.
 
 ## Set it up
 
-The app has no screen for this yet, so it takes a few commands in Terminal and a checkout of Life.
+Skipped the backup at setup, or want a folder that isn't a cloud one? It takes a few commands in Terminal, a checkout
+of Life and restic of your own (`brew install restic`).
 
 1. Keep the backup's password in the Keychain, and in your password manager too. Without it the backup can't be read.
 
@@ -36,8 +37,7 @@ The app has no screen for this yet, so it takes a few commands in Terminal and a
 4. Quit Life from its menu and open it again, so it reads the new setting.
 
 Life backs up once a day, after the night's run or from 09:00, and keeps snapshots as
-[Operations](../operations.md#backups-and-exports) describes. A new install sets this up only in a cloud folder you
-pick (iCloud Drive, Google Drive or OneDrive), with a password of its own.
+[Operations](../operations.md#backups-and-exports) describes.
 
 Voice backs up into the same repository every day once a backup is set.
 The nightly report's Last backup line says when the last one finished.

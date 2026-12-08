@@ -1,6 +1,6 @@
 # Connect your assistant
 
-How-to: let Claude or ChatGPT read your Life. You need Life running and [Tailscale](https://tailscale.com) installed
+How-to: let Claude, ChatGPT or any other MCP client read your Life. You need Life running and [Tailscale](https://tailscale.com) installed
 and signed in on the same Mac. The iPhone app needs none of this: it reaches your Mac directly, encrypted end to end.
 
 Your assistant reaches Life at an address on your Mac's Tailscale name, like
@@ -58,6 +58,11 @@ fixes what you complain about. Each agent's session on Claude is listed in your 
 them into a group named "Life Agents" to keep them together. Leave an agent's session closed in the app when you are
 done with it: while the app holds it open, that agent's wakes wait. Settings › Diagnostics on your phone shows each
 agent's health, and says when one is held open, not listening, or not in the group.
+
+## Any other MCP client
+
+Grok, Hermes Agent, OpenClaw and any app that can add a remote MCP server with sign-in reach Life the same way: give it
+the address, and type the pairing code when Life's approval page asks for it.
 
 ## Check it works
 

@@ -19,7 +19,7 @@ export LIFE_OWNER_DATA_DIR="$HOME/Library/Application Support/Life/data"
 
 ## On the new Mac
 
-1. Install Life as in the [README](../../README.md#install), without opening it.
+1. Install Life as in the [install guide](install.md), without opening it.
 2. Run `bun life import <the export folder>`. Life checks every file against the list, copies everything in, and
    counts it again. It refuses to import over an install that has already started. Then open Life.
 3. Allow Life in Full Disk Access again. Your settings came with the export; check the sources you want are on.

@@ -43,7 +43,25 @@ cites and the message it was quoted from.
 
 ## Has my week matched my goals?
 
-The README opens with this one: [what it does for you](../README.md#what-it-does-for-you). Life reads your goals from
+> **You:** Has my past week been aligned with my goals? What should I change next week?
+>
+> *Claude reads Life: `person me`, `search run`, `search friends`, `search Tidepool`*
+>
+> **Claude:** Mostly yes, as far as Life's records go (15–21 Oct). Tidepool and the flat went well. Running fell
+> short, and the records show no time with friends in person.
+>
+> | Goal | Status | Evidence |
+> |---|---|---|
+> | Ship Tidepool beta by end of Nov | Ahead | Beta sent to Ana, Leo and Mia on 19 Oct (ep_563817b2b66f) |
+> | Run 3×/week | 2 of 3 | Ran 15 and 21 Oct; skipped Sunday after coding until 2am, "*again*" (obs_4b2bd9112c2a) |
+> | See friends weekly | No record | Only WhatsApp chats with Ana |
+> | Keep the flat in order | Done | Rent sent a day early (obs_58f120ffa801); sink fixed 17 Oct (obs_a5b48d28a3c9) |
+>
+> Coding late at night is pushing out your runs. Stop by midnight before a run day. Ana's birthday dinner on Saturday
+> counts for friends; you said you'd bring the cake (obs_6d8ac0e8764c).
+
+A real run, trimmed, on a made-up person and the demo memory [`scripts/demo.ts`](../scripts/demo.ts) writes. Each `obs_…`
+(a fact) and `ep_…` (an episode) id opens what it cites and the message it came from. Life reads your goals from
 `truth/me.md`, the one file about you that only you write.
 
 ## More to ask

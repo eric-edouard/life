@@ -1,5 +1,6 @@
 <!doctype html>
-<!-- The README's pictures, on Life's own tokens. `bun scripts/readme-images.ts` shoots each figure, light and dark. -->
+<!-- The README's pictures, on Life's own tokens. `bun scripts/readme-images.ts` shoots each figure, light and dark.
+     The phone screens in shots/ are the iPhone app over made-up data: `assets/readme/shots/README.md`. -->
 <html lang="en">
   <head>
     <meta charset="utf-8">
@@ -94,135 +95,6 @@
       color: var(--muted);
     }
 
-    /* layers */
-    #layers .card {
-      display: flex;
-      flex: 1;
-      flex-direction: column;
-      gap: 14px;
-    }
-    #layers .head {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    /* pipeline */
-    #pipeline .step {
-      flex: 1;
-    }
-    #pipeline .step h3 {
-      margin: 6px 0 6px;
-      font-size: 16px;
-    }
-    #pipeline .step p {
-      font-size: 13px;
-      color: var(--fg);
-    }
-    #pipeline .outs {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 12px;
-    }
-    #pipeline .outs h3 {
-      margin-bottom: 4px;
-      font-size: 15px;
-    }
-    #pipeline .outs p {
-      font-size: 13px;
-    }
-    .clock {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 12px;
-      margin-top: 10px;
-    }
-    .clock div {
-      padding-top: 8px;
-      border-top: 1.5px solid var(--fg);
-    }
-    .clock b {
-      display: block;
-      font: 500 13px var(--font-mono);
-      color: var(--fg);
-    }
-    .clock span {
-      font-size: 13px;
-      color: var(--fg);
-    }
-
-    /* calendar */
-    #calendar .grid {
-      position: relative;
-      display: grid;
-      grid-template-columns: 44px repeat(7, 1fr);
-    }
-    #calendar .day {
-      padding-bottom: 10px;
-      text-align: center;
-    }
-    #calendar .day b {
-      display: block;
-      font: 600 20px var(--sans);
-      color: var(--fg);
-    }
-    #calendar .col {
-      position: relative;
-      height: 504px;
-      border-left: 1px solid var(--line);
-    }
-    #calendar .hours {
-      position: relative;
-      height: 504px;
-    }
-    #calendar .hours span {
-      position: absolute;
-      right: 8px;
-      font: 11px var(--font-mono);
-      color: var(--muted);
-      transform: translateY(-50%);
-    }
-    #calendar .ev {
-      position: absolute;
-      right: 4px;
-      left: 4px;
-      z-index: 1;
-      padding: 6px 7px;
-      overflow: hidden;
-      font-size: 12.5px;
-      line-height: 1.25;
-      color: var(--on);
-      background: var(--fg);
-      border-radius: 8px;
-    }
-    #calendar .ev small {
-      display: block;
-      margin-top: 2px;
-      font-size: 11.5px;
-      opacity: 0.75;
-    }
-    #calendar .ev.soft {
-      color: var(--fg);
-      background: var(--card);
-      box-shadow: inset 0 0 0 1.5px var(--fg);
-    }
-    #calendar .lines {
-      position: absolute;
-      inset: 0 0 0 44px;
-      z-index: 0;
-    }
-    #calendar .ev.one {
-      padding: 4px 7px;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    #calendar .lines i {
-      position: absolute;
-      right: 0;
-      left: 0;
-      border-top: 1px solid var(--line);
-    }
-
     /* stack */
     #stack .zones {
       display: grid;
@@ -261,280 +133,369 @@
       gap: 10px;
     }
 
-    /* person */
-    #person .lines li {
-      padding: 8px 0;
-      font-size: 14px;
+    /* banner */
+    #banner {
+      display: flex;
+      justify-content: center;
+      width: 1280px;
+      padding: 72px 80px;
+      text-align: center;
+    }
+    #banner .icon {
+      flex: none;
+      width: 148px;
+      height: 148px;
+    }
+    #banner .mark {
+      display: block;
+      width: 260px;
+      height: 143px;
+      margin: 0 auto;
       color: var(--fg);
     }
-    #person .lines li .mono {
-      margin-left: 6px;
+    #banner .tagline {
+      max-width: 820px;
+      margin-top: 18px;
+      font: 400 30px / 1.3 var(--sans);
+      color: var(--muted);
     }
-    #person .who {
+    #banner .tagline b {
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    /* phones */
+    .phone {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 36px;
+    }
+    .phone img {
+      display: block;
+      width: 100%;
+    }
+    .phone .dark {
+      display: none;
+    }
+    @media (prefers-color-scheme: dark) {
+      .phone .light {
+        display: none;
+      }
+      .phone .dark {
+        display: block;
+      }
+      #banner .icon {
+        outline: 1px solid var(--line);
+        border-radius: 22%;
+      }
+    }
+    #hero {
       display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      margin-bottom: 14px;
+      gap: 28px;
+      justify-content: center;
+      width: 1280px;
+      padding: 24px 48px;
+    }
+    #hero .phone {
+      width: 360px;
+    }
+    #hero .phone:nth-child(2) {
+      margin-top: 48px;
+    }
+    #capture,
+    #answer {
+      display: flex;
+      gap: 40px;
+      align-items: center;
+      width: 1280px;
+      padding: 32px 80px;
+    }
+    #capture .phone,
+    #answer .phone {
+      flex: none;
+      width: 380px;
+    }
+    .switches {
+      display: flex;
+      flex: 1;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-content: center;
+    }
+    .switch {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 12px 18px 12px 14px;
+      font: 500 19px / 1 var(--sans);
+      background: var(--card);
+      border-radius: 999px;
+    }
+    .switch i {
+      position: relative;
+      width: 38px;
+      height: 22px;
+      background: var(--fg);
+      border-radius: 11px;
+    }
+    .switch i::after {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 18px;
+      height: 18px;
+      content: "";
+      background: var(--bg);
+      border-radius: 50%;
+    }
+    .switch.off i {
+      background: var(--line);
+    }
+    .switch.off i::after {
+      right: auto;
+      left: 2px;
+    }
+    .switch.off {
+      color: var(--muted);
+    }
+    .switch.wide {
+      width: 100%;
+      font-weight: 600;
+    }
+    .note {
+      font: 400 21px / 1.4 var(--sans);
+      color: var(--muted);
+    }
+    #answer .note b {
+      font-weight: 500;
+      color: var(--fg);
+    }
+
+    /* how */
+    #how {
+      width: 1280px;
+      padding: 40px 64px;
+    }
+    #how .cols {
+      display: grid;
+      grid-template-columns: 1fr 44px 1fr 44px 1fr;
+      align-items: stretch;
+    }
+    #how .col {
+      padding: 26px;
+      background: var(--card);
+      border-radius: var(--panel-radius);
+    }
+    #how .arrow {
+      width: auto;
+      font-size: 28px;
+    }
+    #how h2 {
+      margin: 8px 0 14px;
+      font-size: 26px;
+    }
+    #how li {
+      padding: 8px 0;
+      font-size: 17px;
+    }
+    #how li span {
+      display: block;
+      font-size: 14.5px;
+    }
+    #how .label {
+      font-size: 13px;
+    }
+
+    /* agents */
+    #agents {
+      width: 1280px;
+      padding: 48px 80px;
+      text-align: center;
+    }
+    #agents .core {
+      display: inline-block;
+      padding: 18px 32px;
+      font: 600 24px / 1.2 var(--sans);
+      background: var(--card);
+      border-radius: var(--panel-radius);
+    }
+    #agents .wire {
+      margin: 14px 0;
+      font: 500 15px / 1 var(--font-mono);
+      color: var(--muted);
+    }
+    #agents .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+    }
+    #agents .row span {
+      padding: 14px 22px;
+      font: 500 21px / 1 var(--sans);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+    }
+    #agents .row span.any {
+      color: var(--muted);
+      border-style: dashed;
     }
     </style>
   </head>
   <body>
-    <!-- Capture, memory, act -->
-    <figure id="layers">
+    <figure id="banner">
+      <div>
+        <svg
+          aria-label="Life"
+          class="mark"
+          role="img"
+          viewBox="0 -860 1567 860"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <g fill="currentColor">
+            <path
+              d="M14 0Q12 0 12.0 6.0Q12 12 14.478260869565217 12Q40.91304347826087 12 54.95652173913044 17.0Q69 22 76.23809523809524 37.0Q83.47619047619048 52 88 81L170 544Q178 587 168.0 600.0Q158 613 119.6 613Q118 613 118.0 619.0Q118 625 120.24242424242425 625Q142.66666666666666 625 170.13636363636363 623.5Q197.6060606060606 622 229 622Q261.1829268292683 622 290.5914634146342 623.5Q320 625 342 625Q344 625 344.0 619.0Q344 613 342 613Q315 613 301.0 607.5Q287 602 280.2142857142857 587.0Q273.42857142857144 572 268 543L187 85Q180 44.88059701492537 187.5 32.940298507462686Q195 21 223 21H249Q323 21 379.0 57.5Q435 94 480 171Q482 173 487.0 172.0Q492 171 491 168Q483 137 472.4347826086956 94.1826923076923Q461.8695652173913 51.36538461538461 456 15Q452.9162790697674 0 439.553488372093 0Z"
+              transform="translate(1.50 0) scale(1.3760 -1.3760)"
+            />
+            <path
+              d="M714 0Q711 0 711 -6Q711 -12 714 -12Q745 -12 756 -26.5Q767 -41 767 -81L767 -260Q767 -293 760.5 -308.5Q754 -324 737 -324Q730 -324 720.5 -321Q711 -318 700 -313Q696 -312 693.5 -318Q691 -324 694 -325L845 -395Q847 -396 848 -396Q853 -396 858 -391Q863 -386 863 -382Q863 -370 862 -342Q861 -314 861 -262L861 -81Q861 -41 872.5 -26.5Q884 -12 915 -12Q918 -12 918 -6Q918 0 915 0Q895 0 869 -1Q843 -2 814 -2Q786 -2 760 -1Q734 0 714 0ZM810 -495Q782 -495 765.5 -511Q749 -527 749 -556Q749 -582 765.5 -597.5Q782 -613 810 -613Q838 -613 853 -597.5Q868 -582 868 -556Q868 -495 810 -495ZM930 0Q926 0 926 -6Q926 -12 930 -12Q968 -12 979 -25Q990 -38 990 -81L990 -306Q990 -328 984 -338.5Q978 -349 964 -352.5Q950 -356 926 -356Q923 -356 923 -365Q923 -374 926 -374Q961 -374 974 -383.5Q987 -393 988 -418Q993 -584 1051 -655Q1109 -726 1222 -726Q1278 -726 1309 -711Q1340 -696 1340 -667Q1340 -643 1324 -630.5Q1308 -618 1289 -618Q1262 -618 1251.5 -631.5Q1241 -645 1234 -661Q1227 -677 1217.5 -690Q1208 -703 1183 -703Q1140 -703 1112 -642Q1084 -581 1084 -439L1084 -81Q1084 -52 1090 -37Q1096 -22 1115 -17Q1134 -12 1173 -12Q1177 -12 1177 -6Q1177 0 1173 0Q1138 0 1104.5 -1Q1071 -2 1036 -2Q1007 -2 979.5 -1Q952 0 930 0ZM1191 -335Q1152 -344 1116.5 -347.5Q1081 -351 1041 -351L1041 -377Q1079 -377 1116 -380Q1153 -383 1194 -387Q1197 -387 1199 -379.5Q1201 -372 1201 -363Q1201 -353 1197.5 -343.5Q1194 -334 1191 -335ZM1408 12Q1343 12 1297.5 -15Q1252 -42 1228.5 -86.5Q1205 -131 1205 -182Q1205 -241 1234 -289Q1263 -337 1314 -366Q1365 -395 1431 -395Q1490 -395 1525.5 -368Q1561 -341 1561 -280Q1561 -267 1559 -258Q1557 -249 1550 -249L1454 -249Q1456 -306 1443 -340.5Q1430 -375 1393 -375Q1353 -375 1329.5 -334Q1306 -293 1306 -225Q1306 -167 1324 -125Q1342 -83 1377 -60Q1412 -37 1463 -37Q1493 -37 1513.5 -44.5Q1534 -52 1559 -65Q1561 -67 1564.5 -63Q1568 -59 1566 -56Q1529 -19 1490.5 -3.5Q1452 12 1408 12ZM1271 -248L1270 -267L1489 -271L1489 -249Z"
+            />
+          </g>
+        </svg>
+        <p>
+          <b>Your whole life, captured and remembered</b>
+          on your own computer. Then ask it anything, or plug in your own agent.
+        </p>
+      </div>
+    </figure>
+
+    <figure id="hero">
+      <div class="phone">
+        <img alt="" class="light" src="shots/home-light.png">
+        <img alt="" class="dark" src="shots/home-dark.png">
+      </div>
+      <div class="phone">
+        <img alt="" class="light" src="shots/captured-light.png">
+        <img alt="" class="dark" src="shots/captured-dark.png">
+      </div>
+      <div class="phone">
+        <img alt="" class="light" src="shots/answer-light.png">
+        <img alt="" class="dark" src="shots/answer-dark.png">
+      </div>
+    </figure>
+
+    <figure id="capture">
+      <div class="switches">
+        <span class="switch wide"
+          ><i></i>Pendant: your conversations, places and health</span
+        >
+        <span class="switch"><i></i>WhatsApp</span>
+        <span class="switch"><i></i>iMessage</span>
+        <span class="switch"><i></i>Mail</span>
+        <span class="switch"><i></i>Apple Notes</span>
+        <span class="switch"><i></i>Calls</span>
+        <span class="switch"><i></i>Photos</span>
+        <span class="switch"><i></i>Telegram</span>
+        <span class="switch"><i></i>Instagram</span>
+        <span class="switch off"><i></i>LINE</span>
+        <span class="switch off"><i></i>Messenger</span>
+        <span class="switch off"><i></i>LinkedIn</span>
+        <span class="switch"><i></i>Screen Time</span>
+        <span class="switch off"><i></i>Code</span>
+        <span class="switch off"><i></i>Past AI chats</span>
+      </div>
+      <div class="phone">
+        <img alt="" class="light" src="shots/captured-light.png">
+        <img alt="" class="dark" src="shots/captured-dark.png">
+      </div>
+    </figure>
+
+    <figure id="answer">
+      <div class="phone">
+        <img alt="" class="light" src="shots/answer-light.png">
+        <img alt="" class="dark" src="shots/answer-dark.png">
+      </div>
+      <div class="note">
+        <p><b>A table, from your goals and your week.</b></p>
+        <p style="margin: 6px 0 28px">Each value read from what you did.</p>
+        <p><b>A quote, word for word.</b></p>
+        <p style="margin: 6px 0 28px">
+          Tap it to open the voice note it came from.
+        </p>
+        <p><b>A link to what's coming.</b></p>
+        <p style="margin-top: 6px">Ana's dinner opens her page.</p>
+      </div>
+    </figure>
+
+    <figure id="agents">
+      <div class="core">Life's memory, on your computer</div>
+      <div class="wire">↓ one MCP connector ↓</div>
       <div class="row">
-        <div class="card">
-          <div class="head">
-            <span class="label">1 · Capture</span>
-            <h2>Everything you say and write</h2>
-          </div>
+        <span>ChatGPT</span><span>Claude</span><span>Grok</span
+        ><span>Hermes Agent</span><span>OpenClaw</span>
+        <span>Claude Code</span><span>Codex</span
+        ><span class="any">any MCP client</span>
+      </div>
+    </figure>
+
+    <figure id="how">
+      <div class="cols">
+        <div class="col">
+          <span class="label">Capture · each a switch</span>
+          <h2>Everything you say and write</h2>
           <ul>
             <li>
-              <b>Voice</b><br>
-              <span>a wearable recorder, through the voice server</span>
+              <b>Your chats, mail and notes</b
+              ><span>Read where they already are, read-only</span>
             </li>
             <li>
-              <b>Messages</b><br>
-              <span
-                >WhatsApp · iMessage · LINE · Instagram · Messenger · LinkedIn ·
-                Telegram, and calls</span
-              >
+              <b>What gets deleted</b
+              ><span>An archive keeps deleted messages and old notes</span>
             </li>
-            <li><b>Mail</b><br><span>every account in Apple Mail</span></li>
-            <li><b>Notes</b><br><span>Apple Notes, every version</span></li>
             <li>
-              <b>Photos · Health</b><br>
-              <span>where you were, your sleep and workouts</span>
-            </li>
-            <li><b>Screen Time</b><br><span>where your hours went</span></li>
-            <li>
-              <b>Code · past AI chats</b><br>
-              <span>commits, claude.ai and ChatGPT history</span>
+              <b>Your conversations</b
+              ><span>From a pendant, with places and health. Optional</span>
             </li>
           </ul>
         </div>
         <div class="arrow">→</div>
-        <div class="card">
-          <div class="head">
-            <span class="label">2 · Memory</span>
-            <h2>Read every night, cited</h2>
-          </div>
+        <div class="col">
+          <span class="label">Memory · on your computer</span>
+          <h2>What happened, and what's open</h2>
           <ul>
             <li>
-              <b>Episodes</b><br><span>what you did, where, with whom</span>
+              <b>Your days</b
+              ><span>What happened, each fact with its exact quote</span>
             </li>
             <li>
-              <b>Facts</b><br>
-              <span>promises, plans, news, each with its quote</span>
+              <b>The people in your life</b
+              ><span>Who they are to you, where things stand</span>
             </li>
             <li>
-              <b>Matters</b><br>
-              <span>what's open, what got done</span>
+              <b>What's open</b><span>Promises, errands, who moves next</span>
             </li>
-            <li>
-              <b>Pages</b><br>
-              <span>each person who matters, how you each write</span>
-            </li>
-            <li>
-              <b>Situations</b><br>
-              <span>where things stand now, with each</span>
-            </li>
-            <li><b>Search</b><br><span>by words and by meaning</span></li>
           </ul>
         </div>
         <div class="arrow">→</div>
-        <div class="card">
-          <div class="head">
-            <span class="label">3 · Act</span>
-            <h2>Ask, and it answers</h2>
-          </div>
+        <div class="col">
+          <span class="label">Use · your pick</span>
+          <h2>Ask it, or plug in an agent</h2>
           <ul>
             <li>
-              <b>Claude · ChatGPT</b><br><span>through Life's connector</span>
+              <b>Life's app</b><span>Ask Life on your iPhone or Android</span>
             </li>
             <li>
-              <b>Your agents</b><br>
-              <span>woken by a word you say out loud</span>
+              <b>Your agent</b><span>ChatGPT, Claude, Grok… over MCP</span>
             </li>
             <li>
-              <b>Your to-do list</b><br>
-              <span>Apple Reminders or Google Tasks</span>
-            </li>
-            <li>
-              <b>The Past calendar</b><br>
-              <span>every episode, as an event</span>
-            </li>
-            <li>
-              <b>The nightly report</b><br><span>what's new, what's due</span>
+              <b>Messages you approve</b
+              ><span>A draft goes only on your tap</span>
             </li>
           </ul>
         </div>
       </div>
     </figure>
 
-    <!-- The memory pipeline -->
-    <figure id="pipeline">
-      <div class="row">
-        <div class="card step">
-          <span class="label">Sources</span>
-          <h3>Raw events</h3>
-          <p>
-            Messages, mail, notes, voice turns, commits. Stable ids, so a second
-            read adds nothing.
-          </p>
-        </div>
-        <div class="arrow">→</div>
-        <div class="card step">
-          <span class="label">Each thread's day</span>
-          <h3>One per day</h3>
-          <p>
-            A chat, a mail thread or a recorded talk, on one day. One-time codes
-            and newsletters go before any model reads them.
-          </p>
-        </div>
-        <div class="arrow">→</div>
-        <div class="card step">
-          <span class="label">Episodes</span>
-          <h3>Your day</h3>
-          <p>
-            One model call reads the whole day across every channel, with where
-            your phone was.
-          </p>
-        </div>
-        <div class="arrow">→</div>
-        <div class="card step">
-          <span class="label">Facts</span>
-          <h3>Checked quotes</h3>
-          <p>
-            Read episode by episode. Every quote is checked against its source,
-            word for word.
-          </p>
-        </div>
-      </div>
-      <div class="down">↓</div>
-      <div class="outs">
-        <div class="card" style="padding:16px">
-          <h3>Pages</h3>
-          <p>People and areas of your life, every line cited.</p>
-        </div>
-        <div class="card" style="padding:16px">
-          <h3>Matters</h3>
-          <p>What's open, what you owe or wait on, how it ended.</p>
-        </div>
-        <div class="card" style="padding:16px">
-          <h3>Situations</h3>
-          <p>Where things stand now, from the last 30 days.</p>
-        </div>
-        <div class="card" style="padding:16px">
-          <h3>Styles</h3>
-          <p>How you write, per person and per channel.</p>
-        </div>
-        <div class="card" style="padding:16px">
-          <h3>Search</h3>
-          <p>By words, and by meaning on the Mac.</p>
-        </div>
-      </div>
-      <span class="label" style="display:block;margin-top:28px"
-        >When it runs</span
-      >
-      <div class="clock">
-        <div>
-          <b>every 5 s</b
-          ><span>the archive keeps deleted messages and old note versions</span>
-        </div>
-        <div>
-          <b>every 5 min</b><span>today's messages become searchable</span>
-        </div>
-        <div><b>every 10 min</b><span>new texts get their vectors</span></div>
-        <div>
-          <b>after 5:00</b
-          ><span>the nightly: last 7 days, matters, pages, report</span>
-        </div>
-      </div>
-    </figure>
-
-    <!-- The Past calendar, a made-up week -->
-    <figure id="calendar">
-      <div
-        style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:18px"
-      >
-        <h2>The Past calendar</h2>
-        <span class="label">an illustration · a made-up week</span>
-      </div>
-      <div class="grid">
-        <div></div>
-        <div class="day"><span class="label">Thu</span><b>15</b></div>
-        <div class="day"><span class="label">Fri</span><b>16</b></div>
-        <div class="day"><span class="label">Sat</span><b>17</b></div>
-        <div class="day"><span class="label">Sun</span><b>18</b></div>
-        <div class="day"><span class="label">Mon</span><b>19</b></div>
-        <div class="day"><span class="label">Tue</span><b>20</b></div>
-        <div class="day"><span class="label">Wed</span><b>21</b></div>
-      </div>
-      <!-- 07:00 to 00:00: 17 h over 504 px, 29.65 px an hour; top = (h - 7) * 29.65 -->
-      <div class="grid" style="position:relative">
-        <div class="hours">
-          <span style="top:0">07</span><span style="top:89px">10</span
-          ><span style="top:178px">13</span><span style="top:267px">16</span
-          ><span style="top:356px">19</span><span style="top:445px">22</span>
-        </div>
-        <div class="col">
-          <div class="ev soft one" style="top:15px;height:26px">
-            Morning run
-          </div>
-          <div class="ev soft one" style="top:346px;height:26px">
-            Paid the rent
-          </div>
-        </div>
-        <div class="col">
-          <div class="ev" style="top:59px;height:62px">
-            Design review<small>Tidepool · call</small>
-          </div>
-          <div class="ev soft" style="top:390px;height:104px">
-            Tidepool: the tide chart<small>home · 20:10–23:40</small>
-          </div>
-        </div>
-        <div class="col">
-          <div class="ev" style="top:91px;height:58px">
-            Hans fixed the sink<small>the flat</small>
-          </div>
-          <div class="ev soft" style="top:208px;height:56px">
-            Market<small>Campo de Ourique</small>
-          </div>
-          <div class="ev soft" style="top:455px;height:49px">
-            Tidepool, late<small>until 2:00</small>
-          </div>
-        </div>
-        <div class="col">
-          <div class="ev soft" style="top:208px;height:74px">
-            Reading<small>Jardim da Estrela</small>
-          </div>
-        </div>
-        <div class="col">
-          <div class="ev soft" style="top:448px;height:56px">
-            Tidepool beta out<small>until 1:30</small>
-          </div>
-        </div>
-        <div class="col">
-          <div class="ev soft one" style="top:74px;height:26px">Dentist</div>
-        </div>
-        <div class="col">
-          <div class="ev soft one" style="top:19px;height:26px">
-            Morning run
-          </div>
-        </div>
-        <div class="lines">
-          <i style="top:89px"></i><i style="top:178px"></i
-          ><i style="top:267px"></i><i style="top:356px"></i
-          ><i style="top:445px"></i>
-        </div>
-      </div>
-      <p class="sub" style="margin-top:14px">
-        Life writes every episode it finds to a calendar of its own: filled with
-        someone, outlined alone.
-      </p>
-    </figure>
-
-    <!-- Where it runs -->
     <figure id="stack">
       <div class="zones">
         <div class="zone">
@@ -624,39 +585,6 @@
             <p>restic, encrypted · Resend, to you</p>
           </div>
         </div>
-      </div>
-    </figure>
-
-    <!-- A person: situation and style, made up -->
-    <figure id="person">
-      <div class="card" style="padding:24px">
-        <div class="who">
-          <h2>Ana</h2>
-          <span class="label">close friend · made up</span>
-        </div>
-        <span class="label">Situation · where things stand</span>
-        <ul class="lines" style="margin:8px 0 18px">
-          <li>
-            Close and in touch most days on WhatsApp; she is one of Tidepool's
-            three beta testers. <span class="mono">ep_563817b2b66f</span>
-          </li>
-          <li>
-            Her birthday dinner is Saturday at Luna, and you said you'd bring
-            the cake. <span class="mono">obs_6d8ac0e8764c</span>
-          </li>
-          <li>
-            She knows your runs keep slipping to late nights.
-            <span class="mono">obs_4b2bd9112c2a</span>
-          </li>
-        </ul>
-        <span class="label">How you write to her</span>
-        <ul class="lines" style="margin-top:8px">
-          <li>
-            Short, no greeting; the joke first, the plan after.
-            <span class="mono">"Leave the cake to me"</span>
-          </li>
-          <li>Voice notes when it's long; mail never.</li>
-        </ul>
       </div>
     </figure>
   </body>
