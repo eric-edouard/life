@@ -8,7 +8,7 @@ import {
   agentsEndedSince,
   droppedEventsSince,
   failedInARowOf,
-  lastTurnOfAgent,
+  latestTurnOfAgent,
   newestChatEventPayloadsOf,
   stoppedAgents,
   waitingSinceOf,
@@ -313,7 +313,7 @@ function nowOf(
   on?: AssignmentRow
 ): AgentRead {
   const { records } = around;
-  const last = lastTurnOfAgent(db, a.id);
+  const last = latestTurnOfAgent(db, a.id);
   const waiting = last && !last.ended_at ? "running" : "waiting";
   const status = a.status === "active" ? waiting : a.status;
   // Open elsewhere only while it waits: a turn of the desk's own runs it.

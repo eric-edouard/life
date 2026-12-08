@@ -46,7 +46,7 @@ export const waitingSinceOf = (db: Database, id: string) =>
     .get(id)?.at ?? null;
 
 /** Agent `id`'s last turn, open or not. */
-export const lastTurnOfAgent = (db: Database, id: string) =>
+export const latestTurnOfAgent = (db: Database, id: string) =>
   db
     .query<TurnRow, [string]>(
       "select * from turn where agent_id = ? order by id desc limit 1"
