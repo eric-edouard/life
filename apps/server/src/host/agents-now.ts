@@ -333,9 +333,9 @@ interface Around {
   blocks: ReturnType<typeof runtimeBlocksOf>;
   records: Map<string, OpenSessionRecord>;
 }
-/** `isForWakes` (his apps' reads) also reads his Claude app's listing; the other reads (the snapshot, a project's) leave it unjudged. */
+/** `isForWakes` (his apps' reads) also reads his Claude app's listing, only while the desk runs on his default login (what `healthOf` judges it on); the other reads (the snapshot, a project's) leave it unjudged. */
 const readAround = (db: Database, isForWakes: boolean): Around => ({
-  app: isForWakes ? readClaudeAppListing() : null,
+  app: isForWakes && isDeskInHisClaudeApp() ? readClaudeAppListing() : null,
   blocks: runtimeBlocksOf(db),
   records: readOpenSessionRecords(),
 });
