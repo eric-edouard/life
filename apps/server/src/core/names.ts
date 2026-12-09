@@ -47,6 +47,7 @@ export const CONNECTOR_WRITES = [
   "change_todo_item",
   "correct_memory",
   "delete_from_memory",
+  "record_instruction",
   "request_decision",
   "tell_life",
 ];

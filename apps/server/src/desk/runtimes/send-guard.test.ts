@@ -95,9 +95,17 @@ const REFUSED: [string, GuardedCall][] = [
     mcp("computer-use__app_type", { app: "Messages" }),
   ],
   ["agent-desktop on WhatsApp", bash("agent-desktop type --app WhatsApp hi")],
-  ["his ask from a shell", bash("bun life ask 'hi'")],
+  ["his word from a shell", bash("bun life ask 'hi'")],
   [
-    "his ask from a shell, its env cleared",
+    "his instruction from a shell",
+    bash("bun life instructions add --scope all --text t --said t"),
+  ],
+  [
+    "his instruction deleted from a shell",
+    bash("bun life instructions delete ins_0123456789ab --said t"),
+  ],
+  [
+    "his word from a shell, its env cleared",
     bash(
       "env -u LIFE_DESK_AGENT bun apps/server/src/desk/life-entry.ts ask hi"
     ),
@@ -173,6 +181,7 @@ const LET_THROUGH: [string, GuardedCall][] = [
     mcp("cal__create_event", { attendees: ["owner@work.example"] }),
   ],
   ["the asks' timings", bash("bun life asks --from 2026-12-01")],
+  ["his instructions read", bash("bun life instructions list")],
   ["his connector's read", mcp("claude_ai_Life__read_inbox")],
   [
     "his connector's read, shortened by Codex",

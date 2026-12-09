@@ -1,0 +1,30 @@
+import type { z } from "zod";
+import { clock } from "../core/clock";
+import {
+  type InstructionRequest,
+  isLiveOf,
+  recordInstruction,
+} from "./instructions";
+import { startCatchUp } from "./matters/matter-catch";
+import { applyRuleToOpenMatters } from "./rule-matches";
+
+// The one way an instruction of his comes in, whatever the door (the connector's and the main session's
+// `record_instruction`, `bun life instructions`): the line kept, then what it does to the open work at once. Its own file:
+// `instructions.ts` importing the rule's readers would close an import cycle.
+
+/**
+ * Keeps his instruction `r` (`recordInstruction`), then, while it holds, applies it: a `suppress` or `out` closes the open
+ * matters it covers, a `catch` re-reads its scope's last days in the background. No model runs for any other effect; a
+ * line already ended (End: `until` now) changes nothing more. Returns the line and the matters it closed.
+ */
+export async function applyInstruction(
+  r: z.input<typeof InstructionRequest>,
+  apply: Parameters<typeof applyRuleToOpenMatters>[1] = {}
+) {
+  const line = recordInstruction(r);
+  if (!isLiveOf(line, new Set(), clock())) {
+    return { closed: [], line };
+  }
+  startCatchUp(line);
+  return { closed: await applyRuleToOpenMatters(line, apply), line };
+}

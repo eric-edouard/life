@@ -44,6 +44,9 @@ export const SubjectRef = z
 
 export const EpisodeId = z.string().regex(/^ep_[0-9a-f]{12}$/);
 
+/** One of his instructions (`memory/instructions.ts`). */
+export const InstructionId = z.string().regex(/^ins_[0-9a-f]{12}$/);
+
 export const PersonRef = z.string().regex(/^person:(?:inf_|con_)?[a-z0-9-]+$/);
 
 /** Who made a model's output: engine and model (switching engines re-runs nothing), the prompt version, the run. */

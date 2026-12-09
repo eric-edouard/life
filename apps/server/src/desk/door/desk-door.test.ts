@@ -648,7 +648,7 @@ const ROLE_DOORS = {
       "tell_agent",
       "tell_life",
     ],
-    total: 20_331,
+    total: 20_648,
   },
   worker: {
     longest: 4358,

@@ -459,3 +459,73 @@ test("an edit of one handle keeps his comments and the rest of the file as writt
     (await loadTruth()).people.find((p) => p.id === "test-bea")?.handles.voice
   ).toBe(id);
 });
+
+// Settings' Goals and About you (his yes of 9 Dec 2026): a goal removed or his goals reordered, one change replacing
+// `## Goals` whole with each goal's words untouched; who he is and what Life calls him, one field per change.
+test("goals are removed and reordered whole, refused unless every goal is named once, and kind `me` edits who he is", async () => {
+  writeFileSync(
+    join(TRUTH, "me.md"),
+    "# Me\n\nThe owner, in tests.\n\n## Goals\n1. Be well.\n2. Grow the shop.\n   Its notes.\n3. Learn Thai.\n\n## What Life may keep\nAll.\n"
+  );
+  const goals = () => file("me.md").split("## Goals\n")[1]?.split("\n\n")[0];
+  await changeDirectoryEntry({
+    action: "reorder",
+    kind: "goal",
+    order: [3, 1, 2],
+    said,
+  });
+  expect(goals()).toBe(
+    "1. Learn Thai.\n2. Be well.\n3. Grow the shop.\n   Its notes."
+  );
+  await changeDirectoryEntry({
+    action: "remove",
+    kind: "goal",
+    number: 2,
+    said,
+  });
+  expect(goals()).toBe("1. Learn Thai.\n2. Grow the shop.\n   Its notes.");
+  const before = file("me.md");
+  const refused = [
+    [
+      { action: "reorder", kind: "goal", order: [1, 1] },
+      "each of his 2 goals once",
+    ],
+    [
+      { action: "reorder", kind: "goal", order: [2] },
+      "each of his 2 goals once",
+    ],
+    [{ action: "remove", kind: "goal", number: 3 }, "no goal 3"],
+    [{ action: "remove", id: "test-ana", kind: "person" }, "only a goal"],
+    [
+      { action: "edit", called: "T", kind: "me", text: "Both." },
+      "one at a time",
+    ],
+  ] as const;
+  // Each is refused before anything is written, one at a time (`inTurn`).
+  await Promise.all(
+    refused.map(([change, why]) =>
+      expect(
+        changeDirectoryEntry(DirectoryEntryChange.parse({ ...change, said }))
+      ).rejects.toThrow(why)
+    )
+  );
+  expect(file("me.md")).toBe(before);
+  await changeDirectoryEntry({
+    action: "edit",
+    kind: "me",
+    said,
+    text: "The owner, who runs a shop.",
+  });
+  expect(file("me.md")).toStartWith(
+    "# Me\n\nThe owner, who runs a shop.\n\n## Goals\n1. Learn Thai."
+  );
+  await changeDirectoryEntry({
+    action: "edit",
+    called: "Tee",
+    kind: "me",
+    said,
+  });
+  expect((await loadTruth()).people.find((p) => p.id === "me")?.called).toBe(
+    "Tee"
+  );
+});

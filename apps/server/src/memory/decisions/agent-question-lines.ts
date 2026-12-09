@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
-import { isoDateTime } from "../../records/fields";
+import { InstructionId, isoDateTime } from "../../records/fields";
 import { StoredDraft } from "../draft";
 import { MEMORY } from "../memory-files";
 import { accessOf, amountOf, type Need } from "../needs";
@@ -32,7 +32,7 @@ export const Asked = Ask.extend({
   follow: z.array(z.string()).optional(),
   id: AgentQuestionId,
   /** The ids of his instructions in force on it when asked (`instructionsFor`), the desk's; cards before it, or with none, have none. */
-  instructions: z.array(z.string().regex(/^ins_[0-9a-f]{12}$/)).optional(),
+  instructions: z.array(InstructionId).optional(),
   kind: z.literal("asked"),
   /** The matter it was asked on, as the ask resolved it: the finder's pick (`prefer`) among the matters its `subject` step rides on; cards before it, or off a matter, have none. */
   matter: z.string().min(1).optional(),
