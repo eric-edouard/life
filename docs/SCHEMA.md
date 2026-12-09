@@ -402,7 +402,7 @@ Retired in Phase 5 (replaced by `matter-versions.jsonl`; migrated on 4 Dec 2026)
 
 Retired in Phase 5 (replaced by `matter-versions.jsonl`, which holds `goal`, `nextStep`, and `closingRefs` directly). Only the replay's past step reads its lines (`scripts/replay-matters-migrate.ts`, until the replay window starts after 4 Dec 2026).
 
-## matter-icons.jsonl
+## icon-picks.jsonl
 
 Life's icon picks (`memory/icon-picks.ts`, its only writer, `pickIcons`: the night and the watcher for open matters and
 asks with none), one line per text, append-only: `inputs` (the 16-hex `iconInputsOf`: a matter's name and goal, or an
@@ -410,7 +410,7 @@ ask's words, the keys' lines shown and the prompt version, never the words), `ic
 none fits), `line` (a your move card's only, optional: its step as a short to-do, its title), `at`, `madeBy`,
 `schemaVersion`. The newest line for an `inputs` wins (`readIconPicks`); a new text, icon line or prompt version is a
 new `inputs`, asked once, the older lines kept, unread. His `matter-icon` correction wins over a matter's (`iconNow`).
-The name says matters for history: the file holds asks' picks too since 9 Dec 2026.
+Named `matter-icons.jsonl` until #2763 (`migrateIconPicks`).
 
 ## step-readings.jsonl (legacy)
 
