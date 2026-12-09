@@ -2376,11 +2376,10 @@ is not involved.
   makes each style under `locked`, model call included, as the night does. While the lock is held (a night run), it
   waits and retries every 10 s; nothing is made outside the lock and no style lives anywhere but
   `memory/communication-styles/`.
-- Reads never write: `read_chats`, the door packet (`desk/assignments/agent-packet.ts`; the desk never takes the memory
-  lock), the `request_decision` refusal, quick suggestions and `translate_text` only read, and when a chat has no style
+- Style readers never write memory: `read_chats`, the `request_decision` refusal, quick suggestions and `translate_text`
+  only read, and when a chat has no style
   they append one line `{ "ref": "chat:…", "at": "…" }` to `LIFE_STATE_DIR/style-wants.jsonl` (state, not memory;
-  single-line appends under `oneAtATimeAcross("style-wants")`). The desk process can append it; it takes no memory
-  lock.
+  single-line appends under `oneAtATimeAcross("style-wants")`). The agent packet reads no styles and appends no wants.
 - `host/style-refresh.ts` drains the wants first, then the event refreshes (below), makes each style (one call each;
   the 20-an-hour cap applies to event refreshes only, never to a want), and rewrites the wants file without the refs
   it persisted **under the same `oneAtATimeAcross("style-wants")`** the appenders take, so no append is lost to the
@@ -2405,7 +2404,7 @@ is not involved.
     is being made; try again in a minute".
   - **An agent's draft** is refused at ask: "Not asked: this chat's communication style is being made: read it with
     `read_chats` again in a minute". The want is made within the minute outside a night run, once per chat.
-    `read_chats` (and the packet, `read_matter`, `read_people_and_organizations`) say `style: {state: "being made"}`
+    `read_chats` (and `read_matter`, `read_people_and_organizations`) say `style: {state: "being made"}`
     with no digest meanwhile, so an agent that reads first never wastes a call.
 - Case `drafts-always-styled` (merging `chat-draft-carries-style`, `group-gets-chat-style`,
   `chat-style-for-unpaged-one-to-one` and `style-made-once-on-demand` into one case, one test file): every
@@ -2423,13 +2422,12 @@ tool, never the value: "Not asked: the chat's communication style changed or was
 (`chat`) and draft with it". An agent can't copy a digest back without re-reading.
 
 - **Every place an agent reads a style gives its digest**, read only: `read_chats`, `read_matter`'s
-  `communicationStyles` (`memory/matters/matter-list.ts:639`), `read_people_and_organizations` (`communicationStyle`), and
-  the door packet. The `ask/draft` page (`decision-request.ts:154`) documents `styleDigest` and where to read it, so no
+  `communicationStyles` (`memory/matters/matter-list.ts:639`), `read_people_and_organizations` (`communicationStyle`).
+  The `ask/draft` page (`decision-request.ts:154`) documents `styleDigest` and where to read it, so no
   agent's first draft after B is refused for want of knowing the field.
-- **The agent packet carries no style today** (`desk/assignments/agent-packet.ts`), against `decisions.md`'s premise.
-  B adds it: a new desk read of memory (`styleForChat`, a pure read), named in the PR body and `docs/architecture.md`.
-  The desk only appends wants to `style-wants.jsonl` (state, `oneAtATimeAcross`), never under the memory lock and
-  never into `memory/`.
+- **The agent packet stays style-free** (`desk/assignments/agent-packet.ts`). Agents read the target chat's style and
+  digest through the connector before drafting; `draftStyleRefusalOf` enforces that digest. The packet neither
+  reads styles nor appends wants.
 - His typed cards are exempt by the caller's `typed` flag (never by asker: the main session asks as `OWNER_ASKER` too
   and is checked).
 - Covered by case `drafts-always-styled` (above).
@@ -4098,7 +4096,7 @@ A), so they are **plain named tests**, not cases: `sources/memory-reads-unchange
    maker: wants first, on each append, made and written under `locked`, the wants file rewritten under the appenders'
    `oneAtATimeAcross`, event refresh from the `chat-changes.sqlite` cursor), `style-wants.jsonl`, the
    style-digest refusal by the `typed` flag with "being made" (`decision-request.ts` and its `ask/draft` page,
-   `agent-packet.ts`, `read_chats`, `read_matter`, `read_people_and_organizations`), `sentDraftsOf` per bubble.
+   `read_chats`, `read_matter`, `read_people_and_organizations`), `sentDraftsOf` per bubble.
 9. `host/quick-suggestions.ts` with `prompts/messaging-quick-suggestions.v1.md` through `begin`/`step.ask`, waiting
    up to 60 s for the maker's style; in the `chat-sync` process: the arrival debounce (`isChatWatchedByAgent`, `max(45 s, settle +
    15 s)` and its re-check), the after-block timer (watching `DECISIONS`), `suggestion-pushes.json` and its removals;
@@ -4211,7 +4209,7 @@ for one on the `deliveryOf` push gap (§5.1 check 2) and, only if it exists, add
   `desk-store` import under `memory/`, fallow); a hand-edit copy and a remainder keep a file the sweep would otherwise
   remove; a file no card names and older than 1 h is removed by the next sweep, and one copied a minute ago is kept;
   the stamped file keeps its name and mime;
-- styles' writer (§7.3): `styleForChat`, `read_chats`, the door packet and the refusal never write under
+- styles' writer (§7.3): `styleForChat`, `read_chats` and the refusal never write under
   `memory/communication-styles/` (a test over a read-only folder); a missing style with no writing reads `"none"`; one
   with writing appends one want and reads "being made"; `host/style-refresh.ts` makes it under `locked`, and with the
   lock held (fake) makes nothing until it frees, then makes it once; wants appended from the gateway, `chat-sync` and

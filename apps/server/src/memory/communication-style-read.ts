@@ -562,8 +562,7 @@ const refusalOf = (
 
 /**
  * The styles drafts into `chatRefs` take, each under its chat ref and digest, or that it is being made (a want appended
- * where writing exists and none is made yet): `read_chats` with a `chat`, and an agent's packet for the chats it was
- * woken on. Only a source with Messaging reads has chats with a style: a mail thread's draft takes its recipient's
+ * where writing exists and none is made yet): `read_chats` with a `chat`. Only a source with Messaging reads has chats with a style: a mail thread's draft takes its recipient's
  * (`read_people_and_organizations`), never a chat's. Writes only the wants file.
  */
 export async function chatStylesOf(
