@@ -100,6 +100,8 @@ export interface MatterView extends MatterReading {
 interface HisPins {
   deferred: Map<string, string>;
   deferredHome: Map<string, string>;
+  /** The matter his latest Later on each check held, as its `deferred` line named it then. */
+  deferredMatter: Map<string, string>;
   directions: DirectionPin[];
   icons: IconPin[];
   important: ImportantPin[];
@@ -113,6 +115,11 @@ function addDeferred(
 ) {
   const key = c.ref.replace(MOVE_STEP, "$1");
   pins.deferred.set(key, c.until);
+  if (c.matter) {
+    pins.deferredMatter.set(key, c.matter);
+  } else {
+    pins.deferredMatter.delete(key);
+  }
   if (c.home) {
     pins.deferredHome.set(key, c.at);
   } else {
@@ -134,6 +141,7 @@ const readHisPins = () =>
     (last?: HisPins) => ({
       deferred: new Map(last?.deferred),
       deferredHome: new Map(last?.deferredHome),
+      deferredMatter: new Map(last?.deferredMatter),
       directions: [...(last?.directions ?? [])],
       icons: [...(last?.icons ?? [])],
       important: [...(last?.important ?? [])],
@@ -213,6 +221,22 @@ const laterKeyOf = (ref: string, matterNow = readMatterNow()) => {
   return key.startsWith(MOVE)
     ? `${MOVE}${matterNow(key.slice(MOVE.length))}`
     : key;
+};
+
+/**
+ * The matter his Later on check `ref` holds now: the one its `deferred` line named, followed to where it was folded;
+ * for a line from before it named one, a your move check's own (`laterKeyOf`) or a new matter's id.
+ */
+export const laterMatterOf = (ref: string, matterNow = readMatterNow()) => {
+  const named = readHisPins().deferredMatter.get(ref.replace(MOVE_STEP, "$1"));
+  if (named) {
+    return matterNow(named);
+  }
+  const key = laterKeyOf(ref, matterNow);
+  if (key.startsWith(MOVE)) {
+    return key.slice(MOVE.length);
+  }
+  return key.startsWith("matter_") ? key : undefined;
 };
 
 /** Until when his Later holds check `ref` at `now` (its latest `deferred`), or undefined once it passed. */

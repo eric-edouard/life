@@ -128,9 +128,13 @@ const APPLY: {
     if (e.action === "mode") {
       return { ...m, mode: e.mode };
     }
-    return e.action === "snooze"
-      ? { ...without(m, "deferredAt"), snoozedUntil: e.until }
-      : { ...without(m, "snoozedUntil"), deferredAt: e.at };
+    if (e.action === "defer") {
+      return { ...without(m, "snoozedUntil"), deferredAt: e.at };
+    }
+    // A snooze ended at its own instant (his Undo of a Later) lifts: neither snoozed nor deferred.
+    return Date.parse(e.until ?? e.at) <= Date.parse(e.at)
+      ? without(m, "snoozedUntil", "deferredAt")
+      : { ...without(m, "deferredAt"), snoozedUntil: e.until };
   },
   legacy: (m, e) => ({ ...m, legacy: { file: e.file, rev: e.rev } }),
   merged_into: (m, e) => ({

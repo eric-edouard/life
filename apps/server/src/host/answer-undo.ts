@@ -125,7 +125,7 @@ async function undo(ref: string) {
       };
     }
     // His Later is the one answer to a check that isn't a decision Undo takes back.
-    const lifted = await liftLaterOf(ref, d?.matter ?? undefined);
+    const lifted = await liftLaterOf(ref);
     if (lifted) {
       forgetTaps(ref);
       return {

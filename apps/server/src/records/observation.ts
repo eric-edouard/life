@@ -320,6 +320,8 @@ export const Correction = z
         /** His `later` instruction named home: it ends at his next arrival home (`laterUntilOf`), else at `until`. */
         home: z.literal(true).optional(),
         kind: z.literal("deferred"),
+        /** The matter his Later held (`laterOnOf`, at his answer): his Undo lifts it, wherever it was folded since. */
+        matter: z.string().min(1).optional(),
         ref: z.string().min(1),
         until: isoDateTime,
       })
