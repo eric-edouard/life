@@ -110,6 +110,9 @@ export function dayRecordInputOf(
   };
 }
 
+/** The days a night asks of `days`: its newest `DAYS`, oldest first. */
+export const askedDaysOf = (days: string[]) => days.toSorted().slice(-DAYS);
+
 /**
  * The night's day records: each of the newest `DAYS` closed days of `days` (a night's window; an older day of a long
  * hand run is a backfill, which needs his yes), oldest first, read once and asked when its digest changed. A day
@@ -124,9 +127,12 @@ export async function dayRecords(
 ) {
   const run =
     step ?? (await begin("day-records", "main", { prompts: [PROMPT] }));
+  const asked = askedDaysOf(days);
+  const [first, last] = [asked[0], asked.at(-1)];
+  if (!(first && last)) {
+    return run.end({ calls: 0, stored: 0 });
+  }
   const people = await readPeople();
-  const asked = days.toSorted().slice(-DAYS);
-  const [first, last] = [asked[0] ?? "", asked.at(-1) ?? ""];
   // The days around the asked ones, as far as `readEpisodeSpans` looks: no night reads every episode's span.
   const all = await episodesWhere(
     inDays({ from: daysBefore(first, 2), to: daysBefore(last, -2) })
