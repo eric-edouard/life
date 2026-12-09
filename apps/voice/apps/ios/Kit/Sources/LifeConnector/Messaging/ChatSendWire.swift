@@ -16,13 +16,13 @@ public struct TypedCard: Encodable, Sendable, Equatable {
         /// 2 to 6 bubbles, in order.
         public let bubbles: [String]?
         public let translations: [String]?
-        /// The message it replies to (`msg:` ref).
+        /// The message it replies to, by its bare read id (`MessageRef.id`): Life matches it as `read_chats` gives it.
         public let onMessage: String?
         /// His photos and files, each already up on Life's Mac (`POST /files`), going with the first bubble.
         public let files: [File]?
         /// His reaction (one emoji) on `onMessage`, and nothing else.
         public var reaction: String?
-        /// His own sent message whose words `text` replaces (an edit).
+        /// His own sent message whose words `text` replaces (an edit), by its bare read id.
         public var replacesMessage: String?
         /// A message Life copies into this chat, as his preview showed it.
         public var forwards: Forward?
@@ -68,7 +68,7 @@ public struct TypedCard: Encodable, Sendable, Equatable {
         draft = Draft(
             channel: chat.source, to: chat.key, text: isOne ? texts[0] : nil,
             translation: isOne ? translations?[0] : nil, bubbles: isOne ? nil : texts,
-            translations: isOne ? nil : translations, onMessage: replyTo?.description,
+            translations: isOne ? nil : translations, onMessage: replyTo?.id,
             files: files.isEmpty ? nil : files.map { File(upload: $0.id, name: $0.name, type: $0.type) })
         (self.seenUpTo, self.fromSuggestion, self.composed) = (seenUpTo, fromSuggestion, composed)
     }
@@ -83,7 +83,7 @@ public struct TypedCard: Encodable, Sendable, Equatable {
     public static func reaction(_ key: String, on message: ChatMessage) -> TypedCard {
         var draft = Draft(
             channel: message.chat.source, to: message.chat.key, text: nil, translation: nil, bubbles: nil,
-            translations: nil, onMessage: message.id.description, files: nil)
+            translations: nil, onMessage: message.id.id, files: nil)
         draft.reaction = key
         return TypedCard(act: draft)
     }
@@ -96,7 +96,7 @@ public struct TypedCard: Encodable, Sendable, Equatable {
         var draft = Draft(
             channel: chat.source, to: chat.key, text: text, translation: translation, bubbles: nil, translations: nil,
             onMessage: nil, files: nil)
-        draft.replacesMessage = message.description
+        draft.replacesMessage = message.id
         return TypedCard(act: draft, composed: composed)
     }
 
@@ -122,11 +122,12 @@ public struct TypedCard: Encodable, Sendable, Equatable {
     /// What goes back in his composer if it does not go: his bubbles as composed, his files, the message it replied to
     /// or edited.
     public var returned: ReturnedSend {
-        let edited = draft.replacesMessage.flatMap(MessageRef.init).map { ComposerTarget.editMessage($0, chat) }
+        let ref = { (id: String) in MessageRef(source: draft.channel, id: id) }
+        let edited = draft.replacesMessage.map { ComposerTarget.editMessage(ref($0), chat) }
         return ReturnedSend(
             bubbles: composed,
             files: (draft.files ?? []).map { ThreadFile(id: $0.upload, name: $0.name, type: $0.type) },
-            target: edited ?? draft.onMessage.flatMap(MessageRef.init).map(ComposerTarget.reply))
+            target: edited ?? draft.onMessage.map { .reply(ref($0)) })
     }
 }
 
