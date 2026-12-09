@@ -111,6 +111,8 @@ test("typed-card-only-from-his-app: asked only by his phone's token, never by an
   expect(await askTyped(PHONE, { title: "To Mai" })).toMatchObject({
     isError: true,
   });
+  const withWhy = await askTyped(PHONE, { why: "Mai asked twice" });
+  expect(withWhy.content[0]?.text).toBe("Not asked: `typed` comes alone.");
   expect(readAll().size).toBe(0);
   // His phone's token asks it, with one `now` however the clock ticks between reads.
   let at = clocks.clock().getTime();

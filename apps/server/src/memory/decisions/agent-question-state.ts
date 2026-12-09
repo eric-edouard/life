@@ -344,16 +344,18 @@ export function sendsAheadEndOf(
     .filter(
       (d) => d.answer && !d.send && !d.sendStarted && actDueOf(d) === "send"
     )
-    .toSorted((a, b) => (a.answer?.at ?? "").localeCompare(b.answer?.at ?? ""));
+    .toSorted(
+      (a, b) => Date.parse(a.answer?.at ?? "") - Date.parse(b.answer?.at ?? "")
+    );
   for (const p of waiting) {
-    const at = p.answer?.at ?? "";
+    const at = Date.parse(p.answer?.at ?? "");
     const key = chatKeyOf(p);
     const ahead = cards.filter(
       (x) =>
         x !== p &&
         x.answer &&
-        x.answer.at <= at &&
-        (!x.send || x.send.at > at) &&
+        Date.parse(x.answer.at) <= at &&
+        (!x.send || Date.parse(x.send.at) > at) &&
         actDueOf(x) === "send" &&
         key !== undefined &&
         chatKeyOf(x) === key
@@ -459,7 +461,9 @@ export const settledAtOf = (d: AgentQuestion) => {
     : (d.answer?.at ??
         d.withdrawn?.at ??
         // A lapse whose answer a `not sent:` voided after the deadline settles then, so a poll past the deadline still sees it.
-        (d.notSent && d.notSent.at > d.deadline ? d.notSent.at : d.deadline));
+        (d.notSent && Date.parse(d.notSent.at) > Date.parse(d.deadline)
+          ? d.notSent.at
+          : d.deadline));
 };
 
 /**

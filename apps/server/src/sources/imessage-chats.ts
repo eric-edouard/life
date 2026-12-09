@@ -156,6 +156,10 @@ function earlierVersionsOf(summary: Uint8Array | null) {
   }
 }
 
+/** How many times a message was edited: its `ec` parts hold the first text and each edit's. */
+export const imessageEditCountOf = (summary: Uint8Array | null) =>
+  Math.max(0, earlierVersionsOf(summary).length - 1);
+
 /** A message's text versions, oldest first: its `ec` parts, then its current text; none when it was never edited. */
 function versionsOf(r: Row) {
   if (!isSet(r.edited)) {

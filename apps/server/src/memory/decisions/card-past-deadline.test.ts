@@ -2,7 +2,11 @@ import { beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, MIN } from "../../core/clock";
 import { type AgentQuestion, DECISIONS } from "./agent-question-lines";
-import { lapsedBetween, settledBetween } from "./agent-question-state";
+import {
+  lapsedBetween,
+  settledAtOf,
+  settledBetween,
+} from "./agent-question-state";
 import {
   agentQuestionsNow,
   requestDecision,
@@ -316,3 +320,15 @@ test("card-past-deadline: a release in one chat that replaces a card holding ano
     });
     expect(cardAt(kept.id, at)?.state).toBe("open");
   }));
+
+// Stored instants compare as instants, never as strings (one-way.md): an offset's text sorts apart from its instant.
+test("card-past-deadline: a `not sent:` written with an offset before the deadline leaves the lapse at the deadline", () => {
+  const deadline = "2026-11-18T02:00:00.000Z";
+  const card = {
+    deadline,
+    notSent: { at: "2026-11-18T08:00:00+07:00" },
+    options: [],
+    state: "lapsed",
+  } as unknown as AgentQuestion;
+  expect(settledAtOf(card)).toBe(deadline);
+});
