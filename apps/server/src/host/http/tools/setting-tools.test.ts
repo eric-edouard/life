@@ -119,11 +119,14 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
   expect(wholeText.length).toBeLessThanOrEqual(30_000);
   const whole = JSON.parse(wholeText);
   expect(whole.cut).toBeUndefined();
-  expect(whole.profile.called).toBe("Test");
+  expect(whole.profile).toBeUndefined();
   expect(whole.agentPostRepos).toEqual(["acme/site"]);
   expect(
     whole.settings.every((s: { info?: unknown }) => s.info === undefined)
   ).toBe(true);
+
+  const profileSection = JSON.parse(await callReads({ section: "profile" }));
+  expect(profileSection.profile.called).toBe("Test");
 
   const one = JSON.parse(await callReads({ key: "budget.monthlyUsd" }));
   expect(one.settings[0].info?.title).toBe("Monthly limit");
