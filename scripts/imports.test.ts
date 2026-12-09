@@ -339,10 +339,23 @@ test("now is read only through clock()", () => {
 
 // The matter log's folds read the records' own instants from one source, `recordInstantsNow`: a writer folding with
 // other instants than its readers writes lines every read refuses (`instantOf` is for tests alone).
+// Each fold's instants argument, by position; `appendMatterEvent` takes them as `opts.instantOf`, for tests alone.
+const INSTANTS_AT: Record<string, number> = {
+  appendCarriedEvents: 2,
+  foldMatterEvents: 2,
+  projectMatterEvents: 1,
+  projectMatterLog: 1,
+};
 const MATTER_FOLD_CALL =
-  /(?<!function )\b(?:projectMatterLog|projectMatterEvents|foldMatterEvents|appendMatterEvent|appendCarriedEvents|readOpenMattersIndexed)\(/g;
-// An `instantOf` override, or an arrow (`() => undefined`) passed as an argument of its own.
-const OTHER_INSTANTS = /\binstantOf\b|^(?:async\s*)?(?:\w+|\([^()]*\))\s*=>/;
+  /(?<!function )\b(projectMatterLog|projectMatterEvents|foldMatterEvents|appendCarriedEvents|appendMatterEvent)\(/g;
+const INSTANT_OF = /\binstantOf\b/;
+// What an instants argument may be: left out, or the one source passed on.
+const RECORD_INSTANTS = new Set([
+  "",
+  "undefined",
+  "instants",
+  "recordInstantsNow()",
+]);
 /** The top-level arguments of the call whose `(` ends at `from`, to its matching `)`. */
 const argsAt = (text: string, from: number) => {
   const args = [""];
@@ -368,9 +381,12 @@ test("every fold of the matter log in production reads its instants from recordI
   const overrides = [...texts()].flatMap(([f, t]) =>
     [...t.matchAll(MATTER_FOLD_CALL)].flatMap((m) => {
       const args = argsAt(t, m.index + m[0].length);
-      return args.some((a) => OTHER_INSTANTS.test(a))
-        ? [`${f}: ${m[0]}${args.join(", ")})`]
-        : [];
+      const at = INSTANTS_AT[m[1] as string];
+      const isOther =
+        at === undefined
+          ? args.some((a) => INSTANT_OF.test(a))
+          : !RECORD_INSTANTS.has(args[at] ?? "");
+      return isOther ? [`${f}: ${m[0]}${args.join(", ")})`] : [];
     })
   );
   expect(overrides).toEqual([]);
