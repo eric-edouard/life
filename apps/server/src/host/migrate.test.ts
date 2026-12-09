@@ -25,6 +25,7 @@ import {
   isAppOnOwnLife,
   migrateDecisionEventTags,
   migrateDecisionNames,
+  migrateIconPicks,
   migrateMatterLog,
   migrateMatterNames,
   migrateSettings,
@@ -636,4 +637,19 @@ test("the tag migration patches only an event tagged as Life's card, and only it
   };
   expect(await migrateDecisionEventTags(unfiltered)).toBe(1);
   expect(patched).toEqual(["card"]);
+});
+
+test("the icon picks step: matter-icons.jsonl moves to icon-picks.jsonl byte for byte, a torn tail kept; run again, nothing changes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
+  mkdirSync(join(dir, "memory"));
+  const old = join(dir, "memory", "matter-icons.jsonl");
+  const to = join(dir, "memory", "icon-picks.jsonl");
+  const bytes =
+    '{"at":"2026-12-01T00:00:00.000Z","icon":"key","inputs":"0123456789abcdef","schemaVersion":1}\n{"at":"2026-12-0';
+  writeFileSync(old, bytes);
+  await migrateIconPicks(dir);
+  expect(existsSync(old)).toBe(false);
+  expect(readFileSync(to, "utf8")).toBe(bytes);
+  await migrateIconPicks(dir);
+  expect(readFileSync(to, "utf8")).toBe(bytes);
 });
