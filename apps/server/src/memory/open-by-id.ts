@@ -85,15 +85,8 @@ function shownOf(
       return asData([hit.page]);
     case "chat":
       return chatShownOf(hit);
-    case "matter": {
-      const { matter } = hit;
-      return asData([
-        `Matter "${matter.name}" (${matter.id}): ${matter.status}`,
-        ...(matter.goal ? [`Goal: ${matter.goal.text}`] : []),
-        ...(matter.nextStep ? [`Next step: ${matter.nextStep.text}`] : []),
-        ...matter.steps.map((s) => `- ${s.day} ${s.text} (${s.ref})`),
-      ]);
-    }
+    case "matter":
+      return matterShownOf(hit);
     case "episode": {
       const { episode } = hit;
       return asData([
@@ -134,6 +127,16 @@ function shownOf(
     default:
       return hit satisfies never;
   }
+}
+
+/** A matter as `fetch` shows it: its status, goal, next step and steps. */
+function matterShownOf({ matter }: Extract<Hit, { kind: "matter" }>) {
+  return asData([
+    `Matter "${matter.name}" (${matter.id}): ${matter.status}`,
+    ...(matter.goal ? [`Goal: ${matter.goal.text}`] : []),
+    ...(matter.nextStep ? [`Next step: ${matter.nextStep.text}`] : []),
+    ...matter.steps.map((s) => `- ${s.day} ${s.text} (${s.ref})`),
+  ]);
 }
 
 /**

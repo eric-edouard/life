@@ -176,10 +176,8 @@ export async function findRef(
   switch (ref.kind) {
     case "chat":
       return findChat(ref);
-    case "ask": {
-      const page = askPageOf(ref.id);
-      return page ? hit({ kind: "ask", page }) : miss(noAskPageOf(ref.id));
-    }
+    case "ask":
+      return findAsk(ref.id);
     case "person":
       return findPerson(ref.read, reads);
     case "matter":
@@ -201,10 +199,8 @@ export async function findRef(
         : miss("payments are off");
     case "slip":
       return findSlip(ref.card);
-    case "file": {
-      const file = readFiles().get(ref.file);
-      return file ? hit({ file, kind: "file" }) : miss(`no file ${ref.file}`);
-    }
+    case "file":
+      return findFile(ref.file);
     case "turn":
       return findTurn(ref.id, ref, open);
     case "conversation":
@@ -212,6 +208,18 @@ export async function findRef(
     default:
       return ref satisfies never;
   }
+}
+
+/** An ask's page, by its id. */
+function findAsk(id: string) {
+  const page = askPageOf(id);
+  return page ? hit({ kind: "ask", page }) : miss(noAskPageOf(id));
+}
+
+/** A file of the archive, by its ref. */
+function findFile(ref: string) {
+  const file = readFiles().get(ref);
+  return file ? hit({ file, kind: "file" }) : miss(`no file ${ref}`);
 }
 
 /** An episode as it stands (`episodesNow`): none once he deleted or hid it. */
