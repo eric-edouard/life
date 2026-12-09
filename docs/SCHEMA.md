@@ -816,6 +816,12 @@ each status `done`, `missing` or `refused`, as the permissions helper last read 
 on the watcher's minute while an access card is open, and on his "I'm at my Mac"). Rewritten whole when it changes, never
 migrated: machine state, from which an access card's steps are worked out when read (`memory/access.ts`).
 
+## Why the desk parked (not in memory/)
+
+`LIFE_STATE_DIR/desk/parked.json`: `{at, error}`, rewritten whole by the desk's helper when a store step fails and it
+parks (`desk/desk-helper.ts`). The Agents status card reads it against the helper's start (`host/status/desk-card.ts`):
+red, with the error, while the helper that parked still runs. Never cleared: a newer start makes it stale.
+
 ## Agents' acts (not in memory/)
 
 `LIFE_STATE_DIR/desk/agent-acts.jsonl`, append-only, one line per agent call that did something beyond reading:

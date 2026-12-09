@@ -70,6 +70,17 @@ export function readRowsPast<R>(
   return rows;
 }
 
+/** Where `tables` end now: each one's last rowid (0 when empty), the cursor past every row they hold. */
+export const readTablesEnd = (db: Database, tables: readonly string[]) =>
+  Object.fromEntries(
+    tables.map((t) => [
+      t,
+      db
+        .query<{ end: number | null }, []>(`select max(rowid) as end from ${t}`)
+        .get()?.end ?? 0,
+    ])
+  ) as ChangeCursor;
+
 /** `changed`'s messages from each read id to its chat. */
 export const changedMessagesOf = (byId: ReadonlyMap<string, string>) =>
   [...byId].map(([id, chat]) => ({ chat, id }));

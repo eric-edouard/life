@@ -228,6 +228,13 @@ test("a type-59 call is one call line with its length; kinds come from types; a 
   }
 });
 
+test("a sticker is served only as its sticker part, never as a file", () => {
+  const { add, reads } = setUp();
+  add(BEN, "S1", 3, "", { media: "s/a.webp", type: 15 });
+  expect(reads.fileOf(BEN, id(BEN, "S1"), { file: 0 })).toBeUndefined();
+  expect(reads.fileOf(BEN, id(BEN, "S1"), "sticker")?.mime).toBe("image/webp");
+});
+
 test("versions: A→B→A is 3 texts oldest first; one seen within 20 minutes is exact, a late copy approximate; deleted by others keeps its text", () => {
   const { add, reads } = setUp();
   add(BEN, "E1", 0, "A");
@@ -275,6 +282,8 @@ test("a portal room is its chat's canonical key; changed names the chats and mes
     chats: [BEN],
     messages: [{ chat: BEN, id: id(BEN_LID, "L1") }],
   });
+  // Its end, read at once, is where draining it stops.
+  expect(reads.end()).toEqual(first.to);
   expect(reads.changed(first.to)).toEqual({
     chats: [],
     messages: [],

@@ -421,10 +421,13 @@ test("changed: rows past the cursor in every table name their chats and messages
     "m.relates_to": { event_id: cat, key: "👍", rel_type: "m.annotation" },
   });
   copy();
-  expect(reads.changed(third.to)).toMatchObject({
+  const fourth = reads.changed(third.to);
+  expect(fourth).toMatchObject({
     chats: [ROOM],
     messages: [{ chat: ROOM, id: idOf(streamOf(cat)) }],
   });
+  // Its end, read at once, is where draining it stops.
+  expect(reads.end()).toEqual(fourth.to);
 });
 
 test("a room is a chat only for its own bridge: never another bridge's portal on the shared homeserver, nor its bot's DM", () => {

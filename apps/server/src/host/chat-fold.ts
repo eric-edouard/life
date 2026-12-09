@@ -127,7 +127,6 @@ export function drainChanged(m: MessagingReads, from: ChangeCursor) {
     if (JSON.stringify(next.to) === JSON.stringify(at)) {
       return { chats, to: at };
     }
-    // ponytail: a cold fold drains every row once per process (CHANGED_SLICE at a time); a source end read if it's slow.
     at = next.to;
   }
 }
@@ -361,7 +360,7 @@ function foldWhole(sources: MessagingSource[], named: string[], at: FoldAt) {
   const entries = new Map<string, ChatEntry>();
   const cursors = new Map<string, ChangeCursor>();
   for (const s of sources) {
-    cursors.set(s.name, drainChanged(s.messaging, {}).to);
+    cursors.set(s.name, s.messaging.end());
     const chats = named
       .map(chatOf)
       .filter((r) => r.source === s.name)

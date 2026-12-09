@@ -54,6 +54,7 @@ import {
   type OpeningPart,
   openingPartOf,
 } from "../memory/opening-part";
+import { peopleStampOf } from "../memory/people-stamp";
 import { shownCardOf } from "../memory/refs";
 import { readPeople } from "../memory/who";
 import { dayNow, readEventZone } from "../memory/zones";
@@ -181,22 +182,37 @@ async function readMatterLooks() {
   );
 }
 
-/** Each matter's status and icon, read again only when what the book reads changed, his day did or an icon pick landed. */
-let book: { key: string; looks: Promise<Map<string, MatterLook>> } | undefined;
-function matterLooks() {
-  const key = JSON.stringify([
-    readChangeStamp([...MATTER_BOOK_READS, MATTER_ICON_PICKS]),
-    dayNow(),
-  ]);
-  if (book?.key !== key) {
-    const looks = readMatterLooks();
-    book = { key, looks };
-    looks.catch(() => {
-      book = undefined;
-    });
-  }
-  return book.looks;
+/** `read`'s answer, read again only when `keyOf()` moves; a read that fails is read again next time. */
+function readOnChange<T>(keyOf: () => string, read: () => Promise<T>) {
+  let last: { key: string; value: Promise<T> } | undefined;
+  return () => {
+    const key = keyOf();
+    if (last?.key !== key) {
+      const entry = { key, value: read() };
+      last = entry;
+      entry.value.catch(() => {
+        if (last === entry) {
+          last = undefined;
+        }
+      });
+      return entry.value;
+    }
+    return last.value;
+  };
 }
+
+/** Each matter's status and icon, read again only when what the book reads changed, his day did or an icon pick landed. */
+const matterLooks = readOnChange(
+  () =>
+    JSON.stringify([
+      readChangeStamp([...MATTER_BOOK_READS, MATTER_ICON_PICKS]),
+      dayNow(),
+    ]),
+  readMatterLooks
+);
+
+/** Who people are, read again only when what `readPeople` reads moved (the people stamp): a poll reads stats, not truth/. */
+const peopleNow = readOnChange(peopleStampOf, () => readPeople());
 
 /** An open check with its matters' icons (`MatterLook`), for the row's face. Pure. */
 export const withMatterIcons = <
@@ -315,7 +331,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   // People and Mac access draw only a closed card: a page without one reads neither.
   const closedReads =
     closed.length > 0
-      ? { access: readAccessStatuses(), offers, people: await readPeople() }
+      ? { access: readAccessStatuses(), offers, people: await peopleNow() }
       : null;
   const laterUntil = readLaterUntil(now);
   const askItemOf = <D>(d: AgentQuestion, decision: D) => {
