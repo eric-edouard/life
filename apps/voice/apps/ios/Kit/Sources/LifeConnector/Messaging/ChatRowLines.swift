@@ -48,11 +48,35 @@ public func chatRowTimeOf(_ date: Date, now: Date, calendar: Calendar, locale: L
 extension ListedReach {
     /// Its line under Messaging's out-of-reach mark while it can't send: "Telegram is signed out on your Mac". Nil
     /// while ok. Its chats stay usable: every chat mark is Life's own.
-    public var notice: String? {
-        switch reach.state {
+    public var notice: String? { reach.notice(label) }
+}
+
+extension NetworkReach {
+    /// Network `label`'s line while it can't send ("Telegram is signed out on your Mac"), on the list and on its chat
+    /// pages; nil while ok.
+    public func notice(_ label: String) -> String? {
+        switch state {
         case .ok, .unknown: nil
         case .signedOut: "\(label) is signed out on your Mac"
         case .down: "\(label) isn't connected on your Mac"
         }
+    }
+}
+
+extension ChatMute {
+    /// Its value beside Mute in a chat's info: "Until 21:04" today, "Until Tue 21:04" within the week ahead, "Until 16
+    /// Dec" past it, "Always".
+    public func line(now: Date, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
+        guard case .until(let end) = self else { return "Always" }
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        let today = calendar.startOfDay(for: now)
+        if calendar.isDate(end, inSameDayAs: now) {
+            style = style.hour().minute()
+        } else if let week = calendar.date(byAdding: .day, value: 7, to: today), end < week {
+            style = style.weekday(.abbreviated).hour().minute()
+        } else {
+            style = style.day().month(.abbreviated)
+        }
+        return "Until \(end.formatted(style))"
     }
 }

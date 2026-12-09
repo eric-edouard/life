@@ -2,15 +2,25 @@ import LifeConnector
 import LifeUI
 import SwiftUI
 
-/// The Messaging tab: its own `NavigationStack` on the door's `messagingPath`, his chat list at its root.
+/// The Messaging tab: its own `NavigationStack` on the door's `messagingPath`, his chat list at its root, and search
+/// across every chat in its bar: while he has typed words, their answers stand in for the list (`ChatSearchResults`).
 struct MessagingTab: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @State private var words = ""
 
     var body: some View {
         NavigationStack(path: Bindable(door).messagingPath) {
-            ChatListScreen(list: life.messaging.list)
-                .navigationTitle("Messaging")
+            Group {
+                if life.messaging.search.query.isEmpty {
+                    ChatListScreen(list: life.messaging.list)
+                } else {
+                    ChatSearchResults(search: life.messaging.search)
+                }
+            }
+            .searchable(text: $words, prompt: "Search chats and messages")
+            .onChange(of: words) { _, words in life.messaging.search.type(words) }
+            .navigationTitle("Messaging")
                 // Large in every state: the title never jumps as the list fills or empties.
                 .navigationBarTitleDisplayMode(.large)
                 .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
@@ -72,14 +82,7 @@ struct ChatListScreen: View {
 
     /// Life out of reach, then each network that can't send, at the top of the content column.
     @ViewBuilder private var notices: some View {
-        if life.isOutOfReach {
-            let notice = OutOfReachNotice.of(isOffline: life.isOffline)
-            NoticeBlock(
-                title: notice.title(since: life.outOfReachSince), message: notice.messagingWords, mark: notice.mark
-            )
-            .padding(.vertical, Metrics.Spacing.s)
-            .transition(Motion.appears)
-        }
+        if life.isOutOfReach { MessagingOutOfReach().padding(.vertical, Metrics.Spacing.s) }
         ForEach(held?.networkReach.filter { $0.notice != nil } ?? [], id: \.source) { network in
             NoticeBlock(title: network.notice ?? "", message: "Pin, mute and archive still work here", mark: .alert)
                 .padding(.vertical, Metrics.Spacing.s)
@@ -157,28 +160,30 @@ struct ChatListScreen: View {
     }
 }
 
-/// One chat row of a list: the row as he sees it, its swipes and its menu (`ChatListStore.acts`), each a chat mark tap
-/// through `ChatListStore.mark` (one `change_chat_marks`, its `ActionState` in `markRuns`). Out of reach the row reads
-/// as ever, at full contrast; it doesn't swipe and its menu's entries, Mute's menu included, are off.
+/// One chat row of a list: the row as he sees it, a tap opening its chat page out of it, its swipes and its menu
+/// (`ChatListStore.acts`), each a chat mark tap through `ChatListStore.mark` (one `change_chat_marks`, its `ActionState`
+/// in `markRuns`). Out of reach the row reads as ever, at full contrast, and still opens; it doesn't swipe and its
+/// menu's entries, Mute's menu included, are off.
 private struct ChatRowCell: View {
     let list: ChatListStore
     let row: ChatRow
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door
 
     private var marks: ChatMarks { list.marks(of: row) }
     private var acts: ChatRowActs { list.acts(of: row) }
 
     var body: some View {
-        ChatListRow(
-            faces: faces, networks: row.networks, name: row.name,
-            time: chatRowTimeOf(row.last.at, now: list.now, calendar: .autoupdatingCurrent), preview: row.previewLine,
-            previewMark: previewMark, unread: list.unread(of: row), isMarkedUnread: marks.markedUnread,
-            typing: typing, draft: row.draft?.preview, isPinned: marks.pinned != nil, isMuted: list.isMuted(row),
-            failure: failure, more: more
-        )
-        // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
-        .environment(isOwnPicture ? life.messaging.chatPictures : life.parties.pictures)
+        Button {
+            door.open(
+                .chatPage(ChatPagePresentation(target: row.target, name: row.name)), zoomFrom: zoomID)
+        } label: {
+            label
+        }
+        .buttonStyle(.plain)
+        .pageZoomSource(zoomID)
         .accessibilityIdentifier(AID.chatRow)
+        .accessibilityHint(acts.isEnabled ? "" : OutOfReachNotice.of(isOffline: life.isOffline).messagingWords)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             ForEach(acts.leadingSwipe, id: \.self) { act($0).tint(Palette.muted) }
         }
@@ -189,8 +194,22 @@ private struct ChatRowCell: View {
         .contextMenu {
             ForEach(acts.menu, id: \.self) { act($0, isInMenu: true).disabled(!acts.isEnabled) }
         }
-        .accessibilityHint(acts.isEnabled ? "" : OutOfReachNotice.of(isOffline: life.isOffline).messagingWords)
         .sensoryFeedback(.selection, trigger: marks)
+    }
+
+    /// The page grows out of its row and shrinks back into it.
+    private var zoomID: String { "chat \(row.target)" }
+
+    private var label: some View {
+        ChatListRow(
+            faces: faces, networks: row.networks, name: row.name,
+            time: chatRowTimeOf(row.last.at, now: list.now, calendar: .autoupdatingCurrent), preview: row.previewLine,
+            previewMark: previewMark, unread: list.unread(of: row), isMarkedUnread: marks.markedUnread,
+            typing: typing, draft: row.draft?.preview, isPinned: marks.pinned != nil, isMuted: list.isMuted(row),
+            failure: failure, more: more
+        )
+        // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
+        .environment(isOwnPicture ? life.messaging.chatPictures : life.parties.pictures)
     }
 
     /// One act as a button: in the menu each says it is Life's alone ("Only in Life"), but Read, which reaches no
@@ -240,20 +259,9 @@ private struct ChatRowCell: View {
 
     private var isOwnPicture: Bool { !row.pictureIDs.chat.isEmpty }
 
-    /// A group's members past the faces Life sent.
-    private var more: Int {
-        if case .stack(_, let more) = row.picture { return more }
-        return 0
-    }
-
-    private var faces: [ChatFace] {
-        switch row.picture {
-        case .one(let id): [ChatFace(name: row.name, pictureID: id)]
-        case .stack(let ids, _): ids.map { ChatFace(name: row.name, pictureID: $0) }
-        // No picture: the name's initial in its hue; a bare number shows the no-one mark.
-        case nil: row.name.contains(where: \.isLetter) ? [ChatFace(name: row.name)] : []
-        }
-    }
+    /// Its faces, and a group's members past them.
+    private var faces: [ChatFace] { ChatFace.of(row.picture, name: row.name).faces }
+    private var more: Int { ChatFace.of(row.picture, name: row.name).more }
 
     private var typing: String? {
         let names = list.typing(in: row)

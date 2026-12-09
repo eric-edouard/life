@@ -44,6 +44,13 @@ public final class ChatSearchStore {
         }
     }
 
+    /// The same words searched again at once (after a read that failed).
+    public func again() async {
+        guard !query.isEmpty else { return }
+        pause?.cancel()
+        await search(query)
+    }
+
     /// The hits before the oldest shown, asked when the end comes near; once per cursor.
     public func readEarlier() async {
         guard !isReadingEarlier, let cursor = earlier else { return }

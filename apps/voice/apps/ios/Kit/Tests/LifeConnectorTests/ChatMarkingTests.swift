@@ -240,3 +240,94 @@ private func whatsappIs(_ state: String) throws -> String {
     let mutedUntil = try #require(sent[2]["mutedUntil"] as? String)
     #expect(Date(wire: mutedUntil) == week)
 }
+
+/// The list fixture with no row: what Life answers once the one chat it lists is archived.
+private func noRows(archived: Bool) throws -> String {
+    var list = try #require(
+        try JSONSerialization.jsonObject(
+            with: Data(wireText(archived ? "life/read_chat_list_archived.json" : "life/read_chat_list.json").utf8))
+            as? [String: Any])
+    list["chats"] = [[String: Any]]()
+    return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
+}
+
+/// Case `chat-info-marks-without-a-row`: the info sheet's marks are the page's own, so archiving there (which drops
+/// the row from Messaging's list, while the archived one has never been read) leaves them to tap, and he can unarchive
+/// from the same sheet; a refused tap goes back and says why.
+@Test @MainActor func chatInfoMarksWithoutARow() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.list.refresh()
+    #expect(store.list.rows.contains { $0.target == .chat(whatsapp) })
+    let page = store.page(.chat(whatsapp))
+    await page.open()
+    #expect(page.marks?.archived == false)
+    life.listed = { try noRows(archived: $0.archived) }
+
+    #expect(await page.mark(.archive))
+    #expect(!store.list.rows.contains { $0.target == .chat(whatsapp) })
+    #expect(page.marks?.archived == true)
+    #expect(await page.mark(.unarchive))
+    #expect(page.marks?.archived == false)
+    let scope = ChatMarksChange.Scope.chats([ChatMarksChange.Chat(whatsapp)])
+    #expect(
+        life.markChanges.withLock { $0 } == [
+            ChatMarksChange(scope, archived: true), ChatMarksChange(scope, archived: false),
+        ])
+
+    // Refused: the page's marks go back, and the tap says why.
+    life.marksChanged = { _ in throw MCPError.refused("Too many marks") }
+    #expect(await page.mark(.pin) == false)
+    #expect(page.marks?.pinned == nil)
+    guard case .failed(let failure, _) = page.markRun else {
+        Issue.record("a refused mark shows nothing")
+        return
+    }
+    #expect(failure.reason == "Too many marks")
+
+    // Out of reach: nothing is called.
+    store.isOutOfReach = { true }
+    #expect(await page.mark(.pin) == false)
+    #expect(life.markChanges.withLock { $0.count } == 3)
+}
+
+/// Archived from a chat page opened from the archived list: its row leaves that list at once, and comes back if refused.
+@Test @MainActor func chatInfoUnarchiveLeavesTheArchivedList() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.archived.refresh()
+    let group = ChatRef(source: "whatsapp", key: "120360000000000001@g.us")
+    let page = store.page(.chat(group))
+    await page.open()
+    let held = Held<String>()
+    life.marksChanged = { _ in try await held.wait() }
+    let unarchive = Task { await page.mark(.unarchive) }
+    try await until { held.waiting == 1 }
+    #expect(!store.archived.rows.contains { $0.target == .chat(group) })
+    held.give(.failure(MCPError.refused("No")))
+    #expect(await unarchive.value == false)
+    #expect(store.archived.rows.contains { $0.target == .chat(group) })
+}
+
+/// A page whose chat no loaded row names (a search hit while the list shows people, a merged page) still marks: every
+/// chat of the page in one call.
+@Test @MainActor func chatInfoMarksAnyPage() async throws {
+    let life = FakeLife()
+    life.listed = { _ in try wireText("life/read_chat_list_merged.json") }
+    let store = messaging(life)
+    await store.list.show(by: .person)
+    #expect(!store.list.rows.contains { $0.target == .chat(whatsapp) })
+    let page = store.page(.chat(whatsapp))
+    await page.open()
+    #expect(await page.mark(.pin))
+    #expect(page.marks?.pinned == 1)
+
+    life.paged = { _ in try wireText("life/read_chat_page_person.json") }
+    let merged = store.page(ben)
+    await merged.open()
+    #expect(await merged.mark(.mute(.always)))
+    #expect(
+        life.markChanges.withLock { $0.last }
+            == ChatMarksChange(
+                .chats([telegram, whatsapp].map { ChatMarksChange.Chat($0) }), mutedUntil: .set(.always)))
+}

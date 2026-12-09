@@ -3,13 +3,15 @@ import LifeUI
 import QuickLook
 import SwiftUI
 
-/// A file opened from where it shows (his ask's tile, a draft card's chip): which file, and where its bytes come from.
+/// A file opened from where it shows (his ask's tile, a draft card's chip, a chat page's bubble): which file, and where its bytes come from.
 struct FilePresentation: Identifiable {
     enum Source {
         /// A photo or file of his ask (`GET /files/<id>`).
         case ask(ThreadFile)
         /// The `index`th file of card `card`'s draft (`GET /files/<card>/<index>`).
         case card(String, index: Int)
+        /// A chat message's file by its token (`GET /chat-files/<token>?form=full`).
+        case chat(String)
     }
 
     let id = UUID()
@@ -28,6 +30,10 @@ struct FilePage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            // A chat's file is Messaging's: its out-of-reach mark heads it as on every Messaging screen.
+            if case .chat = presentation.source {
+                MessagingOutOfReach().padding(.horizontal, Metrics.Spacing.l)
+            }
             Text(presentation.name).font(.line).foregroundStyle(Palette.muted).lineLimit(1)
                 .truncationMode(.middle).padding(.horizontal, Metrics.Spacing.l)
             switch url {

@@ -51,3 +51,19 @@ struct Notices: View {
         return life.isOffline ? (waiting > 0 ? "\(waiting) waiting to go" : "What you do waits") : "Nothing is lost"
     }
 }
+
+/// Messaging's out-of-reach mark (P6), at the top of each Messaging screen's content column, never over it: the
+/// thread's `NoticeBlock` with `OutOfReachNotice`'s title, mark and Messaging's words, where nothing waits to go. Empty
+/// while Life is in reach.
+struct MessagingOutOfReach: View {
+    @Environment(LifeStore.self) private var life
+
+    var body: some View {
+        if life.isOutOfReach {
+            let notice = OutOfReachNotice.of(isOffline: life.isOffline)
+            NoticeBlock(
+                title: notice.title(since: life.outOfReachSince), message: notice.messagingWords, mark: notice.mark)
+                .transition(Motion.appears)
+        }
+    }
+}

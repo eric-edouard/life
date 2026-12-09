@@ -89,8 +89,8 @@ const incomingOf = (e: ChatEntry) =>
     id: messageRefOf(e.source, e.summary.lastIncoming.id),
   };
 
-/** Life's marks as a row shows them. */
-const marksOf = (m: ChatMarks | undefined) => ({
+/** Life's marks as a row or a chat page's head shows them. */
+export const marksOf = (m: ChatMarks | undefined) => ({
   archived: Boolean(m?.archived),
   markedUnread: Boolean(m?.markedUnread),
   mutedUntil: m?.mutedUntil ?? null,

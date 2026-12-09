@@ -625,6 +625,98 @@
                         OpenInAppLink("Check in Telegram", url: Self.telegram.url)
                     }
                 },
+                Sample("TextBubble", route: ("messaging", 17)) {
+                    // A run of theirs, then his: a quote, a link, "Edited", the ticks; then one hidden in Life, shown.
+                    VStack(spacing: Metrics.Spacing.xs / 2) {
+                        TextBubble(text: "Are we still on for Sunday?", look: whatsapp, isLastOfRun: false, time: "20:58")
+                        TextBubble(
+                            text: "The route is on example.com/routes/north-face", look: whatsapp, time: "20:59",
+                            isEdited: true)
+                    }
+                    VStack(spacing: Metrics.Spacing.xs / 2) {
+                        TextBubble(
+                            text: "Yes, 10 at the gym", look: whatsapp, isMine: true, isLastOfRun: false,
+                            quote: MessageQuote(sender: "Lena Moreau", preview: "Are we still on for Sunday?"),
+                            time: "21:02")
+                        TextBubble(text: "Bring the rope", look: whatsapp, isMine: true, time: "21:02", delivery: .read)
+                    }
+                    TextBubble(text: "Sent", look: .of("telegram"), isMine: true, time: "21:03", delivery: .sent)
+                    TextBubble(text: "Wrong chat", look: whatsapp, time: "21:04").hiddenInLife(isMine: false)
+                },
+                Sample("SenderName", route: ("messaging", 18)) {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                        ForEach(Array(["Lena Moreau", "Sara Okafor", "Tom Ruiz"].enumerated()), id: \.offset) { tone, name in
+                            SenderName(name: name, tone: tone)
+                        }
+                    }
+                },
+                Sample("NewMessagesPill", route: ("messaging", 19)) {
+                    HStack(spacing: Metrics.Spacing.m) {
+                        NewMessagesPill(count: 1) {}
+                        NewMessagesPill(count: 3) {}
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, Metrics.Spacing.m)
+                    .background(Self.samplePhoto.flatMap(UIImage.init(data:)).map { Image(uiImage: $0).resizable() })
+                },
+                Sample("MessageFocus", route: ("messaging", 20)) {
+                    // A long-pressed message, lifted over its page: the menu under it, sends' acts off until D.
+                    ZStack {
+                        Self.samplePhoto.flatMap(UIImage.init(data:)).map { Image(uiImage: $0).resizable() }
+                        if let id = MessageRef("msg:whatsapp|whatsapp:sample/1") {
+                        MessageFocus(
+                            FocusedMessage(
+                                id: id,
+                                frame: CGRect(x: Metrics.Spacing.l, y: Metrics.Spacing.l, width: 200, height: 40),
+                                isMine: false, time: "Today 21:04",
+                                acts: [
+                                    .init(title: "Copy", mark: .copy),
+                                    .init(
+                                        title: "Delete for me", subtitle: "Only in Life", mark: .close,
+                                        isDestructive: true),
+                                ],
+                                later: [.init(title: "Reply", mark: .undo, isEnabled: false)],
+                                laterReason: "Comes when Messaging sends (next update)",
+                                bubble: AnyView(
+                                    MessageBubble(tone: .theirs, look: whatsapp) { Text("We start at 10") }.font(.line)
+                                        .frame(maxWidth: .infinity, alignment: .leading))
+                            )
+                        ) {}
+                        }
+                    }
+                    .frame(height: Metrics.listRow * 6)
+                    .clipShape(.rect(cornerRadius: Metrics.Radius.block))
+                },
+                Sample("ChatInfoContent", route: ("messaging", 21)) {
+                    // A 1:1 pinned and muted on a network signed out, a group out of reach, a merged chat no list holds.
+                    ChatInfoContent(
+                        faces: [ana], name: "Lena Moreau", subline: "WhatsApp", networks: ["whatsapp"],
+                        networkTrouble: "WhatsApp is signed out on your Mac",
+                        marks: .init(isPinned: true, mute: "Until 21:04"), failure: "Not saved: Marks are per chat",
+                        showsHidden: false)
+                    ChatInfoContent(
+                        faces: group, more: 3, name: "Climbing Sundays", subline: "Telegram · 7 people",
+                        networks: ["telegram"], marks: .init(isArchived: true, isUnread: true), isMarkable: false,
+                        offWhy: "Nothing is sent until your Mac answers", showsHidden: true)
+                    ChatInfoContent(
+                        faces: [ana], name: "Lena Moreau", subline: "WhatsApp and iMessage",
+                        networks: ["whatsapp", "imessage"], showsHidden: false)
+                },
+                Sample("ChatSearchRow", route: ("messaging", 22)) {
+                    // A chat named like the words, then messages holding them: a 1:1's, his own, a group's.
+                    VStack(spacing: 0) {
+                        ChatSearchRow(faces: [ana], network: "whatsapp", name: "Lena Moreau")
+                        ChatSearchRow(
+                            faces: [ana], network: "whatsapp", name: "Lena Moreau", time: "08:12",
+                            snippet: ChatSnippet.runsOf("…see you at \u{2}dinner\u{3} at 8, I'll bring the keys"))
+                        ChatSearchRow(
+                            faces: [ana], network: "imessage", name: "Lena Moreau", time: "Tue", sender: "You",
+                            snippet: ChatSnippet.runsOf("\u{2}Dinner\u{3} on friday?"))
+                        ChatSearchRow(
+                            faces: group, network: "telegram", name: "Climbing Sundays", time: "3 Dec",
+                            sender: "Sara", snippet: ChatSnippet.runsOf("who's in for \u{2}dinner\u{3} after the climb"))
+                    }
+                },
                 Sample("ChatOpenLink", route: ("messaging", 15)) {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                         Text("The gallery counts every app as on this phone; a tap shows what this one has.")

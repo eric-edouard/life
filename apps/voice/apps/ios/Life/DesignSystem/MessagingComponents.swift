@@ -15,6 +15,16 @@ struct ChatFace: Hashable {
 
     init(name: String, pictureID: String? = nil) { (self.name, self.pictureID) = (name, pictureID) }
     init(_ party: Party) { (name, pictureID) = (party.name, party.picture?.id) }
+
+    /// A chat's faces: its own picture, a group's members stacked (with how many more), or its name's initial in its
+    /// hue (none for a bare number, which shows the no-one mark).
+    static func of(_ picture: ChatPicture?, name: String) -> (faces: [ChatFace], more: Int) {
+        switch picture {
+        case .one(let id): ([ChatFace(name: name, pictureID: id)], 0)
+        case .stack(let ids, let more): (ids.map { ChatFace(name: name, pictureID: $0) }, more)
+        case nil: (name.contains(where: \.isLetter) ? [ChatFace(name: name)] : [], 0)
+        }
+    }
 }
 
 /// A group's faces, overlapping by a quarter, at most `Metrics.Chat.facesShown`, then "+N" for the rest. Each is cut
@@ -286,6 +296,9 @@ struct ChatPageHead: View {
                     }
                     .motion(Motion.standard, value: isTyping)
                 }
+                // The bar proposes the item next to no width: it takes its words' own, up to a cap.
+                .frame(maxWidth: Metrics.Chat.headWords, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
             }
         }
         .buttonStyle(.plain)
@@ -459,6 +472,8 @@ extension View {
             self
             if !reactions.isEmpty { ReactionPills(reactions: reactions, isOnMine: isOnMine) }
         }
+        // Clear of the message under it.
+        .padding(.bottom, reactions.isEmpty ? 0 : Metrics.Spacing.xs)
     }
 }
 
@@ -488,7 +503,7 @@ struct TypingDots: View {
 }
 
 /// A call in the chat (§10.4): one centred line, muted, a missed one in `flag` ("Missed video call · 21:04",
-/// "Call · 12 min").
+/// "Call · 12 min"). The chat's own lines take it too: a system line, the start of his history.
 struct CallLine: View {
     let text: String
     var isMissed = false
@@ -608,5 +623,188 @@ struct ChatOpenLink: View {
         if await app.open(open.url, options: open.isUniversal ? [.universalLinksOnly: true] : [:]) { return true }
         guard let fallback = open.fallback else { return false }
         return await app.open(fallback)
+    }
+}
+
+/// A chat's info (`.chatInfo`, §8.3 "The chat info sheet"), opened from its page's head: its faces and name over its
+/// network and who is in it, its network's trouble when it can't send (silence while it can), then everything Life
+/// alone keeps about it, under "Only in Life": Pin, Mute (until when), Archive, Unread (shown only where a list he holds
+/// has its row, so its marks are known) and "Show hidden messages". The marks act at once; while Life is out of
+/// reach they show at 40%, off, with why in their hint. "Show hidden messages" only redraws the page, so it never goes
+/// off.
+struct ChatInfoContent: View {
+    /// Life's own marks as he sees them now.
+    struct Marks: Equatable {
+        var isPinned = false
+        /// "Until 21:04", "Always"; nil: not muted.
+        var mute: String?
+        var isArchived = false
+        var isUnread = false
+    }
+
+    let faces: [ChatFace]
+    var more = 0
+    let name: String
+    /// "WhatsApp · 7 people".
+    let subline: String
+    /// Its networks, newest first: one, or a merged chat's, marked beside its subline.
+    let networks: [String]
+    /// Why its network can't send ("Telegram is signed out on your Mac"); nil while it can.
+    var networkTrouble: String?
+    /// Nil: no list he holds has its row, so its marks aren't known here.
+    var marks: Marks?
+    /// Whether the marks act: off out of reach, `offWhy` saying why.
+    var isMarkable = true
+    var offWhy = ""
+    /// The last mark he tapped here, when Life refused it.
+    var failure: String?
+    let showsHidden: Bool
+    var tap: (ChatMarkTap) -> Void = { _ in }
+    var showHidden: (Bool) -> Void = { _ in }
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.xl) {
+            identity
+            if let networkTrouble {
+                NoticeBlock(title: networkTrouble, message: "Everything below still works here", mark: .alert)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(Motion.appears)
+            }
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                RowGroup(label: "Only in Life", surface: .sheet) {
+                    if let marks { markRows(marks) }
+                    Row(title: "Show hidden messages", detail: "What you deleted for yourself, dimmed in place") {
+                        RowSwitch(title: "Show hidden messages", isOn: showsHidden, set: showHidden)
+                    }
+                }
+                if let failure {
+                    Text(failure).font(.line).foregroundStyle(Palette.flag).padding(.horizontal, Metrics.Spacing.l)
+                        .transition(Motion.appears)
+                }
+            }
+        }
+        .motion(Motion.standard, value: marks)
+        .motion(Motion.standard, value: failure)
+        .sensoryFeedback(.selection, trigger: marks)
+    }
+
+    private var identity: some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            if faces.count > 1 {
+                StackedFaces(faces: faces, size: Metrics.Chat.rowFace, more: more)
+            } else {
+                Face(name: faces.first?.name ?? name, pictureID: faces.first?.pictureID, size: Metrics.profileFace)
+            }
+            Text(name).font(.profileName).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
+                .padding(.top, Metrics.Spacing.xs)
+            HStack(spacing: Metrics.Spacing.xs) {
+                ForEach(networks, id: \.self) { NetworkMark(network: $0) }
+                Text(subline).font(.line).foregroundStyle(Palette.muted)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func markRows(_ marks: Marks) -> some View {
+        Group {
+            Row(title: "Pin") {
+                RowSwitch(title: "Pin", isOn: marks.isPinned) { tap($0 ? .pin : .unpin) }
+            }
+            Row(title: "Mute") {
+                Menu {
+                    ForEach(ChatMarkTap.Mute.allCases, id: \.self) { mute in
+                        Button(Self.words(of: mute)) { tap(.mute(mute)) }
+                    }
+                    if marks.mute != nil { Button("Unmute") { tap(.unmute) } }
+                } label: {
+                    RowValue(text: marks.mute ?? "Off")
+                }
+                .accessibilityLabel("Mute")
+                .accessibilityValue(marks.mute ?? "Off")
+            }
+            Row(title: "Archive") {
+                RowSwitch(title: "Archive", isOn: marks.isArchived) { tap($0 ? .archive : .unarchive) }
+            }
+            Row(title: "Unread") {
+                RowSwitch(title: "Unread", isOn: marks.isUnread) { tap($0 ? .unread : .read) }
+            }
+        }
+        .disabled(!isMarkable)
+        .opacity(isMarkable ? 1 : Metrics.Opacity.faded)
+        .accessibilityHint(isMarkable ? "" : offWhy)
+    }
+
+    private static func words(of mute: ChatMarkTap.Mute) -> String {
+        switch mute {
+        case .hour: "For 1 hour"
+        case .eightHours: "For 8 hours"
+        case .week: "For 1 week"
+        case .always: "Always"
+        }
+    }
+}
+
+/// One answer of Messaging's search (§10.2 "Search results"): a chat named like the words (its face, name and network),
+/// or a message holding them, under its chat's face and name with who wrote it, when, and the words around the match,
+/// the matched ones in `fg` and strong, the rest muted.
+struct ChatSearchRow: View {
+    let faces: [ChatFace]
+    let network: String
+    let name: String
+    /// When the message was written ("08:12", "Tue"); nil on a chat.
+    var time: String?
+    /// "You", a group's writer; nil in a 1:1 or on a chat.
+    var sender: String?
+    /// The message's words around the match; nil on a chat.
+    var snippet: [ChatSnippet.Run]?
+
+    var body: some View {
+        HStack(alignment: snippet == nil ? .center : .top, spacing: Metrics.Spacing.m) {
+            face
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
+                    Text(name).font(.rowTitle).foregroundStyle(Palette.fg).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if let time { Text(time).font(.meta).foregroundStyle(Palette.muted) }
+                }
+                if let snippet {
+                    words(snippet).font(.line).lineLimit(2)
+                } else {
+                    Text(Channel.name(network)).font(.line).foregroundStyle(Palette.muted)
+                }
+            }
+        }
+        .padding(.vertical, Metrics.Spacing.s)
+        .frame(minHeight: Metrics.tapTarget)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var face: some View {
+        let size = Metrics.Chat.rowFace * 3 / 4
+        return Group {
+            // A group's first two faces, overlapping inside the one face's square.
+            if faces.count > 1 {
+                StackedFaces(faces: Array(faces.prefix(2)), size: size / 1.76)
+            } else {
+                Face(name: faces.first?.name ?? name, pictureID: faces.first?.pictureID, size: size)
+            }
+        }
+        .frame(width: size, height: size)
+        .overlay(alignment: .bottomTrailing) { NetworkMark(network: network, size: Metrics.Chat.badge) }
+    }
+
+    /// "Ben: " muted, then the snippet: its matches in `fg` and strong, the rest muted.
+    private func words(_ runs: [ChatSnippet.Run]) -> Text {
+        var text = AttributedString(sender.map { "\($0): " } ?? "")
+        text.foregroundColor = Palette.muted
+        for run in runs {
+            var part = AttributedString(run.text)
+            part.foregroundColor = run.isMatch ? Palette.fg : Palette.muted
+            if run.isMatch { part.inlinePresentationIntent = .stronglyEmphasized }
+            text += part
+        }
+        return Text(text)
     }
 }

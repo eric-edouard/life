@@ -203,16 +203,14 @@ extension FileKind {
 /// (animated by ImageIO), a video sticker as a muted loop, a Lottie one by lottie-ios, each read once; its alt emoji when
 /// the format is unknown or its form fails to load or parse.
 struct StickerView: View {
-    /// The form the phone asks for (`sticker.format`, set by the Mac from the file's type).
-    enum Format { case image, video, lottie, unknown }
-
-    let format: Format
+    /// The form the phone asks for, set by the Mac from the file's type.
+    let format: Sticker.Format
     /// Its emoji, shown when it can't be drawn.
     let alt: String
     /// The file's token: its page's temp file for a video sticker.
     let token: String
     /// Reads one form of the file (`full`, `playable`, `lottie`).
-    let read: (_ form: String) async throws -> Data
+    let read: (ChatFileForm) async throws -> Data
 
     @Environment(\.pageID) private var pageID
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimated
@@ -250,13 +248,13 @@ struct StickerView: View {
     private func load() async -> Shown {
         do {
             switch format {
-            case .image: return .image(try await read("full"))
-            case .lottie: return .lottie(try LottieAnimation.from(data: try await read("lottie")))
+            case .image: return .image(try await read(.full))
+            case .lottie: return .lottie(try LottieAnimation.from(data: try await read(.lottie)))
             case .video:
                 guard let pageID else { return .alt }
                 return .video(
                     try await PageTempFiles.shared.file(token, named: "sticker.mp4", page: pageID) {
-                        try await read("playable")
+                        try await read(.playable)
                     })
             case .unknown: return .alt
             }

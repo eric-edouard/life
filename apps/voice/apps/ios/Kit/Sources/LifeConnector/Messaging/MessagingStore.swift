@@ -61,7 +61,7 @@ public final class MessagingStore {
     public func page(_ target: ChatPageTarget) -> ChatPageStore {
         if let page = pages[target] { return page }
         let page = ChatPageStore(
-            target: target, list: list, api: api, reads: reads, calendar: calendar, sleep: sleep,
+            target: target, list: list, archived: archived, api: api, reads: reads, calendar: calendar, sleep: sleep,
             isInFront: { [weak self] in self.map { $0.front == (true, .messaging) } ?? false })
         pages[target] = page
         return page
@@ -106,6 +106,18 @@ public final class MessagingStore {
         try await api.readChatFile(token: token, form: form)
     }
 
+    /// An edited message's versions (`read_message_versions`), oldest first; nil when another pairing began meanwhile.
+    public func versions(of message: MessageRef) async -> Result<MessageVersions, MCPError>? {
+        guard
+            let (answer, _) = await reads.answer(
+                "versions \(message)",
+                { [api] in
+                    try await api.readMessageVersions(message: message)
+                })
+        else { return nil }
+        return answer.flatMap { text in Result { try MessageVersions.parsed(text) }.mapError { _ in .unreadable } }
+    }
+
     /// Another pairing, or none: every list empties, and the loops start again under the new one.
     public func startOver() {
         poll?.cancel()
@@ -138,9 +150,11 @@ public final class MessagingStore {
         while !Task.isCancelled {
             let cursor = cursor
             guard
-                let (answer, _) = await reads.answer("chat.changed", { [api] in
-                    try await api.pollChatChanges(cursor: cursor, wait: Self.pollWait)
-                })
+                let (answer, _) = await reads.answer(
+                    "chat.changed",
+                    { [api] in
+                        try await api.pollChatChanges(cursor: cursor, wait: Self.pollWait)
+                    })
             else { continue }  // another pairing began: poll it from now
             guard !Task.isCancelled else { return }
             let news: ChatChangedPoll

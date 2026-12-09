@@ -463,8 +463,10 @@ struct RootView: View {
                     ref: LifeRefPage.profileRef(of: ref), name: name, origin: origin, client: client))
         case .ask: destination = .ask(.ref(ref, origin: origin, client: client))
         case .evidence: destination = .ask(.evidence(ref, origin: origin, client: client))
-        // ponytail: the Messaging tab's list until the chat page lands (piece C5), which opens this chat.
-        case .chat: return openScreen(.messaging)
+        case .chat:
+            // Onboarding draws no tab bar and keeps Life the tab (spec §10.1): the link opens nothing under it.
+            guard !showsDedicatedOnboarding, let target = ChatPageTarget(ref) else { return }
+            destination = .chatPage(ChatPagePresentation(target: target, name: name))
         }
         if replaceAll { door.replace(with: destination) } else { door.open(destination) }
     }
