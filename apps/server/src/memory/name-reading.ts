@@ -145,7 +145,7 @@ function wordOf(corrections: Correction[]) {
  * the guess). His Contacts are his word on a number: no guess outranks a card. A `not-this-person` correction blocks
  * that match. Each reading says which of those it came from (`by`) and whether more than one person in truth/ or his
  * Contacts goes by that name (`isShared`), so an answer by a typed name can refuse a guess or a shared name. A
- * WhatsApp `@lid` its bridge knows the phone of (`lidPhones`, `readLidPhones`) reads as that phone, unless his word
+ * WhatsApp `@lid` whose phone is known (`lidPhones`, `readWhatsappLidPhones`: address book and bridge) reads as that phone, unless his word
  * names the lid itself.
  */
 export function readingOf(

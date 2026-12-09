@@ -105,23 +105,6 @@ export function newestArchived(
 export const chatNameOf = (name: string | null | undefined) =>
   name?.replace(/[\u202A-\u202E]/g, "").trim() || null;
 
-/** `key` -> `+<digits>` from the `key` and `phone` columns of `sql`, read from an app's store. {} if it is not there. */
-export function phoneMap(path: string, sql: string) {
-  const phones = new Map<string, string>();
-  if (!existsSync(path)) {
-    return phones;
-  }
-  const db = openReadOnly(path);
-  try {
-    for (const r of db.query<{ key: string; phone: string }, []>(sql).all()) {
-      phones.set(r.key, `+${r.phone.replace(/\D/g, "")}`);
-    }
-  } finally {
-    db.close();
-  }
-  return phones;
-}
-
 export interface Row {
   at: string;
   chat: string;

@@ -40,7 +40,6 @@ import {
   isWhatsappGroup,
   phoneCallOf,
   phoneOf,
-  phonesOfLids,
   readWhatsappLidPhones,
   SENT_AS,
   senderOf,
@@ -254,7 +253,7 @@ function readPage(
   return withArchive(
     ctx,
     (db) => {
-      const sender = senderOf(phonesOfLids(ctx.whatsapp));
+      const sender = senderOf(readWhatsappLidPhones(ctx.bridges, ctx.whatsapp));
       return pageOf(
         at,
         limit,
@@ -287,7 +286,7 @@ function readChatList(
     (db) => {
       const lids = readWhatsappLidPhones(ctx.bridges, ctx.whatsapp);
       const canonical = (key: string) => whatsappChatKeyOf(key, lids);
-      const sender = senderOf(phonesOfLids(ctx.whatsapp));
+      const sender = senderOf(lids);
       const chats = new Set(
         [...readChatsActive(db, ["messages"], since, before), ...named].map(
           canonical

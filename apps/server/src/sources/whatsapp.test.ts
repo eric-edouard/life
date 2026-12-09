@@ -25,9 +25,7 @@ import {
   phoneCallOf,
   readEndedWhatsappCalls,
   readWhatsapp,
-  readWhatsappPushName,
   WHATSAPP,
-  whatsappChatKeysOf,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
@@ -563,29 +561,6 @@ test("a chat's room in the WhatsApp bridge: by its id, a phone's through the bri
   expect(whatsappRoomOf("157@s.whatsapp.net", bridges)).toBeUndefined();
 });
 
-test("a chat opened by a phone is read under that phone and each @lid mapped to it; any other chat under its own key (#2514)", () => {
-  const bridges = join(BRIDGES, "..", `wa-${crypto.randomUUID()}`);
-  mkdirSync(join(bridges, "whatsapp"), { recursive: true });
-  const db = new Database(join(bridges, "whatsapp", "whatsapp.db"));
-  db.run(
-    "create table whatsmeow_lid_map (lid text primary key, pn text unique not null)"
-  );
-  db.run("insert into whatsmeow_lid_map values ('900', '155'), ('901', '156')");
-  db.close();
-  const nowhere = join(bridges, "no-app");
-  expect(whatsappChatKeysOf("155@s.whatsapp.net", bridges, nowhere)).toEqual([
-    "155@s.whatsapp.net",
-    "900@lid",
-  ]);
-  expect(whatsappChatKeysOf("157@s.whatsapp.net", bridges, nowhere)).toEqual([
-    "157@s.whatsapp.net",
-  ]);
-  expect(whatsappChatKeysOf("900@lid", bridges, nowhere)).toEqual(["900@lid"]);
-  expect(whatsappChatKeysOf("120@g.us", bridges, nowhere)).toEqual([
-    "120@g.us",
-  ]);
-});
-
 test("a person's chat id is the handle the bridge opens a chat by; a group's or a name is not", () => {
   expect(whatsappHandleOf("155@s.whatsapp.net")).toBe("155@s.whatsapp.net");
   expect(whatsappHandleOf("900@lid")).toBe("900@lid");
@@ -781,25 +756,4 @@ test("a pre-checkpoint WhatsApp archive persists its baseline before inserts so 
   } finally {
     wa.close();
   }
-});
-
-test("a sender's push name is read by their handle: a phone as its JID or a @lid mapped to it, a @lid only as itself; none without the table", () => {
-  const { source, wa } = whatsappFixture();
-  expect(readWhatsappPushName("+33 6 00 00 00 08", source)).toBeUndefined();
-  const contacts = new Database(join(source, "ContactsV2.sqlite"));
-  contacts.run(
-    "insert into ZWAADDRESSBOOKCONTACT values ('555@lid', '+33 6 00 00 00 09')"
-  );
-  contacts.close();
-  wa.run("create table ZWAPROFILEPUSHNAME (ZJID text, ZPUSHNAME text)");
-  wa.run(
-    "insert into ZWAPROFILEPUSHNAME values ('33600000008@s.whatsapp.net', 'Ari'), ('777@lid', 'Bo'), ('888@lid', ''), ('555@lid', 'Cy'), ('777@s.whatsapp.net', 'Not Bo')"
-  );
-  expect(readWhatsappPushName("+33 6 00 00 00 08", source)).toBe("Ari");
-  expect(readWhatsappPushName("777@lid", source)).toBe("Bo");
-  expect(readWhatsappPushName("888@lid", source)).toBeUndefined();
-  // Their name only under the @lid WhatsApp maps their phone to.
-  expect(readWhatsappPushName("+33600000009", source)).toBe("Cy");
-  // An unmapped @lid is never read as the phone its digits spell.
-  expect(readWhatsappPushName("999@lid", source)).toBeUndefined();
 });

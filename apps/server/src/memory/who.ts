@@ -15,7 +15,7 @@ import { namesOne, relationWordOf } from "../records/relation-words";
 import { type DirectoryParty, firstNameOf, ME } from "../records/truth";
 import type { Unit } from "../records/unit";
 import { contactKeyOf } from "../sources/contacts";
-import { readLidPhones } from "../sources/whatsapp";
+import { readWhatsappLidPhones } from "../sources/whatsapp";
 import { readAgentReports } from "./agent-source";
 import { type ContactNow, contactsNow } from "./contact-people";
 import {
@@ -464,13 +464,13 @@ export const decisionOwnerOf =
     return named.size === 1 ? [...named][0] : undefined;
   };
 
-/** The bridge's map of WhatsApp lids to phones while WhatsApp is a source he turned on; a store it cannot read is logged, and no lid reads as a phone. */
+/** WhatsApp's one map of lids to phones (`readWhatsappLidPhones`: address book and bridge) while WhatsApp is a source he turned on; a store it cannot read is logged, and no lid reads as a phone. */
 export function lidPhonesNow() {
   if (!isSourceOn("whatsapp")) {
     return new Map<string, string>();
   }
   try {
-    return readLidPhones();
+    return readWhatsappLidPhones();
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "people.lid-phones" });
     return new Map<string, string>();
