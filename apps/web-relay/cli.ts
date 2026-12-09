@@ -1,0 +1,22 @@
+import { porkbunDns } from "./dns";
+import { openStore } from "./store";
+
+// The relay's one hand command, run on its machine (`fly ssh console -a hostedbyme`): `bun cli.js retire <name>` takes a
+// name off the web for good (abuse, or its owner's ask). Its route and CAA record go; the name is never given out again.
+
+const [command, name] = process.argv.slice(2);
+if (command !== "retire" || !name) {
+  console.error("usage: retire <name>");
+  process.exit(1);
+}
+const store = openStore(process.env.STORE_PATH ?? "/data/relay.sqlite");
+if (!store.byName(name)) {
+  console.error(`no name ${name}`);
+  process.exit(1);
+}
+store.retire(name);
+await porkbunDns(
+  process.env.PORKBUN_API_KEY ?? "",
+  process.env.PORKBUN_SECRET_API_KEY ?? ""
+).removeCaa(name);
+console.log(`retired ${name}`);

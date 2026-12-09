@@ -29,7 +29,7 @@ Shape 2 wins. Shape 1 keeps the certificate power on the relay plus a fork to ma
 ## The design
 
 **Web address.** The hostedbyme name the relay assigns an install, `https://<name>.hostedbyme.app`. Once the Mac holds its certificate, it becomes the connector's origin (`connector.origin`); it is never a second word for the origin.
-- Names are 10 random base32 characters. Names are never chosen by the user: chosen names invite phishing and squatting, and every name appears in public certificate logs.
+- A name is 10 random base32 characters by default, with nothing to do. At setup the user may pick their own instead (the owner's ruling of 9 Dec 2026; design `docs/design/2026-12-09-web-address`): 3 to 30 of a-z, 0-9 and hyphen, checked live by the relay (free, taken with up to 3 suggestions, retired, blocked with its reason: a sign-in or bank look-alike, another company's name, or one of the relay's own; malformed). Setup warns that every name appears in public certificate logs; it is picked once, since a rename changes the sign-in issuer.
 - The relay checks collisions when it assigns a name.
 - One name per install.
 - A released name is never given out again (it stays retired).
@@ -144,7 +144,7 @@ Nothing in `memory/`, the archive or `truth/` is touched. Before the cutover, `s
   - DNSSEC: hostedbyme.app has no DS record today; Porkbun signs zones on its own nameservers (its "Cloudflare DNSSEC"), so the DNS likely stays at Porkbun. Turned on at Bundle A's deploy, with the owner's OK.
   - App Attest: the iPhone App ID lacks the App Attest capability; added in Bundle C, with the owner's OK, and tried on his phone then. macOS App Attest isn't needed (the iPhone proves the install).
 
-- [ ] **Bundle A, `apps/web-relay` (new, run as a strict path):**
+- [x] **Bundle A, `apps/web-relay` (new, run as a strict path; built 9 Dec 2026, not deployed):**
   - SNI routing, and HTTP-01 challenges on `life/acme/1`;
   - iroh dial;
   - sign-up with the App Attest check;
