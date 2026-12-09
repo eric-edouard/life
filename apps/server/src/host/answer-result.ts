@@ -9,6 +9,7 @@ import {
 import { decisionAnswerEventIdOf } from "../events/events";
 import { readAccessStatuses } from "../memory/access";
 import { atOrganizationPairOf } from "../memory/at-organization";
+import { agentQuestionCheckOf } from "../memory/decisions/agent-question-card";
 import {
   type AgentQuestion,
   doneSeenShownOf,
@@ -34,7 +35,6 @@ import {
 } from "../memory/decisions/answer-decision";
 import { ADD_LIMIT_MS, RUN_LIMIT_MS } from "../memory/decisions/decision-add";
 import { notSentOf } from "../memory/decisions/decision-after-answer";
-import { agentQuestionCheckOf } from "../memory/decisions/decisions";
 import type { Decision } from "../memory/decisions/life-decisions";
 import type { StoredDraft } from "../memory/draft";
 import { sendLimitMs, sendStepsOf } from "../memory/draft-send-parts";

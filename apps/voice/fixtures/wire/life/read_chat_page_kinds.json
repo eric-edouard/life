@@ -104,13 +104,18 @@
           "count": 2,
           "key": "❤️",
           "mine": true,
-          "names": ["You", "Cleo"]
+          "names": [
+            "You",
+            "Cleo"
+          ]
         },
         {
           "count": 1,
           "key": "😂",
           "mine": false,
-          "names": ["Ben"]
+          "names": [
+            "Ben"
+          ]
         }
       ],
       "replyTo": {

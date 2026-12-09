@@ -17,17 +17,28 @@
     },
     "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
     "takes": {
+      "edit": false,
       "file": true,
       "mentions": false,
-      "reaction": ["👍", "❤️"],
-      "reply": true
+      "reaction": [
+        "👍",
+        "❤️"
+      ],
+      "readReceipts": false,
+      "reply": true,
+      "typing": false,
+      "unsend": false
     }
   },
   "draft": {
-    "bubbles": ["Perfect, see you there"],
+    "bubbles": [
+      "Perfect, see you there"
+    ],
     "by": "agent",
     "decision": "dec_000000000001",
-    "onMessage": "whatsapp:33600000001@s.whatsapp.net/2"
+    "notSent": null,
+    "onMessage": "whatsapp:33600000001@s.whatsapp.net/2",
+    "remainderOf": null
   },
   "earlier": null,
   "isStart": true,

@@ -82,7 +82,7 @@ extension OnboardingFlowView {
         if isSimulatingPair {
             switch devPairPhase {
             case .waiting: return ""
-            case .confirming: return "Connect this iPhone privately\nto your Mac."
+            case .confirming: return "Connect this iPhone privately\nto your computer."
             case .pairing: return "Checking your link and opening\nyour private thread."
             case .paired: return "Your computer is connected."
             }
@@ -90,7 +90,7 @@ extension OnboardingFlowView {
             // The Mac's address shows once, on the card under this line.
             let addresses = uniqueAddresses(for: offer)
             switch offer.phase {
-            case .confirming: return "Connect this iPhone privately\nto your Mac."
+            case .confirming: return "Connect this iPhone privately\nto your computer."
             case .pairing: return "Checking \(addresses)\nand opening your private thread."
             case .done:
                 return offer.isAllKept

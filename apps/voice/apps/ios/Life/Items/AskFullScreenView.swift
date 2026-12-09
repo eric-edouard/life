@@ -540,7 +540,7 @@ struct AskFullScreenView: View {
     }
 
     /// His tap, through the one in-app gate (`LifeStore.answerTapped`): its pill shows at once, and goes back to
-    /// unpicked when his Face ID was cancelled or the chat's draft can't go out of reach.
+    /// unpicked when the chat's draft can't go out of reach.
     private func tap(_ request: AnswerRequest, on decision: Decision?, showing pill: String? = nil) {
         let pill = pill ?? request.options.first
         tapped = pill

@@ -1,6 +1,5 @@
 import Foundation
 import LifeConnector
-import LocalAuthentication
 import os
 import UIKit
 
@@ -120,21 +119,14 @@ extension LifeStore {
         return outcome
     }
 
-    /// A screen's answer, his send tap (`SendTap`): his Face ID first, once, when his switch is on and it sends
-    /// (cancelled: nothing is called); a chat draft's answer out of reach is never queued, nothing is called and the
-    /// out-of-reach notice stands. False when nothing was called.
+    /// A screen's answer, his send tap (`SendTap`): a chat draft's answer out of reach is never queued, nothing is
+    /// called and the out-of-reach notice stands. False when nothing was called.
     @discardableResult
     func answerTapped(_ request: AnswerRequest, on decision: Decision?, for target: PairedLife? = nil) async -> Bool {
-        let tap = SendTap.of(request, on: decision, asksFaceID: AppGroup.asksFaceIDToSend)
-        if tap.asksFaceID, await !proveOwner("Send this message") { return false }
-        if !tap.mayQueue, isOutOfReach { return false }
-        await answer(request, for: target, queueIfOutOfReach: tap.mayQueue)
+        let mayQueue = SendTap.mayQueue(on: decision)
+        if !mayQueue, isOutOfReach { return false }
+        await answer(request, for: target, queueIfOutOfReach: mayQueue)
         return true
-    }
-
-    /// His Face ID (or passcode): the app's one `LAContext`; the notification's own is `askOwner`.
-    func proveOwner(_ reason: String) async -> Bool {
-        (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true
     }
 
     /// His answer naming who an ask is about: who it is (`who`) or no one (`who` nil).

@@ -36,7 +36,7 @@ struct FileBubble: View {
     var body: some View {
         Group {
             if !isPresent {
-                bubble { CouldntShow(text: "Not on your Mac", open: open) }
+                bubble { CouldntShow(text: "Not on your computer", open: open) }
             } else if kind == .photo || kind == .video {
                 media
             } else {

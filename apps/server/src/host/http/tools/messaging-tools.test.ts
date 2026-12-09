@@ -597,10 +597,14 @@ test("search's wire names the chats called like the words", async () => {
 
 test("the chat page's wire: what a chat takes from its send path, and its open card replying to a message", async () => {
   const takes: ChatTakes = {
+    edit: false,
     file: true,
     mentions: false,
     reaction: ["👍", "❤️"],
+    readReceipts: false,
     reply: true,
+    typing: false,
+    unsend: false,
   };
   sources = sources.map((s) => ({
     ...s,
@@ -625,14 +629,16 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
     bubbles: ["Perfect, see you there"],
     by: "agent",
     decision: "dec_000000000001",
+    notSent: null,
     onMessage: id("2"),
+    remainderOf: null,
   });
   expectWire("read_chat_page_draft", steadyTokens(page));
 });
 
 test("multi-bubble-remainder-never-resends: the page's draft names a remainder card's original (`remainderOf`) and why its bubbles stopped (`notSent`), so a phone that lost the answer still draws its Not sent bubbles", async () => {
   const draft = { channel: "whatsapp", chat: BEN, to: "Ben" };
-  const cards = [
+  cards = [
     {
       draft: { ...draft, bubbles: ["Hi", "On my way", "5 min"] },
       id: "dec_00000000000a",
@@ -651,8 +657,7 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
       state: "open",
     },
   ] as unknown as ReturnType<ChatReadDeps["cards"]>;
-  const was = { cards: deps.cards, stamp: deps.decisionsStamp };
-  deps.cards = () => cards;
+  const stamp = deps.decisionsStamp;
   deps.decisionsStamp = () => "d-remainder";
   try {
     const page = await answerOf("read_chat_page", ARGS.read_chat_page as never);
@@ -664,7 +669,6 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
     });
     expectWire("read_chat_page_remainder", page.draft);
   } finally {
-    deps.cards = was.cards;
-    deps.decisionsStamp = was.stamp;
+    deps.decisionsStamp = stamp;
   }
 });

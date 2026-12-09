@@ -33,7 +33,10 @@
         "pinned": null
       },
       "picture": {
-        "stack": ["p_ben", "p_cleo"]
+        "stack": [
+          "p_ben",
+          "p_cleo"
+        ]
       },
       "ref": "chat:whatsapp|120360000000000001@g.us",
       "source": "whatsapp",
@@ -56,6 +59,9 @@
       "unread": 0
     }
   ],
+  "owner": {
+    "sendsFromHere": false
+  },
   "unreadChats": 1,
-  "version": "v_8736db62effa"
+  "version": "v_9fb52b2a9ff1"
 }

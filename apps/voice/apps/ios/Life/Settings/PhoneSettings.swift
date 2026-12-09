@@ -15,14 +15,6 @@ import SwiftUI
         }
     }
 
-    /// His Face ID before Send switch, from his settings or his words: off only after his Face ID (`proveOwner`), on at
-    /// once; false when it was not changed.
-    static func setFaceIDBeforeSend(_ isOn: Bool, life: LifeStore) async -> Bool {
-        if !isOn, await !life.proveOwner("Turn off Face ID before Send") { return false }
-        AppGroup.defaults.set(isOn, forKey: AppGroup.Key.asksFaceIDToSend)
-        return true
-    }
-
     private static func set(_ key: PhoneChange.Key, _ value: PhoneChange.Value, sync: SyncStore, life: LifeStore) async
     {
         let isOn = value == .on

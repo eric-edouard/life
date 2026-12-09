@@ -103,7 +103,7 @@ struct ChatListScreen: View {
             }
             if held.networkReach.isEmpty {
                 ChatListEmpty(
-                    title: "Connect your chats on your Mac",
+                    title: "Connect your chats on your computer",
                     message: "WhatsApp, iMessage, Instagram and more show here once Life reads them")
             } else if list.rows.isEmpty {
                 ChatListEmpty(title: empty.title, message: empty.message)

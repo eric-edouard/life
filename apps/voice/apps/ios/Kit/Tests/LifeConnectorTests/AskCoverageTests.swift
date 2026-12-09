@@ -153,7 +153,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     let option = try JSONDecoder.wire.decode(
         Decision.Option.self, from: Data(#"{"id":"mac","label":"At my Mac","looks":true}"#.utf8))
     let running = AnswerOutcome.of(.running(steps: [], limit: nil), option: option, needs: nil, doneSeenBy: .access)
-    #expect(running?.line == "Checking your Mac…")
+    #expect(running?.line == "Checking your computer…")
     #expect(
         AnswerOutcome.of(.succeeded(.answered(started), steps: []), option: option, needs: nil, doneSeenBy: .access)
             == nil)

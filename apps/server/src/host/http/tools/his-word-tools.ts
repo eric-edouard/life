@@ -170,7 +170,7 @@ export const CHANGE_SETTING = sharedWrite({
   isHisOnly: true,
   name: "change_setting",
   run: ({ phone, said, ...change }, caller) => {
-    // Turning his receipts or typing on needs his Face ID, asked only on his phone.
+    // Turning his receipts or typing on is his phone's alone.
     if (change.messaging && !caller.isHisPhone) {
       throw new Error("Not done: turn this on in Settings → Messaging.");
     }

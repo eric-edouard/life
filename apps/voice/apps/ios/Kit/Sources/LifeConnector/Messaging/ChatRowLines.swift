@@ -57,8 +57,8 @@ extension NetworkReach {
     public func notice(_ label: String) -> String? {
         switch state {
         case .ok, .unknown: nil
-        case .signedOut: "\(label) is signed out on your Mac"
-        case .down: "\(label) isn't connected on your Mac"
+        case .signedOut: "\(label) is signed out on your computer"
+        case .down: "\(label) isn't connected on your computer"
         }
     }
 }

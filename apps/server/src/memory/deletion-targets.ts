@@ -1,5 +1,5 @@
-import type { Unit } from "../records/unit";
 import { clock } from "../core/clock";
+import type { Unit } from "../records/unit";
 import { agentQuestionsNow } from "./decisions/agent-questions";
 import { isDeleted } from "./deletions";
 import { findMessage, findTurn } from "./find-refs";

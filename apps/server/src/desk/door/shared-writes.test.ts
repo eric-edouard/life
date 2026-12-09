@@ -47,14 +47,14 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "4ce9586a5ce4d30b",
     door: "7ac50ea50cc7c559",
   },
-  change_setting: { connector: "7785866504ee27a4", door: "3d3de2c71cdd3bc8" },
+  change_setting: { connector: "47f262511cdd5fb2", door: "f47866215af9dff9" },
   change_todo_item: { connector: "2288cfbbbba46acf", door: "268cecdd2a8f186a" },
   correct_memory: { connector: "5b3d70c7bc2fa59b", door: "e5a11272f086b93a" },
   delete_from_memory: {
     connector: "707b5e36b924e1dc",
     door: "2f9c6180c8e8ad48",
   },
-  request_decision: { connector: "0208469e30cf5a71", door: "9953287ab3d64d37" },
+  request_decision: { connector: "8632757876faa919", door: "7b6fda0557d9da47" },
   tell_life: { connector: "8c1d8aa5ce2f9953", door: "3c34af3fbe1b025e" },
 };
 

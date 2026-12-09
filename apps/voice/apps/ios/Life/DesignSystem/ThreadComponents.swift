@@ -476,7 +476,7 @@ struct OutOfReachNotice: Equatable {
             ? OutOfReachNotice(
                 title: "You're offline", mark: .offline, messagingWords: "Nothing is sent until you're online")
             : OutOfReachNotice(
-                title: "Your Mac isn't answering", mark: .mac, messagingWords: "Nothing is sent until your Mac answers")
+                title: "Your computer isn't answering", mark: .mac, messagingWords: "Nothing is sent until your computer answers")
     }
 
     /// The title on every screen, then since when, on the chat rows' clock (the phone's locale; past today, their day):

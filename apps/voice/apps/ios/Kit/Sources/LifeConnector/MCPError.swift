@@ -37,7 +37,7 @@ public enum MCPError: Error, Equatable, Sendable {
         case .refused(let why), .failed(let why): why
         case .streamDropped: "The connection dropped before Life answered."
         case .cancelled: "Cancelled."
-        case .gone: "Not on your Mac."
+        case .gone: "Not on your computer."
         }
     }
 
