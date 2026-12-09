@@ -40,11 +40,17 @@ struct AskList: View {
                 }
             }
             // A matter's row draws once its page is read, as an ask's row once the thread is.
-            .task(id: rows) {
-                for case .matter(let id) in rows where life.matters[id]?.value == nil {
-                    await life.refreshMatter(id)
-                }
+            .task(id: rows) { await readMatters() }
+            .onChange(of: life.isOutOfReach) { _, isOutOfReach in
+                if !isOutOfReach { Task { await readMatters() } }
             }
+        }
+    }
+
+    /// Reads each matter row's page not yet read.
+    private func readMatters() async {
+        for case .matter(let id) in rows where life.matters[id]?.value == nil {
+            await life.refreshMatter(id)
         }
     }
 }
