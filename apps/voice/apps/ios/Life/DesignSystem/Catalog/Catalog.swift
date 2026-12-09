@@ -440,7 +440,9 @@ import Wire
                     }
                     // Drafts to copy: Life can't send into the chat, so each bubble (a mail's words) has its copy mark.
                     ForEach(["whatsapp", "mail"], id: \.self) { channel in
-                        DraftBlock(decision: Self.draft(channel, isMail: channel == "mail", hasBubbles: channel != "mail", isToCopy: true))
+                        DraftBlock(
+                            decision: Self.draft(
+                                channel, isMail: channel == "mail", hasBubbles: channel != "mail", isToCopy: true))
                     }
                 },
                 Sample("OfferBlock", route: ("asks", 3)) {

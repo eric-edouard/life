@@ -148,8 +148,13 @@ import Testing
 /// while Life still has its default; the keys it moved already never go up again that way.
 @Test func aKeyLifeHoldsLaterTakesThePhonesPickOnce() throws {
     let unset = try designText("read_settings")
-        .replacing(#""isChanged": true,\#n      "key": "phone.messagingRows""#, with: #""isChanged": false,\#n      "key": "phone.messagingRows""#)
-        .replacing(#""section": "messaging",\#n      "value": "person""#, with: #""section": "messaging",\#n      "value": "chat""#)
+        .replacing(
+            #""isChanged": true,\#n      "key": "phone.messagingRows""#,
+            with: #""isChanged": false,\#n      "key": "phone.messagingRows""#
+        )
+        .replacing(
+            #""section": "messaging",\#n      "value": "person""#,
+            with: #""section": "messaging",\#n      "value": "chat""#)
     let view = try SettingsView.parsed(unset)
     #expect(view.phone.messagingRows == .chat)
     let local = PhoneSettingValues(
