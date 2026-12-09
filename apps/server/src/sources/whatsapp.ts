@@ -579,7 +579,7 @@ interface StoreRow {
 // A delete for everyone removes the original and adds a type-14 row with a new id but the original's time and sender.
 // No unique key on `messages`: an edit reverted (A -> B -> A) is a new version too (#1928); `copyWhatsapp` skips a row
 // only when it repeats its message's latest one.
-/** The WhatsApp archive's tables, index and `deleted` view: what `openWhatsapp` makes and the revert-fix migration rebuilds. */
+/** The WhatsApp archive's tables, index and `deleted` view: what `openWhatsapp` makes. */
 export const WHATSAPP_SCHEMA = `create table if not exists messages (
     id text not null, chat text, chatName text, sender text, senderName text, fromMe integer,
     at text not null, type integer not null, text text not null, media text not null, seenAt text not null);
@@ -716,7 +716,7 @@ export function copyWhatsapp(
       archive,
       // Null-safe chats (`is`). A routine pass adds a version unless it repeats the latest of its message and type (a
       // file WhatsApp cleared from the phone is no new version), so A -> B -> A keeps the third (#1928); an older store
-      // only fills gaps. `or ignore`: a store the revert-fix migration has not reached yet still has its unique key.
+      // only fills gaps. `or ignore`: a row missing a required field is skipped, never failing the pass.
       `with incoming (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt, shared)
          as (values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?))
        insert or ignore into messages
