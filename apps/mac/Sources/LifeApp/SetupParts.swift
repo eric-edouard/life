@@ -612,7 +612,7 @@ struct MailMock: View {
           .frame(width: 18, height: 18)
           .foregroundStyle(.white)
           .frame(width: 34, height: 34)
-          .background(Brand.Light.auraSky, in: RoundedRectangle(cornerRadius: 8))
+          .background(Brand.Light.ai, in: RoundedRectangle(cornerRadius: 8))
         VStack(alignment: .leading, spacing: 1) {
           Text("Life").font(Brand.sans(13, 650))
           Text("for iPhone").font(Brand.sans(11.5))
@@ -624,7 +624,7 @@ struct MailMock: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 14)
         .frame(height: 28)
-        .background(Brand.Light.auraSky, in: Capsule())
+        .background(Brand.Light.ai, in: Capsule())
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(14)

@@ -30,7 +30,7 @@ export interface Switches {
 
 const DEFAULTS: Switches = {
   ai: false,
-  dictationHeard: "instant",
+  dictationHeard: "mac",
   engine: "claude",
   openAppAfterMinutes: 15,
   transcriber: "scribe",

@@ -89,6 +89,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 ### The edge and the pendant
 
 - The edge is the one exception to the no-borders, motion and colour rules ([brand, the edge][brand-values]) (owner, 23 Nov 2026).
+  **Superseded:** the halo is gone ([9 Dec, the halo is gone](#9-dec-2026)).
 - Idle and You speak: two soft grey lights turning over a faint ring that never goes dark, a crisp ring with a fixed,
   even, faint halo under them so they never cross bare black; every halo thin and close to the edge (owner, 23 Nov 2026).
 - Speaking doubles their speed and pools the light by the field, flickering with the voice (owner, 23 Nov 2026).
@@ -162,7 +163,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   turn (an earlier turn, a notification) updates where it is, and Life adds one short line at the bottom ("You sent the
   note to Sam"). A decision's follow-up ("Sent.", or a next ask that comes from it) appears under the ask, in the same
   turn or page (owner, 29 Nov 2026; his pick 1A of 30 Nov).
-- The thread layout is his setting, three modes: threaded; pager, each turn a page, a new turn a new page; mix, every
+- **Superseded:** the thread layout setting is gone ([9 Dec](#9-dec-2026)). The thread layout is his setting, three modes: threaded; pager, each turn a page, a new turn a new page; mix, every
   turn but the last threaded and the last paged (his ask at the top, the answer at least a screen tall, scrolling when
   longer), a new turn sending the previous one up into the thread. An update changes a turn where it is. Components
   never know the mode (owner, 29 Nov 2026).
@@ -531,7 +532,8 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 
 ### 9 Dec 2026
 
-- **No Face ID before Send:** the setting, its switch and the Face ID prompt are gone; a card's Send (app, phone or Watch notification) sends its draft with the device unlocked, and the settings block's box of switches is now "Look" (appearance and the halo) ("nuke that Face ID check before sending, nuke it out of the code base", owner, 9 Dec 2026) <!-- open: nothing to pick: a removal by his ruling -->
+- **The halo is gone:** the edge glow, its switch, its controls and its colours are removed from the app, the designs and the brand; working, speaking, a landed answer and no Mac each keep their own home (the steps line, the field, the answer, the thread's notice). Supersedes the edge's exception of 23 Nov, the off-by-default of 28 Nov and the halo-controls pick of 1 Dec. The thread layout setting (threaded, pager, mix) is gone for good too (owner, 9 Dec 2026). <!-- open: nothing to pick: a removal by his ruling -->
+- **No Face ID before Send:** the setting, its switch and the Face ID prompt are gone; a card's Send (app, phone or Watch notification) sends its draft with the device unlocked, and the settings block's box of switches is now "Look" (appearance) ("nuke that Face ID check before sending, nuke it out of the code base", owner, 9 Dec 2026) <!-- open: nothing to pick: a removal by his ruling -->
 - **Out of reach once, in words:** on the Life tab, the thread's notice ("You're offline", "Your computer isn't answering") alone says Life is out of reach; the top bar has no '!' button ("Thread notice only: the notice in the thread explains it in words; the top bar stays clean", owner, 9 Dec 2026). Supersedes the coral mark of 26 Nov. <!-- picks: out-of-reach-notice-only -->
 - **One close, the system's glass:** every sheet closes with the system's glass close button (`Button(role: .close)`), in its bar (`CloseItem`) or its head (`SheetHeader`); no flat tile close ("Native glass everywhere: the system's glass close button on every sheet, as Settings in the Pendant already uses", owner, 9 Dec 2026). <!-- picks: glass-close-everywhere -->
 
@@ -586,7 +588,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 
 - 1 Dec 2026: Tell Life sends a visible turn like any other send; a later answer never takes focus from a newer send or link. Setup turns follow the same scroll and respect a hand scroll; a notification without a matching ask leaves the viewport in place and resumes following. The field and controls use native scroll-view safe-area bars. <!-- picks: thread-keyboard -->
 
-- The owner picked variant A for ask cards, the ask field, halo controls, backup, connection, diagnostics, onboarding, pendant, profile, settings rows, answer blocks, shared components and thread items. <!-- picks: first-design-variants -->
+- The owner picked variant A for ask cards, the ask field, halo controls (superseded: the halo is gone, [9 Dec](#9-dec-2026)), backup, connection, diagnostics, onboarding, pendant, profile, settings rows, answer blocks, shared components and thread items. <!-- picks: first-design-variants -->
 
 - Leave clearly more space between the owner's words and Life's reply in turn by turn and mix.
   Superseded on 1 Dec 2026. Leave 40 pt between his words and the reply and 48 pt between turns. <!-- picks: thread-speaker-gap -->
@@ -700,6 +702,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
   happens if he doesn't answer, Life's plan steps, the sources read, next suggestions. One shape for every card or a
   shape per kind is explored in variations on App v4's data, unfolding on a tap.
 - The edge glow is off by default in the app, on only by his setting; the designs keep it.
+  **Superseded:** the halo is gone ([9 Dec, the halo is gone](#9-dec-2026)).
 - App v4 plays turn by turn, with the judge's fixes from turn by turn v3 (all but stacking cards instead of swiping): a
   headline on every answer, faces first when two people share a name, a replaced draft kept faded with its reason
   above the new card, a smaller home header, a failed read that leads with what Life knows, then what it can still do,

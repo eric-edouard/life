@@ -86,8 +86,6 @@ public protocol LifeAPI: Sendable {
     func readAppointment(_ key: AppointmentKey, at origin: URL?, clientID: String?) async throws -> String
     /// His Remove (`isOn` false) or Undo (`isOn` true) of one, from the Life at `origin` and `clientID`.
     func changeAppointment(_ appointment: String, isOn: Bool, at origin: URL?, clientID: String?) async throws -> String
-    /// His halo settings saved (`change_setting` with `aura`): the settings as they now stand.
-    func changeSetting(aura: AuraSetting) async throws -> String
     /// Who moves next on matter `id` (`correct_memory` `matter-holder`): he (`isHis`, his "I'm handling it") or Life
     /// (his hand-back), bound to the pairing (`origin`, `clientID`) that acquired it.
     func holdMatter(_ id: String, isHis: Bool, at origin: URL?, clientID: String?) async throws -> String
@@ -181,10 +179,6 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call(
             "change_appointment", ["action": isOn ? "restore" : "remove", "appointment": appointment],
             at: origin, clientID: clientID)
-    }
-
-    public func changeSetting(aura: AuraSetting) async throws -> String {
-        try await client.call("change_setting", ["aura": aura])
     }
 
     public func holdMatter(

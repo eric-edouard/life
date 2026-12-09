@@ -29,7 +29,6 @@
   {"count": 1, "detail": "name", "file": "apps/voice/apps/ios/Life/DesignSystem/ThreadComponents.swift", "rule": "system symbol", "view": "ItemDisc"},
   {"count": 1, "detail": "\"star\"", "file": "apps/voice/apps/ios/Life/DesignSystem/ThreadComponents.swift", "rule": "system symbol", "view": "RatingRow"},
   {"count": 1, "detail": "\"exclamationmark.circle\"", "file": "apps/voice/apps/ios/Life/DesignSystem/ThreadComponents.swift", "rule": "system symbol", "view": "NoticeBlock"},
-  {"count": 1, "detail": "\"checkmark\"", "file": "apps/voice/apps/ios/Life/Edge/AuraKnobs.swift", "rule": "system symbol", "view": "AuraKnobs"},
   {"count": 1, "detail": "\"lock\"", "file": "apps/voice/apps/ios/Life/Onboarding/OnboardingView.swift", "rule": "system symbol", "view": "OnboardingView"},
   {"count": 1, "detail": "\"laptopcomputer\"", "file": "apps/voice/apps/ios/Life/Pendant/PendantView.swift", "rule": "system symbol", "view": "PendantScreen"},
   {"count": 1, "detail": "symbol(row.glyph)", "file": "apps/voice/apps/ios/LifeUI/CardBlocks.swift", "rule": "system symbol", "view": "NeedRows"},

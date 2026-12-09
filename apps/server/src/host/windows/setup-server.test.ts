@@ -63,6 +63,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "started",
     "status",
     "supervised",
+    "updateChecks",
   ]);
   expect(typeof app.started).toBe("boolean");
   const settings = (await (await read("/settings")).json()) as object;

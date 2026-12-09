@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ShownKindPage } from "../../../../scripts/shown-kinds";
 import { CHECK_URL } from "../catalog";
 import { componentLinkOf } from "../shown-kind";
-import { Live } from "./glow";
+import { Live } from "./live-state";
 import {
   Drawing,
   Header,

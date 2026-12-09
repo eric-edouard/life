@@ -70,7 +70,6 @@ struct AskField: View {
     /// Whether this send takes files: not his words into a matter's conversation, which takes words only.
     var canAttach = true
     let isWorking: Bool
-    @Binding var isSpeaking: Bool
     var isFocused: FocusState<Bool>.Binding
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
     var contextPrompt: String?
@@ -116,7 +115,7 @@ struct AskField: View {
                     isWorking: isWorking, isEditingDraft: draftEdit != nil && !isDraftEditBusy, text: text,
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
                     canSend: owner.canSend && !isDraftEditBusy),
-                send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil,
+                send: send, stop: stop, plus: isAttaching ? attachMenu : nil,
                 resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? ""):\(dictationResetToken)"
             )
             .identified(
@@ -133,7 +132,6 @@ struct AskField: View {
         .floatingGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
         .motion(Motion.standard, value: draftEdit)
         .motion(Motion.standard, value: attachments)
-        .motion(Motion.standard, value: isSpeaking)
         .onChange(of: owner) { old, new in
             if old != new, !old.resolvedInto(new) {
                 dictationResetToken += 1

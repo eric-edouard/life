@@ -7,8 +7,6 @@ import Wire
 #if DEBUG
     /// The gallery and the named screenshot fixtures share these made-up samples.
     struct CatalogView: View {
-        @State private var state = CatalogView.launchState
-        @State private var aura = AuraSetting.standard
         @State private var opened: Set<Int> = [0]
         @State private var position: ScrollPosition
         var close: (() -> Void)?
@@ -48,7 +46,6 @@ import Wire
                 ("Thread", threadSamples),
                 ("Asks", askSamples),
                 ("Settings", settingsSamples),
-                ("Aura", auraSamples),
                 ("Ask parts", askPartSamples),
                 ("Controls", controlSamples),
                 ("Setup", setupSamples),
@@ -69,19 +66,11 @@ import Wire
                         .frame(maxWidth: Metrics.phoneWidth).frame(maxWidth: .infinity)
                     }
                     .scrollPosition($position)
-                    if page == "aura" { EdgeView(state: state, aura: aura) }
                 }
                 .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(.dark)
             } else {
                 CatalogGallery(groups: groups, close: close)
             }
-        }
-
-        /// `-auraState still` starts the aura page on that state, for screenshots.
-        private static var launchState: EdgeState {
-            let named = CommandLine.arguments.drop { $0 != "-auraState" }.dropFirst().first
-            let names = AuraKnobs.stateNames
-            return names.first { $0.value.lowercased().replacingOccurrences(of: " ", with: "") == named }?.key ?? .rest
         }
 
         private static let sample: CGFloat = 64
@@ -116,9 +105,6 @@ import Wire
                             ("tint", Palette.tint), ("glass", Palette.glass), ("wash", Palette.wash),
                         ])
                     }
-                },
-                Sample("AuraSetting", route: ("values", 1)) {
-                    section("The aura's ten colours") { swatches(AuraSetting.choices.map { ($0.name, $0.color) }) }
                 },
                 Sample("Typography", route: ("values", 2)) {
                     section("Type") {
@@ -416,16 +402,6 @@ import Wire
             ]
         }
 
-        var auraSamples: [Sample] {
-            [
-                Sample("AuraKnobs", route: ("aura", 0)) { AuraKnobs(aura: $aura, state: $state) },
-                Sample("EdgeView") {
-                    EdgeView(state: state, aura: aura).frame(height: 200)
-                    AuraKnobs(aura: $aura, state: $state)
-                },
-            ]
-        }
-
         var askPartSamples: [Sample] {
             [
                 Sample("AskSentence") {
@@ -570,7 +546,7 @@ import Wire
         }
 
         @ViewBuilder private var switchRows: some View {
-            SettingSwitchRow(title: "Halo", isOn: true)
+            SettingSwitchRow(title: "Transcription", isOn: true)
             SettingSwitchRow(title: "Newsletters", isOn: false, isTicked: true)
         }
 
@@ -588,7 +564,7 @@ import Wire
         var body: some View {
             AskComposer<EmptyView>(
                 prompt: "Ask Life", text: .constant("Sunday at 10:00"), focused: $isFocused, keys: keys, send: {},
-                stop: {}, listening: .constant(false), plus: nil)
+                stop: {}, plus: nil)
         }
     }
 

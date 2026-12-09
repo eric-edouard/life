@@ -95,11 +95,12 @@ public final class LifeThread {
     /// The current sitting's opening screen, persisted across launches so a relaunch follows the 5-minute rule.
     public private(set) var opening: OpeningScreen
 
-    /// The answer that just arrived on this phone. A history read or restored cache never pulses the edge.
+    /// The answer that just arrived on this phone (the app reads the design and asks again). A history read or restored
+    /// cache never sets it.
     public private(set) var latestLandedAnswer: UUID?
     /// By entry: what the session is doing for each ask under way.
     public private(set) var live: [UUID: LiveAnswer] = [:]
-    /// What applies a `setting` or `aura` act of a live answer on this phone (the app's `PhoneSettings.apply`).
+    /// What applies a `setting` act of a live answer on this phone (the app's `PhoneSettings.apply`).
     @ObservationIgnored public var appliesOnReceipt: (MainSessionAct) -> Void = { _ in }
 
     private let api: any LifeAPI
@@ -273,7 +274,7 @@ public final class LifeThread {
             && abs(w.at.timeIntervalSince(e.at)) < 60
     }
 
-    /// Whether Life is answering something now (the edge's blue).
+    /// Whether Life is answering something now.
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
     /// His words and the files Life already holds (`files`, uploaded), sent at once with what is on his screen. The call
