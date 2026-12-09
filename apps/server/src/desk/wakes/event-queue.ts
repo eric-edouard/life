@@ -9,6 +9,7 @@ import type { People } from "../../memory/who";
 import {
   type EventFilter,
   eventFilterOf,
+  type WaitFilter,
 } from "../../records/registered-agent";
 import type { Desk } from "../store/desk-writes";
 
@@ -17,6 +18,18 @@ import type { Desk } from "../store/desk-writes";
 
 /** Who his people are, read when a poll first needs them: once per poll (`readPeopleOnce`). */
 export type ReadPeople = () => Promise<People>;
+
+/** Each matter assignment's wake filters beyond its wait (`readMatterWakeFilters`), by assignment id. */
+export type MatterWakeFilters = ReadonlyMap<string, EventFilter[]>;
+
+/**
+ * What the desk's polls hear for assignment `s` (#2060, the one wake loop): its wait, plus what its leased matter waits
+ * for beyond it (`extra`). Two filters hearing one event wake it once (`routeOf`, `queue`).
+ */
+export const wakeFiltersOf = (
+  s: Pick<AssignmentRow, "id" | "wait_events">,
+  extra: MatterWakeFilters = new Map()
+): WaitFilter[] => [...filtersOf(s), ...(extra.get(s.id) ?? [])];
 
 /** An assignment an event may wake, as `routeOf` ranks it: its agent, whether it is the agent's own (`isOwnAssignmentOf`), when it was opened. */
 export interface Holder {
@@ -68,7 +81,7 @@ export function routeOf<T extends { assignment: string; eventId: string }>(
 }
 
 /**
- * Each open assignment's wakes by `events`: those its wait wants (`matcherOf`), from after it was opened (by the event's
+ * Each open assignment's wakes by `events`: those its wait or its matter wants (`wakeFiltersOf`, `matcherOf`), from after it was opened (by the event's
  * instant, else by its day against the local day it was opened), each filter read through `filterOf` (a call's,
  * `callFilterOf`): nothing before is new to it; one assignment per agent
  * (`routeOf`). One already queued for the agent is refused by `queue`.
@@ -84,10 +97,11 @@ export function agentWakesOf<T>(
     matchable: Matchable;
     payload: T;
   }[],
-  filterOf: (f: EventFilter) => EventFilter | null = (f) => f
+  filterOf: (f: EventFilter) => EventFilter | null = (f) => f,
+  extra: MatterWakeFilters = new Map()
 ) {
   const wakes = assignments.flatMap((s) => {
-    const matchers = filtersOf(s).flatMap((w) => {
+    const matchers = wakeFiltersOf(s, extra).flatMap((w) => {
       const f = filterOf(eventFilterOf(w));
       return (f && matcherOf(f, people)) ?? [];
     });

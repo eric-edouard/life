@@ -28,14 +28,20 @@ import { MAX_PAGE } from "../../memory/changes";
 import { eventIdsOf } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { decisionsHearingOf } from "../../memory/draft-contest";
+import { readIsDirect } from "../../memory/matters/matter-direct";
+import { readOpenMattersIndexed } from "../../memory/matters/matter-index";
+import { deletionsNow } from "../../memory/memory-files";
 import { type People, readPeople } from "../../memory/who";
 import { WATCH } from "../../sources/voice-server/voice-store";
 import { type Desk, queue, saveCursor } from "../store/desk-writes";
+import { leasedAssignmentOf } from "./arrival-route";
 import {
   agentWakesOf,
   holdersOf,
+  type MatterWakeFilters,
   type ReadPeople,
   routeOf,
+  wakeFiltersOf,
 } from "./event-queue";
 
 // The desk's polls (the desk spec, section 7): what its agents wait for, read into their queues (`queue`): the
@@ -48,6 +54,41 @@ export function readPeopleOnce(): ReadPeople {
     read ??= readPeople();
     return read;
   };
+}
+
+/**
+ * What each of `assignments` holding its matter's live lease (`leasedAssignmentOf`) hears beyond its wait: the matter's
+ * watch triggers, incoming by default (as the watcher reads them, `openWatchesOf`), and, a matter he handles directly
+ * (`readIsDirect`), each of its people; none while he holds it. So the watcher's wake on a leased matter is the desk's
+ * own (`routeMatterWakes` drops it). Read once a poll.
+ */
+export function readMatterWakeFilters(
+  db: Desk["db"],
+  assignments: readonly AssignmentRow[]
+): MatterWakeFilters {
+  const leased = assignments.filter(
+    (s) => s.matter_id && leasedAssignmentOf(db, s.matter_id)?.id === s.id
+  );
+  if (leased.length === 0) {
+    return new Map();
+  }
+  const matters = new Map(
+    readOpenMattersIndexed(deletionsNow()).map((m) => [m.id, m])
+  );
+  const isDirect = readIsDirect(clock());
+  return new Map(
+    leased.flatMap((s) => {
+      const m = matters.get(s.matter_id ?? "");
+      if (m?.lifecycle !== "open" || m.control === "owner") {
+        return [];
+      }
+      const filters = [
+        ...(m.watch?.triggers ?? []),
+        ...(isDirect(m.id) ? m.people.map((person) => ({ person })) : []),
+      ].map((f) => ({ from_me: false, ...f }));
+      return filters.length > 0 ? [[s.id, filters] as const] : [];
+    })
+  );
 }
 
 /** Sent draft ids (`eventIdsOf`, including multi-part `moreEventIds`) keyed by each open assignment that already hears `decision.answered` for that card, so its own draft send never double-wakes it. */
@@ -81,7 +122,7 @@ function sentByAssignmentOf(
 }
 
 /**
- * Reads the new messages once and queues each for one open assignment of each agent waiting for it
+ * Reads the new messages once and queues each for one open assignment of each agent waiting for it (`wakeFiltersOf`)
  * (`message.received`, `routeOf`), in the transaction that saves the cursor: delivered at least once, never twice. With
  * none open, nothing is read, and the next read starts at that time. Whether it has caught up (no message left unread):
  * only then does `pollMatterWakes` route matter wakes.
@@ -94,8 +135,9 @@ export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
     return true;
   }
   const people = await readPeopleNow();
+  const extra = readMatterWakeFilters(db, assignments);
   const matchers = assignments.flatMap((a) =>
-    filtersOf(a).flatMap((f) => {
+    wakeFiltersOf(a, extra).flatMap((f) => {
       const isMatch = matcherOf(f, people);
       return isMatch ? [{ id: a.id, isMatch, since: a.opened_at }] : [];
     })
@@ -184,7 +226,8 @@ export async function pollCalls(
       matchable: callMatchableOf(call),
       payload: call,
     })),
-    callFilterOf
+    callFilterOf,
+    readMatterWakeFilters(db, assignments)
   ).filter((w) => !isHandedTo.get(w.eventId, w.assignment));
   try {
     const heard = new Map(
@@ -232,7 +275,8 @@ function channelReadsIn(db: Desk["db"]) {
 export async function pollChannels(desk: Desk, readPeopleNow: ReadPeople) {
   const { db } = desk;
   const assignments = openAssignments(db);
-  const filters = assignments.flatMap(filtersOf);
+  const extra = readMatterWakeFilters(db, assignments);
+  const filters = assignments.flatMap((s) => wakeFiltersOf(s, extra));
   const reads = channelReadsIn(db);
   const t = clock().getTime();
   for (const c of desk.channels ?? EVENT_CHANNELS) {
@@ -260,7 +304,14 @@ export async function pollChannels(desk: Desk, readPeopleNow: ReadPeople) {
     try {
       const events = await c.read(t, naming, people);
       reads.set(c.name, { at: t });
-      const wakes = agentWakesOf(db, assignments, people, events);
+      const wakes = agentWakesOf(
+        db,
+        assignments,
+        people,
+        events,
+        undefined,
+        extra
+      );
       queue(db, c.event, wakes);
     } catch (error) {
       const why = errorOf(error);

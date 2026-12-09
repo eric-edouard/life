@@ -1,0 +1,156 @@
+import { afterEach, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { clock, MIN } from "../../core/clock";
+import { queuedEvents } from "../../desk-store/desk-read";
+import { MATTER_WOKE, type MatterWake } from "../../host/matter-waits";
+import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
+import { appendMatterEvent } from "../../memory/matters/matter-events";
+import { MATTER_LOG } from "../../memory/memory-files";
+import type { EventFilter } from "../../records/registered-agent";
+import { openAssignment, register } from "../assignments/assignment-writes";
+import { ANA, advance, setup } from "../test-support/test-desk";
+import { routeMatterWakes } from "./arrival-route";
+import { pollMessages, readPeopleOnce } from "./desk-polls";
+
+// The one wake loop (#2060): a leased matter is heard by the desk's own polls, never a second time by the watcher's
+// wake. Made-up people, chats and matters.
+
+afterEach(() => {
+  rmSync(INSTRUCTIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
+});
+
+/** An open matter of `people` in the log, its watch on `triggers` when given (none: no watch). */
+function openMatter(
+  id: string,
+  people: string[],
+  triggers?: EventFilter[],
+  until?: string
+) {
+  const at = clock().toISOString();
+  appendMatterEvent({
+    at,
+    by: "owner",
+    goal: "The made-up garage confirms",
+    kind: "opened",
+    matterId: id,
+    origin: "ask",
+    people,
+    primary: { at, ref: `msg:whatsapp|${id}` },
+    projects: [],
+  });
+  if (triggers) {
+    appendMatterEvent({
+      at,
+      by: "code",
+      kind: "watch",
+      matterId: id,
+      watch: {
+        ends: false,
+        expects: "Her reply",
+        triggers,
+        ...(until ? { until } : {}),
+      },
+    });
+  }
+}
+
+/** A worker on its own assignment and on matter `matter`'s, both waiting on `wait`. */
+function workerOn(t: ReturnType<typeof setup>, matter: string, wait: object[]) {
+  const id = register(t.desk, {
+    brief: "Test brief: the garage",
+    folder: t.dir,
+    runtime: "fake",
+  });
+  const onMatter = openAssignment(t.desk, id, { matter, openedBy: "desk" });
+  t.desk.db.run(
+    "update assignment set wait_events = ?, wait_until = ? where agent_id = ?",
+    [
+      JSON.stringify(wait),
+      new Date(clock().getTime() + MIN * 60).toISOString(),
+      id,
+    ]
+  );
+  return { id, onMatter };
+}
+
+/** The watcher's wake on `matter` for message `id` (`lookForMatterWaits`). */
+const watchWake = (matter: string, id: string): MatterWake => {
+  const at = clock().toISOString();
+  return {
+    at,
+    eventId: `${matter}:watch:msg:whatsapp|${id}`,
+    matter,
+    source: { at, channel: "whatsapp", sourceRef: `msg:whatsapp|${id}` },
+    why: "watch",
+  };
+};
+
+const agentEvents = (t: ReturnType<typeof setup>, id: string) =>
+  t.desk.db
+    .query<{ event_id: string; name: string }, [string]>(
+      "select e.name, e.event_id from event e join assignment s on s.id = e.assignment_id where s.agent_id = ? order by e.rowid"
+    )
+    .all(id);
+
+test("desk-one-wake-per-message: a leased matter's agent, its own assignment hearing the same chat, wakes once for one message", async () => {
+  const t = setup();
+  const matter = "matter_00000000e101";
+  openMatter(matter, [], [{ chat: "Test Ana" }]);
+  const { id, onMatter } = workerOn(t, matter, [ANA]);
+  await pollMessages(t.desk, readPeopleOnce());
+  advance(MIN);
+  const m = t.write("Test Ana");
+  await pollMessages(t.desk, readPeopleOnce());
+  routeMatterWakes(t.desk, [watchWake(matter, m)], {
+    isOwnerHolding: () => false,
+  });
+  expect(agentEvents(t, id)).toEqual([
+    { event_id: m, name: "message.received" },
+  ]);
+  expect(queuedEvents(t.desk.db, onMatter).map((e) => e.event_id)).toEqual([m]);
+});
+
+test("desk-one-wake-per-message: a leased matter he handles directly hears its person's message once, though its wait names another chat", async () => {
+  const t = setup();
+  const matter = "matter_00000000e102";
+  openMatter(matter, ["person:test-ana"]);
+  recordInstruction({
+    effect: "direct",
+    said: "answer Test Ana directly",
+    scope: "person:test-ana",
+    text: "Handle Test Ana's messages directly.",
+  });
+  const { id } = workerOn(t, matter, [{ chat: "Test Ben", from_me: false }]);
+  await pollMessages(t.desk, readPeopleOnce());
+  advance(MIN);
+  const m = t.write("Test Ana");
+  await pollMessages(t.desk, readPeopleOnce());
+  routeMatterWakes(t.desk, [watchWake(matter, m)], {
+    isOwnerHolding: () => false,
+  });
+  expect(agentEvents(t, id)).toEqual([
+    { event_id: m, name: "message.received" },
+  ]);
+});
+
+test("desk-one-wake-per-message: a model's watch deadline on a leased matter wakes its worker once", () => {
+  const t = setup();
+  const matter = "matter_00000000e103";
+  const until = new Date(clock().getTime() + MIN).toISOString();
+  openMatter(matter, [], [{ chat: "Test Ana" }], until);
+  const { id } = workerOn(t, matter, [ANA]);
+  advance(2 * MIN);
+  const wake: MatterWake = {
+    at: clock().toISOString(),
+    eventId: `${matter}:until:${until}`,
+    matter,
+    until,
+    why: "until",
+  };
+  routeMatterWakes(t.desk, [wake], { isOwnerHolding: () => false });
+  routeMatterWakes(t.desk, [wake], { isOwnerHolding: () => false });
+  expect(agentEvents(t, id)).toEqual([
+    { event_id: wake.eventId, name: MATTER_WOKE },
+  ]);
+});

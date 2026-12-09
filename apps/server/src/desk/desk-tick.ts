@@ -160,7 +160,7 @@ export async function tick(desk: Desk, isPollDue = true) {
   const people = readPeopleOnce();
   const polls: TickStep[] = [
     ["runtime_blocks", () => writeRuntimeBlocks(desk)],
-    // A message a wait wants gets its `message.received` before watch/news wakes route to leased workers.
+    // The messages are queued before news wakes route: their `alreadySeen` reads what was queued.
     [
       "messages",
       async () => {
