@@ -13,77 +13,22 @@ const FLAKY_LOG = "derived/check/flaky.jsonl";
 const RUNS_NEW = 10;
 const RUNS_EDITED = 3;
 const AT_ONCE = 6;
-const FILE_HEADER = /^(\S+\.test\.tsx?):$/;
-const FAIL = /^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/;
-const UNHANDLED = "# Unhandled error between tests";
 // bun's summary: its fail count includes the unhandled errors, which it also counts as errors.
 const SUMMARY_FAIL = /^\s*(\d+) fail$/m;
 const SUMMARY_ERROR = /^\s*(\d+) errors?$/m;
 // A crashed `--parallel` worker prints only this, no `(fail)` line: `✗ <file> (worker crashed: exit code 1)`.
 const CRASHED = /^✗ /m;
-const PARALLEL = /\b\d+[x×] PARALLEL\b/;
 const TESTCASE = /<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
 const FAILURE = /<failure\b([^>]*)(?:\/>|>[\s\S]*?<\/failure>)/;
 const FAILURE_START = /<failure\b/g;
 const RELATIVE_PREFIX = /^\.\//;
 const XML_ENTITY = /&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi;
 
-/** A failed test in `bun test`'s output: its file, its name and the error it last printed. */
+/** A failed test in Bun's report: its file, its name and its reported error. */
 interface FailedTest {
   assertion: string;
   file: string;
   test: string;
-}
-
-/**
- * The failed tests in `bun test`'s output: each under its file's header line, a file-level error included. Null when
- * the output holds a failure it cannot name (a crashed worker, an error before any file, a summary counting more).
- */
-export function failedTestsOf(output: string): FailedTest[] | null {
-  const failed: FailedTest[] = [];
-  let file = "";
-  let assertion = "";
-  // A file-level error prints its error after its marker; a failed test, before its `(fail)` line.
-  let unhandled: FailedTest | undefined;
-  for (const line of output.split("\n")) {
-    const header = FILE_HEADER.exec(line)?.[1];
-    const name = FAIL.exec(line)?.[1];
-    if (header) {
-      file = header;
-      assertion = "";
-      unhandled = undefined;
-    } else if (line.startsWith("error: ")) {
-      assertion = line;
-      if (unhandled && !unhandled.assertion) {
-        unhandled.assertion = line;
-      }
-    } else if (file && name) {
-      failed.push({ assertion, file, test: name });
-      // A timed-out test prints no `error:` line: it must not take the previous one.
-      assertion = "";
-    } else if (line === UNHANDLED) {
-      if (!file) {
-        return null;
-      }
-      unhandled = { assertion: "", file, test: "unhandled error" };
-      failed.push(unhandled);
-    }
-  }
-  const fails = SUMMARY_FAIL.exec(output)?.[1];
-  const errors = Number(SUMMARY_ERROR.exec(output)?.[1] ?? 0);
-  const unhandledCount = failed.filter(
-    (f) => f.test === "unhandled error"
-  ).length;
-  if (
-    PARALLEL.test(output) ||
-    CRASHED.test(output) ||
-    fails === undefined ||
-    Number(fails) > failed.length ||
-    errors > unhandledCount
-  ) {
-    return null;
-  }
-  return failed;
 }
 
 const decodeXml = (value: string) =>
@@ -291,12 +236,9 @@ export async function excuseFlaky(
   changed: Set<string>,
   onRerun: (kill: () => unknown) => void,
   othersDone: Promise<unknown>,
-  report?: string
+  report: string
 ) {
-  const found =
-    report === undefined
-      ? failedTestsOf(output)
-      : reportedFailuresOf(output, report);
+  const found = reportedFailuresOf(output, report);
   if (!found) {
     return false;
   }
