@@ -133,9 +133,6 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
         public let important: Bool?
         /// Its icon's key (his pick, else Life's), sent by `read_thread`: the ask row's face when no one is behind it.
         public let icon: String?
-
-        /// The SF Symbol of its icon; nil with none, or a key this app lacks.
-        public var symbol: String? { icon.flatMap(MatterIcons.symbol) }
     }
 
     /// A `life:` link in `context`: exactly the ref `fetch` opens, and what it names, for its glyph.
@@ -338,6 +335,9 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
     /// The `life:` links of `context`, each with its kind; empty from a Life that predates them.
     public let lifeLinks: [LifeLink]?
     public let matter: MatterRef?
+    /// Its own icon's key (Life's pick, `withIconPicks` in `memory/icon-picks.ts`): what it is about at a glance, before its matter's
+    /// icon; nil when none fits, or from a Life that predates it.
+    public let icon: String?
     public let subject: String?
     public let ridesOn: RidesOn?
     /// Who a person check is about, or the chat a decision's draft goes into, as the network shows it; nil for other kinds,

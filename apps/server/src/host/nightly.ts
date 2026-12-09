@@ -33,13 +33,13 @@ import {
 } from "../memory/exchange-reads";
 import { extract } from "../memory/extract";
 import { gather } from "../memory/gather";
+import { askItemsOf, matterItemOf, pickIcons } from "../memory/icon-picks";
 import { reindex } from "../memory/index-writer";
 import {
   closeJunkedMatters,
   closeRetiredMatters,
 } from "../memory/matters/close-retired-matters";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
-import { pickMatterIcons } from "../memory/matters/matter-icons";
 import { readOpenMattersIndexed } from "../memory/matters/matter-index";
 import { matterSituations } from "../memory/matters/matter-situations";
 import { markOfferedForInbox } from "../memory/matters/matter-store";
@@ -586,7 +586,7 @@ const closedDays = (window: Window, today: string) => {
   return days;
 };
 
-/** The open matters, for their icons: from the night's records when they were read, else read again. */
+/** The open matters he left no icon on, for Life's icons: from the night's records when they were read, else read again. */
 const openMattersForIcons = async (
   people: Parameters<typeof readMatterBook>[0],
   records: Parameters<typeof liveMatterBook>[0] | undefined
@@ -594,7 +594,7 @@ const openMattersForIcons = async (
   (records
     ? liveMatterBook(records, dayNow())
     : await readMatterBook(people, dayNow())
-  ).filter((v) => v.open);
+  ).filter((v) => v.open && !v.ownerIcon);
 
 export async function runNight(
   days: number,
@@ -643,16 +643,17 @@ export async function runNight(
         log("run.error", { ...errorOf(e), step: "memory.matter-records" });
       }
     );
-    // Each matter's icon, picked once per name and goal. A failure is logged and never stops the night.
-    steps.at = "matter icons";
+    // Each open matter's and ask's icon (and a step's line), picked once per text. A failure is logged and never stops the night.
+    steps.at = "icons";
     const open = await openMattersForIcons(people, records).catch(
       (e: Error) => {
-        log("run.error", { ...errorOf(e), step: "memory.matter-icons" });
+        log("run.error", { ...errorOf(e), step: "memory.icons" });
         return [];
       }
     );
-    await pickMatterIcons(open).catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "memory.matter-icons" })
+    const asks = askItemsOf(await readDecisionsFor(rec));
+    await pickIcons([...open.map(matterItemOf), ...asks]).catch((e: Error) =>
+      log("run.error", { ...errorOf(e), step: "memory.icons" })
     );
     // Where each matter stands, the page he opens: redone only for a matter whose steps or records changed.
     steps.at = "matter situations";

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { Aura } from "../core/settings";
 import type { BlockKind } from "./answer-blocks";
 import { MatterId } from "./matter";
 
@@ -40,7 +39,7 @@ export function hisOwnWordsOf(ask: Pick<MainSessionAsk, "screen" | "words">) {
 
 /**
  * The settings he changes from his phone's settings block, each with every value it takes: kept on the phone
- * (appearance, the halo, the pendant's warnings) or the voice server's switches the phone
+ * (appearance, the pendant's warnings) or the voice server's switches the phone
  * sets (dictation, transcription, the reminder to open the app). One closed list: his phone reports a change to one
  * (`phoneChanges`), and the main session asks his phone to set one on his words (`change_setting`'s `phone`, carried
  * by its answer's `setting` act, which the phone applies on receipt).
@@ -48,7 +47,6 @@ export function hisOwnWordsOf(ask: Pick<MainSessionAsk, "screen" | "words">) {
 export const PHONE_SETTINGS = {
   appearance: ["auto", "dark", "light"],
   dictation: ["mac", "instant"],
-  halo: ["on", "off"],
   open_app_reminder: ["off", "10 min", "15 min", "30 min", "60 min"],
   pendant_battery_warning: ["off", "10%", "20%", "30%"],
   pendant_storage_warning: ["off", "70%", "80%", "90%"],
@@ -93,7 +91,6 @@ export const PHONE_CHANGE_KEYS = [
   "bluetooth",
   "apple_health",
   ...PHONE_SETTING_KEYS,
-  "thread_layout", // Older phones still report their layout.
   "opened",
 ] as const;
 /** Every value a phone change can take, for any key: a permission's state, a setting's value, a screen's name. */
@@ -107,9 +104,6 @@ export const PHONE_CHANGE_VALUES = [
     "while open",
     "approximate",
     ...PHONE_SETTING_VALUES,
-    "threaded",
-    "pager",
-    "mix",
     "settings",
     "connection",
     "diagnostics",
@@ -196,11 +190,9 @@ export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
  * What the main session did on a turn, by its door's acts, recorded by the door from what each act wrote (never declared
  * by the session): `done` (a correction, on matter `matter` when it named one), `agent` (his word about an agent, or his
  * words to it: its name and his words), `card` (a card asked as his: its id), `fix` (his complaint, received by the
- * caretaker), `setting` (a phone setting his phone applies on receipt), `aura` (the edge's look, kept on the Mac, which
- * his phone applies on receipt).
+ * caretaker), `setting` (a phone setting his phone applies on receipt).
  */
 export type MainSessionAct =
-  | { aura: z.infer<typeof Aura>; kind: "aura" }
   | { kind: "done"; matter?: string }
   | ({ kind: "setting" } & PhoneSetting)
   | { agent: string; kind: "agent"; told: string }
@@ -209,7 +201,6 @@ export type MainSessionAct =
 /** Each kind of act, once: a kind added to `MainSessionAct` without its entry here does not compile. */
 const ACTS: Record<MainSessionAct["kind"], true> = {
   agent: true,
-  aura: true,
   decision: true,
   done: true,
   fix: true,

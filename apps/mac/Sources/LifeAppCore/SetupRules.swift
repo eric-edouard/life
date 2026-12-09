@@ -1,6 +1,6 @@
 import Foundation
 
-/// The nine steps of setup, in the order he meets them, each drawn by its own view (`SetupSteps.swift`) and skipped once
+/// The ten steps of setup, in the order he meets them, each drawn by its own view (`SetupSteps.swift`) and skipped once
 /// its answer is known.
 public enum SetupStep: String, CaseIterable, Sendable {
   case computer
@@ -12,6 +12,7 @@ public enum SetupStep: String, CaseIterable, Sendable {
   case far
   case backup
   case phone
+  case address
 
   /// The step shown: the one he reached, or, once its answer is known, the next one still unanswered (`live` holds the
   /// steps whose answer he still has to give, in order).

@@ -1,5 +1,6 @@
 import { clock, daysBefore } from "../../core/clock";
 import { readAppended, readChangeStamp } from "../../core/files";
+import type { LifeIconKey } from "../../records/life-icon";
 import type {
   DirectionPin,
   IconPin,
@@ -7,7 +8,6 @@ import type {
   NextStep,
   ProjectPin,
 } from "../../records/matter";
-import type { MatterIconKey } from "../../records/matter-icon";
 import type {
   Matter,
   MatterSource,
@@ -90,7 +90,7 @@ export interface MatterView extends MatterReading {
   /** What moves it now (`directionsOf`); none until Life drafts one or he says it. */
   nextStep?: ByWhom<NextStep>;
   /** His pick of its icon (`chosenIconsOf`); none while Life picks (`iconNow`). */
-  ownerIcon?: MatterIconKey;
+  ownerIcon?: LifeIconKey;
 }
 
 /** His pins as folded from his corrections (`readMatterPins`). */
@@ -410,7 +410,7 @@ const contextKeptOf = (p: DirectionPin, was: NextStep | undefined) =>
     ? { context: was.context }
     : {};
 
-/** A matter's text in meaning: its name and goal. What its net (`netOf`) and its icon (`readLifeIcons`) compare. Pure. */
+/** A matter's text in meaning: its name and goal. What its net (`netOf`) and its icon (`readIconPicks`) compare. Pure. */
 export const matterTextOf = (v: Pick<MatterView, "goal" | "name">) =>
   v.goal ? `${v.name}: ${v.goal.text}` : v.name;
 

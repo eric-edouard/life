@@ -345,7 +345,7 @@ sweep's private recheck, never a reason to tell him), each replacing the one bef
 `step` (`text`, `owes` `owner` | `life`, `refs`, `due`, `stepKind`: a `MatterStepKind`, read as `to_do` when absent), `step_ended` (`step`, its `step` event's id; `ending`), `step_reopened` (`step`; his reopen reopens every ended step), `notified` (code's mark that he was shown it: `deadline`, `versions`), `watch` (`watch`, or `null` once the matter has none: `expects`,
 `who`, `triggers` (1–5 `EventFilter`s, messages and payments only), `until`, `ends`: only ending triggers, a payment's amount within `above` and `below` or a person's or chat's `text_matches`; any other match wakes a reread), `closing`
 (`refs`), `closed` (`ending` `done` | `dropped`, `refs`, `why` `junked` when code closed it because its mail moved to junk or trash; its proof is its `by`; `legacy` on a migrated close whose prover is unknown), `reopened` (`refs`), `control`
-(`action` `take` | `hand_back` | `snooze` (`until`; one at or before its own `at` lifts the snooze and any defer) | `defer` | `mode` (`mode`)), `pin` (`pin`: `field` `goal` |
+(`action` `take` | `hand_back` | `snooze` (`until`; one at or before its own `at` lifts the snooze and any defer) | `defer`), `pin` (`pin`: `field` `goal` |
 `important` | `projects` | `icon` | `feedback` | `rejectedClosures` and its `value`), `merged_into` (`into`), `split` (`into`), `legacy` (`file`, `rev`:
 the `matter-versions.jsonl` version it came from). A raw ref is `{ref, at, channel?, quote?}`: a source ref, its
 instant, its channel and someone's own words from it; Life's `step`, `step_ended`, `closing`, `closed`, `reopened` and
@@ -404,12 +404,13 @@ Retired in Phase 5 (replaced by `matter-versions.jsonl`, which holds `goal`, `ne
 
 ## matter-icons.jsonl
 
-Life's picks of the matters' icons (`memory/matters/matter-icons.ts`, its only writer, `pickMatterIcons`: the night and
-the watcher for open matters with none), one line per matter text, append-only: `inputs` (the 16-hex
-`iconInputsOf`: the matter's name and goal, the keys' lines shown and the prompt version, never the words), `icon` (a
-key of `MATTER_ICONS`, or null when none fits), `at`, `madeBy`, `schemaVersion`. The newest line for an `inputs` wins
-(`readLifeIcons`); a new name or goal, line or prompt version is a new `inputs`, asked once, the older lines kept,
-unread. His `matter-icon` correction wins over it (`iconNow`).
+Life's icon picks (`memory/icon-picks.ts`, its only writer, `pickIcons`: the night and the watcher for open matters and
+asks with none), one line per text, append-only: `inputs` (the 16-hex `iconInputsOf`: a matter's name and goal, or an
+ask's words, the keys' lines shown and the prompt version, never the words), `icon` (a key of `LIFE_ICONS`, or null when
+none fits), `line` (a your move card's only, optional: its step as a short to-do, its title), `at`, `madeBy`,
+`schemaVersion`. The newest line for an `inputs` wins (`readIconPicks`); a new text, icon line or prompt version is a
+new `inputs`, asked once, the older lines kept, unread. His `matter-icon` correction wins over a matter's (`iconNow`).
+The name says matters for history: the file holds asks' picks too since 9 Dec 2026.
 
 ## step-readings.jsonl (legacy)
 
@@ -476,7 +477,7 @@ something in conversation (`bun life memory correct '<json>'`, which checks and 
 | `decision-dismissed` | `ref` | His word that one of Life's own questions about who someone is (a guessed person, a Contacts card, a name, a voice, a same person, an at organization) is not worth asking, his "I don't care" tapped (`answer_decision` `not-relevant`) or said through Ask Life: `decisionsOf` never asks that ref again (a name's is `name:<nameKey>`), and only that one: another guess going by the same name still is. His word only (`dismissDecisionByHisWord`, `answerDecision`). |
 | `deferred` | `ref` (any decision's), `until` (an instant), `matter` (optional: the matter it held, read at his Later) | His Later on a decision (`laterOf`: tomorrow 9:00, sooner before its deadline, or his `later` instruction's time of day); the latest for a ref wins (`laterUntilOf`); a your move card's holds its matter whole, as Not now did (`move:<matter>`). His Undo lifts `matter` (`laterMatterOf`), followed to where it was folded: a snooze ended at its own instant, which the matter's fold reads as lifted. Replaced `your-move-not-now` on 25 Nov 2026 |
 | `matter-important` | `steps` (all of a matter's step ids when he marked it), `matter` (its id, from 21 Nov 2026), `important` (on or off) | His important mark on the matter those steps find (`importantIdsOf`; a re-group keeps it): the latest wins, read only while the matter is open; his token only, by the matter's id |
-| `matter-icon` | `steps` (all of a matter's step ids when he picked it), `matter` (its id), `icon` (a key of `MATTER_ICONS`, or null: Life picks again) | His icon for the matter those steps find (`chosenIconsOf`; a re-group keeps it): the latest wins; his token only, by the matter's id |
+| `matter-icon` | `steps` (all of a matter's step ids when he picked it), `matter` (its id), `icon` (a key of `LIFE_ICONS`, or null: Life picks again) | His icon for the matter those steps find (`chosenIconsOf`; a re-group keeps it): the latest wins; his token only, by the matter's id |
 | `matter-project` | `steps` (all of a matter's step ids when he said it), `matter` (its id), `project` (a project id of his directory) | His word of which project the matter those steps find is of (a re-group keeps it): the latest wins, and it is the matter's one project (`matterBookOf`), which a coding step's repo follows; his token only, by the matter's id |
 | `move-ended` | `ref` (the your move card's), `matter`, `steps` (what it closed), `items` (their to-do items), `dropped`, `matterRev` (the store's version it wrote), `title`, `context` and `said` (the card's, as he saw it; hidden on his opening screen once a deletion follows), `note` | His Mark as done or Drop on a your move card (`endByHisWord`): what his Undo takes back (`undoMoveEnd`, while `moveEndToUndoOf` allows it); never read as an ending itself |
 | `matter-reopened` | `steps` (all of a matter's step ids when he reopened it), `matter` (its id), `note` (his words) | His Reopen of a closed matter (his word only, `correctMatter`, which also unticks its ticked to-do items): every `outdated` on those steps written before it is lifted (`outdatedBy`), a link whose evidence came before it ends nothing, and a Life draft reading the matter over before it is dropped (`readMatterPins`); a later `outdated` closes them again |

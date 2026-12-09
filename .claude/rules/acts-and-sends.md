@@ -109,9 +109,9 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `change_registered_agent`: his word, as an ask of the desk
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes
   them on Drop, unticks them on `matter-reopened`
-- `change_appointment` (his token: Remove, Undo); `change_setting` (his monthly amount and the edge's look; his token
-  or the main session; and, the main session only, his phone settings (`PHONE_SETTINGS`): thread
-  layout, appearance, the halo, dictation, transcription and the pendant's reminder and warnings, on
+- `change_appointment` (his token: Remove, Undo); `change_setting` (his monthly amount; his token
+  or the main session; and, the main session only, his phone settings (`PHONE_SETTINGS`):
+  appearance, dictation, transcription and the pendant's reminder and warnings, on
   his words, carried by Ask Life's answer and set by his phone on receipt, never on spoken words). No
   phone setting gates a send
 - `ask_main_session` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to

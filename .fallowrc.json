@@ -17,7 +17,14 @@
     "apps/claude-plugin/hooks/life.ts"
   ],
   "ignoreUnresolvedImports": ["./tokens.css", "./cloud.js", "./plotly.js"],
-  "ignoreDependencies": ["claude-code", "@openai/codex", "fallow", "ultracite"],
+  "ignoreDependencies": [
+    "claude-code",
+    "@openai/codex",
+    "fallow",
+    "ultracite",
+    "lucide-static",
+    "svgpath"
+  ],
   "ignorePatterns": [".claude/**", "docs/design/**"],
   "health": {
     "maxCyclomatic": 20,

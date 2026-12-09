@@ -12,6 +12,7 @@ import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
 import { recordSignIns } from "../memory/decisions/fix-decisions";
 import { gather } from "../memory/gather";
+import { askItemsOf, pickIconsOnArrival } from "../memory/icon-picks";
 import {
   readSearchedTexts,
   readStaleness,
@@ -19,7 +20,6 @@ import {
   reindexUnits,
 } from "../memory/index-writer";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
-import { pickIconsOnArrival } from "../memory/matters/matter-icons";
 import { markOfferedForInbox } from "../memory/matters/matter-store";
 import { isLocked, locked, processingSince } from "../memory/memory-lock";
 import { describeFilesOnArrival } from "../memory/message-files";
@@ -51,6 +51,7 @@ import { describePhotos } from "./describe-photos";
 import { lookForAccessDone, lookForPaymentsDone } from "./done-seen";
 import { HEALTH, type Health, polling, readHealth } from "./health";
 import { hear, speechIn } from "./hear";
+import { openDecisionsNow } from "./inbox";
 import { lookForMatterWaitsLogged } from "./matter-waits";
 import { lockReport, sendReport } from "./report";
 import { sampleResources } from "./resource-sample";
@@ -541,9 +542,10 @@ function startIconPicks(people: Awaited<ReturnType<typeof readPeople>>) {
     return;
   }
   pickingIcons = true;
-  pickIconsOnArrival(people)
+  openDecisionsNow()
+    .then((checks) => pickIconsOnArrival(people, askItemsOf(checks)))
     .catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "watch.matter-icons" })
+      log("run.error", { ...errorOf(e), step: "watch.icons" })
     )
     .finally(() => {
       pickingIcons = false;

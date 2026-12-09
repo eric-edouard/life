@@ -63,6 +63,12 @@ test("a helper starting after the step leaves a later change of the settings as 
   expect(existsSync(`${path}.migrate.lock`)).toBe(false);
 });
 
+test("the settings step drops the halo's `aura` and keeps the rest", () => {
+  expect(settingsOf({ aura: { colour: 3 }, sources: ["git"] })).toEqual({
+    sources: ["git"],
+  });
+});
+
 test("the settings step drops notifications but keeps the historical GitHub read scope", () => {
   expect(
     settingsOf({

@@ -26,7 +26,6 @@ import {
   MAIN_SESSION_LINE_KINDS,
   type MainSessionLine,
 } from "../records/main-session-wire";
-import { AURA } from "../test-data/aura-fixture";
 import { expectWire } from "../test-data/connector/wire-fixture";
 
 // One made-up occurrence of each kind the phone is sent, for the phone's coverage test (`scripts/ask-coverage.test.ts`):
@@ -281,7 +280,6 @@ test("every kind of line the main session streams, and the acts its answer repor
           { decision: "dec_000000000001", kind: "decision" },
           { kind: "fix" },
           { key: "appearance", kind: "setting", value: "dark" },
-          { aura: AURA, kind: "aura" },
         ],
         entry: 1,
         kind: "reply",

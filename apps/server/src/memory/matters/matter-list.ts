@@ -1,10 +1,11 @@
 import { clock } from "../../core/clock";
+import type { LifeIconKey } from "../../records/life-icon";
 import type { MatterNow } from "../../records/matter-event";
-import type { MatterIconKey } from "../../records/matter-icon";
 import type { Matter } from "../../records/matter-version";
 import { isUnderway, type Project } from "../../records/truth";
 import { communicationStylesOf } from "../communication-styles";
 import { agentQuestionsNow } from "../decisions/agent-questions";
+import { iconNow, readIconPicks } from "../icon-picks";
 import {
   instructionsNow,
   instructionsOn,
@@ -45,7 +46,6 @@ import {
   readMatterNow,
   readOpenMatterHolders,
 } from "./matter-folds";
-import { iconNow, readLifeIcons } from "./matter-icons";
 import { MATTER_INDEX, readOpenMattersIndexed } from "./matter-index";
 import { matterOfNow } from "./matter-legacy";
 import {
@@ -96,7 +96,7 @@ export interface MatterRow {
   endedAt?: string;
   goal?: { by: "life" | "owner"; text: string };
   /** Its icon (`iconNow`): his pick, else Life's; left out with neither. */
-  icon?: { by: "life" | "owner"; key: MatterIconKey };
+  icon?: { by: "life" | "owner"; key: LifeIconKey };
   id: string;
   /** Marked important by his word (`MatterView.important`); left out when not. */
   important?: true;
@@ -137,7 +137,7 @@ function rowOf(
   v: MatterView,
   { partyOf, truth }: Pick<People, "partyOf" | "truth">,
   decisions: ReturnType<typeof openAgentQuestions>,
-  picks: ReturnType<typeof readLifeIcons>
+  picks: ReturnType<typeof readIconPicks>
 ): MatterRow {
   const project = projectOf(truth)(v);
   const next = nextStepNow(v, decisions);
@@ -320,7 +320,7 @@ export async function openMatters(
     }));
   const { truth } = people;
   const head = truth.projects.find((x) => x.id === project);
-  const picks = readLifeIcons();
+  const picks = readIconPicks();
   const holders = readOpenMatterHolders();
   return {
     ...(head && {
@@ -664,7 +664,7 @@ export async function oneMatter<A, S = undefined>(
   if (!v) {
     return;
   }
-  const row = rowOf(v, people, openAgentQuestions(), readLifeIcons());
+  const row = rowOf(v, people, openAgentQuestions(), readIconPicks());
   // The next step's context (his or Life's), on one matter's read only (never in the list); none on a wait for his decision.
   const context =
     row.nextStep?.kind === "wait_decision" ? undefined : v.nextStep?.context;

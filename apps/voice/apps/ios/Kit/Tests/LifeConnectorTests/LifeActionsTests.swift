@@ -52,7 +52,6 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     var asked: @Sendable (@Sendable (Data) -> Void) async throws -> String = { _ in "{}" }
     let askedKeys = Mutex<[String?]>([])
     let askedRequests = Mutex<[MainSessionRequest]>([])
-    func changeSetting(aura: AuraSetting) async throws -> String { "{}" }
     /// Each `matter-holder` correction asked: the matter, and whether he takes it.
     let holds = Mutex<[(String, Bool)]>([])
     func holdMatter(_ id: String, isHis: Bool, at origin: URL?, clientID: String?) async throws -> String {

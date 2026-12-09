@@ -37,7 +37,7 @@ function fieldsOf(e: MatterEvent): string[] {
       if (e.action === "take" || e.action === "hand_back") {
         return ["control"];
       }
-      return [e.action === "mode" ? "mode" : "snooze"];
+      return ["snooze"];
     case "pin":
       return [`pin:${e.pin.field}`];
     case "step_ended":
@@ -125,9 +125,6 @@ const APPLY: {
     }
     if (e.action === "hand_back") {
       return { ...without(m, "heldSince"), control: "life" };
-    }
-    if (e.action === "mode") {
-      return { ...m, mode: e.mode };
     }
     if (e.action === "defer") {
       return { ...without(m, "snoozedUntil"), deferredAt: e.at };

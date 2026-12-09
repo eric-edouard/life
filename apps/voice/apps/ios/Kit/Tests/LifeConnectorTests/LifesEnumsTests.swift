@@ -76,7 +76,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(
         sent == [
             "reply", "thinking", "words", "reaction", "block", "answer", "error", "step", "done", "decision", "fix",
-            "agent", "aura", "setting", "status",
+            "agent", "setting", "status",
         ])
     #expect(try quoted("records/main-session-wire.ts", /code\?: ([^;]*);/) == client(MainSessionErrorCode.self))
     #expect(try quoted("memory/matters/matter-steps.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))

@@ -68,7 +68,7 @@ struct MatterLinkRow: View {
     var body: some View {
         ChatLinkRow(
             title: matter.name,
-            face: (matter.icon.flatMap { MatterIcons.symbol($0.key) }).map { .symbol($0) } ?? .mark(.bubble)
+            face: matter.icon.flatMap { LifeIcon.has($0.key) ? .icon($0.key) : nil } ?? .mark(.bubble)
         ) {
             door?.open(
                 .matter(

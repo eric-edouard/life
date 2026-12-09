@@ -10,7 +10,6 @@ import { esc, MARK } from "../parts.js";
 const SETTINGS = {
   appear: { title: "Appearance", values: ["Auto", "Dark", "Light"], value: 0 },
   pendant: { title: "Transcribe what it hears", value: true },
-  aura: { title: "Halo", value: false },
 };
 const ALL = ["appear", "pendant"];
 

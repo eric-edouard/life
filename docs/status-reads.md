@@ -227,6 +227,8 @@ loopback `Host`, no `Origin`, and `local.key`), and act through the helper's com
 - **The menu.** One row per integration that is on, a dot each, broken first; Life's L carries a red dot while any is
   broken. A Voice submenu (export and import recordings), Open Life on your phone (setup's last step: the pairing QR
   and the code an assistant asks for), Quit Life.
-- **Setup.** Opens while Life is not started or no phone is paired; each step is skipped when its answer is known, and
-  the window closes when the phone pairs (`docs/design/2026-11-28-onboarding/`).
+- **Setup.** Opens while Life is not started or no phone is paired; each step is skipped when its answer is known
+  (`docs/design/2026-11-28-onboarding/`). Once the phone pairs, the last step shows the web address: the random name kept,
+  or his own checked by the relay, then each stage of its making (`docs/design/2026-12-09-web-address/`); its Done closes
+  the window, which closes at pairing when this Mac already has its address.
 - **Look.** Life's brand (`docs/brand.md`, DM Sans bundled from `assets/fonts`), dark only.

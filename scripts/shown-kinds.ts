@@ -64,7 +64,6 @@ export const SHOWN_KINDS: Record<string, readonly string[]> = {
     "Kit/Sources/Incidents/CaptureCondition.swift",
     "CaptureCondition"
   ),
-  "edge state": swiftCasesOf("Life/Edge/EdgeView.swift", "EdgeState"),
   "phone change": PHONE_CHANGE_KEYS,
   "push kind": Push.options.map((p) => p.shape.kind.value),
   "setting change": Object.keys(SettingChange.shape),
@@ -110,7 +109,6 @@ export const drawnAs: Record<string, RegExp> = {
   "item state: settled": /case \.settled:/,
   "item state: under_way": /case \.underWay:/,
   "item state: waiting_on_someone": /case \.waitingOnSomeone:/,
-  "main-session act: aura": /\bPhoneSettings\.apply\(/,
   "main-session act: setting": /\bPhoneSettings\.apply\(/,
   "main-session line: block": /\bAnswerView\(/,
   "main-session line: reaction": /\blifeReaction\b/,
@@ -156,7 +154,7 @@ export const readAppViews = () =>
     .join("\n");
 
 /** The lists read from Swift: the app draws each of their kinds by definition. */
-const SWIFT_ONLY = new Set(["capture condition", "edge state"]);
+const SWIFT_ONLY = new Set(["capture condition"]);
 
 /** Each list's group in the designs app's In code section, in the section's order. */
 export const GROUP_OF: Record<string, string> = {
@@ -166,7 +164,6 @@ export const GROUP_OF: Record<string, string> = {
   "decision group": "Asks & cards",
   "decision line": "The thread",
   "draft field": "Asks & cards",
-  "edge state": "The edge",
   "item state": "Items",
   "main-session act": "The thread",
   "main-session line": "The thread",
@@ -236,9 +233,6 @@ const exampleOf = (list: string, k: string, objects: Json[]) => {
   if (parent) {
     const fit = (o: Json) => (k in o ? (fitOf(parent, o) as Json) : undefined);
     return objects.map(fit).find(Boolean)?.[k];
-  }
-  if (list === "edge state") {
-    return { state: k };
   }
   if (SWIFT_ONLY.has(list)) {
     return;

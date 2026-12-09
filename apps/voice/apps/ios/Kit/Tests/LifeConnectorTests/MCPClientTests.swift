@@ -241,7 +241,7 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     }
     // An action without a stream of its own goes through the same door: the event names what the code decides.
     await #expect(throws: MCPError.failed("Life answered 500.")) {
-        _ = try await refused.call("change_setting", ["aura": "warm"])
+        _ = try await refused.call("change_setting", ["monthlyUsd": "40"])
     }
     let mine = recorded.withLock { $0 }
     #expect(mine.map(\.tool) == ["read_matter", "change_setting"])

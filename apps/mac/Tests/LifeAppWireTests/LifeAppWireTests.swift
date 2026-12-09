@@ -50,6 +50,7 @@ func appAnswerDecodes() throws {
   #expect(!info.supervised.isEmpty)
   #expect(info.status.url.hasPrefix("http://127.0.0.1:"))
   #expect(info.status.key == "local-key")
+  #expect(info.updateChecks)
 }
 
 @Test("the helper's `life computer` answer decodes")
@@ -102,4 +103,43 @@ func signInDisplayStepDecodes() throws {
   #expect(step.display?.type == .qr)
   #expect(step.display?.data?.hasPrefix("tg://login") == true)
   #expect(step.fallbackFlow == "phone")
+}
+
+@Test("web-address-answers-decode: check, the pick's lines and status as the gateway gives them")
+func webAddressAnswersDecode() throws {
+  func check(_ json: String) throws -> WebAddressCheck {
+    try JSONDecoder().decode(WebAddressCheck.self, from: Data(json.utf8))
+  }
+  func line(_ json: String) throws -> WebAddressPickLine {
+    try JSONDecoder().decode(WebAddressPickLine.self, from: Data(json.utf8))
+  }
+  #expect(try check(#"{"status":"free"}"#) == .free)
+  #expect(
+    try check(#"{"status":"taken","suggestions":["sam-notes","sam31"]}"#)
+      == .taken(suggestions: ["sam-notes", "sam31"]))
+  #expect(try check(#"{"status":"retired"}"#) == .retired)
+  #expect(try check(#"{"status":"blocked","reason":"sign-in"}"#) == .blocked(.signIn))
+  #expect(try check(#"{"status":"blocked","reason":"company"}"#) == .blocked(.company))
+  #expect(try check(#"{"status":"malformed"}"#) == .malformed)
+  #expect((try? check(#"{"error":"relay down"}"#)) == nil)
+  #expect(try line(#"{"stage":"certificate"}"#) == .stage(.certificate))
+  #expect(
+    try line(#"{"done":"https://sam-notes.hostedbyme.app"}"#) == .done(address: "https://sam-notes.hostedbyme.app"))
+  #expect(try line(#"{"waiting":"the phone's proof"}"#) == .waiting)
+  #expect(try line(#"{"refused":"someone took it"}"#) == .refused(why: "someone took it"))
+  #expect(try line(#"{"error":"no network"}"#) == .error("no network"))
+  let status = try JSONDecoder().decode(
+    WebAddressStatus.self,
+    from: Data(
+      #"{"address":null,"domain":null,"expires":null,"isEnding":false,"name":"k3f9q2m7xa.hostedbyme.app","proof":null,"refused":null,"renewFailed":null,"strangers":[]}"#
+        .utf8))
+  #expect(status.address == nil)
+  #expect(status.name == "k3f9q2m7xa.hostedbyme.app")
+}
+
+@Test("web-address-name-typed: lowercase, spaces to hyphens, the rest dropped, 30 at most")
+func webAddressNameTyped() {
+  #expect(WebAddressName.typed("Sam Notes") == "sam-notes")
+  #expect(WebAddressName.typed("sam_é!42") == "sam42")
+  #expect(WebAddressName.typed(String(repeating: "a", count: 40)).count == 30)
 }

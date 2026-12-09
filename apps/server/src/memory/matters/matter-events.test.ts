@@ -111,22 +111,26 @@ test("matter-event-reopen-beats-stale-model-close: a model close after his reope
 });
 
 test("matter-event-owner-control-beats-model: his event on a field beats Life's later ones until his next", () => {
-  const mode = (at: string, by: string, value: string) =>
-    ev({ action: "mode", at, by, kind: "control", mode: value });
+  const snooze = (at: string, by: string, until: string) =>
+    ev({ action: "snooze", at, by, kind: "control", until });
   const goal = (at: string, by: string, value: string) =>
     ev({ at, by, kind: "pin", pin: { field: "goal", value } });
-  const lateMode = mode("2026-12-03T09:00:00Z", "model", "handle");
+  const lateSnooze = snooze(
+    "2026-12-03T09:00:00Z",
+    "model",
+    "2026-12-20T09:00:00Z"
+  );
   const lateGoal = goal("2026-12-03T10:00:00Z", "model", "Model's goal");
   const { m, refused } = fold([
     opened(),
-    mode("2026-12-02T09:00:00Z", "owner", "out"),
+    snooze("2026-12-02T09:00:00Z", "owner", "2026-12-06T09:00:00Z"),
     goal("2026-12-02T10:00:00Z", "owner", "His goal"),
-    lateMode,
+    lateSnooze,
     lateGoal,
-    mode("2026-12-04T09:00:00Z", "owner", "tell"),
+    snooze("2026-12-04T09:00:00Z", "owner", "2026-12-08T09:00:00Z"),
   ]);
-  expect(refused).toEqual([lateMode.id, lateGoal.id]);
-  expect(m?.mode).toBe("tell");
+  expect(refused).toEqual([lateSnooze.id, lateGoal.id]);
+  expect(m?.snoozedUntil).toBe("2026-12-08T09:00:00Z");
   expect(m?.goal).toBe("His goal");
 
   // His close holds the lifecycle: a model reopen is refused; his hand-back gives control back.

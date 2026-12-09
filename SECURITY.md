@@ -310,7 +310,7 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
 - Downloads, which carry nothing of his but the Mac's IP address: the describer's model files from Hugging Face
   (`huggingface.co`, once, when `describePhotos` is on); RemCTL from its GitHub release (`github.com`, once, when
   Reminders is his to-do list's backend); Life.app's update check, Sparkle reading the latest release's
-  `appcast.xml` on `github.com`, when he lets it check; and speaker recognition's model files from Hugging Face and its
+  `appcast.xml` on `github.com`, while `updateChecks` is on (read at launch); and speaker recognition's model files from Hugging Face and its
   pinned code from GitHub, once, at the voice server's setup. Each pinned file is checked against its sha256.
   Building Life from source downloads its pinned tools from their GitHub releases and git's source from
   `mirrors.edge.kernel.org`, each checked the same way.
