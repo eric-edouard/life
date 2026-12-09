@@ -43,6 +43,11 @@ export const chatMessagesShownOf = (
         ...m,
         files: files.map(({ name: _, ...f }) => f),
         link: null,
+        // A sticker's words are its alt (its text is ""): a cut on it blanks there.
+        sticker: m.sticker && {
+          ...m.sticker,
+          alt: m.sticker.alt && blankCuts(m.sticker.alt, cuts),
+        },
         text: blankCuts(m.text, cuts),
       },
     ];

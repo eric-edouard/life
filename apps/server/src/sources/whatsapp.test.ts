@@ -91,7 +91,8 @@ test("an edit reverted (A -> B -> A) reads as A, and a repeat pass adds nothing 
   expect(copyWhatsapp(source, dir, now + 35_000).messages).toBe(0);
 });
 
-test("whatsapp-null-chat-copied-once: a row with no chat is copied once, pass after pass, alone or sharing its id", () => {
+// Pins the null-safe dedupe #2671 ruled out; not its regression case, as the 13,059 copies' cause is still unfound.
+test("a row with no chat is copied once, pass after pass, alone or sharing its id", () => {
   const { add, dir, now, source, wa } = whatsappFixture();
   add(1, "N1", 12, "no chat");
   wa.run("update ZWAMESSAGE set ZCHATSESSION = null");

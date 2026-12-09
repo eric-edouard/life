@@ -101,6 +101,21 @@ test("chat-read-applies-deletions: a whole deletion is absent, a cut blanked wit
   expect(chatMessagesShownOf("line", [sticker], NO_DELETIONS)).toEqual([
     sticker,
   ]);
+  // Cut, its words are its alt, so the cut blanks there (#2672).
+  const alt = "a cat at the clinic";
+  const stickerCut = {
+    ...NO_DELETIONS,
+    cuts: new Map([
+      ["msg:line|line:!room/7", [cutOf("msg:line|line:!room/7", alt, 13, 19)]],
+    ]),
+  };
+  expect(
+    chatMessagesShownOf(
+      "line",
+      [{ ...sticker, sticker: { alt, animated: false, format: "image" } }],
+      stickerCut
+    )[0]?.sticker?.alt
+  ).toBe("a cat at the       ");
 });
 
 test("versions: none for a message gone or cut, even where the cut word sits elsewhere in an earlier version", () => {
