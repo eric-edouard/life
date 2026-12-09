@@ -228,7 +228,14 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
   z
     .object({ ...head, kind: z.literal("step_reopened"), step: MatterEventId })
     .strict(),
-  z.object({ ...head, kind: z.literal("watch"), watch: MatterWatch }).strict(),
+  // `null`: the matter has no watch any more (its desk wait has none, or its assignment ended).
+  z
+    .object({
+      ...head,
+      kind: z.literal("watch"),
+      watch: MatterWatch.nullable(),
+    })
+    .strict(),
   // Code's mark that it was shown to him (offered, pushed, or deferred by him): the deadline and the source versions
   // shown, so only a change since interrupts again (`hasChangedSinceShown`).
   z

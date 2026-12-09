@@ -84,7 +84,7 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
     ),
   step_reopened: (m, e) =>
     e.by === "owner" && m.steps.some((s) => s.id === e.step && s.ending),
-  watch: (m) => m.lifecycle !== "closed",
+  watch: (m, e) => m.lifecycle !== "closed" && (e.watch !== null || !!m.watch),
 };
 
 /** `m` without the given optional keys. Pure. */
@@ -194,7 +194,10 @@ const APPLY: {
       return owed;
     }),
   }),
-  watch: (m, e) => ({ ...m, watch: { ...e.watch, since: e.at } }),
+  watch: (m, e) =>
+    e.watch
+      ? { ...m, watch: { ...e.watch, since: e.at } }
+      : without(m, "watch"),
 };
 
 const openedOf = ({
@@ -438,7 +441,7 @@ function wordsOf(e: MatterEvent): string[] {
       ...(e.unknowns ?? []),
     ].filter(Boolean);
   }
-  if (e.kind !== "watch") {
+  if (e.kind !== "watch" || !e.watch) {
     return [];
   }
   const { expects, triggers, who } = e.watch;
