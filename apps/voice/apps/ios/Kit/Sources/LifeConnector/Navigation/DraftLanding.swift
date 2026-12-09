@@ -2,8 +2,9 @@ import Foundation
 import Observation
 
 /// Where a draft-ready tap lands (spec §9.1): neither kind keeps its chat on disk, so one read resolves it before the
-/// page draws. It always ends: the read's answer lands (nil: the draft is gone); Life out of reach shows the notice and
-/// reads again once when reach returns; a read that fails in reach, or 15 s with no answer, ends with the reason.
+/// page draws. It always ends: the read's answer lands (nil: the draft is gone); Life out of reach (the reach seam says
+/// so, or the read's own error does) shows the notice and reads again once when reach returns; a read that fails in
+/// reach, or 15 s with no answer in reach, ends with the reason.
 @MainActor @Observable
 public final class DraftLanding<Landing: Sendable> {
     public enum State {
@@ -51,12 +52,14 @@ public final class DraftLanding<Landing: Sendable> {
         let mine = attempt
         reading = Task { [read] in
             do { settle(mine, try await read().map(State.landed) ?? .gone) } catch {
-                settle(mine, whyOutOfReach().map(outOfReach) ?? Self.ended(MCPError.of(error).reason))
+                let error = MCPError.of(error)
+                let isOutOfReach = ReadOutcome.of(error) == .unreachable
+                settle(mine, whyOutOfReach().map(outOfReach) ?? (isOutOfReach ? outOfReach(error.reason) : Self.ended(error.reason)))
             }
         }
         timer = Task { [sleep] in
             guard (try? await sleep(Self.timeout)) != nil else { return }
-            settle(mine, Self.ended("Life did not answer in time."))
+            settle(mine, whyOutOfReach().map(outOfReach) ?? Self.ended("Life did not answer in time."))
         }
     }
 

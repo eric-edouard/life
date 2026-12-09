@@ -71,6 +71,31 @@ import Testing
     #expect(read.calls == 2)
 }
 
+@MainActor @Test func anUnreachableReadIsOutOfReachEvenBeforeTheSeamKnows() async {
+    let (read, clock, reach) = (Held<String?>(), FakeClock(), FakeReach())
+    let resolver = landing(read, clock, reach)
+    await settle()
+    read.give(.failure(MCPError.unreachable))  // earlier reads were good: the seam still says nil
+    await settle()
+    guard case .outOfReach(why: MCPError.unreachable.reason) = resolver.state else { Issue.record("\(String(describing: resolver.state))"); return }
+    resolver.noteReach()
+    await settle()
+    #expect(read.calls == 2)
+    read.give(.success("chat:whatsapp|mai"))
+    await settle()
+    guard case .landed = resolver.state else { Issue.record("\(String(describing: resolver.state))"); return }
+}
+
+@MainActor @Test func noAnswerIn15SecondsWhileOutOfReachShowsTheNotice() async {
+    let (read, clock, reach) = (Held<String?>(), FakeClock(), FakeReach())
+    let resolver = landing(read, clock, reach)
+    await settle()
+    reach.why = "Your Mac isn't answering"
+    clock.advance()
+    await settle()
+    guard case .outOfReach(why: "Your Mac isn't answering") = resolver.state else { Issue.record("\(String(describing: resolver.state))"); return }
+}
+
 @MainActor @Test func aFailedReadInReachEndsWithItsReason() async {
     let (read, clock, reach) = (Held<String?>(), FakeClock(), FakeReach())
     let resolver = landing(read, clock, reach)
