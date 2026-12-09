@@ -56,8 +56,8 @@
     },
     {
       "kind": "draft field: onMessage",
-      "lacks": ["fixture", "view"],
-      "reason": "the Kit decodes it (a reply's target); no server test writes a card's draft with it yet, and no view names the replied message on a card yet",
+      "lacks": ["view"],
+      "reason": "the Kit decodes it (a reply's target) and read_thread_chat_files carries it; no view names the replied message on a card yet",
       "issue": 1411
     },
     {
