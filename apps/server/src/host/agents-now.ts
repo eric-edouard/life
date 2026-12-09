@@ -21,9 +21,11 @@ import {
   anchorsOf,
   assignmentOf,
   currentAssignmentOf,
+  type EventRow,
   filtersOf,
   MAX_ACTIVE,
   modelOf,
+  queuedEvents,
   readNotes,
   type TurnRow,
 } from "../desk-store/desk-read";
@@ -110,6 +112,8 @@ export interface AgentNow {
   notStarted: string | null;
   /** How it ended, when it did. */
   outcome: string | null;
+  /** While its session is open outside the desk: what waits for it there, oldest first, at most `QUEUED_SHOWN`, in words (`queuedWordsOf`). */
+  queued?: string[];
   /** Its standing role (`caretaker`, `main`): what the app calls it ("the caretaker"); null for any other. */
   role: AgentRole | null;
   runtime: string;
@@ -165,6 +169,36 @@ function seenChatsOf(db: Database, s: AssignmentRow) {
 }
 
 const headOf = (s: string) => s.split("\n")[0]?.slice(0, 160) ?? "";
+
+/** How many queued events an open session's read says (`AgentNow.queued`). */
+const QUEUED_SHOWN = 10;
+/** A queued event's name in his words, beside its chat when it has one. */
+const QUEUED_WORDS: Record<string, string> = {
+  "ask.spoken": "what you said for it",
+  "complaint.received": "your complaint",
+  "decision.answered": "your answer to its card",
+  "decision.lapsed": "its card, lapsed",
+  "decision.withdrawn": "its card, withdrawn",
+  "draft.contested": "a draft held back",
+  "draft.kept": "a draft kept",
+  "import.paused": "a paused import",
+  "matter.related": "something near its matter",
+  "message.received": "a message",
+};
+
+/** What waits for an agent whose session is open on his Mac (`AgentNow.queued`): its queued events `events`, oldest first, each in words, with the chat's name and app its payload carries. Pure. */
+export const queuedWordsOf = (events: Pick<EventRow, "name" | "payload">[]) =>
+  events.slice(0, QUEUED_SHOWN).map((e) => {
+    const p = JSON.parse(e.payload) as { chatName?: string; source?: string };
+    const words = QUEUED_WORDS[e.name] ?? e.name;
+    const where = [
+      p.chatName && `in ${p.chatName}`,
+      p.source && `(${p.source})`,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    return where ? `${words} ${where}` : words;
+  });
 
 /** What shows amber for `a` on its assignment `s` (`AgentNow.amber`): nothing unless it is active. */
 function amberOf(
@@ -255,6 +289,7 @@ function subjectPartOf(
     // The caretaker's notes are about his complaints: they stay with it, never in a read or the nightly.
     notes: a.role === "caretaker" ? "" : headOf(readNotes(s)),
     notStarted: s.why_not_started,
+    ...(openIn ? { queued: queuedWordsOf(queuedEvents(db, s.id)) } : {}),
     steps: anchorsOf(db, s.id),
     wait: waitOf(a, s),
   };
