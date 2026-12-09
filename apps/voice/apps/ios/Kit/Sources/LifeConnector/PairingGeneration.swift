@@ -20,6 +20,22 @@ public final class PairingGeneration {
         do { answer = .success(try await fetch()) } catch { answer = .failure(error) }
         return began == current ? answer : nil
     }
+
+    /// `text` decoded off the main actor by `parse`, or nil when another pairing than `began` is current once it is
+    /// decoded, its failure included: a caller that gets a value or an error is still in the pairing it began in.
+    public func decoded<V: Sendable>(
+        _ text: String, since began: Int, parse: @escaping @Sendable (String) throws -> V
+    ) async throws -> V? {
+        let decoded: Result<V, any Error>
+        do { decoded = .success(try await Self.decode(text, parse)) } catch { decoded = .failure(error) }
+        return began == current ? try decoded.get() : nil
+    }
+
+    @concurrent private nonisolated static func decode<V: Sendable>(
+        _ text: String, _ parse: @Sendable (String) throws -> V
+    ) async throws -> V {
+        try parse(text)
+    }
 }
 
 /// The Life an answer was decided for, captured once at his tap (on a card, a notification's button or Send, or when he

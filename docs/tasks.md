@@ -277,6 +277,12 @@ permission. Each tool's description says what it is for, within 600 characters (
   `messaging` part (his receipts and typing switches, per network, off by default) and a typed card, asked through
   `request_decision`'s `typed` part and answered through `answer_decision`. `fetch("chat:<source>|<chat>")` (a `life:`
   link in Life's words) opens the chat as agents read it (`read_chats`), never a Messaging read.
+- Settings' writes outside the gate, owner's token only (or the main session at its door on his words): `open_mac_step`
+  (`host/mac-steps.ts`'s `openMacStep`: a Mac step's pane on his Mac, a notification, `waiting` until its status
+  changes; nothing changed itself), `revoke_paired_app` (`revokePairedApp`, `host/http/oauth.ts`: his tap's
+  `confirmed`, or his typed words at the door; the app's tokens refused from its next call, its phone's Mac link gone;
+  annotated destructive) and `change_design` (a thread design basic). `read_settings` lists the Mac steps with their
+  statuses and his paired apps. Keys and sign-ins are never connector arguments: Mac steps only.
 - `correct_memory`, `answer_decision` (a `same-person` merges two people) and `delete_from_memory` are annotated destructive so clients ask first. `change_todo_item` is not (a remove goes to
   Recently Deleted, nothing is lost), so the agent uses it unattended.
 - **Events:** MCP's Events extension (`io.modelcontextprotocol/events`, SEP-3415), by poll and push, never webhook: `events/list` names
@@ -310,7 +316,7 @@ permission. Each tool's description says what it is for, within 600 characters (
   arguments (`tool()` validates them itself) are logged as `mcp.call` with `error`. Nothing reads a response back.
 - **Origin:** this Mac's loopback (`http://127.0.0.1:46200`) unless a tunnel set one, worked out at read and never
   written (`connector`, `host/http/http.ts`); the iPhone app reaches it from anywhere through the Mac link. A tunnel's: the Mac's tailnet name (`bun life connect`; `--public` through Tailscale Funnel for ChatGPT and
-  Claude.ai, `apps/server/src/host/http/tailscale.ts`), or the owner's edge Worker until #137 (`docs/architecture.md`). Docs write it as
+  Claude.ai, `apps/server/src/host/http/tailscale.ts`), or the web address (`host/http/web-address.ts`). Docs write it as
   `<your connector origin>`.
 
 ## The only sends

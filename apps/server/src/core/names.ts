@@ -37,10 +37,13 @@ export const AGENT_POST_SIGNATURE =
  * refuses them in an agent's shell (`send-guard.test.ts` checks each). Life's own agents never write as him.
  */
 export const OWNER_WRITES: Record<string, true | readonly string[]> = {
+  agents: ["change"],
   ask: true,
   "chat-marks": true,
   instructions: ["add", "replace", "end", "delete"],
-  settings: ["set", "reset"],
+  pair: ["revoke"],
+  "send-guard": ["repos"],
+  settings: ["set", "reset", "mac-step"],
 };
 
 /**
@@ -54,14 +57,17 @@ export const CONNECTOR_WRITES = [
   "ask_main_session",
   "change_appointment",
   "change_chat_marks",
+  "change_design",
   "change_directory_entry",
   "change_registered_agent",
   "change_setting",
   "change_todo_item",
   "correct_memory",
   "delete_from_memory",
+  "open_mac_step",
   "record_instruction",
   "request_decision",
+  "revoke_paired_app",
   "tell_life",
 ];
 

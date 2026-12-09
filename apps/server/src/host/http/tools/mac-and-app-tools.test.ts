@@ -1,0 +1,152 @@
+import { afterEach, expect, spyOn, test } from "bun:test";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { readOwnerChanges } from "../../../core/owner-changes";
+import { SECRETS, writeSecret } from "../../../core/secret";
+import { designBasics } from "../../../records/design-basics";
+import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
+import { isOwnerWriteOf } from "../../cli";
+import { pairedAppsCommand } from "../../grants-command";
+import { readPairedApps } from "../oauth";
+
+// Settings' writes outside the gate through the connector (his token only) and the terminal: a paired app revoked, a
+// Mac step opened (refused here for a step off the list: no pane opens in a test), a design basic set. Made-up apps.
+
+const kept = existsSync(SECRETS.oauth)
+  ? readFileSync(SECRETS.oauth, "utf8")
+  : null;
+afterEach(() => {
+  if (kept === null) {
+    rmSync(SECRETS.oauth, { force: true });
+  } else {
+    writeSecret("oauth", kept);
+  }
+});
+
+/** Two made-up apps paired: an old phone and a chat app. */
+const pairTwo = () =>
+  writeSecret(
+    "oauth",
+    JSON.stringify({
+      clients: {
+        "chat-app": {
+          name: "Test Chat",
+          redirects: ["https://claude.ai/api/mcp/auth_callback"],
+        },
+        "old-phone": {
+          name: "Life for iPhone",
+          phoneIds: ["id-1"],
+          redirects: ["life://oauth"],
+        },
+      },
+      phoneIds: ["id-1"],
+      refresh: {},
+    })
+  );
+
+const his = () => token({ agent: undefined, client_id: "phone" });
+const call = async (bearer: string, name: string, args: object) => {
+  const { json } = await rpc(bearer, "tools/call", { arguments: args, name });
+  return {
+    isError: json.result.isError as boolean,
+    text: json.result.content[0].text as string,
+  };
+};
+
+test('his tap revokes a paired app only after his "Are you sure?"; an agent\'s token is refused all three writes', async () => {
+  pairTwo();
+  const unsure = await call(await his(), "revoke_paired_app", {
+    client: "old-phone",
+  });
+  expect(unsure).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("Are you sure?"),
+  });
+  const agentCalls = [
+    ["revoke_paired_app", { client: "old-phone", confirmed: true }],
+    ["open_mac_step", { step: "ai" }],
+    ["change_design", { change: { kind: "undo" } }],
+  ] as const;
+  const refused = await Promise.all(
+    agentCalls.map(async ([name, args]) => [
+      name,
+      (await call(await token(), name, args)).isError,
+    ])
+  );
+  expect(refused).toEqual(agentCalls.map(([name]) => [name, true]));
+  expect(
+    readPairedApps()
+      .map((a) => a.client)
+      .toSorted()
+  ).toEqual(["chat-app", "old-phone"]);
+  const revoked = await call(await his(), "revoke_paired_app", {
+    client: "old-phone",
+    confirmed: true,
+  });
+  expect(JSON.parse(revoked.text)).toEqual({
+    client: "old-phone",
+    name: "Life for iPhone",
+    revoked: true,
+  });
+  expect(readPairedApps().map((a) => a.client)).toEqual(["chat-app"]);
+  expect(readOwnerChanges().at(-1)).toMatchObject({
+    act: "paired-app",
+    from: "tap",
+    ref: "old-phone",
+  });
+});
+
+test("a Mac step off the list is refused naming the steps; a design basic is set by his tap", async () => {
+  const off = await call(await his(), "open_mac_step", { step: "password" });
+  expect(off).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("no Mac step `password`"),
+  });
+  const [name, basic] = Object.entries(designBasics)[0] ?? [];
+  const set = await call(await his(), "change_design", {
+    change: { kind: "set", name, value: basic?.default },
+  });
+  expect(set.isError).toBe(false);
+  expect(JSON.parse(set.text).basics[name ?? ""]).toBe(basic?.default);
+});
+
+test("the terminal revokes only with his words and --yes, and a desk agent never runs it", async () => {
+  pairTwo();
+  const err = spyOn(console, "error").mockImplementation(() => undefined);
+  const out = spyOn(console, "log").mockImplementation(() => undefined);
+  try {
+    expect(
+      await pairedAppsCommand([
+        "revoke",
+        "chat-app",
+        "--said",
+        "revoke the chat app",
+      ])
+    ).toBe(2);
+    expect(
+      await pairedAppsCommand([
+        "revoke",
+        "chat-app",
+        "--said",
+        "revoke the chat app",
+        "--yes",
+      ])
+    ).toBe(0);
+  } finally {
+    err.mockRestore();
+    out.mockRestore();
+  }
+  expect(readPairedApps().map((a) => a.client)).toEqual(["old-phone"]);
+  expect(readOwnerChanges().at(-1)).toMatchObject({
+    allowedBy: "revoke the chat app",
+    from: "terminal",
+  });
+  for (const [command, verb] of [
+    ["pair", "revoke"],
+    ["agents", "change"],
+    ["send-guard", "repos"],
+    ["settings", "mac-step"],
+  ] as const) {
+    expect([command, isOwnerWriteOf(command, verb)]).toEqual([command, true]);
+  }
+  expect(isOwnerWriteOf("pair", "list")).toBe(false);
+});

@@ -479,3 +479,21 @@ test("every command that writes as him is refused in an agent's shell", () => {
     expect(sendRefusalOf(bash(`bun life ${c} x --said x`), facts)).toBeTruthy();
   }
 });
+
+// Regression case: send-guard-refuses-agent-post-repos.
+test("send-guard-refuses-agent-post-repos: an agent never changes the repos it may post to, however it runs the CLI", () => {
+  for (const command of [
+    "bun life send-guard repos add acme/site --said 'let it post' --yes",
+    "cd ~/Life && bun apps/server/src/desk/life-entry.ts send-guard repos remove acme/site --said x --yes",
+    "life send-guard  repos add acme/site --said x",
+  ]) {
+    expect([command, sendRefusalOf(bash(command), facts)]).toEqual([
+      command,
+      expect.any(String),
+    ]);
+  }
+  // Reading what Life lets through is not a write.
+  expect(
+    sendRefusalOf(bash("bun life settings list agents"), facts)
+  ).toBeUndefined();
+});

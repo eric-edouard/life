@@ -3,16 +3,19 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DAY } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { ownerTokens } from "./auth";
 import {
   createIssuer,
   hasPairedPhone,
+  isPairedClient,
   isPairedPhone,
   pair,
   provePairing,
+  readPairedApps,
+  revokePairedApp,
 } from "./oauth";
 
 const ORIGIN = "https://life.example.test";
@@ -41,6 +44,7 @@ const form = (fields: Record<string, string>) => ({
   method: "POST",
 });
 const verify = ownerTokens({
+  isPaired: isPairedClient,
   issuer: life.issuer,
   jwks: life.jwks,
   ownerSub: life.owner,
@@ -241,7 +245,7 @@ const stateNow = () =>
   JSON.parse(readFileSync(SECRETS.oauth, "utf8")) as {
     clients: Record<
       string,
-      { name?: string; phone?: true; redirects?: string[] }
+      { name?: string; phoneIds?: string[]; redirects?: string[] }
     >;
     pairing?: { prover?: string; tries: number };
     phoneIds?: string[];
@@ -342,7 +346,7 @@ test("a new pairing code keeps the phones bound before it", () => {
   expect(isPairedPhone(second)).toBe(true);
 });
 
-test("signing in leaves the phone's ids bound, and gives the client none but the `phone` claim", async () => {
+test("signing in leaves the phone's ids bound, kept on the stored app that spent the code", async () => {
   const ids = [phoneId("signing-in"), phoneId("signing-in-notifications")];
   const reg = await call("/auth/oauth2/register", {
     body: JSON.stringify({ client_name: "Phone", redirect_uris: [CALLBACK] }),
@@ -363,7 +367,7 @@ test("signing in leaves the phone's ids bound, and gives the client none but the
   expect(stateNow().clients[DOC]).toBeUndefined();
   expect(stateNow().clients[client_id]).toEqual({
     name: "Phone",
-    phone: true,
+    phoneIds: ids,
     redirects: [CALLBACK],
   });
 });
@@ -389,7 +393,7 @@ test("the `phone` claim: set by a Mac-link-proved pairing on a new or a stored c
   const old = await registered("Life for iPhone");
   const browser = (await signIn(old, pair())) as { access_token: string };
   expect(await phoneOf(browser.access_token)).toBe(false);
-  expect(stateNow().clients[old]).not.toHaveProperty("phone");
+  expect(stateNow().clients[old]).not.toHaveProperty("phoneIds");
   const code = pair();
   expect(provePairing(code, [id])).toBe(true);
   const proved = (await signIn(old, code)) as {
@@ -397,7 +401,7 @@ test("the `phone` claim: set by a Mac-link-proved pairing on a new or a stored c
     refresh_token: string;
   };
   expect(await phoneOf(proved.access_token)).toBe(true);
-  expect(stateNow().clients[old]).toMatchObject({ phone: true });
+  expect(stateNow().clients[old]?.phoneIds).toEqual([id]);
   // A refresh re-reads the stored client: the claim holds.
   const refreshed = (await (
     await call(
@@ -414,13 +418,64 @@ test("the `phone` claim: set by a Mac-link-proved pairing on a new or a stored c
   const other = await registered("Claude");
   const plain = (await signIn(other, pair())) as { access_token: string };
   expect(await phoneOf(plain.access_token)).toBe(false);
-  expect(stateNow().clients[other]).not.toHaveProperty("phone");
+  expect(stateNow().clients[other]).not.toHaveProperty("phoneIds");
   const agentCode = pair("made-up-agent");
   expect(provePairing(agentCode, [id])).toBe(false);
   const agent = (await signIn(await registered("Agent"), agentCode)) as {
     access_token: string;
   };
   expect(await phoneOf(agent.access_token)).toBe(false);
+});
+
+// Regression case: revoke-paired-app-ends-its-tokens.
+test("revoke-paired-app-ends-its-tokens: his revoke ends an app's tokens and its phone's Mac link at once, and nothing of another app's", async () => {
+  const phone = await registered("Life for iPhone");
+  const other = await registered("ChatGPT");
+  const ids = [phoneId("revoked-app"), phoneId("revoked-notifications")];
+  const code = pair();
+  expect(provePairing(code, ids)).toBe(true);
+  const phoneTokens = (await signIn(phone, code)) as {
+    access_token: string;
+    refresh_token: string;
+  };
+  const otherTokens = (await signIn(other, pair())) as { access_token: string };
+  expect(readPairedApps()).toContainEqual({
+    client: phone,
+    isPhone: true,
+    name: "Life for iPhone",
+  });
+
+  expect(revokePairedApp(phone, "Revoke my old phone", "tap")).toEqual({
+    client: phone,
+    name: "Life for iPhone",
+    revoked: true,
+  });
+  // Its access token is refused from the next call, its refresh token never trades again, its phone's link is gone.
+  expect(await verify(phoneTokens.access_token)).toMatchObject({
+    refusal: "invalid",
+  });
+  const refreshed = await call(
+    "/auth/oauth2/token",
+    form({
+      client_id: phone,
+      grant_type: "refresh_token",
+      refresh_token: phoneTokens.refresh_token,
+    })
+  );
+  expect(refreshed.status).toBe(400);
+  expect(ids.map(isPairedPhone)).toEqual([false, false]);
+  expect(readPairedApps().map((a) => a.client)).not.toContain(phone);
+  // Another app stands; revoking an app not paired is refused and changes nothing.
+  expect(await verify(otherTokens.access_token)).toMatchObject({
+    clientId: other,
+  });
+  expect(() => revokePairedApp(phone, "again", "tap")).toThrow("no paired app");
+  // An unstored metadata client whose refresh token expired is neither listed nor paired.
+  await signIn(DOC, pair());
+  const expired = clock().getTime() + 91 * DAY;
+  expect(isPairedClient(DOC)).toBe(true);
+  expect(isPairedClient(DOC, expired)).toBe(false);
+  expect(readPairedApps(expired).map((a) => a.client)).not.toContain(DOC);
 });
 
 test("an expired pairing's id stays paired, and a late proof is refused", () => {

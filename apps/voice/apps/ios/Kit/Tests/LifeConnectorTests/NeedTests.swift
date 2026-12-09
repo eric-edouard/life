@@ -49,11 +49,15 @@ private func need(_ json: String) throws -> Decision.Need {
             ))
 }
 
-@Test func aTextCopiesOnlyWhenAsked() throws {
+// Regression case text-need-copy-default-2026-12-09: every text need carries CopyButton by default unless copy is false.
+@Test func aTextCopiesByDefaultUnlessDisabled() throws {
     let copied = try need(#"{"kind":"text","line":"Reference: R-7","label":"Reference","text":"R-7","copy":true}"#).rows
     #expect(copied.map(\.text) == ["Reference: R-7"])
     #expect(copied[0].action == .copy("R-7", label: "Copy Reference"))
-    #expect(try need(#"{"kind":"text","line":"Bring the receipt","text":"Bring the receipt"}"#).rows[0].action == nil)
+    let defaulted = try need(#"{"kind":"text","line":"Bring the receipt","text":"Bring the receipt"}"#).rows
+    #expect(defaulted[0].action == .copy("Bring the receipt", label: "Copy it"))
+    let disabled = try need(#"{"kind":"text","line":"Bring the receipt","text":"Bring the receipt","copy":false}"#).rows
+    #expect(disabled[0].action == nil)
 }
 
 @Test func aKindThisBuildDoesNotKnowIsItsLineAlone() throws {

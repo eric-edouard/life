@@ -3,7 +3,6 @@
   "extends": "@life/config/tsconfig.base.json",
   "include": [
     "apps/server/src",
-    "apps/edge",
     "apps/web-relay",
     "scripts",
     "apps/voice/apps/server/src",

@@ -9,7 +9,11 @@
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
 
 import { FILE_TOOLS } from "../../../../claude-plugin/hooks/door";
-import { AGENT_POST_SIGNATURE, CONNECTOR_WRITES } from "../../core/names";
+import {
+  AGENT_POST_SIGNATURE,
+  CONNECTOR_WRITES,
+  OWNER_WRITES,
+} from "../../core/names";
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_TOOL, DOOR_TOOL } from "./tool-results";
 
@@ -66,9 +70,14 @@ const SEND_COMMANDS = [
 const RESEND = /\bresend\b[^\n|;&]*\bsend\b/;
 /** resend's sender options, whose address is no recipient. */
 const SENDER = /--(from|reply-to)[=\s]+("[^"]*"|'[^']*'|\S+)/g;
-/** The `bun life` commands that write as him (`OWNER_WRITES`, `host/cli.ts`), by the CLI's name or its entry file. */
-const LIFE_OWNER_WRITE =
-  /\blife(-entry\.ts)?\s+(ask|chat-marks|instructions\s+(add|replace|end|delete)|settings\s+(set|reset))\b/;
+/** The `bun life` commands that write as him (`OWNER_WRITES`, `host/cli.ts`, read here), by the CLI's name or its entry file. */
+const LIFE_OWNER_WRITE = new RegExp(
+  `\\blife(-entry\\.ts)?\\s+(${Object.entries(OWNER_WRITES)
+    .map(([command, verbs]) =>
+      verbs === true ? command : `${command}\\s+(${verbs.join("|")})`
+    )
+    .join("|")})\\b`
+);
 const GH_POST = /\bgh\s+(issue\s+(comment|create)|pr\s+(comment|review))\b/;
 const GH_REPO = /(?:--repo|-R)[=\s]+["']?([\w.-]+\/[\w.-]+)/g;
 /** The signature ends the body: a closing quote, a line end or the command's end follows it. */

@@ -114,7 +114,7 @@ struct AskFullScreenView: View {
         switch presentation.kind {
         case .ref(let ref, _, _):
             let latest = life.asks.latestRef(from: ref)
-            return life.asks.ask(latest) != nil ? latest : nil
+            return life.asks.askOnAMatter(latest) != nil ? latest : nil
         case .notification(let pushId, let kept, let origin, let client):
             return life.cachedNotifiedAsk(
                 pushId: pushId, kept: kept, origin: origin, client: client, clearNaming: clearNaming)?.ref
@@ -123,7 +123,7 @@ struct AskFullScreenView: View {
         }
     }
 
-    private var ask: ThreadAsk? { activeRef.flatMap { life.asks.ask(life.asks.latestRef(from: $0)) } }
+    private var ask: ThreadAsk? { activeRef.flatMap { life.asks.askOnAMatter(life.asks.latestRef(from: $0)) } }
 
     /// True when the notification or link is confirmed no longer waiting on the owner, including when a kept card was
     /// removed by a subsequent authoritative thread reconciliation.
@@ -131,7 +131,7 @@ struct AskFullScreenView: View {
         resolution.phase == .notFound || (activeRef.map { life.asks.isWithdrawn($0) } ?? false)
     }
 
-    private func isOpen(_ ref: String) -> Bool { life.asks.ask(ref)?.isAnswerable == true }
+    private func isOpen(_ ref: String) -> Bool { life.asks.askOnAMatter(ref)?.isAnswerable == true }
 
     private var topRightMeta: String? {
         if let walk { return walk.counter }
@@ -295,7 +295,7 @@ struct AskFullScreenView: View {
                 origin: origin,
                 pairedOrigin: { life.pairedOrigin },
                 pairing: { life.asks.pairing },
-                hasAsk: { life.asks.ask($0) != nil },
+                hasAsk: { life.asks.askOnAMatter($0) != nil },
                 refresh: { await life.refreshItemsChecked() },
                 fetch: { target in
                     await life.fetch(target, at: targetOrigin, clientID: client)

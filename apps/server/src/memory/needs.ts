@@ -217,7 +217,7 @@ const KINDS: {
   text: {
     about: "a reference or code",
     line: (n) => (n.label ? `${n.label}: ${n.text}` : n.text),
-    page: '`{kind: "text", text, label?, copy?}`: a fact he needs in hand: a payment reference, an invoice number, a code, a point to say. `label` names it ("Reference"); `copy: true` gives it a copy button. Example: `{"kind":"text","label":"Reference","text":"INV-2041","copy":true}`.',
+    page: '`{kind: "text", text, label?, copy?}`: a fact or message he needs in hand: a payment reference, an invoice number, a code, or text to paste. `label` names it ("Reference"); it carries a copy button by default (`copy: false` only to hide it). Example: `{"kind":"text","label":"Reference","text":"INV-2041"}`.',
   },
 };
 

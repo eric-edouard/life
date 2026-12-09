@@ -101,7 +101,7 @@ async function sparkle() {
   await writeFile(unpacked, SPARKLE.sha256);
 }
 
-/** What macOS shows when Life asks for a permission, and what keeps it a menu-bar app. */
+/** What macOS shows when Life asks for a permission, what keeps it a menu-bar app, and its setup window's link (`life-setup://<page>`, a Mac step). */
 const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -114,6 +114,10 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
   <key>CFBundleVersion</key><string>${version}</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>app.life.mac.setup</string>
+    <key>CFBundleURLSchemes</key><array><string>life-setup</string></array>
+  </dict></array>
   <key>ATSApplicationFontsPath</key><string>life/assets/fonts</string>
   <key>SUFeedURL</key><string>${process.env.LIFE_APPCAST_URL ?? ""}</string>
   <key>SUPublicEDKey</key><string>${process.env.LIFE_SPARKLE_KEY ?? ""}</string>

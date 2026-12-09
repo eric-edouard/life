@@ -1,4 +1,136 @@
 {
+  "macSteps": [
+    {
+      "label": "AI sign-in",
+      "caption": "Lets Life build your memory and answer you",
+      "id": "ai",
+      "section": "ai",
+      "status": "waiting"
+    },
+    {
+      "label": "ElevenLabs key",
+      "caption": "Hears your voice when your Mac can't",
+      "id": "elevenlabs",
+      "section": "pendant",
+      "status": "needed"
+    },
+    {
+      "label": "Google sign-in",
+      "caption": "Connects your Gmail, Calendar, and Drive",
+      "id": "google",
+      "section": "sources",
+      "status": "needed"
+    },
+    {
+      "label": "Pair an app",
+      "caption": "Shows a code to connect another phone or app",
+      "id": "pair",
+      "section": "devicesAndPairing",
+      "status": "needed"
+    },
+    {
+      "label": "Web address",
+      "caption": "Lets you reach Life from anywhere",
+      "id": "reach",
+      "section": "devicesAndPairing",
+      "status": "needed"
+    },
+    {
+      "label": "Backup setup",
+      "caption": "Keeps an encrypted copy of your memory",
+      "id": "backup",
+      "section": "mac",
+      "status": "broken"
+    },
+    {
+      "label": "Full Disk Access",
+      "caption": "Reads your Messages, Notes, Mail, and WhatsApp",
+      "id": "permission:full_disk_access",
+      "section": "mac",
+      "status": "needed"
+    },
+    {
+      "label": "Accessibility",
+      "caption": "Lets Life react, reply, and edit in Messages",
+      "id": "permission:accessibility",
+      "section": "mac",
+      "status": "needed"
+    },
+    {
+      "label": "Calendars",
+      "caption": "Reads your schedule and saves appointments",
+      "id": "permission:calendars",
+      "section": "mac",
+      "status": "needed"
+    },
+    {
+      "label": "Contacts",
+      "caption": "Matches phone numbers and emails to people",
+      "id": "permission:contacts",
+      "section": "mac",
+      "status": "needed"
+    },
+    {
+      "label": "Photos",
+      "caption": "Lets Life describe photos for your memory",
+      "id": "permission:photos",
+      "section": "mac",
+      "status": "needed"
+    },
+    {
+      "caption": "Lets Life read chats and send approved drafts",
+      "id": "network:line",
+      "label": "LINE sign-in",
+      "section": "messaging",
+      "status": "needed"
+    },
+    {
+      "caption": "Lets Life read chats and send approved drafts",
+      "id": "network:instagram",
+      "label": "Instagram sign-in",
+      "section": "messaging",
+      "status": "needed"
+    },
+    {
+      "caption": "Lets Life read chats and send approved drafts",
+      "id": "network:messenger",
+      "label": "Messenger sign-in",
+      "section": "messaging",
+      "status": "needed"
+    },
+    {
+      "caption": "Lets Life read chats and send approved drafts",
+      "id": "network:telegram",
+      "label": "Telegram sign-in",
+      "section": "messaging",
+      "status": "needed"
+    },
+    {
+      "caption": "Lets Life read chats and send approved drafts",
+      "id": "network:linkedin",
+      "label": "LinkedIn sign-in",
+      "section": "messaging",
+      "status": "needed"
+    },
+    {
+      "caption": "Lets Life read chats and send approved drafts",
+      "id": "network:whatsapp",
+      "label": "WhatsApp sign-in",
+      "section": "messaging",
+      "status": "needed"
+    }
+  ],
+  "macStepWords": {
+    "button": "On your Mac",
+    "buttonCaption": "Opens on your Mac",
+    "statuses": {
+      "done": "Done",
+      "needed": "Not set up",
+      "waiting": "Waiting for your Mac",
+      "broken": "Stopped working"
+    }
+  },
+  "pairedApps": [],
   "sections": [
     {
       "id": "general",
@@ -1041,6 +1173,10 @@
       "isChanged": false,
       "key": "engine",
       "label": "Provider",
+      "macStep": {
+        "id": "ai",
+        "status": "waiting"
+      },
       "rules": ["leaves"],
       "section": "ai",
       "value": "claude"
@@ -1458,6 +1594,10 @@
       "isChanged": true,
       "key": "connector.origin",
       "label": "Remote access",
+      "macStep": {
+        "id": "reach",
+        "status": "needed"
+      },
       "rules": ["leaves"],
       "section": "devicesAndPairing",
       "value": "https://life.example.test"
@@ -1514,6 +1654,10 @@
       "isChanged": true,
       "key": "backup",
       "label": "Backup",
+      "macStep": {
+        "id": "backup",
+        "status": "broken"
+      },
       "rules": [],
       "section": "mac",
       "value": true

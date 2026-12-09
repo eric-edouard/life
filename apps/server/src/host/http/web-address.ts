@@ -23,7 +23,7 @@ import {
 // nothing to set up. The Mac signs up with the web relay (`apps/web-relay`) over the Mac link, once the paired phone
 // proved the install (`POST /web-address/proof`, App Attest); it then holds its own Let's Encrypt certificate, so TLS
 // ends here: the relay only passes bytes it cannot read. The address becomes the connector's origin only when none is
-// set (his own `life.ericedouard.com` or a tunnel stays).
+// set (an origin he set, or a tunnel's, stays).
 //
 // Privacy:
 // - The web relay (`relay.hostedbyme.app`, over iroh): this Mac's id, its ACME account URL, its name, and the phone's
@@ -386,7 +386,7 @@ const tlsOf = () => ({
 
 /**
  * The origin to write, given the connector's setting now: the address only when none is set. Never his own origin
- * (`life.ericedouard.com`: a new one changes the issuer and signs everything out) nor a tunnel's, nor when it is off.
+ * (a new one changes the issuer and signs everything out) nor a tunnel's, nor when it is off.
  */
 export const originToWriteOf = (
   connector: false | { origin: string } | undefined,
@@ -471,6 +471,15 @@ export const isPickOverdueOf = (
   !isPicked &&
   now.getTime() - (Date.parse(proofAt ?? "") || 0) >= PICK_WAIT_MS;
 
+/** Whether a picked name still waits on a sign-up its proof could make: one that failed (the relay unreachable) is tried
+ * again by the hourly check, not only on the phone's next proof. */
+export const isSignUpDueOf = ({
+  address,
+  isPicked,
+  proof,
+}: Pick<State, "address" | "isPicked" | "proof">) =>
+  !!proof && !!isPicked && !address;
+
 let watchedAt = 0;
 
 /**
@@ -481,6 +490,8 @@ async function hourly() {
   if (isPickOverdueOf(readWebAddressState())) {
     nameToAsk();
     writeState({ ...readWebAddressState(), isPicked: true });
+  }
+  if (isSignUpDueOf(readWebAddressState())) {
     await signUp();
   }
   const { address } = readWebAddressState();

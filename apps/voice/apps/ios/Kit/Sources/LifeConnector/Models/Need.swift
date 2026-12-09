@@ -37,7 +37,7 @@ extension Decision {
         let reminders: [Int]?
         /// An app's name.
         let name: String?
-        /// A text need he copies (a reference, a code).
+        /// Set false only when a text need should not carry the copy button (default: copyable).
         let copy: Bool?
         /// A QR code's text, and where the payee sent it.
         let payload: String?
@@ -165,7 +165,7 @@ extension Decision {
                         [
                             NeedRow(
                                 glyph: .note, text: line,
-                                action: copy == true ? .copy(text, label: "Copy \(label ?? "it")") : nil)
+                                action: copy == false ? nil : .copy(text, label: "Copy \(label ?? "it")"))
                         ]
                     } ?? []
             case .place:
