@@ -109,8 +109,10 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `change_registered_agent`: his word, as an ask of the desk
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes
   them on Drop, unticks them on `matter-reopened`
-- `change_appointment` (his token: Remove, Undo); `change_setting` (his monthly amount; his token
-  or the main session; and, the main session only, his phone settings (`PHONE_SETTINGS`):
+- `change_appointment` (his token: Remove, Undo); `change_setting` (any setting on `SETTING_DEFINITIONS`, through
+  the gate's one writer, `changeSetting` (`host/settings-gate.ts`), which refuses a key off the list, a `typed` one on
+  spoken words and a `confirm` one without his "Are you sure?"; his token or the main session; and, the main session
+  only, his phone settings (`PHONE_SETTINGS`):
   appearance, dictation, transcription and the pendant's reminder and warnings, on
   his words, carried by Ask Life's answer and set by his phone on receipt, never on spoken words). No
   phone setting gates a send

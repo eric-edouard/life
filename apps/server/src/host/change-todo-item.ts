@@ -291,6 +291,22 @@ export const autoAddedFrom = (actions: readonly LedgerEntry[], obs: string) =>
     (a) => isAutoAdded(a) && a.instruction?.ref === obs && stands(a)
   );
 
+/** Why the auto-add permission is off, from the ledger, or nothing while it is on (`autoAddRefusal`, his `autoAdd` setting). Pure. */
+export function autoAddOffOf(actions: readonly LedgerEntry[]) {
+  const on = actions.findLast((a) => a.kind === "auto_add");
+  if (!on?.after.on) {
+    return "only his own words turn it on";
+  }
+  // The auto-add permission's to-do items as the ledger follows them (through moves, his removals in Reminders too).
+  const keys = new Set(
+    actions.filter((a) => isAutoAdded(a) && a.result === "ok").map((a) => a.id)
+  );
+  const undone = [...todoItemsOf(actions).values()].some(
+    (it) => keys.has(it.key) && (it.removedAt ?? "") >= on.at
+  );
+  return undone ? "he undid one of its to-do items" : undefined;
+}
+
 /**
  * Why the auto-add permission (his yes, decision 2 of the 21 Oct review) may not add a to-do item from this observation, or
  * nothing when it may. All of it derived from the ledger: it is off until his words in a Claude session turn it on
@@ -307,19 +323,11 @@ export function autoAddRefusal(g: {
   o: Pick<Observation, "importance" | "source" | "type">;
   state: string;
 }) {
-  const on = g.actions.findLast((a) => a.kind === "auto_add");
-  if (!on?.after.on) {
-    return "the auto-add permission is off: only his own words in a conversation turn it on";
+  const off = autoAddOffOf(g.actions);
+  if (off) {
+    return `the auto-add permission is off: ${off}`;
   }
   const made = g.actions.filter((a) => isAutoAdded(a) && a.result === "ok");
-  // The auto-add permission's to-do items as the ledger follows them (through moves, his removals in Reminders too).
-  const keys = new Set(made.map((a) => a.id));
-  const undone = [...todoItemsOf(g.actions).values()].some(
-    (it) => keys.has(it.key) && (it.removedAt ?? "") >= on.at
-  );
-  if (undone) {
-    return "the auto-add permission is off: he undid one of its to-do items";
-  }
   if (g.state !== "active") {
     return `the observation is ${g.state}, not current`;
   }
@@ -339,7 +347,7 @@ export function autoAddRefusal(g: {
   }
 }
 
-/** Turns the auto-add permission on (his words in a Claude session) or off (his "stop", also through the agent: off only takes authority away), `bun life auto-add`: one ledger line, the latest standing. Never from the connector. */
+/** Turns the auto-add permission on (his words in a Claude session) or off (his "stop", also through the agent: off only takes authority away), his `autoAdd` setting through the gate (`changeSetting`, never the desk agent: `OWNER_WRITES`): one ledger line, the latest standing. */
 export async function setAutoAdd(on: boolean, said: string) {
   const instruction = requested("session", said);
   const line: LedgerEntry = {

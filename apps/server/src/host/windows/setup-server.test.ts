@@ -259,7 +259,7 @@ test("setup server invokes onMutate after mutating commands and skips read-only 
     expect(mutations).toBe(0);
     await postRun(["backup", "start", "C:\\Users\\Sam\\OneDrive\\Life"]);
     expect(mutations).toBe(1);
-    await postRun(["settings", "set", '{"voice":{"backups":true}}']);
+    await postRun(["settings", "set", '{"backfillFrom":"2025-01-01"}']);
     expect(mutations).toBe(2);
   } finally {
     local.close();

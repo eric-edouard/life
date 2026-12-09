@@ -14,12 +14,12 @@ import { CHANGE_APPOINTMENT } from "../../host/http/tools/appointment-tools";
 import { REQUEST_DECISION } from "../../host/http/tools/decision-tools";
 import {
   CHANGE_DIRECTORY_ENTRY,
-  CHANGE_SETTING,
   CORRECT_MEMORY,
   DELETE_FROM_MEMORY,
   TELL_LIFE,
 } from "../../host/http/tools/his-word-tools";
 import { RECORD_INSTRUCTION } from "../../host/http/tools/instruction-tools";
+import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import {
   inputAt,
   type SharedWrite,

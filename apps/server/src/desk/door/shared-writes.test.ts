@@ -8,12 +8,12 @@ import { CHANGE_APPOINTMENT } from "../../host/http/tools/appointment-tools";
 import { REQUEST_DECISION } from "../../host/http/tools/decision-tools";
 import {
   CHANGE_DIRECTORY_ENTRY,
-  CHANGE_SETTING,
   CORRECT_MEMORY,
   DELETE_FROM_MEMORY,
   TELL_LIFE,
 } from "../../host/http/tools/his-word-tools";
 import { RECORD_INSTRUCTION } from "../../host/http/tools/instruction-tools";
+import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import { wholeTextOf } from "../../host/http/tools/shared-write";
 import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
@@ -40,7 +40,7 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "4ce9586a5ce4d30b",
     door: "7ac50ea50cc7c559",
   },
-  change_setting: { connector: "3085d8f17d28e922", door: "370cb8843291e17a" },
+  change_setting: { connector: "132d9ff282b83933", door: "ce427a681676c615" },
   change_todo_item: { connector: "2288cfbbbba46acf", door: "268cecdd2a8f186a" },
   correct_memory: { connector: "5b3d70c7bc2fa59b", door: "e5a11272f086b93a" },
   delete_from_memory: {

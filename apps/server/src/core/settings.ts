@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { writeWhole } from "./files";
+import { withSyncLock } from "./lock";
 import {
   AgentRole,
   Engine,
@@ -9,16 +10,9 @@ import {
   SourceName,
   WebSearchProviderName,
 } from "./names";
-import { recordOwnerChange } from "./owner-changes";
 import { LIFE_STATE_DIR } from "./paths";
 import { CLAUDE_HOME, HOME } from "./platform";
-import {
-  PREFERENCE_DEFAULTS,
-  PreferenceChange,
-  Preferences,
-  preferenceChangeLineOf,
-  preferencesAfter,
-} from "./preferences";
+import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
 
 // What makes one install differ from another, in one file: who it serves, where its parts are, what is turned on.
 // Secrets are not here: they stay in the environment (`.env` for a checkout, the app passes them to the helper). A
@@ -88,7 +82,10 @@ export const Settings = z
      * slows, recording and answering never stop; one piece of work stops at 2% of it (`spendingStopOf`, `host/spending.ts`).
      * Absent means no amount: no stop.
      */
-    budget: z.object({ monthlyUsd: z.number().positive() }).strict().optional(),
+    budget: z
+      .object({ monthlyUsd: z.number().positive().max(100_000) })
+      .strict()
+      .optional(),
     /**
      * The connector (/mcp), its sign-in (Life's own issuer, `oauth.ts`) and the Mac link: on unless `false`. Absent, its
      * origin is this Mac's loopback (`connector`, `host/http/http.ts`).
@@ -270,13 +267,12 @@ export const Settings = z
      */
     updateChecks: z.boolean().optional(),
     /**
-     * Voice's processes on this Mac (`host/voice.ts`): `speakers`, speaker recognition, on unless false; `backups`, the
-     * server's daily restic snapshot into Life's backup repository (the `backup` setting), off unless true; `url`,
-     * optional override for the voice server's loopback address (absent: `VOICE_URL`).
+     * Voice's processes on this Mac (`host/voice.ts`): `speakers`, speaker recognition, on unless false; `url`,
+     * optional override for the voice server's loopback address (absent: `VOICE_URL`). The voice server snapshots into
+     * Life's backup repository whenever `backup` is set.
      */
     voice: z
       .object({
-        backups: z.boolean().optional(),
         speakers: z.boolean().optional(),
         url: z.url().optional(),
       })
@@ -300,8 +296,9 @@ export type Settings = z.infer<typeof Settings>;
 /**
  * The keys Life no longer reads, dropped at the read so an older file still parses and its next write loses them: the
  * hand-out's pace, `desk.handOut` (4 Dec 2026: the desk on is the hand-out on), the outside asks answerer,
- * `desk.asksAnsweredBy` (9 Dec 2026: the main session answers his asks), and the connection and conflict reads' add-on,
- * `personal.relationshipReads` (6 Dec 2026: both reads deleted).
+ * `desk.asksAnsweredBy` (9 Dec 2026: the main session answers his asks), the connection and conflict reads' add-on,
+ * `personal.relationshipReads` (6 Dec 2026: both reads deleted), and voice's own backup switch, `voice.backups` (9 Dec
+ * 2026: voice backs up whenever `backup` is set, his yes).
  */
 /** A JSON object: not null, not an array. */
 export const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -321,6 +318,7 @@ const withoutRetiredOf = (raw: unknown) =>
         ...("personal" in raw && {
           personal: withoutKeysOf(raw.personal, "relationshipReads"),
         }),
+        ...("voice" in raw && { voice: withoutKeysOf(raw.voice, "backups") }),
       }
     : raw;
 
@@ -354,21 +352,30 @@ export const rereadSettings = () => {
   read = undefined;
 };
 
-/** Writes some parts, keeping the rest (a part set to null is removed: off): the whole is checked before anything is written. */
+type SettingsParts = { [K in keyof Settings]?: Settings[K] | null };
+
+/**
+ * Writes some parts, keeping the rest (a part set to null is removed: off): the whole is checked before anything is
+ * written. One at a time across processes, the file read again under its lock; `parts` may be made from what it holds
+ * then. His own changes go through `changeSetting` (`host/settings-gate.ts`); this is for it, seeds and Life's own
+ * state (`scripts/imports.test.ts` pins who calls it).
+ */
 export function setSettings(
-  parts: {
-    [K in keyof Settings]?: Settings[K] | null;
-  }
+  parts: SettingsParts | ((now: Settings) => SettingsParts)
 ) {
-  const next = Settings.parse(
-    Object.fromEntries(
-      Object.entries({ ...readSettings(), ...parts }).filter(
-        ([, v]) => v !== null
+  withSyncLock(join(LIFE_STATE_DIR, "settings.lock"), () => {
+    const now = readSettings();
+    const next = Settings.parse(
+      Object.fromEntries(
+        Object.entries({
+          ...now,
+          ...(typeof parts === "function" ? parts(now) : parts),
+        }).filter(([, v]) => v !== null)
       )
-    )
-  );
-  writeSettings(SETTINGS, next);
-  read = next;
+    );
+    writeSettings(SETTINGS, next);
+    read = next;
+  });
 }
 
 /** His preferences as the file holds them now, defaults filled in, read afresh: his `change_setting` applies without a restart. */
@@ -387,74 +394,6 @@ export const readMonthlyUsd = () => readSettings().budget?.monthlyUsd;
 export const readBackfillEngine = (
   { backfillEngine, engine }: Settings = readSettings()
 ): Engine | undefined => backfillEngine ?? engine;
-
-/** What his word may change through `change_setting`: the monthly amount (question 22), in billed dollars, the apps he pays with (`PayWith`, the whole list), the day the backfill reads from (his pick, its approval; `null` stops it), and his preferences (`PreferenceChange`, a key at a time; `null` its default). Never a safety rule. */
-export const SettingChange = z
-  .object({
-    backfillFrom: z.iso.date().nullable().optional(),
-    monthlyUsd: z.number().positive().max(100_000).optional(),
-    payWith: PayWith.optional(),
-    preferences: PreferenceChange.optional(),
-  })
-  .strict();
-
-/**
- * His `change_setting`: writes what it names, and keeps each change with what allowed it (`allowedBy`: his words, his
- * app's tap or his answer to a card; the owner changes); the settings it changes as they now stand.
- */
-export function changeSetting(
-  change: z.infer<typeof SettingChange>,
-  allowedBy: string
-) {
-  const { backfillFrom, monthlyUsd, payWith, preferences } = change;
-  if (
-    backfillFrom === undefined &&
-    monthlyUsd === undefined &&
-    payWith === undefined &&
-    preferences === undefined
-  ) {
-    throw new Error(
-      "Not done: name `monthlyUsd`, `payWith`, `backfillFrom` or `preferences`."
-    );
-  }
-  const before = readSettings().preferences;
-  setSettings({
-    ...(backfillFrom !== undefined && { backfillFrom }),
-    ...(monthlyUsd !== undefined && { budget: { monthlyUsd } }),
-    ...(payWith !== undefined && {
-      payments: { ...readSettings().payments, payWith },
-    }),
-    ...(preferences !== undefined && {
-      preferences: preferencesAfter(before, preferences),
-    }),
-  });
-  for (const [key, value] of Object.entries(preferences ?? {})) {
-    if (value !== undefined) {
-      recordOwnerChange({
-        act: "setting",
-        allowedBy,
-        ref: `preferences.${key}`,
-        what: preferenceChangeLineOf(key as keyof Preferences, value, before),
-      });
-    }
-  }
-  for (const [ref, value] of Object.entries(change)) {
-    if (value !== undefined && ref !== "preferences") {
-      recordOwnerChange({
-        act: "setting",
-        allowedBy,
-        ref,
-        what: `${ref} set to ${JSON.stringify(value)}`,
-      });
-    }
-  }
-  return {
-    backfillFrom: settings().backfillFrom ?? null,
-    budget: settings().budget,
-    payWith: settings().payments?.payWith,
-    preferences: { ...PREFERENCE_DEFAULTS, ...settings().preferences },
-  };
-}
 
 const TILDE = /^~(?=\/|$)/;
 /** A path from settings, `~/` expanded. */

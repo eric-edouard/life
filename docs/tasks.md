@@ -160,8 +160,8 @@ The connector's `read_people_and_organizations` with a name returns the `now` pa
 
 ### The auto-add permission
 
-The only other authority, off until the owner's words in a Claude session turn it on (`bun life auto-add on|off '<their
-words>'`, an `auto_add` line in the ledger, the latest standing). The owner's "stop" may come through the agent, because off only
+The only other authority, off until the owner's words in a Claude session turn it on (his `autoAdd` setting, `bun life settings set
+autoAdd true --said '<their words>'`, an `auto_add` line in the ledger, the latest standing). The owner's "stop" may come through the agent, because off only
 takes authority away.
 
 - While on, `change_todo_item` with `obs` in place of `said` adds a to-do item (title, list, due, section) from the owner's current
