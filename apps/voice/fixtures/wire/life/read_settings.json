@@ -550,19 +550,19 @@
       "caption": "Sends when the pendant connects",
       "choices": [
         {
-          "label": "10",
+          "label": "Dim",
           "value": 10
         },
         {
-          "label": "35",
+          "label": "Low",
           "value": 35
         },
         {
-          "label": "65",
+          "label": "Medium",
           "value": 65
         },
         {
-          "label": "100",
+          "label": "Bright",
           "value": 100
         }
       ],
@@ -684,6 +684,10 @@
       "label": "Vocabulary",
       "rules": [],
       "section": "pendant",
+      "unit": {
+        "isBefore": false,
+        "word": "words"
+      },
       "value": null
     },
     {
@@ -780,6 +784,10 @@
       "label": "Enabled sources",
       "rules": ["leaves"],
       "section": "sources",
+      "unit": {
+        "isBefore": false,
+        "word": "sources"
+      },
       "value": [
         "voice",
         "imessage",
@@ -865,6 +873,10 @@
       "label": "Agent report mail",
       "rules": [],
       "section": "sources",
+      "unit": {
+        "isBefore": false,
+        "word": "senders"
+      },
       "value": ["alerts@agents.example.test"]
     },
     {
@@ -1097,6 +1109,10 @@
       "label": "Web search order",
       "rules": ["leaves"],
       "section": "agents",
+      "unit": {
+        "isBefore": false,
+        "word": "providers"
+      },
       "value": null
     },
     {
@@ -1493,6 +1509,10 @@
       "label": "Archived repos",
       "rules": ["developer", "leaves"],
       "section": "developer",
+      "unit": {
+        "isBefore": false,
+        "word": "repos"
+      },
       "value": null
     }
   ]

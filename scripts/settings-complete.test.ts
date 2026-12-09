@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  controlOf,
   SETTING_DEFINITIONS,
   storedSchemaAt,
   VOICE_VALUES,
@@ -148,6 +149,13 @@ test("settings-complete: every definition names a stored key, its words, its sec
     expect([d.key, ok]).toEqual([d.key, true]);
   }
   expect(KEYS.size).toBe(SETTING_DEFINITIONS.length);
+});
+
+test('settings-complete: a list is summed up by its count, so each list has its unit\'s word ("11 sources")', () => {
+  const unitless = SETTING_DEFINITIONS.filter(
+    (d) => ["list", "multi"].includes(controlOf(d).kind) && !d.unit
+  ).map((d) => d.key);
+  expect(unitless).toEqual([]);
 });
 
 test("settings-leaves: what widens what leaves the Mac, or names a path Life runs, is `leaves`; no safety value or secret is a setting", () => {

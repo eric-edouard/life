@@ -258,9 +258,10 @@ test("only the payments backend imports money, and only money.ts runs the money 
 // both check a next step's context), his answer to a check (`answer-decision.ts`) and a start's goal
 // (`change-registered-agent.ts`) record one.
 // Every write to the voice server goes through writeVoiceServer (logged, refused in a copy, VOICE_SERVER_WRITES):
-// a new caller is a new write path and must be named here.
+// a new caller is a new write path and must be named here; the settings gate writes voice's settings.
 test("writeVoiceServer has only its known importers", () => {
   expect(importers(["writeVoiceServer"], "voice-server-call")).toEqual([
+    "apps/server/src/host/settings-gate.ts",
     "apps/server/src/host/voice.ts",
     "apps/server/src/sources/voice-server/voice-server-corrections.ts",
     "apps/server/src/sources/voice-server/voice-server-push.ts",

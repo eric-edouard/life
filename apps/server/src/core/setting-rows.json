@@ -378,19 +378,19 @@
     "caption": "Sends when the pendant connects",
     "choices": [
       {
-        "label": "10",
+        "label": "Dim",
         "value": 10
       },
       {
-        "label": "35",
+        "label": "Low",
         "value": 35
       },
       {
-        "label": "65",
+        "label": "Medium",
         "value": 65
       },
       {
-        "label": "100",
+        "label": "Bright",
         "value": 100
       }
     ],
@@ -480,7 +480,11 @@
       "effect": "Adding a product name or unusual place helps transcripts get it right the first time. People in your directory are included automatically.",
       "default": "Empty, relying on standard speech recognition and your contacts."
     },
-    "store": "voice"
+    "store": "voice",
+    "unit": {
+      "isBefore": false,
+      "word": "words"
+    }
   },
   {
     "key": "voice.speakers",
@@ -534,6 +538,10 @@
       "effect": "Turning a source off stops Life from reading new items from it while keeping what is already in your memory.",
       "default": "Starts with Ask Life and agents only; other sources turn on as you connect them.",
       "note": "Turning on a new source widens what your AI provider reads."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "sources"
     }
   },
   {
@@ -581,6 +589,10 @@
       "what": "Email addresses whose messages Life treats as reports from your external agents.",
       "effect": "Mail from these senders is read as agent updates instead of personal messages from friends or colleagues.",
       "default": "None, so all incoming mail is treated as ordinary messages."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "senders"
     }
   },
   {
@@ -764,7 +776,11 @@
       "default": "Built-in order across your configured search providers.",
       "note": "Search queries leave your Mac to the chosen provider and may incur search fees."
     },
-    "hasLiveDefault": true
+    "hasLiveDefault": true,
+    "unit": {
+      "isBefore": false,
+      "word": "providers"
+    }
   },
   {
     "key": "desk.agentsRepo",
@@ -1052,6 +1068,10 @@
       "what": "Archived GitHub repositories that Life should still read into memory.",
       "effect": "Add a repository name if you want Life to keep indexing past issues or commits from an archived project.",
       "default": "None, skipping archived repositories automatically."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "repos"
     }
   }
 ]

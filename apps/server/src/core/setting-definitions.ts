@@ -74,7 +74,7 @@ export interface SettingDefinition {
    * by its last key part, `vocabulary` by `PUT /vocabulary`).
    */
   store: SettingStore;
-  /** The word shown with a number he sets: after it ("3 days"), or before it when `isBefore` ("$ 20"). */
+  /** The word shown with a number he sets, or a list's count: after it ("3 days", "11 sources"), or before it when `isBefore` ("$ 20"). */
   unit?: { isBefore: boolean; word: string };
   /** The one validator of a value he sets; `null` puts the default back. */
   value: z.ZodType;
