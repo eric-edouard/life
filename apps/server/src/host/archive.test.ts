@@ -14,12 +14,7 @@ import { HOUR, MIN } from "../core/clock";
 import { log, recentEvents } from "../core/log";
 import { MACHINE_DIR, WINDOWS } from "../core/platform";
 import { ARCHIVED, keptStores } from "../memory/sources";
-import {
-  ARCHIVE,
-  CHATS_CHANGED,
-  COPY_NOW_DIR,
-  MESSAGES_ARRIVED,
-} from "../sources/archived";
+import { ARCHIVE, CHATS_CHANGED, MESSAGES_ARRIVED } from "../sources/archived";
 import { toAppleS } from "../sources/imessage";
 import { copyWhatsapp } from "../sources/whatsapp";
 import { whatsappFixture } from "../test-data/store-fixtures";
@@ -29,6 +24,7 @@ import {
   archiveCommand,
   archiveFailing,
   copyAll,
+  onCopyAsks,
   openIncidents,
   runArchiveLoop,
 } from "./archive";
@@ -244,48 +240,50 @@ test("chats-changed-stamp: a pass that wrote only chat rows touches CHATS_CHANGE
   ]);
 });
 
-/** Waits until `ok`, 10 s at most: a file event can lag that long on a loaded Mac. */
-async function until(ok: () => boolean) {
-  for (let i = 0; i < 1000 && !ok(); i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: polling test condition
-    await Bun.sleep(10);
-  }
-  return ok();
-}
-
 test("copy asks: a store's stamp copies that store alone, and asks inside a second coalesce into one copy after it", async () => {
-  const copies = { line: 0, whatsapp: 0 };
-  const stop = new AbortController();
-  const loop = runArchiveLoop({
-    failing: new Set<string>(),
-    keepOpen: () => Promise.resolve(),
-    signal: stop.signal,
-    stores: () => [
-      kept("line", () => {
-        copies.line += 1;
-      }),
-      kept("whatsapp", () => {
-        copies.whatsapp += 1;
-      }),
-    ],
-  });
-  const ask = (name: string) =>
-    writeFileSync(join(COPY_NOW_DIR, `${name}.stamp`), "");
+  const dir = mkdtempSync(join(tmpdir(), "copy-now-"));
+  const copied: string[][] = [];
+  let at = 10_000;
+  let run!: () => unknown;
+  onCopyAsks(
+    (some) => {
+      copied.push(some.map((s) => s.name));
+      return Promise.resolve();
+    },
+    () => [kept("line", () => undefined), kept("whatsapp", () => undefined)],
+    {
+      dir,
+      now: () => at,
+      trigger: (t) => {
+        run = () => t.run(false);
+        return () => undefined;
+      },
+    }
+  );
+  let asks = 0;
+  // Each ask a new size: a stamp that moved, whatever the mtime's resolution.
+  const ask = (name: string) => {
+    asks += 1;
+    writeFileSync(join(dir, `${name}.stamp`), "x".repeat(asks));
+  };
   try {
-    expect(await until(() => copies.line === 1)).toBe(true);
+    expect(await run()).toBeUndefined();
+    expect(copied).toEqual([]);
     ask("line");
-    expect(await until(() => copies.line === 2)).toBe(true);
+    expect(await run()).toBeUndefined();
+    expect(copied).toEqual([["line"]]);
+    at += 100;
     ask("line");
     ask("line");
     ask("nosuchstore");
-    await Bun.sleep(300);
-    expect(copies).toEqual({ line: 2, whatsapp: 1 });
-    expect(await until(() => copies.line === 3)).toBe(true);
-    await Bun.sleep(300);
-    expect(copies).toEqual({ line: 3, whatsapp: 1 });
+    expect(await run()).toEqual({ againInMs: 900 });
+    expect(copied).toEqual([["line"]]);
+    at += 900;
+    expect(await run()).toBeUndefined();
+    expect(await run()).toBeUndefined();
+    expect(copied).toEqual([["line"], ["line"]]);
   } finally {
-    stop.abort();
-    await loop;
+    rmSync(dir, { force: true, recursive: true });
   }
 });
 
