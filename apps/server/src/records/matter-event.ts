@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isoDate, isoDateTime, PersonRef, slug } from "./fields";
+import { LifeIconKey } from "./life-icon";
 import { GoalText, MatterId, NextStep } from "./matter";
-import { MatterIconKey } from "./matter-icon";
 import {
   LIFE_LINK,
   MaterialChange,
@@ -167,7 +167,7 @@ const Pin = z.discriminatedUnion("field", [
   z.object({ field: z.literal("important"), value: z.boolean() }).strict(),
   z.object({ field: z.literal("projects"), value: z.array(slug) }).strict(),
   z
-    .object({ field: z.literal("icon"), value: MatterIconKey.nullable() })
+    .object({ field: z.literal("icon"), value: LifeIconKey.nullable() })
     .strict(),
   z
     .object({
@@ -228,7 +228,14 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
   z
     .object({ ...head, kind: z.literal("step_reopened"), step: MatterEventId })
     .strict(),
-  z.object({ ...head, kind: z.literal("watch"), watch: MatterWatch }).strict(),
+  // `null`: the matter has no watch any more (its desk wait has none, or its assignment ended).
+  z
+    .object({
+      ...head,
+      kind: z.literal("watch"),
+      watch: MatterWatch.nullable(),
+    })
+    .strict(),
   // Code's mark that it was shown to him (offered, pushed, or deferred by him): the deadline and the source versions
   // shown, so only a change since interrupts again (`hasChangedSinceShown`).
   z
@@ -254,19 +261,14 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
   z
     .object({
       ...head,
-      action: z.enum(["take", "hand_back", "snooze", "defer", "mode"]),
+      action: z.enum(["take", "hand_back", "snooze", "defer"]),
       kind: z.literal("control"),
-      mode: MatterMode.optional(),
       until: isoDateTime.optional(),
     })
     .strict()
     .refine(
       (c) => (c.action === "snooze") === (c.until !== undefined),
       "`until` comes with a snooze, and only a snooze"
-    )
-    .refine(
-      (c) => (c.action === "mode") === (c.mode !== undefined),
-      "`mode` comes with the mode action, and only it"
     ),
   z.object({ ...head, kind: z.literal("pin"), pin: Pin }).strict(),
   z
@@ -358,7 +360,7 @@ export interface MatterNow {
   goal: string;
   /** Since when he holds it (`control` his), from his take. */
   heldSince?: string;
-  icon?: MatterIconKey | null;
+  icon?: LifeIconKey | null;
   id: string;
   impact?: MatterImpact;
   important?: boolean;
@@ -370,8 +372,6 @@ export interface MatterNow {
   materialChange?: MaterialChange;
   matterKey?: string;
   mergedInto?: string;
-  /** His mode on this matter when he set one; absent: his instructions' (`modeOf`). */
-  mode?: MatterMode;
   nextLook?: string | null;
   nextStep?: NextStep;
   /** When it was last shown to him, with the deadline and source versions shown (`notified`); none since a reopen. */

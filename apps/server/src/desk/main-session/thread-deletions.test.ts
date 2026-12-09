@@ -14,7 +14,7 @@ import {
 } from "../../memory/instructions";
 import { CORRECTIONS, readCorrections } from "../../memory/memory-files";
 import { Correction } from "../../records/observation";
-import { apply } from "../../sources/voice-server/voice-feed";
+import { apply } from "../../sources/voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../sources/voice-server/voice-store";
 import { turnRef } from "../../sources/voice-server/voice-turns";
 import {
@@ -23,8 +23,10 @@ import {
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { register } from "../assignments/assignment-writes";
 import { openDesk } from "../store/desk-writes";
-import { askedOf, setup } from "../test-support/test-desk";
+import { askedOf, on, setup } from "../test-support/test-desk";
+import { applyThreadDeletions, askAssignment } from "./main-questions";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 
 // His deletion reaches the Life thread's entries, agents' quiet lines and his instructions (v4.1, bundle J): the preview lists them, the
@@ -222,4 +224,76 @@ test("a store the desk has not opened since quiet lines came still gives its ent
       texts.some((x) => x?.includes("blue drawings"))
     )
   ).toEqual([{ id: "thread:1", kind: "thread entry" }]);
+});
+
+test("desk-deleted-question-waiter: his deletion of the ask a question came from resolves the main session's wait at once", async () => {
+  const { desk } = setup();
+  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
+  const asked = askAssignment(
+    desk,
+    on(desk, agent).id,
+    "Where are we with the plumber?",
+    7
+  );
+  if ("error" in asked) {
+    throw new Error(asked.error);
+  }
+  deleted(["thread:7"]);
+  applyThreadDeletions(desk.db);
+  expect(await asked.reply).toBeNull();
+});
+
+test("delete-one-thread-ask: thread:<id> previews his ask by its words, writes it alone, and the tick blanks it and its files' names", async () => {
+  const desk = openDesk(DESK_STORE);
+  try {
+    const entry = (words: string) =>
+      desk.run(
+        "insert into thread_entry (asked_at, words, answer, refs) values (?, ?, 'Noted.', '[]')",
+        [AT, words]
+      );
+    entry("Remind me about the green folder");
+    entry("Any news?");
+    desk.run(
+      "insert into thread_entry_file (entry_id, position, file_id, name, type) values (1, 0, 'file_a', 'folder-scan.pdf', 'application/pdf')"
+    );
+    const ask = { refs: ["thread:1"], said: "delete that ask" };
+    const preview = await deleteFromMemoryAndTodoItems(ask);
+    if (!("askAgain" in preview)) {
+      throw new Error("expected a preview");
+    }
+    expect(preview).toMatchObject({
+      copies: [],
+      days: [],
+      reaches: { cards: [], facts: [], matters: [], units: [] },
+      refs: [
+        {
+          id: "thread:1",
+          kind: "thread entry",
+          line: "Remind me about the green folder",
+        },
+      ],
+    });
+    await deleteFromMemoryAndTodoItems({ ...ask, confirm: preview.confirm });
+    const line = readCorrections().at(-1);
+    expect(line?.kind === "deleted" && line.refs).toEqual(["thread:1"]);
+    expect(blankDeletedThreadEntries(desk)).toBe(1);
+    expect(
+      desk
+        .query("select words from thread_entry order by id")
+        .all()
+        .map((r) => (r as { words: string }).words)
+    ).toEqual(["", "Any news?"]);
+    expect(desk.query("select name from thread_entry_file").all()).toEqual([
+      { name: "" },
+    ]);
+    // Gone already, or never there: refused.
+    await expect(deleteFromMemoryAndTodoItems(ask)).rejects.toThrow(
+      "no thread entry thread:1"
+    );
+    await expect(
+      deleteFromMemoryAndTodoItems({ refs: ["thread:9"], said: "x" })
+    ).rejects.toThrow("no thread entry");
+  } finally {
+    desk.close();
+  }
 });

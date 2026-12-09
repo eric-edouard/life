@@ -1,4 +1,4 @@
-// Backups of the phone's raw audio (rebuild P7; logic in backup.ts): the prepared Ogg of jobs
+// Backups of the phone's raw audio (docs/sync.md, "Who owns what"; logic in backup.ts): the prepared Ogg of jobs
 // already transcribed, the sealed packs, and the phone's source.sqlite. All are stored, none is
 // ever admitted as a job or read back by a processor.
 import { createRoute, z } from "@hono/zod-openapi";

@@ -668,7 +668,8 @@
             "kind": "qr",
             "payload": "00020101021129370016A00000067701011101130066812345678530376454074500.005802TH6304ABCD",
             "source": "Mali's message",
-            "line": "QR code from Mali's message"
+            "line": "QR code from Mali's message",
+            "asks": "4,500 THB"
           }
         ],
         "notSent": null,

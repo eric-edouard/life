@@ -103,9 +103,23 @@ export function arrivalsDue(
   });
 }
 
+const EMOJI_ONLY = /^[\p{RGI_Emoji}\s]+$/v;
+const TRAILING_STOPS = /[.!]+$/;
+const LAUGH = /^(?:(?:ha){2,}h?|l+o+l+|5{3,})$/;
+/** Words that close or only acknowledge a chat (case and trailing `.`/`!` folded); a laugh is matched below. */
+const CLOSING_WORDS = new Set(
+  "ok okay k kk thanks thx ty merci cool nice np ครับ ค่ะ โอเค".split(" ")
+);
+/** Whether a chat line asks nothing back: emoji only, or a closing word ("ok", "thanks", "haha", "555"). "Hey?" does. */
+const isClosingLine = (text: string) => {
+  const t = text.trim().toLowerCase().replace(TRAILING_STOPS, "");
+  return EMOJI_ONLY.test(t) || CLOSING_WORDS.has(t) || LAUGH.test(t);
+};
+
 /**
  * Whether a too-short unit is a nudge he owes an answer to: a direct chat whose fresh lines hold another person's (his
- * yes of 6 Dec 2026: "Hey?", a name, "??" after an unanswered question). The drop still stands for extraction.
+ * yes of 6 Dec 2026: "Hey?", a name, "??" after an unanswered question), one that is not only an emoji or a closing
+ * word ("ok", "thanks": `isClosingLine`). The drop still stands for extraction.
  */
 const isNudge = ({ b, fresh }: Seen) =>
   b.unit.drop === "too-short" &&
@@ -115,7 +129,7 @@ const isNudge = ({ b, fresh }: Seen) =>
     b.unit.key,
     new Set(b.messages.filter((m) => !m.fromMe).map((m) => m.sender)).size
   ) &&
-  fresh.some((m) => !m.fromMe);
+  fresh.some((m) => !(m.fromMe || isClosingLine(m.text)));
 
 /** The rule that holds a unit for the night, or nothing when it is due. */
 function waitOf(seen: Seen, night: boolean) {

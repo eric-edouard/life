@@ -9,6 +9,7 @@ import { redact } from "../core/redact";
 import { refuseOutwardInCopy } from "../core/replay";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { ME } from "../records/truth";
+import { shownChatNameOf } from "../sources/archived";
 import { takesWordsOf } from "../sources/chat-takes";
 import type {
   Descriptor,
@@ -254,7 +255,9 @@ async function chatOf(
     ...new Set((person?.messages ?? byKey).map((e) => e.chat)),
   ]);
   let chat = chats[0] as string;
-  let name = events.findLast((e) => e.chat === chat)?.chatName ?? draft.to;
+  let name =
+    shownChatNameOf(events.findLast((e) => e.chat === chat)?.chatName) ??
+    draft.to;
   const opened = chats.length
     ? undefined
     : await send.opens?.(draft.to).catch((e: Error) => {
@@ -263,9 +266,9 @@ async function chatOf(
         );
       });
   if (opened) {
-    // The id beside the name its owner gave himself: his card shows which account it goes to.
+    // The name its owner gave himself, never the account's id: the draft's `chat` keeps the id.
     chat = draft.to;
-    name = `${opened} (${draft.to})`;
+    name = shownChatNameOf(opened) ?? opened;
   } else if (chats.length !== 1) {
     throw new Error(
       chats.length

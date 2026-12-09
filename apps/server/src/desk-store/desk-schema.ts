@@ -38,9 +38,6 @@ create table if not exists assignment (
   wait_reason text,
   wait_is_default integer not null default 0,
   notes_path text not null,
-  plan_done integer,
-  plan_total integer,
-  plan_now text,
   closed_at text,
   outcome text,
   why_not_started text,
@@ -107,8 +104,8 @@ create table if not exists turn_input (
 );
 create index if not exists turn_input_by_ref on turn_input (source, ref);
 create table if not exists cursor (name text primary key, value text not null);
--- An assignment's anchors: the standing intention it was opened on (\`ins_…\`) and the steps its cards asked on. A matter's
--- assignment is bound by \`matter_id\` alone, never by anchors.
+-- An intention's assignment's anchor: the standing intention it was opened on (\`ins_…\`), nothing else. A matter's
+-- assignment is bound by \`matter_id\` alone, an agent's own by neither.
 create table if not exists anchor (
   assignment_id text not null,
   step text not null,
@@ -166,7 +163,9 @@ create table if not exists thread_entry (
   reactions text not null default '[]',
   answered_at text,
   deleted_at text,
-  follows integer
+  follows integer,
+  -- The cards its prompt was told were posted (a JSON list of ids), written with the prompt: told once (\`postedSinceOf\`).
+  told text not null default '[]'
 );
 create index if not exists thread_entry_by_asked on thread_entry (asked_at);
 create index if not exists thread_entry_by_deleted on thread_entry (deleted_at) where deleted_at is not null;
@@ -251,6 +250,11 @@ create table if not exists runtime_block (
   runtime text primary key,
   why text,
   checked_at text not null
+);
+create table if not exists role_runtime_seen (
+  role text primary key,
+  runtime text not null,
+  seen_at text not null
 );
 create table if not exists runtime_fallback (
   agent_id text primary key,

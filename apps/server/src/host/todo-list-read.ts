@@ -7,6 +7,7 @@ import { isOn } from "../core/outputs";
 import { LEDGER, readLedger } from "../memory/memory-files";
 import { LedgerEntry } from "../records/ledger-entry";
 import { pull, watchedTodoListFiles } from "../todo-list/backend";
+import { endStepsOfTodoLines } from "./change-todo-item";
 import { inbound, lagLeftOf } from "./inbound";
 
 // His changes in his to-do list (apps/server/src/todo-list) recorded as state: read when its store changes (hourly
@@ -44,6 +45,8 @@ async function readTodoList(byFallback = false) {
     }
     if (lines.length > 0) {
       appendJsonl(LEDGER, LedgerEntry, lines);
+      // His ticks and removals in his list app end their matters' steps now, not at night.
+      endStepsOfTodoLines(lines);
     }
     const left = lagLeftOf(s.prefix, ledger, at);
     return left === undefined ? undefined : { againInMs: left + 1000 };

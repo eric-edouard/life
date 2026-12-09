@@ -7,8 +7,6 @@ import Wire
 #if DEBUG
     /// The gallery and the named screenshot fixtures share these made-up samples.
     struct CatalogView: View {
-        @State private var state = CatalogView.launchState
-        @State private var aura = AuraSetting.standard
         @State private var opened: Set<Int> = [0]
         @State private var position: ScrollPosition
         var close: (() -> Void)?
@@ -48,10 +46,10 @@ import Wire
                 ("Thread", threadSamples),
                 ("Asks", askSamples),
                 ("Settings", settingsSamples),
-                ("Aura", auraSamples),
                 ("Ask parts", askPartSamples),
                 ("Controls", controlSamples),
                 ("Setup", setupSamples),
+                ("Messaging", messagingSamples),
             ]
         }
 
@@ -69,20 +67,22 @@ import Wire
                         .frame(maxWidth: Metrics.phoneWidth).frame(maxWidth: .infinity)
                     }
                     .scrollPosition($position)
-                    if page == "aura" { EdgeView(state: state, aura: aura) }
                 }
-                .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(.dark)
+                .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(Self.scheme)
+                .environment(\.isEveryAppInstalled, true)
             } else {
-                CatalogGallery(groups: groups, close: close)
+                CatalogGallery(groups: groups, close: close).environment(\.isEveryAppInstalled, true)
             }
         }
 
-        /// `-auraState still` starts the aura page on that state, for screenshots.
-        private static var launchState: EdgeState {
-            let named = CommandLine.arguments.drop { $0 != "-auraState" }.dropFirst().first
-            let names = AuraKnobs.stateNames
-            return names.first { $0.value.lowercased().replacingOccurrences(of: " ", with: "") == named }?.key ?? .rest
-        }
+        /// `-catalogScheme light` or `dark` draws the catalog in that theme, for screenshots of both; none follows the
+        /// system's.
+        static let scheme: ColorScheme? =
+            switch CommandLine.arguments.drop(while: { $0 != "-catalogScheme" }).dropFirst().first {
+            case "light": .light
+            case "dark": .dark
+            default: nil
+            }
 
         private static let sample: CGFloat = 64
 
@@ -93,13 +93,13 @@ import Wire
             }
         }
 
-        private static func fixture<T: Decodable>(_ json: String) -> T {
+        static func fixture<T: Decodable>(_ json: String) -> T {
             do { return try JSONDecoder.wire.decode(T.self, from: Data(json.utf8)) } catch {
                 preconditionFailure("Invalid catalog fixture: \(error)")
             }
         }
 
-        private static let people: [Party] = fixture(
+        static let people: [Party] = fixture(
             #"[{"ref":"person:lena","kind":"person","name":"Lena Moreau","line":"From climbing"},{"ref":"person:sara","kind":"person","name":"Sara","line":"Next door"}]"#
         )
 
@@ -116,9 +116,6 @@ import Wire
                             ("tint", Palette.tint), ("glass", Palette.glass), ("wash", Palette.wash),
                         ])
                     }
-                },
-                Sample("AuraSetting", route: ("values", 1)) {
-                    section("The aura's ten colours") { swatches(AuraSetting.choices.map { ($0.name, $0.color) }) }
                 },
                 Sample("Typography", route: ("values", 2)) {
                     section("Type") {
@@ -196,10 +193,16 @@ import Wire
                     let marks: [Glyph.Mark] = [
                         .search, .mic, .send, .close, .fold, .offline, .mac, .open, .tick, .bubble, .calendar, .pin,
                         .doc,
-                        .person, .undo, .back, .stop, .clock, .card, .wave, .life, .bank,
+                        .person, .undo, .back, .stop, .clock, .card, .wave, .life, .bank, .pinned, .muted, .pause,
+                        .alert, .trash,
                     ]
                     FlowLayout(spacing: Metrics.Spacing.m) {
                         ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in Glyph(mark, size: 24) }
+                    }
+                },
+                Sample("LifeIcon") {
+                    FlowLayout(spacing: Metrics.Spacing.m) {
+                        ForEach(LifeIcons.paths.keys.sorted(), id: \.self) { LifeIcon($0, size: 24) }
                     }
                 },
                 Sample("ShimmerText") { ShimmerText(text: Text("Looking at your calendar")) },
@@ -233,10 +236,24 @@ import Wire
                     }
                 },
                 Sample("LinkCard") {
-                    ForEach(["maps.apple.com", "doctolib.fr", "example.test"], id: \.self) { host in
+                    // Each site with what it would say: a place, an appointment, a host Life doesn't know.
+                    ForEach(
+                        [
+                            ("maps.apple.com", "Café Lune", "12 Rue Neuve, Lille"),
+                            ("doctolib.fr", "Thu 9:30", "Dr Martin, physiotherapy"),
+                            ("example.test", nil, "Opening hours and prices"),
+                        ], id: \.0
+                    ) { host, fact, line in
                         if let url = URL(string: "https://" + host) {
-                            LinkCard(url: url, line: "Sunday", keyFact: "10:00").disabled(true)
+                            LinkCard(url: url, line: line, keyFact: fact).allowsHitTesting(false)
                         }
+                    }
+                    // A chat's link preview: only what the network sent.
+                    if let url = URL(string: "https://example.test/route") {
+                        LinkCard(
+                            url: url, line: "A two-hour loop above the lake, open all year.",
+                            title: "The ridge walk", image: Self.samplePhoto
+                        ).allowsHitTesting(false)
                     }
                 },
             ]
@@ -314,6 +331,14 @@ import Wire
                         }
                     }
                     NoticeBlock(title: "Back online", isSettled: true, mark: .tick)
+                    section("In Messaging, where nothing waits to go") {
+                        ForEach([true, false], id: \.self) { isOffline in
+                            let notice = OutOfReachNotice.of(isOffline: isOffline)
+                            NoticeBlock(
+                                title: notice.title, message: "Since 10:42. \(notice.messagingWords)",
+                                mark: notice.mark)
+                        }
+                    }
                 },
                 Sample("StepsLine", route: ("thread", 5)) {
                     StepsLine(verb: "Looking at", what: "your calendar")
@@ -329,7 +354,7 @@ import Wire
                         ItemDisc(face: .party(Self.people[0]))
                         ItemDisc(face: .initial("L"))
                         ItemDisc(face: .network("mail"))
-                        ItemDisc(face: .symbol("house"))
+                        ItemDisc(face: .icon("home"))
                         ItemDisc(face: .mark(.pin))
                     }
                 },
@@ -359,9 +384,10 @@ import Wire
                     PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
                 },
                 Sample("PlaceBlock", route: ("asks", 8), model: .place) {
-                    PlaceBlock(
-                        name: "Café Lune", address: "12 Rue Neuve, Lille",
-                        opens: [.init(name: "Apple Maps") {}, .init(name: "Google Maps") {}])
+                    // Through an answer's maps chips: every maps app, as the gallery counts them, then this phone's.
+                    let place = LifeBlock.Place(address: "12 Rue Neuve, Lille", name: "Café Lune")
+                    PlaceAnswer(place: place)
+                    PlaceAnswer(place: place).environment(\.isEveryAppInstalled, false)
                 },
                 Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
                 Sample("LiveSettingsBlock", model: .settings) { settings },
@@ -416,16 +442,6 @@ import Wire
             ]
         }
 
-        var auraSamples: [Sample] {
-            [
-                Sample("AuraKnobs", route: ("aura", 0)) { AuraKnobs(aura: $aura, state: $state) },
-                Sample("EdgeView") {
-                    EdgeView(state: state, aura: aura).frame(height: 200)
-                    AuraKnobs(aura: $aura, state: $state)
-                },
-            ]
-        }
-
         var askPartSamples: [Sample] {
             [
                 Sample("AskSentence") {
@@ -448,12 +464,12 @@ import Wire
                         .init(glyph: .note, text: "Invoice 214", action: .copy("214", label: "Copy")),
                     ])
                 },
-                Sample("CardNeedsView") {
+                Sample("CardBody") {
                     let decision: Decision = Self.fixture(
                         String(Self.cardJSON("whatsapp").dropLast())
                             + #","needs":[{"kind":"amount","line":"180 €","value":"180"}]}"#
                     )
-                    CardNeedsView(decision: decision) { _ in EmptyView() }
+                    CardBody(decision: decision)
                 },
                 Sample("AmountBox") { AmountBox(text: "180 €", copy: "180") },
                 Sample("SpendLine") { SpendLine(line: "About 1 € more · 1 € so far") },
@@ -570,7 +586,7 @@ import Wire
         }
 
         @ViewBuilder private var switchRows: some View {
-            SettingSwitchRow(title: "Halo", isOn: true)
+            SettingSwitchRow(title: "Transcription", isOn: true)
             SettingSwitchRow(title: "Newsletters", isOn: false, isTicked: true)
         }
 
@@ -588,7 +604,7 @@ import Wire
         var body: some View {
             AskComposer<EmptyView>(
                 prompt: "Ask Life", text: .constant("Sunday at 10:00"), focused: $isFocused, keys: keys, send: {},
-                stop: {}, listening: .constant(false), plus: nil)
+                stop: {}, plus: nil)
         }
     }
 

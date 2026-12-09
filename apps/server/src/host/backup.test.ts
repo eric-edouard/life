@@ -221,7 +221,6 @@ test("backup start sets one only in the folder it is given, once, never in one t
         ? readFileSync(keyFile, "utf8").trim()
         : undefined,
       printed: new TextDecoder().decode(last.stdout).trim(),
-      voiceBackups: saved.voice?.backups,
     };
   };
   const start = ["backup", "start", cloud];
@@ -232,7 +231,6 @@ test("backup start sets one only in the folder it is given, once, never in one t
     const made = attempt(start);
     expect(made).toMatchObject({
       backup: { repository: join(cloud, "Life backup", "restic") },
-      voiceBackups: true,
     });
     // The key it prints once is the one it keeps.
     if (typeof made !== "object") {

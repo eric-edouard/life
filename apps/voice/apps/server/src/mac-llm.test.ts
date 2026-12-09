@@ -14,7 +14,7 @@ import { eq as is } from "drizzle-orm";
 import { createApp } from "./app";
 import { sha256Hex } from "./config";
 import { MAC_KILL_MS, macAnswer } from "./mac-llm";
-import { type MacSocket, macSocket } from "./mac-socket";
+import { MAC_PROTOCOL, type MacSocket, macSocket } from "./mac-socket";
 import { macProvider } from "./providers";
 import { rollingVoices } from "./rolling";
 import { fingerprint } from "./runs";
@@ -22,6 +22,7 @@ import { services } from "./services";
 import { setSwitches, switches } from "./switches";
 import {
   fakeAnswer,
+  macHello,
   mapJob,
   NO_WAIT,
   OWNER_TOKEN,
@@ -130,13 +131,11 @@ function fakeMac(answer: Answer = answerWell, running: string[] = []) {
       options: Bun.WebSocketOptions
     ) => WebSocket;
     const ws = new BunSocket(
-      `ws://localhost:${server.port}/quiet-ranges/socket?protocol=2`,
+      `ws://localhost:${server.port}/quiet-ranges/socket?protocol=${MAC_PROTOCOL}`,
       { headers: { Authorization: `Bearer ${MAC_TOKEN}` } }
     );
     ws.onopen = () => {
-      ws.send(
-        JSON.stringify({ engines: ["claude", "codex"], running, type: "hello" })
-      );
+      ws.send(macHello(["claude", "codex"], { running }));
       resolve(ws);
     };
     ws.onerror = () => reject(new Error("refused"));
@@ -270,7 +269,7 @@ test("switches: AI off, a run waits with the Mac there and runs once AI is back 
   const ws = await fakeMac();
   expect(await put({ ai: false, transcription: false })).toEqual({
     ai: false,
-    dictationHeard: "instant",
+    dictationHeard: "mac",
     engine: "claude",
     openAppAfterMinutes: 15,
     transcriber: "scribe",
@@ -281,7 +280,7 @@ test("switches: AI off, a run waits with the Mac there and runs once AI is back 
   ).json();
   expect(changes.switches).toEqual({
     ai: false,
-    dictationHeard: "instant",
+    dictationHeard: "mac",
     engine: "claude",
     openAppAfterMinutes: 15,
     transcriber: "scribe",
@@ -293,7 +292,7 @@ test("switches: AI off, a run waits with the Mac there and runs once AI is back 
   expect(runsOf(id)).toHaveLength(0);
   expect(await put({ ai: true })).toEqual({
     ai: true,
-    dictationHeard: "instant",
+    dictationHeard: "mac",
     engine: "claude",
     openAppAfterMinutes: 15,
     transcriber: "scribe",

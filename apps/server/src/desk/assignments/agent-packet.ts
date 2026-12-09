@@ -6,8 +6,8 @@ import {
   type AssignmentRow,
   agentOf,
   agentWaitOf,
-  anchorsOf,
   type EventRow,
+  intentionOf,
   queuedEvents,
   readNotes,
 } from "../../desk-store/desk-read";
@@ -40,7 +40,7 @@ import { caretakerBriefOf } from "./role-agents";
 // hold (`rulesOf`): its brief, then the door's contract.
 
 /**
- * What every session of a registered agent is told after its brief (the desk spec, 5.4; `prompts/desk-brief.v2.md`): the
+ * What every session of a registered agent is told after its brief (the desk spec, 5.4; `prompts/desk-brief.v3.md`): the
  * door's contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
  * waits; on his own Life, the send guard (`send-guard.ts`) and the repos it may post to itself; while he connected Apify
  * (his word of 22 Nov 2026), how to use it.
@@ -53,7 +53,7 @@ function contractOf(id: string, isOwn: boolean) {
     ...(!isOwn && isSecondLifeReading() ? ["secondLifeReading"] : []),
     ...(apifyToken() ? ["apify"] : []),
   ];
-  return briefText("desk-brief.v2", on, {
+  return briefText("desk-brief.v3", on, {
     id,
     lifeVoice: lifeVoice(),
     recipientRule: RECIPIENT_RULE,
@@ -97,17 +97,27 @@ function projectContextOf(
 function subjectLineOf(
   a: Pick<AgentRow, "role">,
   matter: { id: string } | undefined,
-  steps: readonly string[]
+  steps: readonly string[],
+  intention: string | undefined
 ) {
   if (a.role === "caretaker") {
     return "Your subject: Life's data. Your work is his complaints, each a `complaint.received` event naming one (`read_complaint`); you hold no matter.";
   }
-  const intention = intentionLineOf(steps);
-  if (intention) {
-    return intention;
+  const intentionLine = intentionLineOf(intention);
+  if (intentionLine) {
+    return intentionLine;
   }
   return `Your subject, the matter as read now (\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it again):\n${JSON.stringify(matter ?? `No matter holds ${steps.join(", ")} now.`)}`;
 }
+
+/** His starting words on a matter assignment when they differ from the matter's own goal (kept intact by `saveGoal`). */
+const saidLineOf = (
+  s: Pick<AssignmentRow, "matter_id" | "said">,
+  goalText?: string
+) =>
+  s.said && s.matter_id && s.said !== goalText
+    ? [`His words starting this work: ${JSON.stringify(s.said)}`]
+    : [];
 
 /**
  * `read_packet`: what a fresh session starts from: its one matter as read now (`oneMatter`: where it stands, its goal and
@@ -129,7 +139,9 @@ export async function readPacket(
   }
   const held = agentWaitOf(a, s);
   const events = (selectedEvents ?? queuedEvents(db, s.id)).map(eventLineOf);
-  const steps = s.matter_id ? [s.matter_id] : anchorsOf(db, s.id);
+  const intention = s.matter_id ? undefined : intentionOf(db, s.id);
+  const subject = s.matter_id ?? intention;
+  const steps = subject ? [subject] : [];
   const truth = await loadTruth();
   const { book, ids, matter, situations } = await readPacketMatter(
     steps,
@@ -148,7 +160,8 @@ export async function readPacket(
   );
   const others = othersOnProjectsOf(db, s, ids, book);
   return [
-    subjectLineOf(a, matter, steps),
+    subjectLineOf(a, matter, steps, intention),
+    ...saidLineOf(s, matter?.goal?.text),
     ...projects.flat(),
     ...(others.length > 0
       ? [

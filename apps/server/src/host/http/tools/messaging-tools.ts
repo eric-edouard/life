@@ -119,7 +119,7 @@ export function messagingToolsOf(
       },
       says: [
         "His token only. One chat's messages, or one person's chats merged. Fields: `fetch(\"ask/read_chat_page\")`.",
-        "One chat's messages (`chat`), or one person's 1:1 chats merged (`person`), newest first, before or after a cursor or `around` a message: text, files (as tokens for `/chat-files`), reactions, replies, edits, deletions by their sender, calls, read points and the chat's open draft.",
+        "One chat's messages (`chat`), or one person's 1:1 chats merged (`person`), newest first, before or after a cursor or `around` a message: text, files (as tokens for `/chat-files`), reactions, replies, edits, deletions by their sender, calls, read points, the chat's Life-only marks (a merged page's folded) and its open draft.",
       ],
       surfaces: ["connector"],
     }),

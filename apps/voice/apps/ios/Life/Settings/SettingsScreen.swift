@@ -1,4 +1,3 @@
-import Incidents
 import LifeConnector
 import LifeUI
 import SwiftUI
@@ -83,6 +82,7 @@ extension SettingsKey {
         case .diagnostics: "Diagnostics"
         case .backup: "Backup"
         case .pair: "Pair with your computer"
+        case .messaging: "Messaging"
         default: "Settings"
         }
     }

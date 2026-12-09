@@ -61,6 +61,24 @@
       "issue": 1411
     },
     {
+      "kind": "draft field: reaction",
+      "lacks": ["fixture"],
+      "reason": "no server test writes a card's draft with it yet",
+      "issue": 1411
+    },
+    {
+      "kind": "draft field: subject",
+      "lacks": ["fixture"],
+      "reason": "no server test writes a card's draft with it yet",
+      "issue": 1411
+    },
+    {
+      "kind": "draft field: translation",
+      "lacks": ["fixture"],
+      "reason": "no server test writes a card's draft with it yet",
+      "issue": 1411
+    },
+    {
       "kind": "answer block: pictures",
       "lacks": ["view"],
       "reason": "the prototype shows photos with captions; the wire's pictures block names files (life:file) the phone draws as faces: awaiting the owner's design approval (design lab, PR #1410)",
@@ -188,8 +206,8 @@
     },
     {
       "kind": "draft field: from",
-      "lacks": ["view"],
-      "reason": "the mail's from address is decoded but no view shows it; awaiting the owner's design approval (design lab, PR #1410)",
+      "lacks": ["fixture", "view"],
+      "reason": "no server test writes a card's draft with it yet; the mail's from address is decoded but no view shows it; awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {

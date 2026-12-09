@@ -25,6 +25,7 @@ and update the brief in the same change. Product and brand semantics live in [pr
 - **Chat-first, one thread.** No tab bar, no drawer, no screens: one endless conversation, a field, the edge, and two
   round buttons. Anything not shown is one question away (owner, 23 Nov 2026).
   **Superseded in scope:** edge always-on portion superseded by [28 Nov, edge glow off by default](#28-nov-2026).
+  **Superseded in scope:** "No tab bar", for the root only, superseded by [9 Dec, the Messaging tab](#9-dec-2026); judgment instead of navigation stays the Life thread's rule.
 - **Turn by turn, next.** On 27 Nov 2026 the owner chose turn by turn as the app's direction: at most two turns on
   screen, his and Life's, Life working in the centre under a mesh, its answer filling the screen. It is designed, not
   approved; the arrivals rule comes first, then the build in slices ([proposal][v5], [hand-over][turns]).
@@ -73,6 +74,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 - Always there: the edge, the field at the bottom, the count (left) and the pendant (right); no tab bar, drawer or
   other screen (owner, 23 Nov 2026).
   **Superseded in scope:** always-on edge and fixed positions superseded by [28 Nov, glow and Duo controls](#28-nov-2026).
+  **Superseded in scope:** "no tab bar" and "always there", scoped to the Life tab, superseded by [9 Dec, the Messaging tab](#9-dec-2026).
 - The opening screen, at launch or back after 5 minutes: "Hi" and his first name, what is broken (never capped), at
   most 3 blocking asks and a pill for the rest ([product, rule 7][product-rules]) (owner, 26 Nov 2026).
   **Superseded in scope:** what follows the greeting is settled by [5 Dec, home in three parts](#5-dec-2026).
@@ -89,6 +91,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 ### The edge and the pendant
 
 - The edge is the one exception to the no-borders, motion and colour rules ([brand, the edge][brand-values]) (owner, 23 Nov 2026).
+  **Superseded:** the halo is gone ([9 Dec, the halo is gone](#9-dec-2026)).
 - Idle and You speak: two soft grey lights turning over a faint ring that never goes dark, a crisp ring with a fixed,
   even, faint halo under them so they never cross bare black; every halo thin and close to the edge (owner, 23 Nov 2026).
 - Speaking doubles their speed and pools the light by the field, flickering with the voice (owner, 23 Nov 2026).
@@ -162,7 +165,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   turn (an earlier turn, a notification) updates where it is, and Life adds one short line at the bottom ("You sent the
   note to Sam"). A decision's follow-up ("Sent.", or a next ask that comes from it) appears under the ask, in the same
   turn or page (owner, 29 Nov 2026; his pick 1A of 30 Nov).
-- The thread layout is his setting, three modes: threaded; pager, each turn a page, a new turn a new page; mix, every
+- **Superseded:** the thread layout setting is gone ([9 Dec](#9-dec-2026)). The thread layout is his setting, three modes: threaded; pager, each turn a page, a new turn a new page; mix, every
   turn but the last threaded and the last paged (his ask at the top, the answer at least a screen tall, scrolling when
   longer), a new turn sending the previous one up into the thread. An update changes a turn where it is. Components
   never know the mode (owner, 29 Nov 2026).
@@ -255,6 +258,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   one quiet count ("3 unrelated messages"); never an endless scroll; it scrolls, and opens at the bottom on the latest;
   it looks like its app (that app's look, adapted to Life's), and draws every capability of the app's capability grid
   (reply, mention, reaction, file) (owner, 28 Nov 2026).
+  **Superseded in scope:** "never an endless scroll", in Messaging only, superseded by [9 Dec, the Messaging tab](#9-dec-2026) (full history); the chat strip stays bounded.
 - A draft card's head: the person's or group's picture (initials when none) and name, the app's name, and an arrow that
   opens that chat (owner, 28 Nov 2026; replaces 23 Nov's "no app name").
 - His messages take the app's colour mixed into black; the draft takes the app's own sent-bubble colour (WhatsApp's
@@ -376,6 +380,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 
 - Offline, everything still works and is queued (his words with a small clock, his answers, his sends); back online,
   each goes only if nothing changed, and a dropped one says so; nothing is greyed (owner, 23 Nov 2026).
+  **Superseded in scope:** "everything queued, nothing greyed", in Messaging only, superseded by [9 Dec, the Messaging tab](#9-dec-2026) (one inline mark, nothing queued).
 - A failure that needs him is an ask of kind "fix": its face what broke, its title the one-line fix, its line what it
   costs and since when, its body the steps for where he is (owner, 23 Nov 2026).
 - Away from home, a fix's main answer is "Remind me when I'm home"; it offers only a step Life can really do
@@ -415,6 +420,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 - Emoji are monotone; reactions are the rating's 👎 👍 🤩, plus 👀 for handed-on work (owner, 26 Nov 2026). Never a
   mark that only says Life got his words: it always does, his phone shows it thinking and whether Life is online
   (owner, 4 Dec 2026).
+  **Superseded in scope:** the reaction set, in Messaging only, superseded by [9 Dec, the Messaging tab](#9-dec-2026) (the network's reactions).
 
 ### The look
 
@@ -486,6 +492,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   **Superseded in scope:** word restriction superseded by [30 Nov, words on controls](#30-nov-2026).
 - From AI chat apps: many conversations, a sidebar, regenerate, edit a message, copy, a model picker, a trace of the
   work (owner, 23 Nov 2026).
+  **Scoped:** these are AI-chat conversations; Messaging's chats are his real chats ([9 Dec, the Messaging tab](#9-dec-2026)).
 
 ## Historical open questions
 
@@ -531,9 +538,17 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 
 ### 9 Dec 2026
 
-- **No Face ID before Send:** the setting, its switch and the Face ID prompt are gone; a card's Send (app, phone or Watch notification) sends its draft with the device unlocked, and the settings block's box of switches is now "Look" (appearance and the halo) ("nuke that Face ID check before sending, nuke it out of the code base", owner, 9 Dec 2026) <!-- open: nothing to pick: a removal by his ruling -->
+- **The halo is gone:** the edge glow, its switch, its controls and its colours are removed from the app, the designs and the brand; working, speaking, a landed answer and no Mac each keep their own home (the steps line, the field, the answer, the thread's notice). Supersedes the edge's exception of 23 Nov, the off-by-default of 28 Nov and the halo-controls pick of 1 Dec. The thread layout setting (threaded, pager, mix) is gone for good too (owner, 9 Dec 2026). <!-- open: nothing to pick: a removal by his ruling -->
+- **No Face ID before Send:** the setting, its switch and the Face ID prompt are gone; a card's Send (app, phone or Watch notification) sends its draft with the device unlocked, and the settings block's box of switches is now "Look" (appearance) ("nuke that Face ID check before sending, nuke it out of the code base", owner, 9 Dec 2026) <!-- open: nothing to pick: a removal by his ruling -->
 - **Out of reach once, in words:** on the Life tab, the thread's notice ("You're offline", "Your computer isn't answering") alone says Life is out of reach; the top bar has no '!' button ("Thread notice only: the notice in the thread explains it in words; the top bar stays clean", owner, 9 Dec 2026). Supersedes the coral mark of 26 Nov. <!-- picks: out-of-reach-notice-only -->
 - **One close, the system's glass:** every sheet closes with the system's glass close button (`Button(role: .close)`), in its bar (`CloseItem`) or its head (`SheetHeader`); no flat tile close ("Native glass everywhere: the system's glass close button on every sheet, as Settings in the Pendant already uses", owner, 9 Dec 2026). <!-- picks: glass-close-everywhere -->
+His rulings of 8 Dec 2026 (`docs/plans/2026-12-08-chats-tab/decisions.md`), worded and approved by the plan review he delegated it to.
+
+- **Two tabs:** Life (the one thread, unchanged) and Messaging, every chat of his but mail, in the system's Liquid Glass tab bar, shown once Life is paired and set up. The edge, the field, the count and the pendant are always there on the Life tab; Messaging has its own list and chat pages, with no field until the chat's own composer. <!-- picks: messaging-tab -->
+- **Full history in Messaging:** a chat page scrolls its whole history, paged, opening on the newest. The chat strip stays bounded. <!-- picks: messaging-full-history -->
+- **The network's reactions in Messaging:** reactions are the network's, any emoji the chat takes, in colour. <!-- picks: messaging-network-reactions -->
+- **Out of reach in Messaging:** bridge down or Mac asleep is one mark, the app's own out-of-reach notice with Messaging's line (and the network's), inline at the top of every Messaging screen; it reads his "global toast" as that mark, never a toast over a chat, named for his veto. Mac asleep mutes every act, a network down only what touches that network; nothing is queued. <!-- picks: messaging-offline-muted -->
+- **Not doing, scoped:** "many conversations, a sidebar" means AI-chat conversations; Messaging's chats are his real chats. <!-- picks: messaging-not-doing-scope -->
 
 ### 8 Dec 2026
 
@@ -586,7 +601,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 
 - 1 Dec 2026: Tell Life sends a visible turn like any other send; a later answer never takes focus from a newer send or link. Setup turns follow the same scroll and respect a hand scroll; a notification without a matching ask leaves the viewport in place and resumes following. The field and controls use native scroll-view safe-area bars. <!-- picks: thread-keyboard -->
 
-- The owner picked variant A for ask cards, the ask field, halo controls, backup, connection, diagnostics, onboarding, pendant, profile, settings rows, answer blocks, shared components and thread items. <!-- picks: first-design-variants -->
+- The owner picked variant A for ask cards, the ask field, halo controls (superseded: the halo is gone, [9 Dec](#9-dec-2026)), backup, connection, diagnostics, onboarding, pendant, profile, settings rows, answer blocks, shared components and thread items. <!-- picks: first-design-variants -->
 
 - Leave clearly more space between the owner's words and Life's reply in turn by turn and mix.
   Superseded on 1 Dec 2026. Leave 40 pt between his words and the reply and 48 pt between turns. <!-- picks: thread-speaker-gap -->
@@ -620,6 +635,11 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 |---|---|---|---|
 | `out-of-reach-notice-only` | approved | Out of reach, the Life tab says it once: the thread's notice in words; no '!' in the top bar | [Notices](../../apps/voice/apps/ios/Life/Items/Notices.swift) |
 | `glass-close-everywhere` | approved | Every sheet's Close is the system's glass `Button(role: .close)`, in the bar (`CloseItem`) or the sheet's head (`SheetHeader`) | [Sheets](../../apps/voice/apps/ios/Life/DesignSystem/Sheets.swift) |
+| `messaging-tab` | approved | Two tabs once paired, Life and Messaging, in the system's tab bar; the field and the pendant on Life only; Messaging its own stack | [MessagingTab](../../apps/voice/apps/ios/Life/Messaging/MessagingTab.swift) |
+| `messaging-full-history` | approved | A chat page scrolls its whole history, paged, opening on the newest; the chat strip stays bounded | [ChatPage](../../apps/voice/apps/ios/Life/Messaging/ChatPage.swift) |
+| `messaging-network-reactions` | approved | A chat page shows the network's reactions, any emoji, in colour | [ReactionPills](../../apps/voice/apps/ios/Life/DesignSystem/MessagingComponents.swift) |
+| `messaging-offline-muted` | approved | Out of reach, every Messaging screen shows the one out-of-reach mark inline at its top with Messaging's line, never a toast | [MessagingTab](../../apps/voice/apps/ios/Life/Messaging/MessagingTab.swift) |
+| `messaging-not-doing-scope` | approved | "Not doing: many conversations" means AI-chat conversations, never his real chats | [Current brief](../../.claude/skills/life-design/SKILL.md) |
 | `later-asks-when` | approved | Later opens a when-menu (hour, evening, tomorrow 9:00, next week, something changes on a matter, Pick a time…); pending spinner, then "Back <when>" with Undo, the ask kept open. | [AskComponents](../../apps/voice/apps/ios/Life/DesignSystem/AskComponents.swift) |
 | `files-open-full-page` | approved | A tap on a file chip (a card's draft file, his ask's file) pushes a Quick Look page zoomed out of the chip; Back or the swipe closes it | [FilePage](../../apps/voice/apps/ios/Life/Items/FilePage.swift) |
 | `send-flies-to-bubble` | approved | A copy of his bubble flies over the composer from where he sent (the composer, or the tapped quick answer) to its place in the thread; the bubble shows once it lands. | [SendFlight](../../apps/voice/apps/ios/Life/Field/SendFlight.swift) |
@@ -632,7 +652,9 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | `plain-bullets` | approved | An open ask's or matter's row has one plain dot, never coloured; ticks and clocks stay muted | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `indigo-chat-links` | approved | Rows that open something (asks, Name N voices, Confirm N people) and names in Life's words drawn in the indigo accent `ai`; done and later rows stay muted | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `home-done-or-still-on` | approved | The third part is "Done, or still on?": what looks done, then every other step of his, quiet and private ones included, 3 rows and a pill, outside the badge | [life-thread](../../apps/server/src/host/life-thread.ts) |
-| `inline-chevron-rows` | approved | Greeting "Hi"; ask rows regular weight, no underline, chevron inline after the title, no preview; a muted "Show N more" pill, left, under each part | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
+| `inline-chevron-rows` | superseded by `ask-row-marks` | Greeting "Hi"; ask rows regular weight, no underline, chevron inline after the title, no preview; a muted "Show N more" pill, left, under each part | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
+| `ask-row-marks` | approved | Greeting "Hi"; an ask row leads with a bare mark of what it opens (draft's app, person, voice, matter icon), title in at most two lines, a ↗ glued to its last word | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
+| `quiet-show-more` | approved | "Show N more" and "Show earlier" pills on the faint wash, close to the page | [Pieces](../../apps/voice/apps/ios/Life/DesignSystem/Pieces.swift) |
 | `full-screen-matter-and-ask` | approved | Full-screen Ask links directly into its full-screen Matter (`MatterFullScreenView`), folds in inline draft hand-edit/dictation, and Matter shows ending, who moves next (`"I'm handling it"` / `"Hand back"`), draft, wait & next look, coding progress, conversation, steps and cited evidence. | [Full-screen Matter & Ask](2026-12-04-matter-and-ask/index.html) |
 | `chat-first-links` | approved | Right-aligned owner bubble, left-aligned plain Life Markdown, text-first bold underlined `ChatLinkRow` links with chevron preview (no inline ask cards), and always-draggable keyboard dismiss. | [ChatLinkRow](../../apps/voice/apps/ios/Life/DesignSystem/ChatLinkRow.swift) |
 | `native-settings-screen` | approved | Native `SettingsScreen` (Connection, Diagnostics, Backup, Pair), opened from a row inside the Pendant since 4 Dec (no top-left button); no utility settings turns injected into chat. | [SettingsScreen](../../apps/voice/apps/ios/Life/Settings/SettingsScreen.swift) |
@@ -698,6 +720,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
   happens if he doesn't answer, Life's plan steps, the sources read, next suggestions. One shape for every card or a
   shape per kind is explored in variations on App v4's data, unfolding on a tap.
 - The edge glow is off by default in the app, on only by his setting; the designs keep it.
+  **Superseded:** the halo is gone ([9 Dec, the halo is gone](#9-dec-2026)).
 - App v4 plays turn by turn, with the judge's fixes from turn by turn v3 (all but stacking cards instead of swiping): a
   headline on every answer, faces first when two people share a name, a replaced draft kept faded with its reason
   above the new card, a smaller home header, a failed read that leads with what Life knows, then what it can still do,
@@ -780,6 +803,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
   foundations; every proposal tried on a real matter ([log][log]).
 - The edge, the field, the count and the pendant on every screen; no tab bar, no drawer ([log][log]).
   **Superseded in scope:** always-on glow superseded by [28 Nov, edge glow off by default](#28-nov-2026).
+  **Superseded in scope:** "no tab bar" and "on every screen", scoped to the Life tab, superseded by [9 Dec, the Messaging tab](#9-dec-2026).
 - Minimal is the brand; "Later" is the one word, a clock confused ([log][log]).
   **Superseded in scope:** exclusive word restriction superseded by [30 Nov, words on controls](#30-nov-2026).
 - His bubble is a quiet tint, over the full cream bubble and bare text ([log][log]).
@@ -896,3 +920,8 @@ Reversed later:
 [layout]: https://github.com/eric-edouard/life/blob/10979cf229a0d8b4495b9b32911e8c93290fa529/docs/design/2026-11-23-chat-first/2026-11-26-layout-review.md
 [nav]: https://github.com/eric-edouard/life/blob/10979cf229a0d8b4495b9b32911e8c93290fa529/docs/design/2026-11-23-chat-first/2026-11-26-nav-review.md
 [into-chat]: 2026-11-29-into-the-chat/index.html
+
+### 9 Dec 2026
+
+- **Rows say what they open:** an ask's row starts with a small bare mark of what a tap opens, no tile behind it: the app a draft goes through (WhatsApp, Gmail), a person to confirm, a wave for voices, else its matter's icon; its title takes at most two lines, a ↗ glued to its last word instead of the chevron, never alone on a line ("small icon on the left, no background… the arrow that goes to the upper right corner"; "retry without the ellipsis… we don't have a single alone", owner, 9 Dec 2026). A title leads with what matters and fills the line with its context ("Reply to Lena about XXX"). Supersedes `plain-bullets`; settled and later rows keep their tick and clock. <!-- picks: ask-row-marks -->
+- **Quiet "Show more":** the "Show N more" and "Show earlier" pills sit on the faint wash, close to the page ("the background should be a bit more subtle", owner, 9 Dec 2026). <!-- picks: quiet-show-more -->

@@ -21,9 +21,14 @@ import { jobBench } from "./job-bench";
 import { getJob } from "./job-results";
 import { jobWorker } from "./jobs";
 import { latency, spread } from "./latency";
-import { macSocket, vouchedThrough } from "./mac-socket";
+import { MAC_PROTOCOL, macSocket, vouchedThrough } from "./mac-socket";
 import { setSwitches } from "./switches";
-import { providerTranscript, seedTranscript, testConfig } from "./testing";
+import {
+  macHello,
+  providerTranscript,
+  seedTranscript,
+  testConfig,
+} from "./testing";
 import { rebuildTurns } from "./turns";
 import { blockKeyterms } from "./vocabulary";
 
@@ -116,6 +121,10 @@ test("block keyterms are the vocabulary then the people, and a new person never 
     });
   }
   expect((await words(["<bad>"])).status).toBe(400);
+  // Life's settings read the list back.
+  expect(
+    await (await app.request("/vocabulary", { headers: auth })).json()
+  ).toEqual({ terms: ["Lifelog"] });
   expect(
     (await (await app.request("/changes", { headers: auth })).json()).vocabulary
   ).toEqual(["Lifelog"]);
@@ -398,7 +407,7 @@ test("dictation the Mac hasn't reported yet reaches the bucket, never ElevenLabs
       options: Bun.WebSocketOptions
     ) => WebSocket;
     const ws = new BunSocket(
-      `ws://localhost:${server.port}/quiet-ranges/socket?protocol=2`,
+      `ws://localhost:${server.port}/quiet-ranges/socket?protocol=${MAC_PROTOCOL}`,
       { headers: { Authorization: `Bearer ${MAC_TOKEN}` } }
     );
     await new Promise((resolve) => {
@@ -406,7 +415,7 @@ test("dictation the Mac hasn't reported yet reaches the bucket, never ElevenLabs
     });
     const at = new Date(T0 + 29_000).toISOString();
     ws.send(JSON.stringify({ at, capturing: [], seq: 1, type: "mic" }));
-    ws.send(JSON.stringify({ engines: ["claude"], type: "hello" }));
+    ws.send(macHello(["claude"], { lastSeq: 1 }));
     await until(() => countRows(env.db, quietRanges) === 1);
     await until(() => uploads().length === 1);
     await until(() => getJob(env.db, dictated) === undefined);

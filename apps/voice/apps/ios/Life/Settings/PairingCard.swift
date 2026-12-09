@@ -66,7 +66,7 @@ import SwiftUI
         let subject = "Your \(host)"
         var words =
             connection == .life
-            ? ["The link is valid", "\(subject) accepts this phone", "Your thread reads"]
+            ? ["The link is valid", "\(subject) accepts this phone", "Your thread is ready"]
             : ["The link is valid", "\(subject) accepts this phone"]
         if let failed = run.failedAt, words.indices.contains(failed) {
             words[failed] =

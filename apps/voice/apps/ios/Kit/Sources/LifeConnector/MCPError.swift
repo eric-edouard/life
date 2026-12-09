@@ -18,8 +18,13 @@ public enum MCPError: Error, Equatable, Sendable {
     case timedOut
     /// The stream ended with no result: the call may or may not have run.
     case streamDropped
+    /// A file Life knows but whose bytes are not on the Mac (410): an iMessage file kept in iCloud.
+    case gone
     /// The task that asked was cancelled (its screen left): not a failure of Life's or of the connection.
     case cancelled
+
+    /// Life answered in a shape this app can't read (an older app, or a newer Life): what he can do about it.
+    public static let unreadable = MCPError.failed("Update the app or try again")
 
     /// In words, for a screen.
     public var reason: String {
@@ -32,6 +37,7 @@ public enum MCPError: Error, Equatable, Sendable {
         case .refused(let why), .failed(let why): why
         case .streamDropped: "The connection dropped before Life answered."
         case .cancelled: "Cancelled."
+        case .gone: "Not on your computer."
         }
     }
 
@@ -53,7 +59,7 @@ public enum MCPError: Error, Equatable, Sendable {
         case .streamDropped: "dropped"
         case .unreachable: "unreachable"
         case .offline: "offline"
-        case .failed, .cancelled: "failed"
+        case .failed, .cancelled, .gone: "failed"
         }
     }
 

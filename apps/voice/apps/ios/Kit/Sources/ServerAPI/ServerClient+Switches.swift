@@ -3,7 +3,7 @@ import Library
 import Wire
 
 extension ServerClient {
-    /// The owner's switches for paid processing (openapi `Switches`), also set with `bun run switches`. Off, that
+    /// The owner's switches for paid processing (openapi `Switches`), set through Life's settings. Off, that
     /// work waits and goes on once it is back on. `openAppAfterMinutes` is not one of them: it is when the server asks
     /// him to open the app, set the same way.
     public struct Switches: Sendable, Codable, Equatable {
@@ -23,7 +23,7 @@ extension ServerClient {
 
         public init(
             transcription: Bool, ai: Bool, engine: Engine = .claude, openAppAfterMinutes: Int,
-            dictationHeard: DictationHeard = .instant
+            dictationHeard: DictationHeard = .mac
         ) {
             self.transcription = transcription
             self.ai = ai

@@ -100,9 +100,11 @@
             "ref": "person:inf_kit"
           }
         },
-        "answer": null,
         "lifeLinks": [],
+        "added": null,
+        "answer": null,
         "rate": null,
+        "ran": null,
         "sent": null,
         "undo": null,
         "withdrawn": {

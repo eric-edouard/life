@@ -62,25 +62,14 @@ extension Decision {
     }
 
     /// The payee's QR, when Life sent its text: the card draws it, with the amount and the name around it. A PromptPay
-    /// code's own amount is shown as the code asks it; the card's amount shows when the code asks none, and beside it
-    /// in `invoiceAmount` when the code asks another amount or currency.
+    /// code's own amount is shown as Life read it (`asks`); the card's amount shows when the code asks none, and beside
+    /// it in `invoiceAmount` when the code asks another amount or currency (`asksOther`, decided on the server, which
+    /// then doesn't watch for the payment).
     public var payCode: PayCode? {
         guard let qr = need(at: drawnQRIndex), let payload = qr.payload, let source = qr.source else { return nil }
-        guard let asked = Self.promptPayBaht(payload) else {
-            return PayCode(
-                payload: payload, source: source, ref: qr.ref, amount: invoice?.line, invoiceAmount: nil,
-                payee: account?.holder)
-        }
-        let isInvoice = invoice.map { $0.currency == "THB" && Self.isSameMoney($0.value, asked) } ?? true
         return PayCode(
-            payload: payload, source: source, ref: qr.ref, amount: Self.amountWords(asked, currency: "THB"),
-            invoiceAmount: isInvoice ? nil : invoice?.line, payee: account?.holder)
-    }
-
-    /// Whether Life looks for this card's payment (`doneSeenBy`): it looks for the card's amount, so not when the QR
-    /// asks another.
-    public var isPaymentLookedFor: Bool {
-        doneSeenBy == .payment && invoice != nil && payCode?.invoiceAmount == nil
+            payload: payload, source: source, ref: qr.ref, amount: qr.asks ?? invoice?.line,
+            invoiceAmount: qr.asksOther == true ? invoice?.line : nil, payee: account?.holder)
     }
 
     /// The rows under the question: every need's, less the one QR, account and amount the code's hero shows.
@@ -89,47 +78,7 @@ extension Decision {
         return (needs ?? []).enumerated().filter { !shown.contains($0.offset) }.flatMap(\.element.rows)
     }
 
-    /// The baht a PromptPay code asks (Bank of Thailand's EMV QR: tag 29 a credit transfer, its tag 00
-    /// `A000000677010111`, or tag 30 a bill payment, `A000000677010112`; tag 53 the currency 764; tag 54 the amount in
-    /// whole satang at most): nil for any other code, one that asks no amount, or text that is not a whole, well-formed
-    /// EMV code.
-    static func promptPayBaht(_ payload: String) -> Double? {
-        let isPromptPay =
-            fields(payload, "29").flatMap { emvFields($0)?["00"] } == "A000000677010111"
-            || fields(payload, "30").flatMap { emvFields($0)?["00"] } == "A000000677010112"
-        guard isPromptPay, let fields = emvFields(payload), fields["53"] == "764", let amount = fields["54"],
-            amount.wholeMatch(of: /[0-9]+(\.[0-9]{1,2})?/) != nil, let value = Double(amount), value > 0
-        else { return nil }
-        return value
-    }
-
-    /// An EMV code's fields by tag: each two digits of tag, two of length, then exactly that many characters, to the
-    /// end; nil when any part is not.
-    static func emvFields(_ text: String) -> [String: String]? {
-        var fields: [String: String] = [:]
-        var rest = Substring(text)
-        while !rest.isEmpty {
-            let head = rest.prefix(4)
-            guard head.count == 4, head.allSatisfy({ $0.isASCII && $0.isNumber }), let length = Int(head.suffix(2))
-            else { return nil }
-            let value = rest.dropFirst(4).prefix(length)
-            guard value.count == length else { return nil }
-            fields[String(head.prefix(2))] = String(value)
-            rest = rest.dropFirst(4 + length)
-        }
-        return fields
-    }
-
-    /// Whether a payment of `asked` is one Life's watcher sees for a card of `value`: half a cent either side, strictly
-    /// (`HALF_CENT`, `host/done-seen.ts`).
-    private static func isSameMoney(_ value: Double?, _ asked: Double) -> Bool {
-        value.map { asked > $0 - 0.005 && asked < $0 + 0.005 } ?? false
-    }
-
-    private static func fields(_ payload: String, _ tag: String) -> String? { emvFields(payload)?[tag] }
-
-    /// An amount the code asks, as Life words a card's (`amountWordsOf`, `memory/needs.ts`): Life sends no words for a
-    /// QR's own amount, so the phone writes them the same way.
+    /// An amount as Life words a card's (`amountWordsOf`, `memory/needs.ts`), for a read that sends a bare figure.
     static func amountWords(_ value: Double, currency: String) -> String {
         let cents = value.rounded() == value ? 0 : 2
         return value.formatted(.number.precision(.fractionLength(cents)).locale(Locale(identifier: "en_US")))

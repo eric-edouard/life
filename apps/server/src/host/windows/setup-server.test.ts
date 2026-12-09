@@ -56,6 +56,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
   };
   expect(Object.keys(app).toSorted()).toEqual([
     "nightlyEveryMinutes",
+    "openAtLogin",
     "owner",
     "phonePairProblem",
     "phonePaired",
@@ -63,6 +64,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "started",
     "status",
     "supervised",
+    "updateChecks",
   ]);
   expect(typeof app.started).toBe("boolean");
   const settings = (await (await read("/settings")).json()) as object;
@@ -116,7 +118,8 @@ test("a command's lines stream in as they come, then its exit", async () => {
 test("setup runs these commands and no others", () => {
   for (const args of [
     ["computer"],
-    ["settings", "set", '{"backfillFrom":"2025-01-01"}'],
+    ["settings", "set", "backfillFrom", '"2025-01-01"', "--setup"],
+    ["settings", "set", "sources", '["voice"]', "--setup"],
     ["init", "--name", "Sam", "--engine", "claude", "--language", "English"],
     [
       "init",
@@ -160,6 +163,10 @@ test("setup runs these commands and no others", () => {
     ["backup"],
     ["pair"],
     ["settings", "get"],
+    // The whole-file write is gone; setup changes only its own keys, as setup.
+    ["settings", "set", '{"backfillFrom":"2025-01-01"}'],
+    ["settings", "set", "engine", '"codex"', "--setup"],
+    ["settings", "set", "backfillFrom", '"2025-01-01"'],
     ["import", "C:\\Users\\Sam\\Downloads\\chat.txt"],
     ["import", "a", "b"],
     ["export", "C:\\tmp"],
@@ -258,7 +265,13 @@ test("setup server invokes onMutate after mutating commands and skips read-only 
     expect(mutations).toBe(0);
     await postRun(["backup", "start", "C:\\Users\\Sam\\OneDrive\\Life"]);
     expect(mutations).toBe(1);
-    await postRun(["settings", "set", '{"voice":{"backups":true}}']);
+    await postRun([
+      "settings",
+      "set",
+      "backfillFrom",
+      '"2025-01-01"',
+      "--setup",
+    ]);
     expect(mutations).toBe(2);
   } finally {
     local.close();

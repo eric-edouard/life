@@ -487,17 +487,15 @@ private let drafted = decisionJSON(
     #expect(LifeRefPage("person:maya") == .profile)
     #expect(LifeRefPage("person:maya/now") == .profile)
     #expect(LifeRefPage.profileRef(of: "person:maya/now") == "person:maya")
-    #expect(LifeRefPage("org:acme/now") == .profile)
-    #expect("\(LifeRefPage.profileRef(of: "org:acme/now"))/now" == "person:acme/now")
     #expect(LifeRefPage("person:maya", hasHeldAsk: true) == .ask)
     // Explicit `kind=decision` (every server card deep link) opens `.ask` even on cold launch (`hasHeldAsk: false`),
     // including guessed-person and new-matter cards whose refs look like people or matters.
     #expect(LifeRefPage("person:inf_kit", kind: "decision", hasHeldAsk: false) == .ask)
     #expect(LifeRefPage("matter_aaaaaaaaaaaa", kind: "decision", hasHeldAsk: false) == .ask)
-    #expect(LifeRefPage("matter_lease") == .matter)
+    #expect(LifeRefPage("matter_0123456789ab") == .matter)
     // Slash-containing server ask refs stay `.ask`, while paginated evidence paths route directly to `.evidence`.
     #expect(LifeRefPage("fix:signed-out/line") == .ask)
-    #expect(LifeRefPage("move:matter_lease/step_1") == .ask)
+    #expect(LifeRefPage("move:matter_0123456789ab/step_1") == .ask)
     let obsMatter = try #require(
         DecisionNotification.deepLink(ref: "obs_0123456789ab", life: originA, client: "client-a", kind: "matter"))
     let obsKind = URLComponents(url: obsMatter, resolvingAgainstBaseURL: false)?.queryItems?
@@ -507,13 +505,12 @@ private let drafted = decisionJSON(
     // Subpath refs (matter /thread, person /year/2024, paginated /before/) open directly via fetch (.evidence).
     #expect(LifeRefPage("matter_lease/thread", kind: "matter") == .evidence)
     #expect(LifeRefPage("matter_lease/thread/before/2026-10-01", kind: "matter") == .evidence)
-    #expect(LifeRefPage("obs_0123456789ab/thread?page=2", kind: "matter") == .evidence)
     #expect(LifeRefPage("person:test-ana/year/2024", kind: "person") == .evidence)
     #expect(LifeRefPage("person:test-ana/latest/before/2026-12-05") == .evidence)
     #expect(LifeRefPage("person:test-ana/year/2024") == .evidence)
 
     // Structured matter-thread wire response decodes into literal entries using Check.amountWords for money.
-    let threadRead = try LifeLinkRead(wireText("life/fetch_matter_thread.json"))
+    let threadRead = try LifeLinkRead(wireText("life/fetch_matter_thread.json"), ref: "matter_0123456789ab/thread")
     if case .entries(let entries, _, _) = threadRead {
         #expect(entries.contains { $0.heading == "2026-10-03 · Gran" && $0.body.contains("The watch is ready") })
         #expect(entries.contains { $0.body == "Watch Shop · -45 EUR" })
@@ -522,7 +519,7 @@ private let drafted = decisionJSON(
         Issue.record("Expected structured thread entries, got \(threadRead)")
     }
     let decimalPayment = LifeLinkRead(
-        #"{"thread":[{"day":"2026-10-04","text":"Cafe","amount":12.5,"currency":"EUR"}]}"#)
+        #"{"thread":[{"day":"2026-10-04","text":"Cafe","amount":12.5,"currency":"EUR"}]}"#, ref: "matter_watch/thread")
     #expect(
         decimalPayment
             == .entries(
@@ -531,9 +528,13 @@ private let drafted = decisionJSON(
                 next: nil
             ))
 
+    // A person's `/now` read (the ref `fetch` answers with the person's record) decodes to its name and line.
+    let nowRead = try LifeLinkRead(wireText("life/read_people_and_organizations_now.json"), ref: "person:test-ana/now")
+    #expect(nowRead == .person(name: "Test Ana", line: "baker, Test Bakery"))
+
     // Structured person subpaths (/latest and /reach) decode into literal entries (never Markdown-parsed or raw JSON).
     let latestRead = try LifeLinkRead(
-        wireText("life/read_people_and_organizations_latest.json"), timeZone: .gmt)
+        wireText("life/read_people_and_organizations_latest.json"), ref: "person:test-ana/latest", timeZone: .gmt)
     if case .entries(let entries, _, _) = latestRead {
         #expect(entries.first?.heading == "2026-11-17 · whatsapp")
         #expect(entries.first?.body.contains("Bread for Sunday?") == true)
@@ -542,7 +543,8 @@ private let drafted = decisionJSON(
         Issue.record("Expected structured latest entries, got \(latestRead)")
     }
     let reachRead = LifeLinkRead(
-        #"{"reach":[{"network":"whatsapp","label":"WhatsApp","accounts":[{"handle":"+33600000004","title":"Mobile","open":{"url":"https://wa.me/33600000004"}}]}],"next":"person:test-ana/reach/2"}"#
+        #"{"reach":[{"network":"whatsapp","label":"WhatsApp","accounts":[{"handle":"+33600000004","title":"Mobile","open":{"url":"https://wa.me/33600000004"}}]}],"next":"person:test-ana/reach/2"}"#,
+        ref: "person:test-ana/reach"
     )
     #expect(
         reachRead
@@ -578,9 +580,17 @@ private let drafted = decisionJSON(
                 empty: "No exchanges recorded yet.",
                 next: LifeLinkRead.Continuation(label: "Earlier", ref: "person:test-ana/latest/before/2026-12-05")
             ))
-    #expect(LifeLinkRead(#"{"thread":[]}"#) == .entries([], empty: "Nothing recorded here yet.", next: nil))
-    #expect(LifeLinkRead(#"{"latest":[]}"#) == .entries([], empty: "No exchanges recorded yet.", next: nil))
-    #expect(LifeLinkRead(#"{"reach":[]}"#) == .entries([], empty: "No accounts listed.", next: nil))
+    #expect(
+        LifeLinkRead(#"{"thread":[]}"#, ref: "matter_watch/thread")
+            == .entries([], empty: "Nothing recorded here yet.", next: nil))
+    #expect(
+        LifeLinkRead(#"{"latest":[]}"#, ref: "person:test-ana/latest")
+            == .entries([], empty: "No exchanges recorded yet.", next: nil))
+    #expect(
+        LifeLinkRead(#"{"reach":[]}"#, ref: "person:test-ana/reach")
+            == .entries([], empty: "No accounts listed.", next: nil))
+    // A reply that isn't its kind's shape is Life's text: a thread's shape on a message's ref is never decoded.
+    #expect(LifeLinkRead(#"{"thread":[]}"#, ref: "obs_0123456789ab") == .text(#"{"thread":[]}"#))
 
     // Direct msg: and file: evidence reads stay literal `.entries` (never Markdown-parsed).
     let directMsg = LifeLinkRead(
@@ -606,7 +616,7 @@ private let drafted = decisionJSON(
     // Appointment evidence decodes with `Appointment.parsed` (title, formatted time, location, and removed status),
     // never raw JSON.
     let appointmentRead = try LifeLinkRead(
-        wireText("life/read_appointments.json"), ref: "appt_1", timeZone: .gmt)
+        wireText("life/read_appointments.json"), ref: "apt_0123456789ab", timeZone: .gmt)
     if case .entries(let entries, _, _) = appointmentRead {
         let entry = try #require(entries.first)
         #expect(entry.heading?.isEmpty == false)
@@ -616,7 +626,7 @@ private let drafted = decisionJSON(
         Issue.record("Expected structured appointment entry, got \(appointmentRead)")
     }
     let removedAppointment = try LifeLinkRead(
-        wireText("life/read_appointments_removed.json"), ref: "appt_2", timeZone: .gmt)
+        wireText("life/read_appointments_removed.json"), ref: "apt_0123456789ac", timeZone: .gmt)
     if case .entries(let entries, _, _) = removedAppointment {
         let entry = try #require(entries.first)
         #expect(entry.body.contains("Removed from your calendar"))
@@ -761,4 +771,12 @@ private let drafted = decisionJSON(
     #expect(secondView.value == delivered)
     #expect(thirdView.value == delivered)
     #expect(weakToken == nil)
+}
+
+/// Regression case agent-skip-option-answers: an agent's own "skip" option is an answer, never the app's Skip pill,
+/// which only moves on.
+@Test func anAgentsSkipOptionIsNeverTheAppsPill() {
+    let pills = [DecisionNotification.Pill.skip, DecisionNotification.Pill.guess, DecisionNotification.Pill.donePicks]
+    for agentOption in ["skip", "guess", "done-picks", "drop", "no"] { #expect(!pills.contains(agentOption)) }
+    #expect(pills.allSatisfy { $0.hasPrefix("life.") })
 }

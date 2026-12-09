@@ -119,7 +119,7 @@ test("his Undo voids his answer and opens the card; an answer whose act wrote ou
   expect(() => withdrawAnswer(id)).toThrow("no answer");
   expect(() => rateDecision(id, "good")).toThrow("not answered");
   await answerAgentQuestion(id, ["tue"], undefined, { now: NOW });
-  withdrawAnswer(id, undefined, NOW);
+  withdrawAnswer(id, {}, NOW);
   expect(stateOf(id)).toBe("open");
   await answerAgentQuestion(id, ["wed"], undefined, {
     now: NOW,

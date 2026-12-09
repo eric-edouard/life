@@ -17,6 +17,8 @@ const RESERVED = [".test", ".example", ".invalid", ".localhost"];
 
 // Hosts the code names but sends nothing to, each with its reason.
 const NOT_CALLED: Record<string, string> = {
+  "api.porkbun.com":
+    "the web relay's CAA records, written from its own machine on Fly (apps/web-relay/dns.ts), never from a Mac",
   "apps.apple.com": "a bank app's App Store page, opened by his tap",
   "brave.com": "a price's source, cited",
   "designs.ericedouard.com": "the designs app, a developer's tool",
@@ -24,6 +26,7 @@ const NOT_CALLED: Record<string, string> = {
   "docs.tavily.com": "a price's source, cited",
   "elevenlabs.io":
     "where he makes his ElevenLabs key (setup opens its page in his browser), and a price's source",
+  "ig.me": "an Instagram chat's open link, opened by his tap in Instagram",
   "json-schema.org":
     "the schema dialect identifier in the Debug gallery, displayed as text",
   "maps.apple.com": "a link to a place, opened by him",

@@ -60,8 +60,6 @@ export const SENT_AS: Record<number, string> = {
 
 const CALL = 59;
 const ANSWERED_ELSEWHERE = 4;
-const bytesOf = (f: number | Uint8Array | undefined) =>
-  f instanceof Uint8Array ? f : new Uint8Array();
 
 /**
  * A call's details as WhatsApp keeps them (a protobuf, checked against its call log on 5 Nov 2026): at 87.1, its
@@ -73,19 +71,19 @@ export function phoneCallOf(details: Uint8Array): {
   seconds?: number;
   video: boolean;
 } {
-  try {
-    const call = fieldsOf(
-      bytesOf(fieldsOf(bytesOf(fieldsOf(details).get(87))).get(1))
-    );
-    const seconds = call.get(3);
-    return {
-      ...(call.get(2) === ANSWERED_ELSEWHERE && { answeredElsewhere: true }),
-      seconds: typeof seconds === "number" ? seconds : 0,
-      video: call.get(1) === 1,
-    };
-  } catch {
+  const outer = fieldsOf(details).get(87);
+  const inner =
+    outer instanceof Uint8Array ? fieldsOf(outer).get(1) : undefined;
+  if (!(inner instanceof Uint8Array)) {
     return { video: false };
   }
+  const call = fieldsOf(inner);
+  const seconds = call.get(3);
+  return {
+    ...(call.get(2) === ANSWERED_ELSEWHERE && { answeredElsewhere: true }),
+    seconds: typeof seconds === "number" ? seconds : 0,
+    video: call.get(1) === 1,
+  };
 }
 
 /** The phone behind each `<lid>@lid` WhatsApp's address book knows (`ContactsV2.sqlite`), as `+<digits>`: none without it. */

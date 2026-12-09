@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import {
   askDeepLinkOf,
   deepLinkOf,
@@ -6,6 +7,9 @@ import {
   lifeLinksOf,
   lifeRefsOf,
   parseRef,
+  parseThreadEntryRef,
+  shownCardOf,
+  threadEntryRefOf,
 } from "./refs";
 
 test("parseRef: one grammar, each kind from its ref", () => {
@@ -175,4 +179,85 @@ test("chat-ref-parses-as-chat: a chat ref is a chat, never a conversation, and a
   expect(lifeLinksOf("[Ben](life:chat:whatsapp|x)")).toEqual([
     { kind: "chat", ref: "chat:whatsapp|x" },
   ]);
+});
+
+test("ref-kinds-are-the-servers: a ref of every kind and form, as the phone's `LifeRef` must read it", () => {
+  const refs = [
+    "dec_0123456789ab",
+    "obs_0123456789ab",
+    "matter_0123456789ab",
+    "entry_0123456789ab",
+    "ep_0123456789ab",
+    "unit_0123456789ab",
+    "apt_0123456789ab",
+    "matter_0123456789ab/thread",
+    "obs_0123456789ab/thread/before/2026-10-01",
+    "person:test-ana/now",
+    "person:test-ana/latest",
+    "person:test-ana/latest/before/2026-12-05",
+    "person:test-ana/reach",
+    "person:test-ana/year/2024",
+    "project:test-boat/now",
+    "area:test-health/evidence",
+    "msg:whatsapp|wa-1",
+    "chat:whatsapp|155@s.whatsapp.net",
+    "file:whatsapp:120@g.us/S1",
+    "payments-days:2026-11-01/2026-11-30",
+    "payment-slip:dec_0123456789ab",
+    "ask/qr",
+    "job-1:3@2026-10-14T10:06:00.000Z",
+    "claude:w1",
+    // Cards the grammar doesn't name: a fix's and a your move card's. The phone opens them as cards by their prefix.
+    "fix:signed-out/whatsapp",
+    "move:matter_0123456789ab/step-1",
+  ];
+  expectWire(
+    "ref_kinds",
+    refs.map((ref) => {
+      const r = parseRef(ref);
+      if ("error" in r) {
+        throw new Error(r.error);
+      }
+      return {
+        kind: r.kind,
+        part: r.kind === "person" ? r.read.part : null,
+        ref,
+        thread: r.kind === "matter" && r.thread !== undefined,
+      };
+    })
+  );
+});
+
+test("a thread entry ref is exactly threadEntryRefOf of a positive id", () => {
+  expect(parseThreadEntryRef(threadEntryRefOf(42))).toBe(42);
+  for (const ref of [
+    "thread:0",
+    "thread:01",
+    "thread:",
+    "thread:-1",
+    "thread:1a",
+  ]) {
+    expect(parseThreadEntryRef(ref)).toBeUndefined();
+  }
+});
+
+// Regression case recipient-shown-by-name: a draft's chat is shown by a name, never a bridge tag or an account id.
+test("shownCardOf: a chat draft's recipient reads as a name or a grouped number; a mail's stays as written", () => {
+  const card = (draft: { chat?: string; to: string }) =>
+    shownCardOf({ context: null, draft, options: [] }).draft?.to;
+  expect(
+    card({
+      chat: "66812345678@s.whatsapp.net",
+      to: "+66812345678 (WA) (66812345678@s.whatsapp.net)",
+    })
+  ).toBe("+66 81 234 5678");
+  expect(
+    card({ chat: "!stable:life.local", to: "Riverside Stables (WA)" })
+  ).toBe("Riverside Stables");
+  expect(card({ to: "ana@example.org" })).toBe("ana@example.org");
+  // A local number has no country code to guess, and a real name keeps its own parentheses.
+  expect(card({ chat: "!a:life.local", to: "0812345678" })).toBe("0812345678");
+  expect(card({ chat: "!b:life.local", to: "Book club (line)" })).toBe(
+    "Book club (line)"
+  );
 });

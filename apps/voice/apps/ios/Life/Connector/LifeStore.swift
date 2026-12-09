@@ -32,6 +32,8 @@ final class LifeStore {
     private(set) var integrations = ReadState<IntegrationList>()
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
+    /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
+    let messaging: MessagingStore
 
     /// What an action acts on: the store makes every key itself, so a screen asks for the state of what it shows.
     nonisolated enum ActionKey: Hashable, Sendable {
@@ -62,8 +64,10 @@ final class LifeStore {
     private(set) var pairedOrigin: URL?
     /// Nonsecret identifier of the active pairing (`endpoint.clientID`), distinguishing Mac Link Macs on loopback.
     private(set) var pairedClientID: String?
-    /// Since when Life cannot be reached, for the notice that says so.
+    /// Since when the newest reads have found Life out of reach.
     private(set) var lostSince: Date?
+    /// When this phone first saw Life out of reach (`noteReach`): a path that is gone makes no read to date it.
+    private(set) var seenOutOfReachAt: Date?
 
     /// Registers with Life and has the pairing code approve it (`LifeOAuth`); a test or a fixture gives its own.
     typealias Approve = @Sendable (LifePairing) async throws -> LifeCredentials
@@ -106,6 +110,7 @@ final class LifeStore {
         self.api = api
         parties = PartyBook(pictures: PictureCache(directory: pictures, api: api), generation: PairingGeneration())
         flights = ReadFlights(generation: parties.generation)
+        messaging = MessagingStore(api: api, generation: parties.generation, rows: .kept(), now: now)
         linkFetches = ReadFanout(flights: flights, generation: parties.generation)
         matterFetches = ReadFanout(flights: flights, generation: parties.generation)
         runner = LifeActions(api: api, now: now)
@@ -135,6 +140,15 @@ final class LifeStore {
             asks.items.apply(.succeeded(value, kept.at))
         }
         asks.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
+        messaging.noteRead = { [weak self] result, asked in
+            let event: ReadState<Bool>.Event =
+                switch result {
+                case .success: .succeeded(true, asked)
+                case .failure(let error): .failed(error)
+                }
+            self?.recordConnection(event, asked: asked)
+        }
+        messaging.isOutOfReach = { [weak self] in self?.isOutOfReach ?? true }
     }
 
     var isPaired: Bool { pairedOrigin != nil }
@@ -146,6 +160,10 @@ final class LifeStore {
         return connection.whyNot(hasPath: hasPath)
     }
     var isOutOfReach: Bool { whyOutOfReach != nil }
+    /// Since when Life cannot be reached, the same on every screen that says so (`OutOfReachNotice.title(since:)`).
+    var outOfReachSince: Date? { isOutOfReach ? lostSince ?? seenOutOfReachAt : nil }
+    /// Dates the first sight of Life out of reach, for a path that is gone; clears it once Life is back.
+    func noteReach() { seenOutOfReachAt = isOutOfReach ? seenOutOfReachAt ?? now() : nil }
     /// Out of reach because the phone has no way out (not because the Mac does not answer).
     var isOffline: Bool { !hasPath || lost == .offline }
     /// Whether Life answers: its thread read, the one every screen starts from.
@@ -425,9 +443,8 @@ final class LifeStore {
                 return ReadOutcome.of(error)
             } catch {
                 guard pairing == parties.generation.current else { return .stalePairing }
-                let message = "Life's answer was not what this app reads."
-                apply(.failed(.failed(message)))
-                return .failed(message)
+                apply(.failed(.unreadable))
+                return .failed(MCPError.unreadable.reason)
             }
         }
     }
@@ -469,6 +486,7 @@ final class LifeStore {
         )
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()
+        messaging.startOver()
         runs.startOver(pairing: parties.generation.current)
     }
 
@@ -485,6 +503,7 @@ final class LifeStore {
         onStep(.reading)
         await refresh()
         await refreshDesignCatalog()
+        Task { await proveWebAddress() }
     }
 
     #if DEBUG

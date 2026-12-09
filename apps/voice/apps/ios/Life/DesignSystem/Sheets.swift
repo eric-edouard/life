@@ -17,7 +17,15 @@ struct SheetHeader: View {
             if let title { Text(title).font(font).foregroundStyle(color) }
             Spacer(minLength: 0)
             // The system's close (`CloseItem`'s), drawn in glass here since no bar draws it (owner, 9 Dec 2026).
-            Button(role: .close, action: close).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+            // Out of a bar the role alone draws the word "Close": Life's own close mark is given, as the bar's xmark.
+            Button(role: .close, action: close) {
+                Label {
+                    Text("Close")
+                } icon: {
+                    Glyph(.close)
+                }.labelStyle(.iconOnly)
+            }
+            .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
         }
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -37,6 +45,10 @@ extension View {
     func sheetScroll<Head: View>(@ViewBuilder head: () -> Head) -> some View {
         sheetScrolled.sheetBars(head: head)
     }
+
+    /// A small sheet sized to what it shows, its scroll's content and bars, never a half-empty detent (UI review, 9 Dec);
+    /// the system stops it at full height when it holds more. `.medium` until its first measure.
+    func fittedSheet() -> some View { modifier(FittedSheet()) }
 
     private var sheetScrolled: some View {
         ScrollView {
@@ -87,5 +99,21 @@ extension View {
     /// A sheet in its own stack, for what it pushes and its Close (`CloseItem`) in the bar the system draws.
     func sheetStack() -> some View {
         NavigationStack { self }
+    }
+}
+
+private struct FittedSheet: ViewModifier {
+    @State private var height: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom
+            } action: { _, height in
+                self.height = height
+            }
+            .presentationDetents(height > 0 ? [.height(height)] : [.medium])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(Palette.sheet)
     }
 }

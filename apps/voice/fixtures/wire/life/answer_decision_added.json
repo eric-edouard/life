@@ -23,7 +23,9 @@
       "via": "connector"
     },
     {
+      "account": "me@example.com",
       "at": "2026-11-18T10:00:00.000Z",
+      "calendar": "Life",
       "eventId": "evt_made_up",
       "id": "dec_000000000001",
       "kind": "added",

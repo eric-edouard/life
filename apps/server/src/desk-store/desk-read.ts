@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { clock, DAY } from "../core/clock";
-import { type AgentRole, BUILT_IN_RUNTIME } from "../core/names";
+import { type AgentRole, runtimeOfEngine } from "../core/names";
 import { off } from "../core/outputs";
 import { pathInside } from "../core/path-inside";
 import { DESK_STORE, LIFE_STATE_DIR } from "../core/paths";
@@ -66,8 +66,6 @@ export interface AssignmentRow {
   opened_by: OpenedBy;
   /** How it closed, in the agent's words (`finish`) or the desk's ("its matter is done"); null for one never started. */
   outcome: string | null;
-  plan_done: number | null;
-  plan_total: number | null;
   /** His words when he gave it, when he did. */
   said: string | null;
   wait_events: string;
@@ -115,6 +113,12 @@ export const MAIN_ASK = "main_ask";
 
 /** The turns that answer his own words (his ask of the main session, his question to a worker through it): the spending stop never stops them nor counts them. */
 export const HIS_ASK_CAUSES = [MAIN_ASK, MAIN_QUESTION];
+
+/** A spend-only turn's causes (`recordSpendTurn`): Life's compaction of a session, his own run of it on his Mac. */
+export const COMPACTION = "compaction";
+export const CONTINUED_ON_MAC = "continued_on_mac";
+/** A turn row's condition for "a turn the desk ran": every row but a spend-only turn, which only spending reads. */
+export const DESK_RUN = `cause not in ('${COMPACTION}', '${CONTINUED_ON_MAC}')`;
 
 /** A wake that asks him about a piece of work at its spending stop. */
 export const SPENDING_STOP = "spending_stop";
@@ -195,9 +199,20 @@ export const openAssignmentsOf = (db: Database, id: string) =>
 export const lastTurns = (db: Database, id: string, n = 4) =>
   db
     .query<TurnRow, [string, number]>(
-      "select * from turn where assignment_id = ? order by id desc limit ?"
+      `select * from turn where assignment_id = ? and ${DESK_RUN} order by id desc limit ?`
     )
     .all(id, n);
+
+/**
+ * When assignment `id`'s last turn before turn `before` (any, when none) that ran to its end ended: a turn cut by a
+ * restart or failed saw nothing through, so what it was shown is new again (the deadline sweep's since-line, his marks).
+ */
+export const lastSweptEnd = (db: Database, id: string, before?: number) =>
+  db
+    .query<{ ended_at: string }, [string, number]>(
+      "select ended_at from turn where assignment_id = ? and id < ? and ended_at is not null and coalesce(outcome, '') not in ('cut', 'failed') order by id desc limit 1"
+    )
+    .get(id, before ?? Number.MAX_SAFE_INTEGER)?.ended_at;
 
 export const turnOf = (db: Database, id: number) =>
   db.query<TurnRow, [number]>("select * from turn where id = ?").get(id);
@@ -424,14 +439,19 @@ export const readCursor = (db: Database, name: string) =>
 export const handedCountOf = (e: string) =>
   `(select count(*) from turn_input i join turn t on t.id = i.turn_id where i.source = 'event' and i.ref = ${eventRefOf(e)} and t.assignment_id = ${e}.assignment_id)`;
 
-/** An assignment's bound refs: legacy `anchor` rows when present, else `[matter_id]` when bound to a matter, else `[]`. */
-export const anchorsOf = (db: Database, id: string) =>
+/** The standing intention assignment `id` was opened on (its `ins_…` anchor), or undefined: its matter is its `matter_id`. */
+export const intentionOf = (db: Database, id: string) =>
   db
     .query<{ step: string }, [string]>(
-      "select step from (select step, rowid as ord from anchor where assignment_id = ?1 union all select matter_id as step, 0 as ord from assignment where id = ?1 and matter_id is not null and not exists (select 1 from anchor where assignment_id = ?1)) order by ord"
+      "select step from anchor where assignment_id = ? and step like 'ins\\_%' escape '\\' order by rowid limit 1"
     )
-    .all(id)
-    .map((r) => r.step);
+    .get(id)?.step;
+
+/** Whether `s` is its agent's own assignment: no matter, no intention. */
+export const isOwnAssignmentOf = (
+  db: Database,
+  s: Pick<AssignmentRow, "id" | "matter_id">
+) => !s.matter_id && intentionOf(db, s.id) === undefined;
 
 /** The open assignment on the matter he chose, by its id (`matter_id`), if one is. */
 export const openAssignmentOfMatter = (db: Database, matter: string) =>
@@ -624,20 +644,23 @@ export function readStartFacts(
       id
     ),
     turn: one<{ begun_at: string | null }>(
-      "select begun_at from turn where assignment_id = ? order by id limit 1",
+      `select begun_at from turn where assignment_id = ? and ${DESK_RUN} order by id limit 1`,
       assignment?.id
     ),
   };
 }
 
-/** The runtime a start names, else its role's in the desk's settings (`roleRuntimes`), else the desk's default, else pi (`BUILT_IN_RUNTIME`). */
+/**
+ * The runtime a start names, else its role's in the desk's settings (`roleRuntimes`), else the desk's default, else the
+ * engine's own runtime (`runtimeOfEngine`).
+ */
 export const runtimeOf = (
   c: Pick<AgentChange, "runtime"> & { role?: AgentRole | null }
 ) =>
   c.runtime ??
   (c.role ? settings().desk?.roleRuntimes?.[c.role] : undefined) ??
   settings().desk?.defaultRuntime ??
-  BUILT_IN_RUNTIME;
+  runtimeOfEngine(settings().engine);
 
 /** The model and effort agent `a` runs with: its own, else its runtime's in the desk's settings, else the runtime's default (none). */
 export function modelOf(a: Pick<AgentRow, "effort" | "model" | "runtime">) {

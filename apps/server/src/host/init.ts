@@ -11,13 +11,14 @@ import {
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { clock } from "../core/clock";
-import type { Engine, RuntimeName, SourceName } from "../core/names";
+import type { SourceName } from "../core/names";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { systemZone } from "../core/platform";
 import { gitOut } from "../core/proc";
 import type { Settings } from "../core/settings";
 import { integrity, loadTruth } from "../memory/read-truth";
 import { noteZones, readZoneHere } from "../memory/zones";
+import type { SettingChange } from "./settings-gate";
 
 // A new install's data: the smallest truth that validates (only the owner), his zone from now on, and the data repo
 // the nightly commits to. Everything else is learned from his sources; goals, people and projects come when he says.
@@ -46,41 +47,39 @@ export function normalizePhone(raw: string): string | undefined {
 }
 
 /**
- * The settings an engine pick writes (`init --engine`, `ai <choice>`): OpenRouter alone needs no Claude sign-in, with
- * `both` the desk runs on Claude while memory runs on OpenRouter, and OpenRouter/both seed a default monthly spend cap
- * when none is set yet.
+ * The settings an engine pick changes (`init --engine`, `ai <choice>`), through the gate: the desk on; OpenRouter alone
+ * needs no Claude sign-in (the desk's runtime follows the engine); with `both` the desk runs on Claude while memory runs
+ * on OpenRouter; OpenRouter and both seed a default monthly spend cap when none is set yet.
  */
-export function engineSettingsOf(
+export function engineChangesOf(
   choice: EngineChoice,
-  desk: Settings["desk"] = { runtimes: {} },
   budget?: Settings["budget"]
-) {
-  const engine: Engine = choice === "claude" ? "claude" : "openrouter";
-  const defaultRuntime: RuntimeName = choice === "openrouter" ? "pi" : "claude";
-  return {
+): SettingChange[] {
+  return [
+    { key: "desk", value: true },
+    { key: "engine", value: choice === "claude" ? "claude" : "openrouter" },
+    { key: "desk.defaultRuntime", value: choice === "both" ? "claude" : null },
     ...(choice !== "claude" && budget === undefined
-      ? { budget: { monthlyUsd: DEFAULT_OPENROUTER_BUDGET_USD } }
-      : {}),
-    desk: { ...desk, defaultRuntime },
-    engine,
-  };
+      ? [{ key: "budget.monthlyUsd", value: DEFAULT_OPENROUTER_BUDGET_USD }]
+      : []),
+  ];
 }
 
-/** Settings written once by `life init`: engine/desk/budget plus default zero-setup sources and memory language. */
-export function initialSettingsOf(
+/** What `life init` changes once: the engine's, the zero-setup sources and the memory language. */
+export function initialChangesOf(
   choice: EngineChoice,
-  before: Pick<Settings, "budget" | "desk" | "sources">,
+  before: Pick<Settings, "budget" | "sources">,
   language?: string
-) {
+): SettingChange[] {
   const sources = [
     ...before.sources,
     ...DEFAULT_SOURCES.filter((s) => !before.sources.includes(s)),
   ];
-  return {
-    ...engineSettingsOf(choice, before.desk, before.budget),
-    ...(language ? { memoryLanguage: language } : {}),
-    sources,
-  };
+  return [
+    ...engineChangesOf(choice, before.budget),
+    ...(language ? [{ key: "memoryLanguage", value: language }] : []),
+    { key: "sources", value: sources },
+  ];
 }
 
 /** One row of a truth/ list: a JSON flow mapping, which is YAML. */

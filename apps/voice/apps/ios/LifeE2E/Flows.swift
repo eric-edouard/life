@@ -9,7 +9,7 @@ import XCTest
         launch("S1", paired: nil, open: Self.link("a", code: "ABC234"))
         appears(element(AID.pairConfirm), "the pairing turn")
         tap(AID.pairConfirm)
-        tap(AID.pairDone)
+        // Paired moves on by itself.
         appears(field, "the thread")
         let steps = calls().compactMap { ($0["authorize"] ?? $0["token"] ?? $0["tool"]) as? String }
         // Signed in, the thread is the first read (the catalog's and integrations' follow it).
@@ -32,6 +32,104 @@ import XCTest
         XCTAssertTrue(
             calls().contains { $0["origin"] as? String == "a" && $0["tool"] as? String == "ask_main_session" })
         XCTAssertFalse(calls().contains { $0["origin"] as? String == "b" && $0["tool"] != nil })
+    }
+}
+
+/// MS1: the two tabs (spec §10.1, risk R5): no tab bar in onboarding; once paired, Life's thread first, Messaging a tap away.
+@MainActor final class MS1TabsOncePairedTests: FlowTest {
+    func testNoTabBarUntilPaired() {
+        launch("S1", paired: nil, open: Self.link("a", code: "ABC234"))
+        appears(element(AID.pairConfirm), "the pairing turn")
+        XCTAssertFalse(app.tabBars.firstMatch.exists, "no tab bar in onboarding")
+        tap(AID.pairConfirm)
+        appears(field, "the thread, on Life")
+        tap(AID.messagingTab)
+        appears(element(AID.messagingList), "the chat list")
+    }
+
+    func testColdLaunchLandsOnLife() {
+        launch("OP1")
+        appears(field, "the thread, on Life")
+        XCTAssertFalse(element(AID.messagingList).exists, "Messaging, not shown")
+        tap(AID.messagingTab)
+        appears(element(AID.messagingList), "the chat list, a tap away")
+    }
+}
+
+/// MS2: a `msg:` link in an answer still opens the message as evidence (one `fetch`), on Life: never Messaging's chat page
+/// (spec §9.1).
+@MainActor final class MS2MessageLinkKeepsEvidenceTests: FlowTest {
+    func testAMessageLinkOpensEvidence() {
+        launch("MS2")
+        askLife()
+        let link = app.links["in her message"]
+        appears(link, "the message's link")
+        link.tap()
+        poll("the message read") { self.calls().contains { $0["tool"] as? String == "fetch" } }
+        XCTAssertFalse(element(AID.messagingList).exists, "Messaging, not shown")
+        XCTAssertTrue(answers().isEmpty)
+    }
+}
+
+/// MS3: Messaging over the chat wire, from the server tests' reads (`read_chat_list_merged`, `read_chat_page`): the list's
+/// rows and the tab's badge; a `chat:` link in an answer, in a card's quote (its `kind` a conversation) and in a deep link
+/// each land on the chat page in Messaging (spec §9.1, case `chat-ref-in-answer-opens-page`'s flows).
+@MainActor final class MS3ChatWireTests: FlowTest {
+    static let ben = "chat:whatsapp|33600000001@s.whatsapp.net"
+
+    /// The chat page is up in Messaging, read once, its photo asked of `/chat-files/`; the held poll runs quiet.
+    private func landsOnTheChatPage() {
+        appears(element(AID.chatPage), "the chat page")
+        poll("the chat read") { self.calls().contains { $0["tool"] as? String == "read_chat_page" } }
+        poll("its photo asked") { self.calls().contains { $0["chatFile"] != nil } }
+        poll("the held poll") { self.calls().contains { $0["poll"] != nil } }
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "fetch" }, "never read as evidence")
+        // The page hides the tab bar; Back shows it was Messaging's.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        appears(element(AID.messagingList), "the chat list, under the chat page")
+    }
+
+    func testTheListShowsItsRowsAndTheBadge() {
+        launch("MS3")
+        appears(field, "the thread, on Life")
+        poll("the badge counts the unread chat") {
+            let tab = self.element(AID.messagingTab)
+            return tab.exists && (tab.value as? String)?.contains("1") == true
+        }
+        tap(AID.messagingTab)
+        appears(element(AID.messagingList), "the chat list")
+        appears(app.staticTexts["Dinner club"], "the group's row")
+        let rows = app.descendants(matching: .any).matching(identifier: AID.chatRow)
+        XCTAssertEqual(rows.count, 2, "Ben, his chats merged, and the group")
+        rows.firstMatch.tap()
+        landsOnTheChatPage()
+    }
+
+    func testAChatLinkInAnAnswerOpensTheChat() {
+        launch("MS3")
+        askLife()
+        let link = app.links["in your chat"]
+        appears(link, "the chat's link")
+        link.tap()
+        landsOnTheChatPage()
+    }
+
+    func testAChatLinkInACardOpensTheChat() {
+        launch("MS3")
+        let more = app.buttons["Show 2 more"]
+        appears(more, "the opening list's more")
+        more.tap()
+        tap(AID.askRow("dec_000000000019"))
+        let source = app.buttons["Ben, WhatsApp, 9 Dec"]
+        appears(source, "the quote's source, a button that opens the chat")
+        source.tap()
+        landsOnTheChatPage()
+    }
+
+    func testAChatDeepLinkOpensTheChat() {
+        let ref = Self.ben.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        launch("MS3", open: "life://open?ref=\(ref)")
+        landsOnTheChatPage()
     }
 }
 
@@ -199,13 +297,13 @@ import XCTest
         launch("C22")
         askLife("Plan the party")
         tap(AID.askRow(Self.ask))
-        let done = element(AID.askAnswer(Self.ask, "done-picks"))
+        let done = element(AID.askAnswer(Self.ask, "life.done-picks"))
         appears(done, "Done")
         XCTAssertTrue(element(AID.askAnswer(Self.ask, "park")).isSelected, "the recommended one, ticked")
         tap(AID.askAnswer(Self.ask, "beach"))
         XCTAssertTrue(element(AID.askAnswer(Self.ask, "beach")).isSelected)
         XCTAssertTrue(answers().isEmpty, "a tick answers nothing")
-        tap(AID.askAnswer(Self.ask, "done-picks"))
+        tap(AID.askAnswer(Self.ask, "life.done-picks"))
         poll("the answer reached Life") { !answers().isEmpty }
         XCTAssertEqual(answers().count, 1)
         XCTAssertEqual(answers()[0]["options"] as? [String], ["park", "beach"])
@@ -540,5 +638,36 @@ import XCTest
         appears(element(AID.voicesAnswer("else")), "the next voice")
         tap(AID.voicesAnswer("not-relevant"))
         appears(element(AID.askFailure("dec_000000000042")), "the reason it did not go")
+    }
+}
+
+/// M1: a Messaging filter pill, half off the row's edge, still takes a press by its label: it is a real button, and
+/// it scrolls whole into view (the gallery's sample).
+@MainActor final class M1FilterPillByLabelTests: FlowTest {
+    func testAFilterPillPressedByItsLabel() {
+        app.launchArguments = ["-catalog", "messaging"]
+        app.launch()
+        let telegram = app.buttons.matching(NSPredicate(format: "label == %@", "Telegram")).firstMatch
+        for _ in 0..<10 where !telegram.exists { app.swipeUp() }
+        appears(telegram, "the Telegram pill")
+        XCTAssertEqual(telegram.value as? String, "12 unread")
+        XCTAssertFalse(telegram.isSelected)
+        telegram.tap()
+        poll("Telegram picked") { telegram.isSelected }
+        poll("the picked pill whole on screen") { app.frame.contains(telegram.frame) }
+    }
+}
+
+/// M2: a chat page's open link sits under the bar, where a tap reaches it; on a phone without the app (the gallery
+/// counts every app as installed, the simulator has none), the tap leaves a quiet line naming the app.
+@MainActor final class M2ChatPageHeadLinkTests: FlowTest {
+    func testTheHeadsOpenLinkTakesATap() {
+        app.launchArguments = ["-catalog", "messaging"]
+        app.launch()
+        let link = app.descendants(matching: .any).matching(identifier: "Open in Telegram").firstMatch
+        for _ in 0..<10 where !link.exists { app.swipeUp() }
+        appears(link, "the chat page head's open link")
+        link.tap()
+        appears(app.staticTexts["Telegram isn't on this phone"], "the quiet line naming the app")
     }
 }

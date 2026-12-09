@@ -12,10 +12,10 @@ import {
   archiveDb,
   archivedMessageId,
   BRIDGED_CHAT_TABLES,
-  chatNameOf,
   DELETED_OF_SHOWN,
   messageDetailsOf,
   SHOWN_VERSIONS,
+  shownChatNameOf,
 } from "./archived";
 import { CALL_CONTEXT, withCalls } from "./bridge-calls";
 import { asReadOf, bridgeContextOf } from "./bridged";
@@ -540,7 +540,7 @@ function readChatList(
                 }
               : null,
             members,
-            name: chatNameOf(name),
+            name: shownChatNameOf(name),
           },
         ];
       };

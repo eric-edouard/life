@@ -7,6 +7,11 @@ options:
 packages:
   LifeKit:
     path: Kit
+  # lottie-ios (Airbnb, Apache 2.0): draws Messaging's Lottie stickers on the phone and reaches no network. The app's
+  # first third-party package, pinned exact (spec 2026-12-08-chats-tab §10.4).
+  Lottie:
+    url: https://github.com/airbnb/lottie-spm
+    exactVersion: 4.6.1
 settings:
   base:
     # The two settings to change to build under another team: every bundle id, the app group and the background
@@ -81,6 +86,7 @@ targetTemplates:
         product: LifeConnector
       - package: LifeKit
         product: ContextMarkdown
+      - package: Lottie
       # IrohLib inside: embedded once here, linked by the notification extensions.
       - package: LifeKit
         product: MacLinkFramework
@@ -120,14 +126,14 @@ targetTemplates:
           UIColorName: LaunchBg
           UIImageName: LaunchL
           UIImageRespectsSafeAreaInsets: false
-        # Lets the aura's turning (and any animation) run at the ProMotion screen's 120 Hz, not 60.
+        # Lets animations run at the ProMotion screen's 120 Hz, not 60.
         CADisableMinimumFrameDurationOnPhone: true
         UIAppFonts: [DMSans.ttf, DMSans-Italic.ttf]
         # Limited Photos access: don't offer to pick more photos on every launch.
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         CFBundleDevelopmentRegion: en
-        # A place opens in the maps apps the phone has (`MapsApp.offered`).
-        LSApplicationQueriesSchemes: [maps, comgooglemaps]
+        # A place opens in the maps apps the phone has (`MapsApp.offered`); a chat in its own app (`ChatOpenLink`).
+        LSApplicationQueriesSchemes: [maps, comgooglemaps, whatsapp, tg, instagram, fb-messenger, line, linkedin, sms, messages]
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
 targets:
@@ -168,6 +174,9 @@ targets:
         # Life's pushes at the level urgent (`levelOf`, decision-push.ts): without it iOS lowers them to active.
         com.apple.developer.usernotifications.time-sensitive: true
         com.apple.developer.healthkit: true
+        # App Attest proves the install for the web address (`LifeStore.proveWebAddress`). Ad hoc builds use it as
+        # written (development); the relay takes both environments.
+        com.apple.developer.devicecheck.appattest-environment: development
   # Slim side-by-side dev variant (`scripts/install-phone-ota.ts --dev`): phone app only (no Watch or extensions), isolated
   # bundle id and URL scheme (`life-dev://`), Pendant Bluetooth off so it never competes with the daily-driver app.
   LifeDev:

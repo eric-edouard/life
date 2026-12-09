@@ -2,7 +2,8 @@ import ContextMarkdown
 import LifeConnector
 import SwiftUI
 
-// Life's words and its answer blocks, as components: Markdown in the app's type, then a document, a phrase, a place and a table.
+// Life's words as components: Markdown in the app's type and a quote's source row. Life's answer blocks are the app's
+// `DesignSystem/*Block.swift`, each mirroring its library drawing.
 
 /// Markdown as `ContextMarkdown` reads it, drawn in the app's type. Its words are `SelectableText`, a run of text blocks
 /// to each view, so a long press selects in place across paragraphs and lists; a quote or code block selects on its own

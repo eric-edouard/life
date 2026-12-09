@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
-import { DAY, iso } from "../core/clock";
+import { clock, DAY, iso } from "../core/clock";
 import { setSettings } from "../core/settings";
 import { EVENT_CHANNELS, type EventChannel } from "../events/event-channels";
 import { matcherOf } from "../events/event-match";
@@ -9,6 +9,7 @@ import {
   decisionCursorOf,
   pollDecisions,
 } from "../events/events";
+import { decisionOfAgentQuestion } from "../memory/decisions/agent-question-card";
 import {
   DECISIONS,
   doneSeenByOf,
@@ -691,4 +692,40 @@ test("a payment's text for waits is its merchant, category and note, the empty o
     text_matches: "^transfer$",
   });
   expect(event && isMatch?.(event.matchable)).toBe(true);
+});
+
+test("qr-other-amount-not-watched: a PromptPay code asking another amount than the card's is shown so and never watched", async () => {
+  const code = (amount: string) => ({
+    kind: "qr",
+    payload: `00020101021229370016A00000067701011101130066812345678530376454${String(amount.length).padStart(2, "0")}${amount}5802TH`,
+    source: "their WhatsApp of Tue",
+  });
+  const same = await transfer({ needs: [...NEEDS, code("4500.00")] });
+  const other = await transfer({ needs: [...NEEDS, code("4800.50")] });
+  const cardOf = (id: string) =>
+    agentQuestionsNow().find((d) => d.id === id) as NonNullable<
+      ReturnType<typeof agentQuestionsNow>[number]
+    >;
+  expect(doneSeenByOf(cardOf(same.id))).toBe("payment");
+  expect(doneSeenByOf(cardOf(other.id))).toBe("tap");
+  expect(needsShownOf(cardOf(same.id).needs).at(-1)).toMatchObject({
+    asks: "4,500 THB",
+  });
+  expect(needsShownOf(cardOf(same.id).needs).at(-1)).not.toHaveProperty(
+    "asksOther"
+  );
+  expect(needsShownOf(cardOf(other.id).needs).at(-1)).toMatchObject({
+    asks: "4,800.50 THB",
+    asksOther: true,
+  });
+  // A `maybe` it held from before is no longer put to him, and the watcher never looks for it.
+  recordDoneSeen(other.id, {
+    eventId: "payments:nameless",
+    payee: "Result of Funds Transfer",
+    state: "maybe",
+  });
+  expect(decisionOfAgentQuestion(cardOf(other.id)).doneSeen).toBeNull();
+  booked = [payment({ amount: -4800.5 })];
+  await lookForPaymentsDone(clock().getTime() + 40 * 60_000);
+  expect(cardOf(other.id).state).toBe("open");
 });

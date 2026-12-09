@@ -4,6 +4,7 @@ import { answerIconOf } from "../records/answer-icon";
 import { AppointmentId } from "../records/appointment";
 import {
   EpisodeId,
+  InstructionId,
   SUBJECT_PREFIX,
   SubjectRef,
   UnitId,
@@ -11,6 +12,7 @@ import {
 import { LedgerEntry } from "../records/ledger-entry";
 import { MatterId } from "../records/matter";
 import { ObservationId } from "../records/observation";
+import { shownChatNameOf } from "../sources/archived";
 import { parseTurnRef } from "../sources/voice-server/voice-turns";
 import { AgentQuestionId } from "./decisions/agent-question-lines";
 import { isAskPage } from "./decisions/decision-request";
@@ -29,6 +31,7 @@ export type Ref = { id: string } & (
   | { kind: "conversation" }
   | { kind: "episode" }
   | { kind: "file"; file: string }
+  | { kind: "instruction" }
   | { kind: "matter"; thread?: { before?: string; matter: string } }
   | { kind: "message"; message: string; source: SourceName }
   | { kind: "observation" }
@@ -44,6 +47,15 @@ const LIFE = "life:";
 /** A matter's thread: `<matter or step id>/thread[/before/<day>]` (`readMatterThread`). */
 const THREAD = /^([^/]+)\/thread(?:\/before\/([^/]+))?$/;
 const MESSAGE = "msg:";
+/** His entry on the Life thread, as a deletion names it: `thread:<id>`. */
+const THREAD_ENTRY = /^thread:([1-9]\d*)$/;
+/** A thread entry's ref, as a deletion names it. */
+export const threadEntryRefOf = (id: number) => `thread:${id}`;
+/** The thread entry a ref names (`threadEntryRefOf`), or none. Pure. */
+export const parseThreadEntryRef = (ref: string) => {
+  const n = THREAD_ENTRY.exec(ref)?.[1];
+  return n ? Number(n) : undefined;
+};
 /** A chat ref (glossary): `chat:<source>|<chat key>`, as Messaging, the connector and links name a chat. */
 const CHAT = "chat:";
 /** A chat ref of `source`'s chat `chat` (its chat key). */
@@ -71,6 +83,7 @@ const BY_FORM: {
     | "appointment"
     | "decision"
     | "episode"
+    | "instruction"
     | "matter"
     | "observation"
     | "unit";
@@ -78,6 +91,7 @@ const BY_FORM: {
   { is: (id) => AppointmentId.safeParse(id).success, kind: "appointment" },
   { is: (id) => AgentQuestionId.safeParse(id).success, kind: "decision" },
   { is: (id) => EpisodeId.safeParse(id).success, kind: "episode" },
+  { is: (id) => InstructionId.safeParse(id).success, kind: "instruction" },
   {
     is: (id) =>
       MatterId.safeParse(id).success ||
@@ -205,14 +219,26 @@ export const lifeLinksOf = (context: string | null) =>
     return "error" in r ? [] : [{ kind: r.kind, ref }];
   });
 
-/** A card as he is shown it: its `life:` links (`lifeLinksOf`) and each option's answer icon (`answerIconOf`), worked out when read. Pure. */
+/** A card as he is shown it: its `life:` links (`lifeLinksOf`), each option's answer icon (`answerIconOf`) and its draft's chat by a name, never an account id (`shownChatNameOf`), worked out when read. Pure. */
 export const shownCardOf = <
   O extends Parameters<typeof answerIconOf>[0],
-  C extends { context: string | null; options: readonly O[] },
+  C extends {
+    context: string | null;
+    draft?: { chat?: string; to?: string } | null;
+    options: readonly O[];
+  },
 >(
   card: C & { options: readonly O[] }
 ) => ({
   ...card,
+  ...(card.draft?.chat && card.draft.to
+    ? {
+        draft: {
+          ...card.draft,
+          to: shownChatNameOf(card.draft.to) ?? card.draft.to,
+        },
+      }
+    : {}),
   lifeLinks: lifeLinksOf(card.context),
   options: card.options.map((o) => {
     const icon = answerIconOf(o);
@@ -256,6 +282,7 @@ const DERIVED_KINDS = new Set<RefKind>([
   "ask",
   "decision",
   "episode",
+  "instruction",
   "observation",
   "person",
 ]);

@@ -36,10 +36,11 @@ export const WEBHOOK_SECRET = "whsec-test";
 // service built once per file never points past the newest change.
 /**
  * Undoes the newest migrations' schema on a disposable DB, for a test that runs the migrations after an earlier one
- * again: `spending`'s indexes and the voice note hearings' seconds (`isTableKept` false: the test drops that table
- * itself), and `dictation_heard`'s switch.
+ * again: `intelligence_runs_valid_updated`, `spending`'s indexes, the voice note hearings' seconds (`isTableKept`
+ * false: the test drops that table itself), and `dictation_heard`'s switch.
  */
 export function undoNewestMigrations(db: Db, isTableKept = true) {
+  db.run(sql.raw("drop index if exists intelligence_runs_valid_updated"));
   db.run(
     sql.raw("alter table processing_switches drop column dictation_heard")
   );
@@ -579,3 +580,16 @@ export async function roll(
   logChange(db, "conversation", id);
   await rolling.drain();
 }
+
+// The Mac helper's hello: its engines, the calls it still runs, and its ordered proof (now, and the last event it sent).
+export const macHello = (
+  engines: string[],
+  { lastSeq = 0, running = [] as string[] } = {}
+) =>
+  JSON.stringify({
+    at: clock().toISOString(),
+    engines,
+    lastSeq,
+    running,
+    type: "hello",
+  });

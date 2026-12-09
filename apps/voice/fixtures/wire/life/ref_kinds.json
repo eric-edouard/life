@@ -1,0 +1,158 @@
+[
+  {
+    "kind": "decision",
+    "part": null,
+    "ref": "dec_0123456789ab",
+    "thread": false
+  },
+  {
+    "kind": "observation",
+    "part": null,
+    "ref": "obs_0123456789ab",
+    "thread": false
+  },
+  {
+    "kind": "matter",
+    "part": null,
+    "ref": "matter_0123456789ab",
+    "thread": false
+  },
+  {
+    "kind": "matter",
+    "part": null,
+    "ref": "entry_0123456789ab",
+    "thread": false
+  },
+  {
+    "kind": "episode",
+    "part": null,
+    "ref": "ep_0123456789ab",
+    "thread": false
+  },
+  {
+    "kind": "unit",
+    "part": null,
+    "ref": "unit_0123456789ab",
+    "thread": false
+  },
+  {
+    "kind": "appointment",
+    "part": null,
+    "ref": "apt_0123456789ab",
+    "thread": false
+  },
+  {
+    "kind": "matter",
+    "part": null,
+    "ref": "matter_0123456789ab/thread",
+    "thread": true
+  },
+  {
+    "kind": "matter",
+    "part": null,
+    "ref": "obs_0123456789ab/thread/before/2026-10-01",
+    "thread": true
+  },
+  {
+    "kind": "person",
+    "part": "now",
+    "ref": "person:test-ana/now",
+    "thread": false
+  },
+  {
+    "kind": "person",
+    "part": "latest",
+    "ref": "person:test-ana/latest",
+    "thread": false
+  },
+  {
+    "kind": "person",
+    "part": "latest",
+    "ref": "person:test-ana/latest/before/2026-12-05",
+    "thread": false
+  },
+  {
+    "kind": "person",
+    "part": "reach",
+    "ref": "person:test-ana/reach",
+    "thread": false
+  },
+  {
+    "kind": "person",
+    "part": "year",
+    "ref": "person:test-ana/year/2024",
+    "thread": false
+  },
+  {
+    "kind": "person",
+    "part": "now",
+    "ref": "project:test-boat/now",
+    "thread": false
+  },
+  {
+    "kind": "person",
+    "part": "evidence",
+    "ref": "area:test-health/evidence",
+    "thread": false
+  },
+  {
+    "kind": "message",
+    "part": null,
+    "ref": "msg:whatsapp|wa-1",
+    "thread": false
+  },
+  {
+    "kind": "chat",
+    "part": null,
+    "ref": "chat:whatsapp|155@s.whatsapp.net",
+    "thread": false
+  },
+  {
+    "kind": "file",
+    "part": null,
+    "ref": "file:whatsapp:120@g.us/S1",
+    "thread": false
+  },
+  {
+    "kind": "payments",
+    "part": null,
+    "ref": "payments-days:2026-11-01/2026-11-30",
+    "thread": false
+  },
+  {
+    "kind": "slip",
+    "part": null,
+    "ref": "payment-slip:dec_0123456789ab",
+    "thread": false
+  },
+  {
+    "kind": "ask",
+    "part": null,
+    "ref": "ask/qr",
+    "thread": false
+  },
+  {
+    "kind": "turn",
+    "part": null,
+    "ref": "job-1:3@2026-10-14T10:06:00.000Z",
+    "thread": false
+  },
+  {
+    "kind": "conversation",
+    "part": null,
+    "ref": "claude:w1",
+    "thread": false
+  },
+  {
+    "kind": "conversation",
+    "part": null,
+    "ref": "fix:signed-out/whatsapp",
+    "thread": false
+  },
+  {
+    "kind": "conversation",
+    "part": null,
+    "ref": "move:matter_0123456789ab/step-1",
+    "thread": false
+  }
+]

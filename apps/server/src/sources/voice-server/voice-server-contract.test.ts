@@ -4,19 +4,19 @@ import { z } from "zod";
 import { Push } from "../../core/push";
 import { AppleHealthPage } from "../apple-health";
 import { VoiceNoteWords } from "../chat-voice-notes";
-import { Page } from "./voice-feed";
-import { Stays } from "./voice-places";
+import { Page } from "./voice-server-feed";
+import { Stays } from "./voice-server-places";
 import { Recorded } from "./voice-server-recorded";
 import { Hits } from "./voice-server-search";
-import { VoiceSpending } from "./voice-server-spending";
-import { VoiceServerStatus } from "./voice-server-status";
-import { Transcript } from "./voice-server-transcript";
 import {
   Clip,
   ConversationAnswer,
   NamingQueueItem,
   Voices,
-} from "./voice-speakers";
+} from "./voice-server-speakers";
+import { VoiceSpending } from "./voice-server-spending";
+import { VoiceServerStatus } from "./voice-server-status";
+import { Transcript } from "./voice-server-transcript";
 
 // The voice server's published contract, in this repo, kept current by the gate's openapi step.
 const CONTRACT = join(
@@ -170,8 +170,12 @@ test("Life reads lifelog's API with the contract's nullability: a field lifelog 
       defs,
       "apple-health"
     ),
-    // Not /status: its contract leaves pendant and phoneHeartbeat untyped, so VoiceServerStatus takes each field as
-    // optional and nullable (tested below) and there is nothing to compare.
+    ...drift(
+      ours(VoiceServerStatus),
+      answer("/status/live", "get"),
+      defs,
+      "status-live"
+    ),
   ]).toEqual([]);
 });
 
@@ -196,7 +200,7 @@ test("a push Life asks the voice server for is the contract's: every kind read, 
 });
 
 test("the phone's zone comes from a field lifelog's heartbeat contract holds: `timeZone`", async () => {
-  // `/status` leaves `phoneHeartbeat` untyped, so the drift check above can't see it: the heartbeat's own schema can.
+  // Heartbeat's own schema names `timeZone`, matching what `VoiceServerStatus` reads from `/status/live`.
   const api = JSON.parse(await Bun.file(CONTRACT).text());
   const beat = api.components.schemas.HeartbeatUpload.properties;
   expect(beat.timeZone.type).toBe("string");

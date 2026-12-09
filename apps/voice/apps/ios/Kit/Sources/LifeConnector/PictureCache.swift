@@ -4,12 +4,13 @@ import Observation
 /// The pictures people and organizations show (`read_person_pictures`), on disk by id in the app group's caches, where
 /// they have always been kept. An id names one picture's bytes, so a kept file is never stale
 /// and is kept for good (the system may clear caches; a picture then comes again). Only the app fetches (`api`).
+/// With no `directory`, pictures are held in memory only: a group chat's own picture never reaches the phone's disk (S1).
 @MainActor @Observable
 public final class PictureCache {
     /// The pictures on hand, by id: what a disc draws.
     public private(set) var shown: [String: Data] = [:]
 
-    @ObservationIgnored private let directory: URL
+    @ObservationIgnored private let directory: URL?
     @ObservationIgnored private let api: (any LifeAPI)?
     /// Ids asked of Life since launch, so a picture Life does not have is asked once, not on every read.
     @ObservationIgnored private var asked: Set<String> = []
@@ -17,7 +18,7 @@ public final class PictureCache {
     /// At most this many ids in one call (`MAX_IDS`, `host/http/tools/memory-read-tools.ts`).
     static let batch = 64
 
-    public init(directory: URL, api: (any LifeAPI)? = nil) {
+    public init(directory: URL?, api: (any LifeAPI)? = nil) {
         self.directory = directory
         self.api = api
     }
@@ -28,7 +29,11 @@ public final class PictureCache {
     public func want(_ ids: some Sequence<String>, while isCurrent: () -> Bool = { true }) async {
         var missing: [String] = []
         for id in Set(ids) where shown[id] == nil && !asked.contains(id) && Self.isPictureID(id) {
-            if let data = try? Data(contentsOf: file(id)) { shown[id] = data } else { missing.append(id) }
+            if let file = file(id), let data = try? Data(contentsOf: file) {
+                shown[id] = data
+            } else {
+                missing.append(id)
+            }
         }
         guard let api, !missing.isEmpty, isCurrent() else { return }
         asked.formUnion(missing)
@@ -41,9 +46,11 @@ public final class PictureCache {
                 if isCurrent() { asked.subtract(ids) }
                 continue
             }
-            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            if let directory {
+                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            }
             for picture in read.pictures where ids.contains(picture.id) {
-                try? picture.data.write(to: file(picture.id), options: .atomic)
+                if let file = file(picture.id) { try? picture.data.write(to: file, options: .atomic) }
                 shown[picture.id] = picture.data
             }
         }
@@ -53,7 +60,7 @@ public final class PictureCache {
     /// whichever Life sent them.
     public func forgetAsked() { asked = [] }
 
-    private func file(_ id: String) -> URL { directory.appending(path: id + ".jpg") }
+    private func file(_ id: String) -> URL? { directory?.appending(path: id + ".jpg") }
 
     /// A picture's id is its bytes' digest, 32 hex digits: never a path.
     private static func isPictureID(_ id: String) -> Bool { id.count == 32 && id.allSatisfy(\.isHexDigit) }

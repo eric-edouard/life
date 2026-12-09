@@ -137,10 +137,10 @@ test("switches and selections expose their values, and folding exposes expansion
   expect(native("ThreadComponents")).toContain(
     'isOpen ? "Expanded" : "Collapsed"'
   );
+  // A row's switch is the system's Toggle, which exposes its title, value and switch trait itself.
   expect(native("Pieces")).toContain(
-    '.accessibilityValue(isOn ? "On" : "Off")'
+    "Toggle(title, isOn: Binding(get: { isOn }, set: set))"
   );
-  expect(native("Pieces")).toContain(".accessibilityAddTraits(.isToggle)");
   expect(native("AskComponents")).toContain(
     ".accessibilityAddTraits(choice == selection ? .isSelected : [])"
   );

@@ -53,12 +53,14 @@ import { EVENT_CHANNELS } from "./event-channels";
 import { type Matchable, matcherOf, unknownInFilterOf } from "./event-match";
 import { windowRefusalOf } from "./wait-filters";
 
-// Events: what an agent can wait for, MCP's Events extension (SEP-3415, a draft; `io.modelcontextprotocol/events`),
-// served by poll only. The agent picks its own arguments and Life matches them by code. An event is computed when it
+// Events: what an agent can wait for, MCP's Events extension (SEP-3415; `io.modelcontextprotocol/events`),
+// served by poll and push (`DELIVERY`), never webhook. The agent picks its own arguments and Life matches them by code. An event is computed when it
 // is polled, from each source's own order (`incoming`), or from the decisions as they stand (`agentQuestionsNow`): Life
 // stores nothing for it, and the agent keeps its cursor.
 
 export const EVENTS = "io.modelcontextprotocol/events";
+/** How every event of Life's is delivered: polled (`events/poll`) or pushed on a stream (`events/stream`), never to a webhook. */
+export const DELIVERY = ["poll", "push"];
 export const MESSAGE_RECEIVED = "message.received";
 /** A decision the caller asked got his answer, lapsed unanswered at its deadline, or was withdrawn because he answered in its draft's chat himself: the follow-through to its asker. */
 export const DECISION_ANSWERED = "decision.answered";
@@ -88,8 +90,8 @@ export const IMPORT_PAUSED = "import.paused";
 export const MATTER_HANDED_BACK = "matter.handed_back";
 /** A T3 thread of a matter's coding step changed (its run ended, a question, a pull request's state): the desk's event alone, facts only (`desk/t3/t3-thread.ts`). */
 export const T3_THREAD_CHANGED = "t3_thread.changed";
-/** His words the main session told one agent (`tell_agent`): the desk's event alone, facts only (where his words are, never them; `desk/main-session/spoken-ask-intake.ts`). */
-export const ASK_SPOKEN = "ask.spoken";
+/** His words the main session told one agent (`tell_agent`): the desk's event alone, facts only (where his words are, never them; `desk/main-session/spoken-and-told-ask-intake.ts`). */
+export const ASK_TOLD = "ask.told";
 /** The main session's question to an agent about its matter, and its turn's cause: the desk's event alone, woken like his answer (`desk/main-session/main-questions.ts`). */
 export const MAIN_QUESTION = "main_question";
 /** His reaction on an agent's late reply (`thread-entries.ts`, `react`), to the assignment whose turn wrote it: the desk's event alone, facts only (the entry, the ask it follows, his reaction). */
@@ -478,7 +480,7 @@ export function eventTypes() {
   return {
     events: [
       {
-        delivery: ["poll"],
+        delivery: DELIVERY,
         description:
           "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and his own by default; `from_me: false` for only others', `true` for only his own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait.",
         inputSchema: z.toJSONSchema(
@@ -493,7 +495,7 @@ export function eventTypes() {
         payloadSchema: z.toJSONSchema(MessagePayload),
       },
       ...Object.entries(DECISION_EVENT_OF).map(([name, { about }]) => ({
-        delivery: ["poll"],
+        delivery: DELIVERY,
         description: about,
         inputSchema: z.toJSONSchema(z.object({}).strict(), { io: "input" }),
         name,

@@ -24,8 +24,9 @@ export LIFE_OWNER_DATA_DIR="$HOME/Library/Application Support/Life/data"
    counts it again. It refuses to import over an install that has already started. Then open Life.
 3. Allow Life in Full Disk Access again. Your settings came with the export; check the sources you want are on.
 4. Give the secrets again: setup asks for the AI sign-in and voice's ElevenLabs key.
-5. Reach Life the same way as before ([connect](connect.md)). The new Mac has a new Tailscale name, so
-   [update the connector's address](connect.md) in Claude or ChatGPT and pair them again.
+5. Reach Life the same way as before ([connect](connect.md)). The new Mac has a new web address (or a new Tailscale
+   name): its keys never leave the old one. [Update the connector's address](connect.md) in Claude or ChatGPT and pair
+   them again.
 
 A message deleted for everyone while neither Mac's Life is running is not kept, so keep the gap between the two short.
 The first night on the new Mac reads the last 7 days again.

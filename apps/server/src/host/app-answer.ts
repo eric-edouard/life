@@ -1,5 +1,6 @@
 import { isOn } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
+import { settings } from "../core/settings";
 import { readOwner } from "../memory/read-truth";
 import { readVoiceSecrets } from "../sources/voice-server/voice-server-call";
 import { LOCAL_PORT } from "./http/http";
@@ -34,11 +35,12 @@ const ownerInfo = () => {
   }
 };
 
-/** What `life app` answers: whether Life is set up, whether a phone is paired, the status page the gateway serves on this Mac with the key that opens it (`localKey`), and the helper commands a host keeps running with how often it runs the nightly and restarts a stopped command (`supervisedOf`). */
+/** What `life app` answers: whether Life is set up, whether a phone is paired, the status page the gateway serves on this Mac with the key that opens it (`localKey`), and the helper commands a host keeps running with how often it runs the nightly and restarts a stopped command (`supervisedOf`), whether Life.app opens at login (`openAtLogin`) and whether its Sparkle looks for updates (`updateChecks`), both read at launch. */
 export function appAnswer() {
   const desk = isOn("desk");
   return {
     nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
+    openAtLogin: settings().openAtLogin !== false,
     owner: ownerInfo(),
     phonePaired: hasPairedPhone(),
     restartAfterSeconds: RESTART_AFTER_SECONDS,
@@ -49,5 +51,6 @@ export function appAnswer() {
       hasVoiceKey: hasVoiceKey(),
       windows: WINDOWS,
     }),
+    updateChecks: settings().updateChecks !== false,
   };
 }

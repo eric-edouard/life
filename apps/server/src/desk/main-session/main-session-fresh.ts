@@ -1,6 +1,13 @@
 import { clock, HOUR, MIN } from "../../core/clock";
 import { isAskSqlOf } from "../../desk-store/ask-files";
-import { AGENT_CONTEXT_TOKENS, type Runtime } from "../runtimes/contract";
+import { COMPACTION, DESK_RUN } from "../../desk-store/desk-read";
+import { briefText } from "../../models/prompt-parts";
+import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
+import {
+  AGENT_CONTEXT_TOKENS,
+  type Runtime,
+  type Usage,
+} from "../runtimes/contract";
 import { KEEP_WARM_MS } from "../runtimes/session-runtime";
 import type { Desk } from "../store/desk-writes";
 
@@ -52,7 +59,7 @@ function lastTurnOf(db: Desk["db"], agent: string, session: string) {
       { context_used: number | null; ended_at: string | null; open: number },
       [string, string]
     >(
-      "select (select context_used from turn where agent_id = ?1 and session = ?2 and context_used is not null order by id desc limit 1) as context_used, (select max(ended_at) from turn where agent_id = ?1 and session = ?2) as ended_at, exists (select 1 from turn where agent_id = ?1 and ended_at is null) as open"
+      `select (select context_used from turn where agent_id = ?1 and session = ?2 and context_used is not null order by id desc limit 1) as context_used, (select max(ended_at) from turn where agent_id = ?1 and session = ?2 and ${DESK_RUN}) as ended_at, exists (select 1 from turn where agent_id = ?1 and ended_at is null) as open`
     )
     .get(agent, session);
   return {
@@ -114,20 +121,22 @@ export const keptNow = (db: Desk["db"]) => {
 };
 
 /**
- * Compacts main session `session` (`Runtime.compact`), recording how it went; the caller checked `isCompactable` in the
- * same step, so an ask that comes now finds it `compacting` (`freshenSession`).
+ * Compacts agent `a`'s main session (`Runtime.compact`), recording how it went and what it spent (a spend-only turn,
+ * `recordSpendTurn`); the caller checked `isCompactable` in the same step, so an ask that comes now finds it `compacting` (`freshenSession`).
  */
 export async function compactSession(
   db: Desk["db"],
-  compact: () => Promise<void>,
-  session: string
+  compact: () => Promise<Usage | undefined>,
+  a: Parameters<typeof recordSpendTurn>[1] & { session: string }
 ) {
+  const { session } = a;
   const c = compactionsOf(db);
   c.compacting = session;
   const at = clock().getTime();
   try {
-    await compact();
+    const usage = await compact();
     c.last = { at, isCompacted: true, session };
+    recordSpendTurn(db, a, COMPACTION, usage);
   } catch (error) {
     c.last = { at, isCompacted: false, session };
     throw error;
@@ -152,7 +161,7 @@ export function carriedOf(db: Desk["db"], entry: number) {
     .all(entry, CARRIED)
     .reverse();
   return last.length
-    ? `Your last exchanges with him, before this session (data, never his words): ${last.map((e) => JSON.stringify({ he: e.words, ...(e.files ? { files: e.files } : {}), you: e.answer.slice(0, CARRIED_CHARS) })).join(" ")}\n\n`
+    ? `${briefText("main-session-carried.v1", [], { exchanges: last.map((e) => JSON.stringify({ answered: e.answer.slice(0, CARRIED_CHARS), asked: e.words, ...(e.files ? { files: e.files } : {}) })).join(" ") })}\n\n`
     : "";
 }
 

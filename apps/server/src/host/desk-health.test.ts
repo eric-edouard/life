@@ -33,10 +33,10 @@ const running = matter("a");
 const done = matter("b", { open: false, status: "done" });
 const book = [running, done];
 const find = matterFinderOf(book);
-const agent = (id: string, status: string, steps: string[]) => ({
+const agent = (id: string, status: string, matterId: string) => ({
   id,
+  matter: { id: matterId },
   status,
-  steps,
 });
 const hold = (
   agentId: string,
@@ -57,9 +57,9 @@ test("an active agent whose matter is not running is an oddity; a stopped one, o
   expect(
     activeOnIdleMatterOf(
       [
-        agent("agt_1", "waiting", ["obs_b"]),
-        agent("agt_2", "stopped", ["obs_b"]),
-        agent("agt_3", "running", ["obs_a"]),
+        agent("agt_1", "waiting", "b"),
+        agent("agt_2", "stopped", "b"),
+        agent("agt_3", "running", "a"),
       ],
       find
     )
@@ -87,9 +87,9 @@ test("a stopped agent on a running matter is an oddity", () => {
   expect(
     stoppedOnRunningOf(
       [
-        agent("agt_1", "stopped", ["obs_a"]),
-        agent("agt_2", "stopped", ["obs_b"]),
-        agent("agt_3", "waiting", ["obs_a"]),
+        agent("agt_1", "stopped", "a"),
+        agent("agt_2", "stopped", "b"),
+        agent("agt_3", "waiting", "a"),
       ],
       find
     ).map((r) => r.name)
@@ -182,10 +182,7 @@ test("an agent on the matter he chose, sharing its step with a done one, is at w
     matter("over", { open: false, status: "done", steps: shared }),
     matter("chosen", { steps: shared }),
   ]);
-  const on = {
-    ...agent("agt_1", "waiting", ["obs_shared"]),
-    matter: { id: "chosen" },
-  };
+  const on = agent("agt_1", "waiting", "chosen");
   expect(activeOnIdleMatterOf([on], tied)).toEqual([]);
   expect(
     decisionOnIdleMatterOf(
@@ -200,8 +197,8 @@ test("an agent on the matter he chose, sharing its step with a done one, is at w
       tied
     )
   ).toEqual([]);
-  // With no matter chosen, the done one is found: the oddity the pick prevents.
-  expect(activeOnIdleMatterOf([{ ...on, matter: null }], tied)).toHaveLength(1);
+  // With no matter, it holds none: no oddity.
+  expect(activeOnIdleMatterOf([{ ...on, matter: null }], tied)).toEqual([]);
 });
 
 test("the people rows: a guess with no live evidence, a changed person with no handle, a changed organization with nobody, a link whose year ran out since the last night or that changed and has", () => {

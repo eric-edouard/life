@@ -63,16 +63,42 @@ export function readVoiceServerConfig() {
   return { token: voiceServerToken() ?? "", url: voiceServerUrl() ?? "" };
 }
 
+/** The reads Life sends a body to: POST, yet they change nothing the voice server keeps for the owner. */
+const READS_BY_POST = ["/search", "/voice-notes/transcript"];
+
 /**
- * GET `path`, or send `body` to it (POST unless `method` says otherwise): JSON, or bytes as they are when `type` names
- * them. A refusal throws with its `status`.
+ * Every write Life makes to the voice server, as `METHOD /path/{param}` from its contract (`openapi.json`); any other is
+ * refused before it is sent. A new write adds its line here.
  */
-export async function call(
+export const VOICE_SERVER_WRITES = [
+  "POST /people/{id}/merge",
+  "PATCH /people/{id}",
+  "PUT /transcripts/{jobId}/speakers/{speakerLabel}",
+  "PUT /conversations/{id}/title",
+  "POST /naming-queue/answer",
+  "POST /notifications",
+  "PUT /switches",
+  "PUT /vocabulary",
+];
+// Twin of the voice server's `opening` (apps/voice/apps/server/src/app.ts): a `{param}` is one path segment. Copied, since
+// Life reads the voice server only through its contract.
+const WRITE_PATTERNS = VOICE_SERVER_WRITES.map(
+  (r) => new RegExp(`^${r.replaceAll(/\{[^}]+\}/g, "[^/]+")}$`)
+);
+const routeOf = (path: string) => path.split("?")[0] ?? path;
+
+interface Sent {
+  body?: unknown;
+  timeoutS?: number;
+  /** The body's content type when it is bytes as they are. */
+  type?: string;
+}
+
+/** Sends `body` (JSON, or bytes as they are when `type` names them) or nothing; a refusal throws with its `status`. */
+async function send(
+  method: string,
   path: string,
-  timeoutS = 60,
-  body?: unknown,
-  method = body === undefined ? "GET" : "POST",
-  type = "application/json"
+  { body, timeoutS = 60, type = "application/json" }: Sent
 ) {
   const { url, token } = readVoiceServerConfig();
   const res = await fetch(`${url}${path}`, {
@@ -89,21 +115,45 @@ export async function call(
   });
   if (!res.ok) {
     throw Object.assign(
-      new Error(`voice server ${method} ${path.split("?")[0]}: ${res.status}`),
+      new Error(`voice server ${method} ${routeOf(path)}: ${res.status}`),
       { status: res.status }
     );
   }
   return (await res.json()) as unknown;
 }
 
-export type Write = [method: string, path: string, body: unknown];
+/** One read: GET `path`, or POST `body` to one of the reads by POST. Writes go through `writeVoiceServer`. */
+export async function call(path: string, read: Sent = {}) {
+  if (read.body !== undefined && !READS_BY_POST.includes(routeOf(path))) {
+    throw new Error(
+      `voice server POST ${routeOf(path)}: not a read; writes go through writeVoiceServer`
+    );
+  }
+  return await send(read.body === undefined ? "GET" : "POST", path, read);
+}
 
-/** One write to the voice server, logged before and after: its body's field names, never their values or the voice server's answer. */
-export async function writeVoiceServer(...[method, path, body]: Write) {
+export interface Write {
+  body?: unknown;
+  method: "PATCH" | "POST" | "PUT" | "DELETE";
+  path: string;
+  timeoutS?: number;
+}
+
+/** One write of `VOICE_SERVER_WRITES`, logged before and after: its body's field names, never their values or the voice server's answer. */
+export async function writeVoiceServer({
+  body,
+  method,
+  path,
+  timeoutS,
+}: Write) {
+  const route = `${method} ${routeOf(path)}`;
+  if (!WRITE_PATTERNS.some((p) => p.test(route))) {
+    throw new Error(`voice server ${route}: not in VOICE_SERVER_WRITES`);
+  }
   refuseOutwardInCopy("a write to the voice server");
   const fields = body && typeof body === "object" ? Object.keys(body) : [];
   log("voice.write", { fields, method, path, phase: "before" });
-  const after = await call(path, 60, body, method);
+  const after = await send(method, path, { body, timeoutS });
   log("voice.write", { fields, method, path, phase: "after" });
   return after;
 }

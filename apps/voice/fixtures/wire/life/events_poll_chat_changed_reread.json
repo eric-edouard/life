@@ -1,0 +1,20 @@
+{
+  "cursor": "eyJkZWNpc2lvbnMiOiIiLCJmaWxlIjoiZmlsZV9tYWRlX3VwIiwibWFya3MiOjAsInN5bmMiOjB9",
+  "events": [
+    {
+      "data": {
+        "at": "2026-12-09T10:00:00.000Z",
+        "changes": ["reread"],
+        "chat": null,
+        "source": null
+      },
+      "eventId": "chat.changed:file_made_up:0:0:0",
+      "name": "chat.changed",
+      "timestamp": "2026-12-09T10:00:00.000Z"
+    }
+  ],
+  "hasMore": false,
+  "nextPollMs": 1000,
+  "resultType": "complete",
+  "truncated": false
+}

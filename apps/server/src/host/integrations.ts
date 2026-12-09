@@ -266,7 +266,7 @@ export interface Integration {
   backfill?: string;
   /** On a messaging integration: whether its bridge holds an active linked session (for WhatsApp, optional sending). */
   bridgeLinked?: boolean;
-  group: "ai" | "voice" | "sources" | "messaging" | "phone";
+  group: "ai" | "voice" | "sources" | "messaging";
   /** What a source holds, as one line: "48,000 messages since 2014". */
   holds?: string;
   /** "How far back" the AI's integration offers: the ranges, and the one he picked. */
@@ -514,6 +514,33 @@ const linesOf = (o: {
   return { ...(backfill ? { backfill } : {}), ...(holds ? { holds } : {}) };
 };
 
+/** Each source read on the Mac as an integration (bridged ones are networks'): the voice source is the pendant. */
+export const sourceIntegrationsOf = (
+  reads: IntegrationReads,
+  linesFor: (d: Descriptor) => {
+    backfill?: string;
+    holds?: string;
+  } = () => ({})
+) =>
+  SOURCES.filter(
+    (d) =>
+      d.integration &&
+      !d.bridge &&
+      appHere(d) &&
+      !(d.retired && !reads.on.has(d.name))
+  ).map((d) =>
+    integrationOf({
+      ...linesFor(d),
+      facts: integrationFactsOf(d, reads),
+      group: d.kind === "voice" ? "voice" : "sources",
+      icon: d.name,
+      id: d.kind === "voice" ? "pendant" : `source:${d.name}`,
+      isHiddenInSetup: isHiddenInSetupOf(d, reads),
+      name: d.label,
+      terms: d.integration as IntegrationTerms,
+    })
+  );
+
 /** Each messaging network as an integration: each bridged source, in NETWORKS order, its terms its network's. */
 export const networkIntegrationsOf = (
   reads: IntegrationReads,
@@ -675,24 +702,6 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
     name: "Google",
     terms: GOOGLE_TERMS,
   });
-  const sources = SOURCES.filter(
-    (d) =>
-      d.integration &&
-      !d.bridge &&
-      appHere(d) &&
-      !(d.retired && !reads.on.has(d.name))
-  ).map((d) =>
-    integrationOf({
-      ...linesFor(d),
-      facts: integrationFactsOf(d, reads),
-      group: d.kind === "voice" ? "voice" : "sources",
-      icon: d.name,
-      id: d.kind === "voice" ? "pendant" : `source:${d.name}`,
-      isHiddenInSetup: isHiddenInSetupOf(d, reads),
-      name: d.label,
-      terms: d.integration as IntegrationTerms,
-    })
-  );
   const paymentsRow = paymentsRead
     ? [
         integrationOf({
@@ -709,7 +718,7 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
     ai,
     voice,
     google,
-    ...sources,
+    ...sourceIntegrationsOf(reads, linesFor),
     ...paymentsRow,
     ...networkIntegrationsOf(reads, linesFor),
   ];

@@ -348,13 +348,10 @@ async function connectAll() {
     }
   }
   if (added.length > 0) {
-    const patch = {
-      sources: [
-        ...(S.settings.sources ?? []),
-        ...added.filter((a) => !(S.settings.sources ?? []).includes(a)),
-      ],
-    };
-    await writeSettings(patch);
+    await writeSetting("sources", [
+      ...(S.settings.sources ?? []),
+      ...added.filter((a) => !(S.settings.sources ?? []).includes(a)),
+    ]);
   }
   await readState();
   draw();
@@ -380,9 +377,15 @@ async function connectAnotherGoogle() {
   draw();
 }
 
-/** One settings write, checked whole by the helper; what it said when it refused is kept for the step that asked. */
-async function writeSettings(change) {
-  const wrote = await command(["settings", "set", JSON.stringify(change)]);
+/** One setting changed through the helper's gate, which keeps its defaults; what it said when it refused is kept for the step that asked. */
+async function writeSetting(key, value) {
+  const wrote = await command([
+    "settings",
+    "set",
+    key,
+    JSON.stringify(value),
+    "--setup",
+  ]);
   await readState();
   if (wrote.code !== 0) {
     S.saveWhy = wrote.error
@@ -400,7 +403,7 @@ async function readFrom() {
   if (!from) {
     return;
   }
-  if (!(await writeSettings({ backfillFrom: from }))) {
+  if (!(await writeSetting("backfillFrom", from))) {
     draw();
     return;
   }
@@ -413,7 +416,7 @@ async function startVoice() {
   await command(["voice", "language-mode", "scribe"]);
   const listed = S.settings.sources ?? [];
   if (!listed.includes("voice")) {
-    await writeSettings({ sources: [...listed, "voice"] });
+    await writeSetting("sources", [...listed, "voice"]);
   }
   go(1);
 }
@@ -646,7 +649,9 @@ async function saveOrigin() {
   const out = await command([
     "settings",
     "set",
-    JSON.stringify({ connector: { origin: parsed.origin } }),
+    "connector.origin",
+    JSON.stringify(parsed.origin),
+    "--setup",
   ]);
   if (out.code !== 0) {
     S.originWhy = out.error || "Life couldn't save that address.";

@@ -1,11 +1,20 @@
 // The one rule for where a conversation stands and why it waits, on its facts alone.
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { conversations, sources } from "@voice/db/schema";
+import { eq } from "drizzle-orm";
+import { logChange } from "./change-log";
 import {
+  conversationStates,
   type Facts,
   stateOf,
   type World,
   waitingOf,
 } from "./conversation-state";
+// biome-ignore lint/performance/noNamespaceImport: spied on to verify incremental fingerprint scoping
+import * as runs from "./runs";
+import { setSwitches } from "./switches";
+import { mapJob, seedTranscript, testDb } from "./testing";
 
 const facts = (f: Partial<Facts> = {}): Facts => ({
   busy: false,
@@ -70,4 +79,100 @@ test("waiting: its audio first, then the Mac's watermark, the phone, the summary
       world({ transcription: false })
     )
   ).toBeNull();
+});
+
+test("voice-conversation-states-scoped-due: incremental refresh updates open and touched conversations and skips untouched settled ones", () => {
+  const env = testDb();
+  try {
+    setSwitches(env.db, { ai: true, transcription: true });
+    const start = Date.parse("2026-12-09T10:00:00.000Z");
+    const sourceId = randomUUID();
+    env.db
+      .insert(sources)
+      .values({
+        heardThrough: new Date(start + 3_600_000),
+        id: sourceId,
+      })
+      .run();
+    const settledId = randomUUID();
+    const openId = randomUUID();
+    env.db
+      .insert(conversations)
+      .values([
+        {
+          captureEndedAt: new Date(start + 60_000),
+          captureStartedAt: new Date(start),
+          closedAt: new Date(start + 600_000),
+          id: settledId,
+          sourceId,
+        },
+        {
+          captureEndedAt: new Date(start + 180_000),
+          captureStartedAt: new Date(start + 120_000),
+          id: openId,
+          sourceId,
+        },
+      ])
+      .run();
+    const openJob = seedTranscript(env.db, [
+      { end: 5, speakerId: "speaker_0", start: 0, text: "hello" },
+    ]);
+    mapJob(env.db, openJob, [[start + 125_000, start + 130_000]]);
+    const states = conversationStates(env.db, {
+      creditsOut: () => false,
+      macAble: () => false,
+      macStuckSince: () => null,
+    });
+    const scopedCalls: (string[] | null)[] = [];
+    const origRunDue = runs.runDue;
+    const dueSpy = spyOn(runs, "runDue").mockImplementation((db, ids) => {
+      scopedCalls.push(ids);
+      return origRunDue(db, ids);
+    });
+    const now = new Date(start + 3_600_000);
+    try {
+      states.refresh(now);
+      const read = (id: string) =>
+        env.db.query.conversations
+          .findFirst({ where: eq(conversations.id, id) })
+          .sync();
+      expect(read(openId)?.waitingReason).toBe("macAway");
+      expect(read(settledId)?.waitingReason).toBeNull();
+      expect(scopedCalls).toEqual([null]);
+
+      // Incremental tick with no new changes: scopes runDue to open conversations only.
+      scopedCalls.length = 0;
+      states.refresh(now);
+      expect(read(openId)?.waitingReason).toBe("macAway");
+      expect(scopedCalls).toEqual([[openId]]);
+
+      // Touching the settled conversation with a new turn scopes runDue to open + touched only.
+      scopedCalls.length = 0;
+      const settledJob = seedTranscript(env.db, [
+        { end: 10, speakerId: "speaker_0", start: 0, text: "missed turn" },
+      ]);
+      mapJob(env.db, settledJob, [[start + 10_000, start + 20_000]]);
+      logChange(env.db, "conversation", [settledId]);
+      states.refresh(now);
+      expect(read(settledId)?.waitingReason).toBe("macAway");
+      expect(scopedCalls).toEqual([[openId, settledId]]);
+
+      // Once all conversations are settled and nothing changed (after the previous update's own change-log entry drains),
+      // incremental refresh skips runDue completely.
+      env.db
+        .update(conversations)
+        .set({ closedAt: now })
+        .where(eq(conversations.id, openId))
+        .run();
+      states.refresh(now);
+      scopedCalls.length = 0;
+      states.refresh(now);
+      expect(read(openId)?.waitingReason).toBe("macAway");
+      expect(scopedCalls).toEqual([]);
+    } finally {
+      dueSpy.mockRestore();
+    }
+  } finally {
+    env.drop();
+  }
 });

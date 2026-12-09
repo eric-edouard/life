@@ -11,11 +11,11 @@ import { type Desk, queue } from "../store/desk-writes";
 // going live) and puts a reaction on one (his, on an agent's late reply, also to that agent). The main session
 // writes its answers (`main-session.ts`); his deletions have their own writer (`thread-deletions.ts`).
 
-/** His ask as a new thread entry, with its files in his order: its id. */
 /** His screen as entry kept it with his ask (`openEntry` writes it), or nothing; its `title` is the open thing's, never his words. */
 export const screenOf = (stored: string | null | undefined) =>
   stored ? { screen: JSON.parse(stored) as MainSessionScreen } : {};
 
+/** His ask as a new thread entry, with its files in his order: its id. */
 export const openEntry = (db: Desk["db"], ask: MainSessionAsk) => {
   const entry = db.transaction(() => {
     const id = Number(
@@ -99,12 +99,23 @@ export const endEntryWith = (
   db: Desk["db"],
   entry: number,
   why: string,
-  isEnded: unknown
+  isEnded: boolean
 ) =>
   db.run(
     "update thread_entry set error = ?, answered_at = ? where id = ? and deleted_at is null",
     [why, isEnded ? clock().toISOString() : null, entry]
   );
+
+/** Records the cards the prompt of entry `entry` was told were posted (`postedSinceOf`), written as the prompt is built: a retry rewrites its own. */
+export const recordTold = (
+  db: Desk["db"],
+  entry: number,
+  told: readonly string[]
+) =>
+  db.run("update thread_entry set told = ? where id = ?", [
+    JSON.stringify(told),
+    entry,
+  ]);
 
 /**
  * Puts reaction `r` by `by` on entry `entry`'s words (Life's) or answer (his): one each, a new one replacing it, null

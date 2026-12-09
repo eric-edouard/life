@@ -15,6 +15,7 @@ const DOOR = "Root/OutsideThread.swift";
 const PRESENTS =
   /\.(sheet|fullScreenCover|popover|alert|confirmationDialog|inspector|fileImporter|fileExporter|photosPicker|quickLookPreview)\s*\(/;
 const LAYERS = /\.(overlay|safeAreaInset|safeAreaBar)\s*[({]/;
+const TAB_VIEW = /\bTabView\b/;
 const NOTICES = /\bNotices\(\)/;
 /** A line that only closes, continues or binds: no child of the block. */
 const NOT_A_CHILD = /^[}.]|^let /;
@@ -62,8 +63,8 @@ test("every OutsideThread case has a live caller", () => {
   for (const name of cases) {
     expect(
       allCode,
-      `OutsideThread.${name} must have a .open(.${name} caller`
-    ).toMatch(new RegExp(`\\.open\\(\\s*\\.${name}\\b`));
+      `OutsideThread.${name} must have a .open(.${name} or .replace(with: .${name} caller`
+    ).toMatch(new RegExp(`\\.(?:open\\(|replace\\(with:)\\s*\\.${name}\\b`));
   }
 });
 
@@ -73,13 +74,33 @@ test("the views holding the thread layer only its fixed frame", () => {
       .filter((line) => LAYERS.test(line))
       .map((line) => `${file}: ${line.trim()}`)
   );
-  // The thread's Liquid Glass top bar, the ask field (on each pushed page, then on the thread), edge glow, and his sent words' flight.
+  // The thread's Liquid Glass top bar, the ask field (on each pushed page, then on the thread), and his sent words' flight.
   expect(layered).toEqual([
+    "Root/RootView.swift: .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }",
     "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: 0) { topControls }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { askField }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { if case .file = page.what {} else { askField } }",
-    "Root/RootView.swift: .overlay { if aura.isOn { halo } }",
-    "Root/RootView.swift: .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }",
+  ]);
+});
+
+test("the system tab bar is RootView's alone, and the Messaging tab layers nothing over its list", () => {
+  const holders = files.filter((file) =>
+    code(file).some((line) => TAB_VIEW.test(line))
+  );
+  expect(holders).toEqual(["Root/RootView.swift"]);
+  expect(
+    code("Messaging/MessagingTab.swift").filter((line) => LAYERS.test(line))
+  ).toEqual([]);
+});
+
+test("a chat page layers exactly its '3 new' pill (23 Nov pick) and a lifted message (9 Dec ruling)", () => {
+  expect(
+    code("Messaging/ChatPage.swift")
+      .filter((line) => LAYERS.test(line))
+      .map((line) => line.trim())
+  ).toEqual([
+    ".overlay(alignment: .bottom) { newPill }",
+    ".overlay { if let focus { MessageFocus(focus) { lift(nil) }.transition(.opacity) } }",
   ]);
 });
 
@@ -165,6 +186,15 @@ test("external deep links close open modals before opening the target (deep-link
   expect(root).not.toMatch(MANUAL_REPLACE);
   const door = code("Root/OutsideThread.swift").join("\n");
   expect(door).toContain(
-    "func replace(with what: OutsideThread) {\n        closeAll(animated: false)\n        open(what, animated: false)\n    }"
+    "func replace(with what: OutsideThread) {\n        animate(false) { pages.replace(with: what) }\n    }"
+  );
+  // Every modal and the target tab's pages close (Life's for a modal target), a pushed target's tab is selected and kept
+  // as the launch tab's target (a modal has no tab), then it opens.
+  const pages = readFileSync(
+    join(APP, "../Kit/Sources/LifeConnector/Navigation/TabbedPages.swift"),
+    "utf8"
+  );
+  expect(pages).toContain(
+    "public func replace(with what: Page) {\n        let tab = what.isPushed ? what.tab ?? .life : .life\n        close(shown.filter { !$0.what.isPushed || $0.tab == tab })\n        if what.isPushed { selectedTab = tab; linkedTab = tab }\n        open(what)\n    }"
   );
 });

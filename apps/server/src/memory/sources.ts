@@ -18,7 +18,7 @@ import { notesSource } from "../sources/notes";
 import { phoneSource } from "../sources/phone";
 import { photosSource } from "../sources/photos";
 import { screenSource } from "../sources/screen";
-import { voiceSource } from "../sources/voice-server/voice-feed";
+import { voiceSource } from "../sources/voice-server/voice-server-feed";
 import { whatsappSource } from "../sources/whatsapp-source";
 import { agentSource } from "./agent-source";
 import { deletedEventsOf } from "./deletions";

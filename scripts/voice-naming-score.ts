@@ -38,7 +38,7 @@ import {
   type VoiceRow,
   voiceKey,
   voiceNamesOf,
-} from "@life/server/src/sources/voice-server/voice-speakers";
+} from "@life/server/src/sources/voice-server/voice-server-speakers";
 import {
   openStore,
   withStore,

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
@@ -10,11 +10,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RULES_HEADING } from "../../../core/names";
+import { untilAnswers } from "../../../core/proc";
 import { CODEX_HOME } from "../../../models/providers/codex";
+import {
+  TEST_LAUNCH_WITHIN_MS,
+  TEST_RUNTIME_TIMEOUT_MS,
+} from "../../test-support/test-launch";
 import { connectorReadsOf } from "../connector-reads";
 import { type Agent, READS_SERVER, type Update } from "../contract";
 import { doorOf } from "../door-keys";
-import { CODEX_GUARD_KEY, readCodexBlock } from "../host-sessions";
 import {
   approvalReplyOf,
   codexAppRuntime,
@@ -26,6 +30,9 @@ import {
   SECOND_LIFE_CODEX,
 } from "./codex-app-runtime";
 import { codexServerOf } from "./codex-server";
+import { CODEX_GUARD_KEY, readCodexBlock } from "./codex-sessions";
+
+setDefaultTimeout(TEST_RUNTIME_TIMEOUT_MS);
 
 const agent: Agent = {
   door: doorOf("agt_0123456789ab"),
@@ -75,6 +82,8 @@ let activeTurn = null;
 let buffer = "";
 process.stdin.setEncoding("utf8");
 const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
+// Its input's end is Life closing it: a test waits on this line, never on a clock.
+process.stdin.on("end", () => existsSync(log) && appendFileSync(log, JSON.stringify({ agent: process.env.LIFE_DESK_AGENT, msg: { method: "<end>" } }) + "\\n"));
 process.stdin.on("data", (chunk) => {
   buffer += chunk;
   const lines = buffer.split("\\n");
@@ -94,6 +103,10 @@ process.stdin.on("data", (chunk) => {
       }
       send(started);
     } else if (msg.method === "thread/resume") {
+      if (existsSync(${JSON.stringify(join(fakeDir, "resume-replays-none"))})) {
+        send({ id: msg.id, result: { thread: { id: msg.params.threadId } } });
+        continue;
+      }
       // Simulate lifetime cumulative thread totals replayed from rollout during thread/resume.
       cumInput = 1000;
       cumCached = 200;
@@ -142,6 +155,12 @@ process.stdin.on("data", (chunk) => {
       }
       send({ method: "turn/started", params: { threadId: t.threadId, turn: { id: t.turnId, status: "inProgress" } } });
       send({ method: "item/completed", params: { item: { id: "c1", type: "contextCompaction" }, ...t } });
+      // Its summary's tokens, on the thread's running total as any turn's.
+      if (!existsSync(${JSON.stringify(join(fakeDir, "compact-spends-none"))})) {
+        cumInput += 500;
+        cumOutput += 40;
+      }
+      send({ method: "thread/tokenUsage/updated", params: { threadId: t.threadId, tokenUsage: { total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId: t.turnId } });
       send({ method: "turn/completed", params: { threadId: t.threadId, turn: { error: null, id: t.turnId, status: "completed" } } });
     } else if (msg.method === "turn/steer") {
       send({ id: msg.id, result: {} });
@@ -275,7 +294,7 @@ test("approvalReplyOf accepts for own Life and declines all approvals for second
 });
 
 test("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, and LIFE_DESK_AGENT against fake app-server", async () => {
-  const rt = codexAppRuntime(false, 5000, 5000, {
+  const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
     readProgram: () => fakeCodex,
   });
 
@@ -390,7 +409,7 @@ test("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, a
 
 test("two agents' threads share one server, each hears only its own, and a closed one is unsubscribed while the other runs on", async () => {
   writeFileSync(logFile, "");
-  const rt = codexAppRuntime(false, 5000, 5000, {
+  const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
     readProgram: () => fakeCodex,
   });
   const other: Agent = {
@@ -436,40 +455,72 @@ test("two agents' threads share one server, each hears only its own, and a close
   await rt.stop(b.ref);
 });
 
+/** Waits for the fake server tagged `tag` to log its input's end: Life has closed it, so its requests reject. */
+const untilClosed = (tag: string) =>
+  untilAnswers(
+    async () =>
+      readFileSync(logFile, "utf8").includes(
+        JSON.stringify({ agent: tag, msg: { method: "<end>" } })
+      ) || undefined,
+    `${tag}'s close`,
+    TEST_LAUNCH_WITHIN_MS,
+    10
+  );
+
 test("a server let go once idle is never handed out again, and a request to it rejects at once", async () => {
   const serverOf = codexServerOf(
-    () => Promise.resolve({ command: [fakeCodex, "app-server"], env: {} }),
+    () =>
+      Promise.resolve({
+        command: [fakeCodex, "app-server"],
+        env: { LIFE_DESK_AGENT: "idle-let-go" },
+      }),
     () => ({ result: {} }),
     10,
-    5000
+    TEST_LAUNCH_WITHIN_MS
   );
   const one = await serverOf();
-  await Bun.sleep(30);
+  await untilClosed("idle-let-go");
   await expect(one.request("thread/start", {})).rejects.toThrow("exited");
   expect(await serverOf()).not.toBe(one);
+});
+
+test("a server that dies as it starts says its exit code", async () => {
+  const dies = join(tmpdir(), `codex-dies-${process.pid}`);
+  writeFileSync(dies, "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+  const serverOf = codexServerOf(
+    () => Promise.resolve({ command: [dies, "app-server"], env: {} }),
+    () => ({ result: {} }),
+    10,
+    TEST_LAUNCH_WITHIN_MS
+  );
+  await expect(serverOf()).rejects.toThrow("code 3, signal null");
 });
 
 // Regression case codex-idle-closes-starting-server (5 Dec 2026): the idle timer armed at launch closed the server under a
 // slow `thread/start` ("codex app-server exited" on a loaded Mac).
 test("a request in flight keeps the server warm: a thread slower to start than its idle wait still starts (#2203)", async () => {
   const serverOf = codexServerOf(
-    () => Promise.resolve({ command: [fakeCodex, "app-server"], env: {} }),
+    () =>
+      Promise.resolve({
+        command: [fakeCodex, "app-server"],
+        env: { LIFE_DESK_AGENT: "warm-in-flight" },
+      }),
     () => ({ result: {} }),
     10,
-    5000
+    TEST_LAUNCH_WITHIN_MS
   );
   const s = await serverOf();
   expect(await s.request("thread/start", { slow: true })).toMatchObject({
     thread: { id: "thr_1" },
   });
   expect(await serverOf()).toBe(s);
-  await Bun.sleep(30);
+  await untilClosed("warm-in-flight");
   await expect(s.request("thread/start", {})).rejects.toThrow("exited");
 });
 
 const TURN_ID = /^turn_/;
 test("a steer goes into the running turn by `turn/steer`, even right after launch, before `turn/start` names it; never a new turn", async () => {
-  const rt = codexAppRuntime(false, 5000, 5000, {
+  const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
     readProgram: () => fakeCodex,
   });
   // Thread ids repeat across this file's servers: only what this test sent.
@@ -506,8 +557,9 @@ test("a steer goes into the running turn by `turn/steer`, even right after launc
   await rt.stop(s.ref);
 });
 
-test("Codex is blocked while its home is signed out (`codex login status`), and compacts a thread by `thread/compact/start` once its compaction item came", async () => {
-  const rt = codexAppRuntime(false, 5000, 5000, {
+test("Codex is blocked while its home is signed out (`codex login status`), and compacts a thread by `thread/compact/start` once its compaction item came, with what it spent (codex-compaction-tokens-uncounted)", async () => {
+  const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
+    probeWithin: TEST_LAUNCH_WITHIN_MS,
     readProgram: () => fakeCodex,
   });
   expect(await rt.block()).toBeUndefined();
@@ -521,7 +573,28 @@ test("Codex is blocked while its home is signed out (`codex login status`), and 
   writeFileSync(logFile, "");
   const s = await rt.start(agent, "hello");
   await s.ended;
-  await rt.compact?.(agent, s.ref);
+  // codex-compaction-tokens-uncounted (#2436): what it spent is its total's move past the one the resume replayed.
+  expect(await rt.compact?.(agent, s.ref)).toMatchObject({
+    tokensCached: 0,
+    tokensIn: 500,
+    tokensOut: 40,
+  });
+  // With no total replayed, the first one is the thread's whole life: none rather than counted twice.
+  const replaysNone = join(fakeDir, "resume-replays-none");
+  writeFileSync(replaysNone, "");
+  try {
+    expect(await rt.compact?.(agent, s.ref)).toBeUndefined();
+  } finally {
+    rmSync(replaysNone);
+  }
+  // A replayed or no-op total, the same as before: none, never a compaction of zero tokens.
+  const spendsNone = join(fakeDir, "compact-spends-none");
+  writeFileSync(spendsNone, "");
+  try {
+    expect(await rt.compact?.(agent, s.ref)).toBeUndefined();
+  } finally {
+    rmSync(spendsNone);
+  }
   const methods = readFileSync(logFile, "utf8")
     .trim()
     .split("\n")
@@ -531,7 +604,7 @@ test("Codex is blocked while its home is signed out (`codex login status`), and 
 });
 
 test("a Codex compaction that fails says why, and one stopped while it runs ends at once", async () => {
-  const rt = codexAppRuntime(false, 5000, 5000, {
+  const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
     readProgram: () => fakeCodex,
   });
   const s = await rt.start(agent, "hello");
@@ -548,8 +621,18 @@ test("a Codex compaction that fails says why, and one stopped while it runs ends
   const hangs = join(fakeDir, "compact-hangs");
   writeFileSync(hangs, "");
   try {
+    // The failing half already logged one `thread/compact/start`: wait for this one, so the stop hits the compaction.
+    const from = readFileSync(logFile, "utf8").length;
     const compacting = rt.compact?.(agent, s.ref);
-    await Bun.sleep(100);
+    await untilAnswers(
+      async () =>
+        readFileSync(logFile, "utf8")
+          .slice(from)
+          .includes('"thread/compact/start"') || undefined,
+      "the compaction's start",
+      TEST_LAUNCH_WITHIN_MS,
+      10
+    );
     await rt.stop(s.ref);
     await expect(compacting).rejects.toThrow("cancelled");
   } finally {
@@ -563,6 +646,15 @@ test("Codex's sign-in check runs in the home its sessions run on: his, or Life's
   chmodSync(probe, 0o755);
   expect(await readCodexBlock(probe, false)).toContain(`home=${CODEX_HOME}`);
   expect(await readCodexBlock(probe, true)).toBe("codex login status: home=");
+});
+
+// Regression case desk-codex-block-ignores-timeout (#2726): under load a signed-in Codex's `login status` outlasted the
+// probe's 5 s and read as blocked.
+test("a Codex sign-in check that times out is no block", async () => {
+  const slow = join(fakeDir, "slow-login-probe");
+  writeFileSync(slow, "#!/bin/sh\nexec sleep 1\n");
+  chmodSync(slow, 0o755);
+  expect(await readCodexBlock(slow, true, 100)).toBeUndefined();
 });
 
 test("the main session's Codex on his own Life is slim: his MCP servers off (never Life's door or reads), no plugins, apps, project docs or skills; hooks, shell and the web stay; a worker's and a second Life's threads are untouched", () => {

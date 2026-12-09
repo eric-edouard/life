@@ -236,8 +236,10 @@ enum ItemFace: Equatable {
     case initial(String)
     /// A network's own mark (`NetworkMark`): a fix of a network that signed Life out.
     case network(String)
-    /// The matter's icon (an SF Symbol), when no one is behind the ask.
+    /// An SF Symbol (onboarding's rows).
     case symbol(String)
+    /// An icon Life names by key (`LifeIcon`): the ask's own, else its matter's.
+    case icon(String)
     /// The matter's icon the prototype draws with its own mark (a place's pin, a bank).
     case mark(Glyph.Mark)
 }
@@ -364,26 +366,36 @@ struct ThreadItemRow<Detail: View>: View {
     }
 }
 
-/// An item's round face, 40 pt (v3's `.disc`): who asks, else a mark. It grows with the text size.
+/// An item's round face, 40 pt (v3's `.disc`): who asks, else a mark. It grows with the text size. Bare (a chat row's
+/// lead, `ChatLinkRow`): the mark alone at `bare` points in the words' colour, no disc behind it.
 struct ItemDisc: View {
     let face: ItemFace?
     var icon = Glyph.Mark.doc
     var isExpanded = false
+    var bare: CGFloat?
     @ScaledMetric private var disc = Metrics.disc
-    private var size: CGFloat { isExpanded ? disc * Metrics.askDisc / Metrics.disc : disc }
+    private var size: CGFloat { bare ?? (isExpanded ? disc * Metrics.askDisc / Metrics.disc : disc) }
+    private var ink: Color { bare == nil ? Palette.muted : Palette.fg }
 
     var body: some View {
         Group {
             switch face {
             case .party(let party): Face(party: party, size: size)
             case .initial(let letter): Text(letter.uppercased()).font(.rowTitle).foregroundStyle(Palette.muted)
-            case .network(let network): NetworkMark(network: network, size: 22)
-            case .symbol(let name): Image(systemName: name).font(.system(size: 17)).foregroundStyle(Palette.muted)
-            case .mark(let mark): Glyph(mark, size: 20).foregroundStyle(Palette.muted)
-            case nil: Glyph(icon, size: 20).foregroundStyle(Palette.muted)
+            case .network(let network): NetworkMark(network: network, size: bare ?? 22)
+            // A filled symbol weighs more than the stroked marks: bare, it is drawn lighter and a little smaller.
+            case .symbol(let name):
+                Image(systemName: name).font(
+                    .system(size: bare.map { $0 - 2 } ?? 17, weight: bare == nil ? .regular : .light)
+                )
+                .foregroundStyle(ink)
+            case .icon(let key): LifeIcon(key, size: bare ?? 20).foregroundStyle(ink)
+            case .mark(let mark): Glyph(mark, size: bare ?? 20).foregroundStyle(ink)
+            case nil: Glyph(icon, size: bare ?? 20).foregroundStyle(ink)
             }
         }
-        .frame(width: size, height: size).background(Palette.tint, in: .circle).accessibilityHidden(true)
+        .frame(width: size, height: size).background(bare == nil ? Palette.tint : .clear, in: .circle)
+        .accessibilityHidden(true)
     }
 }
 
@@ -453,6 +465,39 @@ struct RatingRow: View {
     }
 }
 
+/// What the one out-of-reach mark says, the same `NoticeBlock` in the thread (`Notices`) and on every Messaging screen:
+/// the title and mark by why Life can't be reached, with since when beside the title (so the line under it stays
+/// short at any text size), and Messaging's own words, where nothing waits to go (P6).
+struct OutOfReachNotice: Equatable {
+    let title: String
+    let mark: Glyph.Mark
+    /// Under the title in Messaging; the thread says what waits instead (`Notices`).
+    let messagingWords: String
+
+    static func of(isOffline: Bool) -> OutOfReachNotice {
+        isOffline
+            ? OutOfReachNotice(
+                title: "You're offline", mark: .offline, messagingWords: "Marks wait until you're online")
+            : OutOfReachNotice(
+                title: "Your computer isn't answering", mark: .mac,
+                messagingWords: "Marks wait until your computer answers")
+    }
+
+    /// The title on every screen, then since when, on the chat rows' clock (the phone's locale; past today, their day):
+    /// "You're offline · since 5:00 PM", "… · since Mon".
+    func title(since: Date?, now: Date = Date()) -> String {
+        since.map { "\(title) · \(unbroken("since \(chatRowTimeOf($0, now: now, calendar: .autoupdatingCurrent))"))" }
+            ?? title
+    }
+
+    /// Messaging's line under the bare title (UI review, 9 Dec: nothing dangles after it): since when, then what waits.
+    /// "Since 5:00 PM. Marks wait until your computer answers".
+    func messagingLine(since: Date?, now: Date = Date()) -> String {
+        since.map { "Since \(chatRowTimeOf($0, now: now, calendar: .autoupdatingCurrent)). \(messagingWords)" }
+            ?? messagingWords
+    }
+}
+
 /// A notice Life starts, an ask's header only: a round icon, the title, one muted line; no tap, no answers (the design
 /// "into the chat", 30 Nov 2026).
 struct NoticeBlock: View {
@@ -475,7 +520,7 @@ struct NoticeBlock: View {
             .frame(width: disc, height: disc).background(Palette.tint, in: .circle)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                Text(title).font(.rowTitle).multilineTextAlignment(.leading)
+                Text(title).font(.rowTitle).foregroundStyle(Palette.fg).multilineTextAlignment(.leading)
                 if let message {
                     HStack(spacing: Metrics.Spacing.xs) {
                         if isSettled { Glyph(.tick, size: 13).foregroundStyle(Palette.ok) }

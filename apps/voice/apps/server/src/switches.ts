@@ -1,4 +1,4 @@
-// The owner's switches for paid processing, set from the app or `bun run switches`. Off, nothing
+// The owner's switches for paid processing, set through Life's settings gate. Off, nothing
 // new is sent: uploads wait unsent (jobs.ts), voices aren't embedded (speech-service.ts), no summary is
 // due (rolling.ts). Turned back on, what waited goes on by itself. Summaries
 // (`ai`) are off by default: Life reads the words, not them. Search's embeddings run on the Mac and
@@ -30,7 +30,7 @@ export interface Switches {
 
 const DEFAULTS: Switches = {
   ai: false,
-  dictationHeard: "instant",
+  dictationHeard: "mac",
   engine: "claude",
   openAppAfterMinutes: 15,
   transcriber: "scribe",

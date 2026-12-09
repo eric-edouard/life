@@ -6,7 +6,7 @@ import { appendJsonl, readAppended } from "../core/files";
 import { digest, newId } from "../core/hash";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { readOwnerName } from "../models/prompt-parts";
-import { isoDateTime } from "../records/fields";
+import { InstructionId, isoDateTime } from "../records/fields";
 import { MatterMode } from "../records/matter-event";
 import { type HoldsDeleted, isGone } from "./deletions";
 import { readMatterNow } from "./matters/matter-folds";
@@ -14,8 +14,8 @@ import { deletionsNow, MEMORY } from "./memory-files";
 
 // What he wants of Life, in his words (an instruction: "never draft to my landlord", "keep it short"), each held to a
 // scope and, when code enforces it, one effect of a closed list. Append-only, one synchronous line each, outside the
-// lock like a correction (his yes of 25 Nov 2026, question 5). `recordInstruction` is the one writer, `instructionsFor`
-// the one reader; a line is never rewritten: a correction is a new line that `replaces` an older one.
+// lock like a correction (his yes of 25 Nov 2026, question 5). `recordInstruction` is the one writer (every door calls it
+// through `applyInstruction`), `instructionsFor` the one reader; a line is never rewritten: a correction is a new line that `replaces` an older one.
 
 export const INSTRUCTIONS = join(MEMORY, "instructions.jsonl");
 
@@ -46,7 +46,36 @@ export const EFFECTS = [
 ] as const;
 /** A stored line's effects: `EFFECTS`, and `what-to-ask`, no longer asked for (the start migration turns each into `suppress`). */
 const STORED_EFFECTS = [...EFFECTS, "what-to-ask"] as const;
-type Effect = (typeof STORED_EFFECTS)[number];
+export type Effect = (typeof STORED_EFFECTS)[number];
+
+/** Each effect as he reads it, on his instructions' lines and the screen's pills; `what-to-ask` is never offered. */
+export const EFFECT_LABELS: Record<Effect, string> = {
+  batch: "Group into one",
+  budget: "Spend at most",
+  catch: "Always catch this topic",
+  direct: "Handle directly",
+  drafts: "Write drafts",
+  handle: "Handle it",
+  "high-impact": "Treat as important",
+  intention: "Something to do",
+  interrupt: "Interrupt me",
+  later: "Show it later",
+  "low-impact": "Treat as minor",
+  "no-direct": "Not directly",
+  "no-drafts": "No drafts",
+  offer: "Show me its matters",
+  out: "Do nothing",
+  prepare: "Prepare",
+  private: "Keep its matters private",
+  quiet: "Keep quiet",
+  sensitive: "Handle with care",
+  style: "How to talk",
+  suppress: "Ignore this topic",
+  tell: "Just tell me",
+  "what-to-ask": "Ignore this topic",
+};
+/** A line with no effect: his words alone, which a model follows. */
+export const NO_EFFECT_LABEL = "Life follows this";
 
 /** Where an instruction holds: everything, or one person, project, matter or channel (a source, or a chat by its key). */
 const SCOPE = /^(all|(person|project|matter|channel):\S+)$/;
@@ -56,22 +85,21 @@ export const InstructionRequest = z
   .object({
     effect: z.enum(EFFECTS).optional(),
     /** An instruction it corrects: that one stops; nothing else it does not address changes. */
-    replaces: z
-      .string()
-      .regex(/^ins_[0-9a-f]{12}$/)
-      .optional(),
+    replaces: InstructionId.optional(),
     /** His own words that gave it, verbatim (the door finds them in his ask). */
     said: z.string().min(1).max(2000),
     scope: z.string().regex(SCOPE),
     /** The instruction, as Life holds it, one or two lines. */
     text: z.string().min(1).max(500),
     until: isoDateTime.optional(),
+    /** Made by his tap on the screen (`said`, his typed words or the row's sentence), not said; absent on every older line. */
+    via: z.literal("tap").optional(),
   })
   .strict();
 export const OwnerInstruction = InstructionRequest.extend({
   at: isoDateTime,
   effect: z.enum(STORED_EFFECTS).optional(),
-  id: z.string().regex(/^ins_[0-9a-f]{12}$/),
+  id: InstructionId,
   schemaVersion: z.literal(1),
 }).strict();
 export type OwnerInstruction = z.infer<typeof OwnerInstruction>;

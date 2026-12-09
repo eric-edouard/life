@@ -76,7 +76,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(
         sent == [
             "reply", "thinking", "words", "reaction", "block", "answer", "error", "step", "done", "decision", "fix",
-            "agent", "aura", "setting", "status",
+            "agent", "setting", "status",
         ])
     #expect(try quoted("records/main-session-wire.ts", /code\?: ([^;]*);/) == client(MainSessionErrorCode.self))
     #expect(try quoted("memory/matters/matter-steps.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))
@@ -152,4 +152,23 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(String(interview.output.1) == Onboarding.setupInterviewTab)
     let catalog = try #require(try source("records/answer-blocks.ts").firstMatch(of: /const CATALOG = (\d+)/))
     #expect(String(catalog.output.1) == String(LifeBlock.catalog))
+    // The Messaging tab's wire (spec §4).
+    #expect(
+        try quoted("records/chat-message.ts", /(?s)ChatMessageKind = z\.enum\(\[(.*?)\]/)
+            == client(ChatMessage.Kind.self))
+    #expect(
+        try quoted("records/chat-message.ts", /StickerFormat = z\.enum\(\[([^\]]*)\]/).subtracting(["unknown"])
+            == client(Sticker.Format.self))
+    #expect(try quoted("records/chat-message.ts", /kind: z\.enum\(\[([^\]]*)\]/) == client(ChatFile.Kind.self))
+    #expect(
+        try quoted("records/chat-message.ts", /delivery: z\.enum\(\[([^\]]*)\]/) == client(ChatMessage.Delivery.self))
+    #expect(try quoted("host/network-reach.ts", /state: ([^;]*);/) == client(NetworkReach.State.self))
+    #expect(try quoted("host/chat-fold.ts", /export type UnreadFrom = ([^;]*);/) == client(UnreadFrom.self))
+    #expect(try quoted("records/chat-mark.ts", /ChatNotify = z\.enum\(\[([^\]]*)\]/) == client(ChatNotify.self))
+    let drafts = try ["host/chat-list.ts", "host/chat-page.ts"].map(source).joined()
+    #expect(
+        Set(drafts.matches(of: /by: "([a-z]+)" as const/).map { String($0.output.1) }) == client(ChatDraftBy.self))
+    let changes = try ["host/chat-sync.ts", "host/chat-changes.ts"].map(source).joined()
+        .matches(of: /changes: \[([^\]]*)\]/).flatMap { $0.output.1.matches(of: /"([a-zA-Z]+)"/) }
+    #expect(Set(changes.map { String($0.output.1) }) == client(ChatChanged.Change.self))
 }

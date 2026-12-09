@@ -1,14 +1,14 @@
 import { clock } from "../../core/clock";
 import { oneAtATime } from "../../core/lock";
 import type { DecisionGroup } from "../../core/names";
-import { changeSetting, readMonthlyUsd } from "../../core/settings";
+import { readMonthlyUsd } from "../../core/settings";
 import { PersonRef } from "../../records/fields";
 import {
   answerNamingQueue,
   readNamingQueueNow,
   readOwnerVoiceId,
   readVoiceNames,
-} from "../../sources/voice-server/voice-speakers";
+} from "../../sources/voice-server/voice-server-speakers";
 import { isHomeLaterOf } from "../arrival-home";
 import {
   atOrganizationRefOf,
@@ -26,7 +26,11 @@ import {
 } from "../matters/matter-controls";
 import { recheckOf } from "../matters/matter-state";
 import { matterOfSteps } from "../matters/matter-steps";
-import { laterUntilOf, readMatterBook } from "../matters/matters";
+import {
+  laterMatterOf,
+  laterUntilOf,
+  readMatterBook,
+} from "../matters/matters";
 import { recordCorrection } from "../memory-files";
 import { OWNER } from "../read-truth";
 import { samePersonPairOf } from "../same-person";
@@ -88,10 +92,17 @@ export type AddOrganizationPerson = (
 /** Ends by his word a your move card's step (its matter with it when the last open one), on its Mark as done or Drop (read by host before the plan: host's `closingOf` and `endByHisWord`); gives the lines written. */
 export type EndYourMove = () => Promise<unknown[]>;
 
+/** Changes his settings on his answer to a card (host: the settings gate's `changeSetting`, confirmed by the card). */
+export type ChangeSettingByCard = (
+  changes: { key: string; value: unknown }[],
+  allowedBy: string
+) => Promise<unknown>;
+
 /** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the desk's start and a your move's end (his own token's `answer_decision` only). */
 interface WriterExtras {
   addDirectoryEntry?: AddDirectoryEntry;
   addOrganizationPerson?: AddOrganizationPerson;
+  changeSetting?: ChangeSettingByCard;
   endYourMove?: EndYourMove;
   onStep?: (step: string, detail?: Record<string, unknown>) => void;
   startAgent?: StartAgent;
@@ -364,6 +375,7 @@ const deferOf = (c: Decision, a: DecisionAnswer) => {
         ref: c.ref,
         until,
         ...(isHome && !a.until ? { home: true } : {}),
+        ...(matterId ? { matter: matterId } : {}),
       },
     ],
     a
@@ -371,21 +383,15 @@ const deferOf = (c: Decision, a: DecisionAnswer) => {
 };
 
 /**
- * His Undo of his Later on check `ref`: the hold lifted now, one `deferred` line until now and its matter snoozed until
- * now; none while nothing holds it. Its matter: `matter` (a decision's), else a your move card's `move:<matter>/…` or a
- * new matter's own id.
+ * His Undo of his Later on check `ref`: the hold lifted now, one `deferred` line until now, and the matter it held
+ * (`laterMatterOf`) snoozed until now, which its fold reads as lifted; none while nothing holds it.
  */
-export async function liftLaterOf(ref: string, matter?: string) {
+export async function liftLaterOf(ref: string) {
   if (!laterUntilOf(ref)) {
     return;
   }
   const at = clock().toISOString();
-  let matterId = matter;
-  if (!matterId && ref.startsWith("move:")) {
-    [matterId] = ref.slice("move:".length).split("/");
-  } else if (!matterId && ref.startsWith("matter_")) {
-    matterId = ref;
-  }
+  const matterId = laterMatterOf(ref);
   if (matterId) {
     recordMatterControl(matterId, { kind: "snooze", until: at });
   }
@@ -458,22 +464,25 @@ const WRITERS: {
       ),
     ],
   },
-  // A fix ask: Raise doubles the monthly amount (his `change_setting`); Keep holds it until the month's end; Later, Life's
+  // A fix ask: Raise doubles the monthly amount (`changeSetting`, his answer its confirm); Keep holds it until the month's end; Later, Life's
   // time. Messaging sign-ins happen on his Mac and clear the card automatically once the bridge reconnects.
   fix: {
     keep: (c, a) =>
       correct([{ kind: "deferred", ref: c.ref, until: monthEndOf() }], a),
     later: deferOf,
-    raise: (c) => {
+    raise: async (c, _a, x) => {
       const monthly = readMonthlyUsd();
       if (monthly === undefined) {
         throw new Error("Not done: no monthly amount is set.");
       }
-      changeSetting(
-        { monthlyUsd: monthly * 2 },
+      if (!x.changeSetting) {
+        throw new Error("Not done: his settings change only from his app.");
+      }
+      await x.changeSetting(
+        [{ key: "budget.monthlyUsd", value: monthly * 2 }],
         `his answer "Raise" to "${c.question}"`
       );
-      return Promise.resolve([]);
+      return [];
     },
   },
   "guessed person": {
@@ -627,6 +636,7 @@ export async function answerDecision(
     addOrganizationPerson,
     add,
     answerKey,
+    changeSetting,
     end,
     endYourMove,
     look,
@@ -687,6 +697,7 @@ export async function answerDecision(
     const done = await write(check, typed.a, {
       addDirectoryEntry,
       addOrganizationPerson,
+      changeSetting,
       endYourMove,
       onStep,
       startAgent,

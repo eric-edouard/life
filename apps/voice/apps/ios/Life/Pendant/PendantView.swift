@@ -1,6 +1,7 @@
 import Capture
 import Incidents
 import Library
+import LifeConnector
 import LifeUI
 import OwnerSettings
 import PendantProtocol

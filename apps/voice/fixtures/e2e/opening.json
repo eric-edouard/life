@@ -231,8 +231,9 @@
         "pushId": "push-dec_000000000035",
         "question": "Which clinic for the tattoo?",
         "ref": "dec_000000000035",
-        "title": "Pick a clinic for the tattoo",
-        "openingPart": "now"
+        "title": "Book the flu jab",
+        "openingPart": "now",
+        "icon": "health"
       },
       "isOpen": true,
       "kind": "ask",
@@ -304,7 +305,8 @@
         "question": "Pay Paul 240 €?",
         "ref": "dec_000000000023",
         "title": "Pay Paul 240 €",
-        "openingPart": "now"
+        "openingPart": "now",
+        "icon": "receipt"
       },
       "isOpen": true,
       "kind": "ask",
@@ -753,11 +755,12 @@
             "takes": null
           }
         ],
-        "question": "Where the rail ends",
+        "question": "Check the flight to Lisbon",
         "sent": null,
-        "title": "Where the rail ends",
+        "title": "Check the flight to Lisbon",
         "undo": null,
-        "withdrawn": null
+        "withdrawn": null,
+        "icon": "plane"
       },
       "isOpen": false,
       "kind": "ask",
@@ -783,11 +786,12 @@
             "takes": null
           }
         ],
-        "question": "Send the Article 23 letter",
+        "question": "Send the signed lease to the agency",
         "sent": null,
-        "title": "Send the Article 23 letter",
+        "title": "Send the signed lease to the agency",
         "undo": null,
-        "withdrawn": null
+        "withdrawn": null,
+        "icon": "key"
       },
       "isOpen": false,
       "kind": "ask",
@@ -813,11 +817,12 @@
             "takes": null
           }
         ],
-        "question": "The lawyer’s answer",
+        "question": "Reply to the notary about the shares",
         "sent": null,
-        "title": "The lawyer’s answer",
+        "title": "Reply to the notary about the shares",
         "undo": null,
-        "withdrawn": null
+        "withdrawn": null,
+        "icon": "legal"
       },
       "isOpen": false,
       "kind": "ask",
@@ -828,7 +833,7 @@
   ],
   "opening": {
     "asks": [],
-    "greeting": "Hi Sam!",
+    "greeting": "Hi",
     "parts": [
       {
         "part": "now",

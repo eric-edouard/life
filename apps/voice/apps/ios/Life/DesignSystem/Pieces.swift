@@ -104,17 +104,20 @@ enum TextLink {
 struct QuietChip: View {
     let title: String
     let symbol: String?
+    /// An app's own mark from the asset catalogue (a maps app's), before the title.
+    var mark: String?
     var isMuted = false
     var isBusy = false
     var iconTint: Color?
     let action: () -> Void
 
     init(
-        _ title: String, symbol: String? = nil, isMuted: Bool = false, isBusy: Bool = false, iconTint: Color? = nil,
-        action: @escaping () -> Void
+        _ title: String, symbol: String? = nil, mark: String? = nil, isMuted: Bool = false, isBusy: Bool = false,
+        iconTint: Color? = nil, action: @escaping () -> Void
     ) {
         self.title = title
         self.symbol = symbol
+        self.mark = mark
         self.isMuted = isMuted
         self.isBusy = isBusy
         self.iconTint = iconTint
@@ -129,6 +132,9 @@ struct QuietChip: View {
                 } else if let symbol {
                     Image(systemName: symbol).font(.lineStrong).foregroundStyle(iconTint ?? color).accessibilityHidden(
                         true)
+                } else if let mark {
+                    Image(mark).resizable().scaledToFit().frame(width: Metrics.Chat.badge, height: Metrics.Chat.badge)
+                        .clipShape(.rect(cornerRadius: Metrics.Chat.badge / 4)).accessibilityHidden(true)
                 }
                 Text(title).font(.heading)
             }
@@ -342,6 +348,8 @@ struct CheckLine: Identifiable, Equatable {
 
 struct CheckLines: View {
     let lines: [CheckLine]
+    /// A passed line's mark: the sage check, or the quiet one (`done`) where a sage control already says it worked.
+    var passedMark = StateGlyph.ok
     /// The design draws a failure in the flag colour and the rest quiet.
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
@@ -362,7 +370,7 @@ struct CheckLines: View {
 
     private func mark(_ mark: CheckLine.Mark) -> some View {
         switch mark {
-        case .passed: StateGlyph.ok
+        case .passed: passedMark
         case .running: StateGlyph.busy
         case .waiting: StateGlyph.off
         case .failed: StateGlyph.flag
@@ -389,15 +397,15 @@ struct CheckLines: View {
 
 // MARK: State marks, rows and fields
 
-/// The one table of state glyphs, drawn 16 points: a check that worked, a dot that is off, a mark that needs him, a
-/// spinner. `CheckLines` and `StateMark` both draw from it.
+/// The one table of state glyphs, drawn 16 points: a check that worked (sage, or quiet `done` beside a sage control), a
+/// dot that is off, a mark that needs him, a spinner. `CheckLines` and `StateMark` both draw from it.
 enum StateGlyph: View {
-    case ok, off, flag, busy, cut
+    case ok, done, off, flag, busy, cut
 
     var color: Color {
         switch self {
         case .ok: Palette.ok
-        case .off: Palette.muted
+        case .done, .off: Palette.muted
         case .flag: Palette.flag
         case .busy, .cut: Palette.fg
         }
@@ -406,7 +414,7 @@ enum StateGlyph: View {
     var body: some View {
         Group {
             switch self {
-            case .ok: Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
+            case .ok, .done: Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
             case .off: Circle().frame(width: 6, height: 6)
             case .flag: Image(systemName: "exclamationmark.circle").font(.system(size: 14, weight: .semibold))
             case .busy: Spinner(size: .small)
@@ -606,7 +614,8 @@ struct RowMenu<Choice: Hashable>: View {
     }
 }
 
-/// A row's switch: a cream track with a black knob when on, a `tint` track with a cream knob when off. Never the
+/// A row's switch: the system's, tinted `fg` (a cream track when on in dark: cream marks a chosen value, owner 26 Nov),
+/// its white knob on the system's grey when off, so off reads as off and still tappable (UI review, 9 Dec). Never the
 /// system's green: green means it worked (`ok`), and only the tick says so.
 struct RowSwitch: View {
     let title: String
@@ -614,23 +623,7 @@ struct RowSwitch: View {
     let set: (Bool) -> Void
 
     var body: some View {
-        let gap = (Metrics.switchTrack.height - Metrics.switchKnob) / 2
-        Button {
-            set(!isOn)
-        } label: {
-            Capsule().fill(isOn ? Palette.fg : Palette.glass)
-                .frame(width: Metrics.switchTrack.width, height: Metrics.switchTrack.height)
-                .overlay(alignment: isOn ? .trailing : .leading) {
-                    Circle().fill(isOn ? Palette.on : Palette.fg).frame(
-                        width: Metrics.switchKnob, height: Metrics.switchKnob
-                    )
-                    .padding(gap)
-                }
-                .motion(Motion.standard, value: isOn)
-                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
-        }
-        .buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(isOn ? "On" : "Off")
-        .accessibilityAddTraits(.isToggle)
+        Toggle(title, isOn: Binding(get: { isOn }, set: set)).labelsHidden().tint(Palette.fg)
     }
 }
 
@@ -706,13 +699,14 @@ extension View {
     }
 }
 
-/// A quiet pill on the thread ("Show earlier"): muted words on the tint, 32 high.
+/// A quiet pill on the thread ("Show earlier", "Show 2 more"): muted words on the faint wash, close to the page
+/// (his pick of 9 Dec 2026), 32 high.
 struct TintPill: View {
     let title: String
 
     var body: some View {
-        Text(title).font(.heading).foregroundStyle(Palette.muted)
+        Text(title).font(.line).fontWeight(.medium).foregroundStyle(Palette.muted)
             .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: 32)
-            .background(Palette.tint, in: .capsule)
+            .background(Palette.wash, in: .capsule)
     }
 }

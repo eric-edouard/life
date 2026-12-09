@@ -2,7 +2,7 @@ import { afterAll, expect, spyOn, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { readCorrections } from "../../memory/memory-files";
-import { forward } from "../../sources/voice-server/voice-corrections";
+import { forward } from "../../sources/voice-server/voice-server-corrections";
 import { correct } from "../../test-data/connector/correct-at-connector";
 import { voiceServer } from "../../test-data/store-fixtures";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions

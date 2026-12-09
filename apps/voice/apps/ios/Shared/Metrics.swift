@@ -40,9 +40,6 @@ public enum Metrics {
     /// A small mark (the needs-you dot); a rating's tap mark.
     public static let flagDot: CGFloat = 7
     public static let ratingMark: CGFloat = 36
-    /// A switch: its track and its knob.
-    public static let switchTrack = CGSize(width: 51, height: 31)
-    public static let switchKnob: CGFloat = 27
     /// The catalog's phone width.
     public static let phoneWidth: CGFloat = 393
 
@@ -53,6 +50,25 @@ public enum Metrics {
         public static let earlier = 0.35
         /// A draft's fill before it is sent, and the open-the-app link's.
         public static let wash = 0.14
+    }
+
+    /// Messaging's sizes: a chat row's face and its network badge, a group's stacked faces, the chat page's head, a
+    /// sticker, a photo's longest side.
+    public enum Chat {
+        public static let rowFace: CGFloat = 52
+        public static let badge: CGFloat = 16
+        public static let stackedFace: CGFloat = 20
+        public static let headFace: CGFloat = 28
+        /// The widest a chat head's name and subline run in the bar before they truncate.
+        public static let headWords: CGFloat = 220
+        /// A lifted message's menu.
+        public static let focusMenu: CGFloat = 250
+        public static let sticker: CGFloat = 120
+        public static let thumb: CGFloat = 260
+        /// A video thumb's play disc.
+        public static let playDisc: CGFloat = 56
+        /// How many faces a group shows before "+N".
+        public static let facesShown = 3
     }
 
     /// The Pendant sheet's indicator size.
@@ -80,8 +96,6 @@ public enum Metrics {
         public static let sheet: CGFloat = 22
         /// A floating capsule pill concentric with a 36 pt button at 8 pt inset (18 + 8 = 26).
         public static let pill: CGFloat = 26
-        /// The aura's ring where the screen does not give its own corner (`UIScreen.cornerRadius`).
-        public static let screen: CGFloat = 55
     }
 
     /// Space between and inside elements, on a 4-point grid.

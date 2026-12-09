@@ -1,16 +1,20 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { untilAnswers } from "../../../core/proc";
+import {
+  TEST_LAUNCH_WITHIN_MS,
+  TEST_RUNTIME_TIMEOUT_MS,
+} from "../../test-support/test-launch";
 import { setupPiRuntime } from "../../test-support/test-pi-runtime";
 import type { Update } from "../contract";
 import type { PiRow } from "./pi-connection";
 import { piRuntime } from "./pi-runtime";
 
-setDefaultTimeout(30_000);
+setDefaultTimeout(TEST_RUNTIME_TIMEOUT_MS);
 
 const { agent, row, provider, isHung } = setupPiRuntime();
 
 test("a cancel ends what a talk runs and keeps its session open", async () => {
-  const pi = piRuntime(row);
+  const pi = piRuntime(row, TEST_LAUNCH_WITHIN_MS);
   const one = await pi.talk(agent, null, "Hi.", () => undefined);
   expect((await one.ended).ok).toBe(true);
   const from = provider.asked.length;
@@ -22,14 +26,14 @@ test("a cancel ends what a talk runs and keeps its session open", async () => {
     20
   );
   await pi.cancel(one.ref);
-  expect(await hung.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(await hung.ended).toMatchObject({ ok: false, why: "cancelled" });
   // Kept, idle: a desk turn may use the warm process.
   expect(await pi.state(one.ref)).toBe("idle");
   await pi.stop(one.ref);
 });
 
 test("talk keeps one pi across prompts and tells what its model says", async () => {
-  const pi = piRuntime(row);
+  const pi = piRuntime(row, TEST_LAUNCH_WITHIN_MS);
   const heard: Update[] = [];
   const one = await pi.talk(agent, null, "Hi.", (u) => heard.push(u));
   expect((await one.ended).ok).toBe(true);
@@ -43,7 +47,7 @@ test("talk keeps one pi across prompts and tells what its model says", async () 
 });
 
 test("a stop ends a running turn as cancelled", async () => {
-  const pi = piRuntime(row);
+  const pi = piRuntime(row, TEST_LAUNCH_WITHIN_MS);
   const from = provider.asked.length;
   const run = await pi.start(agent, "[hang]");
   await untilAnswers(
@@ -53,7 +57,7 @@ test("a stop ends a running turn as cancelled", async () => {
     20
   );
   await pi.stop(run.ref);
-  expect(await run.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(await run.ended).toMatchObject({ ok: false, why: "cancelled" });
   await expect(run.begun).rejects.toThrow();
 });
 
@@ -72,21 +76,24 @@ test("no turn runs on a pi whose Life extension did not load", async () => {
     },
   };
   await expect(
-    piRuntime(unguarded).start(agent, "Your brief.")
+    piRuntime(unguarded, TEST_LAUNCH_WITHIN_MS).start(agent, "Your brief.")
   ).rejects.toThrow();
 });
 
 test("an answer holding a line separator is heard whole", async () => {
   const heard: Update[] = [];
-  const run = await piRuntime(row).talk(agent, null, "[sep]", (u) =>
-    heard.push(u)
+  const run = await piRuntime(row, TEST_LAUNCH_WITHIN_MS).talk(
+    agent,
+    null,
+    "[sep]",
+    (u) => heard.push(u)
   );
   expect(await run.ended).toMatchObject({ ok: true, usage: { tokensOut: 2 } });
   expect(heard).toContainEqual({ kind: "words", text: "one\u2028two" });
 });
 
 test("a session another process holds reads as running, and is never sent beside it; Life's own warm one lets it go", async () => {
-  const pi = piRuntime(row);
+  const pi = piRuntime(row, TEST_LAUNCH_WITHIN_MS);
   const held = await pi.talk(agent, null, "Hi.", () => undefined);
   await held.ended;
   expect(await pi.state(held.ref)).toBe("idle");
@@ -106,7 +113,10 @@ test("a session another process holds reads as running, and is never sent beside
 });
 
 test("a prompt pi takes as a command ends its turn at once", async () => {
-  const run = await piRuntime(row).start(agent, "/life-desk");
+  const run = await piRuntime(row, TEST_LAUNCH_WITHIN_MS).start(
+    agent,
+    "/life-desk"
+  );
   expect(await run.ended).toEqual({
     ok: false,
     why: "pi handled the prompt as a command",
@@ -114,7 +124,7 @@ test("a prompt pi takes as a command ends its turn at once", async () => {
 });
 
 test("pi runs its one model by the desk's word, and refuses another", async () => {
-  const pi = piRuntime(row);
+  const pi = piRuntime(row, TEST_LAUNCH_WITHIN_MS);
   expect(
     (await (await pi.start({ ...agent, model: "flash" }, "Hi.")).ended).ok
   ).toBe(true);

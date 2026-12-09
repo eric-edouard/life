@@ -5,6 +5,9 @@ import { join } from "node:path";
 const CHAT_HEIGHT =
   /\.defaultScrollAnchor\(\.bottom\)\s*\}\s*\.frame\(maxHeight: (?!\.infinity)/;
 const SCENE_LINK = /^\[.+\](?:\(.+\)|\[.+\])$/;
+/** No tab bar during onboarding or while unpaired: the tab view is drawn only past them. */
+const TABS_ONCE_SET_UP =
+  /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*TabView/;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
 
 const root = join(import.meta.dir, "..");
@@ -23,6 +26,20 @@ const askScreen = () =>
 // Scope each assertion to the path that actually handles the interaction. A comment about the pick is not evidence.
 const library = await import(join(root, "docs/design/system/index.js"));
 const checks: Record<string, () => void> = {
+  "ask-row-marks": () => {
+    const linkRow = app("DesignSystem/ChatLinkRow");
+    expect(linkRow).toContain(
+      "Glyph.image(.open, size: openCrop * 2.2, crop: openCrop)"
+    );
+    expect(linkRow).toContain("\\u{00A0}");
+    expect(linkRow).toContain(".lineLimit(2)");
+    expect(linkRow).toContain("ItemDisc(face: face, bare: faceSize)");
+    expect(linkRow).not.toContain("Circle()");
+    expect(app("Items/ItemRow")).toContain("face: face");
+    expect(read("apps/server/src/host/life-thread.ts")).toContain(
+      'greeting: parts.length ? "Hi"'
+    );
+  },
   "brief-authority": () => {
     const brief = read(".claude/skills/life-design/SKILL.md");
     expect(brief).toContain("Newest explicit pick wins within scope");
@@ -84,8 +101,8 @@ const checks: Record<string, () => void> = {
       phone("Kit/Sources/LifeConnector/Thread/AnswerBlocks.swift")
     ).toContain('case .google: "Google Maps"');
     const place = app("Thread/BlockViews")
-      .split("case .place(let place):")[1]
-      ?.split("case .question")[0];
+      .split("struct PlaceAnswer: View {")[1]
+      ?.split("\n}\n")[0];
     expect(place).toContain("MapsApp.offered");
     expect(place).toContain("openURL(url)");
   },
@@ -130,9 +147,13 @@ const checks: Record<string, () => void> = {
   "glass-close-everywhere": () => {
     const sheets = app("DesignSystem/Sheets");
     const header = sheets.split("struct SheetHeader")[1]?.split("\n}")[0];
-    expect(header).toContain(
-      "Button(role: .close, action: close).buttonStyle(.glass)"
-    );
+    for (const part of [
+      "Button(role: .close, action: close)",
+      "Glyph(.close)",
+      ".buttonStyle(.glass)",
+    ]) {
+      expect(header).toContain(part);
+    }
     expect(sheets).toContain(
       "ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }"
     );
@@ -164,20 +185,6 @@ const checks: Record<string, () => void> = {
     );
     expect(words).toContain("Text(c.styled(bodyFaces).forText)");
   },
-  "inline-chevron-rows": () => {
-    const linkRow = app("DesignSystem/ChatLinkRow");
-    expect(linkRow).toContain(
-      'private var chevron: Text { Text(verbatim: "›") }'
-    );
-    expect(linkRow).toContain(".font(.threadBody)");
-    expect(linkRow).not.toContain("isExpanded");
-    expect(app("Items/AskList")).toContain(
-      'TintPill(title: "Show \\(more) more")'
-    );
-    expect(read("apps/server/src/host/life-thread.ts")).toContain(
-      'greeting: parts.length ? "Hi"'
-    );
-  },
   "inline-qr-pairing": () => {
     const primitives = app("DesignSystem/Onboarding/OnboardingFlowPrimitives");
     expect(primitives).toContain("struct OnboardingPairStage");
@@ -208,6 +215,56 @@ const checks: Record<string, () => void> = {
       "follow-ups only under latest answer; no rotating empty-field suggestions"
     );
   },
+  "messaging-full-history": () => {
+    // The chat page: its whole history, paged, opening on the newest; the chat strip stays bounded.
+    const page = app("Messaging/ChatPage");
+    expect(page).toContain(
+      ".defaultScrollAnchor(.bottom, for: .initialOffset)"
+    );
+    expect(page).toContain("await page.readEarlier()");
+  },
+  "messaging-network-reactions": () => {
+    // The chat page draws each message's reactions as the network gives them, through ReactionPills.
+    expect(app("Messaging/ChatPage")).toContain(".reactions(");
+    expect(app("DesignSystem/MessagingComponents")).toContain(
+      "ReactionPills(reactions: reactions"
+    );
+  },
+  "messaging-not-doing-scope": () => {
+    expect(read(".claude/skills/life-design/SKILL.md")).toContain(
+      "Messaging's chats are his real chats"
+    );
+  },
+  "messaging-offline-muted": () => {
+    // The one out-of-reach mark (`MessagingOutOfReach`), inline at the top of every Messaging screen with Messaging's
+    // own line; never the thread's notices.
+    const [, mark] = app("Items/Notices").split("struct MessagingOutOfReach");
+    expect(mark).toContain("OutOfReachNotice.of(isOffline: life.isOffline)");
+    expect(mark).toContain(
+      "message: notice.messagingLine(since: life.outOfReachSince)"
+    );
+    for (const screen of [
+      "MessagingTab",
+      "ChatPage",
+      "ChatSearchResults",
+      "ChatInfoSheet",
+    ]) {
+      expect(app(`Messaging/${screen}`)).toContain("MessagingOutOfReach()");
+      expect(app(`Messaging/${screen}`)).not.toContain("Notices()");
+    }
+  },
+  "messaging-tab": () => {
+    // Two tabs once paired: Life's thread with its field and pendant, and Messaging's own stack.
+    const rootView = app("Root/RootView");
+    expect(rootView).toContain(
+      "TabView(selection: Bindable(door).selectedTab)"
+    );
+    expect(rootView).not.toContain("tabBarMinimizeBehavior");
+    expect(rootView).toMatch(TABS_ONCE_SET_UP);
+    expect(app("Messaging/MessagingTab")).toContain(
+      "NavigationStack(path: Bindable(door).messagingPath)"
+    );
+  },
   "native-answer-blocks": () => {
     for (const block of ["PlaceBlock", "QuestionBlock"]) {
       expect(app(`DesignSystem/${block}`)).not.toContain("CatalogComponent");
@@ -217,7 +274,7 @@ const checks: Record<string, () => void> = {
   "native-push-pages": () => {
     const rootView = app("Root/RootView");
     expect(rootView).toContain(
-      "NavigationStack(path: Bindable(door).overlayPath)"
+      "NavigationStack(path: Bindable(door).lifePath)"
     );
     expect(rootView).toContain(
       ".navigationDestination(for: OutsideThreadDoor.Shown.self)"
@@ -237,7 +294,7 @@ const checks: Record<string, () => void> = {
     const rootView = app("Root/RootView");
     expect(rootView).toContain("GlassEffectContainer(");
     expect(rootView).toContain('.glassEffectID("primary-nav", in: navGlass)');
-    expect(rootView).toContain("door.open(.pendant)");
+    expect(rootView).toContain("door.replace(with: .pendant)");
     const door = app("Root/OutsideThread");
     expect(door).toContain("case settings(SettingsKey?)");
   },
@@ -300,6 +357,14 @@ const checks: Record<string, () => void> = {
   },
   "plain-bullets": () => {
     expect(app("DesignSystem/ChatLinkRow")).not.toContain("Palette.flag");
+  },
+  "quiet-show-more": () => {
+    expect(app("Items/AskList")).toContain(
+      'TintPill(title: "Show \\(more) more")'
+    );
+    expect(app("DesignSystem/Pieces")).toContain(
+      ".background(Palette.wash, in: .capsule)"
+    );
   },
   "sage-brand-green": () => {
     expect(read("assets/brand/tokens.css")).toContain(

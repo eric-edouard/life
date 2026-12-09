@@ -4,8 +4,8 @@ import { readDesk } from "../desk-store/desk-read";
 import { latestAskedAtOf } from "../desk-store/thread-reads";
 import { localTime, time } from "../memory/zones";
 import { readCalendarEvents } from "../sources/google-calendar-events";
-import { whereAt } from "../sources/voice-server/voice-places";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
+import { whereAt } from "../sources/voice-server/voice-server-places";
 import { readVoiceServerStatus } from "../sources/voice-server/voice-server-status";
 import { newestTurn } from "../sources/voice-server/voice-store";
 

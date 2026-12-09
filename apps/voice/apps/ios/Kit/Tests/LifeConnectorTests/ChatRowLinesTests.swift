@@ -1,0 +1,66 @@
+import Foundation
+import Testing
+import Wire
+
+@testable import LifeConnector
+
+private func list(_ name: String) throws -> ChatList {
+    try JSONDecoder.wire.decode(ChatList.self, from: Data(wireText("life/\(name).json").utf8))
+}
+
+@Test func aRowSaysWhoWroteItsNewestOnlyWhereThatTellsSomething() throws {
+    let one = try #require(try list("read_chat_list").chats.first)
+    #expect(one.previewLine == "😊 Sticker")  // a 1:1's newest from them: the words alone
+    let merged = try list("read_chat_list_merged").chats
+    let group = try #require(merged.last)
+    #expect(group.previewLine == "Cleo: Who's in for dinner?")
+    // A merged row marks its networks newest first, each once.
+    #expect(merged.first?.networks == ["telegram", "whatsapp"])
+    #expect(group.networks == ["whatsapp"])
+}
+
+@Test func aGroupsOwnPictureIsTheChatsAndStackedOnesArePeoples() throws {
+    let merged = try list("read_chat_list_merged").chats
+    #expect(merged.first?.pictureIDs.people == ["p_ben"] && merged.first?.pictureIDs.chat == [])
+    #expect(merged.last?.pictureIDs.people == ["p_ben", "p_cleo"])
+}
+
+@Test func aRowsTimeIsTheHourTodayTheWeekdayThisWeekThenTheDay() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "Europe/Paris"))
+    let locale = Locale(identifier: "en_GB")
+    let now = try #require(Date(wire: "2026-12-09T15:00:00.000Z"))  // Wed 9 Dec, 16:00 in Paris
+    let time = { (wire: String) in
+        chatRowTimeOf(Date(wire: wire)!, now: now, calendar: calendar, locale: locale)
+    }
+    #expect(time("2026-12-09T07:12:00.000Z") == "08:12")
+    #expect(time("2026-12-08T22:30:00.000Z") == "Tue")  // 23:30 in Paris, yesterday
+    #expect(time("2026-12-03T10:00:00.000Z") == "Thu")
+    #expect(time("2026-12-02T10:00:00.000Z") == "2 Dec")
+    #expect(time("2025-12-03T10:00:00.000Z") == "3 Dec 2025")
+}
+
+@Test func aNetworkThatCantSendSaysSoAndOneThatCanSaysNothing() throws {
+    let reach = { (state: String) in
+        try JSONDecoder.wire.decode(
+            ListedReach.self,
+            from: Data(#"{"source":"telegram","label":"Telegram","unread":0,"state":"\#(state)"}"#.utf8))
+    }
+    #expect(try reach("signed_out").notice == "Telegram is signed out on your computer")
+    #expect(try reach("down").notice == "Telegram isn't connected on your computer")
+    #expect(try reach("ok").notice == nil)
+}
+
+@Test func muteSaysUntilWhenInWordsThatFitHowFarAway() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "Europe/Paris"))
+    let locale = Locale(identifier: "en_GB")
+    let now = try #require(Date(wire: "2026-12-09T15:00:00.000Z"))  // Wed 9 Dec, 16:00 in Paris
+    let line = { (wire: String) in
+        ChatMute.until(Date(wire: wire)!).line(now: now, calendar: calendar, locale: locale)
+    }
+    #expect(line("2026-12-09T16:00:00.000Z") == "Until 17:00")
+    #expect(line("2026-12-10T00:00:00.000Z") == "Until Thu 01:00")
+    #expect(line("2026-12-16T14:00:00.000Z") == "Until 16 Dec")
+    #expect(ChatMute.always.line(now: now, calendar: calendar, locale: locale) == "Always")
+}

@@ -53,11 +53,10 @@ export function readDeskWork(state: string) {
           wait_events: string;
           wait_is_default: number;
           wait_reason: string | null;
-          wait_until: string | null;
         },
         []
       >(
-        "select matter_id, wait_events, wait_until, wait_reason, wait_is_default from assignment where closed_at is null and matter_id is not null"
+        "select matter_id, wait_events, wait_reason, wait_is_default from assignment where closed_at is null and matter_id is not null"
       )
       .all();
     for (const a of open) {
@@ -67,11 +66,7 @@ export function readDeskWork(state: string) {
         !a.wait_is_default &&
         a.wait_reason &&
         events.success &&
-        watchOfWait({
-          events: events.data,
-          reason: a.wait_reason,
-          until: a.wait_until,
-        });
+        watchOfWait({ events: events.data, reason: a.wait_reason });
       if (watch) {
         work.waits.set(a.matter_id, watch);
       }

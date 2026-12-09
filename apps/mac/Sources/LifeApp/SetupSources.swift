@@ -1,4 +1,5 @@
 import AppKit
+import LifeAppCore
 import LifeAppWire
 
 /// Steps 5 and 6, what Life reads: the sources and messaging apps setup offers, his ticks, Google's sign-in and Full
@@ -6,13 +7,13 @@ import LifeAppWire
 extension Setup {
   /// The sources setup offers (`isHiddenInSetup` is the server's), Google first.
   var sourceIntegrations: [Integration] {
-    let all = supervisor.integrations.filter { $0.group == "sources" && $0.isHiddenInSetup != true }
+    let all = supervisor.integrations.filter { $0.group == .sources && $0.isHiddenInSetup != true }
     return all.filter { $0.id == "google" } + all.filter { $0.id != "google" }
   }
 
   /// The messaging integrations setup offers on this Mac, WhatsApp first.
   var messagingIntegrations: [Integration] {
-    let all = supervisor.integrations.filter { $0.group == "messaging" }
+    let all = supervisor.integrations.filter { $0.group == .messaging }
     return all.filter { $0.id == "network:whatsapp" } + all.filter { $0.id != "network:whatsapp" }
   }
 
@@ -70,7 +71,7 @@ extension Setup {
   private func disableSource(_ name: String) async {
     await readSettings(refreshVoice: false)
     guard sources.contains(name) else { return }
-    if await writeSettings(["sources": sources.filter { $0 != name }]) {
+    if await writeSetting("sources", sources.filter { $0 != name }) {
       await supervisor.restart()
       await refresh()
     }
@@ -107,14 +108,6 @@ extension Setup {
     }
   }
 
-  /// Local Gregorian calendar day (`YYYY-MM-DD`) in the Mac's current timezone, for `describePhotos.from`.
-  private static func localToday() -> String {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = .current
-    let parts = calendar.dateComponents([.year, .month, .day], from: Date())
-    return String(format: "%04d-%02d-%02d", parts.year ?? 2026, parts.month ?? 1, parts.day ?? 1)
-  }
-
   /// The answer "Connect": Google's consent first (it opens in his browser), then every other ticked row becomes a source
   /// the helper reads, and Life starts again on the settings that say so.
   func connect() async {
@@ -139,12 +132,8 @@ extension Setup {
         added.append(String(integration.id.dropFirst("source:".count)))
       }
     }
-    // One write: Photos and the day its describing starts land together or not at all.
-    await addSources(
-      added,
-      with: added.contains("photos") && !hasDescribePhotos
-        ? ["describePhotos": ["from": Self.localToday()]] : [:]
-    )
+    // Photos' first day to describe is the gate's default, written with it.
+    await addSources(added)
     if !added.isEmpty || googleConnected {
       await supervisor.restart()
     }

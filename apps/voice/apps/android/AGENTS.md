@@ -25,7 +25,7 @@ The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`; the gate 
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC `tools/call` over POST, JSON
   or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` (the one place tool names appear: `read_thread`,
-  `ask_main_session`, `answer_decision`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  `ask_main_session`, `answer_decision`, `read_settings`, `change_setting`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - A card's tap carries an answer key made once per tap and kept on disk until Life answers (`Store.keyOf`): a retry,
   even after a rotation or a restart, is the same tap, which Life answers once.
@@ -59,8 +59,9 @@ The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`; the gate 
   ADVANCE, when the outbox is the only copy. Custody firmware's ring id makes the clash rare: only a reinstall. A
   re-band takes a fresh band (`Bands`); it moves the active life only when the clash is in it, so an older ring's
   pages never detach the active ring from its id.
-- Sync starts again after a reboot only if the owner left it on (`Store.isSyncOn`, `BootReceiver`) and Nearby devices
-  is still granted.
+- Sync on is his setting on the Mac (`phone.androidSyncOn`): his switch goes to Life, the app follows Life's on open
+  (its own value goes up once, the first time), and `Store.isSyncOn` is the copy a reboot reads. Sync starts again
+  after a reboot only if it is on (`BootReceiver`) and Nearby devices is still granted.
 - The service connects only to drain, every 5 minutes: an Omi before 3.0.24 drops its audio while a phone holds the link without
   streaming. A wakelock is held only during a cycle.
 - The brand is Life's (`assets/brand/tokens.css`, `.claude/skills/life-design/SKILL.md`): colours copied in

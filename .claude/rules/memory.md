@@ -17,18 +17,20 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 
 - `ledger.jsonl`: `changeTodoItem`, `setAutoAdd`, `ask`, the sync pass (`inbound`). The `read_memory_changes` cursor
   counts its lines: a line never moves.
-- `instructions.jsonl`: `recordInstruction` (`memory/instructions.ts`; a correction `replaces` a line), read only by
+- `instructions.jsonl`: `recordInstruction` (`memory/instructions.ts`; a correction `replaces` a line), called only by
+  `applyInstruction` (`memory/apply-instruction.ts`, every door's one way in), read only by
   `instructionsFor` and `inForceOf`, and whole by the action log (`readActionLog`, each line with his words).
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
 - `publications.jsonl`: `publishUnits`.
-- `matter-icons.jsonl`: `pickMatterIcons`. His `matter-icon` or `matter-direction` correction wins.
+- `icon-picks.jsonl`: `pickIcons` (matters' and asks' icons, steps' lines). His `matter-icon` or `matter-direction` correction wins.
 - `matter-versions.jsonl`: read-only history since #2443 (E2b-2): nothing writes it, `init` makes none. Read only by
   the migration (`readMatters`: `migrateMatterLog`, `enrichMatterLog`) and a deletion's preview (`matterShownLayers`,
   `keptMatterVersionsOf`). (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are
   retired; only the replay's past step reads the first three, `scripts/replay-matters-migrate.ts`, deleted once the
   replay window starts after 4 Dec 2026.)
 - `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvent` (`memory/matters/matter-events.ts`), his
-  controls (`recordMatterControl`), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
+  controls (`recordMatterControl`), the step endings of ended records (`endStepsOnRecords`, from the to-do ledger's
+  writers and `recordHisCorrection`; never a close: that is the night's `closeRetiredMatters`), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
   sweep, an offer mark), which write a version as the narrow events that bring the log's matter to it
   (`appendMatterAsEvents`, `matter-carry.ts`) and drop a stale one (its `rev`, the log's revision, moved since it was
   read) so his controls always win; single-line synchronous appends of narrow `MatterEvent`s, read by
@@ -71,6 +73,9 @@ and `histories/` never remove a file.
   deleted words, named by id among its refs (`matterEventsReachedOf`); an opening taken takes its matter.
 - Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`): a preview,
   then the write only on its digest.
+- One of his instructions he deletes (`ins_…`, a bare ref like `obs_`) is one `deleted` correction naming its id, hidden
+  at read (`isGone`, `instructionsNow`), its line never rewritten and nothing cut from other layers; it reads no day
+  again and rebuilds no index.
 - Copies outside `memory/` are hidden at read: his instructions (`instructionsFor`) and the Life thread's entries
   (listed in the delete preview but outside its digest; `readThread`, blanked by `desk/main-session/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the desk off too;
   hidden by `quietLineOf` and the thread, deleted by the desk's tick).
@@ -106,7 +111,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 Everything that writes `memory/` holds `locked` (`memory-lock.ts`), except single-line synchronous appends: his
 corrections, `told-life.jsonl`, `instructions.jsonl`,
 `complaints.jsonl`, `decisions.jsonl`, `matter-log.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
-watcher's `matter-icons.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across
+watcher's `icon-picks.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across
 processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the watcher and the desk each hold a lock in
 `MACHINE_DIR` (`docs/operations.md`); the desk never takes the memory lock.
 

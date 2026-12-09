@@ -47,8 +47,9 @@ test("W11: an event handed to every failing turn that began is dropped, flagged,
     ["failed", false],
   ]);
   const row = eventRow(id, "e1");
-  expect(row?.handed).toBe(4);
+  // Dropped at its fourth hand (counted across the failed turns); once settled, the ledger forgets its rows.
   expect(row?.dropped_at).not.toBeNull();
+  expect(row?.handed).toBe(0);
   expect(currentAssignmentOf(desk.db, id)?.wait_is_default).toBe(1);
   advance(HOUR);
   await wakeDue(desk);

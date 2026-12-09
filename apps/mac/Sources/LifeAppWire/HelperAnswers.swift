@@ -20,6 +20,10 @@ public struct Info: Decodable, Sendable {
   /// The helper commands the host keeps running, each as its arguments (`supervisedOf`, host/supervised.ts).
   public let supervised: [[String]]
   public let status: Status
+  /// Whether Life opens at login (the `openAtLogin` setting), applied at launch.
+  public let openAtLogin: Bool
+  /// Whether Sparkle looks for updates (the `updateChecks` setting), read once at launch.
+  public let updateChecks: Bool
 }
 
 /// What this computer is (`life computer`, `apps/server/src/host/computer.ts`): its line for setup's first step, whether

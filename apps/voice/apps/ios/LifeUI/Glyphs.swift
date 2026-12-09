@@ -8,7 +8,7 @@ public struct Glyph: View {
             person, undo, back,
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
             shield, copy, mail,
-            settings
+            settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, trash
 
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
@@ -78,7 +78,25 @@ public struct Glyph: View {
                 )
             case .moon: ("M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z", 1.8)
             case .pulse: ("M3 12h4l2.5-6 4 12 2.5-6H21", 1.8)
+            case .pinned: ("M9 3.5h6M10 3.5v5.5L7 13h10l-3-4V3.5M12 13v7.5", 1.8)
+            case .muted: ("M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18c0 0-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0M3.5 3.5l17 17", 1.8)
+            case .pause: ("M8.5 5.5v13M15.5 5.5v13", 2.4)
+            case .alert: ("M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7.5v5M12 16.4v0.2", 1.8)
             case .play: ("M8 6.5 18 12 8 17.5Z", 1.8)
+            case .archive:
+                ("M3.5 4.5h17v4h-17zM5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V8.5M10 12.5h4", 1.8)
+            case .unarchive:
+                (
+                    "M3.5 4.5h17v4h-17zM5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V8.5M12 17v-5.5M9.5 14l2.5-2.5 2.5 2.5",
+                    1.8
+                )
+            case .reply: ("M9 4 4 9l5 5M4 9h10a6 6 0 0 1 6 6v5", 2)
+            case .forward: ("M15 4l5 5-5 5M20 9H10a6 6 0 0 0-6 6v5", 2)
+            case .trash:
+                (
+                    "M4 6.5h16M9.5 6.5V4h5v2.5M6 6.5l1 12.5A1.5 1.5 0 0 0 8.5 20.5h7A1.5 1.5 0 0 0 17 19l1-12.5M10 10.5v6M14 10.5v6",
+                    1.8
+                )
             case .shield: ("M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z", 1.8)
             case .settings:
                 (
@@ -114,23 +132,51 @@ public struct Glyph: View {
     }
 }
 
+/// An icon Life names by key (`LifeIcons`, Lucide's drawings): stroked like a `Glyph`, 2 on its 24 grid, round caps
+/// and joins, in the surrounding foreground style. Nothing for a key this build lacks (Life may add keys): `LifeIcon.has`.
+public struct LifeIcon: View {
+    let key: String
+    let size: CGFloat
+
+    public init(_ key: String, size: CGFloat = 18) { (self.key, self.size) = (key, size) }
+
+    /// Whether this build draws `key`.
+    public static func has(_ key: String) -> Bool { LifeIcons.paths[key] != nil }
+
+    public var body: some View {
+        ZStack {
+            ForEach(Array((LifeIcons.paths[key] ?? []).enumerated()), id: \.offset) { _, d in
+                SVGPath(d).stroke(style: StrokeStyle(lineWidth: 2 * size / 24, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
 extension Glyph {
-    /// The mark as an image, for a system menu's row (which draws only images): tinted like the menu's text.
-    @MainActor public static func menuIcon(_ mark: Mark) -> Image {
-        if let drawn = menuIcons[mark] { return Image(uiImage: drawn) }
-        let renderer = ImageRenderer(content: Glyph(mark, size: 22).foregroundStyle(.black))
+    /// The mark as an image, for a system menu's row or inside a line of text (which draw only images): tinted like the
+    /// text around it. `crop` keeps only the middle of its box (a mark drawn small inside its 24 grid, like `.open`), so a
+    /// line of text keeps its height.
+    @MainActor public static func image(_ mark: Mark, size: CGFloat = 22, crop: CGFloat? = nil) -> Image {
+        let key = ImageKey(mark: mark, size: size, crop: crop)
+        if let drawn = images[key] { return Image(uiImage: drawn) }
+        let renderer = ImageRenderer(
+            content: Glyph(mark, size: size).frame(width: crop ?? size, height: crop ?? size).foregroundStyle(.black))
         renderer.scale = 3
         guard let image = renderer.uiImage else { return Image(uiImage: UIImage()) }
         let drawn = image.withRenderingMode(.alwaysTemplate)
-        menuIcons[mark] = drawn
+        images[key] = drawn
         return Image(uiImage: drawn)
     }
 
-    /// Each mark drawn once: a menu's body runs on every keystroke of the field it sits in.
-    @MainActor private static var menuIcons: [Mark: UIImage] = [:]
+    /// Each mark drawn once per size: a menu's body runs on every keystroke of the field it sits in.
+    @MainActor private static var images: [ImageKey: UIImage] = [:]
+    private struct ImageKey: Hashable {
+        let mark: Mark, size: CGFloat, crop: CGFloat?
+    }
 }
 
-/// An SVG path's `d` on a 24 grid, scaled to the rect it is drawn in: M, L, H, V, C, A and Z, absolute and relative.
+/// An SVG path's `d` on a 24 grid, scaled to the rect it is drawn in: M, L, H, V, C, Q, A and Z, absolute and relative.
 private nonisolated struct SVGPath: Shape {
     let d: String
     init(_ d: String) { self.d = d }
@@ -173,6 +219,10 @@ private nonisolated struct SVGPath: Shape {
                 let b = CGPoint(x: base.x + number(), y: base.y + number())
                 point = CGPoint(x: base.x + number(), y: base.y + number())
                 path.addCurve(to: point, control1: a, control2: b)
+            case "q":
+                let a = CGPoint(x: base.x + number(), y: base.y + number())
+                point = CGPoint(x: base.x + number(), y: base.y + number())
+                path.addQuadCurve(to: point, control: a)
             case "a":
                 let (rx, ry, turn) = (number(), number(), number())
                 let (large, sweep) = (number() != 0, number() != 0)
