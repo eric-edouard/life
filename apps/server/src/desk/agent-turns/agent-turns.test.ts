@@ -24,7 +24,7 @@ import {
   register,
   setWait,
 } from "../assignments/assignment-writes";
-import { SessionLive } from "../runtimes/contract";
+import { type Runtime, SessionLive } from "../runtimes/contract";
 import { openDesk, recordHandedWork } from "../store/desk-writes";
 import {
   advance,
@@ -327,6 +327,20 @@ test("at the helper's start, the turns a restart cut are closed and their wake i
   expect(turnOf(restarted.db, set)?.ended_at).toBeNull();
 });
 
+/** The desk as the helper's next start opens it, its fake runtime reading a session's spend with `readSpentSince`. */
+const restartedWith = (
+  {
+    desk,
+    fake,
+    path,
+  }: Pick<ReturnType<typeof setup>, "desk" | "fake" | "path">,
+  readSpentSince: Required<Runtime>["readSpentSince"]
+) => ({
+  ...desk,
+  db: openDesk(path),
+  runtimes: { fake: { ...fake.runtime, readSpentSince } },
+});
+
 test("cut-turn-spend-lost: a turn a restart cut keeps what its session's file says it spent since it started, read once", () => {
   const { desk, fake, path } = setup();
   const { agent, open } = withTurn(desk);
@@ -334,19 +348,10 @@ test("cut-turn-spend-lost: a turn a restart cut keeps what its session's file sa
   const cut = open();
   desk.db.run("update turn set session = 'ses_test' where id = ?", [cut]);
   const asked: string[] = [];
-  const restarted = {
-    ...desk,
-    db: openDesk(path),
-    runtimes: {
-      fake: {
-        ...fake.runtime,
-        readSpentSince: (ref: string, since: string) => {
-          asked.push(`${ref} ${since}`);
-          return { ...usageOf(200), billedUsd: 0.4 };
-        },
-      },
-    },
-  };
+  const restarted = restartedWith({ desk, fake, path }, (ref, since) => {
+    asked.push(`${ref} ${since}`);
+    return { ...usageOf(200), billedUsd: 0.4 };
+  });
   endTurnsCutByRestart(restarted);
   expect(asked).toEqual([`ses_test ${turnOf(desk.db, cut)?.started_at}`]);
   expect(
@@ -373,18 +378,10 @@ test("a reminded turn a restart cut counts each run once: its first run was coun
     [remindedAt, cut]
   );
   const startedAt = turnOf(desk.db, cut)?.started_at;
-  const restarted = {
-    ...desk,
-    db: openDesk(path),
-    runtimes: {
-      fake: {
-        ...fake.runtime,
-        // The session's file holds both runs: 100 before the reminder, 50 after.
-        readSpentSince: (_ref: string, since: string) =>
-          usageOf(since === startedAt ? 150 : 50),
-      },
-    },
-  };
+  // The session's file holds both runs: 100 before the reminder, 50 after.
+  const restarted = restartedWith({ desk, fake, path }, (_ref, since) =>
+    usageOf(since === startedAt ? 150 : 50)
+  );
   endTurnsCutByRestart(restarted);
   expect(
     restarted.db

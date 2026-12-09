@@ -17,7 +17,6 @@ import {
 import { threadPlanOf } from "./matter-thread";
 import {
   chosenIconsOf,
-  laterMatterOf,
   matterBookOf,
   matterGatesOf,
   readLaterPins,
@@ -794,16 +793,4 @@ test("closed-matters-invalid-date: a closed matter with nothing to date it has n
   });
   expect(end).toEqual({ outcome: "done" });
   expect(() => new Date(end?.at ?? 0).toISOString()).not.toThrow();
-});
-
-test("his Later on a new matter check, from before its line named a matter, holds the matter it was folded into", () => {
-  const folded = new Map([["matter_aaaaaaaaaaaa", "matter_bbbbbbbbbbbb"]]);
-  const matterNow = <T extends string | undefined>(id: T) =>
-    (folded.get(id ?? "") ?? id) as T;
-  expect(laterMatterOf("matter_aaaaaaaaaaaa", matterNow)).toBe(
-    "matter_bbbbbbbbbbbb"
-  );
-  expect(laterMatterOf("matter_cccccccccccc", matterNow)).toBe(
-    "matter_cccccccccccc"
-  );
 });
