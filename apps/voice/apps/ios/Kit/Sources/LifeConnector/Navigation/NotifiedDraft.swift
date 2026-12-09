@@ -1,10 +1,12 @@
 import Foundation
 
 /// Where a draft-ready notification's tap lands once its read answers (spec §9.1, `DraftLanding`'s `Landing`): the
-/// chat page, with a suggestion's bubbles for its composer, or the card itself when it has no chat draft.
+/// chat page, with a suggestion's bubbles for its composer or the line why none (`notice`), the card itself when it has
+/// no chat draft, or Messaging's list (another pairing's notification reads nothing).
 public enum NotifiedDraft: Sendable, Equatable {
-    case chat(ChatPageTarget, name: String, composer: Composer?)
+    case chat(ChatPageTarget, name: String, composer: Composer?, notice: String? = nil)
     case card
+    case list
 
     /// A suggestion's words as the chat's composer takes them, and the message it answers.
     public struct Composer: Sendable, Equatable {
@@ -13,9 +15,13 @@ public enum NotifiedDraft: Sendable, Equatable {
     }
 
     /// A suggestion push's read: its chat, the kept suggestion in the composer while its bubbles are the ones shown
-    /// (none otherwise, or when Life made none); nil when gone.
+    /// (none otherwise, or when Life made none); gone, its chat with "That draft was already handled"; nil when the
+    /// read names no chat.
     public static func of(_ read: QuickSuggestions, kept: DraftReadyNotification.Kept?) -> NotifiedDraft? {
-        guard read.state != .gone, let chat = read.chat else { return nil }
+        guard let chat = read.chat else { return nil }
+        if read.state == .gone {
+            return .chat(.chat(chat.ref), name: chat.name, composer: nil, notice: DraftReadyNotification.handled)
+        }
         let suggestion = read.suggestion(kept?.suggestion).flatMap { suggestion in
             kept.map { DraftReadyNotification.isUnchanged(suggestion.bubbles, kept: $0) } == true ? suggestion : nil
         }

@@ -127,6 +127,7 @@ struct ChatPage: View {
     /// Life out of reach, then this chat's network when it can't send, at the top of the content column (P6).
     @ViewBuilder private func notices(of chat: ChatPageChat?) -> some View {
         if life.isOutOfReach { MessagingOutOfReach().padding(.vertical, Metrics.Spacing.s) }
+        DraftLandingNotice(chat: presentation.target)
         if let chat, let line = chat.networkReach.notice(Channel.name(chat.networks.first)) {
             NoticeBlock(title: line, message: "Delete for me still works here", mark: .alert)
                 .padding(.vertical, Metrics.Spacing.s)

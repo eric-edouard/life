@@ -271,7 +271,11 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   connector), which passes what it reads, unredacted, to that model's provider, as for the IBAN above. Off: don't
   connect that app, or remove its sign-in. Nothing is kept on the phone's disk (his ask of 8 Dec 2026): text, images
   and chat pictures stay in memory; a GIF's video or a file he opens full page goes to a protected temp file deleted
-  when its page closes and at every launch.
+  when its page closes and at every launch. One exception: a draft-ready notification (an agent's draft into a chat, or a
+  quick suggestion) keeps its title and the draft's words, which iOS stores with the notification until it is
+  removed; its stored details hold only the push id, a digest of the words shown and the pairing, never the chat, its
+  handles or its messages, and the phone reads those again from the Mac when he taps or sends. Other cards'
+  notifications keep the card, as before.
 - To an assistant he connected, and to his agents: what they read through the connector or on the Mac; a wait's own
   coordinates (`near` in `wakesOn`) are in the reads `read_registered_agents` and `read_matter`. A question
   case asks a frozen copy's main session: its Claude turns, what they read included, go to Anthropic (`api.anthropic.com`)
