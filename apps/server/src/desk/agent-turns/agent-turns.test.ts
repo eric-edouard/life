@@ -164,7 +164,7 @@ test("a run that begins after its turn was closed counts no event as handed", as
   const { promise: begun, resolve: begin } = Promise.withResolvers<void>();
   watchTurnRun(desk, turn, { begun, ended: new Promise(() => undefined) });
   begin();
-  await Bun.sleep(0);
+  await begun; // the watcher's then, registered first, has run
   expect(
     desk.db
       .query<{ n: number }, []>("select count(*) as n from turn_input")

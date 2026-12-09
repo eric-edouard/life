@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { readSettings, setSettings } from "../core/settings";
 import { openWritable } from "../core/sqlite";
@@ -383,7 +384,7 @@ test("fetch-episode-reads-its-days: an episode is read from the day files the in
       line("2031-03-07", "Night sail, then the harbour", ["unit_0000000000f3"])
     );
     // Revised a minute after the reindex began, into a day the index never saw.
-    const later = new Date(Date.now() + 60_000);
+    const later = new Date(clock().getTime() + 60_000);
     utimesSync(file("2031-03-07"), later, later);
     expect((await readEpisode("ep_0000000000f1"))?.title).toBe(
       "Night sail, then the harbour"

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
-import { DAY, iso } from "../core/clock";
+import { clock, DAY, iso } from "../core/clock";
 import { setSettings } from "../core/settings";
 import { EVENT_CHANNELS, type EventChannel } from "../events/event-channels";
 import { matcherOf } from "../events/event-match";
@@ -726,6 +726,6 @@ test("qr-other-amount-not-watched: a PromptPay code asking another amount than t
   });
   expect(decisionOfAgentQuestion(cardOf(other.id)).doneSeen).toBeNull();
   booked = [payment({ amount: -4800.5 })];
-  await lookForPaymentsDone(Date.now() + 40 * 60_000);
+  await lookForPaymentsDone(clock().getTime() + 40 * 60_000);
   expect(cardOf(other.id).state).toBe("open");
 });
