@@ -354,6 +354,14 @@ test("his settings have one writer: setSettings is imported by the gate and the 
   ]);
 });
 
+// #2851: release memory migrations run only from the installed app's start (Mac `app`, Windows `supervise`), never from another module.
+test("runReleaseMigrations is imported only by the Mac and Windows app-start files", () => {
+  expect(importers(["runReleaseMigrations"], "migrate").toSorted()).toEqual([
+    "apps/server/src/host/cli.ts",
+    "apps/server/src/host/windows/supervise.ts",
+  ]);
+});
+
 /** The `file:line`s of server code (and voice's, with `voice`) matching `pattern`, outside the files in `except`. */
 const linesMatching = (
   pattern: RegExp,

@@ -151,7 +151,7 @@ web relay, by its pinned id alone, on `life/web/1` to the TLS port and `life/acm
 tailnet, optionally a tunnel he controls.
 
 Life's helper reads voice's `secrets.json` (owner-only; `host/voice.ts` its one writer): to start voice's launchd jobs
-with their keys and to read voice with the phone's device token. His own Life.app's pairing QR (setup's last step, "Open Life on your phone") (never a checkout's or a second
+with their keys and to read voice with the phone's device token. His own Life.app's pairing QR (Life's menu, "Pair an app") (never a checkout's or a second
 Life's: `pairTokenOf`) carries that device token and voice's address beside Life's pairing code, so one scan pairs both: anyone who sees the QR in its 5 minutes holds
 the whole voice archive (his yes of 28 Nov 2026). Life.app writes voice's keys only through the helper (`life voice
 key`, on stdin, never an argument).

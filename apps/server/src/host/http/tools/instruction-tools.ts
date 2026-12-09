@@ -26,7 +26,7 @@ export const READ_INSTRUCTIONS = connectorTool({
   name: "read_instructions",
   run: (q) => readInstructionsView(q),
   says: [
-    'How he told Life to behave, in force now, grouped by scope (JSON); `history` adds the lines replaced or ended. Fields: `fetch("ask/read_instructions")`.',
+    "How he told Life to behave, in force now, grouped by scope (JSON); `history` adds the lines replaced or ended.",
     "How he told Life to behave, in force now (JSON `groups`: Everything, People and organizations, Projects, Matters, Chats, an empty one left out). Each line: `id`, `scope` and its `name`, `label` (its effect as he reads it; none: Life follows his words), `text`, `said` (his words), `at`, `until`, `via` (`tap`: set on his screen), `deciding` (it holds on its scope), `overriddenFor` (narrower scopes where a later line holds instead). `history`: the lines replaced (`replacedBy`) or ended. " +
       "`effects`: every effect he can pick, each `{effect, label}`. `defaults`: his two defaults on Everything as Settings draws them, each `{family, section (Settings' section that leads with it), label, caption, info, choices: [{effect, label}] (one `effect: null`, its default: no line), effect (his pick now; null: the default), line (its id)}`; " +
       "a pick writes `record_instruction` on `all` replacing `line`, the null one ends `line` (`until` now). Change one with `record_instruction`; delete one with `delete_from_memory` on its id.",
@@ -49,7 +49,7 @@ export const RECORD_INSTRUCTION = sharedWrite({
     return done;
   },
   says: [
-    'His token only, on his word: how Life should behave from now on, on a `scope`; `replaces` corrects one, `until` now ends it. Each field: `fetch("ask/record_instruction")`.',
+    "On his word: how Life should behave from now on, on a `scope`; `replaces` corrects one, `until` now ends it.",
     [
       "How he wants Life to behave from now on. `scope`: `all`, or `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `text`: the instruction as Life holds it, one or two lines; `effect`, when code enforces it: `quiet` or `interrupt` (pushes), `batch` (held to set moments), `later` (what Later means), `drafts` or `no-drafts`, a mode, what Life may do there unasked:",
       "`handle` (the next step its powers allow; the default), `prepare` (stops at a draft or the facts he needs), `tell` (tells him what he asked, once) or `out` (nothing unasked), `intention`, `style` (how Life talks to him), `sensitive` (a subject never brought up), `budget`, `suppress` (do not create matters or interrupt about this topic), `catch` (always catch and surface this topic in matters), `offer` or `private` (whether a matter in scope reaches his inbox and the hand-out",

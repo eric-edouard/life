@@ -4,7 +4,6 @@ import { same } from "../../core/secret";
 import { agentOf } from "../../desk-store/desk-read";
 import { DOOR_PORT, MAIN_SESSION_PATH, text } from "../../host/http/http";
 import { keyRefusal } from "../../host/http/local-key";
-import { buildServer } from "../../host/http/mcp";
 import {
   isAskOf,
   MainSessionAsk,
@@ -24,7 +23,7 @@ import { keyOf, writeDoorFile } from "../runtimes/door-keys";
 import { readSendFacts } from "../runtimes/host-sessions";
 import { type SendFacts, sendRefusalOf } from "../runtimes/send-guard";
 import type { Desk } from "../store/desk-writes";
-import { doorServer } from "./door-mcp";
+import { doorServer, readsServerOf } from "./door-mcp";
 
 // The door (the desk spec, 5.2): the desk's HTTP server for its registered agents, on loopback only, at `/mcp/<agt_…>`
 // (its MCP tools in `door-mcp.ts`). An agent is known by its key alone, `HMAC(deskKey, its id)` (`door-keys.ts`):
@@ -128,8 +127,8 @@ async function spendingFetch(desk: Desk, id: string, req: Request) {
 
 /**
  * The door's requests, each with that agent's key as a bearer (else 401, the same for an unknown agent and a wrong key):
- * `/mcp/<agt_…>`, its tools (`door-mcp.ts`); `/reads/<agt_…>`, the connector's reads (`buildServer("reads")`: no tool that
- * writes is registered), on his own Life and a frozen copy only (`isReadingThisLife`); `POST /guard/<agt_…>`, the send guard's answer for one tool call (`{ refusal }`, null when
+ * `/mcp/<agt_…>`, its tools (`door-mcp.ts`); `/reads/<agt_…>`, the connector's reads and its shared writes' tool pages
+ * (`readsServerOf`: no tool that writes is registered), on his own Life and a frozen copy only (`isReadingThisLife`); `POST /guard/<agt_…>`, the send guard's answer for one tool call (`{ refusal }`, null when
  * it may run); `POST /spending/<agt_…>`, `{ usd }` its running turn was billed so far, the spending stop's answer
  * (`{ stop }`, the line that ends the turn, null while under it: `spendingStopInTurn`). `MAIN_SESSION_PATH`, by the
  * local key (`mainSessionFetch`). 404 for any other path: none answers without a key.
@@ -153,7 +152,7 @@ export function doorFetch(desk: Desk, readFacts = guardFacts) {
     }
     if (path === "reads") {
       return isReadingThisLife()
-        ? await createMcpHandler(() => buildServer("reads").mcp, {}).fetch(
+        ? await createMcpHandler(() => readsServerOf(desk, id).mcp, {}).fetch(
             req,
             {
               authInfo: {

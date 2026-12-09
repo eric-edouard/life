@@ -71,7 +71,7 @@ test("a guess has no context, its message whole in `said`; a quote links only th
   expect(linksOf(new Map())).toEqual({ hrefs: [], lifeLinks: [] });
 });
 
-test("a name's unit is read once, with the cards' sentences, and its quote links it", async () => {
+test("a name's unit is read once, with the cards' sentences, and its quote names its speaker and links it", async () => {
   const held = line({ quote: "Dre fixed it", unit: "unit_00000000000d" });
   const units = spyOn(files, "readUnitsFor").mockReturnValue([
     {
@@ -100,7 +100,7 @@ test("a name's unit is read once, with the cards' sentences, and its quote links
       where,
     });
     expect(name?.context).toBe(
-      "> Dre fixed it\n\n*[whatsapp, 1 Oct](life:unit_00000000000d)*"
+      "> Dre fixed it\n\n*[Camille, WhatsApp, 1 Oct](life:unit_00000000000d)*"
     );
     expect(name?.lifeLinks).toEqual([
       { kind: "unit", ref: "unit_00000000000d" },

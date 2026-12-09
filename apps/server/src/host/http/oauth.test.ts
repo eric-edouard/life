@@ -156,7 +156,8 @@ test("an app names itself by its document on Claude's or ChatGPT's hosts, and no
   ).toHaveProperty("page");
 });
 
-test("a desktop app's loopback return address takes any port, and only on the loopback", async () => {
+// Regression case: oauth-loopback-redirect-literal-ip.
+test("oauth-loopback-redirect-literal-ip: a desktop app's loopback return address redirects via 127.0.0.1, takes any port, and matches the original redirect_uri at /token", async () => {
   const at = (uri: string) => signIn(DESKTOP_DOC, pair(), uri);
   expect(await at("http://localhost:53124/callback")).toHaveProperty(
     "access_token"
@@ -164,34 +165,56 @@ test("a desktop app's loopback return address takes any port, and only on the lo
   expect(await at("http://localhost:53124/elsewhere")).toHaveProperty("page");
   expect(await signIn(DOC, pair(), `${CALLBACK}:8443`)).toHaveProperty("page");
 
-  // The code is for the port it was asked on: the trade on another port is refused.
-  const verifier = randomBytes(32).toString("base64url");
-  const back = await call(
-    "/auth/oauth2/authorize",
-    form({
-      client_id: DESKTOP_DOC,
-      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-      code_challenge_method: "S256",
-      pairing: pair(),
-      redirect_uri: "http://localhost:53124/callback",
-      resource: RESOURCE,
-      response_type: "code",
-    })
-  );
-  expect(back.status).toBe(302);
-  const trade = await call(
-    "/auth/oauth2/token",
-    form({
-      client_id: DESKTOP_DOC,
-      code:
-        new URL(back.headers.get("location") ?? "").searchParams.get("code") ??
-        "",
-      code_verifier: verifier,
-      grant_type: "authorization_code",
-      redirect_uri: "http://localhost:53125/callback",
-    })
-  );
-  expect(trade.status).toBe(400);
+  const authorize = async (redirectUri: string) => {
+    const verifier = randomBytes(32).toString("base64url");
+    const back = await call(
+      "/auth/oauth2/authorize",
+      form({
+        client_id: DESKTOP_DOC,
+        code_challenge: createHash("sha256")
+          .update(verifier)
+          .digest("base64url"),
+        code_challenge_method: "S256",
+        pairing: pair(),
+        redirect_uri: redirectUri,
+        resource: RESOURCE,
+        response_type: "code",
+      })
+    );
+    return { back, verifier };
+  };
+
+  // A `localhost` loopback redirects to literal `127.0.0.1` with `no-store`, bypassing host-wide HSTS on `localhost`.
+  const first = await authorize("http://localhost:53124/callback");
+  expect(first.back.status).toBe(302);
+  expect(first.back.headers.get("cache-control")).toBe("no-store");
+  const location = new URL(first.back.headers.get("location") ?? "");
+  expect(location.protocol).toBe("http:");
+  expect(location.host).toBe("127.0.0.1:53124");
+  expect(location.pathname).toBe("/callback");
+
+  // `/token` still requires the original `redirect_uri`: another port or the rewritten literal host is refused.
+  const expectRefused = async (wrongRedirect: string) => {
+    const { back, verifier } = await authorize(
+      "http://localhost:53124/callback"
+    );
+    const trade = await call(
+      "/auth/oauth2/token",
+      form({
+        client_id: DESKTOP_DOC,
+        code:
+          new URL(back.headers.get("location") ?? "").searchParams.get(
+            "code"
+          ) ?? "",
+        code_verifier: verifier,
+        grant_type: "authorization_code",
+        redirect_uri: wrongRedirect,
+      })
+    );
+    expect(trade.status).toBe(400);
+  };
+  await expectRefused("http://localhost:53125/callback");
+  await expectRefused("http://127.0.0.1:53124/callback");
 });
 
 test("a code serves once and only with its verifier; an unpaired registration is not kept", async () => {

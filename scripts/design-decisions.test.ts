@@ -238,9 +238,6 @@ const checks: Record<string, () => void> = {
     expect(primitives).toContain("struct OnboardingPairStage");
     expect(primitives).toContain("struct PairMenuBarInstruction");
     expect(primitives).toContain("struct PairOtherOptionsSheet");
-    expect(read("apps/mac/Sources/LifeApp/MenuBar.swift")).toContain(
-      "Pair iPhone…"
-    );
   },
   "inline-setup-card": () => {
     const view = app("Onboarding/OnboardingView");
@@ -354,6 +351,41 @@ const checks: Record<string, () => void> = {
     expect(rootView).not.toContain('glassEffectID("offline"');
     expect(rootView).not.toContain('Text("!")');
     expect(app("Items/Notices")).toContain("id: AID.noticeOutOfReach");
+  },
+  // Regression case: pair-an-app-wording.
+  "pair-an-app-wording": () => {
+    const { steps } = JSON.parse(
+      read("apps/server/src/core/mac-step-words.json")
+    ) as { steps: { pair: { label: string } } };
+    const { label } = steps.pair;
+    expect(label).toBe("Pair an app");
+    const macMenu = read("apps/mac/Sources/LifeApp/MenuBar.swift");
+    const macSetup = read("apps/mac/Sources/LifeApp/SetupSteps.swift");
+    const iosOnboarding = app(
+      "DesignSystem/Onboarding/OnboardingFlowPrimitives"
+    );
+    const oauth = read("apps/server/src/host/http/oauth.ts");
+    const winTray = read("apps/server/src/host/windows/tray.ps1");
+    const winSetup = read("apps/server/src/host/windows/setup/setup-steps.js");
+    expect(macMenu).toContain(`"${label}…"`);
+    expect(macSetup).toContain(`"${label}"`);
+    expect(iosOnboarding).toContain(`then ${label}.`);
+    expect(oauth).toContain(`(${label}, in Life's menu)`);
+    expect(winTray).toContain(`"${label}"`);
+    expect(winSetup).toContain(`<h2 class="q">${label}</h2>`);
+    for (const surface of [
+      macMenu,
+      macSetup,
+      iosOnboarding,
+      oauth,
+      winTray,
+      winSetup,
+    ]) {
+      expect(surface).not.toContain("Pair iPhone");
+      expect(surface).not.toContain("Pair another iPhone");
+      expect(surface).not.toContain("Open Life on your phone");
+      expect(surface).not.toContain("Connecting ChatGPT or Claude?");
+    }
   },
   "persistent-input-and-zoom-blur": () => {
     const rootView = app("Root/RootView");

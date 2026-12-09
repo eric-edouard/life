@@ -87,7 +87,7 @@ export const CORRECT_MEMORY = sharedWrite({
     return { done };
   },
   says: [
-    'Change something he asked to. `memory`: a correction to Life\'s memory (a fact `wrong` or `outdated`, with its obs_ ids; on a whole matter by `matter`: done, dropped, reopened, who moves next, his Later, his feedback, goal or next step, icon, project), or a name he said of one conversation (`this-is` with `inConversation`); else `speaker`, `title`, `rename_person`, `merge_people`. These write; the matter kinds marked his token only refuse an agent. Each kind: `fetch("ask/correct_memory")`.',
+    "Change something he asked to. `memory`: a correction to Life's memory (a fact `wrong` or `outdated`, with its obs_ ids; on a whole matter by `matter`: done, dropped, reopened, who moves next, his Later, his feedback, goal or next step, icon, project), or a name he said of one conversation (`this-is` with `inConversation`); else `speaker`, `title`, `rename_person`, `merge_people`. These write; the matter kinds marked his token only refuse an agent.",
     [
       "Change something, only when he asked for it. `memory` (`correction`): a fact wrong, kind `wrong`, or no longer true or already done, kind `outdated`, with its obs_ ids. On a whole matter, `matter` its id: kind `outdated` (he says it is done: Life closes every open step, those only a link or Life's reading ended included, its to-do items ticked, his words its note; with `outcome` `dropped`, he drops it: its to-do items removed, not ticked); `matter-reopened` (a closed matter he reopens: its ticked to-do items",
       'unticked, its facts open again; refused when open or when nothing of it can reopen); `matter-holder` (`holder` `owner`: his "I\'m handling it", Life starts nothing on it; `life`: his hand-back; `done` empty: it already was); `matter-later` (his Later: `until` an ISO time to come, off his list until then, or none: until something about it changes); `matter-feedback` (`feedback` `useful` or `not_useful`: whether it was worth his attention, as he said, Life weighing his next cards and arrivals on it by it;',
@@ -114,7 +114,7 @@ export const DELETE_FROM_MEMORY = sharedWrite({
     return done;
   },
   says: [
-    'Delete from his memory, only what he asked: a preview first (no `confirm`: nothing is written; it says what would be lost and the `confirm` to repeat), then the same set with its `confirm` (another set is previewed again). `refs` go whole, `cuts` take words inside one line, `about` finds by search (previewed only). `withSources` when his word covers the apps\' stores too. A person, project or area: `change_directory_entry`. What each reaches: `fetch("ask/delete_from_memory")`.',
+    "Delete from his memory, only what he asked: a preview first (no `confirm`: nothing is written; it says what would be lost and the `confirm` to repeat), then the same set with its `confirm` (another set is previewed again). `refs` go whole, `cuts` take words inside one line, `about` finds by search (previewed only). `withSources` when his word covers the apps' stores too. A person, project or area: `change_directory_entry`.",
     [
       "Delete from his memory, only what he asked. `refs` what goes whole (a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn's ref, a file:…, a matter, a card, one of his instructions by its ins_…, his ask on the Life thread, thread:<id> (that entry and its files alone; a spoken ask's recording stays in memory)), `cuts` words inside one line (its `ref` and a `quote` of them), or `about` anything about this (found by search, previewed only). `withSources` when his word covers the copies in the apps' stores too (raw text in the voice",
       "server, the archive and backups stay until code can purge it). With no `confirm`, nothing is written: its answer is what it would lose (`refs` one line each, `reaches`: the cards withdrawn, the facts, the matters, the to-do items and the units read again, the personas, history months and situations redone), its `cuts`' places, the `days` read again, and the `confirm` to repeat. A `confirm` of another set is previewed again, never written. A person, project or",
@@ -136,7 +136,7 @@ export const TELL_LIFE = sharedWrite({
     caller.acted({ kind: "done" });
     return Promise.resolve("Kept: Life reads it at the night's run.");
   },
-  says: 'His token only at the connector. Keep what the owner tells Life, only when he asked it to remember ("remember that…", an interview he asked for): `said`, his own words, verbatim, never a summary, and `asked`, the question he answered, if any. Life reads it with the rest of his day, at the night\'s run.',
+  says: 'Keep what the owner tells Life, only when he asked it to remember ("remember that…", an interview he asked for): `said`, his own words, verbatim, never a summary, and `asked`, the question he answered, if any. Life reads it with the rest of his day, at the night\'s run.',
 });
 
 // His directory, by his words: always on (it needs no source), his token only like `tell_life`.
@@ -155,7 +155,7 @@ export const CHANGE_DIRECTORY_ENTRY = sharedWrite({
     return done;
   },
   says: [
-    'His token only. Change his directory (truth/: people, organizations, projects, areas, goals, what Life may keep, who he is): one entry, `add` or `edit`, or a goal `remove`d or `reorder`ed; refused, changing nothing, when his directory would not stay consistent. Fields per kind: `fetch("ask/change_directory_entry")`.',
+    "Change his directory (truth/: people, organizations, projects, areas, goals, what Life may keep, who he is): one entry, `add` or `edit`, or a goal `remove`d or `reorder`ed; refused, changing nothing, when his directory would not stay consistent.",
     [
       "Change his directory (truth/: his people, organizations, projects, areas and goals, and what Life may keep), one change: `kind` person, organization, project, area, goal, may_keep or me; `action` add or edit (a goal also `remove` and `reorder`). A person: `name`, `relation`, `aliases`, `handles` (added to the ones there), `languages` (the languages they read, BCP 47 codes in order, replacing the list there: on his own entry `me`, what is never translated for him),",
       "`pictureFrom` (whose picture shows: `contacts`, a source's name, or `none`). An organization: the same but `languages`, and `domains` and `projects` (added), `people` (each `{id, role,",

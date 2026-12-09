@@ -17,7 +17,7 @@ import { personalParts } from "../../../personal/person-parts";
 import { isoDateTime } from "../../../records/fields";
 import { readPublishedMeeting } from "../../appointments-calendar";
 import { readPeopleAndOrganizations } from "../../matter-rows";
-import { connectorTool, Day, type LifeServer, toolPageOf } from "../mcp-tool";
+import { connectorTool, Day, type LifeServer } from "../mcp-tool";
 
 // The connector's reads of his memory: search, open by id, a day, people and organizations, an area, chats, places,
 // one observation, and the pictures people show. People's pictures leave the Mac for any app he paired, never for a
@@ -29,7 +29,7 @@ const range = {
 };
 
 /** `fetch`'s arguments: an id, and a recording's page or cut. */
-export const FetchArgs = z.object({
+const FetchArgs = z.object({
   at: isoDateTime
     .optional()
     .describe("A recording cut from this instant (a call's `at`)"),
@@ -45,8 +45,8 @@ export const FetchArgs = z.object({
     .describe("A recording cut before this instant (a call's `until`)"),
 });
 
-/** Opens any `fetch` ref with per-request appointment calendar bounds, `server`'s tool pages among the ask pages (`toolPageOf`). */
-export const openFetched = (
+/** Opens any `fetch` ref with per-request appointment calendar bounds, `server`'s tool pages among the ask pages. */
+const openFetched = (
   { at, fromTurn, id, limit, until }: z.infer<typeof FetchArgs>,
   server: LifeServer
 ) =>
@@ -57,7 +57,7 @@ export const openFetched = (
     readPeopleAndOrganizations,
     readsOnce(readPublishedMeeting),
     { at, until },
-    (page) => toolPageOf(server, page)
+    server.pages
   );
 
 /** What `read_people_and_organizations` returns (its page): the parts on offer are only those whose add-on is on (`personalParts()`), so a client is never told of one that is not there. */
@@ -112,10 +112,7 @@ export const MEMORY_READ_TOOLS = [
     name: "fetch",
     run: (a, { server }) => openFetched(a, server),
     says: [
-      [
-        "Open by id: a conversation or unit another tool cited, a matter (`matter_…`) or its thread (`<id>/thread`), an observation (`obs_…`), an episode (`ep_…`), an appointment (`apt_…`), a message (`msg:<source>|<id>`), a chat (`chat:<source>|<chat>`),",
-        "a file's reading (`file:<ref>`), payments (`payments-days:<from>/<to>`), a paid card's slip (`payment-slip:<id>`), or a page: `ask/<name>`, a card's part, or `ask/<tool>`, a tool's full answer and rules. Each id's answer: `fetch(\"ask/fetch\")`.",
-      ].join(" "),
+      "Open by id: a conversation or unit another tool cited (a page of turns), a matter (`matter_…`) or its thread (`<id>/thread`), an observation (`obs_…`), an episode (`ep_…`), an appointment (`apt_…`), a message (`msg:<source>|<id>`), a chat (`chat:<source>|<chat>`), a file's reading (`file:<ref>`), payments (`payments-days:<from>/<to>`), a paid card's slip (`payment-slip:<id>`), a person's read part, or a page: `ask/<name>`, a card's part, or `ask/<tool>`, a tool's full answer. A card's `life:<ref>` links are these refs. `at`/`until` cut a recording to a span.",
       [
         "Open by id: a conversation or a unit (chat, mail) another tool cited, in full (who spoke and the words, a page of turns at a time; an ask's `ref` (a turn) opens its conversation as it is now, 5 turns before his words), or a part of a read: the ref a person read ends with under Next reads (`person:ana/year/2024`), an ask page (`ask/<name>`: how to ask a card's part), a matter (`matter_…`), a matter's thread (`<matter id>/thread`, JSON: `thread`, its lines in time order, each",
         "with `at`, `day`, `kind` (message, call, voice, quote: the line a fact cites, with `channel`, `speaker` (a party), `facts` (the observations citing it), `open` (the link into its app)",
@@ -153,7 +150,7 @@ export const MEMORY_READ_TOOLS = [
     run: ({ name, before, query }) =>
       readPeopleAndOrganizations(name, { before, query }),
     says: [
-      'Before he meets, calls or writes to someone, and for any question about a person or an organization. With `name` (a name, alias or id): who they are, how close, what of theirs needs him, how to reach them, their details, how each writes to the other (draft his messages to them in it), their open matters and what Life knows of them, older parts by `before` and `fetch`. With no name: the list, closest first; `query` narrows it. Fields: `fetch("ask/read_people_and_organizations")`.',
+      "Before he meets, calls or writes to someone, and for any question about a person or an organization. With `name` (a name, alias or id): who they are, how close, what of theirs needs him, how to reach them, their details, how each writes to the other (draft his messages to them in it), their open matters and what Life knows of them, within about 6,000 characters, older parts by `before` and `fetch`. With no name: the list, closest first; `query` narrows it. Old chats: `read_chats` (`who`).",
       peopleAndOrganizationsPage,
     ],
     surfaces: ["connector", "reads"],
@@ -219,7 +216,7 @@ export const MEMORY_READ_TOOLS = [
     isHisOnly: true,
     name: "read_person_pictures",
     run: async (a) => readPersonPictures(a.ids),
-    says: `His token only. The pictures people and organizations show (JSON), by the picture ids a party carries (\`picture.id\`, in \`read_matters\`, \`read_matter\`, \`read_inbox\`), at most ${MAX_IDS}: \`pictures\` (\`id\`, \`mime\`, \`data\`: a 216 px JPEG as base64) and \`missing\` (ids with no picture now: read the party again).`,
+    says: `The pictures people and organizations show (JSON), by the picture ids a party carries (\`picture.id\`, in \`read_matters\`, \`read_matter\`, \`read_inbox\`), at most ${MAX_IDS}: \`pictures\` (\`id\`, \`mime\`, \`data\`: a 216 px JPEG as base64) and \`missing\` (ids with no picture now: read the party again).`,
     surfaces: ["connector"],
   }),
 ];

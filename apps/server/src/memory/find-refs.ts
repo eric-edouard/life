@@ -164,6 +164,48 @@ const isNotFetched = (
 ): ref is Extract<Ref, { kind: keyof typeof NOT_FETCHED }> =>
   ref.kind in NOT_FETCHED;
 
+/**
+ * Why `fetch` never opens a ref of its kind or source (beside `NOT_FETCHED`'s), told without reading a record: an ask page
+ * there is not, a read part not linked, a message source that is off or can't open one by its id, payments off.
+ */
+function refusalOf(ref: Ref) {
+  switch (ref.kind) {
+    case "ask":
+      return askPageOf(ref.id) ? undefined : noAskPageOf(ref.id);
+    case "person":
+      return personPartProblemOf(ref.read);
+    case "message":
+      return messageSourceProblemOf(ref.source);
+    case "payments":
+      return payments() ? undefined : "payments are off";
+    default:
+      return;
+  }
+}
+
+/**
+ * Whether a card's `life:` link to `id` may open, told without reading (`findRef` says whether it does, by the same
+ * `refusalOf`): never a bare conversation id (any other string parses as one: a payment id would be a dead link), a
+ * unit only once read, a step's key (a to-do item's, life#2087) only when a matter holds it (`isHeld`: its caller knows).
+ */
+export function isOpenableRef(
+  id: string,
+  isUnitRead: (id: string) => boolean = () => false,
+  isHeld = false
+) {
+  const ref = parseRef(id);
+  return (
+    !("error" in ref) &&
+    ref.kind !== "conversation" &&
+    !isNotFetched(ref) &&
+    (ref.kind !== "unit" || isUnitRead(id)) &&
+    (ref.kind !== "matter" ||
+      (ref.thread?.matter ?? id).startsWith("matter_") ||
+      isHeld) &&
+    refusalOf(ref) === undefined
+  );
+}
+
 /** Whether `ref` names something that exists, by its kind's reader. */
 export async function findRef(
   ref: Ref,
@@ -173,13 +215,18 @@ export async function findRef(
   if (isNotFetched(ref)) {
     return miss(NOT_FETCHED[ref.kind](ref.id));
   }
+  const refused = refusalOf(ref);
+  if (refused !== undefined) {
+    return miss(refused);
+  }
   switch (ref.kind) {
     case "chat":
       return findChat(ref);
     case "ask":
-      return findAsk(ref.id);
+      // refusalOf found its page.
+      return hit({ kind: "ask", page: askPageOf(ref.id) as string });
     case "person":
-      return findPerson(ref.read, reads);
+      return findPerson(ref.read.subject, reads);
     case "matter":
     case "observation":
       return ref.kind === "matter" && ref.thread
@@ -194,9 +241,7 @@ export async function findRef(
     case "appointment":
       return await findAppointment(ref.id, reads);
     case "payments":
-      return payments()
-        ? hit({ from: ref.from, kind: "payments", to: ref.to })
-        : miss("payments are off");
+      return hit({ from: ref.from, kind: "payments", to: ref.to });
     case "slip":
       return findSlip(ref.card);
     case "file":
@@ -208,12 +253,6 @@ export async function findRef(
     default:
       return ref satisfies never;
   }
-}
-
-/** An ask's page, by its id. */
-function findAsk(id: string) {
-  const page = askPageOf(id);
-  return page ? hit({ kind: "ask", page }) : miss(noAskPageOf(id));
 }
 
 /** A file of the archive, by its ref. */
@@ -256,12 +295,32 @@ async function findThread(id: string, reads: SharedReads) {
   return matter ? hit({ kind: "matter", matter }) : miss(`no matter ${id}`);
 }
 
+/** The source a message is opened from: one he turned on, with a reader of chat or mail. */
+const messageSourceOf = (source: string) =>
+  enabledSources().find(
+    (x) => x.name === source && (x.kind === "chat" || x.kind === "mail")
+  );
+
+/** Why no message of `source` opens by its id: it is off or holds none, or can't find one by its id (`findMessageIn`). */
+function messageSourceProblemOf(source: string) {
+  const d = messageSourceOf(source);
+  if (!d) {
+    return noMessagesIn(source);
+  }
+  return d.messageAt && "read" in d && d.read
+    ? undefined
+    : cantOpenById(d.label);
+}
+
+const noMessagesIn = (source: string) =>
+  `${source} is off or holds no messages`;
+const cantOpenById = (label: string) =>
+  `Life can't open a ${label} message by its id: link its unit (unit_…) instead`;
+
 /** A message by its ref: only from a source he turned on, one with a reader of chat or mail. */
 export function findMessage(ref: { message: string; source: string }) {
-  const d = enabledSources().find((x) => x.name === ref.source);
-  return d && (d.kind === "chat" || d.kind === "mail")
-    ? findMessageIn(d, ref.message)
-    : miss(`${ref.source} is off or holds no messages`);
+  const d = messageSourceOf(ref.source);
+  return d ? findMessageIn(d, ref.message) : miss(noMessagesIn(ref.source));
 }
 
 /** An appointment as its event sheet shows it (`read_appointments`, `fetch`), its message opened by `findMessage`. */
@@ -282,16 +341,14 @@ export const openAppointment = (
 /** The parts a link may name: always there (an add-on's go with it, a conversation summary is his alone). */
 const LINKED_PARTS = ["now", "page", "evidence", "latest"];
 
-/** A person's read part as `fetch` reads it by id (`personFor`), of a part always there; a project's or an area's has none yet. */
-async function findPerson(read: ReadPartRef, reads: SharedReads) {
-  const { subject } = read;
-  if (!subject.startsWith("person:")) {
-    return miss(`no read parts for ${subject} yet: only a person's`);
-  }
-  const bad = partErrorOf(read, LINKED_PARTS);
-  if (bad) {
-    return miss(bad);
-  }
+/** Why a read part is never linked: a project's or an area's has none yet, a person's only of a part always there. */
+const personPartProblemOf = (read: ReadPartRef) =>
+  read.subject.startsWith("person:")
+    ? (partErrorOf(read, LINKED_PARTS) ?? undefined)
+    : `no read parts for ${read.subject} yet: only a person's`;
+
+/** A person as `fetch` reads them by id (`personFor`), their read part already checked (`personPartProblemOf`). */
+async function findPerson(subject: string, reads: SharedReads) {
   const id = subject.slice("person:".length);
   return personFor(id, meant(id, await reads.people()), true).known
     ? hit({ kind: "person" })
