@@ -4,7 +4,7 @@ import { WEB } from "../sources/screen";
 import type {
   NamingQueueItem,
   VoiceRow,
-} from "../sources/voice-server/voice-speakers";
+} from "../sources/voice-server/voice-server-speakers";
 import type { DetailLine } from "./details";
 import {
   isNameSaid,

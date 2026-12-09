@@ -10,7 +10,7 @@ import { localDate } from "../memory/zones";
 import { payments } from "../payments/backend";
 import type { Payment, PaymentsBackend } from "../payments/contract";
 import type { EventFilter } from "../records/registered-agent";
-import { type Stay, visits } from "../sources/voice-server/voice-places";
+import { type Stay, visits } from "../sources/voice-server/voice-server-places";
 import {
   readStore,
   type Store,

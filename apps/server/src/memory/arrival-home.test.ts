@@ -3,9 +3,9 @@ import { readFileSync, rmSync } from "node:fs";
 import { clock, HOUR, iso } from "../core/clock";
 import { writeWhole } from "../core/files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as voiceServerPlaces from "../sources/voice-server/voice-places";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerCall from "../sources/voice-server/voice-server-call";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as voiceServerPlaces from "../sources/voice-server/voice-server-places";
 import { isHomeLaterOf, recordArrivalHome } from "./arrival-home";
 import { HOME_ARRIVAL } from "./home-arrival";
 import { laterUntilOf } from "./matters/matters";

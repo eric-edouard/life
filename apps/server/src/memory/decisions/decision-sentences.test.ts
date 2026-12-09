@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import type { Unit } from "../../records/unit";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as voiceSpeakers from "../../sources/voice-server/voice-speakers";
+import * as voiceSpeakers from "../../sources/voice-server/voice-server-speakers";
 import {
   inputs,
   line,

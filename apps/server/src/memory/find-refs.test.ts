@@ -13,7 +13,7 @@ import {
 } from "../sources/archived";
 import type { Descriptor } from "../sources/contract";
 import { readGithub } from "../sources/github";
-import { apply } from "../sources/voice-server/voice-feed";
+import { apply } from "../sources/voice-server/voice-server-feed";
 import { madeBy, unit } from "../test-data/record-fixtures";
 import {
   conversation,

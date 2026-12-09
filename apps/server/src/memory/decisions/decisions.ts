@@ -8,7 +8,7 @@ import { secretIn } from "../../core/secret";
 import { SETTINGS, settings } from "../../core/settings";
 import { KEEP_AT } from "../../records/unit";
 import { readContactStores } from "../../sources/contacts";
-import { readNamingQueue } from "../../sources/voice-server/voice-speakers";
+import { readNamingQueue } from "../../sources/voice-server/voice-server-speakers";
 import { ACCESS_STATUSES, readAccessStatuses } from "../access";
 import {
   atOrganizationAsksOf,

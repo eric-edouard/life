@@ -11,7 +11,7 @@ import { readPeople } from "../../memory/who";
 import type { SourceEvent } from "../../records/source";
 import { ARCHIVE, archiveDb } from "../../sources/archived";
 import { toAppleS } from "../../sources/imessage";
-import { apply, Page } from "../../sources/voice-server/voice-feed";
+import { apply, Page } from "../../sources/voice-server/voice-server-feed";
 import { openStore } from "../../sources/voice-server/voice-store";
 import { copyWhatsapp, WHATSAPP } from "../../sources/whatsapp";
 import {

@@ -7,7 +7,7 @@ import {
   readNamingQueue,
   readNamingQueueNow,
   readVoiceNames,
-} from "./voice-speakers";
+} from "./voice-server-speakers";
 import { withStore } from "./voice-store";
 
 const DANA = "00000000-0000-4000-8000-000000000001";

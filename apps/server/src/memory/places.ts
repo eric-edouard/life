@@ -1,11 +1,11 @@
 import { clock, daysBefore } from "../core/clock";
 import { redact } from "../core/redact";
+import { conversationsBetween } from "../sources/voice-server/voice-server-conversations";
 import {
   type Stay,
   visits,
   whereAt,
-} from "../sources/voice-server/voice-places";
-import { conversationsBetween } from "../sources/voice-server/voice-server-conversations";
+} from "../sources/voice-server/voice-server-places";
 import { openStore, withStore } from "../sources/voice-server/voice-store";
 import { loadTruth } from "./read-truth";
 import { conversationLabel, voiceNames } from "./units";
