@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { appendJsonl, linesOf } from "../core/files";
 import { newId } from "../core/hash";
 import { log } from "../core/log";
-import { pinOfCorrection } from "../memory/matters/matter-carry";
 import {
   emptyMatterFold,
   foldMatterEvents,
@@ -64,10 +63,8 @@ const correctionNamesMatter = (
   );
 };
 
-function pinsOfClosedMatter(
-  m: LegacyMatter,
-  corrections: readonly Record<string, unknown>[]
-): MatterPin[] {
+// Only his feedback and closure rejections: Life picks goal, importance, icon and projects itself.
+function pinsOfClosedMatter(m: LegacyMatter): MatterPin[] {
   const pins = new Map<string, MatterPin>();
   if (m.feedback) {
     pins.set("feedback", { field: "feedback", value: m.feedback });
@@ -77,22 +74,6 @@ function pinsOfClosedMatter(
       field: "rejectedClosures",
       value: m.rejectedClosures,
     });
-  }
-  for (const c of corrections) {
-    if (!correctionNamesMatter(c, m)) {
-      continue;
-    }
-    const parsed = MatterEvent.safeParse({
-      at: m.at,
-      by: "owner",
-      id: "mev_000000000000",
-      kind: "pin",
-      matterId: m.id,
-      pin: pinOfCorrection(c),
-    });
-    if (parsed.success && parsed.data.kind === "pin") {
-      pins.set(parsed.data.pin.field, parsed.data.pin);
-    }
   }
   return [...pins.values()];
 }
@@ -273,7 +254,7 @@ function buildRecloseEvents(
     );
   }
   events.push(...stepEventsOfClosedMatter(m, primary, refAt, isOwnerNamed));
-  for (const pin of pinsOfClosedMatter(m, corrections)) {
+  for (const pin of pinsOfClosedMatter(m)) {
     events.push(
       makeMatterEvent({
         at: m.at,

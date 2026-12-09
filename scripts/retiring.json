@@ -11,7 +11,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 83
+    "max": 81
   },
   {
     "args": [
@@ -132,7 +132,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 13
+    "max": 12
   },
   {
     "args": [
