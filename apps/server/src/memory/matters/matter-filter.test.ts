@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { DAY } from "../../core/clock";
 import type { Matter } from "../../records/matter-version";
+import { matterPolicyHash, type OwnerInstruction } from "../instructions";
 import {
   chunkCharsOf,
   chunksOf,
@@ -13,6 +14,7 @@ import {
   type MatterBatchItem,
   relevantMattersOf,
   shouldBypassFilter,
+  subjectOfMatter,
 } from "./matter-filter";
 
 const NOW = new Date("2026-12-03T12:00:00.000Z");
@@ -181,4 +183,56 @@ test("held-matter-missed-on-arrival (#2298): an item citing a held matter skips 
   expect(shouldBypassFilter([item], [held])).toBe(true);
   expect(shouldBypassFilter([item], [done])).toBe(false);
   expect(openIndexOf([held, done]).map((x) => x.id)).toEqual([held.id]);
+});
+
+test("upsert-policy-hash-unchanged: an upsert with primary and a from_me wait chat keeps the exact policy hash", () => {
+  const id = "matter_000000000042";
+  const u = {
+    people: ["person:ana-test"],
+    primary: "msg:whatsapp|m-1",
+    projects: [] as string[],
+    sources: [
+      {
+        at: "2026-12-03T10:00:00.000Z",
+        channel: "whatsapp",
+        quote: "Will confirm shortly",
+        sourceRef: "msg:whatsapp|m-1",
+      },
+    ],
+    wait: {
+      events: [{ chat: "Test Chat", from_me: true }],
+      expects: "owner reply in Test Chat",
+    },
+  };
+  const rules: OwnerInstruction[] = [
+    {
+      at: "2026-12-01T00:00:00.000Z",
+      effect: "quiet",
+      id: "inst_000000000001",
+      said: "keep Test Chat quiet",
+      schemaVersion: 1,
+      scope: "channel:Test Chat",
+      text: "Keep Test Chat quiet.",
+    },
+  ];
+  const expectedSubject = {
+    channels: ["whatsapp", "Test Chat"],
+    matter: id,
+    people: u.people,
+    projects: u.projects,
+  };
+  expect(subjectOfMatter({ ...u, id })).toEqual(expectedSubject);
+  expect(matterPolicyHash(subjectOfMatter({ ...u, id }), rules)).toBe(
+    matterPolicyHash(expectedSubject, rules)
+  );
+  // Matches the stored Matter shape with the same sources and wait.
+  const stored = matterOf(42, {
+    people: u.people,
+    projects: u.projects,
+    sources: u.sources,
+    wait: { ...u.wait, since: "2026-12-03T10:00:00.000Z" },
+  });
+  expect(matterPolicyHash(subjectOfMatter({ ...u, id }), rules)).toBe(
+    matterPolicyHash(subjectOfMatter(stored), rules)
+  );
 });

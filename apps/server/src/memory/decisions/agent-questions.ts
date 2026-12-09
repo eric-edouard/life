@@ -19,7 +19,7 @@ import {
 } from "../draft-contest";
 import { resolveDraft } from "../draft-send";
 import { decisionRefsProblemOf, readsOnce } from "../find-refs";
-import { readMatterNow } from "../matters/matter-folds";
+import { readMergedInto } from "../matters/matter-index";
 import {
   isAwaitingHisWord,
   matterOfSteps,
@@ -95,7 +95,7 @@ const isSettledRead = (d: AgentQuestion) => {
 /** Card `stored` as it stands at `now` on its own: its act's outcome (or one that never ended), its matter as folded, its state. */
 function ownReadOf(
   stored: Omit<AgentQuestion, "state">,
-  matterNow: ReturnType<typeof readMatterNow>,
+  matterNow: ReturnType<typeof readMergedInto>,
   now: Date,
   aheadEnd: number | undefined
 ): AgentQuestion {
@@ -126,7 +126,7 @@ export function agentQuestionsNow(
   now = clock(),
   { withTyped = false }: { withTyped?: boolean } = {}
 ): AgentQuestion[] {
-  const matterNow = readMatterNow();
+  const matterNow = readMergedInto();
   const stored = [...readAll().values()];
   // The settled cards as kept, in one pass; only a card still moving is read, and only it can be a send waiting its turn.
   const own: AgentQuestion[] = new Array(stored.length);

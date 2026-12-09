@@ -2,12 +2,26 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { MatterNow } from "../../records/matter-event";
 import { MatterUpsert } from "../../records/matter-version";
+import { unit } from "../../test-data/record-fixtures";
 import { seedMatters } from "../../test-data/test-matters";
 import { deletionsOf, NO_DELETIONS } from "../deletions";
+import { matterConfirmedUnitIds } from "../extract";
 import { CORRECTIONS, MATTER_LOG, recordCorrection } from "../memory-files";
-import { appendMatterEvent } from "./matter-events";
-import { readMatterNow } from "./matter-folds";
+import type { Built } from "../units";
+import {
+  appendMatterEvent,
+  isClosingMatter,
+  isOpenMatter,
+} from "./matter-events";
+import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
+import {
+  readMatterByIdIndexed,
+  readMergedInto,
+  readOpenMattersIndexed,
+  readUnmergedMattersIndexed,
+} from "./matter-index";
 import { applyUpsert } from "./matter-state";
 import { readMattersNow } from "./matter-store";
 import { laterMatterOf, laterUntilOf } from "./matters";
@@ -92,8 +106,8 @@ test("a merged matter reads as gone, and its id as the matter it went into", () 
   const { a, b, c } = folded(file);
   const live = readMattersNow(NO_DELETIONS, undefined, file);
   expect(live.map((m) => m.id)).toEqual([a.id, c.id]);
-  expect(readMatterNow(NO_DELETIONS, file)(b.id)).toBe(a.id);
-  expect(readMatterNow(NO_DELETIONS, file)(c.id)).toBe(c.id);
+  expect(readMergedInto(NO_DELETIONS, file)(b.id)).toBe(a.id);
+  expect(readMergedInto(NO_DELETIONS, file)(c.id)).toBe(c.id);
 });
 
 test("deleting the survivor hides what went into it", () => {
@@ -130,4 +144,241 @@ test("his Later on a new matter check, from before its line named a matter, hold
   expect(laterMatterOf("matter_cccccccccccc", matterNow)).toBe(
     "matter_cccccccccccc"
   );
+});
+
+test("one-open-rule-everywhere: open, closing, closed and merged matters agree across predicates and index readers", () => {
+  const file = tempFile();
+  const [openM, closingM, closedM, mergedM] = [
+    matterOf(1),
+    matterOf(2),
+    matterOf(3),
+    matterOf(4),
+  ];
+  seedMatters([openM, closingM, closedM, mergedM], file);
+  appendMatterEvent(
+    {
+      action: "take",
+      at: "2026-12-05T09:00:00.000Z",
+      by: "owner",
+      kind: "control",
+      matterId: openM.id,
+    },
+    { file }
+  );
+  appendMatterEvent(
+    {
+      at: "2026-12-05T09:01:00.000Z",
+      by: "code",
+      kind: "closing",
+      matterId: closingM.id,
+      refs: [{ at: "2026-12-05T08:50:00.000Z", ref: "msg:mail|m2-close" }],
+    },
+    { file }
+  );
+  appendMatterEvent(
+    {
+      at: "2026-12-05T09:02:00.000Z",
+      by: "owner",
+      ending: "done",
+      kind: "closed",
+      matterId: closedM.id,
+      refs: [],
+    },
+    { file }
+  );
+  appendMatterEvent(
+    {
+      at: "2026-12-05T09:03:00.000Z",
+      by: "code",
+      into: openM.id,
+      kind: "merged_into",
+      matterId: mergedM.id,
+    },
+    { file }
+  );
+
+  const byId = (id: string) => readMatterByIdIndexed(id, NO_DELETIONS, file);
+  const [openNow, closingNow, closedNow, mergedNow] = [
+    byId(openM.id),
+    byId(closingM.id),
+    byId(closedM.id),
+    byId(mergedM.id),
+  ];
+  expect(openNow && isOpenMatter(openNow)).toBe(true);
+  expect(openNow && isClosingMatter(openNow)).toBe(false);
+  expect(closingNow && isOpenMatter(closingNow)).toBe(false);
+  expect(closingNow && isClosingMatter(closingNow)).toBe(true);
+  expect(closedNow && isOpenMatter(closedNow)).toBe(false);
+  expect(closedNow && isClosingMatter(closedNow)).toBe(false);
+  expect(mergedNow && isOpenMatter(mergedNow)).toBe(false);
+  expect(mergedNow && isClosingMatter(mergedNow)).toBe(false);
+
+  const indexed = readOpenMattersIndexed(NO_DELETIONS, file);
+  expect(indexed.map((m) => m.id).toSorted()).toEqual(
+    [openM.id, closingM.id].toSorted()
+  );
+  const holders = readOpenMatterHolders(file);
+  expect([...holders.keys()]).toEqual([openM.id]);
+
+  const mergedInto = readMergedInto(NO_DELETIONS, file);
+  expect(mergedInto(mergedM.id)).toBe(openM.id);
+  const isHolding = isOwnerHoldingOf(indexed, mergedInto);
+  expect(isHolding(openM.id)).toBe(true);
+  expect(isHolding(mergedM.id)).toBe(true);
+  expect(isHolding(closingM.id)).toBe(false);
+  expect(isHolding(closedM.id)).toBe(false);
+});
+
+test("done-matter-still-confirms-units: open, closing, and closed-done matters confirm their units through readUnmergedMattersIndexed; dropped and merged do not", () => {
+  const file = tempFile();
+  const index = `${file}.sqlite`;
+  const M_OPEN = "matter_0000000000b1";
+  const M_CLOSING = "matter_0000000000b2";
+  const M_DONE = "matter_0000000000b3";
+  const M_DROPPED = "matter_0000000000b4";
+  const M_MERGED = "matter_0000000000b5";
+  const openAt = "2026-10-15T10:00:00.000Z";
+  const closeAt = "2026-10-15T11:00:00.000Z";
+  const open = (matterId: string, msgId: string) =>
+    appendMatterEvent(
+      {
+        at: openAt,
+        by: "code",
+        goal: `Handle ${msgId}`,
+        kind: "opened",
+        matterId,
+        origin: "inferred",
+        people: [],
+        primary: {
+          at: openAt,
+          channel: "whatsapp",
+          ref: `msg:whatsapp|${msgId}`,
+        },
+        projects: [],
+      },
+      { d: NO_DELETIONS, file }
+    );
+  open(M_OPEN, "m-open");
+  open(M_CLOSING, "m-closing");
+  open(M_DONE, "m-done");
+  open(M_DROPPED, "m-dropped");
+  open(M_MERGED, "m-merged");
+  appendMatterEvent(
+    {
+      at: closeAt,
+      by: "code",
+      kind: "closing",
+      matterId: M_CLOSING,
+      refs: [{ at: closeAt, ref: "msg:whatsapp|m-closing-end" }],
+    },
+    { d: NO_DELETIONS, file }
+  );
+  appendMatterEvent(
+    {
+      at: closeAt,
+      by: "owner",
+      ending: "done",
+      kind: "closed",
+      matterId: M_DONE,
+      refs: [],
+    },
+    { d: NO_DELETIONS, file }
+  );
+  appendMatterEvent(
+    {
+      at: closeAt,
+      by: "owner",
+      ending: "dropped",
+      kind: "closed",
+      matterId: M_DROPPED,
+      refs: [],
+    },
+    { d: NO_DELETIONS, file }
+  );
+  appendMatterEvent(
+    {
+      at: closeAt,
+      by: "code",
+      into: M_OPEN,
+      kind: "merged_into",
+      matterId: M_MERGED,
+    },
+    { d: NO_DELETIONS, file }
+  );
+  const unmerged = readUnmergedMattersIndexed(NO_DELETIONS, file, index);
+  expect(unmerged.map((m) => m.id)).toEqual([
+    M_OPEN,
+    M_CLOSING,
+    M_DONE,
+    M_DROPPED,
+  ]);
+  const builtOf = (id: string, msgId: string): Built => ({
+    messages: [
+      {
+        at: openAt,
+        fromMe: false,
+        id: msgId,
+        sender: "person:sam",
+        text: msgId,
+      },
+    ],
+    text: "",
+    unit: unit({ date: "2026-10-15", id, source: "whatsapp" }),
+  });
+  const U_OPEN = "unit_000000000011";
+  const U_CLOSING = "unit_000000000012";
+  const U_DONE = "unit_000000000013";
+  const U_DROPPED = "unit_000000000014";
+  const U_MERGED = "unit_000000000015";
+  const confirmed = matterConfirmedUnitIds(
+    [
+      builtOf(U_OPEN, "m-open"),
+      builtOf(U_CLOSING, "m-closing"),
+      builtOf(U_DONE, "m-done"),
+      builtOf(U_DROPPED, "m-dropped"),
+      builtOf(U_MERGED, "m-merged"),
+    ],
+    unmerged
+  );
+  expect([...confirmed].sort()).toEqual([U_OPEN, U_CLOSING, U_DONE]);
+});
+
+test("step-second-ref-confirms-nothing: a unit cited only by a step's second ref is not confirmed, as before the index", () => {
+  const at = "2026-10-15T10:00:00Z";
+  const chat: Built = {
+    messages: [
+      { at, fromMe: false, id: "m-second", sender: "person:sam", text: "Ok" },
+    ],
+    text: "",
+    unit: unit({
+      date: "2026-10-15",
+      id: "unit_000000000009",
+      source: "whatsapp",
+    }),
+  };
+  const matter: MatterNow = {
+    control: "life",
+    goal: "Follow up",
+    id: "matter_0000000000c1",
+    lastEventAt: at,
+    lifecycle: "open",
+    origin: "inferred",
+    people: [],
+    primary: { at, channel: "whatsapp", ref: "msg:whatsapp|m-elsewhere" },
+    projects: [],
+    revision: 1,
+    splitInto: [],
+    steps: [
+      {
+        id: "step_1",
+        kind: "to_do",
+        owes: "owner",
+        refs: [
+          { at, ref: "obs_000000000001" },
+          { at, ref: "msg:whatsapp|m-second" },
+        ],
+      },
+    ],
+  };
+  expect([...matterConfirmedUnitIds([chat], [matter])]).toEqual([]);
 });

@@ -3,7 +3,12 @@ import { mailIdOfMessage } from "../../sources/mail-lookup";
 import type { Deletions } from "../deletions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { isDerivedRefOf, parseRef } from "../refs";
-import { appendMatterEvent, projectMatterLog } from "./matter-events";
+import {
+  appendMatterEvent,
+  isClosingMatter,
+  isOpenMatter,
+} from "./matter-events";
+import { MATTER_INDEX, readOpenMattersIndexed } from "./matter-index";
 import { isActionable, type MatterStepNow } from "./matter-steps";
 import type { MatterView } from "./matters";
 
@@ -25,6 +30,9 @@ function proofRefOf(
   return (replacedBy && unitOf(replacedBy)) ?? unitOf(s.ref) ?? s.ref;
 }
 
+const indexFor = (file: string, indexFile?: string) =>
+  indexFile ?? (file === MATTER_LOG ? MATTER_INDEX : `${file}.sqlite`);
+
 /**
  * Appends to the matter log (`file`) the end of each open matter whose every to-do, promise, wait and to-do item has
  * ended in `book`: `closed` by code (`dropped` when every ending was a Drop) when each ended on a record, else
@@ -35,13 +43,13 @@ function proofRefOf(
 export function closeRetiredMatters(
   book: readonly MatterView[],
   records: { observations: readonly { id: string; unit?: string }[] },
-  opts: { at: string; d?: Deletions; file?: string }
+  opts: { at: string; d?: Deletions; file?: string; indexFile?: string }
 ) {
   const { file = MATTER_LOG } = opts;
   const d = opts.d ?? deletionsNow();
   const isOpenInLog = new Set(
-    projectMatterLog(d, undefined, file)
-      .matters.filter((m) => m.lifecycle === "open" && !m.mergedInto)
+    readOpenMattersIndexed(d, file, indexFor(file, opts.indexFile))
+      .filter(isOpenMatter)
       .map((m) => m.id)
   );
   const units = new Map(records.observations.map((o) => [o.id, o.unit]));
@@ -129,7 +137,7 @@ export function closeJunkedMatters(
   opts: { at: string; d?: Deletions; file?: string }
 ) {
   const resting = matters
-    .filter((m) => m.lifecycle !== "closed" && !m.mergedInto)
+    .filter((m) => isOpenMatter(m) || isClosingMatter(m))
     .map((m) => ({ m, refs: rawRefsOf(m) }))
     .filter(
       ({ refs }) => refs.length > 0 && refs.every((r) => mailIdOfRef(r.ref))

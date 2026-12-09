@@ -1,7 +1,9 @@
 import { type Embedder, embedAll, similarityOf } from "../../core/embedder";
+import { type MatterNow, titleOfMatter } from "../../records/matter-event";
 import type { Matter } from "../../records/matter-version";
 import { sourceRefOf } from "../deletions";
 import { embedderNow } from "../vectors";
+import { isClosingMatter, isOpenMatter } from "./matter-events";
 import { isWatched } from "./matter-state";
 
 /** One new or changed record entering Stage 1 / Stage 2. */
@@ -100,7 +102,22 @@ export const openIndexOf = (matters: readonly Matter[]) =>
   matters
     .filter(isWatched)
     .slice(0, CANDIDATE_LIMIT)
-    .map((m) => ({ id: m.id, matterKey: m.matterKey, title: m.title }));
+    .map((m) => ({
+      id: m.id,
+      matterKey: m.matterKey,
+      title: m.title,
+    }));
+
+/** A compact view of indexed open/closing matters beside a batch (`MatterNow`). */
+export const openIndexOfMatters = (matters: readonly MatterNow[]) =>
+  matters
+    .filter((m) => isOpenMatter(m) || isClosingMatter(m))
+    .slice(0, CANDIDATE_LIMIT)
+    .map((m) => ({
+      id: m.id,
+      matterKey: m.matterKey ?? `matter:${m.id}`,
+      title: titleOfMatter(m),
+    }));
 
 export function candidatesForLook(
   items: readonly MatterBatchItem[],

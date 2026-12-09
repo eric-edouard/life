@@ -399,3 +399,17 @@ export interface MatterNow {
   unknowns?: string[];
   watch?: MatterWatch & { since: string };
 }
+
+/** `m`'s title as readers show it: its title when set, else the first 160 characters of its goal. Pure. */
+export const titleOfMatter = (m: Pick<MatterNow, "goal" | "title">): string =>
+  m.title ?? m.goal.slice(0, 160);
+
+/** `m`'s raw sources: its latest reading's, its primary first when they lack it. Pure. */
+export const sourcesOfMatter = (
+  m: Pick<MatterNow, "primary" | "sources">
+): RawRef[] => {
+  const sources = m.sources ?? [];
+  return sources.some((s) => s.ref === m.primary.ref)
+    ? sources
+    : [m.primary, ...sources];
+};
