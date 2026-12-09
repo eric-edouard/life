@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { settings } from "../core/settings";
 import { ME } from "../records/truth";
 import { changeDirectoryEntry } from "./change-directory-entry";
 import { setupLanguageCodesOf } from "./computer";
 import { changeSetting } from "./settings-gate";
 import { voiceCommand } from "./voice";
+import { reconcileVoiceSwitches } from "./voice-switches";
 
 /** The setup tap's labels, before anything is written or allowed through Windows' setup door. */
 export function parseSetupLanguages(text: string): string[] {
@@ -44,9 +46,15 @@ export async function setupLanguages(
   if (exitCode !== 0) {
     return exitCode;
   }
-  if (names.includes("Other")) {
+  const hasOther = names.includes("Other");
+  if (hasOther || settings().voice?.transcriber === "scribe") {
+    if (
+      !(await reconcileVoiceSwitches(settings(), { tries: 5, waitMs: 1000 }))
+    ) {
+      throw new Error("The voice server is not answering.");
+    }
     await changeSetting(
-      [{ key: "voice.transcriber", value: "scribe" }],
+      [{ key: "voice.transcriber", value: hasOther ? "scribe" : null }],
       said,
       "setup",
       { by: "tap" }

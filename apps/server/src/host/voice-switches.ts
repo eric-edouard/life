@@ -49,11 +49,13 @@ export async function reconcileVoiceSwitches(
     return false;
   }
   const engine = current.engine ?? "claude";
+  const languages = readOwnerLanguages();
+  const transcriber =
+    current.voice?.transcriber ??
+    (languages?.length ? automaticTranscriberOf(languages) : undefined);
   const body: Record<string, unknown> = {
     ...(VOICE_ENGINES.has(engine) && { engine }),
-    transcriber:
-      current.voice?.transcriber ??
-      automaticTranscriberOf(readOwnerLanguages()),
+    ...(transcriber && { transcriber }),
   };
   return (
     Object.keys(body).length > 0 &&

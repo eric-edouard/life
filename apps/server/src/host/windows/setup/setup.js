@@ -407,11 +407,14 @@ async function readFrom() {
 }
 
 async function startVoice() {
+  S.saveWhy = "";
   const saved = await command([
     "setup-languages",
     JSON.stringify(Object.keys(S.langs).filter((name) => S.langs[name])),
   ]);
   if (saved.code !== 0) {
+    S.saveWhy = saved.err || "Life could not save that.";
+    draw();
     return;
   }
   const listed = S.settings.sources ?? [];

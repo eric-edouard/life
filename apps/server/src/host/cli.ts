@@ -40,6 +40,7 @@ import {
 import { AskedChange, changeAskedTodoItem } from "./change-todo-item";
 import { chatMarksCommand } from "./chat-marks-command";
 import { chatSyncCommand } from "./chat-sync";
+import { refusingCommand } from "./cli-output";
 import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";
 import { applyGoogleConnectDefaults, connectGoogle } from "./connect-google";
@@ -533,7 +534,8 @@ const commands: Record<string, () => number | Promise<number>> = {
   "send-guard": () => sendGuardCommand(process.argv.slice(3)),
   /** His settings (host/settings-command.ts): `settings [list [<section>] | get <key> | set <key> <value> --said … | reset <key> --said …]`. */
   settings: () => settingsCommand(process.argv.slice(3)),
-  "setup-languages": () => setupLanguages(process.argv[3] ?? ""),
+  "setup-languages": () =>
+    refusingCommand(() => setupLanguages(process.argv[3] ?? "")),
   /**
    * The sign-in command, a key or an account made in his own browser: `sign-in openrouter|claude [install]`. Its stdout
    * lines are the host's protocol, `open: <url>` and `installing`; `ai` picks the engine, this gets what it needs.

@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { parse, stringify } from "yaml";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { git } from "../core/proc";
 import { setSettings, settings } from "../core/settings";
@@ -20,6 +21,7 @@ import {
 } from "./change-directory-entry";
 import { automaticTranscriberOf } from "./computer";
 import { setupLanguages } from "./setup-languages";
+import { reconcileVoiceSwitches } from "./voice-switches";
 
 // The run's own copy of the made-up data (OWNER_DATA_DIR): backed up, made a repo, put back.
 const TRUTH = join(OWNER_DATA_DIR, "truth");
@@ -707,12 +709,44 @@ test("setup-languages-directory: setup stores real codes, preserves pins and nev
     const realLanguages = file("people.yaml");
     expect(await setupLanguages('["Other"]', startVoice)).toBe(0);
     expect(file("people.yaml")).toBe(realLanguages);
+    expect(await setupLanguages('["English"]', startVoice)).toBe(0);
+    expect(settings().voice?.transcriber).toBeUndefined();
+    expect(server.seen.at(-1)?.body).toMatchObject({
+      transcriber: automaticTranscriberOf(["en"]),
+    });
     await expect(
       setupLanguages('["Made up language"]', startVoice)
     ).rejects.toThrow("Unknown setup language");
     await expect(setupLanguages("[]")).rejects.toThrow();
     expect(file("people.yaml")).toBe(realLanguages);
-    expect(starts).toBe(3);
+    expect(starts).toBe(4);
+  } finally {
+    server.close();
+    setSettings({ voice: originalVoice ?? null });
+    writeFileSync(join(TRUTH, "people.yaml"), before);
+  }
+});
+
+test("voice-unconfigured-preserves-mode: launches without owner languages send no automatic cloud transcriber", async () => {
+  const before = file("people.yaml");
+  const originalVoice = settings().voice;
+  const server = voiceServer({ "/switches": () => ({}) });
+  try {
+    const truth = parse(before) as {
+      people: { id: string; languages?: string[] }[];
+    };
+    for (const person of truth.people) {
+      if (person.id === "me") {
+        person.languages = undefined;
+      }
+    }
+    writeFileSync(join(TRUTH, "people.yaml"), stringify(truth));
+    setSettings({ voice: { ...settings().voice, transcriber: undefined } });
+    expect(await reconcileVoiceSwitches(settings(), { tries: 1 })).toBe(true);
+    expect(server.seen.at(-1)?.body).not.toHaveProperty("transcriber");
+    setSettings({ voice: { ...settings().voice, transcriber: "local" } });
+    expect(await reconcileVoiceSwitches(settings(), { tries: 1 })).toBe(true);
+    expect(server.seen.at(-1)?.body).toMatchObject({ transcriber: "local" });
   } finally {
     server.close();
     setSettings({ voice: originalVoice ?? null });

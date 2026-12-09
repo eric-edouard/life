@@ -32,3 +32,23 @@ test("owner-write-directory-design: desk CLI refuses owner writes before parsing
     expect(error).toContain("Life's own agents never write as him");
   }
 }, 20_000);
+
+test("setup-languages-cli-refusal: invalid setup input exits cleanly without a crash report", async () => {
+  const env = { ...process.env };
+  env.LIFE_DESK_AGENT = undefined;
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      join(LIFE_CODE_DIR, "apps/server/src/desk/life-entry.ts"),
+      "setup-languages",
+      '["Bogus"]',
+    ],
+    { env, stderr: "pipe", stdout: "pipe" }
+  );
+  const [code, error] = await Promise.all([
+    child.exited,
+    new Response(child.stderr).text(),
+  ]);
+  expect(code).toBe(2);
+  expect(error.trim()).toBe("Unknown setup language.");
+});

@@ -373,3 +373,25 @@ test("design-cli-basic-writes: validated CLI changes use one history and audit w
   }
   expect(readOwnerChanges()).toHaveLength(afterReset);
 });
+
+test("design-audit-state-isolation: a custom catalog keeps its audit in that same state directory", async () => {
+  const state = mkdtempSync(join(tmpdir(), "design-audit-"));
+  const before = readOwnerChanges().length;
+  try {
+    await designCatalogAt(state).change(
+      { kind: "set", name: "answer.body.size", value: "23" },
+      authorization
+    );
+    const audit = JSON.parse(
+      readFileSync(join(state, "owner-changes.jsonl"), "utf8")
+    );
+    expect(audit).toMatchObject({
+      act: "design",
+      allowedBy: authorization.allowedBy,
+      from: "terminal",
+    });
+    expect(readOwnerChanges()).toHaveLength(before);
+  } finally {
+    rmSync(state, { force: true, recursive: true });
+  }
+});

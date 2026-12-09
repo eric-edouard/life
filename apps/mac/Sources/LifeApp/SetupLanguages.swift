@@ -64,13 +64,17 @@ extension Setup {
   /// and the pendant becomes a source Life reads.
   func startVoice() async {
     guard !isStartingVoice, modeLanguages == langs, languageMode != nil else { return }
+    languageWhy = nil
     isStartingVoice = true
     defer { isStartingVoice = false }
     guard let data = try? JSONEncoder().encode(langs.sorted()),
       let names = String(data: data, encoding: .utf8)
     else { return }
     let saved = await Helper.run(["setup-languages", names])
-    guard saved.code == 0 else { return }
+    guard saved.code == 0 else {
+      languageWhy = saved.err.trimmed.isEmpty ? "Life couldn't save that." : saved.err.trimmed
+      return
+    }
     if await addSources(["voice"]) { await supervisor.restart() }
     advance()
   }

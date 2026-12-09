@@ -178,12 +178,15 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
           historyPath,
           `${revisions.map((r) => JSON.stringify(r)).join("\n")}\n`
         );
-        recordOwnerChange({
-          ...context,
-          act: "design",
-          ref: "design",
-          what: JSON.stringify(revision),
-        });
+        recordOwnerChange(
+          {
+            ...context,
+            act: "design",
+            ref: "design",
+            what: JSON.stringify(revision),
+          },
+          state
+        );
         return Promise.resolve(read());
       });
     },
@@ -296,7 +299,7 @@ export async function designCommand(args: string[]) {
       console.log(JSON.stringify({ published: version }));
     } else {
       throw new Error(
-        "Usage: life design list | show <name> | save <file> | publish"
+        "Usage: life design list | show <name> | save <file> | publish | set <basic> <value> | reset-all | undo --said '<his words>'"
       );
     }
     return 0;
