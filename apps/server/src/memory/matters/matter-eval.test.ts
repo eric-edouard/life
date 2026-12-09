@@ -283,6 +283,13 @@ test("matter-eval-skips-unusable-engine: an engine that can't run skips the gate
     );
   }
   expect(isEngineUnusableOf(0, [])).toBe(false);
+  // No key, no codex login, a key refused or out of credit: the engine's too.
+  const noAccess = ["no_key", "http_401", "http_402"].map((failure) => ({
+    failure,
+    id: failure,
+  }));
+  expect(isEngineUnusableOf(0, [...outOfCredits, ...noAccess])).toBe(true);
+  expect(isEngineUnusableOf(0, [{ failure: "http_400", id: "e" }])).toBe(false);
 });
 
 test("runMatterFixture gates offers via shouldInterrupt/markOffered across batches and catches falsely closed initialMatters and split duplicates", async () => {

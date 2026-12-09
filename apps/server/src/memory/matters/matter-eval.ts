@@ -610,9 +610,21 @@ export interface SkippedMatterFixture {
 }
 
 /**
- * Whether the engine couldn't run at all: nothing judged and every fixture failed `cli_error` (the CLI exited
- * non-zero, or claude's `is_error`: out of credits, signed out). Like an unreachable provider, the gate then skips,
- * scoring nothing; a refusal, `not_json` or a timeout still counts against the bar. Pure.
+ * The failures that mean the engine itself can't run: a CLI exiting non-zero or claude's `is_error` (`cli_error`:
+ * out of credits, signed out), no key or no codex login (`no_key`), an API key refused or out of credit (`http_401`,
+ * `http_402`).
+ */
+const ENGINE_UNUSABLE = new Set([
+  "cli_error",
+  "no_key",
+  "http_401",
+  "http_402",
+]);
+
+/**
+ * Whether the engine couldn't run at all: nothing judged and every fixture failed one of `ENGINE_UNUSABLE`. Like an
+ * unreachable provider, the gate then skips, scoring nothing; a refusal, `not_json` or a timeout still counts against
+ * the bar. Pure.
  */
 export const isEngineUnusableOf = (
   judged: number,
@@ -620,7 +632,7 @@ export const isEngineUnusableOf = (
 ) =>
   judged === 0 &&
   skipped.length > 0 &&
-  skipped.every((s) => s.failure === "cli_error");
+  skipped.every((s) => ENGINE_UNUSABLE.has(s.failure));
 
 /**
  * Why the engine arm of `summary` falls under `MATTER_EVAL_BAR` or past `MATTER_EVAL_MOST`, one line each, and
