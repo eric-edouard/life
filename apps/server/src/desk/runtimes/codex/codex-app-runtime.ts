@@ -602,7 +602,7 @@ const openOf =
 
     /**
      * Codex's own compaction of the thread (`thread/compact/start`), between turns: what it spent, the thread's total
-     * moved past the one known at its start (`codexTurnUsageOf`); undefined when it said none, or no total was known
+     * moved past the one known at its start (`codexTurnUsageOf`); undefined when it spent nothing, or no total was known
      * before (the first one would be the thread's whole life, counted twice).
      */
     const compact = async (): Promise<Usage | undefined> => {
@@ -618,8 +618,13 @@ const openOf =
         compacting = undefined;
       }
       const after = lastThreadTotal;
-      return before && after && after !== before
-        ? codexTurnUsageOf(after, before, null, null)
+      const usage =
+        before && after
+          ? codexTurnUsageOf(after, before, null, null)
+          : undefined;
+      // A replayed or no-op total spends nothing: none, never a turn of zero tokens.
+      return usage && usage.tokensIn + usage.tokensCached + usage.tokensOut > 0
+        ? usage
         : undefined;
     };
 

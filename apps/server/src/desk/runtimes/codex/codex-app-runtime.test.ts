@@ -154,8 +154,10 @@ process.stdin.on("data", (chunk) => {
       send({ method: "turn/started", params: { threadId: t.threadId, turn: { id: t.turnId, status: "inProgress" } } });
       send({ method: "item/completed", params: { item: { id: "c1", type: "contextCompaction" }, ...t } });
       // Its summary's tokens, on the thread's running total as any turn's.
-      cumInput += 500;
-      cumOutput += 40;
+      if (!existsSync(${JSON.stringify(join(fakeDir, "compact-spends-none"))})) {
+        cumInput += 500;
+        cumOutput += 40;
+      }
       send({ method: "thread/tokenUsage/updated", params: { threadId: t.threadId, tokenUsage: { total: { cachedInputTokens: cumCached, cacheWriteInputTokens: 0, inputTokens: cumInput, outputTokens: cumOutput, reasoningOutputTokens: cumReasoning, totalTokens: cumInput + cumOutput } }, turnId: t.turnId } });
       send({ method: "turn/completed", params: { threadId: t.threadId, turn: { error: null, id: t.turnId, status: "completed" } } });
     } else if (msg.method === "turn/steer") {
@@ -562,6 +564,14 @@ test("Codex is blocked while its home is signed out (`codex login status`), and 
     expect(await rt.compact?.(agent, s.ref)).toBeUndefined();
   } finally {
     rmSync(replaysNone);
+  }
+  // A replayed or no-op total, the same as before: none, never a compaction of zero tokens.
+  const spendsNone = join(fakeDir, "compact-spends-none");
+  writeFileSync(spendsNone, "");
+  try {
+    expect(await rt.compact?.(agent, s.ref)).toBeUndefined();
+  } finally {
+    rmSync(spendsNone);
   }
   const methods = readFileSync(logFile, "utf8")
     .trim()
