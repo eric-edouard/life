@@ -14,7 +14,7 @@ import { isDeleted } from "./deletions";
 import { matterOfSteps } from "./matters/matter-steps";
 import { readMatterBook } from "./matters/matters";
 import { deletionsNow, readIndex, readUnit } from "./memory-files";
-import { findMessageIn } from "./message-by-id";
+import { cantOpenById, findMessageIn } from "./message-by-id";
 import { readFiles } from "./message-files";
 import { type Need, needRefsOf } from "./needs";
 import { readEpisode } from "./person-episodes";
@@ -314,8 +314,6 @@ function messageSourceProblemOf(source: string) {
 
 const noMessagesIn = (source: string) =>
   `${source} is off or holds no messages`;
-const cantOpenById = (label: string) =>
-  `Life can't open a ${label} message by its id: link its unit (unit_…) instead`;
 
 /** A message by its ref: only from a source he turned on, one with a reader of chat or mail. */
 export function findMessage(ref: { message: string; source: string }) {

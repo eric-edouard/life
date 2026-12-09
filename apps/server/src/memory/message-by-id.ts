@@ -10,6 +10,10 @@ import { isLifeOutput } from "./units";
 // One message opened by its id from its source's store, as `fetch` opens it (`find-refs.ts`) and a forward copies it
 // (`resolveDraft`, `draft-send.ts`): what he deleted applied, never Life's own.
 
+/** Why a message of a source with no reader by id (`label`) can't be opened: its unit can. */
+export const cantOpenById = (label: string) =>
+  `Life can't open a ${label} message by its id: link its unit (unit_…) instead`;
+
 /**
  * A message by its id, from its source's store whatever its age (`messageAt`), as its reader gives it, else a sticker
  * through its Messaging (`readStickerEvent`), marked `isSticker`: no unit holds it, as `read` never gives one; never
@@ -28,7 +32,7 @@ export function findMessageIn(
   if (!(d.messageAt && d.read)) {
     return {
       found: false,
-      why: `Life can't open a ${d.label} message by its id: link its unit (unit_…) instead`,
+      why: cantOpenById(d.label),
     };
   }
   try {
