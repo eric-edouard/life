@@ -102,6 +102,15 @@ export function googleCalendar(calendar: string, account: string) {
         throw new Error(`gog calendar delete: ${r.stderr.trim().slice(-400)}`);
       }
     },
+    /** Sets event `id`'s private properties `props`, nothing else of it; gog cannot remove one, so a key that goes is set to "". */
+    async retag(id: string, props: Record<string, string>) {
+      await run([
+        "update",
+        calendar,
+        id,
+        ...Object.entries(props).map(([k, v]) => `--private-prop=${k}=${v}`),
+      ]);
+    },
     async update(id: string, f: EventFields, props: Record<string, string>) {
       await run(["update", calendar, id, ...flagsOf(f, props, true)]);
     },

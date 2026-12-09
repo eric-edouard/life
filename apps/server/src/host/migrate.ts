@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { linesAndTailOf, writeWhole } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
 import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { isAppState, isOwnLife } from "../core/platform";
 import { Settings, writeSettings } from "../core/settings";
@@ -18,6 +19,7 @@ import { readMatters } from "../memory/matters/matter-store";
 import { commitMemory, deletionsNow } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
 import { nameKey } from "../memory/units";
+import type { GoogleCalendar } from "./google-calendar";
 import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
 
 // This release's steps (.claude/rules/memory.md, "A rename or a new field backfills"), run on every start before any command reads
@@ -25,7 +27,8 @@ import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
 // 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18); his "I don't care" on a name (`not-worth-naming`, by name) becomes his dismissal of that
 // name's question (`decision-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
 // ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); matters move into the matter log (#2443, E1, `migrateMatterLog`), and the ones moved
-// before it held their reading and marks take them (E2b-1, E2b-2, `enrichMatterLog`). Delete each once
+// before it held their reading and marks take them (E2b-1, E2b-2, `enrichMatterLog`); Life's card events in his calendar take the decision tag (#2452,
+// `migrateDecisionEventTags`, run by the appointments sync, not here). Delete each once
 // it has run on his install.
 
 /** The settings' keys this release drops. */
@@ -575,6 +578,46 @@ export function enrichMatterLog(dir: string) {
       return done;
     }
   );
+}
+
+/**
+ * A card is a decision (his yes of 9 Dec 2026, #2452): each of Life's events written on his answer to one
+ * (`decision-event-calendar.ts`) still stamped `lifeOutput=card` takes `lifeDecision` (was `lifeCard`) and
+ * `lifeOutput=decision`, nothing else of it changed; `lifeCard` is emptied (gog cannot remove a property). Found by
+ * that private property alone, so no other event is touched; none left, it changes nothing. One that fails keeps its
+ * stamp for the next run. Run by the app's appointments sync, under its lock (`appointments-calendar.ts`), never on
+ * start: it calls Google. The count rewritten.
+ */
+export async function migrateDecisionEventTags(
+  cal: Pick<GoogleCalendar, "list" | "retag">
+) {
+  const step = "calendar.migrate.decision_tags";
+  const old = await cal.list(
+    "2000-01-01T00:00:00Z",
+    "2100-01-01T00:00:00Z",
+    "lifeOutput=card"
+  );
+  if (old.length === 0) {
+    return 0;
+  }
+  log("run.start", { events: old.length, step });
+  const done = await Promise.allSettled(
+    old.map((e) =>
+      cal.retag(e.id, {
+        lifeCard: "",
+        lifeDecision: e.props.lifeCard ?? "",
+        lifeOutput: "decision",
+      })
+    )
+  );
+  for (const r of done) {
+    if (r.status === "rejected") {
+      log("run.error", { ...errorOf(r.reason), step });
+    }
+  }
+  const rewritten = done.filter((r) => r.status === "fulfilled").length;
+  log("run.end", { events: old.length, rewritten, step });
+  return rewritten;
 }
 
 /** Every step of this release, on every start (`cli.ts`), before any command reads the settings or his memory. */

@@ -40,7 +40,7 @@ test("the card's event is written once as Life's own card event: busy, popup rem
         reminders: ["popup:60m", "popup:1440m"],
         summary: "Dive course",
       });
-      expect(props).toEqual({ lifeCard: card.id, lifeOutput: "card" });
+      expect(props).toEqual({ lifeDecision: card.id, lifeOutput: "decision" });
       return Promise.resolve("gcal-2");
     },
   } as never);
