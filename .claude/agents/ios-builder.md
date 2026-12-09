@@ -1,6 +1,6 @@
 ---
 name: ios-builder
-description: Builds and checks the iPhone app (apps/voice/apps/ios): SwiftUI screens, Kit, previews, Apple API questions. Use for any iOS build, preview or Apple-API work in Life.
+description: "Builds and checks the iPhone app (apps/voice/apps/ios): SwiftUI screens, Kit, previews, Apple API questions. Use for any iOS build, preview or Apple-API work in Life."
 mcpServers:
   # Xcode's own MCP (Xcode 27+), started only while this agent runs
   - xcode:
