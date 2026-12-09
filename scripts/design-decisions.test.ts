@@ -65,10 +65,14 @@ const checks: Record<string, () => void> = {
     // Compact width: Life's glass tabs on the tab view, the system's bar hidden; the chosen one's pill morphs.
     const rootView = app("Root/RootView");
     expect(rootView).toContain(".compactTabs(");
-    expect(rootView).toContain("sizeClass == .compact && sideBar == nil");
+    expect(rootView).toContain("!isTabSidebar && sideBar == nil");
+    // Regular width and the iPhone Duo keep the system's side tabs (his ruling), read in each tab's content.
+    expect(rootView).toContain(".tabViewStyle(.sidebarAdaptable)");
+    expect(rootView).toContain(".defaultTabBarPlacement(.sidebar)");
     expect(rootView).toContain(
-      "lifeTab.toolbarVisibility(systemTabBar, for: .tabBar)"
+      "MessagingTab().modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))"
     );
+    expect(rootView).toContain(".toolbarVisibility(systemTabBar, for: .tabBar)");
     const bar = app("DesignSystem/CompactTabBar");
     expect(bar).toContain('.glassEffectID("chosen", in: glass)');
     expect(bar).toContain("UIResponder.keyboardWillShowNotification");

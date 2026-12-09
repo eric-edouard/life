@@ -130,7 +130,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - A phrase shown to someone fills the screen while the field and the top controls fade.
 - Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). On an iPhone they are two
   small glass icons under the field, the chosen one in a pill, Messaging's with its unread count; they hide while he
-  types and on a chat page. On a wide screen (the Duo unfolded, an iPad) and on the Duo's side rail they are the system's. It opens on Life after a
+  types and on a chat page. On a wide screen (the Duo unfolded, an iPad) and on the Duo's side rail they are the system's side tabs. It opens on Life after a
   cold launch or 5 minutes or more away, else on the tab he left; a link or push opens on its own tab. A `chat:` link
   (in an answer or a card's context) opens that chat in Messaging; a `msg:` link still opens the message as evidence.
 - Messaging lists his chats from every network Life reads on his Mac: a network filter, pinned chats first, then the

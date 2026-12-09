@@ -544,7 +544,7 @@ His rulings of 8 Dec 2026 (`docs/plans/2026-12-08-chats-tab/decisions.md`), word
 - **The network's reactions in Messaging:** reactions are the network's, any emoji the chat takes, in colour. <!-- picks: messaging-network-reactions -->
 - **Out of reach in Messaging:** bridge down or Mac asleep is one mark, the app's own out-of-reach notice with Messaging's line (and the network's), inline at the top of every Messaging screen; it reads his "global toast" as that mark, never a toast over a chat, named for his veto. Mac asleep mutes every act, a network down only what touches that network; nothing is queued. <!-- picks: messaging-offline-muted -->
 - **Not doing, scoped:** "many conversations, a sidebar" means AI-chat conversations; Messaging's chats are his real chats. <!-- picks: messaging-not-doing-scope -->
-- **Compact tabs** (9 Dec, 14:50, his ChatGPT screenshots): the system's tab bar is much too large. On a compact-width iPhone the tabs are small icon-only glass buttons under the field, the chosen one in a glass pill that morphs on a tap, no labels (accessibility labels kept), Messaging's unread count kept; while he types (keyboard up) they hide and the field takes the room, with the keyboard's spring; a chat page hides them as it hid the system's. Regular width (the Duo unfolded, an iPad) keeps the system's own tabs. <!-- picks: compact-tabs -->
+- **Compact tabs** (9 Dec, 14:50, his ChatGPT screenshots): the system's tab bar is much too large. On a compact-width iPhone the tabs are small icon-only glass buttons under the field, the chosen one in a glass pill that morphs on a tap, no labels (accessibility labels kept), Messaging's unread count kept; while he types (keyboard up) they hide and the field takes the room, with the keyboard's spring; a chat page hides them as it hid the system's. On the iPhone Duo, foldables and other regular-width layouts the system's own tabs stay, as its side tabs (`sidebarAdaptable`). <!-- picks: compact-tabs -->
 
 ### 8 Dec 2026
 
@@ -629,7 +629,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
-| `compact-tabs` | approved | Compact width: the two tabs as small icon-only glass buttons under the field, the chosen one in a morphing glass pill, hidden while the keyboard is up or under a chat page; regular width keeps the system's | [CompactTabBar](../../apps/voice/apps/ios/Life/DesignSystem/CompactTabBar.swift) |
+| `compact-tabs` | approved | Compact width: the two tabs as small icon-only glass buttons under the field, the chosen one in a morphing glass pill, hidden while the keyboard is up or under a chat page; regular width and the Duo keep the system's side tabs | [CompactTabBar](../../apps/voice/apps/ios/Life/DesignSystem/CompactTabBar.swift) |
 | `messaging-tab` | approved | Two tabs once paired, Life and Messaging, in the system's tab bar (compact width: `compact-tabs`); the field and the pendant on Life only; Messaging its own stack | [MessagingTab](../../apps/voice/apps/ios/Life/Messaging/MessagingTab.swift) |
 | `messaging-full-history` | approved | A chat page scrolls its whole history, paged, opening on the newest; the chat strip stays bounded | [ChatPage](../../apps/voice/apps/ios/Life/Messaging/ChatPage.swift) |
 | `messaging-network-reactions` | approved | A chat page shows the network's reactions, any emoji, in colour | [ReactionPills](../../apps/voice/apps/ios/Life/DesignSystem/MessagingComponents.swift) |

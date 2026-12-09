@@ -33,6 +33,8 @@ struct RootView: View {
 
     /// The system bar stands on this side (the iPhone Duo folded, or unfolded on its side): the buttons go in it.
     @State private var sideBar: HorizontalEdge?
+    /// The system shows its tabs as a side bar (`isTabViewSidebarAvailable`): regular width, the iPhone Duo unfolded.
+    @State private var isTabSidebar = false
     /// Send-to-bubble launch motion shared between the input pill and the thread.
     @State private var sendFlight = SendFlight()
     #if DEV_VARIANT
@@ -89,12 +91,14 @@ struct RootView: View {
                     // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
                     // rests on the lens alone.
                     Tab(value: AppTab.life) {
-                        lifeTab.toolbarVisibility(systemTabBar, for: .tabBar)
+                        lifeTab.modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
+                            .toolbarVisibility(systemTabBar, for: .tabBar)
                     } label: {
                         Label("Life", image: "tab.life")
                     }
                     Tab(value: AppTab.messaging) {
-                        MessagingTab().toolbarVisibility(systemTabBar, for: .tabBar)
+                        MessagingTab().modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
+                            .toolbarVisibility(systemTabBar, for: .tabBar)
                     } label: {
                         let isOn = door.selectedTab == .messaging
                         Label("Messaging", image: isOn ? "tab.messaging" : "tab.messaging.outline")
@@ -102,6 +106,10 @@ struct RootView: View {
                     .badge(life.messaging.list.unreadChats ?? 0)
                     .accessibilityIdentifier(AID.messagingTab)
                 }
+                // The owner's ruling (9 Dec 2026): where there is room (the Duo unfolded, regular width) the system's own
+                // tabs, as a side bar; an iPhone shows one form only and takes the side bar only on this opt-in.
+                .tabViewStyle(.sidebarAdaptable)
+                .defaultTabBarPlacement(.sidebar)
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
                 .compactTabs(
@@ -299,7 +307,6 @@ struct RootView: View {
                     // A file fills its page: nothing to ask there.
                     .safeAreaBar(edge: .bottom, spacing: 0) { if case .file = page.what {} else { askField } }
             }
-            .modifier(SideBarReader(edge: $sideBar))
             .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
             .toolbar {
                 if hasControlsInSystemBar { rightControls.prefersVerticalRail() }
@@ -534,8 +541,8 @@ struct RootView: View {
         }
     }
 
-    /// Where the system would put its tab bar at the bottom (compact width, no side rail): Life's compact tabs there.
-    private var isTabBarAtBottom: Bool { sizeClass == .compact && sideBar == nil }
+    /// Where the system would put its tab bar at the bottom (no tab side bar, no side rail): Life's compact tabs there.
+    private var isTabBarAtBottom: Bool { !isTabSidebar && sideBar == nil }
     /// Hidden where Life's compact tabs stand in for it (read on each tab's content, not on the tab view).
     private var systemTabBar: Visibility { isTabBarAtBottom ? .hidden : .automatic }
 
@@ -647,12 +654,17 @@ struct RootView: View {
     }
 }
 
-/// Which side the system bar stands on, nil when it is at the top (`toolbarVerticalEdge`, iOS 27.1).
-private struct SideBarReader: ViewModifier {
-    @Binding var edge: HorizontalEdge?
+/// Where the system's bars stand, read on each tab's content so whichever tab he opens first reads it (a chat push can
+/// launch on Messaging): whether its tabs are a side bar (`isTabViewSidebarAvailable`, only inside a tab's content), and
+/// which side its bar stands on, nil when it is at the top (`toolbarVerticalEdge`, iOS 27.1).
+private struct TabPlacementReader: ViewModifier {
+    @Environment(\.isTabViewSidebarAvailable) private var isSidebarAvailable
+    @Binding var sideBar: HorizontalEdge?
+    @Binding var isTabSidebar: Bool
 
     func body(content: Content) -> some View {
-        if #available(iOS 27.1, *) { content.modifier(Read(edge: $edge)) } else { content }
+        let read = content.onChange(of: isSidebarAvailable, initial: true) { isTabSidebar = isSidebarAvailable }
+        if #available(iOS 27.1, *) { read.modifier(Read(edge: $sideBar)) } else { read }
     }
 
     @available(iOS 27.1, *)
