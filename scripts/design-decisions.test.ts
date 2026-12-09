@@ -211,18 +211,41 @@ const checks: Record<string, () => void> = {
       "follow-ups only under latest answer; no rotating empty-field suggestions"
     );
   },
+  "messaging-full-history": () => {
+    // The chat page: its whole history, paged, opening on the newest; the chat strip stays bounded.
+    const page = app("Messaging/ChatPage");
+    expect(page).toContain(
+      ".defaultScrollAnchor(.bottom, for: .initialOffset)"
+    );
+    expect(page).toContain("await page.readEarlier()");
+  },
+  "messaging-network-reactions": () => {
+    // The chat page draws each message's reactions as the network gives them, through ReactionPills.
+    expect(app("Messaging/ChatPage")).toContain(".reactions(");
+    expect(app("DesignSystem/MessagingComponents")).toContain(
+      "ReactionPills(reactions: reactions"
+    );
+  },
   "messaging-not-doing-scope": () => {
     expect(read(".claude/skills/life-design/SKILL.md")).toContain(
       "Messaging's chats are his real chats"
     );
   },
   "messaging-offline-muted": () => {
-    // The one out-of-reach mark, inline at the top of the list with Messaging's own line; never the thread's notices.
-    const tab = app("Messaging/MessagingTab");
-    expect(tab).toContain("OutOfReachNotice.of(isOffline: life.isOffline)");
-    expect(tab).toContain("NoticeBlock(");
-    expect(tab).toContain("notice.messagingWords");
-    expect(tab).not.toContain("Notices()");
+    // The one out-of-reach mark (`MessagingOutOfReach`), inline at the top of every Messaging screen with Messaging's
+    // own line; never the thread's notices.
+    const [, mark] = app("Items/Notices").split("struct MessagingOutOfReach");
+    expect(mark).toContain("OutOfReachNotice.of(isOffline: life.isOffline)");
+    expect(mark).toContain("message: notice.messagingWords");
+    for (const screen of [
+      "MessagingTab",
+      "ChatPage",
+      "ChatSearchResults",
+      "ChatInfoSheet",
+    ]) {
+      expect(app(`Messaging/${screen}`)).toContain("MessagingOutOfReach()");
+      expect(app(`Messaging/${screen}`)).not.toContain("Notices()");
+    }
   },
   "messaging-tab": () => {
     // Two tabs once paired: Life's thread with its field and pendant, and Messaging's own stack.
@@ -436,16 +459,6 @@ const checks: Record<string, () => void> = {
 
 const history = read("docs/design/philosophy.md");
 const pending: Record<string, () => void> = {
-  // The chat page (C8): its whole history, paged, opening on the newest.
-  "messaging-full-history": () => {
-    expect(app("Messaging/ChatPage")).toContain(
-      ".defaultScrollAnchor(.bottom)"
-    );
-  },
-  // The chat page (C8) draws the network's reactions.
-  "messaging-network-reactions": () => {
-    expect(app("Messaging/ChatPage")).toContain("ReactionPills(");
-  },
   "rotating-field": () => {
     expect(prototype).not.toMatch(ROTATE_EMPTY_FIELD);
   },

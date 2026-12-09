@@ -632,8 +632,8 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
 | `messaging-tab` | approved | Two tabs once paired, Life and Messaging, in the system's tab bar; the field and the pendant on Life only; Messaging its own stack | [MessagingTab](../../apps/voice/apps/ios/Life/Messaging/MessagingTab.swift) |
-| `messaging-full-history` | approved, pending | A chat page scrolls its whole history, paged, opening on the newest; the chat strip stays bounded | [Messaging](../../apps/voice/apps/ios/Life/Messaging/MessagingTab.swift) |
-| `messaging-network-reactions` | approved, pending | A chat page shows the network's reactions, any emoji, in colour | [ReactionPills](../../apps/voice/apps/ios/Life/DesignSystem/MessagingComponents.swift) |
+| `messaging-full-history` | approved | A chat page scrolls its whole history, paged, opening on the newest; the chat strip stays bounded | [ChatPage](../../apps/voice/apps/ios/Life/Messaging/ChatPage.swift) |
+| `messaging-network-reactions` | approved | A chat page shows the network's reactions, any emoji, in colour | [ReactionPills](../../apps/voice/apps/ios/Life/DesignSystem/MessagingComponents.swift) |
 | `messaging-offline-muted` | approved | Out of reach, every Messaging screen shows the one out-of-reach mark inline at its top with Messaging's line, never a toast | [MessagingTab](../../apps/voice/apps/ios/Life/Messaging/MessagingTab.swift) |
 | `messaging-not-doing-scope` | approved | "Not doing: many conversations" means AI-chat conversations, never his real chats | [Current brief](../../.claude/skills/life-design/SKILL.md) |
 | `out-of-reach-notice-only` | approved | Out of reach, the Life tab says it once: the thread's notice in words; no '!' in the top bar | [Notices](../../apps/voice/apps/ios/Life/Items/Notices.swift) |
