@@ -6,14 +6,17 @@ import { DOMAIN } from "./names";
 // only (a Fly secret), never on a Mac.
 
 export interface Dns {
-  removeCaa: (name: string) => Promise<void>;
-  setCaa: (name: string, accountUri: string) => Promise<void>;
+  /** Writes `name`'s one CAA record: `caaOf` an account, or `CAA_NONE` for a retired name. */
+  setCaa: (name: string, record: string) => Promise<void>;
   txt: (host: string) => Promise<string[]>;
 }
 
 /** The CAA record a name gets: Let's Encrypt, the Mac's account, HTTP-01 only. */
 export const caaOf = (accountUri: string) =>
   `0 issue "letsencrypt.org; accounturi=${accountUri}; validationmethods=http-01"`;
+
+/** A retired name's record: no CA may issue for it, so it never falls back to the zone's. */
+export const CAA_NONE = '0 issue ";"';
 
 /** A Let's Encrypt account URL, the only kind a CAA record is written for: no quote or `;` can reach the record. */
 const ACCOUNT_URI =
@@ -36,16 +39,15 @@ export function porkbunDns(apikey: string, secretapikey: string): Dns {
       throw new Error(`Porkbun ${path.split("/")[0]}: ${answer.status}`);
     }
   };
-  const removeCaa = (name: string) =>
-    call(`deleteByNameType/${DOMAIN}/CAA/${name}`);
   return {
-    removeCaa,
     // ponytail: delete then create, so a moment with no CAA record at all falls back to the zone's (Let's Encrypt,
     // any account); a single edit call if Porkbun's v3 gets one.
-    async setCaa(name, accountUri) {
-      await removeCaa(name).catch(() => undefined);
+    async setCaa(name, record) {
+      await call(`deleteByNameType/${DOMAIN}/CAA/${name}`).catch(
+        () => undefined
+      );
       await call(`create/${DOMAIN}`, {
-        content: caaOf(accountUri),
+        content: record,
         name,
         ttl: "600",
         type: "CAA",

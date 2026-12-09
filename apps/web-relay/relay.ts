@@ -109,6 +109,12 @@ type BiStream = Awaited<ReturnType<Dialer["stream"]>>;
 
 /** The visitor's socket and the Mac's stream, each side read only as fast as the other takes it. */
 async function pipe(socket: Socket, first: Buffer, { recv, send }: BiStream) {
+  // The visitor left while the Mac was dialed: nothing to carry.
+  if (socket.destroyed) {
+    await send.reset(0n).catch(() => undefined);
+    await recv.stop(0n).catch(() => undefined);
+    return;
+  }
   await send.writeAll([...first]);
   socket.on("data", (chunk: Buffer) => {
     socket.pause();
@@ -138,7 +144,10 @@ async function pipe(socket: Socket, first: Buffer, { recv, send }: BiStream) {
         break;
       }
       if (!socket.write(Uint8Array.from(chunk))) {
-        await new Promise((resolve) => socket.once("drain", resolve));
+        await new Promise((resolve) => {
+          socket.once("drain", resolve);
+          socket.once("close", resolve);
+        });
       }
     }
     socket.end();
@@ -197,17 +206,12 @@ async function serveSignups(endpoint: Endpoint, desk: Desk) {
   }
 }
 
-const PORT_SUFFIX = /:\d+$/;
-
 async function serveMac(incoming: Incoming, desk: Desk) {
-  const from = await incoming.remoteAddr();
-  const ip =
-    from.kind === "ip" ? (from.addr ?? "").replace(PORT_SUFFIX, "") : null;
   const connection = await (await incoming.accept()).connect();
   const macId = connection.remoteId().toString();
   for (;;) {
     // biome-ignore lint/performance/noAwaitInLoops: streams arrive one by one; each is answered on its own
-    answerStream(await connection.acceptBi(), desk, macId, ip);
+    answerStream(await connection.acceptBi(), desk, macId);
   }
 }
 
@@ -215,15 +219,14 @@ async function serveMac(incoming: Incoming, desk: Desk) {
 async function answerStream(
   { recv, send }: BiStream,
   desk: Desk,
-  macId: string,
-  ip: string | null
+  macId: string
 ) {
   let answer: unknown;
   try {
     const text = Buffer.from(await recv.readToEnd(REQUEST_BYTES)).toString(
       "utf8"
     );
-    answer = await desk.answer(JSON.parse(text), macId, ip);
+    answer = await desk.answer(JSON.parse(text), macId);
   } catch {
     answer = { error: "refused" };
   }
@@ -254,7 +257,10 @@ async function main() {
   const endpoint = await builder.bind();
   (globalThis as { relayEndpoint?: Endpoint }).relayEndpoint = endpoint;
   const dialer = macDialer(endpoint, iroh);
-  serveTls(store, dialer).listen(443);
+  const tls = serveTls(store, dialer);
+  // ponytail: one cap for every visitor; per-name caps if one address ever crowds the others out.
+  tls.maxConnections = 2000;
+  tls.listen(443);
   Bun.serve({ fetch: acmeHandler(store, dialer), port: 80 });
   console.log(`web relay for ${DOMAIN}: iroh id ${endpoint.id()}`);
   await serveSignups(endpoint, desk);

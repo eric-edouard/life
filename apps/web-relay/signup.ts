@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { clientDataHashOf, verifyAttestation } from "./app-attest";
-import { type Dns, isAccountUri } from "./dns";
+import { caaOf, type Dns, isAccountUri } from "./dns";
 import {
   type BlockedReason,
   blockedReasonOf,
@@ -17,9 +17,15 @@ import type { Store } from "./store";
 
 const CHALLENGE_MS = 5 * 60_000;
 const DAY_MS = 24 * 3_600_000;
-/** New names per IP address per day, and in all per week: under Let's Encrypt's 50 new certificates a week. */
-const NEW_PER_IP_DAY = 3;
+/**
+ * New names in all per week: under Let's Encrypt's 50 new certificates a week. No limit per IP address: Macs reach the
+ * relay through iroh's relay server, so it never sees theirs; the App Attest proof, once per pairing, is the gate.
+ */
 const NEW_PER_WEEK = 40;
+/** Challenges outstanding at once, from every Mac: a Mac id is a free key, so the store is bounded in all. */
+const MAX_CHALLENGES = 1000;
+/** Keys a limit keeps before it drops the ones with nothing in their window. */
+const LIMIT_KEYS = 10_000;
 /** Requests per Mac per minute: the setup screen checks as he types. */
 const ASKS_PER_MINUTE = 60;
 
@@ -57,12 +63,22 @@ export type Answer =
   | { domain: string }
   | { error: string };
 
-// ponytail: a key's list stays until it is asked again; sweep old keys if the relay's memory ever grows with Macs.
-/** Counts of recent events per key within `windowMs`, in memory only (a restart forgets them): `take` is whether one more is allowed now, counting it if so. */
-export function limitOf(max: number, windowMs: number) {
+/**
+ * Counts of recent events per key within `windowMs`, in memory only (a restart forgets them): `take` is whether one more
+ * is allowed now, counting it if so. Keys are client-chosen (a Mac id is a free key), so past `LIMIT_KEYS` the keys with
+ * nothing left in their window are dropped.
+ */
+export function limitOf(max: number, windowMs: number, maxKeys = LIMIT_KEYS) {
   const times = new Map<string, number[]>();
   return {
     take(key: string, now = Date.now()) {
+      if (times.size >= maxKeys) {
+        for (const [k, list] of times) {
+          if (list.every((t) => now - t >= windowMs)) {
+            times.delete(k);
+          }
+        }
+      }
       const recent = (times.get(key) ?? []).filter((t) => now - t < windowMs);
       const allowed = recent.length < max;
       times.set(key, allowed ? [...recent, now] : recent);
@@ -85,7 +101,6 @@ export function signupDesk(deps: SignupDeps) {
   const now = () => deps.now?.() ?? new Date();
   const challenges = new Map<string, { at: number; macId: string }>();
   const asks = limitOf(ASKS_PER_MINUTE, 60_000);
-  const perIp = limitOf(NEW_PER_IP_DAY, DAY_MS);
   const perWeek = limitOf(NEW_PER_WEEK, 7 * DAY_MS);
   /** Sign-ups and domain moves, one at a time: two asking for one name never both write its CAA record. */
   let writes: Promise<unknown> = Promise.resolve();
@@ -153,8 +168,7 @@ export function signupDesk(deps: SignupDeps) {
 
   async function signup(
     request: SignupRequest,
-    macId: string,
-    ip: string | null
+    macId: string
   ): Promise<Answer> {
     const { accountUri, name } = request;
     if (!isAccountUri(accountUri)) {
@@ -174,7 +188,7 @@ export function signupDesk(deps: SignupDeps) {
     }
     if (held) {
       // A returning Mac with a new ACME account: same name, its CAA record now names the new account.
-      await dns.setCaa(held.name, accountUri);
+      await dns.setCaa(held.name, caaOf(accountUri));
       store.setAccount(macId, accountUri);
       store.seen(macId);
       return addressOf(held.name);
@@ -183,12 +197,12 @@ export function signupDesk(deps: SignupDeps) {
       return { error: "name not free" };
     }
     const at = now().getTime();
-    if (!((ip === null || perIp.take(ip, at)) && perWeek.take("all", at))) {
+    if (!perWeek.take("all", at)) {
       return { error: "too many new addresses, try later" };
     }
     const picked = name ?? freshName();
     // The record first: a name stored with no CAA would let any Let's Encrypt account have it.
-    await dns.setCaa(picked, accountUri);
+    await dns.setCaa(picked, caaOf(accountUri));
     store.add(picked, macId, accountUri);
     return addressOf(picked);
   }
@@ -224,12 +238,8 @@ export function signupDesk(deps: SignupDeps) {
   }
 
   return {
-    /** One request from the Mac `macId` (its iroh key), reached from `ip` when it came direct, else null. */
-    async answer(
-      raw: unknown,
-      macId: string,
-      ip: string | null
-    ): Promise<Answer> {
+    /** One request from the Mac `macId`, its iroh key. */
+    async answer(raw: unknown, macId: string): Promise<Answer> {
       if (!asks.take(macId, now().getTime())) {
         return { error: "too many requests" };
       }
@@ -245,6 +255,9 @@ export function signupDesk(deps: SignupDeps) {
               challenges.delete(key);
             }
           }
+          if (challenges.size >= MAX_CHALLENGES) {
+            return { error: "busy, try again in a minute" };
+          }
           const challenge = randomBytes(32).toString("base64");
           challenges.set(challenge, { at: now().getTime(), macId });
           return { challenge };
@@ -252,7 +265,7 @@ export function signupDesk(deps: SignupDeps) {
         case "check":
           return statusOf(request.name);
         case "signup":
-          return await oneAtATime(() => signup(request, macId, ip));
+          return await oneAtATime(() => signup(request, macId));
         default:
           return await oneAtATime(() => ownDomain(request.domain, macId));
       }

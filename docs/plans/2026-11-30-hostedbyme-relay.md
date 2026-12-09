@@ -56,7 +56,7 @@ Shape 2 wins. Shape 1 keeps the certificate power on the relay plus a fork to ma
    - the app id `TEAMID.<the iPhone app's bundle id>`, either environment (only the developer's team can sign that app id);
    - the nonce;
    - the iroh connection's key equals `macId`;
-   - the limits: 3 new names per IP per day, and 40 per week in total until the Public Suffix List entry (Let's Encrypt allows 50 new certificates per week per registered domain; renewals don't count against that).
+   - the limit: 40 new names per week in total until the Public Suffix List entry (Let's Encrypt allows 50 new certificates per week per registered domain; renewals don't count against that). No limit per IP address: Macs reach the relay through iroh's relay server, so it never sees their address (found in Bundle A's review, 9 Dec 2026).
 4. The relay writes a per-name CAA record: `0 issue "letsencrypt.org; accounturi=<the Mac's account>; validationmethods=http-01"`.
 
 How the options compare:
@@ -79,7 +79,7 @@ The limit: anyone who pairs a genuine iPhone by hand can get a name, once per pa
 **Lifecycle.**
 - A name belongs to its Mac id: a Mac back after any time away gets its name, its certificate and every sign-in back. Only abuse or the Mac's own release retires a name (the sign-in issuer comes from the origin, `oauth.ts:290`, so a lost name would sign everything out).
 - Moving to a new Mac (`docs/use/move.md`): secrets aren't exported, so the new Mac has a new key and a new name. Its connectors pair again anyway, because the sign-in keys (`SECRETS.oauth`) don't move.
-- The Mac can release its own name.
+- The Mac can release its own name (a sign-up op added with Bundle B's setup).
 
 **Own domain.**
 1. The user adds a CNAME to their name and a TXT record `_hostedbyme.<domain>` holding the Mac id.

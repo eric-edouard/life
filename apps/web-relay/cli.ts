@@ -1,8 +1,8 @@
-import { porkbunDns } from "./dns";
+import { CAA_NONE, porkbunDns } from "./dns";
 import { openStore } from "./store";
 
 // The relay's one hand command, run on its machine (`fly ssh console -a hostedbyme`): `bun cli.js retire <name>` takes a
-// name off the web for good (abuse, or its owner's ask). Its route and CAA record go; the name is never given out again.
+// name off the web for good (abuse, or its owner's ask). Its route goes and its CAA record lets no CA issue for it; the name is never given out again.
 
 const [command, name] = process.argv.slice(2);
 if (command !== "retire" || !name) {
@@ -18,5 +18,5 @@ store.retire(name);
 await porkbunDns(
   process.env.PORKBUN_API_KEY ?? "",
   process.env.PORKBUN_SECRET_API_KEY ?? ""
-).removeCaa(name);
+).setCaa(name, CAA_NONE);
 console.log(`retired ${name}`);
