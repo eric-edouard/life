@@ -277,7 +277,8 @@ struct ChatComposer: View {
         }
         guard let card else { return }
         let id = UUID()
-        flight?.launch(entryID: id)
+        // An edit lands on its own bubble (`ChatSends.edits`), never a new one: no flight.
+        if card.draft.replacesMessage == nil { flight?.launch(entryID: id) }
         life.composers[target].clear()
         Task { await sends.send(card, id: id) }
     }

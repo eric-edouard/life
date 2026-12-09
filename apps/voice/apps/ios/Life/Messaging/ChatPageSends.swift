@@ -29,6 +29,14 @@ struct ChatPageSends: View {
         .onChange(of: page.messages.compactMap(\.sentByCard), initial: true) { _, cards in
             sends.shown(byCards: Set(cards))
         }
+        // An edited message's words landed: his edit stands in for them no more.
+        .onChange(of: editedTexts, initial: true) { _, texts in sends.shown(texts: texts) }
+    }
+
+    /// The words the page shows on each message he is editing.
+    private var editedTexts: [MessageRef: String] {
+        Dictionary(
+            page.messages.filter { sends.edits[$0.id] != nil }.map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a })
     }
 
     // MARK: His Sends

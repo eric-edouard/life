@@ -328,6 +328,60 @@ private typealias Flag = Box<Bool>
     await again.value
 }
 
+/// Case `edit-updates-bubble-in-place`: his edit of a sent message is drawn on that message's bubble, pending, never as
+/// a new Send at the foot nor held behind one; sent, its words stay until the page shows them (a bridged edit's
+/// `sentByCard` names the edit's event, never the message, so words decide); not sent, they go back to the composer.
+@Test @MainActor func anEditChangesItsOwnBubbleNeverANewOne() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let edit = TypedCard.edit(msg(2), in: ben, to: "Hello", translation: nil, composed: [.init(words: "Hello")])
+    let going = Task { await sends.send(edit) }
+    while entry.asked.isEmpty { await Task.yield() }
+    #expect(sends.outgoing.isEmpty)
+    #expect(sends.edits == [msg(2): .init(words: "Hello", isSent: false)])
+    // A Send made meanwhile goes at once: an edit holds nothing.
+    let next = Task { await sends.send(card("Four")) }
+    while entry.asked.count < 2 { await Task.yield() }
+    await entry.end(.answered(ref: "dec_1", try sent()))
+    await going.value
+    #expect(sends.edits[msg(2)]?.isSent == true)
+    sends.shown(byCards: ["dec_1"])
+    #expect(sends.edits.count == 1)
+    sends.shown(texts: [msg(2): "Hello"])
+    #expect(sends.edits.isEmpty)
+    await entry.end(.answered(ref: "dec_2", try sent()))
+    await next.value
+
+    // Refused: the bubble shows its old words again, his edit back in the composer with Life's reason.
+    let refused = Task { await sends.send(edit) }
+    await entry.end(.answered(ref: "dec_3", notSent("Not sent: too late to edit")))
+    await refused.value
+    #expect(sends.edits.isEmpty)
+    #expect(sends.refusal == "Not sent: too late to edit")
+    #expect(entry.returned.last == [edit.returned])
+}
+
+/// A Send whose answer ends with no failure and no `sent` (unconfirmed) ends in place, May have gone: it never stays
+/// going, so the page's next Send is asked at once.
+@Test @MainActor func aSendEndedUnconfirmedNeverBlocksTheNext() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let first = Task { await sends.send(card("One")) }
+    while entry.asked.isEmpty { await Task.yield() }
+    await entry.end(.answered(ref: "dec_1", .idle))
+    await first.value
+    guard case .ended(let failure) = sends.outgoing.first?.phase else {
+        Issue.record("\(sends.outgoing)")
+        return
+    }
+    #expect(failure.mayHaveHappened && !failure.canTryAgain)
+    let next = Task { await sends.send(card("Two")) }
+    while entry.asked.count < 2 { await Task.yield() }
+    await entry.end(.answered(ref: "dec_2", try sent()))
+    await next.value
+    #expect(sends.outgoing.last?.phase == .sent)
+}
+
 // MARK: The one Messaging answer entry
 
 @MainActor private func messaging(_ life: FakeLife, outOfReach: Flag) async -> MessagingStore {
