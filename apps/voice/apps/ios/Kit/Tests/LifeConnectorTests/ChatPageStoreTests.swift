@@ -24,7 +24,7 @@ func edited(_ fixture: String, _ change: (inout [String: Any]) throws -> Void) t
 /// Ben's page holding messages `ids` (his own those in `mine`), a minute apart, newest first as the wire gives them.
 private func pageText(
     _ ids: [Int], fromMe: Set<Int> = [], earlier: String? = nil, later: String? = nil, readMine: Int? = nil,
-    theirs: Int? = nil, isGroup: Bool = false
+    theirs: Int? = nil, isGroup: Bool = false, change: (Int, inout [String: Any]) -> Void = { _, _ in }
 ) throws -> String {
     try edited("read_chat_page") { page in
         let template = try #require((page["messages"] as? [[String: Any]])?.last)
@@ -35,6 +35,7 @@ private func pageText(
             m["fromMe"] = fromMe.contains(n)
             m["sender"] = fromMe.contains(n) ? NSNull() : ["name": "Ben", "ref": "person:ben"]
             m["text"] = "Message \(n)"
+            change(n, &m)
             return m
         }
         (page["earlier"], page["later"], page["isStart"]) = (earlier ?? NSNull(), later ?? NSNull(), earlier == nil)
@@ -175,6 +176,33 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.unreadDividers == [msg(3)])  // after the point read through, held around it
 }
 
+/// A call from the phone's call log is shown in the chat but is not its message: read on open goes through the
+/// chat's own newest.
+@Test @MainActor func aPhoneCallNewestReadsThroughTheChatsOwnNewest() async throws {
+    let life = FakeLife()
+    life.paged = { _ in
+        try pageText([1, 2, 3]) { n, m in
+            guard n == 3 else { return }
+            (m["id"], m["kind"]) = ("msg:phone|phone:+33600000001/1", "call")
+        }
+    }
+    let store = quietMessaging(life)
+    store.follow(isActive: true, tab: .messaging)
+    let page = store.page(.chat(ben))
+    await page.open()
+    await page.showsNewest(true)
+    #expect(life.markChanges.withLock { $0.map(\.scope) } == [.chats([.init(ben, readInLifeThrough: msg(2))])])
+}
+
+/// His read-through point is a message he hid since: the divider still goes after it, not over the oldest held.
+@Test @MainActor func theDividerFollowsAHiddenReadThroughPoint() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2, 3, 4], earlier: "c1", readMine: 2) { n, m in m["hidden"] = n == 2 } }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    #expect(page.unreadDividers == [msg(3)])
+}
+
 /// Out of reach no call is made, and the next poll that returns runs the read on open.
 @Test @MainActor func aReadOnOpenOutOfReachRunsOnceLifeAnswers() async throws {
     let life = FakeLife()
@@ -250,6 +278,43 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     await store.apply(try fact(#""receipt""#, extra: #","readThrough":{"theirs":"\#(msg(2))","delivered":"\#(msg(4))"}"#))
     #expect(mine.map(page.delivery(of:)) == [.read, .read, .delivered])
     #expect(life.pageAsks.withLock { $0.count } == 1)
+}
+
+/// A receipt for one chat of a merged page moves only that chat's ticks.
+@Test @MainActor func aMergedPagesReceiptStaysInItsChat() async throws {
+    let life = FakeLife()
+    life.paged = { _ in
+        try edited("read_chat_page_person") { page in
+            var messages = try #require(page["messages"] as? [[String: Any]])
+            (messages[0]["fromMe"], messages[0]["sender"]) = (true, NSNull())  // his Telegram message, the newest
+            page["messages"] = messages
+        }
+    }
+    let store = quietMessaging(life)
+    let page = store.page(.person("person:ben"))
+    await page.open()
+    let mine = page.messages.filter(\.fromMe)
+    #expect(mine.map(\.chat) == [ben, telegram])
+
+    let read7 = #","readThrough":{"theirs":"\#(msg(7, in: telegram))"}"#
+    await store.apply(try fact(#""receipt""#, chat: telegram, extra: read7))
+    #expect(mine.map(page.delivery(of:)) == [.sent, .read])
+}
+
+/// More arrived than one page holds: the fresh page replaces what was held, with its own cursor, so no hole is kept.
+@Test @MainActor func anArrivalBurstPastOnePageLeavesNoHole() async throws {
+    let life = FakeLife()
+    let newest = Mutex(try pageText([1, 2], earlier: "c0"))
+    life.paged = { ask in ask.before == nil ? newest.withLock { $0 } : try pageText([0]) }
+    let store = quietMessaging(life)
+    let page = store.page(.chat(ben))
+    await page.open()
+    newest.withLock { $0 = try! pageText(Array(53...102), earlier: "c1") }
+    await store.apply(try fact(#""message""#))
+    #expect(page.messages.map(\.id) == (53...102).map { msg($0) })
+    #expect(page.hasEarlier)
+    await page.readEarlier()
+    #expect(life.pageAsks.withLock { $0.last?.before } == "c1")
 }
 
 @Test @MainActor func aMessageFactReadsTheNewestIntoThePage() async throws {

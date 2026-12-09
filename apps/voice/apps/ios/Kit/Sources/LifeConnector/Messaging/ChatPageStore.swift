@@ -44,9 +44,9 @@ public final class ChatPageStore {
     public var showsHidden = false
     public private(set) var isReadingEarlier = false
     public private(set) var isReadingLater = false
-    /// The ticks' bounds: the newest of his messages the other side read, and received (1:1 only).
-    public private(set) var theirs: MessageRef?
-    public private(set) var delivered: MessageRef?
+    /// The ticks' bounds, per chat: the newest of his messages the other side read, and received (1:1 only).
+    private var theirs: [ChatRef: MessageRef] = [:]
+    private var delivered: [ChatRef: MessageRef] = [:]
 
     /// Oldest page first, each oldest message first, with the cursor of what comes before it.
     private var pages: [(messages: [ChatMessage], earlier: String?)] = []
@@ -120,10 +120,10 @@ public final class ChatPageStore {
     /// through when the page opened. Where that point is older than every message held, the first incoming one held,
     /// once the page holds the newest.
     public var unreadDividers: Set<MessageRef> {
-        let held = shown.map(\.message)
         var dividers: Set<MessageRef> = []
         for (chat, mine) in mineAtOpen {
-            let own = held.filter { $0.chat == chat }
+            // Hidden ones included: his read-through point may be a message he hid since.
+            let own = messages.filter { $0.chat == chat }
             let after: ArraySlice<ChatMessage>
             if let i = own.firstIndex(where: { $0.id == mine }) {
                 after = own[(i + 1)...]
@@ -132,21 +132,23 @@ public final class ChatPageStore {
             } else {
                 continue
             }
-            if let first = after.first(where: { !$0.fromMe }) { dividers.insert(first.id) }
+            let first = after.first { !$0.fromMe && $0.look(showsHidden: showsHidden) != nil }
+            if let first { dividers.insert(first.id) }
         }
         return dividers
     }
 
-    /// One of his messages' ticks, from the read-through bounds: read through `theirs`, delivered through `delivered`.
+    /// One of his messages' ticks, from its own chat's read-through bounds: read through `theirs`, delivered through
+    /// `delivered`.
     public func delivery(of message: ChatMessage) -> ChatMessage.Delivery? {
         guard message.fromMe else { return nil }
-        let held = messages
+        let held = messages.filter { $0.chat == message.chat }
         guard let i = held.firstIndex(where: { $0.id == message.id }) else { return message.delivery }
         let isBy = { (bound: MessageRef?) in
             bound.flatMap { b in held.firstIndex { $0.id == b } }.map { i <= $0 } ?? false
         }
-        if isBy(theirs) { return .read }
-        if isBy(delivered) { return .delivered }
+        if isBy(theirs[message.chat]) { return .read }
+        if isBy(delivered[message.chat]) { return .delivered }
         return message.delivery ?? .sent
     }
 
@@ -167,7 +169,8 @@ public final class ChatPageStore {
         guard let page = parsed(answer) else { return }
         read.apply(.succeeded(page, asked))
         pages = [(page.messages.reversed(), page.earlier)]
-        (later, isStart, theirs, delivered) = (page.later, page.isStart, page.readThrough.theirs, page.readThrough.delivered)
+        (later, isStart, theirs, delivered) = (page.later, page.isStart, [:], [:])
+        receive(page.readThrough.theirs, page.readThrough.delivered, in: chats.first)
         if let merged = page.chat.merged {
             for member in merged { mineAtOpen[member.ref] = member.mine }
         } else if let chat = chats.first, let mine = page.readThrough.mine {
@@ -250,13 +253,15 @@ public final class ChatPageStore {
     }
 
     /// Each chat through its own newest: held here, or (a merged page's member with none held) its `merged[].last`.
+    /// Only a message of the chat's own source: a call from the phone's call log is shown in it but is not its message.
     private func readThrough() -> [ChatMarksChange.Chat] {
         let held = messages
+        let newest = { (chat: ChatRef) in held.last { $0.chat == chat && $0.id.source == chat.source } }
         guard let merged = read.value?.chat.merged else {
-            return chats.compactMap { chat in held.last.map { ChatMarksChange.Chat(chat, readInLifeThrough: $0.id) } }
+            return chats.compactMap { chat in newest(chat).map { ChatMarksChange.Chat(chat, readInLifeThrough: $0.id) } }
         }
         return merged.sorted { $0.last.at > $1.last.at }.map { member in
-            let newest = held.last { $0.chat == member.ref }
+            let newest = newest(member.ref)
             let through = newest.map { $0.at >= member.last.at ? $0.id : member.last.id } ?? member.last.id
             return ChatMarksChange.Chat(member.ref, readInLifeThrough: through)
         }
@@ -273,8 +278,7 @@ public final class ChatPageStore {
         var reads = false
         for fact in facts where fact.changes.contains(.reread) || fact.chat.map(chats.contains) == true {
             if let receipt = fact.readThrough, fact.changes.contains(.receipt) {
-                theirs = receipt.theirs ?? theirs
-                delivered = receipt.delivered ?? delivered
+                receive(receipt.theirs, receipt.delivered, in: fact.chat)
             }
             reads = reads || fact.changes.contains { ![.typing, .receipt, .networkReach].contains($0) }
         }
@@ -291,14 +295,27 @@ public final class ChatPageStore {
             }), mine == opening, later == nil, let page = parsed(answer), !pages.isEmpty
         else { return }
         read.apply(.succeeded(page, asked))
+        let held = Set(messages.map(\.id))
         var fresh = Dictionary(page.messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for p in pages.indices {
             pages[p].messages = pages[p].messages.map { m in fresh.removeValue(forKey: m.id) ?? m }
         }
-        let newest = messages.last?.at ?? .distantPast
-        pages[pages.count - 1].messages += page.messages.reversed().filter { fresh[$0.id] != nil && $0.at >= newest }
-        (theirs, delivered) = (page.readThrough.theirs ?? theirs, page.readThrough.delivered ?? delivered)
+        if page.earlier != nil, !page.messages.contains(where: { held.contains($0.id) }) {
+            // More arrived than one page holds: nothing overlaps, so the fresh page starts again from its own cursor.
+            pages = [(page.messages.reversed(), page.earlier)]
+        } else {
+            let newest = messages.last?.at ?? .distantPast
+            pages[pages.count - 1].messages += page.messages.reversed().filter { fresh[$0.id] != nil && $0.at >= newest }
+        }
+        receive(page.readThrough.theirs, page.readThrough.delivered, in: chats.first)
         await advanceIfDue()
+    }
+
+    /// One chat's read-through bounds, kept for that chat alone: a merged page's receipts never cross its members.
+    private func receive(_ read: MessageRef?, _ received: MessageRef?, in chat: ChatRef?) {
+        guard let chat else { return }
+        theirs[chat] = read ?? theirs[chat]
+        delivered[chat] = received ?? delivered[chat]
     }
 
     /// "Delete for me" (`isHidden`) or Unhide: the bubble leaves (or draws as any) at once, back if Life refuses.
@@ -315,7 +332,7 @@ public final class ChatPageStore {
     /// Nothing of this page stays (a pairing change).
     func empty() {
         close()
-        (pages, later, read, mineAtOpen, advancedThrough, theirs, delivered) = ([], nil, ReadState(), [:], nil, nil, nil)
+        (pages, later, read, mineAtOpen, advancedThrough, theirs, delivered) = ([], nil, ReadState(), [:], nil, [:], [:])
     }
 
     private func set(_ id: MessageRef, hidden: Bool) {
