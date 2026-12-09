@@ -51,7 +51,7 @@ const FINDINGS = {
         properties: {
           id: { type: 'string', description: 'area-N' },
           title: { type: 'string' },
-          kind: { type: 'string', enum: ['architecture', 'folders', 'spaghetti', 'duplication', 'layering', 'dead-or-legacy', 'naming', 'size', 'tests', 'scalability', 'design-system'] },
+          kind: { type: 'string', enum: ['architecture', 'folders', 'spaghetti', 'duplication', 'layering', 'dead-or-legacy', 'naming', 'size', 'tests', 'scalability', 'design-system', 'modularity', 'gating'] },
           severity: { type: 'string', enum: ['high', 'medium', 'low'] },
           evidence: { type: 'string', description: 'file:line citations and what is there' },
           fix: { type: 'string', description: 'the target shape, concretely' },
