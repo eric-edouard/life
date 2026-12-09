@@ -512,11 +512,14 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
     name: "OpenRouter",
     terms,
   });
-  const source = (name: string) => {
+  const source = (
+    name: string,
+    group: "sources" | "voice" | "phone" = "sources"
+  ) => {
     const d = sourceOf(name);
     return integrationOf({
       facts: integrationFactsOf(d, reads()),
-      group: "sources",
+      group,
       icon: d.name,
       id: `source:${d.name}`,
       isHiddenInSetup: isHiddenInSetupOf(d, reads()),
@@ -549,5 +552,8 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
     source("notes"),
     source("gmail"),
     ...telegram,
+    // Every group of the union, so the app's strict `Integration.Group` decodes each one.
+    source("voice", "voice"),
+    source("apple-health", "phone"),
   ]);
 });
