@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import Incidents
+@testable import LifeConnector
 
 @Test func aPairingLinkIsAskedAndASecondOneWaitsForTheFirst() {
     let pair = URL(string: "life://pair?url=https://a.test&token=t")!
@@ -31,11 +31,17 @@ import Testing
         LinkAction(url: URL(string: "life://open?screen=voices")!, isPairLink: false, isPairing: false)
             == .screen(.voices))
     #expect(
+        LinkAction(url: URL(string: "life://open?screen=messaging")!, isPairLink: false, isPairing: false)
+            == .screen(.messaging))
+    #expect(
         LinkAction(url: URL(string: "life://open?screen=settings")!, isPairLink: false, isPairing: false)
             == .screen(.settings(nil)))
     #expect(
         LinkAction(url: URL(string: "life://open?screen=settings/connection")!, isPairLink: false, isPairing: false)
             == .screen(.settings(.connection)))
+    #expect(
+        LinkAction(url: URL(string: "life://open?screen=settings/messaging")!, isPairLink: false, isPairing: false)
+            == .screen(.settings(.messaging)))
     #expect(LinkAction(url: URL(string: "life://open?screen=")!, isPairLink: false, isPairing: false) == .ignore)
     #expect(LinkAction(url: URL(string: "life://open?screen=bogus")!, isPairLink: false, isPairing: false) == .ignore)
     #expect(

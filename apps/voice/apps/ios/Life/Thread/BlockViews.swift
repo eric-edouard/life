@@ -1,4 +1,3 @@
-import Incidents
 import LifeConnector
 import SwiftUI
 
@@ -14,7 +13,6 @@ struct BlockActions {
 struct BlockView: View {
     let block: LifeBlock
     let actions: BlockActions
-    @Environment(\.openURL) private var openURL
     @Environment(LifeStore.self) private var life
 
     var body: some View {
@@ -34,18 +32,7 @@ struct BlockView: View {
         case .phrase(let phrase):
             PhraseBlock(text: phrase.text, mine: phrase.mine, lang: phrase.lang)
                 .contextMenu { copy([phrase.text]) }
-        case .place(let place):
-            let opens = MapsApp.offered { app in
-                app.probe.map { (UIApplication.shared as any InstalledAppProbe).canOpenURL($0) } ?? false
-            }
-            .compactMap { app in
-                app.url(for: place).map { url in PlaceBlock.Open(name: app.name) { openURL(url) } }
-            }
-            PlaceBlock(name: place.name, address: place.address, opens: opens)
-                .contextMenu {
-                    ForEach(opens) { open in Button("Open in \(open.name)", action: open.run) }
-                    copy([place.name, place.address], title: "Copy address")
-                }
+        case .place(let place): PlaceAnswer(place: place)
         case .question(let q):
             if let say = actions.say {
                 QuestionBlock(answers: q.answers, recommended: q.recommended, say: { _ = say($0) })
@@ -65,11 +52,46 @@ struct BlockView: View {
     }
 }
 
+/// A place in an answer: its tile with a chip for each maps app on the phone, the same in its menu beside Copy address.
+struct PlaceAnswer: View {
+    let place: LifeBlock.Place
+    @Environment(\.openURL) private var openURL
+    @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
+
+    var body: some View {
+        let opens = MapsApp.offered {
+            $0.probe.map { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) } ?? false
+        }
+        .compactMap { app in
+            app.url(for: place).map { url in
+                PlaceBlock.Open(name: app.name, mark: app == .apple ? "link.applemaps" : "link.googlemaps") {
+                    openURL(url)
+                }
+            }
+        }
+        PlaceBlock(name: place.name, address: place.address, opens: opens)
+            .contextMenu {
+                ForEach(opens) { open in Button("Open in \(open.name)", action: open.run) }
+                copy([place.name, place.address], title: "Copy address")
+            }
+    }
+}
+
 /// Whether an app answering a URL scheme is on the phone. `canOpenURL` is deprecated in iOS 27 ("prefer attempting to
-/// open"), but nothing else says what is installed, which a place's maps chips need; asked through this protocol so the
+/// open"), but nothing else says what is installed, which a place's maps chips and `ChatOpenLink` need; asked through this protocol so the
 /// deprecation, an error under warnings-as-errors, stays at this one call. Drop it when iOS offers a replacement.
 @MainActor protocol InstalledAppProbe { func canOpenURL(_ url: URL) -> Bool }
 extension UIApplication: InstalledAppProbe {}
+
+extension EnvironmentValues {
+    /// Every app counts as on the phone: the gallery's, to draw what each link shows on a simulator with none.
+    @Entry var isEveryAppInstalled = false
+}
+
+/// Whether an app taking `url` is on the phone (or `isEveryAppInstalled`).
+@MainActor func isAppInstalled(_ url: URL, isEveryAppInstalled: Bool) -> Bool {
+    isEveryAppInstalled || (UIApplication.shared as any InstalledAppProbe).canOpenURL(url)
+}
 
 /// A block's Copy, its lines one under another.
 private func copy(_ lines: [String], title: String = "Copy") -> some View {

@@ -50,11 +50,13 @@ struct PageShell<Content: View>: View {
     }
 }
 
-/// Editorial loading skeleton shared by full-screen Ask, Evidence, Matter, and Profile pages when waiting for data:
-/// shows any already-known title or party immediately, with redacted placeholder lines underneath.
+/// The one loading skeleton: full-screen Ask, Evidence, Matter and Profile pages and the Messaging tab's chat list while
+/// their first read runs. It shows any already-known title or party at once, with redacted placeholders under it.
 struct PageLoadingSkeleton: View {
     enum Kind {
         case ask, evidence
+        /// The chat list's first load: plain rows' shapes (spec §10.2), as many as fit above the tab bar.
+        case chatList
         case matter(title: String?)
         case profile(title: String?, party: Party?)
     }
@@ -78,6 +80,8 @@ struct PageLoadingSkeleton: View {
                     Text("A second line of reading context while your computer answers.").font(.threadBody)
                 }
                 .redacted(reason: .placeholder)
+            case .chatList:
+                ChatListSkeleton()
             case .matter(let title):
                 if let title, !title.isEmpty {
                     Text(title)
@@ -163,7 +167,7 @@ struct PageLoadNotice: View {
     )
         -> Self
     {
-        Self(title: "Couldn’t open", message: message, isDisabled: isDisabled, retry: retry)
+        Self(title: "Couldn't open", message: message, isDisabled: isDisabled, retry: retry)
     }
 }
 
@@ -171,6 +175,9 @@ extension EnvironmentValues {
     /// Whether this layer (the thread, or one pushed page) is the one on top: the thread and every page stay mounted
     /// together, so a screen-wide event acts only on the top one.
     @Entry var isTopLayer = true
+    /// The id of the pushed page this view is drawn in (`OutsideThreadDoor.Shown`): its files live as long as it does
+    /// (`PageTempFiles`). Nil in the thread.
+    @Entry var pageID: UUID?
     /// Whether this view is drawn in the thread itself, not in a page pushed over it.
     @Entry var isInThread = false
     /// The thread's namespace for the system zoom: a page grows from the row tapped to open it.
@@ -254,5 +261,46 @@ private struct ScrollsToBottomWithKeyboard: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                 (isFollowing, ride) = (false, nil)
             }
+    }
+}
+
+/// The chat list's first load: a plain disc and two bars a row, each row's bars their own length so they read as
+/// loading, not as a list of the same chat. Every row the same quiet fill (`tint`, as the app's other quiet surfaces);
+/// the whole list breathes slowly so a long load never looks frozen; under Reduce Motion it stays still.
+private struct ChatListSkeleton: View {
+    /// Each row's title and preview bar, as a share of the text column: 6 rows fit above the tab bar on any iPhone.
+    private static let rows: [(title: CGFloat, preview: CGFloat)] = [
+        (0.42, 0.86), (0.58, 0.64), (0.34, 0.92), (0.5, 0.72), (0.38, 0.8), (0.54, 0.6),
+    ]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isDim = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            ForEach(Array(Self.rows.enumerated()), id: \.offset) { _, row in
+                shapes(row).foregroundStyle(Palette.tint).padding(.vertical, Metrics.Spacing.s)
+            }
+        }
+        .opacity(isDim && !reduceMotion ? 0.6 : 1)
+        .animation(reduceMotion ? nil : Motion.breath, value: isDim)
+        .onAppear { isDim = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading your chats")
+    }
+
+    private func shapes(_ row: (title: CGFloat, preview: CGFloat)) -> some View {
+        HStack(alignment: .top, spacing: Metrics.Spacing.m) {
+            Circle().frame(width: Metrics.Chat.rowFace, height: Metrics.Chat.rowFace)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                bar(row.title)
+                bar(row.preview)
+            }
+            .padding(.top, Metrics.Spacing.xs)
+        }
+    }
+
+    private func bar(_ share: CGFloat) -> some View {
+        Capsule().frame(height: Metrics.Spacing.m)
+            .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in width * share * 0.7 }
     }
 }

@@ -1,0 +1,428 @@
+import Foundation
+import Observation
+
+extension ChatMessage: RunItem {
+    public var senderRef: String { fromMe ? "me" : sender?.ref ?? sender?.name ?? "" }
+    public var isOwner: Bool { fromMe }
+    /// The wire gives a chat message no zone: its day is the phone's.
+    public var timeZone: String? { nil }
+
+    /// How a chat page draws a message (§10.4).
+    public struct Look: Sendable, Equatable {
+        public enum Body: Sendable, Equatable {
+            /// Its kind's bubble.
+            case bubble
+            /// Its sender deleted it for everyone (D12): its text kept, muted and small, under "deleted".
+            case deletedByOthers
+            /// His delete for me, drawn only while "Show hidden messages" is on: dimmed, under "Hidden in Life".
+            case hidden
+        }
+
+        public let body: Body
+        /// "Edited" after the time, its tap opening the versions (`read_message_versions`).
+        public let isEdited: Bool
+    }
+
+    /// Its look on a page that shows hidden messages or not; nil: not drawn.
+    public func look(showsHidden: Bool) -> Look? {
+        if hidden { return showsHidden ? Look(body: .hidden, isEdited: false) : nil }
+        if deleted != nil { return Look(body: .deletedByOthers, isEdited: false) }
+        return Look(body: .bubble, isEdited: edited != nil)
+    }
+}
+
+/// One chat page (`read_chat_page`), a chat or a person's chats merged: its pages from the newest or around a message,
+/// earlier and later pages as he scrolls, kept with no cap while open and all but the newest dropped on close; read on
+/// open, the one quiet write; the "Unread" divider; others' ticks and typing as the held poll moves them; his hidden
+/// messages; its Life-only marks, tapped on its info sheet. It sends nothing.
+@MainActor @Observable
+public final class ChatPageStore {
+    public let target: ChatPageTarget
+    /// The latest read's answer: the head (`chat`), the draft. Its `messages` are only that read's.
+    public private(set) var read = ReadState<ChatPage>()
+    /// "Show hidden messages" (the info sheet): this open only, off on the next.
+    public var showsHidden = false
+    public private(set) var isReadingEarlier = false
+    public private(set) var isReadingLater = false
+    /// The ticks' bounds, per chat: the newest of his messages the other side read, and received (1:1 only).
+    private var theirs: [ChatRef: MessageRef] = [:]
+    private var delivered: [ChatRef: MessageRef] = [:]
+
+    /// Oldest page first, each oldest message first, with the cursor of what comes before it.
+    private var pages: [(messages: [ChatMessage], earlier: String?)] = []
+    /// What comes after the newest page held; nil: it holds the chat's newest.
+    private var later: String?
+    private var isStart = false
+    /// Between `open` and `close`: arrivals apply, read on open runs and earlier pages are read.
+    public private(set) var isOpen = false
+    /// Each open's number: an answer to an earlier open applies nothing.
+    private var opening = 0
+    /// What this open was asked around (nil: the newest): the "Unread" divider waits for the newest, and an open that
+    /// found Life out of reach is asked again around it.
+    private var around: MessageRef?
+    private var isAround: Bool { around != nil }
+    /// Each chat's `readThrough.mine` when this open read its first page, before read on open moved it.
+    private var mineAtOpen: [ChatRef: MessageRef] = [:]
+    /// The messages the view has on screen, as each bubble reports it: read on open waits for the newest drawn among them.
+    @ObservationIgnored private var onScreen: Set<MessageRef> = []
+    /// What read on open last wrote through (or is writing).
+    private var advancedThrough: MessageRef?
+    /// His newest mark tap here, shown until the next open reads the chat's marks again.
+    private var marked: ChatMarks?
+    @ObservationIgnored private var window: Task<Void, Never>?
+    @ObservationIgnored private let list: ChatListStore
+    @ObservationIgnored private let archived: ChatListStore
+    @ObservationIgnored private let api: any LifeAPI
+    @ObservationIgnored private let reads: LatestRead
+    @ObservationIgnored private let calendar: Calendar
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    /// The app is active with Messaging selected: read on open marks nothing he hasn't seen.
+    @ObservationIgnored private let isInFront: () -> Bool
+
+    /// One read on open per window: a burst of arrivals is one call.
+    static let advanceEvery: Duration = .seconds(2)
+    /// A run of one sender ends after this much quiet.
+    static let runGap: TimeInterval = 120
+
+    init(
+        target: ChatPageTarget, list: ChatListStore, archived: ChatListStore, api: any LifeAPI, reads: LatestRead,
+        calendar: Calendar, sleep: @escaping @Sendable (Duration) async throws -> Void, isInFront: @escaping () -> Bool
+    ) {
+        (self.target, self.list, self.archived, self.api, self.reads) = (target, list, archived, api, reads)
+        self.calendar = calendar
+        (self.sleep, self.isInFront) = (sleep, isInFront)
+    }
+
+    // MARK: What the page shows
+
+    /// Every message held, oldest first, hidden ones included.
+    public var messages: [ChatMessage] { pages.flatMap(\.messages) }
+
+    /// The messages drawn, oldest first, each with its look.
+    public var shown: [(message: ChatMessage, look: ChatMessage.Look)] {
+        messages.compactMap { m in m.look(showsHidden: showsHidden).map { (m, $0) } }
+    }
+
+    /// Each shown message's place among its neighbours: 2-minute runs, a group's names, day breaks in the phone's zone.
+    public var places: [ChatRuns.Place] {
+        ChatRuns.of(
+            shown.map(\.message), gap: Self.runGap, showsNames: read.value?.chat.isGroup == true, calendar: calendar)
+    }
+
+    /// How many messages are drawn after `id`: the "3 new" pill's count while he reads above them. 0 once `id` is not
+    /// drawn (hidden since, or another open).
+    public func shownCount(after id: MessageRef) -> Int {
+        let ids = shown.map(\.message.id)
+        return ids.firstIndex(of: id).map { ids.count - $0 - 1 } ?? 0
+    }
+
+    /// The archive's first message is held: "Start of your history".
+    public var holdsStart: Bool { isStart }
+    public var hasEarlier: Bool { pages.first?.earlier != nil }
+    public var hasLater: Bool { later != nil }
+
+    /// Its chats: the one, or a merged page's members.
+    public var chats: [ChatRef] {
+        if case .chat(let chat) = target { return [chat] }
+        return read.value?.chat.merged?.map(\.ref) ?? []
+    }
+
+    /// Who is typing in it now, from the held poll (cleared 15 s after the last fact naming them).
+    public var typing: [String] { list.typing(inChats: chats) }
+
+    /// The messages with the "Unread" divider over them: per chat, the first incoming message after where he had read
+    /// through when the page opened. Where that point is older than every message held, the first incoming one held,
+    /// once the page holds the newest.
+    public var unreadDividers: Set<MessageRef> {
+        var dividers: Set<MessageRef> = []
+        for (chat, mine) in mineAtOpen {
+            // Hidden ones included: his read-through point may be a message he hid since.
+            let own = messages.filter { $0.chat == chat }
+            let after: ArraySlice<ChatMessage>
+            if let i = own.firstIndex(where: { $0.id == mine }) {
+                after = own[(i + 1)...]
+            } else if later == nil, !isAround, !isStart {
+                after = own[...]
+            } else {
+                continue
+            }
+            let first = after.first { !$0.fromMe && $0.look(showsHidden: showsHidden) != nil }
+            if let first { dividers.insert(first.id) }
+        }
+        return dividers
+    }
+
+    /// One of his messages' ticks, from its own chat's read-through bounds: read through `theirs`, delivered through
+    /// `delivered`.
+    public func delivery(of message: ChatMessage) -> ChatMessage.Delivery? {
+        guard message.fromMe else { return nil }
+        let held = messages.filter { $0.chat == message.chat }
+        guard let i = held.firstIndex(where: { $0.id == message.id }) else { return message.delivery }
+        let isBy = { (bound: MessageRef?) in
+            bound.flatMap { b in held.firstIndex { $0.id == b } }.map { i <= $0 } ?? false
+        }
+        if isBy(theirs[message.chat]) { return .read }
+        if isBy(delivered[message.chat]) { return .delivered }
+        return message.delivery ?? .sent
+    }
+
+    // MARK: Reads
+
+    /// Opens the page at the newest message, or around `message` (a search hit, a reply, a link). "Show hidden
+    /// messages" is off again; the divider's point is captured from this read.
+    public func open(around message: MessageRef? = nil) async {
+        opening += 1
+        let mine = opening
+        (isOpen, showsHidden, around, onScreen, mineAtOpen, marked) = (true, false, message, [], [:], nil)
+        advancedThrough = nil  // each open reads the chat again: he may have marked it unread since
+        read.apply(.started)
+        guard
+            let (answer, asked) = await reads.answer(
+                slot,
+                { [api, target] in
+                    try await api.readChatPage(target, before: nil, after: nil, around: message, limit: nil)
+                }), mine == opening
+        else { return }
+        guard let page = parsed(answer) else { return }
+        read.apply(.succeeded(page, asked))
+        pages = [(page.messages.reversed(), page.earlier)]
+        (later, isStart, theirs, delivered) = (page.later, page.isStart, [:], [:])
+        receive(page.readThrough.theirs, page.readThrough.delivered, in: chats.first)
+        if let merged = page.chat.merged {
+            for member in merged { mineAtOpen[member.ref] = member.mine }
+        } else if let chat = chats.first, let mine = page.readThrough.mine {
+            mineAtOpen[chat] = mine
+        }
+        await advanceIfDue()
+    }
+
+    /// Life answers again (the held poll): a page open with nothing read because Life was out of reach opens now, never
+    /// left on its spinner until he leaves and comes back.
+    func openIfUnreached() async {
+        guard isOpen, read.isUnreachable else { return }
+        await open(around: around)
+    }
+
+    /// The page before the oldest held, asked when the top comes near; once per cursor.
+    public func readEarlier() async {
+        guard isOpen, !isReadingEarlier, let cursor = pages.first?.earlier else { return }
+        let mine = opening
+        isReadingEarlier = true
+        defer { if mine == opening { isReadingEarlier = false } }
+        guard
+            let (answer, _) = await reads.answer(
+                "\(slot) earlier",
+                { [api, target] in
+                    try await api.readChatPage(target, before: cursor, after: nil, around: nil, limit: nil)
+                }), mine == opening, pages.first?.earlier == cursor, let page = parsed(answer)
+        else { return }
+        let held = Set(messages.map(\.id))
+        pages.insert((page.messages.reversed().filter { !held.contains($0.id) }, page.earlier), at: 0)
+        isStart = page.isStart
+    }
+
+    /// The page after the newest held (opened around an older message), asked when the bottom comes near.
+    public func readLater() async {
+        guard isOpen, !isReadingLater, let cursor = later else { return }
+        let mine = opening
+        isReadingLater = true
+        defer { if mine == opening { isReadingLater = false } }
+        guard
+            let (answer, _) = await reads.answer(
+                "\(slot) later",
+                { [api, target] in
+                    try await api.readChatPage(target, before: nil, after: cursor, around: nil, limit: nil)
+                }), mine == opening, later == cursor, let page = parsed(answer)
+        else { return }
+        let held = Set(messages.map(\.id))
+        pages.append((page.messages.reversed().filter { !held.contains($0.id) }, nil))
+        later = page.later
+        await advanceIfDue()
+    }
+
+    /// He left the page: the newest page stays for the next open, and only when it holds the chat's newest.
+    public func close() {
+        opening += 1
+        (isOpen, onScreen, isReadingEarlier, isReadingLater) = (false, [], false, false)
+        window?.cancel()
+        window = nil
+        pages = later == nil ? Array(pages.suffix(1)) : []
+        if pages.isEmpty { later = nil }
+    }
+
+    // MARK: Read on open
+
+    /// A bubble came on screen or left it. Each arrival is its own: one landing off screen while he reads above leaves
+    /// the newest off screen, so nothing advances until it comes on screen itself (§10.4).
+    public func shows(_ message: MessageRef, _ isShown: Bool) async {
+        if isShown { onScreen.insert(message) } else { onScreen.remove(message) }
+        await advanceIfDue()
+    }
+
+    /// Read on open (D7, §10.4): with the chat's newest on screen and Messaging in front, each chat is read in Life
+    /// through its newest, at most once per `advanceEvery`. The quiet write of `ChatListStore.readOnOpen`: no
+    /// `ActionState`, a failure silent, and out of reach no call; the next poll that returns asks again.
+    func advanceIfDue() async {
+        guard isOpen, let drawn = shown.last?.message.id, onScreen.contains(drawn), later == nil, isInFront(),
+            let newest = messages.last,
+            newest.id != advancedThrough, window == nil
+        else { return }
+        window = Task { [weak self, sleep] in
+            guard (try? await sleep(Self.advanceEvery)) != nil, let self else { return }
+            window = nil
+            await advanceIfDue()
+        }
+        let was = advancedThrough
+        advancedThrough = newest.id
+        guard await list.readOnOpen(target, through: readThrough()) else {
+            if advancedThrough == newest.id { advancedThrough = was }
+            window?.cancel()
+            window = nil
+            return
+        }
+    }
+
+    /// Each chat through its own newest: held here, or (a merged page's member with none held) its `merged[].last`.
+    /// Only a message of the chat's own source: a call from the phone's call log is shown in it but is not its message.
+    private func readThrough() -> [ChatMarksChange.Chat] {
+        let held = messages
+        let newest = { (chat: ChatRef) in held.last { $0.chat == chat && $0.id.source == chat.source } }
+        guard let merged = read.value?.chat.merged else {
+            return chats.compactMap { chat in newest(chat).map { ChatMarksChange.Chat(chat, readInLifeThrough: $0.id) }
+            }
+        }
+        return merged.sorted { $0.last.at > $1.last.at }.map { member in
+            let newest = newest(member.ref)
+            let through = newest.map { $0.at >= member.last.at ? $0.id : member.last.id } ?? member.last.id
+            return ChatMarksChange.Chat(member.ref, readInLifeThrough: through)
+        }
+    }
+
+    // MARK: Changes
+
+    /// `chat.changed` facts naming this page's chats (a `reread` names none): a receipt moves the ticks with no read;
+    /// any other fact but typing (drawn from the list's) reads what came after the newest held, and the newest page
+    /// again so edits, deletions and reactions show. Nothing while closed.
+    func apply(_ facts: [ChatChanged]) async {
+        guard isOpen else { return }
+        let chats = Set(chats)
+        var reads = false
+        for fact in facts where fact.changes.contains(.reread) || fact.chat.map(chats.contains) == true {
+            if let receipt = fact.readThrough, fact.changes.contains(.receipt) {
+                receive(receipt.theirs, receipt.delivered, in: fact.chat)
+            }
+            reads = reads || fact.changes.contains { ![.typing, .receipt, .networkReach].contains($0) }
+        }
+        if reads { await readNewest() }
+    }
+
+    /// The newest page again, folded into what is held: each message it holds replaced, the new ones placed by time
+    /// (one stamped before the newest held, a group member's sent offline or a merged member's late source, included).
+    private func readNewest() async {
+        guard later == nil else { return }  // opened around an older message: the later pages bring it
+        let mine = opening
+        guard
+            let (answer, asked) = await reads.answer(
+                "\(slot) newest",
+                { [api, target] in
+                    try await api.readChatPage(target, before: nil, after: nil, around: nil, limit: nil)
+                }), mine == opening, later == nil, let page = parsed(answer), !pages.isEmpty
+        else { return }
+        read.apply(.succeeded(page, asked))
+        let held = Set(messages.map(\.id))
+        var fresh = Dictionary(page.messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for p in pages.indices {
+            pages[p].messages = pages[p].messages.map { m in fresh.removeValue(forKey: m.id) ?? m }
+        }
+        if page.earlier != nil, !page.messages.contains(where: { held.contains($0.id) }) {
+            // More arrived than one page holds: nothing overlaps, so the fresh page starts again from its own cursor.
+            pages = [(page.messages.reversed(), page.earlier)]
+            isStart = page.isStart
+        } else {
+            for m in page.messages.reversed() where fresh[m.id] != nil {
+                let p = pages.lastIndex { $0.messages.first.map { $0.at <= m.at } ?? false } ?? 0
+                let i = pages[p].messages.firstIndex { $0.at > m.at } ?? pages[p].messages.endIndex
+                pages[p].messages.insert(m, at: i)
+            }
+        }
+        receive(page.readThrough.theirs, page.readThrough.delivered, in: chats.first)
+        await advanceIfDue()
+    }
+
+    /// One chat's read-through bounds, kept for that chat alone: a merged page's receipts never cross its members.
+    private func receive(_ read: MessageRef?, _ received: MessageRef?, in chat: ChatRef?) {
+        guard let chat else { return }
+        theirs[chat] = read ?? theirs[chat]
+        delivered[chat] = received ?? delivered[chat]
+    }
+
+    /// "Delete for me" (`isHidden`) or Unhide: the bubble leaves (or draws as any) at once, back if Life refuses.
+    @discardableResult
+    public func hide(_ message: ChatMessage, isHidden: Bool = true) async -> Bool {
+        set(message.id, hidden: isHidden)
+        guard await list.hide(message, isHidden: isHidden) else {
+            set(message.id, hidden: !isHidden)
+            return false
+        }
+        return true
+    }
+
+    // MARK: Marks
+
+    /// The chat's Life-only marks as its info sheet shows them: his newest tap's here, else its read's (a merged page's
+    /// folded as its row's). Nil before the first read.
+    public var marks: ChatMarks? { marked ?? read.value?.chat.marks }
+
+    /// How his newest mark tap here went, under Messaging's list's `markRuns`.
+    public var markRun: ActionState<ActionProof>? { list.markRuns[.row(target)] }
+
+    /// His tap of `mark` on this chat (its info sheet): one `change_chat_marks` naming every chat of the page, through
+    /// Messaging's list whether or not either list has loaded a row of it. The page and both lists' rows show it at
+    /// once (archived, it leaves Messaging's list for the archived one) and go back if Life refuses. True once Life
+    /// recorded it.
+    @discardableResult
+    public func mark(_ mark: ChatMarkTap) async -> Bool {
+        guard let was = marks else { return false }
+        let through = readThrough()
+        let chats = through.isEmpty ? self.chats.map { ChatMarksChange.Chat($0) } : through
+        return await list.mark(target, chats: chats, shown: was, mark) { shown in
+            let before = (marked, archived.marked[target])
+            (marked, archived.marked[target]) = (shown, shown)
+            archived.settle()
+            return { [self] in
+                (marked, archived.marked[target]) = before
+                archived.settle()
+            }
+        }
+    }
+
+    /// Nothing of this page stays (a pairing change).
+    func empty() {
+        close()
+        (pages, later, read, mineAtOpen, advancedThrough, theirs, delivered, marked) = (
+            [], nil, ReadState(), [:], nil, [:], [:], nil
+        )
+    }
+
+    private func set(_ id: MessageRef, hidden: Bool) {
+        for p in pages.indices {
+            if let i = pages[p].messages.firstIndex(where: { $0.id == id }) { pages[p].messages[i].hidden = hidden }
+        }
+    }
+
+    private var slot: String { "page \(target)" }
+
+    private func parsed(_ answer: Result<String, MCPError>) -> ChatPage? {
+        switch answer {
+        case .failure(let error):
+            read.apply(.failed(error))
+            return nil
+        case .success(let text):
+            guard let page = try? ChatPage.parsed(text) else {
+                read.apply(.failed(.unreadable))
+                return nil
+            }
+            return page
+        }
+    }
+}

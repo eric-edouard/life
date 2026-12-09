@@ -1,0 +1,95 @@
+{
+  "base": "e2e/opening.json",
+  "earlier": null,
+  "version": "opening-1",
+  "items": [
+    {
+      "at": "2026-11-26T07:00:00.000Z",
+      "decision": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:00:00.000Z",
+        "clips": [],
+        "context": "Still yours to answer? Life sees no reply from you.\n\n> When do you land?\n\n*[Ben, WhatsApp, 9 Dec](life:chat:whatsapp%7C33600000001@s.whatsapp.net)*",
+        "deadline": "2026-11-22T12:00:00.000Z",
+        "draft": null,
+        "group": "your move",
+        "isPlan": false,
+        "kind": "your move",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "book",
+            "label": "Done",
+            "takes": null,
+            "outgoing": true
+          },
+          {
+            "id": "other",
+            "label": "Not now",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "book",
+        "replaces": null,
+        "pushId": "push-dec_000000000019",
+        "question": "Tell Ben when you land",
+        "ref": "dec_000000000019",
+        "title": "Answer Ben",
+        "matter": null,
+        "openingPart": "now",
+        "lifeLinks": [
+          {
+            "kind": "conversation",
+            "ref": "chat:whatsapp|33600000001@s.whatsapp.net"
+          }
+        ]
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000019",
+      "state": "needs_you"
+    }
+  ],
+  "opening": {
+    "asks": [],
+    "greeting": "Hi",
+    "parts": [
+      {
+        "part": "now",
+        "refs": [
+          "dec_000000000034",
+          "dec_000000000030",
+          "dec_000000000035",
+          "dec_000000000023",
+          "dec_000000000019"
+        ],
+        "says": "Here's what's waiting on you right now:"
+      },
+      {
+        "part": "questions",
+        "refs": [
+          "dec_000000000041",
+          "dec_000000000042",
+          "dec_000000000043",
+          "dec_000000000044"
+        ],
+        "says": "When you have a moment, I have a few questions:"
+      }
+    ]
+  }
+}

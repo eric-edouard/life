@@ -1,4 +1,3 @@
-import Incidents
 import Library
 import LifeConnector
 import LifeUI
@@ -33,7 +32,7 @@ struct LiveSettingsBlock: View {
     @Environment(\.scenePhase) private var scenePhase
     @Bindable private var settings = Settings.shared
 
-    private static let all: [SettingsKey] = [.needs, .appear, .dictation, .pendant, .allows, .help]
+    private static let all: [SettingsKey] = [.needs, .appear, .messaging, .dictation, .pendant, .allows, .help]
     /// The switches and values that share one box ("Look": the appearance).
     private static let boxed: [SettingsKey] = [.appear]
 
@@ -80,6 +79,7 @@ struct LiveSettingsBlock: View {
                 }
             }
         case .key(.needs): needsYou
+        case .key(.messaging): section("Messaging") { MessagingSettings() }
         case .key(.dictation): section("Dictation") { dictation }
         case .key(.pendant): if !hasOnlyPhone { section("Pendant") { pendant } }
         case .key(.allows): section("This phone allows") { rows { allows } }

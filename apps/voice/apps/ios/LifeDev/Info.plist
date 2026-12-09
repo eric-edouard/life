@@ -35,6 +35,14 @@
 	<array>
 		<string>maps</string>
 		<string>comgooglemaps</string>
+		<string>whatsapp</string>
+		<string>tg</string>
+		<string>instagram</string>
+		<string>fb-messenger</string>
+		<string>line</string>
+		<string>linkedin</string>
+		<string>sms</string>
+		<string>messages</string>
 	</array>
 	<key>LifeAppGroup</key>
 	<string>group.$(PHONE_BUNDLE_ID).dev</string>

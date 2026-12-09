@@ -49,6 +49,7 @@ import Wire
                 ("Ask parts", askPartSamples),
                 ("Controls", controlSamples),
                 ("Setup", setupSamples),
+                ("Messaging", messagingSamples),
             ]
         }
 
@@ -67,11 +68,21 @@ import Wire
                     }
                     .scrollPosition($position)
                 }
-                .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(.dark)
+                .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(Self.scheme)
+                .environment(\.isEveryAppInstalled, true)
             } else {
-                CatalogGallery(groups: groups, close: close)
+                CatalogGallery(groups: groups, close: close).environment(\.isEveryAppInstalled, true)
             }
         }
+
+        /// `-catalogScheme light` or `dark` draws the catalog in that theme, for screenshots of both; none follows the
+        /// system's.
+        static let scheme: ColorScheme? =
+            switch CommandLine.arguments.drop(while: { $0 != "-catalogScheme" }).dropFirst().first {
+            case "light": .light
+            case "dark": .dark
+            default: nil
+            }
 
         private static let sample: CGFloat = 64
 
@@ -82,13 +93,13 @@ import Wire
             }
         }
 
-        private static func fixture<T: Decodable>(_ json: String) -> T {
+        static func fixture<T: Decodable>(_ json: String) -> T {
             do { return try JSONDecoder.wire.decode(T.self, from: Data(json.utf8)) } catch {
                 preconditionFailure("Invalid catalog fixture: \(error)")
             }
         }
 
-        private static let people: [Party] = fixture(
+        static let people: [Party] = fixture(
             #"[{"ref":"person:lena","kind":"person","name":"Lena Moreau","line":"From climbing"},{"ref":"person:sara","kind":"person","name":"Sara","line":"Next door"}]"#
         )
 
@@ -182,7 +193,8 @@ import Wire
                     let marks: [Glyph.Mark] = [
                         .search, .mic, .send, .close, .fold, .offline, .mac, .open, .tick, .bubble, .calendar, .pin,
                         .doc,
-                        .person, .undo, .back, .stop, .clock, .card, .wave, .life, .bank,
+                        .person, .undo, .back, .stop, .clock, .card, .wave, .life, .bank, .pinned, .muted, .pause,
+                        .alert, .trash,
                     ]
                     FlowLayout(spacing: Metrics.Spacing.m) {
                         ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in Glyph(mark, size: 24) }
@@ -224,10 +236,24 @@ import Wire
                     }
                 },
                 Sample("LinkCard") {
-                    ForEach(["maps.apple.com", "doctolib.fr", "example.test"], id: \.self) { host in
+                    // Each site with what it would say: a place, an appointment, a host Life doesn't know.
+                    ForEach(
+                        [
+                            ("maps.apple.com", "Café Lune", "12 Rue Neuve, Lille"),
+                            ("doctolib.fr", "Thu 9:30", "Dr Martin, physiotherapy"),
+                            ("example.test", nil, "Opening hours and prices"),
+                        ], id: \.0
+                    ) { host, fact, line in
                         if let url = URL(string: "https://" + host) {
-                            LinkCard(url: url, line: "Sunday", keyFact: "10:00").disabled(true)
+                            LinkCard(url: url, line: line, keyFact: fact).allowsHitTesting(false)
                         }
+                    }
+                    // A chat's link preview: only what the network sent.
+                    if let url = URL(string: "https://example.test/route") {
+                        LinkCard(
+                            url: url, line: "A two-hour loop above the lake, open all year.",
+                            title: "The ridge walk", image: Self.samplePhoto
+                        ).allowsHitTesting(false)
                     }
                 },
             ]
@@ -305,6 +331,14 @@ import Wire
                         }
                     }
                     NoticeBlock(title: "Back online", isSettled: true, mark: .tick)
+                    section("In Messaging, where nothing waits to go") {
+                        ForEach([true, false], id: \.self) { isOffline in
+                            let notice = OutOfReachNotice.of(isOffline: isOffline)
+                            NoticeBlock(
+                                title: notice.title, message: "Since 10:42. \(notice.messagingWords)",
+                                mark: notice.mark)
+                        }
+                    }
                 },
                 Sample("StepsLine", route: ("thread", 5)) {
                     StepsLine(verb: "Looking at", what: "your calendar")
@@ -350,9 +384,10 @@ import Wire
                     PhraseBlock(text: "Où est la gare ?", mine: "Where is the station?", lang: "fr")
                 },
                 Sample("PlaceBlock", route: ("asks", 8), model: .place) {
-                    PlaceBlock(
-                        name: "Café Lune", address: "12 Rue Neuve, Lille",
-                        opens: [.init(name: "Apple Maps") {}, .init(name: "Google Maps") {}])
+                    // Through an answer's maps chips: every maps app, as the gallery counts them, then this phone's.
+                    let place = LifeBlock.Place(address: "12 Rue Neuve, Lille", name: "Café Lune")
+                    PlaceAnswer(place: place)
+                    PlaceAnswer(place: place).environment(\.isEveryAppInstalled, false)
                 },
                 Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
                 Sample("LiveSettingsBlock", model: .settings) { settings },

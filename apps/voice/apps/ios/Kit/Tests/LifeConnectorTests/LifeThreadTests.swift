@@ -78,13 +78,6 @@ import Wire
     #expect(entry.failure == "The Mac is asleep.")
 }
 
-/// Wait for the state the async reply produces, failing before a test reads an entry that never arrived.
-@MainActor private func until(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
-    let deadline = ContinuousClock.now + .seconds(10)
-    while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
-    try #require(condition(), sourceLocation: sourceLocation)
-}
-
 /// Holds the next fake reply until the test opens it; later calls answer even while that one is held.
 private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: () -> Void) {
     let started = Mutex(false)

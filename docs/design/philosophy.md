@@ -25,6 +25,7 @@ and update the brief in the same change. Product and brand semantics live in [pr
 - **Chat-first, one thread.** No tab bar, no drawer, no screens: one endless conversation, a field, the edge, and two
   round buttons. Anything not shown is one question away (owner, 23 Nov 2026).
   **Superseded in scope:** edge always-on portion superseded by [28 Nov, edge glow off by default](#28-nov-2026).
+  **Superseded in scope:** "No tab bar", for the root only, superseded by [9 Dec, the Messaging tab](#9-dec-2026); judgment instead of navigation stays the Life thread's rule.
 - **Turn by turn, next.** On 27 Nov 2026 the owner chose turn by turn as the app's direction: at most two turns on
   screen, his and Life's, Life working in the centre under a mesh, its answer filling the screen. It is designed, not
   approved; the arrivals rule comes first, then the build in slices ([proposal][v5], [hand-over][turns]).
@@ -73,6 +74,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 - Always there: the edge, the field at the bottom, the count (left) and the pendant (right); no tab bar, drawer or
   other screen (owner, 23 Nov 2026).
   **Superseded in scope:** always-on edge and fixed positions superseded by [28 Nov, glow and Duo controls](#28-nov-2026).
+  **Superseded in scope:** "no tab bar" and "always there", scoped to the Life tab, superseded by [9 Dec, the Messaging tab](#9-dec-2026).
 - The opening screen, at launch or back after 5 minutes: "Hi" and his first name, what is broken (never capped), at
   most 3 blocking asks and a pill for the rest ([product, rule 7][product-rules]) (owner, 26 Nov 2026).
   **Superseded in scope:** what follows the greeting is settled by [5 Dec, home in three parts](#5-dec-2026).
@@ -256,6 +258,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   one quiet count ("3 unrelated messages"); never an endless scroll; it scrolls, and opens at the bottom on the latest;
   it looks like its app (that app's look, adapted to Life's), and draws every capability of the app's capability grid
   (reply, mention, reaction, file) (owner, 28 Nov 2026).
+  **Superseded in scope:** "never an endless scroll", in Messaging only, superseded by [9 Dec, the Messaging tab](#9-dec-2026) (full history); the chat strip stays bounded.
 - A draft card's head: the person's or group's picture (initials when none) and name, the app's name, and an arrow that
   opens that chat (owner, 28 Nov 2026; replaces 23 Nov's "no app name").
 - His messages take the app's colour mixed into black; the draft takes the app's own sent-bubble colour (WhatsApp's
@@ -377,6 +380,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 
 - Offline, everything still works and is queued (his words with a small clock, his answers, his sends); back online,
   each goes only if nothing changed, and a dropped one says so; nothing is greyed (owner, 23 Nov 2026).
+  **Superseded in scope:** "everything queued, nothing greyed", in Messaging only, superseded by [9 Dec, the Messaging tab](#9-dec-2026) (one inline mark, nothing queued).
 - A failure that needs him is an ask of kind "fix": its face what broke, its title the one-line fix, its line what it
   costs and since when, its body the steps for where he is (owner, 23 Nov 2026).
 - Away from home, a fix's main answer is "Remind me when I'm home"; it offers only a step Life can really do
@@ -416,6 +420,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 - Emoji are monotone; reactions are the rating's 👎 👍 🤩, plus 👀 for handed-on work (owner, 26 Nov 2026). Never a
   mark that only says Life got his words: it always does, his phone shows it thinking and whether Life is online
   (owner, 4 Dec 2026).
+  **Superseded in scope:** the reaction set, in Messaging only, superseded by [9 Dec, the Messaging tab](#9-dec-2026) (the network's reactions).
 
 ### The look
 
@@ -487,6 +492,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   **Superseded in scope:** word restriction superseded by [30 Nov, words on controls](#30-nov-2026).
 - From AI chat apps: many conversations, a sidebar, regenerate, edit a message, copy, a model picker, a trace of the
   work (owner, 23 Nov 2026).
+  **Scoped:** these are AI-chat conversations; Messaging's chats are his real chats ([9 Dec, the Messaging tab](#9-dec-2026)).
 
 ## Historical open questions
 
@@ -536,6 +542,13 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 - **No Face ID before Send:** the setting, its switch and the Face ID prompt are gone; a card's Send (app, phone or Watch notification) sends its draft with the device unlocked, and the settings block's box of switches is now "Look" (appearance) ("nuke that Face ID check before sending, nuke it out of the code base", owner, 9 Dec 2026) <!-- open: nothing to pick: a removal by his ruling -->
 - **Out of reach once, in words:** on the Life tab, the thread's notice ("You're offline", "Your computer isn't answering") alone says Life is out of reach; the top bar has no '!' button ("Thread notice only: the notice in the thread explains it in words; the top bar stays clean", owner, 9 Dec 2026). Supersedes the coral mark of 26 Nov. <!-- picks: out-of-reach-notice-only -->
 - **One close, the system's glass:** every sheet closes with the system's glass close button (`Button(role: .close)`), in its bar (`CloseItem`) or its head (`SheetHeader`); no flat tile close ("Native glass everywhere: the system's glass close button on every sheet, as Settings in the Pendant already uses", owner, 9 Dec 2026). <!-- picks: glass-close-everywhere -->
+His rulings of 8 Dec 2026 (`docs/plans/2026-12-08-chats-tab/decisions.md`), worded and approved by the plan review he delegated it to.
+
+- **Two tabs:** Life (the one thread, unchanged) and Messaging, every chat of his but mail, in the system's Liquid Glass tab bar, shown once Life is paired and set up. The edge, the field, the count and the pendant are always there on the Life tab; Messaging has its own list and chat pages, with no field until the chat's own composer. <!-- picks: messaging-tab -->
+- **Full history in Messaging:** a chat page scrolls its whole history, paged, opening on the newest. The chat strip stays bounded. <!-- picks: messaging-full-history -->
+- **The network's reactions in Messaging:** reactions are the network's, any emoji the chat takes, in colour. <!-- picks: messaging-network-reactions -->
+- **Out of reach in Messaging:** bridge down or Mac asleep is one mark, the app's own out-of-reach notice with Messaging's line (and the network's), inline at the top of every Messaging screen; it reads his "global toast" as that mark, never a toast over a chat, named for his veto. Mac asleep mutes every act, a network down only what touches that network; nothing is queued. <!-- picks: messaging-offline-muted -->
+- **Not doing, scoped:** "many conversations, a sidebar" means AI-chat conversations; Messaging's chats are his real chats. <!-- picks: messaging-not-doing-scope -->
 
 ### 8 Dec 2026
 
@@ -622,6 +635,11 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 |---|---|---|---|
 | `out-of-reach-notice-only` | approved | Out of reach, the Life tab says it once: the thread's notice in words; no '!' in the top bar | [Notices](../../apps/voice/apps/ios/Life/Items/Notices.swift) |
 | `glass-close-everywhere` | approved | Every sheet's Close is the system's glass `Button(role: .close)`, in the bar (`CloseItem`) or the sheet's head (`SheetHeader`) | [Sheets](../../apps/voice/apps/ios/Life/DesignSystem/Sheets.swift) |
+| `messaging-tab` | approved | Two tabs once paired, Life and Messaging, in the system's tab bar; the field and the pendant on Life only; Messaging its own stack | [MessagingTab](../../apps/voice/apps/ios/Life/Messaging/MessagingTab.swift) |
+| `messaging-full-history` | approved | A chat page scrolls its whole history, paged, opening on the newest; the chat strip stays bounded | [ChatPage](../../apps/voice/apps/ios/Life/Messaging/ChatPage.swift) |
+| `messaging-network-reactions` | approved | A chat page shows the network's reactions, any emoji, in colour | [ReactionPills](../../apps/voice/apps/ios/Life/DesignSystem/MessagingComponents.swift) |
+| `messaging-offline-muted` | approved | Out of reach, every Messaging screen shows the one out-of-reach mark inline at its top with Messaging's line, never a toast | [MessagingTab](../../apps/voice/apps/ios/Life/Messaging/MessagingTab.swift) |
+| `messaging-not-doing-scope` | approved | "Not doing: many conversations" means AI-chat conversations, never his real chats | [Current brief](../../.claude/skills/life-design/SKILL.md) |
 | `later-asks-when` | approved | Later opens a when-menu (hour, evening, tomorrow 9:00, next week, something changes on a matter, Pick a time…); pending spinner, then "Back <when>" with Undo, the ask kept open. | [AskComponents](../../apps/voice/apps/ios/Life/DesignSystem/AskComponents.swift) |
 | `files-open-full-page` | approved | A tap on a file chip (a card's draft file, his ask's file) pushes a Quick Look page zoomed out of the chip; Back or the swipe closes it | [FilePage](../../apps/voice/apps/ios/Life/Items/FilePage.swift) |
 | `send-flies-to-bubble` | approved | A copy of his bubble flies over the composer from where he sent (the composer, or the tapped quick answer) to its place in the thread; the bubble shows once it lands. | [SendFlight](../../apps/voice/apps/ios/Life/Field/SendFlight.swift) |
@@ -785,6 +803,7 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
   foundations; every proposal tried on a real matter ([log][log]).
 - The edge, the field, the count and the pendant on every screen; no tab bar, no drawer ([log][log]).
   **Superseded in scope:** always-on glow superseded by [28 Nov, edge glow off by default](#28-nov-2026).
+  **Superseded in scope:** "no tab bar" and "on every screen", scoped to the Life tab, superseded by [9 Dec, the Messaging tab](#9-dec-2026).
 - Minimal is the brand; "Later" is the one word, a clock confused ([log][log]).
   **Superseded in scope:** exclusive word restriction superseded by [30 Nov, words on controls](#30-nov-2026).
 - His bubble is a quiet tint, over the full cream bubble and bare text ([log][log]).

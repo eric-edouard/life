@@ -17,11 +17,12 @@ struct DevPairBody: View {
             CheckLines(
                 lines: CheckLine.lines(
                     "dev-life",
-                    ["The link is valid", "Your computer accepts this phone", "Your thread reads"],
+                    ["The link is valid", "Your computer accepts this phone", "Your thread is ready"],
                     passed: passed,
                     failedAt: nil,
                     isRunning: passed < 3
-                )
+                ),
+                passedMark: .done
             )
             .padding(Metrics.Spacing.l)
             .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.block))

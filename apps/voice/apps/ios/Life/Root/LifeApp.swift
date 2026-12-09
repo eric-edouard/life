@@ -2,6 +2,7 @@ import AppIntents
 import BackgroundTasks
 import Incidents
 import LifeConnector
+import LifeUI
 import Library
 import MacLink
 import OwnerSettings
@@ -193,6 +194,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         capture.onAudioSaved = { [sync] in sync.run(audio: true) }
         capture.start(client: { [sync] in sync.client })
         appEvent("app.launch", launch)
+        // Titles in Life's faces: a large title (over 24 pt) in DM Sans, every title in cream, never the system's white.
+        let titles = UINavigationBar.appearance()
+        titles.largeTitleTextAttributes = [
+            .font: TypeStep.largeTitle.uiFont(at: .large), .foregroundColor: UIColor(Palette.fg),
+        ]
+        titles.titleTextAttributes = [.foregroundColor: UIColor(Palette.fg)]
+        // No page is open at launch: no page's file stays.
+        PageTempFiles.shared.sweepAtLaunch()
         #if DEBUG
             E2E.start(life: life)
         #endif

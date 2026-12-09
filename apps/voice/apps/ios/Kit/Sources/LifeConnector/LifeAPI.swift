@@ -104,6 +104,25 @@ public protocol LifeAPI: Sendable {
     func readFile(_ id: String, at origin: URL?, clientID: String?) async throws -> Data
     /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), bound to `(origin, clientID)`.
     func readCardFile(_ card: String, index: Int, at origin: URL?, clientID: String?) async throws -> Data
+    /// A chat file's bytes in one form (`GET /chat-files/<token>?form=`), from the Life paired now.
+    func readChatFile(token: String, form: ChatFileForm) async throws -> Data
+
+    /// His chats as Messaging lists them (`read_chat_list`), as `ChatList`: archived ones or the others, one row per person
+    /// (`merged`), only these networks (`sources`, nil: all), before `earlier`; `ifNot` the version held.
+    func readChatList(archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?)
+        async throws -> String
+    /// One chat page (`read_chat_page`), as `ChatPage`: the newest, or before or after a cursor, or around a message.
+    func readChatPage(_ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?)
+        async throws -> String
+    /// His messages matching `q` (`search_chat_messages`), as `ChatSearch`, before `earlier`, only these networks.
+    func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> String
+    /// Every version of an edited message (`read_message_versions`), as `MessageVersions`.
+    func readMessageVersions(message: MessageRef) async throws -> String
+    /// His Life-only marks changed (`change_chat_marks`), as `ChatMarksResult`.
+    func changeChatMarks(_ change: ChatMarksChange) async throws -> String
+    /// The held poll of `chat.changed` past `cursor` (nil: from now), as `ChatChangedPoll`: answered on news or after
+    /// `wait`, its read bounded by `wait` + 15 s.
+    func pollChatChanges(cursor: String?, wait: Duration) async throws -> String
     /// This install's App Attest proof for its Mac's web address, or nil to ask what to prove (`POST /web-address/proof`),
     /// bound to `(origin, clientID)`.
     func webAddressProof(_ proof: WebAddressProof.Proof?, at origin: URL?, clientID: String?) async throws
@@ -230,6 +249,74 @@ public struct MCPLifeAPI: LifeAPI {
     ) async throws -> WebAddressProof.Answer {
         try await client.webAddressProof(proof, at: origin, clientID: clientID)
     }
+
+    /// Kept out of `LifeConnection`: a slow file is not a sleeping Mac.
+    public func readChatFile(token: String, form: ChatFileForm) async throws -> Data {
+        try await client.readChatFile(token, form: form)
+    }
+
+    public func readChatList(
+        archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?
+    ) async throws -> String {
+        try await client.call(
+            "read_chat_list",
+            ChatListArguments(
+                archived: archived ? true : nil, before: before, ifNot: ifNot, merged: merged ? true : nil,
+                sources: sources))
+    }
+
+    public func readChatPage(
+        _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
+    ) async throws -> String {
+        var arguments = ChatPageArguments(before: before, after: after, around: around, limit: limit)
+        switch target {
+        case .chat(let chat): arguments.chat = chat
+        case .person(let person): arguments.person = person
+        }
+        return try await client.call("read_chat_page", arguments)
+    }
+
+    public func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> String {
+        try await client.call("search_chat_messages", ChatSearchArguments(q: q, before: before, sources: sources))
+    }
+
+    public func readMessageVersions(message: MessageRef) async throws -> String {
+        try await client.call("read_message_versions", ["message": message])
+    }
+
+    public func changeChatMarks(_ change: ChatMarksChange) async throws -> String {
+        try await client.call("change_chat_marks", change)
+    }
+
+    public func pollChatChanges(cursor: String?, wait: Duration) async throws -> String {
+        try await client.poll("chat.changed", cursor: cursor, wait: wait)
+    }
+}
+
+/// `read_chat_list`'s arguments, each absent while unset.
+private struct ChatListArguments: Encodable {
+    let archived: Bool?
+    let before: String?
+    let ifNot: String?
+    let merged: Bool?
+    let sources: [String]?
+}
+
+/// `read_chat_page`'s arguments: one of `chat` and `person`, at most one of `before`, `after` and `around`.
+private struct ChatPageArguments: Encodable {
+    var chat: ChatRef?
+    var person: String?
+    let before: String?
+    let after: String?
+    let around: MessageRef?
+    let limit: Int?
+}
+
+/// `search_chat_messages`' arguments.
+private struct ChatSearchArguments: Encodable {
+    let q: String
+    let before: String?
+    let sources: [String]?
 }
 
 /// `correct_memory`'s arguments for a correction on a whole matter.

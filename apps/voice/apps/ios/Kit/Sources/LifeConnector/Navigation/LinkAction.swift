@@ -3,7 +3,7 @@ import Foundation
 /// One part of the phone's settings, by the key Life's settings block and `life://open?screen=settings/<key>` name it
 /// with; the last four are also pages of the Settings screen.
 public enum SettingsKey: String, Hashable, Sendable {
-    case needs, appear, dictation, pendant, allows, help
+    case needs, appear, messaging, dictation, pendant, allows, help
     case connection, diagnostics, backup, pair
 }
 
@@ -13,6 +13,8 @@ public enum ScreenLink: Equatable, Sendable {
     case thread
     case pendant
     case voices
+    /// The Messaging tab's list.
+    case messaging
     case settings(SettingsKey?)
 
     public init?(_ raw: String) {
@@ -20,6 +22,7 @@ public enum ScreenLink: Equatable, Sendable {
         case "thread": self = .thread
         case "pendant": self = .pendant
         case "voices": self = .voices
+        case "messaging": self = .messaging
         case "settings": self = .settings(nil)
         default:
             guard raw.hasPrefix("settings/"),

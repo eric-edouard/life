@@ -15,9 +15,10 @@ import {
   chatPictureOf,
   chatRowNameOf,
   draftWordsOf,
+  marksOf,
   personOfChat,
 } from "./chat-list";
-import { chatOf, isPast, readIdOf } from "./chat-marks";
+import { chatOf, foldedMarksOf, isPast, readIdOf } from "./chat-marks";
 
 // A chat page (glossary, `read_chat_page`): one chat's history, or one person's 1:1 chats merged (a merged chat), newest
 // first, paged by `(at, id)` keysets. A 1:1 chat's Phone & FaceTime calls (a source's `callsWith`, never its name) merge
@@ -443,7 +444,11 @@ function aroundPage(
   return { isEnd: false, streams: [...chats, ...callStreams], taken };
 }
 
-/** The page's chat: one chat's name, picture and what it takes, or a person's, with each member chat (merged). */
+/**
+ * The page's chat: one chat's name, picture, Life-only marks and what it takes, or a person's, with each member chat and
+ * their marks folded as a merged row folds them (merged). The marks are what its info sheet shows and taps, whether or
+ * not a list row of it is loaded.
+ */
 function headerOf(
   fold: ChatFoldNow,
   request: ChatPageRequest,
@@ -451,6 +456,11 @@ function headerOf(
 ) {
   const [head] = members;
   const e = head?.entry;
+  const marks = marksOf(
+    members.length > 0
+      ? foldedMarksOf(members.map((x) => fold.marks[x.ref] ?? {}))
+      : undefined
+  );
   const networkReach = fold.reach.get(head?.source.name ?? "") ?? {
     state: "ok" as const,
   };
@@ -458,6 +468,7 @@ function headerOf(
     const party = fold.people.partyOf(request.person);
     return {
       isGroup: false,
+      marks,
       members: 2,
       merged: members.map(mergedOf),
       name: party.name,
@@ -470,6 +481,7 @@ function headerOf(
   }
   return {
     isGroup: Boolean(e?.summary.isGroup),
+    marks,
     members: (e?.summary.members.length ?? 0) + 1,
     name: e ? chatRowNameOf(e, fold.people) : (head?.key ?? ""),
     networkReach,

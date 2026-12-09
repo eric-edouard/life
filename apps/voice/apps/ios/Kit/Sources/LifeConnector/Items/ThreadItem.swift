@@ -348,11 +348,16 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
 /// card's deep link) or the ref is a fix's or a your move card's (`fix:`, `move:`, which the grammar doesn't name); else
 /// by its kind, the caller's when given (an inbox `obs_` link is labeled `matter`), else the server's grammar
 /// (`LifeRef`): a whole matter `.matter`, a person whole or `/now` `.profile`, and anything else `.evidence`, read by
-/// `fetch` (a thread, a person's other parts, a project's or an area's read, an `ask/` page).
+/// `fetch` (a thread, a person's other parts, a project's or an area's read, an `ask/` page). A `chat:` ref
+/// opens its chat page (`.chat`), whatever its `kind` or a held ask.
 public enum LifeRefPage: Sendable, Equatable {
-    case matter, profile, ask, evidence
+    case matter, profile, ask, evidence, chat
 
     public init(_ ref: String, kind: String? = nil, hasHeldAsk: Bool = false) {
+        if ref.hasPrefix("chat:") {
+            self = .chat
+            return
+        }
         if hasHeldAsk || kind == "decision" || ref.hasPrefix("fix:") || ref.hasPrefix("move:") {
             self = .ask
             return
@@ -372,9 +377,10 @@ public enum LifeRefPage: Sendable, Equatable {
     }
 
     /// Whether tapping `ref` inside an answer opens a full-screen overlay instead of unfolding inline:
-    /// whole matters, profiles, held asks, and card refs (`dec_…`, even before the thread refresh lands).
+    /// whole matters, profiles, chat pages, held asks, and card refs (`dec_…`, even before the thread refresh lands).
     public static func opensFullScreenFromAnswer(_ ref: String, hasHeldAsk: Bool) -> Bool {
         let page = LifeRefPage(ref, hasHeldAsk: hasHeldAsk)
-        return page == .matter || page == .profile || (page == .ask && (hasHeldAsk || ref.hasPrefix("dec_")))
+        return page == .matter || page == .profile || page == .chat
+            || (page == .ask && (hasHeldAsk || ref.hasPrefix("dec_")))
     }
 }

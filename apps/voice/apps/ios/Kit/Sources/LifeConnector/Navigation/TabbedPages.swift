@@ -1,0 +1,150 @@
+import Foundation
+import Observation
+
+/// A page the app may open, as `TabbedPages` sees it: the app's own page type adopts it in one place.
+public protocol TabbedPage {
+    /// The tab it always opens on (a chat page: Messaging); nil: a pushed page goes on the tab it is opened from, and a
+    /// link or a push opens it on Life.
+    var tab: AppTab? { get }
+    /// Pushed on its tab's path; else a modal over both tabs.
+    var isPushed: Bool { get }
+    /// A page Life's field speaks to (a file's page only shows a file over the page below it).
+    var isFieldPage: Bool { get }
+    /// The id of the ask this page shows, if it is an ask's page.
+    var askID: UUID? { get }
+}
+
+/// What is open over each tab: each tab's pushed pages (its path) and the modals over both, and the selected tab. Every
+/// close path funnels the pages it closes through one place, which calls each one's `closed` and drops its files
+/// (`PageTempFiles`).
+@MainActor @Observable
+public final class TabbedPages<Page: TabbedPage> {
+    public struct Shown: Identifiable, Hashable {
+        public let id = UUID()
+        public let what: Page
+        /// The tab its path is: its page's own, else the one it was opened from.
+        public let tab: AppTab
+        /// The view it grows from and shrinks back into; nil pushes as usual (a notification, a link).
+        public let zoomFrom: String?
+        /// Called once it has gone, however it went.
+        let closed: (() -> Void)?
+
+        public static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+        public func hash(into hasher: inout Hasher) { hasher.combine(id) }
+    }
+
+    public private(set) var shown: [Shown] = []
+    public var selectedTab = AppTab.life
+    /// How long away still comes back on the last tab (`launchTab`).
+    public var awayLimit = launchTabAwayLimit
+    /// Since when the app is in the background; nil while it is in front.
+    private var awaySince: Date?
+    /// The tab a link or a push selected while the app was away: `launchTab`'s target when it comes back.
+    private var linkedTab: AppTab?
+    private let drop: (UUID) -> Void
+
+    public init(drop: @escaping (UUID) -> Void = { PageTempFiles.shared.drop($0) }) { self.drop = drop }
+
+    /// The modals open over both tabs (oldest -> newest).
+    public var modals: [Shown] { shown.filter { !$0.what.isPushed } }
+
+    /// Life's `NavigationStack` path. The system's back and swipe set it shorter.
+    public var lifePath: [Shown] {
+        get { pages(in: .life) }
+        set { setPath(of: .life, to: newValue) }
+    }
+
+    /// Messaging's `NavigationStack` path.
+    public var messagingPath: [Shown] {
+        get { pages(in: .messaging) }
+        set { setPath(of: .messaging, to: newValue) }
+    }
+
+    /// The Life pages Life's field speaks to, whatever tab is selected: a trip to Messaging never changes them.
+    public var fieldPages: [Shown] { lifePath.filter(\.what.isFieldPage) }
+
+    /// Life's Ask pages' ids (oldest -> newest).
+    public var askPages: [UUID] { lifePath.compactMap(\.what.askID) }
+
+    /// The top Life page the field speaks to.
+    public var topField: Page? { fieldPages.last?.what }
+
+    /// Whether `page` (nil: the tab's root) is the layer on top: its tab is selected, it is the last of its tab's path,
+    /// and no modal is shown.
+    public func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool {
+        selectedTab == tab && modals.isEmpty && pages(in: tab).last?.id == page
+    }
+
+    /// Opens `what` over whatever is open; a page of the other tab selects it.
+    public func open(_ what: Page, zoomFrom: String? = nil, closed: (() -> Void)? = nil) {
+        let tab = what.tab ?? selectedTab
+        if what.isPushed { selectedTab = tab }
+        shown.append(Shown(what: what, tab: tab, zoomFrom: zoomFrom, closed: closed))
+    }
+
+    /// A link or a push: closes every modal and the target tab's pages, selects it, then opens `what`. A modal target
+    /// closes Life's pages, where it is opened from, and keeps Messaging's and the selected tab; it has no tab of its own,
+    /// so it is no launch tab's target.
+    public func replace(with what: Page) {
+        let tab = what.isPushed ? what.tab ?? .life : .life
+        close(shown.filter { !$0.what.isPushed || $0.tab == tab })
+        if what.isPushed { selectedTab = tab; linkedTab = tab }
+        open(what)
+    }
+
+    /// Pops the selected tab's pages.
+    public func closeOverlays() { setPath(of: selectedTab, to: []) }
+
+    /// Back to `tab`: closes every modal and `tab`'s pages, then selects it.
+    public func closeAll(in tab: AppTab) {
+        close(shown.filter { !$0.what.isPushed || $0.tab == tab })
+        selectedTab = tab
+        linkedTab = tab
+    }
+
+    /// Closes everything, on both tabs, and selects Life: another pairing, nothing of the last one stays open.
+    public func closeAll() {
+        close(shown)
+        selectedTab = .life
+    }
+
+    /// The app went to the background. A tab selected before then is no link's.
+    public func wentAway(at now: Date) {
+        awaySince = awaySince ?? now
+        linkedTab = nil
+    }
+
+    /// The app is active again: only a return from the background picks the tab (`launchTab`); iOS hands over a link or
+    /// a push's tap before this, so the tab it selected wins. Inactive and back (Control Center, Face ID) keeps the tab.
+    public func cameBack(at now: Date) {
+        guard let away = awaySince else { return }
+        selectedTab = launchTab(last: selectedTab, awaySince: away, now: now, target: linkedTab, limit: awayLimit)
+        awaySince = nil
+        linkedTab = nil
+    }
+
+    /// Closes the modal at `level` and every one over it.
+    public func closeModal(from level: Int) {
+        let list = modals
+        guard list.indices.contains(level) else { return }
+        close(Array(list[level...]))
+    }
+
+    private func pages(in tab: AppTab) -> [Shown] { shown.filter { $0.what.isPushed && $0.tab == tab } }
+
+    private func setPath(of tab: AppTab, to path: [Shown]) {
+        let kept = Set(path.map(\.id))
+        close(pages(in: tab).filter { !kept.contains($0.id) })
+    }
+
+    /// The one way anything closes: newest first, each one's `closed`, then its files.
+    private func close(_ gone: [Shown]) {
+        guard !gone.isEmpty else { return }
+        let ids = Set(gone.map(\.id))
+        shown.removeAll { ids.contains($0.id) }
+        for page in gone.reversed() {
+            page.closed?()
+            drop(page.id)
+        }
+    }
+}

@@ -19,6 +19,8 @@ public enum LifeBlock: Equatable, Sendable {
     }
     public struct Place: Equatable, Sendable {
         public let address, name: String
+
+        public init(address: String, name: String) { (self.address, self.name) = (address, name) }
     }
     public struct Question: Equatable, Sendable {
         public let answers: [String]
