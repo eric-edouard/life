@@ -112,6 +112,17 @@ export const endEntryWith = (
  * which wakes its next turn (the main session hears his reactions at his next ask). Whether it changed it, or `missing`
  * when there is no such entry.
  */
+/** Records the cards the prompt of entry `entry` was told were posted (`postedSinceOf`), written as the prompt is built: a retry rewrites its own. */
+export const recordTold = (
+  db: Desk["db"],
+  entry: number,
+  told: readonly string[]
+) =>
+  db.run("update thread_entry set told = ? where id = ?", [
+    JSON.stringify(told),
+    entry,
+  ]);
+
 export function react(
   db: Desk["db"],
   entry: number,
