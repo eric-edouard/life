@@ -74,6 +74,7 @@ and `histories/` never remove a file.
 - A deletion's matter layers read the SQLite matter index; `matterEventsReachedOf` matches the log's individual
   events by bare or channel-qualified evidence refs, rejected closures, quoted and written words, and `said`.
   The door records reached event ids among its refs; taking an opening hides its matter, another event alone does not.
+  A rejected-closure pin keeps its other refs when one is deleted; the index tracks every ref for invalidation.
   Old version keys and `keptMatterVersions` stay parseable only; a deletion never reads version history.
 - Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`): a preview,
   then the write only on its digest.

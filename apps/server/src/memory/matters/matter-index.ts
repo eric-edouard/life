@@ -49,7 +49,7 @@ const indexFileOf = (file: string) =>
 // accepted event ids, and `log_refs` for matter-scoped deletions (#2881, PR 2).
 // 6: nullable latest source instant bounds extraction; redundant SQL revision removed.
 // 7: retired owner `pin` events ignored at fold; `control` adds `dismissed`, `reject_close`, and `feedback` (#2905).
-// 8: deletions match channel-qualified evidence and rejected-closure refs (#2881, row 4b).
+// 8: deletions match channel-qualified refs; a deleted rejection filters only that ref, preserving its pin.
 const INDEX_VERSION = 8;
 
 const SCHEMA = `
@@ -345,7 +345,8 @@ function rebuildInTx(db: Database, file: string, log: LogStamp, d: Deletions) {
   const fold = foldMatterEvents(
     emptyMatterFold(),
     events.filter((e) => !isEventDeleted(e, d)),
-    recordInstantsNow()
+    recordInstantsNow(),
+    d
   );
   upsertFoldMatters(db, fold, new Map(), offsets);
   writeMeta(db, log, end, deletionsStampFor(db, d));
@@ -419,7 +420,7 @@ function growInTx(
       return false;
     }
   }
-  foldMatterEvents(fold, kept, recordInstantsNow());
+  foldMatterEvents(fold, kept, recordInstantsNow(), d);
   upsertFoldMatters(db, fold, positions, offsets);
   writeMeta(db, log, end, deletionsStampFor(db, d));
   return true;
@@ -429,7 +430,8 @@ const foldLog = (d: Deletions, file: string): MatterFold =>
   foldMatterEvents(
     emptyMatterFold(),
     readMatterLog(file).filter((e) => !isEventDeleted(e, d)),
-    recordInstantsNow()
+    recordInstantsNow(),
+    d
   );
 
 const byOpenedThenId = (a: MatterNow, b: MatterNow) =>

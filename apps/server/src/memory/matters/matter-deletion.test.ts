@@ -7,10 +7,14 @@ import { MatterEvent, type RawRef } from "../../records/matter-event";
 import { Correction } from "../../records/observation";
 import { copyMatchOf } from "../delete-from-memory";
 import { deletionsOf, NO_DELETIONS, refKeyOf } from "../deletions";
+import type { OwnerInstruction } from "../instructions";
+import { CORRECTIONS } from "../memory-files";
+import { applyRuleToOpenMatters } from "../rule-matches";
 import {
   eventRefsOf,
   isEventDeleted,
   matterEventsReachedOf,
+  projectMatterLog,
 } from "./matter-events";
 import { readUnmergedMattersIndexed } from "./matter-index";
 
@@ -106,7 +110,7 @@ function storedMatter(primary: RawRef = { at: AT, ref: KEPT }) {
         },
       ],
     });
-  return { close, deletion, file, read, write };
+  return { close, deletion, file, index, read, write };
 }
 
 test("case deleted-source-drops-own-step: unaffected events read on without the deleted source and step", () => {
@@ -214,7 +218,7 @@ test("case deleted-rejected-closure-dropped; matter-deletion-rejected-closure: r
   expect(s.read()?.rejectedClosures).toEqual([CLOSE]);
   const d = s.deletion([CLOSE]);
   expect(eventRefsOf(pin)).toContain(CLOSE);
-  expect(isEventDeleted(pin, d)).toBe(true);
+  expect(isEventDeleted(pin, d)).toBe(false);
   expect(s.read(d)?.lifecycle).toBe("open");
   expect(s.read(d)?.rejectedClosures ?? []).toEqual([]);
 });
@@ -241,4 +245,60 @@ test("matter-deletion-cited-quotes: opening primary and every citing-event quote
   expect(s.read(s.deletion([], ["secret closing quote"]))?.lifecycle).toBe(
     "open"
   );
+});
+
+test("matter-deletion-preserves-later-rejections: deleting an older closure ref preserves the later rejected rule in the fold and warm index", async () => {
+  const s = storedMatter();
+  const line: OwnerInstruction = {
+    at: AT,
+    effect: "suppress",
+    id: "ins_0000000000b3",
+    said: "Ignore roof jobs",
+    schemaVersion: 1,
+    scope: "all",
+    text: "Ignore roof jobs",
+  };
+  s.write({ kind: "pin", pin: { field: "rejectedClosures", value: [CLOSE] } });
+  const pin = s.write({
+    kind: "pin",
+    pin: { field: "rejectedClosures", value: [CLOSE, line.id] },
+  });
+  expect(s.read()?.rejectedClosures).toEqual([CLOSE, line.id]);
+  const correction = Correction.parse({
+    at: AT,
+    kind: "deleted",
+    refs: [CLOSE],
+    said: "remove this",
+    schemaVersion: 1,
+    withSources: false,
+  });
+  const d = deletionsOf([correction]);
+  expect(
+    matterEventsReachedOf(
+      (r) => r === CLOSE,
+      () => false,
+      s.file
+    )
+  ).not.toContain(pin.id);
+  expect(
+    projectMatterLog(d, undefined, s.file).matters[0]?.rejectedClosures
+  ).toEqual([line.id]);
+  expect(s.read(d)?.rejectedClosures).toEqual([line.id]);
+  appendJsonl(CORRECTIONS, Correction, [correction]);
+  try {
+    expect(
+      await applyRuleToOpenMatters(line, {
+        file: s.file,
+        indexFile: s.index,
+        match: (_rule, matters) => {
+          expect(matters).toEqual([]);
+          return Promise.resolve([...matters]);
+        },
+        refOf: (ref) => ref,
+      })
+    ).toEqual([]);
+    expect(s.read(d)?.lifecycle).toBe("open");
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
 });

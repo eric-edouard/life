@@ -808,8 +808,8 @@ test("matter-index-qualified-deletion: qualified refs and rejected closures inva
       db
         .query("select ref from log_refs where ref = ?")
         .get("msg:whatsapp|w-plan")
-    ).toBeDefined();
-    db.run("pragma user_version = 5");
+    ).not.toBeNull();
+    db.run("pragma user_version = 7");
     db.run("delete from log_refs");
   } finally {
     db.close();

@@ -14,6 +14,7 @@ import {
   type HoldsDeleted,
   isCut,
   isGone,
+  NO_DELETIONS,
   sourceRefOf,
 } from "../deletions";
 import { deletionsNow, MATTER_LOG, readLedger } from "../memory-files";
@@ -114,7 +115,11 @@ const without = (m: MatterNow, ...keys: (keyof MatterNow)[]): MatterNow =>
 
 /** `m` once `e` is applied. Pure. */
 const APPLY: {
-  [K in Exclude<Kind, "opened">]: (m: MatterNow, e: EventOf<K>) => MatterNow;
+  [K in Exclude<Kind, "opened">]: (
+    m: MatterNow,
+    e: EventOf<K>,
+    d: Deletions
+  ) => MatterNow;
 } = {
   closed: (m, e) => ({
     ...without(
@@ -136,7 +141,7 @@ const APPLY: {
     lifecycle: "closed",
   }),
   closing: (m, e) => ({ ...m, closingRefs: e.refs, lifecycle: "closing" }),
-  control: (m, e) => {
+  control: (m, e, d) => {
     if (e.action === "take") {
       return { ...m, control: "owner", heldSince: e.at };
     }
@@ -152,7 +157,7 @@ const APPLY: {
         rejectedClosures: [
           ...new Set([
             ...(m.rejectedClosures ?? []),
-            ...(e.rejectedRefs ?? []),
+            ...(e.rejectedRefs ?? []).filter((ref) => !(isGone(ref, d) || isCut(ref, d))),
           ]),
         ],
       };
@@ -187,7 +192,7 @@ const APPLY: {
     ),
     notified: { at: e.at, deadline: e.deadline, versions: e.versions },
   }),
-  pin: (m, { pin }) => {
+  pin: (m, { pin }, d) => {
     if (pin.field === "feedback") {
       return { ...m, feedback: pin.value };
     }
@@ -195,7 +200,7 @@ const APPLY: {
       return {
         ...m,
         rejectedClosures: [
-          ...new Set([...(m.rejectedClosures ?? []), ...pin.value]),
+          ...new Set([...(m.rejectedClosures ?? []), ...pin.value.filter((ref) => !(isGone(ref, d) || isCut(ref, d)))]),
         ],
       };
     }
@@ -367,7 +372,8 @@ export const emptyMatterFold = (): MatterFold => ({
 export function foldMatterEvents(
   fold: MatterFold,
   events: readonly MatterEvent[],
-  instants: InstantOf
+  instants: InstantOf,
+  d: Deletions = NO_DELETIONS
 ) {
   const { accepted, byId, holds, refused } = fold;
   for (const e of events) {
@@ -380,12 +386,13 @@ export function foldMatterEvents(
     }
     const apply = APPLY[e.kind as Exclude<Kind, "opened">] as (
       m: MatterNow,
-      e: MatterEvent
+      e: MatterEvent,
+      d: Deletions
     ) => MatterNow;
     byId.set(
       e.matterId,
       m
-        ? { ...apply(m, e), lastEventAt: e.at, revision: m.revision + 1 }
+        ? { ...apply(m, e, d), lastEventAt: e.at, revision: m.revision + 1 }
         : openedOf(e as EventOf<"opened">)
     );
     const list = accepted.get(e.matterId);
@@ -409,12 +416,14 @@ export function foldMatterEvents(
 /** The matters `events` (in log order) make, and the ids of the events refused (`foldMatterEvents`). Pure. */
 export function projectMatterEvents(
   events: readonly MatterEvent[],
-  instants: InstantOf
+  instants: InstantOf,
+  d: Deletions = NO_DELETIONS
 ) {
   const { byId, refused } = foldMatterEvents(
     emptyMatterFold(),
     events,
-    instants
+    instants,
+    d
   );
   return { matters: [...byId.values()], refused };
 }
@@ -467,42 +476,31 @@ const citedOf = (e: MatterEvent): string[] => {
   if (e.kind === "opened") {
     refs.push(e.primary);
   }
-  return [
-    ...refs
-      .flatMap((r) =>
-        InstructionId.safeParse(r.ref).success
-          ? []
-          : [r.ref, sourceRefOf(r.channel, r.ref)]
-      )
-      .filter((r): r is string => Boolean(r)),
-    ...(e.kind === "pin" && e.pin.field === "rejectedClosures"
-      ? e.pin.value
-      : []),
-  ];
+  return refs
+    .flatMap((r) =>
+      InstructionId.safeParse(r.ref).success
+        ? []
+        : [r.ref, sourceRefOf(r.channel, r.ref)]
+    )
+    .filter((r): r is string => Boolean(r));
 };
 
-/** The words and cited quotes event `e` holds; its `said` is matched separately. */
+/** The words event `e` writes, never its cited quotes or `said`. */
 function wordsOf(e: MatterEvent): string[] {
-  const refs = "refs" in e ? e.refs : [];
-  const quotes = refs.flatMap((r) => (r.quote ? [r.quote] : []));
-  if (e.kind === "opened" && e.primary.quote) {
-    quotes.push(e.primary.quote);
-  }
   if (e.kind === "opened") {
-    return [...quotes, e.goal, e.title ?? "", e.matterKey ?? ""].filter(
-      Boolean
+    return [e.goal, e.title, e.matterKey].filter((word): word is string =>
+      Boolean(word)
     );
   }
   if (e.kind === "pin" && e.pin.field === "goal") {
-    return [...quotes, String(e.pin.value)];
+    return [String(e.pin.value)];
   }
   if (e.kind === "step") {
-    return [...quotes, e.text];
+    return [e.text];
   }
   if (e.kind === "revised") {
     const n = e.nextStep;
     return [
-      ...quotes,
       e.title ?? "",
       e.matterKey ?? "",
       ...(n ? [n.text, n.waitsOn ?? "", n.context ?? ""] : []),
@@ -510,22 +508,21 @@ function wordsOf(e: MatterEvent): string[] {
     ].filter(Boolean);
   }
   if (e.kind !== "watch" || !e.watch) {
-    return quotes;
+    return [];
   }
   const { expects, triggers, who } = e.watch;
-  return [
-    ...quotes,
-    expects,
-    who ?? "",
-    ...triggers.flatMap((t) => t.text_matches ?? []),
-  ];
+  return [expects, who ?? "", ...triggers.flatMap((t) => t.text_matches ?? [])];
 }
 
-/** Every ref `isEventDeleted` inspects on `e`: its own id, its matter id, and its cited evidence refs. */
+/** Every ref whose deletion changes `e` or its folded rejection list, for index invalidation. */
 export const eventRefsOf = (e: MatterEvent) => [
   e.id,
   e.matterId,
   ...citedOf(e),
+  ...(e.kind === "control" && e.action === "reject_close" ? (e.rejectedRefs ?? []) : []),
+  ...(e.kind === "pin" && e.pin.field === "rejectedClosures"
+    ? e.pin.value
+    : []),
 ];
 
 /**
@@ -551,7 +548,8 @@ export const projectMatterLog = (
 ) =>
   projectMatterEvents(
     readMatterLog(file).filter((e) => !isEventDeleted(e, d)),
-    instants
+    instants,
+    d
   );
 
 /**
@@ -564,11 +562,17 @@ export const matterEventsReachedOf = (
   file = MATTER_LOG
 ) =>
   readMatterLog(file)
-    .filter(
-      (e) =>
+    .filter((e) => {
+      const refs = "refs" in e ? e.refs : [];
+      const quotes = refs.flatMap((r) => (r.quote ? [r.quote] : []));
+      if (e.kind === "opened" && e.primary.quote) {
+        quotes.push(e.primary.quote);
+      }
+      return (
         citedOf(e).some(isReached) ||
-        holdsWords([...wordsOf(e), e.said ?? null], [])
-    )
+        holdsWords([...wordsOf(e), ...quotes, e.said ?? null], [])
+      );
+    })
     .map((e) => e.id);
 
 type Draft = MatterEvent extends infer E
@@ -672,7 +676,7 @@ export function appendMatterEvent(
   );
   const instants = opts.instantOf ?? recordInstantsNow();
   const kept = readMatterLog(file).filter((e) => !isEventDeleted(e, d));
-  const before = projectMatterEvents(kept, instants).matters.find(
+  const before = projectMatterEvents(kept, instants, d).matters.find(
     (m) => m.id === event.matterId
   );
   if (!before && event.kind !== "opened") {
@@ -682,7 +686,7 @@ export function appendMatterEvent(
   if (unsupported) {
     return { refused: unsupported };
   }
-  const after = projectMatterEvents([...kept, event], instants);
+  const after = projectMatterEvents([...kept, event], instants, d);
   if (after.refused.includes(event.id)) {
     return { refused: "not_accepted" as const };
   }
