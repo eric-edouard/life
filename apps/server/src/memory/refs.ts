@@ -12,6 +12,7 @@ import {
 import { LedgerEntry } from "../records/ledger-entry";
 import { MatterId } from "../records/matter";
 import { ObservationId } from "../records/observation";
+import { chatNameOf } from "../sources/archived";
 import { parseTurnRef } from "../sources/voice-server/voice-turns";
 import { AgentQuestionId } from "./decisions/agent-question-lines";
 import { isAskPage } from "./decisions/decision-request";
@@ -218,14 +219,26 @@ export const lifeLinksOf = (context: string | null) =>
     return "error" in r ? [] : [{ kind: r.kind, ref }];
   });
 
-/** A card as he is shown it: its `life:` links (`lifeLinksOf`) and each option's answer icon (`answerIconOf`), worked out when read. Pure. */
+/** A card as he is shown it: its `life:` links (`lifeLinksOf`), each option's answer icon (`answerIconOf`) and its draft's chat by a name, never an account id (`chatNameOf`), worked out when read. Pure. */
 export const shownCardOf = <
   O extends Parameters<typeof answerIconOf>[0],
-  C extends { context: string | null; options: readonly O[] },
+  C extends {
+    context: string | null;
+    draft?: { chat?: string; to?: string } | null;
+    options: readonly O[];
+  },
 >(
   card: C & { options: readonly O[] }
 ) => ({
   ...card,
+  ...(card.draft?.chat && card.draft.to
+    ? {
+        draft: {
+          ...card.draft,
+          to: chatNameOf(card.draft.to) ?? card.draft.to,
+        },
+      }
+    : {}),
   lifeLinks: lifeLinksOf(card.context),
   options: card.options.map((o) => {
     const icon = answerIconOf(o);

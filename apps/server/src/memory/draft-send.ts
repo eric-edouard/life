@@ -9,6 +9,7 @@ import { redact } from "../core/redact";
 import { refuseOutwardInCopy } from "../core/replay";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { ME } from "../records/truth";
+import { chatNameOf } from "../sources/archived";
 import { takesWordsOf } from "../sources/chat-takes";
 import type {
   Descriptor,
@@ -263,9 +264,9 @@ async function chatOf(
         );
       });
   if (opened) {
-    // The id beside the name its owner gave himself: his card shows which account it goes to.
+    // The name its owner gave himself, never the account's id: the draft's `chat` keeps the id.
     chat = draft.to;
-    name = `${opened} (${draft.to})`;
+    name = chatNameOf(opened) ?? opened;
   } else if (chats.length !== 1) {
     throw new Error(
       chats.length

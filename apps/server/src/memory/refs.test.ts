@@ -8,6 +8,7 @@ import {
   lifeRefsOf,
   parseRef,
   parseThreadEntryRef,
+  shownCardOf,
   threadEntryRefOf,
 } from "./refs";
 
@@ -238,4 +239,20 @@ test("a thread entry ref is exactly threadEntryRefOf of a positive id", () => {
   ]) {
     expect(parseThreadEntryRef(ref)).toBeUndefined();
   }
+});
+
+// Regression case recipient-shown-by-name: a draft's chat is shown by a name, never a bridge tag or an account id.
+test("shownCardOf: a chat draft's recipient reads as a name or a grouped number; a mail's stays as written", () => {
+  const card = (draft: { chat?: string; to: string }) =>
+    shownCardOf({ context: null, draft, options: [] }).draft?.to;
+  expect(
+    card({
+      chat: "66812345678@s.whatsapp.net",
+      to: "+66812345678 (WA) (66812345678@s.whatsapp.net)",
+    })
+  ).toBe("+66 81 234 5678");
+  expect(
+    card({ chat: "!stable:life.local", to: "Riverside Stables (WA)" })
+  ).toBe("Riverside Stables");
+  expect(card({ to: "ana@example.org" })).toBe("ana@example.org");
 });
