@@ -238,17 +238,22 @@ function* scanVectorRows(
   }
 }
 
-/** One hash-addressed scan for all sections; each keeps its own bounded best candidates. */
-export function readNearestGroups(
+/** One hash-addressed scan for all sections, named as asked; each keeps its own bounded best candidates. */
+export function readNearestGroups<K extends string>(
   vector: number[] | undefined,
-  groups: readonly (readonly Candidate[])[]
-) {
+  groups: Readonly<Record<K, readonly Candidate[]>>
+): Record<K, string[]> {
+  const names = Object.keys(groups) as K[];
+  const named = (ranked: string[][]) =>
+    Object.fromEntries(
+      names.map((name, i) => [name, ranked[i] ?? []])
+    ) as Record<K, string[]>;
   if (!(vector && existsSync(VECTORS))) {
-    return groups.map(() => [] as string[]);
+    return named([]);
   }
   const idsOf = new Map<string, [number, string][]>();
-  for (const [group, items] of groups.entries()) {
-    for (const item of items) {
+  for (const [group, name] of names.entries()) {
+    for (const item of groups[name]) {
       const hash =
         "hash" in item ? item.hash : textHashOf(EMBEDDER_MODEL, item.text);
       const ids = idsOf.get(hash) ?? [];
@@ -257,11 +262,13 @@ export function readNearestGroups(
     }
   }
   if (!idsOf.size) {
-    return groups.map(() => [] as string[]);
+    return named([]);
   }
   const db = openReadOnly(VECTORS);
   try {
-    return nearestGroups(vector, scanVectorRows(db, idsOf), groups.length);
+    return named(
+      nearestGroups(vector, scanVectorRows(db, idsOf), names.length)
+    );
   } finally {
     db.close();
   }
@@ -273,6 +280,6 @@ export function readNearest(
   items: () => Candidate[]
 ) {
   return vector && existsSync(VECTORS)
-    ? (readNearestGroups(vector, [items()])[0] ?? [])
+    ? readNearestGroups(vector, { items: items() }).items
     : [];
 }

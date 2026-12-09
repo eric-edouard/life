@@ -327,10 +327,16 @@ export async function search(
   const voice = voiceHits(words, ranges);
   const [all, summaries] = await Promise.all([
     episodesWhere(() => true),
-    currentSummaries(readStore).catch(() => []),
+    // A store that can't be read says so in the answer.
+    currentSummaries(readStore).catch(
+      (e: Error) => `(conversation summaries unavailable: ${e.message})`
+    ),
   ]);
   const inside = all.filter(inDays(o));
-  const spoken = summaries.filter((h) => daysMeet(o, localDate(h.at)));
+  const spoken =
+    typeof summaries === "string"
+      ? []
+      : summaries.filter((h) => daysMeet(o, localDate(h.at)));
   const d = hiddenOf();
   const candidates = withIndex((db) => ({
     episodes: textCandidates(
@@ -353,27 +359,20 @@ export async function search(
   }
   const chat = readPassageCandidates(words, o, false, undefined, !!vector);
   const mail = readPassageCandidates(words, o, true, undefined, !!vector);
-  const [
-    episodeNear = [],
-    summaryNear = [],
-    obsNear = [],
-    unitNear = [],
-    chatNear = [],
-    mailNear = [],
-  ] = readNearestGroups(vector, [
-    candidates.episodes.hashes,
-    candidates.summaries.hashes,
-    candidates.observations.hashes,
-    candidates.units.hashes,
-    chat.hashes,
-    mail.hashes,
-  ]);
-  const ranked = fuse([episodeNear, candidates.episodes.held]).map(
+  const near = readNearestGroups(vector, {
+    chats: chat.hashes,
+    episodes: candidates.episodes.hashes,
+    mail: mail.hashes,
+    observations: candidates.observations.hashes,
+    summaries: candidates.summaries.hashes,
+    units: candidates.units.hashes,
+  });
+  const ranked = fuse([near.episodes, candidates.episodes.held]).map(
     ([id]) => id
   );
   const top = new Set(ranked.slice(0, LIMIT));
   const found = inside.filter((m) => top.has(m.id));
-  const rankedSummaries = fuse([summaryNear, candidates.summaries.held]).map(
+  const rankedSummaries = fuse([near.summaries, candidates.summaries.held]).map(
     ([id]) => id
   );
   const topSummaries = rankedSummaries.slice(0, LIMIT);
@@ -388,8 +387,8 @@ export async function search(
   );
   const [voiceLines, chats, mailLines] = await Promise.all([
     voice,
-    chatHits(words, o, vector, { candidates: chat, near: chatNear }),
-    mailHits(words, o, vector, { candidates: mail, near: mailNear }),
+    chatHits(words, o, vector, { candidates: chat, near: near.chats }),
+    mailHits(words, o, vector, { candidates: mail, near: near.mail }),
   ]);
   return withIndex((db) => [
     ...(note ? [note, ""] : []),
@@ -414,11 +413,12 @@ export async function search(
           "",
         ]
       : []),
+    ...(typeof summaries === "string" ? [summaries, ""] : []),
     ...(found.length > 0 ? ["Observations and units:"] : []),
     ...matchedLines(
       db,
-      rankedIds(obsNear, candidates.observations.held),
-      rankedIds(unitNear, candidates.units.held)
+      rankedIds(near.observations, candidates.observations.held),
+      rankedIds(near.units, candidates.units.held)
     ),
     "",
     `Voice (exact spoken words, the best ${VOICE_LIMIT}: narrow with \`from\`/\`to\` for others; conversation id, time, turn: \`fetch <id> --from-turn <turn>\`):`,

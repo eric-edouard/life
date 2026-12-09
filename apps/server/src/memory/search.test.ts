@@ -194,6 +194,28 @@ test("search survives an absent or broken voice store without creating or modify
   }
 });
 
+test("a summaries read that fails says so in the answer, never an answer silently short of them", async () => {
+  mkdirSync(dirname(INDEX), { recursive: true });
+  buildIndex([], INDEX, {
+    corrections: [],
+    live: new Set(),
+    retired: new Map(),
+    standing: new Map(),
+  });
+  const failing = spyOn(
+    await import("./conversation-summaries"),
+    "currentSummaries"
+  ).mockRejectedValue(new Error("store locked"));
+  try {
+    expect(await search("test words")).toContain(
+      "(conversation summaries unavailable: store locked)"
+    );
+  } finally {
+    failing.mockRestore();
+    rmSync(INDEX, { force: true });
+  }
+});
+
 test("a search opens with his situation when it names no one, then others' lines on the episodes it shows", async () => {
   const [ep, other] = ["ep_00000000000a", "ep_00000000000b"];
   const ANA = "person:test-ana";
