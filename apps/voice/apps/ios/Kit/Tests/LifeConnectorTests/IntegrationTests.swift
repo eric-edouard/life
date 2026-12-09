@@ -9,9 +9,9 @@ import Testing
     let list = try IntegrationList.parsed(wireText("life/status_integrations.json"))
     #expect(
         list.all.map(\.id) == [
-            "ai", "source:notes", "source:gmail", "network:telegram", "source:voice", "source:apple-health",
+            "ai", "source:notes", "source:gmail", "network:telegram", "pendant", "source:apple-health",
         ])
-    #expect(list.all.map(\.group) == [.ai, .sources, .sources, .messaging, .voice, .phone])
+    #expect(list.all.map(\.group) == [.ai, .sources, .sources, .messaging, .voice, .sources])
     let telegram = list.all[3]
     #expect(telegram.network == "telegram" && !telegram.isOn && telegram.state == .waitingOnUser)
     #expect(telegram.requirements.map(\.kind) == ["key", "sign_in"])

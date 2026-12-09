@@ -59,7 +59,6 @@ public struct Integration: Decodable, Identifiable, Sendable {
     case voice
     case sources
     case messaging
-    case phone
   }
 
   /// Where an integration stands, as the gateway names it: off, waiting on him, connecting, working or broken.

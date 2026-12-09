@@ -15,9 +15,9 @@ private func fixture(_ name: String) throws -> Data {
 func statusIntegrationsDecode() throws {
   let rows = try JSONDecoder.life().decode([Integration].self, from: fixture("status_integrations"))
   #expect(
-    rows.map(\.id) == ["ai", "source:notes", "source:gmail", "network:telegram", "source:voice", "source:apple-health"])
+    rows.map(\.id) == ["ai", "source:notes", "source:gmail", "network:telegram", "pendant", "source:apple-health"])
   // Every group of the server's union: one the app doesn't know would empty the whole list.
-  #expect(rows.map(\.group) == [.ai, .sources, .sources, .messaging, .voice, .phone])
+  #expect(rows.map(\.group) == [.ai, .sources, .sources, .messaging, .voice, .sources])
   let ai = try #require(rows.first)
   #expect(ai.state == .working)
   #expect(ai.howFarBack?.picked == "2025-11-28")

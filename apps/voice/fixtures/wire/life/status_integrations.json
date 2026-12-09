@@ -123,7 +123,7 @@
   {
     "group": "voice",
     "icon": "voice",
-    "id": "source:voice",
+    "id": "pendant",
     "name": "Pendant",
     "privacy": "What the pendant hears goes to this computer through your phone; speech is turned into text here (a language outside the local set goes to ElevenLabs), then the text to the AI you chose.",
     "requirements": [
@@ -145,7 +145,7 @@
     }
   },
   {
-    "group": "phone",
+    "group": "sources",
     "icon": "apple-health",
     "id": "source:apple-health",
     "isHiddenInSetup": true,
