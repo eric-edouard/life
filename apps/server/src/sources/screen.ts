@@ -173,7 +173,7 @@ function filesOf(biome: string, feed: Feed, mac: string) {
     : files(root, mac);
 }
 
-const openScreen = (dir: string) =>
+export const openScreen = (dir: string) =>
   openArchive(
     dir,
     "screen",

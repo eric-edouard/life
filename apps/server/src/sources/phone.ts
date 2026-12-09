@@ -37,6 +37,16 @@ const Call = z
   })
   .strict();
 
+/** The existing phone-call archive, initialized with its one schema. */
+export const openPhone = (dir: string) =>
+  openArchive(
+    dir,
+    "phone",
+    `create table if not exists calls (
+      id text not null, at text not null, payload text not null, seenAt text not null);
+      create index if not exists calls_id on calls (id)`
+  );
+
 /** Copies every call still present, including updates and late syncs; Apple's deletions never delete a copy. */
 export function copyPhone(source = PHONE, dir = ARCHIVE, now = clock()) {
   const db = openReadOnly(source);
@@ -60,13 +70,7 @@ export function copyPhone(source = PHONE, dir = ARCHIVE, now = clock()) {
       .map((r) =>
         Call.parse({ ...r, participants: JSON.parse(r.participants) })
       );
-    const archive = openArchive(
-      dir,
-      "phone",
-      `create table if not exists calls (
-      id text not null, at text not null, payload text not null, seenAt text not null);
-      create index if not exists calls_id on calls (id)`
-    );
+    const archive = openPhone(dir);
     try {
       return insertAll(
         archive,

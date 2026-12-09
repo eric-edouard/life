@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SourceEvent } from "../records/source";
+import { PHOTOS_STORE_SCHEMA } from "../test-data/store-fixtures";
 import type { Contact } from "./contacts";
 import { toAppleS } from "./imessage";
 import { writeDescriptions } from "./photo-descriptions";
@@ -83,22 +84,8 @@ function library(assets: Asset[], faces: [string, number][] = []) {
   const dir = join(mkdtempSync(join(tmpdir(), "photos-")), "database");
   mkdirSync(join(dir, "search"), { recursive: true });
   const db = new Database(join(dir, "Photos.sqlite"));
-  db.run(`create table ZASSET (Z_PK integer primary key, ZUUID text, ZDATECREATED real, ZKIND integer, ZFAVORITE integer,
-    ZLATITUDE real, ZLONGITUDE real, ZMOMENT integer, ZTRASHEDSTATE integer, ZHIDDEN integer,
-    ZISDETECTEDSCREENSHOT integer, ZVISIBILITYSTATE integer, ZDIRECTORY text, ZFILENAME text)`);
-  db.run(
-    "create table ZADDITIONALASSETATTRIBUTES (Z_PK integer primary key, ZASSET integer, ZTIMEZONENAME text, ZTIMEZONEOFFSET integer, ZREVERSELOCATIONDATA blob, ZTITLE text, ZIMPORTEDBY integer, ZIMPORTEDBYBUNDLEIDENTIFIER text, ZIMPORTEDBYDISPLAYNAME text)"
-  );
-  db.run(
-    "create table ZASSETDESCRIPTION (ZASSETATTRIBUTES integer, ZLONGDESCRIPTION text)"
-  );
-  db.run("create table ZMOMENT (Z_PK integer primary key, ZTITLE text)");
+  db.run(PHOTOS_STORE_SCHEMA);
   db.run("insert into ZMOMENT values (1, 'Seaside'), (2, null)");
-  db.run(
-    "create table ZDETECTEDFACE (ZASSETFORFACE integer, ZPERSONFORFACE integer)"
-  );
-  db.run(`create table ZPERSON (Z_PK integer primary key, ZMERGETARGETPERSON integer, ZFULLNAME text,
-    ZDISPLAYNAME text, ZPERSONURI text, ZISMECONFIDENCE real)`);
   // 1 Ana (linked to a Contacts card), 2 merged into 1, 3 Tom (no card), 4 the owner, 5 unnamed, 6 another Tom.
   db.run(`insert into ZPERSON values
     (1, null, 'Ana Test', 'Ana', 'card-1:ABPerson', 0), (2, 1, null, null, null, 0), (3, null, null, 'Tom', null, 0),

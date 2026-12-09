@@ -1,14 +1,14 @@
-import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { expect, onTestFinished, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   ANA,
   lineHomeserver,
   ME,
   ROOM,
 } from "../test-data/matrix-homeserver-fixture";
+import { queryProblemsOf, queryReads } from "../test-data/query-plan-fixture";
 import { readArchivedMessageAt } from "./archived";
 import { copyBridged } from "./bridged";
 import { bridgedMessaging } from "./bridged-chats";
@@ -21,86 +21,61 @@ import { whatsappMessaging } from "./whatsapp-chats";
 // every statement it prepares is explained; a SCAN of a message table (by name or alias) with no index fails.
 
 const TABLES = ["messages", "reactions", "stickers", "message_details"];
-const SCAN = /^SCAN (\w+)/;
-const BY_INDEX = /USING (?:COVERING )?INDEX/;
-const NOT_ALIASES = new Set(
-  "where on join group order limit left inner cross union using set and select".split(
-    " "
-  )
-);
-const proto = Database.prototype as unknown as Record<
-  "prepare" | "query",
-  (this: Database, sql: string, ...rest: unknown[]) => unknown
->;
-const original = { prepare: proto.prepare, query: proto.query };
 
-/** Every statement `run` prepares on a message table, with its plan. */
-function explainedOf(run: () => void) {
-  const explained: { plan: string[]; sql: string }[] = [];
-  for (const method of ["prepare", "query"] as const) {
-    proto[method] = function (this: Database, sql, ...rest) {
-      if (TABLES.some((t) => new RegExp(`\\b${t}\\b`).test(sql))) {
-        const rows = (
-          original.query.call(this, `explain query plan ${sql}`) as {
-            all: () => { detail: string }[];
-          }
-        ).all();
-        explained.push({ plan: rows.map((r) => r.detail), sql });
-      }
-      return original[method].call(this, sql, ...rest);
-    };
+const BASELINE: Record<string, Record<string, number>> = {
+  bridged: {
+    "chatList: CORRELATED SCALAR SUBQUERY 1": 3,
+    "chatList: CORRELATED SCALAR SUBQUERY 2": 3,
+    "chatList: CORRELATED SCALAR SUBQUERY 3": 1,
+    "chatList: CORRELATED SCALAR SUBQUERY 5": 1,
+    "chatList: CORRELATED SCALAR SUBQUERY 8": 1,
+    "page.after: CORRELATED SCALAR SUBQUERY 1": 2,
+    "page.after: CORRELATED SCALAR SUBQUERY 2": 2,
+    "page.after: CORRELATED SCALAR SUBQUERY 3": 1,
+    "page.after: CORRELATED SCALAR SUBQUERY 5": 1,
+    "page.after: CORRELATED SCALAR SUBQUERY 8": 1,
+    "page.around: CORRELATED SCALAR SUBQUERY 1": 4,
+    "page.around: CORRELATED SCALAR SUBQUERY 2": 4,
+    "page.around: CORRELATED SCALAR SUBQUERY 3": 2,
+    "page.around: CORRELATED SCALAR SUBQUERY 5": 2,
+    "page.around: CORRELATED SCALAR SUBQUERY 8": 2,
+    "page.before: CORRELATED SCALAR SUBQUERY 1": 2,
+    "page.before: CORRELATED SCALAR SUBQUERY 2": 2,
+    "page.before: CORRELATED SCALAR SUBQUERY 3": 1,
+    "page.before: CORRELATED SCALAR SUBQUERY 5": 1,
+    "page.before: CORRELATED SCALAR SUBQUERY 8": 1,
+    "page.newest: CORRELATED SCALAR SUBQUERY 1": 2,
+    "page.newest: CORRELATED SCALAR SUBQUERY 2": 2,
+    "page.newest: CORRELATED SCALAR SUBQUERY 3": 1,
+    "page.newest: CORRELATED SCALAR SUBQUERY 5": 1,
+    "page.newest: CORRELATED SCALAR SUBQUERY 8": 1,
+    "readThrough: CORRELATED SCALAR SUBQUERY 1": 1,
+  },
+  whatsapp: {},
+};
+function expectIndexed(
+  name: string,
+  run: (read: ReturnType<typeof queryReads>["read"]) => void
+) {
+  const { queries: explained, read } = queryReads();
+  run(read);
+  const expectedCount = QUERY_COUNTS[name];
+  const expectedPlans = BASELINE[name];
+  if (expectedCount === undefined || expectedPlans === undefined) {
+    throw new Error(`No query baseline for ${name}`);
   }
-  try {
-    run();
-  } finally {
-    Object.assign(proto, original);
-  }
-  return explained;
-}
-
-/**
- * A plan's scans of a message table (by name or by an alias no CTE shares) with no index to read it by. A whole covering
- * index read passes: the chat list's `group by chat` reads every (chat, at) pair, never a row.
- */
-function unindexedScansOf({ plan, sql }: { plan: string[]; sql: string }) {
-  const aliasesOf = (tables: string) =>
-    [
-      ...sql.matchAll(
-        new RegExp(
-          `\\b(?:from|join)\\s+(${tables})\\s+(?:as\\s+)?([a-z_]\\w*)`,
-          "gi"
-        )
-      ),
-    ]
-      .map(([, , alias]) => alias as string)
-      .filter((alias) => !NOT_ALIASES.has(alias.toLowerCase()));
-  const ofOthers = new Set(aliasesOf(`(?!${TABLES.join("|")}\\b)\\w+`));
-  const names = new Set([
-    ...TABLES,
-    ...aliasesOf(TABLES.join("|")).filter((a) => !ofOthers.has(a)),
-  ]);
-  return plan.filter((line) => {
-    const scanned = SCAN.exec(line)?.[1];
-    return scanned && names.has(scanned) && !BY_INDEX.test(line);
-  });
-}
-
-function expectIndexed(run: () => void) {
-  const explained = explainedOf(run);
-  expect(explained.length).toBeGreaterThan(0);
-  expect(
-    explained.flatMap((e) =>
-      unindexedScansOf(e).map(
-        (line) =>
-          `${line}\n  of ${e.plan.join(" / ")}\n  in ${e.sql.trim().slice(0, 200)}`
-      )
-    )
-  ).toEqual([]);
+  expect(explained.length, name).toBe(expectedCount);
+  expect(queryProblemsOf(explained, TABLES)).toEqual(expectedPlans);
 }
 
 test("bridged reads: the list, a page each way, a message's versions, read through, changed and a message's instant seek by index", () => {
   const hs = lineHomeserver();
+  onTestFinished(() => {
+    hs.hs.close();
+    rmSync(dirname(hs.synapse), { force: true, recursive: true });
+  });
   const archive = mkdtempSync(join(tmpdir(), "plans-archive-"));
+  onTestFinished(() => rmSync(archive, { force: true, recursive: true }));
   const text = (body: string, sender = ANA) =>
     hs.event("m.room.message", sender, { body, msgtype: "m.text" });
   const hi = text("hi");
@@ -124,17 +99,19 @@ test("bridged reads: the list, a page each way, a message's versions, read throu
     archive,
     synapse: hs.synapse,
   });
-  expectIndexed(() => {
-    const [newest] = reads.page(ROOM, {}, 2);
+  expectIndexed("bridged", (read) => {
+    const [newest] = read("page.newest", () => reads.page(ROOM, {}, 2));
     const cursor = { at: newest?.at as string, id: newest?.id as string };
-    reads.page(ROOM, { before: cursor }, 2);
-    reads.page(ROOM, { after: cursor }, 2);
-    reads.page(ROOM, { around: cursor.id }, 2);
-    reads.chatList(new Date(0));
-    reads.versions(ROOM, cursor.id);
-    reads.readThrough([ROOM]);
-    reads.changed({});
-    expect(readArchivedMessageAt("line", cursor.id, archive)).toBeDefined();
+    read("page.before", () => reads.page(ROOM, { before: cursor }, 2));
+    read("page.after", () => reads.page(ROOM, { after: cursor }, 2));
+    read("page.around", () => reads.page(ROOM, { around: cursor.id }, 2));
+    read("chatList", () => reads.chatList(new Date(0)));
+    read("versions", () => reads.versions(ROOM, cursor.id));
+    read("readThrough", () => reads.readThrough([ROOM]));
+    read("changed", () => reads.changed({}));
+    expect(
+      read("messageAt", () => readArchivedMessageAt("line", cursor.id, archive))
+    ).toBeDefined();
   });
 });
 
@@ -157,21 +134,34 @@ test("WhatsApp reads: the list, a page each way, versions, changed and a message
       [stanza, chat, chat, instant, type, `m${minutes}`, instant]
     );
   }
+  onTestFinished(() => {
+    db.close();
+    rmSync(dir, { force: true, recursive: true });
+  });
   const reads = whatsappMessaging({
     archive,
     bridges: join(dir, "bridges"),
     now: () => Date.now(),
     whatsapp,
   });
-  expectIndexed(() => {
-    const [newest] = reads.page(chat, {}, 2);
+  expectIndexed("whatsapp", (read) => {
+    const [newest] = read("page.newest", () => reads.page(chat, {}, 2));
     const cursor = { at: newest?.at as string, id: newest?.id as string };
-    reads.page(chat, { before: cursor }, 2);
-    reads.page(chat, { after: cursor }, 2);
-    reads.page(chat, { around: cursor.id }, 2);
-    reads.chatList(new Date(0));
-    reads.versions(chat, cursor.id);
-    reads.changed({});
-    expect(readArchivedMessageAt("whatsapp", cursor.id, archive)).toBeDefined();
+    read("page.before", () => reads.page(chat, { before: cursor }, 2));
+    read("page.after", () => reads.page(chat, { after: cursor }, 2));
+    read("page.around", () => reads.page(chat, { around: cursor.id }, 2));
+    read("chatList", () => reads.chatList(new Date(0)));
+    read("versions", () => reads.versions(chat, cursor.id));
+    read("changed", () => reads.changed({}));
+    expect(
+      read("messageAt", () =>
+        readArchivedMessageAt("whatsapp", cursor.id, archive)
+      )
+    ).toBeDefined();
   });
 });
+
+const QUERY_COUNTS: Record<string, number> = {
+  bridged: 66,
+  whatsapp: 47,
+};

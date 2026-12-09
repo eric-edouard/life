@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MAIL_STORE_SCHEMA } from "../test-data/store-fixtures";
 import {
   emlxPart,
   incomingMail,
@@ -105,24 +106,9 @@ test("readMail reads every account, dedupes, skips junk and drafts, and knows th
   const root = join(base, "V10");
   mkdirSync(join(root, "MailData"), { recursive: true });
   const db = new Database(join(root, "MailData", "Envelope Index"));
-  db.run(`create table messages (ROWID integer primary key, global_message_id integer, sender integer,
-            subject_prefix text, subject integer, date_received integer, mailbox integer,
-            deleted integer default 0, conversation_id integer default 0,
-            list_id_hash integer default 0, unsubscribe_type integer)`);
-  db.run("create table subjects (ROWID integer primary key, subject text)");
-  db.run(
-    "create table addresses (ROWID integer primary key, address text, comment text)"
-  );
-  db.run("create table mailboxes (ROWID integer primary key, url text)");
-  db.run("create table labels (message_id integer, mailbox_id integer)");
-  db.run(
-    "create table recipients (ROWID integer primary key, message integer, address integer, type integer, position integer)"
-  );
+  db.run(MAIL_STORE_SCHEMA);
   // His reply goes to his other address only: a mail to himself.
   db.run("insert into recipients values (1, 1003, 3, 0, 0)");
-  db.run(
-    "create table message_global_data (ROWID integer primary key, message_id_header text, model_category integer)"
-  );
   const acct = "AAAA-1111";
   db.run(`insert into mailboxes values (1, 'imap://${acct}/INBOX'),
             (2, 'imap://${acct}/%5BGmail%5D/Sent%20Mail'), (3, 'imap://${acct}/Junk'),
