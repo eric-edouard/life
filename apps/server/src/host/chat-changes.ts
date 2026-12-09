@@ -8,7 +8,7 @@ import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
 import type { Reader } from "../memory/visibility";
 import type { ChatMarksFile } from "../records/chat-mark";
-import { withMissingTablesEmpty, withReadOnlyDb } from "../sources/chat-reads";
+import { withReadOnlyDb } from "../sources/chat-reads";
 import { readMarksFile } from "./chat-marks";
 import {
   NETWORK_REACH_TABLE,
@@ -56,7 +56,6 @@ export function readSyncState(
   return withReadOnlyDb(
     path,
     (db) => {
-      withMissingTablesEmpty(db, CHAT_CHANGES_SCHEMA);
       const rows = db
         .query<{ chat: string; seq: number; source: string }, [number, string]>(
           "select seq, chat, source from changes where seq > ? and changes <> ? and chat is not null order by seq"
@@ -74,7 +73,8 @@ export function readSyncState(
         seq: newest,
       };
     },
-    none
+    none,
+    CHAT_CHANGES_SCHEMA
   );
 }
 
@@ -182,7 +182,6 @@ function readChangesFile(path: string, after: number | null, now: Date) {
   return withReadOnlyDb(
     path,
     (db) => {
-      withMissingTablesEmpty(db, CHAT_CHANGES_SCHEMA);
       const file =
         db
           .query<{ cursor: string }, [string]>(
@@ -225,7 +224,8 @@ function readChangesFile(path: string, after: number | null, now: Date) {
               .all(after, POLL_ROWS + 1);
       return { file, newest, oldest, rows };
     },
-    empty
+    empty,
+    CHAT_CHANGES_SCHEMA
   );
 }
 

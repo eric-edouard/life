@@ -30,7 +30,6 @@ import {
   readRowsPast,
   readTablesEnd,
   textVersionsOf,
-  withMissingTablesEmpty,
   withReadOnlyDb,
 } from "./chat-reads";
 import type { MessagingReads } from "./contract";
@@ -97,11 +96,9 @@ const parse = <T>(json: string | null | undefined, fallback: T): T =>
 const withArchive = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
   withReadOnlyDb(
     archiveDb("whatsapp", ctx.archive),
-    (db) => {
-      withMissingTablesEmpty(db, messageDetailsOf("id"));
-      return read(db);
-    },
-    none
+    read,
+    none,
+    messageDetailsOf("id")
   );
 
 /** The app's own store, read-only; none when it isn't on this Mac. */

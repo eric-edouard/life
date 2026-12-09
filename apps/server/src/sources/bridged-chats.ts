@@ -33,7 +33,6 @@ import {
   readRowsPast,
   readTablesEnd,
   textVersionsOf,
-  withMissingTablesEmpty,
   withReadOnlyDb,
 } from "./chat-reads";
 import type { MessagingReads } from "./contract";
@@ -144,14 +143,9 @@ function sideSql(side: PageSide, alias: string, key: string) {
 const withArchive = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
   withReadOnlyDb(
     archiveDb(ctx.source, ctx.archive),
-    (db) => {
-      withMissingTablesEmpty(
-        db,
-        `${BRIDGED_CHAT_TABLES}; ${messageDetailsOf("eventId")}`
-      );
-      return read(db);
-    },
-    none
+    read,
+    none,
+    `${BRIDGED_CHAT_TABLES}; ${messageDetailsOf("eventId")}`
   );
 
 const streamOf = (ctx: Ctx, id: string) =>
