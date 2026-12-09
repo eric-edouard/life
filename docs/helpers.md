@@ -4,6 +4,13 @@ Reference: the existing helper for each need in the server. Before adding a help
 
 | Need | Use |
 |---|---|
+| Opening a chat in its original app | `Descriptor.chatOpenOf` (`sources/contract.ts`), each source's exact-thread link, using the facts in `ChatOpenFacts` (`sources/networks.ts`) |
+| Whether a chat's language needs translation for the owner | `isTranslated` (`memory/languages.ts`); `ChatLanguage.isTranslated` (`apps/voice/apps/ios/Kit/Sources/LifeConnector/Messaging/ChatLanguage.swift`) follows the same language-rule fixture |
+| A language name's ISO code | `languageCodeOf` (`memory/languages.ts`) |
+| The owner's stored communication style for one chat | `styleForChat` (`memory/communication-style-read.ts`), a read-only digest |
+| A draft's messages in send order | `bubblesOf` (`memory/draft.ts`), including a single-text draft |
+| A typed card's decision request | `typedRequestOf` (`memory/decisions/decision-request.ts`) |
+| The owner's content-free act in a chat | `actInChatByHisWord` (`host/chat-acts.ts`), on his phone's tap only |
 | A tool of the connector or the door | one `ToolDefinition` (`host/http/mcp-tool.ts`: `access` declared, never defaulted; `isData` where it differs from its reads; `isOffered` while its source or output is on), registered by `tool()` on a `LifeServer` (`lifeServerOf`), whose `mode` (`connector`, `reads`, `door`) decides what it registers, the read budget and a replay's writes; the connector's are declared one file per family in `host/http/tools/` (`connectorTool`, each naming its `surfaces`: `reads` for a read alone), listed in `CONNECTOR_TOOLS` (`mcp.ts`), which the send guard's `CONNECTOR_WRITES` mirrors (a test checks it); `isHisOnly` refuses a paired agent's token (`NOT_HIS`); a write both surfaces offer is one `SharedWrite` (`tools/shared-write.ts`), its run over a `WriteCaller` (his words through `hisWords`), registered by `connectorWriteOf` and the door's `sharedAtDoor` |
 | Refusing an outward act (a send, his to-do list, his calendars, an Apify run, a report) in a measured copy | `refuseOutwardInCopy` (`core/replay.ts`), first thing in the exit; a replayed copy's writes are kept by `tool()` (`recordIntent`) |
 | What running things of the owner's life exist and what belongs to each | unified matters (`memory/matters/matter-store.ts`, `memory/matters/matters.ts`): the matter log read as `readMattersNow` (`readMattersForGateNow` for the gate) projected via `matterBookOf` / `liveMatterBook`; the steps he owes that no matter holds, `ownerStepsOf` (`readMatterBookAndRecords`' `ownerSteps`) |
