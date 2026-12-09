@@ -7,6 +7,9 @@ import Observation
 public enum ChatAnswer: Sendable, Equatable {
     case typed(TypedCard)
     case card(AnswerRequest)
+    /// An answer on a card already asked that sends nothing ("Don't send", "Later"): only Life's reach is asked, never
+    /// the chat's network (pick P6: a network down mutes only what touches it).
+    case sendsNothing(AnswerRequest)
     case editThenSend(ThreadAsks.DraftEditSubmission, option: String)
 }
 

@@ -126,7 +126,6 @@ struct ChatPageSends: View {
     /// he sends it here: his sent bubbles, each with its clock until it went, "Sending 1 of 3…" in the options' place,
     /// then "✓ Sent" a moment; refused, Life's reason stays under it with the options back.
     private func agentDraft(_ draft: LifeConnector.ChatPage.Draft) -> some View {
-        let decision = life.asks.ask(draft.decision)?.decision
         let look = ChatLook.of(target.chatRef?.source ?? chat.sendVia?.first?.source)
         let isRedrafting = sends.redrafting == draft.decision
         let answer = life.state(of: .answer(ref: draft.decision))
@@ -136,11 +135,9 @@ struct ChatPageSends: View {
         case .running, .succeeded: true
         default: false
         }
-        let canAnswer =
-            !isRedrafting
-            && (target.chatRef ?? chat.sendVia?.first).map {
-                life.messaging.canSend(in: target, through: $0.source)
-            } == true
+        // Pick P6: a network down mutes only Send; Life out of reach mutes every answer.
+        let canSend =
+            (target.chatRef ?? chat.sendVia?.first).map { life.messaging.canSend(in: target, through: $0.source) } == true
         let failure: String? = if case .failed(let failure, _) = answer { failure.reason } else { draft.notSent }
         return VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
             if isGoing {
@@ -156,11 +153,11 @@ struct ChatPageSends: View {
                 Text(isRedrafting ? "Life is redrafting…" : "Life drafted this").font(.meta)
                     .foregroundStyle(Palette.muted)
                 Button {
-                    guard let decision, decision.canHandEdit else { return }
+                    guard draft.canHandEdit else { return }
                     life.asks.beginDraftEdit(
                         .init(
-                            ref: draft.decision, title: AskLook(decision: decision).title(fallback: chat.name),
-                            matter: decision.conversationMatter, kind: .byHand(original: draft.bubbles)),
+                            ref: draft.decision, title: chat.name, matter: draft.matter,
+                            kind: .byHand(original: draft.bubbles)),
                         in: target)
                 } label: {
                     VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
@@ -187,7 +184,7 @@ struct ChatPageSends: View {
                 .disabled(isRedrafting)
                 .accessibilityHint("Change it before it goes")
                 if let failure { Text("Not sent: \(failure)").font(.meta).foregroundStyle(Palette.flag) }
-                options(of: draft, decision: decision, canAnswer: canAnswer)
+                options(of: draft, canSend: canSend, isMuted: isRedrafting)
                     .padding(.top, Metrics.Spacing.xs)
                     .transition(.opacity)
             }
@@ -204,20 +201,23 @@ struct ChatPageSends: View {
         return "Sending \(min(handed + 1, count)) of \(count)…"
     }
 
-    /// Every option of its card, the one that sends filled, then "See card".
-    private func options(
-        of draft: LifeConnector.ChatPage.Draft, decision: Decision?, canAnswer: Bool
-    ) -> some View {
+    /// Every option of its card, from the page's own draft (no `read_thread` needed), the one that sends filled, then
+    /// "See card". Only the one that sends waits on the chat's network (`canSend`); the others on Life alone.
+    private func options(of draft: LifeConnector.ChatPage.Draft, canSend: Bool, isMuted: Bool) -> some View {
         EditChips(edits: []) {
-            ForEach(decision?.options ?? [], id: \.id) { option in
-                QuietChip(option.label, isMuted: option.outgoing != true, isPrimary: option.outgoing == true) {
+            ForEach(draft.options ?? [], id: \.id) { option in
+                let isOutgoing = option.outgoing == true
+                let request = AnswerRequest(ref: draft.decision, options: [option.id])
+                QuietChip(option.label, isMuted: !isOutgoing, isPrimary: isOutgoing) {
                     Task {
                         _ = await sends.answerDraft(
-                            .card(AnswerRequest(ref: draft.decision, options: [option.id])), ref: draft.decision)
+                            isOutgoing ? .card(request) : .sendsNothing(request), ref: draft.decision)
                     }
                 }
                 .fixedSize()
-                .disabled(!canAnswer || life.state(of: .answer(ref: draft.decision)).isRunning)
+                .disabled(
+                    isMuted || (isOutgoing ? !canSend : life.isOutOfReach)
+                        || life.state(of: .answer(ref: draft.decision)).isRunning)
             }
             QuietChip("See card", isMuted: true) {
                 door.open(.ask(.ref(draft.decision, origin: nil, client: nil)))

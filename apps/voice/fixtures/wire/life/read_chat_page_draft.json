@@ -45,8 +45,22 @@
     "bubbles": ["Perfect, see you there"],
     "by": "agent",
     "decision": "dec_000000000001",
+    "matter": "mat_000000000001",
     "notSent": null,
     "onMessage": "whatsapp:33600000001@s.whatsapp.net/2",
+    "options": [
+      {
+        "id": "send",
+        "label": "Send",
+        "outgoing": true
+      },
+      {
+        "id": "drop",
+        "label": "Don't send",
+        "outgoing": null
+      }
+    ],
+    "reaction": null,
     "remainderOf": null,
     "translations": null
   },

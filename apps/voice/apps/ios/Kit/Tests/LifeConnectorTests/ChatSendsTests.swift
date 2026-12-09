@@ -372,6 +372,28 @@ private typealias Flag = Box<Bool>
     #expect(answers.value == 0)
 }
 
+/// Pick P6: the chat's network down mutes only what touches it. "Don't send" and "Later" still answer while Life is in
+/// reach; Send waits; Life out of reach mutes both.
+@Test @MainActor func aNetworkDownMutesOnlyTheAnswersThatSend() async throws {
+    let life = FakeLife()
+    let down = try wireText("life/read_chat_page.json").replacingOccurrences(
+        of: #""state": "ok""#, with: #""state": "down""#)
+    life.paged = { _ in down }
+    let outOfReach = Flag(false)
+    let store = await messaging(life, outOfReach: outOfReach)
+    let answered = Box<[AnswerRequest]>([])
+    store.answer = { request in
+        answered.value.append(request)
+        return .idle
+    }
+    let later = AnswerRequest(ref: "dec_1", options: ["later"])
+    #expect(await store.answerSend(.card(AnswerRequest(ref: "dec_1", options: ["send"])), in: page) == .outOfReach)
+    #expect(await store.answerSend(.sendsNothing(later), in: page) == .answered(ref: "dec_1", .idle))
+    outOfReach.value = true
+    #expect(await store.answerSend(.sendsNothing(later), in: page) == .outOfReach)
+    #expect(answered.value == [later])
+}
+
 /// The typed card asked through the entry: its `typed` part, seen up to the page's message with the others of that
 /// second the page showed; then Send answered on the ref it returned (never `ask` or `tell`).
 @Test @MainActor func aTypedSendAsksItsCardThenAnswersTheRefItReturned() async throws {

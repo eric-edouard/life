@@ -287,7 +287,7 @@ struct ChatComposer: View {
     private func sendDraft(_ submission: ThreadAsks.DraftEditSubmission) {
         guard submission.isComplete else { return }
         let ref = submission.edit.ref
-        let option = life.asks.ask(ref)?.decision?.options.first { $0.outgoing == true }?.id ?? TypedCard.send
+        let option = page.read.value?.draft.flatMap { $0.decision == ref ? $0.sendOption : nil } ?? TypedCard.send
         let isChanged = if case .byHand(let original) = submission.edit.kind { original != submission.words } else { true }
         if !isChanged { life.asks.cancelDraftEdit(in: target) }
         Task {

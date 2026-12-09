@@ -477,9 +477,19 @@ function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
         bubbles: draftBubblesOf(card),
         by: "agent" as const,
         decision: card.id,
+        // The matter his words on it go to while he changes it (its worker hears them); none off a matter.
+        matter: card.matter ?? null,
         // A remainder card: the answered card whose bubbles stopped, and why the rest was not sent.
         notSent: card.stoppedWhy ?? null,
         onMessage: card.draft?.onMessage ?? null,
+        // Its answers, drawn under it with no `read_thread` (a cold launch, a remainder card no thread shows).
+        options: card.options.map((o) => ({
+          id: o.id,
+          label: o.label,
+          outgoing: o.outgoing ?? null,
+        })),
+        // A reaction has no words to change.
+        reaction: card.draft?.reaction ?? null,
         remainderOf: card.remainderOf ?? null,
         // Its translation into his memory language, one per bubble; none when its words need none.
         translations:
