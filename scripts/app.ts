@@ -123,7 +123,7 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
   <key>SUPublicEDKey</key><string>${process.env.LIFE_SPARKLE_KEY ?? ""}</string>
   <key>NSContactsUsageDescription</key><string>Life reads your contacts to know who wrote to you.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Life writes what happened as past events, when you turn that on.</string>
-  <key>NSAppleEventsUsageDescription</key><string>Life keeps the apps it archives open.</string>
+  <key>NSAppleEventsUsageDescription</key><string>TODO: Life controls Messages when you send or check iMessage, and keeps the apps it archives open.</string>
   <key>NSPhotoLibraryUsageDescription</key><string>Life looks at your photos only for a project you started.</string>
 </dict></plist>
 `;

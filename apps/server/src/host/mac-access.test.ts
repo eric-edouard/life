@@ -53,6 +53,7 @@ const helperSays = (s: Record<string, string>) =>
   );
 const ALL_DONE = {
   accessibility: "done",
+  automation: "done",
   calendars: "done",
   contacts: "done",
   photos: "done",
@@ -248,14 +249,15 @@ test("Check Messages: Accessibility off is shown on his Mac and nothing runs; on
     return Promise.resolve([]);
   };
   helperSays({ ...ALL_DONE, accessibility: "missing" });
-  expect(await startMessagesAutomationCheck(undefined, prove)).toBeUndefined();
+  expect(await startMessagesAutomationCheck(undefined, prove)).toEqual({
+    asked: "accessibility",
+  });
   await untilAsked();
   expect(await Bun.file(ASKED).text()).toBe("--of=accessibility\n");
   expect(handled).toEqual([]);
   helperSays(ALL_DONE);
-  expect(
-    await (await startMessagesAutomationCheck(undefined, prove))?.proof
-  ).toEqual([]);
+  const result = await startMessagesAutomationCheck(undefined, prove);
+  expect("proof" in result && (await result.proof)).toEqual([]);
   expect(handled).toHaveLength(1);
 });
 
@@ -275,7 +277,23 @@ test("his off on the Mac's tile: no act on and no check asked again after a macO
     testRows: ["imessage:row-1"],
   });
   expect(JSON.parse(said ?? "")).toEqual({
+    accessibility: "done",
     acts: [],
+    automation: "done",
     isStale: false,
   });
+});
+
+test("imessage-automation-explicit-grant: Automation off is requested by the permissions helper before any live test", async () => {
+  helperSays({ ...ALL_DONE, automation: "missing" });
+  let proved = false;
+  expect(
+    await startMessagesAutomationCheck(undefined, () => {
+      proved = true;
+      return Promise.resolve([]);
+    })
+  ).toEqual({ asked: "automation" });
+  await untilAsked();
+  expect(await Bun.file(ASKED).text()).toBe("--of=automation\n");
+  expect(proved).toBe(false);
 });

@@ -6,6 +6,7 @@
 /** What Life checks silently for an access card's step: a permission of Life's, Full Disk Access, or free disk space. A permission requirement is Full Disk Access alone. */
 export const ACCESS_CHECKS = [
   "accessibility",
+  "automation",
   "calendars",
   "contacts",
   "disk_free",
