@@ -88,7 +88,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   there withdraws the card (life#731).
 - One draft per card: a batch card is not built (`docs/glossary.md`, "batch send").
 - One open draft per chat (`memory/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
-  card; a send his answer started holds its chat until it ends.
+  card (his own word does: his app, or the main session on his ask, `withdrawDecision`); a send his answer started holds its chat until it ends.
 - Agents hold no send tool, and the send guard refuses their own sends (`desk/runtimes/send-guard.ts`). A session in his own app
   sends only this way too: it asks the card as `owner` and answers it once he approved the exact text in that chat,
   never by typing in another app.

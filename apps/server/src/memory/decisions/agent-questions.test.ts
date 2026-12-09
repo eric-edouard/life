@@ -9,6 +9,7 @@ import {
 import { appendFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DAY, HOUR, MIN } from "../../core/clock";
+import { OWNER_ASKER } from "../../core/names";
 import { isSendable, type StoredDraft } from "../draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "../draft-send";
@@ -82,13 +83,21 @@ test("an answer is option ids, or none with his words; an unknown option is refu
   expect(agentQuestionsNow(NOW)[0]?.answer?.note).toBe("Ask Ana first");
 });
 
-test("only its asker withdraws a decision, while it is open", async () => {
+test("only its asker or his own word withdraws a decision, while it is open", async () => {
   const { id } = await requestDecision("planner", ask(), NOW);
   await expect(
     requestDecision("other", { why: "done", withdraw: id }, NOW)
   ).rejects.toThrow("another agent");
   await requestDecision("planner", { why: "Kit cancelled", withdraw: id }, NOW);
   expect(stateOf(id)).toBe("withdrawn");
+  // His own word closes another asker's card: "close the cards whose deadline passed" (case parity-close-expired-cards).
+  const { id: stale } = await requestDecision("planner", ask(), NOW);
+  await requestDecision(
+    OWNER_ASKER,
+    { why: "Its deadline passed", withdraw: stale },
+    NOW
+  );
+  expect(stateOf(stale)).toBe("withdrawn");
   await expect(
     answerAgentQuestion(id, ["yes"], undefined, { now: NOW })
   ).rejects.toThrow("withdrawn");
