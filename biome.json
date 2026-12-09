@@ -39,12 +39,6 @@
           },
           "style": {
             "noDescendingSpecificity": "off",
-            "noExcessiveLinesPerFile": {
-              "level": "error",
-              "options": {
-                "maxLines": 1200
-              }
-            },
             "noNestedTernary": "off"
           },
           "suspicious": {

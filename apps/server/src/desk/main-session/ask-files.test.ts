@@ -299,8 +299,9 @@ test("a sweep with nothing deleted, uploaded or due since its last reads no file
   expect(stat).toHaveBeenCalledTimes(1);
   stat.mockRestore();
   read.mockRestore();
+  // Deleted a second after the upload: the file's mtime can sit a fraction of a millisecond past `new Date()`.
   db.run("update thread_entry set deleted_at = ? where id = ?", [
-    new Date().toISOString(),
+    new Date(fs.statSync(askFilePathOf(id)).mtimeMs + 1000).toISOString(),
     entry,
   ]);
   expect(sweepAskFiles(db)).toBe(1);

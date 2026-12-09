@@ -1,7 +1,9 @@
 // The prompt catalog (docs/glossary.md): every prompt Life sends a model or an agent, grouped, with when it runs and
 // what a call puts around it, written to docs/prompts.md. Only what code can't derive is written here; versions,
-// paths, params, parts, callers and the text are read from prompts/ and apps/. `prompts-doc.test.ts` keeps both true.
-import { readdirSync, readFileSync } from "node:fs";
+// paths, params, parts, callers and the text are read from prompts/ and apps/. `prompts-doc.test.ts` keeps both true,
+// and checks that every name the hand-written text puts in backticks (a file, a function, a setting, a night step, a
+// command) is still in the code.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
@@ -109,7 +111,7 @@ export const CATALOG: Record<string, Entry> = {
   "first-turn": {
     frame: "brief",
     input:
-      "Parts on: who gave it (`desk` or `owner`), his mode on the matter (`out`, `prepare`, `tell`), and for a one-off project `oneOff`, `readTalk`, `notes`. Fills: the goal, his thread entry, the notes, the playbook's path.",
+      "Parts on: who gave it (`desk` or `owner`) and his mode on the matter (`out`, `prepare`, `tell`); its one-off project parts are never on. Fills: the goal and the notes (both empty), the playbook's path.",
     subgroup: "Briefs",
     when: "An assignment's first turn, in its packet (`firstTurnOf`, `desk/assignments/first-turns.ts`).",
   },
@@ -330,6 +332,12 @@ export const readPromptFiles = (): PromptFile[] =>
       : [];
   });
 
+/** Life's code: `apps/`, tests and dependencies left out. */
+const readCodeFiles = () =>
+  repoFiles(LIFE_CODE_DIR, ["apps"], [".ts"]).filter(
+    (f) => !(f.endsWith(".test.ts") || f.includes("/node_modules/"))
+  );
+
 interface Call {
   file: string;
   line: number;
@@ -343,20 +351,104 @@ interface Call {
  * gone fails on its own.
  */
 export const readPromptCalls = (): Call[] =>
-  repoFiles(LIFE_CODE_DIR, ["apps"], [".ts"])
-    .filter((f) => !(f.endsWith(".test.ts") || f.includes("/node_modules/")))
-    .flatMap((file) =>
-      readFileSync(join(LIFE_CODE_DIR, file), "utf8")
-        .split("\n")
-        .flatMap((text, i) =>
-          [...(COMMENT.test(text) ? [] : text.matchAll(CALL))].map((m) => ({
-            file,
-            line: i + 1,
-            name: m[1] as string,
-            version: Number(m[2] ?? 0),
-          }))
-        )
-    );
+  readCodeFiles().flatMap((file) =>
+    readFileSync(join(LIFE_CODE_DIR, file), "utf8")
+      .split("\n")
+      .flatMap((text, i) =>
+        [...(COMMENT.test(text) ? [] : text.matchAll(CALL))].map((m) => ({
+          file,
+          line: i + 1,
+          name: m[1] as string,
+          version: Number(m[2] ?? 0),
+        }))
+      )
+  );
+
+/** What the catalog's backticked names are checked against: the code's words, the night's steps, the files there are. */
+interface CodeNames {
+  hasFile: (path: string) => boolean;
+  nightSteps: Set<string>;
+  words: Set<string>;
+}
+
+/** A night step as `host/nightly.ts` names it: `steps.at = "…"` or `steps.step("…", …)`. */
+const NIGHT_STEP = /steps\.(?:at = |step\()"([^"]+)"/g;
+const CODE_WORD = /[A-Za-z_][\w-]*/g;
+const BACKTICKED = /`([^`]+)`/g;
+const PATH = /^[\w./-]+\.(?:md|ts)$/;
+const IDENTIFIER = /^[A-Za-z_][\w.]*$/;
+const COMMAND_WORD = /^[a-z][\w-]*$/;
+const NIGHT_STEP_NAMED = /Night step `([^`]+)`/g;
+
+/** The code's names: every word of `apps/` (tests left out), the night's steps, and where a path in the catalog may live. */
+export const readCodeNames = (): CodeNames => {
+  const code = readCodeFiles().map((f) =>
+    readFileSync(join(LIFE_CODE_DIR, f), "utf8")
+  );
+  const nightly = readFileSync(
+    join(LIFE_CODE_DIR, "apps/server/src/host/nightly.ts"),
+    "utf8"
+  );
+  return {
+    hasFile: (path) =>
+      ["", "apps/server/src", "prompts", "scripts"].some((dir) =>
+        existsSync(join(LIFE_CODE_DIR, dir, path))
+      ),
+    nightSteps: new Set(
+      [...nightly.matchAll(NIGHT_STEP)].map((m) => m[1] as string)
+    ),
+    words: new Set(code.flatMap((text) => text.match(CODE_WORD) ?? [])),
+  };
+};
+
+/** Whether one backticked name is still in the code: a file that exists, a word the code writes, a night step, or a
+ * `life …` command whose words the code writes. Anything else (`{{owner}}`, `<context>`) names no code. */
+const isNameInCode = (name: string, code: CodeNames) => {
+  if (code.nightSteps.has(name)) {
+    return true;
+  }
+  if (PATH.test(name)) {
+    return code.hasFile(name);
+  }
+  if (name.startsWith("life ")) {
+    return name
+      .split(" ")
+      .slice(1)
+      .filter((w) => COMMAND_WORD.test(w))
+      .every((w) => code.words.has(w));
+  }
+  if (IDENTIFIER.test(name)) {
+    return name.split(".").every((w) => code.words.has(w));
+  }
+  return !name.includes(" ");
+};
+
+/** Each backticked name of the catalog's hand-written text (an entry's `when` and `input`, a frame's lines) that the
+ * code no longer has, and each "Night step `x`" that names no step of the night: one line each. */
+export const catalogNameProblemsOf = (
+  catalog: Record<string, Pick<Entry, "input" | "when">>,
+  code: CodeNames
+) => [
+  ...[
+    ...Object.entries(FRAMES).map(([key, f]): [string, string] => [
+      `${key} frame`,
+      [f.title, f.before, f.after].join(" "),
+    ]),
+    ...Object.entries(catalog).map(([name, e]): [string, string] => [
+      name,
+      `${e.when} ${e.input}`,
+    ]),
+  ].flatMap(([name, text]) => [
+    ...[...text.matchAll(BACKTICKED)]
+      .map((m) => m[1] as string)
+      .filter((n) => !isNameInCode(n, code))
+      .map((n) => `${name}: names \`${n}\`, which the code doesn't have`),
+    ...[...text.matchAll(NIGHT_STEP_NAMED)]
+      .map((m) => m[1] as string)
+      .filter((n) => !code.nightSteps.has(n))
+      .map((n) => `${name}: night step \`${n}\` is not a step of the night`),
+  ]),
+];
 
 const versionText = (v: number) => (v === 0 ? "unversioned" : `v${v}`);
 
@@ -478,7 +570,8 @@ export const promptsDoc = (
     "",
     "Reference: every prompt Life sends a model or an agent, by group, with when it runs and what a call puts around it.",
     "Generated by `bun scripts/prompts-doc.ts` from its catalog, `prompts/` and the code; `bun run check` fails when",
-    "this page is stale, a prompt has no catalog entry, the code names a prompt with no file, or no code names a prompt's latest version.",
+    "this page is stale, a prompt has no catalog entry, the code names a prompt with no file, no code names a prompt's latest version,",
+    "or the catalog's text names a file, function, setting, night step or command the code no longer has.",
     "",
     "## How a prompt reaches the model",
     "",
