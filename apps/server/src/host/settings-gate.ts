@@ -83,8 +83,8 @@ async function readVoiceSettings(): Promise<
 > {
   try {
     const [switches, vocabulary] = await Promise.all([
-      call("/switches", 10) as Promise<Record<string, unknown>>,
-      call("/vocabulary", 10) as Promise<{ terms: string[] }>,
+      call("/switches", { timeoutS: 10 }) as Promise<Record<string, unknown>>,
+      call("/vocabulary", { timeoutS: 10 }) as Promise<{ terms: string[] }>,
     ]);
     return { ...switches, vocabulary: vocabulary.terms };
   } catch {
@@ -141,10 +141,20 @@ async function writeVoice(
   }
   try {
     if (Object.keys(switches).length > 0) {
-      await writeVoiceServer("PUT", "/switches", switches);
+      await writeVoiceServer({
+        body: switches,
+        method: "PUT",
+        path: "/switches",
+        timeoutS: 10,
+      });
     }
     if (terms !== undefined) {
-      await writeVoiceServer("PUT", "/vocabulary", { terms });
+      await writeVoiceServer({
+        body: { terms },
+        method: "PUT",
+        path: "/vocabulary",
+        timeoutS: 10,
+      });
     }
   } catch (e) {
     throw new Error(

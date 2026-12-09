@@ -78,6 +78,7 @@ export const VOICE_SERVER_WRITES = [
   "POST /naming-queue/answer",
   "POST /notifications",
   "PUT /switches",
+  "PUT /vocabulary",
 ];
 // Twin of the voice server's `opening` (apps/voice/apps/server/src/app.ts): a `{param}` is one path segment. Copied, since
 // Life reads the voice server only through its contract.
