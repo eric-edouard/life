@@ -640,7 +640,9 @@ test("read_voice_note_words resolves an iMessage voice note's chat from its guid
   setSettings({ voice: { url: "https://voice.example" } });
   process.env.VOICE_TOKEN = "made-up-token";
   const fetch = spyOn(globalThis, "fetch").mockImplementation((() =>
-    Promise.resolve(Response.json(heard))) as typeof globalThis.fetch);
+    Promise.resolve(
+      Response.json(heard)
+    )) as unknown as typeof globalThis.fetch);
   try {
     expect(
       await answerOf("read_voice_note_words", {
