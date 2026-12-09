@@ -19,9 +19,9 @@ extension Setup {
 
   /// Recomputes only the server's language rule; hardware is read once in `start()`.
   func readLanguageMode() async {
-    guard let mac else { return }
     let selected = langs
-    let mode = await Helper.languageMode(languages: selected.sorted(), capable: mac.capable)
+    languageMode = nil
+    let mode = await Helper.languageMode(languages: selected.sorted(), capable: mac?.capable ?? false) ?? .scribe
     guard !Task.isCancelled, langs == selected else { return }
     languageMode = mode
     modeLanguages = selected

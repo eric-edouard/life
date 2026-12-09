@@ -72,7 +72,6 @@ export const VOICE_SERVER_READS = {
   "GET /recorded": "reader",
   "GET /speakers/voices": "reader",
   "GET /spending": "reader",
-  "GET /status": "reader",
   "GET /status/live": "reader",
   "GET /switches": "device",
   "GET /transcription-jobs/{id}/transcript": "reader",

@@ -1,7 +1,8 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
-import { clock } from "../core/clock";
+// biome-ignore lint/performance/noNamespaceImport: the replay test freezes Life's clock
+import * as lifeClock from "../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as fileTrigger from "../core/file-trigger";
 import { appendJsonl } from "../core/files";
@@ -377,7 +378,10 @@ test("outside-agent-wait: waiting holds again from the cursor it reached until a
 
 // Regression case: event-replay-max-age.
 test("event-replay-max-age: age filtering advances old pages, keeps the boundary and reports a held gap", async () => {
-  const now = clock().getTime();
+  const now = Date.parse("2026-01-02T03:04:05Z");
+  const frozen = spyOn(lifeClock, "clock").mockImplementation(
+    () => new Date(now)
+  );
   const item = (id: string, at: number) => ({
     data: {},
     eventId: id,
@@ -446,5 +450,6 @@ test("event-replay-max-age: age filtering advances old pages, keeps the boundary
     );
   } finally {
     read.mockRestore();
+    frozen.mockRestore();
   }
 });

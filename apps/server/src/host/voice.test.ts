@@ -403,15 +403,15 @@ test("only his own Life's helper reads voice's secrets: a checkout or a second L
   try {
     // A test's data is a second Life.
     expect(pairTokenOf(true)).toBeUndefined();
-    await call("/status");
+    await call("/status/live");
     const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
     try {
       // A checkout's `bun life`, his own data or not.
       expect(pairTokenOf()).toBeUndefined();
       expect(pairTokenOf(true)).toBe("device");
-      await call("/status");
+      await call("/status/live");
       chmodSync(VOICE_SECRETS, 0o640);
-      await expect(call("/status")).rejects.toThrow("readable by others");
+      await expect(call("/status/live")).rejects.toThrow("readable by others");
     } finally {
       own.mockRestore();
     }
