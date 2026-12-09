@@ -342,7 +342,7 @@ test("the contract: his own Life's agent is told the Mac is its own; a second Li
       "every question or decision that needs Test's answer goes as a card"
     );
     expect(text).toContain("never a question left in the chat");
-    expect(text).toContain("An `arrival.confirmed` event");
+    expect(text).toContain("A `matter.woke` event is news on a matter you hold");
     expect(text).toContain("Test's own commitment");
     expect(text).toContain(
       "Write a card's `context` in Markdown: why you ask, why this draft, what you tried"

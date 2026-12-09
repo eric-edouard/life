@@ -59,7 +59,7 @@ test("with every part on, each prompt keeps its own name", () => {
 const BRIEFS = new Set([
   "caretaker-brief.v1",
   "caretaker-first-turn.v1",
-  "desk-brief.v2",
+  "desk-brief.v3",
   "first-turn.v1",
   "life-work-opening.v1",
   "main-session-steer.v1",
