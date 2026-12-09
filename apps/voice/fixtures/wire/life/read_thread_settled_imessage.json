@@ -100,15 +100,17 @@
             "ref": "person:inf_kit"
           }
         },
+        "lifeLinks": [],
+        "added": null,
         "answer": {
           "at": "2026-11-18T10:00:00.000Z",
           "note": null,
           "options": ["send"]
         },
-        "lifeLinks": [],
         "rate": {
           "mark": null
         },
+        "ran": null,
         "sent": {
           "at": "2026-11-18T10:00:00.000Z"
         },

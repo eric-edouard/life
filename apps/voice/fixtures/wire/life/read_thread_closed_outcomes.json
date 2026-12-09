@@ -1,0 +1,138 @@
+{
+  "earlier": null,
+  "items": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "decision": {
+        "said": null,
+        "since": null,
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:00:00.000Z",
+        "clips": [],
+        "context": "A made-up reason to ask.",
+        "deadline": "2026-11-18T10:00:00.000Z",
+        "draft": {
+          "channel": "whatsapp",
+          "text": "Can you come Friday?",
+          "to": "Kit Moreau",
+          "chat": "155@s.whatsapp.net",
+          "recent": [
+            {
+              "at": "2026-11-18T10:00:00.000Z",
+              "sender": {
+                "kind": "person",
+                "name": "Kit Moreau",
+                "ref": "person:inf_kit"
+              },
+              "text": "Are you around this week?",
+              "timeZone": "Africa/Lagos"
+            }
+          ]
+        },
+        "goal": null,
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "send",
+            "label": "Send it",
+            "outgoing": true,
+            "takes": null,
+            "icon": "send"
+          },
+          {
+            "id": "wait",
+            "label": "Wait",
+            "takes": null
+          },
+          {
+            "icon": "drop",
+            "id": "drop",
+            "label": "Drop",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "send",
+        "replaces": null,
+        "revised": null,
+        "revision": null,
+        "question": "Send Kit the message?",
+        "ref": "dec_000000000001",
+        "ridesOn": {
+          "matterIds": [],
+          "matters": 0,
+          "observations": 0,
+          "pages": 0
+        },
+        "subject": null,
+        "title": "Ask Kit",
+        "confirm": [],
+        "head": {
+          "name": "Kit Moreau",
+          "network": "WhatsApp"
+        },
+        "networkIdentity": {
+          "chat": "155@s.whatsapp.net",
+          "handle": "+155",
+          "network": "WhatsApp",
+          "newest": null,
+          "openUrl": null,
+          "shownName": "Kit Moreau",
+          "party": {
+            "kind": "person",
+            "name": "Kit Moreau",
+            "ref": "person:inf_kit"
+          }
+        },
+        "lifeLinks": [],
+        "added": {
+          "at": "2026-11-18T10:00:00.000Z",
+          "eventId": "ev-made-up"
+        },
+        "answer": {
+          "at": "2026-11-18T10:00:00.000Z",
+          "note": null,
+          "options": ["wait"]
+        },
+        "rate": {
+          "mark": null
+        },
+        "ran": {
+          "at": "2026-11-18T10:00:00.000Z",
+          "runId": "run-made-up"
+        },
+        "sent": null,
+        "undo": null,
+        "withdrawn": null
+      },
+      "isOpen": false,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000001",
+      "state": "settled",
+      "timeZone": "Africa/Lagos"
+    }
+  ],
+  "opening": {
+    "asks": [],
+    "greeting": "Hi. Nothing's waiting on you.",
+    "parts": []
+  },
+  "version": "fixed"
+}

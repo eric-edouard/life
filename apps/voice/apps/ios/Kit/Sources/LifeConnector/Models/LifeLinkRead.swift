@@ -221,16 +221,15 @@ public enum LifeLinkRead: Sendable, Equatable {
     }
 
     /// Finalizes a notification resolution after the targeted push lookup did not return an open card and the parallel
-    /// thread refresh completed: honors an authoritative targeted `.notFound` before consulting stale cached state,
-    /// preserves a positively matched undecodable card (`.unreadableCard`) even when the thread read succeeded while
-    /// dropping that card, accepts a thread ref only when the thread refresh succeeded, and falls back to
-    /// `combineNotificationMiss`.
+    /// thread refresh completed: honors an authoritative targeted `.notFound`, preserves a positively matched
+    /// undecodable card (`.unreadableCard`) even when the thread read succeeded while dropping that card, accepts a
+    /// thread ref only when the thread refresh succeeded, and falls back to `combineNotificationMiss`: never a cached
+    /// card, which a newer read may have removed (the tap's own `notifiedAsk` already showed one at once).
     public static func finalizeNotificationMiss(
         targeted: DecisionNotification.Lookup,
         thread: ReadOutcome,
         threadRef: String?,
-        threadUnreadable: Bool = false,
-        cachedRef: String?
+        threadUnreadable: Bool = false
     ) -> Resolution {
         if case .stalePairing = thread { return .stalePairing }
         if case .notFound = targeted { return .notFound }
@@ -238,7 +237,6 @@ public enum LifeLinkRead: Sendable, Equatable {
         if case .unreadableCard(let message) = targeted { return .failed(message) }
         if case .succeeded = thread, threadUnreadable { return .failed("Couldn’t read this card.") }
         if case .succeeded = thread { return .notFound }
-        if let cachedRef { return .ask(cachedRef) }
         return combineNotificationMiss(targeted: targeted, thread: thread)
     }
 
