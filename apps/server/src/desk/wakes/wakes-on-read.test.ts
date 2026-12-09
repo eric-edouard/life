@@ -152,6 +152,7 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
     {
       calls: true,
       chat: { app: "whatsapp", group: false, name: "Test Ben" },
+      fromHim: false,
       kind: "message",
     },
     {
