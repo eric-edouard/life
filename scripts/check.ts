@@ -71,7 +71,6 @@ const testStep = (paths: string[]) => [
 const TEST_ROOTS = [
   "./apps/server/src/",
   "./scripts/",
-  "./apps/edge/",
   "./apps/web-relay/",
   "./apps/design/",
 ];

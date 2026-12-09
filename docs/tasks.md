@@ -303,7 +303,7 @@ permission. Each tool's description says what it is for, within 600 characters (
   arguments (`tool()` validates them itself) are logged as `mcp.call` with `error`. Nothing reads a response back.
 - **Origin:** this Mac's loopback (`http://127.0.0.1:46200`) unless a tunnel set one, worked out at read and never
   written (`connector`, `host/http/http.ts`); the iPhone app reaches it from anywhere through the Mac link. A tunnel's: the Mac's tailnet name (`bun life connect`; `--public` through Tailscale Funnel for ChatGPT and
-  Claude.ai, `apps/server/src/host/http/tailscale.ts`), or the owner's edge Worker until #137 (`docs/architecture.md`). Docs write it as
+  Claude.ai, `apps/server/src/host/http/tailscale.ts`), or the web address (`host/http/web-address.ts`). Docs write it as
   `<your connector origin>`.
 
 ## The only sends

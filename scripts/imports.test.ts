@@ -481,7 +481,7 @@ test("a file over 800 lines never grows: its cap in CAPS is its length, lowered 
     ...repoFiles(LIFE_CODE_DIR, ["apps"], [".swift", ".kt", ".py"]),
     ...repoFiles(
       LIFE_CODE_DIR,
-      ["apps/design", "apps/edge", "apps/server/src/host/windows/setup"],
+      ["apps/design", "apps/server/src/host/windows/setup"],
       [".ts", ".tsx", ".js"]
     ),
   ].map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const);

@@ -4,7 +4,6 @@
     "scripts/*.ts",
     "assets/**/*.js",
     "assets/**/*.css",
-    "apps/edge/*.ts",
     "apps/web-relay/relay.ts",
     "apps/web-relay/cli.ts",
     "apps/voice/apps/server/fixtures/fake-restic.ts",
