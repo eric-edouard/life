@@ -129,7 +129,7 @@ struct RootView: View {
             }
         }
         // Focus the single persistent AskField when entering draft-edit mode, and dismiss keyboard when leaving it.
-        .onChange(of: life.asks.draftEdit) { old, edit in
+        .onChange(of: life.asks.draftEdit()) { old, edit in
             if edit != nil {
                 isAsking = true
             } else if old != nil {
@@ -139,7 +139,7 @@ struct RootView: View {
         .onChange(of: door.fieldPages.map(\.id)) {
             // Any screen opened or closed ends naming: the field never answers an ask he no longer sees.
             life.asks.naming = nil
-            guard let edit = life.asks.draftEdit else { return }
+            guard let edit = life.asks.draftEdit() else { return }
             if case .ask(let presentation) = door.topField {
                 let topRef: String? =
                     switch presentation.kind {
@@ -382,22 +382,23 @@ struct RootView: View {
         // While naming or editing a draft, the field binds directly to `ThreadAsks`'s own state (`namingWords` /
         // `draftEditWords`) so the visible text has one owner and is never cleared until accepted or cancelled.
         let isNaming = life.asks.naming != nil
-        let isEditingDraft = life.asks.draftEdit != nil
+        let isEditingDraft = life.asks.draftEdit() != nil
         let fieldText: Binding<String> =
             if isNaming {
                 Binding(get: { life.asks.namingWords }, set: { life.asks.namingWords = $0 })
             } else if isEditingDraft {
-                Binding(get: { life.asks.draftEditWords }, set: { life.asks.draftEditWords = $0 })
+                Binding(get: { life.asks.draftEditWords() }, set: { life.asks.setDraftEditWords($0) })
             } else {
                 $text
             }
         return AskField(
+            owner: ComposerOwner.current(door: door, life: life),
             text: fieldText,
             attachments: $attachments, canAttach: !isNaming, isWorking: thread.isWorking && !isNaming,
             isSpeaking: $isSpeaking,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
-            draftEdit: life.asks.draftEdit,
+            draftEdit: life.asks.draftEdit(),
             send: isNaming
                 ? {
                     let target = life.pairedLife

@@ -34,6 +34,8 @@ final class LifeStore {
     let parties: PartyBook
     /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
     let messaging: MessagingStore
+    /// Each chat page's composer, by chat: the one copy its field, `messaging` and RootView read.
+    let composers = ComposerStore<AskAttachment>()
 
     /// What an action acts on: the store makes every key itself, so a screen asks for the state of what it shows.
     nonisolated enum ActionKey: Hashable, Sendable {
@@ -483,6 +485,7 @@ final class LifeStore {
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()
         messaging.startOver()
+        composers.startOver()
         runs.startOver(pairing: parties.generation.current)
     }
 

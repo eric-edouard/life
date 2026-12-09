@@ -76,7 +76,7 @@ struct AskFullScreenView: View {
 
     private var isEditingThisDraft: Bool {
         guard let ref = ask?.ref ?? activeRef else { return false }
-        return life.asks.draftEdit?.ref == ref
+        return life.asks.draftEdit()?.ref == ref
     }
 
     private var notificationOrigin: String? {

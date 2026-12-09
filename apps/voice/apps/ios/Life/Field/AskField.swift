@@ -13,17 +13,8 @@ struct FillAsk {
     @MainActor func callAsFunction(_ words: String) { fill(words) }
 }
 
-/// Live identity of the surface currently owning the persistent composer (`AskField`): one source of truth for
-/// text/attachment cleanup, dictation reset, and attachment picker guards, distinguishing a loading Ask overlay from
-/// the main thread while preserving input across a loading-to-resolved transition on the same presentation.
-enum ComposerOwner: Equatable {
-    case thread
-    case ask(UUID, ref: String?)
-    case settled(UUID)
-    case matter(UUID, resolved: Bool)
-    case profile(UUID, resolved: Bool)
-    case naming(String)
-
+extension ComposerOwner {
+    /// Life's field's owner, from Life's pages only (never Messaging's): what a trip to another tab never changes.
     @MainActor static func current(door: OutsideThreadDoor, life: LifeStore) -> Self {
         if let naming = life.asks.naming { return .naming(naming) }
         guard let top = door.topField else { return .thread }
@@ -38,25 +29,6 @@ enum ComposerOwner: Equatable {
         default: return .thread
         }
     }
-
-    /// False while an Ask, Matter, or Profile overlay is still loading or failed to resolve, so Send stays unlit and
-    /// blocked until the presentation can receive a follow-up.
-    var canSend: Bool {
-        switch self {
-        case .ask(_, ref: nil), .matter(_, resolved: false), .profile(_, resolved: false): false
-        default: true
-        }
-    }
-
-    /// True when `self` was a loading overlay that just resolved on the same presentation.
-    func resolvedInto(_ next: Self) -> Bool {
-        switch (self, next) {
-        case (.ask(let a, ref: nil), .ask(let b, ref: .some)): a == b
-        case (.matter(let a, resolved: false), .matter(let b, resolved: true)): a == b
-        case (.profile(let a, resolved: false), .profile(let b, resolved: true)): a == b
-        default: false
-        }
-    }
 }
 
 /// The one persistent field at the bottom of the app (chat, Ask, Matter, Profile): type, or hold the microphone to
@@ -64,8 +36,12 @@ enum ComposerOwner: Equatable {
 /// draft. While Life answers it stays open: empty, its keys are one Stop; with words, Send, which
 /// steers the answer under way (Life takes words sent mid-answer into that turn; the phone never holds them back).
 struct AskField: View {
+    /// What this field speaks to, from its placement: Life's field passes `ComposerOwner.current(door:life:)`, a chat
+    /// page's field its fixed `.chat`, so no owner is computed across tabs.
+    let owner: ComposerOwner
     @Binding var text: String
-    /// Photos and files going with his next ask, shown in the tray over the words.
+    /// Photos and files going with his next ask, shown in the tray over the words; a chat page's field binds its
+    /// `ComposerStore` slot, so an upload ending after he left the page still lands there.
     @Binding var attachments: [AskAttachment]
     /// Whether this send takes files: not his words into a matter's conversation, which takes words only.
     var canAttach = true
@@ -95,8 +71,6 @@ struct AskField: View {
         }
         return contextPrompt ?? "Ask Life or hold to talk"
     }
-
-    private var owner: ComposerOwner { ComposerOwner.current(door: door, life: life) }
 
     private var isDraftEditBusy: Bool {
         guard let ref = draftEdit?.ref else { return false }
@@ -150,7 +124,7 @@ struct AskField: View {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button {
                     let (startPairing, startOwner, target) = (
-                        life.asks.pairing, ComposerOwner.current(door: door, life: life), life.pairedLife
+                        life.asks.pairing, owner, life.pairedLife
                     )
                     door.open(
                         .camera { image in
@@ -170,7 +144,7 @@ struct AskField: View {
             }
             Button {
                 let (startPairing, startOwner, target) = (
-                    life.asks.pairing, ComposerOwner.current(door: door, life: life), life.pairedLife
+                    life.asks.pairing, owner, life.pairedLife
                 )
                 // The menu closes first, so the picture is the screen he was on, not the menu.
                 Task {
@@ -188,7 +162,7 @@ struct AskField: View {
             }
             Button {
                 let (startPairing, startOwner, target) = (
-                    life.asks.pairing, ComposerOwner.current(door: door, life: life), life.pairedLife
+                    life.asks.pairing, owner, life.pairedLife
                 )
                 door.open(
                     .photos(limit: AskAttachment.most - attachments.count) { items in
@@ -207,7 +181,7 @@ struct AskField: View {
             }
             Button {
                 let (startPairing, startOwner, target) = (
-                    life.asks.pairing, ComposerOwner.current(door: door, life: life), life.pairedLife
+                    life.asks.pairing, owner, life.pairedLife
                 )
                 door.open(
                     .filesPicker(types: [.item]) { result in
@@ -236,9 +210,11 @@ struct AskField: View {
 
     /// Takes what he picked, up to the most an ask carries, and starts each upload at once — dropping completions whose
     /// captured pairing or live composer owner has already expired so an earlier pairing's or dismissed/loading card's
-    /// photo never lands in the main chat tray or uploads to a new Mac.
+    /// photo never lands in the main chat tray or uploads to a new Mac. A chat's owner never changes: what he picked
+    /// there lands in that chat's slot, even once he left its page.
     private func add(_ picked: [AskAttachment], pairing: Int, owner startOwner: ComposerOwner, target: PairedLife?) {
-        let currentOwner = ComposerOwner.current(door: door, life: life)
+        let currentOwner: ComposerOwner =
+            if case .chat = startOwner { startOwner } else { ComposerOwner.current(door: door, life: life) }
         guard pairing == life.asks.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
             return
         }
@@ -274,7 +250,8 @@ struct AskField: View {
             }
             switch outcome {
             case .success(let file):
-                life.keepLocalCopy(data, as: file)
+                // A chat's file stays only on Life's Mac (SECURITY S1); his asks' files keep a copy for the thread.
+                if case .chat = owner {} else { life.keepLocalCopy(data, as: file) }
                 attachments[at].sent = file
                 attachments[at].data = nil
             case .failure(let failure): attachments[at].failure = failure.reason
