@@ -306,3 +306,14 @@ test("a sweep with nothing deleted, uploaded or due since its last reads no file
   expect(sweepAskFiles(db)).toBe(1);
   expect(existsSync(askFilePathOf(id))).toBe(false);
 });
+
+test("the sweep's every-poll read of deleted entries uses its index, never a scan of his thread", () => {
+  const plan = db
+    .query<{ detail: string }, []>(
+      "explain query plan select count(*) as n, max(deleted_at) as last from thread_entry where deleted_at is not null"
+    )
+    .all()
+    .map((r) => r.detail)
+    .join("\n");
+  expect(plan).toContain("thread_entry_by_deleted");
+});
