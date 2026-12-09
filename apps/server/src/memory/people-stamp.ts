@@ -26,6 +26,17 @@ const PEOPLE_READS = [
   PERSON_PICTURES_INDEX,
 ];
 
+/** Each lid map's hash, once per map: the map is kept (`readWhatsappLidPhones`) until a store it reads moves. */
+const lidHashes = new WeakMap<Map<string, string>, string>();
+const lidHashOf = (lids: Map<string, string>) => {
+  let hash = lidHashes.get(lids);
+  if (hash === undefined) {
+    hash = Bun.hash(JSON.stringify([...lids])).toString(36);
+    lidHashes.set(lids, hash);
+  }
+  return hash;
+};
+
 /** The people stamp now: it moves whenever one of `readPeople`'s files does, or the lid map it reads (none while WhatsApp is off). */
 export const peopleStampOf = (lids: Map<string, string> = lidPhonesNow()) =>
-  `${readChangeStamp(PEOPLE_READS)}/${Bun.hash(JSON.stringify([...lids])).toString(36)}`;
+  `${readChangeStamp(PEOPLE_READS)}/${lidHashOf(lids)}`;

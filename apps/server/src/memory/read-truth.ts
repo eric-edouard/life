@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { keptReader } from "../core/files";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { git, gitOut } from "../core/proc";
 import { CONTACT_PREFIX, INFERRED_PREFIX } from "../records/observation";
@@ -105,13 +106,15 @@ export function readMeSync(data = OWNER_DATA_DIR) {
 /** What truth/me.md says Life may keep, read now: none when the section or the file is absent. */
 export const readMayKeep = (data = OWNER_DATA_DIR) => readMeSync(data)?.mayKeep;
 
-/** The owner's entry in truth/people.yaml, read synchronously; undefined when absent. */
-export function readOwnerEntry(data = OWNER_DATA_DIR) {
-  const file = join(data, "truth", "people.yaml");
-  return existsSync(file)
+const keptOwnerEntry = keptReader((file) =>
+  existsSync(file)
     ? ownerIn(PeopleFile.parse(parse(readFileSync(file, "utf8"))).people)
-    : undefined;
-}
+    : undefined
+);
+
+/** The owner's entry, kept until people.yaml changes; undefined when absent. */
+export const readOwnerEntry = (data = OWNER_DATA_DIR) =>
+  keptOwnerEntry(join(data, "truth", "people.yaml"));
 
 /** The owner's name, first email and first phone from truth/people.yaml, read synchronously; undefined when absent. */
 export function readOwner(data = OWNER_DATA_DIR) {

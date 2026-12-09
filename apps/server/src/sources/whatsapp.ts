@@ -8,10 +8,10 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { clock, DAY, SECOND } from "../core/clock";
-import { readJson, writeJson } from "../core/files";
+import { keptOver, readJson, writeJson } from "../core/files";
 import { HOME } from "../core/platform";
 import { fieldsOf } from "../core/protobuf";
-import { openReadOnly } from "../core/sqlite";
+import { openReadOnly, readOnlyKept, readStoreStamp } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
@@ -29,6 +29,7 @@ import { type Copied, type Picture, sourceFile } from "./contract";
 import { fromAppleS, toAppleS } from "./imessage";
 import {
   BRIDGES,
+  bridgeDbFile,
   ghostOf,
   ghostPicturesOf,
   localpartOf,
@@ -87,24 +88,17 @@ export function phoneCallOf(details: Uint8Array): {
 }
 
 /** The phone behind each `<lid>@lid` WhatsApp's address book knows (`ContactsV2.sqlite`), as `+<digits>`: none without it. */
+const addressBookOf = (dir: string) => join(dir, "ContactsV2.sqlite");
 function readAddressBookLidPhones(dir: string) {
-  const path = join(dir, "ContactsV2.sqlite");
-  if (!existsSync(path)) {
-    return new Map<string, string>();
-  }
-  const db = openReadOnly(path);
-  try {
-    return new Map(
-      db
-        .query<{ lid: string; phone: string }, []>(
-          "select ZLID as lid, ZPHONENUMBER as phone from ZWAADDRESSBOOKCONTACT where ZLID <> '' and ZPHONENUMBER <> ''"
-        )
-        .all()
-        .map((r) => [r.lid, `+${r.phone.replace(/\D/g, "")}`] as const)
-    );
-  } finally {
-    db.close();
-  }
+  const db = readOnlyKept(addressBookOf(dir));
+  return new Map(
+    db
+      ?.query<{ lid: string; phone: string }, []>(
+        "select ZLID as lid, ZPHONENUMBER as phone from ZWAADDRESSBOOKCONTACT where ZLID <> '' and ZPHONENUMBER <> ''"
+      )
+      .all()
+      .map((r) => [r.lid, `+${r.phone.replace(/\D/g, "")}`] as const)
+  );
 }
 
 /** The phone behind each WhatsApp `<n>@lid` its bridge knows (`whatsmeow_lid_map`), as `+<digits>`: none while the bridge isn't on this Mac. */
@@ -143,15 +137,23 @@ export function whatsappChatKeysOf(
   return [...new Set([chat, ...lids])];
 }
 
+const keptLidPhones = keptOver(
+  (bridges: string, whatsapp: string) =>
+    `${readStoreStamp(addressBookOf(whatsapp))}/${readStoreStamp(bridgeDbFile("whatsapp", bridges))}`,
+  (bridges: string, whatsapp: string) =>
+    new Map([
+      ...readAddressBookLidPhones(whatsapp),
+      ...readBridgeLidPhones(bridges),
+    ])
+);
+
 /**
  * The phone each `@lid` is, from WhatsApp's address book and the bridge (the bridge's word wins): the one map every
- * reader, the copy and `who.ts` take, so a `@lid` is one phone's everywhere (whatsapp-lid-one-phone).
+ * reader, the copy and `who.ts` take, so a `@lid` is one phone's everywhere (whatsapp-lid-one-phone). Kept until either
+ * store moves (`readStoreStamp`); shared, never mutated.
  */
 export const readWhatsappLidPhones = (bridges = BRIDGES, whatsapp = WHATSAPP) =>
-  new Map([
-    ...readAddressBookLidPhones(whatsapp),
-    ...readBridgeLidPhones(bridges),
-  ]);
+  keptLidPhones(bridges, whatsapp);
 
 /** The chat a key is read under, the reverse of `whatsappChatKeysOf` over the same `lids`: a `@lid`'s phone JID when its phone is known, else itself. */
 export const whatsappChatKeyOf = (key: string, lids: Map<string, string>) => {

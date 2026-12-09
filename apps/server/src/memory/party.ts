@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { keptReader } from "../core/files";
 import { MACHINE_DIR } from "../core/platform";
 import type { DirectoryParty } from "../records/truth";
 
@@ -29,16 +30,17 @@ export type PictureIndex = z.infer<typeof PictureIndexFile>["people"];
 /** Each group chat's own picture id, by its chat ref. */
 export type ChatPictureIndex = Record<string, string>;
 
-/** The index as last kept; none before the first keeping, or while an older index's shape stands (rebuilt within the hour). */
-function readIndexFile() {
+const keptIndexFile = keptReader((path) => {
   try {
-    return PictureIndexFile.safeParse(
-      JSON.parse(readFileSync(PERSON_PICTURES_INDEX, "utf8"))
-    ).data;
+    return PictureIndexFile.safeParse(JSON.parse(readFileSync(path, "utf8")))
+      .data;
   } catch {
     return null;
   }
-}
+});
+
+/** The index as last kept (until the file changes, shared); none before the first keeping, or while an older index's shape stands (rebuilt within the hour). */
+const readIndexFile = () => keptIndexFile(PERSON_PICTURES_INDEX);
 
 /** The pictures each person shows, as last kept. */
 export function readPictureIndex(): PictureIndex {

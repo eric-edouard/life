@@ -6,6 +6,7 @@ import { FULL, synapseWith } from "../test-data/matrix-homeserver-fixture";
 import {
   BRIDGES,
   chatPicturesOf,
+  configOf,
   ghostOf,
   readHomeserverRooms,
   readInvitedRooms,
@@ -127,4 +128,14 @@ test("his invites are his memberships still 'invite' at the homeserver; a joined
   expect(
     readInvitedRooms("@owner:life.local", join(BRIDGES, "no-homeserver.db"))
   ).toEqual([]);
+});
+
+test("a bridge's kept config is read again once its file is edited", () => {
+  const dir = join(BRIDGES, "edited");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "config.yaml"), "appservice:\n  port: 1\n");
+  expect(configOf("edited").appservice?.port).toBe(1);
+  writeFileSync(join(dir, "config.yaml"), "appservice:\n  port: 29318\n");
+  expect(configOf("edited").appservice?.port).toBe(29_318);
+  rmSync(dir, { force: true, recursive: true });
 });

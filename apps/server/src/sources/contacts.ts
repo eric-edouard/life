@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { isThere } from "../core/files";
+import { isThere, keptOver } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { APP_DATA } from "../core/platform";
-import { openReadOnly } from "../core/sqlite";
+import { openReadOnly, readOnlyKept, readStoreStamp } from "../core/sqlite";
 import { Birthday } from "../records/fields";
 
 // His Contacts: the Mac's AddressBook databases, opened read-only, never written. Each record is read whole: its name
@@ -153,8 +153,12 @@ const linesBy = (db: Database, sql: string) =>
 
 /** The records of one database that have a phone or an email. */
 function readFrom(file: string): Contact[] {
-  const db = openReadOnly(file);
-  try {
+  const db = readOnlyKept(file);
+  if (!db) {
+    return [];
+  }
+  // One transaction: every table read at one commit.
+  return db.transaction((): Contact[] => {
     const handles = Map.groupBy(
       db
         .query<
@@ -245,9 +249,7 @@ function readFrom(file: string): Contact[] {
         },
       ];
     });
-  } finally {
-    db.close();
-  }
+  })();
 }
 
 /**
@@ -349,5 +351,24 @@ export function ownersOf(contacts: Contact[]) {
 export const namesOf = (contacts: Contact[]) =>
   new Map([...ownersOf(contacts)].map(([key, c]) => [key, c.name]));
 
-/** Handle key -> the name his Contacts give it, read now. */
-export const readContacts = (dir = DIR) => namesOf(readContactRecords(dir));
+/** Each AddressBook database's stamp (`readStoreStamp`); one that can't be read stamps as such, so access granted later reads again. */
+const contactStoresStampOf = (dir: string) => {
+  const stampOf = (file: string) => {
+    try {
+      return readStoreStamp(file);
+    } catch {
+      return "!";
+    }
+  };
+  try {
+    return databases(dir).map(stampOf).join("|");
+  } catch {
+    return "!";
+  }
+};
+
+/** Handle key -> the name his Contacts give it, as they are now: kept until a database moves; shared, never mutated. */
+export const readContacts: (dir?: string) => Map<string, string> = keptOver(
+  (dir: string = DIR) => contactStoresStampOf(dir),
+  (dir: string = DIR) => namesOf(readContactRecords(dir))
+);

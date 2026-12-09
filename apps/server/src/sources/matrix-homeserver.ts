@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse } from "yaml";
+import { keptReader } from "../core/files";
 import { MACHINE_DIR } from "../core/platform";
 import { SECRETS } from "../core/secret";
 import { readOnlyKept } from "../core/sqlite";
@@ -26,9 +27,11 @@ export const userOn = (localpart: string) => `@${localpart}:${SERVER}`;
 export const readYaml = (path: string) =>
   parse(readFileSync(path, "utf8")) as Record<string, unknown>;
 
-/** A bridge's own config (`config.yaml`), the one place its settings are read from: never copied. */
+const keptYaml = keptReader(readYaml);
+
+/** A bridge's own config (`config.yaml`), the one place its settings are read from (kept until the file changes): never copied. */
 export const configOf = (bridge: string) =>
-  readYaml(join(BRIDGES, bridge, "config.yaml")) as {
+  keptYaml(join(BRIDGES, bridge, "config.yaml")) as {
     appservice?: {
       bot?: { username?: string };
       port?: number;
@@ -39,11 +42,12 @@ export const configOf = (bridge: string) =>
 /** The homeserver's address on this Mac. */
 export const HOMESERVER_URL = "http://127.0.0.1:8008";
 
-/** His account on the homeserver as `bun life bridge` saved it (`SECRETS.matrix`); empty before it is set up. */
-export const readOwnerAccount = (): { password?: string; token?: string } =>
-  existsSync(SECRETS.matrix)
-    ? JSON.parse(readFileSync(SECRETS.matrix, "utf8"))
-    : {};
+const keptAccount = keptReader((path): { password?: string; token?: string } =>
+  existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {}
+);
+
+/** His account on the homeserver as `bun life bridge` saved it (`SECRETS.matrix`, kept until it changes); empty before it is set up. */
+export const readOwnerAccount = () => keptAccount(SECRETS.matrix);
 
 /** The homeserver's database. */
 export const SYNAPSE = join(BRIDGES, "synapse", "homeserver.db");
