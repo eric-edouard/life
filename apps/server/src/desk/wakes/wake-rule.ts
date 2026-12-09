@@ -13,7 +13,7 @@ import {
 } from "../../desk-store/desk-read";
 import { moveOn } from "../../desk-store/move-read";
 import {
-  ASK_SPOKEN,
+  ASK_TOLD,
   DECISION_ANSWERED,
   DECISION_EVENTS,
   DECISION_REVISION_ASKED,
@@ -153,7 +153,7 @@ const AT_ONCE = [
   ...DECISION_EVENTS,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
-  ASK_SPOKEN,
+  ASK_TOLD,
   MAIN_QUESTION,
   MATTER_HANDED_BACK,
   REPLY_REACTED,
@@ -161,7 +161,7 @@ const AT_ONCE = [
 ];
 
 /** His words to an agent: told (`tell_agent`), asked (the main session's question) or reacted to (its late reply). */
-export const HIS_WORDS = [ASK_SPOKEN, MAIN_QUESTION, REPLY_REACTED];
+export const HIS_WORDS = [ASK_TOLD, MAIN_QUESTION, REPLY_REACTED];
 
 /** What still wakes an agent on a matter he holds: his own words or answer, never an arrival, a lapse or its deadline. */
 const HIS_OWN = [DECISION_ANSWERED, DECISION_REVISION_ASKED, ...HIS_WORDS];

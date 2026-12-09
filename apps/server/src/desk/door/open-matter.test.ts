@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { clock, MIN } from "../../core/clock";
 import { DESK_AGENT } from "../../core/names";
 import { OWNER_DATA_DIR } from "../../core/paths";
-import { ASK_SPOKEN } from "../../events/events";
+import { ASK_TOLD } from "../../events/events";
 import { ask } from "../../host/asks";
 import { projectMatterLog } from "../../memory/matters/matter-events";
 import { LEDGER, MATTER_LOG } from "../../memory/memory-files";
@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 // Regression (c1-open-matter-no-truth, #2443): `open_matter` replaces `promote` with strictly less power: opens a
-// durable matter directly from the owner's verbatim words (main session `said` or worker `ask.spoken`), idempotently,
+// durable matter directly from the owner's verbatim words (main session `said` or worker `ask.told`), idempotently,
 // without ever writing `truth/projects/` or registering an agent.
 test("c1-open-matter-no-truth: main session open_matter opens a matter from verbatim words, is idempotent, never writes truth/ or registers an agent", async () => {
   const { desk } = setup();
@@ -109,7 +109,7 @@ test("c1-open-matter-no-truth: main session open_matter opens a matter from verb
   desk.db.close();
 });
 
-test("c1-open-matter-no-truth: worker open_matter requires a received ask.spoken event, checks kept words, and never writes truth/ or registers an agent", async () => {
+test("c1-open-matter-no-truth: worker open_matter requires a received ask.told event, checks kept words, and never writes truth/ or registers an agent", async () => {
   const { desk } = setup();
   const projectsDir = join(OWNER_DATA_DIR, "truth", "projects");
   const projectsBefore = readdirSync(projectsDir).toSorted();
@@ -134,12 +134,12 @@ test("c1-open-matter-no-truth: worker open_matter requires a received ask.spoken
     "connector",
     "told by main"
   );
-  // Deliver its ask.spoken event to this assignment.
+  // Deliver its ask.told event to this assignment.
   desk.db.run(
     "insert into event (assignment_id, name, event_id, payload, received_at) values (?, ?, ?, ?, ?)",
     [
       s.id,
-      ASK_SPOKEN,
+      ASK_TOLD,
       asked.id,
       JSON.stringify({
         ask: asked.id,

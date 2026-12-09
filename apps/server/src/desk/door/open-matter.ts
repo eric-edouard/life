@@ -17,15 +17,15 @@ import {
   askLifeRefOf,
   hisWordsIn,
 } from "../main-session/main-session-turn-state";
-import { readSpokenAsk } from "../main-session/spoken-ask-intake";
+import { readToldAsk } from "../main-session/spoken-ask-intake";
 import type { Desk } from "../store/desk-writes";
 
 // `open_matter` on the desk door (#2443): replaces `promote` and one-off projects with strictly less power.
 // Opens a matter directly from the owner's verbatim words (via `said` on a main-session turn, or a received
-// `ask.spoken` event for a worker). Never writes `truth/` and never starts or registers an agent.
+// `ask.told` event for a worker). Never writes `truth/` and never starts or registers an agent.
 
 export interface OpenMatterInput {
-  /** A worker's received `ask.spoken` event id (non-main sessions). */
+  /** A worker's received `ask.told` event id (non-main sessions). */
   ask?: string;
   /** Short plain title for the matter; defaults to the first line of his words. */
   name?: string;
@@ -69,11 +69,10 @@ function verifiedAskOf(
   }
   if (!o.ask) {
     return {
-      error:
-        "Not done: name `ask`, the `ask.spoken` event id holding his words.",
+      error: "Not done: name `ask`, the `ask.told` event id holding his words.",
     };
   }
-  const heard = readSpokenAsk(desk, s, o.ask);
+  const heard = readToldAsk(desk, s, o.ask);
   if ("error" in heard && heard.error !== undefined) {
     return { error: heard.error };
   }

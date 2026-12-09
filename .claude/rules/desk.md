@@ -51,7 +51,7 @@ The dated rulings below say what each step may and may not do.
     hand-out. None once he wrote in its chat after another person's lines, while he
     holds it, or while his mode on it is `out` (`isOutOf`, also the hand-out's).
 - His spoken ask (`wakeOf` high, `host/hear.ts`) wakes no agent: it is an ask of the main session, like Ask Life
-  (`desk/main-session/spoken-ask-intake.ts`), which hands work on with `tell_agent` (`ask.spoken`: facts only).
+  (`desk/main-session/spoken-ask-intake.ts`), which hands work on with `tell_agent` (`ask.told`: facts only).
 - His `direct` instruction (his word of 7 Dec 2026, "answer this person directly") only quickens: an event on its subject
   wakes at once (`readIsDirect`, `nextWakeOf`), its matter's watch hears each message of its people; never a send.
 - His reaction on an agent's late reply (`reply.reacted`, `desk/main-session/thread-entries.ts`) wakes the agent whose desk turn wrote

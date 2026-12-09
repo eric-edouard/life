@@ -25,6 +25,15 @@ export const isBeforeRuntimeProfiles = (db: Database) =>
       )
       .get() !== null);
 
+/**
+ * Whether the store is before the ask-told step (`desk/store/store-step.ts`): an `event` row still named `ask.spoken`.
+ * ponytail: a scan of `event` (no index on `name`) on each open; deleted with its step once that has run on his store.
+ */
+export const isBeforeAskTold = (db: Database) =>
+  hasTable(db, "event") &&
+  db.query("select 1 from event where name = 'ask.spoken' limit 1").get() !==
+    null;
+
 /** Each table's columns at `db`, sorted and joined: one query. */
 function columnsOf(db: Database) {
   const columns = new Map<string, string[]>();
@@ -51,11 +60,15 @@ function schemaColumnsNow() {
   return schemaColumns;
 }
 
-/** Whether the store at `db` is of an old shape: a table of `SCHEMA` it has with other columns. */
+/** Whether the store at `db` is of an old shape: a table of `SCHEMA` it has with other columns, or a step that changes no column not yet run. */
 export const isOldShape = (db: Database) => {
   const expected = schemaColumnsNow();
-  return [...columnsOf(db)].some(
-    ([table, columns]) => expected.has(table) && expected.get(table) !== columns
+  return (
+    isBeforeAskTold(db) ||
+    [...columnsOf(db)].some(
+      ([table, columns]) =>
+        expected.has(table) && expected.get(table) !== columns
+    )
   );
 };
 

@@ -7,6 +7,7 @@ import { isOldShape } from "../../desk-store/desk-shape";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { openDesk } from "./desk-writes";
 import {
+  askToldStep,
   runStoreSteps,
   runtimeProfilesStep,
   type StoreStep,
@@ -179,5 +180,38 @@ test("the runtime-profiles step binds an anchor-only assignment to its step's ma
   expect(
     after.query("select matter_id, agent_id, lease from matter_work").all()
   ).toEqual([{ agent_id: "agt_a", lease: "idle", matter_id: matter }]);
+  after.close();
+});
+
+test("ask-told-store-step: a stored ask.spoken event is old-shape until the step names it ask.told, payload and all kept", () => {
+  const { dir, path } = fresh();
+  const db = openWritable(path, 5000, { strict: true });
+  for (const [id, name] of [
+    ["ask_t1", "ask.spoken"],
+    ["ask_t2", "message.received"],
+  ]) {
+    db.run(
+      "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_t', ?, ?, '{\"ask\":\"ask_t1\"}', '2026-12-01T09:00:00.000Z')",
+      [id, name]
+    );
+  }
+  expect(isOldShape(db)).toBe(true);
+  db.close();
+  expect(() => openDesk(path)).toThrow("not migrated");
+  runStoreSteps(path, dir, [askToldStep]);
+  const after = openWritable(path, 5000, { strict: true });
+  expect(isOldShape(after)).toBe(false);
+  expect(
+    after
+      .query("select event_id, name, payload from event order by event_id")
+      .all()
+  ).toEqual([
+    { event_id: "ask_t1", name: "ask.told", payload: '{"ask":"ask_t1"}' },
+    {
+      event_id: "ask_t2",
+      name: "message.received",
+      payload: '{"ask":"ask_t1"}',
+    },
+  ]);
   after.close();
 });

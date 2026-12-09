@@ -21,7 +21,7 @@ import {
 } from "../../desk-store/desk-turn-reads";
 import type { EventChannel } from "../../events/event-channels";
 import {
-  ASK_SPOKEN,
+  ASK_TOLD,
   COMPLAINT_RECEIVED,
   decisionAnswerEventMatchOf,
   IMPORT_PAUSED,
@@ -102,7 +102,7 @@ function giveBack(db: Database, id: string) {
     >(
       `delete from event where assignment_id = ? and name in (?, ?, ?) and ${handedCountOf("event")} = 0 and consumed_at is null and dropped_at is null returning event_id, name`
     )
-    .all(id, COMPLAINT_RECEIVED, ASK_SPOKEN, IMPORT_PAUSED);
+    .all(id, COMPLAINT_RECEIVED, ASK_TOLD, IMPORT_PAUSED);
   const complaints = back.flatMap((e) =>
     e.name === COMPLAINT_RECEIVED ? (askPlaceOf(e.event_id) ?? []) : []
   );
@@ -115,7 +115,7 @@ function giveBack(db: Database, id: string) {
       )
     );
   }
-  const asks = back.flatMap((e) => (e.name === ASK_SPOKEN ? e.event_id : []));
+  const asks = back.flatMap((e) => (e.name === ASK_TOLD ? e.event_id : []));
   if (asks.length > 0) {
     const c = readSpokenAsksCursor(db);
     saveSpokenAsksCursor(db, {

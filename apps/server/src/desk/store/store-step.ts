@@ -5,7 +5,10 @@ import { errorOf } from "../../core/log-line";
 import { DESK_STORE, LIFE_STATE_DIR } from "../../core/paths";
 import { isAppState } from "../../core/platform";
 import { backUpDb, openWritable } from "../../core/sqlite";
-import { isBeforeRuntimeProfiles } from "../../desk-store/desk-shape";
+import {
+  isBeforeAskTold,
+  isBeforeRuntimeProfiles,
+} from "../../desk-store/desk-shape";
 import { projectMatterLog } from "../../memory/matters/matter-events";
 
 // The desk's store steps (.claude/rules/memory.md, "A rename or a new field backfills"): only the desk helper runs them,
@@ -92,8 +95,22 @@ export const runtimeProfilesStep = (matterLog?: string): StoreStep => ({
   isBefore: isBeforeRuntimeProfiles,
 });
 
+/**
+ * The ask-told step (#1511, his yes of 9 Dec 2026 on the rename): his words the main session told an agent are the event
+ * `ask.told`, once `ask.spoken`, a name it shared with his spoken asks. The name is stored only in `event.name`.
+ */
+export const askToldStep: StoreStep = {
+  change: (db) =>
+    db.run("update event set name = 'ask.told' where name = 'ask.spoken'"),
+  id: "2026-12-09-ask-told",
+  isBefore: isBeforeAskTold,
+};
+
 /** Every store step, in order; append only. Each before it has run on his store and gone. */
-export const STORE_STEPS: readonly StoreStep[] = [runtimeProfilesStep()];
+export const STORE_STEPS: readonly StoreStep[] = [
+  runtimeProfilesStep(),
+  askToldStep,
+];
 
 /**
  * Runs each step the store at `path` still needs, in order: nothing for none at all or a checkout on the app's state.

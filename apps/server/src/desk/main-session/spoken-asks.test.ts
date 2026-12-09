@@ -5,7 +5,7 @@ import { DESK_AGENT } from "../../core/names";
 import { PUSH_ID } from "../../core/push";
 import { setSettings } from "../../core/settings";
 import { agentInRole, agentOf } from "../../desk-store/desk-read";
-import { ASK_SPOKEN } from "../../events/events";
+import { ASK_TOLD } from "../../events/events";
 import { ask, asksFor } from "../../host/asks";
 import { LEDGER } from "../../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -263,7 +263,7 @@ test("a spoken ask from over an hour ago, or one an agent was handed before, nev
     const event = (id: string, isHanded: boolean) => {
       d.s.desk.db.run(
         "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_old', ?, ?, '{}', ?)",
-        [id, ASK_SPOKEN, new Date().toISOString()]
+        [id, ASK_TOLD, new Date().toISOString()]
       );
       if (isHanded) {
         markHanded(d.s.desk, "asg_old", id);
@@ -298,7 +298,7 @@ test("his words told to one agent go there; its agent ended, to a worker the des
   const events = () =>
     d.s.desk.db
       .query<{ assignment_id: string; event_id: string; payload: string }, []>(
-        `select assignment_id, event_id, payload from event where name = '${ASK_SPOKEN}' order by rowid`
+        `select assignment_id, event_id, payload from event where name = '${ASK_TOLD}' order by rowid`
       )
       .all()
       .map((e) => [e.assignment_id, e.event_id, JSON.parse(e.payload).by]);

@@ -54,7 +54,7 @@ function placeOf(desk: Desk, agent: string, to?: string) {
  * His words `said` (found in his ask) to agent `agent`, from the main session's `tell_agent`: one ask of the desk in the
  * ledger with the assignment they go `to` (`to` when given, one of its open ones; else its own, else the one it
  * works on now), which the spoken-ask intake places there (`toldPlaceOf`) and the agent reads as data
- * (`read_spoken_ask`). Refused for an agent not active, the main session itself, or an assignment it does not hold open.
+ * (`read_told_ask`). Refused for an agent not active, the main session itself, or an assignment it does not hold open.
  * Its ref is made from the place they go (`askLifeRefOf` on main session turn `turn`), so the same words to the same
  * place in one ask are told once, however `to` named it. Work handed on is kept with its `kind` on his thread entry
  * and on the ask (`after.entry`, `after.kind`: `recordToldWork`, for `estimateOf`, the item under way and `promote`), with

@@ -89,7 +89,7 @@ export const MATTER_HANDED_BACK = "matter.handed_back";
 /** A T3 thread of a matter's coding step changed (its run ended, a question, a pull request's state): the desk's event alone, facts only (`desk/t3/t3-thread.ts`). */
 export const T3_THREAD_CHANGED = "t3_thread.changed";
 /** His words the main session told one agent (`tell_agent`): the desk's event alone, facts only (where his words are, never them; `desk/main-session/spoken-ask-intake.ts`). */
-export const ASK_SPOKEN = "ask.spoken";
+export const ASK_TOLD = "ask.told";
 /** The main session's question to an agent about its matter, and its turn's cause: the desk's event alone, woken like his answer (`desk/main-session/main-questions.ts`). */
 export const MAIN_QUESTION = "main_question";
 /** His reaction on an agent's late reply (`thread-entries.ts`, `react`), to the assignment whose turn wrote it: the desk's event alone, facts only (the entry, the ask it follows, his reaction). */
