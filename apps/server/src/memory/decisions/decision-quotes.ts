@@ -21,6 +21,8 @@ export const literalOf = (s: string) =>
 
 /** The words a guess of Life's rests on, who said them where and when ("Nora, WhatsApp, 7 Sep", `stepQuoteOf`), and the record they stand on, if known. */
 export interface Quote {
+  /** Whether a matter holds the step `ref` names: a to-do item's key opens only that matter (`isOpenableRef`). */
+  isHeld?: boolean;
   ref?: string;
   text: string;
   where?: string;
@@ -37,7 +39,7 @@ export function withQuoteOf(
   }
   const where = literalOf(q.where ?? "an earlier message");
   const source =
-    q.ref && isOpenableRef(q.ref, isUnitRead)
+    q.ref && isOpenableRef(q.ref, isUnitRead, q.isHeld)
       ? `[${where}](life:${q.ref})`
       : where;
   // Each recorded line stays a line of the quote (a hard break, `\` at its end), and literal.

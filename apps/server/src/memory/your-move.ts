@@ -263,14 +263,15 @@ function lastMentionedOf(
   asked: Pick<MatterStepNow, "at">,
   newest: Pick<MatterStepNow, "at" | "day" | "ref"> | undefined,
   line: SaidLine | undefined,
-  titles: ReadonlyMap<string, string>
+  titles: ReadonlyMap<string, string>,
+  isHeld: boolean
 ) {
   if (!(newest && Date.parse(newest.at) > Date.parse(asked.at))) {
     return null;
   }
   const chat = line && titles.get(line.unit);
   const words = `${plain(newest.day)}${chat ? `, in your chat with ${literalOf(chat)}` : ""}`;
-  return `Last mentioned ${isOpenableRef(newest.ref) ? `[${words}](life:${newest.ref})` : words}.`;
+  return `Last mentioned ${isOpenableRef(newest.ref, undefined, isHeld) ? `[${words}](life:${newest.ref})` : words}.`;
 }
 
 type SaidLine = Parameters<typeof saidOfLine>[0];
@@ -319,6 +320,8 @@ export function yourMoveDecisionsOf(
     }
     const { due, held, isBlocking, isMoveHidden, isQuiet, since, step } = move;
     const line = c.byId.get(step.ref);
+    // An owner step rides on no matter: its to-do keys open nothing (`isOpenableRef`).
+    const isHeld = matterIds.length > 0;
     const newest = newestStepOf(v.steps);
     // A place name `redact` would hide part of is not shown at all.
     const place = locationOf({ name: c.places?.get(step.ref) ?? null });
@@ -341,7 +344,8 @@ export function yourMoveDecisionsOf(
           step,
           newest,
           newest && c.byId.get(newest.ref),
-          c.titles
+          c.titles,
+          isHeld
         )
       ),
       deadline: deadlineOf(due),
@@ -392,11 +396,7 @@ export function yourMoveDecisionsOf(
       subject: step.ref,
       title: step.text,
     };
-    const quote = stepQuoteOf(step, c.people, line);
-    // A to-do item's key opens only the matter holding it (`findRef`): an owner step's, held by none, is not linked.
-    if (matterIds.length === 0 && step.kind === "todo_item") {
-      quote.ref = undefined;
-    }
+    const quote = stepQuoteOf({ ...step, isHeld }, c.people, line);
     return [
       {
         check,

@@ -309,6 +309,29 @@ test("quote-todo-unlinked: a to-do item no matter holds (an owner step) quotes i
   expect(card?.lifeLinks).toEqual([]);
 });
 
+test("quote-owner-step-entry-unlinked: an owner step's newer to-do item is mentioned unlinked: no matter holds its key", () => {
+  const item = {
+    ...OWN,
+    at: "2026-10-25T09:00:00.000Z",
+    day: "2026-10-25",
+    kind: "todo_item" as const,
+    ref: "entry_000000000003",
+    text: "Buy paint",
+  };
+  const owner = {
+    ...MATTER,
+    id: OWN.ref,
+    openSteps: [OWN],
+    steps: [OWN, item],
+  };
+  const [card] = moves({ matters: [], ownerSteps: [owner] });
+  expect(card?.context).toContain("Last mentioned 25 Oct.");
+  expect(card?.context).not.toContain(`life:${item.ref}`);
+  // Held by a matter, the same key opens it.
+  const [held] = moves({ matters: [{ ...owner, id: MATTER.id }] });
+  expect(held?.context).toContain(`[25 Oct](life:${item.ref})`);
+});
+
 test("quote-channel-fallback: a step on no message quotes the source it was stored with", () => {
   const spoken = { ...OWN, channel: "voice" };
   const [card] = moves({

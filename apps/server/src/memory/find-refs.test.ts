@@ -145,7 +145,8 @@ test("openable-matches-fetchable: every ref a card's link may name (`isOpenableR
     "c1",
     ...["dec_000000000001", "ins_000000000001", "apt_000000000001"],
   ];
-  const accepted = ids.filter((id) => isOpenableRef(id, () => true));
+  // Each unit read, each step's key held by a matter (`entry_eeeeeeeeeeee` is, in `reads`' book).
+  const accepted = ids.filter((id) => isOpenableRef(id, () => true, true));
   // Each refusing kind and source is left out, and some of each are kept.
   expect(accepted).toContain("msg:whatsapp|x1");
   expect(accepted).not.toContain("msg:phone|x1");

@@ -186,6 +186,7 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
             {
               channel: closingSource?.channel,
               day: localDate(closingSource?.at ?? m.at),
+              isHeld: true,
               quote,
               ref: closingRef,
             },
@@ -265,7 +266,11 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
                 title: `${LIFE_DECISIONS["new matter"].title}: ${v.name}`,
               },
               day: first.day,
-              quote: stepQuoteOf(first, c.people, firstLine),
+              quote: stepQuoteOf(
+                { ...first, isHeld: true },
+                c.people,
+                firstLine
+              ),
             },
           ]
         : [];

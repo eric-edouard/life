@@ -149,11 +149,12 @@ function refusalOf(ref: Ref) {
 /**
  * Whether a card's `life:` link to `id` may open, told without reading (`findRef` says whether it does, by the same
  * `refusalOf`): never a bare conversation id (any other string parses as one: a payment id would be a dead link), a
- * unit only once read. A to-do key opens only the matter holding it: its caller knows whether one does.
+ * unit only once read, a step's key (a to-do item's, life#2087) only when a matter holds it (`isHeld`: its caller knows).
  */
 export function isOpenableRef(
   id: string,
-  isUnitRead: (id: string) => boolean = () => false
+  isUnitRead: (id: string) => boolean = () => false,
+  isHeld = false
 ) {
   const ref = parseRef(id);
   return (
@@ -161,6 +162,9 @@ export function isOpenableRef(
     ref.kind !== "conversation" &&
     !isNotFetched(ref) &&
     (ref.kind !== "unit" || isUnitRead(id)) &&
+    (ref.kind !== "matter" ||
+      (ref.thread?.matter ?? id).startsWith("matter_") ||
+      isHeld) &&
     refusalOf(ref) === undefined
   );
 }

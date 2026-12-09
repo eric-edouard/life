@@ -154,7 +154,14 @@ export const lineQuoteOf = (
  * ("Mail, 7 Dec"), or the day alone, and the step's own ref. Pure.
  */
 export function stepQuoteOf(
-  step: { channel?: string; day: string; quote: string; ref: string },
+  step: {
+    channel?: string;
+    day: string;
+    /** Whether a matter holds the step (`Quote.isHeld`). */
+    isHeld: boolean;
+    quote: string;
+    ref: string;
+  },
   people: Pick<People, "nameOf">,
   line?: SaidLine
 ): Quote {
@@ -167,6 +174,7 @@ export function stepQuoteOf(
       ? SourceName.safeParse(step.channel).data
       : ref.source;
   return {
+    isHeld: step.isHeld,
     ref: step.ref,
     text: step.quote,
     where: `${source ? `${sourceOf(source).label}, ` : ""}${plain(step.day)}`,
