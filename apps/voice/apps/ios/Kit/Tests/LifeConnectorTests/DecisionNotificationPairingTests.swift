@@ -368,7 +368,7 @@ import Testing
                 == .failed("Couldn’t read this card."))
         #expect(
             LifeLinkRead.finalizeNotificationMiss(
-                targeted: undecodableCard, thread: .succeeded, threadRef: nil, cachedRef: nil)
+                targeted: undecodableCard, thread: .succeeded, threadRef: nil)
                 == .failed("Couldn’t read this card."))
     } else {
         Issue.record("Expected .unreadableCard for undecodable matching card, got \(undecodableCard)")
@@ -383,7 +383,7 @@ import Testing
     #expect(unreadableThread.asks.first?.openPushId == "push-future")
     #expect(
         LifeLinkRead.finalizeNotificationMiss(
-            targeted: .unreachable, thread: .succeeded, threadRef: nil, threadUnreadable: true, cachedRef: nil)
+            targeted: .unreachable, thread: .succeeded, threadRef: nil, threadUnreadable: true)
             == .failed("Couldn’t read this card."))
     let malformedInbox = await DecisionNotification.lookup(
         pushId: "push-future", kept: nil, life: nil, client: nil,
@@ -442,21 +442,24 @@ import Testing
 
     // Confirmed targeted absence overrides stale cached thread state even when the parallel thread refresh fails.
     #expect(
-        LifeLinkRead.finalizeNotificationMiss(
-            targeted: .notFound, thread: .failed("Thread failed"), threadRef: "dec_stale", cachedRef: "dec_stale")
+        LifeLinkRead.finalizeNotificationMiss(targeted: .notFound, thread: .failed("Thread failed"), threadRef: "dec_stale")
             == .notFound)
     #expect(
-        LifeLinkRead.finalizeNotificationMiss(
-            targeted: .notFound, thread: .unreachable, threadRef: "dec_stale", cachedRef: "dec_stale")
+        LifeLinkRead.finalizeNotificationMiss(targeted: .notFound, thread: .unreachable, threadRef: "dec_stale")
             == .notFound)
     #expect(
-        LifeLinkRead.finalizeNotificationMiss(
-            targeted: .unreachable, thread: .succeeded, threadRef: "dec_live", cachedRef: nil)
+        LifeLinkRead.finalizeNotificationMiss(targeted: .unreachable, thread: .succeeded, threadRef: "dec_live")
             == .ask("dec_live"))
     #expect(
-        LifeLinkRead.finalizeNotificationMiss(
-            targeted: .unreachable, thread: .succeeded, threadRef: nil, cachedRef: "dec_stale")
-            == .notFound)
+        LifeLinkRead.finalizeNotificationMiss(targeted: .unreachable, thread: .succeeded, threadRef: nil) == .notFound)
+    // Regression notification-no-stale-cached-card: a failed refresh with nothing confirmed says why, never a cached
+    // card a newer read may have removed (the tap's `notifiedAsk` already showed it at once).
+    #expect(
+        LifeLinkRead.finalizeNotificationMiss(targeted: .unreachable, thread: .unreachable, threadRef: "dec_stale")
+            == .unreachable)
+    #expect(
+        LifeLinkRead.finalizeNotificationMiss(targeted: .unreachable, thread: .failed("Thread failed"), threadRef: nil)
+            == .failed("Thread failed"))
 
     // Both completion orders for a withdrawn notification card: when the newer whole-thread read finishes FIRST and
     // confirms absence, a late targeted lookup started earlier (`at <= lastReconciled`) must NOT reopen the card.
@@ -679,21 +682,6 @@ import Testing
     namingAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(13)))
     namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(13), scroll: &scroll)
     #expect(namingAsks.naming == nil && namingAsks.namingWords.isEmpty)
-
-    // Pure read-only fallback lookup (`cachedNotifiedAskRef`) does not mutate `pushedCards` with a fresh hold or clear
-    // another card's active naming session.
-    namingAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(14)))
-    namingAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(14), scroll: &scroll)
-    namingAsks.startNaming(lateDecision)
-    namingAsks.namingWords = "Bo"
-    let pureRef = namingAsks.cachedNotifiedAskRef(
-        pushId: "live", kept: liveCard, origin: sharedOrigin.absoluteString, client: "client-b",
-        pairedWith: sharedOrigin, clientID: "client-b")
-    #expect(pureRef == "dec_live")
-    #expect(namingAsks.naming == "dec_live" && namingAsks.namingWords == "Bo")
-    namingAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(14)))
-    namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(14), scroll: &scroll)
-    #expect(namingAsks.ask("dec_live") == nil)
 
     // An untyped `obs_…` link opened as a card overlay, marked withdrawn by an inbox refresh, and then resolved via
     // `.fetched` retains its composer target only after a successful fetch; a failed fetch leaves it cleared.

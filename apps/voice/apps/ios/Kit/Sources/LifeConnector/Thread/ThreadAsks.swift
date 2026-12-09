@@ -317,23 +317,6 @@ public final class ThreadAsks {
         pushedCards.withdrawn.contains(latestRef(from: ref)) || pushedCards.withdrawn.contains(ref)
     }
 
-    /// Pure read-only lookup of a notification's cached, held, or kept card ref without mutating `pushedCards` or
-    /// `naming`. Used as a failure fallback when both targeted and whole-thread reads could not confirm absence.
-    public func cachedNotifiedAskRef(
-        pushId: String, kept: String?, origin: String?, client: String? = nil,
-        pairedWith: URL?, clientID: String? = nil
-    ) -> String? {
-        if DecisionNotification.isMismatchedStamp(
-            life: origin, client: client, pairedWith: pairedWith, clientID: clientID)
-        {
-            return nil
-        }
-        if let cached = items.value?.asks.first(where: { $0.decision?.pushId == pushId }) { return cached.ref }
-        if let held = pushedCards.asks.first(where: { $0.decision?.pushId == pushId }) { return held.ref }
-        return DecisionNotification.decision(
-            kept, pushId: pushId, life: origin, client: client, pairedWith: pairedWith, clientID: clientID)?.ref
-    }
-
     /// A tapped notification's card at once, with no read: the newest read's, a held push's, or the one its
     /// notification kept (`kept`) when read from the exact pairing (`pairedWith`, `clientID`) held now.
     public func notifiedAsk(

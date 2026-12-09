@@ -38,8 +38,6 @@ public struct ThreadScroll: Equatable, Sendable {
         target = ref.map(Target.focus) ?? .resumeFollowing
     }
 
-    mutating func retargetAnswer(_ id: UUID) { target = .follow(id) }
-
     public func answerID(latest: UUID?) -> UUID? {
         switch target {
         case .follow(let id): id ?? latest

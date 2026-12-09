@@ -123,6 +123,9 @@ public final class LifeThread {
     private var reacted: [Int: String] = [:]
     /// Failed entries of Life's record asked again as new asks: the old one is no longer shown.
     private var retried: Set<Int> = []
+    /// The phone's own row id of an answer a read adopted, by Life's number: the row keeps its identity (a note typed in
+    /// it, the scroll following it) when Life's record takes it over.
+    private var rowIDs: [Int: UUID]
     /// What changed on his phone since his last ask answered: one per key, the latest, sent with his next words.
     private var changes: [PhoneChange]
     /// The last state seen of each permission: a change is noted only when it differs; never shown.
@@ -142,6 +145,7 @@ public final class LifeThread {
         var read: String?
         var readAt: Date?
         var opening: OpeningScreen?
+        var rowIDs: [Int: UUID]?
     }
 
     public init(
@@ -159,6 +163,7 @@ public final class LifeThread {
         wire = saved?.wire ?? []
         changes = saved?.changes ?? []
         known = saved?.known ?? [:]
+        rowIDs = saved?.rowIDs ?? [:]
         if let read = saved?.read, let at = saved?.readAt { keptRead = (read, at) }
         opening = saved?.opening?.acrossLaunch(at: now()) ?? OpeningScreen()
     }
@@ -166,7 +171,9 @@ public final class LifeThread {
     /// Another Life: nothing of the last one's conversation stays.
     public func startOver() {
         epoch += 1
-        (pending, wire, reacted, live, stopped, retried, changes, known) = ([], [], [:], [:], [], [], [], [:])
+        (pending, wire, reacted, live, stopped, retried, changes, known, rowIDs) = (
+            [], [], [:], [:], [], [], [], [:], [:]
+        )
         scroll = ThreadScroll()
         opening = OpeningScreen()
         latestLandedAnswer = nil
@@ -225,11 +232,8 @@ public final class LifeThread {
         wire = (wire.filter { w in w.at < from && !read.contains(where: { r in r.id == w.id }) } + read)
             .sorted { $0.at < $1.at }
         let numbers = Set(read.map(\.id))
-        if case .follow(let id?) = scroll.target,
-            let number = pending.first(where: { $0.id == id && $0.phase == .answered })?.entry,
-            let record = read.first(where: { $0.id == number })
-        {
-            scroll.retargetAnswer(entry(of: record).id)
+        for e in pending where e.phase == .answered {
+            if let number = e.entry, numbers.contains(number) { rowIDs[number] = e.id }
         }
         pending.removeAll { $0.phase == .answered && $0.entry.map(numbers.contains) == true }
         for (number, emoji) in reacted where read.first(where: { $0.id == number }).flatMap(Self.ownerReaction) == emoji
@@ -251,7 +255,8 @@ public final class LifeThread {
     private func entry(of w: ThreadWireEntry) -> ThreadEntry {
         let tail = String(format: "%012d", w.id)
         var e = ThreadEntry(
-            id: UUID(uuidString: "00000000-0000-0000-0000-\(tail)") ?? UUID(), at: w.at, words: w.words ?? "", key: "",
+            id: rowIDs[w.id] ?? UUID(uuidString: "00000000-0000-0000-0000-\(tail)") ?? UUID(), at: w.at,
+            words: w.words ?? "", key: "",
             phase: w.error != nil ? .failed : w.answer == nil ? .sending : .answered)
         e.timeZone = w.timeZone
         e.entry = w.id
@@ -481,10 +486,12 @@ public final class LifeThread {
     private func save() {
         pending = Array(pending.suffix(Self.kept))
         wire = Array(wire.suffix(Self.kept))
+        let held = Set(wire.map(\.id))
+        rowIDs = rowIDs.filter { held.contains($0.key) }
         if let data = try? JSONEncoder().encode(
             Kept(
                 pending: pending, wire: wire, changes: changes, known: known, read: keptRead?.text,
-                readAt: keptRead?.at, opening: opening
+                readAt: keptRead?.at, opening: opening, rowIDs: rowIDs
             ))
         {
             cache?.store(String(decoding: data, as: UTF8.self), key: Self.key)
@@ -508,5 +515,6 @@ extension LifeThread.Kept {
         read = try c.decodeIfPresent(String.self, forKey: .read)
         readAt = try c.decodeIfPresent(Date.self, forKey: .readAt)
         opening = try c.decodeIfPresent(OpeningScreen.self, forKey: .opening)
+        rowIDs = try c.decodeIfPresent([Int: UUID].self, forKey: .rowIDs)
     }
 }
