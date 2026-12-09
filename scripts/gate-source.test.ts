@@ -13,30 +13,39 @@ export interface SyntaxNode {
   type: string;
   [key: string]: unknown;
 }
-const isNode = (value: unknown): value is SyntaxNode =>
+export const isNode = (value: unknown): value is SyntaxNode =>
   typeof value === "object" &&
   value !== null &&
   typeof (value as SyntaxNode).type === "string";
 
-export function nodesOf(text: string) {
+export const codeChildrenOf = (node: SyntaxNode) =>
+  Object.entries(node)
+    .filter(([key]) => !NODE_METADATA.test(key))
+    .map(([, value]) => value);
+export const parseCode = (text: string, file = "a.ts") =>
+  parse(text, {
+    plugins: file.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
+    sourceType: "module",
+  });
+export function nodesIn(value: unknown) {
   const nodes: SyntaxNode[] = [];
-  function visit(value: unknown) {
-    if (Array.isArray(value)) {
-      for (const child of value) {
-        visit(child);
+  function visit(child: unknown) {
+    if (Array.isArray(child)) {
+      for (const item of child) {
+        visit(item);
       }
-    } else if (isNode(value)) {
-      nodes.push(value);
-      for (const [key, child] of Object.entries(value)) {
-        if (!NODE_METADATA.test(key)) {
-          visit(child);
-        }
+    } else if (isNode(child)) {
+      nodes.push(child);
+      for (const item of codeChildrenOf(child)) {
+        visit(item);
       }
     }
   }
-  visit(parse(text, { plugins: ["typescript", "jsx"], sourceType: "module" }));
+  visit(value);
   return nodes;
 }
+export const nodesOf = (text: string, file = "a.ts") =>
+  nodesIn(parseCode(text, file));
 
 export const readCode = (path: string) =>
   readFileSync(join(LIFE_CODE_DIR, path), "utf8");
@@ -62,8 +71,8 @@ export const textOf = (node: SyntaxNode): string | undefined => {
   }
 };
 
-export const importsOf = (text: string) =>
-  nodesOf(text).flatMap((node) => {
+export const importsOf = (nodes: SyntaxNode[]) =>
+  nodes.flatMap((node) => {
     const source = nameOf(node.source);
     if (source) {
       return [source];

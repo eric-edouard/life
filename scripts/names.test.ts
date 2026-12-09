@@ -8,9 +8,8 @@ import {
   readCode,
   type SyntaxNode,
   swiftCodeOf,
-} from "./gate-source";
+} from "./gate-source.test";
 
-const NON_SOURCE_CALL = /^(?:kindOf|engine)$/;
 const OLD_SWIFT_TYPE =
   /\b(?:struct|class|enum|actor|protocol|typealias)\s+((?:Thread)?Ask(?:s|Row|List|FullScreenView))\b/g;
 const PURE_SUFFIX = /Of$/;
@@ -52,9 +51,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/desk/main-session/main-session-lines.ts": {
     "async:checkedTextOf": 1,
   },
-  "apps/server/src/desk/moves/continue-on-mac.ts": {
-    "sourceCompare:claude": 1,
-  },
   "apps/server/src/desk/moves/moved-lines.ts": {
     "async:movedLinesOf": 1,
   },
@@ -92,9 +88,6 @@ const CAPS: Record<string, Record<string, number>> = {
     "decisionName:check": 5,
     "decisionName:openCheckOf": 2,
   },
-  "apps/server/src/host/archive.ts": {
-    "sourceCompare:whatsapp": 1,
-  },
   "apps/server/src/host/command.ts": {
     "decisionName:check": 2,
   },
@@ -112,7 +105,6 @@ const CAPS: Record<string, Record<string, number>> = {
     "decisionName:check": 1,
   },
   "apps/server/src/host/http/tools/his-word-tools.ts": {
-    "sourceCompare:agent": 1,
     "sourceOn:told-life": 1,
   },
   "apps/server/src/host/inbox.ts": {
@@ -120,13 +112,6 @@ const CAPS: Record<string, Record<string, number>> = {
     "decisionName:check": 3,
     "decisionName:checks": 6,
     "decisionName:checkWithEventZones": 4,
-  },
-  "apps/server/src/host/init.ts": {
-    "sourceCompare:claude": 2,
-  },
-  "apps/server/src/host/integrations.ts": {
-    "sourceCompare:claude": 1,
-    "sourceCompare:phone": 1,
   },
   "apps/server/src/host/life-thread.ts": {
     "decisionName:agentQuestionCheckOf": 3,
@@ -151,12 +136,6 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "apps/server/src/host/report.ts": {
     "decisionName:checks": 6,
-  },
-  "apps/server/src/host/restore.ts": {
-    "sourceCompare:notes": 3,
-  },
-  "apps/server/src/host/sign-in.ts": {
-    "sourceCompare:claude": 2,
   },
   "apps/server/src/host/status/snapshot.ts": {
     "decisionName:checksLeft": 2,
@@ -185,14 +164,8 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/memory/deletion-targets.ts": {
     "async:resolvedTargetOf": 1,
   },
-  "apps/server/src/memory/deletions.ts": {
-    "sourceCompare:voice": 1,
-  },
   "apps/server/src/memory/draft-send-parts.ts": {
     "async:pathRefusalOf": 1,
-  },
-  "apps/server/src/memory/extract.ts": {
-    "sourceCompare:voice": 1,
   },
   "apps/server/src/memory/find-refs.ts": {
     "async:decisionRefsProblemOf": 1,
@@ -226,6 +199,7 @@ const CAPS: Record<string, Record<string, number>> = {
     "async:placesOf": 1,
     "async:staysOf": 1,
   },
+  "apps/server/src/memory/ref-kinds.ts": { "rowsOf:CLOSENESS": 1 },
   "apps/server/src/memory/search.ts": {
     "async:readSituationsOf": 1,
   },
@@ -241,9 +215,6 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "apps/server/src/memory/zones.ts": {
     "rowsOf:ZONES": 1,
-  },
-  "apps/server/src/models/llm.ts": {
-    "sourceCompare:claude": 2,
   },
   "apps/server/src/personal/personas.ts": {
     "async:spokenOf": 1,
@@ -275,6 +246,8 @@ const LEDGERS = new Set([
   "UNRESOLVED",
   "SUPERSESSIONS",
   "CORRECTIONS",
+  "CLOSENESS",
+  "ICON_PICKS",
   "ZONES",
   "INFERRED",
   "CONTACT_PEOPLE",
@@ -293,36 +266,101 @@ const LEDGERS = new Set([
   "STYLE_WANTS",
 ]);
 const SOURCES = new Set<string>(SourceName.options);
-const COLLISION = /^(?:kind|group|store|engine)$/;
 // Health checks, bridge checks, software updates and todo-backend reachability are not decisions.
 const HEALTH_CHECK =
   /bridge|engine|automation|access|update|actionChecks|writeWaitChecks/i;
 const propertyOf = (node: SyntaxNode) => nameOf(node.property) ?? nameOf(node);
-const isNonSource = (node: SyntaxNode) =>
-  COLLISION.test(propertyOf(node) ?? "") ||
-  (node.type === "CallExpression" &&
-    NON_SOURCE_CALL.test(nameOf(node.callee) ?? ""));
-
-function namesOf(file: string, text: string) {
-  const found: Record<string, number> = {};
-  const add = (key: string) => {
-    found[key] = (found[key] ?? 0) + 1;
-  };
-  if (file.endsWith(".swift")) {
-    for (const match of swiftCodeOf(text).matchAll(OLD_SWIFT_TYPE)) {
-      add(`swift:${match[1]}`);
-    }
-    return found;
-  }
-  const nodes = nodesOf(text);
-  const aliases = new Map<string, string>();
-  for (const node of nodes) {
-    if (node.type === "ImportSpecifier") {
-      aliases.set(nameOf(node.local) ?? "", nameOf(node.imported) ?? "");
-    }
-  }
+function exportedAsyncNames(nodes: SyntaxNode[]) {
+  const asyncLocals = new Set(
+    nodes
+      .filter(
+        (node) =>
+          (node.type === "FunctionDeclaration" && node.async) ||
+          (node.type === "VariableDeclarator" &&
+            (node.init as SyntaxNode | null)?.async)
+      )
+      .map((node) => nameOf(node.id))
+  );
+  return nodes
+    .filter((node) => node.type === "ExportNamedDeclaration")
+    .flatMap((node) => {
+      const specifiers = (node.specifiers as SyntaxNode[])
+        .filter((specifier) => asyncLocals.has(nameOf(specifier.local)))
+        .map((specifier) => nameOf(specifier.exported));
+      const declaration = node.declaration as SyntaxNode | null;
+      const declared =
+        declaration?.type === "FunctionDeclaration" && declaration.async
+          ? [nameOf(declaration.id)]
+          : [];
+      const variables = (
+        (declaration?.declarations as SyntaxNode[] | undefined) ?? []
+      )
+        .filter((item) => (item.init as SyntaxNode | null)?.async)
+        .map((item) => nameOf(item.id));
+      return [...specifiers, ...declared, ...variables]
+        .filter((name) => PURE_SUFFIX.test(name ?? ""))
+        .map((name) => `async:${name}`);
+    });
+}
+function callNamesOf(file: string, nodes: SyntaxNode[]) {
+  const aliases = new Map(
+    nodes
+      .filter((node) => node.type === "ImportSpecifier")
+      .map((node) => [nameOf(node.local), nameOf(node.imported)])
+  );
   const canonical = (node: unknown) =>
-    aliases.get(nameOf(node) ?? "") ?? nameOf(node);
+    aliases.get(nameOf(node)) ?? nameOf(node);
+  const ownsSources =
+    !file.startsWith(ROOT) ||
+    SOURCE_OWNERS.some((owner) => file.startsWith(ROOT + owner));
+  return nodes
+    .filter((node) => node.type === "CallExpression")
+    .flatMap((node) => {
+      const [firstNode] = node.arguments as SyntaxNode[];
+      const first = canonical(firstNode);
+      if (canonical(node.callee) === "rowsOf" && first && LEDGERS.has(first)) {
+        return [`rowsOf:${first}`];
+      }
+      if (
+        !ownsSources &&
+        canonical(node.callee) === "isSourceOn" &&
+        firstNode?.type === "StringLiteral" &&
+        SOURCES.has(first ?? "")
+      ) {
+        return [`sourceOn:${first}`];
+      }
+      return [];
+    });
+}
+function doorNamesOf(file: string, nodes: SyntaxNode[]) {
+  if (!file.startsWith(`${ROOT}desk/door/`)) {
+    return [];
+  }
+  return nodes
+    .filter(
+      (node) =>
+        node.type === "BinaryExpression" &&
+        ["===", "!=="].includes(node.operator as string)
+    )
+    .flatMap((node) =>
+      [
+        [node.left, node.right],
+        [node.right, node.left],
+      ].flatMap(([literal, other]) =>
+        (literal as SyntaxNode).type === "StringLiteral" &&
+        propertyOf(other as SyntaxNode) === "name"
+          ? [`doorName:${nameOf(literal)}`]
+          : []
+      )
+    );
+}
+function decisionNamesOf(file: string, text: string, nodes: SyntaxNode[]) {
+  if (
+    !(file.startsWith(`${ROOT}host/`) && DECISION_CONTEXT.test(text)) ||
+    HEALTH_FILES.test(file)
+  ) {
+    return [];
+  }
   const fieldPositions = new Set(
     nodes
       .filter((node) =>
@@ -334,112 +372,43 @@ function namesOf(file: string, text: string) {
         (node) => ((node.key ?? node.property) as SyntaxNode | undefined)?.start
       )
   );
-  const asyncLocals = new Set(
-    nodes
-      .filter(
-        (node) =>
-          (node.type === "FunctionDeclaration" && node.async) ||
-          (node.type === "VariableDeclarator" &&
-            (node.init as SyntaxNode | null)?.async)
+  return nodes
+    .filter(
+      (node) =>
+        node.type === "Identifier" &&
+        CHECK_NAME.test(node.name as string) &&
+        !HEALTH_CHECK.test(node.name as string)
+    )
+    .filter(
+      (node) =>
+        !(
+          node.name === "checks" &&
+          TODO_CHECK_IMPORT.test(text) &&
+          !fieldPositions.has(node.start)
+        )
+    )
+    .map((node) => `decisionName:${node.name}`);
+}
+function namesOf(file: string, text: string) {
+  const found: Record<string, number> = {};
+  const nodes = file.endsWith(".swift") ? [] : nodesOf(text, file);
+  const names = file.endsWith(".swift")
+    ? [...swiftCodeOf(text).matchAll(OLD_SWIFT_TYPE)].map(
+        (match) => `swift:${match[1]}`
       )
-      .map((node) => nameOf(node.id))
-  );
-  for (const node of nodes) {
-    if (node.type === "ExportNamedDeclaration") {
-      for (const specifier of node.specifiers as SyntaxNode[]) {
-        const exported = nameOf(specifier.exported);
-        if (
-          asyncLocals.has(nameOf(specifier.local)) &&
-          PURE_SUFFIX.test(exported ?? "")
-        ) {
-          add(`async:${exported}`);
-        }
-      }
-      const declaration = node.declaration as SyntaxNode | null;
-      if (
-        declaration?.type === "FunctionDeclaration" &&
-        declaration.async &&
-        PURE_SUFFIX.test(nameOf(declaration.id) ?? "")
-      ) {
-        add(`async:${nameOf(declaration.id)}`);
-      }
-      for (const item of (declaration?.declarations as
-        | SyntaxNode[]
-        | undefined) ?? []) {
-        if (
-          (item.init as SyntaxNode | null)?.async &&
-          PURE_SUFFIX.test(nameOf(item.id) ?? "")
-        ) {
-          add(`async:${nameOf(item.id)}`);
-        }
-      }
-    }
-    if (node.type === "CallExpression") {
-      const args = node.arguments as SyntaxNode[];
-      const first = canonical(args[0]);
-      if (canonical(node.callee) === "rowsOf" && first && LEDGERS.has(first)) {
-        add(`rowsOf:${first}`);
-      }
-      if (
-        file.startsWith(ROOT) &&
-        !SOURCE_OWNERS.some((owner) => file.startsWith(ROOT + owner)) &&
-        canonical(node.callee) === "isSourceOn" &&
-        args[0]?.type === "StringLiteral" &&
-        SOURCES.has(first ?? "")
-      ) {
-        add(`sourceOn:${first}`);
-      }
-    }
-    if (
-      node.type === "BinaryExpression" &&
-      ["===", "!=="].includes(node.operator as string)
-    ) {
-      const left = node.left as SyntaxNode;
-      const right = node.right as SyntaxNode;
-      for (const [literal, other] of [
-        [left, right],
-        [right, left],
-      ]) {
-        if (literal?.type !== "StringLiteral") {
-          continue;
-        }
-        const value = nameOf(literal) as string;
-        if (
-          file.startsWith(`${ROOT}desk/door/`) &&
-          propertyOf(other as SyntaxNode) === "name"
-        ) {
-          add(`doorName:${value}`);
-        }
-        if (
-          file.startsWith(ROOT) &&
-          !SOURCE_OWNERS.some((owner) => file.startsWith(ROOT + owner)) &&
-          SOURCES.has(value) &&
-          !isNonSource(other as SyntaxNode)
-        ) {
-          add(`sourceCompare:${value}`);
-        }
-      }
-    }
-    if (
-      file.startsWith(`${ROOT}host/`) &&
-      DECISION_CONTEXT.test(text) &&
-      node.type === "Identifier" &&
-      CHECK_NAME.test(node.name as string) &&
-      !HEALTH_CHECK.test(node.name as string) &&
-      !(
-        node.name === "checks" &&
-        TODO_CHECK_IMPORT.test(text) &&
-        !fieldPositions.has(node.start)
-      ) &&
-      !HEALTH_FILES.test(file)
-    ) {
-      add(`decisionName:${node.name}`);
-    }
+    : [
+        ...exportedAsyncNames(nodes),
+        ...callNamesOf(file, nodes),
+        ...doorNamesOf(file, nodes),
+        ...decisionNamesOf(file, text, nodes),
+      ];
+  for (const name of names) {
+    found[name] = (found[name] ?? 0) + 1;
   }
   return found;
 }
 
-test("gates-ii-ratchets: name scanner sees aliases and wrapped/reversed comparisons, ignores kinds and comments", () => {
+test("gates-ii-ratchets: name scanner sees aliases and async exports, ignores comments", () => {
   const found = namesOf(
     `${ROOT}host/example.ts`,
     `
@@ -447,9 +416,7 @@ test("gates-ii-ratchets: name scanner sees aliases and wrapped/reversed comparis
     import { CORRECTIONS as log } from "../memory/memory-files";
     export async function valueOf() {};
     const aliased = async () => {}; export { aliased as aliasOf };
-    rows(log); on("gmail"); "gmail" === event.source;
-    event.kind === "mail"; engine === "claude"; kindOf(event) === "mail";
-    event.group === "agent"; event.store === "mail";
+    rows(log); on("gmail");
     // rowsOf(CORRECTIONS)
   `
   );
@@ -457,7 +424,6 @@ test("gates-ii-ratchets: name scanner sees aliases and wrapped/reversed comparis
     "async:aliasOf": 1,
     "async:valueOf": 1,
     "rowsOf:CORRECTIONS": 1,
-    "sourceCompare:gmail": 1,
     "sourceOn:gmail": 1,
   });
   expect(

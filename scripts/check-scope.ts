@@ -61,6 +61,7 @@ export const STATIC_TESTS = [
 ];
 
 const WIRE_STATIC_TESTS = [
+  "./scripts/tool-names.test.ts",
   "./scripts/retiring.test.ts",
   "./scripts/wire-fixtures.test.ts",
   "./scripts/swift-ref-kinds.test.ts",

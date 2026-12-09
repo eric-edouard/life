@@ -5,10 +5,11 @@ import {
   importsOf,
   nodesOf,
   readCode,
+  type SyntaxNode,
   swiftCodeOf,
   targetOf,
   textOf,
-} from "./gate-source";
+} from "./gate-source.test";
 
 const TEST_FILE = /\.test\.tsx?$|\/test-data\/|\/test-support\/|\/Tests\//;
 const SWIFT_DEPENDENCY =
@@ -19,6 +20,7 @@ const PUBLIC_SOURCE =
   /^apps\/server\/src\/sources\/(?:contract|archived|networks|voice-server\/.*)$/;
 // Each importer/target or runtime literal is counted exactly. Delete an entry as its seam is repaired.
 const CAPS: Record<string, number> = {
+  "apps/server/src/desk/moves/continue-on-mac.ts:runtime:\\/pi-terminal\\.[jt]s(?: |$)": 1,
   "apps/server/src/desk/moves/continue-on-mac.ts:runtime:claude": 1,
   "apps/server/src/desk/runtimes/host-sessions.ts -> apps/server/src/sources/mail": 1,
   "apps/server/src/events/event-match.ts -> apps/server/src/sources/mail-accounts": 1,
@@ -146,8 +148,8 @@ const layerOf = (file: string) => {
         .slice(0, file.startsWith("apps/voice/") ? 4 : 2)
         .join("/");
 };
-function surfaceImportsOf(file: string, text: string) {
-  return importsOf(text)
+function surfaceImportsOf(file: string, nodes: SyntaxNode[]) {
+  return importsOf(nodes)
     .map((spec) => targetOf(file, spec))
     .filter(
       (target) =>
@@ -158,9 +160,10 @@ function surfaceImportsOf(file: string, text: string) {
     );
 }
 const RUNTIME = /\bpi-terminal\b|^(?:claude|codex|openrouter)$/;
-const runtimeNamesOf = (text: string) =>
-  nodesOf(text).flatMap((node) => {
-    const value = textOf(node);
+const runtimeNamesOf = (nodes: SyntaxNode[]) =>
+  nodes.flatMap((node) => {
+    const value =
+      node.type === "RegExpLiteral" ? (node.pattern as string) : textOf(node);
     return value && RUNTIME.test(value) ? [value] : [];
   });
 const swiftNamesOf = (text: string) =>
@@ -171,34 +174,42 @@ const productionFiles = () =>
     layerOf(file)
   );
 
+const sources = productionFiles().map((file) => ({
+  file,
+  nodes: nodesOf(readCode(file), file),
+}));
+
 test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases and Swift names outside comments", () => {
   expect(
     surfaceImportsOf(
       `${ROOT}memory/example.ts`,
-      `import type { Read as Alias } from "../sources/private";
-    export { value } from "../sources/contract"; export * from "../sources/another";`
+      nodesOf(`import type { Read as Alias } from "../sources/private";
+    export { value } from "../sources/contract"; export * from "../sources/another";`)
     )
   ).toEqual([`${ROOT}sources/private`, `${ROOT}sources/another`]);
   expect(
     surfaceImportsOf(
       `${ROOT}memory/sources.ts`,
-      'export * from "../sources/private"'
+      nodesOf('export * from "../sources/private"')
     )
   ).toEqual([]);
   expect(
     surfaceImportsOf(
       `${ROOT}host/example.ts`,
-      'const value = import("../sources/private")'
+      nodesOf('const value = import("../sources/private")')
     )
   ).toEqual([`${ROOT}sources/private`]);
-  expect(runtimeNamesOf('// "claude"\nconst runtime = "claude";')).toEqual([
-    "claude",
-  ]);
+  expect(
+    runtimeNamesOf(nodesOf('// "claude"\nconst runtime = "claude";'))
+  ).toEqual(["claude"]);
   expect(
     swiftNamesOf(
       "// import Capture\nimport LifeUI\nlet store: LifeStore\n/* SyncStore */"
     )
   ).toEqual(["LifeStore"]);
+  expect(runtimeNamesOf(nodesOf("const launcher = /pi-terminal/;"))).toEqual([
+    "pi-terminal",
+  ]);
   expect(layerOf(`${ROOT}desk/test-support/example.ts`)).toBeUndefined();
   expect(layerOf("scripts/example.ts")).toBeUndefined();
 });
@@ -208,9 +219,8 @@ test("source internals, runtime details and Swift stores stay behind their publi
   const add = (key: string) => {
     found[key] = (found[key] ?? 0) + 1;
   };
-  for (const file of productionFiles()) {
-    const text = readCode(file);
-    for (const target of surfaceImportsOf(file, text)) {
+  for (const { file, nodes } of sources) {
+    for (const target of surfaceImportsOf(file, nodes)) {
       add(`${file} -> ${target}`);
     }
     // The helper composes the runtimes; the source registry composes the sources.
@@ -219,7 +229,7 @@ test("source internals, runtime details and Swift stores stay behind their publi
       !file.startsWith(`${ROOT}desk/runtimes/`) &&
       file !== `${ROOT}desk/desk-helper.ts`
     ) {
-      for (const name of runtimeNamesOf(text)) {
+      for (const name of runtimeNamesOf(nodes)) {
         add(`${file}:runtime:${name}`);
       }
     }
@@ -238,8 +248,8 @@ test("source internals, runtime details and Swift stores stay behind their publi
 
 test("a core helper with importers in only one production layer has a recorded reason", () => {
   const importers = new Map<string, Set<string>>();
-  for (const file of productionFiles()) {
-    for (const spec of importsOf(readCode(file))) {
+  for (const { file, nodes } of sources) {
+    for (const spec of importsOf(nodes)) {
       const target = targetOf(file, spec);
       if (!target.startsWith(`${ROOT}core/`) || target.endsWith(".json")) {
         continue;

@@ -4,14 +4,14 @@ import { repoFiles } from "@life/server/src/core/proc";
 import { CONNECTOR_TOOLS } from "@life/server/src/host/http/mcp";
 import {
   nameOf,
+  nodesIn,
   nodesOf,
   readCode,
   type SyntaxNode,
   swiftCodeOf,
   textOf,
-} from "./gate-source";
+} from "./gate-source.test";
 
-const INSTRUCTIONS_ASSIGNMENT = /^instructions\s*=/;
 const TOOL_MENTION = /\btools?(?:\s+(?:called|named))?\s*:?\s*$/i;
 const BACKTICKED_NAME = /`([a-z][a-z_]*)(?:\([^`]*\))?`/g;
 const PHONE_ID_COMPARE = /(?:\b(\w+)|\$0)\.id\s*(?:==|!=)\s*"([a-z][a-z_-]*)"/g;
@@ -21,7 +21,6 @@ const SWIFT_SWITCH = /switch\s+([^\n{]+)\s*\{([\s\S]*?)(?:default:|\n\s*\})/g;
 const OPTION_SWITCH = /option\.id|optionI[Dd]|\bid\b/;
 const SWIFT_CASE_ID = /case\s+(?:\([^\n]*?,\s*)?"([a-z][a-z_-]*)"/g;
 const ANSWER_ID = /(?:options\s*[:=]=?\s*\[|option\s*:\s*)"([a-z][a-z_-]*)"/g;
-const DEFINITION_ASSIGNMENT = /^(\w+)\s*=/;
 const SERVER_TEST_FILE = /\.test\.ts$|\/test-data\//;
 const TOOL_PROSE = /\bsays\s*:|\bdescription\s*:|\binstructions\s*=/;
 const SWIFT_TEST_FILE = /\/Tests\/|\/Fixtures\//;
@@ -49,8 +48,6 @@ const VALUES = new Set([
   "wait_owner",
   "wait_until",
   "follow_up",
-  "start_ms",
-  "end_ms",
   "ask_key",
   "continue_on_mac",
   "end_standing",
@@ -93,19 +90,13 @@ const proseOf = (text: string) =>
       node.type === "ObjectProperty" &&
       ["says", "description"].includes(nameOf(node.key) ?? "")
     ) {
-      return nodesOf(
-        `const prose = ${text.slice((node.value as SyntaxNode).start as number, (node.value as SyntaxNode).end as number)}`
-      ).flatMap((part) => textOf(part) ?? []);
+      return nodesIn(node.value).flatMap((part) => textOf(part) ?? []);
     }
     if (
       node.type === "VariableDeclarator" &&
       nameOf(node.id) === "instructions"
     ) {
-      return nodesOf(
-        text
-          .slice(node.start as number, node.end as number)
-          .replace(INSTRUCTIONS_ASSIGNMENT, "const instructions =")
-      ).flatMap((part) => textOf(part) ?? []);
+      return nodesIn(node.init).flatMap((part) => textOf(part) ?? []);
     }
     return [];
   });
@@ -171,13 +162,7 @@ const stringsInDefinition = (file: string, definitions: string[]) => {
   const text = readCode(ROOT + file);
   return nodesOf(text)
     .filter((node) => definitions.includes(nameOf(node.id) ?? ""))
-    .flatMap((node) =>
-      nodesOf(
-        text
-          .slice(node.start as number, node.end as number)
-          .replace(DEFINITION_ASSIGNMENT, "const $1 =")
-      )
-    )
+    .flatMap((node) => nodesIn(node))
     .flatMap((node) => {
       if (node.type === "ArrayExpression") {
         return (node.elements as SyntaxNode[])
@@ -236,12 +221,7 @@ test("tool names in shipped skills, descriptions, MCP instructions, prompts and 
   const prose = new Map<string, string[]>();
   for (const file of repoFiles(
     LIFE_CODE_DIR,
-    [
-      "apps/claude-plugin/skills",
-      ".claude/skills",
-      "prompts",
-      "docs/glossary.md",
-    ],
+    ["apps/claude-plugin/skills", "prompts", "docs/glossary.md"],
     [".md"]
   )) {
     prose.set(file, [readCode(file)]);

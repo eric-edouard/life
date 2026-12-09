@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
 import { Settings } from "@life/server/src/core/settings";
-import { nameOf, nodesOf, readCode, type SyntaxNode } from "./gate-source";
+import { nameOf, nodesOf, readCode, type SyntaxNode } from "./gate-source.test";
 
 const PAGES_PROMPT = /memory-pages\.v\d+\.md$/;
 
