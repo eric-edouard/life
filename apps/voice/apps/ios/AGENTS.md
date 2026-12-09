@@ -41,6 +41,8 @@ The design data (`apps/voice/fixtures/design/`, one JSON file per connector read
 
 ## How to
 
+- **Look up Apple facts, never guess an API.** Read Apple's docs, HIG and WWDC talks through `https://sosumi.ai/<developer.apple.com path>` (Markdown of the same page); no owner data in a query.
+- **Build, preview and Apple-API work** goes to the `ios-builder` agent (`.claude/agents/ios-builder.md`), the only one that starts Xcode's MCP.
 - **Regenerate the project** after editing `project.yml`: `bun run ios:project`.
 - **Test Kit alone**, from Life's root: `swift test --package-path apps/voice/apps/ios/Kit --scratch-path .build/kit`.
 - **Run in the simulator.** Debug builds take `-fixtureLibrary` (a demo library with audio), `-fakePendant <scenario>` (see `FakeScenario.swift`), `-offline` and `-serverFlaky`; launch with `xcrun simctl launch <udid> <app id> <args>` (`<app id>`: `PHONE_BUNDLE_ID`, project.yml).
