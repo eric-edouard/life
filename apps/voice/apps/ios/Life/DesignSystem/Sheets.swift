@@ -17,9 +17,15 @@ struct SheetHeader: View {
             if let title { Text(title).font(font).foregroundStyle(color) }
             Spacer(minLength: 0)
             // The system's close (`CloseItem`'s), drawn in glass here since no bar draws it (owner, 9 Dec 2026).
-            // Out of a bar the role alone draws the word "Close": the xmark is given, as the bar draws it.
-            Button(role: .close, action: close) { Label("Close", systemImage: "xmark").labelStyle(.iconOnly) }
-                .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+            // Out of a bar the role alone draws the word "Close": Life's own close mark is given, as the bar's xmark.
+            Button(role: .close, action: close) {
+                Label {
+                    Text("Close")
+                } icon: {
+                    Glyph(.close)
+                }.labelStyle(.iconOnly)
+            }
+            .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
         }
         .toolbar(.hidden, for: .navigationBar)
     }

@@ -147,10 +147,13 @@ const checks: Record<string, () => void> = {
   "glass-close-everywhere": () => {
     const sheets = app("DesignSystem/Sheets");
     const header = sheets.split("struct SheetHeader")[1]?.split("\n}")[0];
-    expect(header).toContain(
-      'Button(role: .close, action: close) { Label("Close", systemImage: "xmark").labelStyle(.iconOnly) }'
-    );
-    expect(header).toContain(".buttonStyle(.glass)");
+    for (const part of [
+      "Button(role: .close, action: close)",
+      "Glyph(.close)",
+      ".buttonStyle(.glass)",
+    ]) {
+      expect(header).toContain(part);
+    }
     expect(sheets).toContain(
       "ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }"
     );
