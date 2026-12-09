@@ -24,18 +24,20 @@ const missingOf = (schema: Schema, at = "$"): string[] => [
   ...(schema.items ? missingOf(schema.items, `${at}[]`) : []),
 ];
 
+const EXPORT_META = /^export const meta/m;
+
 for (const file of readdirSync(dir).filter((name) => name.endsWith(".js"))) {
   test(`workflow-scripts-parse: ${file}`, async () => {
     const body = readFileSync(join(dir, file), "utf8").replace(
-      /^export const meta/m,
+      EXPORT_META,
       "const meta"
     );
     const schemas: Schema[] = [];
-    const agent = async (_prompt: string, options?: { schema?: Schema }) => {
+    const agent = (_prompt: string, options?: { schema?: Schema }) => {
       if (options?.schema) {
         schemas.push(options.schema);
       }
-      return null;
+      return Promise.resolve(null);
     };
     const run = new AsyncFunction(
       "args",
@@ -63,8 +65,8 @@ for (const file of readdirSync(dir).filter((name) => name.endsWith(".js"))) {
         ),
       async (thunks: (() => unknown)[]) =>
         Promise.all(thunks.map((thunk) => thunk())),
-      () => {},
-      () => {}
+      () => undefined,
+      () => undefined
     );
     expect(schemas.length).toBeGreaterThan(0);
     expect(schemas.flatMap((schema) => missingOf(schema))).toEqual([]);
