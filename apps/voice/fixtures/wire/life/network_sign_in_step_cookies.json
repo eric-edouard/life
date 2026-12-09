@@ -16,6 +16,11 @@
             {
               "name": "session",
               "type": "special"
+            },
+            {
+              "name": "x-session",
+              "requestUrlRegex": "^https://www\\.example\\.com/api/",
+              "type": "request_header"
             }
           ]
         }

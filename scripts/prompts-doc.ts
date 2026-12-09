@@ -2,7 +2,7 @@
 // what a call puts around it, written to docs/prompts.md. Only what code can't derive is written here; versions,
 // paths, params, parts, callers and the text are read from prompts/ and apps/. `prompts-doc.test.ts` keeps both true,
 // and checks that every name the hand-written text puts in backticks (a file, a function, a setting, a night step, a
-// command) is still in the code.
+// command) is still in the code; an input key in a prompt's Shown line, in the code that builds its calls.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
@@ -68,7 +68,10 @@ const FRAMES = {
 interface Entry {
   /** How it reaches the model; a model call when left out. */
   frame?: keyof typeof FRAMES;
-  /** What a call shows the model besides the frame: its input and context; empty when the frame says it all. */
+  /**
+   * What a call shows the model besides the frame: its input and context; empty when the frame says it all. Each input
+   * key, part and fill in backticks: checked against the prompt's own callers (`readShownWords`), never the whole code.
+   */
   input: string;
   subgroup: Subgroup;
   /** When it runs: the trigger, schedule or condition. */
@@ -80,7 +83,7 @@ export const CATALOG: Record<string, Entry> = {
   "caretaker-brief": {
     frame: "brief",
     input:
-      "Parts on: `lifeWork` on his own Life with Life work threads, else `audit`. Fill: Life's developer contact.",
+      "Parts on: `lifeWork` on his own Life with Life work threads, else `audit`. Fill: Life's developer contact (`developerContact`).",
     subgroup: "Briefs",
     when: "The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/assignments/role-agents.ts`; `rulesOf`).",
   },
@@ -93,31 +96,32 @@ export const CATALOG: Record<string, Entry> = {
   "desk-brief": {
     frame: "brief",
     input:
-      "Parts on: own Life or a second one, its reads, repos it may post on, Apify. Before it, the agent's own brief.",
+      "Parts on: own Life or a second one (`ownLife`, `otherLife`), its reads (`secondLifeReading`), repos it may post on (`agentPostRepos`), Apify (`apify`). Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`, the `repos`, the `signature`. Before it, the agent's own brief.",
     subgroup: "Briefs",
     when: "Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/assignments/agent-packet.ts`).",
   },
   "desk-gate": {
     input:
-      "Input: the card (title, question, draft, options), the owner's instructions, now, its state and wait.",
+      "Input: the `card` (`title`, `question`, `draft`, `options`, `recommended`, `deadline`, `context`), the owner's `instructions`, `now`, its `state` and `waiting`.",
     subgroup: "Cards",
     when: "On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateDecisions`, `desk/desk-tick.ts`).",
   },
   "eval-judge": {
-    input: "Input: the facts to judge and the memory's lines.",
+    input:
+      "Input: the `facts` to judge and the memory's lines (`memoryLines`).",
     subgroup: "Evals",
     when: "Only in evals and benches (`judge`, `memory/tally.ts`; `scripts/eval.ts`, `scripts/question-cases.ts`).",
   },
   "first-turn": {
     frame: "brief",
     input:
-      "Parts on: who gave it (`desk` or `owner`) and his mode on the matter (`out`, `prepare`, `tell`); its one-off project parts are never on. Fills: the goal and the notes (both empty), the playbook's path.",
+      "Parts on: who gave it (`desk` or `owner`) and his mode on the matter (`out`, `prepare`, `tell`); its one-off project parts are never on. Fills: the `goal` and the `notes` (both empty), the `playbook`'s path.",
     subgroup: "Briefs",
     when: "An assignment's first turn, in its packet (`firstTurnOf`, `desk/assignments/first-turns.ts`).",
   },
   "import-keep": {
     input:
-      "Input: the assistant's name and its conversations (id, title, gist). Context: the owner and their areas.",
+      "Input: the `assistant`'s name and its `conversations` (`id`, `title`, `text`). Context: the owner and their areas.",
     subgroup: "Imports",
     when: "On `life import <folder>` of an assistant chat export (`importFolder`, `memory/imports.ts`).",
   },
@@ -147,130 +151,133 @@ export const CATALOG: Record<string, Entry> = {
   },
   "memory-appointments": {
     input:
-      "Input: held appointments, upcoming observations, the owner's zone, today.",
+      "Input: `held` appointments, upcoming `observations`, the owner's zone (`here`), `today`.",
     subgroup: "Matters",
     when: "Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`.",
   },
   "memory-arrival-appointment": {
     input:
-      "Input: the unit's new lines, their first and last day, the owner's zone.",
+      "Input: the unit's new `lines`, their first and last day (`firstDay`, `lastDay`), the owner's zone (`here`).",
     subgroup: "Arrivals",
     when: "By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`).",
   },
   "memory-closeness": {
     input:
-      "Input: people with their relation and contact tallies, today. Context: the owner and their areas.",
+      "Input: `people` with their `relation` and contact tallies, `today`. Context: the owner and their areas.",
     subgroup: "People",
     when: "Night step `closeness`.",
   },
   "memory-communication-style": {
     input:
-      "Input: the person's name and sampled messages (at, source, who, text). Context: the owner and their areas.",
+      "Input: the `person`'s name and sampled messages (`chat`, `mail`; each `at`, `source`, `who`, `text`). Context: the owner and their areas.",
     subgroup: "People",
     when: "Night step `communication styles`.",
   },
   "memory-conversation-summary": {
     input:
-      "Input: the day, the conversation part's lines and people, the previous part's summary, a word budget.",
+      "Input: the `day`, the conversation part's `lines` and `people`, the `previous` part's summary, a word budget (`words`).",
     subgroup: "Night reading",
     when: "Night step `conversation summaries`, for each conversation recorded in person.",
   },
   "memory-day-record": {
-    input: "Input: the day, its lines, the owner's projects, earlier records.",
+    input:
+      "Input: the `day` and its `weekday`, its lines (`day_lines`), the owner's `projects`, `earlier` records.",
     subgroup: "Night reading",
     when: "Night step `day records`, for each closed day.",
   },
   "memory-episodes": {
     input:
-      "Input: the day, earlier episodes, people involved, stays, units with their text. Context: the directory (owner, areas, close people, projects), people's emails and topics.",
+      "Input: the `day`, `earlier` episodes, people `involved`, `stays`, `units` with their text, the `unknown` senders. Context: the directory (owner, areas, close people, projects), people's emails and topics.",
     subgroup: "Night reading",
     when: "Night step `episodes`, over the units new since its cursor.",
   },
   "memory-extract": {
     input:
-      "Input: episodes with their units' numbered lines, refs involved, earlier facts. Context: the directory.",
+      "Input: `episodes` with their `units`' numbered `lines`, refs `involved`, earlier facts (`prior`). Context: the directory.",
     subgroup: "Night reading",
     when: "Night step `extract`, after episodes.",
   },
   "memory-history-month": {
     input:
-      "Input: one month's exchanges, or in-person summaries, with one person.",
+      "Input: one `month`'s exchanges, or in-person summaries, with one person (`lines`, `with`), its `part` of `parts`.",
     subgroup: "People",
     when: "Night step `histories`, with the `histories` add-on; also `life memory histories --force`. `inPerson` is on when the month holds in-person summaries.",
   },
   "memory-history-story": {
     input:
-      "Input: the person's name, their closed months' readings, the year it runs to.",
+      "Input: the person's name (`with`), their closed `months`' readings, the year it runs to (`through`).",
     subgroup: "People",
     when: "Night step `histories`, after a person's months.",
   },
   "memory-matter-filter": {
     input:
-      "Input: the new items (at, channel, people, text), now, the open matters' index, the owner's rules.",
+      "Input: the new `items` (`at`, `channel`, `people`, `text`), `now`, the open matters' index (`openMatters`), the owner's `rules`.",
     subgroup: "Arrivals",
     when: "First stage on every arrival (mail, chat, voice) by the watcher; at night for held arrivals (`screenHeldArrivals`); on a `catch` rule (`startCatchUp`).",
   },
   "memory-matter-icon": {
-    input: "Input: matters (id, name, goal). Context: the icons allowed.",
+    input:
+      "Input: `matters` (`id`, `name`, `goal`). Context: the icons allowed.",
     subgroup: "Matters",
     when: "Night step `matter icons`; by day by the watcher for new matters (`pickIconsOnArrival`).",
   },
   "memory-matter-observer": {
     input:
-      "Input: the items, the matters they touch, the open index, projects, earlier read results, the owner's rules, rounds left.",
+      "Input: the `items`, the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's `rules`, rounds left (`roundsRemaining`).",
     subgroup: "Arrivals",
     when: "After the filter passes a chunk, in rounds; and in the night's matter sweep (`sweepMatters`).",
   },
   "memory-matter-situation": {
     input:
-      "Input: the matter's steps and open cards, each with its own words, later observations. Context: the owner and their areas.",
+      "Input: the `matter`'s `steps` and `open` cards, each with its own words, `later` observations. Context: the owner and their areas.",
     subgroup: "Matters",
     when: "Night step `matter situations`.",
   },
   "memory-mentions": {
     input:
-      "Input: a one-to-one chat's exchange lines, with the person's name and relation.",
+      "Input: a one-to-one chat's exchange `lines`, with the person's `name` and `relation` (`with`).",
     subgroup: "People",
     when: "Night step `exchange reads` (`memory/exchange-reads.ts`).",
   },
   "memory-pages": {
     input:
-      "Input: the page, its sections, observations and what they cite, people involved, the owner's lines, today. Context: the directory.",
+      "Input: the `page`, its `sections` and `existing` lines, `observations` and what they cite (`cited`), people `involved`, the owner's lines (`owner`), `today`. Context: the directory.",
     subgroup: "Night reading",
     when: "Night step `pages`, for each page with new observations.",
   },
   "memory-persona": {
     input:
-      "Input: the person, counts, message days, recorded speech, their page. Context: the owner and their areas.",
+      "Input: the `person`, `counts`, message `days`, `recorded` speech, their `page`. Context: the owner and their areas.",
     subgroup: "People",
     when: "Night step `personas`, with the `personas` add-on; also `life memory personas`.",
   },
   "memory-project-situation": {
     input:
-      "Input: the project's entry, its matters (status, steps), today. Context: the owner and their areas.",
+      "Input: the project's `entry`, its `matters` (`status`, steps), `today`. Context: the owner and their areas.",
     subgroup: "Matters",
     when: "Night step `project situations`; also `life memory project-situations`.",
   },
   "memory-rule-matches": {
-    input: "Input: the open matters and the new rule (said, scope, text).",
+    input:
+      "Input: the open `matters` and the new `rule` (`said`, `scope`, `text`).",
     subgroup: "Matters",
     when: "When the owner records a rule (`record_instruction` → `applyRuleToOpenMatters`, `desk/door/main-session-tools.ts`); also `life memory rule-matches` on a copy.",
   },
   "memory-situation": {
     input:
-      "Input: the person's episodes, page, persona, story, today. Context: the directory.",
+      "Input: the person's `episodes`, `page`, `persona`, `story`, `today`. Context: the directory.",
     subgroup: "People",
     when: "Night step `situations`.",
   },
   "memory-voice-naming": {
     input:
-      "Input: the day, lines of unnamed voices, calls, messages, candidate people, the place, the voices.",
+      "Input: the `day`, `lines` of unnamed voices, `calls`, `messages`, candidate `people`, the `place`, the `voices`.",
     subgroup: "Night reading",
     when: "While `voiceNaming` is on: by day by the watcher (`nameVoicesOnArrival`), and at night inside `conversation summaries`.",
   },
   "message-file-description": {
     input:
-      "Input: the files (id, name, type, pages), each image attached (a scanned PDF: its first pages).",
+      "Input: the `files` (`id`, `name`, `type`, `pages`), each image attached (a scanned PDF: its first pages).",
     subgroup: "Files and photos",
     when: "By day on arrival (`describeFilesOnArrival`), at night for recent files (`gather`), and in an Instagram import.",
   },
@@ -289,7 +296,7 @@ export const CATALOG: Record<string, Entry> = {
   "spending-stop": {
     frame: "brief",
     input:
-      "Fills: what the work spent, its stop, the next stop, the two option ids.",
+      "Fills: what the work spent (`usd`), its `stop`, the `next` stop, the two option ids (`keepGoing`, `stopHere`).",
     subgroup: "Briefs",
     when: "Inside a turn that reached its assignment's spending stop (`desk/decisions/spending-stop.ts`).",
   },
@@ -339,11 +346,17 @@ const readCodeFiles = () =>
   );
 
 interface Call {
+  /** What its line binds the name to, used elsewhere: an exported constant, or a map's key (`READS`'s read). */
+  bound?: string;
   file: string;
   line: number;
   name: string;
   version: number;
 }
+
+/** An exported constant bound to a prompt's name, or a map's key whose `prompt` it is. */
+const BINDS =
+  /export const (\w+) = ["'`][a-z][\w-]*\.v\d+|(\w+): \{ prompt: ["'`][a-z][\w-]*\.v\d+/;
 
 /**
  * Every prompt name Life's code writes (`apps/`, tests and comments left out), where it writes it: a reference
@@ -355,12 +368,16 @@ export const readPromptCalls = (): Call[] =>
     readFileSync(join(LIFE_CODE_DIR, file), "utf8")
       .split("\n")
       .flatMap((text, i) =>
-        [...(COMMENT.test(text) ? [] : text.matchAll(CALL))].map((m) => ({
-          file,
-          line: i + 1,
-          name: m[1] as string,
-          version: Number(m[2] ?? 0),
-        }))
+        [...(COMMENT.test(text) ? [] : text.matchAll(CALL))].map((m) => {
+          const bound = text.match(BINDS);
+          return {
+            ...(bound ? { bound: (bound[1] ?? bound[2]) as string } : {}),
+            file,
+            line: i + 1,
+            name: m[1] as string,
+            version: Number(m[2] ?? 0),
+          };
+        })
       )
   );
 
@@ -368,6 +385,8 @@ export const readPromptCalls = (): Call[] =>
 interface CodeNames {
   hasFile: (path: string) => boolean;
   nightSteps: Set<string>;
+  /** A Shown line's names, by prompt: the words of the code building its calls, and its parts. */
+  shownWords: Map<string, Set<string>>;
   words: Set<string>;
 }
 
@@ -380,10 +399,75 @@ const IDENTIFIER = /^[A-Za-z_][\w.]*$/;
 const COMMAND_WORD = /^[a-z][\w-]*$/;
 const NIGHT_STEP_NAMED = /Night step `([^`]+)`/g;
 
+/** A constant's name, as code writes one; a read's key is lower case. */
+const CONSTANT = /^[A-Z]/;
+
+/**
+ * The words of the code that may build a prompt's calls, by prompt: the files naming it, and those using what binds it
+ * there (its exported constant; its read's key, `READS.<key>` or a constant set to `"<key>"`), with its parts' names.
+ */
+const readShownWords = (
+  code: Map<string, string>,
+  calls: Call[],
+  files: PromptFile[]
+) => {
+  // A bound name is a word (`BINDS`): no escaping.
+  const uses = (bound: string, text: string) =>
+    new RegExp(`\\b${bound}\\b`).test(text);
+  const keyUses = (key: string) => {
+    const aliases = [...code.values()].flatMap((text) =>
+      [...text.matchAll(new RegExp(`(\\w+) = ["'\`]${key}["'\`]`, "g"))].map(
+        (m) => m[1] as string
+      )
+    );
+    return (text: string) =>
+      new RegExp(`\\bREADS\\.${key}\\b`).test(text) ||
+      aliases.some((a) => uses(a, text));
+  };
+  return new Map(
+    [...new Set(calls.map((c) => c.name))].map((name) => {
+      const own = calls.filter((c) => c.name === name);
+      const isUsing = own.flatMap((c) => {
+        const { bound } = c;
+        if (!bound) {
+          return [];
+        }
+        return CONSTANT.test(bound)
+          ? [(text: string) => uses(bound, text)]
+          : [keyUses(bound)];
+      });
+      const shown = [...code].filter(
+        ([file, text]) =>
+          own.some((c) => c.file === file) || isUsing.some((u) => u(text))
+      );
+      const [latest] = files
+        .filter((f) => f.name === name)
+        .toSorted((a, b) => b.version - a.version);
+      return [
+        name,
+        new Set([
+          ...shown.flatMap(([, text]) => text.match(CODE_WORD) ?? []),
+          ...(latest
+            ? partsIn(
+                readFileSync(
+                  join(LIFE_CODE_DIR, "prompts", latest.file),
+                  "utf8"
+                )
+              )
+            : []),
+        ]),
+      ];
+    })
+  );
+};
+
 /** The code's names: every word of `apps/` (tests left out), the night's steps, and where a path in the catalog may live. */
 export const readCodeNames = (): CodeNames => {
-  const code = readCodeFiles().map((f) =>
-    readFileSync(join(LIFE_CODE_DIR, f), "utf8")
+  const code = new Map(
+    readCodeFiles().map((f) => [
+      f,
+      readFileSync(join(LIFE_CODE_DIR, f), "utf8"),
+    ])
   );
   const nightly = readFileSync(
     join(LIFE_CODE_DIR, "apps/server/src/host/nightly.ts"),
@@ -397,7 +481,10 @@ export const readCodeNames = (): CodeNames => {
     nightSteps: new Set(
       [...nightly.matchAll(NIGHT_STEP)].map((m) => m[1] as string)
     ),
-    words: new Set(code.flatMap((text) => text.match(CODE_WORD) ?? [])),
+    shownWords: readShownWords(code, readPromptCalls(), readPromptFiles()),
+    words: new Set(
+      [...code.values()].flatMap((text) => text.match(CODE_WORD) ?? [])
+    ),
   };
 };
 
@@ -423,32 +510,54 @@ const isNameInCode = (name: string, code: CodeNames) => {
   return !name.includes(" ");
 };
 
-/** Each backticked name of the catalog's hand-written text (an entry's `when` and `input`, a frame's lines) that the
- * code no longer has, and each "Night step `x`" that names no step of the night: one line each. */
+/** The backticked names of `text` that `isIn` refuses, one line each. */
+const missingNamesOf = (
+  name: string,
+  text: string,
+  isIn: (n: string) => boolean
+) =>
+  [...text.matchAll(BACKTICKED)]
+    .map((m) => m[1] as string)
+    .filter((n) => !isIn(n))
+    .map((n) => `${name}: names \`${n}\`, which the code doesn't have`);
+
+/**
+ * Each backticked name of the catalog's hand-written text (an entry's `when` and `input`, a frame's lines) that the
+ * code no longer has, and each "Night step `x`" that names no step of the night: one line each. An input key, part or
+ * fill (a Shown line's word) is looked for in its own prompt's callers alone (`shownWords`).
+ */
 export const catalogNameProblemsOf = (
   catalog: Record<string, Pick<Entry, "input" | "when">>,
   code: CodeNames
-) => [
-  ...[
-    ...Object.entries(FRAMES).map(([key, f]): [string, string] => [
-      `${key} frame`,
-      [f.title, f.before, f.after].join(" "),
-    ]),
-    ...Object.entries(catalog).map(([name, e]): [string, string] => [
-      name,
-      `${e.when} ${e.input}`,
-    ]),
-  ].flatMap(([name, text]) => [
-    ...[...text.matchAll(BACKTICKED)]
-      .map((m) => m[1] as string)
-      .filter((n) => !isNameInCode(n, code))
-      .map((n) => `${name}: names \`${n}\`, which the code doesn't have`),
-    ...[...text.matchAll(NIGHT_STEP_NAMED)]
-      .map((m) => m[1] as string)
-      .filter((n) => !code.nightSteps.has(n))
-      .map((n) => `${name}: night step \`${n}\` is not a step of the night`),
-  ]),
-];
+) => {
+  const inCode = (n: string) => isNameInCode(n, code);
+  return [
+    ...Object.entries(FRAMES).flatMap(([key, f]) =>
+      missingNamesOf(
+        `${key} frame`,
+        [f.title, f.before, f.after].join(" "),
+        inCode
+      )
+    ),
+    ...Object.entries(catalog).flatMap(([name, e]) => {
+      const shown = code.shownWords.get(name) ?? new Set<string>();
+      return [
+        ...missingNamesOf(name, e.when, inCode),
+        ...missingNamesOf(name, e.input, (n) =>
+          IDENTIFIER.test(n)
+            ? n.split(".").every((w) => shown.has(w))
+            : inCode(n)
+        ),
+        ...[...`${e.when} ${e.input}`.matchAll(NIGHT_STEP_NAMED)]
+          .map((m) => m[1] as string)
+          .filter((n) => !code.nightSteps.has(n))
+          .map(
+            (n) => `${name}: night step \`${n}\` is not a step of the night`
+          ),
+      ];
+    }),
+  ];
+};
 
 const versionText = (v: number) => (v === 0 ? "unversioned" : `v${v}`);
 
@@ -571,7 +680,8 @@ export const promptsDoc = (
     "Reference: every prompt Life sends a model or an agent, by group, with when it runs and what a call puts around it.",
     "Generated by `bun scripts/prompts-doc.ts` from its catalog, `prompts/` and the code; `bun run check` fails when",
     "this page is stale, a prompt has no catalog entry, the code names a prompt with no file, no code names a prompt's latest version,",
-    "or the catalog's text names a file, function, setting, night step or command the code no longer has.",
+    "or the catalog's text names a file, function, setting, night step or command the code no longer has (a Shown line's",
+    "input key, part or fill: one its own prompt's callers no longer write).",
     "",
     "## How a prompt reaches the model",
     "",

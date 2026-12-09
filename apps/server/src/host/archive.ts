@@ -269,23 +269,24 @@ const stampsIn = (dir: string) => {
 /**
  * Hears the copy asks (`COPY_NOW_DIR`, glossary "copy ask") and copies only the stores whose stamp moved since it last
  * looked, each at most once per `COPY_ASK_EVERY_MS` (asks inside it coalesce into one copy after it). Returns its stop.
+ * A test passes its own `trigger` and `now`, and runs the job itself.
  */
 export function onCopyAsks(
   copy: (stores: CopyingStore[]) => Promise<void>,
   stores: () => CopyingStore[],
-  dir = COPY_NOW_DIR
+  { dir = COPY_NOW_DIR, now = realTime, trigger = onFileChange } = {}
 ) {
   mkdirSync(dir, { recursive: true });
   const looked = new Map(stampsIn(dir));
   const copiedAt = new Map<string, number>();
-  return onFileChange({
+  return trigger({
     debounceMs: 20,
     dir,
     fallbackMs: MIN,
     job: "archive.copy-asks",
     named: (n) => n.endsWith(".stamp"),
     run: async () => {
-      const now = realTime();
+      const at = now();
       const due: CopyingStore[] = [];
       const waits: number[] = [];
       for (const [file, stamp] of stampsIn(dir)) {
@@ -293,14 +294,14 @@ export function onCopyAsks(
           continue;
         }
         const store = stores().find((s) => `${s.name}.stamp` === file);
-        const wait = COPY_ASK_EVERY_MS - (now - (copiedAt.get(file) ?? 0));
+        const wait = COPY_ASK_EVERY_MS - (at - (copiedAt.get(file) ?? 0));
         if (store && wait > 0) {
           waits.push(wait);
           continue;
         }
         looked.set(file, stamp);
         if (store) {
-          copiedAt.set(file, now);
+          copiedAt.set(file, at);
           due.push(store);
         }
       }

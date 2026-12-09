@@ -80,8 +80,9 @@ func signInCookiesStepDecodes() throws {
   let field = try #require(cookies.fields.first)
   #expect(field.id == "session")
   #expect(field.required)
-  #expect(field.sources.map(\.type) == [.cookie, .special])
+  #expect(field.sources.map(\.type) == [.cookie, .special, .requestHeader])
   #expect(field.sources.first?.cookieDomain == "www.example.com")
+  #expect(field.sources.last?.requestUrlRegex == "^https://www\\.example\\.com/api/")
 }
 
 @Test("a display-and-wait sign-in step decodes what it shows")
