@@ -56,16 +56,15 @@ test("main-block-check-throws: a block whose check throws is dropped with its re
   });
   expect(await h.text()).toBe("Kit wrote twice.");
   expect(said).toEqual([{ kind: "words", text: "Kit wrote twice." }]);
-  expect(
-    await checkedBlockOf(
-      {} as Desk["db"],
-      {
-        json: '{"offer":{"key":"quiet","label":"Keep Sam quiet?"}}',
-        kind: "settings",
-      },
-      false,
-      undefined,
-      {} as never
-    )
-  ).toMatchObject({ why: expect.stringMatching(/^check: /) });
+  const c = await checkedBlockOf(
+    {} as Desk["db"],
+    {
+      json: '{"offer":{"key":"quiet","label":"Keep Sam quiet?"}}',
+      kind: "settings",
+    },
+    false,
+    undefined,
+    {} as never
+  );
+  expect("why" in c && c.why.startsWith("check: ")).toBe(true);
 });
