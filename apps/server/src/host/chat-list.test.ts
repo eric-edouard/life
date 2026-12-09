@@ -679,10 +679,7 @@ test('chat-open-link-exact-or-root: "Open in <app>" exactly when the link is its
 });
 
 test("fold reads asked together run one at a time: one whole read, and the next sees a mark made while the first ran", async () => {
-  let open = () => undefined as void;
-  const gate = new Promise<void>((done) => {
-    open = done;
-  });
+  const { promise: gate, resolve: open } = Promise.withResolvers<void>();
   const fold = chatFoldReader({
     ...deps,
     people: async () => {
