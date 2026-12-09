@@ -25,7 +25,9 @@ const library = await import(join(root, "docs/design/system/index.js"));
 const checks: Record<string, () => void> = {
   "ask-row-marks": () => {
     const linkRow = app("DesignSystem/ChatLinkRow");
-    expect(linkRow).toContain("Text(Self.openImage)");
+    expect(linkRow).toContain(
+      "Glyph.image(.open, size: openCrop * 2.2, crop: openCrop)"
+    );
     expect(linkRow).toContain("\\u{00A0}");
     expect(linkRow).toContain(".lineLimit(2)");
     expect(linkRow).toContain("ItemDisc(face: face, bare: faceSize)");
