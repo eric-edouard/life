@@ -72,6 +72,7 @@ test('his tap revokes a paired app only after his "Are you sure?"; an agent\'s t
     ["revoke_paired_app", { client: "old-phone", confirmed: true }],
     ["open_mac_step", { step: "ai" }],
     ["change_design", { change: { kind: "undo" } }],
+    ["change_design", { change: { kind: "resetAll" } }],
   ] as const;
   const refused = await Promise.all(
     agentCalls.map(async ([name, args]) => [
@@ -114,6 +115,24 @@ test("a Mac step off the list is refused naming the steps; a design basic is set
   });
   expect(set.isError).toBe(false);
   expect(JSON.parse(set.text).basics[name ?? ""]).toBe(basic?.default);
+  // designResetAllIsOneUndo: owner tap resets multiple changed basics in one connector call, undone in one step.
+  const firstSet = await call(await his(), "change_design", {
+    change: { kind: "set", name: "answer.body.size", value: "23" },
+  });
+  expect(firstSet.isError).toBe(false);
+  const reset = await call(await his(), "change_design", {
+    change: { kind: "resetAll" },
+  });
+  expect(reset.isError).toBe(false);
+  expect(JSON.parse(reset.text).basics["answer.body.size"]).toBe(
+    designBasics["answer.body.size"]?.default
+  );
+  const undone = await call(await his(), "change_design", {
+    change: { kind: "undo" },
+  });
+  expect(undone.isError).toBe(false);
+  expect(JSON.parse(undone.text).basics["answer.body.size"]).toBe("23");
+  await call(await his(), "change_design", { change: { kind: "undo" } });
 });
 
 test("the terminal revokes only with his words and --yes, and a desk agent never runs it", async () => {

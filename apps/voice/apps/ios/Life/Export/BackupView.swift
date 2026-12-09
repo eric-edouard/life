@@ -78,7 +78,7 @@ struct BackupView: View {
                                 + "Anything recorded or changed since this backup stays only in that previous folder. "
                                 + "Playback audio is rebuilt from the restored recordings. If any step fails, the current "
                                 + "library stays.",
-                            action: "Use it from the next launch"
+                            action: "Use it from the next launch", isDestructive: true
                         ) { store.use(report) }))
             }
             .buttonStyle(.pill(.filled))

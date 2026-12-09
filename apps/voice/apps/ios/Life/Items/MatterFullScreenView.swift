@@ -255,7 +255,7 @@ struct MatterFullScreenView: View {
                         message: isDropped
                             ? "Every open step ends as won't be done, and its to-do items leave your list."
                             : "Every open step ends as done, and its to-do items are ticked.",
-                        action: isDropped ? "Drop it" : "Mark done"
+                        action: isDropped ? "Drop it" : "Mark done", isDestructive: isDropped
                     ) {
                         let startPairing = life.asks.pairing
                         Task {

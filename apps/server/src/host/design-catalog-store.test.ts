@@ -100,6 +100,82 @@ test("undo restores the exact former value after a bundled fallback refresh", as
   }
 });
 
+test("designResetAllIsOneUndo: resetAll resets multiple changed basics in one history entry, survives reopen and default refreshes, skips untouched keys, and restores all in one undo", async () => {
+  const custom = ["ABCDEF", "123456"].map((hex) => `#${hex}`).join("/");
+  const state = mkdtempSync(join(tmpdir(), "design-reset-all-"));
+  const changedKey = "answer.body.size";
+  const untouchedKey = "thread.turnGap";
+  const changedDefaultBefore = defaultBasics[changedKey];
+  const untouchedDefaultBefore = defaultBasics[untouchedKey];
+  try {
+    const store = designCatalogAt(state);
+    // Already at defaults: resetAll is a no-op and appends no empty undo step.
+    const unchanged = await store.change({ kind: "resetAll" });
+    expect(unchanged.basics).toEqual(defaultBasics);
+    await expect(store.change({ kind: "undo" })).rejects.toThrow(
+      "No design change"
+    );
+
+    await store.change({ kind: "set", name: changedKey, value: "23" });
+    await store.change({
+      kind: "set",
+      name: "owner.background",
+      value: custom,
+    });
+    const reset = await store.change({ kind: "resetAll" });
+    expect(reset.basics).toEqual(defaultBasics);
+    const lines = readFileSync(join(state, "design-history.jsonl"), "utf8")
+      .trim()
+      .split("\n");
+    expect(lines).toHaveLength(3);
+    const entry = JSON.parse(lines[2] ?? "{}") as {
+      kind: string;
+      previous: Record<string, string>;
+      values: Record<string, string>;
+    };
+    expect(entry.kind).toBe("resetAll");
+    expect(Object.keys(entry.previous).sort()).toEqual([
+      changedKey,
+      "owner.background",
+    ]);
+    expect(entry.previous[changedKey]).toBe("23");
+    expect(entry.previous["owner.background"]).toBe(custom);
+    expect(entry.values[changedKey]).toBe(changedDefaultBefore);
+    expect(entry.values[untouchedKey]).toBeUndefined();
+
+    // After a bundled default refresh, untouched keys take the new default, reset keys keep reset-time defaults,
+    // and reopening + one undo restores the exact pre-reset custom values.
+    defaultBasics[changedKey] = "21";
+    defaultBasics[untouchedKey] = "24";
+    const reopened = designCatalogAt(state);
+    expect(reopened.read().basics[changedKey]).toBe(changedDefaultBefore);
+    expect(reopened.read().basics[untouchedKey]).toBe("24");
+    const undone = await reopened.change({ kind: "undo" });
+    expect(undone.basics[changedKey]).toBe("23");
+    expect(undone.basics["owner.background"]).toBe(custom);
+    expect(undone.basics[untouchedKey]).toBe("24");
+
+    // Concurrent set + resetAll serialize cleanly under the file lock.
+    await Promise.all([
+      reopened.change({ kind: "set", name: changedKey, value: "22" }),
+      designCatalogAt(state).change({ kind: "resetAll" }),
+    ]);
+    expect(
+      readFileSync(join(state, "design-history.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+    ).toHaveLength(6);
+  } finally {
+    if (changedDefaultBefore !== undefined) {
+      defaultBasics[changedKey] = changedDefaultBefore;
+    }
+    if (untouchedDefaultBefore !== undefined) {
+      defaultBasics[untouchedKey] = untouchedDefaultBefore;
+    }
+    rmSync(state, { force: true, recursive: true });
+  }
+});
+
 test("a saved catalog is only a draft until it is published, and the publication history keeps every publish", async () => {
   const state = mkdtempSync(join(tmpdir(), "design-basics-"));
   try {

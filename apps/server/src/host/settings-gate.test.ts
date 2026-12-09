@@ -6,6 +6,10 @@ import type { MacStep, MacStepStatus } from "../core/mac-step-catalog";
 import { readOwnerChanges } from "../core/owner-changes";
 import { PREFERENCE_DEFAULTS } from "../core/preferences";
 import {
+  changeRulesOf,
+  settingDefinitionOf,
+} from "../core/setting-definitions";
+import {
   readPreferences,
   readSettings,
   SETTINGS,
@@ -200,12 +204,59 @@ test("settings-reset-widening-needs-yes: a reset that widens what leaves needs h
   await expect(typed("desk.webSearch", null)).rejects.toThrow(
     '"Are you sure?"'
   );
+  await set("pastCalendar", { account: "ada@example.com", calendar: "Life" });
+  await typed("pastCalendar", null);
+  expect(readSettings().pastCalendar).toBeUndefined();
   await set("todoList", { account: "ada@example.com", backend: "google" });
-  await typed("todoList", null);
+  await expect(typed("todoList", null)).rejects.toThrow('"Are you sure?"');
+  await set("todoList", null);
   expect(readSettings().todoList).toBeUndefined();
   const [senders] = (await readSettingsView({ key: "agentReportSenders" }))
     .settings;
   expect(senders?.control.kind).toBe("list");
+});
+
+test("destructiveSettingChangesConfirm: the eight service-disable settings expand disable into confirm when turning off, never when turning back on", () => {
+  const keys = [
+    "backup",
+    "connector",
+    "desk",
+    "transcription",
+    "todoList",
+    "mail",
+    "autoAdd",
+    "voice.speakers",
+  ];
+  for (const key of keys) {
+    const def = settingDefinitionOf(key);
+    expect(def?.rules, key).toContain("disable");
+    if (!def) {
+      continue;
+    }
+    const active = key === "todoList" ? { backend: "reminders" } : true;
+    const off = key === "todoList" ? null : false;
+    expect(changeRulesOf(def, active, off).has("confirm"), `${key} off`).toBe(
+      true
+    );
+    expect(
+      changeRulesOf(def, active, "off").has("confirm"),
+      `${key} "off"`
+    ).toBe(true);
+    expect(
+      changeRulesOf(def, off, off).has("confirm"),
+      `${key} already off`
+    ).toBe(def.rules.includes("confirm"));
+  }
+  const desk = settingDefinitionOf("desk");
+  expect(desk && changeRulesOf(desk, false, true).has("confirm")).toBe(false);
+  expect(desk && changeRulesOf(desk, true, null).has("confirm")).toBe(true);
+  const speakers = settingDefinitionOf("voice.speakers");
+  expect(speakers && changeRulesOf(speakers, false, true).has("confirm")).toBe(
+    false
+  );
+  expect(speakers && changeRulesOf(speakers, true, false).has("confirm")).toBe(
+    true
+  );
 });
 
 test("the auto-add permission is a setting kept in the ledger: off by default, on and off again through the gate, refused while the to-do list is off", async () => {

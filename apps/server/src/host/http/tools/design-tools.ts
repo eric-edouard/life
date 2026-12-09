@@ -33,8 +33,8 @@ export const CHANGE_DESIGN = sharedWrite({
     return { ...catalog };
   },
   says: [
-    "Set a thread design basic or undo the last.",
-    "Set one of his thread's design basics, or undo the last change: `change`, as `read_design_catalog`'s `basics` name them; on his tap in his app, or his words (`said`, verbatim). Returns the catalog as kept.",
+    "Set a design basic, reset all, or undo.",
+    "Set one of his thread's design basics, reset all basics in one undo step (`resetAll`), or undo the last change: `change`, as `read_design_catalog`'s `basics` name them; on his tap in his app, or his words (`said`, verbatim). Returns the catalog as kept.",
   ],
 });
 

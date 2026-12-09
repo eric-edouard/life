@@ -19,13 +19,15 @@ export type SettingChange = z.infer<typeof SettingChange>;
 
 /**
  * How a change is let through (`changeSetting`): `typed`, never on words spoken to Life; `confirm`, only with his "Are
- * you sure?" (the screen's tap, a card's answer, `--yes`); `leaves`, `typed`, and `confirm` when it widens what leaves
- * the Mac or changes a path Life runs (`isWideningOf`); `developer`, shown under For the developer; `phone`, only from his
- * phone's own app, never another door.
+ * you sure?" (the screen's tap, a card's answer, `--yes`); `disable`, `confirm` when turning the service off
+ * (`false`/`null`/`"off"`); `leaves`, `typed`, and `confirm` when it widens what leaves the Mac or changes a path Life
+ * runs (`isWideningOf`); `developer`, shown under For the developer; `phone`, only from his phone's own app, never
+ * another door.
  */
 export type SettingRule =
   | "confirm"
   | "developer"
+  | "disable"
   | "leaves"
   | "phone"
   | "typed";
@@ -198,7 +200,9 @@ const Row = z
       .enum(FIXED_MAC_STEPS.map((m) => m.id) as [string, ...string[]])
       .optional(),
     rules: z
-      .array(z.enum(["confirm", "developer", "leaves", "phone", "typed"]))
+      .array(
+        z.enum(["confirm", "developer", "disable", "leaves", "phone", "typed"])
+      )
       .default([]),
     section: z.enum(SETTING_SECTIONS.map((s) => s.id) as [SettingSection]),
     store: z.enum(["ledger", "settings", "voice"]).default("settings"),
@@ -341,9 +345,13 @@ export function isWideningOf(before: unknown, after: unknown) {
   return JSON.stringify(after) !== JSON.stringify(before);
 }
 
+const isDisabledValue = (v: unknown) =>
+  v === null || v === undefined || v === false || v === "off";
+
 /**
- * The rules a change of `def` from `before` to `value` (`null`: its reset) must pass: `leaves` reads as `typed`, plus
- * `confirm` when it widens, a reset of a set `hasLiveDefault` setting included. Pure.
+ * The rules a change of `def` from `before` to `value` (`null`: its reset) must pass: `disable` adds `confirm` when
+ * turning a live service off; `leaves` reads as `typed`, plus `confirm` when it widens, a reset of a set
+ * `hasLiveDefault` setting included. Pure.
  */
 export function changeRulesOf(
   def: SettingDefinition,
@@ -351,6 +359,14 @@ export function changeRulesOf(
   value: unknown
 ) {
   const rules = new Set(def.rules);
+  const after = value === null ? def.default : value;
+  if (
+    rules.has("disable") &&
+    !isDisabledValue(before) &&
+    isDisabledValue(after)
+  ) {
+    rules.add("confirm");
+  }
   if (rules.has("leaves")) {
     rules.add("typed");
     const isLiveReset =

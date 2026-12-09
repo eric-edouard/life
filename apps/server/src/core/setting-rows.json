@@ -187,7 +187,7 @@
         "value": true
       }
     ],
-    "rules": ["leaves"],
+    "rules": ["leaves", "disable"],
     "info": {
       "title": "Mac alerts",
       "what": "Chooses where Life sends nightly reports and system health alerts.",
@@ -303,7 +303,7 @@
     "key": "todoList",
     "label": "To-do list",
     "section": "todosAndCalendar",
-    "rules": ["leaves"],
+    "rules": ["leaves", "disable"],
     "info": {
       "title": "To-do list",
       "what": "The one task app Life reads from and writes your to-dos to.",
@@ -317,6 +317,7 @@
     "label": "Auto-add to-dos",
     "section": "todosAndCalendar",
     "store": "ledger",
+    "rules": ["disable"],
     "info": {
       "title": "Auto-add to-dos",
       "what": "Lets Life add to-dos you mention aloud directly to your to-do list without asking first.",
@@ -492,7 +493,7 @@
       "note": "Sends audio to your transcription service and uses transcription quota."
     },
     "store": "voice",
-    "rules": ["leaves"]
+    "rules": ["leaves", "disable"]
   },
   {
     "key": "dictationHeard",
@@ -541,6 +542,7 @@
     "label": "Speaker recognition",
     "section": "pendant",
     "default": true,
+    "rules": ["disable"],
     "info": {
       "title": "Speaker recognition",
       "what": "Matches familiar voices in your recordings to people you have already named.",
@@ -830,6 +832,7 @@
     "key": "desk",
     "label": "Run agents",
     "section": "agents",
+    "rules": ["disable"],
     "kept": {
       "presence": {}
     },
@@ -1055,7 +1058,7 @@
     "caption": "Turning off disconnects your phone until turned back on from your Mac",
     "section": "devicesAndPairing",
     "kept": "connector",
-    "rules": ["typed", "confirm"],
+    "rules": ["typed", "confirm", "disable"],
     "info": {
       "title": "Connector",
       "what": "The server on your Mac that lets this phone and paired apps talk to Life.",
@@ -1106,6 +1109,7 @@
     "key": "backup",
     "label": "Backup",
     "section": "mac",
+    "rules": ["disable"],
     "kept": {
       "whenSetUp": "Backup is set up on your Mac, in setup's Backup step."
     },

@@ -63,7 +63,8 @@ struct SettingsScreen: View {
                         case .value(let key): SettingValuePage(key: key)
                         case .phone(let page): page.view { path.append(.phone($0)) }
                         case .instructions: InstructionsPage(path: $path)
-                        case .instruction(let id, let scope): InstructionPage(id: id, fixed: scope)
+                        case .instruction(let id, let scope):
+                            InstructionPage(id: id, fixed: scope, saved: scope == nil ? nil : { dismiss() })
                         case .history: InstructionsHistoryPage()
                         case .textAndSpacing: TextAndSpacingPage()
                         case .profile(let part): ProfilePage(part: part)

@@ -46,7 +46,7 @@ extension LifeStore {
         await write({ try await $0.revokePairedApp(client, confirmed: true) }) { await self.refreshSettings() }
     }
 
-    /// A thread basic set or the last change undone; the thread draws the catalog read after.
+    /// A thread basic set, all reset in one step, or the last change undone; the thread draws the catalog read after.
     func changeDesign(_ change: DesignChange) async -> String? {
         await write({ try await $0.changeDesign(change) }) { await self.refreshDesignCatalog() }
     }
@@ -56,9 +56,19 @@ extension LifeStore {
         await write({ try await $0.changeDirectoryEntry(change) }) { await self.refreshSettings() }
     }
 
-    /// His tap on an agent's page: its status, runtime or model.
-    func changeRegisteredAgent(_ change: AgentSettingChange) async -> String? {
-        await write({ try await $0.changeRegisteredAgent(change) }) { await self.refreshRegisteredAgents() }
+    /// His tap on an agent's page: its status, runtime or model. Returns the decoded desk result (including a
+    /// `hand_over` ask receipt id) or Life's refusal reason.
+    func changeRegisteredAgent(_ change: AgentSettingChange) async -> (result: AgentChangeResult?, failure: String?) {
+        if let why = whyOutOfReach { return (nil, why) }
+        let result: AgentChangeResult?
+        do {
+            result = AgentChangeResult.parsed(try await api.changeRegisteredAgent(change))
+        } catch {
+            await refreshRegisteredAgents()
+            return (nil, MCPError.of(error).reason)
+        }
+        await refreshRegisteredAgents()
+        return (result, nil)
     }
 
     private func write(_ call: @Sendable (any LifeAPI) async throws -> String, then reread: () async -> Void) async

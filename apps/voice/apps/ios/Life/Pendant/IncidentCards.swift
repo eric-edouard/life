@@ -100,7 +100,7 @@ private struct IncidentCard: View {
             .confirm(
                 .init(
                     title: "Are you sure?", message: resolution.consequence(pages: pages),
-                    action: resolution.action(pages: pages)
+                    action: resolution.action(pages: pages), isDestructive: true
                 ) {
                     isResolving = true
                     Task {

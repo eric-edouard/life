@@ -114,11 +114,12 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         public func words(_ number: String) -> String { isBefore ? word + number : "\(number) \(word)" }
     }
 
-    /// How a change gets through: `typed` never on spoken words, `confirm` only after "Are you sure?", `leaves` typed
-    /// and confirmed when it widens what leaves the Mac, `developer` for the developer, `phone` only from the phone's
-    /// own page for its section (Settings → Messaging's networks), never a generic row.
+    /// How a change gets through: `typed` never on spoken words, `confirm` only after "Are you sure?", `disable`
+    /// confirmed when turning the service off, `leaves` typed and confirmed when it widens what leaves the Mac,
+    /// `developer` for the developer, `phone` only from the phone's own page for its section (Settings → Messaging's
+    /// networks), never a generic row.
     public enum Rule: String, UnknownTolerant, Sendable {
-        case typed, confirm, leaves, developer, phone
+        case typed, confirm, disable, leaves, developer, phone
         case unknown
     }
 
@@ -173,10 +174,12 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         hasLiveDefault = try c.decodeIfPresent(Bool.self, forKey: .hasLiveDefault) ?? false
     }
 
-    /// Whether changing it to `next` (`.null`: its reset) needs his "Are you sure?" first, as Life's gate decides
-    /// (`changeRulesOf`): `confirm`; or `leaves` when it widens what leaves the Mac (anything but off or a narrower list,
-    /// a reset read as its default), or resets a set one whose default is live.
+    /// Whether changing it to `next` (`.null`: its reset) needs his "Are you sure?" first: any destructive change
+    /// (`destructiveChange(to:)`, including `disable` shutdowns, structured resets, and list removals); `confirm`; or
+    /// `leaves` when it widens what leaves the Mac (anything but off or a narrower list, a reset read as its default),
+    /// or resets a set one whose default is live.
     public func needsConfirm(to next: SettingValue) -> Bool {
+        if destructiveChange(to: next) != nil { return true }
         if rules.contains(.confirm) { return true }
         guard rules.contains(.leaves) else { return false }
         if next == .null, hasLiveDefault, value != .null { return true }
@@ -185,6 +188,37 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         case .list(let after): return after.contains { !value.items.contains($0) }
         case let after: return after != value
         }
+    }
+
+    /// The destructive change being confirmed; service shutdowns are named by Life's rule, never a key in the app.
+    public enum DestructiveChange: Equatable, Sendable {
+        case reset, remove(String), turnOff
+    }
+
+    public func destructiveChange(to next: SettingValue) -> DestructiveChange? {
+        let after = next == .null ? self.default : next
+        guard after != value else { return nil }
+        let hasValue = Self.words(value) != nil
+        if rules.contains(.disable), hasValue, value != .bool(false), value != .string("off"),
+            after == .null || after == .bool(false) || after == .string("off")
+        {
+            return .turnOff
+        }
+        if next == .null, hasValue {
+            switch control {
+            case .page, .list, .multi, .text, .date: return .reset
+            default: break
+            }
+        }
+        if case .list = control, case .list(let afterList) = next {
+            let removed = value.items.filter { !afterList.contains($0) }
+            if !removed.isEmpty {
+                let items = removed.compactMap(words).joined(separator: ", ")
+                return .remove(items.isEmpty ? label : items)
+            }
+        }
+        if next == .string(""), hasValue, control == .text || control == .date { return .reset }
+        return nil
     }
 
     /// A value in words: a choice's label, a number with its unit, on or off, a list's items. Nil when not set.

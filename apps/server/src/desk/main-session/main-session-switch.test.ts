@@ -6,7 +6,7 @@ import {
   setSystemTime,
   test,
 } from "bun:test";
-import { clock, iso, MIN } from "../../core/clock";
+import { clock, HOUR, iso, MIN } from "../../core/clock";
 import { DESK_AGENT } from "../../core/names";
 import { setSettings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
@@ -15,6 +15,7 @@ import {
   type MoveRow,
   movePhaseOf,
 } from "../../desk-store/move-read";
+import { agentsNow } from "../../host/agents-now";
 import { ask } from "../../host/asks";
 import { requested } from "../../host/change-todo-item";
 import { roleAssignmentOf, standUp } from "../assignments/role-agents";
@@ -147,4 +148,61 @@ test("his second switch of a main session still waiting for his words replaces t
     phase: "failed",
     reason: "It was switched again before it ran.",
   });
+});
+
+test("agentRuntimeMoveWaitsForRead: agentsNow exposes waiting for a committed main-session switch, starting/done/failed for a worker, and omits settled switches past an hour", async () => {
+  await askedOf(t, "Hello", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Hi." })
+  );
+  const mainId = main()?.id ?? "";
+  const other = fakeRuntime();
+  t.desk.runtimes.other = other.runtime;
+
+  // Main session committed switch: phase is `waiting` (not stuck in `starting`), then `done` once a turn begins.
+  await switchTo(mainId, "other");
+  const waitingRead = agentsNow(t.desk.db, clock().getTime()).find(
+    (a) => a.id === mainId
+  );
+  const mainMove = latestMoveOf(t.desk.db, { agent: mainId });
+  expect(waitingRead?.switch).toMatchObject({
+    ask: mainMove?.ask,
+    phase: "waiting",
+    to: "other",
+  });
+
+  // Standing caretaker with an open assignment: committed switch is `starting` until its first turn fails (`failed`).
+  standUp(t.desk, "caretaker", "Test: caretaker brief");
+  const caretakerId = agentInRole(t.desk.db, "caretaker")?.id ?? "";
+  roleAssignmentOf(t.desk, "caretaker", "Test: caretaker brief", undefined);
+  await switchTo(caretakerId, "other");
+  const startingRead = agentsNow(t.desk.db, clock().getTime()).find(
+    (a) => a.id === caretakerId
+  );
+  const caretakerMove = latestMoveOf(t.desk.db, { agent: caretakerId });
+  expect(startingRead?.switch).toMatchObject({
+    ask: caretakerMove?.ask,
+    at: null,
+    phase: "starting",
+    to: "other",
+  });
+
+  advance(31 * MIN);
+  await advanceMoves(t.desk);
+  const failedRead = agentsNow(t.desk.db, clock().getTime()).find(
+    (a) => a.id === caretakerId
+  );
+  expect(failedRead?.runtime).toBe("claude");
+  expect(failedRead?.switch).toMatchObject({
+    ask: caretakerMove?.ask,
+    phase: "failed",
+    reason: "other did not start.",
+    to: "other",
+  });
+
+  // Settled switches leave the read after an hour.
+  advance(HOUR + MIN);
+  const aged = agentsNow(t.desk.db, clock().getTime()).find(
+    (a) => a.id === caretakerId
+  );
+  expect(aged?.switch).toBeUndefined();
 });

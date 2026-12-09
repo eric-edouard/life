@@ -164,3 +164,166 @@ import Testing
             .init(key: "phone.messagingRows", value: .string("person"))
         ])
 }
+
+@Test func destructiveSettingChangesConfirm() throws {
+    let wire = try SettingsView.parsed(wireText("life/read_settings.json"))
+    func withValue(_ setting: Setting, value: SettingValue, default fallback: SettingValue? = nil) throws -> Setting {
+        let encoder = JSONEncoder()
+        let encodedVal = String(decoding: try encoder.encode(value), as: UTF8.self)
+        let encodedDefault = String(decoding: try encoder.encode(fallback ?? setting.default), as: UTF8.self)
+        let encodedRules = String(decoding: try encoder.encode(setting.rules.map(\.rawValue)), as: UTF8.self)
+        let control: String
+        switch setting.control {
+        case .pills: control = #"{"kind":"pills"}"#
+        case .switch: control = #"{"kind":"switch"}"#
+        case .stepper(let min, let max):
+            let minText = min.map { "\($0)" } ?? "null"
+            let maxText = max.map { "\($0)" } ?? "null"
+            control = #"{"kind":"stepper","min":\#(minText),"max":\#(maxText)}"#
+        case .number(let min, let max):
+            let minText = min.map { "\($0)" } ?? "null"
+            let maxText = max.map { "\($0)" } ?? "null"
+            control = #"{"kind":"number","min":\#(minText),"max":\#(maxText)}"#
+        case .text: control = #"{"kind":"text"}"#
+        case .date: control = #"{"kind":"date"}"#
+        case .list: control = #"{"kind":"list"}"#
+        case .multi(let opts):
+            let encodedOpts = String(decoding: try encoder.encode(opts), as: UTF8.self)
+            control = #"{"kind":"multi","options":\#(encodedOpts)}"#
+        case .page: control = #"{"kind":"page"}"#
+        case .unknown: control = #"{"kind":"unknown"}"#
+        }
+        let json =
+            #"{"key":"\#(setting.key)","label":"\#(setting.label)","section":"\#(setting.section)","control":\#(control),"default":\#(encodedDefault),"value":\#(encodedVal),"isChanged":true,"rules":\#(encodedRules)}"#
+        return try JSONDecoder().decode(Setting.self, from: Data(json.utf8))
+    }
+
+    // Non-empty page (`pastCalendar`) reset confirms `.reset`; already-null is a no-op.
+    let pastCal = try #require(wire.setting("pastCalendar"))
+    let activePastCal = try withValue(pastCal, value: .record(["account": .string("ada@example.com")]))
+    #expect(activePastCal.destructiveChange(to: .null) == .reset)
+    #expect(activePastCal.needsConfirm(to: .null) == true)
+    let emptyPastCal = try withValue(pastCal, value: .null)
+    #expect(emptyPastCal.destructiveChange(to: .null) == nil)
+    #expect(emptyPastCal.needsConfirm(to: .null) == false)
+
+    // List (`vocabulary`): reset confirms `.reset`, removing an item confirms `.remove`, adding or empty reset does not.
+    let vocab = try #require(wire.setting("vocabulary"))
+    let activeVocab = try withValue(vocab, value: .list([.string("Lumio"), .string("Halden")]))
+    #expect(activeVocab.destructiveChange(to: .null) == .reset)
+    #expect(activeVocab.needsConfirm(to: .null) == true)
+    #expect(activeVocab.destructiveChange(to: .list([.string("Halden")])) == .remove("Lumio"))
+    #expect(activeVocab.needsConfirm(to: .list([.string("Halden")])) == true)
+    #expect(activeVocab.destructiveChange(to: .list([.string("Lumio"), .string("Halden"), .string("Kestrel")])) == nil)
+    let emptyVocab = try withValue(vocab, value: .list([]))
+    #expect(emptyVocab.destructiveChange(to: .null) == nil)
+
+    // Multi (`sources`): reset confirms `.reset`, narrowing does not confirm, widening confirms non-destructively.
+    let sources = try #require(wire.setting("sources"))
+    let activeSources = try withValue(sources, value: .list([.string("mail"), .string("notes")]))
+    #expect(activeSources.destructiveChange(to: .null) == .reset)
+    #expect(activeSources.needsConfirm(to: .null) == true)
+    #expect(activeSources.destructiveChange(to: .list([.string("mail")])) == nil)
+    #expect(activeSources.needsConfirm(to: .list([.string("mail")])) == false)
+    #expect(activeSources.destructiveChange(to: .list([.string("mail"), .string("notes"), .string("photos")])) == nil)
+    #expect(activeSources.needsConfirm(to: .list([.string("mail"), .string("notes"), .string("photos")])) == true)
+
+    // Text (`mail.to`, `memoryLanguage`) and date (`describePhotos.from`): reset or clearing confirms `.reset`;
+    // resetting a value already equal to its non-null default is a no-op.
+    let mailTo = try #require(wire.setting("mail.to"))
+    let activeMailTo = try withValue(mailTo, value: .string("owner@example.com"))
+    #expect(activeMailTo.destructiveChange(to: .null) == .reset)
+    #expect(activeMailTo.destructiveChange(to: .string("")) == .reset)
+    #expect(try withValue(mailTo, value: .null).destructiveChange(to: .null) == nil)
+    let lang = try #require(wire.setting("memoryLanguage"))
+    #expect(try withValue(lang, value: .string("English")).destructiveChange(to: .null) == nil)
+    #expect(try withValue(lang, value: .string("French")).destructiveChange(to: .null) == .reset)
+    let photosFrom = try #require(wire.setting("describePhotos.from"))
+    let activeDate = try withValue(photosFrom, value: .string("2026-01-01"))
+    #expect(activeDate.destructiveChange(to: .null) == .reset)
+    #expect(activeDate.destructiveChange(to: .string("")) == .reset)
+    #expect(try withValue(photosFrom, value: .null).destructiveChange(to: .null) == nil)
+
+    // All eight service-disable settings confirm `.turnOff` when disabling (false/null/off), never when already off.
+    let services = ["backup", "connector", "desk", "transcription", "todoList", "mail", "autoAdd", "voice.speakers"]
+    for key in services {
+        let def = try #require(wire.setting(key), "missing \(key)")
+        #expect(def.rules.contains(.disable), "\(key) must carry .disable")
+        let onVal: SettingValue = key == "todoList" ? .record(["backend": .string("reminders")]) : .bool(true)
+        let offVal: SettingValue = key == "todoList" ? .null : .bool(false)
+        let active = try withValue(def, value: onVal)
+        #expect(active.destructiveChange(to: offVal) == .turnOff, "\(key) disable")
+        #expect(active.needsConfirm(to: offVal) == true, "\(key) needsConfirm")
+        #expect(active.destructiveChange(to: .string("off")) == .turnOff, "\(key) off string")
+        let inactive = try withValue(def, value: offVal)
+        #expect(inactive.destructiveChange(to: offVal) == nil, "\(key) already off")
+    }
+
+    // Non-destructive pills (`phone.appearance`) and stepper (`preferences.askWithinDays`) stay false.
+    let appearance = try #require(wire.setting("phone.appearance"))
+    let dark = try withValue(appearance, value: .string("dark"))
+    #expect(dark.destructiveChange(to: .string("light")) == nil)
+    #expect(dark.needsConfirm(to: .string("light")) == false)
+    #expect(dark.destructiveChange(to: .null) == nil)
+    #expect(dark.needsConfirm(to: .null) == false)
+    let stepper = try #require(wire.setting("preferences.askWithinDays"))
+    let changedDays = try withValue(stepper, value: .number(7))
+    #expect(changedDays.destructiveChange(to: .number(4)) == nil)
+    #expect(changedDays.needsConfirm(to: .number(4)) == false)
+    #expect(changedDays.destructiveChange(to: .null) == nil)
+    #expect(changedDays.needsConfirm(to: .null) == false)
+}
+
+@Test func phoneSettingsWaitForEveryUpload() {
+    let initialPhone = PhoneSettingValues(appearance: .dark, hasNoPendant: false)
+    let updatedPhone = PhoneSettingValues(appearance: .light, hasNoPendant: true)
+
+    // #2922: first-move upload finishes while `setNoPendant` is still in flight -> no duplicate `setNoPendant`,
+    // and deferred `carryOut` runs once the final upload completes.
+    var coord = PhoneSettingsCoordinator(movedKeys: [], noPendantUnsent: false)
+    let firstAction = coord.onRead(holdsPhoneSettings: true, phone: initialPhone)
+    if case .uploadFirstMove(let keys) = firstAction {
+        #expect(keys == Set(PhoneSettingValues.keys))
+    } else {
+        Issue.record("expected uploadFirstMove, got \(firstAction)")
+    }
+    #expect(coord.beginNoPendant(true) == true)
+    #expect(coord.noPendantUnsent == true)
+    // First-move completes while `noPendant` is still uploading: must NOT carry out or re-send noPendant.
+    #expect(coord.finishFirstMove(accepted: true) == .none)
+    #expect(coord.movedKeys == Set(PhoneSettingValues.keys))
+    // Refresh from `changePhoneSettings` lands while `noPendant` is still uploading: recorded for deferred carry-out.
+    #expect(coord.onRead(holdsPhoneSettings: true, phone: updatedPhone) == .none)
+    // `noPendant` finishes: clears unsent and flushes deferred carry-out with latest read, without re-sending noPendant.
+    #expect(
+        coord.finishNoPendant(accepted: true)
+            == .carryOut(.init(phone: updatedPhone, shouldSendNoPendant: false)))
+    #expect(coord.noPendantUnsent == false)
+
+    // Rapid toggles serialize and coalesce to the latest intent: no out-of-order writes and no premature clear.
+    #expect(coord.beginNoPendant(true) == true)
+    #expect(coord.beginNoPendant(false) == nil)
+    #expect(coord.beginNoPendant(true) == nil)
+    #expect(coord.finishNoPendant(accepted: true) == .uploadNoPendant(true))
+    #expect(coord.noPendantUnsent == true)
+    #expect(coord.finishNoPendant(accepted: true) == .none)
+    #expect(coord.noPendantUnsent == false)
+
+    // Out-of-reach failure preserves `noPendantUnsent` without looping; next read triggers retry.
+    #expect(coord.beginNoPendant(false) == false)
+    #expect(coord.finishNoPendant(accepted: false) == .none)
+    #expect(coord.noPendantUnsent == true)
+    #expect(
+        coord.onRead(holdsPhoneSettings: true, phone: updatedPhone)
+            == .carryOut(.init(phone: updatedPhone, shouldSendNoPendant: true)))
+
+    // If `setNoPendant` starts before the first read lands while keys are still unmoved, finishing it runs
+    // `uploadFirstMove` before `carryOut` so local settings are never overwritten before first-move uploads.
+    var onboarding = PhoneSettingsCoordinator(movedKeys: [], noPendantUnsent: false)
+    #expect(onboarding.beginNoPendant(true) == true)
+    #expect(onboarding.onRead(holdsPhoneSettings: true, phone: initialPhone) == .none)
+    #expect(onboarding.finishNoPendant(accepted: true) == .uploadFirstMove(Set(PhoneSettingValues.keys)))
+    #expect(
+        onboarding.finishFirstMove(accepted: true)
+            == .carryOut(.init(phone: initialPhone, shouldSendNoPendant: false)))
+}

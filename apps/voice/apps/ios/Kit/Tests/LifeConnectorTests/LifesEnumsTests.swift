@@ -141,6 +141,9 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
         try quoted("desk-store/desk-read.ts", /(?s)export type DeskRead<T> =(.*?value: T \});/)
             == client(RegisteredAgents.Desk.self))
     #expect(try quoted("host/registered-agents.ts", /helper: ([^;]*);/) == client(RegisteredAgents.Helper.self))
+    #expect(
+        try quoted("host/agents-now.ts", /export type AgentSwitchPhase = ([^;]*);/)
+            == client(RegisteredAgent.RuntimeSwitch.Phase.self))
     #expect(try quoted("host/registered-agents.ts", /broken\?: ([^;]*);/) == client(WakeLine.Broken.self))
     #expect(
         try quoted("host/agent-health.ts", /export type HealthVerdict = ([^;]*);/) == client(AgentHealth.Verdict.self))
