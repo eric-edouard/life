@@ -23,6 +23,12 @@ import {
   messageMatchableOf,
   messagePayloadOf,
 } from "../events/events";
+import {
+  canonicalChatRefOf,
+  communicationStylePath,
+  STYLE_WANTS,
+  styleDigestOf,
+} from "../memory/communication-style-read";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { cutOf, type Deletions, NO_DELETIONS } from "../memory/deletions";
 import { chatKeyOf } from "../memory/draft-contest";
@@ -41,10 +47,12 @@ import {
 } from "./matter-waits";
 import {
   probeOf,
+  readChatStyleWaited,
   readSuggestionChat,
   readSuggestionPushes,
   type SuggestionChat,
   type SuggestionDeps,
+  suggestionDepsNow,
   suggestionNeedOf,
   suggestionsFor,
 } from "./quick-suggestions";
@@ -56,7 +64,7 @@ import {
   startQuickSuggestions,
   sweepSuggestions,
 } from "./suggestion-sync";
-import { translateText } from "./translate-text";
+import { translateDepsNow, translateText } from "./translate-text";
 
 // Quick suggestions (host/quick-suggestions.ts, host/suggestion-sync.ts): made-up chats and cards, a fake clock and timers.
 
@@ -630,4 +638,46 @@ test("suggestions-only-when-needed: an agent woken for the chat since its first 
     },
   ]);
   expect(woken()).toBe(true);
+});
+
+test("drafts-always-styled: suggestions and translate_text read the chat's stored style, and wait while it is made", async () => {
+  const ref = canonicalChatRefOf(REF);
+  const lines = [
+    {
+      kind: "chat" as const,
+      quotes: [],
+      text: "Short, lowercase.",
+      writer: "owner" as const,
+    },
+  ];
+  await Bun.write(
+    communicationStylePath(ref),
+    JSON.stringify({
+      built: NOW.toISOString(),
+      inputs: "a",
+      lines,
+      madeBy: { engine: "claude", model: "m", prompt: "p", run: "r" },
+      page: ref,
+      schemaVersion: 2,
+    })
+  );
+  try {
+    const stored = { digest: styleDigestOf(lines), lines };
+    expect(await suggestionDepsNow.style(REF)).toEqual(stored);
+    expect(await translateDepsNow.style(REF)).toEqual(stored);
+  } finally {
+    rmSync(communicationStylePath(ref), { force: true });
+  }
+  // Wanted and not made yet: waited for, then none ("being made").
+  writeFileSync(
+    STYLE_WANTS,
+    `${JSON.stringify({ at: NOW.toISOString(), ref, sample: ref })}\n`
+  );
+  try {
+    expect(
+      await readChatStyleWaited(REF, clock, { every: 1, ms: 5 })
+    ).toBeUndefined();
+  } finally {
+    rmSync(STYLE_WANTS, { force: true });
+  }
 });

@@ -1,9 +1,9 @@
 import { z } from "zod";
+import type { ChatStyleRead } from "../memory/communication-style-read";
 import type { ChatMessage } from "../records/chat-message";
 import { Bcp47 } from "../records/truth";
 import {
   askInChat,
-  type ChatStyleRead,
   type SuggestionDeps,
   suggestionDepsNow,
 } from "./quick-suggestions";

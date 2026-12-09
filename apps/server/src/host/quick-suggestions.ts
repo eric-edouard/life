@@ -1,7 +1,7 @@
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { wholeWordOf } from "../core/clip-words";
-import { clock, DAY, MIN } from "../core/clock";
+import { clock, DAY, MIN, SECOND } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { digest } from "../core/hash";
 import type { SourceName } from "../core/names";
@@ -9,6 +9,15 @@ import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../core/paths";
 import { pushIdOf } from "../core/push-id";
 import type { Matchable } from "../events/event-match";
 import { chatMessagesShownOf } from "../memory/chat-deletions";
+import {
+  type ChatStyleRead,
+  canonicalChatRefOf,
+  isBeingMade,
+  readOnce,
+  readStylePeople,
+  styleOrWant,
+  styleTargetOfChat,
+} from "../memory/communication-style-read";
 import {
   type AgentQuestion,
   isTypedCard,
@@ -51,11 +60,8 @@ const CHARS = 6000;
 /** How long an agent card a new message blocked holds its chat for its agent's redraft (§5.3). */
 export const REDRAFT_MS = 2 * MIN;
 
-/** A chat's communication style as a draft reads it (§7.3): its digest, `"none"` with no lines when none was made. */
-export interface ChatStyleRead {
-  digest: string;
-  lines: readonly unknown[];
-}
+/** How long a suggestion or a translation waits for its chat's style while the maker makes it (§7.3), and how often it looks. */
+const STYLE_WAIT = { every: 2 * SECOND, ms: MIN };
 
 /** The model's reply, checked: whether a reply is needed, then 1 to 3 suggestions of 1 to 6 bubbles. */
 export const SuggestionReply = z.union([
@@ -549,6 +555,38 @@ export async function askInChat(
   }
 }
 
+/**
+ * Chat `ref`'s communication style for a suggestion or a translation (§7.3): the style its draft takes
+ * (`styleTargetOfChat`) as stored, else its want appended (`styleOrWant`) and waited for up to `STYLE_WAIT.ms`; none past
+ * that ("being made"). `"none"` only where he has no writing there.
+ */
+export async function readChatStyleWaited(
+  ref: string,
+  now = clock,
+  wait = STYLE_WAIT
+): Promise<ChatStyleRead | undefined> {
+  const chatRef = canonicalChatRefOf(ref);
+  const target = await styleTargetOfChat(
+    chatRef,
+    readOnce(readStylePeople),
+    undefined,
+    now()
+  );
+  const until = now().getTime() + wait.ms;
+  const look = async (): Promise<ChatStyleRead | undefined> => {
+    const style = await styleOrWant(target, chatRef, now());
+    if (!isBeingMade(style)) {
+      return style;
+    }
+    if (now().getTime() >= until) {
+      return;
+    }
+    await Bun.sleep(wait.every);
+    return look();
+  };
+  return look();
+}
+
 /** Suggestions as Life makes them: his cards, his chats, his provider. */
 export const suggestionDepsNow: SuggestionDeps = {
   ask: (input, chat) =>
@@ -564,6 +602,5 @@ export const suggestionDepsNow: SuggestionDeps = {
     languages: readOwnerLanguages(),
     translateInto: readTranslateInto(),
   }),
-  // B8-MERGE: the maker's style, waited for (`styleForChat` and its wants); replaced when B8 merges, before the gate.
-  style: () => Promise.resolve({ digest: "none", lines: [] }),
+  style: (ref) => readChatStyleWaited(ref),
 };
