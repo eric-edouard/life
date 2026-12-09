@@ -94,8 +94,8 @@ export function automationTakesOf(acts: readonly AutomationAct[]): ChatTakes {
 /** The text of every message the live test sends: its reply and edit start with it, its tapbacks quote it. */
 export const AUTOMATION_TEST_TEXT = "Life automation check";
 /** Where `imessage-cli` is unpacked, once he turns automation on, and keeps its own state. */
-const CLI_DIR = join(LIFE_STATE_DIR, "imessage-cli");
-const CLI = join(CLI_DIR, IMESSAGE_CLI.sha256, "imessage-cli");
+export const IMESSAGE_CLI_DIR = join(LIFE_STATE_DIR, "imessage-cli");
+const CLI = join(IMESSAGE_CLI_DIR, IMESSAGE_CLI.sha256, "imessage-cli");
 /** How `lsappinfo` names Messages when it is the app in front. */
 const MESSAGES_IN_FRONT = '"com.apple.MobileSMS"';
 /** `activity-status`'s answer while someone types. */
@@ -347,7 +347,7 @@ function messagesApp({
         "--json",
         "--no-events",
         "--data-dir",
-        join(CLI_DIR, "data"),
+        join(IMESSAGE_CLI_DIR, "data"),
         ...args,
       ]);
       if (done.killed) {
@@ -598,7 +598,7 @@ export async function installImessageCli() {
   if (existsSync(CLI)) {
     return;
   }
-  const archive = await cachedDownload(IMESSAGE_CLI, CLI_DIR);
+  const archive = await cachedDownload(IMESSAGE_CLI, IMESSAGE_CLI_DIR);
   await execOk([
     "tar",
     "-xzf",

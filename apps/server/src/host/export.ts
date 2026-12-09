@@ -22,6 +22,7 @@ import { pathInside } from "../core/path-inside";
 import {
   CHAT_CHANGES,
   CHAT_CHANGES_WRITTEN,
+  CHAT_LEASES,
   DESK_STORE,
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
@@ -47,6 +48,7 @@ import {
 import { LOCK, locked } from "../memory/memory-lock";
 import { ARCHIVED } from "../memory/sources";
 import { ARCHIVE, archiveDb } from "../sources/archived";
+import { IMESSAGE_CLI_DIR } from "../sources/messages-app";
 import { storeFiles, WATCH } from "../sources/voice-server/voice-store";
 import { isEmpty } from "./init";
 
@@ -61,7 +63,7 @@ export const FORMAT = 1;
 export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
 
 /**
- * In Life's state but never exported: rebuilt (the index, passages, vectors, the exchange counts, the mentions, the recorded days, the chat search index, the chat files' cache, `chat-sync`'s changes and their stamp, the quick suggestions and their pushes), the watcher's store (copied whole on its own) and the
+ * In Life's state but never exported: rebuilt (the index, passages, vectors, the exchange counts, the mentions, the recorded days, the chat search index, the chat files' cache, `chat-sync`'s changes and their stamp, open-chat leases, the quick suggestions and their pushes, `imessage-cli`), the watcher's store (copied whole on its own) and the
  * secrets.
  */
 const KEPT_OUT = [
@@ -76,8 +78,10 @@ const KEPT_OUT = [
   CHAT_FILES,
   CHAT_CHANGES,
   CHAT_CHANGES_WRITTEN,
+  CHAT_LEASES,
   QUICK_SUGGESTIONS,
   SUGGESTION_PUSHES,
+  IMESSAGE_CLI_DIR,
   ...Object.values(SECRETS),
   ...Object.values(SECRET_DIRS),
 ].map((p) => pathIn(LIFE_STATE_DIR, p));
