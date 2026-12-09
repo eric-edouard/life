@@ -490,7 +490,7 @@ export function matrixSend(
     },
     takes: (chat) => {
       const room = roomOf(chat);
-      return room ? roomTakesOf(room, where().synapse) : chatTakesOf();
+      return room ? roomTakesOf(room, at.synapse ?? SYNAPSE) : chatTakesOf();
     },
     typing: async (chat, on) => {
       const { path, token } = actAt(chat);

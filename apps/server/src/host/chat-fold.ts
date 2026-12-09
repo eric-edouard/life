@@ -73,6 +73,30 @@ export interface ChatPeople {
   truth: { people: readonly Pick<Person, "id" | "languages">[] };
 }
 
+/** People lookups shared by every row until the next people read. */
+function keptPeople(people: ChatPeople): ChatPeople {
+  const parties = new Map<string, Party>();
+  const resolved = new Map<string, string | null>();
+  return {
+    ...people,
+    partyOf: (ref) => {
+      let party = parties.get(ref);
+      if (!party) {
+        party = people.partyOf(ref);
+        parties.set(ref, party);
+      }
+      return party;
+    },
+    resolve: (handle, from) => {
+      const key = JSON.stringify([handle, from]);
+      if (!resolved.has(key)) {
+        resolved.set(key, people.resolve(handle, from));
+      }
+      return resolved.get(key) ?? null;
+    },
+  };
+}
+
 /** Which bound won a chat's unread: the network's read point or count, Life's read-through, or his own newest message. */
 export type UnreadFrom = "network" | "life" | "his reply";
 
@@ -415,10 +439,17 @@ function recountUnread(
   for (const [ref, e] of entries) {
     const m = messagingOf(e.source);
     if (m) {
-      Object.assign(
-        e,
-        unreadOf(e.source, e.summary.chat, m, e.through, at.life[ref], at.d)
+      const unread = unreadOf(
+        e.source,
+        e.summary.chat,
+        m,
+        e.through,
+        at.life[ref],
+        at.d
       );
+      if (unread.unread !== e.unread || unread.unreadFrom !== e.unreadFrom) {
+        entries.set(ref, { ...e, ...unread });
+      }
     }
   }
 }
@@ -539,7 +570,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       const isPeopleMoved = peopleStamp !== fold.peopleStamp;
       if (isPeopleMoved) {
         rekeyDrifted(fold.entries, moved, messagingOf);
-        fold.people = await deps.people();
+        fold.people = keptPeople(await deps.people());
       }
       if (d !== fold.deletions) {
         recountUnread(fold.entries, messagingOf, at);
@@ -570,7 +601,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         deletions: d,
         life: through.chats,
         marks,
-        people: await deps.people(),
+        people: keptPeople(await deps.people()),
         peopleStamp,
         sentBy: sentByCardOf(all, sources),
         sources: names,

@@ -20,6 +20,7 @@ import {
   type ChatEntry,
   type ChatFoldNow,
   type ChatPeople,
+  type MessagingSource,
   UNREAD_READ_MAX,
   type UnreadFrom,
 } from "./chat-fold";
@@ -236,6 +237,60 @@ export interface ChatRow {
   unreadFrom: UnreadFrom;
 }
 
+const keptRows = new WeakMap<
+  ChatEntry,
+  { key: unknown[]; row: ChatRow | null }
+>();
+const keptTakes = new WeakMap<
+  ChatEntry,
+  ReturnType<NonNullable<MessagingSource["send"]>["takes"]>
+>();
+
+const imessageTakes = new WeakMap<
+  ChatFoldNow,
+  ReturnType<NonNullable<MessagingSource["send"]>["takes"]>
+>();
+
+function takesOf(fold: ChatFoldNow, e: ChatEntry) {
+  const send = fold.sources.find((s) => s.name === e.source)?.send;
+  if (!send) {
+    return;
+  }
+  // iMessage's capabilities belong to the automation file, never to a chat entry.
+  if (e.source === "imessage") {
+    let takes = imessageTakes.get(fold);
+    if (!takes) {
+      takes = send.takes(e.summary.chat);
+      imessageTakes.set(fold, takes);
+    }
+    return takes;
+  }
+  let takes = keptTakes.get(e);
+  if (!takes) {
+    takes = send.takes(e.summary.chat);
+    keptTakes.set(e, takes);
+  }
+  return takes;
+}
+
+function rowOfEntry(fold: ChatFoldNow, entry: ChatEntry) {
+  const key = [
+    fold.deletions,
+    fold.people,
+    fold.cards.get(entry.ref),
+    JSON.stringify(fold.marks[entry.ref]),
+    fold.pictures[entry.ref],
+  ];
+  const kept = keptRows.get(entry);
+  if (kept && key.every((v, i) => v === kept.key[i])) {
+    return kept.row;
+  }
+  const last = shownLastOf(entry, fold);
+  const row = last ? chatRowOf(fold, { entry, last }) : null;
+  keptRows.set(entry, { key, row });
+  return row;
+}
+
 /** Each chat's own row. */
 function chatRowOf(fold: ChatFoldNow, { entry: e, last }: RowMember): ChatRow {
   return {
@@ -305,13 +360,16 @@ function mergedRowOf(
 
 /** Every row of the fold: one per chat, or with `merged` one per person for the 1:1 chats whose handle resolves. */
 export function chatRowsOf(fold: ChatFoldNow, merged: boolean) {
+  if (!merged) {
+    return [...fold.entries.values()].flatMap(
+      (entry) => rowOfEntry(fold, entry) ?? []
+    );
+  }
   const members: RowMember[] = [...fold.entries.values()].flatMap((entry) => {
-    const last = shownLastOf(entry, fold);
+    const row = rowOfEntry(fold, entry);
+    const last = row && shownLastOf(entry, fold);
     return last ? [{ entry, last }] : [];
   });
-  if (!merged) {
-    return members.map((m) => chatRowOf(fold, m));
-  }
   const byPerson = new Map<string, RowMember[]>();
   const rows: ChatRow[] = [];
   for (const m of members) {
@@ -319,7 +377,10 @@ export function chatRowsOf(fold: ChatFoldNow, merged: boolean) {
     if (person) {
       byPerson.set(person, [...(byPerson.get(person) ?? []), m]);
     } else {
-      rows.push(chatRowOf(fold, m));
+      const row = rowOfEntry(fold, m.entry);
+      if (row) {
+        rows.push(row);
+      }
     }
   }
   for (const [person, list] of byPerson) {
@@ -417,11 +478,11 @@ function listedRowOf(
 ) {
   const receiptsOf = (ref: string) => {
     const e = fold.entries.get(ref);
-    const d = fold.sources.find((s) => s.name === e?.source);
+
     return {
       signals: { readReceipts: Boolean(e && signals[e.source]?.readReceipts) },
       takes: {
-        readReceipts: Boolean(e && d?.send?.takes(e.summary.chat).readReceipts),
+        readReceipts: Boolean(e && takesOf(fold, e)?.readReceipts),
       },
     };
   };
@@ -454,7 +515,16 @@ function networkReachOf(fold: ChatFoldNow): ListedReach[] {
       )
       .reduce((n, e) => n + e.unread, 0);
     // A signal the network carries: one of its chats takes it, as the chat acts check (`send.takes`).
-    const chatTakes = chats.map((e) => s.send?.takes(e.summary.chat));
+    let readReceipts = false;
+    let typing = false;
+    for (const e of chats) {
+      const takes = takesOf(fold, e);
+      readReceipts ||= Boolean(takes?.readReceipts);
+      typing ||= Boolean(takes?.typing);
+      if (readReceipts && typing) {
+        break;
+      }
+    }
     return {
       label: s.label,
       notify: fold.notify.sources[s.name]?.notify ?? null,
@@ -462,8 +532,8 @@ function networkReachOf(fold: ChatFoldNow): ListedReach[] {
       source: s.name as string,
       ...reach,
       takes: {
-        readReceipts: chatTakes.some((t) => t?.readReceipts),
-        typing: chatTakes.some((t) => t?.typing),
+        readReceipts,
+        typing,
       },
       unread,
     };
@@ -481,6 +551,7 @@ export function chatListReader(
   readFold: () => Promise<ChatFoldNow>,
   readSuggested: () => SuggestedChats = () => new Map()
 ) {
+  let kept: { version: string; answer: ChatListAnswer } | undefined;
   return async (
     request: ChatListRequest,
     isHisPhone: boolean
@@ -502,6 +573,9 @@ export function chatListReader(
     if (request.ifNot === version) {
       return { unchanged: true, version };
     }
+    if (kept?.version === version) {
+      return kept.answer;
+    }
     const rows = chatRowsOf(fold, Boolean(request.merged));
     const live = rows.filter((r) => !r.marks.archived);
     const isAsked = (r: ChatRow) =>
@@ -517,7 +591,7 @@ export function chatListReader(
       : listed;
     const page = from.slice(0, limit);
     const lastKey = page.at(-1)?.key;
-    return {
+    const answer: ChatListAnswer = {
       archivedCount: archived.length,
       chats: page.map((r) => listedRowOf(fold, signals, suggested, r.row)),
       earlier: from.length > limit && lastKey ? cursorOf(lastKey) : null,
@@ -528,5 +602,7 @@ export function chatListReader(
       ).length,
       version,
     };
+    kept = { answer, version };
+    return answer;
   };
 }

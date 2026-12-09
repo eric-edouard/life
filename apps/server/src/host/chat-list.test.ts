@@ -23,6 +23,7 @@ import {
   type ChatListRequest,
   chatListReader,
   chatOpenLinkOf,
+  chatRowsOf,
 } from "./chat-list";
 import {
   CHAT_MARKS,
@@ -758,4 +759,30 @@ test("a source turned on is folded alone, and turned off again the fold equals a
   expect(turnedOn).toEqual(await entriesOf(chatFoldReader(deps)));
   state.sources = [source("whatsapp", wa)];
   expect(await entriesOf(fold)).toEqual(before);
+});
+
+test("list-answer-reuse: unchanged input reuses its answer, different shapes do not", async () => {
+  const { list } = reader();
+  const first = await list({});
+  expect(await list({})).toBe(first);
+  const merged = await list({ merged: true });
+  expect(merged).not.toBe(first);
+  expect(await list({ merged: true })).toBe(merged);
+  state.pictures = { [chatRefOf("whatsapp", GROUP)]: "p_new" };
+  expect(await list({ merged: true })).not.toBe(merged);
+});
+
+test("row-reuse: a moved chat replaces only its own row", async () => {
+  const { fold } = reader();
+  const first = chatRowsOf(await fold(), false);
+  wa.add(BEN, { at: ago(0), id: "b2", sender: "+33600000001" });
+  const second = chatRowsOf(await fold(), false);
+  for (const row of first) {
+    const next = second.find((r) => r.ref === row.ref);
+    if (row.ref === chatRefOf("whatsapp", BEN)) {
+      expect(next).not.toBe(row);
+    } else {
+      expect(next).toBe(row);
+    }
+  }
 });
