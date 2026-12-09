@@ -16,6 +16,7 @@ import { startMacLinkOnceKeyed } from "./mac-link";
 import { createMcp } from "./mcp";
 import { createIssuer, isPairedClient } from "./oauth";
 import { createStatusReads } from "./status-reads";
+import { warmChatFold } from "./tools/messaging-tools";
 import { forwardToVoice } from "./voice-forward";
 import { startWebAddress, webAddressRoutes } from "./web-address";
 
@@ -60,6 +61,7 @@ export function serve() {
     throw e;
   }
   startMacLinkOnceKeyed();
+  warmChatFold();
   // The web address's TLS end: the same routes behind its certificate, listened again on each renewal.
   let web: ReturnType<typeof Bun.serve> | undefined;
   startWebAddress((tls) => {

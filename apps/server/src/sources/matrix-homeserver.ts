@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { parse } from "yaml";
 import { MACHINE_DIR } from "../core/platform";
 import { SECRETS } from "../core/secret";
-import { openReadOnly } from "../core/sqlite";
+import { readOnlyKept } from "../core/sqlite";
 import type { Picture } from "./contract";
 import { chatTakesOf, type RoomFeatures } from "./matrix-content";
 
@@ -136,39 +136,24 @@ export function chatPicturesOf(
   );
 }
 
-/** The homeserver's database opened for `read`; none when it isn't on this Mac. */
+/** The homeserver's database (kept open, `readOnlyKept`) for `read`; none when it isn't on this Mac. */
 export function withHomeserver<T>(synapse: string, read: (hs: Database) => T) {
-  if (!existsSync(synapse)) {
-    return;
-  }
-  const hs = openReadOnly(synapse);
-  try {
-    return read(hs);
-  } finally {
-    hs.close();
-  }
+  const hs = readOnlyKept(synapse);
+  return hs ? read(hs) : undefined;
 }
 
 /** A bridge's own database file, `<bridges>/<bridge>/<bridge>.db`. */
 export const bridgeDbFile = (bridge: string, bridges = BRIDGES) =>
   join(bridges, bridge, `${bridge}.db`);
 
-/** A bridge's own database (`bridgeDbFile`) opened for `read`; none when the bridge isn't on this Mac. */
+/** A bridge's own database (`bridgeDbFile`, kept open, `readOnlyKept`) for `read`; none when the bridge isn't on this Mac. */
 export function withBridgeDb<T>(
   bridge: string,
   read: (db: Database) => T,
   bridges = BRIDGES
 ) {
-  const file = bridgeDbFile(bridge, bridges);
-  if (!existsSync(file)) {
-    return;
-  }
-  const db = openReadOnly(file);
-  try {
-    return read(db);
-  } finally {
-    db.close();
-  }
+  const db = readOnlyKept(bridgeDbFile(bridge, bridges));
+  return db ? read(db) : undefined;
 }
 
 /**
@@ -185,6 +170,16 @@ export function readHomeserverRooms(synapse = SYNAPSE) {
     ) ?? []
   );
 }
+
+/** `chat` when it is a room on Life's homeserver (`readHomeserverRooms`, one indexed read); none otherwise. */
+export const homeserverRoomOf = (chat: string, synapse = SYNAPSE) =>
+  withHomeserver(synapse, (hs) =>
+    hs
+      .query<{ room: string }, [string]>(
+        "select room_id as room from rooms where room_id = ?"
+      )
+      .get(chat)
+  )?.room;
 
 /**
  * The rooms `user` is invited to and has not joined, from the homeserver's own memberships (`local_current_membership`),

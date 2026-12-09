@@ -434,7 +434,7 @@ function foldWhole(sources: MessagingSource[], named: string[], at: FoldAt) {
  */
 export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
   let fold: Fold | undefined;
-  return async () => {
+  const read = async () => {
     const now = deps.now();
     const sources = deps.sources();
     const byName = new Map(sources.map((s) => [s.name as string, s]));
@@ -533,6 +533,14 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         [...sync.reach],
       ]),
     };
+  };
+  // Reads asked while one runs share it: the phone's list and page asked together fold once, never side by side.
+  let reading: ReturnType<typeof read> | undefined;
+  return () => {
+    reading ??= read().finally(() => {
+      reading = undefined;
+    });
+    return reading;
   };
 }
 export type ChatFoldNow = Awaited<
