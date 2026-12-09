@@ -4,7 +4,9 @@
 # First come, first served in the default queue (HEAVY_PRIORITY=1 jumps ahead, backwards-compatible with sort -n).
 # The default slot starts whenever memory/swap are safe and no release build is running (never gated on vm.loadavg,
 # which a booted iOS Simulator inflates to 300+).
-# Fast commands (tsc, or bun test on 1-10 explicit test files without --parallel) auto-route to light when HEAVY_LANE is unset.
+# Fast commands (tsc, or bun test on 1-10 explicit test files without --parallel) auto-route to light when HEAVY_LANE is unset;
+# plain `git push` auto-routes to push so branch pushes never stall behind xcodebuild in default (use HEAVY_LANE=land to land).
+# Never hold HEAVY_LANE=sim across LLM turns with sleep loops: wrap only the actual simulator command so sim stays free.
 # HEAVY_LANE=land: a landing run; its own lane, one at a time.
 # HEAVY_LANE=release: an owner-facing build (Life.app, the phone install); starts at once and pauses queued default jobs.
 # HEAVY_LANE=sim: iOS Simulator jobs (e2e:phone, e2e:demo, mock screenshots); serializes e2e-1 without blocking checks.
@@ -13,11 +15,22 @@
 # A job already inside a slot (HEAVY_HELD) runs at once: waiting would deadlock on its own parent's lock (28 Nov: a
 # build-and-swap wrapped in heavy.sh waited 35 minutes on the release lock it held, and every push queued behind it).
 [ -n "${HEAVY_HELD:-}" ] && exec "$@"
+# Delegate to the main checkout's heavy.sh when running from a worktree (skipped in isolated test states) so worktrees inherit fixes.
+if [ -z "${HEAVY_DELEGATED:-}" ] && [ -z "${LIFE_TOOLS_STATE:-}" ]; then
+  main_git=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+  main_heavy="${main_git%/.git}/tools/heavy.sh"
+  self_heavy=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+  if [ -n "$main_git" ] && [ -x "$main_heavy" ] && [ "$main_heavy" != "$self_heavy" ]; then
+    export HEAVY_DELEGATED=1
+    exec bash "$main_heavy" "$@"
+  fi
+fi
 D=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
 Q="$D/queue"; mkdir -p "$Q"
 # Fast commands auto-route to light when HEAVY_LANE is unset so 2-5 s checks never queue behind full checks.
 if [ -z "${HEAVY_LANE:-}" ]; then
   case "$*" in
+    "git push"|"git push "*) HEAVY_LANE="push" ;;
     "tsc"|"tsc "*|"bunx tsc"|"bunx tsc "*|"bun x tsc "*|"bun x --bun tsc "*) HEAVY_LANE="light" ;;
     "bun test "*)
       files=0; ok=1; skip=0
