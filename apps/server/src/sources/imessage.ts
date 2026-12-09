@@ -83,7 +83,7 @@ interface Row {
   attributedBody: Uint8Array | null;
   chat: string | null;
   chatName: string | null;
-  date: number;
+  date: string;
   emoji: string | null;
   // JSON: the message's attachments, link previews left out.
   files: string;
@@ -176,7 +176,7 @@ export function readImessage(
     };
     const rows = db
       .query<Row, [bigint, bigint | null, bigint | null]>(
-        `select m.guid, m.date, m.is_from_me as fromMe, m.text, m.attributedBody, m.associated_message_type as type,
+        `select m.guid, cast(m.date as text) as date, m.is_from_me as fromMe, m.text, m.attributedBody, m.associated_message_type as type,
                 h.id as sender, c.chat_identifier as chat, c.display_name as chatName,
                 ${columns.has("associated_message_guid") ? "m.associated_message_guid" : "null"} as onGuid,
                 ${columns.has("associated_message_emoji") ? "m.associated_message_emoji" : "null"} as emoji,
@@ -224,7 +224,7 @@ export function readImessage(
             ? names.get(handleKey(r.chat))
             : undefined);
         return {
-          at: fromAppleNs(r.date).toISOString(),
+          at: fromAppleNs(BigInt(r.date)).toISOString(),
           chat: r.chat ?? r.sender ?? "unknown",
           ...(named ? { chatName: named } : {}),
           files: (

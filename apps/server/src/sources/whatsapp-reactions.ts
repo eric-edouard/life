@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { eachField, fieldsOf } from "../core/protobuf";
 import { withReadOnlyDb } from "./chat-reads";
-import { toAppleS } from "./imessage";
+import { fromAppleS, toAppleS } from "./imessage";
 
 // Pinned by a read-only SQLite backup probe (10 Dec 2026): ZWAMESSAGEINFO.ZRECEIPTINFO field 7 holds reactions.
 // Its repeated field 1: stanza (1), sender JID (2), emoji (3), epoch ms (4); its field 2 is his own reaction,
@@ -64,7 +64,7 @@ export function whatsappReactionsOf(
 
 /** The receipt query: a page starts at its target list, never at the full receipt table. */
 export const whatsappReactionsSqlOf = (wanted: boolean) =>
-  `select s.ZCONTACTJID as chat, m.ZSTANZAID as id, m.ZTEXT as text, m.ZISFROMME as fromMe, coalesce(g.ZMEMBERJID, m.ZFROMJID) as sender, i.ZRECEIPTINFO as receipt
+  `select s.ZCONTACTJID as chat, m.ZSTANZAID as id, m.ZTEXT as text, m.ZMESSAGEDATE as at, m.ZISFROMME as fromMe, coalesce(g.ZMEMBERJID, m.ZFROMJID) as sender, i.ZRECEIPTINFO as receipt
          ${
            wanted
              ? `from json_each(?1) w
@@ -106,6 +106,7 @@ export function readWhatsappReactions(
       return db
         .query<
           {
+            at: number;
             chat: string;
             id: string;
             receipt: Uint8Array | null;
@@ -118,6 +119,7 @@ export function readWhatsappReactions(
         .all(...params)
         .filter((m) => m.receipt !== null)
         .map((m) => ({
+          at: fromAppleS(m.at).toISOString(),
           chat: m.chat,
           onId: m.id,
           onSender: m.fromMe ? "me" : (m.sender ?? undefined),

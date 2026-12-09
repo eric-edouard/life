@@ -328,6 +328,9 @@ function uniqueCallChatsOf(archive: string, ids: string[]) {
   return unique;
 }
 
+// ponytail: native receipts have no index by reaction time; cap target lookback until the store exposes one.
+const REACTION_LOOKBACK = 30 * DAY;
+
 /** Live call history adds timing evidence after the archive resolves the messages. */
 export function readWhatsapp(
   since: Date,
@@ -370,11 +373,12 @@ export function readWhatsapp(
   const sender = senderOf(phones);
   const reactions: SourceEvent[] = readWhatsappReactions(whatsapp, {
     before,
-    since,
+    since: new Date(since.getTime() - REACTION_LOOKBACK),
   }).flatMap((target) =>
     target.reactions
       .filter(
         (r) =>
+          Date.parse(r.at) - Date.parse(target.at) <= REACTION_LOOKBACK &&
           Date.parse(r.at) >= since.getTime() &&
           (!before || Date.parse(r.at) < before.getTime())
       )
