@@ -185,8 +185,13 @@ function pruneVectors(db: Database) {
 
 type Candidate = { id: string; hash: string } | { id: string; text: string };
 
-/** Below this many unique hashes, primary-key lookup beats scanning all vector partitions. */
-const POINT_LOOKUP_MAX = 2000;
+/**
+ * Up to this many unique hashes, primary-key lookup beats scanning all vector partitions. Measured 9 Dec 2026 on a
+ * synthetic 400k-row cache (1.7 GB), median of 3, warm / cold page cache: the lookup took 1.1 / 2.6 s at 10k hashes
+ * against the scan's 1.7 / 4.8 s, and lost at 20k (4.1 / 5.4 s against 3.9 / 3.8 s). A search with a vector and no
+ * day range asks for every unit's hash, so both ends happen.
+ */
+const POINT_LOOKUP_MAX = 10_000;
 
 function* matchedRows(
   rows: readonly { hash: string; vector: Uint8Array }[],
