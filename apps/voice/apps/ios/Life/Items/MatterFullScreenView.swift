@@ -147,7 +147,9 @@ struct MatterFullScreenView: View {
         if !remainingDecisions.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Waiting on you")
-                AskList(rows: AskRow.rows(of: remainingDecisions.map(\.ref), ask: life.asks.ask), isOnTheirMatter: true)
+                AskList(
+                    rows: AskRow.rows(of: remainingDecisions.map(\.ref), ask: life.asks.askOnAMatter),
+                    isOnTheirMatter: true)
             }
         }
 

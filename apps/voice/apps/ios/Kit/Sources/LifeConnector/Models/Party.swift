@@ -105,6 +105,11 @@ extension RegisteredAgent: NamesParties {
     }
 }
 
+/// A link's page names no one the phone keeps.
+extension LifeLinkRead: NamesParties {
+    public var parties: [Party] { [] }
+}
+
 extension RegisteredAgents: NamesParties {
     public var parties: [Party] { agents.flatMap(\.parties) }
 }

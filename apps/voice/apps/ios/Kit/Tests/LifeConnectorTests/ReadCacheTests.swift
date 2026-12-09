@@ -37,6 +37,15 @@ private struct BlockingRead: ParsedRead, Equatable {
     #expect(cache.load("read_inbox") == nil)
 }
 
+/// `LifeStore.load`'s path: decoded under the pairing its read began in, then kept only on a value.
+@MainActor private func decodeAndKeep(
+    _ text: String, in cache: ReadCache, asked: Date, generation: PairingGeneration, pairing: Int
+) async throws -> BlockingRead? {
+    guard let value = try await generation.decoded(text, since: pairing, parse: BlockingRead.parsed) else { return nil }
+    cache.store(text, key: "read_thread", asked: asked)
+    return value
+}
+
 @MainActor @Test func staleDecodeNeverWritesToDiskCacheAfterPairingChanges() async throws {
     let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "reads-\(UUID())"))
     defer { cache.clear() }
@@ -45,8 +54,7 @@ private struct BlockingRead: ParsedRead, Equatable {
     let t0 = Date(timeIntervalSince1970: 1_790_000_000)
 
     // Same-generation decode writes and returns cleanly.
-    let ok = try await cache.decodeAndStore(
-        "fresh-a", as: BlockingRead.self, key: "read_thread", asked: t0, generation: generation, pairing: pairingA)
+    let ok = try await decodeAndKeep("fresh-a", in: cache, asked: t0, generation: generation, pairing: pairingA)
     #expect(ok == BlockingRead(value: "fresh-a"))
     #expect(cache.load("read_thread")?.text == "fresh-a")
 
@@ -54,9 +62,8 @@ private struct BlockingRead: ParsedRead, Equatable {
     let (startedStream, startedCont) = AsyncStream<Void>.makeStream()
     BlockingRead.started.withLock { $0 = startedCont }
     let inFlightA = Task {
-        try await cache.decodeAndStore(
-            "block-me", as: BlockingRead.self, key: "read_thread", asked: t0.addingTimeInterval(1),
-            generation: generation, pairing: pairingA)
+        try await decodeAndKeep(
+            "block-me", in: cache, asked: t0.addingTimeInterval(1), generation: generation, pairing: pairingA)
     }
     for await _ in startedStream { break }
     var released = false
@@ -65,9 +72,8 @@ private struct BlockingRead: ParsedRead, Equatable {
     cache.clear()
     generation.next()
     let pairingB = generation.current
-    let fromB = try await cache.decodeAndStore(
-        "fresh-b", as: BlockingRead.self, key: "read_thread", asked: t0.addingTimeInterval(2),
-        generation: generation, pairing: pairingB)
+    let fromB = try await decodeAndKeep(
+        "fresh-b", in: cache, asked: t0.addingTimeInterval(2), generation: generation, pairing: pairingB)
     #expect(fromB == BlockingRead(value: "fresh-b"))
     // Release pairing A's off-main-actor decode: it must return nil and leave B's disk cache untouched.
     released = true
@@ -75,4 +81,25 @@ private struct BlockingRead: ParsedRead, Equatable {
     let staleResult = try await inFlightA.value
     #expect(staleResult == nil)
     #expect(cache.load("read_thread")?.text == "fresh-b")
+}
+
+/// Regression case `stale-decode-throws-nil`: a decode that fails after another pairing began is nil, never its error.
+@MainActor @Test func aStaleDecodesFailureIsNilNotThrown() async throws {
+    struct Broken: Error {}
+    let generation = PairingGeneration()
+    let began = generation.current
+    let (started, startedCont) = AsyncStream<Void>.makeStream()
+    let gate = DispatchSemaphore(value: 0)
+    let decoding = Task {
+        try await generation.decoded("x", since: began) { _ -> Int in
+            startedCont.yield()
+            startedCont.finish()
+            gate.wait()
+            throw Broken()
+        }
+    }
+    for await _ in started { break }
+    generation.next()
+    gate.signal()
+    #expect(try await decoding.value == nil)
 }
