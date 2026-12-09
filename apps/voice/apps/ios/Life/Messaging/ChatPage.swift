@@ -115,7 +115,7 @@ struct ChatPage: View {
                     text: row.previewLine, look: .of(row.source), isMine: row.last.fromMe,
                     time: chatTimeOf(row.last.at, calendar: .autoupdatingCurrent))
             }
-            Text("This chat opens when your Mac answers").font(.line).foregroundStyle(Palette.muted)
+            Text("This chat opens when your computer answers").font(.line).foregroundStyle(Palette.muted)
                 .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.l)

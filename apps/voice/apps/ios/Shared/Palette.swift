@@ -54,3 +54,13 @@ extension Palette {
     public static let glass = fg.opacity(0.14)
     public static let wash = fg.opacity(0.05)
 }
+
+extension Palette {
+    /// A face's hues, tokens.css's `--face-*` (checked by `brand.test.ts`): a picture-less face's initial, by its name.
+    public static let faceHues: [(name: String, color: Color)] = [
+        ("rose", token(dark: 0xee8fb1, light: 0xa3345e)), ("amber", token(dark: 0xf2ad5b, light: 0x8f5510)),
+        ("sand", token(dark: 0xe3c48f, light: 0x7a5a24)), ("sage", token(dark: 0xa7cf96, light: 0x3f6b35)),
+        ("teal", token(dark: 0x6cd0c4, light: 0x126e66)), ("sky", token(dark: 0x86c5f0, light: 0x1f5f8b)),
+        ("orchid", token(dark: 0xc59bf0, light: 0x6a3ba6)), ("silver", token(dark: 0xc4c7cf, light: 0x555963)),
+    ]
+}

@@ -15,7 +15,7 @@ that can't read CSS variables copy its values, and `scripts/brand.test.ts` fails
 | What the agent makes for the owner | `<origin>/docs/brand.md` and `<origin>/assets/brand/tokens.css`, served open (`apps/server/src/host/http/server.ts`) |
 | Every email (the nightly, the reports, the alerts) | `C`, `RADIUS` and `SANS` in `apps/server/src/memory/email.ts`, copied (mail takes no variables), light only |
 | The Mac app (parked) | `Brand` and `Tone.color` in `apps/mac/Sources/LifeApp/Brand.swift`: its colours copied; its fonts are still the old ones |
-| The iPhone app, widgets and Watch | `Palette` in `apps/voice/apps/ios/Shared/Palette.swift`: the thirteen colours, dark and light, copied, `tint`, `glass` and `wash`; the app follows his Appearance setting: Auto, Dark or Light |
+| The iPhone app, widgets and Watch | `Palette` in `apps/voice/apps/ios/Shared/Palette.swift`: the thirteen colours, dark and light, copied, `tint`, `glass`, `wash` and the face hues (`faceHues`); the app follows his Appearance setting: Auto, Dark or Light |
 
 No other file writes a colour: the test also fails on a hex colour anywhere else in `apps/server/src`, `assets`, `apps/mac/Sources` or the iPhone app's `Shared`.
 
@@ -57,7 +57,7 @@ No other file writes a colour: the test also fails on a hex colour anywhere else
   ink-in reveal of a redraft, the thinking line's shimmer. A long task shows a still
   ring that fills at each milestone, never a spinner. Otherwise nothing moves by itself (Motion, below).
 - **Colour exceptions** (owner, 26 Nov 2026): an app's own colours on its drafts (WhatsApp green, Messages blue)
-  and a face's hue, never red or bright green.
+  and a face's hue (`--face-*`), never red or bright green.
 - **Emoji** in Life's interface are monotone. A reaction is one of the rating's three marks (👎 👍 🤩), plus 👀 for
   handed on work.
 - **Parked (30 Oct 2026).** The Mac app's UI is the exception to the type, shape and wording rules of this page until

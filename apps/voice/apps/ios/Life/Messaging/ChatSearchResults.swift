@@ -72,8 +72,8 @@ struct ChatSearchResults: View {
                     Caps("Messages").accessibilityAddTraits(.isHeader)
                 }
             }
-        } else if search.read.phase == .unreachable {
-            // The mark above says it.
+        } else if search.read.phase == .unreachable, life.isOutOfReach {
+            // The mark above says it; once Life answers, the held poll asks the words again (skeleton meanwhile).
         } else if case .failed(let why) = search.read.phase {
             if !life.isOutOfReach { PageLoadNotice.failed(why) { Task { await search.again() } } }
         } else {

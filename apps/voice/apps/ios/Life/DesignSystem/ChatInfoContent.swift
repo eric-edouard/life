@@ -3,11 +3,11 @@ import LifeUI
 import SwiftUI
 
 /// A chat's info (`.chatInfo`, §8.3 "The chat info sheet"), opened from its page's head: its faces and name over its
-/// network and who is in it, its network's trouble when it can't send (silence while it can), then everything Life
-/// alone keeps about it, under "Only in Life": Pin, Mute (until when), Archive, Mark as unread (shown only where a list he holds
-/// has its row, so its marks are known) and "Show hidden messages". The marks act at once; while Life is out of
-/// reach they show at 40%, off, with why in their hint. "Show hidden messages" only redraws the page, so it never goes
-/// off.
+/// network and who is in it, its network's trouble when it can't send (silence while it can), "Open in <app>" (off,
+/// saying it comes with the next update, until the chat's open link: PR B), then everything Life alone keeps about it,
+/// under "Only in Life": Pin, Mute (until when), Archive, Mark as unread and "Show hidden messages". The marks act at
+/// once; while Life is out of reach they show at 40%, off, with why in their hint. "Show hidden messages" only redraws
+/// the page, so it never goes off.
 struct ChatInfoContent: View {
     /// Life's own marks as he sees them now.
     struct Marks: Equatable {
@@ -25,10 +25,9 @@ struct ChatInfoContent: View {
     let subline: String
     /// Its networks, newest first: one, or a merged chat's, marked beside its subline.
     let networks: [String]
-    /// Why its network can't send ("Telegram is signed out on your Mac"); nil while it can.
+    /// Why its network can't send ("Telegram is signed out on your computer"); nil while it can.
     var networkTrouble: String?
-    /// Nil: no list he holds has its row, so its marks aren't known here.
-    var marks: Marks?
+    var marks: Marks
     /// Whether the marks act: off out of reach, `offWhy` saying why.
     var isMarkable = true
     var offWhy = ""
@@ -46,9 +45,14 @@ struct ChatInfoContent: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .transition(Motion.appears)
             }
+            // PR B: the page's open link (`ChatOpen`) turns this on, gated on the app being there.
+            RowGroup(surface: .sheet) {
+                Row(title: "Open in \(Channel.name(networks.first))", detail: "Comes with the next update")
+                    .disabled(true).opacity(Metrics.Opacity.faded)
+            }
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 RowGroup(label: "Only in Life", surface: .sheet) {
-                    if let marks { markRows(marks) }
+                    markRows
                     Row(title: "Show hidden messages", detail: "What you deleted for yourself, dimmed in place") {
                         RowSwitch(title: "Show hidden messages", isOn: showsHidden, set: showHidden)
                     }
@@ -82,7 +86,7 @@ struct ChatInfoContent: View {
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private func markRows(_ marks: Marks) -> some View {
+    private var markRows: some View {
         Group {
             Row(title: "Pin") {
                 RowSwitch(title: "Pin", isOn: marks.isPinned) { tap($0 ? .pin : .unpin) }
