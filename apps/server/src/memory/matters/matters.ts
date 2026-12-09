@@ -1,5 +1,5 @@
 import { clock, daysBefore } from "../../core/clock";
-import { readAppended } from "../../core/files";
+import { readAppended, readChangeStamp } from "../../core/files";
 import type {
   DirectionPin,
   IconPin,
@@ -230,6 +230,8 @@ export function readLaterUntil(now = clock()) {
 
 /** The records every matter's steps are read from, as they stand today: episodes, observations, ledger, pins. */
 export async function readMatterRecords(people: People) {
+  // Taken before the reads: a write during them moves it, so a later `isMatterRecordsCurrent` never trusts a mixed read.
+  const stamp = readChangeStamp(MATTER_RECORD_READS);
   const [episodes, now] = await Promise.all([
     episodesWhere(() => true),
     observationsNow(people),
@@ -277,9 +279,14 @@ export async function readMatterRecords(people: People) {
     observations,
     refOf: people.refOf,
     retired,
+    stamp,
     todoItems: [...todoItemsOf(ledger).values()],
   };
 }
+
+/** Whether no file `readMatterRecords` reads changed since `records` were read (their `stamp`): a correction, ledger line, pin or episode written since means a read again. */
+export const isMatterRecordsCurrent = (records: { stamp: string }) =>
+  records.stamp === readChangeStamp(MATTER_RECORD_READS);
 
 /** Every matter on `today`, with the records it was read from and his owner steps (`ownerStepsOf`). */
 export const readMatterBookAndRecords = async (people: People, today: string) =>
@@ -448,9 +455,8 @@ export const dismissedIdsOf = (
 
 const uniq = <T>(list: readonly T[]) => [...new Set(list)];
 
-/** Every file the matter book is read from, units aside (for change-stamp invalidation). */
-export const MATTER_BOOK_READS = [
-  MATTER_LOG,
+/** Every file the matter records (`readMatterRecords`) are read from, units aside: the book's reads but the matter log. */
+const MATTER_RECORD_READS = [
   CONTACT_PEOPLE,
   CORRECTIONS,
   EPISODES,
@@ -464,6 +470,9 @@ export const MATTER_BOOK_READS = [
   TRUTH,
   UNRESOLVED,
 ];
+
+/** Every file the matter book is read from, units aside (for change-stamp invalidation). */
+export const MATTER_BOOK_READS = [MATTER_LOG, ...MATTER_RECORD_READS];
 
 /** The live matter book: the matter log (`readMattersNow`) projected with his pins and the records. */
 export const liveMatterBook = (records: MatterRecords, today: string) =>
