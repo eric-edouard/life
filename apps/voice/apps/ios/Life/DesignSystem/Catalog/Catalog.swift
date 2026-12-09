@@ -398,6 +398,17 @@ import Wire
                     ChoicePills(
                         choices: ["Everything", "Important", "Only the biggest"], selection: .constant("Important"))
                 },
+                Sample("SettingValueRow") {
+                    SettingValueRow(
+                        title: "Show chats by", choices: ["Chat", "Person"], selection: "Chat", note: "One row per chat"
+                    )
+                },
+                Sample("PillRow") {
+                    PillRow {
+                        Button("Later") {}.buttonStyle(.pill(.quiet))
+                        Button("Yes") {}.buttonStyle(.pill(.filled))
+                    }
+                },
                 Sample("DefaultLine") {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                         DefaultLine(word: "3 days")
