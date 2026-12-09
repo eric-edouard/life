@@ -23,7 +23,7 @@ public struct PageTempFiles: Sendable {
         if FileManager.default.fileExists(atPath: url.path) { return url }
         let data = try await read()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        try data.write(to: url, options: [.atomic, Self.protection])
         return url
     }
 
@@ -34,6 +34,13 @@ public struct PageTempFiles: Sendable {
     public func sweepAtLaunch() {
         for name in ["page-files", "card-files"] { try? FileManager.default.removeItem(at: root.appending(path: name)) }
     }
+
+    /// Complete protection on the phone. A Mac (the Kit's tests) refuses that class to an unsandboxed process (EPERM).
+    #if os(iOS)
+        private static let protection: Data.WritingOptions = .completeFileProtection
+    #else
+        private static let protection: Data.WritingOptions = []
+    #endif
 
     private func folder(of page: UUID) -> URL { root.appending(path: "page-files").appending(path: page.uuidString) }
 }
