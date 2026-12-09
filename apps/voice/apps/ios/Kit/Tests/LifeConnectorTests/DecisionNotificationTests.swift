@@ -762,3 +762,11 @@ private let drafted = decisionJSON(
     #expect(thirdView.value == delivered)
     #expect(weakToken == nil)
 }
+
+/// Regression case agent-skip-option-answers: an agent's own "skip" option is an answer, never the app's Skip pill,
+/// which only moves on.
+@Test func anAgentsSkipOptionIsNeverTheAppsPill() {
+    let pills = [DecisionNotification.Pill.skip, DecisionNotification.Pill.guess, DecisionNotification.Pill.donePicks]
+    for agentOption in ["skip", "guess", "done-picks", "drop", "no"] { #expect(!pills.contains(agentOption)) }
+    #expect(pills.allSatisfy { $0.hasPrefix("life.") })
+}
