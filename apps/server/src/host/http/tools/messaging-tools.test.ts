@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +13,8 @@ import { CHAT_SEARCH, indexChatsOnce } from "../../../memory/chat-search-index";
 import { cutOf, type Deletions, NO_DELETIONS } from "../../../memory/deletions";
 import { chatRefOf } from "../../../memory/refs";
 import type { ChatTakes, SendPath } from "../../../sources/contract";
+import { toAppleNs } from "../../../sources/imessage";
+import { imessageMessaging } from "../../../sources/imessage-chats";
 import { whatsappSource } from "../../../sources/whatsapp-source";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { fakeMessaging, fakePeople } from "../../../test-data/messaging-fake";
@@ -578,6 +581,78 @@ test("voice-note-words-timed: read_voice_note_words gives the voice server's wor
       words: [],
     });
     expect(asked).toHaveLength(1);
+  } finally {
+    fetch.mockRestore();
+    setSettings({ voice: old });
+    process.env.VOICE_TOKEN = token;
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("read_voice_note_words resolves an iMessage voice note's chat from its guid", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "imessage-voice-note-"));
+  const notePath = join(dir, "note.ogg");
+  writeFileSync(notePath, "OggS imessage made-up");
+  const dbPath = join(dir, "chat.db");
+  const db = new Database(dbPath);
+  const atNs = toAppleNs(new Date("2026-12-09T09:20:00.000Z"));
+  db.run(`create table message (ROWID integer primary key, guid text, date integer, is_from_me integer default 0,
+      text text, attributedBody blob, handle_id integer default 1, item_type integer default 0,
+      associated_message_type integer default 0, associated_message_guid text, associated_message_emoji text,
+      thread_originator_guid text, date_edited integer default 0, date_retracted integer default 0,
+      message_summary_info blob, is_audio_message integer default 0, balloon_bundle_id text, payload_data blob,
+      date_read integer default 0, date_delivered integer default 0, is_delivered integer default 0,
+      is_read integer default 1);
+    create table handle (ROWID integer primary key, id text);
+    create table chat (ROWID integer primary key, chat_identifier text, display_name text, is_archived integer default 0,
+      last_read_message_timestamp integer default 0);
+    create table chat_message_join (chat_id integer, message_id integer, message_date integer);
+    create table chat_handle_join (chat_id integer, handle_id integer);
+    create table attachment (ROWID integer primary key, guid text, filename text, mime_type text, transfer_name text,
+      total_bytes integer, is_sticker integer default 0, hide_attachment integer default 0,
+      ck_sync_state integer default 0);
+    create table message_attachment_join (message_id integer, attachment_id integer);
+    insert into handle values (1, '+33600000001');
+    insert into chat (ROWID, chat_identifier, display_name) values (1, '+33600000001', '');
+    insert into chat_handle_join values (1, 1);`);
+  db.run(
+    "insert into message (ROWID, guid, date, is_audio_message) values (1, 'v1', ?, 1)",
+    [atNs]
+  );
+  db.run("insert into chat_message_join values (1, 1, ?)", [atNs]);
+  db.run(
+    "insert into attachment (ROWID, guid, filename, mime_type, transfer_name, total_bytes) values (1, 'att1', ?, 'audio/ogg', 'note.ogg', 21)",
+    [notePath]
+  );
+  db.run("insert into message_attachment_join values (1, 1)");
+  db.close();
+  sources.push({
+    label: "iMessage",
+    messaging: imessageMessaging({ path: dbPath }),
+    name: "imessage",
+  });
+  const heard = {
+    text: "Salut",
+    words: [[0, 380, 5]],
+  };
+  const old = settings().voice;
+  const token = process.env.VOICE_TOKEN;
+  setSettings({ voice: { url: "https://voice.example" } });
+  process.env.VOICE_TOKEN = "made-up-token";
+  const fetch = spyOn(globalThis, "fetch").mockImplementation((() =>
+    Promise.resolve(Response.json(heard))) as typeof globalThis.fetch);
+  try {
+    expect(
+      await answerOf("read_voice_note_words", {
+        message: "msg:imessage|imessage:v1",
+      })
+    ).toEqual(heard);
+    expect(
+      await answerOf("read_voice_note_words", {
+        message: "msg:imessage|imessage:missing",
+      })
+    ).toEqual({ text: "", words: [] });
+    expect(fetch).toHaveBeenCalledTimes(1);
   } finally {
     fetch.mockRestore();
     setSettings({ voice: old });

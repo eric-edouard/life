@@ -309,3 +309,10 @@ test("in place: a read receipt, an edit or an unsend changing a row in place mov
   moved("update message set date_edited = ? where ROWID = ?");
   moved("update message set date_retracted = ? where ROWID = ?");
 });
+
+test("chatOfMessage resolves a message's chat identifier from its guid, undefined when absent", () => {
+  const { add, reads } = setUp();
+  add("g1", 1, "hi");
+  expect(reads.chatOfMessage?.(id("g1"))).toBe(BEN);
+  expect(reads.chatOfMessage?.(id("missing"))).toBeUndefined();
+});

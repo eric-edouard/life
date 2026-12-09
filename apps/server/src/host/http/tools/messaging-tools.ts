@@ -319,10 +319,11 @@ export function messagingToolsOf(
       name: "read_voice_note_words",
       run: async ({ message }) => {
         const { id, source } = messageOf(message);
-        const chat = idPartsOf(source, id)?.chat ?? "";
-        const m = messagingOf(source)
-          ?.page(chat, { around: id }, 1)
-          .find((x) => x.id === id);
+        const reads = messagingOf(source);
+        const chat = idPartsOf(source, id)?.chat ?? reads?.chatOfMessage?.(id);
+        const m = chat
+          ? reads?.page(chat, { around: id }, 1).find((x) => x.id === id)
+          : undefined;
         const file = m && voiceNoteOf(m);
         // What he deleted or cut is never heard: no words, nothing sent.
         const d = deps.deletions();

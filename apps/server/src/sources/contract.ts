@@ -207,6 +207,11 @@ export interface MessagingReads {
     options?: { chats?: string[] }
   ) => ChatSummary[];
   /**
+   * The chat a message belongs to, by its read id: for a source whose read id carries no chat key (iMessage's
+   * `imessage:<guid>`). None when the source's ids carry their chat (`idPartsOf`) or the message is not there.
+   */
+  chatOfMessage?: (id: string) => string | undefined;
+  /**
    * The chat a homeserver room is (`/sync`): a bridged source answers for its portal rooms, WhatsApp for its bridge's.
    * None for a room it doesn't own.
    */
