@@ -421,9 +421,9 @@ test("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes n
   ).toEqual(["offered"]);
 });
 
-// Regression case: arrival-out-on-his-project-pin (#2303): his project pin (`matter-project`, written to the log as a
-// `pin`) must reach the arrival's out check, so a matter he put under a project he left to another assistant wakes no one.
-test("arrival-out-on-his-project-pin: an arrival on a matter he pinned to a project under his out mode wakes no worker", async () => {
+// Regression case: arrival-out-on-his-project-pin (#2303, rewritten #2905 on an `opened` project): a matter's project
+// under his out mode must reach the arrival's out check, so a matter under a project he left to another assistant wakes no one.
+test("arrival-out-on-his-project-pin: an arrival on a matter whose project is under his out mode wakes no worker", async () => {
   const s = setup();
   const worker = await s.waiting();
   const id = "matter_00000000c403";
@@ -439,16 +439,11 @@ test("arrival-out-on-his-project-pin: an arrival on a matter he pinned to a proj
     [["whatsapp|whatsapp:13", ["person:ana"], clock().toISOString(), id]],
     [unitOf()]
   );
-  seedMatters(arrivals.storedMatters, ARRIVAL_FILE);
-  appendMatterEvent(
-    {
-      at: clock().toISOString(),
-      by: "owner",
-      kind: "pin",
-      matterId: id,
-      pin: { field: "projects", value: ["test-boat"] },
-    },
-    { file: ARRIVAL_FILE }
+  seedMatters(
+    arrivals.storedMatters.map((m) =>
+      m.id === id ? { ...m, projects: ["test-boat"] } : m
+    ),
+    ARRIVAL_FILE
   );
   await pollMatterWakes(s.desk, readPeopleOnce(), {
     ...arrivals,

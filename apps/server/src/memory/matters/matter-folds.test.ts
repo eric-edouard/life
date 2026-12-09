@@ -6,6 +6,7 @@ import type { MatterNow } from "../../records/matter-event";
 import { MatterUpsert } from "../../records/matter-version";
 import { unit } from "../../test-data/record-fixtures";
 import { seedMatters } from "../../test-data/test-matters";
+import { laterMatterOf, laterUntilOf } from "../decisions/card-later";
 import { deletionsOf, NO_DELETIONS } from "../deletions";
 import { matterConfirmedUnitIds } from "../extract";
 import { CORRECTIONS, MATTER_LOG, recordCorrection } from "../memory-files";
@@ -25,7 +26,6 @@ import {
 } from "./matter-index";
 import { applyUpsert } from "./matter-state";
 import { readMattersNow } from "./matter-store";
-import { laterMatterOf, laterUntilOf } from "./matters";
 
 const dirs: string[] = [];
 const tempFile = () => {

@@ -5,10 +5,6 @@
         "by": "life",
         "text": "Gran has her watch back"
       },
-      "icon": {
-        "by": "owner",
-        "key": "tools"
-      },
       "id": "matter_aaaaaaaaaaaa",
       "important": true,
       "lastStepAt": "2026-10-12T10:00:00.000Z",
@@ -77,5 +73,5 @@
       "nowDecisions": 0
     }
   ],
-  "version": "880ebf84ec0ed33f"
+  "version": "7674eb31b8505b5f"
 }

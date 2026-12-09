@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, iso, MIN, SECOND } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
 import { filtersOf } from "../../desk-store/desk-read";
-import { watchOfWait } from "../../memory/matters/matter-carry";
+import { watchOfWait } from "../../records/matter-event";
 import { setWait } from "../assignments/assignment-writes";
 import { queue } from "../store/desk-writes";
 import { ANA, advance, ahead, on, setup } from "../test-support/test-desk";

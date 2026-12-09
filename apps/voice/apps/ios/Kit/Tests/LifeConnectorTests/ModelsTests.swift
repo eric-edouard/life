@@ -144,8 +144,6 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
         let answered = ActionState<ActionProof>.succeeded(.answered(try decoded(AnswerResult.self, text)), steps: [])
         #expect(answered.isConfirmed(isSend: false) == (state == .seen))
     }
-    let edited = try decoded(AnswerResult.self, wireText("life/answer_decision_new_matter_goal_edited.json"))
-    #expect(edited.start == nil)
     let started = try decoded(AgentChangeResult.self, wireText("life/change_registered_agent_started.json"))
     #expect(started.state == .started)
     #expect(started.stages?.map(\.stage) == ["desk_accepted", "session_open", "turn_begun"])
@@ -236,10 +234,9 @@ private func everyKindOfCheck() throws -> [Decision] {
     #expect(same.options.compactMap(same.answer).allSatisfy { $0.ref == same.ref })
 
     let found = try card(.newMatter)
-    let edit = try #require(found.options.first { $0.id == "edit-goal" })
-    #expect(found.answer(edit) == nil)
-    #expect(found.answer(words: "Framed") == AnswerRequest(ref: found.ref, options: ["edit-goal"], note: "Framed"))
+    #expect(found.options.map(\.id) == ["start", "dismiss"])
     #expect(found.answer(found.options[0]) == AnswerRequest(ref: found.ref, options: ["start"], note: found.goal))
+    #expect(found.answer(words: "Framed") == nil && !found.takesOwnWords)
 
     // Mark as done is his word that the matter is done; Hand over hands over the goal shown, as Start does.
     let move = try card(.yourMove)
@@ -475,16 +472,6 @@ private func asks(
 /// every kept read was asked after it, and only then forgotten (at launch, when no read is under way).
 
 /// The answers a phone kept before an upgrade still leave their cards out after it: the kept shape is only the times.
-
-/// Only a new matter's `edit-goal` keeps its card open; another kind's option of that id closes it.
-@Test func onlyANewMattersGoalEditKeepsItsCardOpen() throws {
-    let all = try everyKindOfCheck()
-    let newMatter = try #require(all.first { $0.group == .newMatter })
-    let decision = try #require(all.first { $0.group == .agentQuestion })
-    #expect(newMatter.keepsOpen(after: AnswerRequest(ref: newMatter.ref, options: ["edit-goal"], note: "A goal")))
-    #expect(!decision.keepsOpen(after: AnswerRequest(ref: decision.ref, options: ["edit-goal"])))
-    #expect(!newMatter.keepsOpen(after: AnswerRequest(ref: newMatter.ref, options: ["start"])))
-}
 
 /// A tapped push shows its card from the first frame: the cached inbox's, else the notification's, first in what is in
 /// hand. Only a read asked after the tap says whether it is still open.

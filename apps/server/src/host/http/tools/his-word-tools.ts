@@ -26,7 +26,6 @@ const SAID_AT_DOOR = z.string().min(1).max(8000);
 const HIS_WORD_ALONE: Record<string, string> = {
   "decision-dismissed": "a question not worth asking",
   deferred: "a Later on his inbox",
-  "matter-feedback": "whether a matter was worth it",
   "matter-holder": "who moves next on a matter",
   "matter-later": "when a matter comes back",
 };
@@ -36,8 +35,7 @@ const CORRECTION_KINDS = z.enum(["memory", ...FORWARD_KINDS]);
 
 /**
  * One correction he asked for: one of the voice server's four (the connector's alone), or one to Life's memory (one on
- * a whole matter by its id, and any important mark, icon or project: his word alone, `isHisOnly`; what decides a matter
- * never the caretaker's). Returns the lines written.
+ * a whole matter by its id: his word alone, `isHisOnly`; what decides a matter never the caretaker's). Returns the lines written.
  */
 export const CORRECT_MEMORY = sharedWrite({
   access: "write",
@@ -87,11 +85,10 @@ export const CORRECT_MEMORY = sharedWrite({
     return { done };
   },
   says: [
-    "Change something he asked to. `memory`: a correction to Life's memory (a fact `wrong` or `outdated`, with its obs_ ids; on a whole matter by `matter`: done, dropped, reopened, who moves next, his Later, his feedback, goal or next step, icon, project), or a name he said of one conversation (`this-is` with `inConversation`); else `speaker`, `title`, `rename_person`, `merge_people`. These write; the matter kinds marked his token only refuse an agent.",
+    "Change something he asked to. `memory`: a correction to Life's memory (a fact `wrong` or `outdated`, with its obs_ ids; on a whole matter by `matter`: done, dropped, reopened, who moves next, his Later), or a name he said of one conversation (`this-is` with `inConversation`); else `speaker`, `title`, `rename_person`, `merge_people`. These write; the matter kinds marked his token only refuse an agent.",
     [
       "Change something, only when he asked for it. `memory` (`correction`): a fact wrong, kind `wrong`, or no longer true or already done, kind `outdated`, with its obs_ ids. On a whole matter, `matter` its id: kind `outdated` (he says it is done: Life closes every open step, those only a link or Life's reading ended included, its to-do items ticked, his words its note; with `outcome` `dropped`, he drops it: its to-do items removed, not ticked); `matter-reopened` (a closed matter he reopens: its ticked to-do items",
-      'unticked, its facts open again; refused when open or when nothing of it can reopen); `matter-holder` (`holder` `owner`: his "I\'m handling it", Life starts nothing on it; `life`: his hand-back; `done` empty: it already was); `matter-later` (his Later: `until` an ISO time to come, off his list until then, or none: until something about it changes); `matter-feedback` (`feedback` `useful` or `not_useful`: whether it was worth his attention, as he said, Life weighing his next cards and arrivals on it by it;',
-      "null takes his mark back); `matter-direction` (`goal` text and/or `nextStep` `{kind, text, waitsOn, context}`, `context` optional, Markdown as a card's, each `life:` link must open); `matter-icon` (`icon` a key, or null: Life picks again); `matter-project` (`project` a project id: the matter takes that project's context and coding repo); `matter-important`. The connector only: on a whole matter, and any mark, his token only (an agent's is refused); who moves next on it, when it comes back and whether it was worth it, never the caretaker's.",
+      "unticked, its facts open again; refused when open or when nothing of it can reopen); `matter-holder` (`holder` `owner`: his \"I'm handling it\", Life starts nothing on it; `life`: his hand-back; `done` empty: it already was); `matter-later` (his Later: `until` an ISO time to come, off his list until then, or none: until something about it changes). The connector only: on a whole matter, his token only (an agent's is refused); who moves next on it and when it comes back, never the caretaker's.",
       'On a card or question of his inbox, by its `ref`: his Later, kind `deferred` (`until` an ISO time to come, or none: Life\'s time), when his words put it off (never tell him to tap Later); kind `decision-dismissed` when his words dismiss one of Life\'s questions about who someone is ("I don\'t care", "skip"): never asked again; both his token only (the caretaker never may). When his words answer one of them, as his tap would (the person he means added first with `change_directory_entry` when not in his directory): a guessed person or a Contacts card, kind',
       "`same-person` from its `ref` to that person (a guess Life got right: kind `this-is`, `person` its `ref`, `nameOrHandle` its first name); a name, kind `this-is` for each of its names (`nameOrHandle`) with `person` that person; `tell_life` alone leaves it asked. A name he said of one conversation (the David of that call is X): kind `this-is` with `inConversation` (`<source>|<unit key>`), so it reads so only there, never every person of that name. The connector only: `speaker` (who said",
       "a voice or a turn), `title` (a conversation's title), `rename_person`, `merge_people`. Returns the lines written.",

@@ -92,14 +92,10 @@ const obs = (n: number, over: Partial<Observation>) =>
   }) as Observation;
 
 const recordsOf = (observations: Observation[]): MatterRecords => ({
-  directions: [],
   episodeOf: new Map(),
-  icons: [],
-  important: [],
   isMailer: () => false,
   ledger: [],
   observations,
-  projects: [],
   refOf: (r) => r,
   retired: new Map(),
   todoItems: [],

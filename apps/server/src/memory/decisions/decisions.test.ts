@@ -438,7 +438,6 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
       onSilence: null,
       options: [
         expect.objectContaining({ id: "start" }),
-        expect.objectContaining({ id: "edit-goal" }),
         expect.objectContaining({ id: "dismiss" }),
       ],
       question: "Start an agent on this?",
@@ -462,18 +461,6 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
       title: "Life found a new matter: Boiler service",
     },
   ]);
-  // His goal, once he edits it, is what it asks about.
-  const edited = {
-    ...matter,
-    goal: {
-      ...matter.goal,
-      by: "owner" as const,
-      text: "Serviced and the leak fixed",
-    },
-  };
-  expect(decisionsOf({ ...base, matters: [edited] })[0]?.goal).toBe(
-    "Serviced and the leak fixed"
-  );
   // Its last day is the 7th from its first step; it never outranks an agent's decision.
   expect(decisionsOf({ ...base, today: "2026-11-22" })).toHaveLength(1);
   // An agent that ended holds its matter until a newer step.
@@ -503,7 +490,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
     }),
     // The hand-out is on and it is one of his: the hand-out takes it, no Start.
     none({ isForHandOut: (id) => id === matter.id }),
-    none({ dismissed: [["obs_000000000071"]] }),
+    none({ dismissed: new Set([matter.id]) }),
     none({ isParked: () => true }),
     // It waits on its expected fact until its next look: neither handed out nor offered.
     none({ isWaiting: (id) => id === matter.id }),
@@ -543,27 +530,6 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
     expect(list).toEqual([]);
   }
   expect(none({ matters: [asked] }).map((c) => c.kind)).toContain("new matter");
-  // Dismissed, then re-grouped under a new id with one more step: still dismissed.
-  const regrouped = {
-    ...matter,
-    id: "matter_000000000008",
-    steps: [
-      ...steps,
-      {
-        at: "2026-11-18T09:00:00.000Z",
-        day: "2026-11-18",
-        quote: "plumber booked",
-        ref: "obs_000000000073",
-      },
-    ],
-  };
-  expect(
-    decisionsOf({
-      ...base,
-      dismissed: [steps.map((s) => s.ref)],
-      matters: [regrouped],
-    })
-  ).toEqual([]);
 });
 
 // 19 Nov 2026 (review A, B3 and R1): a run that took and let go of the lock between two of the watcher's looks never

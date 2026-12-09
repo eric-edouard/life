@@ -89,7 +89,7 @@ const CAPS: Record<string, number> = {
  * Kotlin, Python, the designs app and Windows' setup page too), each with its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
-  "apps/server/src/memory/memory-files.ts": 823,
+  "apps/server/src/memory/memory-files.ts": 817,
   "apps/server/src/memory/words.ts": 851,
 };
 
@@ -313,7 +313,6 @@ test("forward and recordCorrection have only their known importers", () => {
     "apps/server/src/host/http/tools/his-word-tools.ts",
   ]);
   expect(importers(["recordCorrection"], "memory-files")).toEqual([
-    "apps/server/src/host/change-registered-agent.ts",
     "apps/server/src/host/correct-matter.ts",
     "apps/server/src/memory/decisions/answer-decision.ts",
     "apps/server/src/memory/delete-from-memory.ts",

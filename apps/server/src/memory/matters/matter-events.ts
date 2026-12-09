@@ -26,8 +26,6 @@ type EventOf<K extends Kind> = Extract<MatterEvent, { kind: K }>;
 /** The fields an event sets, which his own event on them holds against Life's later ones. */
 function fieldsOf(e: MatterEvent): string[] {
   switch (e.kind) {
-    case "opened":
-      return ["pin:goal", "pin:projects"];
     case "watch":
       return ["watch"];
     case "closing":
@@ -39,9 +37,20 @@ function fieldsOf(e: MatterEvent): string[] {
       if (e.action === "take" || e.action === "hand_back") {
         return ["control"];
       }
+      if (e.action === "dismissed") {
+        return ["dismissed"];
+      }
+      if (e.action === "reject_close") {
+        return ["rejectedClosures"];
+      }
+      if (e.action === "feedback") {
+        return ["feedback"];
+      }
       return ["snooze"];
     case "pin":
-      return [`pin:${e.pin.field}`];
+      return e.pin.field === "feedback" || e.pin.field === "rejectedClosures"
+        ? [e.pin.field]
+        : [];
     case "step_ended":
     case "step_reopened":
       return [`step:${e.step}`];
@@ -128,6 +137,23 @@ const APPLY: {
     if (e.action === "hand_back") {
       return { ...without(m, "heldSince"), control: "life" };
     }
+    if (e.action === "dismissed") {
+      return { ...m, dismissedAt: e.at };
+    }
+    if (e.action === "reject_close") {
+      return {
+        ...m,
+        rejectedClosures: [
+          ...new Set([
+            ...(m.rejectedClosures ?? []),
+            ...(e.rejectedRefs ?? []),
+          ]),
+        ],
+      };
+    }
+    if (e.action === "feedback") {
+      return { ...m, feedback: e.feedback };
+    }
     if (e.action === "defer") {
       return { ...without(m, "snoozedUntil"), deferredAt: e.at };
     }
@@ -155,7 +181,21 @@ const APPLY: {
     ),
     notified: { at: e.at, deadline: e.deadline, versions: e.versions },
   }),
-  pin: (m, { pin }) => ({ ...m, [pin.field]: pin.value }),
+  pin: (m, { pin }) => {
+    if (pin.field === "feedback") {
+      return { ...m, feedback: pin.value };
+    }
+    if (pin.field === "rejectedClosures") {
+      return {
+        ...m,
+        rejectedClosures: [
+          ...new Set([...(m.rejectedClosures ?? []), ...pin.value]),
+        ],
+      };
+    }
+    // Legacy `pin: goal` lines stay parseable and reachable by deletion (`wordsOf`), but are ignored at fold.
+    return m;
+  },
   // Reopened, it is new to him again: shown afresh.
   reopened: (m) => ({
     ...without(m, "closed", "closingRefs", "notified"),
@@ -312,10 +352,9 @@ export const emptyMatterFold = (): MatterFold => ({
 });
 
 /**
- * `events` (in log order) folded into `fold`, in place, and returned. The combining rule: his event on a field (his
- * opening holds its goal and projects) beats every later event of Life's (a model's, code's) on it until his next one
- * on it (his hand-back gives control back), and his ending corrects Life's; Life's events rest on raw evidence (an
- * opening's primary too), a close or closing on another line than the one that raised it; after his reopen, a close of
+ * `events` (in log order) folded into `fold`, in place, and returned. The combining rule: his event on a field beats
+ * every later event of Life's (a model's, code's) on it until his next one on it (his hand-back gives control back),
+ * and his ending corrects Life's; Life's events rest on raw evidence (an opening's primary too), a close or closing on
  * Life's needs a record newer than it by `instants`, the record's own instant; a merged matter is never reopened; an
  * event that changes nothing valid is refused. Resumable: the matter index (`matter-index.ts`) folds only new lines.
  */

@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { isoDate, isoDateTime, PersonRef, slug } from "./fields";
-import { LifeIconKey } from "./life-icon";
 import { GoalText, MatterId, NextStep } from "./matter";
 import {
   LIFE_LINK,
@@ -11,7 +10,11 @@ import {
   MatterImpact,
   MatterStepKind,
 } from "./matter-version";
-import { EventFilter } from "./registered-agent";
+import {
+  EventFilter,
+  eventFilterOf,
+  type WaitFilter,
+} from "./registered-agent";
 
 // A matter as its events (docs/SCHEMA.md, `matter-log.jsonl`; #2443): one narrow, append-only line per change, folded
 // into `MatterNow` (`projectMatterEvents`, `memory/matters/matter-events.ts`). The snapshot it replaces:
@@ -149,6 +152,26 @@ export const MatterWatch = z
   );
 export type MatterWatch = z.infer<typeof MatterWatch>;
 
+/**
+ * A desk wait (`AgentWait`) as a matter's watch: its message and payment filters (up to five), else none; never its
+ * deadline, which stays the assignment's (`wait_until`: one deadline). Pure.
+ */
+export function watchOfWait(wait: {
+  events: readonly WaitFilter[];
+  reason: string;
+}) {
+  const triggers = wait.events
+    .filter((f) => !f.channels?.includes("places"))
+    .slice(0, 5)
+    .map(eventFilterOf);
+  const parsed = MatterWatch.safeParse({
+    ends: false,
+    expects: wait.reason,
+    triggers,
+  });
+  return triggers.length > 0 && parsed.success ? parsed.data : undefined;
+}
+
 const head = {
   at: isoDateTime,
   by: MatterEventBy,
@@ -159,19 +182,15 @@ const head = {
 };
 
 /**
- * His pin on one field: it beats every later model event on that field. His mark on whether it was worth his time
- * (`feedback`, null: taken back) and the closing refs his reopen rejected for good (`rejectedClosures`) are his too.
+ * Legacy `pin` event payload: no live writer emits `kind: "pin"` (`feedback` and `rejectedClosures` moved to
+ * `kind: "control"`). Kept parse-only so historical `matter-log.jsonl` lines still read (`goal` ignored at fold,
+ * reached by deletions via `wordsOf`; `feedback` and `rejectedClosures` still folded for older lines).
  */
 const Pin = z.discriminatedUnion("field", [
   z
     .object({ field: z.literal("feedback"), value: MatterFeedback.nullable() })
     .strict(),
   z.object({ field: z.literal("goal"), value: GoalText }).strict(),
-  z.object({ field: z.literal("important"), value: z.boolean() }).strict(),
-  z.object({ field: z.literal("projects"), value: z.array(slug) }).strict(),
-  z
-    .object({ field: z.literal("icon"), value: LifeIconKey.nullable() })
-    .strict(),
   z
     .object({
       field: z.literal("rejectedClosures"),
@@ -264,14 +283,38 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
   z
     .object({
       ...head,
-      action: z.enum(["take", "hand_back", "snooze", "defer"]),
+      action: z.enum([
+        "take",
+        "hand_back",
+        "snooze",
+        "defer",
+        "dismissed",
+        "reject_close",
+        "feedback",
+      ]),
+      /** His mark on whether it was worth his time (`feedback` control; null takes it back). */
+      feedback: MatterFeedback.nullable().optional(),
       kind: z.literal("control"),
+      /** Closing refs rejected for good on `reject_close` (not `refs`: these are string ids, not `RawRef`s). */
+      rejectedRefs: z
+        .array(z.string().min(1).max(400))
+        .min(1)
+        .max(50)
+        .optional(),
       until: isoDateTime.optional(),
     })
     .strict()
     .refine(
       (c) => (c.action === "snooze") === (c.until !== undefined),
       "`until` comes with a snooze, and only a snooze"
+    )
+    .refine(
+      (c) => (c.action === "reject_close") === (c.rejectedRefs !== undefined),
+      "`rejectedRefs` comes with a reject_close, and only a reject_close"
+    )
+    .refine(
+      (c) => (c.action === "feedback") === (c.feedback !== undefined),
+      "`feedback` comes with a feedback control, and only a feedback control"
     ),
   z.object({ ...head, kind: z.literal("pin"), pin: Pin }).strict(),
   z
@@ -357,16 +400,16 @@ export interface MatterNow {
   deadline?: string | null;
   deferredAt?: string;
   delivery?: MatterDelivery;
+  /** When he tapped No on its new-matter card (`control: dismissed`). */
+  dismissedAt?: string;
   evidence?: MatterEvidence;
   /** His mark on whether it was worth his time. */
   feedback?: MatterFeedback | null;
   goal: string;
   /** Since when he holds it (`control` his), from his take. */
   heldSince?: string;
-  icon?: LifeIconKey | null;
   id: string;
   impact?: MatterImpact;
-  important?: boolean;
   /** Its newest accepted event's instant. */
   lastEventAt: string;
   /** The `matter-versions.jsonl` version it was read from or migrated from. */

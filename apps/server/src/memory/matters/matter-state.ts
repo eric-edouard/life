@@ -60,16 +60,34 @@ export const hisCloseOf = (m: Matter) => {
  * nights. A matter with an open step he owes stays within 14 days however quiet: its card is on his home, and the
  * quietest are the likeliest done or past (case quiet-step-never-looked-at). Never itself a reason to interrupt. Pure.
  */
-export function recheckOf(m: Recheckable): string {
-  const atMs = Date.parse(m.at);
-  const quietMs = atMs - Math.max(...m.sources.map((s) => Date.parse(s.at)), 0);
-  const isHisStepOpen = m.steps.some((s) => isOwedByHim(s.kind) && !s.ending);
+export function matterRecheckOf(m: {
+  id: string;
+  lastEventAt: string;
+  sources?: readonly { at: string }[];
+  steps: readonly { ending?: string; kind?: string }[];
+}): string {
+  const atMs = Date.parse(m.lastEventAt);
+  const quietMs =
+    atMs - Math.max(...(m.sources ?? []).map((s) => Date.parse(s.at)), 0);
+  const isHisStepOpen = m.steps.some(
+    (s) => isOwedByHim(s.kind ?? "to_do") && !s.ending
+  );
   const spread =
     (isHisStepOpen
       ? undefined
       : [90, 30].find((days) => quietMs >= days * DAY)) ?? 14;
   const offset = 1 + (Number.parseInt(digest("sha256", m.id, 8), 16) % spread);
   return iso(atMs + offset * DAY);
+}
+
+/** Legacy `Matter` wrapper around `matterRecheckOf`. Pure. */
+export function recheckOf(m: Recheckable): string {
+  return matterRecheckOf({
+    id: m.id,
+    lastEventAt: m.at,
+    sources: m.sources,
+    steps: m.steps,
+  });
 }
 
 /**

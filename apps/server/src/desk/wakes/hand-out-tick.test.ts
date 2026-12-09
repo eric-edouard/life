@@ -23,11 +23,7 @@ import {
   handOutGateOf,
   readHandOutMatters,
 } from "../../memory/matters/matter-list";
-import {
-  MATTER_LOG,
-  readCorrections,
-  recordCorrection,
-} from "../../memory/memory-files";
+import { MATTER_LOG, readCorrections } from "../../memory/memory-files";
 import { readPacket } from "../assignments/agent-packet";
 import {
   finish,
@@ -318,12 +314,6 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
     [toDo(step, "I'll pay the plumber")],
     { id: matterId, steps: [step] },
     async () => {
-      await recordCorrection({
-        goal: "The plumber is paid",
-        kind: "matter-direction",
-        nextStep: { kind: "do", text: "Pay the plumber" },
-        steps: [step],
-      });
       expect((await readToDo()).matters.map((m) => m.id)).toEqual([matterId]);
       const [handed = ""] = await handOutNext(desk, readToDo);
       await wakeDue(desk);
@@ -351,7 +341,6 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
         }
       );
       expect(readCorrections()).toMatchObject([
-        { kind: "matter-direction" },
         { kind: "outdated", observations: [step] },
       ]);
       expect((await readToDo()).matters).toEqual([]);

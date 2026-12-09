@@ -1,5 +1,5 @@
 import { afterAll, expect, spyOn, test } from "bun:test";
-import { readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DESK_AGENT } from "../core/names";
 import { DESK_STORE } from "../core/paths";
@@ -118,9 +118,7 @@ test("a Start on a matter sharing its step with another binds directly by matter
           ?.matter?.id
       ).toBe("matter_00000000b826");
 
-      expect(
-        readFileSync(CORRECTIONS, "utf8").trim().split("\n").at(-1)
-      ).toContain('"matter":"matter_00000000b826"');
+      expect(s?.said).toBe("Test: the bakery's oven");
       expect(agentOf(desk.db, first)?.status).toBe("active");
       // Holding is by matter_id: a Start on the other matter sharing `shared` goes to `first` cleanly, never colliding.
       expect(

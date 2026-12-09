@@ -274,7 +274,7 @@ export const madeUpBase: Omit<DecisionInputs, "nameGroups"> = {
     },
   ],
   deleted: new Set(),
-  dismissed: [],
+  dismissed: new Set(),
   dismissedChecks: new Set(),
   heldByAgents: [
     {

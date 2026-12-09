@@ -45,10 +45,7 @@ import {
   matterOfSteps,
   openStepsOf,
 } from "../memory/matters/matter-steps";
-import {
-  readMatterBook,
-  readMatterBookAndRecords,
-} from "../memory/matters/matters";
+import { readMatterBookAndRecords } from "../memory/matters/matters";
 import { samePersonPairOf } from "../memory/same-person";
 import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
@@ -60,7 +57,6 @@ import {
   changeRegisteredAgent,
   START_STAGES,
   WAIT_MS,
-  willSaveGoalOf,
 } from "./change-registered-agent";
 import { freshenChannel } from "./chat-sync";
 import {
@@ -281,7 +277,6 @@ function changedOf(c: Decision, a: DecisionAnswer, done: unknown[]) {
     return {
       answer: a.options[0],
       matter: c.matter,
-      ...(a.options[0] === "edit-goal" ? { goal: a.note } : {}),
     };
   }
   if (c.group === "your move") {
@@ -341,27 +336,12 @@ function rememberTap(key: string, result: Record<string, unknown>) {
 }
 
 /** The steps an answer will report, in order: a decision's (and its send's, or its end's ticks), a new matter's Start (the desk's start stages), else Life's guesses' (a your move's ticks, or removals on Drop: `isDropped`). */
-async function readWillSaveGoal(
-  starts: boolean,
-  open: { matter: { id: string } | null; ref: string }
-) {
-  if (!starts) {
-    return false;
-  }
-  const matter = matterOfSteps(
-    await readMatterBook(await readPeople(), dayNow()),
-    [open.matter?.id ?? open.ref]
-  );
-  return willSaveGoalOf(matter);
-}
-
 function planOf(
   known: AgentQuestion | undefined,
   act: ReturnType<typeof actOf>,
   closing: readonly MatterStepNow[],
   starts: boolean,
-  isDropped: boolean,
-  savesGoal: boolean
+  isDropped: boolean
 ) {
   if (known) {
     return [
@@ -377,7 +357,7 @@ function planOf(
     ];
   }
   if (starts) {
-    return [...(savesGoal ? ["goal_saved"] : []), ...START_STAGES, "recorded"];
+    return [...START_STAGES, "recorded"];
   }
   // A your move's Mark as done or Drop: its ticks or removals, then the answer recorded.
   return [
@@ -577,7 +557,6 @@ async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
   } = open.group === "your move" && (a.options[0] === "done" || isDropped)
     ? await moveClosingOf(open, a.options[0])
     : { closeWhole: true, closing: [], problem: undefined };
-  const savesGoal = await readWillSaveGoal(starts, open);
   report({
     limitSeconds: Math.ceil(
       (limitMs +
@@ -586,14 +565,7 @@ async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
         QUICK_MS) /
         1000
     ),
-    plan: planOf(
-      known,
-      act,
-      known ? closing : moveClosing,
-      starts,
-      isDropped,
-      savesGoal
-    ),
+    plan: planOf(known, act, known ? closing : moveClosing, starts, isDropped),
   });
   // A new matter's Start: the desk's start, as `change_registered_agent` asks it; its own plan is in this one.
   let start: Awaited<ReturnType<typeof changeRegisteredAgent>> | null = null;

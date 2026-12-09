@@ -586,7 +586,7 @@ const closedDays = (window: Window, today: string) => {
   return days;
 };
 
-/** The open matters he left no icon on, for Life's icons: from the night's records when they were read, else read again. */
+/** The open matters for Life's icons: from the night's records when they were read, else read again. */
 const openMattersForIcons = async (
   people: Parameters<typeof readMatterBook>[0],
   records: Parameters<typeof liveMatterBook>[0] | undefined
@@ -594,7 +594,7 @@ const openMattersForIcons = async (
   (records
     ? liveMatterBook(records, dayNow())
     : await readMatterBook(people, dayNow())
-  ).filter((v) => v.open && !v.ownerIcon);
+  ).filter((v) => v.open);
 
 export async function runNight(
   days: number,

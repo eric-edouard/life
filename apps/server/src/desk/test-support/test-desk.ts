@@ -373,6 +373,7 @@ export async function withBook(
         id: line.id,
         impact: "medium",
         matterKey: "pay-the-plumber",
+        nextStep: { kind: "do", text: "Pay the plumber" },
         people: [],
         policyHash: "0000000000000000",
         projects: line.projects ?? [],

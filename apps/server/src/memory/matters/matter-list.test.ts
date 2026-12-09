@@ -19,8 +19,6 @@ import {
   openMatters,
   readMatterProjectIds,
 } from "./matter-list";
-import { matterFinderOf } from "./matter-steps";
-import { dismissedIdsOf } from "./matters";
 
 /** A made-up party, named by its id. */
 const party = (ref: string) => ({
@@ -204,9 +202,9 @@ test("read_matters lists the open matters, of one project when asked; read_matte
       (await openMatters({})).matters.map((m) => m.ownerHoldsSince)
     ).toEqual(["2026-12-03T12:00:00Z", undefined]);
     holds.mockRestore();
-    // Icons, on a project's read too: his pick wins over Life's stored one; Life's shows for the other.
+    // Icons, on a project's read too: Life's stored pick shows for each matter.
     book.mockResolvedValue([
-      { ...errand, ownerIcon: "tools" },
+      errand,
       { ...other, projects: ["shop-fit-out"] },
     ] as never);
     const picks = spyOn(icons, "readIconPicks").mockReturnValue(
@@ -221,14 +219,14 @@ test("read_matters lists the open matters, of one project when asked; read_matte
         ],
       ])
     );
-    const his = { by: "owner", key: "tools" } as const;
+    const giftIcon = { by: "life", key: "gift" } as const;
     expect(
       (await openMatters({ project: "shop-fit-out" })).matters.map(
         (m) => m.icon
       )
-    ).toEqual([his, { by: "life", key: "home" }]);
+    ).toEqual([giftIcon, { by: "life", key: "home" }]);
     expect(picks).toHaveBeenCalledTimes(1);
-    expect((await oneMatter(["matter_aaaaaaaaaaaa"]))?.icon).toEqual(his);
+    expect((await oneMatter(["matter_aaaaaaaaaaaa"]))?.icon).toEqual(giftIcon);
     expect(picks).toHaveBeenCalledTimes(2);
     picks.mockRestore();
   } finally {
@@ -381,13 +379,6 @@ test("each gate names itself, in order: not_do, project_parked, dismissed, held,
   expect(gate({ decisions: [{ question: "Which?", subject: "obs_m1" }] })).toBe(
     "not_do"
   );
-});
-
-test("the dismissed ones are found over the whole book, by the steps they were pinned to", () => {
-  const book = [matterOf("m1"), matterOf("m2")];
-  expect([
-    ...dismissedIdsOf(matterFinderOf(book), [["obs_m2"], ["obs_gone"]]),
-  ]).toEqual(["m2"]);
 });
 
 test("a matter is parked when it has projects and none is underway; one with no project, or one underway, is not", () => {

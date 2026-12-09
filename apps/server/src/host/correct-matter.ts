@@ -2,19 +2,12 @@ import { clock } from "../core/clock";
 import type { DecisionGroup } from "../core/names";
 import { answerDecision, LATER } from "../memory/decisions/answer-decision";
 import {
-  nextStepContextProblemOf,
-  readsOnce,
-  type SharedReads,
-} from "../memory/find-refs";
-import { pinOfCorrection } from "../memory/matters/matter-carry";
-import {
   endMatterSteps,
   endStepsOnRecords,
   isStoreBack,
   recordMatterControl,
   restoreMatterBefore,
 } from "../memory/matters/matter-controls";
-import { appendMatterEvent } from "../memory/matters/matter-events";
 import {
   type MatterStepNow,
   matterOfSteps,
@@ -32,12 +25,11 @@ import {
 import { type People, readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
 import { isoDateTime } from "../records/fields";
+import type { Matter, MatterControl } from "../records/matter-version";
 import {
-  type Matter,
-  type MatterControl,
-  MatterFeedback,
-} from "../records/matter-version";
-import { Correction } from "../records/observation";
+  Correction,
+  RETIRED_MATTER_CORRECTION_KINDS,
+} from "../records/observation";
 import { backendPrefix, canRestoreTodoItems } from "../todo-list/backend";
 import { todoItemsOf } from "../todo-list/todo-items-from-ledger";
 import { changeMatterTodoItems, TICK_LIMIT_MS } from "./change-todo-item";
@@ -54,11 +46,8 @@ export const QUICK_MS = 5000;
 export const ticksLimitMsOf = (open: readonly MatterStepNow[]) =>
   open.filter((s) => s.kind === "todo_item").length * TICK_LIMIT_MS;
 
-/** The corrections only his own word writes, whatever they name: his marks on a matter, which project it is of, and his Later on a check. */
+/** The corrections only his own word writes, whatever they name: reopening a matter, his Later on a check, and dismissing a question. */
 const HIS_ONLY_KINDS = new Set([
-  "matter-icon",
-  "matter-important",
-  "matter-project",
   "matter-reopened",
   "deferred",
   "decision-dismissed",
@@ -157,23 +146,25 @@ export async function correctByHisWord(
 }
 
 /**
- * His correction, written once it parses and its next step's `context` opens (`nextStepContextProblemOf`): the door of
- * his own words. An `outdated` also ends the matter log's steps on its facts (`endStepsOnRecords`).
+ * His correction, written once it parses and is not a retired matter-override kind: the door of his own words. An
+ * `outdated` also ends the matter log's steps on its facts (`endStepsOnRecords`).
  */
-export async function recordHisCorrection(
-  said: unknown,
-  reads: SharedReads = readsOnce()
-) {
-  // Its kind, fields and caps first, so no link is opened for a line that would be refused; `recordCorrection` stamps it again.
+export async function recordHisCorrection(said: unknown) {
+  const kind =
+    said && typeof said === "object" && "kind" in said
+      ? String((said as { kind?: unknown }).kind)
+      : "";
+  if (RETIRED_MATTER_CORRECTION_KINDS.has(kind)) {
+    throw new Error(
+      `Not done: \`${kind}\` is retired (Life picks a matter's goal, importance, icon and projects itself).`
+    );
+  }
+  // Its kind, fields and caps first; `recordCorrection` stamps it again.
   const parsed = Correction.parse({
     ...(said as object),
     at: clock().toISOString(),
     schemaVersion: 1,
   });
-  const problem = await nextStepContextProblemOf(parsed, reads);
-  if (problem) {
-    throw new Error(`Not done: ${problem}.`);
-  }
   const line = await recordCorrection(said);
   // His word that facts are done ends their matters' steps now (case step-ending-written-same-minute).
   if (parsed.kind === "outdated") {
@@ -388,28 +379,6 @@ function holdByHisWord(id: string, holder: unknown) {
 }
 
 /**
- * His word on whether matter `id` was worth his stored (`matter-feedback`): `feedback` `useful`, `not_useful`, or
- * null to take his mark back; what the observer reads on it, and the gate on its cards. The version written, none
- * when it changed nothing. Refused on a matter outside the matter store.
- */
-function markByHisWord(id: string, feedback: unknown) {
-  const parsed = MatterFeedback.nullable().safeParse(feedback);
-  if (!parsed.success) {
-    throw new Error(
-      "Not done: `feedback` is `useful`, `not_useful` or null (his mark taken back)."
-    );
-  }
-  const marked = recordMatterControl(id, {
-    feedback: parsed.data,
-    kind: "feedback",
-  });
-  if (!marked) {
-    throw new Error(`Not done: ${id} is not a matter Life works on.`);
-  }
-  return marked.isWritten ? [marked.matter] : [];
-}
-
-/**
  * His Later on open matter `v` (`matter-later`): with `until` (ISO, in the future), off his list and quiet until then
  * (`snooze`); without, until something about it changes (`defer`: new evidence re-offers it). Either way its your move
  * card is hidden meanwhile (`isMatterMoveHidden`). The version written. Refused on a closed matter, a past `until`,
@@ -508,26 +477,11 @@ async function reopenMatter(
   ];
 }
 
-/** His pin in the matter log too, where it holds the matter (refused, nothing written, where it doesn't). */
-function pinInLog(matterId: string, said: Record<string, unknown>) {
-  const pin = pinOfCorrection(said);
-  if (pin) {
-    appendMatterEvent({
-      at: clock().toISOString(),
-      by: "owner",
-      kind: "pin",
-      matterId,
-      pin,
-    });
-  }
-}
-
 /**
  * `outdated`: the matter is done, or with `outcome` `dropped` won't be done (his Drop), and every step still open, or
- * ended only by a link (until his word, as on a Looks done matter), closes (`endByHisWord`). `matter-direction` (his goal or next step), `matter-important` (his mark, on or off),
- * `matter-icon` (his icon, or null: Life picks again) and `matter-project` (a project of his directory): pinned to
- * every step the matter holds; the line written is the new state. Returns what was written, reporting its plan and steps
- * (`report`, `mcp-tool.ts`): one per to-do item ticked (removed when dropped), then `recorded`.
+ * ended only by a link (until his word, as on a Looks done matter), closes (`endByHisWord`). Also `matter-reopened`,
+ * `matter-holder` and `matter-later`. Returns what was written, reporting its plan and steps (`report`, `mcp-tool.ts`):
+ * one per to-do item ticked (removed when dropped), then `recorded`.
  */
 export async function correctMatter(
   correction: Record<string, unknown>,
@@ -541,35 +495,11 @@ export async function correctMatter(
   if (!v || v.id !== matter) {
     throw new Error(`Not done: no matter ${matter}; give a matter's id.`);
   }
-  if (
-    said.kind === "matter-project" &&
-    !people.truth.projects.some((p) => p.id === said.project)
-  ) {
-    throw new Error(`Not done: no project ${said.project} in his directory.`);
-  }
-  if (
-    said.kind === "matter-direction" ||
-    said.kind === "matter-important" ||
-    said.kind === "matter-icon" ||
-    said.kind === "matter-project"
-  ) {
-    report({ limitSeconds: QUICK_MS / 1000, plan: ["recorded"] });
-    const written = await recordHisCorrection(
-      { ...said, matter: v.id, steps: v.steps.map((s) => s.ref) },
-      { book: async () => book, people: async () => people }
-    );
-    pinInLog(v.id, said);
-    report({ step: "recorded" });
-    return [written];
-  }
   if (said.kind === "matter-holder") {
     if (!v.open) {
       throw new Error(`Not done: ${v.id} is closed; reopen it first.`);
     }
     return holdByHisWord(v.id, said.holder);
-  }
-  if (said.kind === "matter-feedback") {
-    return markByHisWord(v.id, said.feedback);
   }
   if (said.kind === "matter-later") {
     return laterByHisWord(v, said.until);
@@ -579,7 +509,7 @@ export async function correctMatter(
   }
   if (said.kind !== "outdated") {
     throw new Error(
-      "Not done: `matter` goes with kind `outdated` (it is done), `matter-reopened`, `matter-holder`, `matter-later`, `matter-feedback`, `matter-direction`, `matter-important`, `matter-icon` or `matter-project`."
+      "Not done: `matter` goes with kind `outdated` (it is done), `matter-reopened`, `matter-holder` or `matter-later`."
     );
   }
   const open = openStepsOf(v);

@@ -186,11 +186,6 @@
           "takes": null
         },
         {
-          "id": "edit-goal",
-          "label": "Edit goal",
-          "takes": "note"
-        },
-        {
           "icon": "no",
           "id": "dismiss",
           "label": "No agent",

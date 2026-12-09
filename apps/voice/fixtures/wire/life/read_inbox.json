@@ -950,11 +950,6 @@
           "takes": null
         },
         {
-          "id": "edit-goal",
-          "label": "Edit goal",
-          "takes": "note"
-        },
-        {
           "icon": "no",
           "id": "dismiss",
           "label": "No agent",
@@ -1263,5 +1258,5 @@
   "deadlinesToday": 0,
   "now": 6,
   "total": 12,
-  "version": "3b4149cc805980f9"
+  "version": "c0a10053e88c8426"
 }

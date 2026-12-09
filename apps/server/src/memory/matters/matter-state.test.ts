@@ -559,26 +559,13 @@ test("stale-next-step-old-prompt-dormant: a life nextStep updates on refresh, wh
     throw new Error("expected ok");
   }
   expect(refreshed.matter.nextStep?.text).toBe("Pay the received invoice");
-  // An owner-authored direction pin wins over any refreshed life nextStep.
   const book = matterBookOf(
     [refreshed.matter],
     {
-      directions: [
-        {
-          at: "2026-11-12T10:00:00Z",
-          by: "owner",
-          matter: refreshed.matter.id,
-          nextStep: { kind: "do", text: "Hold until Friday" },
-          steps: ["msg:whatsapp|oct20"],
-        },
-      ],
       episodeOf: new Map(),
-      icons: [],
-      important: [],
       isMailer: () => false,
       ledger: [],
       observations: [],
-      projects: [],
       refOf: (r) => r,
       retired: new Map(),
       todoItems: [],
@@ -586,8 +573,8 @@ test("stale-next-step-old-prompt-dormant: a life nextStep updates on refresh, wh
     "2026-11-13"
   );
   const view = book.find((v) => v.id === refreshed.matter.id);
-  expect(view?.nextStep?.by).toBe("owner");
-  expect(view?.nextStep?.text).toBe("Hold until Friday");
+  expect(view?.nextStep?.by).toBe("life");
+  expect(view?.nextStep?.text).toBe("Pay the received invoice");
 });
 
 test("matterConfirmedUnitIds lets low-importance real-time attention arrivals bypass KEEP_AT", () => {

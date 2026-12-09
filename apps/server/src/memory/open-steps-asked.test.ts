@@ -58,17 +58,13 @@ const lone = step(8, { importance: 1 });
 const ITEM = "entry_000000000009";
 
 const records: MatterRecords = {
-  directions: [],
   episodeOf: new Map(),
-  icons: [],
-  important: [],
   isMailer: (r) => r === mailer.speaker,
   ledger: [],
   observations: succeedsOf(
     [reread, missed, quiet, mailer, overNoProof, byStopped, lone],
     [first]
   ),
-  projects: [],
   refOf: (r) => r,
   retired: new Map(),
   todoItems: [

@@ -166,16 +166,46 @@ test("matter-log-close-on-a-line-of-its-day: Life closes on another line of the 
   });
 });
 
-test("matter-log-owner-beats-model: his goal holds against Life's later pin; after his reopen Life closes only on a newer record", () => {
+test("matter-log-owner-beats-model: legacy goal pin is ignored; his snooze holds against Life's; after his reopen Life closes only on a newer record", () => {
   const { opts } = openedLog();
-  const pin = (by: "owner" | "model", value: string) => ({
-    at: "2026-12-02T09:00:00Z",
-    by,
-    kind: "pin" as const,
-    matterId: ID,
-    pin: { field: "goal" as const, value },
-  });
-  expect(appendMatterEvent(pin("model", "Model's goal"), opts)).toEqual({
+  expect(
+    appendMatterEvent(
+      {
+        at: "2026-12-02T08:00:00Z",
+        by: "owner",
+        kind: "pin",
+        matterId: ID,
+        pin: { field: "goal", value: "Ignored goal pin" },
+      },
+      opts
+    )
+  ).toMatchObject({ matter: { goal: "Give Ana her 20 euros back" } });
+  expect(
+    appendMatterEvent(
+      {
+        action: "snooze",
+        at: "2026-12-02T08:30:00Z",
+        by: "owner",
+        kind: "control",
+        matterId: ID,
+        until: "2026-12-06T09:00:00Z",
+      },
+      opts
+    )
+  ).toMatchObject({ matter: { snoozedUntil: "2026-12-06T09:00:00Z" } });
+  expect(
+    appendMatterEvent(
+      {
+        action: "snooze",
+        at: "2026-12-02T09:00:00Z",
+        by: "model",
+        kind: "control",
+        matterId: ID,
+        until: "2026-12-20T09:00:00Z",
+      },
+      opts
+    )
+  ).toEqual({
     refused: "not_accepted",
   });
   expect(

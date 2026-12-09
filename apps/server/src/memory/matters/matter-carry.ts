@@ -2,11 +2,10 @@ import { newId } from "../../core/hash";
 import {
   MatterEvent,
   type MatterNow,
-  MatterWatch,
+  type MatterWatch,
   type RawRef,
 } from "../../records/matter-event";
 import { loneStepKeyOf, type Matter } from "../../records/matter-version";
-import { eventFilterOf, type WaitFilter } from "../../records/registered-agent";
 import type { Deletions } from "../deletions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { messageSenderOf } from "../message-by-id";
@@ -32,29 +31,6 @@ import { matterNowOfLegacy, rawRefOfLegacy } from "./matter-legacy";
 /** Who worked a matter out: a model's reading (the observer, the sweep, the arrival), or code (a watch's match, a mark). */
 export type CarriedBy = Exclude<MatterEvent["by"], "owner">;
 
-/** His pin on a matter's field, as the log's `pin` event holds it. */
-export type MatterPin = Extract<MatterEvent, { kind: "pin" }>["pin"];
-
-/**
- * A desk wait (`AgentWait`) as a matter's watch: its message and payment filters (up to five), else none; never its
- * deadline, which stays the assignment's (`wait_until`: one deadline). Pure.
- */
-export function watchOfWait(wait: {
-  events: readonly WaitFilter[];
-  reason: string;
-}) {
-  const triggers = wait.events
-    .filter((f) => !f.channels?.includes("places"))
-    .slice(0, 5)
-    .map(eventFilterOf);
-  const parsed = MatterWatch.safeParse({
-    ends: false,
-    expects: wait.reason,
-    triggers,
-  });
-  return triggers.length > 0 && parsed.success ? parsed.data : undefined;
-}
-
 /**
  * Whether legacy matter `m` passes the admission bar (#2443, Tier 2): Life owes a result on an obligation inferred from
  * raw evidence (a source that is someone's own record, never only Life's reading), strong, with an identifiable ending
@@ -72,18 +48,13 @@ const rawOf = (refs: readonly RawRef[]) =>
 
 /**
  * What a carry is given beside the version: who wrote it, whether it is read from `matter-versions.jsonl` (the
- * migration: its controls and marks carried as his events, its `legacy` line), his pins, a desk wait standing for its
- * watch.
+ * migration: its controls and marks carried as his events, its `legacy` line), and a desk wait standing for its watch.
  */
 interface Carry {
   by: CarriedBy;
   isFromHistory?: boolean;
-  pins?: readonly MatterPin[];
   watch?: MatterWatch;
 }
-
-const isSamePin = (m: MatterNow, p: MatterPin) =>
-  Bun.deepEquals(m[p.field] ?? null, p.value ?? null);
 
 /** `m`'s refs with their instants, channels and quotes: from its sources, else when it was written. */
 const refsAtOf = (m: Matter, refs: readonly string[]) =>
@@ -231,38 +202,26 @@ function addWatch(
   }
 }
 
-/** His marks the version holds as his pins: his feedback, the closures his reopen rejected. Pure. */
-const marksOf = (legacy: MatterNow): MatterPin[] => [
-  ...(legacy.feedback
-    ? [{ field: "feedback" as const, value: legacy.feedback }]
-    : []),
-  ...(legacy.rejectedClosures
-    ? [{ field: "rejectedClosures" as const, value: legacy.rejectedClosures }]
-    : []),
-];
-
-/** Each of `pins` the log's matter doesn't hold already, as his. */
-function addPins(
-  pins: readonly MatterPin[],
-  logged: MatterNow | undefined,
-  add: Add
-) {
-  for (const pin of pins) {
-    // On a matter new to the log, every pin of his: it holds its field against Life's later events.
-    if (!(logged && isSamePin(logged, pin))) {
-      add("owner", { kind: "pin", pin });
-    }
+/** His marks and controls the log lacks, as his own events (the migration's carry). */
+function addHis(legacy: MatterNow, logged: MatterNow | undefined, add: Add) {
+  if (legacy.feedback && logged?.feedback !== legacy.feedback) {
+    add("owner", {
+      action: "feedback",
+      feedback: legacy.feedback,
+      kind: "control",
+    });
   }
-}
-
-/** His pins, marks and controls the log lacks, as his own events (the migration's carry). */
-function addHis(
-  legacy: MatterNow,
-  logged: MatterNow | undefined,
-  o: Carry,
-  add: Add
-) {
-  addPins([...(o.pins ?? []), ...marksOf(legacy)], logged, add);
+  const existingRejected = new Set(logged?.rejectedClosures ?? []);
+  const addedRejected = [...new Set(legacy.rejectedClosures ?? [])].filter(
+    (r) => !existingRejected.has(r)
+  );
+  if (addedRejected.length > 0) {
+    add("owner", {
+      action: "reject_close",
+      kind: "control",
+      rejectedRefs: addedRejected.slice(-50),
+    });
+  }
   const control = logged?.control ?? "life";
   if (legacy.control === "owner" && control === "life") {
     add("owner", { action: "take", kind: "control" });
@@ -383,7 +342,7 @@ export function legacyEventsOf(
   addSteps(legacy, logged, add, o.by);
   addWatch(legacy, logged, o, add);
   if (o.isFromHistory) {
-    addHis(legacy, logged, o, add);
+    addHis(legacy, logged, add);
   }
   addLifecycle(m, legacy, logged, add, o.by);
   addNotified(legacy, logged, add);
@@ -471,14 +430,3 @@ export function appendMatterAsEvents(
 /** Matter `id`'s events in `file`, less what `d` deletes. */
 const loggedEventsOf = (id: string, file: string, d: Deletions) =>
   readMatterLog(file).filter((e) => e.matterId === id && !isEventDeleted(e, d));
-
-const PIN_OF: Record<string, (c: Record<string, unknown>) => unknown> = {
-  "matter-direction": (c) => c.goal && { field: "goal", value: c.goal },
-  "matter-icon": (c) => ({ field: "icon", value: c.icon }),
-  "matter-important": (c) => ({ field: "important", value: c.important }),
-  "matter-project": (c) => ({ field: "projects", value: [c.project] }),
-};
-
-/** His correction `c` (a parsed `matter-direction` with a goal, `matter-icon`, `matter-important`, `matter-project`) as his pin, else none. Pure. */
-export const pinOfCorrection = (c: Record<string, unknown>) =>
-  (PIN_OF[String(c.kind)]?.(c) || undefined) as MatterPin | undefined;

@@ -354,11 +354,11 @@ public final class ThreadAsks {
     // MARK: Answers
 
     /// Whether his answer `request` to `shown`, ended as `state`, settled it: Life took it and nothing leaves it open
-    /// (his side, the card's, or Life's look), nor a goal edit.
+    /// (his side, the card's, or Life's look).
     public static func settles(_ shown: ThreadAsk, by request: AnswerRequest, as state: ActionState<ActionProof>)
         -> Bool
     {
-        state.isConfirmed(isSend: false) && !request.leavesOpen && shown.decision?.keepsOpen(after: request) != true
+        state.isConfirmed(isSend: false) && !request.leavesOpen
     }
 
     /// `shown` as he left it, settled by `request` at `at`, until Life's read says otherwise.

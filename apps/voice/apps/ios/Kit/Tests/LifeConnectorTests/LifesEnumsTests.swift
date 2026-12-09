@@ -112,8 +112,9 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
         try quoted("memory/matters/matter-steps.ts", /(?s)type StepEnding = (.*?)\n\);/)
             == client(MatterStep.Ended.self)
     )
+    // Server always sends `by: "life"` on goal/nextStep/icon; `Author` stays compatible until row 11 drops `by`.
     #expect(
-        try quoted("memory/matters/matters.ts", /export type ByWhom<T> = T & \{([^}]*)\}/) == client(Author.self))
+        try quoted("memory/matters/matters.ts", /goal\?: \{([^}]*)\}/).isSubset(of: client(Author.self)))
     // An agent as read: the stored statuses, with `active` read as running or waiting.
     let stored = try quoted("records/registered-agent.ts", /export type AgentStatus = ([^;]*);/)
     #expect(stored.subtracting(["active"]).union(["running", "waiting"]) == client(AgentStatus.self))

@@ -25,13 +25,10 @@ import {
   recordMatterControl,
   reopenMatterVersion,
 } from "../matters/matter-controls";
+import { appendMatterEvent } from "../matters/matter-events";
 import { recheckOf } from "../matters/matter-state";
 import { matterOfSteps } from "../matters/matter-steps";
-import {
-  laterMatterOf,
-  laterUntilOf,
-  readMatterBook,
-} from "../matters/matters";
+import { readMatterBook } from "../matters/matters";
 import { recordCorrection } from "../memory-files";
 import { OWNER } from "../read-truth";
 import { samePersonPairOf } from "../same-person";
@@ -48,6 +45,12 @@ import {
   type EndByHisWord,
   type LookForDone,
 } from "./answer-agent-question";
+import {
+  laterKeyOf,
+  laterMatterOf,
+  laterUntilOf,
+  readCardLaters,
+} from "./card-later";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
 import type { Decision, LIFE_DECISIONS } from "./life-decisions";
 
@@ -311,7 +314,7 @@ async function newMatterOf(c: Pick<Decision, "ref">) {
   if (!v?.goal) {
     throw new Error(`Not done: no matter ${c.ref} with a goal.`);
   }
-  return { goal: v.goal, steps: v.steps.map((s) => s.ref) };
+  return { goal: v.goal, id: v.id, steps: v.steps.map((s) => s.ref) };
 }
 
 /** The pair an at organization card asks about, while Life still finds it as he saw it, its role too (its ref). */
@@ -361,6 +364,27 @@ const checkUntilOf = ({ options, until }: DecisionAnswer) => {
   }
 };
 
+const isMatterCardRef = (ref: string) =>
+  ref.startsWith("move:") || ref.startsWith("matter_");
+
+function deferInLog(
+  matterId: string | undefined,
+  isDated: boolean,
+  said: string | undefined,
+  untilOf: (deferred: ReturnType<typeof recordMatterControl>) => string
+) {
+  const deferred =
+    matterId && !isDated
+      ? recordMatterControl(matterId, { kind: "defer" }, { said })
+      : undefined;
+  const until = untilOf(deferred);
+  const snoozed =
+    matterId && !deferred?.matter
+      ? recordMatterControl(matterId, { kind: "snooze", until }, { said })
+      : undefined;
+  return { until, written: deferred?.matter ?? snoozed?.matter };
+}
+
 const deferOf = (c: Decision, a: DecisionAnswer) => {
   const on = laterOnOf(c);
   const instruction = laterInstructionOf(on);
@@ -369,16 +393,18 @@ const deferOf = (c: Decision, a: DecisionAnswer) => {
     a.until || isHome || (instruction && laterTimeOf(instruction)) || c.deadline
   );
   const matterId = on.matter?.id;
-  const deferred =
-    matterId && !isDated
-      ? recordMatterControl(matterId, { kind: "defer" })?.matter
-      : undefined;
-  const until =
-    a.until ??
-    (deferred && (deferred.nextLook ?? recheckOf(deferred))) ??
-    laterOf(on, clock(), instruction);
-  if (matterId && !deferred) {
-    recordMatterControl(matterId, { kind: "snooze", until });
+  const { until, written } = deferInLog(
+    matterId,
+    isDated,
+    a.note,
+    (d) =>
+      a.until ??
+      (d?.matter && (d.matter.nextLook ?? recheckOf(d.matter))) ??
+      laterOf(on, clock(), instruction)
+  );
+  // A matter's own card (`move:<id>/…`, `matter_<id>`) keeps its Later in the matter log alone (unless waiting for home).
+  if (written && isMatterCardRef(c.ref) && !(isHome && !a.until)) {
+    return Promise.resolve([written]);
   }
   return correct(
     [
@@ -395,8 +421,8 @@ const deferOf = (c: Decision, a: DecisionAnswer) => {
 };
 
 /**
- * His Undo of his Later on check `ref`: the hold lifted now, one `deferred` line until now, and the matter it held
- * (`laterMatterOf`) snoozed until now, which its fold reads as lifted; none while nothing holds it.
+ * His Undo of his Later on check `ref`: the hold lifted now, the matter it held (`laterMatterOf`) snoozed until now
+ * (which its fold reads as lifted), and a lifting `deferred` line when a card Later holds it; none while nothing holds it.
  */
 export async function liftLaterOf(ref: string) {
   if (!laterUntilOf(ref)) {
@@ -404,12 +430,15 @@ export async function liftLaterOf(ref: string) {
   }
   const at = clock().toISOString();
   const matterId = laterMatterOf(ref);
-  if (matterId) {
-    recordMatterControl(matterId, { kind: "snooze", until: at });
+  const lifted = matterId
+    ? recordMatterControl(matterId, { kind: "snooze", until: at })
+    : undefined;
+  if (readCardLaters().deferred.has(laterKeyOf(ref))) {
+    return await correct([{ kind: "deferred", ref, until: at }], {
+      options: [],
+    });
   }
-  return await correct([{ kind: "deferred", ref, until: at }], {
-    options: [],
-  });
+  return lifted?.matter ? [lifted.matter] : [];
 }
 
 /** His answer to an ending check: written on its matter (`write`), the one kind of ending check left. */
@@ -549,31 +578,20 @@ const WRITERS: {
     },
   },
   "new matter": {
-    dismiss: async (c, a) =>
-      correct(
-        [
-          {
-            kind: "new-matter-dismissed",
-            steps: (await newMatterOf(c)).steps,
-          },
-        ],
-        a
-      ),
-    "edit-goal": async (c, a) => {
-      if (!a.note) {
-        throw new Error("Not done: give the goal, in his words, as `note`.");
-      }
-      // His words are the goal itself, not a note on it; the check stays, with his goal, for Start or Dismiss.
-      const { steps } = await newMatterOf(c);
-      return [
-        await recordCorrection({
-          goal: a.note,
-          kind: "matter-direction",
-          steps,
-        }),
-      ];
+    dismiss: async (c, a) => {
+      const { id } = await newMatterOf(c);
+      const words = a.note?.trim();
+      const done = appendMatterEvent({
+        action: "dismissed",
+        at: clock().toISOString(),
+        by: "owner",
+        kind: "control",
+        matterId: id,
+        ...(words && words.length <= 2000 ? { said: words } : {}),
+      });
+      return "event" in done ? [done.event] : [];
     },
-    // The goal he saw (his app sends it as `note`; else the goal as it reads now) is the start's words: the desk's start saves it as his goal.
+    // His words (from `note`, else the goal as it reads now) reach the agent verbatim as `said`, never saved as the matter's goal.
     start: async (c, a, x) => {
       if (!x.startAgent) {
         throw new Error(

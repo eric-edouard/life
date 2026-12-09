@@ -54,7 +54,6 @@ const matterShownOf = (
   ...(v.goal
     ? {
         goal: {
-          by: v.goal.by === "owner" ? "owner" : "draft",
           text: v.goal.text,
         },
       }

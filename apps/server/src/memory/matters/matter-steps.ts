@@ -6,13 +6,7 @@ import {
   type LedgerEntry,
   stands,
 } from "../../records/ledger-entry";
-import {
-  type DirectionPin,
-  type IconPin,
-  type ImportantPin,
-  LATER_SHOWN,
-  type ProjectPin,
-} from "../../records/matter";
+import { LATER_SHOWN } from "../../records/matter";
 import type { Observation } from "../../records/observation";
 import { KEEP_AT, TOP_AT } from "../../records/unit";
 import {
@@ -76,20 +70,12 @@ interface Line {
 
 /** The records a matter's steps are read from, as they stand today. */
 export interface MatterRecords {
-  /** The directions pinned to matters' steps: his word (`matter-direction`). */
-  directions: readonly DirectionPin[];
   /** Each unit's episode (`readBy`). */
   episodeOf: ReadonlyMap<string, Episode>;
-  /** His icons, a key or null (Life picks again), pinned to matters' steps (`matter-icon`). */
-  icons: readonly IconPin[];
-  /** His important marks, on or off, pinned to matters' steps (`matter-important`). */
-  important: readonly ImportantPin[];
   /** A person ref that is a mail sender no one answers: a no-reply address or his agents' reports (`isMailerHandle`). */
   isMailer: (ref: string) => boolean;
   ledger: readonly LedgerEntry[];
   observations: readonly StepObservation[];
-  /** His word of which project a matter is of, pinned to its steps (`matter-project`). */
-  projects: readonly ProjectPin[];
   /** Who a person ref is as of today (`People.refOf`). */
   refOf: (ref: string) => string;
   /** The observations that ended for sure, by id: replaced by a newer one (`replacedBy`) or said outdated (`why`, his or an agent's note; `dropped`, his Drop); `at`, the instant of that evidence. */
@@ -474,10 +460,9 @@ export const OWED_BY_HIM: MatterStepNow["kind"][] = [
 export const isOwedByHim = (kind: string) =>
   (OWED_BY_HIM as readonly string[]).includes(kind);
 
-/** Running: open and not dormant, or open and marked important. What `read_matters` lists. */
-export const isRunning = (
-  v: Pick<MatterReading, "open" | "status"> & { important?: boolean }
-) => v.open && (v.status !== "dormant" || v.important === true);
+/** Running: open and not dormant. What `read_matters` lists. */
+export const isRunning = (v: Pick<MatterReading, "open" | "status">) =>
+  v.open && v.status !== "dormant";
 
 /**
  * What a lone observation is: his own promise or to-do at any importance (his decision of 27 Nov 2026: every open one
@@ -490,17 +475,11 @@ const isOpenKind = (o: StepObservation) =>
     (o.type === "to_do" && o.speaker === OWNER) ||
     (o.type === "waiting_on_someone" && o.importance === TOP_AT));
 
-/** A matter as its finder and a pin find it: its id and its steps. */
+/** A matter as its finder finds it: its id and its steps. */
 export interface FoundMatter {
   id: string;
   steps: readonly { ref: string }[];
 }
-
-/** A book's matter finder (`matterFinderOf`), built once per book read and shared by every pin kind. */
-export type Finder<V> = (
-  refs: readonly string[],
-  prefer?: string
-) => V | undefined;
 
 /**
  * The finder of the matter `refs` name, over `book`: the one holding the most of them (as its id or its steps' ids: a

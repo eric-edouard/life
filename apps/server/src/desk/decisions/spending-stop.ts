@@ -14,10 +14,7 @@ import { budgetOf, monthBudgetOf, spendingStopOf } from "../../host/spending";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { deliveryOf } from "../../memory/decisions/decision-delivery";
 import { readMergedInto } from "../../memory/matters/matter-index";
-import { readMatterBook } from "../../memory/matters/matters";
 import { spendOfTurn, type TurnSpent } from "../../memory/spends";
-import { readPeople } from "../../memory/who";
-import { dayNow } from "../../memory/zones";
 import { briefText } from "../../models/prompt-parts";
 import type { Desk } from "../store/desk-writes";
 
@@ -128,12 +125,12 @@ function spentOf(db: Desk["db"], id: string, since = "") {
  * had spent at the stop he last approved (`spentOf`), so a turn that overshot its stop still gets a whole step; null
  * otherwise.
  */
-export async function spendingStopNow(
+export function spendingStopNow(
   db: Desk["db"],
   s: AssignmentRow,
   monthly: number | undefined,
   turnUsd = 0
-): Promise<SpendingStop | "waits" | null> {
+): SpendingStop | "waits" | null {
   // An assignment on a matter since folded works on the matter it went into.
   const matter = readMergedInto()(s.matter_id ?? undefined);
   const instruction = budgetOf(matter);
@@ -143,30 +140,20 @@ export async function spendingStopNow(
     return "waits";
   }
   const budget = instruction?.text;
-  const base = spendingStopOf(monthly, false, budget);
-  if (base === undefined || usd < spent.stoppedAtUsd + base) {
+  const step = spendingStopOf(monthly, false, budget);
+  if (step === undefined || usd < spent.stoppedAtUsd + step) {
     return null;
   }
-  // Read only at the stop: whether he marked its matter important, which triples it.
-  const isImportant =
-    !budget &&
-    matter !== undefined &&
-    (await readMatterBook(await readPeople(), dayNow())).some(
-      (v) => v.id === matter && v.important
-    );
-  const step = spendingStopOf(monthly, isImportant, budget) ?? base;
   const stop = spent.stoppedAtUsd + step;
-  return usd < stop
-    ? null
-    : {
-        line: briefText("spending-stop.v1", [], {
-          keepGoing: KEEP_GOING,
-          next: (usd + step).toFixed(2),
-          stop: stop.toFixed(2),
-          stopHere: STOP_HERE,
-          usd: usd.toFixed(2),
-        }),
-      };
+  return {
+    line: briefText("spending-stop.v1", [], {
+      keepGoing: KEEP_GOING,
+      next: (usd + step).toFixed(2),
+      stop: stop.toFixed(2),
+      stopHere: STOP_HERE,
+      usd: usd.toFixed(2),
+    }),
+  };
 }
 
 /**
@@ -178,11 +165,7 @@ export async function spendingStopNow(
  * turn already stopped for spending. The turn keeps its cause and records `stopped_spending = 1` so its
  * `request_decision` call binds its card in `spending_stop_decision`.
  */
-export async function spendingStopInTurn(
-  { db }: Desk,
-  agent: string,
-  usd: number
-) {
+export function spendingStopInTurn({ db }: Desk, agent: string, usd: number) {
   const t = openTurn(db, agent);
   const s = t && assignmentOf(db, t.assignment_id);
   if (
@@ -193,7 +176,7 @@ export async function spendingStopInTurn(
   ) {
     return null;
   }
-  const stop = await spendingStopNow(db, s, monthBudgetOf()?.monthly, usd);
+  const stop = spendingStopNow(db, s, monthBudgetOf()?.monthly, usd);
   if (stop === "waits") {
     // His stop card is still open: a turn woken meanwhile (his answer to another card) does no work here but the
     // door's until he answers it, and binds no card (no `stopped_spending`).

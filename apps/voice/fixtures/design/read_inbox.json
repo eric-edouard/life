@@ -1394,11 +1394,6 @@
           "icon": "agent"
         },
         {
-          "id": "edit-goal",
-          "label": "Edit goal",
-          "takes": "note"
-        },
-        {
           "id": "dismiss",
           "label": "No agent",
           "icon": "no"

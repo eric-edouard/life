@@ -48,7 +48,8 @@ const indexFileOf = (file: string) =>
 // step past his Undo (#2751). 5: one derived SQLite store (`matter-index.sqlite`) holding closed matters, holds,
 // accepted event ids, and `log_refs` for matter-scoped deletions (#2881, PR 2).
 // 6: nullable latest source instant bounds extraction; redundant SQL revision removed.
-const INDEX_VERSION = 6;
+// 7: retired owner `pin` events ignored at fold; `control` adds `dismissed`, `reject_close`, and `feedback` (#2905).
+const INDEX_VERSION = 7;
 
 const SCHEMA = `
 create table if not exists meta (
@@ -781,3 +782,14 @@ export function readMergedInto(
   }
   return resolve;
 }
+/** Ids of open matters he dismissed as new-matter cards (`control: dismissed`). */
+export const readDismissedMatterIds = (
+  d: Deletions = deletionsNow(),
+  file = MATTER_LOG,
+  index = MATTER_INDEX
+) =>
+  new Set(
+    readOpenMattersIndexed(d, file, index).flatMap((m) =>
+      m.dismissedAt ? [m.id] : []
+    )
+  );

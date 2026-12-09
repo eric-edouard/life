@@ -168,8 +168,8 @@ test("Fix 3A repair: re-closes 6 Dec matters missing from the log with their sta
     byAttribution: { code: 0, owner: 2 },
     byKind: {
       closed: 2,
+      control: 1,
       opened: 2,
-      pin: 1,
       revised: 2,
       step: 2,
       step_ended: 2,
@@ -330,4 +330,72 @@ test("fix3a-reclose-keeps-who-closed: life-closed -> code, correction-named -> o
 
   rmSync(dir, { force: true, recursive: true });
   rmSync(state, { force: true, recursive: true });
+});
+
+// Regression case: repair-reject-close-control (#2905): repairFix3aCloses carries rejectedClosures and feedback as
+// `control` events (`reject_close`, `feedback`), never `kind: "pin"`, and both fold onto MatterNow.
+test("repair-reject-close-control: rejectedClosures and feedback are carried as control events, never pin", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-fix3a-reject-data-"));
+  const state = mkdtempSync(join(tmpdir(), "life-fix3a-reject-state-"));
+  const memory = join(dir, "memory");
+  mkdirSync(memory);
+  const versions = [
+    baseMatter({
+      closedBy: "life",
+      closingRefs: ["msg:whatsapp|wamid-99-close"],
+      feedback: "not_useful",
+      id: "matter_000000000099",
+      rejectedClosures: [
+        "msg:whatsapp|wamid-99-bad1",
+        "msg:whatsapp|wamid-99-bad2",
+      ],
+      state: "done",
+    }),
+  ];
+  writeFileSync(
+    join(memory, "matter-versions.jsonl"),
+    `${versions.map((v) => JSON.stringify(v)).join("\n")}\n`
+  );
+  writeFileSync(join(memory, "matter-log.jsonl"), "");
+  try {
+    await repairFix3aCloses(dir, state);
+    const events = readFileSync(join(memory, "matter-log.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(events.filter((e) => e.kind === "pin")).toEqual([]);
+    expect(
+      events.find((e) => e.kind === "control" && e.action === "reject_close")
+    ).toMatchObject({
+      action: "reject_close",
+      by: "owner",
+      kind: "control",
+      rejectedRefs: [
+        "msg:whatsapp|wamid-99-bad1",
+        "msg:whatsapp|wamid-99-bad2",
+      ],
+    });
+    expect(
+      events.find((e) => e.kind === "control" && e.action === "feedback")
+    ).toMatchObject({
+      action: "feedback",
+      by: "owner",
+      feedback: "not_useful",
+      kind: "control",
+    });
+    const proj = projectMatterLog(
+      NO_DELETIONS,
+      undefined,
+      join(memory, "matter-log.jsonl")
+    );
+    const m = proj.matters.find((x) => x.id === "matter_000000000099");
+    expect(m?.feedback).toBe("not_useful");
+    expect(m?.rejectedClosures).toEqual([
+      "msg:whatsapp|wamid-99-bad1",
+      "msg:whatsapp|wamid-99-bad2",
+    ]);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+    rmSync(state, { force: true, recursive: true });
+  }
 });

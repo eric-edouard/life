@@ -96,7 +96,7 @@ export interface GateFacts {
   effect?: "interrupt" | "quiet";
   /** Life's app is open in his hand (`ownerMomentNow`'s `appOpenSince`): now is free, never "not now". */
   isAppOpen?: boolean;
-  /** He marked its matter not useful (his bad mark on one of its cards, or his `matter-feedback` word). */
+  /** He marked its matter not useful (his bad mark on one of its cards). */
   isNotUseful?: boolean;
   now: Date;
   /** Null: the call failed or was late: only his instructions and a bad moment hold it, else it goes through. */

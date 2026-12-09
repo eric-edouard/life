@@ -1,14 +1,8 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { matterFinderOf, openStepsOf } from "../memory/matters/matter-steps";
+import { openStepsOf } from "../memory/matters/matter-steps";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../memory/matters/matters";
-import {
-  chosenIconsOf,
-  directionsOf,
-  importantIdsOf,
-  readMatterPins,
-} from "../memory/matters/matters";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 import { correct } from "../test-data/connector/correct-at-connector";
 import { seedMatters } from "../test-data/test-matters";
@@ -188,18 +182,7 @@ test("two to-do items ticked: a plan with a limit, one report per tick, then rec
   ]);
 });
 
-test("his goal by a matter's id is pinned to every step it holds; a step's id, another matter or an agent's token is refused", async () => {
-  await correct({
-    correction: {
-      goal: "The boiler works.",
-      kind: "matter-direction",
-      matter: "matter_aaaaaaaaaaaa",
-    },
-    kind: "memory",
-  });
-  expect(readCorrections()).toMatchObject([
-    { goal: "The boiler works.", steps: matter.steps.map((s) => s.ref) },
-  ]);
+test("a step's id, another matter or an agent's token is refused on a whole-matter correction", async () => {
   await expect(
     correct(
       {
@@ -222,7 +205,7 @@ test("his goal by a matter's id is pinned to every step it holds; a step's id, a
       kind: "memory",
     })
   ).rejects.toThrow("give a matter's id");
-  expect(readCorrections()).toHaveLength(1);
+  expect(readCorrections()).toHaveLength(0);
   expect(tick).not.toHaveBeenCalled();
 });
 
@@ -279,156 +262,30 @@ test("his Drop removes the step's to-do items and records the observations as dr
   ]);
 });
 
-// His important mark (20 Nov 2026): his word only, by a matter's id; the line written is the new state, for his toast.
-test("his important mark by a matter's id is pinned to every step and answers with the new state; an agent, or no matter id, is refused", async () => {
-  const mark = (important: boolean, id?: string) => ({
-    correction: { important, kind: "matter-important", matter: id },
-    kind: "memory" as const,
-  });
-  expect(await correct(mark(true, matter.id))).toMatchObject({
-    done: [{ important: true, kind: "matter-important" }],
-  });
-  // Undo is the opposite word.
-  expect(await correct(mark(false, matter.id))).toMatchObject({
-    done: [{ important: false }],
-  });
-  expect(readCorrections()).toMatchObject([
-    { important: true, steps: matter.steps.map((s) => s.ref) },
-    { important: false, steps: matter.steps.map((s) => s.ref) },
-  ]);
-  await expect(
-    correct(mark(true, matter.id), "agt_000000000001")
-  ).rejects.toThrow("an agent's words are not his");
-  // Pinned straight to steps, by an agent or by him: refused, never recorded.
-  const bySteps = {
-    correction: {
-      important: true,
-      kind: "matter-important",
-      steps: ["obs_000000000001"],
-    },
-    kind: "memory" as const,
-  };
-  await expect(correct(bySteps, "agt_000000000001")).rejects.toThrow(
-    "an agent's words are not his"
+// Regression case: matter-pin-kinds-refused (#2905): Life picks a matter's goal, importance, icon and projects itself,
+// so correct_memory refuses all four override kinds and matter-feedback, with his token too.
+test("matter-pin-kinds-refused: correct_memory refuses the retired override kinds and matter-feedback, with his token too", async () => {
+  const retired = [
+    { goal: "My goal", kind: "matter-direction" },
+    { important: true, kind: "matter-important" },
+    { icon: "tools", kind: "matter-icon" },
+    { kind: "matter-project", project: "shop" },
+    { feedback: "useful", kind: "matter-feedback" },
+  ];
+  await Promise.all(
+    retired.flatMap((c) => [
+      expect(
+        correct({ correction: { ...c, matter: matter.id }, kind: "memory" })
+      ).rejects.toThrow("Not done"),
+      expect(
+        correct({
+          correction: { ...c, steps: ["obs_000000000001"] },
+          kind: "memory",
+        })
+      ).rejects.toThrow("Not done"),
+    ])
   );
-  await expect(correct(bySteps)).rejects.toThrow("give a matter's id");
-  expect(readCorrections()).toHaveLength(2);
-});
-
-// His icon (20 Nov 2026): his word only, by a matter's id; null gives it back to Life.
-test("his icon by a matter's id is pinned to every step; null gives it back; an unknown key or an agent is refused before anything is written", async () => {
-  const pick = (icon: string | null) => ({
-    correction: { icon, kind: "matter-icon", matter: matter.id },
-    kind: "memory" as const,
-  });
-  expect(await correct(pick("tools"))).toMatchObject({
-    done: [{ icon: "tools", kind: "matter-icon" }],
-  });
-  expect(await correct(pick(null))).toMatchObject({ done: [{ icon: null }] });
-  await expect(correct(pick("papers"))).rejects.toThrow();
-  await expect(correct(pick("tools"), "agt_000000000001")).rejects.toThrow(
-    "an agent's words are not his"
-  );
-  await expect(
-    correct(
-      {
-        correction: {
-          icon: "tools",
-          kind: "matter-icon",
-          steps: ["obs_000000000001"],
-        },
-        kind: "memory",
-      },
-      "agt_000000000001"
-    )
-  ).rejects.toThrow("an agent's words are not his");
-  expect(readCorrections()).toMatchObject([
-    { icon: "tools", steps: matter.steps.map((s) => s.ref) },
-    { icon: null, steps: matter.steps.map((s) => s.ref) },
-  ]);
-  expect(readCorrections()).toHaveLength(2);
-});
-
-// #743's verdict: two matters read from one episode both show it as their step; a pin by steps alone went to the first.
-test("a pin on the second of two matters holding the same step lands on it, and its reset too: icon, important mark and goal", async () => {
-  const one = (id: string) => ({
-    id,
-    name: id,
-    open: true,
-    steps: [step("ep_000000000009", "episode")],
-  });
-  const list = [one("matter_aaaaaaaaaaaa"), one("matter_bbbbbbbbbbbb")];
-  book.mockResolvedValue(list as never);
-  const say = (said: object) =>
-    correct({
-      correction: { ...said, matter: "matter_bbbbbbbbbbbb" },
-      kind: "memory",
-    });
-  const rows = () => {
-    const find = matterFinderOf(list);
-    const pins = readMatterPins();
-    const icons = chosenIconsOf(find, pins.icons);
-    const marked = importantIdsOf(find, pins.important);
-    const goals = directionsOf(find, pins.directions);
-    return list.map((v) => [
-      icons.get(v.id) ?? null,
-      marked.has(v.id),
-      goals.get(v)?.goal?.text ?? null,
-    ]);
-  };
-  await say({ icon: "paper", kind: "matter-icon" });
-  await say({ important: true, kind: "matter-important" });
-  await say({ goal: "The quote is signed.", kind: "matter-direction" });
-  expect(rows()).toEqual([
-    [null, false, null],
-    ["paper", true, "The quote is signed."],
-  ]);
-  await say({ icon: null, kind: "matter-icon" });
-  await say({ important: false, kind: "matter-important" });
-  expect(rows()).toEqual([
-    [null, false, null],
-    [null, false, "The quote is signed."],
-  ]);
-});
-
-// life#817: his next step may carry a context, a card's Markdown with live `life:` links.
-test("his next step's context is kept with it; one without keeps it while the kind and wait stay, has none once they change (life#1005); a dead life: link is refused before anything is written", async () => {
-  const next = (nextStep: object) =>
-    correct({
-      correction: { kind: "matter-direction", matter: matter.id, nextStep },
-      kind: "memory",
-    });
-  const contextNow = () =>
-    directionsOf(
-      matterFinderOf([matter] as never),
-      readMatterPins().directions
-    ).get(matter as never)?.nextStep?.context;
-  await next({
-    context: "He said so [here](life:matter_aaaaaaaaaaaa).",
-    kind: "do",
-    text: "Call the plumber",
-  });
-  expect(contextNow()).toBe("He said so [here](life:matter_aaaaaaaaaaaa).");
-  await next({ kind: "do", text: "Call the plumber today" });
-  expect(contextNow()).toBe("He said so [here](life:matter_aaaaaaaaaaaa).");
-  await next({ kind: "wait_owner", text: "Pay the plumber", waitsOn: "cash" });
-  expect(contextNow()).toBeUndefined();
-  await expect(
-    next({
-      context: "See [this](life:unit_0000000000ff).",
-      kind: "do",
-      text: "Call again",
-    })
-  ).rejects.toThrow("the link life:unit_0000000000ff opens nothing");
-  // The cap is checked before any link is opened.
-  await expect(
-    next({
-      context: `[this](life:unit_0000000000ff) ${"x".repeat(20_000)}`,
-      kind: "do",
-      text: "Call again",
-    })
-  ).rejects.toThrow("20000");
-  expect(readCorrections()).toHaveLength(3);
+  expect(readCorrections()).toHaveLength(0);
 });
 
 // His yes of 22 Nov 2026: Reopen on a closed matter, by its id. Refused while open; else its ticked to-do items are
@@ -554,57 +411,6 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
     book.mockResolvedValue([{ ...matter, open: false }] as never);
     await expect(correct(word("owner"))).rejects.toThrow("is closed");
     expect(lines()).toBe(seeded + 2);
-  } finally {
-    rmSync(MATTER_LOG, { force: true });
-  }
-});
-
-test("his matter-feedback word marks a matter useful or not, or takes the mark back; nothing is written twice; a bad mark is refused", async () => {
-  const { findMatter } = await import("../memory/matters/matter-store");
-  const { MATTER_LOG } = await import("../memory/memory-files");
-  rmSync(MATTER_LOG, { force: true });
-  const at = "2026-11-18T10:00:00.000Z";
-  seedMatters([
-    {
-      areas: [],
-      at,
-      deadline: null,
-      delivery: "offer",
-      evidence: "strong",
-      feedback: null,
-      goal: "The boiler works",
-      id: matter.id,
-      impact: "medium",
-      materialChange: "none",
-      matterKey: matter.id,
-      nextLook: null,
-      notifiedAt: null,
-      notifiedDeadline: null,
-      notifiedVersions: null,
-      people: [],
-      policyHash: "0123456789abcdef",
-      projects: [],
-      rev: 1,
-      schemaVersion: 1,
-      snoozedUntil: null,
-      sources: [{ at, sourceRef: "msg:gmail|c002" }],
-      state: "open",
-      steps: [],
-      title: "Boiler",
-      unknowns: [],
-    },
-  ]);
-  const word = (feedback: unknown) => ({
-    correction: { feedback, kind: "matter-feedback", matter: matter.id },
-    kind: "memory" as const,
-  });
-  try {
-    expect(await correct(word("not_useful"))).toMatchObject({ done: [{}] });
-    expect(findMatter(matter.id)?.feedback).toBe("not_useful");
-    expect(await correct(word("not_useful"))).toEqual({ done: [] });
-    await correct(word(null));
-    expect(findMatter(matter.id)?.feedback).toBeNull();
-    await expect(correct(word("great"))).rejects.toThrow("`useful`");
   } finally {
     rmSync(MATTER_LOG, { force: true });
   }

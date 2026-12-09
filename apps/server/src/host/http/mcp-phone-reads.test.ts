@@ -236,7 +236,6 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
           waitsOn: "the shop",
         },
         owedTo: ["person:gran"],
-        ownerIcon: "tools",
         projects: ["shop-fit-out"],
         status: "moving",
         steps,
@@ -429,7 +428,7 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
     const rows: { icon?: object; name: string }[] = JSON.parse(matters).matters;
     expect(Object.fromEntries(rows.map((m) => [m.name, m.icon]))).toEqual({
       "Frame Gran's photo": undefined,
-      "Mend Gran's watch": { by: "owner", key: "tools" },
+      "Mend Gran's watch": undefined,
       "Renew the lease": { by: "life", key: "key" },
     });
     // The open read adds the quiet ones, last; the closed read lists the ended ones, newest ended first, paged back.

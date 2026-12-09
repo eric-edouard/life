@@ -137,7 +137,7 @@ test("matter-index-incremental: a read folds only the lines appended since, and 
   expect(s.read().map((m) => m.id)).toEqual([A]);
   const firstEnd = s.storedMeta().end_offset;
   s.open(B);
-  s.owner({ kind: "pin", matterId: A, pin: { field: "goal", value: "New" } });
+  s.owner({ action: "take", kind: "control", matterId: A });
   // A line past the index written by no writer would be folded whole only on a rebuild: the index must not re-read
   // what it already folded, so a garbled byte before its end goes unseen.
   const bytes = readFileSync(s.file);
@@ -145,9 +145,9 @@ test("matter-index-incremental: a read folds only the lines appended since, and 
   writeFileSync(s.file, bytes);
   // Same inode and birth time (written in place), so the index is trusted.
   const read = s.read();
-  expect(read.map((m) => [m.id, m.goal])).toEqual([
-    [A, "New"],
-    [B, `Goal of ${B}`],
+  expect(read.map((m) => [m.id, m.control])).toEqual([
+    [A, "owner"],
+    [B, "life"],
   ]);
   expect(s.storedMeta().end_offset).toBeGreaterThan(firstEnd);
 });
@@ -280,31 +280,33 @@ test("matter-index-by-key: readMatterByKeyIndexed matches primary.ref only on op
 test("matter-index-accepted-events: incremental folding retains accepted event ids and revision, excluding refused", () => {
   const s = setup();
   const opened = s.open(A);
-  const pinned = s.owner({
-    kind: "pin",
+  const snoozed = s.owner({
+    action: "snooze",
+    kind: "control",
     matterId: A,
-    pin: { field: "goal", value: "Updated goal" },
+    until: "2026-12-06T09:00:00Z",
   });
   if (
-    !("event" in opened && opened.event && "event" in pinned && pinned.event)
+    !("event" in opened && opened.event && "event" in snoozed && snoozed.event)
   ) {
     throw new Error("expected written events");
   }
-  // Append a raw refused event (model pin overriding owner's goal hold) directly to the log.
+  // Append a raw refused event (model snooze overriding owner's snooze hold) directly to the log.
   appendFileSync(
     s.file,
     `${JSON.stringify({
+      action: "snooze",
       at: "2026-12-03T09:00:00Z",
       by: "model",
       id: "mev_0000000000ff",
-      kind: "pin",
+      kind: "control",
       matterId: A,
-      pin: { field: "goal", value: "Refused model goal" },
+      until: "2026-12-20T09:00:00Z",
     })}\n`
   );
   s.read();
   const res = JSON.parse(s.storedRow(A)?.accepted_json ?? "[]");
-  expect(res).toEqual([opened.event.id, pinned.event.id]);
+  expect(res).toEqual([opened.event.id, snoozed.event.id]);
   expect(
     readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)?.revision
   ).toBe(2);
@@ -323,7 +325,7 @@ test("matter-index-accepted-events: incremental folding retains accepted event i
   ).toBe(3);
   expect(JSON.parse(s.storedRow(A)?.accepted_json ?? "[]")).toEqual([
     opened.event.id,
-    pinned.event.id,
+    snoozed.event.id,
     closed.event.id,
   ]);
   expect(

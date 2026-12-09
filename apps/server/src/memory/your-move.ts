@@ -19,15 +19,9 @@ import { type AgentHold, isHeldOf } from "./matters/held-matters";
 import {
   isRunning,
   type MatterStepNow,
-  matterFinderOf,
   OWED_BY_HIM,
 } from "./matters/matter-steps";
-import {
-  dismissedIdsOf,
-  type MatterView,
-  matterGatesOf,
-  nextStepNow,
-} from "./matters/matters";
+import { type MatterView, matterGatesOf, nextStepNow } from "./matters/matters";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
 import { askOfStep, HOW_ASKED, type HowAsked } from "./opening-part";
 import type { People } from "./who";
@@ -185,8 +179,8 @@ type Step = Pick<
 /** What the cards are worked out from: a part of the checks' inputs (`DecisionInputs`). */
 export interface YourMoveInputs extends MoveGate {
   decisions: readonly { matter?: string; question: string; subject?: string }[];
-  /** The matters he dismissed as new matter offers, as pinned steps: no Start on their card either. */
-  dismissed: readonly (readonly string[])[];
+  /** The ids of the matters he dismissed as new matter offers: no Start on their card either. */
+  dismissed: ReadonlySet<string>;
   heldByAgents: readonly AgentHold[] | null;
   /** Whether the hand-out takes a matter: then no Start on its card (as for the new matter offer). */
   isForHandOut: (matter: string) => boolean;
@@ -314,10 +308,7 @@ export function yourMoveDecisionsOf(
   const moves = yourMovesOf(c);
   const ownerSteps = c.ownerSteps ?? [];
   // No Start on an owner step's card either: no matter to start on.
-  const noStart = new Set([
-    ...dismissedIdsOf(matterFinderOf(c.matters), c.dismissed),
-    ...ownerSteps.map((v) => v.id),
-  ]);
+  const noStart = new Set([...c.dismissed, ...ownerSteps.map((v) => v.id)]);
   return [
     ...c.matters.map((v) => ({ matterIds: [v.id], v })),
     // An owner step rides on no matter.

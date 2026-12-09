@@ -18,7 +18,8 @@ import { pagedNow } from "../closeness";
 import { guessedOf, plain } from "../doubts";
 import { withDraftConfirms } from "../draft-ask";
 import { ICON_PICKS, readIconPicks, withIconPicks } from "../icon-picks";
-import { INSTRUCTIONS } from "../instructions";
+import { INSTRUCTIONS, matterOverridesNow } from "../instructions";
+import { readDismissedMatterIds } from "../matters/matter-index";
 import {
   isOneOfHis,
   isParkedMatterOf,
@@ -39,7 +40,6 @@ import {
   deletionsNow,
   PAGES,
   readCorrections,
-  readDismissedMatterPins,
   readUnitsWithHisWords,
   ZONES,
 } from "../memory-files";
@@ -608,7 +608,12 @@ async function readChecks(
   ]);
   const today = dayNow();
   const storedMatters = readMattersForGateNow(deletionsNow(), people.refOf);
-  const matters = matterBookOf(storedMatters, records, today);
+  const matters = matterBookOf(
+    storedMatters,
+    records,
+    today,
+    matterOverridesNow(clock())
+  );
   const ownerSteps = ownerStepsAgain(records, matters, today);
   const isParked = isParkedMatterOf(people.truth);
   const parked = new Set(matters.filter(isParked).map((v) => v.id));
@@ -648,7 +653,7 @@ async function readChecks(
     atOrganizations: readAtOrganizationPairs(people),
     decisions,
     deleted: deletionsNow().refs,
-    dismissed: readDismissedMatterPins(),
+    dismissed: readDismissedMatterIds(),
     dismissedChecks: readDismissedChecks(),
     fixes,
     fixing: fixingOf(held?.complaints?.(all) ?? []),

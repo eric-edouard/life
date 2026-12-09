@@ -100,24 +100,24 @@ function eventsOfControl(
         ? []
         : [
             {
-              kind: "pin",
-              pin: { field: "feedback", value: control.feedback },
+              action: "feedback",
+              feedback: control.feedback,
+              kind: "control",
             },
           ];
     case "reopen": {
-      const rejected = [
-        ...new Set([
-          ...(current.rejectedClosures ?? []),
-          ...(current.closingRefs ?? []),
-        ]),
-      ];
+      const existing = new Set(current.rejectedClosures ?? []);
+      const added = [...new Set(current.closingRefs ?? [])].filter(
+        (r) => !existing.has(r)
+      );
       return [
         { kind: "reopened", refs: [] },
-        ...(rejected.length > (current.rejectedClosures?.length ?? 0)
+        ...(added.length > 0
           ? [
               {
-                kind: "pin",
-                pin: { field: "rejectedClosures", value: rejected.slice(-50) },
+                action: "reject_close",
+                kind: "control",
+                rejectedRefs: added.slice(-50),
               },
             ]
           : []),

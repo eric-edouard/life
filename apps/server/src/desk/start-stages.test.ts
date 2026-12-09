@@ -52,11 +52,11 @@ const matter = (n: number) => ({
   ],
 });
 
-/** Matter 5's goal is already his word. */
-const hisGoal = {
+/** Matter 5's goal is Life's. */
+const lifeGoal = {
   at: "2026-11-17T02:00:00Z",
-  by: "owner",
-  text: "Test: his goal",
+  by: "life",
+  text: "Test: Life's goal",
 };
 
 /** The matter-directions recorded, without their stamps. */
@@ -85,7 +85,7 @@ beforeAll(async () => {
     "readMatterBook"
   ).mockResolvedValue([
     ...[1, 2, 3, 4].map(matter),
-    { ...matter(5), goal: hisGoal },
+    { ...matter(5), goal: lifeGoal },
   ] as never);
 });
 
@@ -132,27 +132,24 @@ async function start(n: number, said: string, limitMs = 5000, after = 300) {
   return { result, steps };
 }
 
-test("a start on a matter reports its plan, saves his words as its goal, then each stage as the desk writes it, and answers started", async () => {
+// Regression case: start-words-brief-not-goal (#2905): Start's words reach the agent as `said` verbatim,
+// never saved as a matter-direction goal correction.
+test("start-words-brief-not-goal: a start on a matter reports its stages, passes his words as said, and saves no goal correction", async () => {
   const { result, steps } = await start(1, "Test: watch matter 1");
   expect(steps.map((s) => s.step ?? "plan")).toEqual([
     "plan",
-    "goal_saved",
     "desk_accepted",
     "session_open",
     "turn_begun",
   ]);
   expect(steps[0]).toEqual({
     limitSeconds: 5,
-    plan: ["goal_saved", "desk_accepted", "session_open", "turn_begun"],
+    plan: ["desk_accepted", "session_open", "turn_begun"],
   });
-  expect(goalsSaved()).toEqual([
-    {
-      goal: "Test: watch matter 1",
-      kind: "matter-direction",
-      matter: "matter_00000000c001",
-      steps: ["obs_00000000c101"],
-    },
-  ]);
+  expect(goalsSaved()).toEqual([]);
+  expect(openAssignmentOfMatter(desk.db, "matter_00000000c001")?.said).toBe(
+    "Test: watch matter 1"
+  );
   expect(result).toMatchObject({
     action: "start",
     failed: null,
@@ -180,34 +177,11 @@ test("a repeat of the same start answers with the same agent's stages and starts
   );
 });
 
-test("registered-agent-goal-kept: a start whose words are already his goal writes no second one (the phone's goal-then-start)", async () => {
-  const before = goalsSaved().length;
-  const { result, steps } = await start(5, hisGoal.text);
-  expect(result).toMatchObject({ state: "started" });
-  expect(steps.some((s) => s.step === "goal_saved")).toBe(false);
-  expect(steps[0]?.plan).not.toContain("goal_saved");
-  expect(goalsSaved()).toHaveLength(before);
-});
-
-// Regression (solocal-parity-2026-12-09): a tactical follow-up start on a matter that already has a goal must not
-// overwrite the matter's existing goal with the short ask words.
-test("solocal-parity-2026-12-09: a start with different words on a matter that already has a goal leaves that goal untouched", async () => {
+// Regression (solocal-parity-2026-12-09): a tactical follow-up start on a matter leaves its goal untouched.
+test("solocal-parity-2026-12-09: a start with different words on a matter leaves its goal untouched", async () => {
   const before = goalsSaved().length;
   const { result } = await start(5, "Use the browser tool");
   expect(result).toMatchObject({ state: "started" });
-  expect(goalsSaved()).toHaveLength(before);
-});
-
-test("a matter start whose words cannot be a goal is refused before the desk is asked", async () => {
-  const before = goalsSaved().length;
-  await expect(
-    changeRegisteredAgent({
-      action: "start",
-      folder,
-      said: "x".repeat(201),
-      step: "obs_00000000c104",
-    })
-  ).rejects.toThrow("at most 200 characters");
   expect(goalsSaved()).toHaveLength(before);
 });
 

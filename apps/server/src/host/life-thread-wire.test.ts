@@ -191,7 +191,7 @@ test("an open card his Later holds is later, with the day it comes back, and on 
   const held = await card("whatsapp", "Ask Kit");
   open = [held];
   const later = spyOn(
-    await import("../memory/matters/matters"),
+    await import("../memory/decisions/card-later"),
     "readLaterUntil"
   ).mockReturnValue(() => "2026-11-19T09:00:00.000Z");
   const page = await thread();

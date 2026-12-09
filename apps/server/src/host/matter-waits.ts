@@ -19,12 +19,18 @@ import {
 import { MAX_PAGE } from "../memory/changes";
 import { sourceRefOf } from "../memory/deletions";
 import { readIsDirect } from "../memory/matters/matter-direct";
-import { appendMatterEvent } from "../memory/matters/matter-events";
+import {
+  appendMatterEvent,
+  isOpenMatter,
+} from "../memory/matters/matter-events";
 import { readOpenMattersIndexed } from "../memory/matters/matter-index";
 import { deletionsNow, MATTER_LOG } from "../memory/memory-files";
 import { type People, readPeople } from "../memory/who";
-import { type MatterNow, MatterWatch } from "../records/matter-event";
-import type { MatterSource } from "../records/matter-version";
+import {
+  type MatterNow,
+  MatterWatch,
+  type RawRef,
+} from "../records/matter-event";
 import type { EventFilter } from "../records/registered-agent";
 
 // The one watch loop (#2443, docs/glossary.md "matter watch"): on the watcher's minute, new messages and event-channel
@@ -108,7 +114,7 @@ export function openWatchesOf(
     const direct = isHandledDirectly
       ? m.people.map((person) => ({ person }))
       : [];
-    if (m.lifecycle !== "open" || !(watch || direct.length > 0)) {
+    if (!(isOpenMatter(m) && (watch || direct.length > 0))) {
       return [];
     }
     const triggers = [...(watch?.triggers ?? []), ...direct];
@@ -162,7 +168,7 @@ export const isWatchedByMatter = (
  * without an instant: its day alone, `when`). */
 export interface WaitEvent {
   matchable: Matchable;
-  source: MatterSource;
+  source: RawRef;
   when?: { at?: string; day: string };
 }
 
@@ -182,7 +188,7 @@ const canMatchWatch = (
   !(
     (x.isOwnerHeld && !x.canCloseByCode) ||
     matchedKeys.has(matchKeyOf(x, e)) ||
-    seen.has(seenKeyOf(x.id, e.source.sourceRef))
+    seen.has(seenKeyOf(x.id, e.source.ref))
   ) &&
   isOnOrAfter(e.when ?? e.source, x.since) &&
   x.isMatch(e.matchable);
@@ -201,11 +207,11 @@ export function matchesOf(
 ) {
   const taken = new Set(claimed);
   const matchedKeys = new Set<string>();
-  const found = new Map<string, MatterSource[]>();
+  const found = new Map<string, RawRef[]>();
   for (const e of events) {
     const isPayment = e.matchable.channel === PAYMENTS;
     for (const x of waiting) {
-      if (isPayment && taken.has(e.source.sourceRef)) {
+      if (isPayment && taken.has(e.source.ref)) {
         break;
       }
       if (!canMatchWatch(x, e, matchedKeys, seen)) {
@@ -214,7 +220,7 @@ export function matchesOf(
       matchedKeys.add(matchKeyOf(x, e));
       found.set(x.id, [...(found.get(x.id) ?? []), e.source]);
       if (isPayment) {
-        taken.add(e.source.sourceRef);
+        taken.add(e.source.ref);
       }
     }
   }
@@ -285,7 +291,7 @@ async function readChannelsFor(
             source: {
               at: e.at ?? `${e.day}T00:00:00.000Z`,
               channel: c.name,
-              sourceRef: e.eventId,
+              ref: e.eventId,
             },
             when: { at: e.at, day: e.day },
           })
@@ -299,12 +305,7 @@ async function readChannelsFor(
 }
 
 /** Records one narrow ending match (`ends: true`) by code in the matter log: whether the log took it. */
-function isClosedByCode(
-  w: Waiting,
-  source: MatterSource,
-  at: string,
-  file: string
-) {
+function isClosedByCode(w: Waiting, source: RawRef, at: string, file: string) {
   const done = appendMatterEvent(
     {
       at,
@@ -316,7 +317,7 @@ function isClosedByCode(
         {
           at: source.at,
           ...(source.channel ? { channel: source.channel } : {}),
-          ref: source.sourceRef,
+          ref: source.ref,
         },
       ],
     },
@@ -328,7 +329,7 @@ function isClosedByCode(
 /** Applies one matched watch event: code-closes narrow `ends: true` matches or builds a facts-only `matter.woke`. */
 function applyMatchedWatch(
   w: Waiting,
-  source: MatterSource,
+  source: RawRef,
   at: string,
   file: string
 ):
@@ -340,16 +341,15 @@ function applyMatchedWatch(
       return { skipped: true };
     }
     const isPay =
-      source.channel === PAYMENTS ||
-      source.sourceRef.startsWith(`${PAYMENTS}:`);
+      source.channel === PAYMENTS || source.ref.startsWith(`${PAYMENTS}:`);
     log("matter.wait_matched", {
       closed: true,
       matter: w.id,
       proof: "code",
-      ref: source.sourceRef,
+      ref: source.ref,
     });
     return {
-      ...(isPay ? { claimedPayment: source.sourceRef } : {}),
+      ...(isPay ? { claimedPayment: source.ref } : {}),
       closed: true,
     };
   }
@@ -358,18 +358,18 @@ function applyMatchedWatch(
   }
   log("matter.wait_matched", {
     matter: w.id,
-    ref: source.sourceRef,
+    ref: source.ref,
     why: "watch",
   });
   return {
     wake: {
       at,
-      eventId: `${w.id}:watch:${source.sourceRef}`,
+      eventId: `${w.id}:watch:${source.ref}`,
       matter: w.id,
       source: {
         at: source.at,
         ...(source.channel ? { channel: source.channel } : {}),
-        sourceRef: source.sourceRef,
+        sourceRef: source.ref,
       },
       why: "watch",
     },
@@ -381,7 +381,7 @@ function applyMatchedWatch(
  * non-ending matches and `until` expiries emit facts-only `matter.woke` wakes.
  */
 export function recordWaitMatches(
-  matched: ReadonlyMap<string, readonly MatterSource[]>,
+  matched: ReadonlyMap<string, readonly RawRef[]>,
   waiting: readonly Waiting[],
   seen: Record<string, string>,
   now: Date,
@@ -401,13 +401,13 @@ export function recordWaitMatches(
     for (const source of sources) {
       const res = applyMatchedWatch(w, source, at, file);
       if ("closed" in res) {
-        seen[seenKeyOf(id, source.sourceRef)] = at;
+        seen[seenKeyOf(id, source.ref)] = at;
         closed.push(id);
         if (res.claimedPayment) {
           claimedPayments.push(res.claimedPayment);
         }
       } else if ("wake" in res) {
-        seen[seenKeyOf(id, source.sourceRef)] = at;
+        seen[seenKeyOf(id, source.ref)] = at;
         wakes.push(res.wake);
       }
     }
@@ -519,7 +519,7 @@ export async function lookForMatterWaits(
         source: {
           at: m.at,
           channel: m.source,
-          sourceRef: sourceRefOf(m.source, m.id),
+          ref: sourceRefOf(m.source, m.id),
         },
       }),
       opts.sources
