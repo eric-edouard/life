@@ -616,7 +616,8 @@ newest 120 1:1 chat messages and 30 mails, both ways (`directChats`; Life's own 
 Life sent that are not his words left out: `sentDraftsOf`, per bubble). Beside them, by the same writer under the lock: `chat-<sha8>.json`,
 a chat style (a group, or a 1:1 with no paged person; the chat's newest 120 messages, his and others'), and `mail-<sha8>.json`,
 a mail address with no page (the mails with it since the oldest of his newest 30 to it); each made by its style want
-(`host/style-refresh.ts`) and only with at least 5 of his messages. `page` (`person:<id>`, `chat:<source>|<key>` or `mail:<address>`), `lines` (each `writer` `owner` or `them`, `kind` null across channels, `chat` or `mail`, `source` when one app
+(`host/style-refresh.ts`) and only with at least 5 of his messages, drafts Life sent left out (a person's made there reads
+their own sample, as the night does, never the one chat that wanted it). `page` (`person:<id>`, `chat:<source>|<key>` or `mail:<address>`), `lines` (each `writer` `owner` or `them`, `kind` null across channels, `chat` or `mail`, `source` when one app
 differs, `text`, `quotes`, each `at` and `text`, words found in a chat message that writer sent, never in mail), `inputs` (a hash of
 the prompt version and the messages shown, not the date), `built`, `madeBy`, `schemaVersion` 2. Rewritten whole when its inputs
 changed and it is a week old, or on an event (his sent typed card or hand edit in its chat, 30 new messages there), at most

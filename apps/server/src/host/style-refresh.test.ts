@@ -113,7 +113,7 @@ afterEach(() => {
 });
 
 const want = (chat: string, path = join(dir, "style-wants.jsonl")) =>
-  styleOrWant(ref(chat), ref(chat), new Date(now), {
+  styleOrWant(ref(chat), ref(chat), new Date(now), () => new Set(), {
     hasWriting: () => true,
     path,
   });

@@ -82,7 +82,7 @@ export const isBeingMade = (s: StyleNow): s is { state: "being made" } =>
 
 /** The style wants: one line per read that found writing and no style, drained by `host/style-refresh.ts`. State, not memory. */
 export const STYLE_WANTS = join(LIFE_STATE_DIR, "style-wants.jsonl");
-/** One want: the style's ref, when, and the chat or address whose writing makes it (a person's from the chat that wanted it). */
+/** One want: the style's ref, when, and the chat or address whose writing gates it (a person's: the chat that wanted it). */
 export const StyleWant = z
   .object({
     at: isoDateTime,
@@ -125,6 +125,12 @@ export function styleForChat(ref: StyleRef, wants = readStyleWants): StyleNow {
 }
 
 /**
+ * The drafts Life sent for him that are not his words (`sentDraftsOf` over the cards now), read only when a gate needs
+ * them: given by the caller, since the cards' reader imports this file.
+ */
+export type ReadSentDrafts = () => ReadonlySet<string>;
+
+/**
  * A style for a draft: as stored, else, where writing exists (`hasWriting`), one want appended and `being made`; else
  * `"none"`. Writes only the wants file (state), never memory/.
  */
@@ -132,8 +138,9 @@ export async function styleOrWant(
   ref: StyleRef,
   sample: string,
   now: Date,
+  readSent: ReadSentDrafts,
   {
-    hasWriting = () => hasWritingFor(sample, now),
+    hasWriting = () => hasWritingFor(sample, now, readSent()),
     path = STYLE_WANTS,
   }: { hasWriting?: () => boolean; path?: string } = {}
 ): Promise<StyleNow> {
@@ -297,7 +304,7 @@ export const messagingOfSource = (source: string) =>
   enabledSources().find((d) => d.name === source)?.messaging;
 
 /**
- * One chat's sample (a chat style's, or a paged person's made from the chat that wanted it): its newest `SAMPLE.chat`
+ * One chat's sample (a chat style's, or the gate of a paged person's wanted from that chat): its newest `SAMPLE.chat`
  * messages, his and others', read on the chat's `(chat, at)` index, what he deleted applied.
  */
 export function chatStyleSampleOf(
@@ -336,15 +343,26 @@ const sentMailTo = (address: string, now: Date) =>
     })
     .toSorted((a, b) => a.at.localeCompare(b.at));
 
-/**
- * Whether writing exists to make a style from, by the chat or address it samples (a want's `sample`): at least
- * `MIN_HIS_MESSAGES` of his in a chat's sample, drafts included (a reader and the maker agree), or mails of his to an
- * address. The one gate: below it, `"none"` is the truthful style and no call is made.
- */
-export const hasWritingFor = (sample: string, now: Date) =>
+/** The sample a want names (its `sample`): a chat's (`chat:…`) or an address's (`mail:…`), the drafts in `sent` left out. */
+export const styleSampleFor = (
+  sample: string,
+  now: Date,
+  sent: ReadonlySet<string>
+) =>
   sample.startsWith("chat:")
-    ? hasWritingOf(chatStyleSampleOf(sample))
-    : sentMailTo(sample.slice("mail:".length), now).length >= MIN_HIS_MESSAGES;
+    ? chatStyleSampleOf(sample, sent)
+    : mailStyleSampleOf(sample.slice("mail:".length), now, sent);
+
+/**
+ * Whether writing exists to make a style from, by the chat or address it samples: at least `MIN_HIS_MESSAGES` of his in
+ * the very sample the maker reads, the drafts Life sent for him left out (a reader and the maker agree). The one gate:
+ * below it, `"none"` is the truthful style and no call is made.
+ */
+export const hasWritingFor = (
+  sample: string,
+  now: Date,
+  sent: ReadonlySet<string>
+) => hasWritingOf(styleSampleFor(sample, now, sent));
 
 /**
  * An address's sample: the mails both ways with it since his oldest of the newest `SAMPLE.mail` he sent it, read
@@ -472,6 +490,7 @@ export async function draftStyleRefusalOf(
   draft: StoredDraft,
   given: string | undefined,
   now: Date,
+  readSent: ReadSentDrafts,
   people: () => Promise<StylePeople> = readStylePeople
 ) {
   if (bubblesOf(draft).length === 0 || !draft.channel) {
@@ -480,7 +499,12 @@ export async function draftStyleRefusalOf(
   if (kindOf(draft.channel as SourceEvent["source"]) === "mail") {
     const address = firstAddressOf(draft.to);
     const ref = styleTargetOfMail(address, draft.channel, await people());
-    const style = await styleOrWant(ref, mailStyleRefOf(address), now);
+    const style = await styleOrWant(
+      ref,
+      mailStyleRefOf(address),
+      now,
+      readSent
+    );
     return refusalOf(style, given, "read_people_and_organizations", "name");
   }
   if (!draft.chat) {
@@ -488,7 +512,7 @@ export async function draftStyleRefusalOf(
   }
   const chatRef = canonicalChatRefOf(chatRefOf(draft.channel, draft.chat));
   const ref = await styleTargetOfChat(chatRef, people, undefined, now);
-  const style = await styleOrWant(ref, chatRef, now);
+  const style = await styleOrWant(ref, chatRef, now, readSent);
   return refusalOf(style, given, "read_chats", "chat");
 }
 
@@ -507,24 +531,28 @@ const refusalOf = (
 /**
  * The styles drafts into `chatRefs` take, each under its chat ref and digest, or that it is being made (a want appended
  * where writing exists and none is made yet): `read_chats` with a `chat`, and an agent's packet for the chats it was
- * woken on. Writes only the wants file.
+ * woken on. Only a source with Messaging reads has chats with a style: a mail thread's draft takes its recipient's
+ * (`read_people_and_organizations`), never a chat's. Writes only the wants file.
  */
 export async function chatStylesOf(
-  chatRefs: readonly string[],
+  named: readonly string[],
+  readSent: ReadSentDrafts,
   now = clock(),
   people: () => Promise<StylePeople> = readStylePeople
 ) {
+  const chatRefs = named.filter((r) => messagingOfSource(chatOfRef(r).source));
   if (chatRefs.length === 0) {
     return [];
   }
   const known = readOnce(people);
   const lines = await Promise.all(
-    chatRefs.map(async (named) => {
-      const chatRef = canonicalChatRefOf(named);
+    chatRefs.map(async (one) => {
+      const chatRef = canonicalChatRefOf(one);
       const style = await styleOrWant(
         await styleTargetOfChat(chatRef, known, undefined, now),
         chatRef,
-        now
+        now,
+        readSent
       );
       return [
         `The communication style of ${chatRef} ${styleHeadOf(style)}:`,
@@ -546,13 +574,14 @@ const chatRefsOfKey = (chat: string, now: Date) =>
 
 /** `read_chats`' style lines: with one `who`, that person's style; else the chat's (`chatStylesOf`). */
 export const readChatsStyleLinesOf = async (
-  chat: string | undefined,
+  { chat }: { chat?: string },
   person: string | undefined,
-  nameOf: (ref: string) => string
+  { nameOf }: { nameOf: (ref: string) => string },
+  readSent: ReadSentDrafts
 ) =>
   person
     ? communicationStylesOf([person], nameOf)
-    : await chatStylesOf(chat ? chatRefsOfKey(chat, clock()) : []);
+    : await chatStylesOf(chat ? chatRefsOfKey(chat, clock()) : [], readSent);
 
 const ADDRESS = /^[^\s@<>]+@[^\s@<>]+$/;
 /**
@@ -561,6 +590,7 @@ const ADDRESS = /^[^\s@<>]+@[^\s@<>]+$/;
  */
 export async function mailStyleNowOf(
   name: string,
+  readSent: ReadSentDrafts,
   now = clock(),
   people: () => Promise<StylePeople> = readStylePeople
 ) {
@@ -572,7 +602,7 @@ export async function mailStyleNowOf(
   if (ref.startsWith("person:")) {
     return;
   }
-  const style = await styleOrWant(ref, ref, now);
+  const style = await styleOrWant(ref, ref, now, readSent);
   return {
     address,
     communicationStyle: isBeingMade(style) ? [] : style.lines,

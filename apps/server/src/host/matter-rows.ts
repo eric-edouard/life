@@ -1,4 +1,5 @@
 import { mailStyleNowOf } from "../memory/communication-style-read";
+import { sentDraftsNow } from "../memory/decisions/agent-questions";
 import { decisionsOnMatterOf } from "../memory/decisions/decisions";
 import type { Decision } from "../memory/decisions/life-decisions";
 import { needsYouOf, openMatters } from "../memory/matters/matter-list";
@@ -95,7 +96,7 @@ export const readPeopleAndOrganizations = async (
   name?: string,
   o: Parameters<typeof readPerson>[1] = {}
 ) =>
-  (name && (await mailStyleNowOf(name))) ||
+  (name && (await mailStyleNowOf(name, sentDraftsNow))) ||
   readPerson(name, o, async () => {
     const { checks, rows } = await readRowsAndChecksNow();
     return {

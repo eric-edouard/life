@@ -49,7 +49,7 @@ const DEBOUNCE = 10 * MIN;
 const NEW_MESSAGES = 30;
 /** The most event refreshes an hour (never a want). */
 const REFRESHES_AN_HOUR = 20;
-/** How long a failed call waits before its want is tried again. */
+/** How long a failed call waits before its want or event refresh is tried again. */
 const RETRY_FAILED = 10 * MIN;
 
 /** What a pass reads and does, each injectable for tests. */
@@ -162,7 +162,12 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
       refreshed.shift();
     }
     const events = [...due]
-      .filter(([ref, d]) => d.at <= t && !wants.some((w) => w.ref === ref))
+      .filter(
+        ([ref, d]) =>
+          d.at <= t &&
+          t - (failedAt.get(ref) ?? 0) >= RETRY_FAILED &&
+          !wants.some((w) => w.ref === ref)
+      )
       .flatMap(([ref, d]) => {
         const built = readStyleOf(ref)?.built;
         if (built && t - Date.parse(built) < DAY) {

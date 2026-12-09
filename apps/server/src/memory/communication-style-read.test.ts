@@ -5,6 +5,7 @@ import { OWNER_ASKER } from "../core/names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as models from "../models/llm";
 import type { ChatMessage, ChatSummary } from "../records/chat-message";
+import type { SourceEvent } from "../records/source";
 import type { Descriptor, MessagingReads } from "../sources/contract";
 import {
   chatStylesOf,
@@ -23,6 +24,8 @@ import {
 import { makeCommunicationStyle } from "./communication-styles";
 import type { AgentQuestion } from "./decisions/agent-question-lines";
 import { DECISIONS } from "./decisions/agent-question-lines";
+// biome-ignore lint/performance/noNamespaceImport: a test stands in for the drafts Life sent
+import * as agentQuestions from "./decisions/agent-questions";
 import { requestDecision } from "./decisions/agent-questions";
 import { typedRequestOf } from "./decisions/decision-request";
 import { cursorAt, type MessageDraft, type StoredDraft } from "./draft";
@@ -90,6 +93,7 @@ const whatsapp = {
   },
 } as unknown as Descriptor;
 
+const noneSent = () => new Set<string>();
 const nobody = (): Promise<StylePeople> =>
   Promise.resolve({ paged: new Set(), resolve: () => undefined });
 const maiPaged = (): Promise<StylePeople> =>
@@ -173,7 +177,7 @@ test("drafts-always-styled: a group and an unpaged 1:1 take a chat style, a page
     chatRefOf("whatsapp", GROUP),
   ]);
   expect(
-    await chatStylesOf([chatRefOf("whatsapp", GROUP)], NOW, nobody)
+    await chatStylesOf([chatRefOf("whatsapp", GROUP)], noneSent, NOW, nobody)
   ).toEqual([
     `The communication style of ${chatRefOf("whatsapp", GROUP)} (its communication style is being made: read again in a minute before drafting):`,
   ]);
@@ -187,6 +191,7 @@ test("drafts-always-styled: a group and an unpaged 1:1 take a chat style, a page
   }
   const [head] = await chatStylesOf(
     [chatRefOf("whatsapp", GROUP)],
+    noneSent,
     NOW,
     nobody
   );
@@ -231,6 +236,7 @@ test("drafts-always-styled: a read over a read-only styles folder writes nothing
     });
     await chatStylesOf(
       [chatRefOf("whatsapp", GROUP), chatRefOf("whatsapp", ONE)],
+      noneSent,
       NOW,
       nobody
     );
@@ -238,6 +244,7 @@ test("drafts-always-styled: a read over a read-only styles folder writes nothing
       { channel: "whatsapp", chat: GROUP, text: "hi", to: "Climbing group" },
       undefined,
       NOW,
+      noneSent,
       nobody
     );
     expect(readdirSync(COMMUNICATION_STYLES)).toEqual([]);
@@ -314,10 +321,12 @@ test("mail-draft-carries-style: an agent's mail draft names its first recipient'
     text: "Dear Kit, attached.",
     to: "Kit <kit@example.com>",
   };
-  expect(await draftStyleRefusalOf(draft, undefined, NOW, nobody)).toContain(
-    "read it with `read_people_and_organizations` (`name`)"
-  );
-  expect(await draftStyleRefusalOf(draft, "none", NOW, nobody)).toBeUndefined();
+  expect(
+    await draftStyleRefusalOf(draft, undefined, NOW, noneSent, nobody)
+  ).toContain("read it with `read_people_and_organizations` (`name`)");
+  expect(
+    await draftStyleRefusalOf(draft, "none", NOW, noneSent, nobody)
+  ).toBeUndefined();
   for (let i = 0; i < MIN_HIS_MESSAGES; i += 1) {
     sentTo.push({
       at: new Date(NOW.getTime() - (i + 1) * DAY).toISOString(),
@@ -325,9 +334,9 @@ test("mail-draft-carries-style: an agent's mail draft names its first recipient'
       subject: `note ${i}`,
     });
   }
-  expect(await draftStyleRefusalOf(draft, "none", NOW, nobody)).toContain(
-    "being made"
-  );
+  expect(
+    await draftStyleRefusalOf(draft, "none", NOW, noneSent, nobody)
+  ).toContain("being made");
   const ref = mailStyleRefOf("kit@example.com");
   expect(readStyleWants()).toMatchObject([{ ref, sample: ref }]);
   const ask = spyOn(models, "askOnce").mockResolvedValue({
@@ -356,7 +365,9 @@ test("mail-draft-carries-style: an agent's mail draft names its first recipient'
   const style = styleForChat(ref);
   const digest = "digest" in style ? style.digest : "";
   expect(digest).toMatch(DIGEST);
-  expect(await draftStyleRefusalOf(draft, digest, NOW, nobody)).toBeUndefined();
+  expect(
+    await draftStyleRefusalOf(draft, digest, NOW, noneSent, nobody)
+  ).toBeUndefined();
   // A paged recipient's mail takes the person's style.
   await writeStyle(MAI);
   const mais = styleForChat(MAI);
@@ -365,6 +376,7 @@ test("mail-draft-carries-style: an agent's mail draft names its first recipient'
       draft,
       "digest" in mais ? mais.digest : "",
       NOW,
+      noneSent,
       maiPaged
     )
   ).toBeUndefined();
@@ -428,20 +440,20 @@ test("a style read for a draft where no writing exists appends no want: `none` s
   const path = `${STYLE_WANTS}.test`;
   try {
     expect(
-      await styleOrWant("chat:whatsapp|x", "chat:whatsapp|x", NOW, {
+      await styleOrWant("chat:whatsapp|x", "chat:whatsapp|x", NOW, noneSent, {
         hasWriting: () => false,
         path,
       })
     ).toEqual({ digest: "none", lines: [] });
     expect(readStyleWants(path)).toEqual([]);
     expect(
-      await styleOrWant("chat:whatsapp|x", "chat:whatsapp|x", NOW, {
+      await styleOrWant("chat:whatsapp|x", "chat:whatsapp|x", NOW, noneSent, {
         hasWriting: () => true,
         path,
       })
     ).toEqual({ state: "being made" });
     expect(
-      await styleOrWant("chat:whatsapp|x", "chat:whatsapp|x", NOW, {
+      await styleOrWant("chat:whatsapp|x", "chat:whatsapp|x", NOW, noneSent, {
         hasWriting: () => true,
         path,
       })
@@ -449,5 +461,92 @@ test("a style read for a draft where no writing exists appends no want: `none` s
     expect(readStyleWants(path)).toHaveLength(1);
   } finally {
     rmSync(path, { force: true });
+  }
+});
+
+test("drafts-never-teach: a chat whose messages of his are all drafts Life sent reads 'none', wants nothing and makes no call", async () => {
+  his[GROUP] = MIN_HIS_MESSAGES;
+  const sent = new Set(
+    Array.from(
+      { length: MIN_HIS_MESSAGES },
+      (_, i) => `whatsapp|${GROUP}|ok ${200 + i}`
+    )
+  );
+  const [head] = await chatStylesOf(
+    [chatRefOf("whatsapp", GROUP)],
+    () => sent,
+    NOW,
+    nobody
+  );
+  expect(head).toContain("(styleDigest: none: a draft here carries it)");
+  expect(readStyleWants()).toEqual([]);
+  const drafts = spyOn(agentQuestions, "sentDraftsNow").mockReturnValue(sent);
+  const ask = spyOn(models, "askOnce");
+  try {
+    const want = {
+      ref: chatRefOf("whatsapp", GROUP),
+      sample: chatRefOf("whatsapp", GROUP),
+    };
+    expect(await makeCommunicationStyle(want, NOW)).toBe("no writing");
+    expect(ask).toHaveBeenCalledTimes(0);
+  } finally {
+    drafts.mockRestore();
+    ask.mockRestore();
+  }
+});
+
+test("a paged person's style made from a want or an event reads their own sample, their 1:1 chats and mail as the night does, never the one chat", async () => {
+  his[ONE] = MIN_HIS_MESSAGES;
+  const event = (
+    source: string,
+    chat: string,
+    i: number,
+    fromMe: boolean
+  ): SourceEvent =>
+    ({
+      at: new Date(NOW.getTime() - (i + 1) * DAY).toISOString(),
+      chat,
+      fromMe,
+      id: `${source}:${chat}/${i}`,
+      sender: fromMe ? "Test Owner" : "Test Ana",
+      source,
+      text: `${source} ${fromMe ? "mine" : "theirs"} ${i}`,
+    }) as SourceEvent;
+  const events = [0, 1, 2, 3, 4, 5].flatMap((i) => [
+    event("imessage", "+15550000001", i, i % 2 === 0),
+    event("mail", "thread-ana", i, i % 2 === 1),
+  ]);
+  const ask = spyOn(models, "askOnce").mockResolvedValue({
+    lines: [
+      { kind: "chat", quotes: [], text: "Warm, short.", writer: "owner" },
+    ],
+  } as never);
+  try {
+    const ana = "person:test-ana";
+    expect(
+      await makeCommunicationStyle(
+        { ref: ana, sample: chatRefOf("whatsapp", ONE) },
+        NOW,
+        () => Promise.resolve({ events, failed: [], since: new Date(0) })
+      )
+    ).toBe("made");
+    const call = ask.mock.calls[0]?.[0];
+    const { input } = call as unknown as {
+      input: { chat: { text: string }[]; mail: { text: string }[] };
+    };
+    expect(input.chat.map((m) => m.text)).toContain("imessage mine 0");
+    expect(input.mail.map((m) => m.text)).toContain("mail mine 1");
+    expect(input.chat.some((m) => m.text.startsWith("ok "))).toBe(false);
+    // A source it could not read makes nothing: the style stays as it is.
+    expect(
+      await makeCommunicationStyle(
+        { ref: ana, sample: chatRefOf("whatsapp", ONE) },
+        NOW,
+        () => Promise.resolve({ events, failed: ["mail"], since: new Date(0) })
+      )
+    ).toBe("failed");
+    expect(ask).toHaveBeenCalledTimes(1);
+  } finally {
+    ask.mockRestore();
   }
 });
