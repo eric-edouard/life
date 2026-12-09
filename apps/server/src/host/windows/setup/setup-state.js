@@ -80,10 +80,10 @@ export const S = {
 };
 
 /** The integration `id` as the supervisor reads it now. */
-export const integrationOf = (id) => S.ints.find((x) => x.id === id);
+export const integrationWithId = (id) => S.ints.find((x) => x.id === id);
 
 /** The AI's integration: what "How far back" prices, and where DeepSeek's first word shows. */
-export const aiIntegration = () => integrationOf("ai");
+export const aiIntegration = () => integrationWithId("ai");
 
 const started = () => S.app?.started === true;
 

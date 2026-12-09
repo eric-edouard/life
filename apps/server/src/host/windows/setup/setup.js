@@ -12,7 +12,7 @@ import {
   ELEVEN_KEYS,
   FAR,
   hasEnabledSources,
-  integrationOf,
+  integrationWithId,
   LANGS,
   live,
   memoryLanguage,
@@ -92,7 +92,7 @@ const STEPS_UI = createStepsUI({
   AI_PICKS,
   aiIntegration,
   hasEnabledSources,
-  integrationOf,
+  integrationWithId,
   LANGS,
   phoneOriginProblem,
   picked,
@@ -317,7 +317,7 @@ async function answered() {
 
 /** A ticked source's row, only while it is off: a row that is on shows ticked and stays. */
 function toggleSource(id) {
-  const x = integrationOf(id);
+  const x = integrationWithId(id);
   if (x?.state !== "off") {
     return;
   }
