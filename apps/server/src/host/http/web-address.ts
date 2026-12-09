@@ -471,6 +471,15 @@ export const isPickOverdueOf = (
   !isPicked &&
   now.getTime() - (Date.parse(proofAt ?? "") || 0) >= PICK_WAIT_MS;
 
+/** Whether a picked name still waits on a sign-up its proof could make: one that failed (the relay unreachable) is tried
+ * again by the hourly check, not only on the phone's next proof. */
+export const isSignUpDueOf = ({
+  address,
+  isPicked,
+  proof,
+}: Pick<State, "address" | "isPicked" | "proof">) =>
+  !!proof && !!isPicked && !address;
+
 let watchedAt = 0;
 
 /**
@@ -481,6 +490,8 @@ async function hourly() {
   if (isPickOverdueOf(readWebAddressState())) {
     nameToAsk();
     writeState({ ...readWebAddressState(), isPicked: true });
+  }
+  if (isSignUpDueOf(readWebAddressState())) {
     await signUp();
   }
   const { address } = readWebAddressState();
