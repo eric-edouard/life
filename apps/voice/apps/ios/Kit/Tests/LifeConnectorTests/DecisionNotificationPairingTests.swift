@@ -620,17 +620,16 @@ import Testing
     }
     #expect(reopenCalls.withLock { $0 } == ["m_reopen:true", "m_reopen:false"])
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.holdMatter("m_repair", isHis: false, at: sharedOrigin, clientID: "client-a")
+        _ = try await sharedAPI.holdMatter("m_repair", isHis: false, for: sharedClientA)
     }
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.uploadFile(
-            Data("img".utf8), type: "image/jpeg", at: sharedOrigin, clientID: "client-a")
+        _ = try await sharedAPI.uploadFile(Data("img".utf8), type: "image/jpeg", for: sharedClientA)
     }
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.closeMatter("m_repair", isDropped: true, at: sharedOrigin, clientID: "client-a")
+        _ = try await sharedAPI.closeMatter("m_repair", isDropped: true, for: sharedClientA)
     }
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.readFile("file_old", at: sharedOrigin, clientID: "client-a")
+        _ = try await sharedAPI.readFile("file_old", for: sharedClientA)
     }
     #expect(!Stub.requested(sharedHost))
 

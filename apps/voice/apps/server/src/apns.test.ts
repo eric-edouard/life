@@ -521,7 +521,7 @@ test("apnsPusher retries transient transport failures up to twice and never retr
 
 test("http2Post reuses one HTTP/2 session across pushes and reconnects after session close", async () => {
   let sessionsOpened = 0;
-  let lastSession: { close: () => void } | undefined;
+  let lastSession: { close: (callback?: () => void) => void } | undefined;
   const server = createServer();
   server.on("session", (s) => {
     sessionsOpened += 1;
@@ -547,8 +547,13 @@ test("http2Post reuses one HTTP/2 session across pushes and reconnects after ses
     expect(sessionsOpened).toBe(1);
 
     // Server closes session -> client evicts it and opens a fresh session on the next push.
-    lastSession?.close();
-    await Bun.sleep(20);
+    await new Promise<void>((resolve) => {
+      if (lastSession) {
+        lastSession.close(resolve);
+      } else {
+        resolve();
+      }
+    });
     const third = await http2Post(origin, req);
     expect(third.status).toBe(200);
     expect(sessionsOpened).toBe(2);
