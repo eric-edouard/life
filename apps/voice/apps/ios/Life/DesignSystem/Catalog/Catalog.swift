@@ -564,7 +564,7 @@ import Wire
         var body: some View {
             AskComposer<EmptyView>(
                 prompt: "Ask Life", text: .constant("Sunday at 10:00"), focused: $isFocused, keys: keys, send: {},
-                stop: {}, listening: .constant(false), plus: nil)
+                stop: {}, plus: nil)
         }
     }
 

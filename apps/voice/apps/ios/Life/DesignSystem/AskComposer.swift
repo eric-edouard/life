@@ -16,8 +16,6 @@ struct AskComposer<Plus: View>: View {
     let keys: Composer.Keys
     let send: () -> Void
     let stop: () -> Void
-    /// Whether a run is under way, for the field around it.
-    @Binding var listening: Bool
     /// The + before the words, when this send takes files: beside them on one line, under them once he writes.
     let plus: Plus?
     /// Changes (e.g. a re-pair or draft edit closing) cancel any in-flight dictation and drop its captured caret.
@@ -101,7 +99,7 @@ struct AskComposer<Plus: View>: View {
             .motion(Motion.keyboard, value: isStacked)
         }
         .dictating(
-            run, text: $text, listens: false, focused: focused, listening: $listening, resetKey: resetKey, send: send
+            run, text: $text, listens: false, focused: focused, resetKey: resetKey, send: send
         )
         .onChange(of: focused.wrappedValue) { _, isFocused in
             Motion.animate(Motion.keyboard) { isFocusShown = isFocused }

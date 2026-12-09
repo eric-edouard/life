@@ -155,11 +155,11 @@ extension View {
     /// (and started at once when it `listens`), ended as it goes, and its words landed.
     func dictating(
         _ run: FieldDictationRun, text: Binding<String>, listens: Bool, focused: FocusState<Bool>.Binding?,
-        listening: Binding<Bool>? = nil, resetKey: String = "", send: (() -> Void)?
+        resetKey: String = "", send: (() -> Void)?
     ) -> some View {
         modifier(
             Dictating(
-                run: run, text: text, listens: listens, focused: focused, listening: listening, resetKey: resetKey,
+                run: run, text: text, listens: listens, focused: focused, resetKey: resetKey,
                 send: send))
     }
 }
@@ -169,7 +169,6 @@ private struct Dictating: ViewModifier {
     @Binding var text: String
     let listens: Bool
     let focused: FocusState<Bool>.Binding?
-    let listening: Binding<Bool>?
     let resetKey: String
     let send: (() -> Void)?
 
@@ -198,7 +197,6 @@ private struct Dictating: ViewModifier {
             }
             .onDisappear { dictation.cancel() }
             .onChange(of: resetKey) { run.cancel() }
-            .onChange(of: dictation.phase) { _, phase in listening?.wrappedValue = phase != .rest }
             .onChange(of: dictation.landed) { _, landed in
                 if let landed { run.land(landed, in: $text, send: send) }
             }
