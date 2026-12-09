@@ -139,7 +139,7 @@ export async function hear(
   // His words as a deletion leaves them: what he deleted is never heard, never asked on.
   const words = await transcripts(
     all.filter((t) => t.at >= from),
-    true
+    { isMissingAnError: true }
   );
   const turns = all.map(
     (t): Turn => ({

@@ -9,7 +9,8 @@ import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
 import type { Correction, Cut } from "../records/observation";
 import type { Unit } from "../records/unit";
-import { openTodoItemKeysOf } from "../todo-list/todo-items-from-ledger";
+import { backendPrefix } from "../todo-list/backend";
+import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
 import {
   agentQuestionsNow,
   withdrawDeletedDecisions,
@@ -313,7 +314,10 @@ export async function planDeletion(
       unit: o.unit,
     })),
     shown: [],
-    todoItems: openTodoItemKeysOf(await readLedger()),
+    // Only this install's list app's items: his list may be asked to remove only those.
+    todoItems: openTodoItemsOf(await readLedger(), backendPrefix()).map(
+      (it) => it.key
+    ),
     units: units.map((u) => ({
       id: u.id,
       refs: [
