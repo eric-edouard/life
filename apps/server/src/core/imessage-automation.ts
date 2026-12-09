@@ -43,6 +43,7 @@ let cached: { at: number; read: ImessageAutomation } | undefined;
 export function readImessageAutomation(): ImessageAutomation {
   const at = statSync(IMESSAGE_AUTOMATION, { throwIfNoEntry: false })?.mtimeMs;
   if (at === undefined) {
+    cached = undefined;
     return NONE;
   }
   if (cached?.at !== at) {
@@ -57,8 +58,10 @@ export function readImessageAutomation(): ImessageAutomation {
 }
 
 /** Writes it whole: only `changeImessageAutomation`, and tests. */
-export const writeImessageAutomation = (a: ImessageAutomation) =>
+export function writeImessageAutomation(a: ImessageAutomation) {
   writeJson(IMESSAGE_AUTOMATION, a);
+  cached = undefined;
+}
 
 /**
  * Changes it from the file as it is now (`proveAutomation`, and his off in `imessageAutomationCommand`), `testRows` only
