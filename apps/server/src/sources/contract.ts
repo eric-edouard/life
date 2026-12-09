@@ -12,7 +12,7 @@ import type {
 } from "../records/chat-message";
 import type { IntegrationTerms } from "../records/integration";
 import type { SourceEvent, SourceFile } from "../records/source";
-import type { Network } from "./networks";
+import type { ChatOpenFacts, Network } from "./networks";
 
 // The source contract: what Life knows about each source, in one descriptor. Each reader exports its descriptor; the
 // registry (`memory/sources.ts`) lists them in cut order. Code asks a source's kind or what it can do, never its name.
@@ -286,15 +286,6 @@ export interface ExportDoor {
   }[];
   /** `keep` writes into the archive: it runs as the archive's one writer (its lock held). */
   writesArchive?: true;
-}
-
-/** What a chat open link is made from: the chat's key, whether it is a group, its other members' handles and, on a bridge, its portal. */
-export interface ChatOpenFacts {
-  chat: string;
-  handles: readonly string[];
-  isGroup: boolean;
-  /** The bridge's own ids for the chat (`portalOf`): its portal id, the other person's id and that ghost's identifiers. */
-  portal?: { id: string; identifiers: readonly string[]; other: string | null };
 }
 
 export type Descriptor = {
