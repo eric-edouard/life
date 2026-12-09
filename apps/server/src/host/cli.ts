@@ -44,6 +44,7 @@ import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";
 import { applyGoogleConnectDefaults, connectGoogle } from "./connect-google";
 import { designCommand } from "./design-catalog-store";
+import { waitForEvents } from "./event-poll";
 import { stage } from "./export";
 import { gateway } from "./gateway";
 import { connectorOrigin, phonePairProblemOf } from "./http/http";
@@ -302,6 +303,32 @@ const commands: Record<string, () => number | Promise<number>> = {
     }
     setSettings({ engine: engine.data });
     console.log(`engine: ${engine.data}`);
+    return 0;
+  },
+  /**
+   * Waits for an event as the owner, for an agent outside the desk (a T3 thread's watcher): `events wait <event>
+   * ['<arguments json>'] [--cursor <cursor>]`, the arguments of `read_new_events`. Prints the poll's JSON once there is
+   * news (`waitForEvents`); pass its `cursor` back to wait for the next. No cursor: from now.
+   */
+  async events() {
+    const { values, positionals } = parseArgs({
+      allowPositionals: true,
+      args: process.argv.slice(3),
+      options: { cursor: { type: "string" } },
+    });
+    const [verb, name, args = "{}"] = positionals;
+    if (verb !== "wait" || !name) {
+      console.error(
+        "usage: bun life events wait <event> ['<arguments json>'] [--cursor <cursor>]"
+      );
+      return 2;
+    }
+    const news = await waitForEvents({
+      arguments: JSON.parse(args),
+      cursor: values.cursor ?? null,
+      name,
+    });
+    console.log(JSON.stringify(news));
     return 0;
   },
   /** Everything Life holds, into a new folder with its manifest (apps/server/src/host/export.ts): `export <dir>`. No secrets. */

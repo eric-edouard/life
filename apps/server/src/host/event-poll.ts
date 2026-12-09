@@ -9,6 +9,7 @@ import {
 import {
   DECISION_EVENTS,
   eventTypes,
+  MAX_POLL_WAIT_MS,
   MESSAGE_RECEIVED,
   type PollParams,
   pollDecisions,
@@ -161,4 +162,29 @@ export async function pollEventsHeld(
             return () => clearInterval(every);
           })();
   });
+}
+
+/**
+ * `bun life events wait`: `events/poll` held as the owner, hold after hold, until there is news, for an agent outside the
+ * desk (his T3 thread's watcher script) to be woken by it. A read only, with the caller's own cursor: no desk state, no
+ * claim, so a desk agent waiting on the same events is woken as before. `wait` is each hold's length.
+ */
+export async function waitForEvents(
+  p: Omit<z.infer<typeof PollParams>, "wait">,
+  wait = MAX_POLL_WAIT_MS
+): Promise<Poll> {
+  let { cursor } = p;
+  for (;;) {
+    // biome-ignore lint/performance/noAwaitInLoops: each hold starts from the cursor the last one reached
+    const r = await pollEventsHeld(
+      { ...p, cursor, wait },
+      undefined,
+      { kind: "owner" },
+      new AbortController().signal
+    );
+    cursor = r.cursor || cursor;
+    if (isNewsOf(r)) {
+      return { ...r, cursor };
+    }
+  }
 }
