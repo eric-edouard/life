@@ -36,7 +36,7 @@ test("reaction-units-all-sources: all three readers emit structured reactions, n
     [3, 3001],
   ]) {
     im.run(
-      "insert into message (ROWID,guid,date,is_from_me,text,handle_id,item_type,associated_message_type,associated_message_guid) values (?, ?, ?, 0, '', 1, 0, ?, 'p:0/g1')",
+      "insert into message (ROWID,guid,date,is_from_me,text,handle_id,item_type,associated_message_type,associated_message_guid) values (?, ?, ?, 0, 'Liked “Lunch”', 1, 0, ?, 'p:0/g1')",
       [row ?? 0, `tap-${row}`, toAppleNs(new Date(now)), type ?? 0]
     );
     im.run("insert into chat_message_join values (1, ?)", [row ?? 0]);
@@ -52,6 +52,7 @@ test("reaction-units-all-sources: all three readers emit structured reactions, n
   im.run("delete from message where guid = 'tap-3'");
   const imessage = readTapbacks();
   expect(imessage).toHaveLength(1);
+  expect(imessage[0]?.text).toBe("");
   expect(imessage[0]?.reaction).toEqual({
     key: "👍",
     onId: "imessage:g1",

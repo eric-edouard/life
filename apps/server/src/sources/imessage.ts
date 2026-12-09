@@ -237,7 +237,7 @@ export function readImessage(
           ...reactionOf(r),
           sender: r.fromMe === 1 ? "me" : (r.sender ?? "unknown"),
           source: "imessage" as const,
-          text: imessageTextOf(r),
+          text: isTapbackType(r.type) ? "" : imessageTextOf(r),
         };
       });
   } finally {
