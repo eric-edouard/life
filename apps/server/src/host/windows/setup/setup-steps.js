@@ -280,7 +280,7 @@ export function createStepsUI(ctx) {
       const scanOrPaired = paired
         ? '<div class="say ok">✓ Paired with your phone</div>'
         : `<div class="qrw">${scan}</div>`;
-      return `${mark()}<h2 class="q">${paired ? "Your phone is in" : "Now your iPhone"}</h2><p class="lead">${paired ? (S.pairedAtEntry ? "Life goes on from there." : "Life goes on from there. This tab can be closed.") : "Everything else happens on your phone, with Life."}</p><div class="two-up"><div class="num"><i>1</i>Open the invite we emailed to ${esc(S.email || "your address")}</div><div>${scanOrPaired}</div></div>`;
+      return `${mark()}<h2 class="q">${paired ? "Your phone is in" : "Now your phone"}</h2><p class="lead">${paired ? (S.pairedAtEntry ? "Life goes on from there." : "Life goes on from there. This tab can be closed.") : "Everything else happens on your phone, with Life."}</p><div class="two-up"><div class="num"><i>1</i>Open the invite we emailed to ${esc(S.email || "your address")}</div><div>${scanOrPaired}</div></div>`;
     },
     sources() {
       const list = sources();
