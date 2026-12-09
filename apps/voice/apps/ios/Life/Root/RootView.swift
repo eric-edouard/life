@@ -67,7 +67,7 @@ struct RootView: View {
     }
 
     private var showsDedicatedOnboarding: Bool {
-        isDevReplayingOnboarding || !life.isPaired || life.pairOffer?.isFirst == true || onboarding.shouldShowFlow
+        isDevReplayingOnboarding || !life.isPaired || life.pairOffer?.isFirst == true || onboarding.record.showsFlow
     }
 
     var body: some View {

@@ -370,10 +370,12 @@ public actor MacLinkDialer {
         "\(connection.closeReason() ?? "") \(error)".contains("not paired")
     }
 
-    /// The endpoint is bound to one relay: a Mac on another relay (a new pairing) gets a new endpoint.
-    private func bound(relay: String) throws -> Task<Endpoint, any Error> {
+    /// The endpoint is bound to one relay: a Mac on another relay (a new pairing) gets a new endpoint, and the old one
+    /// is closed, its sockets and relay connection with it.
+    func bound(relay: String) throws -> Task<Endpoint, any Error> {
         guard let keys = Self.keys() else { throw URLError(.cannotConnectToHost) }
         if let endpoint, boundRelay == relay { return endpoint }
+        if let old = endpoint { Task { try? await old.value.close() } }
         boundRelay = relay
         let bind = Task {
             let builder = EndpointBuilder()

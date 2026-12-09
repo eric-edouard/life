@@ -179,6 +179,18 @@ struct MacLinkDialerKeys {
             #expect((error as? URLError)?.code == .cannotConnectToHost)
         }
     }
+
+    /// A new pairing on another relay closes the endpoint the old one was bound to: it never lingers beside the new one.
+    @Test func rebindingToAnotherRelayClosesTheOldEndpoint() async throws {
+        MacLinkDialer.configure(role: .app, secret: { Data(repeating: 7, count: 32) })
+        let dialer = MacLinkDialer()
+        let first = try await dialer.bound(relay: "https://relay-a.example./").value
+        let second = try await dialer.bound(relay: "https://relay-b.example./").value
+        for _ in 0..<50 where !first.isClosed() { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(first.isClosed())
+        #expect(!second.isClosed())
+        try await second.close()
+    }
 }
 
 /// A connection the dialer is handed: each stream it opens is the next one given, the last one again once they run out.
