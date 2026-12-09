@@ -25,9 +25,7 @@ public actor LifeSession {
     /// same-origin re-pair never redirects a queued read to the new pairing.
     public func pairing(for target: PairingTarget? = nil) throws -> LifeEndpoint {
         let held = try credentials()
-        guard target.map({ $0.origin == held.endpoint.origin }) != false,
-            target?.clientID.map({ $0 == held.endpoint.clientID }) != false
-        else { throw MCPError.notPaired }
+        guard target?.admits(held.endpoint) != false else { throw MCPError.notPaired }
         return held.endpoint
     }
 

@@ -63,6 +63,9 @@ public enum MCPError: Error, Equatable, Sendable {
         }
     }
 
+    /// Whether this error is a transient connection drop worth retrying (`LifeActions`, `NotificationService`).
+    public var isTransient: Bool { self == .unreachable || self == .streamDropped }
+
     /// The error as this module names it: a `URLError` that means "cannot reach", else the error in words.
     public static func of(_ error: any Error) -> MCPError {
         if let known = error as? MCPError { return known }

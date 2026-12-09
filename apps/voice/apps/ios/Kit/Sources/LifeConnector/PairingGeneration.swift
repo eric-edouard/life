@@ -52,8 +52,15 @@ public struct PairingTarget: Sendable, Equatable {
         self.init(origin: endpoint.origin, clientID: endpoint.clientID)
     }
 
-    public init(_ paired: PairedLife) {
-        self.init(origin: paired.origin, clientID: paired.clientID)
+    /// True when this target admits a pairing at `(origin, clientID)`: exact origin match, and exact `clientID` match
+    /// when this target specifies one.
+    public func admits(origin: URL?, clientID: String?) -> Bool {
+        self.origin == origin && (self.clientID == nil || self.clientID == clientID)
+    }
+
+    /// True when this target admits `endpoint`.
+    public func admits(_ endpoint: LifeEndpoint) -> Bool {
+        admits(origin: endpoint.origin, clientID: endpoint.clientID)
     }
 }
 
@@ -61,14 +68,18 @@ public struct PairingTarget: Sendable, Equatable {
 /// held it for Undo): every attempt goes to its `target` with that Life's bearer (`MCPClient.call(for:)`), and only
 /// while its pairing's generation is still the current one.
 public struct PairedLife: Sendable, Equatable {
-    public let origin: URL
-    public let clientID: String?
+    public let target: PairingTarget
     public let generation: Int
 
-    public var target: PairingTarget { PairingTarget(self) }
+    public var origin: URL { target.origin }
+    public var clientID: String? { target.clientID }
+
+    public init(target: PairingTarget, generation: Int) {
+        (self.target, self.generation) = (target, generation)
+    }
 
     public init(origin: URL, clientID: String? = nil, generation: Int) {
-        (self.origin, self.clientID, self.generation) = (origin, clientID, generation)
+        self.init(target: PairingTarget(origin: origin, clientID: clientID), generation: generation)
     }
 }
 

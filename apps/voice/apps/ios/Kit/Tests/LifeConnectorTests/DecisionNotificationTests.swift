@@ -40,6 +40,7 @@ func decisionJSON(
     #expect(decision.isAboutWho)
     #expect(!DecisionNotification.actions(decision).contains { $0.identifier == DecisionNotification.later })
     #expect(DecisionNotification.answer(DecisionNotification.later, typed: nil, to: decision) == nil)
+    #expect(MCPError.unreachable.isTransient && MCPError.streamDropped.isTransient && !MCPError.timedOut.isTransient)
 }
 
 @Test func aDraftShowsWhoItGoesToAndItsWords() throws {
@@ -234,16 +235,17 @@ private let drafted = decisionJSON(
     let life = LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
     let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
     let origin = testURL("https://\(a)")
-    let read = await DecisionNotification.read(pushId: "push-1", pairedWith: origin) {
-        try await api.readInbox(pushId: "push-1", for: PairingTarget(origin: $0))
+    let target = PairingTarget(origin: origin)
+    let read = await DecisionNotification.read(pushId: "push-1", pairedWith: target) {
+        try await api.readInbox(pushId: "push-1", for: $0)
     }
     #expect(read?.life == origin && read?.card.title.isEmpty == false)
     // The badge a notification carries is the read's own count of what blocks, never a push's: the fixture's `now`.
     #expect(read?.badge == 6)
     // Paired with B between the push and its read: the read refuses rather than reading B under A's name.
     store.save(credentials(host: b, access: "access-b"))
-    let crossed = await DecisionNotification.read(pushId: "push-1", pairedWith: origin) {
-        try await api.readInbox(pushId: "push-1", for: PairingTarget(origin: $0))
+    let crossed = await DecisionNotification.read(pushId: "push-1", pairedWith: target) {
+        try await api.readInbox(pushId: "push-1", for: $0)
     }
     #expect(crossed == nil && !Stub.requested(b))
 }

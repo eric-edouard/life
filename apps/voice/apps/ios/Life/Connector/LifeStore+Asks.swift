@@ -154,11 +154,10 @@ extension LifeStore {
     }
 
     /// A push's card read from the Life paired now, its answer noted on the reach seam (`readNotingReach`).
-    private func readNotifiedPush(_ pushId: String) -> @Sendable (URL) async throws -> String {
-        let clientID = pairedClientID
-        return { [api] origin in
+    private func readNotifiedPush(_ pushId: String) -> @Sendable (PairingTarget) async throws -> String {
+        { [api] target in
             try await self.readNotingReach {
-                try await api.readInbox(pushId: pushId, for: PairingTarget(origin: origin, clientID: clientID))
+                try await api.readInbox(pushId: pushId, for: target)
             }
         }
     }

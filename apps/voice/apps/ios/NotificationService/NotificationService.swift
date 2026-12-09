@@ -72,12 +72,11 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         }
         Task {
             let read = await DecisionNotification.read(
-                pushId: pushId, pairedWith: paired,
-                readPush: { origin in
+                pushId: pushId, pairedWith: target,
+                readPush: { readTarget in
                     try await Self.readWithRetry {
                         try await Self.api.readInbox(
-                            pushId: pushId, for: PairingTarget(origin: origin, clientID: clientID),
-                            timeout: Self.readBudgetSeconds)
+                            pushId: pushId, for: readTarget, timeout: Self.readBudgetSeconds)
                     }
                 })
             finish(with: read?.card, life: read?.life, client: clientID, badge: read?.badge)
@@ -93,8 +92,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         do {
             return try await read()
         } catch {
-            let failure = MCPError.of(error)
-            guard failure == .unreachable || failure == .streamDropped else { throw error }
+            guard MCPError.of(error).isTransient else { throw error }
             try await Task.sleep(for: .milliseconds(350))
             return try await read()
         }

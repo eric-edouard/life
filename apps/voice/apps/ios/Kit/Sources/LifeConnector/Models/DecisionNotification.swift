@@ -157,7 +157,7 @@ public struct DecisionNotification: Sendable, Equatable {
     public static func lookup(
         pushId: String, kept: String?, life: String?, client: String? = nil,
         pairedWith paired: PairingTarget?,
-        readPush: @Sendable (URL) async throws -> String
+        readPush: @Sendable (PairingTarget) async throws -> String
     ) async -> Lookup {
         if PairingStamp(life: life, client: client).isMismatched(paired) {
             return .notFound
@@ -167,7 +167,7 @@ public struct DecisionNotification: Sendable, Equatable {
         }
         guard let paired else { return .notFound }
         do {
-            let read = try await readPush(paired.origin)
+            let read = try await readPush(paired)
             switch find(pushId: pushId, in: read) {
             case .found(let decision, _): return .found(decision)
             case .notFound: return .notFound
@@ -188,7 +188,7 @@ public struct DecisionNotification: Sendable, Equatable {
     public static func card(
         pushId: String, kept: String?, life: String?, client: String? = nil,
         pairedWith paired: PairingTarget?,
-        readPush: @Sendable (URL) async throws -> String
+        readPush: @Sendable (PairingTarget) async throws -> String
     ) async -> Decision? {
         if case .found(let decision) = await lookup(
             pushId: pushId, kept: kept, life: life, client: client, pairedWith: paired, readPush: readPush)
@@ -199,16 +199,16 @@ public struct DecisionNotification: Sendable, Equatable {
     }
 
     /// The service extension's read of a push's card: from the Life paired when the push arrived (`paired`) and no other
-    /// (`readPush` reads at the origin it is given), so the origin it keeps with the card (`lifeKey`) is the read's own.
-    /// Its `badge` is the same read's: no push carries a count any more (`core/push.ts`), so the notification's is the
-    /// one Life's inbox gives.
+    /// (`readPush` reads at the `PairingTarget` it is given), so the origin it keeps with the card (`lifeKey`) is the
+    /// read's own. Its `badge` is the same read's: no push carries a count any more (`core/push.ts`), so the
+    /// notification's is the one Life's inbox gives.
     public static func read(
-        pushId: String, pairedWith paired: URL?, readPush: @Sendable (URL) async throws -> String
+        pushId: String, pairedWith paired: PairingTarget?, readPush: @Sendable (PairingTarget) async throws -> String
     ) async -> (card: DecisionNotification, life: URL, badge: Int?)? {
         guard let paired, let inbox = try? await readPush(paired),
             let card = of(pushId: pushId, inbox: inbox)
         else { return nil }
-        return (card, paired, Inbox.badge(in: inbox))
+        return (card, paired.origin, Inbox.badge(in: inbox))
     }
 
     /// The card as kept (its JSON), if this build reads it.

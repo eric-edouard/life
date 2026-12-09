@@ -77,12 +77,13 @@ public struct LifeActions: Sendable {
                     return emit(.failed(Self.unreadable))
                 }
                 return emit(Self.ending(of: result))
-            } catch MCPError.unreachable {
-                dropped = ActionFailure(.unreachable)
-            } catch MCPError.streamDropped {
-                dropped = ActionFailure(.streamDropped)
             } catch {
-                return emit(.failed(ActionFailure(MCPError.of(error))))
+                let failure = MCPError.of(error)
+                if failure.isTransient {
+                    dropped = ActionFailure(failure)
+                } else {
+                    return emit(.failed(ActionFailure(failure)))
+                }
             }
         }
         emit(.failed(dropped))

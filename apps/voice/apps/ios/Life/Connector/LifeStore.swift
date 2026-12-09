@@ -301,7 +301,7 @@ final class LifeStore {
 
     /// A person's or organization's page (`<ref>/now`), read when their profile opens, bound to `target`.
     func refreshPerson(_ ref: String, for target: PairingTarget? = nil) async {
-        let bound = target ?? pairedLife?.target
+        let bound = target ?? pairedTarget
         await load(
             {
                 self.person[ref, default: ReadState()].apply($0)
@@ -316,7 +316,7 @@ final class LifeStore {
     /// A matter's page (`read_matter`), kept in `matters[id]` so returning or deep-linking renders at once while it
     /// reads again, bound to `target`; the checks it holds go to `asks` (`keep(matterChecks:of:)`).
     func refreshMatter(_ id: String, for target: PairingTarget? = nil) async {
-        let bound = target ?? pairedLife?.target
+        let bound = target ?? pairedTarget
         await load(
             {
                 self.matters[id, default: ReadState()].apply($0)
@@ -368,7 +368,7 @@ final class LifeStore {
 
     /// A `life:` link's page (`fetch`), kept in `links[ref]`, bound to `target`.
     func fetch(_ ref: String, for target: PairingTarget? = nil) async {
-        let bound = target ?? pairedLife?.target
+        let bound = target ?? pairedTarget
         await load(
             {
                 self.links[ref, default: ReadState()].apply($0)
@@ -488,10 +488,14 @@ final class LifeStore {
 
     // MARK: Pairing
 
+    /// The active pairing's read target (`origin` + optional `clientID`), with no generation.
+    var pairedTarget: PairingTarget? {
+        pairedOrigin.map { PairingTarget(origin: $0, clientID: pairedClientID) }
+    }
+
     /// Whether a `.notPaired` reply for `target` applies to the active pairing.
     private func isCurrentPairing(_ target: PairingTarget?) -> Bool {
-        guard let target else { return true }
-        return target.origin == pairedOrigin && (target.clientID == nil || target.clientID == pairedClientID)
+        target?.admits(origin: pairedOrigin, clientID: pairedClientID) ?? true
     }
 
     /// Life no longer knows this phone (a read says so): nothing of it stays.

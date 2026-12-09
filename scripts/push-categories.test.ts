@@ -5,49 +5,81 @@ import { join } from "node:path";
 const ROOT = join(import.meta.dir, "..");
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
 const SERVER_CATEGORY = /category:\s*"(life\.[a-z.]+)"/g;
-const REGISTERED_CATEGORIES = /setNotificationCategories\(\[([\s\S]*?)\]\)/;
+const KIT_CATEGORY = /static let (\w*[Cc]ategory)\s*=\s*"(life\.[a-z.]+)"/g;
+const REGISTERED_IDENTIFIER =
+  /UNNotificationCategory\(\s*identifier:\s*([A-Za-z0-9_.]+)/g;
+const PROJECT_EXT_CATEGORIES =
+  /UNNotificationExtensionCategory:\s*\[([^\]]+)\]/;
+const PLIST_EXT_BLOCK =
+  /<key>UNNotificationExtensionCategory<\/key>\s*<array>([\s\S]*?)<\/array>/;
+const PLIST_STRING = /<string>([^<]+)<\/string>/g;
 
-// Systemic gate: every APNs notification category emitted by the server (`apns-request.ts`) or defined in iOS
-// (`DecisionNotification`, `DraftReadyNotification`, `CalendarNotification`) must be registered in
-// `IncidentNotifier.swift`, and every rich/expandable category must stay listed in both `project.yml` and
-// `NotificationContent/Info.plist`.
+// Systemic gate: every APNs notification category emitted by the server (`apns-request.ts`) or defined in Kit
+// (`DecisionNotification`, `DraftReadyNotification`, `Appointment`) must be registered in `IncidentNotifier.swift`,
+// and `project.yml` + `NotificationContent/Info.plist` must declare the exact same set of expandable categories
+// covering every `life.decision*` and `life.suggestion*` category defined in Kit.
 test("every push notification category is registered in IncidentNotifier and rich categories match Info.plist", () => {
   const apns = read("apps/voice/apps/server/src/apns-request.ts");
   const notifier = read("apps/voice/apps/ios/Life/Root/IncidentNotifier.swift");
   const project = read("apps/voice/apps/ios/project.yml");
   const plist = read("apps/voice/apps/ios/NotificationContent/Info.plist");
 
+  const kitFiles: [string, string][] = [
+    [
+      "DecisionNotification",
+      "apps/voice/apps/ios/Kit/Sources/LifeConnector/Models/DecisionNotification.swift",
+    ],
+    [
+      "DraftReadyNotification",
+      "apps/voice/apps/ios/Kit/Sources/LifeConnector/Models/DraftReadyNotification.swift",
+    ],
+    [
+      "CalendarNotification",
+      "apps/voice/apps/ios/Kit/Sources/LifeConnector/Models/Appointment.swift",
+    ],
+  ];
+
+  // Discover every `life.*` category constant defined in Kit (symbol -> id).
+  const kitBySymbol = new Map<string, string>();
+  for (const [typeName, rel] of kitFiles) {
+    for (const m of read(rel).matchAll(KIT_CATEGORY)) {
+      const symbol = `${typeName}.${m[1] ?? ""}`;
+      const id = m[2] ?? "";
+      kitBySymbol.set(symbol, id);
+    }
+  }
+  const allKitIds = [...kitBySymbol.values()].sort();
+  expect(allKitIds.length).toBeGreaterThanOrEqual(6);
+
+  // Every server-emitted category must exist in Kit.
   const serverCategories = [...apns.matchAll(SERVER_CATEGORY)].map(
     (m) => m[1] ?? ""
   );
-  expect(serverCategories.sort()).toEqual([
-    "life.calendar",
-    "life.decision",
-    "life.suggestion",
-  ]);
-
-  const registered = [
-    "Self.cardCategory",
-    "Self.sendCategory",
-    "Self.whoCategory",
-    "Self.suggestionCategory",
-    "Self.suggestionSendCategory",
-    "Self.calendarCategory",
-  ];
-  const registrationBlock = notifier.match(REGISTERED_CATEGORIES)?.[1] ?? "";
-  for (const name of registered) {
-    expect(registrationBlock).toContain(name);
+  for (const id of serverCategories) {
+    expect(allKitIds).toContain(id);
   }
 
-  const richCategories = [
-    "life.decision",
-    "life.decision.send",
-    "life.decision.who",
-    "life.suggestion",
-    "life.suggestion.send",
-  ];
-  for (const cat of richCategories) {
-    expect(project).toContain(cat);
-    expect(plist).toContain(`<string>${cat}</string>`);
-  }
+  // Every Kit category must be registered in IncidentNotifier.swift.
+  const registeredIds = [...notifier.matchAll(REGISTERED_IDENTIFIER)]
+    .map((m) => kitBySymbol.get(m[1] ?? "") ?? m[1] ?? "")
+    .sort();
+  expect(registeredIds).toEqual(allKitIds);
+
+  // `project.yml` and `NotificationContent/Info.plist` must agree on the exact set of expandable categories,
+  // and must cover every `life.decision*` and `life.suggestion*` category defined in Kit.
+  const projectCats = (project.match(PROJECT_EXT_CATEGORIES)?.[1] ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .sort();
+  const plistBlock = plist.match(PLIST_EXT_BLOCK)?.[1] ?? "";
+  const plistCats = [...plistBlock.matchAll(PLIST_STRING)]
+    .map((m) => m[1] ?? "")
+    .sort();
+  expect(plistCats).toEqual(projectCats);
+
+  const expectedRich = allKitIds.filter(
+    (id) => id.startsWith("life.decision") || id.startsWith("life.suggestion")
+  );
+  expect(projectCats).toEqual(expectedRich);
 });
