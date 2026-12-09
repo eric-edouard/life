@@ -2,6 +2,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { setSettings } from "../../core/settings";
+import { isEventHandedToTurn } from "../../desk-store/agent-reads";
 import {
   agentOf,
   assignmentOf,
@@ -391,6 +392,29 @@ test("exact event selection & settlement: late same-instant events and replaceme
   expect(eventRow(id, "evt_late_same_instant")?.handed).toBe(0);
   await settleAgentTurn(desk, turn ?? 0, { ok: true });
   expect(eventRow(id, "evt_late_same_instant")?.consumed_at).toBeNull();
+});
+
+test("a settled event keeps its state on its own row: the turn-input ledger forgets it, and it still reads as handed", async () => {
+  const { desk, end, eventRow, queue, waiting } = setup();
+  const id = await waiting(DAY);
+  queue(id, "evt_settled");
+  advance(10 * MIN);
+  await wakeDue(desk);
+  await Bun.sleep(0);
+  expect(eventRow(id, "evt_settled")?.handed).toBe(1);
+  await setWait(desk, on(desk, id), {
+    events: [],
+    reason: "next",
+    until: ahead(HOUR),
+  });
+  await end(id);
+  expect(eventRow(id, "evt_settled")?.consumed_at).not.toBeNull();
+  expect(
+    desk.db
+      .query("select count(*) as n from turn_input where source = 'event'")
+      .get()
+  ).toEqual({ n: 0 });
+  expect(isEventHandedToTurn(desk.db, "evt_settled")).toBe(true);
 });
 
 test("move fencing stops and settles an open turn and unbegun timeout settles once; quiet background turn stays running", async () => {

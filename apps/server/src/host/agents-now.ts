@@ -18,17 +18,21 @@ import {
   type AssignmentRow,
   activeAgents,
   agentWaitOf,
-  anchorsOf,
   assignmentOf,
   currentAssignmentOf,
   type EventRow,
-  filtersOf,
   MAX_ACTIVE,
   modelOf,
+  openAssignments,
   queuedEvents,
   readNotes,
   type TurnRow,
 } from "../desk-store/desk-read";
+import {
+  type MatterWakeFilters,
+  readMatterWakeFilters,
+  wakeFiltersOf,
+} from "../desk-store/matter-wake-reads";
 import { runtimeBlocksOf, runtimeFallbackOf } from "../desk-store/move-read";
 import { quietLineOf } from "../desk-store/thread-reads";
 import {
@@ -126,7 +130,7 @@ export interface AgentNow {
     startedAt: string;
   } | null;
   link: string | null;
-  /** The matter he chose for its current assignment (`matter_id`), which the finder takes on a tie among its steps' matters; null: none chosen. */
+  /** The matter he chose for its current assignment (`matter_id`), its whole subject when it has one; null: none. */
   matterId: string | null;
   model: string | null;
   /** The first line of its notes: what it took its subject to be; none for the caretaker (its notes are about his complaints). */
@@ -147,14 +151,12 @@ export interface AgentNow {
   status: Exclude<AgentStatus, "active"> | "running" | "waiting";
   /** When its current status began: its open turn's start (running), its last turn's end (waiting), its end (ended, handed over), its stop (stopped); null for a stopped agent stopped before its stop time was stored, or one with no turn yet. */
   statusSince: string | null;
-  /** The matter steps it was handed (its anchors), when its subject is a matter. */
-  steps: string[];
   /** The first line of his brief. */
   title: string;
   wait: { isDefault: boolean; reason: string; until: string } | null;
 }
 
-/** What `wakesOn` is made of, beside an agent as read: its wait's filters, and for each chat they name the name and app of the agent's own newest event there (`seenChatsOf`). Not on the wire. */
+/** What `wakesOn` is made of, beside an agent as read: what it hears (`wakeFiltersOf`: its wait's filters and its leased matter's), and for each chat they name the name and app of the agent's own newest event there (`seenChatsOf`). Not on the wire. */
 export type AgentRead = AgentNow & {
   /** The assignment it is read by (`currentAssignmentOf`); null when it holds none. */
   assignment: string | null;
@@ -168,8 +170,8 @@ export type AgentRead = AgentNow & {
  * ponytail: a chat last heard more than `SEEN_EVENTS` events ago shows no name (nothing deletes from `event`); a chat column on `event` would find it.
  */
 const SEEN_EVENTS = 200;
-function seenChatsOf(db: Database, s: AssignmentRow) {
-  const chats = new Set(filtersOf(s).flatMap((f) => f.chat ?? []));
+function seenChatsOf(db: Database, s: AssignmentRow, filters: WaitFilter[]) {
+  const chats = new Set(filters.flatMap((f) => f.chat ?? []));
   if (chats.size === 0) {
     return {};
   }
@@ -275,12 +277,14 @@ function subjectPartOf(
   a: AgentRow,
   s: AssignmentRow | undefined,
   {
+    extra,
     isForWakes,
     last,
     now,
     openIn,
     status,
   }: {
+    extra: MatterWakeFilters;
     isForWakes: boolean;
     last: TurnRow | undefined;
     now: number;
@@ -299,7 +303,6 @@ function subjectPartOf(
       matterId: null,
       notes: "",
       notStarted: null,
-      steps: [],
       wait: null,
     };
   }
@@ -310,19 +313,20 @@ function subjectPartOf(
   );
   const open = last && !last.ended_at ? last : null;
   const line = quietLineOf(db, s.id);
+  const filters = wakeFiltersOf(s, extra);
   return {
     amber: amberOf(a, s, last, open, dropped, now, openIn),
     assignment: s.id,
-    chatsSeen: isForWakes && status === "waiting" ? seenChatsOf(db, s) : {},
+    chatsSeen:
+      isForWakes && status === "waiting" ? seenChatsOf(db, s, filters) : {},
     doing: line?.doing ?? null,
     eta: line?.eta ?? null,
-    filters: filtersOf(s),
+    filters,
     matterId: s.matter_id,
     // The caretaker's notes are about his complaints: they stay with it, never in a read or the nightly.
     notes: a.role === "caretaker" ? "" : headOf(readNotes(s)),
     notStarted: s.why_not_started,
     ...(openIn ? { queued: queuedWordsOf(queuedEvents(db, s.id)) } : {}),
-    steps: anchorsOf(db, s.id),
     wait: waitOf(a, s),
   };
 }
@@ -331,12 +335,17 @@ function subjectPartOf(
 interface Around {
   app: ReturnType<typeof readClaudeAppListing>;
   blocks: ReturnType<typeof runtimeBlocksOf>;
+  /** What each leased matter's assignment hears beyond its wait (`readMatterWakeFilters`); only for `isForWakes`. */
+  extra: MatterWakeFilters;
   records: Map<string, OpenSessionRecord>;
 }
-/** `isForWakes` (his apps' reads) also reads his Claude app's listing, only while the desk runs on his default login (what `healthOf` judges it on); the other reads (the snapshot, a project's) leave it unjudged. */
+/** `isForWakes` (his apps' reads) also reads the leased matters' wake filters, and his Claude app's listing only while the desk runs on his default login (what `healthOf` judges it on); the other reads (the snapshot, a project's) leave it unjudged. */
 const readAround = (db: Database, isForWakes: boolean): Around => ({
   app: isForWakes && isDeskInHisClaudeApp() ? readClaudeAppListing() : null,
   blocks: runtimeBlocksOf(db),
+  extra: isForWakes
+    ? readMatterWakeFilters(db, openAssignments(db))
+    : new Map(),
   records: readOpenSessionRecords(),
 });
 
@@ -393,7 +402,7 @@ function nowOf(
     db,
     a,
     on ?? currentAssignmentOf(db, a.id) ?? undefined,
-    { isForWakes, last, now, openIn, status }
+    { extra: around.extra, isForWakes, last, now, openIn, status }
   );
   return {
     ...subject,

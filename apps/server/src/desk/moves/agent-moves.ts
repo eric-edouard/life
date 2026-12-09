@@ -8,7 +8,6 @@ import {
   type AgentRow,
   type AssignmentRow,
   agentOf,
-  anchorsOf,
   assignmentOf,
   currentAssignmentOf,
   DESK_RUN,
@@ -281,20 +280,17 @@ function commitSwitch(
   return true;
 }
 
-/** The matter's name, for its new agent: direct `matter_id` lookup first, else legacy anchors. */
+/** The matter's name, for its new agent: its `matter_id`'s, else that id. */
 async function matterNameOf(db: Desk["db"], assignment: string) {
   const matterId = assignmentOf(db, assignment)?.matter_id ?? undefined;
-  const steps = anchorsOf(db, assignment);
+  if (!matterId) {
+    return "moved matter";
+  }
   const book = (await readMatterBook(await readPeople(), dayNow())).filter(
     isAwaitingHisWord
   );
-  const direct = matterId ? book.find((v) => v.id === matterId) : undefined;
   return (
-    direct?.name ??
-    (await oneMatter(steps, { book, prefer: matterId }))?.name ??
-    matterId ??
-    steps[0] ??
-    "moved matter"
+    (await oneMatter([matterId], { book, prefer: matterId }))?.name ?? matterId
   );
 }
 

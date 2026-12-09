@@ -35,11 +35,13 @@ export type CarriedBy = Exclude<MatterEvent["by"], "owner">;
 /** His pin on a matter's field, as the log's `pin` event holds it. */
 export type MatterPin = Extract<MatterEvent, { kind: "pin" }>["pin"];
 
-/** A desk wait (`AgentWait`) as a matter's watch: its message and payment filters (up to five), else none. Pure. */
+/**
+ * A desk wait (`AgentWait`) as a matter's watch: its message and payment filters (up to five), else none; never its
+ * deadline, which stays the assignment's (`wait_until`: one deadline). Pure.
+ */
 export function watchOfWait(wait: {
   events: readonly WaitFilter[];
   reason: string;
-  until?: string | null;
 }) {
   const triggers = wait.events
     .filter((f) => !f.channels?.includes("places"))
@@ -49,7 +51,6 @@ export function watchOfWait(wait: {
     ends: false,
     expects: wait.reason,
     triggers,
-    ...(wait.until ? { until: wait.until } : {}),
   });
   return triggers.length > 0 && parsed.success ? parsed.data : undefined;
 }

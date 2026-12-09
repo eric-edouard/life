@@ -57,6 +57,7 @@ import {
   endEntryWith,
   openEntry,
   react,
+  recordTold,
 } from "./thread-entries";
 
 // The main session (Ask Life, his decisions of 21 Nov 2026; the study of that day): the registered agent in role
@@ -370,13 +371,15 @@ const steerOf =
     ]);
     const words = wordsOf(next, nextEntry);
     state.words.push(words);
-    const isTaken = await runtime
-      .steer(ref, steeredOf(db, next, nextEntry))
-      .catch(() => false);
+    const steered = steeredOf(db, next, nextEntry);
+    recordTold(db, nextEntry, steered.told);
+    const isTaken = await runtime.steer(ref, steered.text).catch(() => false);
     if (!isTaken) {
-      db.run("update thread_entry set turn_id = null where id = ?", [
-        nextEntry,
-      ]);
+      // Untold too: an ask the turn never took told no card (`postedSinceOf`).
+      db.run(
+        "update thread_entry set turn_id = null, told = '[]' where id = ?",
+        [nextEntry]
+      );
       state.words.splice(state.words.indexOf(words), 1);
     }
     return isTaken;
@@ -497,10 +500,12 @@ async function answerNow(
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
         }
+        const message = messageOf(db, ask, entry);
+        recordTold(db, entry, message.told);
         const run = await runtime.talk(
           mainAgentOf(a),
           isFresh ? null : a.session,
-          `${moved}${isFresh ? carriedOf(db, entry) : ""}${messageOf(db, ask, entry)}`,
+          `${moved}${isFresh ? carriedOf(db, entry) : ""}${message.text}`,
           heard.hear,
           signal
         );

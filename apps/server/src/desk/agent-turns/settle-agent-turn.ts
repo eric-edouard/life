@@ -351,7 +351,7 @@ export const logTurnEnded = (
 
 /**
  * Ends turn `t` once inside the caller's transaction (its caller logs it after the commit, `logTurnEnded`): records usage, settles only the events handed to this turn
- * (`turn_input`) that it took in, keeps as shown the matter steps it was shown when it ended unfailed (else forgets
+ * (`turn_input`) that it took in, its assignment's settled events then gone from the ledger, keeps as shown the matter steps it was shown when it ended unfailed (else forgets
  * them), and runs `settleInTx`. His steered words a refusal applied in the model step it ended on stay queued: it never
  * read them. Returns true only for the single winning terminal transition.
  */
@@ -392,6 +392,11 @@ export function closeTurnInTx(
         t.id,
         refusedAt === null ? null : new Date(refusedAt).toISOString(),
       ]
+    );
+    // A settled event keeps its state on its own row: the ledger forgets the turns it was handed to (#2385).
+    db.run(
+      `delete from turn_input where source = 'event' and turn_id in (select id from turn where assignment_id = ?1) and ref in (select ${eventRefOf("e")} from event e where e.assignment_id = ?1 and (e.consumed_at is not null or e.dropped_at is not null))`,
+      [t.assignment_id]
     );
   }
   options?.settleInTx?.(db, t, outcome);

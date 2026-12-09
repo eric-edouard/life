@@ -9,7 +9,7 @@ import { CORRECTIONS } from "../../memory/memory-files";
 import { Correction } from "../../records/observation";
 import { openDesk } from "../store/desk-writes";
 import { messageOf, steeredOf } from "./main-session-prompt";
-import { react } from "./thread-entries";
+import { react, recordTold } from "./thread-entries";
 
 // Made-up thread entries.
 
@@ -44,7 +44,7 @@ test("his reactions put since his ask before this one reach the next turn as dat
   ]);
   entry("This ask", "2026-12-03T08:00:00.000Z", "", []);
   const line = messageOf(db, { words: "This ask" }, 4)
-    .split("\n")
+    .text.split("\n")
     .find((l) => l.startsWith("His reactions"));
   expect(line).toContain('❤️ on entry 2 ("The plumber comes Tuesday.")');
   expect(line).toContain('👎 on entry 3 ("A late reply from an agent.")');
@@ -130,6 +130,8 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
       "2026-12-02T08:00:00.000Z",
       "Two things."
     );
+    // Its own prompt was told the card from before it.
+    recordTold(db, 1, [old]);
     // Asked before the reply, held until after it: it reached him after the reply.
     const above = await card(
       "2026-12-02T08:05:00.000Z",
@@ -168,7 +170,9 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
     );
     entry("Remind me tomorrow", "2026-12-02T09:05:00.000Z", "");
     setSystemTime(new Date("2026-12-02T09:05:00.000Z"));
-    const lines = messageOf(db, { words: "Remind me tomorrow" }, 4).split("\n");
+    const lines = messageOf(db, { words: "Remind me tomorrow" }, 4).text.split(
+      "\n"
+    );
     const posted = lines.find((l) => l.startsWith("Life posted")) ?? "";
     expect(posted).toContain(nudge);
     expect(posted).toContain("Get the test bakery to confirm");
@@ -181,7 +185,7 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
     expect(posted.indexOf(above)).toBeGreaterThan(posted.indexOf("late reply"));
     expect(posted.indexOf(nudge)).toBeGreaterThan(posted.indexOf(above));
     // Words he sends while a turn runs get the same, from their own entry.
-    const steered = steeredOf(db, { words: "Remind me tomorrow" }, 4);
+    const steered = steeredOf(db, { words: "Remind me tomorrow" }, 4).text;
     expect(steered).toContain(posted);
     // His reaction on a reply his thread hides quotes nothing of it, asked or steered.
     for (const message of [lines.join("\n"), steered]) {
@@ -190,6 +194,53 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
     expect(lines.indexOf(posted)).toBeLessThan(
       lines.findIndex((l) => l.startsWith("His words"))
     );
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("ask-told-cards-once: a card stamped before an ask but written after its prompt is told on the next ask, once", async () => {
+  const db = openDesk(
+    join(mkdtempSync(join(tmpdir(), "life-told-")), "d.sqlite")
+  );
+  const ask = (words: string, at: string) => {
+    setSystemTime(new Date(at));
+    const id = Number(
+      db.run(
+        "insert into thread_entry (asked_at, words, reactions) values (?, ?, '[]')",
+        [at, words]
+      ).lastInsertRowid
+    );
+    const { text, told } = messageOf(db, { words }, id);
+    recordTold(db, id, told);
+    return text;
+  };
+  try {
+    ask("First ask", "2026-12-04T08:00:00.000Z");
+    const a = ask("Ask A", "2026-12-04T09:00:00.000Z");
+    // Stamped a minute before ask A, but written after its prompt was built.
+    setSystemTime(new Date("2026-12-04T09:00:01.000Z"));
+    const { id } = await requestDecision("planner", {
+      context: "A made-up nudge.",
+      deadline: "2026-12-05T09:00:00.000Z",
+      onSilence: "wait",
+      options: [
+        { id: "ok", label: "Nudge them" },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Call the made-up garage?",
+      title: "Call the made-up garage",
+    });
+    recordDelivered(
+      id,
+      { rules: ["test"], verdict: "deliver" },
+      new Date("2026-12-04T08:59:00.000Z")
+    );
+    const b = ask("Ask B", "2026-12-04T10:00:00.000Z");
+    const c = ask("Ask C", "2026-12-04T11:00:00.000Z");
+    expect(a).not.toContain(id);
+    expect(b).toContain(id);
+    expect(c).not.toContain(id);
   } finally {
     setSystemTime();
   }

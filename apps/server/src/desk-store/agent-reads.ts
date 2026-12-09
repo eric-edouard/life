@@ -112,10 +112,10 @@ export function actTurnsOf(
   return acts.map((a) => turnAt.get(a.session, a.at));
 }
 
-/** Whether the queued event `eventId` was handed to a turn. */
+/** Whether the queued event `eventId` was handed to a turn: settled (only a turn it was handed to settles it), or handed to one still open. */
 export const isEventHandedToTurn = (db: Database, eventId: string) =>
   (db
     .query<{ n: number }, [string]>(
-      `select count(*) as n from event where event_id = ? and ${handedCountOf("event")} > 0`
+      `select count(*) as n from event where event_id = ? and (consumed_at is not null or dropped_at is not null or ${handedCountOf("event")} > 0)`
     )
     .get(eventId)?.n ?? 0) > 0;

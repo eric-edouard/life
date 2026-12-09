@@ -182,9 +182,12 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   matter (worker, session, lease, last result).
 - `open_matter` on the desk door replaced `promote` and one-off projects: an agent opens a matter from his ask, goal
   his words verbatim (`said`); it never writes `truth/` and starts no agent.
-- One wake loop: `host/matter-waits.ts` alone tests open matters' watches (`EventFilter`): a narrow ending match closes
-  by code; any other match or a watch's `until` emits one facts-only `matter.woke` (its leased worker, else the
-  observer). `set_wait` writes or clears the matter's `watch`; finish and close clear it. `desk/wakes/matter-net.ts` wakes nothing: it only closes an
+- One wake loop (#2060): a matter whose lease is live is heard by the desk's own polls, its worker's wait plus its
+  watch's triggers and, handled directly, its people (`readMatterWakeFilters`, `wakeFiltersOf` in `desk-store/matter-wake-reads.ts`, also read by `wakesOn` and
+  `unreadLinesOf`; `routeOf` and `queue` make one wake of overlaps). `host/matter-waits.ts` tests every open matter's watch: a narrow ending match closes by
+  code; any other match emits one facts-only `matter.woke`, dropped for a leased matter (its poll heard it) and offered
+  otherwise; a watch's `until` (the model's: `set_wait` writes a watch with no deadline, `wait_until` is the one) wakes
+  its leased worker, else is offered. `set_wait` writes or clears the matter's `watch`; finish and close clear it. `desk/wakes/matter-net.ts` wakes nothing: it only closes an
   assignment whose matter is over (`endAgentsOnOverMatters`); candidates by meaning are `matter-candidates.ts`'s.
 
 ## Every spoken ask ends with something he sees

@@ -25,6 +25,7 @@ import {
 } from "./caretaker/complaint-intake";
 import { pollAnswers } from "./decisions/answer-poll";
 import { gateDecisions } from "./decisions/gate";
+import { recordArrivalHome } from "./decisions/later-home";
 import { tellLiveLifeWork } from "./main-session/life-work-live";
 import { applyThreadDeletions } from "./main-session/main-questions";
 import { compactMainSession } from "./main-session/main-session";
@@ -155,7 +156,8 @@ export async function runSteps(steps: readonly TickStep[]) {
  * 6. his Undo (`stopWithdrawn`, a guard: what he took back is never queued nor woken), his answers (`pollAnswers`)
  *    and hand-backs (`pollHandBacks`), the turns that never began (`endUnbegunTurns`), and what came for the running
  *    turns (`steerRunningTurns`);
- * 7. the turns due (`wakeDue`: a new agent's first turn never waits behind the polls), then the gate on the cards left;
+ * 7. the turns due (`wakeDue`: a new agent's first turn never waits behind the polls), then his arrival home (a Later
+ *    waiting for it) and the gate on the cards left;
  * 8. when the poll is due: each runtime's block, the messages (then the matter wakes, once caught up), the calls that
  *    ended (after the messages, so a chat's messages and its call are one burst), the event channels a wait names,
  *    the T3 threads, Life work he asked to hear about, the assignments whose matter is over for them, the hand-outs
@@ -166,7 +168,7 @@ export async function tick(desk: Desk, isPollDue = true) {
   const people = readPeopleOnce();
   const polls: TickStep[] = [
     ["runtime_blocks", () => writeRuntimeBlocks(desk)],
-    // A message a wait wants gets its `message.received` before watch/news wakes route to leased workers.
+    // The messages are queued before news wakes route: their `alreadySeen` reads what was queued.
     [
       "messages",
       async () => {
@@ -217,6 +219,8 @@ export async function tick(desk: Desk, isPollDue = true) {
     // What came for a running worker turn reaches it now, not at its next wake.
     ["steer", () => steerRunningTurns(desk)],
     ["wake_due", () => wakeDue(desk)],
+    // His Laters that wait for home end at his arrival there, kept before the gate reads them (`laterUntilOf`).
+    ["later_home", () => recordArrivalHome(clock())],
     ["gate", () => gateDecisions(desk)],
     ...(isPollDue ? polls : []),
   ]);

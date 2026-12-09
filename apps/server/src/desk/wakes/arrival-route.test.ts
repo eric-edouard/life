@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, MIN } from "../../core/clock";
 import { type AssignmentRow, queuedEvents } from "../../desk-store/desk-read";
+import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import { MATTER_WOKE, type MatterWake } from "../../host/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/deletions";
@@ -24,7 +25,6 @@ import { advance, asgOf, setup } from "../test-support/test-desk";
 import {
   hasAnsweredOf,
   isOwnPromiseWaitingOf,
-  leasedAssignmentOf,
   matterArrivalFactsOf,
   pollMatterWakes,
   routeMatterWakes,
@@ -160,7 +160,7 @@ test("an arrival of two people resolves each by its ref alone (regression: map's
 });
 
 // Regression case: one-watch-facts-only-wake
-test("one-watch-facts-only-wake: non-ending watch and until wakes route facts-only matter.woke to the leased worker; unleased or parked matters spawn no agent", async () => {
+test("one-watch-facts-only-wake: a leased matter's until routes facts-only matter.woke to its worker, its watch match is the desk poll's; unleased or parked matters spawn no agent", async () => {
   const s = setup();
   const worker = await s.waiting();
   const leasedId = "matter_00000000a101";
@@ -217,49 +217,21 @@ test("one-watch-facts-only-wake: non-ending watch and until wakes route facts-on
     isOwnerHolding: () => false,
     matterNow: (id) => id,
   });
-  expect(res.queued.map((w) => w.eventId)).toEqual([
-    `${leasedId}:watch:msg:whatsapp|m1`,
-    `${leasedId}:until:${at}`,
-  ]);
+  // A watch's match on a leased matter is the desk's own poll's (`readMatterWakeFilters`): dropped here, never twice.
+  expect(res.queued.map((w) => w.eventId)).toEqual([`${leasedId}:until:${at}`]);
   expect(res.unleased.map((w) => w.matter)).toEqual([unleasedId, parkedId]);
   expect(agentIdsOf(s.desk)).toEqual([worker, parkedWorker]);
 
   const queued = queuedEvents(s.desk.db, leasedAsg);
   expect(queued.map((e) => [e.name, e.event_id])).toEqual([
-    [MATTER_WOKE, `${leasedId}:watch:msg:whatsapp|m1`],
     [MATTER_WOKE, `${leasedId}:until:${at}`],
   ]);
   expect(Object.keys(JSON.parse(queued[0]?.payload ?? "")).sort()).toEqual([
     "at",
     "matter",
-    "source",
-    "why",
-  ]);
-  expect(Object.keys(JSON.parse(queued[1]?.payload ?? "")).sort()).toEqual([
-    "at",
-    "matter",
     "until",
     "why",
   ]);
-
-  // Deduplication: if `message.received` already queued raw id `m4` for this worker, `matter.woke` skips it.
-  queue(s.desk.db, "message.received", [
-    { assignment: leasedAsg, eventId: "m4", payload: {} },
-  ]);
-  const dup = routeMatterWakes(
-    s.desk,
-    [
-      {
-        at,
-        eventId: `${leasedId}:watch:msg:whatsapp|m4`,
-        matter: leasedId,
-        source: { at, channel: "whatsapp", sourceRef: "msg:whatsapp|m4" },
-        why: "watch",
-      },
-    ],
-    { isOwnerHolding: () => false, matterNow: (id) => id }
-  );
-  expect(dup.queued).toEqual([]);
 });
 
 // Regression case: one-watch-owner-hold-until-hand-back

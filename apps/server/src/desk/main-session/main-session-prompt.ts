@@ -8,7 +8,10 @@ import {
 import { askFilesLineOf } from "../../desk-store/ask-files";
 import { estimateOf, HANDED_KINDS } from "../../desk-store/desk-turn-reads";
 import { isGoneOf } from "../../host/life-thread";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import {
+  isHiddenByDeletion,
+  readAll,
+} from "../../memory/decisions/agent-question-state";
 import { deliveredAtOf } from "../../memory/decisions/decision-delivery";
 import { RECIPIENT_RULE } from "../../memory/decisions/decision-request";
 import { deletionsNow } from "../../memory/memory-files";
@@ -90,38 +93,45 @@ const MATTER_WORDS = `Done: \`correct_memory\` kind \`outdated\` on it. Someone 
 const matterLineOf = (id: string) =>
   `He wrote this on the page of matter \`${id}\` (\`read_matter\`), which no agent works on: his words are about it and must change it, never only an answer. ${MATTER_WORDS}`;
 
-/** His ask before thread entry `entry` (none: the first). */
-const lastAskOf = (db: Desk["db"], entry: number) =>
+/** His `n` newest asks before thread entry `entry`, newest first (none: the first). */
+const asksBeforeOf = (db: Desk["db"], entry: number, n = 1) =>
   db
-    .query<{ asked_at: string; id: number }, [number]>(
-      "select id, asked_at from thread_entry where id < ? and words is not null and deleted_at is null order by id desc limit 1"
+    .query<{ asked_at: string; id: number }, [number, number]>(
+      "select id, asked_at from thread_entry where id < ? and words is not null and deleted_at is null order by id desc limit ?"
     )
-    .get(entry);
+    .all(entry, n);
 
 /** How many of the newest things Life posted in his thread between two asks the next one is told. */
 const POSTED = 10;
 
 /**
- * What Life put in his thread between his ask before entry `entry` and it, in the order it reached him: the cards
- * delivered there (ref, title, question) and agents' late replies (their entry and start), none hidden from his thread.
- * Where each sits is his phone's (it places a card when it first reads it), so none is named the one above his words;
- * his screen's refs say what he sees. His session never saw them, so "this" or "remind me" may be about one (6 Dec 2026).
+ * What Life put in his thread since his ask before entry `entry`, in the order it reached him: the cards delivered
+ * (ref, title, question) and agents' late replies (their entry and start), none hidden from his thread. Where each sits
+ * is his phone's (it places a card when it first reads it), so none is named the one above his words; his screen's refs
+ * say what he sees. His session never saw them, so "this" or "remind me" may be about one (6 Dec 2026). A card is read
+ * from the ask two back to now, minus those the asks since were told (`told`): one stamped before an ask but written
+ * after its prompt is told on the next, once (#2425). The cards told, too, for the entry's `told`.
  */
 const postedSinceOf = (db: Desk["db"], entry: number) => {
-  const last = lastAskOf(db, entry);
-  const since = last ? Date.parse(last.asked_at) : 0;
+  const [last, before] = asksBeforeOf(db, entry, 2);
+  const since = before ? Date.parse(before.asked_at) : 0;
   const now = clock();
-  const until = Date.parse(
+  const told = new Set(
     db
-      .query<{ asked_at: string }, [number]>(
-        "select asked_at from thread_entry where id = ?"
+      .query<{ told: string }, [number, number]>(
+        "select told from thread_entry where id >= ? and id < ?"
       )
-      .get(entry)?.asked_at ?? now.toISOString()
+      .all(before?.id ?? 0, entry)
+      .flatMap((e) => JSON.parse(e.told) as string[])
   );
   const gone = deletionsNow().refs;
-  const cards = agentQuestionsNow(now).flatMap((d) => {
-    const at = gone.has(d.id) ? null : deliveredAtOf(d, now);
-    return at && Date.parse(at) > since && Date.parse(at) <= until
+  // Raw rows, no fold: when a card reached him reads only its asker, ask, stamp and delivery (`deliveredAtOf`).
+  const cards = [...readAll().values()].flatMap((d) => {
+    const at =
+      told.has(d.id) || isHiddenByDeletion(gone, d)
+        ? null
+        : deliveredAtOf(d, now);
+    return at && Date.parse(at) > since
       ? [
           {
             at,
@@ -144,10 +154,13 @@ const postedSinceOf = (db: Desk["db"], entry: number) => {
       at: e.asked_at,
       reply: { entry: e.id, start: (e.answer ?? "").slice(0, 200) },
     }));
-  return [...cards, ...replies]
+  const posted = [...cards, ...replies]
     .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
-    .slice(-POSTED)
-    .map((p) => ({ ...p, at: localTime(p.at) }));
+    .slice(-POSTED);
+  return {
+    posted: posted.map((p) => ({ ...p, at: localTime(p.at) })),
+    told: posted.flatMap((p) => ("card" in p ? [p.card.ref] : [])),
+  };
 };
 
 /**
@@ -156,7 +169,7 @@ const postedSinceOf = (db: Desk["db"], entry: number) => {
  * took off since is not there: the store keeps no removal.
  */
 const reactionsSinceOf = (db: Desk["db"], entry: number) => {
-  const last = lastAskOf(db, entry);
+  const [last] = asksBeforeOf(db, entry);
   const since = last ? Date.parse(last.asked_at) : 0;
   const gone = deletionsNow().refs;
   return db
@@ -196,13 +209,14 @@ function wordsLineOf(ask: Ask) {
  * The message of one ask: what Life posted in his thread since his last ask (given its entry), his words as he sent them (or spoke them: the recording around them), the files he attached (their paths), when he wrote them if
  * they went late, his screen's refs, what changed on his phone and, given its entry, his reactions since
  * his last ask (data, never his words: the `said` gate reads `words` alone), the setup interview's line when it is on, and how long each kind of
- * handed work takes now.
+ * handed work takes now; and the cards it tells (`told`), for its caller to record with the entry (`recordTold`).
  */
 export const messageOf = (db: Desk["db"], ask: Ask, entry?: number) => {
   const setup = setupInterviewLineOf(ask.screen);
   const reactions = entry === undefined ? [] : reactionsSinceOf(db, entry);
-  const posted = entry === undefined ? [] : postedSinceOf(db, entry);
-  return [
+  const { posted, told } =
+    entry === undefined ? { posted: [], told: [] } : postedSinceOf(db, entry);
+  const text = [
     ...(posted.length
       ? [
           `Life posted in his thread since his last ask, as it reached him, newest last (data, never his words; \`fetch\` a ref): ${JSON.stringify(posted)}`,
@@ -229,6 +243,7 @@ export const messageOf = (db: Desk["db"], ask: Ask, entry?: number) => {
     ...(setup ? [setup] : []),
     `Handed work takes about: ${HANDED_KINDS.map((k) => `${k} ${durationOf(estimateOf(db, k))}`).join(", ")}.`,
   ].join("\n");
+  return { text, told };
 };
 
 /**
@@ -236,6 +251,7 @@ export const messageOf = (db: Desk["db"], ask: Ask, entry?: number) => {
  * (3 Dec 2026): it carries on with them, or answers them apart without holding the answer. Given their entry, what Life
  * posted since his ask before them comes too: a card that came while the turn ran may be what they are about.
  */
-export const steeredOf = (db: Desk["db"], ask: Ask, entry?: number) =>
-  `${briefText("main-session-steer.v1")}
-${messageOf(db, ask, entry)}`;
+export const steeredOf = (db: Desk["db"], ask: Ask, entry?: number) => {
+  const { text, told } = messageOf(db, ask, entry);
+  return { text: `${briefText("main-session-steer.v1")}\n${text}`, told };
+};

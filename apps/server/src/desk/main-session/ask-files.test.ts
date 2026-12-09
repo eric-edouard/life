@@ -276,14 +276,14 @@ test("the answering agent gets each file's path, in his order, and his words alo
     photo(a),
     { id: b, name: "lease.pdf", type: "application/pdf" },
   ];
-  const withWords = messageOf(db, { files, words: "Which is better?" });
+  const withWords = messageOf(db, { files, words: "Which is better?" }).text;
   expect(withWords).toContain(
     'His words, through Ask Life: "Which is better?"'
   );
   expect(withWords).toContain(
     `1. "beach.jpg" (image/jpeg) at ${askFilePathOf(a)}; 2. "lease.pdf" (application/pdf) at ${askFilePathOf(b)}`
   );
-  expect(messageOf(db, { files })).toContain("He sent files alone");
+  expect(messageOf(db, { files }).text).toContain("He sent files alone");
 });
 
 test("a sweep with nothing deleted, uploaded or due since its last reads no file; an entry blanked since still frees its bytes (#2307)", async () => {

@@ -66,8 +66,6 @@ export interface AssignmentRow {
   opened_by: OpenedBy;
   /** How it closed, in the agent's words (`finish`) or the desk's ("its matter is done"); null for one never started. */
   outcome: string | null;
-  plan_done: number | null;
-  plan_total: number | null;
   /** His words when he gave it, when he did. */
   said: string | null;
   wait_events: string;
@@ -441,14 +439,19 @@ export const readCursor = (db: Database, name: string) =>
 export const handedCountOf = (e: string) =>
   `(select count(*) from turn_input i join turn t on t.id = i.turn_id where i.source = 'event' and i.ref = ${eventRefOf(e)} and t.assignment_id = ${e}.assignment_id)`;
 
-/** An assignment's bound refs: legacy `anchor` rows when present, else `[matter_id]` when bound to a matter, else `[]`. */
-export const anchorsOf = (db: Database, id: string) =>
+/** The standing intention assignment `id` was opened on (its `ins_…` anchor), or undefined: its matter is its `matter_id`. */
+export const intentionOf = (db: Database, id: string) =>
   db
     .query<{ step: string }, [string]>(
-      "select step from (select step, rowid as ord from anchor where assignment_id = ?1 union all select matter_id as step, 0 as ord from assignment where id = ?1 and matter_id is not null and not exists (select 1 from anchor where assignment_id = ?1)) order by ord"
+      "select step from anchor where assignment_id = ? and step like 'ins\\_%' escape '\\' order by rowid limit 1"
     )
-    .all(id)
-    .map((r) => r.step);
+    .get(id)?.step;
+
+/** Whether `s` is its agent's own assignment: no matter, no intention. */
+export const isOwnAssignmentOf = (
+  db: Database,
+  s: Pick<AssignmentRow, "id" | "matter_id">
+) => !s.matter_id && intentionOf(db, s.id) === undefined;
 
 /** The open assignment on the matter he chose, by its id (`matter_id`), if one is. */
 export const openAssignmentOfMatter = (db: Database, matter: string) =>

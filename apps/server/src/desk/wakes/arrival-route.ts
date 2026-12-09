@@ -2,13 +2,7 @@ import { clock, daysBefore, HOUR } from "../../core/clock";
 import { SourceName } from "../../core/names";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
-import {
-  type AssignmentRow,
-  agentOf,
-  openAssignmentOfMatter,
-  openAssignments,
-} from "../../desk-store/desk-read";
-import { matterWorkOf } from "../../desk-store/move-read";
+import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import type { ArrivalFacts } from "../../events/events";
 import {
   MATTER_WOKE,
@@ -83,16 +77,6 @@ export const isOwnPromiseWaitingOf = (
   events.find((e) => e.id === f.id)?.fromMe === true &&
   now.getTime() < Date.parse(f.at) + waitHours * HOUR;
 
-/** Extracts the raw message id from a canonical `msg:<source>|<id>` sourceRef (or returns the bare ref). */
-const rawMessageIdOf = (sourceRef: string | undefined) => {
-  if (!sourceRef) {
-    return;
-  }
-  const raw = sourceRef.startsWith("msg:") ? sourceRef.slice(4) : sourceRef;
-  const bar = raw.indexOf("|");
-  return bar >= 0 ? raw.slice(bar + 1) : raw;
-};
-
 /** Facts-only arrival projection from a `Matter` (never passes message words into Desk wakes). */
 export function matterArrivalFactsOf(
   m: Matter,
@@ -137,44 +121,10 @@ export function matterArrivalFactsOf(
 }
 
 /**
- * The active open assignment holding `matterId`'s live `matter_work` lease (`lease !== "parked"`), or undefined when
- * unleased or parked. Resolves folded matter ids through `matterNow`.
- */
-export function leasedAssignmentOf(
-  db: Desk["db"],
-  matterId: string,
-  matterNow: (id: string) => string = (id) => id
-): AssignmentRow | undefined {
-  const canonical = matterNow(matterId);
-  const work = matterWorkOf(db, canonical) ?? matterWorkOf(db, matterId);
-  if (work?.lease === "parked") {
-    return;
-  }
-  const direct =
-    openAssignmentOfMatter(db, canonical) ??
-    openAssignments(db).find(
-      (s) => s.matter_id && matterNow(s.matter_id) === canonical
-    );
-  if (!direct) {
-    return;
-  }
-  return agentOf(db, direct.agent_id)?.status === "active" ? direct : undefined;
-}
-
-/** Whether `agentId` already received an event with `rawId` (e.g. `message.received`), preventing double-wakes. */
-const hasAgentEvent = (db: Desk["db"], agentId: string, rawId: string) =>
-  Boolean(
-    db
-      .query<{ n: number }, [string, string]>(
-        "select 1 as n from event e join assignment s on s.id = e.assignment_id where e.event_id = ?1 and s.agent_id = ?2 limit 1"
-      )
-      .get(rawId, agentId)
-  );
-
-/**
  * Routes facts-only `MatterWake`s to the active worker holding each matter's `matter_work` lease (`matter.woke`):
- * skips owner-held matters (`isOwnerHolding`), skips duplicate raw message ids already queued for that worker, and
- * leaves unleased matters for cheap observer re-read / `handOutNext`.
+ * skips owner-held matters (`isOwnerHolding`), drops a watch's match on a leased matter (the desk's own polls heard it:
+ * `readMatterWakeFilters`, #2060), routes its `until` and news, and leaves unleased matters for cheap observer re-read /
+ * `handOutNext`.
  */
 export function routeMatterWakes(
   desk: Desk,
@@ -203,8 +153,7 @@ export function routeMatterWakes(
         unleased.push(w);
         continue;
       }
-      const rawId = rawMessageIdOf(w.source?.sourceRef);
-      if (rawId && hasAgentEvent(desk.db, s.agent_id, rawId)) {
+      if (w.why === "watch") {
         continue;
       }
       const { eventId, ...payload } = w;

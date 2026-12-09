@@ -4,10 +4,13 @@ import { errorOf } from "../../core/log-line";
 import {
   type AssignmentRow,
   assignmentOfDecision,
-  filtersOf,
   openAssignments,
   readCursor,
 } from "../../desk-store/desk-read";
+import {
+  readMatterWakeFilters,
+  wakeFiltersOf,
+} from "../../desk-store/matter-wake-reads";
 import {
   callFilterOf,
   callMatchableOf,
@@ -81,7 +84,7 @@ function sentByAssignmentOf(
 }
 
 /**
- * Reads the new messages once and queues each for one open assignment of each agent waiting for it
+ * Reads the new messages once and queues each for one open assignment of each agent waiting for it (`wakeFiltersOf`)
  * (`message.received`, `routeOf`), in the transaction that saves the cursor: delivered at least once, never twice. With
  * none open, nothing is read, and the next read starts at that time. Whether it has caught up (no message left unread):
  * only then does `pollMatterWakes` route matter wakes.
@@ -94,8 +97,9 @@ export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
     return true;
   }
   const people = await readPeopleNow();
+  const extra = readMatterWakeFilters(db, assignments);
   const matchers = assignments.flatMap((a) =>
-    filtersOf(a).flatMap((f) => {
+    wakeFiltersOf(a, extra).flatMap((f) => {
       const isMatch = matcherOf(f, people);
       return isMatch ? [{ id: a.id, isMatch, since: a.opened_at }] : [];
     })
@@ -184,7 +188,8 @@ export async function pollCalls(
       matchable: callMatchableOf(call),
       payload: call,
     })),
-    callFilterOf
+    callFilterOf,
+    readMatterWakeFilters(db, assignments)
   ).filter((w) => !isHandedTo.get(w.eventId, w.assignment));
   try {
     const heard = new Map(
@@ -232,7 +237,8 @@ function channelReadsIn(db: Desk["db"]) {
 export async function pollChannels(desk: Desk, readPeopleNow: ReadPeople) {
   const { db } = desk;
   const assignments = openAssignments(db);
-  const filters = assignments.flatMap(filtersOf);
+  const extra = readMatterWakeFilters(db, assignments);
+  const filters = assignments.flatMap((s) => wakeFiltersOf(s, extra));
   const reads = channelReadsIn(db);
   const t = clock().getTime();
   for (const c of desk.channels ?? EVENT_CHANNELS) {
@@ -260,7 +266,14 @@ export async function pollChannels(desk: Desk, readPeopleNow: ReadPeople) {
     try {
       const events = await c.read(t, naming, people);
       reads.set(c.name, { at: t });
-      const wakes = agentWakesOf(db, assignments, people, events);
+      const wakes = agentWakesOf(
+        db,
+        assignments,
+        people,
+        events,
+        undefined,
+        extra
+      );
       queue(db, c.event, wakes);
     } catch (error) {
       const why = errorOf(error);
@@ -270,13 +283,14 @@ export async function pollChannels(desk: Desk, readPeopleNow: ReadPeople) {
   }
 }
 
-/** The lines a wake of assignment `s` carries for each channel its wait names that cannot be read now: since when, and why. */
+/** The lines a wake of assignment `s` carries for each channel it hears (`wakeFiltersOf`) that cannot be read now: since when, and why. */
 export const unreadLinesOf = (
   db: Desk["db"],
-  s: Pick<AssignmentRow, "wait_events">
+  s: Pick<AssignmentRow, "id" | "matter_id" | "wait_events">
 ) => {
   const reads = channelReadsIn(db);
-  return [...new Set(filtersOf(s).flatMap((f) => f.channels ?? []))].flatMap(
+  const filters = wakeFiltersOf(s, readMatterWakeFilters(db, [s]));
+  return [...new Set(filters.flatMap((f) => f.channels ?? []))].flatMap(
     (name) => {
       const r = reads.get(name);
       return r?.failedSince

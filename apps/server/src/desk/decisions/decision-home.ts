@@ -1,7 +1,8 @@
 import {
   type AssignmentRow,
-  anchorsOf,
   assignmentOf,
+  intentionOf,
+  isOwnAssignmentOf,
   openAssignments,
   standingAgents,
 } from "../../desk-store/desk-read";
@@ -29,15 +30,11 @@ function isMovedAwayOf(
   });
 }
 
-/** Resolves an open assignment's matter from `byId` (direct `matter_id`) first, else legacy anchors. */
+/** An assignment's matter in the book: its `matter_id`, found by id or, a lone step's `obs_…`, by its step. */
 const assignmentMatterOf = (
-  db: Desk["db"],
   a: AssignmentRow,
-  byId: ReadonlyMap<string, MatterView>,
   find: (steps: readonly string[], prefer?: string) => MatterView | undefined
-) =>
-  (a.matter_id ? byId.get(a.matter_id) : undefined) ??
-  find(anchorsOf(db, a.id), a.matter_id ?? undefined);
+) => (a.matter_id ? find([a.matter_id], a.matter_id) : undefined);
 
 /** Resolves the assignment and matter when `given` is explicitly provided (`decisionHomeOf`). */
 function resolveGivenHome(
@@ -49,8 +46,7 @@ function resolveGivenHome(
 ) {
   const byId = new Map(openBook.map((w) => [w.id, w]));
   const find = matterFinderOf(openBook);
-  const ofAssignment = (a: AssignmentRow) =>
-    assignmentMatterOf(db, a, byId, find);
+  const ofAssignment = (a: AssignmentRow) => assignmentMatterOf(a, find);
   const mine = [s, ...openAssignments(db).filter((a) => a.id !== s.id)]
     .filter((a) => a.agent_id === s.agent_id)
     .map((a) => ({ a, w: ofAssignment(a) }));
@@ -61,9 +57,7 @@ function resolveGivenHome(
       w?.steps.some((x) => x.ref === given)
   );
   const v = held?.w ?? byId.get(given) ?? find([given]);
-  const own = mine.find(
-    (m) => !m.a.matter_id && anchorsOf(db, m.a.id).length === 0
-  )?.a;
+  const own = mine.find((m) => isOwnAssignmentOf(db, m.a))?.a;
   const isTakenBy = (w: MatterView) =>
     !isMovedAwayOf(db, s.agent_id, (a) => ofAssignment(a)?.id === w.id) &&
     agentForMatterOf(standingAgents(db), truth)(w) === s.agent_id;
@@ -81,7 +75,7 @@ function resolveGivenHome(
 
 /**
  * Where agent `s.agent_id`'s card on `given` goes (his rule of 21 Nov 2026: on any matter it holds): its open assignment
- * on the subject's matter (direct `matter_id`, else legacy anchors), else, on one it takes (`agentForMatterOf`), its
+ * on the subject's matter (its `matter_id`), else, on one it takes (`agentForMatterOf`), its
  * own; none given, `s`, on its matter's id.
  */
 export async function decisionHomeOf(
@@ -89,8 +83,8 @@ export async function decisionHomeOf(
   s: AssignmentRow,
   given?: string
 ) {
-  const anchors = anchorsOf(db, s.id);
-  if (given === undefined && !s.matter_id && anchors.length === 0) {
+  const intention = intentionOf(db, s.id);
+  if (given === undefined && !s.matter_id && intention === undefined) {
     return { home: s };
   }
   const people = await readPeople();
@@ -100,8 +94,11 @@ export async function decisionHomeOf(
   if (given !== undefined) {
     return resolveGivenHome(db, s, given, openBook, people.truth);
   }
-  const byId = new Map(openBook.map((w) => [w.id, w]));
-  const m = assignmentMatterOf(db, s, byId, matterFinderOf(openBook));
-  const id = m?.id ?? s.matter_id ?? undefined;
-  return { home: s, matter: id, subject: id ?? anchors[0] };
+  // Its matter, or the matter holding its intention as a step.
+  const ref = s.matter_id ?? intention;
+  const found = ref
+    ? matterFinderOf(openBook)([ref], s.matter_id ?? undefined)
+    : undefined;
+  const id = found?.id ?? s.matter_id ?? undefined;
+  return { home: s, matter: id, subject: id ?? intention };
 }
