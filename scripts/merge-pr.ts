@@ -11,6 +11,8 @@ import { checkRetiringDiff, parseRetiringList } from "./retiring";
 
 export interface PrMergeInput {
   body: string;
+  /** GitHub's own parse of what the PR closes (body forms and the sidebar). */
+  closingIssues?: string[];
   files: string[];
   headRefOid: string;
   isOpenIssue: (id: string) => boolean;
@@ -45,7 +47,7 @@ const INLINE_CODE = /`[^`]*`/g;
 const ISSUE_REF = /#(\d+)\b/g;
 const PARENT_EPIC = /\b(?:Part of|Refs|Epic):?\s+#(\d+)\b/gi;
 const CLOSING_REF =
-  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)\b/gi;
+  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:[\w.-]+\/[\w.-]+#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/|#)(\d+)\b/gi;
 const DEFERRAL_LABEL =
   /^\s*(?:[-*]\s*)?(?:\*\*)?(Follow[- ]?ups?|Leftovers?|Not done|Deferred|Out[- ]of[- ]scope|Later|Next steps?)(?:\*\*)?\s*:/i;
 
@@ -143,11 +145,15 @@ function checkVerdict(
 
 function checkClosingRefs(refs: Set<string>, input: PrMergeInput): string[] {
   return [...refs].flatMap((id) => {
+    const body = input.issueBody?.(id);
+    if (body === null) {
+      return [`PR closes #${id}, which could not be read; refusing`];
+    }
     const why = [
       ...(input.retiringIssues?.has(Number(id))
         ? ["has entries in scripts/retiring.json"]
         : []),
-      ...(findUntickedCheckboxes(input.issueBody?.(id) ?? "").length > 0
+      ...(findUntickedCheckboxes(body ?? "").length > 0
         ? ["has unticked checkboxes"]
         : []),
     ];
@@ -162,9 +168,10 @@ function checkClosingRefs(refs: Set<string>, input: PrMergeInput): string[] {
 export function checkPrForMerge(input: PrMergeInput): string[] {
   const lines = unfencedLines(input.body);
   const flat = lines.map((l) => l.text.replace(INLINE_CODE, "")).join("\n");
-  const closingRefs = new Set(
-    [...flat.matchAll(CLOSING_REF)].map((m) => m[1] ?? "")
-  );
+  const closingRefs = new Set([
+    ...[...flat.matchAll(CLOSING_REF)].map((m) => m[1] ?? ""),
+    ...(input.closingIssues ?? []),
+  ]);
   const parents = new Set([
     ...closingRefs,
     ...[...flat.matchAll(PARENT_EPIC)].map((m) => m[1] ?? ""),
@@ -261,22 +268,32 @@ function fetchRetiringAt(ref: string): string | null {
 function main() {
   const args = process.argv.slice(2);
   const checkOnly = args.includes("--check-only");
-  const [pr, ...mergeArgs] = args.filter((a) => a !== "--check-only");
-  if (!pr || pr.startsWith("-")) {
-    console.error(
-      "Usage: tools/merge-pr.sh <pr> [--check-only] [gh merge args...]"
-    );
+  const [pr, ...extra] = args.filter((a) => a !== "--check-only");
+  // The door writes the squash commit itself: a caller's --body or a branch commit can't carry a closing keyword.
+  if (!pr || pr.startsWith("-") || extra.length > 0) {
+    console.error("Usage: tools/merge-pr.sh <pr> [--check-only]");
     process.exit(2);
   }
   const data = JSON.parse(
-    gh("pr", "view", pr, "--json", "baseRefName,body,headRefOid,number,url")
+    gh(
+      "pr",
+      "view",
+      pr,
+      "--json",
+      "baseRefName,body,closingIssuesReferences,headRefOid,number,title,url"
+    )
   ) as {
     baseRefName?: string;
     body?: string;
+    closingIssuesReferences?: { number: number }[];
     headRefOid?: string;
     number?: number;
+    title?: string;
     url?: string;
   };
+  const closingIssues = (data.closingIssuesReferences ?? []).map((i) =>
+    String(i.number)
+  );
   if (!(data.number && data.headRefOid)) {
     console.error(`gh pr view ${pr} returned no PR number or headRefOid`);
     process.exit(1);
@@ -294,7 +311,7 @@ function main() {
   const body = data.body ?? "";
   const touchesRetiring = files.includes("scripts/retiring.json");
   const baseRaw =
-    touchesRetiring || CLOSING_REF.test(body)
+    touchesRetiring || closingIssues.length > 0 || CLOSING_REF.test(body)
       ? fetchRetiringAt(data.baseRefName || "main")
       : null;
   CLOSING_REF.lastIndex = 0;
@@ -329,6 +346,7 @@ function main() {
   };
   const errors = checkPrForMerge({
     body,
+    closingIssues,
     files,
     headRefOid: data.headRefOid,
     isOpenIssue: (id) => readIssue(id).isOpen,
@@ -345,9 +363,13 @@ function main() {
       "pr",
       "merge",
       pr,
+      "--squash",
+      "--subject",
+      `${data.title ?? ""} (#${data.number})`,
+      "--body",
+      "",
       "--match-head-commit",
       data.headRefOid,
-      ...mergeArgs,
     ],
     { stdio: ["inherit", "inherit", "inherit"] }
   );

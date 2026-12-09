@@ -15,6 +15,7 @@ const check = (
 ) =>
   checkPrForMerge({
     body,
+    closingIssues: opts.closingIssues,
     files: opts.files ?? ["apps/server/src/a.ts"],
     headRefOid: HEAD,
     isOpenIssue: opts.isOpenIssue ?? ALL_OPEN,
@@ -135,6 +136,22 @@ test("deferral labels require open non-epic issues; ordinary prose passes", () =
   expect(
     check(validBody("Follow-up: x (#2901)"), { isOpenIssue: () => false })[0]
   ).toContain("not an open issue");
+});
+
+test("every closing form is guarded, and an unreadable closed issue refuses", () => {
+  const guarded = { retiringIssues: new Set([2881]) };
+  for (const body of [
+    "Fixes acme/life#2881",
+    "Closes https://github.com/acme/life/issues/2881",
+  ]) {
+    expect(check(validBody(body), guarded)[0]).toContain("retiring.json");
+  }
+  expect(
+    check(validBody(), { ...guarded, closingIssues: ["2881"] })[0]
+  ).toContain("retiring.json");
+  expect(
+    check(validBody("Fixes #2900"), { issueBody: () => null })[0]
+  ).toContain("could not be read");
 });
 
 test("closing keywords refuse guarded epics, count as parent refs, and retiring diff guards max", () => {
