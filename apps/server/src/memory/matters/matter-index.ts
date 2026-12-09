@@ -12,7 +12,7 @@ import {
 import { dirname, join } from "node:path";
 import { parseLineAt, readFileStamp } from "../../core/files";
 import { digest } from "../../core/hash";
-import { withSyncLock } from "../../core/lock";
+import { SyncLockTimeout, withSyncLock } from "../../core/lock";
 import { openWritable } from "../../core/sqlite";
 import {
   MatterEvent,
@@ -601,11 +601,7 @@ function syncAndRead<T>(
       busyMs
     );
   } catch (e) {
-    if (
-      matchesSqlite(BUSY_SQLITE, e) ||
-      (e instanceof Error &&
-        e.message === `lock held for ${busyMs} ms: ${index}.lock`)
-    ) {
+    if (matchesSqlite(BUSY_SQLITE, e) || e instanceof SyncLockTimeout) {
       return fallbackRead(d, file, fallback);
     }
     throw e;

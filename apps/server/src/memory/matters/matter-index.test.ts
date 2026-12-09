@@ -754,3 +754,25 @@ test("matter-index-log-vanished-under-lock: a log lost while acquiring the lock 
     lock.mockRestore();
   }
 });
+
+// Regression case: matter-index-typed-lock-timeout
+test("matter-index-typed-lock-timeout: fallback depends on the error type, never its message", async () => {
+  const s = setup();
+  s.open(A);
+  const locks = await import("../../core/lock");
+  const lock = spyOn(locks, "withSyncLock").mockImplementation(() => {
+    throw new locks.SyncLockTimeout("unrelated timeout wording");
+  });
+  try {
+    expect(readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)?.id).toBe(A);
+    const message = `lock held for 10000 ms: ${s.index}.lock`;
+    lock.mockImplementation(() => {
+      throw new Error(message);
+    });
+    expect(() =>
+      readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)
+    ).toThrow(message);
+  } finally {
+    lock.mockRestore();
+  }
+});

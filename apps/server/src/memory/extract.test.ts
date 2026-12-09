@@ -9,6 +9,7 @@ import {
   byDays,
   closedConversations,
   continuedFrom,
+  earliestInputAtOf,
   groupsOf,
   isReadable,
   lanesOf,
@@ -746,4 +747,31 @@ test("a chat whose content changed back to what an earlier reading read is read 
   expect(
     toExtract([bare(ab)], verdicts, standing, "memory-extract.v1").pending
   ).toHaveLength(0);
+});
+
+// Regression case: extract-earliest-input-instant
+test("extract-earliest-input-instant: the shared bound uses numeric unit and message instants, and has none for empty inputs", () => {
+  const late = built("unit_0000000000a1", {
+    start: "2026-12-01T08:00:00-05:00",
+  });
+  const early = built("unit_0000000000a2", {
+    start: "2026-12-01T15:00:00+07:00",
+  });
+  expect(earliestInputAtOf([late, early])).toBe(
+    Date.parse("2026-12-01T08:00:00Z")
+  );
+  expect(earliestInputAtOf([early, late])).toBe(
+    Date.parse("2026-12-01T08:00:00Z")
+  );
+  early.messages.push({
+    at: "2026-12-01T02:30:00-04:00",
+    fromMe: false,
+    id: "earlier-message",
+    sender: "person:sam",
+    text: "Please confirm",
+  });
+  expect(earliestInputAtOf([late, early])).toBe(
+    Date.parse("2026-12-01T06:30:00Z")
+  );
+  expect(earliestInputAtOf([])).toBeUndefined();
 });

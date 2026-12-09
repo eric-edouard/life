@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { clock, daysBefore } from "../core/clock";
+import { daysBefore, iso } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { packed } from "../core/lists";
 import { isPromptVersion } from "../models/prompt-parts";
@@ -466,6 +466,21 @@ export function matterConfirmedUnitIds(
   );
 }
 
+/** Earliest unit or message instant in these inputs, comparing offsets as instants; none for empty inputs. */
+export function earliestInputAtOf(
+  inputs: readonly Built[]
+): number | undefined {
+  let earliest: number | undefined;
+  for (const b of inputs) {
+    const from = b.messages.reduce(
+      (at, m) => Math.min(at, Date.parse(m.at)),
+      Date.parse(b.unit.start)
+    );
+    earliest = earliest === undefined ? from : Math.min(earliest, from);
+  }
+  return earliest;
+}
+
 /** Extracts the kept units of `evidence` (its window, `gather`) not read yet by this prompt. */
 export async function extract(evidence: Evidence) {
   const step = await begin(
@@ -496,14 +511,7 @@ export async function extract(evidence: Evidence) {
   // The readings that stand, as the facts shown were judged by (`isCurrent`): the cache and continuation read them too.
   const { standing } = statusInputs;
   const rereads = rereadAt(corrections, written);
-  const from = inWindow.reduce(
-    (earliest, b) =>
-      b.messages.reduce(
-        (earliestMessage, m) => Math.min(earliestMessage, Date.parse(m.at)),
-        Math.min(earliest, Date.parse(b.unit.start))
-      ),
-    Number.POSITIVE_INFINITY
-  );
+  const from = earliestInputAtOf(inWindow) ?? now.getTime();
   const { demoted, isRead, kept, pending, stale } = toExtract(
     inWindow,
     verdicts,
@@ -511,9 +519,7 @@ export async function extract(evidence: Evidence) {
     EXTRACT_PROMPT,
     rereads,
     new Set([
-      ...readConfirmedArrivals(
-        inWindow.map((b) => b.unit.start).sort()[0] ?? clock().toISOString()
-      ).map((a) => a.unit),
+      ...readConfirmedArrivals(iso(from)).map((a) => a.unit),
       ...matterConfirmedUnitIds(
         inWindow,
         inWindow.length ? readMattersSinceIndexed(from) : []
