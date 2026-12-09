@@ -43,6 +43,7 @@ test("desk-re-point-clears-left-watch: a re-point clears the previous matter's w
     kind: "watch",
     matterId: left,
     watch: {
+      ends: false,
       expects: "The roofer's quote",
       triggers: [{ chat: "chat-roofer", from_me: false }],
     },
