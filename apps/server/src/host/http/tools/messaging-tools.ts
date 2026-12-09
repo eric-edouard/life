@@ -92,7 +92,7 @@ export function messagingToolsOf(
       name: "read_chat_list",
       run: (a) => readList(a),
       says: [
-        'His token only. His chats on every app but mail, as Messaging lists them. Fields: `fetch("ask/read_chat_list")`.',
+        "His chats on every app but mail, as Messaging lists them.",
         "His chats on every messaging app but mail, newest first (pinned first), as the Messaging tab lists them: each row's last message, unread, marks and open draft; `networkReach` per app. `merged`: one row per person. Paged by `earlier`. With no messaging source on: no chats.",
       ],
       surfaces: ["connector"],
@@ -118,7 +118,7 @@ export function messagingToolsOf(
         };
       },
       says: [
-        "His token only. One chat's messages, or one person's chats merged. Fields: `fetch(\"ask/read_chat_page\")`.",
+        "One chat's messages, or one person's chats merged.",
         "One chat's messages (`chat`), or one person's 1:1 chats merged (`person`), newest first, before or after a cursor or `around` a message: text, files (as tokens for `/chat-files`), reactions, replies, edits, deletions by their sender, calls, read points, the chat's Life-only marks (a merged page's folded) and its open draft.",
       ],
       surfaces: ["connector"],
@@ -140,7 +140,7 @@ export function messagingToolsOf(
           versions: chatVersionsShownOf(source, id, versions, deps.deletions()),
         });
       },
-      says: "His token only. An edited chat message's texts, oldest first.",
+      says: "An edited chat message's texts, oldest first.",
       surfaces: ["connector"],
     }),
     connectorTool({
@@ -208,7 +208,7 @@ export function messagingToolsOf(
         };
       },
       says: [
-        'His token only. Searches his chat messages. Fields: `fetch("ask/search_chat_messages")`.',
+        "Searches his chat messages.",
         "His chat messages holding every word of `q`, newest first, each with its chat and a snippet (matches between \\u0002 and \\u0003), and up to 5 chats named like `q`. Narrow by `sources` or one `chat`; page by `earlier`.",
       ],
       surfaces: ["connector"],
@@ -229,7 +229,7 @@ export function messagingToolsOf(
           messagingOf
         ),
       says: [
-        'His token only. Life-only chat marks: pin, mute, archive, hide. Fields: `fetch("ask/change_chat_marks")`.',
+        "Life-only chat marks: pin, mute, archive, hide.",
         "On his tap. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify`. Exactly one scope. Each mark is one line in his action log naming the app.",
       ],
       surfaces: ["connector"],

@@ -38,7 +38,7 @@ export const OPEN_MAC_STEP = sharedWrite({
     return opened;
   },
   says: [
-    'His token only: open a Mac step on his Mac; more: `fetch("ask/open_mac_step")`.',
+    "Open a Mac step on his Mac.",
     "Open one Mac step on his Mac: `step`, a step's `id` as `read_settings`' `macSteps` give it (with its status: `done`, `needed`, `waiting`, `broken`). Its pane opens there (Life's setup window, or System Settings for a permission) with a notification, in case his Mac is locked; the step then reads `waiting` until its status changes. It changes nothing itself: he takes the key or sign-in on his Mac. Never take a key, a password or a sign-in in words: say it is a Mac step and open it. Returns `{id, status}`.",
   ],
 });
@@ -93,7 +93,7 @@ export const REVOKE_PAIRED_APP = sharedWrite({
     return Promise.resolve(revoked);
   },
   says: [
-    'His token only, after his "Are you sure?": revoke a paired app; more: `fetch("ask/revoke_paired_app")`.',
+    'After his "Are you sure?": revoke a paired app.',
     "Revoke one of his paired apps: `client`, as `read_settings`' `pairedApps` give it (`name`, `agent` for an agent's pairing, `isPhone`). Its tokens are refused from its next call, it never refreshes again, and a phone's link to his Mac ends at its next connection; pairing it again takes a new code on his Mac (a Mac step). The connector only: his confirming tap (`confirmed`). Ask Life only: on typed words, never spoken. Returns `{client, name, revoked}`.",
   ],
 });
