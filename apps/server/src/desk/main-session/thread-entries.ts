@@ -106,12 +106,6 @@ export const endEntryWith = (
     [why, isEnded ? clock().toISOString() : null, entry]
   );
 
-/**
- * Puts reaction `r` by `by` on entry `entry`'s words (Life's) or answer (his): one each, a new one replacing it, null
- * taking it off. His, on an agent's late reply its desk turn wrote, also reaches that assignment as `reply.reacted`,
- * which wakes its next turn (the main session hears his reactions at his next ask). Whether it changed it, or `missing`
- * when there is no such entry.
- */
 /** Records the cards the prompt of entry `entry` was told were posted (`postedSinceOf`), written as the prompt is built: a retry rewrites its own. */
 export const recordTold = (
   db: Desk["db"],
@@ -123,6 +117,12 @@ export const recordTold = (
     entry,
   ]);
 
+/**
+ * Puts reaction `r` by `by` on entry `entry`'s words (Life's) or answer (his): one each, a new one replacing it, null
+ * taking it off. His, on an agent's late reply its desk turn wrote, also reaches that assignment as `reply.reacted`,
+ * which wakes its next turn (the main session hears his reactions at his next ask). Whether it changed it, or `missing`
+ * when there is no such entry.
+ */
 export function react(
   db: Desk["db"],
   entry: number,

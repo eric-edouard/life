@@ -328,6 +328,12 @@ const results = procs.map(async ({ name, result }) => {
     console.log(
       `✓ ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`
     );
+    // A passed attention eval's skips, which its PR must report (docs/operations.md, "Attention eval").
+    for (const line of output.split("\n")) {
+      if (line.startsWith("matter eval skipped")) {
+        console.log(`  ${line}`);
+      }
+    }
     return;
   }
   // A test step failing only on files that pass alone twice, none of them the push's, is a flake: reported, let through.

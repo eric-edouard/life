@@ -8,6 +8,7 @@ import { MatterUpsert } from "../../records/matter-version";
 import { firstNameOf } from "../../records/truth";
 import { readsOf } from "../run";
 import {
+  isEngineUnusableOf,
   MatterEvalFixture,
   matterEvalFailuresOf,
   readMatterFixture,
@@ -253,16 +254,42 @@ test("scoreMatterRun and summarizeMatterPopulation catch criticalMissed, falseCl
 
 test("the gate skips a refused fixture and fails only when too few were judged", () => {
   const none = summarizeMatterPopulation([]);
+  const refusedA = { failure: "refused", id: "refused-a" };
   const tooFew = [
-    "only 3 of 5 fixtures judged (refused-a, refused-b refused)",
+    "only 3 of 5 fixtures judged (refused-a refused, refused-b not_json)",
     "no engine arm was run",
   ];
-  expect(matterEvalFailuresOf(none, 5, ["refused-a", "refused-b"])).toEqual(
-    tooFew
-  );
-  expect(matterEvalFailuresOf(none, 5, ["refused-a"])).toEqual([
+  expect(
+    matterEvalFailuresOf(none, 5, [
+      refusedA,
+      { failure: "not_json", id: "refused-b" },
+    ])
+  ).toEqual(tooFew);
+  expect(matterEvalFailuresOf(none, 5, [refusedA])).toEqual([
     "no engine arm was run",
   ]);
+});
+
+test("matter-eval-skips-unusable-engine: an engine that can't run skips the gate, a model's failure still counts", () => {
+  const cliError = (id: string) => ({ failure: "cli_error", id });
+  const outOfCredits = [cliError("a"), cliError("b"), cliError("c")];
+  expect(isEngineUnusableOf(0, outOfCredits)).toBe(true);
+  // One fixture judged: the engine ran, so the bar holds.
+  expect(isEngineUnusableOf(1, outOfCredits)).toBe(false);
+  // A refusal or a timeout is the model's, not the engine's: it counts against the bar.
+  for (const failure of ["refused", "timed_out", "not_json"]) {
+    expect(isEngineUnusableOf(0, [...outOfCredits, { failure, id: "d" }])).toBe(
+      false
+    );
+  }
+  expect(isEngineUnusableOf(0, [])).toBe(false);
+  // No key, no codex login, a key refused or out of credit: the engine's too.
+  const noAccess = ["no_key", "http_401", "http_402"].map((failure) => ({
+    failure,
+    id: failure,
+  }));
+  expect(isEngineUnusableOf(0, [...outOfCredits, ...noAccess])).toBe(true);
+  expect(isEngineUnusableOf(0, [{ failure: "http_400", id: "e" }])).toBe(false);
 });
 
 test("runMatterFixture gates offers via shouldInterrupt/markOffered across batches and catches falsely closed initialMatters and split duplicates", async () => {
