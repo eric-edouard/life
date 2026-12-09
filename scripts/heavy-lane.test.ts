@@ -103,7 +103,7 @@ test("a heavy script takes its lane before it runs", () => {
 
 test("a heavy script inside a held slot runs at once, even with every slot held", () => {
   using state = testWorkspace();
-  for (const lock of ["check.lock", "check.lock.2", "check.lock.release"]) {
+  for (const lock of ["check.lock", "check.lock.release"]) {
     mkdirSync(join(state.path, lock));
     writeFileSync(join(state.path, lock, "pid"), `${process.pid}\n`);
   }

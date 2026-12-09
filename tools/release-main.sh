@@ -3,7 +3,7 @@
 # tick (its LaunchAgent, every 2 min): once origin/main has rested 10 min, release what its new commits touch, one target
 # at a time: the Mac app (build-and-swap.sh, a BUILD_BAD retried once), the phone (OTA, at most one per 3 h unless a PR
 # says "phone-urgent"), the push relay (fly). Each target keeps the last sha it released and the last that failed: a
-# failed sha is never retried and mails him once. Skipped on battery under 20 %, under heavy load, or beside a release.
+# failed sha is never retried and mails him once. Skipped on battery under 20 %, low memory or high swap, or beside a release.
 source ~/.zshrc >/dev/null 2>&1; unset GITHUB_TOKEN GH_TOKEN
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p $ST
