@@ -253,6 +253,14 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     #expect(recorded.withLock { $0.count } == 2)
 }
 
+@Test func transientErrorsAreOnlyUnreachableAndDroppedStreams() {
+    #expect(MCPError.unreachable.isTransient)
+    #expect(MCPError.streamDropped.isTransient)
+    #expect(!MCPError.timedOut.isTransient)
+    #expect(!MCPError.notPaired.isTransient)
+    #expect(!MCPError.failed("Life answered 500.").isTransient)
+}
+
 @Test func aFileGoesAsItsBytesWithTheBearerAndComesBackByItsIdOrItsCard() async throws {
     let host = newHost()
     let seen = Mutex<[Seen]>([])

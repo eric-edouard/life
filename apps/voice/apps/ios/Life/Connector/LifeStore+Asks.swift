@@ -91,7 +91,7 @@ extension LifeStore {
     ) -> ThreadAsk? {
         asks.notifiedAsk(
             pushId: pushId, kept: kept, origin: origin, client: client,
-            pairedWith: pairedLife?.target, at: now(), clearNaming: clearNaming)
+            pairedWith: pairedTarget, at: now(), clearNaming: clearNaming)
     }
 
     /// Resolves a notification card from Life when not yet cached, refreshing the inbox and falling back to direct

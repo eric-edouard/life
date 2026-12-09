@@ -173,7 +173,7 @@ extension LifeStore {
 
     /// The Life the phone is paired with now, as an answer decided now captures it (`PairedLife`).
     var pairedLife: PairedLife? {
-        pairedOrigin.map { PairedLife(origin: $0, clientID: pairedClientID, generation: parties.generation.current) }
+        pairedTarget.map { PairedLife(target: $0, generation: parties.generation.current) }
     }
 
     /// The answer's call alone, until Life's answer to it, to the Life it was decided for (`life`) and no other: one

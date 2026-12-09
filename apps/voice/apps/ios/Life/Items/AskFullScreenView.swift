@@ -289,7 +289,7 @@ struct AskFullScreenView: View {
                 ref: ref,
                 isEvidence: isEvidence,
                 stamp: stamp,
-                pairedTarget: { life.pairedLife?.target },
+                pairedTarget: { life.pairedTarget },
                 pairing: { life.asks.pairing },
                 hasAsk: { life.asks.askOnAMatter($0) != nil },
                 refresh: { await life.refreshItemsChecked() },

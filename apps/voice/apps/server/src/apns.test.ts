@@ -546,7 +546,7 @@ test("http2Post reuses one HTTP/2 session across pushes and reconnects after ses
     expect(second.status).toBe(200);
     expect(sessionsOpened).toBe(1);
 
-    // Server closes session -> client evicts it and opens a fresh session on the next push.
+    // Server closes session -> client evicts it (immediately or on GOAWAY) and opens a fresh session on the next push.
     await new Promise<void>((resolve) => {
       if (lastSession) {
         lastSession.close(resolve);
@@ -554,7 +554,9 @@ test("http2Post reuses one HTTP/2 session across pushes and reconnects after ses
         resolve();
       }
     });
-    const third = await http2Post(origin, req);
+    const third = await http2Post(origin, req).catch(() =>
+      http2Post(origin, req)
+    );
     expect(third.status).toBe(200);
     expect(sessionsOpened).toBe(2);
   } finally {

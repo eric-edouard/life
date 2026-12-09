@@ -61,13 +61,10 @@ const RETRY_DELAYS_MS = [250, 750] as const;
 // while dropping and recreating the session on GOAWAY, close, error, or stream timeout.
 const sessions = new Map<string, ClientHttp2Session>();
 
-function sessionFor(origin: string): {
-  reused: boolean;
-  session: ClientHttp2Session;
-} {
+function sessionFor(origin: string): ClientHttp2Session {
   const existing = sessions.get(origin);
   if (existing && !existing.closed && !existing.destroyed) {
-    return { reused: true, session: existing };
+    return existing;
   }
   const session = connect(origin);
   session.unref();
@@ -80,22 +77,12 @@ function sessionFor(origin: string): {
   session.on("goaway", drop);
   session.on("error", drop);
   sessions.set(origin, session);
-  return { reused: false, session };
+  return session;
 }
 
-function isStaleSessionError(err: unknown): boolean {
-  const code = (err as { code?: string } | null)?.code;
-  return (
-    code === "ERR_HTTP2_GOAWAY_SESSION" || code === "ERR_HTTP2_INVALID_SESSION"
-  );
-}
-
-function postOnSession(
-  origin: string,
-  session: ClientHttp2Session,
-  request: PushRequest
-): Promise<PushResponse> {
-  return new Promise((resolve, reject) => {
+export const http2Post: Transport = (origin, request) =>
+  new Promise((resolve, reject) => {
+    const session = sessionFor(origin);
     let settled = false;
     const finish = (fn: () => void) => {
       if (settled) {
@@ -152,20 +139,6 @@ function postOnSession(
     });
     stream.end(request.body);
   });
-}
-
-export const http2Post: Transport = async (origin, request) => {
-  const { reused, session } = sessionFor(origin);
-  try {
-    return await postOnSession(origin, session, request);
-  } catch (err) {
-    if (reused && isStaleSessionError(err)) {
-      const fresh = sessionFor(origin);
-      return await postOnSession(origin, fresh.session, request);
-    }
-    throw err;
-  }
-};
 
 /** Sends one push to the phone's token, as APNs answers. */
 export type Pusher = (token: string, push: Push) => Promise<PushResponse>;

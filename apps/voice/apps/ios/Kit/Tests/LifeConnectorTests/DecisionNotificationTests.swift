@@ -40,7 +40,6 @@ func decisionJSON(
     #expect(decision.isAboutWho)
     #expect(!DecisionNotification.actions(decision).contains { $0.identifier == DecisionNotification.later })
     #expect(DecisionNotification.answer(DecisionNotification.later, typed: nil, to: decision) == nil)
-    #expect(MCPError.unreachable.isTransient && MCPError.streamDropped.isTransient && !MCPError.timedOut.isTransient)
 }
 
 @Test func aDraftShowsWhoItGoesToAndItsWords() throws {
