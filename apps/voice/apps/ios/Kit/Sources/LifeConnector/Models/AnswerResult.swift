@@ -79,7 +79,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let error: String?
     }
 
-    /// A draft's bubbles stopped after `sent` of `of` went (`why`): `remainder`, the card holding the unsent ones, which
+    /// A draft's messages stopped after `sent` of `of` went (`why`): `remainder`, the card holding the unsent ones, which
     /// Try again answers; none when the next may have gone (he reads the chat first).
     public struct Stopped: Decodable, Sendable, Equatable {
         public let sent: Int
@@ -93,7 +93,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
     public let changed: Changed?
     /// Nothing to send: absent.
     public let send: Send?
-    /// His Send of draft bubbles that stopped partway. Anything else: absent.
+    /// His Send of a draft's messages that stopped partway. Anything else: absent.
     public let stopped: Stopped?
     public let asker: Asker?
     /// A new matter's Start: the desk's start, as `change_registered_agent` gives it. Nothing started: absent.
