@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
@@ -10,7 +10,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RULES_HEADING } from "../../../core/names";
+import { untilAnswers } from "../../../core/proc";
 import { CODEX_HOME } from "../../../models/providers/codex";
+import {
+  TEST_LAUNCH_WITHIN_MS,
+  TEST_RUNTIME_TIMEOUT_MS,
+} from "../../test-support/test-launch";
 import { connectorReadsOf } from "../connector-reads";
 import { type Agent, READS_SERVER, type Update } from "../contract";
 import { doorOf } from "../door-keys";
@@ -26,6 +31,8 @@ import {
   SECOND_LIFE_CODEX,
 } from "./codex-app-runtime";
 import { codexServerOf } from "./codex-server";
+
+setDefaultTimeout(TEST_RUNTIME_TIMEOUT_MS);
 
 const agent: Agent = {
   door: doorOf("agt_0123456789ab"),
@@ -275,7 +282,7 @@ test("approvalReplyOf accepts for own Life and declines all approvals for second
 });
 
 test("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, and LIFE_DESK_AGENT against fake app-server", async () => {
-  const rt = codexAppRuntime(false, 5000, 5000, {
+  const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
     readProgram: () => fakeCodex,
   });
 
@@ -390,7 +397,7 @@ test("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, a
 
 test("two agents' threads share one server, each hears only its own, and a closed one is unsubscribed while the other runs on", async () => {
   writeFileSync(logFile, "");
-  const rt = codexAppRuntime(false, 5000, 5000, {
+  const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
     readProgram: () => fakeCodex,
   });
   const other: Agent = {
@@ -441,7 +448,7 @@ test("a server let go once idle is never handed out again, and a request to it r
     () => Promise.resolve({ command: [fakeCodex, "app-server"], env: {} }),
     () => ({ result: {} }),
     10,
-    5000
+    TEST_LAUNCH_WITHIN_MS
   );
   const one = await serverOf();
   await Bun.sleep(30);
@@ -456,7 +463,7 @@ test("a request in flight keeps the server warm: a thread slower to start than i
     () => Promise.resolve({ command: [fakeCodex, "app-server"], env: {} }),
     () => ({ result: {} }),
     10,
-    5000
+    TEST_LAUNCH_WITHIN_MS
   );
   const s = await serverOf();
   expect(await s.request("thread/start", { slow: true })).toMatchObject({
@@ -469,7 +476,7 @@ test("a request in flight keeps the server warm: a thread slower to start than i
 
 const TURN_ID = /^turn_/;
 test("a steer goes into the running turn by `turn/steer`, even right after launch, before `turn/start` names it; never a new turn", async () => {
-  const rt = codexAppRuntime(false, 5000, 5000, {
+  const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
     readProgram: () => fakeCodex,
   });
   // Thread ids repeat across this file's servers: only what this test sent.
@@ -507,7 +514,7 @@ test("a steer goes into the running turn by `turn/steer`, even right after launc
 });
 
 test("Codex is blocked while its home is signed out (`codex login status`), and compacts a thread by `thread/compact/start` once its compaction item came", async () => {
-  const rt = codexAppRuntime(false, 5000, 5000, {
+  const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
     readProgram: () => fakeCodex,
   });
   expect(await rt.block()).toBeUndefined();
@@ -531,7 +538,7 @@ test("Codex is blocked while its home is signed out (`codex login status`), and 
 });
 
 test("a Codex compaction that fails says why, and one stopped while it runs ends at once", async () => {
-  const rt = codexAppRuntime(false, 5000, 5000, {
+  const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
     readProgram: () => fakeCodex,
   });
   const s = await rt.start(agent, "hello");
@@ -548,8 +555,18 @@ test("a Codex compaction that fails says why, and one stopped while it runs ends
   const hangs = join(fakeDir, "compact-hangs");
   writeFileSync(hangs, "");
   try {
+    // The failing half already logged one `thread/compact/start`: wait for this one, so the stop hits the compaction.
+    const from = readFileSync(logFile, "utf8").length;
     const compacting = rt.compact?.(agent, s.ref);
-    await Bun.sleep(100);
+    await untilAnswers(
+      async () =>
+        readFileSync(logFile, "utf8")
+          .slice(from)
+          .includes('"thread/compact/start"') || undefined,
+      "the compaction's start",
+      TEST_LAUNCH_WITHIN_MS,
+      10
+    );
     await rt.stop(s.ref);
     await expect(compacting).rejects.toThrow("cancelled");
   } finally {
