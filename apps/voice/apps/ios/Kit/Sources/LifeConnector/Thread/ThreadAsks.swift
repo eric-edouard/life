@@ -120,7 +120,7 @@ public final class ThreadAsks {
     public private(set) var namedVoice: NamedVoice?
     /// The drafts he is changing, by card ref, each in one field (Life's, or a chat page's): by hand (opening holds its
     /// matter so Life stops redrafting; leaving it unchanged hands it back; sending replaces the card with his exact
-    /// text, `answer_decision` `edit`), or by saying what to change (`revise`: the card's agent redoes it in place).
+    /// words, every bubble he changed in one `answer_decision` `edit`), or by saying what to change (`revise`: the card's agent redoes it in place).
     /// One edit per card wherever it shows, and at most one per field.
     public private(set) var draftEdits: [String: OpenDraftEdit] = [:]
 
@@ -132,21 +132,36 @@ public final class ThreadAsks {
         /// Distinct per opening, so a pending submission from an earlier opening never commits a cancelled-and-reopened
         /// edit on the same card; kept when the edit moves to the other field.
         public let session: UUID
-        /// What he has typed: the one source of truth for the field's visible text while editing, cleared only when
-        /// cancelled or accepted for submission.
-        public fileprivate(set) var words: String
+        /// What he has typed, one per bubble (his words to Life: one): the one source of truth for the field's
+        /// visible text while editing, cleared only when cancelled or accepted for submission. The field's own text is
+        /// the last; the bubbles before it are rows above it.
+        public fileprivate(set) var words: [String]
     }
 
     /// The draft edit open in a field (`chat`, nil for Life's).
     public func draftEdit(in chat: ChatPageTarget? = nil) -> DraftEdit? { openDraftEdit(in: chat)?.edit }
 
-    /// His words in the draft edit open in a field; empty when none is.
-    public func draftEditWords(in chat: ChatPageTarget? = nil) -> String { openDraftEdit(in: chat)?.words ?? "" }
+    /// His words in the field's own text while a draft edit is open there (its last bubble); empty when none is.
+    public func draftEditWords(in chat: ChatPageTarget? = nil) -> String {
+        openDraftEdit(in: chat)?.words.last ?? ""
+    }
 
-    /// He typed in the draft edit open in a field.
+    /// He typed in the field's own text while a draft edit is open there.
     public func setDraftEditWords(_ words: String, in chat: ChatPageTarget? = nil) {
-        guard let ref = openDraftEdit(in: chat)?.edit.ref else { return }
-        draftEdits[ref]?.words = words
+        guard let open = openDraftEdit(in: chat), !open.words.isEmpty else { return }
+        draftEdits[open.edit.ref]?.words[open.words.count - 1] = words
+    }
+
+    /// A hand edit's bubbles before the field's own text, each his words for that bubble, in order (none for a
+    /// one-message draft or his words to Life).
+    public func draftEditRows(in chat: ChatPageTarget? = nil) -> [String] {
+        openDraftEdit(in: chat).map { Array($0.words.dropLast()) } ?? []
+    }
+
+    /// He typed in bubble row `i` above the field.
+    public func setDraftEditRow(_ i: Int, _ words: String, in chat: ChatPageTarget? = nil) {
+        guard let open = openDraftEdit(in: chat), i < open.words.count - 1 else { return }
+        draftEdits[open.edit.ref]?.words[i] = words
     }
 
     private func openDraftEdit(in chat: ChatPageTarget?) -> OpenDraftEdit? {
@@ -156,7 +171,12 @@ public final class ThreadAsks {
     public struct DraftEditSubmission: Sendable, Equatable {
         public let session: UUID
         public let edit: DraftEdit
-        public let words: String
+        public let words: [String]
+
+        /// Whether every bubble has words: an emptied one is never sent (Send stays off).
+        public var isComplete: Bool {
+            words.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        }
     }
 
     /// Captures a field's edit session and exact visible words at Send tap time.
@@ -206,8 +226,8 @@ public final class ThreadAsks {
         public let kind: Kind
 
         public enum Kind: Equatable, Sendable {
-            /// He rewrites the draft himself, starting from its text.
-            case byHand(originalText: String)
+            /// He rewrites the draft himself, starting from its words, one per bubble (`Draft.bubbleWords`).
+            case byHand(original: [String])
             /// He says what to change; Life redrafts.
             case byWords
         }
@@ -522,8 +542,8 @@ public final class ThreadAsks {
         let isHeld = edit.matter.map(isHolding) ?? false
         let words =
             switch edit.kind {
-            case .byHand(let originalText): originalText
-            case .byWords: ""
+            case .byHand(let original): original
+            case .byWords: [""]
             }
         draftEdits[edit.ref] = OpenDraftEdit(edit: edit, chat: chat, session: UUID(), words: words)
         guard edit.isByHand, let matter = edit.matter, !isHeld else { return }
@@ -604,9 +624,10 @@ public final class ThreadAsks {
         pendingRelease[matter] = (releaseToken, release)
     }
 
-    /// His text sent from a field (`chat`, nil for Life's): by hand, the answer replacing the card with it; by words,
-    /// what to change, kept as `sentChange` until `changeSettled`. Nil when empty, when another answer is already
-    /// running on the card (`isCardBusy`), or when a hand edit is unchanged (handed back, as Cancel).
+    /// His words sent from a field (`chat`, nil for Life's; `text`, the field's own text when given): by hand, one
+    /// answer replacing the card with every bubble he changed; by words, what to change, kept as `sentChange` until
+    /// `changeSettled`. Nil when a bubble is empty, when another answer is already running on the card (`isCardBusy`),
+    /// or when a hand edit is unchanged (handed back, as Cancel).
     public func commitDraftEdit(_ text: String? = nil, in chat: ChatPageTarget? = nil, isCardBusy: Bool = false)
         -> AnswerRequest?
     {
@@ -617,27 +638,30 @@ public final class ThreadAsks {
     /// The card `ref`'s edit committed, wherever it is open; nil also when its session or visible words changed since
     /// Send was tapped (`expectedSession` / `expectedWords`, leaving the newer edit open and untouched).
     private func commitDraftEdit(
-        _ ref: String, text: String?, isCardBusy: Bool, expectedSession: UUID? = nil, expectedWords: String? = nil
+        _ ref: String, text: String?, isCardBusy: Bool, expectedSession: UUID? = nil, expectedWords: [String]? = nil
     ) -> AnswerRequest? {
         guard !isCardBusy, let open = draftEdits[ref] else { return nil }
         if let expectedSession, expectedSession != open.session { return nil }
         if let expectedWords, expectedWords != open.words { return nil }
-        let trimmed = (text ?? open.words).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
+        var words = open.words
+        if let text, !words.isEmpty { words[words.count - 1] = text }
+        let trimmed = words.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard !trimmed.isEmpty, !trimmed.contains(where: \.isEmpty) else { return nil }
         switch open.edit.kind {
-        case .byHand(let originalText):
-            guard trimmed != originalText else {
+        case .byHand(let original):
+            let changed = trimmed.indices.filter { trimmed[$0] != original[safe: $0] }
+            guard !changed.isEmpty else {
                 endDraftEdit(ref)
                 return nil
             }
             // Sent, his edit keeps the matter his: no hand-back, the hold forgotten once no open edit names it.
             draftEdits[ref] = nil
             if let matter = open.edit.matter, !isHolding(matter) { pendingMatterTakes[matter] = nil }
-            return .editing(ref, to: trimmed)
+            return .editing(ref, bubbles: changed.map { .init(i: $0, text: trimmed[$0]) })
         case .byWords:
             draftEdits[ref] = nil
-            sentChange = SentChange(ref: ref, words: trimmed)
-            return .revising(ref, trimmed)
+            sentChange = SentChange(ref: ref, words: trimmed[0])
+            return .revising(ref, trimmed[0])
         }
     }
 
@@ -686,4 +710,8 @@ public final class ThreadAsks {
     public func changeSettled(_ ref: String) {
         if sentChange?.ref == ref { sentChange = nil }
     }
+}
+
+extension Array {
+    fileprivate subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
 }

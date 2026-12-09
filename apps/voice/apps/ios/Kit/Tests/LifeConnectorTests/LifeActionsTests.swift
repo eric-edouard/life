@@ -195,7 +195,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 @Test func hisHandEditGoesAloneAndSucceedsWithTheNewCard() async throws {
     let life = FakeLife()
     life.answers = [{ _ in #"{"kind":"edited","ref":"dec_b"}"# }]
-    let edit = AnswerRequest.editing("dec_a", to: "See you Friday")
+    let edit = AnswerRequest.editing("dec_a", bubbles: [.init(i: 0, text: "See you Friday")])
     let state = await run { await LifeActions(api: life).answer(edit, key: "k", at: lifeA, emit: $0) }
     guard case .succeeded(.answered(let result), _) = state else {
         Issue.record("\(state)")
@@ -203,7 +203,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     }
     #expect(result.ref == "dec_b")
     let sent = try #require(life.requests.withLock { $0.first })
-    #expect(sent.edit == "See you Friday" && sent.options.isEmpty && sent.note == nil)
+    #expect(sent.edit?.bubbles == [.init(i: 0, text: "See you Friday")] && sent.options.isEmpty && sent.note == nil)
 }
 
 @Test func aNotSentAnswerFailsAndItsNextTapIsAFreshOne() async throws {
@@ -515,4 +515,47 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     #expect(page.asks.map(\.ref) == ["fix:signed-out/chat", "dec_1", "move:m1"])
     #expect(page.opening?.greeting == "Hi Kit!" && page.ask("move:m1")?.decision?.group == .yourMove)
     #expect(page.nowAsks.map(\.ref) == ["fix:signed-out/chat", "move:m1"])
+}
+
+/// Case `bubble-run-stop-retries-remainder`: a run stopped after bubble 1 of 3 with its remainder is 1 sent and the rest
+/// Not sent, and Try again answers the remainder alone; with no remainder it may have gone and nothing is offered again.
+@Test func bubbleRunStopRetriesRemainder() async throws {
+    let life = FakeLife()
+    let text = try wireText("life/answer_decision_stopped.json")
+    life.answers = [{ _ in text }]
+    let state = await run { await LifeActions(api: life).answer(request, key: "k", at: lifeA, emit: $0) }
+    guard case .failed(let failure, _) = state else {
+        Issue.record("\(state)")
+        return
+    }
+    let remainder = try #require(failure.stopped?.remainder)
+    #expect(DraftDelivery(state) == .partlySent(sent: 1, of: 3))
+    #expect(DraftDelivery(state).isSent(bubble: 0) && !DraftDelivery(state).isSent(bubble: 1))
+    #expect(failure.canTryAgain)
+    #expect(request.retried(after: state) == AnswerRequest(ref: remainder, options: ["send"]))
+    // An answer on another card, or after any other failure, stays as it is.
+    #expect(request.retried(after: .failed(ActionFailure(reason: "x", retry: .allowed), steps: [])) == request)
+
+    let unsure = text.replacingOccurrences(of: #""remainder": "\#(remainder)""#, with: #""remainder": null"#)
+    #expect(unsure != text)
+    life.answers = [{ _ in unsure }]
+    let gone = await run { await LifeActions(api: life).answer(request, key: "k2", at: lifeA, emit: $0) }
+    guard case .failed(let mayHave, _) = gone else {
+        Issue.record("\(gone)")
+        return
+    }
+    #expect(DraftDelivery(gone) == .mayHaveGone)
+    #expect(!mayHave.canTryAgain)
+    #expect(request.retried(after: gone) == request)
+}
+
+/// A run's `confirmed` of a bubble before its last is never `sent`: only the last bubble's is.
+@Test func aRunIsSentOnlyOnceItsLastBubbleIsConfirmed() {
+    let at = Date(timeIntervalSince1970: 0)
+    var state = ActionState<ActionProof>.running(steps: [], limit: nil)
+    state.apply(.passed("handed", at: at, detail: [:]))
+    state.apply(.passed("confirmed", at: at, detail: ["part": "1", "of": "3"]))
+    #expect(DraftDelivery(state) == .handed)
+    state.apply(.passed("confirmed", at: at, detail: ["part": "3", "of": "3"]))
+    #expect(DraftDelivery(state) == .sent)
 }

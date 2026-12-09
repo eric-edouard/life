@@ -18,16 +18,31 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public var undo: Bool?
     /// His mark on how Life did on an answered card ("How am I doing?"): one `rated` line, no options.
     public var rate: RatingMark?
-    /// His own text for the card's draft, typed or dictated: the card is replaced by its copy with his text.
-    public var edit: String?
+    /// His own words for the card's draft, typed or dictated: the card is replaced by its copy with them.
+    public var edit: Edit?
     /// His Later's own time (ISO): the ask comes back then, never Life's pick.
     public var until: String?
     /// His "Change something…": what to change in the card's draft, its agent redoes it in place.
     public var revise: String?
 
+    /// His hand edit (`answer_decision`'s `edit`): every bubble he changed, by its index (a one-text draft's is 0).
+    public struct Edit: Codable, Sendable, Equatable {
+        public struct Bubble: Codable, Sendable, Equatable {
+            public let i: Int
+            public let text: String
+            /// What he sent with it in his language, for an edited translated bubble; nil: none.
+            public let translation: String?
+
+            public init(i: Int, text: String, translation: String? = nil) {
+                (self.i, self.text, self.translation) = (i, text, translation)
+            }
+        }
+        public let bubbles: [Bubble]
+    }
+
     public init(
         ref: String, options: [String], note: String? = nil, person: String? = nil, name: String? = nil,
-        undo: Bool? = nil, rate: RatingMark? = nil, edit: String? = nil, until: Date? = nil
+        undo: Bool? = nil, rate: RatingMark? = nil, edit: Edit? = nil, until: Date? = nil
     ) {
         (self.ref, self.options, self.note) = (ref, options, note)
         (self.person, self.name, self.undo, self.rate, self.edit) = (person, name, undo, rate, edit)
@@ -45,8 +60,10 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     /// Whether the card stays as it was or open after it: his Undo, Later, hand edit, rating or change.
     public var leavesOpen: Bool { isUndo || options == ["later"] || edit != nil || rate != nil || revise != nil }
     public static func undoing(_ ref: String) -> Self { Self(ref: ref, options: [], undo: true) }
-    /// His hand edit of the draft card `ref`.
-    public static func editing(_ ref: String, to text: String) -> Self { Self(ref: ref, options: [], edit: text) }
+    /// His hand edit of the draft card `ref`: one call carrying every bubble he changed.
+    public static func editing(_ ref: String, bubbles: [Edit.Bubble]) -> Self {
+        Self(ref: ref, options: [], edit: Edit(bubbles: bubbles))
+    }
     /// His "Change something…" on the draft card `ref`: his words, alone.
     public static func revising(_ ref: String, _ words: String) -> Self {
         var request = Self(ref: ref, options: [])

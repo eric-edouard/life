@@ -173,6 +173,11 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
         public let text: String?
         /// Plain translation of `text` in the owner's reading language when `text` is in another language; never sent.
         public let translation: String?
+        /// A chat draft's 2 to 6 messages, sent in order, in place of `text` (`files`, `onMessage` and `mentions` go
+        /// with the first). Read through `bubbleWords`.
+        public let bubbles: [String]?
+        /// `translation` for `bubbles`, one per bubble. Read through `bubbleTranslations`.
+        public let translations: [String]?
         public let reaction: String?
         public let files: [File]?
         public let quoted: Quoted?
@@ -185,6 +190,17 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
         public let recent: [Recent]?
         /// How many people the chat holds, when it is a group (the head says "N people"); absent for one person.
         public let people: Int?
+
+        /// Its words, one per message it sends: `bubbles`, else `text` alone, else none (`bubblesOf`,
+        /// `memory/draft.ts`). The only reader of a draft's words.
+        public var bubbleWords: [String] { bubbles ?? text.map { [$0] } ?? [] }
+
+        /// Each bubble's translation, by `bubbleWords`' index (nil: that bubble has none).
+        public var bubbleTranslations: [String?] {
+            bubbleWords.indices.map { i in
+                bubbles == nil ? translation : translations.flatMap { i < $0.count ? $0[i] : nil }
+            }
+        }
     }
 
     /// A Contacts card as Life holds it (`contactsCard`, `memory/decisions/person-asks.ts`): never a network identity, a card has no chat.
@@ -472,8 +488,9 @@ extension Decision {
         agent == nil && ["life", "owner"].contains { asker.caseInsensitiveCompare($0) == .orderedSame }
     }
 
-    /// Whether he can write its draft himself (`answer_decision` `edit`): one text draft, no file or reaction.
-    public var canHandEdit: Bool { draft.map { $0.text != nil && $0.files == nil && $0.reaction == nil } ?? false }
+    /// Whether he can write its draft's words himself (`answer_decision` `edit`): any draft with words, its files and
+    /// reply kept; never a reaction, which has none.
+    public var canHandEdit: Bool { draft.map { !$0.bubbleWords.isEmpty && $0.reaction == nil } ?? false }
 
     /// The matter whose conversation his words on it go to: an agent's card on a matter (its worker hears them); nil on
     /// Life's own question, which Ask Life answers.

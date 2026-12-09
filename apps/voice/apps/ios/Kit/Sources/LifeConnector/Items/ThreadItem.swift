@@ -322,6 +322,19 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
 
     public init() {}
 
+    /// Entry by entry: one kept by an older build in a shape this one no longer sends (a string `edit`) is dropped
+    /// alone, its card still in his inbox, never every answer he queued.
+    public init(from decoder: any Decoder) throws {
+        struct Kept: Decodable {
+            let entry: Entry?
+            init(from decoder: any Decoder) throws { entry = try? Entry(from: decoder) }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        entries = try c.decode([Kept].self, forKey: .entries).compactMap(\.entry)
+    }
+
+    private enum CodingKeys: String, CodingKey { case entries }
+
     public func holds(_ ref: String) -> Bool { entries.contains { $0.request.ref == ref } }
 
     /// A queued answer folds its card immediately, even before the row observes the change.

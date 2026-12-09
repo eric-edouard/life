@@ -52,6 +52,8 @@ struct AskField: View {
     var contextPrompt: String?
     /// Active hand-edit of a draft in the same persistent field.
     var draftEdit: ThreadAsks.DraftEdit?
+    /// A hand edit's bubbles before the field's own text (`ThreadAsks.draftEditRows`), one row each above it.
+    var draftRows: Binding<[String]> = .constant([])
     let send: () -> Void
     let stop: () -> Void
     var cancelDraftEdit: () -> Void = {}
@@ -86,6 +88,11 @@ struct AskField: View {
                 FieldBar(kind: .init(draftEdit), isBusy: isDraftEditBusy, cancel: cancelDraftEdit)
             } else if let messageTarget {
                 FieldBar(kind: messageTarget, cancel: cancelMessageTarget)
+            }
+            if !draftRows.wrappedValue.isEmpty {
+                DraftBubbleRows(rows: draftRows, isBusy: isDraftEditBusy)
+                    .padding(.horizontal, Metrics.Spacing.xs)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             if !attachments.isEmpty, isAttaching {
                 AttachmentTray(attachments: $attachments, retry: upload)

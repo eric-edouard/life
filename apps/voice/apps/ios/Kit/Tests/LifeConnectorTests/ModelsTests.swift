@@ -578,7 +578,7 @@ private func asks(
 /// A queued answer outlives a restart: every kind comes back from disk as it was asked.
 @Test func everyQueuedAnswerKindSurvivesARestart() throws {
     let asked: [AnswerRequest] = [
-        .rating("a", .good), .later("b"), .undoing("c"), .editing("d", to: "Hi Kit"),
+        .rating("a", .good), .later("b"), .undoing("c"), .editing("d", bubbles: [.init(i: 0, text: "Hi Kit")]),
         AnswerRequest(ref: "e", options: ["yes"], note: "go", person: "person:p1", name: "Kit"),
     ]
     let back = try asked.map { try JSONDecoder().decode(AnswerRequest.self, from: JSONEncoder().encode($0)) }

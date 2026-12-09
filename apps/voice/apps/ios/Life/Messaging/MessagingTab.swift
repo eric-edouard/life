@@ -223,12 +223,12 @@ private struct ChatRowCell: View {
                 Button("For 1 week") { tap(.mute(.week)) }
                 Button("Always") { tap(.mute(.always)) }
             } label: {
-                Label { Text("Mute") } icon: { Glyph.menuIcon(.muted) }
+                Label { Text("Mute") } icon: { Glyph.image(.muted) }
                 if isInMenu { Text("Only in Life") }
             }
         case .mute:
             Button {} label: {
-                Label { Text("Mute") } icon: { Glyph.menuIcon(.muted) }
+                Label { Text("Mute") } icon: { Glyph.image(.muted) }
                 Text("Only in Life")
             }
         case .tap(let mark):
@@ -236,13 +236,13 @@ private struct ChatRowCell: View {
             Button {
                 tap(mark)
             } label: {
-                Label { Text(title) } icon: { Glyph.menuIcon(image) }
+                Label { Text(title) } icon: { Glyph.image(image) }
                 if isInMenu, mark != .read, mark != .unread { Text("Only in Life") }
             }
         }
     }
 
-    /// Its words and Life's mark (`Glyph`, drawn for a system menu or swipe by `menuIcon`), never a system symbol.
+    /// Its words and Life's mark (`Glyph`, drawn for a system menu or swipe by `Glyph.image`), never a system symbol.
     private static func words(of mark: ChatMarkTap, isInMenu: Bool) -> (String, Glyph.Mark) {
         switch mark {
         case .read: (isInMenu ? "Mark read" : "Read", .tick)

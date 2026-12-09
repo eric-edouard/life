@@ -45,7 +45,7 @@ private func cache() -> ReadCache {
     asks.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, kind: .byWords))
     _ = asks.commitDraftEdit("Shorter")
     #expect(asks.sentChange != nil)
-    asks.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, kind: .byHand(originalText: "Hi")))
+    asks.beginDraftEdit(.init(ref: "a", title: "Reply", matter: nil, kind: .byHand(original: ["Hi"])))
     asks.show("a", row: UUID(), isShown: true)
     asks.startOver()
     #expect(asks.threadScreen(onTop: []).visible == nil)
@@ -66,14 +66,14 @@ private func cache() -> ReadCache {
         return true
     }
     let edit = ThreadAsks.DraftEdit(
-        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(original: ["See you at 8"]))
     asks.beginDraftEdit(edit)
     #expect(asks.commitDraftEdit("  ") == nil && asks.draftEdit() == edit)
     #expect(asks.commitDraftEdit("See you at 8 ") == nil && asks.draftEdit() == nil)
     for _ in 0..<50 where holds.calls.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
     #expect(holds.calls == ["m_1:true", "m_1:false"])
     asks.beginDraftEdit(edit)
-    #expect(asks.commitDraftEdit("See you at 9") == .editing("dec_1", to: "See you at 9"))
+    #expect(asks.commitDraftEdit("See you at 9") == .editing("dec_1", bubbles: [.init(i: 0, text: "See you at 9")]))
     #expect(asks.draftEdit() == nil)
     for _ in 0..<50 where holds.calls.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
     #expect(holds.calls == ["m_1:true", "m_1:false", "m_1:true"])
@@ -97,7 +97,7 @@ private func cache() -> ReadCache {
         return reachable
     }
     let edit = ThreadAsks.DraftEdit(
-        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(original: ["See you at 8"]))
     asks.beginDraftEdit(edit)
     for _ in 0..<50 where holds.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
     try await Task.sleep(for: .milliseconds(20))
@@ -246,7 +246,7 @@ private func cache() -> ReadCache {
         return true
     }
     let edit = ThreadAsks.DraftEdit(
-        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(original: ["See you at 8"]))
     asks.beginDraftEdit(edit)
     for _ in 0..<50 where holds.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
     #expect(holds.calls == ["m_1:true"])
@@ -282,7 +282,7 @@ private func cache() -> ReadCache {
         return true
     }
     let byHand = ThreadAsks.DraftEdit(
-        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(original: ["See you at 8"]))
     let byWords = ThreadAsks.DraftEdit(ref: "dec_1", title: "Reply", matter: "m_1", kind: .byWords)
 
     asks.beginDraftEdit(byHand)
@@ -311,13 +311,13 @@ private func cache() -> ReadCache {
         return true
     }
     let edit = ThreadAsks.DraftEdit(
-        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(original: ["See you at 8"]))
 
     asks.beginDraftEdit(edit)
     for _ in 0..<50 where !holdStarted { try await Task.sleep(for: .milliseconds(10)) }
     asks.cancelDraftEdit()
     asks.beginDraftEdit(edit)
-    #expect(asks.commitDraftEdit("See you at 9") == .editing("dec_1", to: "See you at 9"))
+    #expect(asks.commitDraftEdit("See you at 9") == .editing("dec_1", bubbles: [.init(i: 0, text: "See you at 9")]))
 
     holdPaused?.resume(returning: true)
     try await Task.sleep(for: .milliseconds(40))
@@ -340,7 +340,7 @@ private func cache() -> ReadCache {
         return true
     }
     let edit = ThreadAsks.DraftEdit(
-        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(original: ["See you at 8"]))
 
     asks.beginDraftEdit(edit)
     for _ in 0..<50 where events.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
@@ -356,7 +356,7 @@ private func cache() -> ReadCache {
     let submission = try #require(asks.captureDraftEditSubmission())
     let submit = Task { @MainActor in
         if let request = await asks.waitForHandBackAndCommit(submission) {
-            events.calls.append("commit:\(request.edit ?? "")")
+            events.calls.append("commit:\(request.edit?.bubbles.map(\.text).joined() ?? "")")
         }
     }
     try await Task.sleep(for: .milliseconds(30))
@@ -385,7 +385,7 @@ private func cache() -> ReadCache {
         return true
     }
     let edit = ThreadAsks.DraftEdit(
-        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(original: ["See you at 8"]))
 
     asks.beginDraftEdit(edit)
     for _ in 0..<50 where !holdStarted { try await Task.sleep(for: .milliseconds(10)) }
@@ -413,9 +413,9 @@ private func cache() -> ReadCache {
         return true
     }
     let editA = ThreadAsks.DraftEdit(
-        ref: "dec_a", title: "Reply A", matter: "m_a", kind: .byHand(originalText: "Text A"))
+        ref: "dec_a", title: "Reply A", matter: "m_a", kind: .byHand(original: ["Text A"]))
     let editB = ThreadAsks.DraftEdit(
-        ref: "dec_b", title: "Reply B", matter: "m_b", kind: .byHand(originalText: "Text B"))
+        ref: "dec_b", title: "Reply B", matter: "m_b", kind: .byHand(original: ["Text B"]))
 
     asks.beginDraftEdit(editA)
     for _ in 0..<50 where !holdAStarted { try await Task.sleep(for: .milliseconds(10)) }
@@ -459,7 +459,7 @@ private func cache() -> ReadCache {
         return true
     }
     let edit = ThreadAsks.DraftEdit(
-        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(original: ["See you at 8"]))
 
     // Timing 1: competing answer already running when commit is attempted -> visible `draftEditWords` preserved.
     asks.beginDraftEdit(edit)
@@ -486,7 +486,7 @@ private func cache() -> ReadCache {
     #expect(asks.draftEdit() == edit && asks.draftEditWords() == "See you at 10")
 
     // Once the competing answer finishes, committing from `draftEditWords` succeeds and clears the field.
-    #expect(asks.commitDraftEdit(isCardBusy: false) == .editing("dec_1", to: "See you at 10"))
+    #expect(asks.commitDraftEdit(isCardBusy: false) == .editing("dec_1", bubbles: [.init(i: 0, text: "See you at 10")]))
     #expect(asks.draftEdit() == nil && asks.draftEditWords().isEmpty)
 }
 
@@ -507,7 +507,7 @@ private func cache() -> ReadCache {
         return true
     }
     let edit = ThreadAsks.DraftEdit(
-        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "See you at 8"))
+        ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(original: ["See you at 8"]))
 
     // 1. Owner edits text during hand-back wait -> production `waitForHandBackAndCommit` aborts, keeps the newer words
     // open, and reacquires the matter hold so Life does not redraft underneath the open editor.
@@ -590,7 +590,7 @@ private func cache() -> ReadCache {
         return true
     }
     let chat = ChatPageTarget.chat(ChatRef(source: "whatsapp", key: "mira"))
-    let edit = ThreadAsks.DraftEdit(ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "Hi"))
+    let edit = ThreadAsks.DraftEdit(ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(original: ["Hi"]))
     asks.beginDraftEdit(edit)
     asks.setDraftEditWords("Hi Mira, see you at 8")
     for _ in 0..<50 where holds.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
@@ -623,9 +623,9 @@ private func cache() -> ReadCache {
         return true
     }
     let chat = ChatPageTarget.person("person:mira")
-    asks.beginDraftEdit(.init(ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(originalText: "Hi")))
+    asks.beginDraftEdit(.init(ref: "dec_1", title: "Reply", matter: "m_1", kind: .byHand(original: ["Hi"])))
     asks.beginDraftEdit(
-        .init(ref: "dec_2", title: "Reply", matter: "m_1", kind: .byHand(originalText: "Yo")), in: chat)
+        .init(ref: "dec_2", title: "Reply", matter: "m_1", kind: .byHand(original: ["Yo"])), in: chat)
     for _ in 0..<50 where holds.calls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
     asks.cancelDraftEdit()
     try await Task.sleep(for: .milliseconds(40))
@@ -641,12 +641,12 @@ private func cache() -> ReadCache {
     let asks = ThreadAsks(cache: nil)
     asks.holdMatter = { _, _ in true }
     let chat = ChatPageTarget.chat(ChatRef(source: "line", key: "ben"))
-    let edit = ThreadAsks.DraftEdit(ref: "dec_1", title: "Reply", matter: nil, kind: .byHand(originalText: "Hi"))
+    let edit = ThreadAsks.DraftEdit(ref: "dec_1", title: "Reply", matter: nil, kind: .byHand(original: ["Hi"]))
     asks.beginDraftEdit(edit)
     asks.setDraftEditWords("Hi Ben")
     let submission = try #require(asks.captureDraftEditSubmission())
     asks.beginDraftEdit(edit, in: chat)
-    #expect(await asks.waitForHandBackAndCommit(submission) == .editing("dec_1", to: "Hi Ben"))
+    #expect(await asks.waitForHandBackAndCommit(submission) == .editing("dec_1", bubbles: [.init(i: 0, text: "Hi Ben")]))
     #expect(asks.draftEdits.isEmpty)
 }
 

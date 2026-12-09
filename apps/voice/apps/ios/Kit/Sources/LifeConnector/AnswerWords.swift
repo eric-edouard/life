@@ -57,6 +57,9 @@ extension ActionState where Proof == ActionProof {
                         "Open Life to check \(decision.title) before trying again."
                     }
                 return (delivery.word, detail)
+            case .partlySent:
+                let why: String? = if case .failed(let failure, _) = self { failure.stopped?.why } else { nil }
+                return (delivery.word, "The rest did not go\(why.map { ": \($0)" } ?? ""). Open Life to send it.")
             case .notSent, .handed:
                 let detail =
                     if case .failed(let failure, _) = self {
