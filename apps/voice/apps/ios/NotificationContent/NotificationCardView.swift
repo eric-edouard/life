@@ -2,9 +2,9 @@ import LifeConnector
 import LifeUI
 import SwiftUI
 
-/// The expanded notification view for any Life card: drafts render their full platform chat or mail strip
-/// (`DraftBlock`), while plans, payments/QR codes, events, paid runs, links, and questions reuse the shared
-/// `CardBlocks` components with zero duplicated default text (`UNNotificationExtensionDefaultContentHidden = true`).
+/// The expanded notification view for any Life card: its title, lead question (`leadQuestion`), context and draft
+/// (`DraftBlock`, its full chat or mail strip), then the card's body as the app draws it (`CardBody`), less what only
+/// the app has (people to pick, a bank app), with no default text (`UNNotificationExtensionDefaultContentHidden`).
 /// The whole card scrolls when taller than the expanded viewport so long email drafts and attachments remain fully
 /// readable before Send.
 struct NotificationCardView: View {
@@ -38,9 +38,7 @@ struct NotificationCardView: View {
     @ViewBuilder private func cardContent(_ decision: Decision) -> some View {
         header(for: decision)
 
-        let title = decision.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let question = decision.question.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !question.isEmpty, question != title {
+        if let question = decision.leadQuestion(beside: decision.title, drawsPeople: false) {
             Text(question)
                 .font(.body15)
                 .foregroundStyle(Palette.fg)
@@ -54,7 +52,7 @@ struct NotificationCardView: View {
         if let draftView = DraftBlock(decision: decision, isBoxed: false) {
             draftView
         }
-        cardExtras(decision)
+        CardBody(decision: decision)
 
         if let deadlineLine = decision.deadlineLine() {
             Text(deadlineLine)
@@ -95,33 +93,6 @@ struct NotificationCardView: View {
                 .font(.header)
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    @ViewBuilder private func cardExtras(_ decision: Decision) -> some View {
-        if decision.group == .newMatter, let goal = decision.goal?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !goal.isEmpty
-        {
-            MarkdownView(text: goal, paragraph: .body15, tone: Palette.fg)
-        }
-
-        if decision.isPlan == true, !decision.planSteps.isEmpty {
-            PlanSentence(steps: decision.planSteps)
-        }
-
-        if let said = decision.said {
-            SaidMessage(text: said.text, line: said.line().nilIfEmpty)
-        }
-
-        if let since = decision.since {
-            SaidMessage(text: since.text, line: since.line().nilIfEmpty)
-        }
-
-        CardNeedsView(decision: decision) { need in
-            NeedRows(rows: need.rows)
-        }
-        if let foot = decision.needsFoot {
-            AskFoot(text: foot)
         }
     }
 

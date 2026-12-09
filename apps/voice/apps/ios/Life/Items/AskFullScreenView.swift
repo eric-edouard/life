@@ -451,11 +451,8 @@ struct AskFullScreenView: View {
     /// Lead question and supporting context for non-draft asks (never duplicates `AskLook`'s person-picker prompt).
     @ViewBuilder private func nonDraftLead(decision: Decision, title: String) -> some View {
         let questionText = decision.question.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasPersonPicker = decision.options.contains { $0.takes == .person }
-        let showsLeadQuestion =
-            !questionText.isEmpty && questionText != title && decision.group != .ending && !hasPersonPicker
-        if showsLeadQuestion {
-            Text(questionText)
+        if let lead = decision.leadQuestion(beside: title, drawsPeople: true) {
+            Text(lead)
                 .font(.threadBody)
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
