@@ -122,9 +122,8 @@ export function legacyWallStart(date: string, tz?: string, hm = "00:00") {
 }
 
 /**
- * The wall clock of the zone Life had at the instant `at`: a day and a time to the instant they name there
- * WhatsApp imports keep their previous conversion, based on the presumed zone when the copy was created. The
- * source gets that converter from its caller.
+ * The wall clock of the zone Life had at the instant `at`: a function from a day and a time there to the instant (ISO)
+ * they name, by the historical conversion (`legacyWallStart`).
  */
 export function wallClockAt(at: string) {
   const tz = zoneAt(at);

@@ -67,8 +67,8 @@ import { pairLinkOf, pairTokenOf, voiceCommand } from "./voice";
 import { status, watch } from "./watch";
 import { superviseCommand } from "./windows/supervise";
 
-/** `change-todo-item` and `auto-add` need the actions output: off, they say so and do nothing. */
-const pluginOff = () => {
+/** `change-todo-item` and `auto-add` need the to-do list: off, they say so and do nothing. */
+const isTodoListOff = () => {
   const why = off("todoList");
   if (why) {
     console.error(why);
@@ -165,7 +165,7 @@ const commands: Record<string, () => number | Promise<number>> = {
    * until he says yes; his undo of one of its to-do items turns it off again.
    */
   async "auto-add"() {
-    if (pluginOff()) {
+    if (isTodoListOff()) {
       return 2;
     }
     const [state, ...words] = process.argv.slice(3);
@@ -236,7 +236,7 @@ const commands: Record<string, () => number | Promise<number>> = {
    */
   async "change-todo-item"() {
     const [arg] = process.argv.slice(3);
-    if (pluginOff()) {
+    if (isTodoListOff()) {
       return 2;
     }
     if (arg === "--check") {

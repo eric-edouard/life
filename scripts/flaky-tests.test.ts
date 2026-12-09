@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { failedTestsOf, isOnlyFlaky } from "./flaky-tests";
+import {
+  excuseFlaky,
+  failedTestsOf,
+  flakyIssuesOf,
+  isOnlyFlaky,
+} from "./flaky-tests";
 
 // Regression case: flaky-test-never-stalls-a-push. A test failing only at load 40+ blocked his pushes (Dec 2026).
 
@@ -122,4 +127,49 @@ test("output with a failure no file names is never read as flaky", () => {
   expect(
     failedTestsOf([...passing, " 3 pass", " 1 fail"].join("\n"))
   ).toHaveLength(1);
+});
+
+// Regression case: flaky-rerun-waits-for-other-steps (#2709). The reruns ran while the Swift builds still loaded the Mac.
+test("flaky-rerun-waits-for-other-steps: no failing file reruns before the other steps are done", async () => {
+  const output = [
+    "scripts/made-up-missing.test.ts:",
+    "error: expect(received).toBe(expected)",
+    "(fail) made-up test [0.2ms]",
+    "",
+    " 0 pass",
+    " 1 fail",
+  ].join("\n");
+  const events: string[] = [];
+  const { promise: othersDone, resolve: release } = Promise.withResolvers();
+  const excused = excuseFlaky(
+    output,
+    new Set(),
+    () => events.push("rerun"),
+    othersDone
+  );
+  events.push("others done");
+  release();
+  // The missing file fails both runs alone: a real failure, nothing filed.
+  expect(await excused).toBe(false);
+  expect(events).toEqual(["others done", "rerun", "rerun"]);
+});
+
+// Regression case: flaky-issues-one-per-file. One load spike on 9 Dec filed 18 issues, one per test name, over 6 files.
+test("flaky-issues-one-per-file: a flake files one issue per failing file, its tests in the body", () => {
+  const assertion = "error: expect(received).toBe(expected)";
+  const issues = flakyIssuesOf(
+    [
+      { assertion, file: "scripts/a.test.ts", test: "first" },
+      { assertion, file: "scripts/a.test.ts", test: "second" },
+      { assertion: "error: other", file: "scripts/a.test.ts", test: "third" },
+      { assertion: "", file: "scripts/b.test.ts", test: "slow" },
+    ],
+    "1.0 2.0 3.0"
+  );
+  expect(issues.map((i) => i.title)).toEqual([
+    "Flaky: scripts/a.test.ts",
+    "Flaky: scripts/b.test.ts",
+  ]);
+  expect(issues[0]?.body).toContain("- third: `error: other`");
+  expect(issues[1]?.body).toContain("- slow: no error printed (a time limit)");
 });

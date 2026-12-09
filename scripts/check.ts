@@ -322,11 +322,18 @@ const results = procs.map(async ({ name, result }) => {
     return;
   }
   // A test step failing only on files that pass alone twice, none of them the push's, is a flake: reported, let through.
+  // The reruns wait for every other step (#2709), so a real failure in a file the push left alone fails the check
+  // only once the rest (Swift included) is done; another step failing meanwhile still stops it at once.
   if (
     name === "test" &&
     code !== TIMED_OUT &&
-    (await excuseFlaky(output, new Set(changedTests), (kill) =>
-      reruns.push(kill)
+    (await excuseFlaky(
+      output,
+      new Set(changedTests),
+      (kill) => reruns.push(kill),
+      Promise.allSettled(
+        procs.filter((p) => p.name !== "test").map((p) => p.result)
+      )
     ))
   ) {
     console.log(`✓ ${name}, its failures only flaky (filed as debt)`);

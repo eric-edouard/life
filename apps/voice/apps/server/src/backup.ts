@@ -1,4 +1,4 @@
-// The raw side of the archive (rebuild P7): everything the Pendant heard, kept in the bucket so
+// The raw side of the archive (docs/sync.md, "Who owns what"): everything the Pendant heard, kept in the bucket so
 // the archive survives losing the phone. Raw packs hold dictation to the Mac too, so they are
 // stored and never processed: they sit under `raw/`, nothing here reads an object back, and
 // nothing else in the server knows these keys (backup.test.ts checks). Only speech blocks with

@@ -12,8 +12,7 @@ import {
 } from "./matter-candidates";
 import { isWatched } from "./matter-state";
 
-// Stage 1 cross-platform matter filter (replaces macOS-only life-foundation-model
-// and single-sitting arrival-confirm): deterministic open-matter/policy bypass first,
+// Stage 1 cross-platform matter filter: deterministic open-matter/policy bypass first,
 // then a fail-open JSON classifier over `begin`/`run.ask`/`readsOf` on the cheap tier.
 
 export const MATTER_FILTER_PROMPT = "memory-matter-filter.v1";
