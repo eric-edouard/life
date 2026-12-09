@@ -424,7 +424,8 @@ import Wire
                     ForEach(["whatsapp", "imessage", "mail"], id: \.self) { channel in
                         let decision = Self.draft(channel, isMail: channel == "mail")
                         ForEach(
-                            Array([DraftDelivery.notSent, .handed(bubbles: 1), .sent, .mayHaveGone].enumerated()), id: \.offset
+                            Array([DraftDelivery.notSent, .handed(bubbles: 1), .sent, .mayHaveGone].enumerated()),
+                            id: \.offset
                         ) {
                             _, phase in
                             DraftBlock(decision: decision, delivery: phase)
@@ -610,8 +611,8 @@ import Wire
                 hasBubbles
                 ? #"{\#(blocked)"to":"Lena","channel":"\#(channel)",\#(bubbles),"recent":\#(recent)}"#
                 : isMail
-                ? #"{\#(blocked)"to":"Helene","channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed, attached."}"#
-                : #"{\#(blocked)"to":"Lena","channel":"\#(channel)","text":"Yes, I'll be there by 10:15. Sorry!","recent":\#(recent)}"#
+                    ? #"{\#(blocked)"to":"Helene","channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed, attached."}"#
+                    : #"{\#(blocked)"to":"Lena","channel":"\#(channel)","text":"Yes, I'll be there by 10:15. Sorry!","recent":\#(recent)}"#
             return #"{"ref":"dec_catalog","group":"\#(group)","title":"Reply","question":"Send this?","asker":"desk","#
                 + #""options":[],"clips":[],"likelyPeople":[],"links":[],"draft":\#(draft)}"#
         }

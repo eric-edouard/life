@@ -85,7 +85,9 @@ struct ChatInfoSheet: View {
     }
 
     private var failure: ChatInfoContent.Failure? {
-        let person = page.read.value?.chat.personNotify.flatMap { life.messaging.list.markRuns[.notify(.person($0.person))] }
+        let person = page.read.value?.chat.personNotify.flatMap {
+            life.messaging.list.markRuns[.notify(.person($0.person))]
+        }
         if case .failed(let failure, _) = person { return .init(row: .person, text: ChatListStore.notSaved(failure)) }
         if case .failed(let failure, _) = page.markRun, let tapped {
             return .init(row: tapped, text: ChatListStore.notSaved(failure))

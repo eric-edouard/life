@@ -55,7 +55,10 @@ public final class DraftLanding<Landing: Sendable> {
             do { settle(mine, try await read().map(State.landed) ?? .gone) } catch {
                 let error = MCPError.of(error)
                 let isOutOfReach = ReadOutcome.of(error) == .unreachable
-                settle(mine, whyOutOfReach().map(outOfReach) ?? (isOutOfReach ? outOfReach(error.reason) : Self.ended(error.reason)))
+                settle(
+                    mine,
+                    whyOutOfReach().map(outOfReach)
+                        ?? (isOutOfReach ? outOfReach(error.reason) : Self.ended(error.reason)))
             }
         }
         timer = Task { [sleep] in

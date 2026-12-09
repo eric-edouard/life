@@ -124,7 +124,9 @@ extension Decision {
     /// The chat page its chat draft goes into (`chat:<channel>|<chat>`), what the card's head and "See full chat" open;
     /// nil for mail or a chat Life hasn't named.
     public var chatPage: ChatPageTarget? {
-        guard let draft, !draft.isMail, let channel = draft.channel, let chat = networkIdentity?.chat else { return nil }
+        guard let draft, !draft.isMail, let channel = draft.channel, let chat = networkIdentity?.chat else {
+            return nil
+        }
         return .chat(ChatRef(source: channel, key: chat))
     }
 

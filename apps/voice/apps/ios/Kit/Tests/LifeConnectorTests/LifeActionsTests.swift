@@ -142,7 +142,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// does, the signal as now kept (`change_setting`'s shape).
     let signalChanges = Mutex<[(ChatSignal, [String: Bool])]>([])
     var signalChanged: @Sendable (ChatSignal, [String: Bool]) async throws -> String = { signal, sources in
-        let kept: [[String: Any]] = [["default": [String: Bool](), "key": "messaging.\(signal.rawValue)", "value": sources]]
+        let kept: [[String: Any]] = [
+            ["default": [String: Bool](), "key": "messaging.\(signal.rawValue)", "value": sources]
+        ]
         return String(decoding: try JSONSerialization.data(withJSONObject: kept), as: UTF8.self)
     }
     func changeSetting(_ signal: ChatSignal, sources: [String: Bool]) async throws -> String {

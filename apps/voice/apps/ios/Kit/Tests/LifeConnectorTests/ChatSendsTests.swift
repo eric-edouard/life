@@ -24,7 +24,9 @@ private func result(_ fixture: String) throws -> AnswerResult {
     try JSONDecoder.wire.decode(AnswerResult.self, from: Data(wireText("life/\(fixture).json").utf8))
 }
 
-private func sent() throws -> ActionState<ActionProof> { .succeeded(.answered(try result("answer_decision_sent")), steps: []) }
+private func sent() throws -> ActionState<ActionProof> {
+    .succeeded(.answered(try result("answer_decision_sent")), steps: [])
+}
 
 private func notSent(_ why: String = "Not sent: WhatsApp is down", wrote: String? = nil, steps: [ActionStep] = [])
     -> ActionState<ActionProof>
@@ -533,7 +535,8 @@ private typealias Flag = Box<Bool>
 @Test @MainActor func aGivenBackSendComesBackAsComposed() throws {
     var slot = ComposerStore<String>.Slot()
     slot.bubbles = [
-        ComposerBubble(words: "On my way", translated: "ไปแล้วนะ", translatedFrom: "On my way", backTranslation: "Going now")
+        ComposerBubble(
+            words: "On my way", translated: "ไปแล้วนะ", translatedFrom: "On my way", backTranslation: "Going now")
     ]
     slot.bubbles[0].isReworded = true
     slot.target = .reply(msg(2))
@@ -628,7 +631,8 @@ private typealias Flag = Box<Bool>
             case language(String), translated(Bool)
             init(from decoder: any Decoder) throws {
                 let c = try decoder.singleValueContainer()
-                self = if let b = try? c.decode(Bool.self) { .translated(b) } else { .language(try c.decode(String.self)) }
+                self =
+                    if let b = try? c.decode(Bool.self) { .translated(b) } else { .language(try c.decode(String.self)) }
             }
         }
     }
@@ -690,8 +694,10 @@ private typealias Flag = Box<Bool>
 @Test func aFilesOnlySendCarriesNoText() throws {
     let slot = ComposerStore<String>.Slot()
     let card = try #require(slot.typedCard(into: ben, isTranslated: false, files: [photo], newest: msg(3)))
-    let draft = try #require(
-        try JSONSerialization.jsonObject(with: JSONEncoder().encode(card)) as? [String: Any])["draft"] as? [String: Any]
+    let draft =
+        try #require(
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(card)) as? [String: Any])["draft"]
+        as? [String: Any]
     #expect(draft?["text"] == nil && draft?["bubbles"] == nil)
     #expect((draft?["files"] as? [Any])?.count == 1)
 }

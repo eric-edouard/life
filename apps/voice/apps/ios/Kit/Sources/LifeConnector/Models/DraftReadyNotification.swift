@@ -37,7 +37,9 @@ public enum DraftReadyNotification {
     /// from the kept card) for a mail, a reaction, a reply or a draft with files, whose notification would not show all
     /// it sends.
     public static func words(of draft: Decision.Draft) -> [String] {
-        guard !draft.isMail, draft.reaction == nil, draft.quoted == nil, draft.files?.isEmpty != false else { return [] }
+        guard !draft.isMail, draft.reaction == nil, draft.quoted == nil, draft.files?.isEmpty != false else {
+            return []
+        }
         return draft.bubbleWords
     }
 
@@ -46,7 +48,9 @@ public enum DraftReadyNotification {
     public static func written(_ read: QuickSuggestions) -> (title: String, body: String, kept: Kept)? {
         guard read.state == .ready, let chat = read.chat, let first = read.suggestions.first, !first.bubbles.isEmpty
         else { return nil }
-        return (title(to: chat.name), body(first.bubbles), Kept(suggestion: first.id, digest: digest(of: first.bubbles)))
+        return (
+            title(to: chat.name), body(first.bubbles), Kept(suggestion: first.id, digest: digest(of: first.bubbles))
+        )
     }
 
     /// What `userInfo` keeps under `keptKey`, if it reads.

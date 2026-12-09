@@ -71,7 +71,9 @@ private typealias Store = ComposerStore<String>
 /// translation line; and an owner who speaks English and French gets no translation row in a French chat.
 @Test func wordsAlreadyInTheChatsLanguageGoAsTyped() {
     var slot = Store.Slot()
-    slot.bubbles = [ComposerBubble(words: "Super, à vendredi", translated: "Super, à vendredi", translatedFrom: "Super, à vendredi")]
+    slot.bubbles = [
+        ComposerBubble(words: "Super, à vendredi", translated: "Super, à vendredi", translatedFrom: "Super, à vendredi")
+    ]
     #expect(slot.outgoing(isTranslated: true) == [.init(text: "Super, à vendredi", translation: nil)])
     #expect(!ChatLanguage.isTranslated("fr", owner: ["en", "fr"]))
     #expect(ChatLanguage.isTranslated("fr", owner: ["en"]))

@@ -36,7 +36,8 @@ struct ChatPageSends: View {
     /// The words the page shows on each message he is editing.
     private var editedTexts: [MessageRef: String] {
         Dictionary(
-            page.messages.filter { sends.edits[$0.id] != nil }.map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a })
+            page.messages.filter { sends.edits[$0.id] != nil }.map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a }
+        )
     }
 
     // MARK: His Sends
@@ -149,7 +150,8 @@ struct ChatPageSends: View {
             }
         // Pick P6: a network down mutes only Send; Life out of reach mutes every answer.
         let canSend =
-            (target.chatRef ?? chat.sendVia?.first).map { life.messaging.canSend(in: target, through: $0.source) } == true
+            (target.chatRef ?? chat.sendVia?.first).map { life.messaging.canSend(in: target, through: $0.source) }
+            == true
         // One "Not sent:" line: an answer's failure already says it; a remainder's stop (`notSent`) is its reason alone.
         let failure: String? =
             if case .failed(let failure, _) = answer { failure.reason } else { draft.notSent.map { "Not sent: \($0)" } }

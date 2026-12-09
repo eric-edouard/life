@@ -90,7 +90,8 @@ struct CompactTabs: View {
     var body: some View {
         ZStack {
             if isShown {
-                CompactTabBar(selection: Bindable(door).selectedTab, unreadChats: life.messaging.list.unreadChats ?? 0) {
+                CompactTabBar(selection: Bindable(door).selectedTab, unreadChats: life.messaging.list.unreadChats ?? 0)
+                {
                     door.closeOverlays()
                 }
                 .appears(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.1))))
@@ -116,14 +117,14 @@ struct CompactTabsSlot: View {
 }
 
 #if DEBUG
-#Preview("Compact tabs") {
-    @Previewable @State var selection = AppTab.life
-    VStack {
-        Spacer()
-        CompactTabBar(selection: $selection, unreadChats: 3)
-        CompactTabBar(selection: .constant(.messaging), unreadChats: 120)
+    #Preview("Compact tabs") {
+        @Previewable @State var selection = AppTab.life
+        VStack {
+            Spacer()
+            CompactTabBar(selection: $selection, unreadChats: 3)
+            CompactTabBar(selection: .constant(.messaging), unreadChats: 120)
+        }
+        .frame(maxWidth: .infinity)
+        .background(Palette.bg)
     }
-    .frame(maxWidth: .infinity)
-    .background(Palette.bg)
-}
 #endif

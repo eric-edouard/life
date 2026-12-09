@@ -6,7 +6,9 @@ import Testing
 // Case `draft-ready-opens-chat` (the Kit half): the notification's words, and what it keeps.
 
 @Test func aDraftReadyNotificationShowsEveryBubbleWhole() {
-    let bubbles = ["On my way, Mai", String(repeating: "a long bubble that is never clipped ", count: 8), "See you soon"]
+    let bubbles = [
+        "On my way, Mai", String(repeating: "a long bubble that is never clipped ", count: 8), "See you soon",
+    ]
     #expect(DraftReadyNotification.title(to: "Mai") == "Draft for Mai is ready")
     #expect(DraftReadyNotification.body(bubbles) == bubbles.joined(separator: "\n"))
     #expect(!DraftReadyNotification.body(bubbles).contains("+2"))
@@ -20,7 +22,9 @@ import Testing
     #expect(Set(keys) == ["suggestion", "digest"])
     #expect(try JSONDecoder().decode(DraftReadyNotification.Kept.self, from: JSONEncoder().encode(kept)) == kept)
     let card = DraftReadyNotification.Kept(digest: kept.digest)
-    #expect(Set(try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(card)) as? [String: Any]).keys) == ["digest"])
+    #expect(
+        Set(try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(card)) as? [String: Any]).keys)
+            == ["digest"])
 }
 
 @Test func anyChangeToTheBubblesChangesTheDigest() {

@@ -38,7 +38,8 @@ struct SuggestionChips: View {
                             .accessibilityLabel(
                                 bubbles.count > 1
                                     ? "Suggested, \(bubbles.count) messages: \(bubbles.joined(separator: ", "))"
-                                    : "Suggested: \(bubbles[0])")
+                                    : "Suggested: \(bubbles[0])"
+                            )
                             .appears(Motion.appears)
                         }
                     }

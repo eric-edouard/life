@@ -568,7 +568,8 @@ struct DeletedLine: View {
     private var words: some View { Text(text).italic().foregroundStyle(Palette.muted) }
 
     private var foot: some View {
-        Text(mark.map { "\($0) · \(time)" } ?? time).font(.meta).monospacedDigit().foregroundStyle(Palette.muted).fixedSize()
+        Text(mark.map { "\($0) · \(time)" } ?? time).font(.meta).monospacedDigit().foregroundStyle(Palette.muted)
+            .fixedSize()
     }
 }
 

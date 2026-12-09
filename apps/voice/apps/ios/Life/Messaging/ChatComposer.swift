@@ -83,7 +83,8 @@ struct ChatComposer: View {
                 SuggestionChips(suggestions: suggestions.suggestions.map(\.bubbles)) { pick(suggestions, $0) }
                     .transition(Motion.appears)
             }
-            if isTranslated, draftEdit == nil, !isEditUnchanged, !isAllInChatLanguage, !slot.text.isEmpty || !slot.rows.isEmpty
+            if isTranslated, draftEdit == nil, !isEditUnchanged, !isAllInChatLanguage,
+                !slot.text.isEmpty || !slot.rows.isEmpty
             {
                 translation.transition(Motion.appears)
             }
@@ -127,7 +128,9 @@ struct ChatComposer: View {
     /// Pair again, the thread moved, or Life's refusal: one line over the field.
     @ViewBuilder private var banner: some View {
         if owner?.sendsFromHere == false {
-            NoticeLine(text: "Pair again to send from Messaging", action: ("Pair again", { door.open(.settings(.phone(.pair))) }))
+            NoticeLine(
+                text: "Pair again to send from Messaging",
+                action: ("Pair again", { door.open(.settings(.phone(.pair))) }))
         } else if let who = sends.movedBy {
             NoticeLine(
                 text: sends.redrafting != nil
@@ -147,7 +150,8 @@ struct ChatComposer: View {
             case .running?, .succeeded?: true
             default: false
             }
-        guard let suggestions = page.suggestions, suggestions.isShown(newest: newest?.id, isMine: newest?.fromMe == true),
+        guard let suggestions = page.suggestions,
+            suggestions.isShown(newest: newest?.id, isMine: newest?.fromMe == true),
             sends.outgoing.isEmpty, !isDraftGoing
         else { return nil }
         return suggestions
@@ -161,11 +165,14 @@ struct ChatComposer: View {
             going: Binding(
                 get: { slot.bubbles.filter { !$0.words.isEmpty }.compactMap(\.translated) },
                 set: { edited in rewordBubbles(edited) }),
-            backTranslations: slot.bubbles.filter { !$0.words.isEmpty }.map { $0.isReworded ? $0.backTranslation : nil },
+            backTranslations: slot.bubbles.filter { !$0.words.isEmpty }.map {
+                $0.isReworded ? $0.backTranslation : nil
+            },
             isTranslating: slot.bubbles.contains { !$0.words.isEmpty && $0.translatedFrom != $0.words },
             failure: translationFailure,
             fixes: translationFailure == nil ? [] : translationFixes, look: .of(into?.source),
-            canBetterWord: !life.isOutOfReach, isBetterWordingBusy: isBetterWording, betterWording: betterWording)
+            canBetterWord: !life.isOutOfReach, isBetterWordingBusy: isBetterWording, betterWording: betterWording
+        )
         .glassEffect(.overContent, in: .rect(cornerRadius: Metrics.Radius.sheet))
     }
 
@@ -227,7 +234,9 @@ struct ChatComposer: View {
         switch slot.target {
         case .reply(let id)?:
             let message = page.messages.first { $0.id == id }
-            let words = message.map { $0.text.isEmpty ? $0.files.first.map { ChatPage.word(of: $0.kind) } ?? "" : $0.text }
+            let words = message.map {
+                $0.text.isEmpty ? $0.files.first.map { ChatPage.word(of: $0.kind) } ?? "" : $0.text
+            }
             let who = message.map { $0.fromMe ? "You" : $0.sender?.name ?? chat?.name ?? "" }
             return .replying(to: who ?? "", quote: words ?? "")
         case .editMessage(let id, _)?:
@@ -239,7 +248,11 @@ struct ChatComposer: View {
 
     /// No longer replying; no longer editing, its words gone with it and his own back.
     private func cancelMessageTarget() {
-        if case .editMessage? = slot.target { life.composers[target].clear() } else { life.composers[target].target = nil }
+        if case .editMessage? = slot.target {
+            life.composers[target].clear()
+        } else {
+            life.composers[target].target = nil
+        }
     }
 
     /// The field's own words: a draft edit's while one is open here, else the chat's slot, where his first keystroke
@@ -265,7 +278,9 @@ struct ChatComposer: View {
     private var card: TypedCard? {
         let files = slot.attachments.compactMap(\.sent)
         guard let into, files.count == slot.attachments.count else { return nil }
-        return slot.typedCard(into: into, isTranslated: translates && !isTranslationLacking && !isAllInChatLanguage, files: files, newest: page.newest(in: into))
+        return slot.typedCard(
+            into: into, isTranslated: translates && !isTranslationLacking && !isAllInChatLanguage, files: files,
+            newest: page.newest(in: into))
     }
 
     // MARK: Acts
@@ -289,11 +304,13 @@ struct ChatComposer: View {
         guard submission.isComplete else { return }
         let ref = submission.edit.ref
         let option = page.read.value?.draft.flatMap { $0.decision == ref ? $0.sendOption : nil } ?? TypedCard.send
-        let isChanged = if case .byHand(let original) = submission.edit.kind { original != submission.words } else { true }
+        let isChanged =
+            if case .byHand(let original) = submission.edit.kind { original != submission.words } else { true }
         if !isChanged { life.asks.cancelDraftEdit(in: target) }
         Task {
             let end = await sends.answerDraft(
-                isChanged ? .editThenSend(submission, option: option) : .card(AnswerRequest(ref: ref, options: [option])),
+                isChanged
+                    ? .editThenSend(submission, option: option) : .card(AnswerRequest(ref: ref, options: [option])),
                 ref: ref)
             if end == .outOfReach, !isChanged {
                 // Nothing went: his draft opens here again, as it was.
@@ -343,12 +360,16 @@ struct ChatComposer: View {
             let source = NLLanguageRecognizer.dominantLanguage(for: bubble.words)?.rawValue
             do {
                 if bubble.translatedFrom != bubble.words, let source, ChatLanguage.isSame(source, language) {
-                    update(bubble) { $0.translated = bubble.words; $0.translatedFrom = bubble.words; $0.isReworded = false }
+                    update(bubble) {
+                        $0.translated = bubble.words; $0.translatedFrom = bubble.words; $0.isReworded = false
+                    }
                 } else if bubble.translatedFrom != bubble.words {
                     let from = source.map { Locale.Language(identifier: $0) } ?? his
                     missing = (from, to)
                     let made = try await OnDeviceTranslation.translate(bubble.words, from: from, to: to)
-                    update(bubble) { $0.translated = made; $0.translatedFrom = bubble.words; $0.isReworded = false }
+                    update(bubble) {
+                        $0.translated = made; $0.translatedFrom = bubble.words; $0.isReworded = false
+                    }
                 } else if bubble.isReworded, bubble.backTranslation == nil, let translated = bubble.translated {
                     missing = (to, his)
                     let back = try await OnDeviceTranslation.translate(translated, from: to, to: his)
@@ -387,7 +408,10 @@ struct ChatComposer: View {
             for bubble in slot.bubbles where !bubble.words.isEmpty {
                 switch await life.messaging.betterWording(bubble.words, into: language, in: into) {
                 case .success(let better):
-                    update(bubble) { $0.translated = better; $0.translatedFrom = bubble.words; $0.isReworded = true; $0.backTranslation = nil }
+                    update(bubble) {
+                        $0.translated = better; $0.translatedFrom = bubble.words; $0.isReworded = true;
+                        $0.backTranslation = nil
+                    }
                 case .failure(let error):
                     translationFailure = "No better wording: \(error.reason)"
                     return

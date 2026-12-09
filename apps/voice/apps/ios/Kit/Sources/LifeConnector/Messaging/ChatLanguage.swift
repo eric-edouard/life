@@ -16,7 +16,9 @@ public enum ChatLanguage {
         }
         let counts = Dictionary(grouping: detected, by: { $0 }).mapValues(\.count)
         // Most common; a tie goes to the newest.
-        let most = detected.max { (counts[$0] ?? 0, -indexOf($0, detected)) < (counts[$1] ?? 0, -indexOf($1, detected)) }
+        let most = detected.max {
+            (counts[$0] ?? 0, -indexOf($0, detected)) < (counts[$1] ?? 0, -indexOf($1, detected))
+        }
         return most ?? languages?.first
     }
 

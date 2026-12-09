@@ -99,7 +99,8 @@ struct DraftLandingPage: View {
             door.replace(
                 with: .ask(
                     .notification(
-                        pushId: presentation.pushId, kept: nil, origin: presentation.life, client: presentation.client)))
+                        pushId: presentation.pushId, kept: nil, origin: presentation.life, client: presentation.client))
+            )
         }
     }
 }

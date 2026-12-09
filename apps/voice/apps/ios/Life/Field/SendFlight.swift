@@ -135,10 +135,10 @@ struct SendFlightCopy: View {
                         ThreadTurnQuestion(words: f.words, files: f.files)
                     }
                 }
-                    .frame(width: target.width, height: target.height)
-                    .scaleEffect(f.hasLeft ? 1 : scale)
-                    .position(x: at.x - origin.x, y: at.y - origin.y)
-                    .animation(Motion.sendFlight, value: target)
+                .frame(width: target.width, height: target.height)
+                .scaleEffect(f.hasLeft ? 1 : scale)
+                .position(x: at.x - origin.x, y: at.y - origin.y)
+                .animation(Motion.sendFlight, value: target)
             }
         }
         .ignoresSafeArea()

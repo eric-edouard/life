@@ -122,7 +122,9 @@ struct RootView: View {
                 .task(id: isAsking) {
                     isFocusedWithoutKeyboard = false
                     // ponytail: a fixed wait for the keyboard's notice; read GCKeyboard if it misfires.
-                    guard isAsking, (try? await Task.sleep(for: .milliseconds(300))) != nil, !isKeyboardUp else { return }
+                    guard isAsking, (try? await Task.sleep(for: .milliseconds(300))) != nil, !isKeyboardUp else {
+                        return
+                    }
                     isFocusedWithoutKeyboard = true
                 }
                 // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.

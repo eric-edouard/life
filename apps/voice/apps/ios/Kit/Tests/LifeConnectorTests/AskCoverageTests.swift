@@ -129,7 +129,8 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 @Test func whatLeavesACardOpen() {
     #expect(AnswerRequest(ref: "r", options: ["done"]).leavesOpen == false)
     for request in [
-        AnswerRequest.undoing("r"), .later("r"), .editing("r", bubbles: [.init(i: 0, text: "t")]), .rating("r", .good), .revising("r", "shorter"),
+        AnswerRequest.undoing("r"), .later("r"), .editing("r", bubbles: [.init(i: 0, text: "t")]), .rating("r", .good),
+        .revising("r", "shorter"),
     ] {
         #expect(request.leavesOpen)
     }

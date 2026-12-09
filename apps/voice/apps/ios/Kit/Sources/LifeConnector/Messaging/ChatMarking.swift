@@ -323,8 +323,9 @@ extension ChatListStore {
         sources[source] = isOn
         let call: @Sendable () async throws -> String = { [api, sources] in
             let text = try await api.changeSetting(signal, sources: sources)
-            guard let kept = (try? JSONDecoder.wire.decode(ChatSignalsResult.self, from: Data(text.utf8)))?
-                .isOn(signal, source: source)
+            guard
+                let kept = (try? JSONDecoder.wire.decode(ChatSignalsResult.self, from: Data(text.utf8)))?
+                    .isOn(signal, source: source)
             else { throw MCPError.failed(Self.unconfirmed) }
             guard kept == isOn else { throw MCPError.failed(Self.notKept) }
             return text
