@@ -51,6 +51,8 @@ public enum Metrics {
         public static let faded = 0.4
         public static let dim = 0.5
         public static let earlier = 0.35
+        /// A chat bubble that did not go, still in its place.
+        public static let notSent = 0.7
         /// A draft's fill before it is sent, and the open-the-app link's.
         public static let wash = 0.14
     }

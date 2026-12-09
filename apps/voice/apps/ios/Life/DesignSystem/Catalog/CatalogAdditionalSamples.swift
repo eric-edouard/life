@@ -549,6 +549,64 @@
                         token: "sample-voice-3", durationMs: 5000, transcript: "Call me when you land",
                         look: .of("telegram"), read: { _ in throw CancellationError() }, loadWords: { nil })
                 },
+                Sample("ReactionBar", route: ("messaging", 18)) {
+                    // Any emoji (his most used, his own lit, "+"), and a chat that takes only three.
+                    if let any = ChatTakes.Reactions.any.quick(mostUsed: ["🔥", "👍"], mine: "❤️") {
+                        ReactionBar(quick: any, mine: "❤️", pick: { _ in }, unreact: {})
+                    }
+                    if let only = ChatTakes.Reactions.only(["👍", "❤️", "😂"]).quick(mostUsed: [], mine: nil) {
+                        ReactionBar(quick: only, pick: { _ in }, unreact: {})
+                    }
+                },
+                Sample("TranslationRow", route: ("messaging", 19)) {
+                    TranslationRow(
+                        from: "English", to: "Thai", going: "พรุ่งนี้เจอกันสิบโมงนะ", look: whatsapp, betterWording: {})
+                    TranslationRow(
+                        from: "English", to: "Thai", going: "เจอกันพรุ่งนี้", backTranslation: "See you tomorrow",
+                        look: whatsapp, canBetterWord: false, betterWording: {})
+                    TranslationRow(from: "English", to: "Thai", going: nil, isTranslating: true, look: whatsapp) {}
+                    TranslationRow(
+                        from: "English", to: "Thai", going: nil,
+                        failure: "Couldn't translate: Thai isn't downloaded on this iPhone", betterWording: {})
+                },
+                Sample("SuggestionChips", route: ("messaging", 20)) {
+                    SuggestionChips(
+                        suggestions: [["Sounds good, see you at 10"], ["Can we make it 11?", "Traffic is bad"], ["Yes!"]]
+                    ) { _ in }
+                },
+                Sample("NotSentBubble", route: ("messaging", 21)) {
+                    NotSentBubble(
+                        text: "On my way", outcome: .notSent(line: "Not sent: WhatsApp is signed out on your Mac"),
+                        look: whatsapp)
+                    NotSentBubble(
+                        text: "Running late", outcome: .notSent(line: "Not sent: Lena wrote since you started typing"),
+                        look: whatsapp, isRetrying: true)
+                    NotSentBubble(text: "Save me a seat", outcome: .restOfRun, look: whatsapp)
+                    NotSentBubble(
+                        text: "Booked for Sunday", outcome: .mayHaveGone(app: "Telegram", open: Self.telegram.url),
+                        look: .of("telegram"))
+                },
+                Sample("ForwardPreview", route: ("messaging", 22)) {
+                    ForwardPreview(
+                        chatName: "Lena Moreau", network: "whatsapp", lastLine: "Lena: see you then",
+                        words: "The climbing gym opens at 9 on Sunday", files: ["route-map.pdf"], look: whatsapp
+                    ) {}
+                    ForwardPreview(
+                        chatName: "Sara", network: "telegram", lastLine: nil, words: "Dinner at 8?",
+                        look: .of("telegram")
+                    ) {}
+                    ForwardPreview(
+                        chatName: "Lena Moreau", network: "whatsapp", lastLine: "Lena: running late",
+                        words: "The climbing gym opens at 9 on Sunday", look: whatsapp,
+                        refusal: "Lena wrote since you opened this. Check and send again"
+                    ) {}
+                },
+                Sample("FieldBar", route: ("messaging", 23)) {
+                    FieldBar(kind: .replying(to: "Lena", quote: "Are you coming Sunday?")) {}
+                    FieldBar(kind: .editingMessage(original: "See you at 10")) {}
+                    FieldBar(kind: .editingDraft(title: "Reply to Sara about dinner")) {}
+                    FieldBar(kind: .changingDraft(title: "Reply to Sara about dinner"), isBusy: true) {}
+                },
                 Sample("ChatListEmpty", route: ("messaging", 16)) {
                     ChatListEmpty(
                         title: "Connect your chats on your Mac",

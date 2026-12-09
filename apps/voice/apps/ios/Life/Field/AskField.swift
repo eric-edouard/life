@@ -55,13 +55,16 @@ struct AskField: View {
     let send: () -> Void
     let stop: () -> Void
     var cancelDraftEdit: () -> Void = {}
+    /// On a chat page: the message his Send replies to or edits (a draft edit takes the bar first).
+    var messageTarget: FieldBar.Kind?
+    var cancelMessageTarget: () -> Void = {}
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
     @State private var dictationResetToken = 0
     private var isAttaching: Bool { canAttach && draftEdit == nil }
 
-    private var hasBar: Bool { draftEdit != nil }
+    private var hasBar: Bool { draftEdit != nil || messageTarget != nil }
 
     private var prompt: String {
         switch draftEdit?.kind {
@@ -79,7 +82,11 @@ struct AskField: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let draftEdit { editBar(draftEdit) }
+            if let draftEdit {
+                FieldBar(kind: .init(draftEdit), isBusy: isDraftEditBusy, cancel: cancelDraftEdit)
+            } else if let messageTarget {
+                FieldBar(kind: messageTarget, cancel: cancelMessageTarget)
+            }
             if !attachments.isEmpty, isAttaching {
                 AttachmentTray(attachments: $attachments, retry: upload)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -106,6 +113,7 @@ struct AskField: View {
         // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.
         .floatingGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
         .motion(Motion.standard, value: draftEdit)
+        .motion(Motion.standard, value: messageTarget)
         .motion(Motion.standard, value: attachments)
         .motion(Motion.standard, value: isSpeaking)
         .onChange(of: owner) { old, new in
@@ -257,31 +265,5 @@ struct AskField: View {
             case .failure(let failure): attachments[at].failure = failure.reason
             }
         }
-    }
-
-    private func editBar(_ edit: ThreadAsks.DraftEdit) -> some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(
-                    isDraftEditBusy
-                        ? "Another answer is running…"
-                        : edit.kind == .byWords ? "Changing draft" : "Editing draft"
-                )
-                .font(.metaStrong)
-                .foregroundStyle(isDraftEditBusy ? Palette.flag : Palette.muted)
-                Text(edit.title).font(.bodyStrong).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            Button(action: cancelDraftEdit) {
-                Glyph(.close, size: 16).foregroundStyle(Palette.fg).frame(
-                    width: Metrics.cancelDisc, height: Metrics.cancelDisc
-                )
-                .background(Palette.tint, in: .circle)
-            }
-            .buttonStyle(.plain).accessibilityLabel(edit.kind == .byWords ? "Cancel change" : "Cancel edit")
-        }
-        .padding(.leading, Metrics.Spacing.l).padding(.trailing, Metrics.Spacing.s).padding(
-            .vertical, Metrics.Spacing.s
-        )
     }
 }
