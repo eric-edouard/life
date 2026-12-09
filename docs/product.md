@@ -143,6 +143,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Off), then Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the
   open chat live. Messaging sends the exact draft shown on his Send; replies, reactions and edits use the same card flow.
+- A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message with
+  its reaction bar; swipe replies, and the menu offers Forward and Translate. Voice notes light their words as they play.
 - A draft into a chat (an agent's chat-draft card, or a quick suggestion Life made when someone wrote) notifies as
   "Draft for Mai is ready", every bubble whole in its body and its expanded view, never a chat strip or picture. Its
   actions are Send, Edit… (opens the chat) and, on an agent's card, Later. Send reads the draft again first and sends

@@ -10,7 +10,7 @@ menu under it. Swipe a message right to reply.
 - **Reply, Edit, Unsend, Forward…:** only where the chat takes them now. Edit and Unsend show on your own messages,
   only inside the window the chat allows; Unsend asks first.
   Forward… lists your chats, shows the one you pick with its newest message, and sends exactly what it shows.
-- **Translate:** a message in a language you don't read shows its English under it, translated on the phone.
+- **Translate:** a message in a language you don't read shows it in your memory language underneath, translated on the phone.
 - **Copy, Delete for me, Open in <app>.** Delete for me hides it in Life only.
 
 Every send, a reaction included, goes as an answer to a card, exactly as shown, as any of Life's sends do.

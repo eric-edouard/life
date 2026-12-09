@@ -70,6 +70,8 @@ conversation's turns) and checked by the nightly.
 
 WhatsApp reaction read ids encode their target stanza, native reaction stanza and instant after `reaction/` so the archived target can resolve the ref; bridged reaction read ids resolve against `reactions.eventId`.
 
+WhatsApp's `REACTION_LOOKBACK` bounds native target reads to 30 days before the requested window because receipts have no reaction-time index; reactions must fall inside that window and be within 30 days of their target. Older-target reactions are not read by this bounded exception.
+
 An active chat reaction is a source event with `isReaction: true` and `reaction: {key, onId?, onText?, onSender?}`
 (`records/source.ts`). `onId` is its target's source read id; deletions and cuts scrub `onText` through that id.
 `onSender` is the target author's source handle (`me` for the owner). Units name that author beside the short
@@ -905,7 +907,7 @@ hand or exported away.
 
 ## iMessage automation (not in memory/)
 
-`LIFE_STATE_DIR/imessage-automation.json`, written whole by `proveAutomation` (`sources/messages-app.ts`,
+`LIFE_STATE_DIR/imessage-automation.json`, written whole by `proveAutomation` (`sources/imessage-automation-proof.ts`,
 on his tap only) and his off (`life imessage-automation off`: `acts` and `provenFor` emptied, `testRows` kept); schema `core/imessage-automation.ts`: `{provenFor, acts, testRows}`. `provenFor` is the
 `<imessage-cli version> <macOS build>` the test ran on; `acts` what it proved (`reaction`, `reply`, `edit`, `unsend`,
 `read`, `typing`), read as none on another build; `testRows` every row the test made, as `imessage:<guid>`, only

@@ -1388,6 +1388,8 @@ and desk as separate processes, and the archive process alone may copy (§3.2). 
 
 ### 5.1 The typed card (D22, D16, D23, D24)
 
+**Superseded 9 Dec: no Face ID.**
+
 **Path.** Unchanged, and still pinned by `scripts/imports.test.ts` ("only `agent-questions.ts` imports `sendDraft`"):
 
 1. The phone's Send calls `request_decision` with its connector-only `typed` part (§4.6).
@@ -1886,6 +1888,8 @@ When a send is blocked because someone wrote:
 - At most `MAX_FILES` (10).
 
 ### 5.5 Words-carrying acts, as card draft kinds
+
+**Superseded 9 Dec: no Face ID.**
 
 **The `SendPath` contract** (`sources/contract.ts`). Four optional members are new and one is widened. Each takes the
 message `id` as `read` gives it (each path maps it to its network's event or guid, as `eventOf` already does), resolves
@@ -2490,6 +2494,8 @@ The spend shows in `read_spending` under the run step `memory.messaging-suggesti
 
 ### 8.1 What notifies
 
+**Superseded 9 Dec: no Face ID.**
+
 - **Messages never push.** The real apps do.
 - **An agent's chat draft** is the existing `decision.new`.
 - **A quick suggestion made on arrival** is `chat.suggestions_ready` (§4.7).
@@ -2592,6 +2598,8 @@ Case `draft-ready-off-for-muted-chat` runs once with the lock free and once with
 - Case `draft-ready-off-for-muted-chat`.
 
 ### 8.3 Settings
+
+**Superseded 9 Dec: no Face ID.**
 
 **Phone settings** (`PHONE_SETTINGS`, `records/main-session-wire.ts:49`):
 
@@ -3001,7 +3009,7 @@ path.
     queued pass, which runs the first queuer's closure: "a" runs, "ab" queues, "abc" joins "ab", and "abc" is never
     read. So search, chat-page and list reads each take a latest token when asked (the query; the open page's id and
     cursor; the list's shape and filter) and run side by side; an answer applies only if its token is still the
-    latest. `ReadFlights` keeps only the held poll (one of a kind, same request). The 250 ms debounce stays, for cost
+    latest. `ReadFlights` keeps only the held poll (one of a kind, same request). The 150 ms debounce stays, for cost
     only. `ios/AGENTS.md`'s phone rule ("every read runs one at a time per kind, `ReadFlights`") gains this exception
     in C (§11.5);
   - a pairing change (and `LifeStore.startOver()`) empties the store;
@@ -3138,7 +3146,7 @@ Messaging "Show chats by" row in C, §8.3):
 - "Messages": face, name, chat, date, and the snippet with its `\u0002…\u0003` spans in `fg` semibold, the rest
   muted. A hit always opens its own chat's page (not the merged page), `around` the hit with a flash.
 
-Debounced 250 ms.
+Debounced 150 ms.
 
 ### 10.3 Out of reach (D18, pick P6)
 
@@ -3282,7 +3290,7 @@ one shape):
   the typer (the server's own expiry, §4.7), so the dots never stick.
 - **An open draft** (agent or suggestion) and incoming translation are D's (§10.5, §6.2): C draws neither.
 
-**Long press a bubble (C).** The system context menu lifts the bubble. Its items, each shown only where it applies:
+**Long press a bubble (C).** `MessageFocus` lifts the bubble with its reaction bar and menu. Its items, each shown only where it applies:
 
 - Copy / Copy image
 - Delete for me ("Only in Life"), or Unhide on a hidden message shown (§10.4 "Hidden messages")
@@ -3292,6 +3300,8 @@ D adds the reaction bar, Reply, Forward…, Edit, Unsend and Translate / Show or
 swipe to reply with the reply bar. C ships no gesture or item whose target is D's.
 
 ### 10.5 Composer and sends (D)
+
+**Superseded 9 Dec: no Face ID.**
 
 **The field on a chat page.** The chat page's destination in `MessagingTab` takes `.safeAreaBar(edge: .bottom) {
 field(.chat(ref)) }`, the `AskField` view built by RootView and passed in, bound to that chat's slot in

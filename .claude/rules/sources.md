@@ -53,3 +53,5 @@ Moved from the root `AGENTS.md`.
   `ARCHIVE/copy-now/<source>.stamp` (`COPY_NOW_DIR`, a copy ask); the archive loop copies that store alone, at most once
   a second (asks inside it coalesce into one copy after it). A copy says what it wrote (`Copied`): `messages` touch
   `MESSAGES_ARRIVED`, chat rows alone `CHATS_CHANGED` (no unit build wakes).
+
+- WhatsApp's `REACTION_LOOKBACK` is the bounded exception for receipts without a reaction-time index: targets from 30 days before the requested window; only reactions inside that window and within 30 days of their target enter memory.
