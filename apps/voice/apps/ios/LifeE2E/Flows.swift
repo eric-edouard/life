@@ -42,6 +42,7 @@ import XCTest
         appears(element(AID.pairConfirm), "the pairing turn")
         XCTAssertFalse(app.tabBars.firstMatch.exists, "no tab bar in onboarding")
         tap(AID.pairConfirm)
+        tap(AID.pairDone)
         appears(field, "the thread, on Life")
         tap(AID.messagingTab)
         appears(element(AID.messagingList), "the chat list")
