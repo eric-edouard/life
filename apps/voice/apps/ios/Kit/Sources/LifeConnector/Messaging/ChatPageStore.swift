@@ -71,7 +71,7 @@ public final class ChatPageStore {
     @ObservationIgnored private var onScreen: Set<MessageRef> = []
     /// What read on open last wrote through (or is writing).
     private var advancedThrough: MessageRef?
-    /// His newest mark tap here, shown until the next open reads the chat's marks again.
+    /// His newest mark tap here, shown until a read of the chat's marks after it settles.
     private var marked: ChatMarks?
     @ObservationIgnored private var window: Task<Void, Never>?
     @ObservationIgnored private let list: ChatListStore
@@ -371,6 +371,7 @@ public final class ChatPageStore {
                 }), mine == opening, later == nil, let page = parsed(answer), !pages.isEmpty
         else { return }
         read.apply(.succeeded(page, asked))
+        if markRun?.isRunning != true { marked = nil }  // his settled tap gives way to the marks just read
         let held = Set(messages.map(\.id))
         var fresh = Dictionary(page.messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for p in pages.indices {

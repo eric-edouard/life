@@ -28,6 +28,8 @@ struct MessageRow: View {
     @State private var thumbs: [String: Data] = [:]
     /// A GIF's loop on the phone, by token.
     @State private var files: [String: URL] = [:]
+    /// The GIFs whose loop could not be read, by token: their failure shows, not a spinner.
+    @State private var unreadFiles: Set<String> = []
     /// His reaction on its way: drawn at half strength until it went, then solid until the page reads it.
     @State private var reacting: ReactionChange?
     /// Why his last act on it didn't go ("Reaction not sent: …"), under it until his next.
@@ -283,6 +285,11 @@ struct MessageRow: View {
                     LoopingVideo(
                         url: url, open: chat.open, aspect: Self.aspect(of: file), side: Metrics.Chat.thumb,
                         radius: look.radius, time: time)
+                } else if unreadFiles.contains(file.token) {
+                    // TODO-GEMINI: a GIF that can't load says "Couldn’t load this video" (the video's words) for now.
+                    FileBubble(
+                        kind: .video, name: ChatPage.word(of: file.kind), look: look, isMine: isMine, hasFailed: true,
+                        open: chat.open, time: time)
                 } else {
                     Spinner().frame(width: Metrics.Chat.thumb * 0.75, height: Metrics.Chat.thumb * 0.75)
                         .background(Palette.tint, in: .rect(cornerRadius: look.radius))
@@ -336,9 +343,13 @@ struct MessageRow: View {
 
     /// A file that needs a URL (a GIF's loop), into its page's own temp files.
     private func keep(_ file: ChatFile, form: ChatFileForm, named name: String) async {
-        guard file.present, files[file.token] == nil, let pageID else { return }
-        files[file.token] = try? await PageTempFiles.shared.file("\(file.token)-\(form)", named: name, page: pageID) {
-            try await life.messaging.readChatFile(token: file.token, form: form)
+        guard file.present, files[file.token] == nil, !unreadFiles.contains(file.token), let pageID else { return }
+        do {
+            files[file.token] = try await PageTempFiles.shared.file(
+                "\(file.token)-\(form)", named: name, page: pageID
+            ) { try await life.messaging.readChatFile(token: file.token, form: form) }
+        } catch {
+            if !Task.isCancelled { unreadFiles.insert(file.token) }  // a page left mid-read tries again next time
         }
     }
 
