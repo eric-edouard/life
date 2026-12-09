@@ -116,12 +116,28 @@ function isInit(rest: readonly string[]): boolean {
   );
 }
 
-/** The commands that take one argument: the account, the folder, the JSON a settings write carries. */
+/** The commands that take one argument: the account, the folder. */
 const ONE_ARG: Record<string, (arg: string) => boolean> = {
   "backup start": (arg) => !!arg,
   "connect-google": (arg) => arg.includes("@"),
-  "settings set": (arg) => !!arg,
 };
+
+/** The settings setup changes, each through the gate (`settings set <key> <json> --setup`). */
+const SETUP_SETTINGS = new Set(["backfillFrom", "connector.origin", "sources"]);
+
+/** `settings set <key> <json> --setup`, for a key setup changes. */
+const isSetupSetting = ([
+  command,
+  verb,
+  key = "",
+  value,
+  flag,
+]: readonly string[]) =>
+  command === "settings" &&
+  verb === "set" &&
+  SETUP_SETTINGS.has(key) &&
+  !!value &&
+  flag === "--setup";
 
 /**
  * Whether `args` is one of setup's commands, matched exactly: the page runs these and nothing else (`POST /run` refuses
@@ -138,6 +154,9 @@ export function isSetupCommand(args: readonly string[]): boolean {
   }
   if (command === "init") {
     return isInit(rest);
+  }
+  if (args.length === 5 && isSetupSetting(args)) {
+    return true;
   }
   const one = ONE_ARG[args.slice(0, -1).join(" ")];
   return one?.(args.at(-1) ?? "") === true;

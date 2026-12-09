@@ -10,32 +10,15 @@ restore. A project's files whose names start with `.env` stay out too; a secret 
 
 ## Set it up
 
-Skipped the backup at setup, or want a folder that isn't a cloud one? It takes a few commands in Terminal, a checkout
-of Life and restic of your own (`brew install restic`).
+Skipped the backup at setup, or want a folder that isn't a cloud one? From a checkout of Life, in Terminal, name an
+empty folder (`LIFE_STATE_DIR` points it at the app's settings):
 
-1. Keep the backup's password in the Keychain, and in your password manager too. Without it the backup can't be read.
+```sh
+LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state" bun life backup start ~/Backups/Life
+```
 
-   ```sh
-   security add-generic-password -s "Life backup" -a restic -w
-   ```
-
-2. Create the repository:
-
-   ```sh
-   export RESTIC_REPOSITORY="$HOME/Library/Mobile Documents/com~apple~CloudDocs/Life backup/restic"
-   export RESTIC_PASSWORD_COMMAND='security find-generic-password -s "Life backup" -a restic -w'
-   restic init
-   ```
-
-3. Ask Life where it is, from the checkout (`LIFE_STATE_DIR` points it at the app's settings):
-
-   ```sh
-   LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state" bun life settings set '{"backup":{
-     "repository":"~/Library/Mobile Documents/com~apple~CloudDocs/Life backup/restic",
-     "password":"security find-generic-password -s \"Life backup\" -a restic -w"}}'
-   ```
-
-4. Quit Life from its menu and open it again, so it reads the new setting.
+It prints the backup key: keep it in your password manager. Without it the backup can't be read. Then quit Life from its
+menu and open it again, so it reads the new setting.
 
 Life backs up once a day, after the night's run or from 09:00, and keeps snapshots as
 [Operations](../operations.md#backups-and-exports) describes.

@@ -34,6 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /** Life's phone app: his thread with Life, and outside it two sheets, the recorder and pairing. */
 class MainActivity : ComponentActivity() {
@@ -66,6 +68,7 @@ class MainActivity : ComponentActivity() {
             val brand = Brand.current
             val owner = LocalLifecycleOwner.current
             LaunchedEffect(owner, status.life) {
+                followSyncSetting()
                 owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     while (true) {
                         thread.refresh()
@@ -143,7 +146,34 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun sync(on: Boolean) {
+    /** Life's `phone.androidSyncOn`, his switch kept on the Mac: the phone's own goes up the first time, then Life's is
+     * followed. Unreachable, the phone keeps its own. */
+    private suspend fun followSyncSetting() {
+        val api = store.load()?.let { LifeAPI(client, it.pairingId) } ?: return
+        try {
+            if (!store.isSyncOnKept) {
+                api.changeSetting(SYNC_ON, JsonPrimitive(store.isSyncOn))
+                store.isSyncOnKept = true
+                return
+            }
+            val on = (api.readSetting(SYNC_ON) as? JsonPrimitive)?.booleanOrNull ?: return
+            if (on != store.isSyncOn) sync(on, isKept = true)
+        } catch (_: LifeError) {
+        }
+    }
+
+    /** His switch: the service on or off here, and Life told (`isKept`: Life already has it). */
+    private fun sync(on: Boolean, isKept: Boolean = false) {
+        if (!isKept) {
+            lifecycleScope.launch {
+                store.load()?.let { LifeAPI(client, it.pairingId) }?.let { api ->
+                    try {
+                        api.changeSetting(SYNC_ON, JsonPrimitive(on))
+                    } catch (_: LifeError) {
+                    }
+                }
+            }
+        }
         if (on) {
             permissions.launch(
                 arrayOf(
@@ -159,5 +189,8 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val REFRESH_MILLIS = 30_000L
+
+        /** His sync switch, as Life keeps it. */
+        const val SYNC_ON = "phone.androidSyncOn"
     }
 }

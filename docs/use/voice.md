@@ -30,10 +30,10 @@ searchable within minutes; its episodes and facts come after the night's run.
 
 ## From a checkout
 
-`settings set` replaces the whole `sources` list, so name every source you want on, the ones already on included:
+`sources` is the whole list, so name every source you want on, the ones already on included:
 
 ```sh
-bun life settings set '{"voice":{"url":"https://voice.your-tailnet.ts.net"},"sources":["voice","imessage","mail","notes"]}'
+bun life settings set voice.url https://voice.your-tailnet.ts.net sources '["voice","imessage","mail","notes"]' --said "my voice server" --yes
 echo 'VOICE_TOKEN=<the token>' >> .env
 ```
 

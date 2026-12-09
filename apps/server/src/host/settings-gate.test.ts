@@ -246,3 +246,21 @@ test("voice's settings go to the voice server first, settings.json after; a voic
   );
   expect(readSettings()).toEqual(now);
 });
+
+test("photos-source-sets-describe-photos-in-verb: adding Photos starts its describing today, once; setup writes no default itself (#2566)", async () => {
+  const before = readSettings().sources.filter((s) => s !== "photos");
+  await changeSetting(
+    [{ key: "sources", value: [...before, "photos"] }],
+    "setup",
+    "setup",
+    { by: "tap" }
+  );
+  const from = readSettings().describePhotos?.from;
+  expect(from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(lastChange()?.ref).toBe("describePhotos.from");
+  // Taken off and on again: the day already set stays.
+  await set("sources", before);
+  await set("describePhotos.from", "2026-01-02");
+  await set("sources", [...before, "photos"]);
+  expect(readSettings().describePhotos?.from).toBe("2026-01-02");
+});

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { clock } from "../core/clock";
 import { off } from "../core/outputs";
 import { type OwnerChangeFrom, recordOwnerChange } from "../core/owner-changes";
 import {
@@ -13,6 +14,7 @@ import {
 } from "../core/setting-definitions";
 import { readSettings, rereadSettings, setSettings } from "../core/settings";
 import { readLedger } from "../memory/memory-files";
+import { localDate } from "../memory/zones";
 import {
   call,
   voiceServerMissing,
@@ -152,6 +154,30 @@ async function writeVoice(
 }
 
 /**
+ * `changes`, with the day Photos' describing starts (`describePhotos.from`, his today) when they add the Photos source
+ * and none is set: a source's default lives here, never in a setup screen (#2566).
+ */
+function withPhotosStartOf(changes: readonly SettingChange[]) {
+  const sources = changes.find((c) => c.key === "sources")?.value;
+  const now = readSettings();
+  const isAdded =
+    Array.isArray(sources) &&
+    sources.includes("photos") &&
+    !now.sources.includes("photos");
+  return isAdded &&
+    !now.describePhotos &&
+    !changes.some((c) => c.key === "describePhotos.from")
+    ? [
+        ...changes,
+        {
+          key: "describePhotos.from",
+          value: localDate(clock().toISOString()),
+        },
+      ]
+    : changes;
+}
+
+/**
  * His change to one or more settings, from `from`, allowed by `allowedBy` (his words, his tap, his answer). Refused,
  * changing nothing, when a key is not a setting, a value does not fit, a `typed` setting comes on spoken words, or a
  * change that needs his confirm comes without it, or the voice server refuses its part. The voice server is written
@@ -166,7 +192,7 @@ export async function changeSetting(
   if (changes.length === 0) {
     throw new Error("Not done: name a setting to change.");
   }
-  const checked = changes.map(checkedOf);
+  const checked = withPhotosStartOf(changes).map(checkedOf);
   const before = await valuesNowOf(checked.map(({ def }) => def));
   checked.forEach(({ def, value }, i) => {
     const rules = changeRulesOf(def, before[i], value);

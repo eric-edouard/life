@@ -1,5 +1,6 @@
-// Life at login on Windows: one value under his own Run key, written every time the supervisor starts (an update moves the
-// exe) and removed by Velopack's uninstall hook (`velopack.ts`). The path is the installed `life.exe`.
+// Life at login on Windows: one value under his own Run key, written every time the supervisor starts while his
+// `openAtLogin` setting is on (an update moves the exe), removed when it is off and by Velopack's uninstall hook
+// (`velopack.ts`). The path is the installed `life.exe`.
 
 const RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const VALUE = "Life";

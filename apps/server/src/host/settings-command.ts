@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { readSettings, setSettings } from "../core/settings";
+import { readSettings } from "../core/settings";
 import {
   changeSetting,
   readSettingsView,
@@ -9,10 +9,11 @@ import {
 // `bun life settings`: his settings from a shell, run by his own sessions on his words (`--said`), never by a desk agent
 // (`host/cli.ts` refuses `set` and `reset` under `LIFE_DESK_AGENT`, and the send guard does in an agent's shell). The
 // same list and writer as the screen and Ask Life (`readSettingsView`, `changeSetting`); `--yes` is his "Are you sure?".
-// With no verb it prints settings.json as it stands, for setup.
+// Setup (Life.app's window, Windows' page) runs `set` with `--setup`: his answer there is his words and his tap. With no
+// verb it prints settings.json as it stands, for setup.
 
-const USAGE = `usage: bun life settings [list [<section>] | get <key> | set <key> <value> --said '…' [--yes] | reset <key> --said '…' [--yes]]
-  <value> is JSON (5, true, "text", ["a","b"]), or plain text`;
+const USAGE = `usage: bun life settings [list [<section>] | get <key> | set <key> <value> [<key> <value>]… (--said '…' [--yes] | --setup) | reset <key> --said '…' [--yes]]
+  <value> is JSON (5, true, "text", ["a","b"]), or plain text; several pairs are written together`;
 
 /** A value as typed: JSON when it parses, else the text itself. */
 const typedValueOf = (typed: string) => {
@@ -22,6 +23,20 @@ const typedValueOf = (typed: string) => {
     return typed;
   }
 };
+
+/** `set`'s key and value pairs, written together (mail's two addresses), or `reset`'s one key; none when malformed. */
+function changesOf(verb: string, positionals: string[]) {
+  if (verb === "reset" && positionals.length === 1) {
+    return [{ key: positionals[0] as string, value: null }];
+  }
+  if (verb !== "set" || positionals.length === 0 || positionals.length % 2) {
+    return;
+  }
+  return Array.from({ length: positionals.length / 2 }, (_, i) => ({
+    key: positionals[i * 2] as string,
+    value: typedValueOf(positionals[i * 2 + 1] as string),
+  }));
+}
 
 const print = (v: unknown) => {
   console.log(JSON.stringify(v, null, 2));
@@ -44,15 +59,14 @@ async function run(args: string[]) {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     args: rest,
-    options: { said: { type: "string" }, yes: { type: "boolean" } },
+    options: {
+      said: { type: "string" },
+      setup: { type: "boolean" },
+      yes: { type: "boolean" },
+    },
   });
-  const [key, typed] = positionals;
+  const [key] = positionals;
   if (verb === undefined) {
-    return print(readSettings());
-  }
-  // Setup's whole-part write (`settings set '<json>'`), until setup calls the verbs.
-  if (verb === "set" && key?.startsWith("{")) {
-    setSettings(JSON.parse(key));
     return print(readSettings());
   }
   if (verb === "list") {
@@ -61,16 +75,17 @@ async function run(args: string[]) {
   if (verb === "get" && key) {
     return print((await readSettingsView({ key })).settings[0]);
   }
-  const set =
-    verb === "set" && typed !== undefined ? typedValueOf(typed) : undefined;
-  const value = verb === "reset" ? null : set;
-  if (!(key && values.said && value !== undefined)) {
+  const changes = changesOf(verb, positionals);
+  if (values.setup && verb === "set" && changes) {
+    return print(await changeSetting(changes, "setup", "setup", { by: "tap" }));
+  }
+  if (!(changes && values.said)) {
     console.error(USAGE);
     return 2;
   }
   return print(
     await changeSetting(
-      [{ key, value }],
+      changes,
       values.said,
       "terminal",
       values.yes ? { by: "yes-flag" } : undefined
