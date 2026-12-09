@@ -192,10 +192,7 @@ someone else is capped at 0.6 confidence.
 - The optional backup goes where the `backup` setting says (for example iCloud Drive), encrypted by restic.
 - The connector is reached through the Mac link (the iPhone app, by the Mac's key over iroh, `mac-link.ts`), the
   owner's tailnet or a tunnel the owner controls, behind Life's OAuth; without a tunnel its origin is this Mac's loopback.
-  The owner's install is a bridge until #137: a Cloudflare Worker (`apps/edge/`) on every path of his public address passes
-  each request as is to the Mac's Tailscale Funnel on port 8443 (HTTPS a VPN lets through, unlike the tunnel's 7844),
-  so his connector's URL never changes. It decides nothing; the Mac's OAuth guards every path.
-- The web relay (`apps/web-relay`, being built: `docs/plans/2026-11-30-hostedbyme-relay.md`) will replace both: every install
+- The web relay (`apps/web-relay`, `docs/plans/2026-11-30-hostedbyme-relay.md`): every install, the owner's included,
   gets a web address with nothing to set up, the Mac holds its own certificate and ends TLS itself, and the relay passes
   bytes it can't read.
 
@@ -292,7 +289,6 @@ The repo around it is a Bun workspace:
 | `apps/claude-plugin` | The Life plugin for his Claude app: hooks that give a session he opens himself on an agent its door and the send guard (`hooks/`), and the skills Life ships to it (`skills/`). Self-contained: Claude Code runs a copy of it, so it imports nothing outside its folder; the server reads its wire contract from `hooks/door.ts` |
 | `apps/design` | The designs app over `docs/design` (`bun run design`) |
 | `apps/voice` | Voice, the pendant pipeline: the phone app, the voice server, the Mac helper ([its AGENTS.md](../apps/voice/AGENTS.md)) |
-| `apps/edge` | The Cloudflare Worker in front of the owner's public address, a bridge until #137 (deploy steps in `wrangler.jsonc`) |
 | `apps/web-relay` | The web relay on Fly: each install's web address (`<name>.hostedbyme.app`), routed by SNI to the Mac over iroh, TLS unopened; HTTP-01 challenges on port 80; sign-up proved by the iPhone app's App Attest; a CAA record per name naming the Mac's own ACME account. Its in-memory maps and limits are keyed by Mac ids, which are free keys, so each is bounded in all. Self-contained: it imports nothing of the server (deploy steps in `fly.toml`) |
 | `packages/config` | The shared TypeScript base (`tsconfig.base.json`), which the root `tsconfig.json` extends |
 | `tools/` | The builders' shell tools on his Mac (`heavy.sh`, one heavy job at a time; `build-and-swap.sh` and `swap-life.sh`, Life.app rebuilt from main and swapped with rollback; `release-main.sh`, the LaunchAgent that releases main's merges to his Mac app, phone and push relay, its pure parts in `release-targets.zsh`; `sweep.sh`) |
