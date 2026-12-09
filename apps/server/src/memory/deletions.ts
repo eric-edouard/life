@@ -187,6 +187,24 @@ export const deletedEventsOf = (
           {
             ...e,
             text: blankCuts(e.text, [...cutsOn(ref, d), ...cutsOn(e.id, d)]),
+            ...(e.reaction
+              ? {
+                  reaction: {
+                    ...e.reaction,
+                    onText: e.reaction.onId
+                      ? deletedWordsOf(
+                          e.reaction.onId,
+                          deletedWordsOf(
+                            messageRefOf(name, e.reaction.onId),
+                            e.reaction.onText ?? "",
+                            d
+                          ),
+                          d
+                        )
+                      : undefined,
+                  },
+                }
+              : {}),
           },
         ];
   });

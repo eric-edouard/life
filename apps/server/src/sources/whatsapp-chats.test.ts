@@ -511,6 +511,9 @@ test("whatsapp-reaction-change: live reactions change and disappear without chan
   add(BEN, "PARENT", 1, "Lunch");
   store.run("alter table ZWAMESSAGE add column ZSTANZAID text");
   store.run("alter table ZWAMESSAGE add column ZTEXT text");
+  store.run("alter table ZWAMESSAGE add column ZFROMJID text");
+  store.run("alter table ZWAMESSAGE add column ZGROUPMEMBER integer");
+  store.run("create table ZWAGROUPMEMBER (Z_PK integer, ZMEMBERJID text)");
   store.run(
     "create table ZWAMESSAGEINFO (ZMESSAGE integer, ZRECEIPTINFO blob)"
   );
@@ -519,7 +522,7 @@ test("whatsapp-reaction-change: live reactions change and disappear without chan
     toAppleS(T0),
   ]);
   store.run(
-    "insert into ZWAMESSAGE values (1, 1, 0, 0, ?, 'PARENT', 'Lunch')",
+    "insert into ZWAMESSAGE values (1, 1, 0, 0, ?, 'PARENT', 'Lunch', null, null)",
     [toAppleS(T0)]
   );
   const change = (key: string) => {

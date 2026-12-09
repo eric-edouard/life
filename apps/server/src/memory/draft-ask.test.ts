@@ -204,6 +204,12 @@ test("his card shows the chat's last 3 messages within 90 days before it was ask
     }),
     at("2026-11-14", { text: "four" }),
     at("2026-11-15", { phoneCall: { video: false }, text: "" }),
+    // reaction-units-all-sources: the recent-message preview never treats a reaction as prose.
+    at("2026-11-15", {
+      isReaction: true,
+      reaction: { key: "👍", onId: "earlier", onText: "Lunch" },
+      text: "Liked Lunch",
+    }),
     // Deleted for everyone, or after the card was asked: not what he saw.
     at("2026-11-16", { deleted: true, text: "gone" }),
     at("2026-11-19", { text: "later" }),

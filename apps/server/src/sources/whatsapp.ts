@@ -39,8 +39,10 @@ import {
   readWhatsappLidPhones,
   senderOf,
   WHATSAPP,
+  whatsappChatKeyOf,
   whatsappJidOf,
 } from "./whatsapp-lids";
+import { readWhatsappReactions } from "./whatsapp-reactions";
 import {
   hasPhoneCallsTable,
   type WhatsappRow,
@@ -368,7 +370,36 @@ export function readWhatsapp(
       }
     }
   }
-  return events;
+  const phones = readWhatsappLidPhones(bridges, whatsapp);
+  const sender = senderOf(phones);
+  const reactions: SourceEvent[] = readWhatsappReactions(whatsapp).flatMap(
+    (target) =>
+      target.reactions
+        .filter(
+          (r) =>
+            Date.parse(r.at) >= since.getTime() &&
+            (!before || Date.parse(r.at) < before.getTime())
+        )
+        .map((r) => ({
+          at: r.at,
+          chat: whatsappChatKeyOf(target.chat, phones),
+          fromMe: r.fromMe,
+          id: `whatsapp:${target.chat}/${r.id}`,
+          isReaction: true,
+          reaction: {
+            key: r.key,
+            onId: `whatsapp:${target.chat}/${target.onId}`,
+            onSender: target.onSender ? sender(target.onSender) : undefined,
+            onText: target.onText,
+          },
+          sender: r.fromMe ? "me" : sender(r.sender),
+          source: "whatsapp",
+          text: "",
+        }))
+  );
+  return [...events, ...reactions].sort(
+    (a, b) => Date.parse(a.at) - Date.parse(b.at)
+  );
 }
 
 /** One native record per call id. Check uniqueness across history, including duplicates outside an end window. */

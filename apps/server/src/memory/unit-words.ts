@@ -24,6 +24,7 @@ import {
   isFrozen,
   lineOf,
   MARKED,
+  oneLineOf,
   oneToOne,
   type Resolve,
   speakerOf,
@@ -198,6 +199,30 @@ export function chatLines(b: Built, resolve: Resolve): SourceLine[] {
       at: m.at,
       ...from,
       ref: m.id,
+      ...(m.reaction?.onText
+        ? {
+            quoted: {
+              ref: m.reaction.onId,
+              text: redact(oneLineOf(m.reaction.onText, 120)),
+              ...(m.reaction.onSender
+                ? {
+                    speaker: speakerOf(
+                      b.unit.source,
+                      {
+                        fromMe: m.reaction.onSender === "me",
+                        sender: m.reaction.onSender,
+                      },
+                      resolve,
+                      conversationKeyOf(b.unit)
+                    ),
+                    ...(m.reaction.onSender === "me"
+                      ? {}
+                      : { from: m.reaction.onSender }),
+                  }
+                : {}),
+            },
+          }
+        : {}),
       speaker,
       ...(speaker.startsWith(UNKNOWN) && name ? { speakerName: name } : {}),
       text: redact(m.text),

@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { DAY, SECOND } from "../core/clock";
 import { openReadOnly } from "../core/sqlite";
@@ -6,12 +7,14 @@ import {
   ARCHIVE,
   archiveDb,
   archivedMessageId,
+  BRIDGED_CHAT_TABLES,
   EXPORT_ROW,
   LATEST_VERSIONS,
   type Row,
   readArchived,
 } from "./archived";
 import { CALL_CONTEXT, earlierCallNotices, withCalls } from "./bridge-calls";
+import { withReadOnlyDb } from "./chat-reads";
 import { isWithin, sourceFile } from "./contract";
 import { mediaOf, readHomeserverRooms, SYNAPSE } from "./matrix-homeserver";
 import type { CallNotice, Network } from "./networks";
@@ -43,6 +46,60 @@ const collectNotice =
       files: withFiles ? bridgeFiles(r.files ?? null, bridge) : [],
     };
   };
+
+/** Active reactions in the read window; their targets may be arbitrarily older than the reaction. */
+function readBridgedReactions(
+  db: Database,
+  bridge: Network["name"],
+  since: Date,
+  before?: Date
+): SourceEvent[] {
+  return db
+    .query<
+      {
+        at: string;
+        chat: string;
+        chatName: string | null;
+        fromMe: number;
+        key: string;
+        onId: number | null;
+        onText: string | null;
+        onSender: string | null;
+        sender: string;
+        eventId: string;
+      },
+      [string, string | null]
+    >(
+      `select r.eventId, r.chat, r.sender, r.fromMe, r.at, r.key, m.id as onId,
+       case when m.deleted then null else m.text end as onText, case when m.fromMe then 'me' else m.sender end as onSender, m.chatName
+     from reactions r left join messages m on m.chat = r.chat and m.eventId = r.onEventId
+       and m.rowid = (select max(x.rowid) from messages x where x.chat = r.chat and x.eventId = r.onEventId)
+     where r.at >= ?1 and (?2 is null or r.at < ?2) and r.removed = 0
+       and not exists (select 1 from reactions x where x.chat = r.chat and x.eventId = r.eventId and x.removed = 1)
+     order by r.at, r.eventId`
+    )
+    .all(since.toISOString(), before?.toISOString() ?? null)
+    .map((r) => ({
+      at: r.at,
+      chat: r.chat,
+      ...(r.chatName ? { chatName: r.chatName } : {}),
+      fromMe: r.fromMe === 1,
+      id: archivedMessageId(bridge, r.chat, r.eventId),
+      isReaction: true,
+      reaction: {
+        key: r.key,
+        onId:
+          r.onId === null
+            ? undefined
+            : archivedMessageId(bridge, r.chat, r.onId),
+        onSender: r.onSender ?? undefined,
+        onText: r.onText ?? undefined,
+      },
+      sender: r.fromMe ? "me" : r.sender,
+      source: bridge,
+      text: "",
+    }));
+}
 
 /** The network's messages since `since`, from its archive, oldest first (the latest versions `asReadOf` takes), its calls as phone calls. */
 export function readBridged(
@@ -76,7 +133,7 @@ export function readBridged(
       }
     );
   try {
-    return db.transaction(() => {
+    const messages = db.transaction(() => {
       const bounds = `m.at >= '${since.toISOString()}' ${before ? `and m.at < '${before.toISOString()}'` : ""}`;
       const events = read(
         new Date(edge),
@@ -102,6 +159,15 @@ export function readBridged(
       );
       return withCalls([...earlier, ...events], notices).filter(within);
     })();
+    const reactions = withReadOnlyDb(
+      archiveDb(bridge, archive),
+      (store) => readBridgedReactions(store, bridge, since, before),
+      [],
+      BRIDGED_CHAT_TABLES
+    );
+    return [...messages, ...reactions].sort(
+      (a, b) => Date.parse(a.at) - Date.parse(b.at)
+    );
   } finally {
     db.close();
   }

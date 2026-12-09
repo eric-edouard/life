@@ -83,12 +83,15 @@ export function readWhatsappReactions(
             id: string;
             receipt: Uint8Array | null;
             text: string | null;
+            sender: string | null;
+            fromMe: number;
           },
           [string | null]
         >(
-          `select s.ZCONTACTJID as chat, m.ZSTANZAID as id, m.ZTEXT as text, i.ZRECEIPTINFO as receipt
+          `select s.ZCONTACTJID as chat, m.ZSTANZAID as id, m.ZTEXT as text, m.ZISFROMME as fromMe, coalesce(g.ZMEMBERJID, m.ZFROMJID) as sender, i.ZRECEIPTINFO as receipt
          from ZWAMESSAGEINFO i join ZWAMESSAGE m on m.Z_PK = i.ZMESSAGE
          join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION
+         left join ZWAGROUPMEMBER g on g.Z_PK = m.ZGROUPMEMBER
          where i.ZRECEIPTINFO is not null and m.ZSTANZAID is not null and s.ZCONTACTJID is not null
            and (?1 is null or exists (select 1 from json_each(?1) w
              where json_extract(w.value, '$.chat') = s.ZCONTACTJID and json_extract(w.value, '$.id') = m.ZSTANZAID))`
@@ -97,6 +100,7 @@ export function readWhatsappReactions(
         .map((m) => ({
           chat: m.chat,
           onId: m.id,
+          onSender: m.fromMe ? "me" : (m.sender ?? undefined),
           onText: m.text ?? "",
           reactions: whatsappReactionsOf(m.receipt),
         }));

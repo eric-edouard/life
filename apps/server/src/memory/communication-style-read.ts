@@ -294,6 +294,7 @@ export function styleSampleOf(
     (e) =>
       !(
         e.phoneCall ||
+        e.isReaction ||
         e.bulk ||
         isLifeOutput(e) ||
         e.source === AGENT_WORD ||

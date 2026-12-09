@@ -68,6 +68,7 @@ export interface Message {
   /** Original call line for incremental unit hashes when native evidence changes its rendering. */
   hashText?: string;
   id: string;
+  reaction?: SourceEvent["reaction"];
   sender: string;
   text: string;
   /** Mail only: see `SourceEvent.transaction`. */
@@ -366,7 +367,11 @@ export const messageUnits = (events: SourceEvent[], resolve: Resolve) => {
   const { testRows } = readImessageAutomation();
   return byDay(
     screenDayStints(
-      events.filter((e) => !(e.isReaction || testRows.includes(e.id)))
+      events.filter(
+        (e) =>
+          !testRows.includes(e.id) &&
+          (!e.isReaction || Boolean(e.reaction?.key))
+      )
     )
   ).map((list) => cut(list, resolve));
 };
@@ -413,8 +418,27 @@ export const lineOf = (
   `${time(at)} ${speaker.startsWith(UNKNOWN) ? unknownAs : speaker.replace(PERSON, "")}: ${text}`;
 
 /** A message's text as every reader shows it: a phone call is its call line. */
-export const textOf = (e: SourceEvent, showCallWindow = true) =>
-  e.phoneCall ? callLine(e, showCallWindow) : e.text;
+export function textOf(
+  e: SourceEvent,
+  showCallWindow = true,
+  resolve: Resolve = () => null
+) {
+  if (e.reaction) {
+    const sender = e.reaction.onSender;
+    const who = sender
+      ? speakerOf(
+          e.source,
+          { fromMe: sender === "me", sender },
+          resolve
+        ).replace(PERSON, "")
+      : "unknown sender";
+    const quote = e.reaction.onText
+      ? ` to ${who}: “${oneLineOf(e.reaction.onText, 120)}”`
+      : "";
+    return `Reacted ${e.reaction.key}${quote}`;
+  }
+  return e.phoneCall ? callLine(e, showCallWindow) : e.text;
+}
 
 /**
  * A 1:1 chat's person: its other senders, else its key, else its name (never a mail subject or a call-only display name).
@@ -472,7 +496,7 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
     .map((e) => ({
       ...e,
       hashText: e.phoneCall ? storedCallLine(e) : undefined,
-      text: textOf(e),
+      text: textOf(e, true, resolve),
     }))
     .sort((a, b) => a.at.localeCompare(b.at));
   const first = sorted[0] as SourceEvent;
@@ -494,6 +518,7 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
       fromMe: e.fromMe,
       ...(e.hashText && { hashText: e.hashText }),
       id: e.id,
+      ...(e.reaction ? { reaction: e.reaction } : {}),
       sender: e.sender,
       text: e.text,
       transaction: e.transaction,

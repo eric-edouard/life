@@ -31,14 +31,17 @@ checked against this tree. Where `research.md` or `open-questions.md` cite pre-a
 3. **Life-only state never reaches a network.** Mute, pin, archive, marked unread, read in Life, hidden ("delete for
    me") and notify levels are labelled "Only in Life".
 
-The memory pipeline (`SourceEvent`, units, extraction) is **not changed** by this feature, with one forward-only
-exception in PR B: `isLifeOutput` also drops iMessage automation's test rows, by the ids the test recorded (§5.7),
-and `readImessage` marks tapback rows with a new optional `SourceEvent.isReaction`, from the one tapback predicate,
-without changing their text or units (§5.1). Nothing is re-processed.
-This holds by construction: no new row of any kind enters an archive's `messages` table (chat reactions and bridged
-stickers have their own tables, §3.2), so `LATEST_VERSIONS`, `readBridged`, `readArchived` and `incomingArchived` read
-exactly what they read today, and PR A proves it by diffing `read` and `incoming` output on a copy before and after
-its backfills (`memory-reads-unchanged`, §12).
+**Reaction memory (owner, 10 Dec 2026).** “All reactions should be part of memory, they're like messages.”
+This supersedes the earlier exclusions in §1.2, §3.3 and §5.1. Sources emit active reactions as
+`SourceEvent {isReaction: true, reaction: {key, onId?, onText?, onSender?}}`; units own the one line: who reacted, the emoji, the target author,
+and a short quote of its target. Removals produce no line. Target deletions and cuts scrub that quote through `onId`.
+Reactions never enter an archive's `messages`, wake an agent as `message.received`, count as "wrote since", or enter
+style samples and cards' recent-message previews. Stickers stay in Messaging. `memory-reads-unchanged` pins unchanged
+messages and incoming events while `readBridged` includes active reactions.
+
+This is prospective: no migration, prompt-version bump or historical backfill. The nightly's normal seven-day window
+naturally rebuilds recent days. Episodes and extraction are measured before and after on two or three days of a data
+copy, never the live memory. iMessage automation's test rows stay excluded.
 
 **One id rule** (pinned by `chat-ids-are-read-refs`): a chat message's id is `messageRefOf(source, <the id `read`
 gives>)` (`memory/deletions.ts:164`), so deletions, cards' `onMessage`/`seenUpTo`, `read_chats`, deep links and
@@ -126,7 +129,7 @@ Open-questions defaults taken (`open-questions.md` §3):
 | A stored chat-list table, and read-state and typing tables | A cache and live reads are enough (§3.5) |
 | A phone-side disk cache of message text | Nothing of his at rest on the phone |
 | Polls and locations beyond their text line | |
-| Changing what memory reads (iMessage tapbacks stay as today's lines in units) | Would re-cut units: "Ask first" re-processing. A debt issue is filed (§3.3) |
+| Historical reaction backfill | Not requested; reaction memory follows the normal seven-day window (§1.2, owner decision of 10 Dec) |
 
 ---
 
@@ -370,11 +373,12 @@ copied into `message_details`. The copier (`copyWhatsapp`, `:611`) fills:
   of the message's first version (a quote and a preview are set at send, never by an edit), so it orders with the live
   copier's rows. It writes no `messages` row.
 
-The ChatStorage columns for reactions and the quoted parent are **unverified**. PR A's first commit probes a copy
-read-only (schema plus 20 rows, no text logged) and records the columns in the reader's comment. The table shapes don't
-depend on the answer. Fallback: no WhatsApp reactions until a probe finds where ChatStorage keeps them (never
-through the 43 bridged portals: their reactions name Matrix events, while WhatsApp pages are ChatStorage stanzas), and
-replies shown with no quote.
+**Pinned on 10 Dec 2026 from a read-only SQLite backup.** Reactions live in
+`ZWAMESSAGEINFO.ZRECEIPTINFO` field 7. Its repeated field 1 holds stanza (1), sender JID (2), emoji (3) and epoch ms (4);
+field 2 holds his own stanza (1), emoji (2) and epoch ms (3). An empty emoji removes it; field 3 is counts, never a
+second reaction. A quoted parent is `ZWAMEDIAITEM.ZMETADATA` field 5, checked against its chat's stanza ids.
+The reader comments pin these fields. An absent or older store gives no live reactions; bridged portals are never
+used to stand in for ChatStorage stanzas. The probe copy is deleted after use.
 
 **WhatsApp scan fix** (a query change only; the 13,058 churned copies stay, per D34). `sqlOf`'s correlated version
 subquery (`whatsapp.ts:62-64`) becomes one window over the same rows, with the old subquery's own filter inside the
@@ -552,12 +556,10 @@ read-only on a copy, the notice rows in `telegram.sqlite` that `telegramCallOf` 
 nothing is re-processed. If not, `telegramCallOf` is wired into the chat reader only and units keep reading Telegram
 with no `callOf`, with a debt issue for his OK (it would re-cut those days), like the iMessage tapbacks below.
 
-**The iMessage tapback fix lives only in this reader.** `readImessage` and `incomingImessage` (`imessage.ts:101`,
-`:178`; their `item_type = 0` filters at `:123` and `:194`) are untouched, so units still read tapback lines as today.
-The chat reader classifies them as chat reactions. No unit changes, so nothing is re-processed.
-
-A debt issue is filed: "iMessage tapbacks reach units as message text (3,494 rows)". It carries its measurement plan:
-extraction before and after on 3 sample days, on a copy. It is for his OK, since it re-cuts units.
+**Reaction memory.** The owner's 10 Dec decision (§1.2) supersedes the earlier tapback-unit exclusion.
+`readImessage` classifies tapbacks once, drops removals, and supplies the target id and words; `readBridged` reads
+active archive reactions, joining targets without a since bound; `readWhatsapp` reads active receipt metadata from
+ChatStorage read-only and folds lids. Units format all three alike. No historical archive is reprocessed.
 
 **Files under the 800-line cap** (fallow enforces it; `matrix.ts` is at 800, `whatsapp.ts` 733, `bridged.ts` 655,
 `events/events.ts` 751). Everything A adds goes into new files, after pure moves:
@@ -1510,21 +1512,12 @@ message:
   open and unchanged, and an edit after Mai wrote is sent. Its test runs on a Matrix chat **and** an iMessage chat (the
   tapback row, then an unreact row, within 30 s of the agent's ask: `withdrawDraftsAnsweredInChat` withdraws nothing
   and records no `take`).
-- **A reaction is never "wrote since", on any source.** Today `readImessage` reads every `item_type = 0` row
-  (`sources/imessage.ts:123`), tapbacks and un-tapbacks (`associated_message_type` 2000 to 3999) included, as `fromMe`
-  text. B selects `associated_message_type` there and sets `isReaction: true` on those events (text, ids and units
-  unchanged: A's before-and-after unit diff is re-run in B); `wroteSince` skips `isReaction` events. Bridged reactions
-  are never in `messages`, so every source agrees: Mai's 👍 never blocks his send, and his own 👍 or unreact never
-  withdraws an agent's draft as "he answered himself".
-  - **One classifier.** A's `sources/imessage-chats.ts` already tells tapbacks by `associated_message_type`. B moves
-    that test into one exported predicate in `sources/imessage.ts` (`isTapbackType(type)`, and the SQL fragment built
-    from it), and both `imessage-chats.ts` and `readImessage` call it; no second range is written.
-  - **The new field is named.** `SourceEvent` is `.strict()` (`records/source.ts:50-100`), so `isReaction` is a new
-    optional field on it, set only by `readImessage`, read only by `wroteSince`; units never copy it (the re-run unit
-    diff proves it). `docs/SCHEMA.md` and B's debt plan name it.
-  - **A's pin moves in the same PR.** A's `imessage-tapback-is-chat-reaction` test pins "`readImessage` unchanged"; B
-    rewrites that row and its test to "`readImessage`'s text, ids and units unchanged; tapback rows carry `isReaction`
-    from the one predicate", never leaving a pin it breaks.
+- **A reaction is never "wrote since", on any source.** Each source sets `isReaction: true` and structured
+  `reaction: {key, onId?, onText?, onSender?}` on its active reactions. `wroteSince` and `recentOf` skip them; `incoming*` never
+  includes them. Neither another person's emoji nor his own reaction or unreact blocks a send or withdraws a draft.
+  Units retain additions in their own line format (§1.2), with deleted-target quotes scrubbed, and drop removals.
+  The one tapback classifier (`isTapbackType`, `sources/imessage.ts`) and emoji mapping serve both iMessage readers.
+  `reaction-units-all-sources` covers all three sources, removals and deleted/cut target quotes.
 - **Agents' own reaction and edit answers keep today's rule.** An agent card is never a `replacesMessage` (typed only);
   an agent's reaction card answered by him is "his answer to that agent's card", not a new message, so it withdraws
   nothing either (step 3).
@@ -4743,7 +4736,7 @@ Every proof runs on his Mac or phone, with made-up or note-to-self chats only.
 | L1 | platform-imessage on macOS 27.2.1 (UI automation; clipboard; touching his Messages window) | `proveAutomation` on note-to-self, on his tap, watched once with Messages open; his clipboard restored after | iMessage keeps text and files; menu items absent by `takes` |
 | L1a | No `imessage-cli` release binary | Check the pinned release in B | Build from the pinned tag into Life.app |
 | L2 | Accessibility grant waits on him | The setup step shows its state; the phone shows the access card | As L1 |
-| L3 | WhatsApp reactions and quote columns unknown | A's read-only probe on a copy | No WhatsApp reactions until a probe finds them (read live, never through the portals); replies with no quote |
+| L3 | A WhatsApp version changes its receipt or quote fields | Fields pinned from a read-only SQLite backup on 10 Dec (§3.2), with reaction change/removal and quoted-parent tests | Absent stores give no live reactions; a quoted stanza must exist in its own chat |
 | L4 | Joining 255 invited portals shows something on a network | Join one Messenger and one WhatsApp portal (`bun life chat-sync join-proof`); watch the other side and the bridge log for 10 min; record `--pass` or `--fail` in `portal-joins.json` (§4.7) | No joins: typing and receipts only in joined rooms |
 | L5 | Meta `read_receipts` flag absent but handler present | One Messenger receipt to a test chat with the switch on | Not offered there |
 | L6 | WhatsApp typing while presence is unavailable | Type to note-to-self from another device | Typing shows none for WhatsApp (no fake) |
@@ -4773,7 +4766,7 @@ Every proof runs on his Mac or phone, with made-up or note-to-self chats only.
    Thai translated; the 18 contacts as lists), and the mail says so with the words quoted. Only if those words could
    not be found does the mail ask him to say it in his own session, which writes the 19 entries with his words as
    `said` (§6.1).
-5. The filed debt issue on iMessage tapbacks in units, for his OK to re-cut (it re-processes data).
+5. Nothing for reaction memory: his 10 Dec decision is prospective; no historical backfill is requested.
 6. A veto, if he wants one, on what the plan review approved for him by name (D31, B step 0): editing his sent
    messages, unsending his own messages for everyone, and the iMessage automation test's messages (S3, S4, S14); and
    his yes on any of the three it parked.

@@ -44,7 +44,10 @@ Moved from the root `AGENTS.md`.
 
 - **Chat rows never enter `messages`:** an `m.reaction` or `m.sticker` (and its redaction) goes to `reactions` or
   `stickers`, a version's details to `message_details` (`sources/bridged-details.ts`, `sources/whatsapp-details.ts`).
-  `messages`' readers have no type filter, so a row there would reach units and arrive as `message.received`.
+  Memory readers separately emit active reactions as `SourceEvent {isReaction, reaction: {key, onId?, onText?, onSender?}}`;
+  units own their line and target deletions scrub their quote. Quote-check uses the target author and id, or rejects unavailable attribution, never crediting its words to the reactor. Removals, incoming events, wrote-since, style samples
+  and recent-message previews exclude them (owner, 10 Dec). Stickers stay in Messaging. A reaction in `messages`
+  would also arrive as `message.received`, which must never happen.
 
 - **Only the archive process copies.** Another process asks for one store's copy by rewriting
   `ARCHIVE/copy-now/<source>.stamp` (`COPY_NOW_DIR`, a copy ask); the archive loop copies that store alone, at most once

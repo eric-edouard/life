@@ -16,10 +16,8 @@ import { OWNER } from "./matrix-homeserver";
 import { NETWORKS } from "./networks";
 import { copyWhatsapp, readWhatsapp } from "./whatsapp";
 
-// memory-reads-unchanged: chat reactions, stickers and message details never reach memory. What `read` and `incoming`
-// give (what units and arrivals are built from) is the same before and after the backfill, the one-time WhatsApp fill
-// and a live copy carrying reactions and stickers; `messages` gains no row; a pass that wrote only those says it wrote
-// no message, so it wakes no unit build.
+// memory-reads-unchanged: reactions enter memory through read, while incoming and messages stay unchanged.
+// Stickers stay in Messaging; chat rows alone wake no unit build. The nightly rebuild reads active reactions.
 
 const rowsOf = (path: string) => {
   const db = new Database(path);
@@ -36,7 +34,7 @@ const wipeChatRows = (path: string, tables: string[]) => {
   db.close();
 };
 
-test("memory-reads-unchanged: bridged reads and arrivals are the same before and after chat rows and their backfill", () => {
+test("memory-reads-unchanged: active reactions enter reads while arrivals and messages stay the same", () => {
   const { event, synapse } = lineHomeserver();
   const archive = mkdtempSync(join(tmpdir(), "archive-"));
   const store = join(archive, "line.sqlite");
@@ -71,7 +69,9 @@ test("memory-reads-unchanged: bridged reads and arrivals are the same before and
     chatRows: 2,
     messages: 0,
   });
-  expect(reads()).toEqual(before);
+  expect(reads().incoming).toEqual(before.incoming);
+  expect(reads().read.filter((e) => !e.isReaction)).toEqual(before.read);
+  expect(reads().read.filter((e) => e.isReaction)).toHaveLength(1);
 
   // The backfill, as on the first pass after chat rows existed.
   wipeChatRows(store, ["reactions", "stickers", "message_details"]);
@@ -80,7 +80,9 @@ test("memory-reads-unchanged: bridged reads and arrivals are the same before and
     chatRows: 3,
     messages: 0,
   });
-  expect(reads()).toEqual(before);
+  expect(reads().incoming).toEqual(before.incoming);
+  expect(reads().read.filter((e) => !e.isReaction)).toEqual(before.read);
+  expect(reads().read.filter((e) => e.isReaction)).toHaveLength(1);
   expect(rowsOf(store)).toEqual(rows);
 });
 
