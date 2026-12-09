@@ -1,15 +1,17 @@
 import {
   type AssignmentRow,
-  filtersOf,
   isOwnAssignmentOf,
 } from "../../desk-store/desk-read";
+import {
+  type MatterWakeFilters,
+  wakeFiltersOf,
+} from "../../desk-store/matter-wake-reads";
 import { isOnOrAfter } from "../../events/event-channels";
 import { type Matchable, matcherOf } from "../../events/event-match";
 import type { People } from "../../memory/who";
 import {
   type EventFilter,
   eventFilterOf,
-  type WaitFilter,
 } from "../../records/registered-agent";
 import type { Desk } from "../store/desk-writes";
 
@@ -18,18 +20,6 @@ import type { Desk } from "../store/desk-writes";
 
 /** Who his people are, read when a poll first needs them: once per poll (`readPeopleOnce`). */
 export type ReadPeople = () => Promise<People>;
-
-/** Each matter assignment's wake filters beyond its wait (`readMatterWakeFilters`), by assignment id. */
-export type MatterWakeFilters = ReadonlyMap<string, EventFilter[]>;
-
-/**
- * What the desk's polls hear for assignment `s` (#2060, the one wake loop): its wait, plus what its leased matter waits
- * for beyond it (`extra`). Two filters hearing one event wake it once (`routeOf`, `queue`).
- */
-export const wakeFiltersOf = (
-  s: Pick<AssignmentRow, "id" | "wait_events">,
-  extra: MatterWakeFilters = new Map()
-): WaitFilter[] => [...filtersOf(s), ...(extra.get(s.id) ?? [])];
 
 /** An assignment an event may wake, as `routeOf` ranks it: its agent, whether it is the agent's own (`isOwnAssignmentOf`), when it was opened. */
 export interface Holder {

@@ -4,10 +4,13 @@ import { errorOf } from "../../core/log-line";
 import {
   type AssignmentRow,
   assignmentOfDecision,
-  filtersOf,
   openAssignments,
   readCursor,
 } from "../../desk-store/desk-read";
+import {
+  readMatterWakeFilters,
+  wakeFiltersOf,
+} from "../../desk-store/matter-wake-reads";
 import {
   callFilterOf,
   callMatchableOf,
@@ -28,20 +31,14 @@ import { MAX_PAGE } from "../../memory/changes";
 import { eventIdsOf } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { decisionsHearingOf } from "../../memory/draft-contest";
-import { readIsDirect } from "../../memory/matters/matter-direct";
-import { readOpenMattersIndexed } from "../../memory/matters/matter-index";
-import { deletionsNow } from "../../memory/memory-files";
 import { type People, readPeople } from "../../memory/who";
 import { WATCH } from "../../sources/voice-server/voice-store";
 import { type Desk, queue, saveCursor } from "../store/desk-writes";
-import { leasedAssignmentOf } from "./arrival-route";
 import {
   agentWakesOf,
   holdersOf,
-  type MatterWakeFilters,
   type ReadPeople,
   routeOf,
-  wakeFiltersOf,
 } from "./event-queue";
 
 // The desk's polls (the desk spec, section 7): what its agents wait for, read into their queues (`queue`): the
@@ -54,41 +51,6 @@ export function readPeopleOnce(): ReadPeople {
     read ??= readPeople();
     return read;
   };
-}
-
-/**
- * What each of `assignments` holding its matter's live lease (`leasedAssignmentOf`) hears beyond its wait: the matter's
- * watch triggers, incoming by default (as the watcher reads them, `openWatchesOf`), and, a matter he handles directly
- * (`readIsDirect`), each of its people; none while he holds it. So the watcher's wake on a leased matter is the desk's
- * own (`routeMatterWakes` drops it). Read once a poll.
- */
-export function readMatterWakeFilters(
-  db: Desk["db"],
-  assignments: readonly AssignmentRow[]
-): MatterWakeFilters {
-  const leased = assignments.filter(
-    (s) => s.matter_id && leasedAssignmentOf(db, s.matter_id)?.id === s.id
-  );
-  if (leased.length === 0) {
-    return new Map();
-  }
-  const matters = new Map(
-    readOpenMattersIndexed(deletionsNow()).map((m) => [m.id, m])
-  );
-  const isDirect = readIsDirect(clock());
-  return new Map(
-    leased.flatMap((s) => {
-      const m = matters.get(s.matter_id ?? "");
-      if (m?.lifecycle !== "open" || m.control === "owner") {
-        return [];
-      }
-      const filters = [
-        ...(m.watch?.triggers ?? []),
-        ...(isDirect(m.id) ? m.people.map((person) => ({ person })) : []),
-      ].map((f) => ({ from_me: false, ...f }));
-      return filters.length > 0 ? [[s.id, filters] as const] : [];
-    })
-  );
 }
 
 /** Sent draft ids (`eventIdsOf`, including multi-part `moreEventIds`) keyed by each open assignment that already hears `decision.answered` for that card, so its own draft send never double-wakes it. */
@@ -321,13 +283,14 @@ export async function pollChannels(desk: Desk, readPeopleNow: ReadPeople) {
   }
 }
 
-/** The lines a wake of assignment `s` carries for each channel its wait names that cannot be read now: since when, and why. */
+/** The lines a wake of assignment `s` carries for each channel it hears (`wakeFiltersOf`) that cannot be read now: since when, and why. */
 export const unreadLinesOf = (
   db: Desk["db"],
-  s: Pick<AssignmentRow, "wait_events">
+  s: Pick<AssignmentRow, "id" | "matter_id" | "wait_events">
 ) => {
   const reads = channelReadsIn(db);
-  return [...new Set(filtersOf(s).flatMap((f) => f.channels ?? []))].flatMap(
+  const filters = wakeFiltersOf(s, readMatterWakeFilters(db, [s]));
+  return [...new Set(filters.flatMap((f) => f.channels ?? []))].flatMap(
     (name) => {
       const r = reads.get(name);
       return r?.failedSince

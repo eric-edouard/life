@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, MIN } from "../../core/clock";
 import { type AssignmentRow, queuedEvents } from "../../desk-store/desk-read";
+import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import { MATTER_WOKE, type MatterWake } from "../../host/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/deletions";
@@ -24,7 +25,6 @@ import { advance, asgOf, setup } from "../test-support/test-desk";
 import {
   hasAnsweredOf,
   isOwnPromiseWaitingOf,
-  leasedAssignmentOf,
   matterArrivalFactsOf,
   pollMatterWakes,
   routeMatterWakes,

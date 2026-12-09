@@ -2,13 +2,7 @@ import { clock, daysBefore, HOUR } from "../../core/clock";
 import { SourceName } from "../../core/names";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
-import {
-  type AssignmentRow,
-  agentOf,
-  openAssignmentOfMatter,
-  openAssignments,
-} from "../../desk-store/desk-read";
-import { matterWorkOf } from "../../desk-store/move-read";
+import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import type { ArrivalFacts } from "../../events/events";
 import {
   MATTER_WOKE,
@@ -124,31 +118,6 @@ export function matterArrivalFactsOf(
     people: [...foldedPeople],
     source: parsedSource ?? "agent",
   };
-}
-
-/**
- * The active open assignment holding `matterId`'s live `matter_work` lease (`lease !== "parked"`), or undefined when
- * unleased or parked. Resolves folded matter ids through `matterNow`.
- */
-export function leasedAssignmentOf(
-  db: Desk["db"],
-  matterId: string,
-  matterNow: (id: string) => string = (id) => id
-): AssignmentRow | undefined {
-  const canonical = matterNow(matterId);
-  const work = matterWorkOf(db, canonical) ?? matterWorkOf(db, matterId);
-  if (work?.lease === "parked") {
-    return;
-  }
-  const direct =
-    openAssignmentOfMatter(db, canonical) ??
-    openAssignments(db).find(
-      (s) => s.matter_id && matterNow(s.matter_id) === canonical
-    );
-  if (!direct) {
-    return;
-  }
-  return agentOf(db, direct.agent_id)?.status === "active" ? direct : undefined;
 }
 
 /**

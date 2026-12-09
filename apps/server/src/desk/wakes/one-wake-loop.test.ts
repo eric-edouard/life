@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, MIN } from "../../core/clock";
-import { queuedEvents } from "../../desk-store/desk-read";
+import { assignmentOf, queuedEvents } from "../../desk-store/desk-read";
+import type { EventChannel } from "../../events/event-channels";
+import { agentsNow } from "../../host/agents-now";
 import { MATTER_WOKE, type MatterWake } from "../../host/matter-waits";
 import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
@@ -10,7 +12,14 @@ import type { EventFilter } from "../../records/registered-agent";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { ANA, advance, setup } from "../test-support/test-desk";
 import { routeMatterWakes } from "./arrival-route";
-import { pollMessages, readPeopleOnce } from "./desk-polls";
+import {
+  pollChannels,
+  pollMessages,
+  readPeopleOnce,
+  unreadLinesOf,
+} from "./desk-polls";
+
+const OFF_LINE = /^test-off could not be read since .*: it is off$/;
 
 // The one wake loop (#2060): a leased matter is heard by the desk's own polls, never a second time by the watcher's
 // wake. Made-up people, chats and matters.
@@ -152,5 +161,46 @@ test("desk-one-wake-per-message: a model's watch deadline on a leased matter wak
   routeMatterWakes(t.desk, [wake], { isOwnerHolding: () => false });
   expect(agentEvents(t, id)).toEqual([
     { event_id: wake.eventId, name: MATTER_WOKE },
+  ]);
+});
+
+test("desk-agents-now-hears-matter-watch: what wakes an agent and its unread channels include its leased matter's watch", async () => {
+  const t = setup();
+  const matter = "matter_00000000e768";
+  openMatter(matter, [], [{ channels: ["test-off"] }, { chat: "chat-e768" }]);
+  const { id, onMatter } = workerOn(t, matter, []);
+  // The matter's assignment is the one it is read by.
+  t.desk.db.run("delete from assignment where agent_id = ? and id <> ?", [
+    id,
+    onMatter,
+  ]);
+  const read = agentsNow(t.desk.db, clock().getTime(), true).find(
+    (a) => a.id === id
+  );
+  expect(read?.filters).toEqual([
+    { channels: ["test-off"], from_me: false },
+    { chat: "chat-e768", from_me: false },
+  ]);
+
+  const off: EventChannel = {
+    about: "A made-up channel that is off",
+    beat: MIN,
+    block: () => "it is off",
+    event: "test.off",
+    hasPeople: false,
+    hasPoint: false,
+    isBusy: false,
+    name: "test-off",
+    quantities: [],
+    read: () => Promise.resolve([]),
+  };
+  t.desk.channels = [off];
+  await pollChannels(t.desk, readPeopleOnce());
+  const s = assignmentOf(t.desk.db, onMatter);
+  if (!s) {
+    throw new Error("the matter's assignment is open");
+  }
+  expect(unreadLinesOf(t.desk.db, s)).toEqual([
+    expect.stringMatching(OFF_LINE),
   ]);
 });
