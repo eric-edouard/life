@@ -23,11 +23,10 @@
         "mine": "msg:telegram|telegram:4400000001/7",
         "ref": "chat:telegram|4400000001",
         "signals": {
-          "readReceipts": false
+          "readReceipts": false,
+          "typing": false
         },
-        "takes": {
-          "readReceipts": false
-        },
+        "takes": null,
         "unread": 0
       },
       {
@@ -42,10 +41,22 @@
         "mine": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/2",
         "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
         "signals": {
-          "readReceipts": false
+          "readReceipts": false,
+          "typing": false
         },
         "takes": {
-          "readReceipts": true
+          "edit": {
+            "maxAgeS": 900
+          },
+          "file": true,
+          "mentions": false,
+          "reaction": true,
+          "readReceipts": true,
+          "reply": true,
+          "typing": true,
+          "unsend": {
+            "maxAgeS": 172800
+          }
         },
         "unread": 1
       }

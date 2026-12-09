@@ -34,6 +34,21 @@ private final class Box<T>: @unchecked Sendable {
     return store
 }
 
+/// merged-page-acts-own-chat: capabilities and typed cards stay with the message's member chat.
+@Test func mergedPageActsOwnChat() throws {
+    let head = try ChatPage.parsed(wireText("life/read_chat_page_person.json")).chat
+    let mine = try message(1)
+    let ownTakes = try #require(head.takes(in: mine.chat))
+    #expect(ownTakes.reaction == .any && ownTakes.reply)
+    let acts = mine.acts(takes: ownTakes, isTranslated: false, now: mine.at.addingTimeInterval(60))
+    #expect(acts.contains(.reply) && acts.contains(.edit) && acts.contains(.unsend(window: 172800)))
+    let other = try #require(head.merged?.first { $0.ref != mine.chat })
+    #expect(head.takes(in: other.ref) == nil)
+    #expect(head.signals(in: mine.chat)?.typing == false)
+    let reaction = TypedCard.reaction("👍", on: mine)
+    #expect(reaction.draft.channel == mine.chat.source && reaction.draft.to == mine.chat.key)
+}
+
 /// Which menu items show, by `takes`, `fromMe` and age: Reply where the chat takes replies; Edit and Unsend only on
 /// his own message inside each window (Edit also within its count); Forward when its words or files are all here;
 /// Translate on theirs, in a language he reads translated.

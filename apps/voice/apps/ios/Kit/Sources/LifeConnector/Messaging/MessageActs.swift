@@ -14,7 +14,7 @@ public enum MessageAct: Equatable, Sendable {
 }
 
 extension ChatMessage {
-    /// Its menu's acts in order, by what its chat takes (`takes`, nil where it can't send: a merged page), whether its
+    /// Its menu's acts in order, by what its chat takes (`takes`, nil where it can't send), whether its
     /// language is one he reads translated (`isTranslated`), at `now`.
     public func acts(takes: ChatTakes?, isTranslated: Bool, now: Date) -> [MessageAct] {
         guard kind != .call, kind != .system, deleted == nil, !hidden else { return [] }

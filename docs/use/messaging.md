@@ -17,8 +17,6 @@ Every send, a reaction included, goes as an answer to a card, exactly as shown, 
 
 ## Where it falls short
 
-- **A person's merged chats** (one page for all of someone's chats) can't react, reply, edit or unsend: open the chat
-  itself from the page's info. Forward… works there.
 - **Open in <app>** opens the exact chat where the app takes a link to it; where it doesn't (or the link fails), it opens
   the app on its home screen.
 - **Translate** reads into your memory language, using languages downloaded for Apple's Translation on the phone.

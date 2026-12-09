@@ -454,12 +454,8 @@ const mergedOf = (member: Member) => {
       : null,
     mine: e?.mine ? messageRefOf(member.source.name, e.mine.id) : null,
     ref: member.ref,
-    signals: {
-      readReceipts: readMessagingSignals(member.source.name).readReceipts,
-    },
-    takes: {
-      readReceipts: Boolean(member.source.send?.takes(member.key).readReceipts),
-    },
+    signals: readMessagingSignals(member.source.name),
+    takes: member.source.send?.takes(member.key) ?? null,
     unread: e?.unread ?? 0,
   };
 };
