@@ -3,9 +3,9 @@ import LifeConnector
 import SwiftUI
 import UIKit
 
-// Shared, extension-safe card building blocks used by both the main app (`AskLook` / `AskParts`) and the expanded
-// notification extension (`NotificationCardView`): one source of truth for sentences, quoted messages, need rows,
-// amounts, QR payment codes (with provenance), calendar events, paid runs, and plan steps.
+// A card's parts, drawn by its one body (`CardBody`) in the app and the expanded notification: sentences, quoted
+// messages, need rows, amounts, the payee's QR code, calendar events, paid runs and the plan's sentence. Not Life's
+// answer blocks: those are the app's `DesignSystem/*Block.swift`.
 
 /// Lays views out left to right, starting a new line when the next one doesn't fit (words, chips).
 public struct FlowLayout: Layout {
