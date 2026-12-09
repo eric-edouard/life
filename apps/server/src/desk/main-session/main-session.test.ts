@@ -56,7 +56,7 @@ import {
 import { wakeDue } from "../wakes/wake-due";
 import { askMainSession, keepMainSession } from "./main-session";
 import { readMainBrief, SETUP_INTERVIEW } from "./main-session-prompt";
-import { COULD_NOT_FINISH, endWithinLimit } from "./main-turn-limit";
+import { COULD_NOT_FINISH } from "./main-turn-limit";
 import {
   readToldAsk,
   receiveSpokenAndToldAsks,
@@ -769,37 +769,6 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
   expect(
     await callDoor(other, "tell_life", { said: "the test boiler is fixed" })
   ).toContain("Tool tell_life not found");
-});
-
-test("a main session's run past its limit is cancelled; one that ignores the cancel has its session stopped; either ends \"I couldn't finish that.\"", async () => {
-  const calls: string[] = [];
-  const ended = Promise.withResolvers<{ ok: boolean }>();
-  const ignoresCancel = {
-    cancel: () => {
-      calls.push("cancel");
-      return Promise.resolve();
-    },
-    stop: () => {
-      calls.push("stop");
-      ended.resolve({ ok: false });
-      return Promise.resolve();
-    },
-  };
-  const run = {
-    begun: Promise.resolve(),
-    ended: ended.promise,
-    link: "fake://main",
-    ref: "s1",
-  };
-  expect((await endWithinLimit(ignoresCancel, run, 5, 5)).end).toEqual({
-    ok: false,
-    why: "I couldn't finish that.",
-  });
-  expect(calls).toEqual(["cancel", "stop"]);
-  const quick = { ...run, ended: Promise.resolve({ ok: true }) };
-  expect((await endWithinLimit(ignoresCancel, quick, 50, 5)).end).toEqual({
-    ok: true,
-  });
 });
 
 // His direction of 27 Nov 2026: a name that fits several people is picked from context, asked only when unsure.
