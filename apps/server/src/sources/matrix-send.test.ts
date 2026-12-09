@@ -92,7 +92,7 @@ test("a send joins the room, then puts exactly the text once under its transacti
   const handed: number[] = [];
   try {
     expect(
-      await matrixSend("fake", { at, roomsOf: () => (c) => c }).send(
+      await matrixSend("fake", { at, roomOf: (c) => c }).send(
         { chat: "!r:life.local", text: "See you at 8" },
         "dec_000000000001",
         () => handed.push(seen.length)
@@ -101,7 +101,7 @@ test("a send joins the room, then puts exactly the text once under its transacti
     // Handed once the PUT returned (join and PUT seen), before the bridge's confirmation.
     expect(handed).toEqual([2]);
     expect(
-      matrixSend("fake", { at, roomsOf: () => (c) => c }).limitMs({
+      matrixSend("fake", { at, roomOf: (c) => c }).limitMs({
         chat: "!r:life.local",
         files: [{ bytes: new Uint8Array(), mime: "text/plain", name: "a.txt" }],
       })
@@ -127,7 +127,7 @@ const send = (
   at: NonNullable<Parameters<typeof matrixSend>[1]["at"]>,
   txn: string
 ) =>
-  matrixSend("fake", { at, roomsOf: () => (c) => c }).send(
+  matrixSend("fake", { at, roomOf: (c) => c }).send(
     { chat: "!r:life.local", text: "hi" },
     txn
   );
@@ -146,7 +146,7 @@ test("a send says whether anything left: a room it can't join sends nothing, an 
     await expect(
       matrixSend("fake", {
         at: { ...at, homeserver: silent.server.url.origin },
-        roomsOf: () => (c) => c,
+        roomOf: (c) => c,
       }).send({ chat: "!r:life.local", text: "hi" }, "dec_000000000003", () => {
         handed += 1;
       })
@@ -209,7 +209,7 @@ test("a chat the bridge holds no room for opens by its handle: the network says 
       token: "made-up",
     },
     handleOf,
-    roomsOf: () => () => undefined,
+    roomOf: () => undefined,
   });
   try {
     expect(path.holds(["kit-chat"])).toEqual([]);
@@ -268,7 +268,7 @@ const pathWith = (
     },
     ghostOf: (sender) =>
       sender === "ana-h" ? "@fake_ana-h:life.local" : undefined,
-    roomsOf: () => (c) => c,
+    roomOf: (c) => c,
   });
 
 test("a room takes what its features say, and text when they say nothing: a refusal names what it can't take", async () => {
@@ -559,7 +559,7 @@ test("a bridged message's id is its homeserver number: a reply finds the event t
         ["!AbCd", "$other", 1235],
       ]),
     },
-    roomsOf: () => (c) => c,
+    roomOf: (c) => c,
   });
   const refusal = (onMessage: string) =>
     path.refusal({ chat: "!AbCd", onMessage, text: "hi" });

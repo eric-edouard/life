@@ -63,8 +63,25 @@ export function readVoiceServerConfig() {
   return { token: voiceServerToken() ?? "", url: voiceServerUrl() ?? "" };
 }
 
-/** The reads Life sends a body to: POST, yet they change nothing the voice server keeps for the owner. */
-const READS_BY_POST = ["/search", "/voice-notes/transcript"];
+/** Every read Life makes, with the least token scope that opens it in voice's published contract. */
+export const VOICE_SERVER_READS = {
+  "GET /apple-health": "device",
+  "GET /changes": "reader",
+  "GET /conversations/{id}": "reader",
+  "GET /naming-queue": "device",
+  "GET /recorded": "reader",
+  "GET /speakers/voices": "reader",
+  "GET /spending": "reader",
+  "GET /status/live": "reader",
+  "GET /switches": "device",
+  "GET /transcription-jobs/{id}/transcript": "reader",
+  "GET /turns/clip": "device",
+  "GET /visits": "reader",
+  "GET /vocabulary": "device",
+  "GET /where": "reader",
+  "POST /search": "reader",
+  "POST /voice-notes/transcript": "corrections",
+} as const;
 
 /**
  * Every write Life makes to the voice server, as `METHOD /path/{param}` from its contract (`openapi.json`); any other is
@@ -82,9 +99,10 @@ export const VOICE_SERVER_WRITES = [
 ];
 // Twin of the voice server's `opening` (apps/voice/apps/server/src/app.ts): a `{param}` is one path segment. Copied, since
 // Life reads the voice server only through its contract.
-const WRITE_PATTERNS = VOICE_SERVER_WRITES.map(
-  (r) => new RegExp(`^${r.replaceAll(/\{[^}]+\}/g, "[^/]+")}$`)
-);
+const patternOf = (route: string) =>
+  new RegExp(`^${route.replaceAll(/\{[^}]+\}/g, "[^/]+")}$`);
+const WRITE_PATTERNS = VOICE_SERVER_WRITES.map(patternOf);
+const READ_PATTERNS = Object.keys(VOICE_SERVER_READS).map(patternOf);
 const routeOf = (path: string) => path.split("?")[0] ?? path;
 
 interface Sent {
@@ -124,12 +142,13 @@ async function send(
 
 /** One read: GET `path`, or POST `body` to one of the reads by POST. Writes go through `writeVoiceServer`. */
 export async function call(path: string, read: Sent = {}) {
-  if (read.body !== undefined && !READS_BY_POST.includes(routeOf(path))) {
+  const method = read.body === undefined ? "GET" : "POST";
+  if (!READ_PATTERNS.some((p) => p.test(`${method} ${routeOf(path)}`))) {
     throw new Error(
-      `voice server POST ${routeOf(path)}: not a read; writes go through writeVoiceServer`
+      `voice server ${method} ${routeOf(path)}: not a read in VOICE_SERVER_READS`
     );
   }
-  return await send(read.body === undefined ? "GET" : "POST", path, read);
+  return await send(method, path, read);
 }
 
 export interface Write {

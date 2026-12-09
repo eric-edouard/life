@@ -122,7 +122,7 @@ function pathAt(
     },
     eventOf: (_chat, id) => (id === "m1" ? "$mine" : undefined),
     ghostOf: (sender) => `@fake_${sender}:life.local`,
-    roomsOf: () => (chat) => rooms[chat],
+    roomOf: (chat) => rooms[chat],
   });
   return { path, ...hs };
 }

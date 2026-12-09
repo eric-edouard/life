@@ -242,14 +242,13 @@ private actor Gateway {
   #expect(SetupStep.moved(from: .ai, by: 1, live: live) == nil)
 }
 
-@Test func theLanguageModeIsTheWordVoiceTakes() {
+@Test func theLanguageModeIsTheWordVoiceTakes() throws {
   // `life voice language-mode` receives these words: a rename breaks voice.
   #expect([LanguageMode.local, .speech, .scribe].map(\.rawValue) == ["local", "speech", "scribe"])
-  let local = ["English", "French"]
-  #expect(LanguageMode.of(ticked: ["English", "French"], local: local, isCapable: true) == .local)
-  #expect(LanguageMode.of(ticked: ["English", "Thai"], local: local, isCapable: true) == .speech)
-  #expect(LanguageMode.of(ticked: ["English", "Other"], local: local, isCapable: true) == .scribe)
-  #expect(LanguageMode.of(ticked: ["English"], local: local, isCapable: false) == .scribe)
+  // setup-language-mode-server-authority: setup decodes the server's answer instead of computing it.
+  for mode in [LanguageMode.local, .speech, .scribe] {
+    #expect(try JSONDecoder().decode(LanguageMode.self, from: Data("\"\(mode.rawValue)\"".utf8)) == mode)
+  }
 }
 
 @Test func aPhoneIsOptionalAndElseInternational() {

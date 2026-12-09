@@ -14,7 +14,7 @@ import {
 } from "../core/gog";
 import type { Engine } from "../core/names";
 import { systemZone } from "../core/platform";
-import { rereadSettings, settings } from "../core/settings";
+import { settings } from "../core/settings";
 import {
   appHere,
   enabledSources,
@@ -595,8 +595,6 @@ export function aiFactsOf(
  * while they are on, then each messaging network. Served to the host app's setup window and the phone.
  */
 export async function integrationsNow(now = clock()): Promise<Integration[]> {
-  // Setup and `change_setting` write the file in other processes: read it fresh so long-running callers see changes.
-  rereadSettings();
   const engine = readEngine();
   const { integration: aiTerms, label } = providerOf(engine);
   const today = localDate(now.toISOString());

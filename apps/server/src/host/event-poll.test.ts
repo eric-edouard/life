@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
+// biome-ignore lint/performance/noNamespaceImport: the replay test freezes Life's clock
+import * as lifeClock from "../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as fileTrigger from "../core/file-trigger";
 import { appendJsonl } from "../core/files";
@@ -371,5 +373,83 @@ test("outside-agent-wait: waiting holds again from the cursor it reached until a
     expect(cursors).toEqual([null, "c1", "c2"]);
   } finally {
     read.mockRestore();
+  }
+});
+
+// Regression case: event-replay-max-age.
+test("event-replay-max-age: age filtering advances old pages, keeps the boundary and reports a held gap", async () => {
+  const now = Date.parse("2026-01-02T03:04:05Z");
+  const frozen = spyOn(lifeClock, "clock").mockImplementation(
+    () => new Date(now)
+  );
+  const item = (id: string, at: number) => ({
+    data: {},
+    eventId: id,
+    name: "message.received",
+    timestamp: new Date(at).toISOString(),
+  });
+  const response = {
+    cursor: "past-page",
+    events: [
+      item("old", now - 1001),
+      item("boundary", now - 1000),
+      item("new", now),
+    ],
+    hasMore: true,
+    nextPollMs: 1000,
+    resultType: "complete",
+    truncated: false,
+  };
+  const read = spyOn(events, "pollMessagesReceived").mockResolvedValue(
+    response as never
+  );
+  const p = { arguments: {}, cursor: "before", name: "message.received" };
+  try {
+    expect(
+      (await pollEvents(p, undefined, { kind: "owner" })).events
+    ).toHaveLength(3);
+    response.events[1] = {
+      ...item("boundary", now - 1000),
+      timestamp: new Date(now - 1000).toISOString().replace("Z", "+00:00"),
+    };
+    const bounded = await pollEvents({ ...p, maxAgeMs: 1000 }, undefined, {
+      kind: "owner",
+    });
+    expect(bounded.events.map((e) => e.eventId)).toEqual(["boundary", "new"]);
+    expect([bounded.cursor, bounded.hasMore, bounded.truncated]).toEqual([
+      "past-page",
+      true,
+      true,
+    ]);
+    expect(
+      (
+        await pollEvents({ ...p, maxAgeMs: 0 }, undefined, { kind: "owner" })
+      ).events.map((e) => e.eventId)
+    ).toEqual(["new"]);
+    read.mockResolvedValue({
+      ...response,
+      events: [item("old", now - 1001)],
+      hasMore: false,
+    } as never);
+    const gap = await pollEventsHeld(
+      { ...p, maxAgeMs: 1000, wait: LONG_HOLD_MS },
+      undefined,
+      { kind: "owner" },
+      new AbortController().signal
+    );
+    expect([gap.events, gap.cursor, gap.truncated]).toEqual([
+      [],
+      "past-page",
+      true,
+    ]);
+    expect(events.PollParams.safeParse({ ...p, maxAgeMs: -1 }).success).toBe(
+      false
+    );
+    expect(events.PollParams.safeParse({ ...p, maxAgeMs: 0.5 }).success).toBe(
+      false
+    );
+  } finally {
+    read.mockRestore();
+    frozen.mockRestore();
   }
 });

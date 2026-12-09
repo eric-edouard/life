@@ -112,7 +112,8 @@ struct LangsStep: View {
   var body: some View {
     SetupPage(
       setup: setup,
-      answer: setup.isStartingVoice ? nil : (setup.languageMode == .local || setup.voiceKeySet ? "Continue" : nil),
+      answer: setup.isStartingVoice || setup.modeLanguages != setup.langs || setup.languageMode == nil
+        ? nil : (setup.languageMode == .local || setup.voiceKeySet ? "Continue" : nil),
       act: { Task { await setup.startVoice() } }
     ) {
       Part(at: 0) { Question("Which languages are spoken around you?") }
@@ -126,6 +127,9 @@ struct LangsStep: View {
       }
       Part(at: 3) { eleven }
     }
+    .task(id: [setup.mac.map { String($0.capable) } ?? ""] + setup.langs.sorted()) {
+      await setup.readLanguageMode()
+    }
   }
 
   /// What hears his voice: this Mac alone (no ElevenLabs key needed), ElevenLabs for Thai (`speech`), or ElevenLabs
@@ -135,36 +139,40 @@ struct LangsStep: View {
     let local = setup.languageMode == .local
     let scribeAll = setup.languageMode == .scribe
     Tile {
-      if local {
-        Sentence("All heard on this Mac.")
-      } else if !scribeAll {
-        Sentence(
-          Text(elsewhere).font(Brand.sans(15, 650))
-            + Text(" is heard by ElevenLabs; the rest on this Mac."))
-      } else if setup.mac?.capable == true {
-        Sentence("ElevenLabs hears your voice because Other languages are outside local speech.")
+      if setup.languageMode == nil || setup.modeLanguages != setup.langs {
+        Sentence("Checking…")
       } else {
-        Sentence("ElevenLabs hears your voice for this Mac.")
-      }
-      if local {
-        if setup.isStartingVoice {
-          HStack(spacing: 8) {
-            Spinner()
-            Text("Starting voice…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+        if local {
+          Sentence("All heard on this Mac.")
+        } else if !scribeAll {
+          Sentence(
+            Text(elsewhere).font(Brand.sans(15, 650))
+              + Text(" is heard by ElevenLabs; the rest on this Mac."))
+        } else if setup.mac?.capable == true {
+          Sentence("ElevenLabs hears your voice because Other languages are outside local speech.")
+        } else {
+          Sentence("ElevenLabs hears your voice for this Mac.")
+        }
+        if local {
+          if setup.isStartingVoice {
+            HStack(spacing: 8) {
+              Spinner()
+              Text("Starting voice…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+            }
+          } else {
+            Chip(words: "Skip — I don't have a pendant") { setup.advance() }
           }
         } else {
-          Chip(words: "Skip — I don't have a pendant") { setup.advance() }
+          LabeledValue(value: "$0.20 an hour heard") { Text("Paid to ElevenLabs") }
+          elevenKey
         }
-      } else {
-        LabeledValue(value: "$0.20 an hour heard") { Text("Paid to ElevenLabs") }
-        elevenKey
+        PrivacyLine(
+          local
+            ? "Your pendant's words are heard on this Mac. Nothing leaves it."
+            : !scribeAll
+              ? "Only the parts in \(elsewhere) go to ElevenLabs, on your account. A few hours a month are free."
+              : "Only your recordings go to ElevenLabs, on your account. A few hours a month are free.")
       }
-      PrivacyLine(
-        local
-          ? "Your pendant's words are heard on this Mac. Nothing leaves it."
-          : !scribeAll
-            ? "Only the parts in \(elsewhere) go to ElevenLabs, on your account. A few hours a month are free."
-            : "Only your recordings go to ElevenLabs, on your account. A few hours a month are free.")
     }
   }
 

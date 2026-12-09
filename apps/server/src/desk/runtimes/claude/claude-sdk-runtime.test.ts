@@ -15,11 +15,7 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { RULES_HEADING } from "../../../core/names";
 import { AGENT_ACTS } from "../../../core/paths";
-import {
-  readSettings,
-  rereadSettings,
-  setSettings,
-} from "../../../core/settings";
+import { readSettings, setSettings } from "../../../core/settings";
 import { readIsLifePluginOn } from "../../../host/claude-app-listing";
 import { readOpenSessionRecords } from "../../../host/open-session-records";
 import { fakeQueryFactory } from "../../test-support/claude-fake-query";
@@ -108,7 +104,7 @@ cat "$CLAUDE_CONFIG_DIR/status.json"
         runtimes: desk?.runtimes ?? {},
       },
     });
-    rereadSettings();
+
     try {
       const statusAs = (status: object) =>
         writeFileSync(join(configDir, "status.json"), JSON.stringify(status));
@@ -152,7 +148,6 @@ cat "$CLAUDE_CONFIG_DIR/status.json"
       );
     } finally {
       setSettings({ desk: desk ?? null });
-      rereadSettings();
     }
   },
   TEST_RUNTIME_TIMEOUT_MS
@@ -177,7 +172,7 @@ test("claude-login-app-link: on the desk's own Claude login his app sees none of
       runtimes: desk?.runtimes ?? {},
     },
   });
-  rereadSettings();
+
   try {
     const run = await rt.start(agent, "brief");
     await run.ended;
@@ -188,7 +183,6 @@ test("claude-login-app-link: on the desk's own Claude login his app sees none of
     expect(readIsLifePluginOn()).toBe(true);
   } finally {
     setSettings({ desk: desk ?? null });
-    rereadSettings();
   }
   // Read at call time: back on his default login, the same runtime links his app.
   const run = await rt.start(agent, "brief");

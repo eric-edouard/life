@@ -13,12 +13,7 @@ import {
   settingValueOf,
 } from "../core/setting-definitions";
 import { SETTING_SECTIONS } from "../core/setting-sections";
-import {
-  readSettings,
-  type Settings,
-  setSettings,
-  settings,
-} from "../core/settings";
+import { type Settings, setSettings, settings } from "../core/settings";
 import { readOwnerLanguages } from "../memory/languages";
 import { readLedger } from "../memory/memory-files";
 import { goalsOf, readMeSync, readOwnerEntry } from "../memory/read-truth";
@@ -102,7 +97,7 @@ async function readVoiceSettings(): Promise<
 /** `defs`' values now, as he reads them; a voice setting's is `null` while the voice server doesn't answer. */
 async function valuesNowOf(
   defs: readonly SettingDefinition[],
-  current: Settings = readSettings()
+  current: Settings = settings()
 ) {
   const voice = defs.some((d) => d.store === "voice")
     ? await readVoiceSettings()
@@ -206,7 +201,7 @@ export async function changeSetting(
   if (changes.length === 0) {
     throw new Error("Not done: name a setting to change.");
   }
-  const current = readSettings();
+  const current = settings();
   const checked = withPhotosStartOf(changes, current).map(checkedOf);
   const before = await valuesNowOf(
     checked.map(({ def }) => def),
@@ -345,7 +340,7 @@ export async function readSettingsView(
       (q.key === undefined && (q.section ?? m.section) === m.section) ||
       defs.some((d) => d.macStep === m.id)
   );
-  const current = readSettings();
+  const current = settings();
   const [values, statuses] = await Promise.all([
     valuesNowOf(defs, current),
     steps.length > 0 ? readStatuses(steps, undefined, current) : new Map(),

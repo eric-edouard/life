@@ -4,15 +4,12 @@ import LifeAppCore
 /// Step 4, his languages: what this Mac hears, voice's language mode and ElevenLabs' key. Its state lives on `Setup`
 /// (`SetupWindow.swift`).
 extension Setup {
-  /// Fallback list until `life computer` answers with `localLanguages`.
-  private static let fallbackLocalLanguages = ["English", "French", "German", "Spanish", "Italian", "Portuguese"]
-
   /// Where he makes his ElevenLabs key: the page the voice flow opens, and the one its link opens again.
   static let elevenLabsKeys = URL(string: "https://elevenlabs.io/app/settings/api-keys")!
 
   /// The languages local speech handles on this Mac, read from `life computer`.
   var localLanguages: [String] {
-    mac?.localLanguages ?? Self.fallbackLocalLanguages
+    mac?.localLanguages ?? []
   }
 
   /// The languages he ticked that this Mac can't hear: what ElevenLabs hears.
@@ -20,9 +17,14 @@ extension Setup {
     Self.languages.filter { langs.contains($0) && !localLanguages.contains($0) }
   }
 
-  /// Voice's language mode from his languages (`LanguageMode.of`).
-  var languageMode: LanguageMode {
-    LanguageMode.of(ticked: langs, local: localLanguages, isCapable: mac?.capable == true)
+  /// Recomputes only the server's language rule; hardware is read once in `start()`.
+  func readLanguageMode() async {
+    let selected = langs
+    languageMode = nil
+    let mode = await Helper.languageMode(languages: selected.sorted(), capable: mac?.capable ?? false) ?? .scribe
+    guard !Task.isCancelled, langs == selected else { return }
+    languageMode = mode
+    modeLanguages = selected
   }
 
   /// A language's pill: ticking one is the whole answer, so it is taken at once (keeping at least one ticked).
@@ -61,7 +63,7 @@ extension Setup {
   /// The languages answered: voice starts on this Mac (`life voice start`; its own words show in the menu if it can't),
   /// and the pendant becomes a source Life reads.
   func startVoice() async {
-    guard !isStartingVoice else { return }
+    guard !isStartingVoice, modeLanguages == langs, let languageMode else { return }
     isStartingVoice = true
     defer { isStartingVoice = false }
     _ = await Helper.run(["voice", "start"])

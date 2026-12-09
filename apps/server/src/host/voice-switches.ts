@@ -1,5 +1,5 @@
 import { isMeasuredCopy } from "../core/clock";
-import { readSettings, type Settings } from "../core/settings";
+import { type Settings, settings } from "../core/settings";
 import {
   voiceServerMissing,
   writeVoiceServer,
@@ -40,7 +40,7 @@ async function writeVoiceSwitches(
  * when voice is not set up or not answering (called after `engine` changes and when voice starts).
  */
 export async function reconcileVoiceSwitches(
-  current: Settings = readSettings(),
+  current: Settings = settings(),
   opts?: { tries?: number; waitMs?: number }
 ): Promise<boolean> {
   if (voiceServerMissing()) {

@@ -60,7 +60,7 @@ export const whatsappSource: Descriptor = {
       ghostOf: whatsappGhostOf,
       handleOf: whatsappHandleOf,
       idOf: whatsappIdOf,
-      roomsOf: () => whatsappRoomOf,
+      roomOf: whatsappRoomOf,
     }),
     keysOf: (chat: string) => whatsappChatKeysOf(chat),
     opensHint:

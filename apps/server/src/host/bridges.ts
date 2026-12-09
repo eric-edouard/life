@@ -19,7 +19,7 @@ import { bundledBridge, WINDOWS } from "../core/platform";
 import { execOk, untilAnswers } from "../core/proc";
 import { SECRETS, writePrivate, writeSecret } from "../core/secret";
 import { keepRunning } from "../core/service";
-import { readSettings, setSettings, settings } from "../core/settings";
+import { setSettings, settings } from "../core/settings";
 import { forgetSignIn } from "../memory/decisions/fix-decisions";
 import { dayNow } from "../memory/zones";
 import {
@@ -637,7 +637,7 @@ export function afterLinked(n: Network) {
   forgetSignIn(n.name);
   forgetBridgeChecks();
   forgetCached("integration mac");
-  const { sources } = readSettings();
+  const { sources } = settings();
   if (n.readByItsApp || sources.includes(n.name)) {
     return false;
   }

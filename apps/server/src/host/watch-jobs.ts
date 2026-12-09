@@ -3,7 +3,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOwnLife } from "../core/platform";
 import { rotateProcessLogs } from "../core/service";
-import { readSettings, setSettings, settings } from "../core/settings";
+import { setSettings, settings } from "../core/settings";
 import { recordSignIns } from "../memory/decisions/fix-decisions";
 import { readSearchedTexts } from "../memory/index-writer";
 import { processingSince } from "../memory/memory-lock";
@@ -68,7 +68,7 @@ export async function syncMeasurements(
       if (!uploaded) {
         return;
       }
-      const before = readSettings();
+      const before = settings();
       if (!before.sources.includes("apple-health")) {
         setSettings({ sources: [...before.sources, "apple-health"] });
       }

@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { readSettings } from "../core/settings";
+import { settings } from "../core/settings";
 import { printJson, refusingCommand } from "./cli-output";
 import { openMacStep } from "./mac-steps";
 import {
@@ -58,7 +58,7 @@ async function run(args: string[]) {
   });
   const [key] = positionals;
   if (verb === undefined) {
-    return printJson(readSettings());
+    return printJson(settings());
   }
   if (verb === "list") {
     return printJson(

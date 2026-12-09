@@ -84,14 +84,16 @@ export async function streamEvents(
     sentAt = now();
   };
   /** Sends a page: a gap first (a fresh `active`), then each event with a cursor safe to keep (the page's own on its last). */
+  let gapAnnounced = false;
   const deliver = async (r: Poll, isFirst: boolean) => {
-    if (isFirst || r.truncated) {
+    if (isFirst || (r.truncated && !gapAnnounced)) {
       await frame("notifications/events/active", {
         cursor: r.events.length > 0 ? cursor : r.cursor,
         heartbeatMs,
         truncated: r.truncated,
       });
     }
+    gapAnnounced ||= r.truncated;
     for (const [i, e] of r.events.entries()) {
       // biome-ignore lint/performance/noAwaitInLoops: a stream's frames go in order
       await frame("notifications/events/event", {
@@ -101,6 +103,9 @@ export async function streamEvents(
     }
     count += r.events.length;
     cursor = r.cursor ?? cursor;
+    if (!r.hasMore) {
+      gapAnnounced = false;
+    }
   };
   /** Waits up to `ms` for a signal (unless `isDeaf`); "end" once the client went or the token ended. */
   const pause = (ms: number, isDeaf = false) =>

@@ -11,7 +11,7 @@ import { IS_COMPILED_HELPER } from "../core/paths";
 import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
 import type { SettingChange } from "../core/setting-definitions";
-import { readSettings } from "../core/settings";
+import { settings } from "../core/settings";
 import { PollParams } from "../events/events";
 import { DAYS } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
@@ -112,7 +112,7 @@ const commands: Record<string, () => number | Promise<number>> = {
       return 2;
     }
     await changeBySetup(
-      engineChangesOf(choice, readSettings().budget),
+      engineChangesOf(choice, settings().budget),
       `setup: AI ${choice}`
     );
     console.log(`ai: ${choice}`);
@@ -270,7 +270,7 @@ const commands: Record<string, () => number | Promise<number>> = {
   /** `chat-sync` (host/chat-sync.ts): Messaging's live facts for his app, kept running by the app on the Mac; `join-proof` and `double-puppet` change the portal joins gate by hand. */
   "chat-sync": () => chatSyncCommand(process.argv.slice(3)),
   /** What this computer is, as JSON for setup's first step: its line and whether it can hear his voice itself (host/computer.ts). */
-  computer: () => computerCommand(),
+  computer: () => computerCommand(process.argv.slice(3)),
   /** Puts Life on this Mac's tailnet name: `connect` for his own devices, `connect --public` for ChatGPT and Claude.ai too. */
   async connect() {
     const origin = await connect(process.argv.includes("--public"));
@@ -462,7 +462,7 @@ const commands: Record<string, () => number | Promise<number>> = {
       );
       return 2;
     }
-    const before = readSettings();
+    const before = settings();
     const phones = (v.phone ?? []).map((raw) => {
       const normalized = normalizePhone(raw);
       if (!normalized) {

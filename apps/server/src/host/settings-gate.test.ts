@@ -8,7 +8,6 @@ import { PREFERENCE_DEFAULTS } from "../core/preferences";
 import {
   readPreferences,
   readSettings,
-  rereadSettings,
   SETTINGS,
   type Settings,
   setSettings,
@@ -26,7 +25,6 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const NOT_DONE = /^Not done:/;
 afterEach(() => {
   writeSettings(SETTINGS, BEFORE);
-  rereadSettings();
 });
 
 const set = (key: string, value: unknown) =>

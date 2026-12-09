@@ -774,7 +774,7 @@ export const bridgedSource = (network: Network): Descriptor => {
       : {}),
     // A chat the bridge copied is its room; one an earlier import or export copied is not the bridge's.
     send: matrixSend(name, {
-      roomsOf: () => (chat) => homeserverRoomOf(chat),
+      roomOf: homeserverRoomOf,
     }),
     silentAfter: 72 * HOUR,
     store: {

@@ -30,16 +30,11 @@ public enum SetupStep: String, CaseIterable, Sendable {
 
 /// Voice's language mode (its `transcriber` switch, the words `life voice language-mode` takes): all on this Mac,
 /// ElevenLabs for the languages this Mac can't hear (`speech` routes those turns only), or ElevenLabs whole.
-public enum LanguageMode: String, Sendable {
+public enum LanguageMode: String, Decodable, Sendable {
   case local
   case speech
   case scribe
 
-  /// The mode his ticked languages need: ElevenLabs whole when this Mac can't hear locally or Other is ticked.
-  public static func of(ticked: Set<String>, local: [String], isCapable: Bool) -> LanguageMode {
-    if !isCapable || ticked.contains("Other") { return .scribe }
-    return ticked.allSatisfy(local.contains) ? .local : .speech
-  }
 }
 
 /// His phone number as setup takes it.

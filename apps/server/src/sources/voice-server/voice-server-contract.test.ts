@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Push } from "../../core/push";
 import { AppleHealthPage } from "../apple-health";
 import { VoiceNoteWords } from "../chat-voice-notes";
+import { VOICE_SERVER_READS } from "./voice-server-call";
 import { Page } from "./voice-server-feed";
 import { Stays } from "./voice-server-places";
 import { Recorded } from "./voice-server-recorded";
@@ -208,4 +209,15 @@ test("the phone's zone comes from a field lifelog's heartbeat contract holds: `t
     VoiceServerStatus.parse({ phoneHeartbeat: { timeZone: "Asia/Jakarta" } })
       .phoneHeartbeat
   ).toEqual({ timeZone: "Asia/Jakarta" });
+});
+
+// Regression case: voice-reader-route-contract.
+test("voice-reader-route-contract: every allowed Life read has its declared token scope in voice's contract", async () => {
+  const api = await Bun.file(CONTRACT).json();
+  for (const [route, scope] of Object.entries(VOICE_SERVER_READS)) {
+    const [method = "", path = ""] = route.split(" ");
+    expect(api.paths[path]?.[method.toLowerCase()]?.["x-scope"], route).toBe(
+      scope
+    );
+  }
 });

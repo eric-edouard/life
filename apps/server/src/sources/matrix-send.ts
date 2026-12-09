@@ -199,8 +199,8 @@ interface SendOptions {
     bridges: string,
     synapse: string
   ) => string;
-  /** Reads the rooms once and gives a chat's room there (none for a chat the bridge holds no room for). */
-  roomsOf: () => (chat: string) => string | undefined;
+  /** A chat's indexed room, or none when the bridge holds no room for it. */
+  roomOf: (chat: string) => string | undefined;
 }
 
 const NUMBER = /^\d+$/;
@@ -300,7 +300,7 @@ export function matrixSend(
     handleOf,
     idOf = (chat, event, _bridges, synapse) =>
       ownIdOf(bridge, chat, event, synapse),
-    roomsOf,
+    roomOf,
   }: SendOptions
 ): SendPath {
   const handle = (chat: string) => encodeURIComponent(handleOf?.(chat) ?? "");
@@ -325,13 +325,13 @@ export function matrixSend(
       : "a sender it can't mention is named";
   };
   const featuresOf = (chat: string) => {
-    const room = roomsOf()(chat);
+    const room = roomOf(chat);
     return room ? roomFeaturesOf(room, where().synapse) : undefined;
   };
   /** A chat act's room, his token and the event of his message `id` (when given), or `not done:` (`not sent:` for an edit) why not. */
   const actAt = (chat: string, id?: string, outcome = "not done") => {
     const w = where();
-    const room = roomsOf()(chat);
+    const room = roomOf(chat);
     if (!room) {
       throw new Error(
         `${outcome}: ${bridge} has no bridged room for this chat`
@@ -407,10 +407,7 @@ export function matrixSend(
         );
       }
     },
-    holds: (chats) => {
-      const roomOf = roomsOf();
-      return chats.filter((c) => roomOf(c));
-    },
+    holds: (chats) => chats.filter((c) => roomOf(c)),
     // Join, each upload, then each part's put and the bridge's confirmation.
     limitMs: (d) =>
       CALL_MS +
@@ -449,7 +446,7 @@ export function matrixSend(
         }
       : undefined,
     people: (chat) => {
-      const room = roomsOf()(chat);
+      const room = roomOf(chat);
       return room
         ? roomPeopleOf(room, ghostOf(bridge, ""), where().synapse)
         : undefined;
@@ -467,7 +464,7 @@ export function matrixSend(
       if (typeof named === "string") {
         throw new Error(`not sent: ${named}`);
       }
-      let room = roomsOf()(d.chat);
+      let room = roomOf(d.chat);
       if (!room && handleOf?.(d.chat)) {
         room = (
           (await provision(bridge, `create_dm/${handle(d.chat)}`, {
@@ -492,7 +489,7 @@ export function matrixSend(
       });
     },
     takes: (chat) => {
-      const room = roomsOf()(chat);
+      const room = roomOf(chat);
       return room ? roomTakesOf(room, where().synapse) : chatTakesOf();
     },
     typing: async (chat, on) => {
@@ -543,7 +540,7 @@ export function matrixSend(
     unsend: (chat: string, id: string) => {
       const w = where();
       const event = () => eventOf(chat, id, w.bridges, w.synapse);
-      return redactMatrixEvent(roomsOf()(chat), event(), w, () => !event());
+      return redactMatrixEvent(roomOf(chat), event(), w, () => !event());
     },
     unsendLine: (chat: string, sentAt: string, now: Date) =>
       deleteLineOf(featuresOf(chat), sentAt, now),

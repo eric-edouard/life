@@ -4,7 +4,6 @@ import { readOwnerChanges } from "../../../core/owner-changes";
 import { SECRETS, writeSecret } from "../../../core/secret";
 import {
   readSettings,
-  rereadSettings,
   SETTINGS,
   setSettings,
   writeSettings,
@@ -185,7 +184,7 @@ test("agents-cli-terminal-via: bun life agents change records session/terminal a
     out.mockRestore();
     err.mockRestore();
     writeSettings(SETTINGS, beforeSettings);
-    rereadSettings();
+
     if (hadLedger === null) {
       rmSync(LEDGER, { force: true });
     } else {

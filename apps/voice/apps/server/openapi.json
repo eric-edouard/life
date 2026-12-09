@@ -3547,7 +3547,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "public"
       }
     },
     "/health/heartbeat": {
@@ -3590,7 +3591,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/notifications/push-token": {
@@ -3630,7 +3632,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/notifications": {
@@ -3826,7 +3829,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/status": {
@@ -3843,7 +3847,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "reader"
       }
     },
     "/status/live": {
@@ -3860,7 +3865,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "reader"
       }
     },
     "/diagnostics": {
@@ -3903,7 +3909,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       },
       "get": {
         "description": "Diagnostics received since `since`, newest first, or the one with `id`.",
@@ -3969,7 +3976,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/events": {
@@ -4012,7 +4020,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       },
       "get": {
         "description": "The server's and the phone's events since `since`: the latest `limit`, oldest first.",
@@ -4052,7 +4061,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/apple-health": {
@@ -4096,7 +4106,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       },
       "get": {
         "description": "Measurements after a cursor, in sequence order. Device token only; independent of /changes.",
@@ -4143,7 +4154,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/transcription-jobs/{id}/transcript": {
@@ -4190,7 +4202,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "reader"
       }
     },
     "/webhooks/elevenlabs": {
@@ -4230,7 +4243,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "public"
       }
     },
     "/sources/{sourceId}/blocks": {
@@ -4260,7 +4274,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/sources/{sourceId}/speech/{firstPage}": {
@@ -4350,7 +4365,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/voice-notes/transcript": {
@@ -4428,7 +4444,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "corrections"
       }
     },
     "/dictation/transcript": {
@@ -4496,7 +4513,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/live-words/token": {
@@ -4533,7 +4551,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/sources/{sourceId}/ingest": {
@@ -4563,7 +4582,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/sources/{sourceId}/pages/{firstPage}": {
@@ -4653,7 +4673,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/jobs/{jobId}/audio": {
@@ -4752,7 +4773,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/backup/packs/{sourceId}/{name}": {
@@ -4847,7 +4869,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/backup/source-db/{sourceId}": {
@@ -4933,7 +4956,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/backup/{sourceId}": {
@@ -4963,7 +4987,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/speakers/map": {
@@ -4997,7 +5022,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "map"
       }
     },
     "/speakers/voices": {
@@ -5034,7 +5060,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "reader"
       }
     },
     "/turns/clip": {
@@ -5081,7 +5108,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/transcripts/{jobId}/audio": {
@@ -5130,7 +5158,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "map"
       }
     },
     "/transcripts/{jobId}/speakers/{speakerLabel}": {
@@ -5204,7 +5233,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "corrections"
       }
     },
     "/people/{id}": {
@@ -5268,7 +5298,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "corrections"
       }
     },
     "/people/{id}/merge": {
@@ -5323,7 +5354,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "corrections"
       }
     },
     "/naming-queue": {
@@ -5343,7 +5375,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/naming-queue/answer": {
@@ -5493,7 +5526,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "map"
       }
     },
     "/capabilities": {
@@ -5510,7 +5544,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "reader"
       }
     },
     "/changes": {
@@ -5548,7 +5583,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "reader"
       }
     },
     "/quiet-ranges": {
@@ -5575,7 +5611,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/conversations/{id}": {
@@ -5613,7 +5650,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "reader"
       }
     },
     "/conversations/{id}/title": {
@@ -5674,7 +5712,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "corrections"
       }
     },
     "/location-history": {
@@ -5728,7 +5767,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/where": {
@@ -5759,7 +5799,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "reader"
       }
     },
     "/visits": {
@@ -5845,7 +5886,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "reader"
       }
     },
     "/search": {
@@ -5891,7 +5933,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "reader"
       }
     },
     "/switches": {
@@ -5907,7 +5950,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       },
       "put": {
         "description": "Turns transcription or AI on or off, picks who transcribes and where dictation is heard, or sets when the app asks to be opened. Turned back on, what waited goes on: the phone is nudged to send its waiting audio, summaries due run on the Mac.",
@@ -5963,7 +6007,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/vocabulary": {
@@ -5979,7 +6024,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       },
       "put": {
         "description": "Replaces the owner's words with this list (idempotent); the feed carries them (`vocabulary`). Blocks uploaded from then on are transcribed with them; nothing is transcribed again.",
@@ -6004,7 +6050,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     },
     "/spending": {
@@ -6041,7 +6088,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "reader"
       }
     },
     "/recorded": {
@@ -6078,7 +6126,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "reader"
       }
     },
     "/sources/{sourceId}/timeline": {
@@ -6127,7 +6176,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "device"
       }
     }
   },
