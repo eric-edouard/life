@@ -7,10 +7,11 @@ import { basename, join } from "node:path";
 import type { z } from "zod";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
 import { fileAt, onFileChange } from "../core/file-trigger";
-import { writeJson } from "../core/files";
+import { isThere, writeJson } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
+import type { SourceName } from "../core/names";
 import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../core/paths";
 import { readPreferences } from "../core/settings";
 import {
@@ -19,17 +20,21 @@ import {
 } from "../desk-store/agent-reads";
 import { type DeskRead, readDesk } from "../desk-store/desk-read";
 import type { Matchable } from "../events/event-match";
-import { ARRIVAL_CONFIRMED, type ArrivalFacts } from "../events/events";
+import type { ArrivalFacts } from "../events/events";
 import {
   type AgentQuestion,
   DECISIONS,
   isTypedCard,
 } from "../memory/decisions/agent-question-lines";
 import { chatRefOf, parseRef } from "../memory/refs";
-import { readPeople } from "../memory/who";
+import { type People, readPeople } from "../memory/who";
 import { idPartsOf } from "../sources/chat-reads";
-import { chatOf } from "./chat-marks";
-import { isWatchedByMatter, type MatterWake } from "./matter-waits";
+import { chatOf, foldedRefOf, messagingNow, readOnceEach } from "./chat-marks";
+import {
+  isWatchedByMatter,
+  MATTER_WOKE,
+  type MatterWake,
+} from "./matter-waits";
 import {
   REDRAFT_MS,
   readSuggestionPushes,
@@ -171,7 +176,9 @@ export async function sweepSuggestions(
   pushes = SUGGESTION_PUSHES
 ) {
   const before = now.getTime() - SUGGESTION_DAYS * DAY;
-  for (const f of new Bun.Glob("*.json").scanSync(dir)) {
+  // None is written yet on a fresh install: the folder comes with the first.
+  const files = isThere(dir) ? new Bun.Glob("*.json").scanSync(dir) : [];
+  for (const f of files) {
     const path = join(dir, f);
     if (statSync(path).mtimeMs < before) {
       rmSync(path, { force: true });
@@ -217,32 +224,58 @@ export const recordSuggestionPush = (
     },
   }));
 
-/** A chat's newest message as a wait's filter sees it: what would wake an agent for it (`matcherOf`). */
-const probeOf = (c: SuggestionChat, key: string): Matchable => ({
-  at: c.messages[0]?.at,
-  channel: c.source,
-  chat: key,
-  fromMe: false,
-  isGroup: c.isGroup,
-  people: c.person ? [c.person] : [],
-  text: c.messages[0]?.text,
-});
+/**
+ * A chat's newest message as a wait's filter sees it, as `messageMatchableOf` makes the real arrival: its stored chat key
+ * (`key`, the folded one, when its id names none) and its writer (`people.resolve`), so a filter on one person in a
+ * group matches here as it will there.
+ */
+export const probeOf = (
+  c: SuggestionChat,
+  key: string,
+  people: Pick<People, "resolve">
+): Matchable => {
+  const [m] = c.messages;
+  const writer =
+    m && !m.fromMe ? people.resolve(m.sender, c.source as SourceName) : null;
+  return {
+    at: m?.at,
+    channel: c.source,
+    chat: (m && idPartsOf(c.source, m.id)?.chat) ?? key,
+    fromMe: m?.fromMe ?? false,
+    isGroup: c.isGroup,
+    people: [writer ?? c.person].filter((x): x is string => Boolean(x)),
+    text: m?.text,
+  };
+};
 
-/** Whether a desk wake since then was for chat `ref`: an arrival confirmed in it, or a matter's wake by one of its messages. */
-function isWakeFor(ref: string, w: { name: string; payload: string }) {
-  const { chat, source } = chatOf(ref);
+/**
+ * Whether a desk wake (`agentWakesSince`) was for chat `ref` (folded): an arrival confirmed or a standing wait's message
+ * in it, or a matter's wake by one of its messages; the wake's chat folded as its source names it now (`foldRef`), so a
+ * WhatsApp `@lid` meets its phone JID.
+ */
+export function isWakeFor(
+  ref: string,
+  w: { name: string; payload: string },
+  foldRef: (ref: string) => string
+) {
+  const at = wakeChatOf(w);
+  return Boolean(at && foldRef(chatRefOf(at.source, at.chat)) === ref);
+}
+
+/** The chat a desk wake was in: its payload's `{source, chat}`, or a matter wake's message `sourceRef`; none for another. */
+function wakeChatOf(w: { name: string; payload: string }) {
   const p = JSON.parse(w.payload) as Partial<ArrivalFacts & MatterWake>;
-  if (w.name === ARRIVAL_CONFIRMED) {
-    return p.source === source && p.chat === chat;
+  if (w.name !== MATTER_WOKE) {
+    return typeof p.source === "string" && p.chat
+      ? { chat: p.chat, source: p.source }
+      : undefined;
   }
   const r = p.source?.sourceRef ? parseRef(p.source.sourceRef) : undefined;
-  return Boolean(
-    r &&
-      !("error" in r) &&
-      r.kind === "message" &&
-      r.source === source &&
-      idPartsOf(source, r.message)?.chat === chat
-  );
+  if (!r || "error" in r || r.kind !== "message") {
+    return;
+  }
+  const chat = idPartsOf(r.source, r.message)?.chat;
+  return chat ? { chat, source: r.source } : undefined;
 }
 
 const deskValueOf = <T>(read: DeskRead<T>, empty: T) =>
@@ -268,7 +301,7 @@ export const suggestionSyncDepsNow = (): SuggestionSyncDeps => ({
   settleMs: () => readPreferences().wakeSettleSeconds * 1000,
   watched: async (c) => {
     const people = await readPeople();
-    const probe = probeOf(c, chatOf(c.ref).chat);
+    const probe = probeOf(c, chatOf(c.ref).chat, people);
     return (
       isWatchedByMatter(probe, people) ||
       deskValueOf(
@@ -277,9 +310,13 @@ export const suggestionSyncDepsNow = (): SuggestionSyncDeps => ({
       )
     );
   },
-  wokenSince: (ref, since) =>
-    deskValueOf(
+  wokenSince: (ref, since) => {
+    const messagingOf = readOnceEach(messagingNow);
+    const foldRef = (r: string) => foldedRefOf(r, messagingOf);
+    const chat = foldRef(ref);
+    return deskValueOf(
       readDesk((db) => agentWakesSince(db, since.toISOString()), []),
       []
-    ).some((w) => isWakeFor(ref, w)),
+    ).some((w) => isWakeFor(chat, w, foldRef));
+  },
 });

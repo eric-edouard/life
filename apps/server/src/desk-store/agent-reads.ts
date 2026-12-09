@@ -136,7 +136,10 @@ export const isChatWatchedByAgent = (
     );
   });
 
-/** The agent wakes since `since`: the asks answerer's confirmed arrivals and the matters' wakes, each name and payload. */
+/**
+ * The agent wakes since `since`, each name and payload: the asks answerer's confirmed arrivals, the messages a registered
+ * agent's standing wait queued, and the matters' wakes.
+ */
 export const agentWakesSince = (db: Database, since: string) => [
   ...db
     .query<{ name: string; payload: string }, [string, string]>(
@@ -144,9 +147,9 @@ export const agentWakesSince = (db: Database, since: string) => [
     )
     .all(ARRIVAL_CONFIRMED, since),
   ...db
-    .query<{ name: string; payload: string }, [string]>(
+    .query<{ name: string; payload: string }, [string, string]>(
       // `MATTER_WOKE` (host/matter-waits.ts, which the desk store may not import).
-      "select name, payload from event where name = 'matter.woke' and received_at >= ?"
+      "select name, payload from event where name in (?, 'matter.woke') and received_at >= ?"
     )
-    .all(since),
+    .all(MESSAGE_RECEIVED, since),
 ];

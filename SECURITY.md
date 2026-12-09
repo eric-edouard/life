@@ -225,7 +225,8 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   minute while the integrations are read, to show whether his balance is above zero: nothing of his data.
 - A chat's voice note (a chat message's audio; mail's and Notes' audio stay tags) to the voice server's speech service on this Mac; the turns it hears as Thai or another
   language it routes, cut from the audio, to ElevenLabs Scribe (`api.elevenlabs.io`), as the pendant's (his yes of 20 Nov 2026;
-  [apps/voice/SECURITY.md](apps/voice/SECURITY.md)). Once per note: its file's sha256 is the claim. On a host with no
+  [apps/voice/SECURITY.md](apps/voice/SECURITY.md)). Once per note (its file's sha256 is the claim), twice at most: a note
+  heard before word times were kept is heard once more when its words are read (`read_voice_note_words`). On a host with no
   speech service (Windows; a Mac with speaker recognition off) the whole note goes to Scribe instead, with vocabulary hints
   that can name people, billed per use, past notes a backfill reads included (his pick of 30 Nov 2026, #1708); the
   transcription switch off stops it, and every other Scribe send.

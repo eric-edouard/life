@@ -35,7 +35,7 @@ const inTurn = oneAtATimeAcross(join(LIFE_STATE_DIR, "chat-marks.lock"));
 
 /** A source's messaging reads, by its name: the source he turned on, none for another. */
 export type MessagingOf = (source: string) => MessagingReads | undefined;
-const messagingNow: MessagingOf = (source) =>
+export const messagingNow: MessagingOf = (source) =>
   enabledSources().find((d) => d.name === source)?.messaging;
 
 /** `messagingOf` for one call: each source looked up once, its chat key rule read once (one lid-map read, not one per key). */
@@ -86,7 +86,7 @@ export function chatOf(ref: string) {
 }
 
 /** A stored chat ref as its source names the chat now (a WhatsApp `@lid` folded to its phone JID). */
-function foldedRefOf(ref: string, messagingOf: MessagingOf) {
+export function foldedRefOf(ref: string, messagingOf: MessagingOf) {
   const { chat, source } = chatOf(ref);
   return chatRefOf(source, messagingOf(source)?.readChatKeyOf()(chat) ?? chat);
 }

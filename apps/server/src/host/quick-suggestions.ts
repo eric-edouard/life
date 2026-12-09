@@ -6,6 +6,7 @@ import { digest } from "../core/hash";
 import type { SourceName } from "../core/names";
 import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../core/paths";
 import { pushIdOf } from "../core/push-id";
+import { chatMessagesShownOf } from "../memory/chat-deletions";
 import {
   type AgentQuestion,
   isTypedCard,
@@ -21,12 +22,12 @@ import {
 import { readOwnerEntry } from "../memory/read-truth";
 import { chatRefOf } from "../memory/refs";
 import { begin, readsOf } from "../memory/run";
-import { enabledSources } from "../memory/sources";
 import { readPeople } from "../memory/who";
 import type { ChatMarks, ChatNotify } from "../records/chat-mark";
 import type { ChatMessage } from "../records/chat-message";
 import { isoDateTime } from "../records/fields";
 import { firstNameOf } from "../records/truth";
+import { type ChatReadDeps, chatReadDepsNow } from "./chat-fold";
 import { chatNotifyOf, chatOf, readChatMarks } from "./chat-marks";
 import { chatLanguagesOf } from "./chat-page";
 
@@ -424,11 +425,19 @@ export const readSuggestionPushes = (path = SUGGESTION_PUSHES) =>
 export const suggestionPushIdOf = (chat: string, forMessage: string) =>
   pushIdOf(`${chat} ${forMessage}`);
 
-/** A chat ref as a suggestion reads it, from its source now (`deps.chat`); none when no messaging source reads it. */
-export async function readSuggestionChat(ref: string, now = clock()) {
+/**
+ * A chat ref as a suggestion reads it, from its source now (`deps.chat`): its messages as he may see them (his deletions
+ * applied, `chatMessagesShownOf`, and his hidden ones dropped), so nothing he deleted reaches his provider; none when no
+ * messaging source reads it.
+ */
+export async function readSuggestionChat(
+  ref: string,
+  now = clock(),
+  reads: Pick<ChatReadDeps, "deletions" | "sources"> = chatReadDepsNow
+) {
   const { chat, source } = chatOf(ref);
-  const s = enabledSources().find((d) => d.name === source && d.messaging);
-  if (!s?.messaging) {
+  const s = reads.sources().find((d) => d.name === source);
+  if (!s) {
     return;
   }
   const key = s.messaging.readChatKeyOf()(chat);
@@ -442,12 +451,18 @@ export async function readSuggestionChat(ref: string, now = clock()) {
   const me = readOwnerEntry();
   const marks = readChatMarks(now);
   const folded = chatRefOf(source, key);
+  const hidden = new Set(marks.chats[folded]?.hidden);
+  const messages = chatMessagesShownOf(
+    source,
+    s.messaging.page(key, {}, MESSAGES),
+    reads.deletions()
+  ).filter((m) => !hidden.has(m.id));
   return {
     chat: {
       isGroup: summary?.isGroup ?? false,
       languages: chatLanguagesOf(people, person ? [person] : refs),
       marks: marks.chats[folded],
-      messages: s.messaging.page(key, {}, MESSAGES),
+      messages,
       name: person
         ? people.partyOf(person).name
         : (summary?.name ?? (summary?.members.join(", ") || key)),
