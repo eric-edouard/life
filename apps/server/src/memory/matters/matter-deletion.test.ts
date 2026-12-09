@@ -3,277 +3,303 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendJsonl } from "../../core/files";
-import {
-  Matter,
-  MatterResolve,
-  MatterUpsert,
-} from "../../records/matter-version";
-import type { Correction } from "../../records/observation";
+import { MatterEvent, type RawRef } from "../../records/matter-event";
+import { Correction } from "../../records/observation";
 import { copyMatchOf } from "../delete-from-memory";
 import { deletionsOf, NO_DELETIONS, refKeyOf } from "../deletions";
-import { applyResolve, applyUpsert } from "./matter-state";
+import type { OwnerInstruction } from "../instructions";
+import { CORRECTIONS } from "../memory-files";
+import { applyRuleToOpenMatters } from "../rule-matches";
 import {
-  keptMatterVersionsOf,
-  matterShownLayers,
-  readMatters,
-} from "./matter-store";
-
-// A deleted source drops only its own step and evidence (owner's ruling, prompts audit): the matter reads on without
-// them, unless its own words hold the deleted words; deletions before this rule keep hiding what they reached.
-
-const dirs: string[] = [];
-afterEach(() => {
-  for (const d of dirs.splice(0)) {
-    rmSync(d, { force: true, recursive: true });
-  }
-});
+  eventRefsOf,
+  isEventDeleted,
+  matterEventsReachedOf,
+  projectMatterLog,
+} from "./matter-events";
+import { readUnmergedMattersIndexed } from "./matter-index";
 
 const AT = "2026-12-01T10:00:00Z";
+const ID = "matter_0000000000b1";
 const KEPT = "msg:gmail|m-quote";
 const GONE = "msg:whatsapp|w-plan";
 const GONE_STEP = "obs_0000000000b2";
 const CLOSE = "msg:whatsapp|w-done";
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
 
-/** One matter on two messages, a step on each, in a file of its own. */
-function storedMatter(title: string, extra: Record<string, unknown> = {}) {
+function storedMatter(primary: RawRef = { at: AT, ref: KEPT }) {
   const dir = mkdtempSync(join(tmpdir(), "life-matter-deletion-"));
   dirs.push(dir);
-  const file = join(dir, "matter-versions.jsonl");
-  const made = applyUpsert(
-    undefined,
-    MatterUpsert.parse({
-      delivery: "offer",
-      evidence: "strong",
-      goal: "Get the roof fixed before the rains",
-      impact: "high",
-      matterKey: "roof-repair",
-      people: ["person:p-roofer"],
-      primary: KEPT,
-      sources: [
-        { at: AT, quote: "Quote attached: roof repair", sourceRef: KEPT },
-        { at: AT, quote: "we could start on Monday", sourceRef: GONE },
-      ],
-      steps: [
-        { kind: "to_do", ref: "obs_0000000000b1" },
-        { kind: "to_do", ref: GONE_STEP },
-      ],
-      title,
-      ...extra,
-    }),
-    { at: AT, policyHash: "abcdef0123456789" }
-  );
-  if (!made.ok) {
-    throw new Error("expected a matter");
-  }
-  appendJsonl(file, Matter, [made.matter]);
-  return { file, matter: made.matter };
-}
-
-/** `storedMatter`, then Life's close of it on `close` alone. */
-function closedOnGone(
-  title: string,
-  close: { channel?: string; sourceRef: string } = { sourceRef: CLOSE }
-) {
-  const stored = storedMatter(title);
-  const closed = applyResolve(
-    stored.matter,
-    MatterResolve.parse({
+  const file = join(dir, "matter-log.jsonl");
+  const index = join(dir, "matter-index.sqlite");
+  let n = 0;
+  const write = (event: Record<string, unknown>) => {
+    n += 1;
+    const e = MatterEvent.parse({
+      at: AT,
+      by: "owner",
+      id: `mev_${n.toString(16).padStart(12, "0")}`,
+      matterId: ID,
+      ...event,
+    });
+    appendJsonl(file, MatterEvent, [e]);
+    return e;
+  };
+  write({
+    goal: "Fix the roof",
+    kind: "opened",
+    origin: "ask",
+    people: [],
+    primary,
+    projects: [],
+  });
+  const kept = { at: AT, ref: KEPT };
+  const gone = {
+    at: AT,
+    channel: "whatsapp",
+    quote: "we could start on Monday",
+    ref: "w-plan",
+  };
+  write({ kind: "revised", refs: [kept, gone], title: "Fix the roof" });
+  write({
+    kind: "step",
+    owes: "owner",
+    refs: [kept],
+    text: "Approve the quote",
+  });
+  write({
+    kind: "step",
+    owes: "owner",
+    refs: [{ at: AT, ref: GONE_STEP }, gone],
+    text: "Confirm the start",
+  });
+  const read = (d = NO_DELETIONS) =>
+    readUnmergedMattersIndexed(d, file, index)[0];
+  const deletion = (refs: string[], words: string[] = []) => {
+    const goneRefs = new Set(refs.map(refKeyOf));
+    const events = matterEventsReachedOf(
+      (r) => goneRefs.has(refKeyOf(r)),
+      copyMatchOf(words, []),
+      file
+    );
+    return deletionsOf([
+      Correction.parse({
+        at: "2026-12-02T09:00:00Z",
+        kind: "deleted",
+        refs: [...refs, ...events],
+        said: "remove this",
+        schemaVersion: 1,
+        withSources: false,
+      }),
+    ]);
+  };
+  const close = () =>
+    write({
       ending: "done",
-      id: stored.matter.id,
-      sources: [
+      kind: "closed",
+      refs: [
         {
-          at: "2026-12-01T11:00:00Z",
+          at: AT,
+          channel: "whatsapp",
           quote: "All done, roof fixed",
-          ...close,
+          ref: "w-done",
         },
       ],
-    }),
-    {
-      at: "2026-12-01T12:00:00Z",
-      policyHash: "abcdef0123456789",
-      readInRun: new Map([
-        [close.sourceRef, { text: "All done, roof fixed." }],
-      ]),
-    }
-  );
-  if (!closed.ok) {
-    throw new Error(`expected a close: ${closed.reason}`);
-  }
-  appendJsonl(stored.file, Matter, [closed.matter]);
-  return stored;
+    });
+  return { close, deletion, file, index, read, write };
 }
 
-/** The deletion line of `GONE` and its fact, as the door writes it: the versions it keeps decided on `words`. */
-function deletionOf(
-  file: string,
-  words: string[],
-  decided: boolean,
-  refs = [GONE, GONE_STEP]
-) {
-  const gone = new Set(refs.map(refKeyOf));
-  const isReached = (ref: string) => gone.has(refKeyOf(ref));
-  const reached = matterShownLayers(file)
-    .filter((l) => l.units.some(isReached))
-    .map((l) => l.id);
-  const kept = decided
-    ? keptMatterVersionsOf(
-        reached,
-        copyMatchOf(words, []),
-        isReached,
-        NO_DELETIONS,
-        file
-      )
-    : [];
-  const keptKeys = new Set(kept.map((k) => k.key));
-  const line: Correction = {
-    at: "2026-12-02T09:00:00Z",
-    cuts: [],
-    ...(kept.length > 0 && { keptMatterVersions: kept }),
+test("case deleted-source-drops-own-step: unaffected events read on without the deleted source and step", () => {
+  const s = storedMatter();
+  const m = s.read(s.deletion([GONE, GONE_STEP]));
+  expect(m?.id).toBe(ID);
+  expect(m?.sources).toBeUndefined();
+  expect(m?.primary.ref).toBe(KEPT);
+  expect(m?.steps.map((x) => x.refs[0]?.ref)).toEqual([KEPT]);
+});
+
+test("case old-deletion-stays-hidden: old deleted refs still hide an opening; old version fields parse without runtime state", () => {
+  const s = storedMatter();
+  const line = Correction.parse({
+    at: AT,
+    keptMatterVersions: [{ dropped: [GONE], key: `matter:${ID}:1` }],
     kind: "deleted",
-    oldHashes: [],
-    refs,
-    said: "0123456789abcdef",
+    refs: [KEPT],
+    said: "remove",
     schemaVersion: 1,
-    shown: reached.filter((k) => !keptKeys.has(k)),
+    shown: [`matter:${ID}:1`],
     withSources: false,
-  };
-  return deletionsOf([line]);
-}
-
-test("case deleted-source-drops-own-step: a matter reads on without the deleted source and its step", () => {
-  const { file, matter } = storedMatter("Fix the roof");
-  const d = deletionOf(file, ["we could start on Monday"], true);
-  const [read] = readMatters(d, undefined, file);
-  expect(read?.id).toBe(matter.id);
-  expect(read?.title).toBe("Fix the roof");
-  expect(read?.sources.map((s) => s.sourceRef)).toEqual([KEPT]);
-  expect(read?.steps.map((s) => s.ref)).toEqual(["obs_0000000000b1"]);
-  expect(read?.primarySource).toBe(KEPT);
-});
-
-test("case old-deletion-stays-hidden: a deletion before the rule (no kept versions) hides the matter whole", () => {
-  const { file } = storedMatter("Fix the roof");
-  expect(
-    readMatters(
-      deletionOf(file, ["we could start on Monday"], false),
-      undefined,
-      file
-    )
-  ).toEqual([]);
-});
-
-test("case title-holds-deleted-words-hidden: a matter whose own words hold the deleted words stays hidden whole", () => {
-  const { file } = storedMatter("Start the roof on Monday");
-  const d = deletionOf(file, ["the roof on Monday"], true);
-  expect(readMatters(d, undefined, file)).toEqual([]);
-});
-
-test("case deleted-closing-source-reopens: a close resting on a source that goes is hidden; the version before reads", () => {
-  const { file, matter } = closedOnGone("Fix the roof");
-  const [read] = readMatters(
-    deletionOf(file, ["All done, roof fixed"], true, [CLOSE]),
-    undefined,
-    file
-  );
-  expect(read?.id).toBe(matter.id);
-  expect(read?.state).toBe(matter.state);
-  expect(read?.closingRefs).toBeUndefined();
-  expect(read?.rev).toBe(matter.rev);
-});
-
-test("case deleted-primary-by-channel-hidden: a primary source named by its channel and id goes with its matter", () => {
-  const { file } = storedMatter("Fix the roof", {
-    primary: "w-plan",
-    sources: [
-      {
-        at: AT,
-        channel: "whatsapp",
-        quote: "we could start",
-        sourceRef: "w-plan",
-      },
-      { at: AT, quote: "Quote attached: roof repair", sourceRef: KEPT },
-    ],
   });
-  expect(
-    readMatters(
-      deletionOf(file, ["we could start on Monday"], true),
-      undefined,
-      file
-    )
-  ).toEqual([]);
+  expect(line.kind === "deleted" && line.keptMatterVersions).toHaveLength(1);
+  const d = deletionsOf([line]);
+  expect("keptMatterVersions" in d).toBe(false);
+  expect(s.read(d)).toBeUndefined();
 });
 
-test("case wait-holds-deleted-words-hidden: a matter whose wait expects the deleted words stays hidden whole", () => {
-  const { file } = storedMatter("Fix the roof", {
-    wait: {
-      events: [{ person: "person:p-roofer" }],
+test("case title-holds-deleted-words-hidden: the event holding deleted words is hidden", () => {
+  const s = storedMatter();
+  s.write({
+    kind: "revised",
+    refs: [{ at: AT, ref: KEPT }],
+    title: "Start the roof on Monday",
+  });
+  expect(s.read(s.deletion([], ["the roof on Monday"]))?.title).toBe(
+    "Fix the roof"
+  );
+});
+
+test("case deleted-closing-source-reopens: a close resting on deleted evidence goes", () => {
+  const s = storedMatter();
+  s.close();
+  expect(s.read()?.lifecycle).toBe("closed");
+  expect(s.read(s.deletion([CLOSE]))?.lifecycle).toBe("open");
+});
+
+test("case deleted-primary-by-channel-hidden; matter-deletion-qualified-ref: a qualified deletion hides a bare cited primary", () => {
+  const s = storedMatter({ at: AT, channel: "whatsapp", ref: "w-plan" });
+  expect(s.read(s.deletion([GONE]))).toBeUndefined();
+});
+
+test("case wait-holds-deleted-words-hidden: only the watch holding deleted words goes", () => {
+  const s = storedMatter();
+  s.write({
+    kind: "watch",
+    watch: {
       expects: "the roofer to confirm Monday's start",
+      triggers: [{ text_matches: "confirmed" }],
     },
   });
+  expect(s.read()?.watch).toBeDefined();
   expect(
-    readMatters(
-      deletionOf(file, ["confirm Monday's start"], true),
-      undefined,
-      file
-    )
-  ).toEqual([]);
+    s.read(s.deletion([], ["confirm Monday's start"]))?.watch
+  ).toBeUndefined();
 });
 
-test("case deleted-closing-source-by-channel-reopens: a close on a source named by its channel and id is hidden when that message goes", () => {
-  const { file, matter } = closedOnGone("Fix the roof", {
-    channel: "whatsapp",
-    sourceRef: "w-done",
-  });
-  const [read] = readMatters(
-    deletionOf(file, ["All done, roof fixed"], true, [CLOSE]),
-    undefined,
-    file
-  );
-  expect(read?.rev).toBe(matter.rev);
-  expect(read?.closingRefs).toBeUndefined();
-});
-
-test("case wait-match-holds-deleted-words-hidden: a matter whose wait matches on the deleted words stays hidden whole", () => {
-  const { file } = storedMatter("Fix the roof", {
-    wait: {
-      events: [{ person: "person:p-roofer", text_matches: "start on Monday" }],
-      expects: "the roofer to confirm",
-    },
-  });
-  expect(
-    readMatters(deletionOf(file, ["start on Monday"], true), undefined, file)
-  ).toEqual([]);
-});
-
-test("case deleted-rejected-closure-dropped: his reopen reads on, the refusal of a closure that goes goes with it", () => {
-  const { file, matter } = closedOnGone("Fix the roof", {
-    channel: "whatsapp",
-    sourceRef: "w-done",
-  });
-  const [closed] = readMatters(NO_DELETIONS, undefined, file);
-  if (!closed) {
-    throw new Error("expected the closed matter");
-  }
-  // His reopen as its version was stored: open again, its closure refused.
-  const { closedAt: _c, closingRefs, ...open } = closed;
-  appendJsonl(file, Matter, [
-    {
-      ...open,
-      at: "2026-12-01T13:00:00Z",
-      rejectedClosures: closingRefs,
-      rev: closed.rev + 1,
-      state: "open",
-      steps: closed.steps.map(({ ending: _e, ...st }) => st),
-    },
+test("case deleted-closing-source-by-channel-reopens: qualified evidence takes the close", () => {
+  const s = storedMatter();
+  s.close();
+  const d = deletionsOf([
+    Correction.parse({
+      at: AT,
+      kind: "deleted",
+      refs: [CLOSE],
+      said: "remove",
+      schemaVersion: 1,
+      withSources: false,
+    }),
   ]);
-  const [read] = readMatters(
-    deletionOf(file, ["All done, roof fixed"], true, [CLOSE]),
-    undefined,
-    file
+  expect(s.read(d)?.lifecycle).toBe("open");
+});
+
+test("case wait-match-holds-deleted-words-hidden: matching trigger words takes its watch event", () => {
+  const s = storedMatter();
+  s.write({
+    kind: "watch",
+    watch: {
+      expects: "the roofer to confirm",
+      triggers: [{ text_matches: "start on Monday" }],
+    },
+  });
+  expect(s.read(s.deletion([], ["start on Monday"]))?.watch).toBeUndefined();
+});
+
+test("case deleted-rejected-closure-dropped; matter-deletion-rejected-closure: references in a rejected-closure pin are deleted", () => {
+  const s = storedMatter();
+  s.close();
+  s.write({ kind: "reopened", refs: [] });
+  const pin = s.write({
+    kind: "pin",
+    pin: { field: "rejectedClosures", value: [CLOSE] },
+  });
+  expect(s.read()?.rejectedClosures).toEqual([CLOSE]);
+  const d = s.deletion([CLOSE]);
+  expect(eventRefsOf(pin)).toContain(CLOSE);
+  expect(isEventDeleted(pin, d)).toBe(false);
+  expect(s.read(d)?.lifecycle).toBe("open");
+  expect(s.read(d)?.rejectedClosures ?? []).toEqual([]);
+});
+
+test("matter-deletion-cited-quotes: opening primary and every citing-event quote are matched", () => {
+  const s = storedMatter({
+    at: AT,
+    quote: "a secret opening quote",
+    ref: KEPT,
+  });
+  const quoted = s.write({
+    ending: "done",
+    kind: "closed",
+    refs: [{ at: AT, quote: "a secret closing quote", ref: CLOSE }],
+  });
+  expect(
+    matterEventsReachedOf(
+      () => false,
+      copyMatchOf(["secret closing quote"], []),
+      s.file
+    )
+  ).toEqual([quoted.id]);
+  expect(s.read(s.deletion([], ["secret opening quote"]))).toBeUndefined();
+  expect(s.read(s.deletion([], ["secret closing quote"]))?.lifecycle).toBe(
+    "open"
   );
-  expect(read?.id).toBe(matter.id);
-  expect(read?.rev).toBe(closed.rev + 1);
-  expect(read?.state).toBe("open");
-  expect(read?.rejectedClosures ?? []).toEqual([]);
-  expect(read?.sources.map((s) => s.sourceRef)).not.toContain("w-done");
+});
+
+test("matter-deletion-preserves-later-rejections: deleting an older closure ref preserves the later rejected rule in the fold and warm index", async () => {
+  const s = storedMatter();
+  const line: OwnerInstruction = {
+    at: AT,
+    effect: "suppress",
+    id: "ins_0000000000b3",
+    said: "Ignore roof jobs",
+    schemaVersion: 1,
+    scope: "all",
+    text: "Ignore roof jobs",
+  };
+  s.write({ kind: "pin", pin: { field: "rejectedClosures", value: [CLOSE] } });
+  const pin = s.write({
+    action: "reject_close",
+    kind: "control",
+    rejectedRefs: [CLOSE, line.id],
+  });
+  expect(s.read()?.rejectedClosures).toEqual([CLOSE, line.id]);
+  const correction = Correction.parse({
+    at: AT,
+    kind: "deleted",
+    refs: [CLOSE],
+    said: "remove this",
+    schemaVersion: 1,
+    withSources: false,
+  });
+  const d = deletionsOf([correction]);
+  expect(
+    matterEventsReachedOf(
+      (r) => r === CLOSE,
+      () => false,
+      s.file
+    )
+  ).not.toContain(pin.id);
+  expect(
+    projectMatterLog(d, undefined, s.file).matters[0]?.rejectedClosures
+  ).toEqual([line.id]);
+  expect(s.read(d)?.rejectedClosures).toEqual([line.id]);
+  appendJsonl(CORRECTIONS, Correction, [correction]);
+  try {
+    expect(
+      await applyRuleToOpenMatters(line, {
+        file: s.file,
+        indexFile: s.index,
+        match: (_rule, matters) => {
+          expect(matters).toEqual([]);
+          return Promise.resolve([...matters]);
+        },
+        refOf: (ref) => ref,
+      })
+    ).toEqual([]);
+    expect(s.read(d)?.lifecycle).toBe("open");
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
 });

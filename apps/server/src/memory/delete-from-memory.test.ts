@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { appendJsonl, writeJson } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
@@ -84,12 +84,12 @@ test("the digest of a set holds what the second call must repeat: its refs, its 
   expect(
     deletionDigestOf(plan({ named: [{ id: "unit_00000000000f" }] }))
   ).not.toBe(deletionDigestOf(plan()));
-  // A matter version's fate is bound: kept with what it drops, or hidden.
-  const kept = plan({ matters: ["matter:matter_00000000000a:2>msg:x|1"] });
+  // Every reached matter event id is bound to the confirmation.
+  const kept = plan({ matters: ["mev_00000000000a"] });
   expect(deletionDigestOf(kept)).not.toBe(deletionDigestOf(plan()));
-  expect(
-    deletionDigestOf(plan({ matters: ["matter:matter_00000000000a:2"] }))
-  ).not.toBe(deletionDigestOf(kept));
+  expect(deletionDigestOf(plan({ matters: ["mev_00000000000b"] }))).not.toBe(
+    deletionDigestOf(kept)
+  );
 });
 
 test("a deletion asks for refs, cuts or about; asking for nothing is refused before anything is read", () => {
@@ -648,5 +648,73 @@ test("delete-about-through-worker: `about` previews what the search worker finds
     rmSync(OBSERVATIONS, { force: true, recursive: true });
     rmSync(CORRECTIONS, { force: true });
     rmSync(INDEX, { force: true });
+  }
+});
+
+test("deletion-preview-reads-matter-log: poisoned versions are ignored, event ids bind confirmation and old fields are never written", async () => {
+  const id = "matter_00000000ab4b";
+  const versions = join(dirname(MATTER_LOG), "matter-versions.jsonl");
+  const at = "2026-12-02T10:00:00.000Z";
+  const primary = { at, channel: "whatsapp", ref: "preview-plan" };
+  const opened = appendMatterEvent({
+    at,
+    by: "owner",
+    goal: "Renew the permit",
+    kind: "opened",
+    matterId: id,
+    origin: "ask",
+    people: [],
+    primary,
+    projects: [],
+  });
+  writeFileSync(versions, "poisoned version history\n");
+  const ask = { refs: [id], said: "delete the permit matter" };
+  try {
+    const preview = await deleteFromMemory(ask);
+    if (!("confirm" in preview)) {
+      throw new Error("expected a preview");
+    }
+    expect(preview.reaches.matters).toEqual([id]);
+    expect(
+      preview.reaches.shown.filter((k) => k.startsWith("matter:"))
+    ).toEqual([]);
+    expect("keptMatters" in preview).toBe(false);
+    expect(preview.matterEvents).toEqual([]);
+    // A quoting event added between preview and confirmation changes the exact event set.
+    const step = appendMatterEvent({
+      at,
+      by: "owner",
+      kind: "step",
+      matterId: id,
+      owes: "owner",
+      refs: [{ at, ref: id }],
+      text: "Finish the permit",
+    });
+    const refused = await deleteFromMemory({
+      ...ask,
+      confirm: preview.confirm,
+    });
+    expect("confirm" in refused).toBe(true);
+    expect(readCorrections()).toEqual([]);
+    const fresh = await deleteFromMemory(ask);
+    if (!("confirm" in fresh)) {
+      throw new Error("expected a fresh preview");
+    }
+    expect(fresh.matterEvents).toEqual([step.event?.id ?? ""]);
+    expect(fresh.confirm).not.toBe(preview.confirm);
+    await deleteFromMemory({ ...ask, confirm: fresh.confirm });
+    const line = readCorrections().find((c) => c.kind === "deleted");
+    expect(line?.kind === "deleted" && line.refs).toContain(id);
+    expect(line?.kind === "deleted" && line.refs).toContain(
+      step.event?.id ?? ""
+    );
+    expect(line?.kind === "deleted" && line.keptMatterVersions).toBeUndefined();
+    expect(readMatterByIdIndexed(id)).toBeNull();
+    expect(opened.event?.id).toBeDefined();
+  } finally {
+    rmSync(versions, { force: true });
+    rmSync(MATTER_LOG, { force: true });
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(MATTER_INDEX, { force: true });
   }
 });

@@ -1,6 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { clock } from "../core/clock";
+import { existsSync, readFileSync, renameSync } from "node:fs";
+import { join } from "node:path";
 import { linesAndTailOf, writeWhole } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
 import { log } from "../core/log";
@@ -13,7 +12,6 @@ import { commitMemory } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
 import { nameKey } from "../memory/units";
 import type { GoogleCalendar } from "./google-calendar";
-import { repairFix3aInDir } from "./repair-fix3a-closes";
 
 // This release's steps (.claude/rules/memory.md, "A rename or a new field backfills"). `migrateSettingsFile` drops
 // retired settings keys before a command reads `settings.json` (`cli.ts`, skipped on the app's state from a checkout);
@@ -443,68 +441,6 @@ export async function migrateDecisionEventTags(
   return rewritten;
 }
 
-/**
- * Runs one-time data repair `step` on the memory at `dir` when its done marker in `state` (`migrations/<name>.done`)
- * does not exist yet: zero-cost check at start (reads neither the log nor corrections). Under memory's lock (checked
- * again inside it), committed before (the backup, `before`) and after (`after`); refused from a checkout on his own
- * data: only the app does it there. Writes the marker once done.
- */
-async function onMemoryOnce<T>(
-  dir: string,
-  state: string,
-  what: { after: string; before: string; name: string; why: string },
-  step: () => T
-) {
-  const marker = join(state, "migrations", `${what.name}.done`);
-  const isDue = () => !existsSync(marker);
-  if (!isDue()) {
-    return;
-  }
-  if (existsSync(join(LIFE_CODE_DIR, ".git")) && isOwnLife(dir)) {
-    throw new Error(
-      `${what.why}: only the new Life.app does it (.claude/rules/memory.md, "A rename or a new field backfills")`
-    );
-  }
-  const isRepo = existsSync(join(dir, ".git"));
-  const owner = waitFor(LOCK, what.name);
-  try {
-    if (!isDue()) {
-      return;
-    }
-    if (isRepo) {
-      await commitMemory(["memory"], what.before, dir);
-    }
-    const done = step();
-    if (isRepo) {
-      await commitMemory(["memory"], what.after, dir);
-    }
-    mkdirSync(dirname(marker), { recursive: true });
-    writeWhole(marker, `${clock().toISOString()}\n`);
-    return done;
-  } finally {
-    releasePath(LOCK, owner);
-  }
-}
-
-/**
- * Fix 3A data repair (#2881, PR 4a): re-closes the matters closed on 6 Dec 2026 in the legacy versions file that the
- * 6 Dec migration left out of `matter-log.jsonl`, appending each matter's narrow events as one batch with its last
- * version's state, steps, and his marks. Runs once per install behind its done marker in `state`.
- */
-export function repairFix3aCloses(dir: string, state = LIFE_STATE_DIR) {
-  return onMemoryOnce(
-    dir,
-    state,
-    {
-      after: "Memory: re-closed 6 Dec matters in the matter log",
-      before: "Memory: before re-closing 6 Dec matters in the matter log",
-      name: "fix-3a-closes",
-      why: "his 6 Dec closed matters move into the matter log",
-    },
-    () => repairFix3aInDir(dir)
-  );
-}
-
 /** Every step of this release, run only by the installed app at its start (`cli.ts` `app`, `windows/supervise.ts`), before any helper starts. */
 export async function runReleaseMigrations(
   state = LIFE_STATE_DIR,
@@ -516,5 +452,4 @@ export async function runReleaseMigrations(
   await migrateDecisionNames(dir, state);
   await migrateDraftFiles(dir);
   await migrateMessageSenders(dir);
-  await repairFix3aCloses(dir, state);
 }

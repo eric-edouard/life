@@ -7,6 +7,7 @@ import { LedgerEntry } from "../../records/ledger-entry";
 import type { MatterNow } from "../../records/matter-event";
 import { Matter } from "../../records/matter-version";
 import { action } from "../../test-data/record-fixtures";
+import { copyMatchOf } from "../delete-from-memory";
 import { type HoldsDeleted, NO_DELETIONS } from "../deletions";
 import { LEDGER } from "../memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -570,4 +571,30 @@ test("matter-log-senders (#2532): each message a written event or a carried vers
   } finally {
     senders.mockRestore();
   }
+});
+
+test("matter-writer-number-check-ignores-quotes: quoted numbers stay out of written-word validation but deletion still matches the quote", () => {
+  const { opts } = openedLog();
+  const draft = {
+    ...step("2026-12-01T10:00:00Z", PAID),
+    refs: [
+      {
+        at: "2026-12-01T08:00:00Z",
+        quote: "invoice reference 987654",
+        ref: PAID,
+      },
+    ],
+  };
+  const written = appendMatterEvent(draft, opts);
+  expect(written.isWritten).toBe(true);
+  expect(
+    appendMatterEvent({ ...draft, text: "Pay 987654 euros" }, opts)
+  ).toEqual({ refused: "number_not_in_source" });
+  expect(
+    matterEventsReachedOf(
+      () => false,
+      copyMatchOf(["invoice reference 987654"], []),
+      opts.file
+    )
+  ).toEqual([written.event?.id ?? ""]);
 });

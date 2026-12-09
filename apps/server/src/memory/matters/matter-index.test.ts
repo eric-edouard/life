@@ -143,7 +143,6 @@ test("matter-index-incremental: a read folds only the lines appended since, and 
   const bytes = readFileSync(s.file);
   bytes[1] = "#".charCodeAt(0);
   writeFileSync(s.file, bytes);
-  // Same inode and birth time (written in place), so the index is trusted.
   const read = s.read();
   expect(read.map((m) => [m.id, m.control])).toEqual([
     [A, "owner"],
@@ -262,16 +261,13 @@ test("matter-index-by-key: readMatterByKeyIndexed matches primary.ref only on op
   s.open(C, "2026-12-02T09:00:00Z", "later-key", "msg:whatsapp|shared");
   s.open(B, "2026-12-01T09:00:00Z", "closed-key");
   s.owner({ ending: "done", kind: "closed", matterId: B, refs: [] });
-  // Matches primary.ref, picking the earliest opened matter deterministically.
   expect(
     readMatterByKeyIndexed("msg:whatsapp|shared", NO_DELETIONS, s.file, s.index)
       ?.id
   ).toBe(A);
-  // Does not match matterKey.
   expect(
     readMatterByKeyIndexed("deposit-refund", NO_DELETIONS, s.file, s.index)
   ).toBeUndefined();
-  // Does not match closed matters.
   expect(
     readMatterByKeyIndexed(`msg:whatsapp|${B}`, NO_DELETIONS, s.file, s.index)
   ).toBeUndefined();
@@ -777,4 +773,49 @@ test("matter-index-typed-lock-timeout: fallback depends on the error type, never
   } finally {
     lock.mockRestore();
   }
+});
+
+test("matter-index-qualified-deletion: qualified refs and rejected closures invalidate a warm index and rebuild an older index", () => {
+  const s = setup();
+  s.owner({
+    goal: "Fix the roof",
+    kind: "opened",
+    matterId: A,
+    origin: "ask",
+    people: [],
+    primary: { at: "2026-12-01T09:00:00Z", channel: "whatsapp", ref: "w-plan" },
+    projects: [],
+  });
+  s.owner({
+    kind: "pin",
+    matterId: A,
+    pin: { field: "rejectedClosures", value: ["msg:whatsapp|w-done"] },
+  });
+  expect(
+    readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)?.rejectedClosures
+  ).toEqual(["msg:whatsapp|w-done"]);
+  const d = { ...NO_DELETIONS, refs: new Set(["msg:whatsapp|w-done"]) };
+  expect(
+    readMatterByIdIndexed(A, d, s.file, s.index)?.rejectedClosures ?? []
+  ).toEqual([]);
+  const db = new Database(s.index);
+  try {
+    expect(
+      db
+        .query("select ref from log_refs where ref = ?")
+        .get("msg:whatsapp|w-plan")
+    ).not.toBeNull();
+    db.run("pragma user_version = 7");
+    db.run("delete from log_refs");
+  } finally {
+    db.close();
+  }
+  expect(
+    readMatterByIdIndexed(
+      A,
+      { ...NO_DELETIONS, refs: new Set(["msg:whatsapp|w-plan"]) },
+      s.file,
+      s.index
+    )
+  ).toBeNull();
 });

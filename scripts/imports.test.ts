@@ -89,7 +89,7 @@ const CAPS: Record<string, number> = {
  * Kotlin, Python, the designs app and Windows' setup page too), each with its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
-  "apps/server/src/memory/memory-files.ts": 817,
+  "apps/server/src/memory/memory-files.ts": 816,
   "apps/server/src/memory/words.ts": 851,
 };
 
