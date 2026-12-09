@@ -185,6 +185,9 @@ const BASELINE: Record<string, Record<string, number>> = {
     "telegram.read: CORRELATED SCALAR SUBQUERY 9": 1,
     "telegram.read: SCAN m": 1,
   },
+  "telegram.readEnded": {
+    "telegram.readEnded: SCAN messages": 1,
+  },
   "whatsapp.incoming": {
     "whatsapp.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
