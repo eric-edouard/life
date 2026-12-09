@@ -338,13 +338,15 @@ const limitMinutes = (name: string) => {
   ) {
     return 30;
   }
+  if (name === "test") {
+    return 5;
+  }
   if (name === "voice test") {
     return 6;
   }
   return 10;
 };
-// An idle worker tree fails early; a worker awaiting busy children keeps running. The test step's 10-minute wall cap
-// still bounds a synchronous CPU spin that emits nothing (#2820).
+// An idle worker tree fails early; busy descendants keep it alive until its same-file five-minute cap (#2820).
 const workerStall = (name: string) => {
   if (name === "test") {
     return { maxMs: 150_000 };

@@ -67,7 +67,7 @@ async function runToLimit(cmd: string[], dir: string, limitMs = LIMIT) {
   }
 }
 
-test("a synchronous CPU spin is killed at the step limit and names the stuck file (#2820)", async () => {
+test("a step past its limit is killed and the stuck test file is named, not the one before it", async () => {
   using dir = testWorkspace();
   const first = join(dir.path, "first.test.ts");
   const stuck = join(dir.path, "stuck.test.ts");
@@ -196,8 +196,12 @@ test("a live test worker stalled on one file is killed early before the step lim
   writeFileSync(
     stuck,
     `import { test } from "bun:test";
+import { utimesSync } from "node:fs";
 test("spins", () => {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+  // Advance this file to its wall bound without waiting five minutes in the regression.
+  const at = new Date(Date.now() - 300_000);
+  utimesSync(process.env.LIFE_CHECK_TEST_FILES + "/" + process.pid, at, at);
+  while (true) {}
 });`
   );
   const { code, output } = await startStep(
@@ -217,6 +221,7 @@ test("spins", () => {
   expect(code).toBe(TIMED_OUT);
   expect(output).toContain("stalled");
   expect(output).toContain("stuck.test.ts");
+  expect(output).toContain("(limit 300 s)");
   const worker = output.match(STUCK_WORKER);
   expect(worker).not.toBeNull();
   expect(await untilGone(Number(worker?.[1]))).toBe(true);
@@ -266,7 +271,7 @@ test("stall-counts-descendant-cpu: child progress survives the window; an idle w
   const exited = Promise.withResolvers<number>();
   let now = 0;
   let sample =
-    "699 1 00:00:00\n700 699 0:00.00\n701 700 0:00.00\n702 701 1-00:00:00.40\n";
+    "699 1 699 0.0 00:00:00 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n702 701 702 30.0 1-00:00:00.40 bun\n";
   let poll = () => undefined;
   const clock = spyOn(Date, "now").mockImplementation(() => now);
   const ps = spyOn(Bun, "spawnSync").mockImplementation(
@@ -274,7 +279,9 @@ test("stall-counts-descendant-cpu: child progress survives the window; an idle w
       ({
         exitCode: 0,
         stdout: Buffer.from(
-          Array.isArray(cmd) && cmd[2] === "pid=,ppid=,time=" ? sample : ""
+          Array.isArray(cmd) && cmd[2] === "pid=,ppid=,pgid=,%cpu=,time=,comm="
+            ? sample
+            : ""
         ),
       }) as ReturnType<typeof Bun.spawnSync>
   );
@@ -302,13 +309,13 @@ test("stall-counts-descendant-cpu: child progress survives the window; an idle w
     poll();
     now = 2000;
     sample =
-      "699 1 00:00:10\n700 699 0:00.00\n701 700 0:00.00\n702 701 1-00:00:00.80\n";
+      "699 1 699 1.0 00:00:10 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n702 701 702 30.0 1-00:00:00.80 bun\n";
     poll();
     expect(signal).not.toHaveBeenCalled();
     // A child exiting cannot cancel a new descendant's progress in the tree's sum.
     now = 2500;
     sample =
-      "699 1 00:00:20\n700 699 0:00.00\n701 700 0:00.00\n703 701 0:00.10\n";
+      "699 1 699 1.0 00:00:20 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n703 701 703 0.0 0:00.10 bun\n";
     poll();
     expect(signal).not.toHaveBeenCalled();
     now = 3500;
@@ -319,7 +326,11 @@ test("stall-counts-descendant-cpu: child progress survives the window; an idle w
     expect(end.output).toContain(
       "worker 700 stalled 1 s running busy-worker.test.ts"
     );
-    expect(ps).toHaveBeenCalledWith(["ps", "-Ao", "pid=,ppid=,time="]);
+    expect(ps).toHaveBeenCalledWith([
+      "ps",
+      "-Ao",
+      "pid=,ppid=,pgid=,%cpu=,time=,comm=",
+    ]);
   } finally {
     exited.resolve(0);
     spawned.mockRestore();

@@ -13,10 +13,10 @@ import process from "node:process";
 
 /** The exit code of a step killed at its limit (coreutils' `timeout`). */
 export const TIMED_OUT = 124;
-// pid, parent, group, CPU share and executable, as the `ps` below prints them.
-const PROCESS = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+(.*)/;
+// pid, parent, group, CPU share, cumulative CPU time and executable, as ps prints them.
+const PROCESS = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d:.-]+)\s+(.*)/;
 const PID_FILE = /^\d+$/;
-const CPU_PROCESS = /^\s*(\d+)\s+(\d+)\s+([\d:.-]+)\s*$/;
+const WORKER_FILE_LIMIT_MS = 300_000;
 
 /**
  * Every process, by executable name only: an argument can hold his data (scrub's pattern of names), and the report is
@@ -25,11 +25,14 @@ const CPU_PROCESS = /^\s*(\d+)\s+(\d+)\s+([\d:.-]+)\s*$/;
 function readProcesses() {
   let table = "";
   try {
-    table = Bun.spawnSync([
+    const result = Bun.spawnSync([
       "ps",
       "-Ao",
-      "pid=,ppid=,pgid=,%cpu=,comm=",
-    ]).stdout.toString();
+      "pid=,ppid=,pgid=,%cpu=,time=,comm=",
+    ]);
+    if (result.exitCode === 0) {
+      table = result.stdout.toString();
+    }
   } catch {
     // A sandbox can refuse it; the step's group is still killed.
   }
@@ -39,8 +42,9 @@ function readProcesses() {
       ? [
           {
             cpu: Number(m[4]),
+            cpuMillis: cpuMillisOf(m[5] ?? "0"),
             group: Number(m[3]),
-            name: basename(m[5] ?? ""),
+            name: basename(m[6] ?? ""),
             parent: Number(m[2]),
             pid: Number(m[1]),
           },
@@ -102,46 +106,19 @@ function cpuMillisOf(time: string) {
   return (Number(days) * 86_400 + seconds) * 1000;
 }
 
-/** One CPU snapshot per tick; an unavailable sample cannot establish that a worker is idle. */
-function readProcessCpu() {
-  try {
-    const result = Bun.spawnSync(["ps", "-Ao", "pid=,ppid=,time="]);
-    if (result.exitCode !== 0) {
-      return;
-    }
-    return result.stdout
-      .toString()
-      .split("\n")
-      .flatMap((line) => {
-        const m = CPU_PROCESS.exec(line);
-        return m
-          ? [
-              {
-                cpu: cpuMillisOf(m[3] ?? "0"),
-                parent: Number(m[2]),
-                pid: Number(m[1]),
-              },
-            ]
-          : [];
-      });
-  } catch {
-    // The step's wall cap remains in force when ps is unavailable.
-  }
-}
-
 interface WorkerProgress {
   cpu: Map<number, number>;
   fileAt: number;
   progressAt: number;
 }
 
-/** Finds a worker whose whole process tree has made no CPU progress for maxMs on the same file. */
+/** A worker stalls after maxMs without tree CPU progress, or five minutes on the same file regardless of CPU. */
 function findStalledWorker(
   dir: string,
   maxMs: number,
   workers: Map<number, WorkerProgress>
 ) {
-  const rows = readProcessCpu();
+  const rows = readProcesses();
   if (!rows?.length) {
     workers.clear();
     return;
@@ -166,9 +143,17 @@ function findStalledWorker(
     }
     try {
       const fileAt = statSync(`${dir}/${name}`).mtimeMs;
+      if (now - fileAt >= WORKER_FILE_LIMIT_MS) {
+        return {
+          ageSec: Math.round((now - fileAt) / 1000),
+          file: readTestFile(dir, pid),
+          limitMs: WORKER_FILE_LIMIT_MS,
+          pid,
+        };
+      }
       const tree = processTreeOf([pid], rows);
       const cpu = new Map(
-        rows.filter((r) => tree.has(r.pid)).map((r) => [r.pid, r.cpu])
+        rows.filter((r) => tree.has(r.pid)).map((r) => [r.pid, r.cpuMillis])
       );
       const previous = workers.get(pid);
       const sameFile = previous?.fileAt === fileAt ? previous : undefined;
@@ -185,6 +170,7 @@ function findStalledWorker(
         return {
           ageSec: Math.round(idleMs / 1000),
           file: readTestFile(dir, pid),
+          limitMs: maxMs,
           pid,
         };
       }
@@ -272,7 +258,7 @@ export function startStep(
         );
         if (stalled) {
           failStuck(
-            `stuck: worker ${stalled.pid} stalled ${stalled.ageSec} s${stalled.file} (limit ${workerStall.maxMs / 1000} s), still running:`
+            `stuck: worker ${stalled.pid} stalled ${stalled.ageSec} s${stalled.file} (limit ${stalled.limitMs / 1000} s), still running:`
           );
         }
       }, workerStall.pollMs ?? 10_000);
