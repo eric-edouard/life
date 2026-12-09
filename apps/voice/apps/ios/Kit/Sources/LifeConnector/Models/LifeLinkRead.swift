@@ -88,7 +88,7 @@ public enum LifeLinkRead: Sendable, Equatable {
         let data = Data(text.utf8)
         let decoded: LifeLinkRead? =
             switch read.kind {
-            case .person where read.part == nil:
+            case .person where read.part == nil || read.part == "now":
                 (try? JSONDecoder().decode(Person.self, from: data)).map {
                     LifeLinkRead.person(name: $0.name, line: $0.line)
                 }

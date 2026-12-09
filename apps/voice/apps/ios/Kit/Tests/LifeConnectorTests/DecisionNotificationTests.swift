@@ -528,6 +528,10 @@ private let drafted = decisionJSON(
                 next: nil
             ))
 
+    // A person's `/now` read (the ref `fetch` answers with the person's record) decodes to its name and line.
+    let nowRead = try LifeLinkRead(wireText("life/read_people_and_organizations_now.json"), ref: "person:test-ana/now")
+    #expect(nowRead == .person(name: "Test Ana", line: "baker, Test Bakery"))
+
     // Structured person subpaths (/latest and /reach) decode into literal entries (never Markdown-parsed or raw JSON).
     let latestRead = try LifeLinkRead(
         wireText("life/read_people_and_organizations_latest.json"), ref: "person:test-ana/latest", timeZone: .gmt)
