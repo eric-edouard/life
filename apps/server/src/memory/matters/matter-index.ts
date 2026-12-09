@@ -11,6 +11,7 @@ import {
   isEventDeleted,
   type MatterFold,
   projectMatterLog,
+  recordInstantsNow,
 } from "./matter-events";
 
 // The open-matter index (#2443, A2): the log's open and closing matters as folded so far, kept in `derived/memory/`
@@ -21,11 +22,10 @@ import {
 export const MATTER_INDEX = join(OUT, "matter-index.json");
 
 /** Bump on any change to the index's shape or to the fold it caches (`foldMatterEvents`, `isEventDeleted`). */
-// When the log's read is given a record's real instant (today `projectMatterLog`'s none), it folds here too and bumps
-// this. 2: `MatterNow` holds its reading, its sources and his hold's instant (#2443, E2b-1). 3: a closure's instruction
-// is no record a deletion takes (`citedOf`).
-const INDEX_VERSION = 3;
-const NO_INSTANTS = () => undefined;
+// 2: `MatterNow` holds its reading, its sources and his hold's instant (#2443, E2b-1). 3: a closure's instruction is no
+// record a deletion takes (`citedOf`). 4: the fold reads records' own instants (`recordInstantsNow`), so a re-tick ends a
+// step past his Undo (#2751).
+const INDEX_VERSION = 4;
 
 interface MatterIndex {
   /** The ids of closed matters: an event on one is folded only from the whole log (it may reopen it). */
@@ -132,7 +132,7 @@ const foldKept = (fold: MatterFold, events: MatterEvent[], d: Deletions) =>
   foldMatterEvents(
     fold,
     events.filter((e) => !isEventDeleted(e, d)),
-    NO_INSTANTS
+    recordInstantsNow()
   );
 
 /** The whole log folded, up to its last complete line. */

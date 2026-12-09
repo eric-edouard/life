@@ -115,7 +115,7 @@ export const CATALOG: Record<string, Entry> = {
   "first-turn": {
     frame: "brief",
     input:
-      "Parts on: who gave it (`desk` or `owner`) and his mode on the matter (`out`, `prepare`, `tell`); its one-off project parts are never on. Fills: the `goal` and the `notes` (both empty), the `playbook`'s path.",
+      "Parts on: who gave it (`desk` or `owner`) and his mode on the matter (`out`, `prepare`, `tell`).",
     subgroup: "Briefs",
     when: "An assignment's first turn, in its packet (`firstTurnOf`, `desk/assignments/first-turns.ts`).",
   },
@@ -142,6 +142,13 @@ export const CATALOG: Record<string, Entry> = {
     input: "",
     subgroup: "Briefs",
     when: "The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session/main-session-prompt.ts`).",
+  },
+  "main-session-carried": {
+    frame: "brief",
+    input:
+      "Fill: his last exchanges before this session (`exchanges`), each as JSON with `answered`, `asked` and `files` when it had some.",
+    subgroup: "Briefs",
+    when: "A fresh main session's first message, before his ask (`carriedOf`, `desk/main-session/main-session-fresh.ts`).",
   },
   "main-session-steer": {
     frame: "brief",
@@ -281,6 +288,13 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Files and photos",
     when: "By day on arrival (`describeFilesOnArrival`), at night for recent files (`gather`), and in an Instagram import.",
   },
+  "move-lines": {
+    frame: "brief",
+    input:
+      "Parts on: one of `moved` (a matter moved to it, `movedLink` with its old session), `runtimeSwitched` or `backHome` (`lastSession` with its old session), `movedBrief` (a new holder's brief) or `workspaceFirst` (every move's last line). Fills: `from`, `runtime`, `link`, `name`.",
+    subgroup: "Briefs",
+    when: "An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `desk/moves/moved-lines.ts`).",
+  },
   "photo-description": {
     frame: "local",
     input: "",
@@ -299,6 +313,12 @@ export const CATALOG: Record<string, Entry> = {
       "Fills: what the work spent (`usd`), its `stop`, the `next` stop, the two option ids (`keepGoing`, `stopHere`).",
     subgroup: "Briefs",
     when: "Inside a turn that reached its assignment's spending stop (`desk/decisions/spending-stop.ts`).",
+  },
+  "spending-stop-waiting": {
+    frame: "brief",
+    input: "",
+    subgroup: "Briefs",
+    when: "Inside a turn whose assignment's spending stop card is still open (`spendingStopInTurn`, `desk/decisions/spending-stop.ts`): every call but the door's is refused with it.",
   },
   "t3-thread-opening": {
     frame: "brief",

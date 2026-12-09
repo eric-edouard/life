@@ -114,6 +114,7 @@ export function fakeRuntime() {
         if (!end.ok) {
           throw new Error(end.why ?? "it did not compact");
         }
+        return end.usage;
       },
       continueOnMac(_agent, ref) {
         const s = sessions.get(ref);

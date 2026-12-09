@@ -24,7 +24,7 @@ import type { ToolCall } from "./http/mcp-tool";
 
 // His word about a registered agent, from a chat (`change_registered_agent`): one ask of the desk (`DESK_AGENT`) in
 // the ledger, with the change it names (`after.agentChange`). The connector starts nothing: the desk applies it within a
-// tick (`desk/door/agent-changes.ts`), and this waits a few seconds for what it did. Only Life-side facts are checked here
+// tick (`desk/moves/agent-changes.ts`), and this waits a few seconds for what it did. Only Life-side facts are checked here
 // (his subject's matter); which agent, its status, the runtime and the folder are the desk's.
 
 /** What the connector takes: the change, with a matter named by any of its ids (`step`), and his words. */

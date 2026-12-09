@@ -11,7 +11,7 @@ import { changeRegisteredAgent } from "../host/change-registered-agent";
 import { readRegisteredAgents } from "../host/registered-agents";
 import { CORRECTIONS } from "../memory/memory-files";
 import { register } from "./assignments/assignment-writes";
-import { start } from "./door/agent-changes";
+import { startOnHisWords } from "./moves/agent-changes";
 import { type Desk, openDesk, saveCursor } from "./store/desk-writes";
 import { fakeRuntime } from "./test-support/fake-runtime";
 import {
@@ -124,7 +124,7 @@ test("a Start on a matter sharing its step with another binds directly by matter
       expect(agentOf(desk.db, first)?.status).toBe("active");
       // Holding is by matter_id: a Start on the other matter sharing `shared` goes to `first` cleanly, never colliding.
       expect(
-        start(
+        startOnHisWords(
           desk,
           { action: "start", matter: "matter_00000000a826", steps: [shared] },
           "Test: the garden's hedge",

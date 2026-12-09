@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { MainSessionLine } from "../../records/main-session-wire";
 import type { Desk } from "../store/desk-writes";
-import { hearAnswer, stepOf } from "./main-session-lines";
+import { checkedBlockOf, hearAnswer, stepOf } from "./main-session-lines";
 
 test("a search step never shows its query (it may hold an address or a number)", () => {
   expect(
@@ -38,4 +38,33 @@ test("a step he already sees is said once, until words come between", async () =
     "words",
     "step",
   ]);
+});
+
+test("main-block-check-throws: a block whose check throws is dropped with its reason, and the words after it still reach him", async () => {
+  const said: MainSessionLine[] = [];
+  // No store behind it: a settings offer's check reads one and throws.
+  const h = hearAnswer(
+    {} as Desk,
+    1,
+    undefined,
+    (l) => said.push(l),
+    () => undefined
+  );
+  h.hear({
+    kind: "words",
+    text: '```life:settings\n{"offer":{"key":"quiet","label":"Keep Sam quiet?"}}\n```\nKit wrote twice.',
+  });
+  expect(await h.text()).toBe("Kit wrote twice.");
+  expect(said).toEqual([{ kind: "words", text: "Kit wrote twice." }]);
+  const c = await checkedBlockOf(
+    {} as Desk["db"],
+    {
+      json: '{"offer":{"key":"quiet","label":"Keep Sam quiet?"}}',
+      kind: "settings",
+    },
+    false,
+    undefined,
+    {} as never
+  );
+  expect("why" in c && c.why.startsWith("check: ")).toBe(true);
 });

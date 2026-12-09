@@ -3,7 +3,7 @@ import {
   deleteFromMemory,
 } from "../memory/delete-from-memory";
 import { changeMatterTodoItems } from "./change-todo-item";
-import { threadEntriesHolding } from "./life-thread";
+import { deletionThreadReads } from "./life-thread";
 
 // A deletion as his doors make it (`delete_from_memory`, the main session's, `bun life memory delete`): memory's door,
 // then the to-do items it reaches taken off his list as his Drop takes them (`changeMatterTodoItems`, `changeTodoItem`),
@@ -15,7 +15,7 @@ import { threadEntriesHolding } from "./life-thread";
  * is how many left it. A list app that refuses one throws, the deletion before it standing.
  */
 export async function deleteFromMemoryAndTodoItems(ask: unknown) {
-  const done = await deleteFromMemory(ask, threadEntriesHolding);
+  const done = await deleteFromMemory(ask, deletionThreadReads);
   const keys = "reindexed" in done ? done.todoItems : [];
   if (keys.length === 0) {
     return done;

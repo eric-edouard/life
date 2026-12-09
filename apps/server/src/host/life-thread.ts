@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import { clock, DAY } from "../core/clock";
-import { readChangeStamp } from "../core/files";
 import { settings } from "../core/settings";
 import { shownAskFilesOf } from "../desk-store/ask-files";
 import { readDesk } from "../desk-store/desk-read";
@@ -21,7 +20,10 @@ import {
 import { decisionAnswerEventMatchOf } from "../events/events";
 import { type AccessStatuses, readAccessStatuses } from "../memory/access";
 import { agentQuestionCheckOf } from "../memory/decisions/agent-question-card";
-import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
+import {
+  type AgentQuestion,
+  shownOutcomeOf,
+} from "../memory/decisions/agent-question-lines";
 import { actOutcomeOf } from "../memory/decisions/agent-question-state";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { rateOffersOf } from "../memory/decisions/decision-after-answer";
@@ -32,13 +34,13 @@ import {
 } from "../memory/decisions/life-decisions";
 import type {
   DeletionCopy,
-  ThreadEntriesHolding,
+  DeletionThreadReads,
 } from "../memory/delete-from-memory";
 import { ICON_PICKS, iconNow, readIconPicks } from "../memory/icon-picks";
 import { isMoveEndBack } from "../memory/matters/matter-controls";
 import {
-  MATTER_BOOK_READS,
   type MatterView,
+  matterBookStampOf,
   readLaterUntil,
   readMatterBook,
 } from "../memory/matters/matters";
@@ -51,7 +53,7 @@ import {
   openingPartOf,
 } from "../memory/opening-part";
 import { peopleStampOf } from "../memory/people-stamp";
-import { shownCardOf } from "../memory/refs";
+import { shownCardOf, threadEntryRefOf } from "../memory/refs";
 import { readPeople } from "../memory/who";
 import { dayNow, readEventZone } from "../memory/zones";
 import { answerIconOf } from "../records/answer-icon";
@@ -199,11 +201,7 @@ function readOnChange<T>(keyOf: () => string, read: () => Promise<T>) {
 
 /** Each matter's status and icon, read again only when what the book reads changed, his day did or an icon pick landed. */
 const matterLooks = readOnChange(
-  () =>
-    JSON.stringify([
-      readChangeStamp([...MATTER_BOOK_READS, ICON_PICKS]),
-      dayNow(),
-    ]),
+  () => JSON.stringify([matterBookStampOf([ICON_PICKS]), dayNow()]),
   readMatterLooks
 );
 
@@ -257,6 +255,8 @@ const closedCardOf = (
   );
   return {
     ...shownCardOf(card),
+    /** What his answer's `adds` and `runs` options made, as the answer's proof says them (`decisionResult`); only of the answer that stands: one a `not sent:` or his Undo voided made nothing shown. */
+    added: (d.answer && shownOutcomeOf(d.added, "eventId")) ?? null,
     answer: d.answer
       ? {
           at: d.answer.at,
@@ -264,6 +264,7 @@ const closedCardOf = (
           options: d.answer.options,
         }
       : null,
+    ran: (d.answer && shownOutcomeOf(d.ran, "runId")) ?? null,
     /** "How am I doing?" on it (`rateOffersOf`): his mark so far, null when none; null when not asked. */
     rate: offers.has(d.id) ? { mark: offers.get(d.id)?.mark ?? null } : null,
     sent: sentAtOf(d),
@@ -534,9 +535,6 @@ const openingOf = <I, E>(
   };
 };
 
-/** A thread entry's ref, as a deletion names it. */
-export const threadEntryRefOf = (id: number) => `thread:${id}`;
-
 /** Whether a thread entry is hidden: a deletion (`gone`, its refs) names it, or its answer cites what one removed. */
 export const isGoneOf = (
   gone: ReadonlySet<string>,
@@ -589,7 +587,7 @@ export function conversationAroundOf(db: Database, entry: number) {
  * lines whose words hold it (an agent's `doing` may quote it): its preview's.
  * Every entry is read: a deletion is rare and the thread small (ponytail: a scan; by day if it ever grows large).
  */
-export const threadEntriesHolding: ThreadEntriesHolding = (holds) => {
+export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
   const read = readDesk(
     (db) => ({
       entries: undeletedThreadEntriesOf(db),
@@ -613,4 +611,20 @@ export const threadEntriesHolding: ThreadEntriesHolding = (holds) => {
         : []
     ),
   ];
+};
+
+/** What a deletion reads of the thread (`DeletionThreadReads`): the entries holding its words, and one entry's words while he still sees it. */
+export const deletionThreadReads: DeletionThreadReads = {
+  entryWords: (entry) => {
+    const read = readDesk(
+      (db) => {
+        const e = shownEntryOf(db, entry);
+        return e ? (e.words ?? "") : undefined;
+      },
+      undefined,
+      true
+    );
+    return read.state === "ok" ? read.value : undefined;
+  },
+  holding: threadEntriesHolding,
 };

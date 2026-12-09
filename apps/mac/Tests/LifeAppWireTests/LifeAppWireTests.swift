@@ -14,13 +14,20 @@ private func fixture(_ name: String) throws -> Data {
 @Test("mac-status-integrations-decodes: every row of /status/integrations, each field the app reads")
 func statusIntegrationsDecode() throws {
   let rows = try JSONDecoder.life().decode([Integration].self, from: fixture("status_integrations"))
-  #expect(rows.map(\.id) == ["ai", "source:notes", "source:gmail", "network:telegram"])
+  #expect(
+    rows.map(\.id) == ["ai", "source:notes", "source:gmail", "network:telegram", "pendant", "source:apple-health"])
+  // Every group of the server's union: one the app doesn't know would empty the whole list.
+  #expect(rows.map(\.group) == [.ai, .sources, .sources, .messaging, .voice, .sources])
   let ai = try #require(rows.first)
   #expect(ai.state == .working)
   #expect(ai.howFarBack?.picked == "2025-11-28")
   #expect(ai.howFarBack?.choices.map(\.label) == ["The last 3 months", "The last year", "Everything"])
   #expect(ai.howFarBack?.choices.map { $0.pick == true } == [false, true, false])
   #expect(ai.requirements.contains { $0.kind == "credits" && $0.done })
+  // The range shown chosen: the one he tapped, else Life's pick.
+  #expect(ai.howFarBack?.choice(for: "2014-05-02")?.label == "Everything")
+  #expect(ai.howFarBack?.choice(for: nil)?.label == "The last year")
+  #expect(ai.howFarBack?.choice(for: "1999-01-01")?.label == "The last year")
   let notes = rows[1]
   #expect(notes.isMissingFullDiskAccess)
   #expect(!notes.isOn)

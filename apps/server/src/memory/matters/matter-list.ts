@@ -40,7 +40,7 @@ import {
   selectWorkerOf,
 } from "./held-matters";
 import { isMoveEndBack } from "./matter-controls";
-import { subjectOfMatter } from "./matter-filter";
+import { readMatterChatsOf, subjectOfMatter } from "./matter-filter";
 import {
   isOwnerHoldingOf,
   readMatterNow,
@@ -455,7 +455,8 @@ export function handOutGateOf(
 /**
  * Whether his mode on matter `v` is `out` among `live` (`modeOf`): Life does nothing there unasked. Its subject is its
  * matter's (in `stored`, by id) with its projects as the book reads them (his pin, its steps') and the
- * book's people added, else the book's own. The one reader of `out` for the hand-out and the desk's wakes. Pure.
+ * book's people added, else the book's own; `chats`, the chat keys at hand (an arrival's: `matter-catch.ts` scopes a
+ * chat so), added to its channels. The one reader of `out` for the hand-out and the desk's wakes. Pure.
  */
 export const isOutOf =
   (
@@ -463,16 +464,28 @@ export const isOutOf =
     stored: ReadonlyMap<string, Matter>
   ) =>
   (
-    v: Pick<MatterView, "id" | "owedTo" | "projects" | "waitingOn" | "with">
+    v: Pick<MatterView, "id" | "owedTo" | "projects" | "waitingOn" | "with"> & {
+      chats?: readonly string[];
+    }
   ) => {
     const m = stored.get(v.id);
     // Everyone on it (`matterPeopleOf`), never `with` alone: a lone promise's person is in `owedTo`.
     const people = [...(m?.people ?? []), ...matterPeopleOf(v)];
-    const subject = m
-      ? { ...subjectOfMatter(m), people, projects: v.projects }
-      : { matter: v.id, people, projects: v.projects };
+    const own = m ? subjectOfMatter(m) : { channels: [], matter: v.id };
+    const channels = [...(own.channels ?? []), ...(v.chats ?? [])];
+    const subject = { ...own, channels, people, projects: v.projects };
     return modeOf(instructionsOn(live, subject)) === "out";
   };
+
+/** The chat keys of `matters` for `isOutOf` (`readMatterChatsOf`), read only while an `out` line on a chat is in `live`. */
+const readOutChatsOf = (
+  live: ReturnType<typeof instructionsNow>,
+  matters: Parameters<typeof readMatterChatsOf>[0],
+  refOf?: (ref: string) => string
+): ReadonlyMap<string, readonly string[]> =>
+  live.some((i) => i.effect === "out" && i.scope.startsWith("channel:"))
+    ? readMatterChatsOf(matters, refOf)
+    : new Map();
 
 /**
  * Whether he holds a matter now (`isOwnerHoldingOf`) and whether his `out` mode holds on an open one (`isOutOf`), from
@@ -506,12 +519,15 @@ function isOutMatterOf(
       .filter((m) => m.lifecycle === "open")
       .map((m) => [m.id, matterOfNow(m)])
   );
-  const isOut = isOutOf(instructionsNow(), open);
+  const live = instructionsNow();
+  const isOut = isOutOf(live, open);
+  const chats = readOutChatsOf(live, [...open.values()]);
   return (id: string | null | undefined) => {
     const m = id ? open.get(matterNow(id)) : undefined;
     return Boolean(
       m &&
         isOut({
+          chats: chats.get(m.id),
           id: m.id,
           owedTo: [],
           projects: m.projects,
@@ -560,8 +576,12 @@ export async function readHandOutMatters(
   const parked = ids(ranked.filter(isParked));
   const stored = readMattersForGateNow(deletionsNow(), people.refOf);
   const byId = new Map(stored.map((m) => [m.id, m]));
-  const isOut = isOutOf(instructionsNow(), byId);
-  const outIds = ids(ranked.filter(isOut));
+  const live = instructionsNow();
+  const isOut = isOutOf(live, byId);
+  const chats = readOutChatsOf(live, stored, people.refOf);
+  const outIds = ids(
+    ranked.filter((v) => isOut({ ...v, chats: chats.get(v.id) }))
+  );
   const waiting = waitingIdsOf(stored, clock());
   const owned = ownerHeldIdsOf(stored);
   const hidden = ids(

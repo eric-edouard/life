@@ -5,7 +5,7 @@ import { clock, HOUR, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
 import { HOME } from "../core/platform";
 import { agentOf } from "../desk-store/desk-read";
-import { agentsNow } from "../host/agents-now";
+import { agentsNow, queuedWordsOf } from "../host/agents-now";
 import { agentLine } from "../host/registered-agents";
 import { advance, setup } from "./test-support/test-desk";
 import { wakeDue } from "./wakes/wake-due";
@@ -25,7 +25,7 @@ const opened = () =>
   logEvents(logFileOf(clock().toISOString()), "desk.session_open");
 
 test("a due wake on a session open in his Claude app waits, is logged once, and shows on the agent", async () => {
-  const { desk, fake, turns, waiting } = setup();
+  const { desk, fake, queue, turns, waiting } = setup();
   const id = await waiting(HOUR);
   const session = agentOf(desk.db, id)?.session ?? "";
   const before = opened().length;
@@ -60,6 +60,38 @@ test("a due wake on a session open in his Claude app waits, is logged once, and 
   expect(agentLine(a ?? ({} as never))).toContain(
     "session open in your Claude app"
   );
+  // Waiting for it there: what queued for it, oldest first, in words, at most 10.
+  for (let i = 0; i < 12; i += 1) {
+    queue(id, `made-up-${i}`, i === 0 ? "decision.answered" : undefined);
+  }
+  const queued = agentsNow(desk.db, clock().getTime()).find(
+    (x) => x.id === id
+  )?.queued;
+  expect(queued).toHaveLength(10);
+  expect(queued).toContain("your answer to its card");
+  expect(
+    queuedWordsOf([
+      {
+        name: "message.received",
+        payload: JSON.stringify({ chatName: "Kim Doe", source: "whatsapp" }),
+      },
+    ])
+  ).toEqual(["a message in Kim Doe (whatsapp)"]);
+  // Every live desk event in words, never its wire name.
+  for (const name of [
+    "call.ended",
+    "conversation.recorded",
+    "decision.revision_asked",
+    "main_question",
+    "matter.handed_back",
+    "matter.woke",
+    "payment.booked",
+    "reply.reacted",
+    "stay.arrived",
+    "t3_thread.changed",
+  ]) {
+    expect(queuedWordsOf([{ name, payload: "{}" }])).not.toEqual([name]);
+  }
 
   // His app lets go: the wake runs, and the agent shows nothing open.
   if (s) {

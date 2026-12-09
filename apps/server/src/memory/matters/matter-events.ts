@@ -7,13 +7,14 @@ import {
   type MatterNow,
   type MatterNowStep,
 } from "../../records/matter-event";
+import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { type Deletions, type HoldsDeleted, isCut, isGone } from "../deletions";
-import { deletionsNow, MATTER_LOG } from "../memory-files";
+import { deletionsNow, MATTER_LOG, readLedger } from "../memory-files";
 import { unsupportedNumbersOf } from "../quote-check";
 import { isDerivedRefOf } from "../refs";
 import { type FreshRead, isRawReadOf } from "./matter-support";
 
-// A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen, the display status and the
+// A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen and the
 // open-matter invariant, all pure; the matter log (`memory/matter-log.jsonl`), its writers and its read. The log is the
 // matters' one live store (#2443, E2b-2); `matter-versions.jsonl` is read-only history, read by the migration alone.
 
@@ -85,7 +86,7 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
     ),
   step_reopened: (m, e) =>
     e.by === "owner" && m.steps.some((s) => s.id === e.step && s.ending),
-  watch: (m) => m.lifecycle !== "closed",
+  watch: (m, e) => m.lifecycle !== "closed" && (e.watch !== null || !!m.watch),
 };
 
 /** `m` without the given optional keys. Pure. */
@@ -125,9 +126,13 @@ const APPLY: {
     if (e.action === "hand_back") {
       return { ...without(m, "heldSince"), control: "life" };
     }
-    return e.action === "snooze"
-      ? { ...without(m, "deferredAt"), snoozedUntil: e.until }
-      : { ...without(m, "snoozedUntil"), deferredAt: e.at };
+    if (e.action === "defer") {
+      return { ...without(m, "snoozedUntil"), deferredAt: e.at };
+    }
+    // A snooze ended at its own instant (his Undo of a Later) lifts: neither snoozed nor deferred.
+    return Date.parse(e.until ?? e.at) <= Date.parse(e.at)
+      ? without(m, "snoozedUntil", "deferredAt")
+      : { ...without(m, "deferredAt"), snoozedUntil: e.until };
   },
   legacy: (m, e) => ({ ...m, legacy: { file: e.file, rev: e.rev } }),
   merged_into: (m, e) => ({
@@ -192,7 +197,10 @@ const APPLY: {
       return owed;
     }),
   }),
-  watch: (m, e) => ({ ...m, watch: { ...e.watch, since: e.at } }),
+  watch: (m, e) =>
+    e.watch
+      ? { ...m, watch: { ...e.watch, since: e.at } }
+      : without(m, "watch"),
 };
 
 const openedOf = ({
@@ -227,14 +235,32 @@ const hasRawRef = (e: MatterEvent) => {
 export type InstantOf = (ref: string) => string | undefined;
 
 /**
- * Whether Life's event `e` passes his hold on its field (`hold`, his last event on it): never, but a close or closing
- * after his reopen citing a raw record whose own instant (`instantOf`) is newer than the reopen (the safe reopen).
+ * The records' own instants Life knows: a to-do item key's latest close in the ledger (`lastClosedAt`, which only moves
+ * forward, so a fold decides the same on every read); other records none yet. The ledger is read once, at the first ask.
  */
-const isPastHold = (e: MatterEvent, hold: MatterEvent, instantOf: InstantOf) =>
-  hold.kind === "reopened" &&
-  (e.kind === "closed" || e.kind === "closing") &&
+export const recordInstantsNow = (): InstantOf => {
+  let closes: Map<string, string> | undefined;
+  return (ref) => {
+    closes ??= new Map(
+      [...todoItemsOf(readLedger()).values()].flatMap((it) =>
+        it.lastClosedAt ? [[it.key, it.lastClosedAt]] : []
+      )
+    );
+    return closes.get(ref);
+  };
+};
+
+/**
+ * Whether Life's event `e` passes his hold on its field (`hold`, his last event on it): never, but a close or closing
+ * after his reopen, or a step's ending after his reopen of that step (his Undo, then a re-tick), citing a raw record
+ * whose own instant (`instants`) is newer than his word (the safe reopen).
+ */
+const isPastHold = (e: MatterEvent, hold: MatterEvent, instants: InstantOf) =>
+  ((hold.kind === "reopened" &&
+    (e.kind === "closed" || e.kind === "closing")) ||
+    (hold.kind === "step_reopened" && e.kind === "step_ended")) &&
   e.refs.some((r) => {
-    const at = isDerivedRefOf(r.ref) ? undefined : instantOf(r.ref);
+    const at = isDerivedRefOf(r.ref) ? undefined : instants(r.ref);
     return at !== undefined && Date.parse(at) > Date.parse(hold.at);
   });
 
@@ -252,7 +278,7 @@ function isAcceptedOf(
   m: MatterNow | undefined,
   e: MatterEvent,
   holds: readonly MatterEvent[],
-  instantOf: InstantOf
+  instants: InstantOf
 ) {
   const isValid = m
     ? (VALID[e.kind] as (m: MatterNow, e: MatterEvent) => boolean)(m, e)
@@ -262,7 +288,7 @@ function isAcceptedOf(
     (e.by === "owner" ||
       (hasRawRef(e) &&
         !(m && isOnRaisingLineOnly(m, e)) &&
-        holds.every((h) => isPastHold(e, h, instantOf))))
+        holds.every((h) => isPastHold(e, h, instants))))
   );
 }
 
@@ -285,20 +311,20 @@ export const emptyMatterFold = (): MatterFold => ({
  * opening holds its goal and projects) beats every later event of Life's (a model's, code's) on it until his next one
  * on it (his hand-back gives control back), and his ending corrects Life's; Life's events rest on raw evidence (an
  * opening's primary too), a close or closing on another line than the one that raised it; after his reopen, a close of
- * Life's needs a record newer than it by `instantOf`, the record's own instant; a merged matter is never reopened; an
+ * Life's needs a record newer than it by `instants`, the record's own instant; a merged matter is never reopened; an
  * event that changes nothing valid is refused. Resumable: the open-matter index (`matter-index.ts`) folds only new lines.
  */
 export function foldMatterEvents(
   fold: MatterFold,
   events: readonly MatterEvent[],
-  instantOf: InstantOf
+  instants: InstantOf
 ) {
   const { byId, holds, refused } = fold;
   for (const e of events) {
     const m = byId.get(e.matterId);
     const keys = fieldsOf(e).map((f) => `${e.matterId} ${f}`);
     const held = keys.flatMap((k) => holds.get(k) ?? []);
-    if (!isAcceptedOf(m, e, held, instantOf)) {
+    if (!isAcceptedOf(m, e, held, instants)) {
       refused.push(e.id);
       continue;
     }
@@ -327,59 +353,18 @@ export function foldMatterEvents(
 /** The matters `events` (in log order) make, and the ids of the events refused (`foldMatterEvents`). Pure. */
 export function projectMatterEvents(
   events: readonly MatterEvent[],
-  instantOf: InstantOf
+  instants: InstantOf
 ) {
   const { byId, refused } = foldMatterEvents(
     emptyMatterFold(),
     events,
-    instantOf
+    instants
   );
   return { matters: [...byId.values()], refused };
 }
 
-/** What a matter shows, worked out from its own events: never stored. */
-export type MatterDisplayStatus =
-  | "moving"
-  | "stuck"
-  | "waiting"
-  | "dormant"
-  | "closing"
-  | "closed";
-
-/** How long an open matter with no event of its own reads `dormant`. */
-const DORMANT_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
-
 /** A step still owed: not ended, nor ended on an unconfirmed clue. */
 const isOwed = (s: MatterNowStep) => !(s.ending || s.isClosing);
-
-/**
- * `m`'s display status at `now`, `today` his local calendar day (`dayNow`): `closing` or `closed` by its lifecycle;
- * `stuck` once its watch's `until` passed (an instant) or a step he owes is due before today (a day); `waiting` on its
- * watch while Life owes no step; `dormant` after `DORMANT_AFTER_MS` with no event; else `moving`. Pure.
- */
-export function displayStatusOf(
-  m: MatterNow,
-  now: Date,
-  today: string
-): MatterDisplayStatus {
-  if (m.lifecycle !== "open") {
-    return m.lifecycle;
-  }
-  const owed = m.steps.filter(isOwed);
-  if (
-    (m.watch?.until !== undefined &&
-      Date.parse(m.watch.until) <= now.getTime()) ||
-    owed.some((s) => s.owes === "owner" && s.due !== undefined && s.due < today)
-  ) {
-    return "stuck";
-  }
-  if (m.watch && !owed.some((s) => s.owes === "life")) {
-    return "waiting";
-  }
-  return now.getTime() - Date.parse(m.lastEventAt) > DORMANT_AFTER_MS
-    ? "dormant"
-    : "moving";
-}
 
 /**
  * The open matters breaking the invariant: each must carry a watch, a step he owes, or a live worker lease
@@ -443,7 +428,7 @@ function wordsOf(e: MatterEvent): string[] {
       ...(e.unknowns ?? []),
     ].filter(Boolean);
   }
-  if (e.kind !== "watch") {
+  if (e.kind !== "watch" || !e.watch) {
     return [];
   }
   const { expects, triggers, who } = e.watch;
@@ -459,23 +444,21 @@ export const isEventDeleted = (e: MatterEvent, d: Deletions) =>
   isGone(e.matterId, d) ||
   citedOf(e).some((r) => isGone(r, d) || isCut(r, d));
 
-const NO_INSTANTS: InstantOf = () => undefined;
-
 /**
  * The log's matters as they read now: its events less the ones a deletion takes (`isEventDeleted`), folded
- * (`projectMatterEvents`), with each record's own instant from `instantOf` (none known: Life never closes past his
- * reopen). The writer checks against this same read.
+ * (`projectMatterEvents`), with each record's own instant from `instants` (`recordInstantsNow`: unknown, Life never
+ * ends past his reopen). The writer checks against this same read.
  */
 // ponytail: folds the whole log per read (parsed once per process); reads of open matters go through the open-matter
 // index (`matter-index.ts`), which folds only new lines.
 export const projectMatterLog = (
   d: Deletions = deletionsNow(),
-  instantOf: InstantOf = NO_INSTANTS,
+  instants: InstantOf = recordInstantsNow(),
   file = MATTER_LOG
 ) =>
   projectMatterEvents(
     readMatterLog(file).filter((e) => !isEventDeleted(e, d)),
-    instantOf
+    instants
   );
 
 /**
@@ -562,15 +545,16 @@ export function appendMatterEvent(
     /** What the run read: a model's event is refused without it. */
     evidence?: ReadonlyMap<string, FreshRead>;
     file?: string;
+    /** Each record's own instant, for tests alone: Life reads `recordInstantsNow`. */
     instantOf?: InstantOf;
   } = {}
 ) {
   const { file = MATTER_LOG } = opts;
   const d = opts.d ?? deletionsNow();
   const event = MatterEvent.parse({ ...draft, id: newId("mev") });
-  const instantOf = opts.instantOf ?? NO_INSTANTS;
+  const instants = opts.instantOf ?? recordInstantsNow();
   const kept = readMatterLog(file).filter((e) => !isEventDeleted(e, d));
-  const before = projectMatterEvents(kept, instantOf).matters.find(
+  const before = projectMatterEvents(kept, instants).matters.find(
     (m) => m.id === event.matterId
   );
   if (!before && event.kind !== "opened") {
@@ -580,7 +564,7 @@ export function appendMatterEvent(
   if (unsupported) {
     return { refused: unsupported };
   }
-  const after = projectMatterEvents([...kept, event], instantOf);
+  const after = projectMatterEvents([...kept, event], instants);
   if (after.refused.includes(event.id)) {
     return { refused: "not_accepted" as const };
   }
@@ -595,16 +579,18 @@ export function appendMatterEvent(
 /**
  * Appends the events of one matter its legacy writer worked out (`legacyEventsOf`, `matter-carry.ts`), each only when
  * the log's own fold of that matter (`existing`, its kept events) accepts it: the legacy writers checked their words
- * against their sources already (`unsupportedOf`), so no run's evidence is asked again. The events written.
+ * against their sources already (`unsupportedOf`), so no run's evidence is asked again. `instants` is the caller's
+ * `recordInstantsNow`, the one its own fold of `existing` read. The events written.
  */
 export function appendCarriedEvents(
   existing: readonly MatterEvent[],
   events: readonly MatterEvent[],
+  instants: InstantOf,
   file = MATTER_LOG
 ) {
-  const fold = foldMatterEvents(emptyMatterFold(), existing, NO_INSTANTS);
+  const fold = foldMatterEvents(emptyMatterFold(), existing, instants);
   const accepted = events.filter((e) => {
-    foldMatterEvents(fold, [e], NO_INSTANTS);
+    foldMatterEvents(fold, [e], instants);
     return !fold.refused.includes(e.id);
   });
   if (accepted.length > 0) {

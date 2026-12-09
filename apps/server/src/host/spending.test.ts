@@ -208,7 +208,7 @@ test("nightly spending charges the two visits to a local date and the gap only o
   }
 });
 
-test("a piece of work's budget: in time order a later, narrower cap replaces a broader one; across the rest the smallest", () => {
+test("all-budget-without-matter: a piece of work's budget: in time order a later, narrower cap replaces a broader one; across the rest the smallest", () => {
   const said = "a made-up budget";
   const budget = (scope: string, text: string) =>
     recordInstruction({ effect: "budget", said, scope, text });
@@ -218,7 +218,8 @@ test("a piece of work's budget: in time order a later, narrower cap replaces a b
     budget("matter:m1", "$2");
     budget("matter:m1", "$3");
     expect(budgetOf("m1")?.text).toBe("$3");
-    expect(budgetOf(undefined)).toBeUndefined();
+    // all-budget-without-matter: work on no matter still reads everything's cap.
+    expect(budgetOf(undefined)?.text).toBe("$9");
     // A later, broader cap never lifts the matter's narrower one, and holds where it is smaller.
     budget("all", "$8");
     expect(budgetOf("m1")?.text).toBe("$3");

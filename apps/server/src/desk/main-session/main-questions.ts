@@ -31,7 +31,8 @@ interface QuestionRow {
 interface Waiter {
   /** Whether the main session stopped waiting for it (`QUESTION_WAIT`): its reply then lands as an entry of its own. */
   isLate: boolean;
-  reply: PromiseWithResolvers<string>;
+  /** The agent's reply, or `null` when his deletion took the question (`applyThreadDeletions`). */
+  reply: PromiseWithResolvers<string | null>;
 }
 const held = new WeakMap<Desk["db"], Map<string, Waiter>>();
 const waitersOf = (db: Desk["db"]) => {
@@ -48,11 +49,28 @@ const waitersOf = (db: Desk["db"]) => {
  */
 function questionRowOf(db: Desk["db"], id: string) {
   // His deletion of the entry it was asked from takes it at once, not at the next tick.
-  blankDeletedThreadEntries(db);
+  applyThreadDeletions(db);
   dropExpired(db);
   return db
     .query<QuestionRow, [string]>("select * from main_question where id = ?")
     .get(id);
+}
+/**
+ * His deletions on the thread applied (`blankDeletedThreadEntries`): each question they took has its waiter's reply
+ * resolved as `null` at once, so the main session waiting on it never waits out `QUESTION_WAIT`. Run on each tick and
+ * before a question is read.
+ */
+export function applyThreadDeletions(db: Desk["db"]) {
+  blankDeletedThreadEntries(db);
+  const isAsked = db.prepare<unknown, [string]>(
+    "select 1 from main_question where id = ?"
+  );
+  for (const [id, w] of waitersOf(db)) {
+    if (!isAsked.get(id)) {
+      waitersOf(db).delete(id);
+      w.reply.resolve(null);
+    }
+  }
 }
 function dropExpired(db: Desk["db"]) {
   const gone = db
@@ -72,7 +90,7 @@ function dropExpired(db: Desk["db"]) {
 /**
  * Asks open assignment `assignment` his words `words` (the main session's, found in his ask of thread entry `entry`):
  * queues `main_question`, which wakes its agent at once. Its id, the reply, which settles when the agent answers
- * (`answerQuestion`) before `late` is called, and `late`: the main session stops waiting, so a reply after it is an
+ * (`answerQuestion`) before `late` is called (`null` when his deletion took the question), and `late`: the main session stops waiting, so a reply after it is an
  * entry of its own that follows `entry`. Refused for an assignment not open, or the main session's own.
  */
 export function askAssignment(
@@ -92,7 +110,10 @@ export function askAssignment(
     };
   }
   const id = newId("q");
-  const w: Waiter = { isLate: false, reply: Promise.withResolvers<string>() };
+  const w: Waiter = {
+    isLate: false,
+    reply: Promise.withResolvers<string | null>(),
+  };
   waitersOf(desk.db).set(id, w);
   desk.db.transaction(() => {
     desk.db.run(

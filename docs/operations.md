@@ -105,8 +105,8 @@ processes are killed and the check fails, naming the stuck step and test file.
 Three guards keep flaky tests out (owner's yes, 9 Dec 2026); every flake seen waited on real time or the real machine:
 
 - No test waits on real time: `scripts/real-time-in-tests.test.ts` counts sleeps, timers, watchers, sockets and wall-clock reads per test file, each older file capped at its count, lowered as it shrinks. Inject a clock or a trigger instead.
-- A test file the push adds or changes runs 10 times, 10 at once (`scripts/flaky-tests.ts`); any failed run fails the push: "3/10 failed: flaky".
-- When the test step fails, each failing file runs alone twice. If all pass and the push changed none of them, the push goes on: the flake is logged to `derived/check/flaky.jsonl` and filed as a `debt` issue "Flaky: <test>" (or commented on its open one). No test is ever skipped or edited.
+- A test file the push adds runs 10 times and one it edits 3, 10 at once (`scripts/flaky-tests.ts`); any failed run fails the push: "3/10 failed: flaky".
+- When the test step fails, each failing file runs alone twice, once every other step is done (a real failure in a file the push left alone so fails only after them; one in a file it changed fails at once). If all pass and the push changed none of them, the push goes on: the flake is logged to `derived/check/flaky.jsonl` and filed as one `debt` issue per file, "Flaky: <file>", its tests and errors in the body (or commented on its open one). No test is ever skipped or edited.
 
 On Windows it runs by hand on the
 owner's PC over SSH (pending:
@@ -402,7 +402,8 @@ first.
   real filter and observer on his provider and scores recall, precision, closures, nudges and wording (`mustNotSay`; a fixture's `{{owner}}` and `{{ownerFirst}}` are his name as the prompts give it). It is a gate: `--check`
   exits non-zero under `MATTER_EVAL_BAR` (`memory/matters/matter-eval.ts`), and `bun run check` runs it only for a diff
   touching the observer, its filter or their prompts (about a minute of model calls; skipped, passing, when the provider
-  can't be reached). Its PR says what it scored. `bun test` runs the fixtures with scripted replies.
+  can't be reached or its engine can't run, out of credits or signed out). A fixture under its bar runs once more and the second run decides: the model's reading varies run to run, a real regression misses both. A skip scores nothing: its PR says what it
+  scored, or that it scored nothing. `bun test` runs the fixtures with scripted replies.
 - **Fact checks:** `bun scripts/eval.ts --fact-check-answers` scores the memory against the owner's fact-check answers (`memory/scores.jsonl`).
   From 29 Oct 2026 the fact checks he answers are the doubtful ones, not a random spread: don't compare a score across that day. From 14 Nov 2026 nothing is drawn: his answers on people are corrections, so the stored facts stay and are graded, but new ones come only from a line with a doubt of its own.
   Only a score after a re-read means anything. It holds the lock through its judge calls: not near 05:00.

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { NamingQueueItem } from "../sources/voice-server/voice-speakers";
+import type { NamingQueueItem } from "../sources/voice-server/voice-server-speakers";
 import { READS, storeReply } from "./read-replies";
 import { unnamedTurnKey } from "./units";
 import {

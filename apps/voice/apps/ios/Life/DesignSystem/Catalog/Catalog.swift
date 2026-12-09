@@ -188,6 +188,11 @@ import Wire
                         ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in Glyph(mark, size: 24) }
                     }
                 },
+                Sample("LifeIcon") {
+                    FlowLayout(spacing: Metrics.Spacing.m) {
+                        ForEach(LifeIcons.paths.keys.sorted(), id: \.self) { LifeIcon($0, size: 24) }
+                    }
+                },
                 Sample("ShimmerText") { ShimmerText(text: Text("Looking at your calendar")) },
                 Sample("Face") { Face(party: Self.people[0], size: Metrics.profileFace) },
                 Sample("FlowLayout") {
@@ -424,12 +429,12 @@ import Wire
                         .init(glyph: .note, text: "Invoice 214", action: .copy("214", label: "Copy")),
                     ])
                 },
-                Sample("CardNeedsView") {
+                Sample("CardBody") {
                     let decision: Decision = Self.fixture(
                         String(Self.cardJSON("whatsapp").dropLast())
                             + #","needs":[{"kind":"amount","line":"180 €","value":"180"}]}"#
                     )
-                    CardNeedsView(decision: decision) { _ in EmptyView() }
+                    CardBody(decision: decision)
                 },
                 Sample("AmountBox") { AmountBox(text: "180 €", copy: "180") },
                 Sample("SpendLine") { SpendLine(line: "About 1 € more · 1 € so far") },

@@ -1,5 +1,6 @@
 // The gate's two flaky-test guards (owner's yes, 9 Dec 2026; docs/operations.md, "The check"): a test file a push adds
-// or changes runs 10 times (`bun scripts/flaky-tests.ts <files…>`, a step of the check), and a failing test step whose
+// runs 10 times and one it edits 3 (`bun scripts/flaky-tests.ts <edited…> --new <added…>`, a step of the check; his
+// pick of 9 Dec: 10 for all took 14 minutes on a landing of 128 files), and a failing test step whose
 // every failing file passes alone twice is a flake, not the push's fault: reported, filed, and let through.
 import { appendFileSync, mkdirSync } from "node:fs";
 import { homedir, loadavg } from "node:os";
@@ -8,7 +9,8 @@ import { iso, realTime } from "@life/server/src/core/clock";
 import { startStep } from "./run-step";
 
 const FLAKY_LOG = "derived/check/flaky.jsonl";
-const RUNS = 10;
+const RUNS_NEW = 10;
+const RUNS_EDITED = 3;
 const AT_ONCE = 10;
 const FILE_HEADER = /^(\S+\.test\.tsx?):$/;
 const FAIL = /^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/;
@@ -135,10 +137,28 @@ async function runGh(args: string[]) {
 const redacted = (text: string) =>
   text.replaceAll(homedir(), "~").replaceAll(process.cwd(), ".");
 
-/** Files a debt issue with `gh`: a new one per test, or a comment on its open one. Never stops the push. */
-async function fileIssue(failed: FailedTest, load: string) {
-  const title = `Flaky: ${failed.test}`;
-  const body = `\`${failed.file}\` failed in the check, then passed alone twice (load ${load}).\n\n\`\`\`\n${failed.assertion}\n\`\`\``;
+/**
+ * The debt issues a flake files: one a failing file, its tests and their errors in the body. A file is the unit the
+ * reruns prove, and bun's error line (`expect(received).toBe(expected)`) tells no two causes apart.
+ */
+export function flakyIssuesOf(failed: FailedTest[], load: string) {
+  const files = [...new Set(failed.map((f) => f.file))];
+  return files.map((file) => ({
+    body: [
+      `\`${file}\` failed in the check, then passed alone twice (load ${load}).`,
+      ...failed
+        .filter((f) => f.file === file)
+        .map(
+          (f) =>
+            `- ${f.test}: ${f.assertion ? `\`${f.assertion}\`` : "no error printed (a time limit)"}`
+        ),
+    ].join("\n\n"),
+    title: `Flaky: ${file}`,
+  }));
+}
+
+/** Files a debt issue with `gh`: a new one, or a comment on its open one of the same title. Never stops the push. */
+async function fileIssue({ body, title }: { body: string; title: string }) {
   const open = await runGh([
     "issue",
     "list",
@@ -179,12 +199,14 @@ async function fileIssue(failed: FailedTest, load: string) {
 /**
  * Whether the test step's failures (its `output`) were only flaky: each failing file runs alone twice; if all pass and
  * none is in `changed`, they are logged to `derived/check/flaky.jsonl`, filed as debt issues, and the push goes on.
- * `onRerun` gets each rerun's kill, for the check to stop with the rest.
+ * A file the push changed fails at once; the reruns wait for `othersDone` (the check's other steps), so they run on a
+ * quieter Mac (#2709). `onRerun` gets each rerun's kill, for the check to stop with the rest.
  */
 export async function excuseFlaky(
   output: string,
   changed: Set<string>,
-  onRerun: (kill: () => unknown) => void
+  onRerun: (kill: () => unknown) => void,
+  othersDone: Promise<unknown>
 ) {
   const found = failedTestsOf(output);
   if (!found) {
@@ -195,6 +217,7 @@ export async function excuseFlaky(
   if (files.length === 0 || files.some((f) => changed.has(f))) {
     return false;
   }
+  await othersDone;
   const alone: Record<string, boolean[]> = {};
   for (const f of files) {
     // biome-ignore lint/performance/noAwaitInLoops: alone means one at a time, so load cannot fail it again
@@ -216,18 +239,27 @@ export async function excuseFlaky(
       `${JSON.stringify({ at: iso(realTime()), load, ...f })}\n`
     );
   }
-  // One issue a title: two failures of one test name file once.
-  await Promise.all(
-    failed
-      .filter((f, i) => failed.findIndex((g) => g.test === f.test) === i)
-      .map((f) => fileIssue(f, load))
-  );
+  await Promise.all(flakyIssuesOf(failed, load).map(fileIssue));
   return true;
 }
 
-/** Runs each of `files` RUNS times, AT_ONCE at a time; the files with any failed run, as "<file>: 3/10 failed: flaky". */
-async function repeatTests(files: string[]) {
-  const runs = files.flatMap((f) => Array.from({ length: RUNS }, () => f));
+/** Each file's runs: a file the push adds `RUNS_NEW`, one it edits `RUNS_EDITED`, from the step's `<edited…> --new <added…>`. Pure. */
+export function repeatsOf(argv: string[]) {
+  const at = argv.indexOf("--new");
+  const edited = at === -1 ? argv : argv.slice(0, at);
+  const added = at === -1 ? [] : argv.slice(at + 1);
+  return [
+    ...edited.map((file) => ({ file, runs: RUNS_EDITED })),
+    ...added.map((file) => ({ file, runs: RUNS_NEW })),
+  ];
+}
+
+/** Runs each file its runs, AT_ONCE at a time; the files with any failed run, as "<file>: 3/10 failed: flaky". */
+async function repeatTests(repeats: { file: string; runs: number }[]) {
+  const runs = repeats.flatMap((r) =>
+    Array.from({ length: r.runs }, () => r.file)
+  );
+  const of = new Map(repeats.map((r) => [r.file, r.runs]));
   const failures = new Map<string, number>();
   for (let i = 0; i < runs.length; i += AT_ONCE) {
     const batch = runs.slice(i, i + AT_ONCE);
@@ -240,12 +272,13 @@ async function repeatTests(files: string[]) {
     });
   }
   return [...failures].map(
-    ([f, n]) => `${f}: ${n}/${RUNS} failed: flaky (inject a clock or a trigger)`
+    ([f, n]) =>
+      `${f}: ${n}/${of.get(f)} failed: flaky (inject a clock or a trigger)`
   );
 }
 
 if (import.meta.main) {
-  const flaky = await repeatTests(process.argv.slice(2));
+  const flaky = await repeatTests(repeatsOf(process.argv.slice(2)));
   console.log(flaky.join("\n"));
   process.exit(flaky.length > 0 ? 1 : 0);
 }

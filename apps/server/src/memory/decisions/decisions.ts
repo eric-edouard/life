@@ -1,5 +1,4 @@
 import { clock, realTime } from "../../core/clock";
-import { readChangeStamp } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_ASKER } from "../../core/names";
@@ -8,7 +7,7 @@ import { secretIn } from "../../core/secret";
 import { SETTINGS, settings } from "../../core/settings";
 import { KEEP_AT } from "../../records/unit";
 import { readContactStores } from "../../sources/contacts";
-import { readNamingQueue } from "../../sources/voice-server/voice-speakers";
+import { readNamingQueue } from "../../sources/voice-server/voice-server-speakers";
 import { ACCESS_STATUSES, readAccessStatuses } from "../access";
 import {
   atOrganizationAsksOf,
@@ -29,8 +28,8 @@ import {
 import { isAwaitingHisWord, matterFinderOf } from "../matters/matter-steps";
 import { readMattersForGateNow } from "../matters/matter-store";
 import {
-  MATTER_BOOK_READS,
   matterBookOf,
+  matterBookStampOf,
   ownerStepsAgain,
   readMatterRecords,
 } from "../matters/matters";
@@ -48,7 +47,6 @@ import { isLocked } from "../memory-lock";
 import { needsShownOf } from "../needs";
 import { withNetworkIdentities } from "../network-identity";
 import { inboxOrderOf, type OpeningPart, openingPartOf } from "../opening-part";
-import { PERSON_PICTURES_INDEX } from "../party";
 import { rankContextOf, rankedMattersOf } from "../read-open-items";
 import { shownCardOf } from "../refs";
 import {
@@ -486,9 +484,8 @@ let last:
 /** How long readers share one read while a run holds the lock: a read costs seconds then, and his phone and Ask Life read at once. */
 const LOCKED_READ_MS = 5000;
 
-/** Every file the checks read as stored (truth/ included; the project situations: a project head's answer is kept under this key), never units or their publications: the watcher's syncs write those every few minutes, and the checks don't read them but for an inferred person's evidence; the pictures' index. */
+/** Every file the checks read as stored beside the matter book's (`matterBookStampOf`: who people are, the pictures' index and the lid map too; the project situations: a project head's answer is kept under this key), never units or their publications: the watcher's syncs write those every few minutes, and the checks don't read them but for an inferred person's evidence. */
 const CHECKS_READ = [
-  ...MATTER_BOOK_READS,
   ACCESS_STATUSES,
   APPOINTMENTS,
   CLOSENESS,
@@ -496,14 +493,13 @@ const CHECKS_READ = [
   INSTRUCTIONS,
   ICON_PICKS,
   PAGES,
-  PERSON_PICTURES_INDEX,
   PROJECT_SITUATIONS,
   // His preferences (`askWithinDays`, `minInterruptImpact`): a change shows in his inbox at once.
   SETTINGS,
   ZONES,
 ];
 
-/** What the checks are read from, cheaply: the files they read (`readChangeStamp`: stats, no read), his day, the open decisions (one lapses), the stamp of what agents hold and the voices the voice server queues. The same key, the same list. */
+/** What the checks are read from, cheaply: the files they read (`matterBookStampOf`: stats, no read), his day, the open decisions (one lapses), the stamp of what agents hold and the voices the voice server queues. The same key, the same list. */
 const checksKeyOf = (
   held: HeldRead | null,
   voices: DecisionInputs["voices"],
@@ -515,7 +511,7 @@ const checksKeyOf = (
     // The question too: a PIN Life got for a sign-in changes it under the same ref.
     fixes.map((f) => [f.ref, f.question]),
     // His Contacts, which the at organization cards read (`readAtOrganizationPairs`).
-    readChangeStamp([...CHECKS_READ, ...readContactStores()]),
+    matterBookStampOf([...CHECKS_READ, ...readContactStores()]),
     dayNow(),
     decisions.map((d) => d.id),
     held && [held.stamp, holders],

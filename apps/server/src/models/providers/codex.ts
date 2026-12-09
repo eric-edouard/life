@@ -8,6 +8,7 @@ import { firstLine } from "../../core/proc";
 import {
   AI_VALUE,
   add,
+  failureOf,
   type ModelCall,
   NONE,
   type Provider,
@@ -86,7 +87,8 @@ async function askCodex(call: ModelCall) {
   if (!(await Bun.file(join(CODEX_HOME, "auth.json")).exists())) {
     // codex refuses a CODEX_HOME that doesn't exist, even to log in.
     await mkdir(CODEX_HOME, { recursive: true });
-    throw new Error(
+    throw failureOf(
+      "no_key",
       `codex has no login in ${CODEX_HOME}: run CODEX_HOME="${CODEX_HOME}" codex login --device-auth`
     );
   }

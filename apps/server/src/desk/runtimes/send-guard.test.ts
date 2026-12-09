@@ -6,7 +6,7 @@ import { AGENT_ACTS_ENV } from "../../core/agent-acts";
 import { AGENT_POST_SIGNATURE, OWNER_WRITES } from "../../core/names";
 import { CODEX } from "../../core/platform";
 import { exec } from "../../core/proc";
-import { CODEX_GUARD_KEY, readCodexHooksTrust } from "./host-sessions";
+import { CODEX_GUARD_KEY, readCodexHooksTrust } from "./codex/codex-sessions";
 import { markTurnStopped } from "./plan-spending";
 import {
   agentActOf,

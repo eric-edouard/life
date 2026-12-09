@@ -51,7 +51,7 @@ The dated rulings below say what each step may and may not do.
     hand-out. None once he wrote in its chat after another person's lines, while he
     holds it, or while his mode on it is `out` (`isOutOf`, also the hand-out's).
 - His spoken ask (`wakeOf` high, `host/hear.ts`) wakes no agent: it is an ask of the main session, like Ask Life
-  (`desk/main-session/spoken-ask-intake.ts`), which hands work on with `tell_agent` (`ask.spoken`: facts only).
+  (`desk/main-session/spoken-and-told-ask-intake.ts`), which hands work on with `tell_agent` (`ask.told`: facts only).
 - His `direct` instruction (his word of 7 Dec 2026, "answer this person directly") only quickens: an event on its subject
   wakes at once (`readIsDirect`, `nextWakeOf`), its matter's watch hears each message of its people; never a send.
 - His reaction on an agent's late reply (`reply.reacted`, `desk/main-session/thread-entries.ts`) wakes the agent whose desk turn wrote
@@ -70,8 +70,7 @@ matter is marked offered for the hand-out (`pollMatterWakes`).
 
 His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the only dispatcher.
 
-- It creates an agent only on his word (a one-off project's once: `openOneOffProject`). It wakes a session on its
-  events, his answer or its deadline.
+- It creates an agent only on his word. It wakes a session on its events, his answer or its deadline.
 - An agent's quiet line is written only by the door (`set_wait`, `write_notes`), never by the caretaker.
 - The main session and the caretaker stand from the desk's start (`standUp`), running no turn until his
   words or complaint.
@@ -125,12 +124,14 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   by the send guard (`desk/runtimes/send-guard.ts`, `claude-query-options.ts`'s `hooks.PreToolUse`, `codex-app-runtime.ts`'s startup `-c hooks=...` + `readCodexHooksTrust`, `pi-extension.ts`): no send outside a card's draft,
   none of his connector's writes (`CONNECTOR_WRITES`) but at the `desk` door. No agent starts without it.
   A `bun life` command that writes as him (like `ask`) gets its own refusal there, beside its connector twin.
-- The wake rule (when an assignment wakes and why, what holds it, the wait contract) is one pure file,
-  `desk/wakes/wake-rule.ts`, its own fallow zone below the turns; `wakes/wake-due.ts` starts the turns it says are due,
+- The wake rule (when an assignment wakes and why, what holds it, the wait contract) is one file of rules over the
+  desk's store and the settle preference (it reads them, never writes), `desk/wakes/wake-rule.ts`, its own fallow zone
+  below the turns; it reads in three places (`isHoldingHisWords`'s query, `readIsHeld`, `assignmentWakeOf`'s settle
+  preference); `wakes/wake-due.ts` starts the turns it says are due,
   `wakes/desk-polls.ts` queues what the polls read, and the tick (`desk/desk-tick.ts`) is the ordered list of its steps.
 - `desk/runtimes/` is the layer every runtime shares (the contract, `sessionRuntime`, the send guard, the door's keys,
   the runtime fallback), with one folder per runtime below it: `claude/`, `codex/`, `pi/`. `desk/moves/` is where an
-  agent or its session changes where it runs (`agent-moves.ts`, `continue-on-mac.ts`).
+  agent or its session changes where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`, `continue-on-mac.ts`).
 - An assignment's lifecycle (register, open, re-point, wait, notes, close) is `desk/assignments/assignment-writes.ts`;
   a fresh session's packet and an agent's rules are `assignments/agent-packet.ts`; the standing roles `role-agents.ts`.
 - The desk's folders, bottom up, each importing only those before it (fallow's zones; tests and `test-support/` sit
@@ -181,19 +182,22 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   matter (worker, session, lease, last result).
 - `open_matter` on the desk door replaced `promote` and one-off projects: an agent opens a matter from his ask, goal
   his words verbatim (`said`); it never writes `truth/` and starts no agent.
-- One wake loop: `host/matter-waits.ts` alone tests open matters' watches (`EventFilter`): a narrow ending match closes
-  by code; any other match or a watch's `until` emits one facts-only `matter.woke` (its leased worker, else the
-  observer). `set_wait` writes the matter's `watch`. `desk/wakes/matter-net.ts` wakes nothing: it only closes an
+- One wake loop (#2060): a matter whose lease is live is heard by the desk's own polls, its worker's wait plus its
+  watch's triggers and, handled directly, its people (`readMatterWakeFilters`, `wakeFiltersOf` in `desk-store/matter-wake-reads.ts`, also read by `wakesOn` and
+  `unreadLinesOf`; `routeOf` and `queue` make one wake of overlaps). `host/matter-waits.ts` tests every open matter's watch: a narrow ending match closes by
+  code; any other match emits one facts-only `matter.woke`, dropped for a leased matter (its poll heard it) and offered
+  otherwise; a watch's `until` (the model's: `set_wait` writes a watch with no deadline, `wait_until` is the one) wakes
+  its leased worker, else is offered. `set_wait` writes or clears the matter's `watch`; finish and close clear it. `desk/wakes/matter-net.ts` wakes nothing: it only closes an
   assignment whose matter is over (`endAgentsOnOverMatters`); candidates by meaning are `matter-candidates.ts`'s.
 
 ## Every spoken ask ends with something he sees
 
 his thread entry, one push that Life heard (replaced by its outcome, no words), then the answer or why
-not. One over an hour old (`SPOKEN_ASK_FRESH`) or already received never runs (`askMainSession`, `spoken-asks.test.ts`).
+not. One over an hour old (`SPOKEN_ASK_FRESH`) or already received never runs (`askMainSession`, `spoken-and-told-asks.test.ts`).
 
 ## Sessions on his Mac
 
-- Never resume a Claude session a live process holds: the wake waits (`isSessionOpen`, `host-sessions.ts`). One
+- Never resume a Claude session a live process holds: the wake waits (`isSessionOpen`, `claude-sessions.ts`). One
   session, one process. Life's own warm process (a kept session) is let go the moment another holds it.
 - Each fresh Claude session is listed in his app's sidebar once (`listInApp`); the import starts no process.
 - It comes to the front only on his "Continue on your Mac" (`desk/moves/continue-on-mac.ts`), guard loaded.

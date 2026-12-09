@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
-import { apply } from "../sources/voice-server/voice-feed";
+import { apply } from "../sources/voice-server/voice-server-feed";
 import { openStore } from "../sources/voice-server/voice-store";
 import {
   conversation,

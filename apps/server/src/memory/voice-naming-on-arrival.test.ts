@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { NamingQueueItem } from "../sources/voice-server/voice-speakers";
+import type { NamingQueueItem } from "../sources/voice-server/voice-server-speakers";
 import type { SpokenPart } from "./spoken-conversations";
 import { unnamedTurnKey } from "./units";
 import {

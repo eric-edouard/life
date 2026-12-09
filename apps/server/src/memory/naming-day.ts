@@ -5,7 +5,7 @@ import { settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import { readCalendarEvents } from "../sources/google-calendar-events";
 import { readScreen } from "../sources/screen";
-import type { Stay } from "../sources/voice-server/voice-places";
+import type { Stay } from "../sources/voice-server/voice-server-places";
 import {
   type NamingQueueItem,
   ownAnswerOf,
@@ -13,7 +13,7 @@ import {
   readVoices,
   voiceKey,
   voiceNamesOf,
-} from "../sources/voice-server/voice-speakers";
+} from "../sources/voice-server/voice-server-speakers";
 import { openStore, withStore } from "../sources/voice-server/voice-store";
 import { callWindowsOf, isAnsweredCall } from "./call-line";
 import { type HeardTurn, heardTurnsOf, readWithPeople } from "./closeness";

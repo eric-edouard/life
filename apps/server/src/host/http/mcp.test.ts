@@ -13,8 +13,8 @@ import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { placesOf } from "../../memory/places";
 import { readToldLife, TOLD_LIFE } from "../../memory/told-life";
-import { apply } from "../../sources/voice-server/voice-feed";
-import type { Stay } from "../../sources/voice-server/voice-places";
+import { apply } from "../../sources/voice-server/voice-server-feed";
+import type { Stay } from "../../sources/voice-server/voice-server-places";
 import {
   mcpConnector as connector,
   ISSUER,
@@ -485,7 +485,7 @@ test("places: each stay lists the conversations recorded during it", async () =>
   ]);
 });
 
-test("with the actions output off, the connector offers no Reminders tool", async () => {
+test("with the to-do list off, the connector offers no Reminders tool", async () => {
   const on = settings().todoList;
   setSettings({ todoList: null });
   try {

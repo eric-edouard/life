@@ -24,7 +24,10 @@ import { openWhatsapp } from "./whatsapp";
 // when it exported, read as Life's zone when the copy was made. The copy is kept as it came in `imports/whatsapp/`, and its messages land in the WhatsApp archive as export
 // rows (`docs/glossary.md`), like Instagram's: the archiver reads them as messages, never as arrivals.
 
-/** The instant a wall clock in one zone reaches (`wallClockAt`, passed in: sources read no memory). */
+/**
+ * The instant a wall clock in one zone reaches (`wallClockAt`, passed in: sources read no memory). An export's lines keep
+ * that historical conversion, in the zone Life had when the copy was made, so their rows keep their ids.
+ */
 export type AtWall = ExportContext["atWall"];
 
 /** One message of an export, as the archive's row says it. */

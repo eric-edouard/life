@@ -5,10 +5,11 @@ import type { Server } from "bun";
 import { createApp } from "./app";
 import { sha256Hex } from "./config";
 import { textOf } from "./elevenlabs";
-import { type MacSocket, macSocket } from "./mac-socket";
+import { MAC_PROTOCOL, type MacSocket, macSocket } from "./mac-socket";
 import { addQuietRange } from "./quiet-ranges";
 import { services } from "./services";
 import {
+  macHello,
   mapJob,
   OWNER_TOKEN,
   seedTranscript,
@@ -149,7 +150,7 @@ afterAll(async () => {
   await server.stop(true);
 });
 
-const open = (token = MAC_TOKEN, protocol = "2") =>
+const open = (token = MAC_TOKEN, protocol = String(MAC_PROTOCOL)) =>
   new Promise<WebSocket>((resolve, reject) => {
     // Bun's client takes headers; the DOM typing it is merged with doesn't say so.
     const BunSocket = WebSocket as unknown as new (
@@ -163,8 +164,7 @@ const open = (token = MAC_TOKEN, protocol = "2") =>
     ws.onopen = () => resolve(ws);
     ws.onerror = () => reject(new Error("refused"));
   });
-const hello = (ws: WebSocket) =>
-  ws.send(JSON.stringify({ engines: ["claude"], type: "hello" }));
+const hello = (ws: WebSocket) => ws.send(macHello(["claude"]));
 // The Mac's events, at real times: the rules let a flag go 10 minutes after it came on. Each has the
 // helper's next seq.
 let seq = 0;
@@ -247,16 +247,17 @@ const eventsNamed = (name: string) =>
 test("only the Mac's token opens the socket, and only a helper of this protocol", async () => {
   await expect(open(OWNER_TOKEN)).rejects.toThrow("refused");
   await expect(open("nope")).rejects.toThrow("refused");
-  const plain = await live.request("/quiet-ranges/socket?protocol=2", {
-    headers: headers(MAC_TOKEN),
-  });
+  const plain = await live.request(
+    `/quiet-ranges/socket?protocol=${MAC_PROTOCOL}`,
+    { headers: headers(MAC_TOKEN) }
+  );
   expect(plain.status).toBe(426);
   // A helper of protocol 1 (ranges and answers) is told so, never misread.
   const old = await live.request("/quiet-ranges/socket", {
     headers: headers(MAC_TOKEN),
   });
   expect(old.status).toBe(426);
-  expect(await old.text()).toContain("protocol 2, not 1");
+  expect(await old.text()).toContain(`protocol ${MAC_PROTOCOL}, not 1`);
   await expect(open(MAC_TOKEN, "1")).rejects.toThrow("refused");
 });
 
@@ -303,6 +304,49 @@ test("open, the watermark advances only on ordered helper proof and freezes with
   expect(frozen?.watchedThrough).toBe(frozen?.heardAt);
   await Bun.sleep(30);
   expect(await macInFeed()).toEqual(frozen);
+});
+
+test("a ping, a pong or a model answer never moves the watermark, and a hello without ordered proof opens nothing (case voice-ping-watermark)", async () => {
+  // Sent after the frames under test, it is ignored once they were all handled: the socket is ordered.
+  const ignored = () => eventsNamed("mac.ignored").length;
+  const fence = async (socket: WebSocket) => {
+    const before = ignored();
+    send(socket, { type: "fence" });
+    await feedWhen(() => ignored() > before);
+  };
+  const ping = (socket: WebSocket) =>
+    (socket as unknown as { ping: () => void }).ping();
+  const modelAnswer = {
+    id: randomUUID(),
+    status: 0,
+    stderr: "",
+    stdout: "",
+    timedOut: false,
+    type: "llm.output",
+  };
+
+  // A hello without `at` and `lastSeq` (a helper of before protocol 3): an unknown frame. Nothing it or what
+  // follows says vouches for the Mac.
+  const bare = await open();
+  send(bare, { engines: ["claude"], type: "hello" });
+  ping(bare);
+  send(bare, modelAnswer);
+  await fence(bare);
+  expect(mac.live()).toBeNull();
+  expect(await macInFeed()).toBeNull();
+  await closed(bare);
+
+  // A hello a minute ago: the watermark is its `at`, and a ping or a model answer after it moves nothing.
+  const ws = await open();
+  const helloAt = ago(60_000);
+  send(ws, { at: helloAt, engines: ["claude"], lastSeq: 0, type: "hello" });
+  const first = await feedWhen((m) => m !== null);
+  expect(through(first)).toBe(Date.parse(helloAt));
+  ping(ws);
+  send(ws, modelAnswer);
+  await fence(ws);
+  expect(await macInFeed()).toEqual(first);
+  await closed(ws);
 });
 
 test("fresh DB receiving an unapplied hello fails closed in vouchedThrough and unblocks once the event applies", async () => {

@@ -27,7 +27,6 @@
       "sessionOpenSince": null,
       "status": "running",
       "statusSince": "2026-10-13T09:00:00.000Z",
-      "steps": ["obs_000000000005"],
       "title": "Get Gran's watch mended",
       "wait": null,
       "wakesOn": [],
@@ -77,7 +76,6 @@
       "sessionOpenSince": null,
       "status": "waiting",
       "statusSince": "2026-10-14T09:00:00.000Z",
-      "steps": [],
       "title": "Get Gran's watch mended",
       "wait": {
         "isDefault": false,

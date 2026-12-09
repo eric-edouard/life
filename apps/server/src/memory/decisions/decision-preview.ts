@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import type { z } from "zod";
+import { NETWORKS } from "../../sources/networks";
 import { quotedWordsOf, type StoredDraft, sizeWords } from "../draft";
 import { type HisMail, readHisMailTo } from "../draft-send";
-import { needLineOf } from "../needs";
+import { needsShownOf } from "../needs";
 import { doneSeenByOf } from "./agent-question-lines";
 import { planRoleOf } from "./decision-problems";
 import {
@@ -14,10 +15,10 @@ import {
 
 // The decision preview: a decision as his phone shows it, in text, handed to the asking agent before it is asked (any
 // agent's `request_decision`, at the door or the connector, his word of 22 Nov 2026: put yourself in his shoes, then ask
-// whether that is the lightest way to put it) and returned as `shown` on his own card. It mirrors the iOS app (`AskLook.swift`,
-// `AskFullScreenView.swift`, `AskComponents.swift`, `DraftBlock.swift`, `Payment.swift`) without clipping, so the asker
-// reads every word and knows which buttons are hidden or replaced on his phone. `scripts/decision-preview-parity.test.ts`
-// keeps this aligned with Swift.
+// whether that is the lightest way to put it) and returned as `shown` on his own card. It mirrors the iOS app in its order
+// and words (the push, `DecisionNotification.swift`; the card, `AskFullScreenView.swift`, `DraftBlock.swift` and its body,
+// `CardBody.swift` over `CardWords.swift` and `Payment.swift`) without clipping, so the asker reads every word and knows
+// which buttons are hidden or replaced on his phone. `scripts/decision-preview-parity.test.ts` keeps this aligned with Swift.
 
 /** The card's preview, refused in place of its ask until the asker repeats it with `digest` (`askCard`). */
 export class DecisionPreview extends Error {
@@ -161,46 +162,118 @@ function answerLinesOf(ask: z.infer<typeof Ask>) {
   ];
 }
 
-/** Body tile lines in phone order: plan, draft, quick edits, needs, bank app, and footer. */
-function tileLinesOf(
-  ask: z.infer<typeof Ask>,
-  draft: StoredDraft | undefined,
-  isPaymentLookedFor: boolean
-) {
-  const bankApp = bankAppLineOf(ask);
-  const footer = footerLineOf(ask, isPaymentLookedFor);
+/** A chat's network as his phone names it (`Channel.name`). */
+const channelNameOf = (channel: string) =>
+  NETWORKS.find((n) => n.name === channel)?.label ??
+  (
+    { gmail: "Mail", imessage: "iMessage", mail: "Mail" } as Record<
+      string,
+      string
+    >
+  )[channel] ??
+  channel.charAt(0).toUpperCase() + channel.slice(1);
+
+/** The push's limit for a question, cut at a word with "…" (`DecisionNotification.bodyLimit`, `clipped`). */
+const PUSH_BODY_MAX = 110;
+const NEWLINES = /\r?\n/;
+const clippedOf = (text: string, max: number) => {
+  const line = text.split(NEWLINES).join(" ");
+  if (line.length <= max) {
+    return line;
+  }
+  const head = line.slice(0, max - 1);
+  const cut = head.lastIndexOf(" ");
+  return `${(cut > 0 ? head.slice(0, cut) : head).trim()}…`;
+};
+
+/** The push's words under its title: a draft's recipient, network and words, its files and reaction; else the question, clipped (`DecisionNotification.drafted`). */
+const pushBodyOf = (ask: z.infer<typeof Ask>, d: StoredDraft | undefined) =>
+  d
+    ? [
+        `To ${d.to}${d.channel ? ` on ${channelNameOf(d.channel)}` : ""}${d.text ? `: "${d.text}"` : ""}`,
+        ...(d.files ?? []).map((f) => `File ${f.name} (${sizeWords(f.size)})`),
+        ...(d.reaction ? [`Reaction ${d.reaction}`] : []),
+      ].join(" / ")
+    : clippedOf(ask.question, PUSH_BODY_MAX);
+
+/** The plan as one sentence (`PlanSentence`): Life's steps in the first person, his named as his. */
+const planSentenceOf = (plan: NonNullable<z.infer<typeof Ask>["plan"]>) =>
+  plan
+    .map((p) => {
+      const text = `${p.text.charAt(0).toLowerCase()}${p.text.slice(1)}${p.when ? `, ${p.when}` : ""}`;
+      return p.by === "owner" ? `Your part: ${text}.` : `I ${text}.`;
+    })
+    .join(" ");
+
+/**
+ * The needs in the order the card draws them (`needParts`): the drawn QR (the first with its text) with what it asks and,
+ * when that is another amount, what its invoice says, then the needs it doesn't show; else links, events and paid runs,
+ * then amounts, then the rest.
+ */
+function needLinesOf(ask: z.infer<typeof Ask>) {
+  const needs = needsShownOf(ask.needs);
+  const qr = needs.find((n) => n.kind === "qr" && n.payload);
+  if (qr?.kind === "qr") {
+    const account = needs.find((n) => n.kind === "account");
+    const amount = needs.find((n) => n.kind === "amount");
+    const asks = "asks" in qr ? qr.asks : amount?.line;
+    const invoice =
+      "asksOther" in qr && amount ? `; its invoice says ${amount.line}` : "";
+    const payee = account?.kind === "account" && account.holder;
+    return [
+      `QR code from ${qr.source}${asks ? `, asking ${asks}` : ""}${payee ? `, to ${payee}` : ""}${invoice}`,
+      ...needs
+        .filter((n) => n !== qr && n !== account && n !== amount)
+        .map((n) => n.line),
+    ];
+  }
+  const isSpecial = (n: (typeof needs)[number]) =>
+    n.kind === "link" || n.kind === "event" || n.kind === "apify";
   return [
-    ...(ask.plan ?? []).map(
-      (p, i) =>
-        `${i + 1}. ${p.text} (${p.by === "owner" ? "you" : "Life"})${p.when ? `, ${p.when}` : ""}`
-    ),
-    ...(draft ? draftLinesOf(draft) : []),
-    ...(ask.edits?.length
-      ? [`Quick edits: ${ask.edits.map((e) => `[${e}]`).join(" ")}`]
-      : []),
-    ...(ask.needs ?? []).map(needLineOf),
-    ...(bankApp ? [bankApp] : []),
-    ...(footer ? [footer] : []),
-  ];
+    ...needs.filter(isSpecial),
+    ...needs.filter((n) => n.kind === "amount"),
+    ...needs.filter((n) => !isSpecial(n) && n.kind !== "amount"),
+  ].map((n) => n.line);
 }
 
-/** The card as his phone actually renders it, in text (pure when `doneSeenBy` is supplied). */
+/** `context`'s paragraphs beyond what the card already says (`Decision.contextBeyond`). */
+const contextBeyondOf = (context: string, shown: string[]) => {
+  const plain = (t: string) => t.trim().toLowerCase();
+  const said = new Set(shown.map(plain));
+  return context
+    .trim()
+    .split("\n\n")
+    .filter((p) => plain(p) && !said.has(plain(p)))
+    .join("\n\n");
+};
+
+/** The card as his phone renders it, in text, in its order (pure when `doneSeenBy` is supplied). */
 export function decisionShownOf(
   ask: z.infer<typeof Ask>,
   draft: StoredDraft | undefined,
   doneSeenBy: (typeof DONE_SEEN_BY)[number] = doneSeenByOf(ask)
 ) {
-  const isPaymentLookedFor = doneSeenBy === "payment";
-  const tile = tileLinesOf(ask, draft, isPaymentLookedFor);
-  const pushBody = draft
-    ? (draft.reaction ?? draft.text ?? draft.files?.[0]?.name ?? ask.question)
-    : ask.question;
+  const question = ask.question.trim();
+  // A draft's reason comes before its chat; else the question under the title (`leadQuestion`), then the context.
+  const lead = !draft && question && question !== ask.title.trim();
+  const context = draft
+    ? ask.context.trim()
+    : contextBeyondOf(ask.context, [ask.title, question]);
+  const bankApp = bankAppLineOf(ask);
+  const footer = footerLineOf(ask, doneSeenBy === "payment");
   return [
-    `Push: ${ask.title} / ${pushBody}`,
-    `Card: ${ask.question}`,
-    ...(tile.length > 0
-      ? [...tile, `"Why?" opens: ${ask.context}`]
-      : [ask.context]),
+    `Push: ${ask.title} / ${pushBodyOf(ask, draft)}`,
+    `Card: ${ask.title}`,
+    ...(lead ? [question] : []),
+    ...(context ? [context] : []),
+    ...(draft ? draftLinesOf(draft) : []),
+    ...(ask.edits?.length
+      ? [`Quick edits: ${ask.edits.map((e) => `[${e}]`).join(" ")}`]
+      : []),
+    ...needLinesOf(ask),
+    ...(bankApp ? [bankApp] : []),
+    ...(footer ? [footer] : []),
+    ...(ask.plan?.length ? [`Plan: ${planSentenceOf(ask.plan)}`] : []),
     ...answerLinesOf(ask),
   ].join("\n");
 }

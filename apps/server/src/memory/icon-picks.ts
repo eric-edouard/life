@@ -1,12 +1,12 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { appendJsonl, readAppended, readChangeStamp } from "../core/files";
+import { appendJsonl, readAppended } from "../core/files";
 import { isOnline } from "../models/llm";
 import { IconPick, LIFE_ICONS, LifeIconKey } from "../records/life-icon";
 import type { Decision } from "./decisions/life-decisions";
 import {
-  MATTER_BOOK_READS,
   type MatterView,
+  matterBookStampOf,
   matterTextOf,
   readMatterBook,
 } from "./matters/matters";
@@ -224,11 +224,7 @@ export async function pickIconsOnArrival(
   asks: readonly IconItem[]
 ) {
   const seenKey = () =>
-    JSON.stringify([
-      readChangeStamp([...MATTER_BOOK_READS, ICON_PICKS]),
-      dayNow(),
-      asks,
-    ]);
+    JSON.stringify([matterBookStampOf([ICON_PICKS]), dayNow(), asks]);
   const key = seenKey();
   if (key === seenAllPicked || isLocked()) {
     return;

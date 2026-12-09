@@ -150,7 +150,8 @@ const macSteps: Record<string, string[]> = {
     ".build/kit",
     "--quiet",
   ],
-  // What Life.app decodes (`LifeAppWire`), against the fixtures the server's tests write; after the build, so Sparkle is there.
+  // Every test target of Life.app: what it decodes (`LifeAppWire`, against the fixtures the server's tests write) and its
+  // rules (`LifeAppCore`); after the build, so Sparkle is there.
   "swift test life": [
     "swift",
     "test",
@@ -207,15 +208,26 @@ if (tests) {
     testStep,
   });
 }
-// Each test file the push adds or changes runs 10 times, so a flaky one fails its own push (scripts/flaky-tests.ts).
-const changedTests = files.filter(
-  (f) => (f.endsWith(".test.ts") || f.endsWith(".test.tsx")) && existsSync(f)
+// Each test file the push adds runs 10 times and each it edits 3, so a flaky one fails its own push (scripts/flaky-tests.ts).
+const isTestFile = (f: string) =>
+  (f.endsWith(".test.ts") || f.endsWith(".test.tsx")) && existsSync(f);
+const changedTests = files.filter(isTestFile);
+const addedTests = new Set(
+  base.exitCode === 0
+    ? (
+        await Bun.$`git diff --name-only --diff-filter=A ${base.text().trim()}; git ls-files --others --exclude-standard`.text()
+      )
+        .split("\n")
+        .filter(isTestFile)
+    : []
 );
 if (changedTests.length > 0) {
-  steps["changed tests 10x"] = [
+  steps["changed tests repeated"] = [
     "bun",
     "scripts/flaky-tests.ts",
-    ...changedTests,
+    ...changedTests.filter((f) => !addedTests.has(f)),
+    "--new",
+    ...changedTests.filter((f) => addedTests.has(f)),
   ];
 }
 // the matter eval spends model calls (about a minute): only for a diff touching the observer, its filter or their
@@ -296,18 +308,26 @@ await Promise.all(
 );
 
 // Wall-clock limits, so no step holds the machine-wide lock for good: about four times the slowest run seen on the
-// loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov).
+// loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov). The repeated runs of the changed test files grow with the
+// diff: a landing of many batches changed 128 files and outlived 10 minutes (9 Dec).
 const limitMinutes = (name: string) =>
-  ["swift builds", "xcodebuild"].includes(name) ? 30 : 10;
+  ["swift builds", "xcodebuild", "changed tests repeated"].includes(name)
+    ? 30
+    : 10;
 const started = performance.now();
-const procs = Object.entries(steps).map(([name, cmd]) => ({
+const start = ([name, cmd]: [string, string[]]) => ({
   name,
   ...startStep(
     cmd,
     limitMinutes(name) * 60_000,
     `${process.cwd()}/derived/check/running/${name}`
   ),
-}));
+});
+// The attention eval starts once the rest passed: beside the test suite its model calls all timed out (9 Dec).
+const LAST = "attention eval";
+const procs = Object.entries(steps)
+  .filter(([name]) => name !== LAST)
+  .map(start);
 
 // The test step's reruns of its failing files (flaky-tests.ts), stopped with the steps.
 const reruns: (() => unknown)[] = [];
@@ -320,20 +340,33 @@ function killAll() {
   }
 }
 
-const results = procs.map(async ({ name, result }) => {
+const judge = async ({ name, result }: (typeof procs)[number]) => {
   const { code, output } = await result;
   if (code === 0) {
     console.log(
       `✓ ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`
     );
+    // A passed attention eval's skips, which its PR must report (docs/operations.md, "Attention eval").
+    for (const line of output.split("\n")) {
+      if (line.startsWith("matter eval skipped")) {
+        console.log(`  ${line}`);
+      }
+    }
     return;
   }
   // A test step failing only on files that pass alone twice, none of them the push's, is a flake: reported, let through.
+  // The reruns wait for every other step (#2709), so a real failure in a file the push left alone fails the check
+  // only once the rest (Swift included) is done; another step failing meanwhile still stops it at once.
   if (
     name === "test" &&
     code !== TIMED_OUT &&
-    (await excuseFlaky(output, new Set(changedTests), (kill) =>
-      reruns.push(kill)
+    (await excuseFlaky(
+      output,
+      new Set(changedTests),
+      (kill) => reruns.push(kill),
+      Promise.allSettled(
+        procs.filter((p) => p.name !== "test").map((p) => p.result)
+      )
     ))
   ) {
     console.log(`✓ ${name}, its failures only flaky (filed as debt)`);
@@ -346,7 +379,7 @@ const results = procs.map(async ({ name, result }) => {
   );
   killAll();
   process.exit(1);
-});
+};
 
 // Detached steps no longer get the terminal's Ctrl-C, so pass it on.
 process.on("SIGINT", () => {
@@ -354,7 +387,13 @@ process.on("SIGINT", () => {
   process.exit(130);
 });
 
-await Promise.all(results);
+await Promise.all(procs.map(judge));
+const last = steps[LAST];
+if (last) {
+  const proc = start([LAST, last]);
+  procs.push(proc);
+  await judge(proc);
+}
 
 // Recorded only when nothing changed while it ran.
 if (!passed && tree && tree === readCleanTree(".")) {

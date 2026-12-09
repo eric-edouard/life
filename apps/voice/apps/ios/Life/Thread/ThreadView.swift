@@ -261,14 +261,6 @@ private struct EntryView: View {
     @State private var wasLive = false
     /// Its words streamed in on screen: the settled answer takes their place without arriving again.
     @State private var wasStreamed = false
-    /// Its answer read into parts once: another turn's streamed word redraws this one, which needn't read it again.
-    @State private var parsed: (answer: String, parts: [AnswerPart])?
-
-    private func parts(of answer: String) -> [AnswerPart] {
-        if let parsed, parsed.answer == answer { return parsed.parts }
-        return AnswerPart.parts(of: answer)
-    }
-
     private var underWay: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.running == true } }
 
     private func line(of work: ThreadWireEntry.Handed) -> (Double, String?) {
@@ -299,7 +291,8 @@ private struct EntryView: View {
     }
 
     var body: some View {
-        // Read here, not by the thread: a streamed word redraws its own turn, never the whole timeline.
+        // Read here, not by the thread: `live` changes only as an ask starts or ends, and a streamed word changes this
+        // entry's own `LiveAnswer`, so it redraws this turn alone.
         let live = thread.live[entry.id]
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if let live, case let words = live.words.filter({ !$0.isEmpty }), !words.isEmpty {
@@ -318,7 +311,7 @@ private struct EntryView: View {
                 }
                 .frame(maxWidth: .infinity).appears(Motion.arrives)
             } else if let answer = entry.answer {
-                AnswerView(parts: parts(of: answer), actions: actions, arrives: wasLive && !wasStreamed)
+                AnswerView(parts: AnswerPart.parts(of: answer), actions: actions, arrives: wasLive && !wasStreamed)
                     // A long press selects his words in place; his reaction is in the selection's menu.
                     .selectionMenu { _ in
                         [
@@ -353,9 +346,6 @@ private struct EntryView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onChange(of: live != nil, initial: true) { if live != nil { wasLive = true } }
-        .onChange(of: entry.answer, initial: true) { _, answer in
-            parsed = answer.map { ($0, AnswerPart.parts(of: $0)) }
-        }
         .onChange(of: live?.words.contains { !$0.isEmpty } == true, initial: true) { _, hasWords in
             if hasWords { wasStreamed = true }
         }

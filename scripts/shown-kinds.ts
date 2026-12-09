@@ -90,7 +90,7 @@ export const drawnAs: Record<string, RegExp> = {
   "decision group: agent question": /\bAskFullScreenView\(/,
   "decision group: at organization": /\.atOrganization\b/,
   "decision group: contacts card": /case \.contactsCard\b/,
-  "decision group: ending": /case \.ending:/,
+  "decision group: ending": /case [^:\n]*\.ending[,:]/,
   "decision group: name": /\.personOrName\b/,
   "decision group: new matter": /case \.newMatter:/,
   "decision group: same person": /\.samePerson\b/,

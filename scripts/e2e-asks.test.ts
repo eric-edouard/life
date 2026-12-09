@@ -57,6 +57,7 @@ interface Read {
   decisions?: { ref: string }[];
   items?: (Ask & { id?: unknown })[];
   kind?: string;
+  opening?: { asks?: Ask[] };
   without?: string[];
 }
 
@@ -84,25 +85,30 @@ const readFixture = (path: string): Read => {
   };
 };
 
-/** The asks a step's thread read holds, by ref. */
-const threadAsksOf = (thread: string | undefined) =>
-  new Set(
-    (thread ? (readFixture(thread).items ?? []) : [])
+/** The asks a step's thread read holds, by ref: its items' and its opening's (as the phone's `ThreadRead.asks`). */
+const threadAsksOf = (thread: string | undefined) => {
+  const read = thread ? readFixture(thread) : {};
+  return new Set(
+    [...(read.items ?? []), ...(read.opening?.asks ?? [])]
       .filter((i) => i.kind === "ask")
       .map((i) => i.ref)
   );
+};
 
-/** The asks a person's or organization's read names (none for any other read). */
-const personAsksOf = (path: string) => {
+/** The asks a person's, organization's or matter's read names (none for any other read). */
+const pageAsksOf = (path: string, tool: string) => {
   const read = readFixture(path);
-  return read.kind === "person" || read.kind === "organization"
+  return read.kind === "person" ||
+    read.kind === "organization" ||
+    tool === "read_matter"
     ? (read.decisions ?? []).map((d) => d.ref)
     : [];
 };
 
-// A person's page lists his open asks about them by ref (`PersonRead.asks`, from its `decisions`) and draws each from
-// the thread's read (`LifeStore.asks.ask`): a scenario that opens a person reads its asks in its own thread (#2392's P1).
-test("every ask a scenario's person read names is in that step's thread read", () => {
+// A person's or a matter's page lists his open asks on it by ref (`PersonRead.asks`, a matter's `decisions`) and draws
+// each from the thread's read (`LifeStore.asks.ask`): a scenario that opens one reads its asks in its own thread
+// (#2392's P1).
+test("e2e-matter-asks-in-thread (#2694): every ask a scenario's person or matter read names is in that step's thread read", () => {
   const missing: string[] = [];
   for (const file of new Glob("*.json").scanSync(SCENARIOS)) {
     const scenario: { steps?: { reads?: Record<string, string> }[] } =
@@ -110,8 +116,8 @@ test("every ask a scenario's person read names is in that step's thread read", (
     for (const { reads = {} } of scenario.steps ?? []) {
       const inThread = threadAsksOf(reads.read_thread);
       missing.push(
-        ...Object.values(reads).flatMap((path) =>
-          personAsksOf(path)
+        ...Object.entries(reads).flatMap(([tool, path]) =>
+          pageAsksOf(path, tool)
             .filter((ref) => !inThread.has(ref))
             .map(
               (ref) =>

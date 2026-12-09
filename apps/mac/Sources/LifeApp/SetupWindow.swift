@@ -1,4 +1,5 @@
 import AppKit
+import LifeAppCore
 import LifeAppWire
 import Observation
 import ServiceManagement
@@ -84,21 +85,6 @@ struct SetupView: View {
     case .address: AddressStep(setup: setup)
     }
   }
-}
-
-/// The ten steps of setup, in the order he meets them, each drawn by its own view (`SetupSteps.swift`) and skipped once
-/// its answer is known.
-enum SetupStep: String, CaseIterable {
-  case computer
-  case you
-  case ai
-  case langs
-  case sources
-  case messaging
-  case far
-  case backup
-  case phone
-  case address
 }
 
 /// The setup's whole state: his answers, each flow's lines, what this Mac and the helper say, and the step he is on. The
@@ -346,10 +332,7 @@ final class Setup {
   var live: [SetupStep] { SetupStep.allCases.filter { !isKnown($0) } }
 
   /// The step shown: the one he reached, or, once its answer is known, the next one still unanswered.
-  var step: SetupStep {
-    guard let at = SetupStep.allCases.firstIndex(of: current) else { return live.first ?? .phone }
-    return SetupStep.allCases[at...].first { live.contains($0) } ?? live.first ?? .phone
-  }
+  var step: SetupStep { SetupStep.shown(reached: current, live: live) }
 
   /// Whether he has a step to go back to.
   var canGoBack: Bool {
@@ -370,8 +353,7 @@ final class Setup {
   func back() { move(-1) }
 
   private func move(_ by: Int) {
-    guard let at = live.firstIndex(of: step) else { return }
-    keep(live[min(max(at + by, 0), live.count - 1)])
+    if let next = SetupStep.moved(from: step, by: by, live: live) { keep(next) }
   }
 
   private func keep(_ step: SetupStep) {
@@ -407,14 +389,13 @@ final class Setup {
 
   /// The range "How far back" would read from: Life's pick from the server until he picks another.
   var farPicked: Integration.HowFarBack.Choice? {
-    guard let choices = aiIntegration?.howFarBack?.choices, !choices.isEmpty else { return nil }
-    return choices.first { $0.from == far } ?? choices.first { $0.pick == true } ?? choices[0]
+    aiIntegration?.howFarBack?.choice(for: far)
   }
 
   /// The sources and messaging apps that already hold something, and what: the tile above the ranges.
   var holdingSources: [Integration] {
     supervisor.integrations.filter {
-      ($0.group == "sources" || $0.group == "messaging") && $0.isOn && $0.holds != nil
+      ($0.group == .sources || $0.group == .messaging) && $0.isOn && $0.holds != nil
     }
   }
 

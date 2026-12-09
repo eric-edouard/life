@@ -229,7 +229,7 @@ test("the auto-add permission sets an add's title, named list, due and section o
   }
 });
 
-test("with the actions output off, a change is refused before anything is recorded", async () => {
+test("with the to-do list off, a change is refused before anything is recorded", async () => {
   const on = settings().todoList;
   const ledger = () => (existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "");
   const before = ledger();

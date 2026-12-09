@@ -5,7 +5,7 @@ import { payments } from "../../payments/backend";
 import { InstructionId, isoDateTime } from "../../records/fields";
 import { StoredDraft } from "../draft";
 import { MEMORY } from "../memory-files";
-import { accessOf, amountOf, type Need } from "../needs";
+import { accessOf, amountOf, isQrAskingOtherOf, type Need } from "../needs";
 import { isDay, time, wall, when } from "../zones";
 import { Ask, type DONE_SEEN_BY } from "./decision-request";
 
@@ -118,10 +118,12 @@ export const SendFailed = Sent.omit({ kind: true })
       .optional(),
   })
   .strict();
-/** What his answer's `adds` option did (`addEventByHisWord`): the calendar event written (`eventId`), or `error` when it failed or never finished. Written once, never retried. */
+/** What his answer's `adds` option did (`addEventByHisWord`): the calendar event written (`eventId`, in `calendar` of `account`, where his Undo removes it), or `error` when it failed or never finished. Written once, never retried. */
 export const Added = z
   .object({
+    account: z.string().min(1).optional(),
     at: isoDateTime,
+    calendar: z.string().min(1).optional(),
     error: z.string().min(1).optional(),
     eventId: z.string().min(1).optional(),
     id: AgentQuestionId,
@@ -190,12 +192,13 @@ export const Delivered = z
     verdict: z.enum(["deliver", "hold", "send_back"]),
   })
   .strict();
-/** His Undo of his answer (`undoAnswer`, host): the answer is void and the card open again; `unsent`, the sent message Life deleted for everyone first. */
+/** His Undo of his answer (`undoAnswer`, host): the answer is void and the card open again; `unsent`, the sent message Life deleted for everyone first; `removed`, the calendar event it removed first. */
 export const AnswerWithdrawn = z
   .object({
     at: isoDateTime,
     id: AgentQuestionId,
     kind: z.literal("answer-withdrawn"),
+    removed: z.string().min(1).optional(),
     schemaVersion: z.literal(DECISIONS_VERSION),
     unsent: z.string().min(1).optional(),
   })
@@ -318,6 +321,17 @@ export type AgentQuestion = Asked & {
   withdrawn?: Withdrawn;
 };
 
+/** An act's outcome line as the proof and a closed card show it: when, and its error or what it made, without its line's bookkeeping. */
+export const shownOutcomeOf = <L extends { at: string; error?: string }>(
+  line: L | undefined,
+  made: "eventId" | "runId" | null
+) =>
+  line && {
+    at: line.at,
+    ...(line.error ? { error: line.error } : {}),
+    ...(made && made in line ? { [made]: line[made as keyof L] } : {}),
+  };
+
 /** Life's outcome as his card and app show it: its state and Life's words for it; when seen, `paid` (the card's amount, which the look matched exactly, and `seenAt`, when Life saw it); null when Life looked for nothing. */
 export function doneSeenShownOf(l?: DoneSeen, needs?: readonly Need[]) {
   if (!l) {
@@ -357,13 +371,14 @@ function maybeLineOf(l: DoneSeen) {
   return `Is it your transfer${l.payee ? ` to ${l.payee}` : ""}${day ? ` on ${day}${at}` : ""}? Tap I've paid`;
 }
 
-/** How Life sees `d`'s step done now: `payment` while payments are on (amendment 1: a card with no channel to look in is `tap`), `access` while the permissions helper is there to check the Mac, else `tap`. */
+/** How Life sees `d`'s step done now: `payment` while payments are on and its code asks no other amount than its own (amendment 1: a card with no channel to look in is `tap`), `access` while the permissions helper is there to check the Mac, else `tap`. */
 export const doneSeenByOf = (
   d: Pick<AgentQuestion, "doneSeenBy" | "needs">
 ): (typeof DONE_SEEN_BY)[number] =>
   (d.doneSeenBy === "payment" &&
     payments() &&
     amountOf(d.needs) &&
+    !isQrAskingOtherOf(d.needs) &&
     "payment") ||
   (d.doneSeenBy === "access" &&
     permissionsHelperPath() &&

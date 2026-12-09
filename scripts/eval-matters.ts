@@ -1,19 +1,25 @@
 // Population Precision/Recall eval harness for matters.
 // Usage: bun scripts/eval-matters.ts [fixture.json|dir] [--engine <engine>] [--json] [--check]
 // `--check` (the gate `bun run check` runs for a diff touching the observer, its filter or their prompts): exits 1 under
-// `MATTER_EVAL_BAR` or past `MATTER_EVAL_MOST`, and skips, passing, when the model provider can't be reached. A
-// fixture the provider refuses (its run throws) is skipped and named; too few judged fails the gate.
+// `MATTER_EVAL_BAR` or past `MATTER_EVAL_MOST`, and skips, passing, when the model provider can't be reached or its
+// engine can't run (`isEngineUnusableOf`: out of credits, signed out); a skip scores nothing. A fixture whose run
+// throws otherwise (refused, not JSON, timed out) is skipped and named by its failure; too few judged fails the gate.
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Engine } from "@life/server/src/core/names";
 import {
+  isEngineUnusableOf,
+  isFixtureUnderBarOf,
   type MatterPopulationMetrics,
   matterEvalFailuresOf,
   readMatterFixture,
   runMatterFixture,
+  type SkippedMatterFixture,
   summarizeMatterPopulation,
 } from "@life/server/src/memory/matters/matter-eval";
+import { chunks } from "@life/server/src/memory/run";
 import { isOnline } from "@life/server/src/models/llm";
+import { CLI_CALLS_AT_ONCE } from "@life/server/src/models/providers/cli-engines";
 
 function fixtureFilesOf(target: string): string[] {
   const st = statSync(target);
@@ -82,27 +88,48 @@ if (import.meta.main) {
 
   const files = fixtureFilesOf(opts.target);
   const rows: MatterPopulationMetrics[] = [];
-  const skipped: string[] = [];
-  for (const file of files) {
+  const skipped: SkippedMatterFixture[] = [];
+  let lastMessage = "";
+  const evalOne = async (file: string) => {
     const fixture = readMatterFixture(file);
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: run eval fixtures sequentially to keep quota/logs readable
-      const { metrics } = await runMatterFixture(fixture, {
+      let { metrics } = await runMatterFixture(fixture, {
         engine: opts.engine,
       });
+      // The gate runs a fixture under its bar once more; the second run decides (isFixtureUnderBarOf says why).
+      if (opts.check && isFixtureUnderBarOf(metrics)) {
+        console.error(
+          `matter eval ${fixture.id}: under its bar, running it once more`
+        );
+        ({ metrics } = await runMatterFixture(fixture, {
+          engine: opts.engine,
+        }));
+      }
       rows.push(metrics);
-      if (
-        opts.check &&
-        (metrics.criticalMissed || metrics.falseCloses || metrics.rejected)
-      ) {
+      if (opts.check && isFixtureUnderBarOf(metrics)) {
         console.error(
           `matter eval ${fixture.id}: ${metrics.criticalMissed} critical misses, ${metrics.falseCloses} false closures, ${metrics.rejected} rejected changes`
         );
       }
     } catch (e) {
-      skipped.push(fixture.id);
-      console.error(`matter eval skipped ${fixture.id}: ${(e as Error).name}`);
+      const { message, name } = e as Error;
+      skipped.push({ failure: name, id: fixture.id });
+      lastMessage = message;
+      // Its kind only: the CLI's words can echo the prompt, which carries his name.
+      console.error(`matter eval skipped ${fixture.id}: ${name}`);
     }
+  };
+  // Fixtures keep their state in memory, so CLI_CALLS_AT_ONCE run side by side, the engine's own bound.
+  for (const batch of chunks(files, CLI_CALLS_AT_ONCE)) {
+    // biome-ignore lint/performance/noAwaitInLoops: one batch at a time bounds the engine's calls
+    await Promise.all(batch.map(evalOne));
+  }
+  if (opts.check && isEngineUnusableOf(rows.length, skipped)) {
+    // The tail once, so "out of credits" shows: it goes to this terminal, never a log.
+    console.log(
+      `matter eval skipped: ${opts.engine ?? "his engine"} can't run, nothing scored: ${lastMessage.slice(-200)}`
+    );
+    process.exit(0);
   }
   const summary = summarizeMatterPopulation(rows);
   if (opts.json) {

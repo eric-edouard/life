@@ -340,6 +340,7 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
       extract: await import("../memory/extract"),
       gather: await import("../memory/gather"),
       icons: await import("../memory/icon-picks"),
+      log: await import("../core/log"),
       matterSituations: await import("../memory/matters/matter-situations"),
       matters: await import("../memory/matters/matters"),
       models: await import("../models/llm"),
@@ -356,10 +357,12 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
     order.push(`${name}:${lock.isLocked() ? "locked" : "free"}`);
     return Promise.resolve({ failed: 0, items: 0 } as never);
   };
+  const logged = spyOn(mods.log, "log");
   const spies = [
     spyOn(mods.settings, "settings").mockReturnValue({
       desk: {},
       engine: "claude",
+      sources: [],
     } as never),
     spyOn(mods.who, "readPeople").mockResolvedValue({} as never),
     spyOn(mods.gather, "gather").mockResolvedValue({ failed: [] } as never),
@@ -373,9 +376,16 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
       at("held")
     ),
     spyOn(mods.sweep, "sweepMatters").mockImplementation(() => at("sweep")),
-    spyOn(mods.matters, "readMatterRecords").mockImplementation(() =>
-      at("read records")
-    ),
+    spyOn(mods.matters, "readMatterRecords").mockImplementation(() => {
+      at("read records");
+      return Promise.resolve({} as never);
+    }),
+    // The icons read the book from the records the night already read, never a second read.
+    spyOn(mods.matters, "liveMatterBook").mockImplementation(() => {
+      at("book from records");
+      return [];
+    }),
+    logged,
     spyOn(mods.matters, "readMatterBookAndRecords").mockImplementation(() => {
       at("read book");
       return Promise.resolve({
@@ -406,12 +416,18 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
       "read book:free",
       "sweep:free",
       "read records:locked",
-      "read book:locked",
+      "book from records:locked",
       // The open asks, for their icons and lines.
       "read records:locked",
       "icons:locked",
       "situations:locked",
     ]);
+    // The records and the icons' book were read cleanly: no error logged for either.
+    const failedSteps = logged.mock.calls
+      .filter(([event]) => event === "run.error")
+      .map(([, line]) => (line as { step?: string }).step);
+    expect(failedSteps).not.toContain("memory.matter-records");
+    expect(failedSteps).not.toContain("memory.icons");
     expect(lock.isLocked()).toBe(false);
   } finally {
     for (const spy of spies) {

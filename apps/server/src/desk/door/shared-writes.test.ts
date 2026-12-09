@@ -44,8 +44,8 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
   change_todo_item: { connector: "2288cfbbbba46acf", door: "268cecdd2a8f186a" },
   correct_memory: { connector: "5b3d70c7bc2fa59b", door: "e5a11272f086b93a" },
   delete_from_memory: {
-    connector: "5c0821f5cbaf236e",
-    door: "8982baa6f018be5c",
+    connector: "29b2af3700d38aa7",
+    door: "62eea15d35112484",
   },
   record_instruction: {
     connector: "bc70ce9a6889a959",

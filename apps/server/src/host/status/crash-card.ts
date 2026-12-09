@@ -3,15 +3,20 @@ import type { LogEvent } from "../../core/log";
 import { type Card, firstOf } from "./card";
 
 // The status card "Crashes": Life's helpers crashing (`main`'s catch, host/cli.ts, logs each as a `run.error` of step
-// `crash`). Red on a crash loop now ("looping"), amber after one earlier in the day ("looped") or any crash. The tick's
+// `crash`), and a desk tick's step failing (`runSteps`, logged once per failure, of step `desk.tick.<name>`). Red on a crash loop now ("looping"), amber after one earlier in the day ("looped") or any crash. The tick's
 // alert (`redCards`) takes either, keyed to the loop's own day (`alertKeyOf`), so a loop between two ticks is mailed once.
 
 type ErrorLine = Pick<LogEvent, "at" | "kind" | "step"> & {
   command?: unknown;
 };
 
-/** A helper's crash: its log line. */
-const isCrash = (e: ErrorLine) => e.kind === "run.error" && e.step === "crash";
+/** The prefix of a desk tick step's name in its error line (`runSteps`). */
+export const TICK_STEP = "desk.tick.";
+
+/** A helper's crash, or a desk tick's step failing: its log line. */
+const isCrash = (e: ErrorLine) =>
+  e.kind === "run.error" &&
+  (e.step === "crash" || e.step.startsWith(TICK_STEP));
 /** This many crashes within half an hour (the nightly tick's beat) are a crash loop. */
 const CRASH_LOOP_AT = 5;
 const CRASH_LOOP_MS = 30 * MIN;

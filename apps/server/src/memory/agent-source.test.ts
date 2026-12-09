@@ -7,7 +7,7 @@ import { LedgerEntry } from "../records/ledger-entry";
 import { KEEP_AT } from "../records/unit";
 import { action } from "../test-data/record-fixtures";
 import { newestAgent, readAgent } from "./agent-source";
-import { importanceOf } from "./episodes";
+import { importanceOf } from "./episode-reply";
 import { LEDGER } from "./memory-files";
 import { messageUnits } from "./units";
 import { chatLines } from "./words";

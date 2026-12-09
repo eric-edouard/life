@@ -358,7 +358,8 @@
           "kind": "qr",
           "line": "QR code from their WhatsApp of Tue: 00020101021229370016A00000067701011101130066812345678530376454074500.005802TH6304ABF1",
           "payload": "00020101021229370016A00000067701011101130066812345678530376454074500.005802TH6304ABF1",
-          "source": "their WhatsApp of Tue"
+          "source": "their WhatsApp of Tue",
+          "asks": "4,500 THB"
         }
       ],
       "options": [
@@ -390,7 +391,7 @@
       "clips": [],
       "context": "Blue Reef holds the December place until the deposit is in.",
       "deadline": "2026-11-23T17:00:00",
-      "doneSeenBy": "payment",
+      "doneSeenBy": "tap",
       "group": "agent question",
       "likelyPeople": [],
       "links": [],
@@ -417,7 +418,9 @@
           "kind": "qr",
           "line": "QR code from their WhatsApp of Tue: 00020101021229370016A00000067701011101130066812345678530376454074800.005802TH63049282",
           "payload": "00020101021229370016A00000067701011101130066812345678530376454074800.005802TH63049282",
-          "source": "their WhatsApp of Tue"
+          "source": "their WhatsApp of Tue",
+          "asks": "4,800 THB",
+          "asksOther": true
         }
       ],
       "options": [

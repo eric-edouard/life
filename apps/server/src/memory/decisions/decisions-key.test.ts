@@ -4,7 +4,7 @@ import { realTime } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { changeSetting, setSettings } from "../../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as voices from "../../sources/voice-server/voice-speakers";
+import * as voices from "../../sources/voice-server/voice-server-speakers";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lock from "../memory-lock";
 import { projectSituationPath } from "../situation-parts";

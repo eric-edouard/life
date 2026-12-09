@@ -17,6 +17,7 @@ import {
   isEventDeleted,
   projectMatterEvents,
   readMatterLog,
+  recordInstantsNow,
   uncarriedOpenMattersOf,
 } from "./matter-events";
 import { matterNowOfLegacy, rawRefOfLegacy } from "./matter-legacy";
@@ -35,11 +36,13 @@ export type CarriedBy = Exclude<MatterEvent["by"], "owner">;
 /** His pin on a matter's field, as the log's `pin` event holds it. */
 export type MatterPin = Extract<MatterEvent, { kind: "pin" }>["pin"];
 
-/** A desk wait (`AgentWait`) as a matter's watch: its message and payment filters (up to five), else none. Pure. */
+/**
+ * A desk wait (`AgentWait`) as a matter's watch: its message and payment filters (up to five), else none; never its
+ * deadline, which stays the assignment's (`wait_until`: one deadline). Pure.
+ */
 export function watchOfWait(wait: {
   events: readonly WaitFilter[];
   reason: string;
-  until?: string | null;
 }) {
   const triggers = wait.events
     .filter((f) => !f.channels?.includes("places"))
@@ -49,7 +52,6 @@ export function watchOfWait(wait: {
     ends: false,
     expects: wait.reason,
     triggers,
-    ...(wait.until ? { until: wait.until } : {}),
   });
   return triggers.length > 0 && parsed.success ? parsed.data : undefined;
 }
@@ -416,8 +418,9 @@ export function appendMatterAsEvents(
 ): { events: MatterEvent[]; outcome: CarryOutcome } {
   const file = o.file ?? MATTER_LOG;
   const existing = loggedEventsOf(m.id, file, o.d ?? deletionsNow());
+  const instants = recordInstantsNow();
   const nowOf = (events: readonly MatterEvent[]) =>
-    projectMatterEvents(events, () => undefined).matters[0];
+    projectMatterEvents(events, instants).matters[0];
   const logged = nowOf(existing);
   if (!(logged || o.isTouched || isAdmittedOf(m))) {
     return {
@@ -441,7 +444,7 @@ export function appendMatterAsEvents(
       return { events: [], outcome: "uncarried" };
     }
   }
-  const written = appendCarriedEvents(existing, carried, file);
+  const written = appendCarriedEvents(existing, carried, instants, file);
   return { events: written, outcome: written.length ? "written" : "unchanged" };
 }
 
@@ -460,7 +463,8 @@ export function carryLegacyMarks(
 ) {
   const file = o.file ?? MATTER_LOG;
   const existing = loggedEventsOf(m.id, file, o.d ?? deletionsNow());
-  const [logged] = projectMatterEvents(existing, () => undefined).matters;
+  const instants = recordInstantsNow();
+  const [logged] = projectMatterEvents(existing, instants).matters;
   if (!logged) {
     return [];
   }
@@ -470,7 +474,7 @@ export function carryLegacyMarks(
   addReading(legacy, logged, add, "model");
   addPins(marksOf(legacy), logged, add);
   addNotified(legacy, logged, add);
-  return appendCarriedEvents(existing, out, file);
+  return appendCarriedEvents(existing, out, instants, file);
 }
 
 /** Every line of `file` that parses as JSON, in order; none when it is missing. */

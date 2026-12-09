@@ -26,8 +26,8 @@ export async function visits(q: VisitsQuery, timeoutS?: number) {
     )
   );
   return Stays.parse(
-    await call(`/visits?${query}`, timeoutS).catch((e: { status?: number }) =>
-      e.status === 404 ? [] : Promise.reject(e)
+    await call(`/visits?${query}`, { timeoutS }).catch(
+      (e: { status?: number }) => (e.status === 404 ? [] : Promise.reject(e))
     )
   );
 }

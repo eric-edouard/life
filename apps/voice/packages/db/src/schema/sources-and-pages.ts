@@ -140,7 +140,7 @@ export interface TimelineFacts {
   unanalyzed: [string, string][];
 }
 
-// The raw backup in the bucket (backup.ts, rebuild P7): each pack once, by content, and the phone's
+// The raw backup in the bucket (backup.ts; docs/sync.md, "Who owns what"): each pack once, by content, and the phone's
 // last source.sqlite snapshots (name = their UTC date). Nothing reads these but a restore. Beside
 // them, one row for the latest restic snapshot (restic.ts), its columns read differently: `key`
 // `restic/<snapshot id>`, `sha256` the snapshot id, `name` the Mac's local date it was taken,

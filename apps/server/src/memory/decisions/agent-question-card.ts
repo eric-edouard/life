@@ -29,7 +29,13 @@ export const decisionOfAgentQuestion = (
 ) => ({
   ask: d.ask ?? null,
   changed: d.changed ?? null,
-  doneSeen: doneSeenShownOf(d.doneSeen, d.needs),
+  // A `maybe` Life no longer looks for (its code came to ask another amount, or payments went off) is no longer put to him.
+  doneSeen: doneSeenShownOf(
+    d.doneSeen?.state === "maybe" && doneSeenByOf(d) === "tap"
+      ? undefined
+      : d.doneSeen,
+    d.needs
+  ),
   doneSeenBy: doneSeenByOf(d),
   edits: d.edits ?? null,
   gathered: d.gathered ?? null,

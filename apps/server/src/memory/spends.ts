@@ -161,6 +161,8 @@ export interface TurnSpent {
   /** What its provider billed for its models (pi on OpenRouter); null on a plan's runtime, or a run that came without it. */
   cost_usd: number | null;
   ended_at: string;
+  /** Its desk id: turns of one assignment in the order they started. */
+  id: number;
   model: string | null;
   /** Its session's runtime: who ran a turn from before `turn.model`. */
   runtime: string | null;
@@ -172,7 +174,11 @@ export interface TurnSpent {
 }
 
 /** What a turn cost: billed (its dollars, or not reported without them), else equivalent at its model's list price. */
-const turnCostOf = (t: TurnSpent, isBilled: boolean, tokens: Tokens | null) => {
+const turnCostOf = (
+  t: Omit<TurnSpent, "id">,
+  isBilled: boolean,
+  tokens: Tokens | null
+) => {
   if (isBilled) {
     return t.cost_usd === null
       ? { reported: false }
@@ -188,7 +194,7 @@ const turnCostOf = (t: TurnSpent, isBilled: boolean, tokens: Tokens | null) => {
  * billed when its provider is (pi on OpenRouter: its dollars, or not reported without them), else equivalent at its
  * model's list price; one with no model, or no usage, has none.
  */
-export function spendOfTurn(t: TurnSpent): Spend {
+export function spendOfTurn(t: Omit<TurnSpent, "id">): Spend {
   const isUsed = t.tokens_in !== null || t.tokens_out !== null;
   const tokens: Tokens = {
     cached: t.tokens_cached ?? 0,
@@ -214,7 +220,7 @@ export function spendOfTurn(t: TurnSpent): Spend {
  * A turn's spends: its models' (`spendOfTurn`), and its web searches' apart when it ran on a billed runtime (pi) and
  * searched, or a search came without its price (not reported, never guessed).
  */
-export function spendsOfTurn(t: TurnSpent): Spend[] {
+export function spendsOfTurn(t: Omit<TurnSpent, "id">): Spend[] {
   const model = spendOfTurn(t);
   if (model.basis !== "billed" || t.tokens_in === null || t.search_usd === 0) {
     return [model];

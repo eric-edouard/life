@@ -693,7 +693,7 @@ extension Decision {
             return "Add: it goes in your calendar with these reminders."
         }
         if options.contains(where: { $0.runs == true }) { return "I search once and stop at the limit." }
-        if isPaymentLookedFor {
+        if doneSeenBy == .payment {
             if doneSeen?.state == .maybe, let line = doneSeen?.line { return line }
             return "I watch your bank and close this when the transfer shows."
         }

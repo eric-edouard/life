@@ -78,7 +78,7 @@ export async function desk() {
       process.exit(1);
     }
   }, MIN);
-  // A tick that throws crashes the helper, as the loop did; the supervisor starts it again.
+  // A tick that throws (a guard step, `runSteps`) crashes the helper; the supervisor starts it again.
   tickOnWrites((isPollDue) => {
     since = performance.now();
     return tick(d, isPollDue).catch((error: unknown) => {

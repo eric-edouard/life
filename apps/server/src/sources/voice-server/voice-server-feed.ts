@@ -9,7 +9,7 @@ import type { Store } from "./voice-store";
 import { parseTurnRef } from "./voice-turns";
 
 // Recorded conversations from the voice server's change feed (GET /changes), read with the owner's device token
-// (VOICE_TOKEN in .env). Reads only (the one read by POST is /search), except through `writeVoiceServer`: `forward` (his explicit corrections), `answerNamingQueue` (his voice answers) and `notifyPhone` (a push, `voice-server-push.ts`). The feed is a gap-free cursor (a seq, maybe marked `.<seq>`, kept as given): `since=0` is the whole archive, then each
+// (VOICE_TOKEN in .env). Reads through `call` (reads by POST: /search, /voice-notes/transcript); every write through `writeVoiceServer`, the closed list `VOICE_SERVER_WRITES`. The feed is a gap-free cursor (a seq, maybe marked `.<seq>`, kept as given): `since=0` is the whole archive, then each
 // page's `cursor`. Life folds every page into a small local store (derived/watch/voice.sqlite: the conversations, and
 // for every turn only who spoke, when, and when the feed brought it, never its text; plus the hearing's marks) and builds
 // units from that store.
@@ -230,7 +230,9 @@ export function apply(store: Store, page: Page, seen = clock().toISOString()) {
 export async function poll(store: Store, wait: number) {
   const since = readCursor(store);
   const page = Page.parse(
-    await call(`/changes?since=${since}&wait=${wait}`, wait + WAIT_MARGIN_S)
+    await call(`/changes?since=${since}&wait=${wait}`, {
+      timeoutS: wait + WAIT_MARGIN_S,
+    })
   );
   // Before the page is folded in. A turn the voice server re-sends is not news; one it only now marks as his (it identifies the
   // owner late) is. A new turn with no speaker at all may be his too (a low-confidence ask, apps/server/src/host/hear.ts).

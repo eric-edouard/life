@@ -127,7 +127,8 @@ export const Settings = z
      * `/Applications/Claude.app`. Two Claude apps share one bundle id, so it is named by path (22 Nov 2026).
      * `claudeLogin`: the Claude Code login his own agents' Claude sessions run on (`CLAUDE_CONFIG_DIR`, as T3's provider
      * instances point theirs), and the account it must be signed in as: on another, or signed out, no Claude session
-     * starts (`readClaudeBlock`). Left out, Claude Code's default login (`~/.claude`).
+     * starts (`readClaudeBlock`); his Claude app then neither lists nor opens them (`isDeskInHisClaudeApp`). Left out,
+     * Claude Code's default login (`~/.claude`).
      * `webSearch`: the providers `web_search` asks, in order, for an agent of his own Life on pi (`web-search/`); one
      * whose key his environment lacks is skipped. Left out, Life's chain (`WEB_SEARCH_CHAIN`, the owner's word of 22 Nov
      * 2026).
@@ -344,6 +345,9 @@ export const settings = () => {
 /** The Claude Code folder his own agents' Claude sessions live in (`desk.claudeLogin`), else Claude Code's default. */
 export const deskClaudeHome = () =>
   settings().desk?.claudeLogin?.configDir ?? CLAUDE_HOME;
+
+/** Whether his Claude app sees the desk's Claude sessions: only on Claude Code's default login (no `desk.claudeLogin`), the one it reads. */
+export const isDeskInHisClaudeApp = () => !settings().desk?.claudeLogin;
 
 /** For a process that outlives settings changes made by other processes (the Windows host): the next `settings()` reads the file again. */
 export const rereadSettings = () => {

@@ -16,7 +16,7 @@
         "channel": "voice",
         "people": [],
         "sourceRef": "job_9:2@2026-12-02T08:30:00Z",
-        "text": "08:30 Owner: I need to buy more dog food sometime this week."
+        "text": "08:30 {{owner}}: I need to buy more dog food sometime this week."
       },
       {
         "at": "2026-12-02T09:00:00Z",
@@ -30,7 +30,7 @@
         "channel": "voice",
         "people": [],
         "sourceRef": "job_9:5@2026-12-02T09:20:00Z",
-        "text": "09:20 Owner: For the booking app I still have to write the onboarding copy."
+        "text": "09:20 {{owner}}: For the booking app I still have to write the onboarding copy."
       }
     ]
   ],

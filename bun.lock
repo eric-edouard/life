@@ -9,6 +9,7 @@
         "zod": "catalog:",
       },
       "devDependencies": {
+        "@babel/parser": "7.29.9",
         "@biomejs/biome": "2.5.15",
         "@life/config": "workspace:*",
         "@types/bun": "catalog:",

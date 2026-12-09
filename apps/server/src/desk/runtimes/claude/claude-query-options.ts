@@ -17,7 +17,7 @@ import {
   READS_SERVER,
   SILENT_MODEL_MS,
 } from "../contract";
-import { loginEnvLess, readSendFacts, replayProxyOf } from "../host-sessions";
+import { loginEnvLess, readSendFacts } from "../host-sessions";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
 import { pruneResults } from "../tool-results";
 import {
@@ -26,6 +26,7 @@ import {
   OUTSIDE_MATCHER,
   resultHookOf,
 } from "./claude-result-hook";
+import { replayProxyOf } from "./claude-sessions";
 import { denyPreToolUse } from "./claude-turn-hooks";
 
 // The SDK `Options` for one Claude session (`claudeSdkRuntime`'s open): its environment, MCP servers, tools and hooks.
@@ -76,8 +77,8 @@ const claudeBlocks = new Map<string, Promise<string | undefined>>();
  * account (26 Nov 2026: hours of "monthly spend limit" on the wrong one). The login is asked afresh each time (a local
  * read, ~150 ms): at each open and once a poll (`writeRuntimeBlocks`).
  */
-export async function readClaudeBlock(program: string) {
-  const block = await readVersionBlock(program);
+export async function readClaudeBlock(program: string, timeout = 5000) {
+  const block = await readVersionBlock(program, timeout);
   const login = settings().desk?.claudeLogin;
   if (block || !login) {
     return block;
@@ -101,18 +102,23 @@ export function claudeLoginBlockOf(
     : `Claude Code under ${login.configDir} is signed in as ${status.email ?? "an account with no email"}, not ${login.email}: no agent runs on the wrong account. Sign in there as ${login.email}.`;
 }
 
-/** Why Claude Code at `program` is too old or fails `--version`; asked again whenever the program changed (an update unblocks it with no restart). */
-function readVersionBlock(program: string) {
+/**
+ * Why Claude Code at `program` is too old or fails `--version`; asked again whenever the program changed (an update
+ * unblocks it with no restart). A `--version` that times out (a loaded Mac) is no block, and is asked again.
+ */
+function readVersionBlock(program: string, timeout: number) {
   const at = `${program}@${statSync(program, { throwIfNoEntry: false })?.mtimeMs}`;
   const asked = claudeBlocks.get(at);
   if (asked) {
     return asked;
   }
-  const block = exec([program, "--version"], { env: cliEnv(), timeout: 5000 })
+  const block = exec([program, "--version"], { env: cliEnv(), timeout })
     .then((r) => {
       if (r.code !== 0) {
-        claudeBlocks.delete(at); // a failed ask (a timeout after wake) is asked again, never kept
-        return `claude --version failed: ${r.stderr.slice(-200) || r.code}`;
+        claudeBlocks.delete(at); // a failed ask is asked again, never kept
+        return r.timedOut
+          ? undefined
+          : `claude --version failed: ${r.stderr.slice(-200) || r.code}`;
       }
       return isClaudeNewEnough(r.stdout)
         ? undefined

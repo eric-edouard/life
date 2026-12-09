@@ -12,7 +12,7 @@ import {
   readJobMonths,
   readVoiceNames,
   voiceKey,
-} from "../sources/voice-server/voice-speakers";
+} from "../sources/voice-server/voice-server-speakers";
 import { episodeSpanOf, readEpisodeUnits } from "./episode-span";
 import {
   episodesNow,

@@ -5,7 +5,8 @@ import type { Run, RunEnd, Runtime } from "../runtimes/contract";
 
 /** How long one ask's turn may run: past it, its run is cancelled, the entry ends with `COULD_NOT_FINISH` and the next ask runs. */
 const MAIN_TURN_LIMIT = 5 * MIN;
-const COULD_NOT_FINISH = "I couldn't finish that.";
+/** What he sees when an ask's turn ended before its answer: past the limit, or its runtime failed mid-turn (`main-session.ts`). */
+export const COULD_NOT_FINISH = "I couldn't finish that.";
 /** How long a cancelled run has to end before its session is stopped. */
 const STOP_WAIT = 30_000;
 
