@@ -57,7 +57,8 @@ export type ChatReadThroughFile = z.infer<typeof ChatReadThroughFile>;
 
 /**
  * One change of chat marks (`change_chat_marks`): exactly one scope, `chats`, `person` or `source`. Each field applies to
- * every chat listed but `readInLifeThrough` (a `msg:` ref), which each chat carries; `null` clears a pin or a mute.
+ * every chat listed but `readInLifeThrough` (a `msg:` ref), which each chat carries; `null` clears a pin, a mute or a
+ * notify (back to the default: a chat's person's, then its network's, then `on`).
  */
 export const ChatMarksChange = z
   .object({
@@ -76,7 +77,7 @@ export const ChatMarksChange = z
     hide: z.array(z.string().startsWith("msg:")).optional(),
     markedUnread: z.boolean().optional(),
     mutedUntil: z.union([isoDateTime, z.literal("always")]).nullish(),
-    notify: ChatNotify.optional(),
+    notify: ChatNotify.nullish(),
     person: z.string().startsWith("person:").nullish(),
     pinned: z.int().min(1).nullish(),
     source: SourceName.nullish(),

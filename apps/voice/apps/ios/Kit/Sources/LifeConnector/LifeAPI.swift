@@ -137,6 +137,9 @@ public protocol LifeAPI: Sendable {
     func readMessageVersions(message: MessageRef) async throws -> String
     /// His Life-only marks changed (`change_chat_marks`), as `ChatMarksResult`.
     func changeChatMarks(_ change: ChatMarksChange) async throws -> String
+    /// One of his chat signals set for every network (`change_setting` of `messaging.<signal>`, by source), as
+    /// `ChatSignalsResult`.
+    func changeSetting(_ signal: ChatSignal, sources: [String: Bool]) async throws -> String
     /// The held poll of `chat.changed` past `cursor` (nil: from now), as `ChatChangedPoll`: answered on news or after
     /// `wait`, its read bounded by `wait` + 15 s.
     func pollChatChanges(cursor: String?, wait: Duration) async throws -> String
@@ -150,6 +153,11 @@ public protocol LifeAPI: Sendable {
     func translateText(_ text: String, into: String, chat: ChatRef) async throws -> String
     /// Life's quick suggestions for `chat` (`read_quick_suggestions`), as `QuickSuggestions`.
     func readQuickSuggestions(chat: ChatRef) async throws -> String
+    /// A suggestion push's quick suggestions (`read_quick_suggestions {pushId}`), as `QuickSuggestions`, from the Life at
+    /// `(origin, clientID)` and no other.
+    func readQuickSuggestions(pushId: String, at origin: URL, clientID: String?) async throws -> String
+    /// His typed card asked (`request_decision {typed}`), at `(origin, clientID)`: `{ref, shown}`.
+    func requestTypedCard(_ card: TypedCard, at origin: URL, clientID: String?) async throws -> String
     /// This install's App Attest proof for its Mac's web address, or nil to ask what to prove (`POST /web-address/proof`),
     /// bound to `(origin, clientID)`.
     func webAddressProof(_ proof: WebAddressProof.Proof?, at origin: URL?, clientID: String?) async throws
@@ -309,6 +317,10 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call("change_chat_marks", change)
     }
 
+    public func changeSetting(_ signal: ChatSignal, sources: [String: Bool]) async throws -> String {
+        try await client.call("change_setting", SignalChange(changes: [.init(key: signal.settingKey, value: sources)]))
+    }
+
     public func pollChatChanges(cursor: String?, wait: Duration) async throws -> String {
         try await client.poll("chat.changed", cursor: cursor, wait: wait)
     }
@@ -338,6 +350,14 @@ public struct MCPLifeAPI: LifeAPI {
     ) async throws -> WebAddressProof.Answer {
         try await client.webAddressProof(proof, at: origin, clientID: clientID)
     }
+
+    public func readQuickSuggestions(pushId: String, at origin: URL, clientID: String?) async throws -> String {
+        try await client.call("read_quick_suggestions", ["pushId": pushId], at: origin, clientID: clientID)
+    }
+
+    public func requestTypedCard(_ card: TypedCard, at origin: URL, clientID: String?) async throws -> String {
+        try await client.call("request_decision", ["typed": card], at: origin, clientID: clientID)
+    }
 }
 
 /// `read_chat_list`'s arguments, each absent while unset.
@@ -357,6 +377,16 @@ private struct ChatPageArguments: Encodable {
     let after: String?
     let around: MessageRef?
     let limit: Int?
+}
+
+/// `change_setting`'s arguments for one signal's whole value.
+private struct SignalChange: Encodable {
+    struct Change: Encodable {
+        let key: String
+        let value: [String: Bool]
+    }
+
+    let changes: [Change]
 }
 
 /// `search_chat_messages`' arguments.

@@ -166,7 +166,7 @@ final class LifeStore {
         return connection.whyNot(hasPath: hasPath)
     }
     var isOutOfReach: Bool { whyOutOfReach != nil }
-    /// Since when Life cannot be reached, the same on every screen that says so (`OutOfReachNotice.title(since:)`).
+    /// Since when Life cannot be reached, the same on every screen that says so (`OutOfReachNotice.title(since:)`, `messagingLine(since:)`).
     var outOfReachSince: Date? { isOutOfReach ? lostSince ?? seenOutOfReachAt : nil }
     /// Dates the first sight of Life out of reach, for a path that is gone; clears it once Life is back.
     func noteReach() { seenOutOfReachAt = isOutOfReach ? seenOutOfReachAt ?? now() : nil }
@@ -264,10 +264,11 @@ final class LifeStore {
 
     /// A card answered anywhere (here, in another app, withdrawn) leaves his notifications too: on a read, only one
     /// delivered before the read was asked, or on Life's push naming the cards that left (`NotificationRoute.removed`),
-    /// which spares the result of his answer from a notification (`sparingResults`).
+    /// which spares the result of his answer from a notification (`sparingResults`). Only that push names a quick
+    /// suggestion's (`withSuggestions`): his inbox never holds one, so a read says nothing of it.
     /// Off the main actor: the notification center's calls are synchronous IPC (`IncidentNotifier.remove`).
     @concurrent nonisolated static func removeNotifications(
-        deliveredBefore asked: Date = .distantFuture, sparingResults: Bool = false,
+        deliveredBefore asked: Date = .distantFuture, sparingResults: Bool = false, withSuggestions: Bool = false,
         where isGone: @Sendable (String) -> Bool
     ) async {
         #if DEBUG
@@ -277,7 +278,8 @@ final class LifeStore {
         let gone = await center.deliveredNotifications().filter {
             let info = $0.request.content.userInfo
             guard $0.date < asked, !(sparingResults && info[IncidentNotifier.resultKey] != nil),
-                case .decision(let pushId, _, _, _)? = NotificationRoute(userInfo: info)
+                let route = NotificationRoute(userInfo: info), let pushId = route.pushId,
+                withSuggestions || route.pushId == route.cardPushId
             else {
                 return false
             }

@@ -14,6 +14,9 @@ public enum NotificationRoute: Sendable, Equatable {
     /// `CalendarNotification.appointmentKey`) with its issuing pairing (`decisionLife`, `decisionClient`); a tap opens
     /// Calendar on it only under that exact pairing, or the thread otherwise.
     case appointment(String, kept: String?, life: String? = nil, client: String? = nil)
+    /// A quick suggestion Life made (`kind` `chat.suggestions_ready`): its `pushId`, and the ids the service kept
+    /// (`DraftReadyNotification.keptKey`: the suggestion id and its bubbles' digest) with its pairing stamp.
+    case suggestion(String, kept: String?, life: String?, client: String?)
     /// A Pendant alert the phone posted itself (`IncidentNotifier`, `route` `pendant`): a tap opens the Pendant.
     case pendant
     /// Life's inbox, no card named: a spoken ask heard, answered or failed (`thread.heard`, `thread.answered`,
@@ -22,6 +25,19 @@ public enum NotificationRoute: Sendable, Equatable {
     /// Cards that left Life's inbox (answered anywhere, withdrawn, lapsed): their `pushId`s, a background push never
     /// shown, so never tapped (`kind` `decisions.removed`). Their notifications are removed.
     case removed(Set<String>)
+
+    /// The push id a card's or a suggestion's notification carries: what `removed` names.
+    public var pushId: String? {
+        switch self {
+        case .decision(let id, _, _, _), .suggestion(let id, _, _, _): id
+        case .appointment, .pendant, .inbox, .removed: nil
+        }
+    }
+
+    /// A card's push id alone (`.decision`): what an inbox read can say is gone.
+    public var cardPushId: String? {
+        if case .decision(let id, _, _, _) = self { id } else { nil }
+    }
 
     /// The `route` of the phone's own Pendant alerts.
     public static let pendantRoute = "pendant"
@@ -38,6 +54,13 @@ public enum NotificationRoute: Sendable, Equatable {
             self = .appointment(
                 pushId,
                 kept: userInfo[CalendarNotification.appointmentKey] as? String,
+                life: userInfo[DecisionNotification.lifeKey] as? String,
+                client: userInfo[DecisionNotification.pairingKey] as? String)
+        } else if kind == DraftReadyNotification.suggestionKind, let pushId = userInfo["pushId"] as? String {
+            // Before the `pushId` fallback: a suggestion's push is never read as a card.
+            self = .suggestion(
+                pushId,
+                kept: userInfo[DraftReadyNotification.keptKey] as? String,
                 life: userInfo[DecisionNotification.lifeKey] as? String,
                 client: userInfo[DecisionNotification.pairingKey] as? String)
         } else if kind?.hasPrefix("thread.") == true {

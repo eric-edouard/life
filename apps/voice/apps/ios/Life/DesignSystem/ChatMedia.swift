@@ -72,7 +72,7 @@ struct FileBubble: View {
             } else if hasFailed || !isPresent {
                 let text =
                     !isPresent
-                    ? "Not on your computer" : kind == .video ? "Couldn't load the video" : "Couldn't load the photo"
+                    ? "Not on your computer" : kind == .video ? "Couldn’t load the video" : "Couldn’t load the photo"
                 if isCaptioned { CouldntShow(text: text, open: open).padding(Metrics.Spacing.s) } else {
                     bubble { CouldntShow(text: text, open: open) }
                 }
@@ -285,7 +285,7 @@ struct LoopingVideo: View {
             case false?:
                 // Fitted to its words, never to the video's shape.
                 MessageBubble(tone: .theirs, look: .of(nil)) {
-                    CouldntShow(text: "Couldn't play the video", open: open)
+                    CouldntShow(text: "Couldn’t play the video", open: open)
                 }
                 .font(.line)
             case nil: Color.clear

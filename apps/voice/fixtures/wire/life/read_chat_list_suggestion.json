@@ -25,6 +25,7 @@
         "archived": false,
         "markedUnread": false,
         "mutedUntil": null,
+        "notify": null,
         "pinned": null
       },
       "members": 2,
@@ -59,8 +60,17 @@
   "networkReach": [
     {
       "label": "WhatsApp",
+      "notify": null,
+      "signals": {
+        "readReceipts": false,
+        "typing": false
+      },
       "source": "whatsapp",
       "state": "ok",
+      "takes": {
+        "readReceipts": true,
+        "typing": true
+      },
       "unread": 0
     }
   ],
@@ -70,5 +80,5 @@
     "translateInto": "en"
   },
   "unreadChats": 0,
-  "version": "v_f85ff60da37d"
+  "version": "v_5effc4eb9dbc"
 }

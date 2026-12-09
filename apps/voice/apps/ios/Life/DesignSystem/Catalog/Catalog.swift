@@ -67,6 +67,8 @@ import Wire
                         .frame(maxWidth: Metrics.phoneWidth).frame(maxWidth: .infinity)
                     }
                     .scrollPosition($position)
+                    // The status bar's band stays the page's own colour: no sample above the one captured shows in it.
+                    .overlay(alignment: .top) { Palette.bg.frame(height: 0).ignoresSafeArea(edges: .top) }
                 }
                 .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(Self.scheme)
                 .environment(\.isEveryAppInstalled, true)
@@ -325,8 +327,8 @@ import Wire
                 Sample("NoticeBlock", route: ("thread", 8)) {
                     section("Notice, and back") {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                            NoticeBlock(title: "Your computer isn't answering · since 10:42", mark: .mac)
-                            NoticeBlock(title: "You're offline · since 15:40", mark: .offline)
+                            NoticeBlock(title: "Your computer isn’t answering · since 10:42", mark: .mac)
+                            NoticeBlock(title: "You’re offline · since 15:40", mark: .offline)
                             Text("Back · 2 sent").font(.line).foregroundStyle(Palette.muted)
                         }
                     }

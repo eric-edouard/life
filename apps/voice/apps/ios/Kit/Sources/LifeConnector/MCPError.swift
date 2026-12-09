@@ -45,7 +45,7 @@ public enum MCPError: Error, Equatable, Sendable {
     /// text.
     public var readReason: String {
         switch self {
-        case .failed, .streamDropped: "Life didn't open it."
+        case .failed, .streamDropped: "Life didn’t open it."
         default: reason
         }
     }

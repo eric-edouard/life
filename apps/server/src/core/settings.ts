@@ -54,7 +54,7 @@ export type PayWith = z.infer<typeof PayWith>;
 /**
  * His chat signals per network (a source's name): whether his read receipts (`readReceipts`) and his typing (`typing`)
  * go out from Messaging (chat acts, `host/chat-acts.ts`). Set from his phone alone
- * (`change_setting`'s `messaging.readReceipts` and `messaging.typing`, Face ID there to turn one on). Each key's default is
+ * (`change_setting`'s `messaging.readReceipts` and `messaging.typing`, Settings → Messaging). Each key's default is
  * here, never in a reader: no network, so a network left out is off.
  */
 export const MessagingSignals = z

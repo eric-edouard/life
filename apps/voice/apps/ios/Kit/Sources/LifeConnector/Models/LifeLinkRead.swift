@@ -74,7 +74,7 @@ public enum LifeLinkRead: Sendable, Equatable {
         do {
             return .succeeded(LifeLinkRead(try answer.get(), ref: ref), now())
         } catch {
-            return .failed(Task.isCancelled ? .cancelled : error as? MCPError ?? .failed("Life didn't open it."))
+            return .failed(Task.isCancelled ? .cancelled : error as? MCPError ?? .failed("Life didn’t open it."))
         }
     }
 

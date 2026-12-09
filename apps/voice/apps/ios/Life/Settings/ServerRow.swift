@@ -14,17 +14,22 @@ extension Bundle {
 }
 
 /// A row for a value the server holds: asking, then the value; his change shows at once, then "Saved" for 2 s, or goes
-/// back with the reason.
+/// back with the reason. Out of reach (`outOfReach`, the `OutOfReachNotice` title) it says so in place of asking.
 struct ServerRow<Value: Sendable & Equatable, Trailing: View>: View {
     let title: String
     var icon: String?
     var detail: String?
     let value: ServerValue<Value>
+    var outOfReach: String?
     @ViewBuilder let trailing: (Value) -> Trailing
     @State private var isSaved = false
 
     var body: some View {
-        Row(title: title, icon: icon, detail: detail, state: value.rowState(isSaved: isSaved)) {
+        let isWaiting = value == .asking && outOfReach != nil
+        Row(
+            title: title, icon: icon, detail: isWaiting ? outOfReach : detail,
+            state: isWaiting ? .known : value.rowState(isSaved: isSaved)
+        ) {
             if let shown = value.shown { trailing(shown) }
         }
         .savedFlash(value, $isSaved)

@@ -21,6 +21,7 @@
   "DeletedLine": "DesignSystem/MessagingComponents.swift",
   "DiagnosticsView": "Settings/DiagnosticsView.swift",
   "DictationField": "DesignSystem/DictationField.swift",
+  "DraftLandingPage": "Messaging/DraftLandingPage.swift",
   "EarlierDraftRow": "DesignSystem/ThreadComponents.swift",
   "EditChips": "DesignSystem/AskComponents.swift",
   "EventBox": "LifeUI/CardBlocks.swift",

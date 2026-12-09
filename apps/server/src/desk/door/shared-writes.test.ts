@@ -27,6 +27,7 @@ import { wholeTextOf } from "../../host/http/tools/shared-write";
 import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
 import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import { register } from "../assignments/assignment-writes";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
@@ -44,8 +45,8 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     door: "595b3d331838b52f",
   },
   change_chat_marks: {
-    connector: "c243ef1012899d4e",
-    door: "8e01986c4eb01efb",
+    connector: "7ee9a2e9fcaae598",
+    door: "b22b88e4ea3429e5",
   },
   change_directory_entry: {
     connector: "80c6a53f639f888a",
@@ -195,7 +196,16 @@ test("messaging-switches-off-the-door: change_setting's `messaging` keys are ref
   ).rejects.toThrow("changes only on his phone");
   expect(readMessagingSignals("whatsapp").readReceipts).toBe(false);
   try {
-    await CHANGE_SETTING.run(on, settingCaller(true));
+    const now = await CHANGE_SETTING.run(on, settingCaller(true));
+    expect(now).toEqual([
+      {
+        default: {},
+        key: "messaging.readReceipts",
+        value: { whatsapp: true },
+      },
+    ]);
+    // The phone reads its switch's proof from this answer (`ChatSignalsResult`).
+    expectWire("change_setting", now);
     expect(readMessagingSignals("whatsapp")).toEqual({
       readReceipts: true,
       typing: false,

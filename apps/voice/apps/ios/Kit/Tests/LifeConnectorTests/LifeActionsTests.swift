@@ -111,14 +111,38 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readMessageVersions(message: MessageRef) async throws -> String {
         try wireText("life/read_message_versions.json")
     }
-    /// Each `change_chat_marks` asked, and what it answers (the fixture by default).
+    /// Each `change_chat_marks` asked, and what it answers: by default as Life does, a notify pick its scopes' notify as
+    /// now kept (`change_chat_marks_source`'s shape), any other chats' change the fixture.
     let markChanges = Mutex<[ChatMarksChange]>([])
-    var marksChanged: @Sendable (ChatMarksChange) async throws -> String = { _ in
-        try wireText("life/change_chat_marks.json")
+    var marksChanged: @Sendable (ChatMarksChange) async throws -> String = { change in
+        let scopes: [String]
+        switch change.scope {
+        case .chats(let chats):
+            guard change.notify != nil else { return try wireText("life/change_chat_marks.json") }
+            scopes = chats.map(\.chat.description)
+        case .person(let person): scopes = [person]
+        case .source(let source): scopes = [source]
+        }
+        let kept = scopes.map { scope -> [String: Any] in
+            if case .set(let notify) = change.notify { return ["scope": scope, "notify": notify.rawValue] }
+            return ["scope": scope]
+        }
+        return String(decoding: try JSONSerialization.data(withJSONObject: ["marks": kept]), as: UTF8.self)
     }
     func changeChatMarks(_ change: ChatMarksChange) async throws -> String {
         markChanges.withLock { $0.append(change) }
         return try await marksChanged(change)
+    }
+    /// Each signals switch recorded (`change_setting` of `messaging.<signal>`), and what it answers: by default as Life
+    /// does, the signal as now kept (`change_setting`'s shape).
+    let signalChanges = Mutex<[(ChatSignal, [String: Bool])]>([])
+    var signalChanged: @Sendable (ChatSignal, [String: Bool]) async throws -> String = { signal, sources in
+        let kept: [[String: Any]] = [["default": [String: Bool](), "key": "messaging.\(signal.rawValue)", "value": sources]]
+        return String(decoding: try JSONSerialization.data(withJSONObject: kept), as: UTF8.self)
+    }
+    func changeSetting(_ signal: ChatSignal, sources: [String: Bool]) async throws -> String {
+        signalChanges.withLock { $0.append((signal, sources)) }
+        return try await signalChanged(signal, sources)
     }
     /// Each held poll asked: its cursor and wait; and what it answers (the fixture by default).
     let polls = Mutex<[(cursor: String?, wait: Duration)]>([])
@@ -154,6 +178,17 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
     func readQuickSuggestions(chat: ChatRef) async throws -> String {
         try wireText("life/read_quick_suggestions_ready.json")
+    }
+    /// What `read_quick_suggestions` answers (the ready fixture by default), and each typed card asked with its answer.
+    var suggested: @Sendable () async throws -> String = { try wireText("life/read_quick_suggestions_ready.json") }
+    let typedCards = Mutex<[TypedCard]>([])
+    var typedAsked: @Sendable () async throws -> String = { try wireText("life/request_decision_typed.json") }
+    func readQuickSuggestions(pushId: String, at origin: URL, clientID: String?) async throws -> String {
+        try await suggested()
+    }
+    func requestTypedCard(_ card: TypedCard, at origin: URL, clientID: String?) async throws -> String {
+        typedCards.withLock { $0.append(card) }
+        return try await typedAsked()
     }
     func webAddressProof(_ proof: WebAddressProof.Proof?, at origin: URL?, clientID: String?) async throws
         -> WebAddressProof.Answer

@@ -477,24 +477,27 @@ struct OutOfReachNotice: Equatable {
     static func of(isOffline: Bool) -> OutOfReachNotice {
         isOffline
             ? OutOfReachNotice(
-                title: "You're offline", mark: .offline, messagingWords: "Marks wait until you're online")
+                title: "You’re offline", mark: .offline, messagingWords: "Nothing is sent until you’re online")
             : OutOfReachNotice(
                 title: "Your computer isn't answering", mark: .mac,
                 messagingWords: "Marks wait until your computer answers")
     }
 
-    /// The title on every screen, then since when, on the chat rows' clock (the phone's locale; past today, their day):
+    /// The thread's title, then since when, on the chat rows' clock (the phone's locale; past today, their day):
     /// "You're offline · since 5:00 PM", "… · since Mon".
     func title(since: Date?, now: Date = Date()) -> String {
-        since.map { "\(title) · \(unbroken("since \(chatRowTimeOf($0, now: now, calendar: .autoupdatingCurrent))"))" }
-            ?? title
+        since.map { "\(title) · \(unbroken("since \(Self.time($0, now: now))"))" } ?? title
     }
 
-    /// Messaging's line under the bare title (UI review, 9 Dec: nothing dangles after it): since when, then what waits.
-    /// "Since 5:00 PM. Marks wait until your computer answers".
+    /// Messaging's line under the plain title, since when first, so the title never wraps on a dangling "·":
+    /// "Since 14:05. Nothing is sent until your computer answers".
     func messagingLine(since: Date?, now: Date = Date()) -> String {
-        since.map { "Since \(chatRowTimeOf($0, now: now, calendar: .autoupdatingCurrent)). \(messagingWords)" }
-            ?? messagingWords
+        since.map { "Since \(Self.time($0, now: now)). \(messagingWords)" } ?? messagingWords
+    }
+
+    /// The hour today, a day before (the chat rows' clock).
+    private static func time(_ date: Date, now: Date) -> String {
+        chatRowTimeOf(date, now: now, calendar: .autoupdatingCurrent)
     }
 }
 
@@ -512,12 +515,15 @@ struct NoticeBlock: View {
     @ScaledMetric private var disc = Metrics.disc
 
     var body: some View {
-        HStack(spacing: Metrics.Spacing.m) {
+        HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.m) {
             Group {
                 if let mark { Glyph(mark, size: 20) } else { Image(systemName: "exclamationmark.circle") }
             }
             .font(.rowTitle).foregroundStyle(Palette.muted)
             .frame(width: disc, height: disc).background(Palette.tint, in: .circle)
+            // The disc centres on the title's first line, however many lines it wraps to: that line's baseline sits
+            // about a sixth of the disc under its centre (both grow with the text size).
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + $0.height / 6 }
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
                 Text(title).font(.rowTitle).foregroundStyle(Palette.fg).multilineTextAlignment(.leading)

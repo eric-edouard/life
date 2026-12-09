@@ -147,9 +147,11 @@ const checks: Record<string, () => void> = {
   "glass-close-everywhere": () => {
     const sheets = app("DesignSystem/Sheets");
     const header = sheets.split("struct SheetHeader")[1]?.split("\n}")[0];
+    // The X alone (its label icon-only), in the system's glass circle.
     expect(header).toContain(
-      "Button(role: .close, action: close).buttonStyle(.glass)"
+      'Button(role: .close, action: close) { Label("Close", systemImage: "xmark").labelStyle(.iconOnly) }'
     );
+    expect(header).toContain(".buttonStyle(.glass).buttonBorderShape(.circle)");
     expect(sheets).toContain(
       "ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }"
     );
@@ -250,7 +252,7 @@ const checks: Record<string, () => void> = {
     // own line; never the thread's notices.
     const [, mark] = app("Items/Notices").split("struct MessagingOutOfReach");
     expect(mark).toContain("OutOfReachNotice.of(isOffline: life.isOffline)");
-    expect(mark).toContain("message: notice.messagingWords");
+    expect(mark).toContain("message: notice.messagingLine(");
     for (const screen of [
       "MessagingTab",
       "ChatPage",

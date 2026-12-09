@@ -10,12 +10,15 @@ import SwiftUI
 /// readable before Send.
 struct NotificationCardView: View {
     let decision: Decision?
+    /// A draft-ready notification: its title, then every bubble (`fallbackBody`, one per line) dashed, as `DraftBlock`
+    /// draws a draft, with no chat strip, picture or "See full chat" row.
+    var isDraftReady = false
     let fallbackTitle: String
     let fallbackSubtitle: String
     let fallbackBody: String
 
     var body: some View {
-        let isChatDraft = decision?.draft.map { !$0.isMail } ?? false
+        let isChatDraft = isDraftReady || (decision?.draft.map { !$0.isMail } ?? false)
         ViewThatFits(in: .vertical) {
             cardStack
             ScrollView { cardStack }.defaultScrollAnchor(isChatDraft ? .bottom : .top)
@@ -26,6 +29,8 @@ struct NotificationCardView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if let decision {
                 cardContent(decision)
+            } else if isDraftReady {
+                draftReadyContent
             } else {
                 fallbackContent
             }
@@ -98,6 +103,24 @@ struct NotificationCardView: View {
     }
 
     // MARK: Offline / Fallback
+
+    private var draftReadyContent: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            Text(fallbackTitle)
+                .font(.header)
+                .foregroundStyle(Palette.fg)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, Metrics.Spacing.s)
+            // ponytail: a bubble holding a line break draws as two; the body is all that is kept (spec §8.1).
+            let bubbles = fallbackBody.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+            ForEach(bubbles.indices, id: \.self) { i in
+                MessageBubble(tone: .washed, look: ChatLook.of(nil), isDashed: true) {
+                    Text(bubbles[i]).font(.line).textSelection(.enabled)
+                }
+                .messageSide(isMine: true)
+            }
+        }
+    }
 
     private var fallbackContent: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {

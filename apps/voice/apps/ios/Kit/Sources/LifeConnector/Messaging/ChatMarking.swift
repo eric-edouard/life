@@ -11,6 +11,8 @@ public enum ChatMarkTap: Sendable, Hashable {
     /// The Read swipe and "Mark read": not a mark. Each chat's read in Life through advances to its own newest, and the
     /// `markedUnread` mark clears in the same call.
     case read
+    /// "Notifications for this chat" (its info sheet): a level, or nil back to the default.
+    case notify(ChatNotify?)
 
     /// Mute's choices: 1 h, 8 h and a week on from now in his zone, or until he unmutes.
     public enum Mute: Sendable, Hashable, CaseIterable {
@@ -61,6 +63,23 @@ public struct ChatRowActs: Equatable, Sendable {
 public enum ChatMarkKey: Hashable, Sendable {
     case row(ChatPageTarget)
     case message(MessageRef)
+    case notify(NotifyScope)
+    /// A signals switch of one network, by its source name.
+    case signal(String, ChatSignal)
+}
+
+/// Where a notify pick applies beyond one chat (§8.2: chat over person over network): a person, or a network by its
+/// source name.
+public enum NotifyScope: Hashable, Sendable {
+    case person(String)
+    case source(String)
+
+    var marksScope: ChatMarksChange.Scope {
+        switch self {
+        case .person(let person): .person(person)
+        case .source(let source): .source(source)
+        }
+    }
 }
 
 extension ChatRow {
@@ -128,8 +147,16 @@ extension ChatListStore {
             change.scope = .chats(chats)
             (change.markedUnread, shown.markedUnread) = (false, false)
             readNow = Set(chats.map(\.chat)).filter { !isReadHere($0) }
+        case .notify(let notify):
+            (change.notify, shown.notify) = (notify.map { .set($0) } ?? .clear, notify)
         }
-        return await write(.row(target), change) {
+        let picked: ChatNotify?? = if case .notify(let notify) = mark { .some(notify) } else { nil }
+        let call: @Sendable () async throws -> String = { [api, change] in
+            let text = try await api.changeChatMarks(change)
+            if let picked { try Self.confirm(text, notify: picked) }
+            return text
+        }
+        return await write(.row(target), call) {
             let before = marked[target]
             marked[target] = shown
             readNow.forEach(readHere)
@@ -177,9 +204,122 @@ extension ChatListStore {
         return true
     }
 
+    // MARK: Notify and signals beyond one chat (Settings → Messaging, the info sheet; §8.3)
+
+    /// How `scope` notifies as he sees it: his newest pick here, else `read`'s (nil: the default).
+    public func notify(of scope: NotifyScope, read: ChatNotify?) -> ChatNotify? { notified[scope] ?? read }
+
+    /// Whether his newest setting under `key` is saved: Life's answer carried the value he tapped and the read since
+    /// did not contradict it. The one source of a setting row's tick, so it never lights for a value going back.
+    public func isSaved(_ key: ChatMarkKey) -> Bool {
+        if case .succeeded = markRuns[key] { return true }
+        return false
+    }
+
+    /// A read carrying `scope` landed, Life's word `read` on it: his pick there goes, unless its run is still on, so
+    /// Life's newer word shows. A pick Life answered as saved that the read contradicts is "Not saved", never a quiet
+    /// revert.
+    func settlePick(_ scope: NotifyScope, read: ChatNotify?) async {
+        let key = ChatMarkKey.notify(scope)
+        guard markRuns[key]?.isRunning != true, let picked = notified.removeValue(forKey: scope) else { return }
+        if picked != read { await contradicted(key) }
+    }
+
+    /// The list's read landed: each network's pick and switch settles against it (`settlePick`).
+    func settleSettings(_ list: ChatList) async {
+        for scope in notified.keys {
+            guard case .source(let source) = scope else { continue }
+            await settlePick(scope, read: list.networkReach.first { $0.source == source }?.notify)
+        }
+        for (key, isOn) in signalled where markRuns[key]?.isRunning != true {
+            guard case .signal(let source, let signal) = key else { continue }
+            signalled[key] = nil
+            let read = list.networkReach.first { $0.source == source }?.signals[signal] ?? false
+            if read != isOn { await contradicted(key) }
+        }
+    }
+
+    /// A read after a saved setting brought back another value: his tap is "Not saved", once.
+    private func contradicted(_ key: ChatMarkKey) async {
+        guard isSaved(key) else { return }
+        await markRuns.perform(key) { emit in
+            emit(.started)
+            emit(.failed(ActionFailure(reason: Self.notKept, retry: .allowed)))
+        }
+    }
+
+    /// Why a setting is not saved when Life's answer or its next read holds another value than his tap.
+    nonisolated static let notKept = "your computer kept the earlier choice"
+    /// Why a setting is not saved when Life's answer doesn't say what it kept (`{}`).
+    nonisolated static let unconfirmed = "your computer didn’t confirm it"
+
+    /// The line every Messaging setting and mark shows under its row when Life refused his newest write.
+    public static func notSaved(_ failure: ActionFailure) -> String { "Not saved: \(failure.reason)" }
+
+    /// The one rule a notify pick's answer meets, a chat's, a person's or a network's alike: Life names every scope
+    /// asked with the level he picked. No scope (`{}` included) is unconfirmed, another level not kept.
+    nonisolated static func confirm(_ text: String, notify: ChatNotify?) throws {
+        guard let marks = (try? JSONDecoder.wire.decode(ChatMarksResult.self, from: Data(text.utf8)))?.marks,
+            !marks.isEmpty
+        else { throw MCPError.failed(unconfirmed) }
+        guard marks.allSatisfy({ $0.notify == notify }) else { throw MCPError.failed(notKept) }
+    }
+
+    /// His pick of how a person or a network notifies (nil: back to the default): one `change_chat_marks` naming only
+    /// that scope, shown at once and put back if Life refuses or answers without it. True once Life recorded it.
+    @discardableResult
+    public func notify(_ notify: ChatNotify?, for scope: NotifyScope) async -> Bool {
+        let change = ChatMarksChange(scope.marksScope, notify: notify.map { .set($0) } ?? .clear)
+        let call: @Sendable () async throws -> String = { [api] in
+            let text = try await api.changeChatMarks(change)
+            try Self.confirm(text, notify: notify)
+            return text
+        }
+        return await write(.notify(scope), call) {
+            let before = notified[scope]
+            notified[scope] = .some(notify)
+            return { [self] in notified[scope] = before }
+        }
+    }
+
+    /// Whether `signal` goes out into `network`'s chats as he sees it: his newest switch here, else the list's read.
+    public func isOn(_ signal: ChatSignal, in network: ListedReach) -> Bool {
+        signalled[.signal(network.source, signal)] ?? network.signals[signal]
+    }
+
+    /// His "Send read receipts" or "Show when you’re typing" switch for one network: one `change_setting` of that
+    /// signal, every listed network as he sees it with this one changed, shown at once and put back if Life refuses or
+    /// answers without it (`{}` included). True once Life recorded it.
+    @discardableResult
+    public func changeSignal(_ signal: ChatSignal, on isOn: Bool, source: String) async -> Bool {
+        let key = ChatMarkKey.signal(source, signal)
+        var sources = Dictionary(
+            (read.value?.networkReach ?? []).map { ($0.source, self.isOn(signal, in: $0)) }, uniquingKeysWith: { $1 })
+        sources[source] = isOn
+        let call: @Sendable () async throws -> String = { [api, sources] in
+            let text = try await api.changeSetting(signal, sources: sources)
+            guard let kept = (try? JSONDecoder.wire.decode(ChatSignalsResult.self, from: Data(text.utf8)))?
+                .isOn(signal, source: source)
+            else { throw MCPError.failed(Self.unconfirmed) }
+            guard kept == isOn else { throw MCPError.failed(Self.notKept) }
+            return text
+        }
+        return await write(key, call) {
+            let before = signalled[key]
+            signalled[key] = isOn
+            return { [self] in signalled[key] = before }
+        }
+    }
+
+    private func write(_ key: ChatMarkKey, _ change: ChatMarksChange, show: () -> (() -> Void)) async -> Bool {
+        await write(key, { [api] in try await api.changeChatMarks(change) }, show: show)
+    }
+
     /// One tap's write under `key`: refused out of reach before any call; else `show` draws it at once and gives back
     /// its undo, run if Life refuses. Recorded, the list (and the tab badge) is read again.
-    private func write(_ key: ChatMarkKey, _ change: ChatMarksChange, show: () -> (() -> Void)) async -> Bool {
+    private func write(
+        _ key: ChatMarkKey, _ call: @escaping @Sendable () async throws -> String, show: () -> (() -> Void)
+    ) async -> Bool {
         guard markRuns[key]?.isRunning != true else { return false }
         guard !isOutOfReach() else {
             await markRuns.perform(key) { emit in
@@ -189,9 +329,9 @@ extension ChatListStore {
             return false
         }
         let undo = show()
-        let (actions, api, pairing) = (actions, api, markRuns.pairing)
+        let (actions, pairing) = (actions, markRuns.pairing)
         await markRuns.perform(key) { emit in
-            await actions.record(emit: emit) { _ in try await api.changeChatMarks(change) }
+            await actions.record(emit: emit) { _ in try await call() }
         }
         guard pairing == markRuns.pairing else { return false }
         guard case .succeeded = markRuns[key] else {

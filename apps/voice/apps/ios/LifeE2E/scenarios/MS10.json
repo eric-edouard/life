@@ -1,0 +1,16 @@
+{
+  "name": "Settings → Messaging: a network's draft notifications and signals, each write kept by Life and shown back by the list's next read",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_thread": "e2e/opening/chat-quote.json",
+        "read_chat_list": "wire/life/read_chat_list_merged.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": []
+}

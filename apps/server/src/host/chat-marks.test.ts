@@ -11,6 +11,7 @@ import {
   CHAT_READ_THROUGH,
   type ChatMarksBy,
   changeChatMarks,
+  chatNotifyOf,
   MARKED_CHATS_MAX,
   readChatMarks,
   readChatReadThrough,
@@ -118,6 +119,31 @@ test("exactly one scope; hide and unhide take one chat; a person or a network ta
     "person:ben-carter": { notify: "off" },
   });
   expect(readChatMarks().sources).toEqual({ line: { notify: "quiet" } });
+});
+
+test("notify-settings-scoped: notify null puts a chat, a person or a network back on the default, one log line each", async () => {
+  await change({ chats: [{ chat: BEN }], notify: "off" });
+  await change({ notify: "off", person: "person:ben-carter" });
+  await change({ notify: "quiet", source: "line" });
+  await change({ chats: [{ chat: BEN }], notify: null });
+  await change({ notify: null, person: "person:ben-carter" });
+  await change({ notify: null, source: "line" });
+  const now = readChatMarks();
+  expect([now.chats[BEN], now.people, now.sources]).toEqual([
+    undefined,
+    {},
+    {},
+  ]);
+  expect(chatNotifyOf(now, BEN, "person:ben-carter", "whatsapp")).toBe("on");
+  expect(
+    readOwnerChanges()
+      .slice(-3)
+      .map((c) => [c.ref, c.what])
+  ).toEqual([
+    [BEN, "notify set to default"],
+    ["person:ben-carter", "notify set to default"],
+    ["line", "notify set to default"],
+  ]);
 });
 
 test("several chats are one write: one seq, one changed entry each; pinned 1 over three pins 1, 2, 3 and moves the old first to 4", async () => {

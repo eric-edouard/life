@@ -26,6 +26,8 @@
 			<array>
 				<string>life.decision</string>
 				<string>life.decision.send</string>
+				<string>life.suggestion</string>
+				<string>life.suggestion.send</string>
 			</array>
 			<key>UNNotificationExtensionDefaultContentHidden</key>
 			<true/>

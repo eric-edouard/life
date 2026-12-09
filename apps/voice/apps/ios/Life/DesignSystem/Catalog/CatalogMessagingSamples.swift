@@ -324,16 +324,33 @@
                     .clipShape(.rect(cornerRadius: Metrics.Radius.block))
                 },
                 Sample("ChatInfoContent", route: ("messaging", 21)) {
-                    // A 1:1 pinned and muted on a network signed out, a group out of reach.
+                    // A 1:1 pinned and muted on a network signed out, its person on the default (Quiet, the
+                    // network's), its Quiet pick unconfirmed (`{}`), so back on Default; a group out of reach as its
+                    // sheet shows it, the notice first (since this morning); a merged chat no list holds.
                     ChatInfoContent(
                         faces: [ana], name: "Lena Moreau", subline: "WhatsApp", networks: ["whatsapp"],
                         networkTrouble: "WhatsApp is signed out on your computer",
-                        marks: .init(isPinned: true, mute: "Until 21:04"), failure: "Not saved: Marks are per chat",
+                        marks: .init(isPinned: true, mute: "Until 21:04"),
+                        person: .init(name: "Lena Moreau"), chatDefault: .quiet, personDefault: .quiet,
+                        failure: .init(row: .notify, text: "Not saved: your computer didn’t confirm it"),
                         showsHidden: false)
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                        let notice = OutOfReachNotice.of(isOffline: false)
+                        let now = Date()
+                        NoticeBlock(
+                            title: notice.title,
+                            message: notice.messagingLine(
+                                since: Calendar.current.startOfDay(for: now).addingTimeInterval(9 * 3600 + 12 * 60),
+                                now: now),
+                            mark: notice.mark)
+                        ChatInfoContent(
+                            faces: group, more: 3, name: "Climbing Sundays", subline: "Telegram · 7 people",
+                            networks: ["telegram"], marks: .init(isArchived: true, isUnread: true), isMarkable: false,
+                            offWhy: notice.messagingWords, showsHidden: true)
+                    }
                     ChatInfoContent(
-                        faces: group, more: 3, name: "Climbing Sundays", subline: "Telegram · 7 people",
-                        networks: ["telegram"], marks: .init(isArchived: true, isUnread: true), isMarkable: false,
-                        offWhy: "Marks wait until your computer answers", showsHidden: true)
+                        faces: [ana], name: "Lena Moreau", subline: "WhatsApp and iMessage",
+                        networks: ["whatsapp", "imessage"], showsHidden: false)
                 },
                 Sample("ChatSearchRow", route: ("messaging", 22)) {
                     // A chat named like the words, then messages holding them: a 1:1's, his own, a group's.

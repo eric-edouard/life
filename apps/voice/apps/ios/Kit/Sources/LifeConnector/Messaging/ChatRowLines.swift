@@ -58,7 +58,7 @@ extension NetworkReach {
         switch state {
         case .ok, .unknown: nil
         case .signedOut: "\(label) is signed out on your computer"
-        case .down: "\(label) isn't connected on your computer"
+        case .down: "\(label) isn’t connected on your computer"
         }
     }
 }
