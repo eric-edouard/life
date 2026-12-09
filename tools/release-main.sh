@@ -6,6 +6,7 @@
 # failed sha is never retried and mails him once. Skipped on battery under 20 %, low memory or high swap, or beside a release.
 source ~/.zshrc >/dev/null 2>&1; unset GITHUB_TOKEN GH_TOKEN
 source ${0:A:h}/release-targets.zsh
+source ${0:A:h}/memory-guard.sh
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p $ST
 LOG=$ST/release.log; LABEL=com.ericedouard.life-release
@@ -63,9 +64,8 @@ done
 
 (( $(date +%s) - $(git log -1 --format=%ct $HEAD) < 600 )) && wait_for "main moved under 10 min ago (${DUE[*]})"
 batt=$(pmset -g batt); [[ $batt != *"AC Power"* ]] && (( ${${batt%%\%*}##*[^0-9]} < 20 )) && wait_for "on battery under 20 % (${DUE[*]})"
-memf=$(memory_pressure | awk -F': ' '/free percentage/{print int($2)}')
-swapm=$(sysctl -n vm.swapusage | awk '{print int($6)}')
-(( ${memf:-100} < 10 || ${swapm:-0} > 20000 )) && wait_for "low memory or high swap (${DUE[*]})"
+read_memory_guard
+is_memory_blocked && wait_for "low memory or high swap (${DUE[*]})"
 pgrep -f "tools/build-and-swap.sh|scripts/install-phone" >/dev/null && wait_for "another release is running"
 rm -f $ST/waiting
 if ! git merge -q --ff-only origin/main; then
