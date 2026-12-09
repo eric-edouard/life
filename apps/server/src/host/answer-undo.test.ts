@@ -20,6 +20,7 @@ import { undoAnswer, undoOf } from "./answer-undo";
 
 // His Undo (`undoAnswer`): made-up cards and chats throughout.
 
+const inTwoDays = () => new Date(Date.now() + 2 * DAY).toISOString();
 const OPTIONS = [
   { id: "send", label: "Send it", outgoing: true as const },
   { id: "wait", label: "Wait" },
@@ -30,7 +31,7 @@ const card = () =>
     {
       agent: "agt_0123456789ab",
       context: "A made-up reason to ask.",
-      deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+      deadline: inTwoDays(),
       draft: { channel: "whatsapp", text: "Can you come Friday?", to: "Kit" },
       onSilence: "wait",
       options: OPTIONS,
@@ -193,7 +194,7 @@ test("undo-added-calendar-event: Undo removes Life's event from the calendar it 
   });
   const { id } = await requestDecision("planner", {
     context: "Kit confirmed the course by mail.",
-    deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+    deadline: inTwoDays(),
     needs: [
       {
         end: "2027-03-01T12:00:00+07:00",
