@@ -88,7 +88,7 @@ import Testing
     #expect(fetchCount.withLock { $0 } == 0)
 
     // Uncached `dec_` links in chat route to the full-screen card resolver (not inline `LinkUnfold`).
-    #expect(LifeRefPage.opensFullScreenFromAnswer("dec_0123456789abcdef", hasHeldAsk: false))
+    #expect(LifeRefPage.opensFullScreenFromAnswer("dec_0123456789ab", hasHeldAsk: false))
     #expect(!LifeRefPage.opensFullScreenFromAnswer("msg:1", hasHeldAsk: false))
 
     // An offline phone (`MCPError.offline` from `URLError.notConnectedToInternet`) converts to `.unreachable` via
@@ -97,7 +97,7 @@ import Testing
     let offlineError = MCPError.of(URLError(.notConnectedToInternet))
     #expect(offlineError == .offline)
     let offlineCard = await LifeLinkRead.resolve(
-        ref: "dec_0123456789abcdef",
+        ref: "dec_0123456789ab",
         isEvidence: false,
         origin: nil,
         pairedOrigin: { sameOrigin },
@@ -113,7 +113,7 @@ import Testing
     #expect(fetchCount.withLock { $0 } == 0)
 
     let failedCard = await LifeLinkRead.resolve(
-        ref: "dec_0123456789abcdef",
+        ref: "dec_0123456789ab",
         isEvidence: false,
         origin: nil,
         pairedOrigin: { sameOrigin },
@@ -129,7 +129,7 @@ import Testing
     #expect(fetchCount.withLock { $0 } == 0)
 
     let missingCard = await LifeLinkRead.resolve(
-        ref: "dec_0123456789abcdef",
+        ref: "dec_0123456789ab",
         isEvidence: false,
         origin: nil,
         pairedOrigin: { sameOrigin },
@@ -187,7 +187,7 @@ import Testing
     while !foregroundEntered.withLock({ $0 }) { await Task.yield() }
     let queuedOfflineCard = Task {
         await LifeLinkRead.resolve(
-            ref: "dec_0123456789abcdef",
+            ref: "dec_0123456789ab",
             isEvidence: false,
             origin: nil,
             pairedOrigin: { sameOrigin },
