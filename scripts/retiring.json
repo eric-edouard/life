@@ -20,7 +20,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 278
+    "max": 258
   },
   {
     "args": ["\\b(isOpen|isWatched)\\(", "apps/server/src", "scripts"],
@@ -112,7 +112,7 @@
       ":!*.test.ts"
     ],
     "issue": 2881,
-    "max": 15
+    "max": 13
   },
   {
     "args": [
@@ -122,7 +122,7 @@
       ":!*.test.ts"
     ],
     "issue": 2881,
-    "max": 16
+    "max": 12
   },
   {
     "args": [
@@ -157,7 +157,7 @@
       "apps/server/src"
     ],
     "issue": 2881,
-    "max": 27
+    "max": 23
   },
   {
     "args": [
@@ -181,6 +181,6 @@
       ":!prompts/memory-matter-observer.v[0-9].md"
     ],
     "issue": 2881,
-    "max": 35
+    "max": 34
   }
 ]

@@ -1,7 +1,10 @@
 import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
 import { instructionsFor, modeOf } from "../../memory/instructions";
-import { subjectOfMatter } from "../../memory/matters/matter-filter";
-import { findMatter } from "../../memory/matters/matter-store";
+import { matterSubjectOf } from "../../memory/matters/matter-filter";
+import {
+  readMatterByIdIndexed,
+  readMergedInto,
+} from "../../memory/matters/matter-index";
 import { briefText } from "../../models/prompt-parts";
 
 // What an assignment's first turn does, as its contract tells it (`agent-packet.ts`). No plan card (his yes of 25 Nov
@@ -15,8 +18,9 @@ export const firstTurnOf = (
   if (a.role === "caretaker") {
     return briefText("caretaker-first-turn.v1");
   }
-  const m = s.matter_id ? findMatter(s.matter_id) : undefined;
-  const of = m ? subjectOfMatter(m) : { matter: s.matter_id ?? undefined };
+  const id = s.matter_id ? readMergedInto()(s.matter_id) : undefined;
+  const m = id ? readMatterByIdIndexed(id) : undefined;
+  const of = m ? matterSubjectOf(m) : { matter: id };
   const mode = modeOf(instructionsFor(of));
   return briefText("first-turn.v2", [s.opened_by, mode]);
 };

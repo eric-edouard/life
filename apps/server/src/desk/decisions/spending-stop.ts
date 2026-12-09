@@ -13,7 +13,7 @@ import { assignmentTurnsOf } from "../../desk-store/desk-turn-reads";
 import { budgetOf, monthBudgetOf, spendingStopOf } from "../../host/spending";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { deliveryOf } from "../../memory/decisions/decision-delivery";
-import { readMatterNow } from "../../memory/matters/matter-folds";
+import { readMergedInto } from "../../memory/matters/matter-index";
 import { readMatterBook } from "../../memory/matters/matters";
 import { spendOfTurn, type TurnSpent } from "../../memory/spends";
 import { readPeople } from "../../memory/who";
@@ -135,7 +135,7 @@ export async function spendingStopNow(
   turnUsd = 0
 ): Promise<SpendingStop | "waits" | null> {
   // An assignment on a matter since folded works on the matter it went into.
-  const matter = readMatterNow()(s.matter_id ?? undefined);
+  const matter = readMergedInto()(s.matter_id ?? undefined);
   const instruction = budgetOf(matter);
   const spent = spentOf(db, s.id, instruction?.at);
   const usd = spent.usd + turnUsd;

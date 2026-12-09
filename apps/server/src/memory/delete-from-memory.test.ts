@@ -580,7 +580,7 @@ test("matter-index-delete-log-only: a matter only the log holds is named by its 
     const confirm = "confirm" in preview ? preview.confirm : "";
     await deleteFromMemory({ ...ask, confirm });
     expect(readOpenMattersIndexed()).toEqual([]);
-    expect(readMatterByIdIndexed(id)).toBeUndefined();
+    expect(readMatterByIdIndexed(id)).toBeNull();
   } finally {
     rmSync(MATTER_LOG, { force: true });
     rmSync(MATTER_INDEX, { force: true });

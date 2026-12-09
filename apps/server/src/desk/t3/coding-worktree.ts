@@ -5,7 +5,10 @@ import { DESK_WORKTREES, LIFE_STATE_DIR, real } from "../../core/paths";
 import { git, gitOut } from "../../core/proc";
 import { expand, settings } from "../../core/settings";
 import type { AgentRow } from "../../desk-store/desk-read";
-import { findMatter } from "../../memory/matters/matter-store";
+import {
+  readMatterByIdIndexed,
+  readMergedInto,
+} from "../../memory/matters/matter-index";
 import { loadTruth, type Truth } from "../../memory/read-truth";
 import type { Runtime } from "../runtimes/contract";
 
@@ -95,7 +98,7 @@ export async function matterCodingRepoOf(
   if (!matterId) {
     return;
   }
-  const m = findMatter(matterId);
+  const m = readMatterByIdIndexed(readMergedInto()(matterId));
   if (!m || m.projects.length === 0) {
     return;
   }

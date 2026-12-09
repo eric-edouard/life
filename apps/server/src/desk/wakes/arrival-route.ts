@@ -17,10 +17,8 @@ import {
   shouldInterrupt,
 } from "../../memory/matters/matter-delivery";
 import { matterChatOf } from "../../memory/matters/matter-filter";
-import {
-  readIsOwnerHolding,
-  readMatterNow,
-} from "../../memory/matters/matter-folds";
+import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
+import { readMergedInto } from "../../memory/matters/matter-index";
 import { isOutOf } from "../../memory/matters/matter-list";
 import {
   appendMatter,
@@ -111,7 +109,7 @@ export function routeMatterWakes(
   } = {}
 ) {
   const isOwnerHolding = opts.isOwnerHolding ?? readIsOwnerHolding();
-  const matterNow = opts.matterNow ?? readMatterNow();
+  const matterNow = opts.matterNow ?? readMergedInto();
   const queued: MatterWake[] = [];
   const unleased: MatterWake[] = [];
   desk.db.transaction(() => {
@@ -299,7 +297,7 @@ export async function pollMatterWakes(
 ) {
   const now = o.now ?? clock();
   const isOwnerHolding = o.isOwnerHolding ?? readIsOwnerHolding();
-  const matterNow = o.matterNow ?? readMatterNow();
+  const matterNow = o.matterNow ?? readMergedInto();
   const watchWakes = o.wakes ?? readMatterWakes(o.waitsCursorFile, now);
   if (watchWakes.length > 0) {
     routeMatterWakes(desk, watchWakes, { isOwnerHolding, matterNow });

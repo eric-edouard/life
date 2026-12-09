@@ -181,7 +181,7 @@ export async function tick(desk: Desk, isPollDue = true) {
     ["channels", () => pollChannels(desk, people)],
     ["t3", () => pollT3Threads(desk)],
     ["life_work", () => tellLiveLifeWork(desk)],
-    ["over_matters", () => endAgentsOnOverMatters(desk, people)],
+    ["over_matters", () => endAgentsOnOverMatters(desk)],
     ["without_decision", () => endAgentsWithoutDecision(desk)],
     ["lost_turns", () => endLostTurns(desk)],
     // What the polls brought for a running turn reaches it this tick.

@@ -18,11 +18,16 @@ import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import * as checks from "../../memory/decisions/decisions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as findRefs from "../../memory/find-refs";
+import { appendMatterEvent } from "../../memory/matters/matter-events";
 import {
   handOutGateOf,
   readHandOutMatters,
 } from "../../memory/matters/matter-list";
-import { readCorrections, recordCorrection } from "../../memory/memory-files";
+import {
+  MATTER_LOG,
+  readCorrections,
+  recordCorrection,
+} from "../../memory/memory-files";
 import { readPacket } from "../assignments/agent-packet";
 import {
   finish,
@@ -44,7 +49,6 @@ import {
   withBook,
   withMatters,
 } from "../test-support/test-desk";
-import { readPeopleOnce } from "./desk-polls";
 import { NO_DECISION_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
 import { endAgentsWithoutDecision, handOutNext } from "./hand-out-tick";
 import { endAgentsOnOverMatters, MATTER_DONE_OUTCOME } from "./matter-net";
@@ -85,6 +89,7 @@ afterEach(() => {
   setSettings({ desk: was ?? null });
   setSystemTime();
   rmSync(DECISIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
 });
 
 const AT = "2026-11-18T09:00:00.000Z";
@@ -299,7 +304,8 @@ const queued = (desk: ReturnType<typeof deskOf>, id: string) =>
 // Regression, 20 Nov 2026: he answered "Done" on a handed-out agent's card about what only he could do; nothing closed
 // in Life, so the matter stayed at the top of his ranking and the hand-out would start an agent on it again. His answer
 // may wake the agent for one turn; closing its assignment on its matter is `endAgentsOnOverMatters`' alone
-// (`endOutcomeOf`), and the standing agent that held it stays (the agents and matters plan, PR 3).
+// (`matterEndOutcomeOf`): closed matters end any assignment, closing ones only desk-opened; missing matters close
+// with MATTER_MISSING_OUTCOME only with a usable, nonempty index. Merged ids follow their target; the standing agent stays.
 test("Done on an `ends: matter` card closes the matter: off the matters to do; its assignment is closed by endAgentsOnOverMatters, its agent stays", async () => {
   const desk = deskOf();
   const step = "obs_00000000f001";
@@ -352,7 +358,7 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
       setSystemTime(new Date(clock().getTime() + 1000));
       pollAnswers(desk);
       expect(queued(desk, handed)).toEqual([DECISION_ANSWERED]);
-      await endAgentsOnOverMatters(desk, readPeopleOnce());
+      await endAgentsOnOverMatters(desk);
       expect(byId(desk, handed).outcome).toBe(MATTER_DONE_OUTCOME);
       expect(agentOf(desk.db, worker)?.status).toBe("active");
     }
@@ -463,7 +469,7 @@ test("an agent's `ends: step` card answered Done wakes it and never ends it", as
       );
       setSystemTime(new Date(clock().getTime() + 1000));
       pollAnswers(desk);
-      await endAgentsOnOverMatters(desk, readPeopleOnce());
+      await endAgentsOnOverMatters(desk);
       await wakeDue(desk);
       expect(agentOf(desk.db, agent)?.status).toBe("active");
       expect(
@@ -477,30 +483,41 @@ test("an agent's `ends: step` card answered Done wakes it and never ends it", as
   );
 });
 
-// Finding 5 of the action pipeline review (20 Nov 2026): a lone matter leaves the book once it closes, so its agent was
-// never found on a matter, never ended, and its card came back.
-test("an assignment on a lone matter that closed is closed; one on a step no matter holds that is still open is not; their agent stays", async () => {
+// Finding 5 of the action pipeline review (20 Nov 2026): a closed matter's assignment is closed; an open matter's
+// assignment stays open; their standing agent stays active.
+test("an assignment on a closed matter is closed; one on an open matter stays open; their agent stays", async () => {
   const desk = deskOf();
-  const [lone, open] = ["obs_00000000f021", "obs_00000000f022"];
-  await withBook(
-    [toDo(lone, "I'll call the bank"), toDo(open, "I'll call the school")],
-    null,
-    async () => {
-      const startOn = (step: string) =>
-        openAssignment(desk, worker, { matter: step, openedBy: "desk" });
-      const ended = startOn(lone);
-      const stays = startOn(open);
-      await recordCorrection({
-        kind: "outdated",
-        note: "test: done",
-        observations: [lone],
-      });
-      await endAgentsOnOverMatters(desk, readPeopleOnce());
-      expect(byId(desk, ended).outcome).toBe(MATTER_DONE_OUTCOME);
-      expect(byId(desk, stays).closed_at).toBeNull();
-      expect(agentOf(desk.db, worker)?.status).toBe("active");
-    }
-  );
+  const [closed, open] = ["matter_00000000f021", "matter_00000000f022"];
+  const now = clock().toISOString();
+  for (const matterId of [closed, open]) {
+    appendMatterEvent({
+      at: now,
+      by: "owner",
+      goal: `Handle ${matterId}`,
+      kind: "opened",
+      matterId,
+      origin: "ask",
+      people: [],
+      primary: { at: now, ref: `msg:whatsapp|${matterId}` },
+      projects: [],
+    });
+  }
+  const startOn = (matter: string) =>
+    openAssignment(desk, worker, { matter, openedBy: "desk" });
+  const ended = startOn(closed);
+  const stays = startOn(open);
+  appendMatterEvent({
+    at: iso(clock().getTime() + 1000),
+    by: "owner",
+    ending: "done",
+    kind: "closed",
+    matterId: closed,
+    refs: [],
+  });
+  await endAgentsOnOverMatters(desk);
+  expect(byId(desk, ended).outcome).toBe(MATTER_DONE_OUTCOME);
+  expect(byId(desk, stays).closed_at).toBeNull();
+  expect(agentOf(desk.db, worker)?.status).toBe("active");
 });
 
 // The give-back: a handed-out assignment that asked no card in time is closed; its agent stays.

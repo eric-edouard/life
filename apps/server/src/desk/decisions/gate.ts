@@ -31,7 +31,10 @@ import {
   effectOf,
   type instructionsFor,
 } from "../../memory/instructions";
-import { findMatter } from "../../memory/matters/matter-store";
+import {
+  readMatterByIdIndexed,
+  readMergedInto,
+} from "../../memory/matters/matter-index";
 import { OWNER } from "../../memory/read-truth";
 import { begin, readsOf } from "../../memory/run";
 import { clip } from "../../memory/units";
@@ -455,7 +458,9 @@ async function gateCard(
     deadline: d.deadline,
     isAppOpen: moment.appOpenSince !== undefined,
     isNotUseful:
-      d.matter !== undefined && findMatter(d.matter)?.feedback === "not_useful",
+      d.matter !== undefined &&
+      readMatterByIdIndexed(readMergedInto()(d.matter))?.feedback ===
+        "not_useful",
     now: clock(),
     ...(replyAt === undefined ? {} : { replyAt }),
     readings,

@@ -11,7 +11,7 @@ import type { HandedKind } from "../../desk-store/desk-turn-reads";
 import { shortNameOf } from "../../desk-store/move-read";
 import { conversationAroundOf } from "../../host/life-thread";
 import { requestDecision } from "../../memory/decisions/agent-questions";
-import { readMatterNow } from "../../memory/matters/matter-folds";
+import { readMergedInto } from "../../memory/matters/matter-index";
 import type {
   MainSessionAnswer,
   MainSessionAsk,
@@ -114,7 +114,7 @@ export async function tellMatter(
   ask: MainSessionAsk & { matter: string; words: string },
   hear: (l: MainSessionLine) => void
 ): Promise<MainSessionAnswer> {
-  const s = openAssignmentOfMatter(desk.db, readMatterNow()(ask.matter));
+  const s = openAssignmentOfMatter(desk.db, readMergedInto()(ask.matter));
   const a = s && agentOf(desk.db, s.agent_id);
   // An ask still under way stays one, even once a worker began on the matter meanwhile.
   if (!(s && a?.status === "active") || (ask.key && isAsking(desk, ask.key))) {
@@ -162,7 +162,7 @@ async function withdrawStaleDrafts(desk: Desk, id: string) {
     return;
   }
   // A card's matter is read where it is now (`agentQuestionsNow`): the assignment's id too, so a fold keeps them equal.
-  const matter = readMatterNow()(s.matter_id);
+  const matter = readMergedInto()(s.matter_id);
   for (const d of pendingDecisionsOf(desk.db, s)) {
     if (d.matter === matter) {
       // biome-ignore lint/performance/noAwaitInLoops: one append at a time

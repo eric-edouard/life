@@ -1,5 +1,4 @@
 import type { MatterNow } from "../../records/matter-event";
-import type { Deletions } from "../deletions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { isOpenMatter } from "./matter-events";
 import {
@@ -11,16 +10,6 @@ import {
 // Where a merged matter went (`mergedInto`, the log's `merged_into`): what was keyed to its id before (a card's `matter`,
 // an instruction's `matter:` scope) holds on the matter it went into. And who holds each open matter, read from the
 // matter index.
-
-/**
- * Where each matter is now, read once: the one it was merged into (through every later merge); itself otherwise. An
- * absent matter (a card on none) stays absent. Kept only for parallel PR 3b's `desk/` callers; deleted when 3b lands.
- */
-export const readMatterNow = (
-  d: Deletions = deletionsNow(),
-  file = MATTER_LOG,
-  indexFile = MATTER_INDEX
-) => readMergedInto(d, file, indexFile);
 
 /** Each open matter by its id, with since when he holds it (`control` his: its last event; null: Life holds it), read once. */
 export const readOpenMatterHolders = (

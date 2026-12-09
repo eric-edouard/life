@@ -1,7 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { clock } from "../core/clock";
 import { readIsDirect } from "../memory/matters/matter-direct";
-import { readOpenMattersIndexed } from "../memory/matters/matter-index";
+import { isOpenMatter } from "../memory/matters/matter-events";
+import {
+  readMergedInto,
+  readOpenMattersIndexed,
+} from "../memory/matters/matter-index";
 import { deletionsNow } from "../memory/memory-files";
 import type { EventFilter, WaitFilter } from "../records/registered-agent";
 import {
@@ -54,20 +58,24 @@ export function readMatterWakeFilters(
   db: Database,
   assignments: readonly Pick<AssignmentRow, "id" | "matter_id">[]
 ): MatterWakeFilters {
+  if (!assignments.some((s) => s.matter_id)) {
+    return new Map();
+  }
+  const d = deletionsNow();
+  const matterNow = readMergedInto(d);
   const leased = assignments.filter(
-    (s) => s.matter_id && leasedAssignmentOf(db, s.matter_id)?.id === s.id
+    (s) =>
+      s.matter_id && leasedAssignmentOf(db, s.matter_id, matterNow)?.id === s.id
   );
   if (leased.length === 0) {
     return new Map();
   }
-  const matters = new Map(
-    readOpenMattersIndexed(deletionsNow()).map((m) => [m.id, m])
-  );
+  const matters = new Map(readOpenMattersIndexed(d).map((m) => [m.id, m]));
   const isDirect = readIsDirect(clock());
   return new Map(
     leased.flatMap((s) => {
-      const m = matters.get(s.matter_id ?? "");
-      if (m?.lifecycle !== "open" || m.control === "owner") {
+      const m = s.matter_id ? matters.get(matterNow(s.matter_id)) : undefined;
+      if (!(m && isOpenMatter(m)) || m.control === "owner") {
         return [];
       }
       const filters = [

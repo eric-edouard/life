@@ -411,7 +411,7 @@ raised by its first source left (`withoutDroppedOf`). A close whose `closingRefs
 it reads. A matter
 whose last version is a fold reads as gone while the matter it went into is deleted or holds the fold; what was keyed
 to its id (a card's `matter`, a `matter:` instruction, a Later on `move:<id>`, an assignment's matter) holds on that
-matter (`readMatterNow`, `memory/matters/matter-folds.ts`).
+matter (`readMergedInto`, `memory/matters/matter-index.ts`).
 
 ## matters.jsonl (legacy)
 
