@@ -315,14 +315,19 @@ const limitMinutes = (name: string) =>
     ? 30
     : 10;
 const started = performance.now();
-const procs = Object.entries(steps).map(([name, cmd]) => ({
+const start = ([name, cmd]: [string, string[]]) => ({
   name,
   ...startStep(
     cmd,
     limitMinutes(name) * 60_000,
     `${process.cwd()}/derived/check/running/${name}`
   ),
-}));
+});
+// The attention eval starts once the rest passed: beside the test suite its model calls all timed out (9 Dec).
+const LAST = "attention eval";
+const procs = Object.entries(steps)
+  .filter(([name]) => name !== LAST)
+  .map(start);
 
 // The test step's reruns of its failing files (flaky-tests.ts), stopped with the steps.
 const reruns: (() => unknown)[] = [];
@@ -335,7 +340,7 @@ function killAll() {
   }
 }
 
-const results = procs.map(async ({ name, result }) => {
+const judge = async ({ name, result }: (typeof procs)[number]) => {
   const { code, output } = await result;
   if (code === 0) {
     console.log(
@@ -374,7 +379,7 @@ const results = procs.map(async ({ name, result }) => {
   );
   killAll();
   process.exit(1);
-});
+};
 
 // Detached steps no longer get the terminal's Ctrl-C, so pass it on.
 process.on("SIGINT", () => {
@@ -382,7 +387,13 @@ process.on("SIGINT", () => {
   process.exit(130);
 });
 
-await Promise.all(results);
+await Promise.all(procs.map(judge));
+const last = steps[LAST];
+if (last) {
+  const proc = start([LAST, last]);
+  procs.push(proc);
+  await judge(proc);
+}
 
 // Recorded only when nothing changed while it ran.
 if (!passed && tree && tree === readCleanTree(".")) {
