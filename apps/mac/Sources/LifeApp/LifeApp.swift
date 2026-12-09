@@ -19,9 +19,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     Task {
       await supervisor.start()
-      // His setting, read at launch (on when the helper didn't answer); it overwrites a "no" Sparkle stored before.
-      updates?.updater.automaticallyChecksForUpdates = supervisor.info?.updateChecks ?? true
-      updates?.startUpdater()
+      // His setting, read at launch; it overwrites a "no" Sparkle stored before. No answer from the helper: no checks.
+      if let updateChecks = supervisor.info?.updateChecks {
+        updates?.updater.automaticallyChecksForUpdates = updateChecks
+        updates?.startUpdater()
+      }
       if supervisor.info?.started != true || supervisor.info?.phonePaired != true {
         SetupWindow.show(supervisor: supervisor)
       }

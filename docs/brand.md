@@ -56,7 +56,7 @@ No other file writes a colour: the test also fails on a hex colour anywhere else
 - **Motion exceptions** (owner, 26 Nov 2026): the pendant breathing, the
   ink-in reveal of a redraft, the thinking line's shimmer. A long task shows a still
   ring that fills at each milestone, never a spinner. Otherwise nothing moves by itself (Motion, below).
-- **Colour exceptions** (owner, 26 Nov 2026): an app's own colours on its drafts (WhatsApp green, Messages blue), a
+- **Colour exceptions** (owner, 26 Nov 2026): an app's own colours on its drafts (WhatsApp green, Messages blue)
   and a face's hue, never red or bright green.
 - **Emoji** in Life's interface are monotone. A reaction is one of the rating's three marks (👎 👍 🤩), plus 👀 for
   handed on work.

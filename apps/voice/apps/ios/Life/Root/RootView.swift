@@ -25,7 +25,6 @@ struct RootView: View {
     @State private var text = ""
     /// Photos and files picked for his next ask (sent with it once Life takes files).
     @State private var attachments: [AskAttachment] = []
-    @State private var isSpeaking = false
     @FocusState private var isAsking: Bool
     /// Whether the setup interview is asking for his words in the thread.
     @State private var isInterviewShown = false
@@ -148,7 +147,6 @@ struct RootView: View {
             }
             life.asks.cancelDraftEdit()
         }
-        // The ring is round the whole screen; a sheet covers it. Off until he turns it on.
         .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }
         .environment(\.designCatalog, life.designCatalog)
         .environment(\.sendFlight, sendFlight)
@@ -334,7 +332,6 @@ struct RootView: View {
         return AskField(
             text: fieldText,
             attachments: $attachments, canAttach: !isNaming, isWorking: thread.isWorking && !isNaming,
-            isSpeaking: $isSpeaking,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
             draftEdit: life.asks.draftEdit,

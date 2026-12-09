@@ -70,7 +70,8 @@ struct AskField: View {
     /// Whether this send takes files: not his words into a matter's conversation, which takes words only.
     var canAttach = true
     let isWorking: Bool
-    @Binding var isSpeaking: Bool
+    /// Whether a dictation run is under way: the glass moves with it.
+    @State private var isSpeaking = false
     var isFocused: FocusState<Bool>.Binding
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
     var contextPrompt: String?

@@ -16,7 +16,7 @@ struct AskComposer<Plus: View>: View {
     let keys: Composer.Keys
     let send: () -> Void
     let stop: () -> Void
-    /// Whether a run is under way, for the edge's lights.
+    /// Whether a run is under way, for the field around it.
     @Binding var listening: Bool
     /// The + before the words, when this send takes files: beside them on one line, under them once he writes.
     let plus: Plus?
