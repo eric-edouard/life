@@ -107,6 +107,15 @@ public struct ChatMarks: Decodable, Sendable, Equatable {
     public internal(set) var mutedUntil: ChatMute?
     public internal(set) var archived: Bool
     public internal(set) var markedUnread: Bool
+
+    /// Whether it is muted at `now`: always, or until a time still ahead.
+    public func isMuted(at now: Date) -> Bool {
+        switch mutedUntil {
+        case .always: true
+        case .until(let end): end > now
+        case nil: false
+        }
+    }
 }
 
 /// The network's own marks on a chat; nil where its reader can't see one, never false as a fact.
@@ -231,6 +240,8 @@ public struct ChatPageChat: Decodable, Sendable, Equatable {
     public let picture: ChatPicture?
     /// Its network's reach (a merged page: its newest chat's).
     public let networkReach: NetworkReach
+    /// Its Life-only marks; a merged page's folded as its row's.
+    public let marks: ChatMarks
     /// Nil on a merged page and where the source can't send.
     public let takes: ChatTakes?
     /// A merged page's chats, each with its own read point.

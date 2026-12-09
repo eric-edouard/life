@@ -34,7 +34,7 @@ extension ChatMessage: RunItem {
 /// One chat page (`read_chat_page`), a chat or a person's chats merged: its pages from the newest or around a message,
 /// earlier and later pages as he scrolls, kept with no cap while open and all but the newest dropped on close; read on
 /// open, the one quiet write; the "Unread" divider; others' ticks and typing as the held poll moves them; his hidden
-/// messages. It sends nothing.
+/// messages; its Life-only marks, tapped on its info sheet. It sends nothing.
 @MainActor @Observable
 public final class ChatPageStore {
     public let target: ChatPageTarget
@@ -64,8 +64,11 @@ public final class ChatPageStore {
     @ObservationIgnored private var onScreen: Set<MessageRef> = []
     /// What read on open last wrote through (or is writing).
     private var advancedThrough: MessageRef?
+    /// His newest mark tap here, shown until the next open reads the chat's marks again.
+    private var marked: ChatMarks?
     @ObservationIgnored private var window: Task<Void, Never>?
     @ObservationIgnored private let list: ChatListStore
+    @ObservationIgnored private let archived: ChatListStore
     @ObservationIgnored private let api: any LifeAPI
     @ObservationIgnored private let reads: LatestRead
     @ObservationIgnored private let calendar: Calendar
@@ -79,10 +82,11 @@ public final class ChatPageStore {
     static let runGap: TimeInterval = 120
 
     init(
-        target: ChatPageTarget, list: ChatListStore, api: any LifeAPI, reads: LatestRead, calendar: Calendar,
-        sleep: @escaping @Sendable (Duration) async throws -> Void, isInFront: @escaping () -> Bool
+        target: ChatPageTarget, list: ChatListStore, archived: ChatListStore, api: any LifeAPI, reads: LatestRead,
+        calendar: Calendar, sleep: @escaping @Sendable (Duration) async throws -> Void, isInFront: @escaping () -> Bool
     ) {
-        (self.target, self.list, self.api, self.reads, self.calendar) = (target, list, api, reads, calendar)
+        (self.target, self.list, self.archived, self.api, self.reads) = (target, list, archived, api, reads)
+        self.calendar = calendar
         (self.sleep, self.isInFront) = (sleep, isInFront)
     }
 
@@ -166,13 +170,15 @@ public final class ChatPageStore {
     public func open(around message: MessageRef? = nil) async {
         opening += 1
         let mine = opening
-        (isOpen, showsHidden, isAround, onScreen, mineAtOpen) = (true, false, message != nil, [], [:])
+        (isOpen, showsHidden, isAround, onScreen, mineAtOpen, marked) = (true, false, message != nil, [], [:], nil)
         advancedThrough = nil  // each open reads the chat again: he may have marked it unread since
         read.apply(.started)
         guard
-            let (answer, asked) = await reads.answer(slot, { [api, target] in
-                try await api.readChatPage(target, before: nil, after: nil, around: message, limit: nil)
-            }), mine == opening
+            let (answer, asked) = await reads.answer(
+                slot,
+                { [api, target] in
+                    try await api.readChatPage(target, before: nil, after: nil, around: message, limit: nil)
+                }), mine == opening
         else { return }
         guard let page = parsed(answer) else { return }
         read.apply(.succeeded(page, asked))
@@ -194,9 +200,11 @@ public final class ChatPageStore {
         isReadingEarlier = true
         defer { if mine == opening { isReadingEarlier = false } }
         guard
-            let (answer, _) = await reads.answer("\(slot) earlier", { [api, target] in
-                try await api.readChatPage(target, before: cursor, after: nil, around: nil, limit: nil)
-            }), mine == opening, pages.first?.earlier == cursor, let page = parsed(answer)
+            let (answer, _) = await reads.answer(
+                "\(slot) earlier",
+                { [api, target] in
+                    try await api.readChatPage(target, before: cursor, after: nil, around: nil, limit: nil)
+                }), mine == opening, pages.first?.earlier == cursor, let page = parsed(answer)
         else { return }
         let held = Set(messages.map(\.id))
         pages.insert((page.messages.reversed().filter { !held.contains($0.id) }, page.earlier), at: 0)
@@ -210,9 +218,11 @@ public final class ChatPageStore {
         isReadingLater = true
         defer { if mine == opening { isReadingLater = false } }
         guard
-            let (answer, _) = await reads.answer("\(slot) later", { [api, target] in
-                try await api.readChatPage(target, before: nil, after: cursor, around: nil, limit: nil)
-            }), mine == opening, later == cursor, let page = parsed(answer)
+            let (answer, _) = await reads.answer(
+                "\(slot) later",
+                { [api, target] in
+                    try await api.readChatPage(target, before: nil, after: cursor, around: nil, limit: nil)
+                }), mine == opening, later == cursor, let page = parsed(answer)
         else { return }
         let held = Set(messages.map(\.id))
         pages.append((page.messages.reversed().filter { !held.contains($0.id) }, nil))
@@ -268,7 +278,8 @@ public final class ChatPageStore {
         let held = messages
         let newest = { (chat: ChatRef) in held.last { $0.chat == chat && $0.id.source == chat.source } }
         guard let merged = read.value?.chat.merged else {
-            return chats.compactMap { chat in newest(chat).map { ChatMarksChange.Chat(chat, readInLifeThrough: $0.id) } }
+            return chats.compactMap { chat in newest(chat).map { ChatMarksChange.Chat(chat, readInLifeThrough: $0.id) }
+            }
         }
         return merged.sorted { $0.last.at > $1.last.at }.map { member in
             let newest = newest(member.ref)
@@ -301,9 +312,11 @@ public final class ChatPageStore {
         guard later == nil else { return }  // opened around an older message: the later pages bring it
         let mine = opening
         guard
-            let (answer, asked) = await reads.answer("\(slot) newest", { [api, target] in
-                try await api.readChatPage(target, before: nil, after: nil, around: nil, limit: nil)
-            }), mine == opening, later == nil, let page = parsed(answer), !pages.isEmpty
+            let (answer, asked) = await reads.answer(
+                "\(slot) newest",
+                { [api, target] in
+                    try await api.readChatPage(target, before: nil, after: nil, around: nil, limit: nil)
+                }), mine == opening, later == nil, let page = parsed(answer), !pages.isEmpty
         else { return }
         read.apply(.succeeded(page, asked))
         let held = Set(messages.map(\.id))
@@ -344,10 +357,41 @@ public final class ChatPageStore {
         return true
     }
 
+    // MARK: Marks
+
+    /// The chat's Life-only marks as its info sheet shows them: his newest tap's here, else its read's (a merged page's
+    /// folded as its row's). Nil before the first read.
+    public var marks: ChatMarks? { marked ?? read.value?.chat.marks }
+
+    /// How his newest mark tap here went, under Messaging's list's `markRuns`.
+    public var markRun: ActionState<ActionProof>? { list.markRuns[.row(target)] }
+
+    /// His tap of `mark` on this chat (its info sheet): one `change_chat_marks` naming every chat of the page, through
+    /// Messaging's list whether or not either list has loaded a row of it. The page and both lists' rows show it at
+    /// once (archived, it leaves Messaging's list for the archived one) and go back if Life refuses. True once Life
+    /// recorded it.
+    @discardableResult
+    public func mark(_ mark: ChatMarkTap) async -> Bool {
+        guard let was = marks else { return false }
+        let through = readThrough()
+        let chats = through.isEmpty ? self.chats.map { ChatMarksChange.Chat($0) } : through
+        return await list.mark(target, chats: chats, shown: was, mark) { shown in
+            let before = (marked, archived.marked[target])
+            (marked, archived.marked[target]) = (shown, shown)
+            archived.settle()
+            return { [self] in
+                (marked, archived.marked[target]) = before
+                archived.settle()
+            }
+        }
+    }
+
     /// Nothing of this page stays (a pairing change).
     func empty() {
         close()
-        (pages, later, read, mineAtOpen, advancedThrough, theirs, delivered) = ([], nil, ReadState(), [:], nil, [:], [:])
+        (pages, later, read, mineAtOpen, advancedThrough, theirs, delivered, marked) = (
+            [], nil, ReadState(), [:], nil, [:], [:], nil
+        )
     }
 
     private func set(_ id: MessageRef, hidden: Bool) {

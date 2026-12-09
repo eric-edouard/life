@@ -61,21 +61,10 @@ public final class MessagingStore {
     public func page(_ target: ChatPageTarget) -> ChatPageStore {
         if let page = pages[target] { return page }
         let page = ChatPageStore(
-            target: target, list: list, api: api, reads: reads, calendar: calendar, sleep: sleep,
+            target: target, list: list, archived: archived, api: api, reads: reads, calendar: calendar, sleep: sleep,
             isInFront: { [weak self] in self.map { $0.front == (true, .messaging) } ?? false })
         pages[target] = page
         return page
-    }
-
-    /// The row a chat page has on a list he holds (Messaging's, else the archived one), with the list that marks it:
-    /// what its info sheet's marks show and tap. Nil when neither holds it.
-    /// ponytail: only the rows loaded; a chat past them (a search hit far back) shows no marks until the page's read
-    /// names its own.
-    public func row(of target: ChatPageTarget) -> (list: ChatListStore, row: ChatRow)? {
-        for store in [list, archived] {
-            if let row = store.rows.first(where: { $0.target == target }) { return (store, row) }
-        }
-        return nil
     }
 
     /// The app came forward or went away, or the tab changed. Active with Messaging selected: the held poll, and no
@@ -120,9 +109,11 @@ public final class MessagingStore {
     /// An edited message's versions (`read_message_versions`), oldest first; nil when another pairing began meanwhile.
     public func versions(of message: MessageRef) async -> Result<MessageVersions, MCPError>? {
         guard
-            let (answer, _) = await reads.answer("versions \(message)", { [api] in
-                try await api.readMessageVersions(message: message)
-            })
+            let (answer, _) = await reads.answer(
+                "versions \(message)",
+                { [api] in
+                    try await api.readMessageVersions(message: message)
+                })
         else { return nil }
         return answer.flatMap { text in Result { try MessageVersions.parsed(text) }.mapError { _ in .unreadable } }
     }
@@ -159,9 +150,11 @@ public final class MessagingStore {
         while !Task.isCancelled {
             let cursor = cursor
             guard
-                let (answer, _) = await reads.answer("chat.changed", { [api] in
-                    try await api.pollChatChanges(cursor: cursor, wait: Self.pollWait)
-                })
+                let (answer, _) = await reads.answer(
+                    "chat.changed",
+                    { [api] in
+                        try await api.pollChatChanges(cursor: cursor, wait: Self.pollWait)
+                    })
             else { continue }  // another pairing began: poll it from now
             guard !Task.isCancelled else { return }
             let news: ChatChangedPoll

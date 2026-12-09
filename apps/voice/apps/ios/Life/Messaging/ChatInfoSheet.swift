@@ -3,8 +3,9 @@ import LifeUI
 import SwiftUI
 
 /// A chat's info (`.chatInfo`), a sheet over its page from a tap on the head: `ChatInfoContent` over the page's chat
-/// and its row on a list he holds (`MessagingStore.row(of:)`), each mark one chat mark tap through that list, and "Show
-/// hidden messages" the page's own (`ChatPageStore.showsHidden`). Out of reach, the mark heads it and the marks are off.
+/// and its marks (`ChatPageStore.marks`, from the page's own read, so they show however the chat was opened), each
+/// mark one chat mark tap (`ChatPageStore.mark`), and "Show hidden messages" the page's own
+/// (`ChatPageStore.showsHidden`). Out of reach, the mark heads it and the marks are off.
 /// "Open in <app>" joins it with the chat's open link (PR B).
 struct ChatInfoSheet: View {
     let target: ChatPageTarget
@@ -32,36 +33,32 @@ struct ChatInfoSheet: View {
     }
 
     private func content(_ chat: ChatPageChat) -> some View {
-        let held = life.messaging.row(of: target)
         let (faces, more) = ChatFace.of(chat.picture, name: chat.name)
         let isOwnPicture = chat.isGroup && { if case .one = chat.picture { true } else { false } }()
         return ChatInfoContent(
             faces: faces, more: more, name: chat.name, subline: chat.subline, networks: chat.networks,
             networkTrouble: chat.networkReach.notice(Channel.name(chat.networks.first)),
-            marks: held.map { marks(of: $0.row, on: $0.list) }, isMarkable: held.map { $0.list.acts(of: $0.row).isEnabled } ?? false,
+            marks: page.marks.map(shown), isMarkable: !life.isOutOfReach,
             offWhy: OutOfReachNotice.of(isOffline: life.isOffline).messagingWords,
-            failure: held.flatMap { failure(of: $0.list) }, showsHidden: page.showsHidden,
-            tap: { mark in
-                guard let held else { return }
-                Task { await held.list.mark(held.row, mark) }
-            },
+            failure: failure, showsHidden: page.showsHidden,
+            tap: { mark in Task { await page.mark(mark) } },
             showHidden: { page.showsHidden = $0 }
         )
         // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
         .environment(isOwnPicture ? life.messaging.chatPictures : life.parties.pictures)
     }
 
-    private func marks(of row: ChatRow, on list: ChatListStore) -> ChatInfoContent.Marks {
-        let marks = list.marks(of: row)
+    /// The page's marks as the sheet's rows show them: unread is his "Mark unread" alone, since the open page is read.
+    private func shown(_ marks: ChatMarks) -> ChatInfoContent.Marks {
+        let now = life.messaging.list.now
         return ChatInfoContent.Marks(
             isPinned: marks.pinned != nil,
-            mute: list.isMuted(row)
-                ? marks.mutedUntil?.line(now: list.now, calendar: .autoupdatingCurrent) : nil,
-            isArchived: marks.archived, isUnread: list.unread(of: row) > 0 || marks.markedUnread)
+            mute: marks.isMuted(at: now) ? marks.mutedUntil?.line(now: now, calendar: .autoupdatingCurrent) : nil,
+            isArchived: marks.archived, isUnread: marks.markedUnread)
     }
 
-    private func failure(of list: ChatListStore) -> String? {
-        guard case .failed(let failure, _) = list.markRuns[.row(target)] else { return nil }
+    private var failure: String? {
+        guard case .failed(let failure, _) = page.markRun else { return nil }
         return "Not saved: \(failure.reason)"
     }
 }

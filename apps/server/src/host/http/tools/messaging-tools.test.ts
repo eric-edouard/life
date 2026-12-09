@@ -419,6 +419,36 @@ test("the chat list's wire: merged rows (one per person, a group never merged), 
   expectWire("read_chat_list_archived", archived);
 });
 
+test("a chat page's head carries its Life-only marks, whether or not a list row of it is loaded: a merged page's folded as its row's", async () => {
+  addOtherChats();
+  await answerOf("change_chat_marks", {
+    archived: true,
+    chats: [{ chat: chatRefOf("whatsapp", BEN) }],
+    mutedUntil: MUTED,
+    pinned: 1,
+  });
+  await answerOf("change_chat_marks", {
+    chats: [{ chat: chatRefOf("telegram", BEN_TG) }],
+    markedUnread: true,
+  });
+  const chat = await answerOf("read_chat_page", {
+    chat: chatRefOf("whatsapp", BEN),
+  });
+  expect(chat.chat.marks).toEqual({
+    archived: true,
+    markedUnread: false,
+    mutedUntil: MUTED,
+    pinned: 1,
+  });
+  const person = await answerOf("read_chat_page", { person: "person:ben" });
+  expect(person.chat.marks).toEqual({
+    archived: false,
+    markedUnread: true,
+    mutedUntil: MUTED,
+    pinned: 1,
+  });
+});
+
 test("the chat page's wire: a person's chats merged, and a page around one message with both cursors", async () => {
   addOtherChats();
   const person = await answerOf("read_chat_page", { person: "person:ben" });

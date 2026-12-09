@@ -1,6 +1,12 @@
 {
   "chat": {
     "isGroup": false,
+    "marks": {
+      "archived": false,
+      "markedUnread": false,
+      "mutedUntil": null,
+      "pinned": null
+    },
     "members": 2,
     "name": "Ben",
     "networkReach": {

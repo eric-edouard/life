@@ -64,10 +64,14 @@ public enum ChatMarkKey: Hashable, Sendable {
 }
 
 extension ChatRow {
-    /// Its chats, newest first: a merged row's members, else its own.
-    var chats: [(ref: ChatRef, last: MessageRef)] {
-        if let merged { return merged.sorted { $0.last.at > $1.last.at }.map { ($0.ref, $0.last.id) } }
-        return ref.map { [($0, last.id)] } ?? []
+    /// Its chats, newest first, each through its own newest: a merged row's members, else its own.
+    var chats: [ChatMarksChange.Chat] {
+        if let merged {
+            return merged.sorted { $0.last.at > $1.last.at }.map {
+                ChatMarksChange.Chat($0.ref, readInLifeThrough: $0.last.id)
+            }
+        }
+        return ref.map { [ChatMarksChange.Chat($0, readInLifeThrough: last.id)] } ?? []
     }
 }
 
@@ -79,13 +83,7 @@ extension ChatListStore {
     public func marks(of row: ChatRow) -> ChatMarks { marked[row.target] ?? row.marks }
 
     /// Whether a row is muted now: always, or until a time still ahead.
-    public func isMuted(_ row: ChatRow) -> Bool {
-        switch marks(of: row).mutedUntil {
-        case .always: true
-        case .until(let end): end > now
-        case nil: false
-        }
-    }
+    public func isMuted(_ row: ChatRow) -> Bool { marks(of: row).isMuted(at: now) }
 
     /// What a row offers him now: its swipes and menu, none acting while Life is out of reach.
     public func acts(of row: ChatRow) -> ChatRowActs {
@@ -98,11 +96,19 @@ extension ChatListStore {
     /// His tap of `mark` on `row`: true once Life recorded it.
     @discardableResult
     public func mark(_ row: ChatRow, _ mark: ChatMarkTap) async -> Bool {
-        let chats = row.chats
+        await self.mark(row.target, chats: row.chats, shown: marks(of: row), mark)
+    }
+
+    /// His tap of `mark` on `target`'s `chats` (newest first, each through its newest), whose marks he sees as `was`:
+    /// its row here shows it at once, and `alsoShow` draws it wherever else it shows, each giving back its undo. True
+    /// once Life recorded it.
+    func mark(
+        _ target: ChatPageTarget, chats: [ChatMarksChange.Chat], shown was: ChatMarks, _ mark: ChatMarkTap,
+        alsoShow: (ChatMarks) -> (() -> Void) = { _ in {} }
+    ) async -> Bool {
         guard !chats.isEmpty else { return false }
-        let was = marks(of: row)
         var shown = was
-        var change = ChatMarksChange(.chats(chats.map { ChatMarksChange.Chat($0.ref) }))
+        var change = ChatMarksChange(.chats(chats.map { ChatMarksChange.Chat($0.chat) }))
         var readNow: Set<ChatRef> = []
         switch mark {
         case .pin:
@@ -119,18 +125,21 @@ extension ChatListStore {
         case .unread:
             (change.markedUnread, shown.markedUnread) = (true, true)
         case .read:
-            change.scope = .chats(chats.map { ChatMarksChange.Chat($0.ref, readInLifeThrough: $0.last) })
+            change.scope = .chats(chats)
             (change.markedUnread, shown.markedUnread) = (false, false)
-            readNow = Set(chats.map(\.ref)).filter { !isReadHere($0) }
+            readNow = Set(chats.map(\.chat)).filter { !isReadHere($0) }
         }
-        return await write(.row(row.target), change) {
-            marked[row.target] = shown
+        return await write(.row(target), change) {
+            let before = marked[target]
+            marked[target] = shown
             readNow.forEach(readHere)
             settle()
+            let undoElsewhere = alsoShow(shown)
             return { [self] in
-                marked[row.target] = was == row.marks ? nil : was
+                marked[target] = before
                 unreadHere(readNow)
                 settle()
+                undoElsewhere()
             }
         }
     }
