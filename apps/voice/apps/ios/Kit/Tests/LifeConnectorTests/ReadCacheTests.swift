@@ -82,3 +82,24 @@ private struct BlockingRead: ParsedRead, Equatable {
     #expect(staleResult == nil)
     #expect(cache.load("read_thread")?.text == "fresh-b")
 }
+
+/// Regression case `stale-decode-throws-nil`: a decode that fails after another pairing began is nil, never its error.
+@MainActor @Test func aStaleDecodesFailureIsNilNotThrown() async throws {
+    struct Broken: Error {}
+    let generation = PairingGeneration()
+    let began = generation.current
+    let (started, startedCont) = AsyncStream<Void>.makeStream()
+    let gate = DispatchSemaphore(value: 0)
+    let decoding = Task {
+        try await generation.decoded("x", since: began) { _ -> Int in
+            startedCont.yield()
+            startedCont.finish()
+            gate.wait()
+            throw Broken()
+        }
+    }
+    for await _ in started { break }
+    generation.next()
+    gate.signal()
+    #expect(try await decoding.value == nil)
+}
