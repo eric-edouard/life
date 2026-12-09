@@ -317,7 +317,7 @@ async function addOwnDomain(domain: string) {
 
 /** How long a first certificate that failed waits before its `tries`-th retry: minutes, doubling; then the hourly check. */
 export const certificateRetryMsOf = (tries: number) =>
-  tries < 6 ? 2 ** tries * 60_000 : null;
+  tries < 5 ? 2 ** tries * 60_000 : null;
 
 let certificateTries = 0;
 let certificateRetry: ReturnType<typeof setTimeout> | undefined;
