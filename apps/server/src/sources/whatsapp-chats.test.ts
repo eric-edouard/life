@@ -12,12 +12,14 @@ import {
   openWhatsapp,
   readWhatsapp,
   readWhatsappChatPictures,
-  readWhatsappLidPhones,
   readWhatsappPushName,
-  whatsappChatKeyOf,
-  whatsappChatKeysOf,
 } from "./whatsapp";
 import { whatsappMessaging } from "./whatsapp-chats";
+import {
+  readWhatsappLidPhones,
+  whatsappChatKeyOf,
+  whatsappChatKeysOf,
+} from "./whatsapp-lids";
 
 // WhatsApp's chats as Messaging reads them (sources/whatsapp-chats.ts): a made-up archive, app store and bridge.
 

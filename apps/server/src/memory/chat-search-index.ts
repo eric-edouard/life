@@ -28,7 +28,7 @@ export const CHAT_SEARCH = join(LIFE_STATE_DIR, "chat-search.sqlite");
 // `messages` keys each indexed message (an FTS table's unindexed columns can't be looked up without a scan); `hits` and
 // `hits_thai` hold its text under the same rowid. `in_place`: each in-place chat's fingerprint as last indexed.
 const SCHEMA = `create table if not exists messages (n integer primary key, source text not null, chat text not null,
-  id text not null, at text not null, from_me integer not null, sender_name text, unique (id, source));
+  id text not null, at text not null, unique (id, source));
 create index if not exists messages_by_at on messages (at, id);
 create index if not exists messages_by_chat on messages (source, chat);
 create virtual table if not exists hits using fts5(text, tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3');
@@ -166,16 +166,8 @@ function indexMessage(
     old?.at === shown.at ? old.n : undefined
   );
   db.query(
-    "insert into messages (n, source, chat, id, at, from_me, sender_name) values (?, ?, ?, ?, ?, ?, ?)"
-  ).run(
-    n,
-    source,
-    shown.chat,
-    id,
-    shown.at,
-    Number(shown.fromMe),
-    shown.senderName
-  );
+    "insert into messages (n, source, chat, id, at) values (?, ?, ?, ?, ?)"
+  ).run(n, source, shown.chat, id, shown.at);
   db.query("insert into hits (rowid, text) values (?, ?)").run(n, text);
   if (THAI.test(text)) {
     db.query("insert into hits_thai (rowid, text) values (?, ?)").run(n, text);
@@ -414,9 +406,7 @@ export interface ChatSearchHit {
 
 interface IndexRow extends IndexedRow {
   at: string;
-  from_me: number;
   n: number;
-  sender_name: string | null;
   snippet: string;
   text: string;
 }
@@ -464,6 +454,22 @@ function readSearchMessages(
   return checked;
 }
 
+/** A cursor's current row label, falling back to its saved label if the row has since gone. */
+function searchCursorRowidOf(
+  db: Database,
+  before: z.infer<typeof ChatSearchCursor>
+) {
+  return (
+    db
+      .query<{ n: number }, [string, string]>(
+        "select n from messages where at = ? and id = ? limit 1"
+      )
+      .get(before.at, before.id)?.n ??
+    before.n ??
+    Date.parse(before.at) * 1000
+  );
+}
+
 /**
  * Chat messages holding every word of `q`, newest first by `(at, id)`, `limit` at a time before `before`. A Thai query
  * reads `hits_thai` (by trigram; a word of 1 or 2 characters by substring, as trigram needs 3), any other `hits`. Each
@@ -509,14 +515,7 @@ export function searchChatIndex(
     return { earlier: null, hits: [] };
   }
   if (at.before) {
-    const n =
-      db
-        .query<{ n: number }, [string, string]>(
-          "select n from messages where at = ? and id = ? limit 1"
-        )
-        .get(at.before.at, at.before.id)?.n ??
-      at.before.n ??
-      Date.parse(at.before.at) * 1000;
+    const n = searchCursorRowidOf(db, at.before);
     where.push("t.rowid < ?");
     params.push(n);
   }
@@ -538,7 +537,7 @@ export function searchChatIndex(
   }
   const rows = db
     .query<IndexRow, (string | number)[]>(
-      `select m.n, m.source, m.chat, m.id, m.at, m.from_me, m.sender_name, t.text, ${snippet} as snippet
+      `select m.n, m.source, m.chat, m.id, m.at, t.text, ${snippet} as snippet
           from ${table} t join messages m on m.n = t.rowid
           where ${where.join(" and ")} order by t.rowid desc limit ?`
     )

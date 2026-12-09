@@ -15,7 +15,7 @@ import { Unresolved } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { Person } from "../records/truth";
 import { BRIDGES } from "../sources/matrix-homeserver";
-import { readWhatsappLidPhones } from "../sources/whatsapp";
+import { readWhatsappLidPhones } from "../sources/whatsapp-lids";
 import {
   action,
   inferred,

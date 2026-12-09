@@ -352,7 +352,7 @@ export const namesOf = (contacts: Contact[]) =>
   new Map([...ownersOf(contacts)].map(([key, c]) => [key, c.name]));
 
 /** Each AddressBook database's stamp (`readStoreStamp`); one that can't be read stamps as such, so access granted later reads again. */
-const contactStoresStampOf = (dir: string) => {
+export const contactStoresStampOf = (dir = DIR) => {
   const stampOf = (file: string) => {
     try {
       return readStoreStamp(file);

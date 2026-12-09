@@ -25,7 +25,7 @@ import { deletionsNow } from "@life/server/src/memory/memory-files";
 import { enabledSources } from "@life/server/src/memory/sources";
 import { ARCHIVE, archiveDb } from "@life/server/src/sources/archived";
 import { DB } from "@life/server/src/sources/imessage";
-import { WHATSAPP } from "@life/server/src/sources/whatsapp";
+import { WHATSAPP } from "@life/server/src/sources/whatsapp-lids";
 
 const { values } = parseArgs({
   options: {

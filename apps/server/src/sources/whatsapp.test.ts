@@ -25,13 +25,13 @@ import {
   phoneCallOf,
   readEndedWhatsappCalls,
   readWhatsapp,
-  WHATSAPP,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
   whatsappIdOf,
   whatsappRoomOf,
 } from "./whatsapp";
+import { WHATSAPP } from "./whatsapp-lids";
 
 /** WhatsApp's reader over the archive in `archive` and the store in `whatsapp`. */
 const readIn = (

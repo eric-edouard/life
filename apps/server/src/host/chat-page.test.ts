@@ -434,3 +434,16 @@ test("person-languages-list: a chat's languages are a person's own list, or each
   ).toEqual(["th", "fr"]);
   expect(chatLanguagesOf(people, ["person:dan"])).toEqual([]);
 });
+
+test("page-deletion-after-fold: a deletion between pages hides its message on the same reader", async () => {
+  wa.add(WA, { at: at(1), id: waId(1), text: "first" });
+  wa.add(WA, { at: at(2), id: waId(2), text: "second" });
+  const page = read();
+  const chat = `chat:whatsapp|${WA}`;
+  const removed = `msg:whatsapp|${waId(2)}`;
+  expect((await page({ chat })).messages.map((m) => m.id)).toContain(removed);
+  deletions = { ...NO_DELETIONS, refs: new Set([removed]) };
+  expect((await page({ chat })).messages.map((m) => m.id)).toEqual([
+    `msg:whatsapp|${waId(1)}`,
+  ]);
+});

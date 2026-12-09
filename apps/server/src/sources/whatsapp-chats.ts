@@ -35,17 +35,15 @@ import {
 import type { MessagingReads } from "./contract";
 import { fromAppleS, toAppleS } from "./imessage";
 import { BRIDGES, withBridgeDb } from "./matrix-homeserver";
+import { isWhatsappGroup, phoneCallOf, SENT_AS } from "./whatsapp";
 import {
-  isWhatsappGroup,
-  phoneCallOf,
   phoneOf,
   readWhatsappLidPhones,
-  SENT_AS,
   senderOf,
   WHATSAPP,
   whatsappChatKeyOf,
   whatsappChatKeysOf,
-} from "./whatsapp";
+} from "./whatsapp-lids";
 import {
   hasPhoneCallsTable,
   readWhatsappPage,
@@ -326,6 +324,18 @@ function readPage(
   );
 }
 
+const latestChatRowOf = <T extends { at: string; chat: string; row: number }>(
+  rows: T[]
+) =>
+  rows
+    .sort(
+      (a, b) =>
+        Date.parse(b.at) - Date.parse(a.at) ||
+        a.chat.localeCompare(b.chat) ||
+        a.row - b.row
+    )
+    .at(0);
+
 function readChatList(
   ctx: Ctx,
   since: Date,
@@ -363,28 +373,18 @@ function readChatList(
           `select rowid as row, chat, id, at from messages where chat = ? and fromMe = 0
             and type not in (6, 14) order by at desc, rowid asc limit 1`
         );
-        const [incoming] = keys
-          .flatMap((key) => incomingQuery.get(key) ?? [])
-          .sort(
-            (a, b) =>
-              Date.parse(b.at) - Date.parse(a.at) ||
-              a.chat.localeCompare(b.chat) ||
-              a.row - b.row
-          );
+        const incoming = latestChatRowOf(
+          keys.flatMap((key) => incomingQuery.get(key) ?? [])
+        );
         const nameQuery = db.query<
           { at: string; chat: string; name: string | null; row: number },
           [string]
         >(
           "select rowid as row, chat, at, chatName as name from messages where chat = ? and chatName is not null order by at desc, rowid asc limit 1"
         );
-        const name = keys
-          .flatMap((key) => nameQuery.get(key) ?? [])
-          .sort(
-            (a, b) =>
-              Date.parse(b.at) - Date.parse(a.at) ||
-              a.chat.localeCompare(b.chat) ||
-              a.row - b.row
-          )[0]?.name;
+        const name = latestChatRowOf(
+          keys.flatMap((key) => nameQuery.get(key) ?? [])
+        )?.name;
         const isGroup = isWhatsappGroup(chat);
         const members = isGroup
           ? keys.flatMap((key) =>

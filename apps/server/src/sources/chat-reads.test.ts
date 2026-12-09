@@ -39,7 +39,7 @@ test("a kept read leaves no transaction open: a truncating checkpoint runs betwe
   expect(countOf(path, "a")).toBe(1);
   w.run("insert into a values (2)");
   expect(
-    w.query("pragma wal_checkpoint(truncate)").get() as { busy: number }
+    w.query<{ busy: number }, []>("pragma wal_checkpoint(truncate)").get()
   ).toMatchObject({ busy: 0 });
   expect(countOf(path, "a")).toBe(2);
   w.close();

@@ -13,8 +13,8 @@ import {
   openArchive,
 } from "./archived";
 import {
+  contactStoresStampOf,
   handleKey,
-  readContactStores,
   readContacts,
   writtenContactKeyOf,
 } from "./contacts";
@@ -179,12 +179,7 @@ function readCalls(
 
 const callsByContact = keptOver(
   (dir: string) =>
-    [
-      archiveDb("phone", dir),
-      ...readContactStores().filter((p) => !p.endsWith("-wal")),
-    ]
-      .map(readStoreStamp)
-      .join("\n"),
+    `${readStoreStamp(archiveDb("phone", dir))}\n${contactStoresStampOf()}`,
   (dir: string) => {
     const byContact = new Map<string, SourceEvent[]>();
     for (const call of readPhone(new Date(0), undefined, { dir })) {

@@ -478,74 +478,6 @@ function cursorOf(ctx: Ctx, db: Database, chat: string, id: string) {
   return row ? { at: row.at, id } : undefined;
 }
 
-/** Each chat moved past `since` (and before `before`), and each named, newest first, with its newest message. */
-function readChatList(
-  ctx: Ctx,
-  since: Date,
-  before: Date | undefined,
-  { chats: named = [], only }: { chats?: string[]; only?: true } = {}
-) {
-  return withArchive(
-    ctx,
-    (db) => {
-      const history = asReadOf(readHomeserverRooms(ctx.synapse));
-      const chats = new Set([
-        ...(only
-          ? []
-          : readChatsActive(db, ["messages", "stickers"], since, before)),
-        ...named,
-      ]);
-      const rooms = readRoomMembers(ctx.source, ctx.synapse);
-      const summaryOf = (chat: string): ChatSummary[] => {
-        const [last] = readSide(ctx, db, history, chat, {
-          direction: "before",
-          isInclusive: false,
-          limit: 1,
-        });
-        if (!last) {
-          return [];
-        }
-        const name = db
-          .query<{ chatName: string | null }, [string]>(
-            "select chatName from messages where chat = ? order by at desc limit 1"
-          )
-          .get(chat)?.chatName;
-        const incoming = db
-          .query<{ at: string; id: number }, [string]>(
-            `select m.id, m.at from messages m where m.chat = ? and m.fromMe = 0 and ${history}
-              order by m.at desc, m.id desc limit 1`
-          )
-          .get(chat);
-        const members =
-          rooms.get(chat) ??
-          db
-            .query<{ sender: string }, [string]>(
-              "select distinct sender from messages where chat = ? and fromMe = 0 and sender is not null"
-            )
-            .all(chat)
-            .map((r) => r.sender);
-        return [
-          {
-            chat,
-            isGroup: members.length > 1,
-            last,
-            lastIncoming: incoming
-              ? {
-                  at: incoming.at,
-                  id: archivedMessageId(ctx.source, chat, incoming.id),
-                }
-              : null,
-            members,
-            name: shownChatNameOf(name),
-          },
-        ];
-      };
-      return chatListOf(chats, summaryOf);
-    },
-    []
-  );
-}
-
 /** The tables `changed` reads, each with how a row names its message: its stream id, or the event it is on. */
 const CHANGED_TABLES = [
   ["messages", "id", "null"],
@@ -714,7 +646,66 @@ export function bridgedMessaging(
   return {
     changed: (from) => readChanged(ctx, from),
     changeStores: [archiveDb(network.name, archive)],
-    chatList: (...args) => readChatList(ctx, ...args),
+    chatList: (since, before, { chats: named = [], only } = {}) =>
+      withArchive(
+        ctx,
+        (db) => {
+          const history = asReadOf(readHomeserverRooms(ctx.synapse));
+          const chats = new Set([
+            ...(only
+              ? []
+              : readChatsActive(db, ["messages", "stickers"], since, before)),
+            ...named,
+          ]);
+          const rooms = readRoomMembers(ctx.source, ctx.synapse);
+          const summaryOf = (chat: string): ChatSummary[] => {
+            const [last] = readSide(ctx, db, history, chat, {
+              direction: "before",
+              isInclusive: false,
+              limit: 1,
+            });
+            if (!last) {
+              return [];
+            }
+            const name = db
+              .query<{ chatName: string | null }, [string]>(
+                "select chatName from messages where chat = ? order by at desc limit 1"
+              )
+              .get(chat)?.chatName;
+            const incoming = db
+              .query<{ at: string; id: number }, [string]>(
+                `select m.id, m.at from messages m where m.chat = ? and m.fromMe = 0 and ${history}
+              order by m.at desc, m.id desc limit 1`
+              )
+              .get(chat);
+            const members =
+              rooms.get(chat) ??
+              db
+                .query<{ sender: string }, [string]>(
+                  "select distinct sender from messages where chat = ? and fromMe = 0 and sender is not null"
+                )
+                .all(chat)
+                .map((r) => r.sender);
+            return [
+              {
+                chat,
+                isGroup: members.length > 1,
+                last,
+                lastIncoming: incoming
+                  ? {
+                      at: incoming.at,
+                      id: archivedMessageId(ctx.source, chat, incoming.id),
+                    }
+                  : null,
+                members,
+                name: shownChatNameOf(name),
+              },
+            ];
+          };
+          return chatListOf(chats, summaryOf);
+        },
+        []
+      ),
     chatOfRoom: (room) => (isPortalRoom(ctx, room) ? room : undefined),
     end: () =>
       withArchive(
