@@ -36,7 +36,7 @@ export function porkbunDns(apikey: string, secretapikey: string): Dns {
     });
     const json = (await answer.json().catch(() => ({}))) as {
       id?: number | string;
-      records?: { id: number | string }[];
+      records?: { content?: string; id: number | string }[];
       status?: string;
     };
     if (json.status !== "SUCCESS") {
@@ -48,16 +48,21 @@ export function porkbunDns(apikey: string, secretapikey: string): Dns {
     // The new record first, then the name's others: never a moment with no record of its own, when the zone's
     // (Let's Encrypt, any account) would apply. A failed create leaves the old record as it was.
     async setCaa(name, record) {
-      const { id } = await call(`create/${DOMAIN}`, {
-        content: record,
-        name,
-        ttl: "600",
-        type: "CAA",
-      });
-      const { records = [] } = await call(
-        `retrieveByNameType/${DOMAIN}/CAA/${name}`
-      );
-      for (const old of records.filter((r) => String(r.id) !== String(id))) {
+      const named = `retrieveByNameType/${DOMAIN}/CAA/${name}`;
+      const before = (await call(named)).records ?? [];
+      // A retry after a failed delete finds its record already there: no second create.
+      const kept = before.find((r) => r.content === record)?.id;
+      const id =
+        kept ??
+        (
+          await call(`create/${DOMAIN}`, {
+            content: record,
+            name,
+            ttl: "600",
+            type: "CAA",
+          })
+        ).id;
+      for (const old of before.filter((r) => String(r.id) !== String(id))) {
         // biome-ignore lint/performance/noAwaitInLoops: one name holds one or two records
         await call(`delete/${DOMAIN}/${old.id}`);
       }

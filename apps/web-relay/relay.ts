@@ -26,8 +26,9 @@ const CHUNK = 64 * 1024;
 const HELLO_WAIT_MS = 10_000;
 /** A visitor's connection with nothing moving either way this long is closed (a connector's stream pings well within). */
 const IDLE_MS = 60 * 60_000;
-/** Macs connected for sign-up at once; past it a new one is refused until one leaves. */
+/** Macs connected for sign-up at once, and connections one Mac key may hold: past either, a new one is refused. */
 const MAX_MACS = 500;
+const PER_MAC = 4;
 const ACME_TOKEN = /^\/\.well-known\/acme-challenge\/([A-Za-z0-9_-]{16,128})$/;
 
 const need = (key: string) => {
@@ -233,9 +234,28 @@ async function serveSignups(endpoint: Endpoint, desk: Desk) {
   }
 }
 
+const perMac = new Map<string, number>();
+
 async function serveMac(incoming: Incoming, desk: Desk) {
   const connection = await (await incoming.accept()).connect();
   const macId = connection.remoteId().toString();
+  const held = perMac.get(macId) ?? 0;
+  if (held >= PER_MAC) {
+    connection.close(429n, [...Buffer.from("too many connections")]);
+    return;
+  }
+  perMac.set(macId, held + 1);
+  connection
+    .closed()
+    .catch(() => undefined)
+    .finally(() => {
+      const left = (perMac.get(macId) ?? 1) - 1;
+      if (left > 0) {
+        perMac.set(macId, left);
+      } else {
+        perMac.delete(macId);
+      }
+    });
   for (;;) {
     // biome-ignore lint/performance/noAwaitInLoops: streams arrive one by one; each is answered on its own
     answerStream(await connection.acceptBi(), desk, macId);

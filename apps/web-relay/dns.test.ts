@@ -25,22 +25,49 @@ test("a name's new CAA record is written before its old one goes, so it never ha
     create: { id: 9, status: "SUCCESS" },
     delete: { status: "SUCCESS" },
     retrieveByNameType: {
-      records: [{ id: 3 }, { id: "9" }],
+      records: [{ content: "old", id: 3 }],
       status: "SUCCESS",
     },
   });
   await porkbunDns("k", "s").setCaa("sam", CAA_NONE);
   expect(calls).toEqual([
+    "retrieveByNameType/hostedbyme.app/CAA/sam",
     "create/hostedbyme.app",
+    "delete/hostedbyme.app/3",
+  ]);
+});
+
+test("a retry finds its record already written: no second create, only the old one goes", async () => {
+  const calls = fakePorkbun({
+    delete: { status: "SUCCESS" },
+    retrieveByNameType: {
+      records: [
+        { content: "old", id: 3 },
+        { content: CAA_NONE, id: "9" },
+      ],
+      status: "SUCCESS",
+    },
+  });
+  await porkbunDns("k", "s").setCaa("sam", CAA_NONE);
+  expect(calls).toEqual([
     "retrieveByNameType/hostedbyme.app/CAA/sam",
     "delete/hostedbyme.app/3",
   ]);
 });
 
 test("a failed create touches nothing else", async () => {
-  const calls = fakePorkbun({ create: { status: "ERROR" } });
+  const calls = fakePorkbun({
+    create: { status: "ERROR" },
+    retrieveByNameType: {
+      records: [{ content: "old", id: 3 }],
+      status: "SUCCESS",
+    },
+  });
   await expect(porkbunDns("k", "s").setCaa("sam", CAA_NONE)).rejects.toThrow(
     "Porkbun create"
   );
-  expect(calls).toEqual(["create/hostedbyme.app"]);
+  expect(calls).toEqual([
+    "retrieveByNameType/hostedbyme.app/CAA/sam",
+    "create/hostedbyme.app",
+  ]);
 });
