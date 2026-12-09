@@ -166,6 +166,35 @@ test("a day record's digest ignores person display-name renames, and detects rev
   expect(before.input).not.toHaveProperty("earlier");
 });
 
+test("a matter whose ending on the day is judged later changes the digest, so the day is asked again", () => {
+  const truth = { projects: [] };
+  const matter = (ending?: { at: string; by: "todo_item" }) =>
+    ({
+      id: "mat_000000000001",
+      name: "Book the dinner",
+      open: !ending,
+      steps: [
+        {
+          at: `${DAY}T09:00:00.000Z`,
+          day: "2026-10-10",
+          ending,
+          kind: "todo_item",
+          quote: "book the dinner",
+          ref: "todo_1",
+          text: "Book the dinner",
+        },
+      ],
+    }) as never;
+  const before = dayRecordInputOf(DAY, partsOf("Alma"), [matter()], truth);
+  const ended = dayRecordInputOf(
+    DAY,
+    partsOf("Alma"),
+    [matter({ at: `${DAY}T12:00:00.000Z`, by: "todo_item" })],
+    truth
+  );
+  expect(ended.digest).not.toBe(before.digest);
+});
+
 test("a reply without its summary is refused and nothing is stored", async () => {
   const where = join(dir, "trial");
   const step = {
