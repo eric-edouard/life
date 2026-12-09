@@ -199,7 +199,7 @@ const MATTER_CHANGE = {
  * matter: ticks them (`done`), removes them from his list (`remove`: his Drop, won't be done), or unticks the ticked
  * ones still on it (`undone`: his Reopen), puts removed ones back into their list (`restore`: his Undo of a Drop), one `changeTodoItem` each, in turn, `onChanged` after each. Refused,
  * changing none, when one is an item of another list app than this install's; a change the list app refused throws its
- * error, the ones before it standing.
+ * error, the ones before it standing. None to change: nothing asked of the list app, even one turned off.
  */
 export async function changeMatterTodoItems(
   keys: readonly string[],
@@ -207,7 +207,6 @@ export async function changeMatterTodoItems(
   kind: keyof typeof MATTER_CHANGE,
   onChanged?: (done: number, of: number, key: string) => void
 ) {
-  const b = backend();
   const items = [...todoItemsOf(await readLedger()).values()].filter(
     (it) =>
       keys.includes(it.key) &&
@@ -215,6 +214,10 @@ export async function changeMatterTodoItems(
         (it.fields.completed && !it.fields.deleted && !it.fields.lost)) &&
       (kind !== "restore" || (it.fields.deleted && !it.fields.lost))
   );
+  if (items.length === 0) {
+    return [];
+  }
+  const b = backend();
   const foreign = items.find((it) => !it.target.startsWith(`${b.prefix}:`));
   if (foreign) {
     throw new Error(`Not done: ${foreign.key} isn't an item of ${b.label}.`);

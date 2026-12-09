@@ -71,13 +71,15 @@ export const shownMoveEndsOf = (
 /**
  * The to-do items of his tap `end` his Undo changes back (`keys`), from `items` as the ledger holds them: each still as
  * his tap left it (ticked, or removed when he dropped it, at or before his tap, and his list app puts it back:
- * `canRestore`) and not lost. One already back is skipped (an Undo that failed partway, retried); any other change on
- * his list since (ticked or removed again later, deleted, lost) is `changed`, the item's title: no Undo. Pure.
+ * `canRestore`), not lost, and on the list app now on (`prefix`; none while it is off). One already back is skipped (an
+ * Undo that failed partway, retried); any other change since (ticked or removed again later, deleted, lost, his list app
+ * turned off or switched) is `changed`, the item's title: no Undo. Pure.
  */
 export function itemsToReopenOf(
   end: MoveEnded,
   items: ReadonlyMap<string, LedgerTodoItem>,
-  canRestore: () => boolean
+  canRestore: () => boolean,
+  prefix: string | undefined
 ): { changed: string } | { keys: string[] } {
   const byKey = new Map([...items.values()].map((it) => [it.key, it]));
   const tapAt = Date.parse(end.at);
@@ -93,6 +95,8 @@ export function itemsToReopenOf(
       it &&
       f &&
       !f.lost &&
+      prefix !== undefined &&
+      it.target.startsWith(`${prefix}:`) &&
       (end.dropped
         ? f.deleted && f.list && isByTap(it.removedAt) && canRestore()
         : f.completed && !f.deleted && isByTap(it.closedAt));

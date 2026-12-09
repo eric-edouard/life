@@ -254,6 +254,8 @@ test("an agent on pi by the fallback goes back home once its runtime runs, betwe
   expect(agentOf(d.db, id)).toMatchObject({ runtime: "claude", session: null });
   expect(runtimeFallbackOf(d.db, id)).toBeNull();
   expect(parkedSessionOf(d.db, id, "pi")?.ref).toBe("ses_pi");
+  // Its warm pi process is closed, not left idling (life#2681).
+  expect(pi.stopped).toEqual(["ses_pi"]);
 });
 
 // fallback-keeps-model (round 4, gap 1): pi can't run his chosen model, so the fallback clears it; the trip home

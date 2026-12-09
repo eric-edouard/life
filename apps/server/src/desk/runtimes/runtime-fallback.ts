@@ -1,5 +1,6 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { BUILT_IN_RUNTIME } from "../../core/names";
 import { type AgentRow, agentOf, openTurn } from "../../desk-store/desk-read";
 import {
@@ -205,5 +206,16 @@ export async function returnFromFallbacks(desk: Desk) {
       from: BUILT_IN_RUNTIME,
       to: f.from_runtime,
     });
+    // pi's kept process for its parked session would idle on for its keep-warm time: closed now.
+    if (a.session) {
+      await desk.runtimes[BUILT_IN_RUNTIME]?.stop(a.session).catch((e) =>
+        log("desk.runtime_fallback", {
+          agent: a.id,
+          ...errorOf(e),
+          ok: false,
+          what: "close",
+        })
+      );
+    }
   }
 }

@@ -37,7 +37,7 @@ import {
   MatterFeedback,
 } from "../records/matter-version";
 import { Correction } from "../records/observation";
-import { canRestoreTodoItems } from "../todo-list/backend";
+import { backendPrefix, canRestoreTodoItems } from "../todo-list/backend";
 import { todoItemsOf } from "../todo-list/todo-items-from-ledger";
 import { changeMatterTodoItems, TICK_LIMIT_MS } from "./change-todo-item";
 import type { ToolCall } from "./http/mcp-tool";
@@ -229,16 +229,13 @@ export async function endByHisWord(
   const observations = open
     .filter((s) => s.kind !== "todo_item" && s.ref.startsWith("obs_"))
     .map((s) => s.ref);
-  const closed =
-    items.length > 0
-      ? await changeMatterTodoItems(
-          items,
-          note ??
-            `${isDropped ? "Dropped" : "Marked done"} (Life's words: he gave none).`,
-          isDropped ? "remove" : "done",
-          onClosed
-        )
-      : [];
+  const closed = await changeMatterTodoItems(
+    items,
+    note ??
+      `${isDropped ? "Dropped" : "Marked done"} (Life's words: he gave none).`,
+    isDropped ? "remove" : "done",
+    onClosed
+  );
   const stored = matterId
     ? storedEndOf(matterId, open, isDropped, closeWhole)
     : undefined;
@@ -321,7 +318,8 @@ export async function undoMoveEnd(ref: string) {
   const toChange = itemsToReopenOf(
     end,
     todoItemsOf(readLedger()),
-    canRestoreTodoItems
+    canRestoreTodoItems,
+    backendPrefix()
   );
   if ("changed" in toChange) {
     throw new Error(

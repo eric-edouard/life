@@ -3,6 +3,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
+import { setSettings } from "../core/settings";
 import { NO_DELETIONS } from "../memory/deletions";
 import {
   isMoveEndBack,
@@ -131,10 +132,12 @@ beforeEach(() => {
   clear();
   mkdirSync(dirname(LEDGER), { recursive: true });
   seedMatters([matter()]);
+  setSettings({ todoList: { backend: "reminders" } });
   tick = spyOn(todo, "changeMatterTodoItems").mockResolvedValue([]);
 });
 afterEach(() => {
   tick.mockRestore();
+  setSettings({ todoList: null });
   clear();
 });
 
@@ -283,8 +286,45 @@ test("undo-step-done: an item already back on his list is skipped, so an Undo th
   await tap();
   ledger({ completed: true }, { completed: false });
   await undoAnswer(REF);
-  expect(tick).toHaveBeenLastCalledWith([], expect.any(String), "undone");
+  // Only his tap's tick: nothing left to change on his list, so the Undo asks for no item.
+  expect(tick).toHaveBeenCalledTimes(2);
+  expect(tick.mock.lastCall?.[0]).toEqual([]);
   expect(findMatter(M)).toMatchObject({ state: "open" });
+});
+
+// Regression undo-list-app-gone (#2698): his Undo of a tap that closed no to-do item threw once his list was off, after
+// the matter log was already written back; one whose items his list app closed showed Undo after he turned it off or
+// switched to another, then refused after that write.
+test("undo-list-app-gone: no item needs no list app; items of a list app since turned off or switched offer no Undo, nothing written", async () => {
+  tick.mockRestore();
+  setSettings({ todoList: null });
+  await endByHisWord([now(OBS, "promise")], "tap", undefined, false, M, true, {
+    ref: REF,
+    title: "Fix the gate",
+  });
+  expect(await undoAnswer(REF)).toMatchObject({ changed: { state: "open" } });
+
+  rmSync(CORRECTIONS, { force: true });
+  tick = spyOn(todo, "changeMatterTodoItems").mockResolvedValue([]);
+  setSettings({ todoList: { backend: "reminders" } });
+  ledger({ completed: true });
+  await tap();
+  const tapped = findMatter(M)?.rev;
+  const lines = readCorrections().length;
+  for (const todoList of [
+    null,
+    { account: "owner@example.test", backend: "google" as const },
+  ]) {
+    setSettings({ todoList });
+    expect(
+      moveEndToUndoOf(readCorrections(), REF, isMoveEndBack, new Set())
+    ).toBeUndefined();
+    // biome-ignore lint/performance/noAwaitInLoops: each list app in turn
+    await expect(undoAnswer(REF)).rejects.toThrow("changed on your list since");
+  }
+  expect(tick).toHaveBeenCalledTimes(1);
+  expect(readCorrections()).toHaveLength(lines);
+  expect(findMatter(M)?.rev).toBe(tapped);
 });
 
 test("undo-step-done: a later word of his on its steps blocks his Undo, and one that failed after the store finishes on retry", async () => {

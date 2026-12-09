@@ -245,7 +245,7 @@ test("his word on one step closes that step alone: a step a link ended still wai
     openStepsOf(matter as never, "obs_000000000002"),
     "Done on its card."
   );
-  expect(tick).not.toHaveBeenCalled();
+  expect(tick.mock.calls.map((c: unknown[]) => c[0])).toEqual([[]]);
   expect(written).toHaveLength(1);
   expect(readCorrections()).toMatchObject([
     {
