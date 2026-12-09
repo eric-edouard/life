@@ -11,11 +11,8 @@ import { join } from "node:path";
 import { clock, HOUR, iso } from "../core/clock";
 import { gitOut } from "../core/proc";
 import { agentOf, openTurn } from "../desk-store/desk-read";
-import {
-  hasLiveMatterLease,
-  holderOfMatter,
-  matterWorkOf,
-} from "../desk-store/move-read";
+import { leasedAssignmentOf } from "../desk-store/matter-wake-reads";
+import { holderOfMatter, matterWorkOf } from "../desk-store/move-read";
 import {
   claimAgentTurn,
   rollbackUnstartedTurn,
@@ -123,7 +120,7 @@ test("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and
   // Stop / resume parks and unparks matter_work.
   parkAgentMatterWork(db, a1);
   expect(matterWorkOf(db, "matter_live")?.lease).toBe("parked");
-  expect(hasLiveMatterLease(db, "matter_live")).toBe(false);
+  expect(leasedAssignmentOf(db, "matter_live")).toBeUndefined();
   unparkAgentMatterWork(db, a1);
   expect(matterWorkOf(db, "matter_live")?.lease).toBe("idle");
 
@@ -135,7 +132,7 @@ test("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and
   // Closing the assignment releases matter_work.
   closeAssignmentRow(db, asgId, { outcome: "done" });
   expect(matterWorkOf(db, "matter_live")).toBeNull();
-  expect(hasLiveMatterLease(db, "matter_live")).toBe(false);
+  expect(leasedAssignmentOf(db, "matter_live")).toBeUndefined();
   db.close();
 });
 

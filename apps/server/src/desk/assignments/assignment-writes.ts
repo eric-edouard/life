@@ -21,6 +21,7 @@ import {
   resolveNotesPath,
 } from "../../desk-store/desk-read";
 import type { HandedKind } from "../../desk-store/desk-turn-reads";
+import { canonicalAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import { unknownInFilterOf } from "../../events/event-match";
 import { waitChannelsOf } from "../../events/events";
@@ -28,6 +29,8 @@ import { filterRefusalOf } from "../../events/wait-filters";
 import { ask as recordAsk } from "../../host/asks";
 import { watchOfWait } from "../../memory/matters/matter-carry";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
+import { readMergedInto } from "../../memory/matters/matter-index";
+import { deletionsNow } from "../../memory/memory-files";
 import { readPeople } from "../../memory/who";
 import { MatterId } from "../../records/matter";
 import type { MatterWatch } from "../../records/matter-event";
@@ -248,7 +251,7 @@ export async function setWait(
   return result;
 }
 
-/** Closes assignment `s` with `outcome` (its agent ended when it has no other open), clears its matter's watch, and withdraws its open card (the desk asked it, as `desk`). */
+/** Closes assignment `s` with `outcome` (its agent ended when it has no other open), clears its matter's watch if no assignment still carries it, and withdraws its open card (the desk asked it, as `desk`). */
 export async function closeWithdrawing(
   desk: Desk,
   s: { agent_id: string; id: string; matter_id: string | null },
@@ -258,7 +261,13 @@ export async function closeWithdrawing(
     closeAssignmentRow(desk.db, s.id, { outcome });
     markTurnHeard(desk.db, s, "finished");
   })();
-  writeMatterWatch(s, null, clock());
+  if (s.matter_id) {
+    const d = deletionsNow();
+    const matterNow = readMergedInto(d);
+    if (!canonicalAssignmentOf(desk.db, matterNow(s.matter_id), matterNow)) {
+      writeMatterWatch(s, null, clock());
+    }
+  }
   await withdrawOpenDecisions(desk.db, s, "its agent finished");
 }
 
