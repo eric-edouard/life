@@ -17,7 +17,7 @@ struct DevPairBody: View {
             CheckLines(
                 lines: CheckLine.lines(
                     "dev-life",
-                    ["The link is valid", "The Mac accepts this phone", "Your thread reads"],
+                    ["The link is valid", "Your computer accepts this phone", "Your thread reads"],
                     passed: passed,
                     failedAt: nil,
                     isRunning: passed < 3

@@ -10,7 +10,7 @@ enum Connection: Hashable, Identifiable {
     var id: Self { self }
     var name: String { self == .life ? "Life" : "Pendant server" }
     /// Who answers, as a line says it.
-    fileprivate var answerer: String { self == .life ? "The Mac" : "The server" }
+    fileprivate var answerer: String { self == .life ? "Your computer" : "The server" }
 }
 
 /// How far a pairing has got: asking the other side to accept this phone, then reading with it (Life's inbox).

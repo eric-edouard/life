@@ -207,7 +207,7 @@ struct LiveSettingsBlock: View {
     private var lifeSilence: String {
         let since =
             life.asks.items.loadedAt.map { "Last read \($0.formatted(date: .omitted, time: .shortened)). " } ?? ""
-        return since + "The Mac may be asleep."
+        return since + "Your computer may be asleep."
     }
 
     // MARK: This phone allows

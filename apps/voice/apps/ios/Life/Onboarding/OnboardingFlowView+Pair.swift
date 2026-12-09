@@ -157,7 +157,7 @@ extension OnboardingFlowView {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 ForEach(offer.connections) { connection in
                     if offer.connections.count > 1 { Caps(connection.name) }
-                    CheckLines(lines: offer.checkLines(for: connection, hostLabel: "Mac"))
+                    CheckLines(lines: offer.checkLines(for: connection))
                 }
                 if offer.phase == .done {
                     ForEach(offer.connections) { connection in

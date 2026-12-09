@@ -82,7 +82,7 @@ extension SettingsKey {
         case .connection: "Connection"
         case .diagnostics: "Diagnostics"
         case .backup: "Backup"
-        case .pair: "Pair with Mac"
+        case .pair: "Pair with your computer"
         default: "Settings"
         }
     }
