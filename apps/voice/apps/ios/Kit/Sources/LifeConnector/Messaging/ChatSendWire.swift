@@ -199,6 +199,13 @@ public struct ChatAct: Encodable, Sendable, Equatable {
         Self(chat: message.chat, act: .unreact, message: message.id, key: key)
     }
 
+    /// His read receipt on `message` in `chat` (§10.4): only when his switch for its network (`isOn`) and the chat
+    /// (`isTaken`) both say yes; else nil, and nothing leaves (S5).
+    public static func read(_ message: MessageRef?, in chat: ChatRef, isOn: Bool?, isTaken: Bool?) -> Self? {
+        guard let message, isOn == true, isTaken == true else { return nil }
+        return Self(chat: chat, act: .read, message: message)
+    }
+
     /// His `message` deleted for everyone: asked only once he confirmed it, so `confirmed` is always true.
     public static func unsend(_ message: ChatMessage) -> Self {
         Self(chat: message.chat, act: .unsend, message: message.id, confirmed: true)

@@ -92,6 +92,23 @@ extension ChatRow {
         }
         return ref.map { [ChatMarksChange.Chat($0, readInLifeThrough: last.id)] } ?? []
     }
+
+    /// The read receipts its Read sends, from the row alone (§4.1 "Receipts from the list"): a merged row's members'
+    /// each by its own switch, else its own.
+    var receipts: [ChatAct] {
+        if let merged { return merged.compactMap(\.receipt) }
+        let own = ref.flatMap {
+            ChatAct.read(lastIncoming?.id, in: $0, isOn: signals?.readReceipts, isTaken: takes?.readReceipts)
+        }
+        return own.map { [$0] } ?? []
+    }
+}
+
+extension ChatRow.Member {
+    /// Its read receipt on its newest message from someone else, where he and the chat allow one.
+    var receipt: ChatAct? {
+        ChatAct.read(lastIncoming?.id, in: ref, isOn: signals?.readReceipts, isTaken: takes?.readReceipts)
+    }
 }
 
 /// His marks, one write path: every tap is one `change_chat_marks` naming every chat of its row (a merged row's members
@@ -112,10 +129,18 @@ extension ChatListStore {
             isActable: !isOutOfReach())
     }
 
-    /// His tap of `mark` on `row`: true once Life recorded it.
+    /// His tap of `mark` on `row`: true once Life recorded it. A Read (the swipe, "Mark read") then sends the row's
+    /// read receipts (§10.4).
     @discardableResult
     public func mark(_ row: ChatRow, _ mark: ChatMarkTap) async -> Bool {
-        await self.mark(row.target, chats: row.chats, shown: marks(of: row), mark)
+        let isDone = await self.mark(row.target, chats: row.chats, shown: marks(of: row), mark)
+        if isDone, mark == .read { await sendReceipts(row.receipts) }
+        return isDone
+    }
+
+    /// His read receipts, each one quiet `act_in_chat`: a failure silent, never undoing the read in Life (§10.4).
+    func sendReceipts(_ acts: [ChatAct]) async {
+        for act in acts { _ = try? await api.actInChat(act) }
     }
 
     /// His tap of `mark` on `target`'s `chats` (newest first, each through its newest), whose marks he sees as `was`:

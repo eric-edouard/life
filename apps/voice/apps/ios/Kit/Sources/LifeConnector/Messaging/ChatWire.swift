@@ -125,6 +125,12 @@ public struct ChatSignals: Decodable, Sendable, Equatable {
     }
 }
 
+/// A row's or member's read receipts alone (§4.1 "Receipts from the list"): his switch (`signals`) or whether its chat
+/// takes one now (`takes`).
+public struct ReadReceipts: Decodable, Sendable, Equatable {
+    public let readReceipts: Bool
+}
+
 /// One of his chat signals, as `change_setting`'s `messaging` names it.
 public enum ChatSignal: String, Sendable, Hashable, CaseIterable {
     case readReceipts, typing
@@ -197,6 +203,9 @@ public struct ChatRow: Decodable, Sendable, Equatable {
         public let lastIncoming: ChatCursor?
         /// Where he read it through (a merged page only, `read_chat_page`), nil on the list.
         public let mine: MessageRef?
+        /// His read receipts switch for its network, and whether it takes one now; nil from an older Life.
+        public let signals: ReadReceipts?
+        public let takes: ReadReceipts?
     }
 
     /// A chat's open card, as its row previews it.
@@ -219,6 +228,10 @@ public struct ChatRow: Decodable, Sendable, Equatable {
     public let last: Last
     /// Its newest message from someone else, for a receipt from the list.
     public let lastIncoming: ChatCursor?
+    /// His read receipts switch for its network, and whether it takes one now (a merged row: its newest chat's, each
+    /// member its own); nil from an older Life.
+    public let signals: ReadReceipts?
+    public let takes: ReadReceipts?
     public let marks: ChatMarks
     public let network: NetworkMarks
     public let merged: [Member]?
@@ -289,6 +302,8 @@ public struct ChatTakes: Decodable, Sendable, Equatable {
     public let reply: Bool
     /// Its network shows his typing (`act_in_chat typing`); nil: an older Life's, never.
     public let typing: Bool?
+    /// It takes his read receipt now (`act_in_chat read`); nil: an older Life's, never.
+    public let readReceipts: Bool?
     /// Edit of his own message; nil: never.
     public let edit: Window?
     /// Unsend of his own message; nil: never.
@@ -296,13 +311,14 @@ public struct ChatTakes: Decodable, Sendable, Equatable {
 
     public init(
         file: Bool, mentions: Bool, reaction: Reactions, reply: Bool, typing: Bool?, edit: Window? = nil,
-        unsend: Window? = nil
+        unsend: Window? = nil, readReceipts: Bool? = nil
     ) {
         (self.file, self.mentions, self.reaction, self.reply, self.typing, self.edit, self.unsend) =
             (file, mentions, reaction, reply, typing, edit, unsend)
+        self.readReceipts = readReceipts
     }
 
-    private enum Keys: String, CodingKey { case file, mentions, reaction, reply, typing, edit, unsend }
+    private enum Keys: String, CodingKey { case file, mentions, reaction, reply, typing, readReceipts, edit, unsend }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -311,6 +327,7 @@ public struct ChatTakes: Decodable, Sendable, Equatable {
         reaction = try c.decode(Reactions.self, forKey: .reaction)
         reply = try c.decode(Bool.self, forKey: .reply)
         typing = try c.decodeIfPresent(Bool.self, forKey: .typing)
+        readReceipts = try c.decodeIfPresent(Bool.self, forKey: .readReceipts)
         edit = try? c.decodeIfPresent(Window.self, forKey: .edit)
         unsend = try? c.decodeIfPresent(Window.self, forKey: .unsend)
     }
