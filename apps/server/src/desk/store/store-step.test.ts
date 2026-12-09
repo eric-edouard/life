@@ -17,6 +17,7 @@ import {
 
 const COPY_OF_FIRST = /^desk-before-first-.*\.sqlite$/;
 const COPY_OF_SECOND = /^desk-before-second-.*\.sqlite$/;
+const COPY_BEFORE_ASK_TOLD = /^desk-before-2026-12-09-ask-told-.*\.sqlite$/;
 const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) {
@@ -199,19 +200,30 @@ test("ask-told-store-step: a stored ask.spoken event is old-shape until the step
   db.close();
   expect(() => openDesk(path)).toThrow("not migrated");
   runStoreSteps(path, dir, [askToldStep]);
-  const after = openWritable(path, 5000, { strict: true });
-  expect(isOldShape(after)).toBe(false);
-  expect(
-    after
-      .query("select event_id, name, payload from event order by event_id")
-      .all()
-  ).toEqual([
+  const rows = () => {
+    const after = openWritable(path, 5000, { strict: true });
+    try {
+      expect(isOldShape(after)).toBe(false);
+      return after
+        .query("select event_id, name, payload from event order by event_id")
+        .all();
+    } finally {
+      after.close();
+    }
+  };
+  const renamed = [
     { event_id: "ask_t1", name: "ask.told", payload: '{"ask":"ask_t1"}' },
     {
       event_id: "ask_t2",
       name: "message.received",
       payload: '{"ask":"ask_t1"}',
     },
-  ]);
-  after.close();
+  ];
+  expect(rows()).toEqual(renamed);
+  // A second run finds nothing to rename: no second copy, the rows as they were.
+  runStoreSteps(path, dir, [askToldStep]);
+  expect(rows()).toEqual(renamed);
+  expect(
+    readdirSync(dir).filter((f) => COPY_BEFORE_ASK_TOLD.test(f))
+  ).toHaveLength(1);
 });
