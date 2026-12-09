@@ -159,6 +159,8 @@ same in docs, app, email, connector and code. A new concept gets its glossary li
 - A worktree installs its own dependencies (`bun install --ignore-scripts`); never link another checkout's
   `node_modules`: its workspace links resolve back into that checkout.
 - The formatter sorts object keys: never let a key order carry meaning (use an array).
+- `.git/info/exclude` hides `PLAN.md`, and macOS matches it case-blind: a new `plan.md` doc is silently left out of a
+  commit. `git add -f` it, then check `git status`.
 
 ## Boundaries
 
