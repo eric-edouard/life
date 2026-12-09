@@ -56,20 +56,16 @@ struct ChatPage: View {
     // MARK: Head
 
     private var head: ChatPageHead {
-        guard let chat else { return ChatPageHead(faces: [], name: presentation.name ?? "", subline: "") }
-        let (faces, more) = Self.faces(of: chat.picture, name: chat.name)
+        guard let chat else {
+            return ChatPageHead(
+                faces: [], name: presentation.name ?? "", subline: "",
+                openInfo: { door.open(.chatInfo(presentation.target)) })
+        }
+        let (faces, more) = ChatFace.of(chat.picture, name: chat.name)
         return ChatPageHead(
             faces: faces, name: chat.name, subline: chat.subline,
-            networks: chat.networks.count > 1 ? chat.networks : [], more: more, isTyping: !page.typing.isEmpty)
-    }
-
-    /// A chat's faces: its own picture, a group's members stacked, or its name's initial (none for a bare number).
-    private static func faces(of picture: ChatPicture?, name: String) -> ([ChatFace], more: Int) {
-        switch picture {
-        case .one(let id): ([ChatFace(name: name, pictureID: id)], 0)
-        case .stack(let ids, let more): (ids.map { ChatFace(name: name, pictureID: $0) }, more)
-        case nil: (name.contains(where: \.isLetter) ? [ChatFace(name: name)] : [], 0)
-        }
+            networks: chat.networks.count > 1 ? chat.networks : [], more: more, isTyping: !page.typing.isEmpty,
+            openInfo: { door.open(.chatInfo(presentation.target)) })
     }
 
     // MARK: Content
@@ -88,14 +84,7 @@ struct ChatPage: View {
 
     /// Life out of reach, then this chat's network when it can't send, at the top of the content column (P6).
     @ViewBuilder private func notices(of chat: ChatPageChat?) -> some View {
-        if life.isOutOfReach {
-            let notice = OutOfReachNotice.of(isOffline: life.isOffline)
-            NoticeBlock(
-                title: notice.title(since: life.outOfReachSince), message: notice.messagingWords, mark: notice.mark
-            )
-            .padding(.vertical, Metrics.Spacing.s)
-            .transition(Motion.appears)
-        }
+        if life.isOutOfReach { MessagingOutOfReach().padding(.vertical, Metrics.Spacing.s) }
         if let chat, let line = chat.networkReach.notice(Channel.name(chat.networks.first)) {
             NoticeBlock(title: line, message: "Delete for me still works here", mark: .alert)
                 .padding(.vertical, Metrics.Spacing.s)

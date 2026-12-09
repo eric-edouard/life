@@ -41,6 +41,8 @@ enum OutsideThread {
     case archivedChats
     /// A chat page, pushed on Messaging from a chat row or a `chat:` link (`ChatPage`).
     case chatPage(ChatPagePresentation)
+    /// A chat's info, a sheet over its page from a tap on its head (`ChatInfoSheet`).
+    case chatInfo(ChatPageTarget)
     /// An edited message's versions, oldest first: a small sheet from its "Edited" (`MessageVersionsSheet`).
     case messageVersions(MessageRef)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
@@ -302,6 +304,11 @@ private struct ModalLevel: ViewModifier {
                 if let image { picked(image) }
             }
             .ignoresSafeArea()
+        case .chatInfo(let target):
+            ChatInfoSheet(target: target)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Palette.sheet)
         case .messageVersions(let message):
             MessageVersionsSheet(message: message)
                 .presentationDetents([.medium, .large])

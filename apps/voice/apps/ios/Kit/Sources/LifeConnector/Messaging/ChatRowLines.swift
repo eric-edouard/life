@@ -62,3 +62,21 @@ extension NetworkReach {
         }
     }
 }
+
+extension ChatMute {
+    /// Its value beside Mute in a chat's info: "Until 21:04" today, "Until Tue 21:04" within the week ahead, "Until 16
+    /// Dec" past it, "Always".
+    public func line(now: Date, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
+        guard case .until(let end) = self else { return "Always" }
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        let today = calendar.startOfDay(for: now)
+        if calendar.isDate(end, inSameDayAs: now) {
+            style = style.hour().minute()
+        } else if let week = calendar.date(byAdding: .day, value: 7, to: today), end < week {
+            style = style.weekday(.abbreviated).hour().minute()
+        } else {
+            style = style.day().month(.abbreviated)
+        }
+        return "Until \(end.formatted(style))"
+    }
+}

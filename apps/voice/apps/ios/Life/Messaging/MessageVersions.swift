@@ -13,12 +13,7 @@ struct MessageVersionsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    if life.isOutOfReach {
-                        let notice = OutOfReachNotice.of(isOffline: life.isOffline)
-                        NoticeBlock(
-                            title: notice.title(since: life.outOfReachSince), message: notice.messagingWords,
-                            mark: notice.mark)
-                    }
+                    MessagingOutOfReach()
                     content
                 }
                 .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.m)

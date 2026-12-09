@@ -240,3 +240,14 @@ private func whatsappIs(_ state: String) throws -> String {
     let mutedUntil = try #require(sent[2]["mutedUntil"] as? String)
     #expect(Date(wire: mutedUntil) == week)
 }
+
+/// A chat page's info sheet marks through the list holding its row: Messaging's, else the archived one; neither, none.
+@Test @MainActor func aChatsInfoMarksThroughTheListHoldingItsRow() async throws {
+    let store = messaging(FakeLife())
+    await store.list.refresh()
+    await store.archived.refresh()
+    let group = ChatRef(source: "whatsapp", key: "120360000000000001@g.us")
+    #expect(store.row(of: .chat(whatsapp))?.list === store.list)
+    #expect(store.row(of: .chat(group))?.list === store.archived)
+    #expect(store.row(of: .chat(telegram)) == nil)
+}

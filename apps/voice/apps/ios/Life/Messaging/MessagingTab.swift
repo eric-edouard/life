@@ -2,15 +2,25 @@ import LifeConnector
 import LifeUI
 import SwiftUI
 
-/// The Messaging tab: its own `NavigationStack` on the door's `messagingPath`, his chat list at its root.
+/// The Messaging tab: its own `NavigationStack` on the door's `messagingPath`, his chat list at its root, and search
+/// across every chat in its bar: while he has typed words, their answers stand in for the list (`ChatSearchResults`).
 struct MessagingTab: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @State private var words = ""
 
     var body: some View {
         NavigationStack(path: Bindable(door).messagingPath) {
-            ChatListScreen(list: life.messaging.list)
-                .navigationTitle("Messaging")
+            Group {
+                if life.messaging.search.query.isEmpty {
+                    ChatListScreen(list: life.messaging.list)
+                } else {
+                    ChatSearchResults(search: life.messaging.search)
+                }
+            }
+            .searchable(text: $words, prompt: "Search chats and messages")
+            .onChange(of: words) { _, words in life.messaging.search.type(words) }
+            .navigationTitle("Messaging")
                 // Large in every state: the title never jumps as the list fills or empties.
                 .navigationBarTitleDisplayMode(.large)
                 .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
@@ -72,14 +82,7 @@ struct ChatListScreen: View {
 
     /// Life out of reach, then each network that can't send, at the top of the content column.
     @ViewBuilder private var notices: some View {
-        if life.isOutOfReach {
-            let notice = OutOfReachNotice.of(isOffline: life.isOffline)
-            NoticeBlock(
-                title: notice.title(since: life.outOfReachSince), message: notice.messagingWords, mark: notice.mark
-            )
-            .padding(.vertical, Metrics.Spacing.s)
-            .transition(Motion.appears)
-        }
+        if life.isOutOfReach { MessagingOutOfReach().padding(.vertical, Metrics.Spacing.s) }
         ForEach(held?.networkReach.filter { $0.notice != nil } ?? [], id: \.source) { network in
             NoticeBlock(title: network.notice ?? "", message: "Pin, mute and archive still work here", mark: .alert)
                 .padding(.vertical, Metrics.Spacing.s)
@@ -256,20 +259,9 @@ private struct ChatRowCell: View {
 
     private var isOwnPicture: Bool { !row.pictureIDs.chat.isEmpty }
 
-    /// A group's members past the faces Life sent.
-    private var more: Int {
-        if case .stack(_, let more) = row.picture { return more }
-        return 0
-    }
-
-    private var faces: [ChatFace] {
-        switch row.picture {
-        case .one(let id): [ChatFace(name: row.name, pictureID: id)]
-        case .stack(let ids, _): ids.map { ChatFace(name: row.name, pictureID: $0) }
-        // No picture: the name's initial in its hue; a bare number shows the no-one mark.
-        case nil: row.name.contains(where: \.isLetter) ? [ChatFace(name: row.name)] : []
-        }
-    }
+    /// Its faces, and a group's members past them.
+    private var faces: [ChatFace] { ChatFace.of(row.picture, name: row.name).faces }
+    private var more: Int { ChatFace.of(row.picture, name: row.name).more }
 
     private var typing: String? {
         let names = list.typing(in: row)

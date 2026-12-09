@@ -611,6 +611,36 @@
                     .frame(height: Metrics.listRow * 6)
                     .clipShape(.rect(cornerRadius: Metrics.Radius.block))
                 },
+                Sample("ChatInfoContent", route: ("messaging", 21)) {
+                    // A 1:1 pinned and muted on a network signed out, a group out of reach, a merged chat no list holds.
+                    ChatInfoContent(
+                        faces: [ana], name: "Lena Moreau", subline: "WhatsApp", networks: ["whatsapp"],
+                        networkTrouble: "WhatsApp is signed out on your Mac",
+                        marks: .init(isPinned: true, mute: "Until 21:04"), failure: "Not saved: Marks are per chat",
+                        showsHidden: false)
+                    ChatInfoContent(
+                        faces: group, more: 3, name: "Climbing Sundays", subline: "Telegram · 7 people",
+                        networks: ["telegram"], marks: .init(isArchived: true, isUnread: true), isMarkable: false,
+                        offWhy: "Nothing is sent until your Mac answers", showsHidden: true)
+                    ChatInfoContent(
+                        faces: [ana], name: "Lena Moreau", subline: "WhatsApp and iMessage",
+                        networks: ["whatsapp", "imessage"], showsHidden: false)
+                },
+                Sample("ChatSearchRow", route: ("messaging", 22)) {
+                    // A chat named like the words, then messages holding them: a 1:1's, his own, a group's.
+                    VStack(spacing: 0) {
+                        ChatSearchRow(faces: [ana], network: "whatsapp", name: "Lena Moreau")
+                        ChatSearchRow(
+                            faces: [ana], network: "whatsapp", name: "Lena Moreau", time: "08:12",
+                            snippet: ChatSnippet.runsOf("…see you at \u{2}dinner\u{3} at 8, I'll bring the keys"))
+                        ChatSearchRow(
+                            faces: [ana], network: "imessage", name: "Lena Moreau", time: "Tue", sender: "You",
+                            snippet: ChatSnippet.runsOf("\u{2}Dinner\u{3} on friday?"))
+                        ChatSearchRow(
+                            faces: group, network: "telegram", name: "Climbing Sundays", time: "3 Dec",
+                            sender: "Sara", snippet: ChatSnippet.runsOf("who's in for \u{2}dinner\u{3} after the climb"))
+                    }
+                },
                 Sample("ChatOpenLink", route: ("messaging", 15)) {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                         Text("The gallery counts every app as on this phone; a tap shows what this one has.")

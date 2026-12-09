@@ -67,6 +67,17 @@ public final class MessagingStore {
         return page
     }
 
+    /// The row a chat page has on a list he holds (Messaging's, else the archived one), with the list that marks it:
+    /// what its info sheet's marks show and tap. Nil when neither holds it.
+    /// ponytail: only the rows loaded; a chat past them (a search hit far back) shows no marks until the page's read
+    /// names its own.
+    public func row(of target: ChatPageTarget) -> (list: ChatListStore, row: ChatRow)? {
+        for store in [list, archived] {
+            if let row = store.rows.first(where: { $0.target == target }) { return (store, row) }
+        }
+        return nil
+    }
+
     /// The app came forward or went away, or the tab changed. Active with Messaging selected: the held poll, and no
     /// badge reads (the list is live). Active with Life selected: the badge read now and every `badgeEvery`, no poll.
     /// In the background: neither.

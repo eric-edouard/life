@@ -14,6 +14,9 @@ enum AID {
     static let messagingList = "messaging.list"
     static let chatRow = "messaging.chat"
     static let chatPage = "messaging.chatPage"
+    /// Messaging's search answers, and each of them.
+    static let chatSearch = "messaging.search"
+    static let chatHit = "messaging.search.hit"
 
     // The notices at the top of the thread (`Notices`)
     static let noticeOutOfReach = "notice.outOfReach"

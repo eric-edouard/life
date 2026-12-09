@@ -50,3 +50,17 @@ private func list(_ name: String) throws -> ChatList {
     #expect(try reach("down").notice == "Telegram isn't connected on your Mac")
     #expect(try reach("ok").notice == nil)
 }
+
+@Test func muteSaysUntilWhenInWordsThatFitHowFarAway() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "Europe/Paris"))
+    let locale = Locale(identifier: "en_GB")
+    let now = try #require(Date(wire: "2026-12-09T15:00:00.000Z"))  // Wed 9 Dec, 16:00 in Paris
+    let line = { (wire: String) in
+        ChatMute.until(Date(wire: wire)!).line(now: now, calendar: calendar, locale: locale)
+    }
+    #expect(line("2026-12-09T16:00:00.000Z") == "Until 17:00")
+    #expect(line("2026-12-10T00:00:00.000Z") == "Until Thu 01:00")
+    #expect(line("2026-12-16T14:00:00.000Z") == "Until 16 Dec")
+    #expect(ChatMute.always.line(now: now, calendar: calendar, locale: locale) == "Always")
+}

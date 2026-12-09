@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import LifeConnector
@@ -79,4 +80,25 @@ import Testing
     slow.give(.success(#"{"chats":[],"hits":[],"earlier":null}"#))
     await settle()
     #expect(search.query == "abc" && search.hits.count == 2)
+}
+
+/// A failed search is asked again at once with the same words, and its hits then show.
+@Test @MainActor func aFailedSearchIsAskedAgain() async throws {
+    let life = FakeLife()
+    let clock = FakeClock()
+    let isDown = Mutex(true)
+    life.searched = { _, _ in
+        if isDown.withLock({ $0 }) { throw MCPError.refused("Search is building") }
+        return try wireText("life/search_chat_messages.json")
+    }
+    let search = messaging(life, clock: clock).search
+    search.type("dinner")
+    try await until { clock.held.waiting == 1 }
+    clock.advance()
+    try await until { search.read.phase == .failed("Search is building") }
+    #expect(search.hits.isEmpty)
+    isDown.withLock { $0 = false }
+    await search.again()
+    #expect(!search.hits.isEmpty)
+    #expect(life.searches.withLock { $0.map(\.q) } == ["dinner", "dinner"])
 }
