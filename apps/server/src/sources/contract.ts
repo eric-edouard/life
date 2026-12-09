@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import type { FilePart } from "../core/chat-file-token";
 import type { SourceName } from "../core/names";
+import type { ShapeReport } from "../core/shape-report";
 import type {
   ChangeCursor,
   ChatCursor,
@@ -247,6 +248,11 @@ export interface ExportDoor {
   isExport: (path: string) => boolean;
   /** Keeps it in his data, never replacing an earlier one. */
   keep: (path: string, ctx: ExportContext) => KeptExport;
+  /** The kept copies Life cannot read now, each with its shape report and when it was copied: what the caretaker reports as paused. `dirs` names other places than his data's own (a test). */
+  paused?: (dirs: { archive?: string; data?: string }) => {
+    at: string;
+    report: ShapeReport;
+  }[];
   /** `keep` writes into the archive: it runs as the archive's one writer (its lock held). */
   writesArchive?: true;
 }
