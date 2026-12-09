@@ -74,7 +74,8 @@ create index unit_people_person on unit_people (person);
 create index unit_topics_topic on unit_topics (topic);
 create table search_hashes (id text primary key, hash text not null);
 create table searched_texts (id text primary key, at text, text text);
-create table episode_people (episode text, person text, day text, primary key (episode, person, day));
+create table episode_days (episode text, day text, primary key (episode, day));
+create table episode_people (episode text, person text, primary key (episode, person));
 create index episode_people_person on episode_people (person);
 create table rebuilt (at text);`;
 
@@ -84,11 +85,10 @@ function retirement(o: Observation, statusInputs: ObservationStatusInputs) {
   return s.state === "retired" ? s : null;
 }
 
-/** `episode_people`'s rows: who a standing episode is with as of today, once for each day file holding a line of it. */
-interface EpisodePerson {
-  day: string;
-  episode: string;
-  person: string;
+/** Where each standing episode lives (`episode_days`: each day file holding a line of it) and who it is with as of today (`episode_people`). */
+interface EpisodeRows {
+  days: { day: string; episode: string }[];
+  people: { episode: string; person: string }[];
 }
 
 /** A unit and its verdict, as the index holds them. */
@@ -192,7 +192,7 @@ export function buildIndex(
   builtAt = clock(),
   episodes: Episode[] = [],
   summaries: HeldSummary[] = [],
-  episodePeople: EpisodePerson[] = []
+  episodeRows: EpisodeRows = { days: [], people: [] }
 ) {
   const unique = new Map(observations.map((o) => [o.id, o]));
   writeIndex(path, (db) => {
@@ -209,9 +209,13 @@ export function buildIndex(
     const link = insertInto(db, "observation_subjects", 2);
     const hash = insertInto(db, "search_hashes", 2);
     const textRow = insertInto(db, "searched_texts", 3);
-    const episodePerson = insertInto(db, "episode_people", 3);
-    for (const { day, episode, person } of episodePeople) {
-      episodePerson.run(episode, person, day);
+    const episodeDay = insertInto(db, "episode_days", 2);
+    for (const { day, episode } of episodeRows.days) {
+      episodeDay.run(episode, day);
+    }
+    const episodePerson = insertInto(db, "episode_people", 2);
+    for (const { episode, person } of episodeRows.people) {
+      episodePerson.run(episode, person);
     }
     for (const episode of episodes) {
       const words = episodeTextNow(episode);
@@ -281,20 +285,29 @@ export function readSearchedTexts(db: Database): boolean {
 }
 
 /**
- * `episode_people`: each standing episode's people as its latest line has them (`episodesNow`), read as of today, on
- * every day file holding a line of it (its earlier lines add their units). Pure.
+ * The episode rows: each standing episode on every day file holding a line of it (its earlier lines add their units),
+ * people or none; and its people as its latest line has them (`episodesNow`), read as of today. Pure.
  */
-const episodePeopleOf = (
+const episodeRowsOf = (
   episodes: readonly Episode[],
   files: readonly { day: string; line: Pick<Episode, "id"> }[],
   refOf: (ref: string) => string
-): EpisodePerson[] => {
-  const days = Map.groupBy(files, (x) => x.line.id);
-  return episodes.flatMap((m) =>
-    [...new Set(days.get(m.id)?.map((x) => x.day))].flatMap((day) =>
-      m.people.map((p) => ({ day, episode: m.id, person: refOf(p.ref) }))
-    )
-  );
+): EpisodeRows => {
+  const dayFiles = Map.groupBy(files, (x) => x.line.id);
+  return {
+    days: episodes.flatMap((m) =>
+      [...new Set(dayFiles.get(m.id)?.map((x) => x.day))].map((day) => ({
+        day,
+        episode: m.id,
+      }))
+    ),
+    people: episodes.flatMap((m) =>
+      [...new Set(m.people.map((p) => refOf(p.ref)))].map((person) => ({
+        episode: m.id,
+        person,
+      }))
+    ),
+  };
 };
 
 /** Rebuilds the index from the ledger and the units; what the owner said is wrong or unimportant is not searchable. */
@@ -314,7 +327,7 @@ export async function reindex() {
     at,
     episodes,
     await currentSummaries(),
-    episodePeopleOf(episodes, await readEpisodeFiles(), people.refOf)
+    episodeRowsOf(episodes, await readEpisodeFiles(), people.refOf)
   );
   // On stderr: the app reads a command's stdout as its answer, and the first command after an update may rebuild.
   console.error(
@@ -390,8 +403,8 @@ export function readStaleness(path = INDEX): "truth" | "index" | null {
       db.query("select items from units limit 0").all();
       // One built before the units held their chat's key (`readChatsTitled`).
       db.query("select chat from units limit 0").all();
-      // One built before a person's episodes were indexed (`readEpisodesWith`).
-      db.query("select episode from episode_people limit 0").all();
+      // One built before where each episode lives was its own table (`readEpisodesWith`, `readStandingEpisode`).
+      db.query("select day from episode_days limit 0").all();
     } finally {
       db.close();
     }
