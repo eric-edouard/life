@@ -19,6 +19,8 @@ export interface PrMergeInput {
   issueBody?: (id: string) => string | null;
   retiring?: { base: string | null; head: string | null };
   retiringIssues?: Set<number>;
+  /** Becomes the squash subject on main, so its closing keywords count too. */
+  title?: string;
 }
 
 const field = (name: string, val: string) =>
@@ -169,7 +171,9 @@ export function checkPrForMerge(input: PrMergeInput): string[] {
   const lines = unfencedLines(input.body);
   const flat = lines.map((l) => l.text.replace(INLINE_CODE, "")).join("\n");
   const closingRefs = new Set([
-    ...[...flat.matchAll(CLOSING_REF)].map((m) => m[1] ?? ""),
+    ...[...`${input.title ?? ""}\n${flat}`.matchAll(CLOSING_REF)].map(
+      (m) => m[1] ?? ""
+    ),
     ...(input.closingIssues ?? []),
   ]);
   const parents = new Set([
@@ -353,6 +357,7 @@ function main() {
     issueBody: (id) => readIssue(id).body,
     retiring,
     retiringIssues,
+    title: data.title,
   });
   if (reportDoorResult("merge", data.url || pr, errors, checkOnly)) {
     return;

@@ -22,6 +22,7 @@ const check = (
     issueBody: opts.issueBody,
     retiring: opts.retiring,
     retiringIssues: opts.retiringIssues,
+    title: opts.title,
   });
 
 // Regression case: epic-guards-merge-verdict
@@ -148,6 +149,9 @@ test("every closing form is guarded, and an unreadable closed issue refuses", ()
   }
   expect(
     check(validBody(), { ...guarded, closingIssues: ["2881"] })[0]
+  ).toContain("retiring.json");
+  expect(
+    check(validBody(), { ...guarded, title: "Fixes acme/life#2881: step 3" })[0]
   ).toContain("retiring.json");
   expect(
     check(validBody("Fixes #2900"), { issueBody: () => null })[0]
