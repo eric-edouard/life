@@ -6,6 +6,7 @@
       "caption": "Lets Life build your memory and answer you",
       "id": "ai",
       "section": "ai",
+      "canOpen": true,
       "status": "waiting"
     },
     {
@@ -13,6 +14,7 @@
       "caption": "Hears your voice when your Mac can't",
       "id": "elevenlabs",
       "section": "pendant",
+      "canOpen": true,
       "status": "needed"
     },
     {
@@ -20,6 +22,7 @@
       "caption": "Connects your Gmail, Calendar, and Drive",
       "id": "google",
       "section": "sources",
+      "canOpen": true,
       "status": "needed"
     },
     {
@@ -27,6 +30,7 @@
       "caption": "Shows a code to connect another phone or app",
       "id": "pair",
       "section": "devicesAndPairing",
+      "canOpen": true,
       "status": "needed"
     },
     {
@@ -34,6 +38,7 @@
       "caption": "Lets you reach Life from anywhere",
       "id": "reach",
       "section": "devicesAndPairing",
+      "canOpen": true,
       "status": "needed"
     },
     {
@@ -41,6 +46,7 @@
       "caption": "Keeps an encrypted copy of your memory",
       "id": "backup",
       "section": "mac",
+      "canOpen": true,
       "status": "broken"
     },
     {
@@ -48,6 +54,7 @@
       "caption": "Reads your Messages, Notes, Mail, and WhatsApp",
       "id": "permission:full_disk_access",
       "section": "mac",
+      "canOpen": false,
       "status": "needed"
     },
     {
@@ -55,6 +62,7 @@
       "caption": "Lets Life react, reply, and edit in Messages",
       "id": "permission:accessibility",
       "section": "mac",
+      "canOpen": false,
       "status": "needed"
     },
     {
@@ -62,6 +70,7 @@
       "caption": "Reads your schedule and saves appointments",
       "id": "permission:calendars",
       "section": "mac",
+      "canOpen": false,
       "status": "needed"
     },
     {
@@ -69,6 +78,7 @@
       "caption": "Matches phone numbers and emails to people",
       "id": "permission:contacts",
       "section": "mac",
+      "canOpen": false,
       "status": "needed"
     },
     {
@@ -76,6 +86,7 @@
       "caption": "Lets Life describe photos for your memory",
       "id": "permission:photos",
       "section": "mac",
+      "canOpen": false,
       "status": "needed"
     },
     {
@@ -83,6 +94,7 @@
       "id": "network:line",
       "label": "LINE sign-in",
       "section": "messaging",
+      "canOpen": true,
       "status": "needed"
     },
     {
@@ -90,6 +102,7 @@
       "id": "network:instagram",
       "label": "Instagram sign-in",
       "section": "messaging",
+      "canOpen": true,
       "status": "needed"
     },
     {
@@ -97,6 +110,7 @@
       "id": "network:messenger",
       "label": "Messenger sign-in",
       "section": "messaging",
+      "canOpen": true,
       "status": "needed"
     },
     {
@@ -104,6 +118,7 @@
       "id": "network:telegram",
       "label": "Telegram sign-in",
       "section": "messaging",
+      "canOpen": true,
       "status": "needed"
     },
     {
@@ -111,6 +126,7 @@
       "id": "network:linkedin",
       "label": "LinkedIn sign-in",
       "section": "messaging",
+      "canOpen": true,
       "status": "needed"
     },
     {
@@ -118,6 +134,7 @@
       "id": "network:whatsapp",
       "label": "WhatsApp sign-in",
       "section": "messaging",
+      "canOpen": true,
       "status": "needed"
     }
   ],
@@ -340,6 +357,7 @@
         "title": "Open Life reminder",
         "what": "Reminds you to open Life if pendant audio has been waiting to upload."
       },
+      "isUnavailable": true,
       "isChanged": false,
       "key": "openAppAfterMinutes",
       "label": "Open Life reminder",
@@ -419,24 +437,35 @@
       "value": 90
     },
     {
-      "caption": "Mail requires both addresses below",
-      "choices": [
-        {
-          "label": "Mac",
-          "value": false
-        },
-        {
-          "label": "Mail",
-          "value": true
-        }
-      ],
+      "caption": "Mail requires both addresses",
       "control": {
-        "kind": "pills"
+        "editor": {
+          "fields": [
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "from",
+              "label": "From",
+              "required": true
+            },
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "to",
+              "label": "To",
+              "required": true
+            }
+          ],
+          "kind": "object"
+        },
+        "kind": "page"
       },
-      "default": false,
+      "default": null,
       "info": {
         "default": "Mac, so nothing leaves your Mac unless you configure email delivery.",
-        "effect": "Choose Mail to receive them in your inbox when away from your desk, or Mac to keep them as local notifications.",
+        "effect": "Set both addresses to receive alerts in your inbox. Reset to keep them as local notifications.",
         "note": "Mail sends report summaries through your email provider.",
         "title": "Mac alerts",
         "what": "Chooses where Life sends nightly reports and system health alerts."
@@ -446,45 +475,10 @@
       "label": "Mac alerts",
       "rules": ["leaves", "disable"],
       "section": "notifications",
-      "value": true
-    },
-    {
-      "control": {
-        "kind": "text"
-      },
-      "default": null,
-      "info": {
-        "default": "Not set, because Mac alerts stay local until you turn on Mail.",
-        "effect": "Must match a verified domain on your mail key, such as alerts@yourdomain.com, or outgoing alerts will be rejected.",
-        "note": "Needs a matching domain on your Mail key.",
-        "title": "Mail from",
-        "what": "The sender address Life uses when emailing your nightly reports and alerts."
-      },
-      "isChanged": true,
-      "key": "mail.from",
-      "label": "Mail from",
-      "rules": ["leaves"],
-      "section": "notifications",
-      "value": "alerts@life.example.test"
-    },
-    {
-      "control": {
-        "kind": "text"
-      },
-      "default": null,
-      "info": {
-        "default": "Not set, because Mac alerts stay local until you turn on Mail.",
-        "effect": "Changing it redirects future reports and failure alerts to the new inbox right away.",
-        "note": "Sending mail shares report text with your email provider.",
-        "title": "Mail to",
-        "what": "The email address that receives Life's nightly reports and urgent Mac health alerts."
-      },
-      "isChanged": true,
-      "key": "mail.to",
-      "label": "Mail to",
-      "rules": ["leaves"],
-      "section": "notifications",
-      "value": "owner@example.test"
+      "value": {
+        "from": "alerts@life.example.test",
+        "to": "owner@example.test"
+      }
     },
     {
       "choices": [
@@ -517,6 +511,35 @@
     {
       "caption": "Let people see when you read their messages in Life",
       "control": {
+        "editor": {
+          "items": {
+            "kind": "boolean"
+          },
+          "keys": [
+            "voice",
+            "line",
+            "instagram",
+            "messenger",
+            "linkedin",
+            "telegram",
+            "whatsapp",
+            "imessage",
+            "phone",
+            "mail",
+            "gmail",
+            "github",
+            "git",
+            "screen",
+            "apple-health",
+            "photos",
+            "notes",
+            "claude",
+            "chatgpt",
+            "told-life",
+            "agent"
+          ],
+          "kind": "map"
+        },
         "kind": "page"
       },
       "default": {},
@@ -537,6 +560,35 @@
     {
       "caption": "Let people see when you are typing a reply in Life",
       "control": {
+        "editor": {
+          "items": {
+            "kind": "boolean"
+          },
+          "keys": [
+            "voice",
+            "line",
+            "instagram",
+            "messenger",
+            "linkedin",
+            "telegram",
+            "whatsapp",
+            "imessage",
+            "phone",
+            "mail",
+            "gmail",
+            "github",
+            "git",
+            "screen",
+            "apple-health",
+            "photos",
+            "notes",
+            "claude",
+            "chatgpt",
+            "told-life",
+            "agent"
+          ],
+          "kind": "map"
+        },
         "kind": "page"
       },
       "default": {},
@@ -587,6 +639,47 @@
     },
     {
       "control": {
+        "editor": {
+          "kind": "union",
+          "variants": [
+            {
+              "fields": [
+                {
+                  "editor": {
+                    "choices": ["reminders"],
+                    "kind": "choice"
+                  },
+                  "key": "backend",
+                  "label": "Backend",
+                  "required": true
+                }
+              ],
+              "kind": "object"
+            },
+            {
+              "fields": [
+                {
+                  "editor": {
+                    "kind": "text"
+                  },
+                  "key": "account",
+                  "label": "Account",
+                  "required": true
+                },
+                {
+                  "editor": {
+                    "choices": ["google"],
+                    "kind": "choice"
+                  },
+                  "key": "backend",
+                  "label": "Backend",
+                  "required": true
+                }
+              ],
+              "kind": "object"
+            }
+          ]
+        },
         "kind": "page"
       },
       "default": null,
@@ -649,6 +742,27 @@
     },
     {
       "control": {
+        "editor": {
+          "fields": [
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "account",
+              "label": "Account",
+              "required": true
+            },
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "calendar",
+              "label": "Calendar",
+              "required": true
+            }
+          ],
+          "kind": "object"
+        },
         "kind": "page"
       },
       "default": null,
@@ -702,6 +816,27 @@
     },
     {
       "control": {
+        "editor": {
+          "fields": [
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "account",
+              "label": "Account",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "calendar",
+              "label": "Calendar",
+              "required": true
+            }
+          ],
+          "kind": "object"
+        },
         "kind": "page"
       },
       "default": null,
@@ -721,6 +856,56 @@
     },
     {
       "control": {
+        "editor": {
+          "items": {
+            "fields": [
+              {
+                "editor": {
+                  "fields": [
+                    {
+                      "editor": {
+                        "kind": "text"
+                      },
+                      "key": "name",
+                      "label": "Name",
+                      "required": true
+                    },
+                    {
+                      "editor": {
+                        "kind": "text"
+                      },
+                      "key": "url",
+                      "label": "URL",
+                      "required": true
+                    }
+                  ],
+                  "kind": "object"
+                },
+                "key": "app",
+                "label": "App",
+                "required": true
+              },
+              {
+                "editor": {
+                  "kind": "text"
+                },
+                "key": "currency",
+                "label": "Currency",
+                "required": true
+              },
+              {
+                "editor": {
+                  "kind": "text"
+                },
+                "key": "payer",
+                "label": "Payer",
+                "required": false
+              }
+            ],
+            "kind": "object"
+          },
+          "kind": "list"
+        },
         "kind": "page"
       },
       "default": null,
@@ -840,6 +1025,7 @@
         "title": "Transcribe audio",
         "what": "Sends recorded pendant audio to be turned into searchable text."
       },
+      "isUnavailable": true,
       "isChanged": false,
       "key": "transcription",
       "label": "Transcribe audio",
@@ -869,6 +1055,7 @@
         "title": "Dictation",
         "what": "Chooses how Life transcribes when you dictate into the Ask Life field."
       },
+      "isUnavailable": true,
       "isChanged": false,
       "key": "dictationHeard",
       "label": "Dictation",
@@ -887,6 +1074,7 @@
         "title": "Vocabulary",
         "what": "Up to 100 custom words, acronyms, or names you want the transcriber to spell accurately."
       },
+      "isUnavailable": true,
       "isChanged": false,
       "key": "vocabulary",
       "label": "Vocabulary",
@@ -1131,6 +1319,12 @@
     },
     {
       "control": {
+        "editor": {
+          "items": {
+            "kind": "text"
+          },
+          "kind": "map"
+        },
         "kind": "page"
       },
       "default": null,
@@ -1225,6 +1419,7 @@
       "isChanged": true,
       "key": "budget.monthlyUsd",
       "label": "Monthly limit",
+      "rules": ["disable"],
       "section": "ai",
       "unit": {
         "isBefore": true,
@@ -1350,6 +1545,14 @@
     },
     {
       "control": {
+        "editor": {
+          "items": {
+            "choices": ["claude", "codex", "pi"],
+            "kind": "choice"
+          },
+          "keys": ["caretaker", "main"],
+          "kind": "map"
+        },
         "kind": "page"
       },
       "default": null,
@@ -1369,6 +1572,31 @@
     },
     {
       "control": {
+        "editor": {
+          "items": {
+            "fields": [
+              {
+                "editor": {
+                  "kind": "text"
+                },
+                "key": "effort",
+                "label": "Effort",
+                "required": false
+              },
+              {
+                "editor": {
+                  "kind": "text"
+                },
+                "key": "model",
+                "label": "Model",
+                "required": false
+              }
+            ],
+            "kind": "object"
+          },
+          "keys": ["claude", "codex", "pi"],
+          "kind": "map"
+        },
         "kind": "page"
       },
       "default": {},
@@ -1491,6 +1719,27 @@
     {
       "caption": "Folder and expected account",
       "control": {
+        "editor": {
+          "fields": [
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "configDir",
+              "label": "Configuration folder",
+              "required": true
+            },
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "email",
+              "label": "Email",
+              "required": true
+            }
+          ],
+          "kind": "object"
+        },
         "kind": "page"
       },
       "default": null,
@@ -1566,6 +1815,19 @@
     {
       "caption": "Starting month, or off",
       "control": {
+        "editor": {
+          "fields": [
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "from",
+              "label": "From",
+              "required": true
+            }
+          ],
+          "kind": "object"
+        },
         "kind": "page"
       },
       "default": null,
@@ -1718,6 +1980,7 @@
         "title": "Voice summaries",
         "what": "Enables the voice server's own built-in titles and summaries for recordings."
       },
+      "isUnavailable": true,
       "isChanged": false,
       "key": "voice.ai",
       "label": "Voice summaries",
@@ -1780,6 +2043,38 @@
     {
       "caption": "Provider, model, and options",
       "control": {
+        "editor": {
+          "fields": [
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "model",
+              "label": "Model",
+              "required": true
+            },
+            {
+              "editor": {
+                "items": {
+                  "kind": "text"
+                },
+                "kind": "map"
+              },
+              "key": "options",
+              "label": "Options",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "provider",
+              "label": "Provider",
+              "required": true
+            }
+          ],
+          "kind": "object"
+        },
         "kind": "page"
       },
       "default": null,
@@ -1799,6 +2094,27 @@
     {
       "caption": "For bugs and features you ask of Life",
       "control": {
+        "editor": {
+          "fields": [
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "core",
+              "label": "Core",
+              "required": true
+            },
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "ui",
+              "label": "UI",
+              "required": true
+            }
+          ],
+          "kind": "object"
+        },
         "kind": "page"
       },
       "default": null,

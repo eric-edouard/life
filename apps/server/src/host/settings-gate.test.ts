@@ -134,9 +134,9 @@ test("a switch keeps its part: the desk off and on again, the connector off keep
   await set("personal.aboutMe", false);
   expect(readSettings().personal).toBeUndefined();
   // Mail turns on only by its two addresses.
-  await set("mail", false);
+  await set("mail", null);
   expect(readSettings().mail).toBeUndefined();
-  await expect(set("mail", true)).rejects.toThrow("mail.from");
+  await expect(set("mail", true)).rejects.toThrow("Not done");
 });
 
 test("settings-read-no-live-status: every setting has its words, value and default, by section", async () => {
@@ -386,7 +386,7 @@ test("settings-single-read: readSettingsView reads settings.json once per call a
   expect(agentsOnly.profile).toBeUndefined();
 });
 
-test("settings-child-off-switch: child writes refuse while their switch is off, and resetting mail.from alone returns Not done", async () => {
+test("settings-child-off-switch: child writes refuse while their switch is off, and mail is one composite write", async () => {
   await set("desk", false);
   await expect(set("desk.defaultRuntime", "codex")).rejects.toThrow(
     "Not done: `desk` is off"
@@ -405,8 +405,10 @@ test("settings-child-off-switch: child writes refuse while their switch is off, 
   // Turning mail on sets both addresses together; resetting one alone fails cleanly with Not done (never raw ZodError).
   await changeSetting(
     [
-      { key: "mail.from", value: "life@example.com" },
-      { key: "mail.to", value: "owner@example.com" },
+      {
+        key: "mail",
+        value: { from: "life@example.com", to: "owner@example.com" },
+      },
     ],
     "test",
     "typed",
@@ -416,7 +418,9 @@ test("settings-child-off-switch: child writes refuse while their switch is off, 
     from: "life@example.com",
     to: "owner@example.com",
   });
-  await expect(set("mail.from", null)).rejects.toThrow(NOT_DONE);
+  await expect(set("mail", { from: "life@example.com" })).rejects.toThrow(
+    NOT_DONE
+  );
   expect(readSettings().mail).toEqual({
     from: "life@example.com",
     to: "owner@example.com",
@@ -510,4 +514,81 @@ test("settings-engine-voice-stopped: changing engine succeeds while voice is set
   } finally {
     server.close();
   }
+});
+
+test("structured-settings-editors: mail and every composite value exposes editable schema fields", async () => {
+  const view = await readSettingsView({}, async () => new Map());
+  for (const key of [
+    "mail",
+    "todoList",
+    "appointmentsCalendar",
+    "pastCalendar",
+    "payments.payWith",
+    "deviceNames",
+    "desk.roleRuntimes",
+    "desk.runtimes",
+    "desk.claudeLogin",
+    "personal.histories",
+    "desk.t3Seat",
+    "desk.lifeWork",
+  ]) {
+    expect(view.settings.find((s) => s.key === key)?.control).toMatchObject({
+      editor: { kind: expect.any(String) },
+      kind: "page",
+    });
+  }
+  await set("mail", { from: "life@example.com", to: "owner@example.com" });
+  expect(readSettings().mail).toEqual({
+    from: "life@example.com",
+    to: "owner@example.com",
+  });
+  await expect(
+    set("mail", { from: "invalid", to: "owner@example.com" })
+  ).rejects.toThrow("Not done");
+  expect(readSettings().mail?.from).toBe("life@example.com");
+});
+
+test("settings-host-words: Windows projects computer words while macOS keeps Mac words", async () => {
+  const statuses = async (steps: MacStep[] = []) =>
+    new Map(steps.map((s) => [s.id, "done" as const]));
+  const mac = await readSettingsView({}, statuses, false);
+  const windows = await readSettingsView({}, statuses, true);
+  expect(mac.sections.find((s) => s.id === "mac")?.title).toBe("Mac");
+  expect(windows.sections.find((s) => s.id === "mac")?.title).toBe("Computer");
+  expect(JSON.stringify(windows)).not.toContain("your Mac");
+  expect(mac.macStepWords?.button).toContain("your Mac");
+  expect(windows.macStepWords?.button).toContain("your computer");
+  expect(windows.macSteps?.find((s) => s.id === "pair")?.canOpen).toBe(true);
+  expect(
+    windows.macSteps
+      ?.filter((s) => s.id.startsWith("permission:"))
+      .every((s) => !s.canOpen)
+  ).toBe(true);
+});
+
+test("settings-spending-cap-removal-needs-confirmation", async () => {
+  await set("budget.monthlyUsd", 40);
+  await expect(
+    changeSetting(
+      [{ key: "budget.monthlyUsd", value: null }],
+      "remove cap",
+      "typed"
+    )
+  ).rejects.toThrow('"Are you sure?"');
+  await changeSetting(
+    [{ key: "budget.monthlyUsd", value: null }],
+    "remove cap",
+    "typed",
+    { by: "tap" }
+  );
+  expect(readSettings().budget?.monthlyUsd).toBeUndefined();
+});
+
+test("settings-unreachable-voice-is-unavailable-not-changed", async () => {
+  const view = await readSettingsView({}, async () => new Map());
+  const voice = view.settings.filter((s) => s.isUnavailable);
+  expect(voice.length).toBeGreaterThan(0);
+  expect(voice.every((s) => s.value === null && s.isChanged === false)).toBe(
+    true
+  );
 });

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MAC_STEP_WORDS } from "../core/mac-step-catalog";
 import { off } from "../core/outputs";
 import { type OwnerChangeFrom, recordOwnerChange } from "../core/owner-changes";
+import { WINDOWS } from "../core/platform";
 import {
   changeRulesOf,
   controlOf,
@@ -323,8 +324,15 @@ function readProfile() {
  */
 export async function readSettingsView(
   q: z.infer<typeof SettingsQuery> = {},
-  readStatuses = readMacStepStatuses
+  readStatuses = readMacStepStatuses,
+  windows = WINDOWS
 ) {
+  const words = (text: string) =>
+    windows
+      ? text
+          .replaceAll("your Mac", "your computer")
+          .replaceAll("Mac", "Computer")
+      : text;
   const defs = SETTING_DEFINITIONS.filter(
     (d) =>
       (q.key === undefined || d.key === q.key) &&
@@ -349,19 +357,30 @@ export async function readSettingsView(
     const value = values[i];
     const stepStatus = d.macStep ? statuses.get(d.macStep) : undefined;
     return {
-      caption: d.caption,
-      choices: d.choices,
+      caption: d.caption && words(d.caption),
+      choices: d.choices?.map((choice) => ({
+        ...choice,
+        label: words(choice.label),
+      })),
       control: controlOf(d),
       default: d.default,
       // A reset of a set one asks "Are you sure?" (`changeRulesOf`): the phone asks before it sends.
       ...(d.hasLiveDefault ? { hasLiveDefault: true } : {}),
-      info: d.info,
+      info: {
+        ...d.info,
+        default: words(d.info.default),
+        effect: words(d.info.effect),
+        title: words(d.info.title),
+        what: words(d.info.what),
+        ...(d.info.note ? { note: words(d.info.note) } : {}),
+      },
+      ...(d.store === "voice" && value === null ? { isUnavailable: true } : {}),
       // A voice setting the voice server didn't answer is unknown, not changed.
       isChanged:
         !(d.store === "voice" && value === null) &&
         JSON.stringify(value) !== JSON.stringify(d.default),
       key: d.key,
-      label: d.label,
+      label: words(d.label),
       ...(d.macStep &&
         stepStatus !== undefined && {
           macStep: { id: d.macStep, status: stepStatus },
@@ -377,11 +396,24 @@ export async function readSettingsView(
   return {
     ...(includes("agents") && { agentPostRepos: readAgentPostRepos(current) }),
     ...(steps.length > 0 && {
-      macSteps: steps.map(({ page: _, permission: __, ...m }) => ({
+      macSteps: steps.map(({ page, permission: _, ...m }) => ({
         ...m,
+        canOpen: page !== undefined,
+        caption: words(m.caption),
+        label: words(m.label),
         status: statuses.get(m.id),
       })),
-      macStepWords: MAC_STEP_WORDS,
+      macStepWords: {
+        ...MAC_STEP_WORDS,
+        button: words(MAC_STEP_WORDS.button),
+        buttonCaption: words(MAC_STEP_WORDS.buttonCaption),
+        statuses: Object.fromEntries(
+          Object.entries(MAC_STEP_WORDS.statuses).map(([key, text]) => [
+            key,
+            words(text),
+          ])
+        ),
+      },
     }),
     ...(includes("devicesAndPairing") && { pairedApps: readPairedApps() }),
     ...(includes("profile") && { profile: readProfile() }),
@@ -389,7 +421,10 @@ export async function readSettingsView(
       (s) =>
         defs.some((d) => d.section === s.id) ||
         steps.some((m) => m.section === s.id)
-    ),
+    ).map((section) => ({
+      ...section,
+      title: windows && section.id === "mac" ? "Computer" : section.title,
+    })),
     settings: rows,
   };
 }

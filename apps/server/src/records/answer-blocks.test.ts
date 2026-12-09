@@ -10,7 +10,7 @@ import {
   valueProblemOf,
 } from "./answer-blocks";
 
-const PHONE_PAGE_CASES = /enum PhonePage[^{]*\{\s*case ([^\n]+)/;
+const PHONE_PAGE_CASES = /^\s*case ([^\n]+)/gm;
 const GUIDE_PAGES = /a page of his phone \(([^)]+)\)/;
 
 // The answer's blocks: a written value must be in its source whole, and no `life:` fence reaches his phone as words.
@@ -108,7 +108,7 @@ test("a reply that ends on its closing fence, with no newline, is one closed blo
   expect(got).toEqual([{ closed: true, kind: "question" }]);
 });
 
-test("the settings block names settings' keys or his phone's pages, as the phone lists them; anything else is not drawn", () => {
+test("settings-phone-backup-route: the settings block names settings' keys or his phone's pages, as the phone lists them; anything else is not drawn", () => {
   expect(
     parseBlock(
       { json: '{"keys":["phone.appearance","connection"]}', kind: "settings" },
@@ -131,8 +131,18 @@ test("the settings block names settings' keys or his phone's pages, as the phone
     ),
     "utf8"
   );
-  const cases = swift.match(PHONE_PAGE_CASES)?.[1];
-  expect(cases?.split(",").map((c) => c.trim())).toEqual([...PHONE_PAGES]);
+  const cases = [
+    ...swift
+      .slice(0, swift.indexOf("static let listed"))
+      .matchAll(PHONE_PAGE_CASES),
+  ]
+    .flatMap((match) => (match[1] ?? "").split(","))
+    .map((name) =>
+      name.includes("=")
+        ? name.split("=")[1]?.trim().replaceAll('"', "")
+        : name.trim()
+    );
+  expect(cases.sort()).toEqual([...PHONE_PAGES].sort());
   // The main session's guide names the same pages: a page the phone dropped is never offered.
   const named = BLOCKS.settings.guide.match(GUIDE_PAGES)?.[1];
   expect(named?.split(",").map((p) => p.trim().replaceAll("`", ""))).toEqual([

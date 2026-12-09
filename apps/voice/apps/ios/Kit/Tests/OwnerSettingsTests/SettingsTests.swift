@@ -43,3 +43,10 @@ struct SettingsTests {
         #expect(relaunched.alerts.lowBatteryPercent == 15)
     }
 }
+
+@Test func pendantBrightnessCheckNeedsASuccessfulCommandAndOnlyAsksOnce() {
+    #expect(!LightBrightnessCheck.unasked.shouldAsk(afterCommandSucceeded: false))
+    #expect(LightBrightnessCheck.unasked.shouldAsk(afterCommandSucceeded: true))
+    #expect(!LightBrightnessCheck.changed.shouldAsk(afterCommandSucceeded: true))
+    #expect(!LightBrightnessCheck.unchanged.shouldAsk(afterCommandSucceeded: true))
+}

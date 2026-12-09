@@ -172,54 +172,15 @@
   {
     "key": "mail",
     "label": "Mac alerts",
-    "caption": "Mail requires both addresses below",
+    "caption": "Mail requires both addresses",
     "section": "notifications",
-    "kept": {
-      "whenSetUp": "Set `mail.from` and `mail.to` together to turn mail on."
-    },
-    "choices": [
-      {
-        "label": "Mac",
-        "value": false
-      },
-      {
-        "label": "Mail",
-        "value": true
-      }
-    ],
     "rules": ["leaves", "disable"],
     "info": {
       "title": "Mac alerts",
       "what": "Chooses where Life sends nightly reports and system health alerts.",
-      "effect": "Choose Mail to receive them in your inbox when away from your desk, or Mac to keep them as local notifications.",
+      "effect": "Set both addresses to receive alerts in your inbox. Reset to keep them as local notifications.",
       "default": "Mac, so nothing leaves your Mac unless you configure email delivery.",
       "note": "Mail sends report summaries through your email provider."
-    }
-  },
-  {
-    "key": "mail.from",
-    "label": "Mail from",
-    "section": "notifications",
-    "rules": ["leaves"],
-    "info": {
-      "title": "Mail from",
-      "what": "The sender address Life uses when emailing your nightly reports and alerts.",
-      "effect": "Must match a verified domain on your mail key, such as alerts@yourdomain.com, or outgoing alerts will be rejected.",
-      "default": "Not set, because Mac alerts stay local until you turn on Mail.",
-      "note": "Needs a matching domain on your Mail key."
-    }
-  },
-  {
-    "key": "mail.to",
-    "label": "Mail to",
-    "section": "notifications",
-    "rules": ["leaves"],
-    "info": {
-      "title": "Mail to",
-      "what": "The email address that receives Life's nightly reports and urgent Mac health alerts.",
-      "effect": "Changing it redirects future reports and failure alerts to the new inbox right away.",
-      "default": "Not set, because Mac alerts stay local until you turn on Mail.",
-      "note": "Sending mail shares report text with your email provider."
     }
   },
   {
@@ -766,6 +727,7 @@
   },
   {
     "key": "budget.monthlyUsd",
+    "rules": ["disable"],
     "label": "Monthly limit",
     "section": "ai",
     "info": {

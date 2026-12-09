@@ -86,6 +86,8 @@ private struct GoalsEditor: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var added = ""
+    @State private var editing: Int?
+    @State private var edited = ""
     @State private var failure: String?
 
     var body: some View {
@@ -94,10 +96,24 @@ private struct GoalsEditor: View {
         } else {
             RowGroup {
                 ForEach(Array(goals.enumerated()), id: \.element.id) { index, goal in
-                    Row(title: goal.text) {
-                        move(index, by: -1, label: "Move up")
-                        move(index, by: 1, label: "Move down")
-                        RowButton(title: "Remove") { remove(goal) }
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                        Row(title: goal.text) {
+                            move(index, by: -1, label: "Move up")
+                            move(index, by: 1, label: "Move down")
+                            RowButton(title: "Edit") {
+                                editing = goal.number; edited = goal.text
+                            }
+                            RowButton(title: "Remove") { remove(goal) }
+                        }
+                        if editing == goal.number {
+                            Field(prompt: "Goal", text: $edited)
+                            RowButton(title: "Save") {
+                                let text = edited.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !text.isEmpty else { return }
+                                write(.editGoal(number: goal.number, text: text)) { editing = nil }
+                            }
+                            RowButton(title: "Cancel") { editing = nil }
+                        }
                     }
                 }
             }
@@ -116,6 +132,7 @@ private struct GoalsEditor: View {
     private func move(_ index: Int, by step: Int, label: String) -> some View {
         let to = index + step
         return Button {
+            editing = nil
             var order = goals.map(\.number)
             order.swapAt(index, to)
             write(.reorderGoals(order, said: "\(label): \(goals[index].text)"))
@@ -136,7 +153,9 @@ private struct GoalsEditor: View {
                 .init(
                     title: "Remove this goal?", message: "Life stops steering toward this goal.", action: "Remove",
                     isDestructive: true
-                ) { write(.removeGoal(goal)) }))
+                ) {
+                    editing = nil; write(.removeGoal(goal))
+                }))
     }
 
     private func write(_ change: DirectoryEntryChange, kept: @escaping () -> Void = {}) {

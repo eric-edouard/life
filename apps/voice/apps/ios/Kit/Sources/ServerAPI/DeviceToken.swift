@@ -7,6 +7,7 @@ import MacLink
 public struct DeviceToken: Sendable {
     /// Never renamed: a phone's pairing is stored under them.
     static let serverKey = "pairedServer"
+    static let lastServerIDKey = "lastPairedVoiceServerID"
     /// The Mac link the server is reached over (`mac`, `relay`), beside it; absent: directly.
     static let macLinkKey = "pairedServerMacLink"
     static let account = "device-token"
@@ -40,12 +41,23 @@ public struct DeviceToken: Sendable {
         return ServerClient.PinnedPairing(server: server, token: token, macLink: macLink)
     }
 
+    /// Last server identity survives Forget so reconnecting preserves its upload state.
+    public var lastServerID: String? { pinned?.serverID ?? defaults.string(forKey: Self.lastServerIDKey) }
+
     /// Keeps a pairing: the token, then the server and its Mac link. Returns whether the Keychain took the token.
     public func pair(_ pairing: Pairing) -> Bool {
         guard save(pairing.token) else { return false }
         defaults.set(pairing.macLink.map { [$0.mac, $0.relay] }, forKey: Self.macLinkKey)
         defaults.set(pairing.server, forKey: Self.serverKey)
         return true
+    }
+
+    /// Removes credentials only; recordings and their upload cursors stay on the phone.
+    public func clear() {
+        if let serverID = pinned?.serverID { defaults.set(serverID, forKey: Self.lastServerIDKey) }
+        keychain.delete(Self.account)
+        defaults.removeObject(forKey: Self.serverKey)
+        defaults.removeObject(forKey: Self.macLinkKey)
     }
 
     public func read() -> String? { keychain.read(Self.account) }

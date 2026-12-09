@@ -92,7 +92,7 @@ public final class LiveAnswer {
 /// His one conversation with Life's main session (`ask_main_session`). He sends words; the session streams its steps and
 /// its answer, and the call ends on the answer. An ask sent while another runs waits its turn on the Mac. Nothing here
 /// acts for him: his words are only words, and a reaction starts no turn; a setting Life changed on his words is
-/// applied by `appliesOnReceipt`, once, from the live answer to his ask alone.
+/// reflected by `completedReply`, once, when a live or replayed answer lands.
 @MainActor @Observable
 public final class LifeThread {
     public var scroll = ThreadScroll()
@@ -105,8 +105,8 @@ public final class LifeThread {
     /// By entry: what the session is doing for each ask under way. Changes only as an ask starts or ends; its streaming
     /// changes its own `LiveAnswer`.
     public private(set) var live: [UUID: LiveAnswer] = [:]
-    /// What applies a `setting` act of a live answer on this phone (the app's `PhoneSettings.apply`).
-    @ObservationIgnored public var appliesOnReceipt: (MainSessionAct) -> Void = { _ in }
+    /// Every completed reply, including a replay with no acts; never a history read or failed answer.
+    @ObservationIgnored public var completedReply: () -> Void = {}
 
     private let api: any LifeAPI
     private let cache: ReadCache?
@@ -441,9 +441,9 @@ public final class LifeThread {
         live[id] = nil
         let wasStopped = stopped.remove(id) != nil
         switch outcome {
-        case .success(.reply(let number, let text, let refs, let reaction, let acts)):
+        case .success(.reply(let number, let text, let refs, let reaction, _)):
             latestLandedAnswer = id
-            acts.forEach(appliesOnReceipt)
+            completedReply()
             // Life has the changes this ask carried; one noted while it ran goes with the next.
             changes.removeAll(where: sent.contains)
             update(id) { e in

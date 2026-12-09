@@ -289,6 +289,8 @@ final class CaptureStore {
     }
 
     /// Nothing confirms the light changed: only that the command reached the Pendant.
+    var needsLightCheck = false
+
     private func sendWantedLight() {
         guard let wanted = wantedLight, wanted.rawValue != Settings.shared.lightBrightnessLevel,
             case .ready = status.connection
@@ -296,6 +298,7 @@ final class CaptureStore {
         Task {
             guard await coordinator?.setLightBrightness(wanted) == true, wantedLight == wanted else { return }
             Settings.shared.lightBrightnessLevel = wanted.rawValue
+            if Settings.shared.lightBrightnessCheck.shouldAsk(afterCommandSucceeded: true) { needsLightCheck = true }
         }
     }
 

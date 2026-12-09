@@ -293,18 +293,11 @@ final class SyncStore {
     /// Pairs the phone with a server (a link from its Mac, confirmed): the server must accept the token before the
     /// Keychain keeps it, so a failed pairing leaves the old one working. Throws why it did not.
     func pair(_ pairing: Pairing, onStep: (PairStep) -> Void = { _ in }) async throws {
-        let beforeServerID = DeviceToken.app.pinned?.serverID
+        let beforeServerID = DeviceToken.app.lastServerID
         onStep(.accepting)
         try await pairing.pair { DeviceToken.app.pair($0) }
         let afterServerID = DeviceToken.app.pinned?.serverID
-        // Fence out any in-flight pull, run, or backup started under the old pairing before touching state.
-        fence.advance()
-        liveWords.dropToken()
-        polling?.cancel()
-        current?.cancel()
-        backingUp?.cancel()
-        await current?.value
-        await backingUp?.value
+        await stopPairingWork()
         if beforeServerID != afterServerID {
             capture.notifier.pairedAnotherMac()
             try? await library?.resetServerState()
@@ -316,6 +309,28 @@ final class SyncStore {
                 try? Uploader.resetServerState(in: uploadDir)
             }
         }
+        resetPairingRead()
+        run()
+    }
+
+    /// Disconnects without resetting recordings, upload cursors or the Pendant's pairing.
+    func forgetPairing() async {
+        await stopPairingWork()
+        DeviceToken.app.clear()
+        resetPairingRead()
+    }
+
+    private func stopPairingWork() async {
+        fence.advance()
+        liveWords.dropToken()
+        polling?.cancel()
+        current?.cancel()
+        backingUp?.cancel()
+        await current?.value
+        await backingUp?.value
+    }
+
+    private func resetPairingRead() {
         driver = nil
         driverDeviceID = nil
         driverServerID = nil
@@ -326,7 +341,6 @@ final class SyncStore {
         )
         (pull, tokenRefused) = (PullHealth(), false)
         generation += 1
-        run()
     }
 
     /// "Check now": one feed pull, with the long poll going on cut short. A failure shows as the state it makes.

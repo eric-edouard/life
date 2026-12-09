@@ -33,3 +33,9 @@ extension ChatPageChat {
             reaching: Set((merged ?? []).flatMap { ["channel:\($0.ref.key)", "channel:\($0.ref.source)"] }))
     }
 }
+
+extension PersonNow {
+    public var instructionSubject: InstructionSubject {
+        InstructionSubject(own: [row.party.ref], reaching: [])
+    }
+}

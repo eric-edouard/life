@@ -278,24 +278,35 @@
       "value": 80
     },
     {
-      "caption": "Mail requires both addresses below",
-      "choices": [
-        {
-          "label": "Mac",
-          "value": false
-        },
-        {
-          "label": "Mail",
-          "value": true
-        }
-      ],
+      "caption": "Mail requires both addresses",
       "control": {
-        "kind": "pills"
+        "editor": {
+          "fields": [
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "from",
+              "label": "From",
+              "required": true
+            },
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "to",
+              "label": "To",
+              "required": true
+            }
+          ],
+          "kind": "object"
+        },
+        "kind": "page"
       },
-      "default": false,
+      "default": null,
       "info": {
         "default": "Mac, so nothing leaves your Mac unless you configure email delivery.",
-        "effect": "Choose Mail to receive them in your inbox when away from your desk, or Mac to keep them as local notifications.",
+        "effect": "Set both addresses to receive alerts in your inbox. Reset to keep them as local notifications.",
         "note": "Mail sends report summaries through your email provider.",
         "title": "Mac alerts",
         "what": "Chooses where Life sends nightly reports and system health alerts."
@@ -303,47 +314,12 @@
       "isChanged": true,
       "key": "mail",
       "label": "Mac alerts",
-      "rules": ["leaves"],
+      "rules": ["leaves", "disable"],
       "section": "notifications",
-      "value": true
-    },
-    {
-      "control": {
-        "kind": "text"
-      },
-      "default": null,
-      "info": {
-        "default": "Not set, because Mac alerts stay local until you turn on Mail.",
-        "effect": "Must match a verified domain on your mail key, such as alerts@yourdomain.com, or outgoing alerts will be rejected.",
-        "note": "Needs a matching domain on your Mail key.",
-        "title": "Mail from",
-        "what": "The sender address Life uses when emailing your nightly reports and alerts."
-      },
-      "isChanged": true,
-      "key": "mail.from",
-      "label": "Mail from",
-      "rules": ["leaves"],
-      "section": "notifications",
-      "value": "alerts@life.example.test"
-    },
-    {
-      "control": {
-        "kind": "text"
-      },
-      "default": null,
-      "info": {
-        "default": "Not set, because Mac alerts stay local until you turn on Mail.",
-        "effect": "Changing it redirects future reports and failure alerts to the new inbox right away.",
-        "note": "Sending mail shares report text with your email provider.",
-        "title": "Mail to",
-        "what": "The email address that receives Life's nightly reports and urgent Mac health alerts."
-      },
-      "isChanged": true,
-      "key": "mail.to",
-      "label": "Mail to",
-      "rules": ["leaves"],
-      "section": "notifications",
-      "value": "owner@example.test"
+      "value": {
+        "from": "alerts@life.example.test",
+        "to": "owner@example.test"
+      }
     },
     {
       "choices": [

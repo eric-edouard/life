@@ -1,5 +1,6 @@
 import LifeConnector
 import LifeUI
+import OwnerSettings
 import SwiftUI
 import UIKit
 
@@ -180,6 +181,18 @@ struct RootView: View {
             .environment(devVariants)
         #endif
         .outsideThreadDoor(door)
+        .onChange(of: capture.needsLightCheck) {
+            guard capture.needsLightCheck else { return }
+            capture.needsLightCheck = false
+            door.open(
+                .confirm(
+                    .init(
+                        title: "Did the light change?",
+                        message: "Check the LED on your pendant to confirm brightness controls work.",
+                        action: "Yes, it changed", cancel: "No",
+                        cancelled: { Settings.shared.lightBrightnessCheck = .unchanged }
+                    ) { Settings.shared.lightBrightnessCheck = .changed }))
+        }
         // An answer may have changed the design or settled a card (his words naming a guessed person).
         .onChange(of: thread.latestLandedAnswer) {
             Task {

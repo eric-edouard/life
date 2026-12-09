@@ -137,6 +137,25 @@ struct ConnectionPage: View {
                         .accessibilityIdentifier("connection.check")
                 }
             }
+            if address != nil {
+                Button("Forget") {
+                    door?.open(
+                        .confirm(
+                            .init(
+                                title: connection == .life ? "Forget this computer?" : "Forget voice server?",
+                                message: connection == .life
+                                    ? "Your phone will disconnect from Life until you pair again."
+                                    : "Your phone will stop uploading audio to this voice server until you pair again.",
+                                action: "Forget", isDestructive: true
+                            ) {
+                                if connection == .life {
+                                    life.forgetPairing()
+                                } else {
+                                    Task { await sync.forgetPairing() }
+                                }
+                            }))
+                }.buttonStyle(.pill(.quiet))
+            }
             RowGroup(surface: .sheet) {
                 Row(title: address != nil ? "Pair again" : "Pair") {
                     RowButton(title: "Pair") {

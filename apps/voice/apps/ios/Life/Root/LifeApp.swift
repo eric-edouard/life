@@ -101,9 +101,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         #else
             let life = LifeStore(path: path)
         #endif
-        // A setting Life changed on his words: read them again, and the phone carries out its own.
-        life.thread.appliesOnReceipt = { [weak life] act in
-            if case .setting = act { Task { await life?.refreshSettings() } }
+        // Replayed answers carry no acts: every completed reply reads settings and applies the phone's picks.
+        life.thread.completedReply = { [weak life] in
+            Task { await life?.refreshSettings() }
         }
         life.appliesSettings = { [weak self, weak life] view in
             guard let self, let life else { return }

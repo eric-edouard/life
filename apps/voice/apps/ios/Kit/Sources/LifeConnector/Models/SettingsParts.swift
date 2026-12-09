@@ -19,8 +19,9 @@ public struct MacStep: Decodable, Hashable, Sendable, Identifiable {
     public let caption: String?
     public let section: String
     public let status: Status
+    public let canOpen: Bool
 
-    private enum Keys: String, CodingKey { case id, label, caption, section, status }
+    private enum Keys: String, CodingKey { case id, label, caption, section, status, canOpen }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -28,6 +29,7 @@ public struct MacStep: Decodable, Hashable, Sendable, Identifiable {
             try c.decode(String.self, forKey: .id), try c.decode(String.self, forKey: .label),
             try c.decode(String.self, forKey: .section)
         )
+        canOpen = try c.decodeIfPresent(Bool.self, forKey: .canOpen) ?? false
         caption = try c.decodeIfPresent(String.self, forKey: .caption)
         // A status Life could not read is left out: shown as no status.
         status = try c.decodeIfPresent(Status.self, forKey: .status) ?? .unknown
@@ -93,6 +95,9 @@ public struct DirectoryEntryChange: Encodable, Sendable, Equatable {
     public static func about(_ text: String) -> Self { .init(kind: "me", text: text, said: text) }
     public static func mayKeep(_ text: String) -> Self { .init(kind: "may_keep", text: text, said: text) }
     public static func addGoal(_ text: String) -> Self { .init(kind: "goal", action: "add", text: text, said: text) }
+    public static func editGoal(number: Int, text: String) -> Self {
+        .init(kind: "goal", text: text, number: number, said: text)
+    }
     public static func removeGoal(_ goal: ProfileSummary.Goal) -> Self {
         .init(kind: "goal", action: "remove", number: goal.number, said: goal.text)
     }

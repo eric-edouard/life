@@ -54,6 +54,10 @@ struct ProfileView: View {
                 SituationView(parts: read.situation)
                 details(read.details)
                 reach(read.reach)
+                if read.row.party.ref != "person:me" {
+                    HowLifeHandles(
+                        title: "How Life handles this", subject: read.instructionSubject, name: read.row.party.name)
+                }
             } else if isUnreachable {
                 PageLoadNotice.unreachable { Task { await refresh() } }
             } else if case .failed(let message)? = life.person[ref]?.phase {
