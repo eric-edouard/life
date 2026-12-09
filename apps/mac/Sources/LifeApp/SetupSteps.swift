@@ -585,7 +585,7 @@ struct PhoneStep: View {
       Part(at: 1) {
         Lead(
           setup.paired
-            ? "Life goes on from there. This window closes."
+            ? "Life goes on from there."
             : setup.pairedAtEntry
               ? "Open Life on your iPhone and point it at this code."
               : "Everything else happens on your phone, with Life.")

@@ -9,6 +9,8 @@ struct SetupPage<Parts: View>: View {
   let setup: Setup
   /// The one cream answer, when the step has one to give.
   let answer: String?
+  /// Off while the answer can't be given yet (a name still being checked): drawn muted, not tappable.
+  var isAnswerOn = true
   let act: () -> Void
   @ViewBuilder let parts: Parts
 
@@ -20,7 +22,7 @@ struct SetupPage<Parts: View>: View {
           .padding(.bottom, 12)
       }
       .scrollIndicators(.hidden)
-      SetupFoot(setup: setup, answer: answer, act: act)
+      SetupFoot(setup: setup, answer: answer, isAnswerOn: isAnswerOn, act: act)
     }
     .padding(.top, 8)
     .padding(.horizontal, 56)
@@ -57,6 +59,7 @@ struct Part<Content: View>: View {
 struct SetupFoot: View {
   let setup: Setup
   let answer: String?
+  var isAnswerOn = true
   let act: () -> Void
 
   var body: some View {
@@ -72,7 +75,7 @@ struct SetupFoot: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .animation(.easeOut(duration: 0.3), value: setup.step)
       if let answer {
-        Button(answer, action: act).buttonStyle(CreamButton())
+        Button(answer, action: act).buttonStyle(CreamButton()).disabled(!isAnswerOn)
       }
     }
     .padding(.top, 12)
@@ -96,13 +99,25 @@ struct SetupFoot: View {
 /// The one cream answer (the design's `.go`): a 44 pt capsule in the ink colour, its words in the surface's own.
 struct CreamButton: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .font(Brand.sans(15, 650))
-      .foregroundStyle(Brand.on)
-      .padding(.horizontal, 24)
-      .frame(minWidth: 150, minHeight: 44)
-      .background(Brand.fg, in: Capsule())
-      .opacity(configuration.isPressed ? 0.82 : 1)
+    Cream(label: configuration.label, isPressed: configuration.isPressed)
+  }
+
+  /// The answer itself; disabled, the tint and muted words (the design's `.go:disabled`).
+  private struct Cream<Label: View>: View {
+    let label: Label
+    let isPressed: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+      label
+        .font(Brand.sans(15, 650))
+        .foregroundStyle(isEnabled ? Brand.on : Brand.muted)
+        .padding(.horizontal, 24)
+        .frame(minWidth: 150, minHeight: 44)
+        .background(isEnabled ? Brand.fg : Brand.tint, in: Capsule())
+        .opacity(isPressed ? 0.82 : 1)
+        .animation(.easeOut(duration: 0.25), value: isEnabled)
+    }
   }
 }
 
