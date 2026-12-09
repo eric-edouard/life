@@ -333,8 +333,13 @@ public final class ThreadAsks {
         }
     }
 
-    /// His Undo: the ask is Life's again.
-    public func unsettle(_ ref: String) { answeredAsks[ref] = nil }
+    /// His Undo: the ask is Life's again; a matter-only check is open again on its matter, as its page's read had it.
+    public func unsettle(_ ref: String) {
+        answeredAsks[ref] = nil
+        matterChecks = matterChecks.mapValues {
+            $0.map { $0.ref == ref ? $0.decision.map(ThreadAsk.init(decision:)) ?? $0 : $0 }
+        }
+    }
 
     /// His answer kept for when Life (`origin`, `clientID`) is back, under its tap's key.
     public func queue(_ request: AnswerRequest, origin: URL, clientID: String, at: Date) {

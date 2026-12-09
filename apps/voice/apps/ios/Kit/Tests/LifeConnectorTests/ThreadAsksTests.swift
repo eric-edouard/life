@@ -689,3 +689,18 @@ private func threadListing(_ ref: String) throws -> ThreadRead {
     asks.trimMatterChecks(to: [kept])
     #expect(asks.askOnAMatter(kept) != nil && asks.askOnAMatter(evicted) == nil)
 }
+
+/// Regression case `matter-check-undo-reopens`: his Undo of an answer to a matter-only check opens it again on its
+/// matter, and its matter id never becomes an ask for routing.
+@MainActor @Test func anUndoneMatterCheckOpensAgainOnItsMatter() throws {
+    let asks = ThreadAsks(cache: nil)
+    let matter = "matter_00000000000a"
+    asks.items.apply(.succeeded(try ThreadRead.parsed(#"{"items":[]}"#), at))
+    asks.keep(matterChecks: [try matterCheck(matter)], of: matter)
+    let shown = try #require(asks.askOnAMatter(matter))
+    asks.keepAnswered(shown, by: AnswerRequest(ref: matter, options: ["done"]), at: at, pairing: asks.pairing)
+    asks.unsettle(matter)
+    #expect(asks.askOnAMatter(matter) == shown)
+    #expect(asks.askOnAMatter(matter)?.isAnswerable == true)
+    #expect(asks.ask(matter) == nil)
+}
