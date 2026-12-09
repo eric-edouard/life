@@ -22,9 +22,12 @@ public struct AnswerOutcome: Sendable, Equatable {
     }
 
     /// A closed card's outcome as Life's read keeps it (`ThreadAsk.closed`, the card as asked): what a reopened page
-    /// says once the live answer is gone.
+    /// says once the live answer is gone. A withdrawn card says its withdrawal, and a closed card is never still looking,
+    /// so only a step seen done carries over.
     public static func of(closed: ThreadAsk.Closed?, asked: Decision?) -> Self? {
-        of(added: closed?.added, ran: closed?.ran, doneSeen: asked?.doneSeen, needs: asked?.needs)
+        guard closed?.withdrawn == nil else { return nil }
+        let seen = asked?.doneSeen.flatMap { $0.state == .seen ? $0 : nil }
+        return of(added: closed?.added, ran: closed?.ran, doneSeen: seen, needs: asked?.needs)
     }
 
     private static func of(

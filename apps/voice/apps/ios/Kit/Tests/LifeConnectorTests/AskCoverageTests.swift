@@ -154,3 +154,25 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     let outdated = try #require(decoded(ThreadRead.self, "read_thread_outdated").asks.first)
     #expect(outdated.closed?.added == nil && AnswerOutcome.of(closed: outdated.closed, asked: outdated.asked) == nil)
 }
+
+/// Regression closed-card-ignores-stale-done-seen: a withdrawn card kept the not_found or maybe it had when it was
+/// withdrawn, so its page read "Not seen yet. I look again" instead of why it was withdrawn.
+@Test func closedCardIgnoresStaleDoneSeen() throws {
+    let text = try wireText("life/read_thread_outdated.json")
+    func outcome(_ state: String, withdrawn: Bool = true) throws -> AnswerOutcome? {
+        var json = text.replacingOccurrences(
+            of: #""doneSeen": null"#, with: #""doneSeen": {"state": "\#(state)", "line": "Paid on Tue"}"#)
+        if !withdrawn {
+            json = json.replacingOccurrences(
+                of: #""withdrawn": \{[^}]*\}"#, with: #""withdrawn": null"#, options: .regularExpression)
+        }
+        let ask = try #require(JSONDecoder.wire.decode(ThreadRead.self, from: Data(json.utf8)).asks.first)
+        #expect(ask.asked?.doneSeen?.line == "Paid on Tue")
+        #expect((ask.closed?.withdrawn == nil) == !withdrawn)
+        return AnswerOutcome.of(closed: ask.closed, asked: ask.asked)
+    }
+    for state in ["not_found", "maybe", "seen"] { #expect(try outcome(state) == nil) }
+    #expect(try outcome("not_found", withdrawn: false) == nil)
+    #expect(try outcome("maybe", withdrawn: false) == nil)
+    #expect(try outcome("seen", withdrawn: false) == AnswerOutcome(state: .settled, line: "Paid on Tue"))
+}
