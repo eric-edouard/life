@@ -707,3 +707,29 @@ test("imessage-automation-test-net: text only in attributedBody and a received c
   expect(sends).toBe(2);
   writeImessageAutomation({ acts: [], provenFor: "", testRows: [] });
 });
+
+test("messages-app error prefixes match the send contract: missing chat on edit is not sent, on unsend is not deleted, unconfirmed unsend is may not be deleted", async () => {
+  const f = fixture();
+  const m = automated(f);
+  const p = messagesAppSend({
+    acts: () => ALL,
+    cli: "imessage-cli",
+    confirmMs: 40,
+    db: f.path,
+    pollMs: 10,
+    // Hand-over succeeds, but Messages never writes date_retracted.
+    run: (cmd, stdin) =>
+      cmd[0] === "imessage-cli" && cmd[5] === "undo-send"
+        ? Promise.resolve(GOOD)
+        : m.run(cmd, stdin),
+  });
+  await expect(
+    p.edit?.("+15559999", "imessage:old-im", "fixed")
+  ).rejects.toThrow("not sent: Messages holds no chat for this handle");
+  await expect(p.unsend?.("+15559999", "imessage:old-im")).rejects.toThrow(
+    "not deleted: Messages holds no chat for this handle"
+  );
+  await expect(p.unsend?.("+15550100", "imessage:old-im")).rejects.toThrow(
+    "may not be deleted: Messages didn't show it unsent in time: read the chat"
+  );
+});

@@ -151,6 +151,7 @@ interface Refusals {
 }
 const SENT: Refusals = { no: "not sent", unsure: "may have gone" };
 const DONE: Refusals = { no: "not done", unsure: "may have happened" };
+const DELETED: Refusals = { no: "not deleted", unsure: "may not be deleted" };
 
 /** Messages.app on this Mac: its chat.db reads, osascript and iMessage automation, shared by the send path, the live test and the typing read. */
 function messagesApp({
@@ -471,19 +472,19 @@ function messagesApp({
   const isTyping = async (chat: string, r: Refusals) =>
     TYPING_NOW.test(await automate("typing", ["activity-status", chat], r));
   /** The chat guid and message guid an act names, from the chat key and the id `read` gave. */
-  const targetOf = (chat: string, id: string) => {
+  const targetOf = (chat: string, id: string, no = "not done") => {
     const guid = guidOf(chat);
     if (!guid) {
-      throw new Error("not done: Messages holds no chat for this handle");
+      throw new Error(`${no}: Messages holds no chat for this handle`);
     }
     return { guid, target: id.slice("imessage:".length) };
   };
   const takes = () => automationTakesOf(acts());
   const sendPath: SendPath = {
     block: () => Promise.resolve(unreadable(path, FULL_DISK)),
-    edit: (chat, id, text) => {
-      const { guid, target } = targetOf(chat, id);
-      return replaceText(guid, target, text, SENT);
+    edit: async (chat, id, text) => {
+      const { guid, target } = targetOf(chat, id, SENT.no);
+      await replaceText(guid, target, text, SENT);
     },
     holds: (chats) =>
       read((db) =>
@@ -555,12 +556,9 @@ function messagesApp({
       const { guid, target } = targetOf(chat, id);
       await tapback("unreact", guid, target, key, DONE);
     },
-    unsend: (chat, id) => {
-      const { guid, target } = targetOf(chat, id);
-      return retract(guid, target, {
-        no: "not deleted",
-        unsure: "may have been deleted",
-      });
+    unsend: async (chat, id) => {
+      const { guid, target } = targetOf(chat, id, DELETED.no);
+      await retract(guid, target, DELETED);
     },
     unsendLine: (_chat, sentAt, now) =>
       windowProblemOf(takes(), "unsend", sentAt, now)

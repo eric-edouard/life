@@ -159,7 +159,7 @@ export interface SendPath {
   unreact?: (chat: string, id: string, key: string) => Promise<void>;
   /**
    * Deletes his own message `id` for everyone, resolving once its network confirms: his Undo (`unsendDraft`) or his
-   * unsend (a chat act), each only once `unsendLine` says it may now. Throws `not deleted: …`. None where nothing can be
+   * unsend (a chat act), each only once `unsendLine` says it may now. Throws `not deleted: …` or `may not be deleted: …`. None where nothing can be
    * unsent (mail; iMessage only through iMessage automation).
    */
   unsend?: (chat: string, id: string) => Promise<void>;

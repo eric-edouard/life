@@ -29,6 +29,7 @@ const PHONE = { clientId: "phone-client", isHisPhone: true };
 
 let calls: unknown[][];
 let markReadError: Error | undefined;
+let unsendError: Error | undefined;
 let sources: Descriptor[];
 
 const path: SendPath = {
@@ -61,7 +62,7 @@ const path: SendPath = {
   },
   unsend: (...a) => {
     calls.push(["unsend", ...a]);
-    return Promise.resolve();
+    return unsendError ? Promise.reject(unsendError) : Promise.resolve();
   },
   unsendLine: (chat, sentAt, now) =>
     windowProblemOf(path.takes(chat), "unsend", sentAt, now)
@@ -73,6 +74,7 @@ beforeEach(() => {
   setSystemTime(NOW);
   calls = [];
   markReadError = undefined;
+  unsendError = undefined;
   const wa = fakeMessaging([{ chat: BEN, members: ["+33600000001"] }]);
   wa.add(BEN, {
     at: "2026-12-09T11:00:00.000Z",
@@ -171,6 +173,14 @@ test("unsend-only-his-own: his own message, confirmed, within the chat's window;
   expect(calls).toEqual([]);
   expect(await unsend("3", true)).toEqual({ done: true });
   expect(calls).toEqual([["unsend", BEN, id("3")]]);
+  unsendError = new Error(
+    "may not be deleted: Messages didn't show it unsent in time: read the chat"
+  );
+  expect(await unsend("3", true)).toEqual({
+    done: false,
+    unsure: "Messages didn't show it unsent in time: read the chat",
+  });
+  unsendError = undefined;
   const card = { channel: "whatsapp", chat: BEN, to: "Ben" } as StoredDraft;
   await expect(
     unsendDraft(
@@ -188,7 +198,7 @@ test("unsend-only-his-own: his own message, confirmed, within the chat's window;
       sources
     )
   ).rejects.toThrow("Not undone: edit the message again.");
-  expect(calls).toHaveLength(1);
+  expect(calls).toHaveLength(2);
 });
 
 test("typing goes out only while he allows it, and his action log keeps its on and off, never a renewal; unreact removes his reaction", async () => {
