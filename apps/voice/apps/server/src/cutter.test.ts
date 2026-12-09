@@ -154,13 +154,13 @@ const uploads = () =>
   fake.calls.filter(
     (call) => call.method === "POST" && call.path.endsWith("/speech-to-text")
   );
-// What the server holds of the source: each block's id and pages (`GET …/blocks`).
+// What the server holds of the source: each block's pages (`GET …/blocks`).
 const held = async (app: App): Promise<unknown> =>
   (
     await (
       await app.request(`/sources/${SOURCE}/blocks`, { headers: auth })
     ).json()
-  ).blocks.map((x: { jobId: string; pages: unknown }) => [x.jobId, x.pages]);
+  ).blocks.map((x: { pages: unknown }) => x.pages);
 // What the bucket holds, by key.
 const stored = (app: App): unknown[] => [...app.audio.objects.keys()];
 const sentAudio = (): Promise<unknown> => {
@@ -302,12 +302,12 @@ test("fragments close into one job: joined exactly, the map's starts from packet
 
 test("paid once: a page is in one fragment and one job", async () => {
   const app = appWith();
-  const fragment = await (await putFragment(app, a)).json();
+  await putFragment(app, a);
   const { writes } = app.audio;
 
   // A fragment over a job's pages (a failed one's too), or another fragment's, is refused: nothing
   // kept.
-  const [job] = env.db
+  env.db
     .insert(transcriptionJobs)
     .values({
       audioSha256: randomUUID(),
@@ -329,10 +329,7 @@ test("paid once: a page is in one fragment and one job", async () => {
   }
   expect(app.audio.writes).toBe(writes);
   // What the server holds, jobs and open fragments: the phone renders around it.
-  expect(await held(app)).toEqual([
-    [job?.id, [[31, 40]]],
-    [fragment.id, [[1, 10]]],
-  ]);
+  expect(await held(app)).toEqual([[[31, 40]], [[1, 10]]]);
   // A bucket that fails keeps nothing.
   app.audio.down = true;
   expect((await putFragment(app, b)).status).toBe(503);
@@ -624,11 +621,8 @@ test("dictation: a block waits for the Mac; a fragment a quiet range touches is 
   // Its pages are free again: the phone sends them without the range.
   expect(await held(app)).toEqual([
     [
-      job?.id,
-      [
-        [1, 10],
-        [21, 30],
-      ],
+      [1, 10],
+      [21, 30],
     ],
   ]);
 });

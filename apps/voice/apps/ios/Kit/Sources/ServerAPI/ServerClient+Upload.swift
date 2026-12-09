@@ -56,8 +56,10 @@ extension ServerClient {
             to: try request("sources/\(source)/speech/\(firstPage)", method: "PUT"))
     }
 
-    public func blocks(source: String) async throws -> SourceBlocks {
-        try decode(SourceBlocks.self, try await send(try request("sources/\(source)/blocks")))
+    public func blocks(source: String, from: UInt64) async throws -> SourceBlocks {
+        var request = try request("sources/\(source)/blocks")
+        request.url?.append(queryItems: [URLQueryItem(name: "from", value: "\(from)")])
+        return try decode(SourceBlocks.self, try await send(request))
     }
 
     /// Sends `audio` (Ogg Opus) and its JSON `metadata`, if any, as one multipart body.

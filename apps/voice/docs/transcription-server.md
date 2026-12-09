@@ -34,8 +34,9 @@ runs.
   instant of speech. A map never moves after admission; a span placed again more than 1 s off under a job's pages is
   logged (`job.span_moved`). An older part's map was copied once from the conversations that cited it (migration
   `rebuild`).
-- `GET /sources/{sourceId}/blocks` answers the pages the server holds (every job's, any state, and every open
-  fragment's), so the phone sends around them, and `handedOver`, whether the cutover happened.
+- `GET /sources/{sourceId}/blocks?from=<page>` answers the pages the server holds (every job's, any state, and every
+  open fragment's) whose last page is at or after `from` (omitted: all), so the phone sends around them, and
+  `handedOver`, whether the cutover happened.
 - The provider's raw result and a parsed transcript (words with times on the uploaded audio's timeline, speaker
   labels, confidence, and turns split on speaker change). The raw result stays so transcripts can be re-parsed later.
 - `turns`: one row per transcript turn in capture time (`start_at`, `end_at`, speaker label, text, language, its words
@@ -196,9 +197,11 @@ up and how it last answered (`lastOkAt`, `lastError`); the server never probes i
 
 ### Export, import and restic
 
-- `voice-server export <folder>` writes `archive.sqlite` (a `VACUUM INTO` copy, seconds even for a large archive),
+- `voice-server export <folder>` writes `archive.sqlite` (a WAL-consistent copy prepared off the server thread),
   `AUDIO_DIR`'s files under `audio/` (not `.part` files, not `archive/`), and `manifest.json` (`format: 1`, each
-  file's size and sha256, each table's rows). It refuses a folder with anything in it, and runs while the server does.
+  file's size and sha256, each table's rows). Search passages, embeddings and indexing receipts are omitted;
+  the normal local search sweep rebuilds them when the restored server starts. Voice identity samples and
+  profiles stay in the copy. It refuses a folder with anything in it, and runs while the server does.
 - `voice-server import <folder>` needs the server stopped (it takes the archive's lock). It refuses an archive with
   conversations or jobs, or audio in `AUDIO_DIR` other than the export's own, checks every file against the manifest
   before writing, copies beside (`*.importing`), checks the archive's rows against the manifest's counts, migrates
@@ -206,21 +209,21 @@ up and how it last answered (`lastOkAt`, `lastError`); the server never probes i
   crashed between the two moves, run it again: it takes the audio already there when every file matches the manifest.
 - Both print one JSON line, `{ ok, files, bytes }`, or `{ ok: false, error }` with exit code 1.
 - With `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` and `RESTIC_BINARY` (restic ≥ 0.17; Life.app bundles 0.19.1) set, the
-  daily copy is a restic snapshot of an export (`restic.ts`), staged in `restic-staging/` beside the archive and
+  daily copy is an incremental restic snapshot of an export (`restic.ts`), staged in `restic-staging/` beside the archive and
   removed after, tagged `daily` from host `voice`. The repository is made the first time (exit 10, or restic's
   words for no repository). On Sundays by the Mac's clock: `forget --keep-daily 14 --keep-weekly 8 --keep-monthly 24
   --prune`, then `check --read-data-subset=5%`. Three tries a local day at most, an hour apart. A snapshot restic
-  saved without some file (exit 3) counts, and its error says it is incomplete. `GET /status` `backup.restic` gives
+  saved without some file (exit 3) is incomplete, stays retryable and never triggers retention. `GET /status` `backup.restic` gives
   the last snapshot and the last error; never the repository or the password (readers see `/status`).
 - To restore: `restic restore latest --target <dir>`, then `voice-server import <dir>/…/restic-staging` into an
   empty install (`apps/mac-quiet/README.md`, "Restoring a backup").
 
 ### A restore from a daily copy
 
-Without restic, the server copies its file once a day into the audio store (`archive/<date>-<sha>.sqlite`, the last
-7 dates). To go back to one, stop the server, put it beside the archive under a new name, rebuild its keyword index
-(`sqlite3 <file> "insert into search_text(search_text) values ('rebuild')"`: a `VACUUM INTO` copy may renumber the
-passages, which `search_text` follows) and point `DATABASE_PATH` at it. The phone's and readers' cursors are then
+Without restic, the server prepares the same archive copy off-thread and streams it once a day into the audio store (`archive/<date>-<sha>.sqlite`, the last
+7 dates). To go back to one, stop the server, put it beside the archive under a new name and point
+`DATABASE_PATH` at it. Search rebuilds locally on startup. For a copy from before search was omitted, first rebuild
+its keyword index (`sqlite3 <file> "insert into search_text(search_text) values ('rebuild')"`). The phone's and readers' cursors are then
 past the archive's last change, so the feed starts them over from the beginning instead of skipping
 (`routes/sync.ts`).
 

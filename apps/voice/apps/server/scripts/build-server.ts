@@ -19,7 +19,7 @@ export async function buildServer(out: string, target?: string) {
     ? target.includes("windows")
     : process.platform === "win32";
   const binary = join(out, windows ? "voice-server.exe" : "voice-server");
-  await $`bun build --compile ${target ? [`--target=${target}`] : []} ./src/index.ts ./src/thin-phone/vad-worker.ts ./src/voice-map-worker.ts --asset ../../packages/db/src/migrations ${runtime} --outfile ${binary}`
+  await $`bun build --compile ${target ? [`--target=${target}`] : []} ./src/index.ts ./src/thin-phone/vad-worker.ts ./src/voice-map-worker.ts ./src/archive-copy-worker.ts --asset ../../packages/db/src/migrations ${runtime} --outfile ${binary}`
     .cwd(root)
     .quiet();
   await copyFile(join(root, "NOTICE"), join(out, "NOTICE"));

@@ -59,19 +59,29 @@ export function speechRoutes({
       createRoute({
         description:
           "The pages the server holds of a source: every job's, any state, and every speech " +
-          "fragment's in no job. The phone sends kept speech from every other page. `jobId` is " +
-          "the job's or the fragment's id, read only by the phone build of Oct 15. `handedOver`: " +
+          "fragment's in no job, whose last page is at or after `from` (inclusive; omitted means 0). " +
+          "The phone sends kept speech from every other page. `handedOver`: " +
           "whether the cutover happened; a reinstalled phone starts its cursor from this only then. " +
           "`sentThrough`: the source's phone's last word, everything before it sent or decided; a new " +
-          "install starts its cursor at the page holding it.",
+          "install starts its cursor at the page holding it. Pre-November phone builds must update.",
         method: "get",
         path: "/sources/{sourceId}/blocks",
-        request: { params: SourceParam },
+        request: {
+          params: SourceParam,
+          query: z.object({
+            from: z.coerce
+              .number()
+              .int()
+              .min(0)
+              .max(Number.MAX_SAFE_INTEGER)
+              .optional(),
+          }),
+        },
         responses: {
           200: json(
             z
               .object({
-                blocks: z.array(z.object({ jobId: z.uuid(), pages: PageList })),
+                blocks: z.array(z.object({ pages: PageList })),
                 handedOver: z.boolean(),
                 sentThrough: Instant.nullable(),
               })
@@ -80,7 +90,15 @@ export function speechRoutes({
           ),
         },
       }),
-      (c) => c.json(sourcePages(db, c.req.valid("param").sourceId), 200)
+      (c) =>
+        c.json(
+          sourcePages(
+            db,
+            c.req.valid("param").sourceId,
+            c.req.valid("query").from
+          ),
+          200
+        )
     )
     .openapi(
       createRoute({

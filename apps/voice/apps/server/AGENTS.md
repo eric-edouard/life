@@ -32,10 +32,10 @@ against. What the server owns and what the phone copies: `docs/sync.md`.
   while it does, so a check and its write in one transaction need no lock (`cutter.ts` `holderOf`).
 - Raw SQL: bind instants as epoch ms, never a `Date` (bun:sqlite refuses it). Raw reads give ms, JSON text and 0/1;
   prefer a Drizzle select, and read one raw row as `db.all(…)[0]` (raw `db.get` returns bare values).
-- `search_text` (FTS5) follows `search_passages` by rowid: never `VACUUM` without `insert into search_text(search_text)
-  values ('rebuild')` after. A copy (`VACUUM INTO`: the daily snapshot, the export) is rebuilt where it is restored
-  (`export.ts` `importArchive` does; so do the restore steps in `docs/transcription-server.md`), not when it is
-  taken.
+- `search_text` (FTS5) follows `search_passages` by rowid: never `VACUUM` without rebuilding it after.
+  Exports and daily backups omit rebuildable search passages and indexing receipts (`archive-copy-worker.ts`);
+  the normal local search sweep rebuilds them after restore. Voice identity samples and profiles stay.
+  `importArchive` also rebuilds FTS for older exports that kept search data.
 - `GET /status` scans the last day; the Mac host and readers poll `GET /status/live` (`status.ts` `liveStatus`),
   and `/status` is that plus the scans. Something cheap goes in the live part.
 - A query-plan regression test explains the exported production SQL fragment itself, never a copied SQL string.

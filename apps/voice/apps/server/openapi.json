@@ -1298,10 +1298,6 @@
             "items": {
               "type": "object",
               "properties": {
-                "jobId": {
-                  "type": "string",
-                  "format": "uuid"
-                },
                 "pages": {
                   "type": "array",
                   "items": {
@@ -1317,7 +1313,7 @@
                   }
                 }
               },
-              "required": ["jobId", "pages"]
+              "required": ["pages"]
             }
           },
           "handedOver": {
@@ -4253,7 +4249,7 @@
     },
     "/sources/{sourceId}/blocks": {
       "get": {
-        "description": "The pages the server holds of a source: every job's, any state, and every speech fragment's in no job. The phone sends kept speech from every other page. `jobId` is the job's or the fragment's id, read only by the phone build of Oct 15. `handedOver`: whether the cutover happened; a reinstalled phone starts its cursor from this only then. `sentThrough`: the source's phone's last word, everything before it sent or decided; a new install starts its cursor at the page holding it.",
+        "description": "The pages the server holds of a source: every job's, any state, and every speech fragment's in no job, whose last page is at or after `from` (inclusive; omitted means 0). The phone sends kept speech from every other page. `handedOver`: whether the cutover happened; a reinstalled phone starts its cursor from this only then. `sentThrough`: the source's phone's last word, everything before it sent or decided; a new install starts its cursor at the page holding it. Pre-November phone builds must update.",
         "parameters": [
           {
             "schema": {
@@ -4265,6 +4261,16 @@
             "description": "A Pendant's deviceID, or import:<oldId>",
             "name": "sourceId",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": ["integer", "null"],
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "required": false,
+            "name": "from",
+            "in": "query"
           }
         ],
         "responses": {

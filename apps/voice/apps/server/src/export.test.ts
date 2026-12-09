@@ -19,15 +19,22 @@ import {
   appleHealth,
   conversations,
   quietRanges,
-  searchPassages,
   timelineSpans,
 } from "@voice/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { exportArchive, importArchive, runCommand } from "./export";
-import { testDb } from "./testing";
+import { searchFor } from "./search";
+import { mapJob, seedTranscript, testDb } from "./testing";
 
 let env: ReturnType<typeof testDb>;
 let dir: string;
+const embedder = {
+  embed: (texts: string[]) =>
+    Promise.resolve(
+      texts.map(() => Array.from({ length: EMBEDDER_DIMENSIONS }, () => 1))
+    ),
+  model: "test-local",
+};
 beforeAll(async () => {
   env = testDb();
   dir = await mkdtemp(join(tmpdir(), "voice-export-"));
@@ -40,28 +47,11 @@ beforeAll(async () => {
       id: randomUUID(),
     })
     .run();
-  // A gap in the passages' rowids, which a vacuum may close.
-  const passage = (text: string) => ({
-    conversationId: randomUUID(),
-    embedding: Array.from({ length: EMBEDDER_DIMENSIONS }, () => 0),
-    firstTurn: 0,
-    jobId: randomUUID(),
-    languageCode: "eng",
-    lastTurn: 0,
-    model: "m",
-    personIds: [],
-    speakers: [],
-    text,
-    textHash: text,
-  });
-  env.db
-    .insert(searchPassages)
-    .values([passage("Monday at nine."), passage("Tuesday at ten.")])
-    .run();
-  env.db
-    .delete(searchPassages)
-    .where(eq(searchPassages.textHash, "Monday at nine."))
-    .run();
+  const job = seedTranscript(env.db, [
+    { end: 10, speakerId: "speaker_0", start: 0, text: "Tuesday at ten." },
+  ]);
+  mapJob(env.db, job, [[now - 60_000, now]]);
+  await searchFor(env.db, embedder).index();
   const audio = join(dir, "audio");
   await mkdir(join(audio, "blocks/s"), { recursive: true });
   await mkdir(join(audio, "archive"), { recursive: true });
@@ -86,7 +76,7 @@ const target = () => {
   return { audio: join(at, "audio"), db: join(at, "archive.sqlite") };
 };
 
-test("an export goes back into a new install whole: archive, audio, keyword index", async () => {
+test("voice-backup-restore-search: an export restores archive, audio and rebuilds search", async () => {
   const { folder, totals } = await exported();
   const manifest = await Bun.file(join(folder, "manifest.json")).json();
   expect(Object.keys(manifest.files).sort()).toEqual([
@@ -104,8 +94,10 @@ test("an export goes back into a new install whole: archive, audio, keyword inde
   const to = target();
   expect(await importArchive(folder, to.db, to.audio)).toEqual(totals);
   expect(await readdir(join(to.audio, "blocks/s"))).toEqual(["1-a.ogg"]);
-  const db = connect(to.db, { readonly: true });
+  const db = connect(to.db);
   expect(countRows(db, conversations)).toBe(1);
+  expect(db.all(sql`select * from search_passages`)).toHaveLength(0);
+  await searchFor(db, embedder).index();
   // Keyword search finds the passages it holds (search_text follows them by rowid).
   expect(
     db.all<{ text: string }>(

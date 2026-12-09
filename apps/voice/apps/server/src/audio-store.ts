@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { rename, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { S3Client } from "bun";
+import { type BunFile, S3Client } from "bun";
 import type { Config } from "./config";
 
 export interface AudioStore {
@@ -15,7 +15,11 @@ export interface AudioStore {
   // The object's bytes, or null when there is none.
   get: (key: string) => Promise<Uint8Array | null>;
   // Stores the bytes unless the key already holds an object. Throws when the store is down.
-  put: (key: string, bytes: Uint8Array, type?: string) => Promise<void>;
+  put: (
+    key: string,
+    bytes: Uint8Array | BunFile,
+    type?: string
+  ) => Promise<void>;
 }
 
 // An upload from before blocks, by its hash; a block, by its source and first page.
@@ -123,7 +127,7 @@ export function byteRange(header: string | undefined, length: number) {
 export async function storeAudio(
   store: AudioStore,
   key: string,
-  bytes: Uint8Array,
+  bytes: Uint8Array | BunFile,
   type?: string
 ) {
   try {
@@ -160,10 +164,13 @@ export function memoryAudioStore() {
       return Promise.resolve(objects.get(key) ?? null);
     },
     objects,
-    put: (key, bytes) => {
+    put: async (key, bytes) => {
       reach();
       if (!objects.has(key)) {
-        objects.set(key, bytes);
+        objects.set(
+          key,
+          bytes instanceof Uint8Array ? bytes : await bytes.bytes()
+        );
         audio.writes += 1;
       }
       return Promise.resolve();

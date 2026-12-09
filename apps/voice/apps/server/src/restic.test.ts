@@ -5,9 +5,14 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { EMBEDDER_DIMENSIONS } from "@life/server/src/core/embedder";
+import { connect } from "@voice/db";
+import { conversations, searchPassages, voiceSamples } from "@voice/db/schema";
 import { $ } from "bun";
+import { importArchive } from "./export";
 import { resticFor } from "./restic";
-import { testConfig, testDb } from "./testing";
+import { searchFor } from "./search";
+import { mapJob, seedTranscript, testConfig, testDb } from "./testing";
 
 let env: ReturnType<typeof testDb>;
 let dir: string;
@@ -120,3 +125,129 @@ test("a snapshot a day, the repository made once, Sunday's forget and check", as
   expect(await calls()).toEqual(["cat", "backup", "tag", "forget", "check"]);
   expect(restic.status().lastError).toBeNull();
 });
+
+// Optional only on machines without the binary. The fake above always checks orchestration;
+// this round trip exercises restic's real encrypted local repository, never a cloud account.
+test.skipIf(!Bun.which("restic"))(
+  "voice-restic-round-trip: WAL data, audio and identity survive; search rebuilds",
+  async () => {
+    const store = testDb();
+    const root = await mkdtemp(join(tmpdir(), "voice-restic-roundtrip-"));
+    const repository = join(root, "repository");
+    const environment = {
+      ...process.env,
+      RESTIC_PASSWORD: "test-backup-key",
+      RESTIC_REPOSITORY: repository,
+    };
+    const binary = Bun.which("restic") as string;
+    const run = async (args: string[]) => {
+      const proc = Bun.spawn([binary, ...args], {
+        env: environment,
+        stderr: "pipe",
+        stdout: "pipe",
+      });
+      const [code, out, error] = await Promise.all([
+        proc.exited,
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+      ]);
+      expect(code, error).toBe(0);
+      return out;
+    };
+    try {
+      const at = Date.parse("2026-10-19T09:00:00Z");
+      const id = "00000000-0000-4000-8000-000000000123";
+      store.db
+        .insert(conversations)
+        .values({
+          captureEndedAt: new Date(at + 60_000),
+          captureStartedAt: new Date(at),
+          id,
+        })
+        .run();
+      const jobId = seedTranscript(store.db, [
+        {
+          end: 10,
+          speakerId: "speaker_0",
+          start: 0,
+          text: "The orchard opens Tuesday.",
+        },
+      ]);
+      mapJob(store.db, jobId, [[at, at + 60_000]]);
+      const vector = Array.from({ length: EMBEDDER_DIMENSIONS }, () => 1);
+      const embedder = {
+        embed: (texts: string[]) => Promise.resolve(texts.map(() => vector)),
+        model: "test-local",
+      };
+      await searchFor(store.db, embedder).index();
+      store.db
+        .insert(voiceSamples)
+        .values({
+          conversationId: id,
+          durationSeconds: 10,
+          embedding: [0.2, 0.8],
+          jobId,
+          modelId: "identity-test",
+          modelRevision: "1",
+          speakerLabel: "speaker_0",
+          turnIndex: 0,
+        })
+        .run();
+      const databasePath = store.db.$client.filename;
+      store.db.$client.run("pragma wal_autocheckpoint = 0");
+      store.db.$client.run(
+        "update conversations set owner_title = 'Still in WAL' where id = ?",
+        [id]
+      );
+      const audio = join(root, "audio");
+      await mkdir(audio);
+      await writeFile(join(audio, "speech.ogg"), "made-up audio");
+      const backup = resticFor(
+        store.db,
+        testConfig("http://x", {
+          AUDIO_DIR: audio,
+          DATABASE_PATH: databasePath,
+          RESTIC_BINARY: binary,
+          RESTIC_PASSWORD: environment.RESTIC_PASSWORD,
+          RESTIC_REPOSITORY: repository,
+        })
+      );
+      expect(await backup?.daily(new Date(2026, 9, 19, 12))).toBe(true);
+      // The staging path is stable; restic restores just its subtree into a disposable export.
+      const [snapshot] = JSON.parse(
+        await run(["snapshots", "--host", "voice", "--json"])
+      );
+      const folder = join(root, "restored-export");
+      await run([
+        "restore",
+        `${snapshot.id}:${snapshot.paths[0]}`,
+        "--target",
+        folder,
+      ]);
+      const destination = join(root, "restored.sqlite");
+      await importArchive(folder, destination, join(root, "restored-audio"));
+      const restored = connect(destination);
+      try {
+        expect(restored.select().from(conversations).get()?.ownerTitle).toBe(
+          "Still in WAL"
+        );
+        expect(restored.select().from(voiceSamples).get()?.embedding).toEqual([
+          0.2, 0.8,
+        ]);
+        expect(restored.select().from(searchPassages).all()).toHaveLength(0);
+        await searchFor(restored, embedder).index();
+        expect(restored.select().from(searchPassages).get()?.embedding).toEqual(
+          vector
+        );
+        expect(
+          await Bun.file(join(root, "restored-audio/speech.ogg")).text()
+        ).toBe("made-up audio");
+      } finally {
+        restored.$client.close(true);
+      }
+    } finally {
+      store.drop();
+      await rm(root, { force: true, recursive: true });
+    }
+  }
+);

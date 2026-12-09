@@ -9,3 +9,8 @@ export const VOICE_MAP_WORKER_URL = new URL(
   "./voice-map-worker.ts",
   import.meta.url
 ).href;
+
+export const ARCHIVE_COPY_WORKER_URL = new URL(
+  "./archive-copy-worker.ts",
+  import.meta.url
+).href;
