@@ -251,7 +251,7 @@ struct RootView: View {
                     } else {
                         nil
                     }
-                let kind = activeAskRef.flatMap { life.asks.ask($0)?.decision?.linkKind(for: ref) }
+                let kind = activeAskRef.flatMap { life.asks.askOnAMatter($0)?.decision?.linkKind(for: ref) }
                 open(ref, name: URL.lifeName(url), kind: kind)
                 return .handled
             }
@@ -277,7 +277,7 @@ struct RootView: View {
         case .ask(let presentation):
             if life.asks.isOpenedAskSettled(id: presentation.id) { return nil }
             guard let ref = life.asks.openedAsk(for: presentation.id) else { return nil }
-            let ask = life.asks.ask(ref)
+            let ask = life.asks.askOnAMatter(ref)
             let decision = ask?.decision
             let title =
                 decision.map { AskLook(decision: $0).title(fallback: ask?.title ?? "") } ?? ask?.title ?? "this ask"
