@@ -310,7 +310,8 @@ outside the lock, schemaVersion 3, by `kind`:
 - `rated` (`rateDecision`): `id`, `at`, `mark` (`bad`, `okay`, `good`, or null: taken back), his "How am I doing?"; the latest stands.
 - `done-seen` (`recordDoneSeen`): `id`, `at`, `state` (`seen` with the payment's `eventId`, none on an access card, or `not_found`, with `error`
   when the look failed), Life's outcome of looking for the card's step done, never his answer. A `not_found` voids the
-  answer it follows: the card is open again. A `seen` settles the card even with no answer of his. A look with no outcome
+  answer it follows: the card is open again; with no answer, the watcher's `not_found` takes back a `maybe` whose payment
+  another card took. A `seen` settles the card even with no answer of his. A look with no outcome
   30 seconds past his answer (and a minute's grace) never finished: worked out when read as a `not_found`, and written
   before his next answer so that one is kept.
 - `withdrawn` (`requestDecision`, by its asker; or `withdrawDraftsAnsweredInChat`, by Life, when he wrote in its draft's chat
