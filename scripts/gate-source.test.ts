@@ -1,0 +1,163 @@
+import { readFileSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
+import { parse } from "@babel/parser";
+import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+
+const NODE_METADATA =
+  /^(?:comments|innerComments|leadingComments|trailingComments|loc|extra)$/;
+const SOURCE_EXTENSION = /\.(?:tsx?|jsx?)$/;
+const COMMENT_CHARS = /[^\n]/g;
+
+/** The server's code, and what is test code under `apps/`: shared by the gates so they scan the same files. */
+export const ROOT = "apps/server/src/";
+export const TEST_FILE =
+  /\.test\.tsx?$|\/Tests\/|\/test-data\/|\/test-support\//;
+
+// Shared syntax reads for the architecture gates; no module scanned here is executed. A `.test.ts` file with no test
+// of its own: it imports `@babel/parser`, a dev dependency fallow allows only in test files.
+export interface SyntaxNode {
+  type: string;
+  [key: string]: unknown;
+}
+export const isNode = (value: unknown): value is SyntaxNode =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as SyntaxNode).type === "string";
+
+export const codeChildrenOf = (node: SyntaxNode) =>
+  Object.entries(node)
+    .filter(([key]) => !NODE_METADATA.test(key))
+    .map(([, value]) => value);
+export const parseCode = (text: string, file = "a.ts") =>
+  parse(text, {
+    plugins: file.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
+    sourceType: "module",
+  });
+export function nodesIn(value: unknown) {
+  const nodes: SyntaxNode[] = [];
+  function visit(child: unknown) {
+    if (Array.isArray(child)) {
+      for (const item of child) {
+        visit(item);
+      }
+    } else if (isNode(child)) {
+      nodes.push(child);
+      for (const item of codeChildrenOf(child)) {
+        visit(item);
+      }
+    }
+  }
+  visit(value);
+  return nodes;
+}
+export const nodesOf = (text: string, file = "a.ts") =>
+  nodesIn(parseCode(text, file));
+
+export const readCode = (path: string) =>
+  readFileSync(join(LIFE_CODE_DIR, path), "utf8");
+export const nameOf = (node: unknown): string | undefined => {
+  if (!isNode(node)) {
+    return;
+  }
+  if (node.type === "Identifier") {
+    return node.name as string;
+  }
+  if (node.type === "StringLiteral") {
+    return node.value as string;
+  }
+};
+export const textOf = (node: SyntaxNode): string | undefined => {
+  if (node.type === "StringLiteral") {
+    return node.value as string;
+  }
+  if (node.type === "TemplateLiteral") {
+    return (node.quasis as { value: { cooked: string | null; raw: string } }[])
+      .map((part) => part.value.cooked ?? part.value.raw)
+      .join("");
+  }
+};
+
+export const importsOf = (nodes: SyntaxNode[]) =>
+  nodes.flatMap((node) => {
+    const source = nameOf(node.source);
+    if (source) {
+      return [source];
+    }
+    if (
+      node.type === "CallExpression" &&
+      ((node.callee as SyntaxNode).type === "Import" ||
+        nameOf(node.callee) === "require")
+    ) {
+      const spec = nameOf((node.arguments as SyntaxNode[])[0]);
+      return spec ? [spec] : [];
+    }
+    return [];
+  });
+export const targetOf = (file: string, spec: string) => {
+  let path = spec;
+  if (spec.startsWith(".")) {
+    path = normalize(join(dirname(file), spec));
+  } else if (spec.startsWith("@life/server/src/")) {
+    path = spec.replace("@life/server/src/", "apps/server/src/");
+  }
+  return path.replace(SOURCE_EXTENSION, "");
+};
+
+// Preserve quoted URLs and comment-like strings; Swift block comments can nest.
+const SWIFT_TOKEN = /(#*)("""|")|\/\*|\/\/[^\n]*/g;
+function blockCommentEnd(text: string, start: number) {
+  let depth = 1;
+  let end = start + 2;
+  while (depth > 0 && end < text.length) {
+    if (text.startsWith("/*", end)) {
+      depth += 1;
+      end += 2;
+    } else if (text.startsWith("*/", end)) {
+      depth -= 1;
+      end += 2;
+    } else {
+      end += 1;
+    }
+  }
+  return end;
+}
+function quotedEnd(text: string, start: number, quote: string, raw: boolean) {
+  let end = start;
+  while (end < text.length) {
+    if (text.startsWith(quote, end)) {
+      return end + quote.length;
+    }
+    if (text[end] === "\\" && !raw) {
+      end += 1;
+    }
+    end += 1;
+  }
+  return end;
+}
+export function swiftCodeOf(text: string) {
+  let out = "";
+  let end = 0;
+  for (const match of text.matchAll(SWIFT_TOKEN)) {
+    const start = match.index;
+    if (start < end) {
+      continue;
+    }
+    out += text.slice(end, start);
+    if (match[0] === "/*") {
+      end = blockCommentEnd(text, start);
+      out += text.slice(start, end).replace(COMMENT_CHARS, " ");
+    } else if (match[0].startsWith("//")) {
+      end = start + match[0].length;
+      out += " ".repeat(match[0].length);
+    } else {
+      end = quotedEnd(
+        text,
+        start + match[0].length,
+        `${match[2]}${match[1]}`,
+        Boolean(match[1])
+      );
+      out += text.slice(start, end);
+    }
+  }
+  return out + text.slice(end);
+}

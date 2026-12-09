@@ -1,9 +1,15 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parse } from "@babel/parser";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
+import {
+  codeChildrenOf,
+  isNode,
+  type SyntaxNode as Node,
+  parseCode,
+  textOf,
+} from "./gate-source.test";
 
 // Instructions to a model or an agent live in `prompts/`, read through `promptText` or `briefText`, never as prose in
 // code (his yes of 6 Dec 2026). A long string that talks to its reader ("you", "your") is one. Strings are read from
@@ -17,17 +23,6 @@ const WORDS = / /g;
 const LONG = 300;
 const SCANNED = ["apps/server/src", "apps/voice", "apps/claude-plugin"];
 const SOURCE = [".ts", ".tsx"];
-/** A node's keys that hold no code: its place and its comments. */
-const NOT_CODE = new Set([
-  "comments",
-  "end",
-  "extra",
-  "innerComments",
-  "leadingComments",
-  "loc",
-  "start",
-  "trailingComments",
-]);
 
 /**
  * The files that still hold such prose and exactly how many, so none grows back: a file that loses some lowers its
@@ -53,25 +48,6 @@ const STILL_IN_CODE: Record<string, number> = {
   "apps/server/src/models/prompt-parts.ts": 1,
   "apps/voice/apps/server/src/voices-call.ts": 1,
 };
-
-interface Node {
-  type: string;
-  [key: string]: unknown;
-}
-const isNode = (x: unknown): x is Node =>
-  typeof x === "object" && x !== null && typeof (x as Node).type === "string";
-
-/** A string's text, or none when `n` is not a string: a literal, or a template's fixed parts joined. */
-function textOf(n: Node) {
-  if (n.type === "StringLiteral") {
-    return n.value as string;
-  }
-  if (n.type === "TemplateLiteral") {
-    return (n.quasis as { value: { cooked?: string; raw: string } }[])
-      .map((q) => q.value.cooked ?? q.value.raw)
-      .join("");
-  }
-}
 
 /** The operands of a `+` chain, left to right. */
 const operandsOf = (n: Node): Node[] =>
@@ -149,10 +125,8 @@ function textsIn(node: unknown, out: string[] = []) {
     codeIn(operands, out);
     return out;
   }
-  for (const [key, value] of Object.entries(node)) {
-    if (!NOT_CODE.has(key)) {
-      textsIn(value, out);
-    }
+  for (const value of codeChildrenOf(node)) {
+    textsIn(value, out);
   }
   return out;
 }
@@ -162,11 +136,7 @@ function proseIn(source: string, file = "a.ts") {
   if (!YOU.test(source)) {
     return 0;
   }
-  const ast = parse(source, {
-    errorRecovery: true,
-    plugins: file.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
-    sourceType: "module",
-  });
+  const ast = parseCode(source, file);
   return textsIn(ast.program).filter(
     (t) => t.length >= LONG && YOU.test(t) && (t.match(WORDS)?.length ?? 0) > 40
   ).length;
@@ -188,6 +158,9 @@ test("prompts-guard-mispair: a backtick in a comment, a template inside a templa
   expect(proseIn(`/* "${LINE}" */ const d = 1;`)).toBe(0);
   expect(proseIn(`const e = <p title="${LINE}">x</p>;`, "e.tsx")).toBe(1);
   expect(proseIn(`const f = "${"short ".repeat(80)}";`)).toBe(0);
+  expect(
+    proseIn(`const id = <T>(value: T) => value; const prose = "${LINE}";`)
+  ).toBe(1);
 });
 
 test("no new instructions to a model or an agent are written in code: they live in prompts/", () => {

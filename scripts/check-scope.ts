@@ -53,10 +53,15 @@ export const STATIC_TESTS = [
   "./scripts/real-time-in-tests.test.ts",
   "./scripts/retiring.test.ts",
   "./scripts/source-names.test.ts",
+  "./scripts/names.test.ts",
+  "./scripts/tool-names.test.ts",
+  "./scripts/plugin-release.test.ts",
+  "./scripts/surfaces.test.ts",
   "./scripts/what-leaves.test.ts",
 ];
 
 const WIRE_STATIC_TESTS = [
+  "./scripts/tool-names.test.ts",
   "./scripts/retiring.test.ts",
   "./scripts/wire-fixtures.test.ts",
   "./scripts/swift-ref-kinds.test.ts",
