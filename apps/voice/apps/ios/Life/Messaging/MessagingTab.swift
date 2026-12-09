@@ -122,7 +122,7 @@ struct ChatListScreen: View {
                     HStack(spacing: Metrics.Spacing.m) {
                         Text("Archived (\(held.archivedCount))").font(.line).foregroundStyle(Palette.muted)
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.meta).foregroundStyle(Palette.faint)
+                        RowValue()
                     }
                     .frame(minHeight: Metrics.tapTarget)
                     .contentShape(.rect)
@@ -223,12 +223,12 @@ private struct ChatRowCell: View {
                 Button("For 1 week") { tap(.mute(.week)) }
                 Button("Always") { tap(.mute(.always)) }
             } label: {
-                Label("Mute", systemImage: "bell.slash")
+                Label { Text("Mute") } icon: { Glyph.menuIcon(.muted) }
                 if isInMenu { Text("Only in Life") }
             }
         case .mute:
             Button {} label: {
-                Label("Mute", systemImage: "bell.slash")
+                Label { Text("Mute") } icon: { Glyph.menuIcon(.muted) }
                 Text("Only in Life")
             }
         case .tap(let mark):
@@ -236,22 +236,23 @@ private struct ChatRowCell: View {
             Button {
                 tap(mark)
             } label: {
-                Label(title, systemImage: image)
+                Label { Text(title) } icon: { Glyph.menuIcon(image) }
                 if isInMenu, mark != .read, mark != .unread { Text("Only in Life") }
             }
         }
     }
 
-    private static func words(of mark: ChatMarkTap, isInMenu: Bool) -> (String, String) {
+    /// Its words and Life's mark (`Glyph`, drawn for a system menu or swipe by `menuIcon`), never a system symbol.
+    private static func words(of mark: ChatMarkTap, isInMenu: Bool) -> (String, Glyph.Mark) {
         switch mark {
-        case .read: (isInMenu ? "Mark read" : "Read", "message")
-        case .unread: (isInMenu ? "Mark unread" : "Unread", "message.badge")
-        case .pin: ("Pin", "pin")
-        case .unpin: ("Unpin", "pin.slash")
-        case .mute: ("Mute", "bell.slash")
-        case .unmute: ("Unmute", "bell")
-        case .archive: ("Archive", "archivebox")
-        case .unarchive: ("Unarchive", "archivebox")
+        case .read: (isInMenu ? "Mark read" : "Read", .tick)
+        case .unread: (isInMenu ? "Mark unread" : "Unread", .bubble)
+        case .pin: ("Pin", .pin)
+        case .unpin: ("Unpin", .pinned)
+        case .mute: ("Mute", .muted)
+        case .unmute: ("Unmute", .bell)
+        case .archive: ("Archive", .fold)
+        case .unarchive: ("Unarchive", .undo)
         }
     }
 
