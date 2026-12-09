@@ -161,6 +161,23 @@ test("a later narrower line overrides a broader one for its scope, and History k
   await cli("end", replaced.json.line.id, "--said", "Stop that");
   expect(instructionsNow().map((i) => i.scope)).toEqual(["all"]);
   expect((await cli("add", "--scope", "all")).code).toBe(2);
+  // His later `direct` on Test Ana reads as a grant there (`effectOf`): his `quiet` on all is overridden for her.
+  await cli(
+    "add",
+    "--scope",
+    "person:test-ana",
+    "--effect",
+    "direct",
+    "--text",
+    "Answer Test Ana directly",
+    "--said",
+    "Answer Test Ana directly"
+  );
+  const [quiet] = (await read()).groups[0].lines;
+  expect(quiet.overriddenFor).toEqual([
+    { name: "Test Ana", scope: "person:test-ana" },
+  ]);
+  await cli("end", instructionsNow()[1].id, "--said", "Stop that");
   // The verb comes first, where the desk's refusal and the send guard read it: flags before it write nothing.
   expect(
     (await cli("--said", "x", "--scope", "all", "--text", "x", "add")).code

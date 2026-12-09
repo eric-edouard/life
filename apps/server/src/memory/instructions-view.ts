@@ -14,6 +14,7 @@ import {
   type OwnerInstruction,
   readInstructions,
 } from "./instructions";
+import { readMatterNow } from "./matters/matter-folds";
 import { readOpenMattersIndexed } from "./matters/matter-index";
 import { deletionsNow } from "./memory-files";
 import { directoryPartiesOf, loadTruth } from "./read-truth";
@@ -108,14 +109,15 @@ function decidingIn(live: readonly OwnerInstruction[]) {
     if (!i.effect) {
       return {};
     }
-    const rivals = rivalsOf(i.effect);
+    const deciding = holdsOn(i, i.scope);
+    // Any narrower scope with a line of its own: `holdsAmong` says whether a rival (a `direct` read as a grant too) wins.
     const overriddenFor = [
       ...new Set(
         live
           .filter(
             (n) =>
-              n.effect &&
-              rivals.includes(n.effect) &&
+              deciding &&
+              rivalsOf(i.effect as Effect).length > 0 &&
               n.scope !== i.scope &&
               instructionsOn([i], subjectOf(n.scope)).length > 0 &&
               !holdsOn(i, n.scope)
@@ -124,7 +126,7 @@ function decidingIn(live: readonly OwnerInstruction[]) {
       ),
     ];
     return {
-      deciding: holdsOn(i, i.scope),
+      deciding,
       ...(overriddenFor.length > 0 ? { overriddenFor } : {}),
     };
   };
@@ -201,9 +203,15 @@ export async function readInstructionsView(
   if (!q.history) {
     return { groups };
   }
-  const all = readInstructions();
-  const inForce = new Set(live.map((i) => i.id));
   const d = deletionsNow();
+  const matterNow = readMatterNow(d);
+  // A line on a matter since folded reads on the matter it went into, as `instructionsNow` reads it.
+  const all = readInstructions().map((i) =>
+    kindOf(i.scope) === "matter"
+      ? { ...i, scope: `matter:${matterNow(idOf(i.scope))}` }
+      : i
+  );
+  const inForce = new Set(live.map((i) => i.id));
   const history = all
     .filter((i) => !(inForce.has(i.id) || isGone(i.id, d)) && isFound(i))
     .map((i) => {

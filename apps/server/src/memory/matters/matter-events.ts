@@ -411,7 +411,6 @@ export const readMatterLog = (file = MATTER_LOG) =>
     }
   );
 
-/** The raw records event `e` cites: its refs, an opening's primary. */
 /**
  * The records event `e` rests on. His instruction a closure cites (`by`) is his rule, not evidence: deleting the rule
  * never undoes what it did, as ending it does not.

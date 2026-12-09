@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENT_ACTS_ENV } from "../../core/agent-acts";
-import { AGENT_POST_SIGNATURE } from "../../core/names";
+import { AGENT_POST_SIGNATURE, OWNER_WRITES } from "../../core/names";
 import { CODEX } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { CODEX_GUARD_KEY, readCodexHooksTrust } from "./host-sessions";
@@ -459,5 +459,15 @@ test("an agent's act names the programs a shell ran and the files written, never
     "WebFetch",
   ]) {
     expect(agentActOf({ tool_input: { url: "u" }, tool_name })).toBeUndefined();
+  }
+});
+
+test("every command that writes as him is refused in an agent's shell", () => {
+  const calls = Object.entries(OWNER_WRITES).flatMap(([command, verbs]) =>
+    verbs === true ? [command] : verbs.map((v) => `${command} ${v}`)
+  );
+  expect(calls.length).toBeGreaterThan(1);
+  for (const c of calls) {
+    expect(sendRefusalOf(bash(`bun life ${c} x --said x`), facts)).toBeTruthy();
   }
 });

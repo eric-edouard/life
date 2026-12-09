@@ -5,7 +5,7 @@ import { ProtocolError } from "@modelcontextprotocol/server";
 import { daysBefore } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { Engine, ROLE_ASKERS } from "../core/names";
+import { Engine, OWNER_WRITES, ROLE_ASKERS } from "../core/names";
 import { off } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
@@ -78,16 +78,6 @@ const pluginOff = () => {
     console.error(why);
   }
   return Boolean(why);
-};
-
-/**
- * The commands that write as him, by the verbs that do (`true`: the command itself): refused under the desk
- * (`LIFE_DESK_AGENT`, set on every desk agent's tools), as their twin in the send guard (`desk/runtimes/send-guard.ts`)
- * refuses them in an agent's shell. Life's own agents never write as him.
- */
-const OWNER_WRITES: Record<string, true | readonly string[]> = {
-  ask: true,
-  instructions: ["add", "replace", "end", "delete"],
 };
 
 /** Whether `bun life <command> <verb>` writes as him (`OWNER_WRITES`). Pure. */
