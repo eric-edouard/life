@@ -97,10 +97,11 @@ public struct DefaultRow: Decodable, Hashable, Sendable, Identifiable {
     private func effectOn(_ choice: Choice) -> String? { choice.effect ?? (family == "mode" ? "handle" : nil) }
 
     /// His pick on a narrower scope (a matter's): the line holding it there, the newest with one of this row's effects,
-    /// and the pill that shows: that line's, else his pick on Everything.
-    public func pick(on own: [Instruction]) -> (line: Instruction?, label: String) {
+    /// and the pill that shows: that line's, else `effective` (what holds there now, a broader line's), else his pick on
+    /// Everything.
+    public func pick(on own: [Instruction], effective: String? = nil) -> (line: Instruction?, label: String) {
         let line = own.last { line in choices.contains { effectOn($0) == line.effect } }
-        let shown = line?.effect ?? self.effect
+        let shown = line?.effect ?? effective ?? self.effect
         let label = choices.first { $0.effect == shown || effectOn($0) == shown }?.label
         return (line, label ?? "")
     }
@@ -139,6 +140,14 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
     public let replacedBy: String?
 
     public var isAll: Bool { scope == "all" }
+    /// Where a broader line comes from, as he reads it: Everything, its scope's name, a network's, else "A chat".
+    public var from: String {
+        if isAll { return "Everything" }
+        if let name { return name }
+        guard scope.hasPrefix("channel:") else { return scope }
+        let channel = String(scope.dropFirst("channel:".count))
+        return Channel.isNetwork(channel) ? Channel.name(channel) : "A chat"
+    }
     /// A line's effect label when it has none (`NO_EFFECT_LABEL`, `memory/instructions.ts`).
     public static let noEffect = "Life follows this"
 

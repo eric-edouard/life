@@ -190,7 +190,8 @@ struct MatterFullScreenView: View {
         // 7b. How Life handles it: his rules on it, the broader ones reaching it, and his mode here.
         HowLifeHandles(
             title: "How Life handles this matter", subject: matter.instructionSubject, name: matter.row.name,
-            matter: matter.isOpen ? matter.row.id : nil)
+            matter: matter.isOpen ? matter.row.id : nil, mode: matter.mode == .unknown ? nil : matter.mode.rawValue,
+            modeChanged: reread)
 
         // 8. Durable Conversation (his words told on this matter)
         if !matter.told.isEmpty {

@@ -8,10 +8,9 @@ public struct InstructionSubject: Equatable, Sendable {
 }
 
 extension Matter {
-    /// Its own scope, and its project's, its people's (a person's ref is their scope) and its sources' channels reaching it.
+    /// Its own scope, and its project's, its people's and organizations' (a party's ref is its scope) and its sources' channels reaching it.
     public var instructionSubject: InstructionSubject {
-        let people = [row.people?.owedTo, row.people?.waitingOn, row.people?.with, row.people?.told]
-            .flatMap { $0 ?? [] }.filter { $0.kind == .person }.map(\.ref)
+        let people = row.parties.map(\.ref)
         let channels = sources.compactMap(\.channel).map { "channel:\($0)" }
         return InstructionSubject(
             own: ["matter:\(row.id)"],

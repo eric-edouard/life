@@ -11,6 +11,10 @@ struct HowLifeHandles: View {
     let name: String
     /// A matter's id: its mode pills show.
     var matter: String?
+    /// The matter's mode as Life holds it now (its own line or a broader one), shown when it has no line of its own.
+    var mode: String?
+    /// After a mode pick lands: the matter reads again, so its mode line agrees.
+    var modeChanged: () async -> Void = {}
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var failure: String?
@@ -27,7 +31,7 @@ struct HowLifeHandles: View {
             ForEach(lines.own) { InstructionLine(line: $0) }
             ForEach(lines.broader) { line in
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    Text("From \(line.name ?? "Everything")").font(.line).foregroundStyle(Palette.muted)
+                    Text("From \(line.from)").font(.line).foregroundStyle(Palette.muted)
                     InstructionLine(line: line)
                 }
             }
@@ -44,7 +48,7 @@ struct HowLifeHandles: View {
 
     /// "How much Life does" here: his mode on this matter, else his default's pill; a pick writes its line.
     private func modePills(_ modes: DefaultRow, matter: String, own: [Instruction]) -> some View {
-        let (current, chosen) = modes.pick(on: own)
+        let (current, chosen) = modes.pick(on: own, effective: mode)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             Caps("How much Life does")
             ChoicePills(
@@ -56,7 +60,10 @@ struct HowLifeHandles: View {
                             let request = modes.pick(picked, on: "matter:\(matter)", replacing: current)
                         else { return }
                         failure = nil
-                        Task { failure = await life.recordInstruction(request) }
+                        Task {
+                            failure = await life.recordInstruction(request)
+                            if failure == nil { await modeChanged() }
+                        }
                     })
             )
             .disabled(life.isOutOfReach)

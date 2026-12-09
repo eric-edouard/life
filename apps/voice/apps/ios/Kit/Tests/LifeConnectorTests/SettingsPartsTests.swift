@@ -98,6 +98,16 @@ import Testing
     let shown = modes.pick(on: [older, newer])
     #expect(shown.line?.id == "i2" && shown.label == handle)
     #expect(modes.pick(prepare, on: "matter:m1", replacing: shown.line)?.replaces == "i2")
+    // With no line of its own, the pill is the matter's mode as Life holds it (a broader line's), not Everything's.
+    #expect(modes.pick(on: [], effective: "tell").label == modes.choices.first { $0.effect == "tell" }?.label)
+    #expect(modes.pick(on: [], effective: "handle").label == handle)
+}
+
+/// A broader line says where it comes from: Everything, its scope's name, a network by name, else "A chat".
+@Test func aBroaderLineNamesWhereItComesFrom() throws {
+    #expect(try line(id: "a", scope: "all", effect: "tell").from == "Everything")
+    #expect(try line(id: "b", scope: "channel:whatsapp", effect: "tell").from == "WhatsApp")
+    #expect(try line(id: "c", scope: "channel:33600000001@s.whatsapp.net", effect: "tell").from == "A chat")
 }
 
 /// A matter is held against its people, its project and its sources' channels; a chat against its channel, its network
@@ -108,6 +118,7 @@ import Testing
     #expect(held.own == ["matter:\(matter.row.id)"])
     #expect(held.reaching.contains("person:gran") && held.reaching.contains("person:partner"))
     #expect(!held.reaching.contains { $0.hasPrefix("person:person:") })
+    #expect(Set(matter.row.parties.map(\.ref)).isSubset(of: held.reaching))  // organizations too
 
     func chat(_ file: String) throws -> ChatPageChat {
         struct Page: Decodable { let chat: ChatPageChat }
