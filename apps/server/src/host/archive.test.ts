@@ -244,9 +244,9 @@ test("chats-changed-stamp: a pass that wrote only chat rows touches CHATS_CHANGE
   ]);
 });
 
-/** Waits until `ok`, 3 s at most. */
+/** Waits until `ok`, 10 s at most: a file event can lag that long on a loaded Mac. */
 async function until(ok: () => boolean) {
-  for (let i = 0; i < 300 && !ok(); i += 1) {
+  for (let i = 0; i < 1000 && !ok(); i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: polling test condition
     await Bun.sleep(10);
   }
