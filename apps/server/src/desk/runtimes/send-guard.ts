@@ -68,7 +68,7 @@ const RESEND = /\bresend\b[^\n|;&]*\bsend\b/;
 const SENDER = /--(from|reply-to)[=\s]+("[^"]*"|'[^']*'|\S+)/g;
 /** The `bun life` commands that write as him (`OWNER_WRITES`, `host/cli.ts`), by the CLI's name or its entry file. */
 const LIFE_OWNER_WRITE =
-  /\blife(-entry\.ts)?\s+(ask|instructions\s+(add|replace|end|delete))\b/;
+  /\blife(-entry\.ts)?\s+(ask|instructions\s+(add|replace|end|delete)|settings\s+(set|reset))\b/;
 const GH_POST = /\bgh\s+(issue\s+(comment|create)|pr\s+(comment|review))\b/;
 const GH_REPO = /(?:--repo|-R)[=\s]+["']?([\w.-]+\/[\w.-]+)/g;
 /** The signature ends the body: a closing quote, a line end or the command's end follows it. */

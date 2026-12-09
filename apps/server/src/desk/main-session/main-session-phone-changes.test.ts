@@ -133,16 +133,21 @@ test("one `change_setting` reports each part it changed: the Mac's settings as `
     const words = "Pay in baht with Kasikorn, spend 40 a month, and dark mode";
     const both = await askedOf(t, words, async (r) => {
       await callDoorOf(t, main()?.id ?? "", "change_setting", {
-        payWith: [
+        changes: [
           {
-            app: { name: "K PLUS", url: "https://kplus.example/pay" },
-            currency: "THB",
+            key: "payments.payWith",
+            value: [
+              {
+                app: { name: "K PLUS", url: "https://kplus.example/pay" },
+                currency: "THB",
+              },
+            ],
           },
         ],
         said: words,
       });
       await callDoorOf(t, main()?.id ?? "", "change_setting", {
-        monthlyUsd: 40,
+        changes: [{ key: "budget.monthlyUsd", value: 40 }],
         phone: { key: "appearance", value: "dark" },
         said: words,
       });
@@ -164,4 +169,27 @@ test("one `change_setting` reports each part it changed: the Mac's settings as `
       payments: before.payments ?? null,
     });
   }
+});
+
+test('Ask Life changes a setting only within the gate\'s rules: no `confirmed` at its door, so a setting needing his "Are you sure?" is refused and nothing is written', async () => {
+  const before = JSON.stringify(readSettings());
+  const words = "Read my history from March 2021";
+  const results: string[] = [];
+  await askedOf(t, words, async (r) => {
+    const args = {
+      changes: [{ key: "backfillFrom", value: "2021-03-01" }],
+      said: words,
+    };
+    results.push(
+      await callDoorOf(t, main()?.id ?? "", "change_setting", args),
+      await callDoorOf(t, main()?.id ?? "", "change_setting", {
+        ...args,
+        confirmed: true,
+      })
+    );
+    t.fake.hear(r, { kind: "words", text: "Change it in Settings." });
+  });
+  expect(results[0]).toContain("needs his");
+  expect(results[1]).toContain('"isError":true');
+  expect(JSON.stringify(readSettings())).toBe(before);
 });

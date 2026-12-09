@@ -17,6 +17,7 @@ import { MATTER_TOOLS } from "./tools/matter-tools";
 import { MEMORY_READ_TOOLS } from "./tools/memory-read-tools";
 import { MESSAGING_TOOLS } from "./tools/messaging-tools";
 import { MONEY_TOOLS } from "./tools/money-tools";
+import { SETTING_TOOLS } from "./tools/setting-tools";
 import { TODO_LIST_TOOLS } from "./tools/todo-list-tools";
 
 // Life's connector: one MCP server, served by the gateway on loopback (`serve`, server.ts; a tunnel forwards
@@ -41,6 +42,7 @@ export const CONNECTOR_TOOLS = [
   ...AGENT_TOOLS,
   ...HIS_WORD_TOOLS,
   ...INSTRUCTION_TOOLS,
+  ...SETTING_TOOLS,
   ...TODO_LIST_TOOLS,
   ...APPOINTMENT_TOOLS,
   ...MONEY_TOOLS,

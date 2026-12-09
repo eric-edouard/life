@@ -14,12 +14,12 @@ import { CHANGE_APPOINTMENT } from "../../host/http/tools/appointment-tools";
 import { REQUEST_DECISION } from "../../host/http/tools/decision-tools";
 import {
   CHANGE_DIRECTORY_ENTRY,
-  CHANGE_SETTING,
   CORRECT_MEMORY,
   DELETE_FROM_MEMORY,
   TELL_LIFE,
 } from "../../host/http/tools/his-word-tools";
 import { RECORD_INSTRUCTION } from "../../host/http/tools/instruction-tools";
+import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import { wholeTextOf } from "../../host/http/tools/shared-write";
 import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
 import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
@@ -48,7 +48,7 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "4ce9586a5ce4d30b",
     door: "7ac50ea50cc7c559",
   },
-  change_setting: { connector: "bddba5cc725d56b0", door: "3963d5bef0c82280" },
+  change_setting: { connector: "132d9ff282b83933", door: "6c451ebda2cdf3f6" },
   change_todo_item: { connector: "2288cfbbbba46acf", door: "268cecdd2a8f186a" },
   correct_memory: { connector: "5b3d70c7bc2fa59b", door: "e5a11272f086b93a" },
   delete_from_memory: {
@@ -59,7 +59,7 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "bc70ce9a6889a959",
     door: "2435cee1394211ab",
   },
-  request_decision: { connector: "e193808d8c096a8f", door: "9504b1f7c5925020" },
+  request_decision: { connector: "defc613755cdc866", door: "22246d0ae5078a80" },
   tell_life: { connector: "8c1d8aa5ce2f9953", door: "3c34af3fbe1b025e" },
 };
 
@@ -164,8 +164,10 @@ const settingCaller = (isHisPhone: boolean) =>
     isSpoken: () => false,
   }) as never;
 
-test("messaging-switches-off-the-door: change_setting's `messaging` is refused at the door and to any app but his phone; his phone's is taken", async () => {
-  const on = { messaging: { readReceipts: { whatsapp: true } } };
+test("messaging-switches-off-the-door: change_setting's `messaging` keys are refused at the door and to any app but his phone; his phone's are taken", async () => {
+  const on = {
+    changes: [{ key: "messaging.readReceipts", value: { whatsapp: true } }],
+  };
   const door = doorCallerOf(
     desk,
     { role: "main" } as never,
@@ -173,20 +175,19 @@ test("messaging-switches-off-the-door: change_setting's `messaging` is refused a
     undefined,
     {} as Caller
   );
-  for (const caller of [door, settingCaller(false)]) {
-    expect(() =>
-      CHANGE_SETTING.run({ ...on, said: "Turn on read receipts" }, caller)
-    ).toThrow("Not done: turn this on in Settings → Messaging.");
-  }
+  // The door is refused before the gate (his words of no ask); any app but his phone, by the gate's `phone` rule.
+  await expect(
+    CHANGE_SETTING.run({ ...on, said: "Turn on read receipts" }, door)
+  ).rejects.toThrow("Not done");
+  await expect(
+    CHANGE_SETTING.run(
+      { ...on, said: "Turn on read receipts" },
+      settingCaller(false)
+    )
+  ).rejects.toThrow("changes only on his phone");
   expect(readSettings().messaging).toBeUndefined();
   try {
-    const now = (await CHANGE_SETTING.run(on, settingCaller(true))) as {
-      messaging: unknown;
-    };
-    expect(now.messaging).toEqual({
-      readReceipts: { whatsapp: true },
-      typing: {},
-    });
+    await CHANGE_SETTING.run(on, settingCaller(true));
     expect(readMessagingSignals("whatsapp")).toEqual({
       readReceipts: true,
       typing: false,

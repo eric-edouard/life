@@ -5,11 +5,11 @@ import { ProtocolError } from "@modelcontextprotocol/server";
 import { daysBefore } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { Engine, OWNER_WRITES, ROLE_ASKERS } from "../core/names";
+import { OWNER_WRITES, ROLE_ASKERS } from "../core/names";
 import { off } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
-import { readSettings, type Settings, setSettings } from "../core/settings";
+import { readSettings, setSettings } from "../core/settings";
 import { PollParams } from "../events/events";
 import { DAYS } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
@@ -24,7 +24,6 @@ import {
 import { reindex } from "../memory/index-writer";
 import { integrity, loadTruth } from "../memory/read-truth";
 import { dayNow, dayRange } from "../memory/zones";
-import { readEngine } from "../models/llm";
 import { entryLine } from "../records/ledger-entry";
 import { checks } from "../todo-list/backend";
 import { appAnswer } from "./app-answer";
@@ -36,11 +35,7 @@ import {
   changeDirectoryEntry,
   DirectoryEntryChange,
 } from "./change-directory-entry";
-import {
-  AskedChange,
-  changeAskedTodoItem,
-  setAutoAdd,
-} from "./change-todo-item";
+import { AskedChange, changeAskedTodoItem } from "./change-todo-item";
 import { chatSyncCommand } from "./chat-sync";
 import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";
@@ -54,6 +49,7 @@ import { macLinkAddress } from "./http/mac-link";
 import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
 import { askDesk } from "./http/tools/agent-tools";
+import { webAddressCommand } from "./http/web-address";
 import {
   ENGINE_CHOICES,
   engineSettingsOf,
@@ -67,12 +63,13 @@ import { imessageAutomationCommand } from "./mac-access";
 import { migrateSettings } from "./migrate";
 import { duration } from "./report";
 import { restore } from "./restore";
+import { settingsCommand } from "./settings-command";
 import { signInCommand } from "./sign-in";
 import { pairLinkOf, pairTokenOf, voiceCommand } from "./voice";
 import { status, watch } from "./watch";
 import { superviseCommand } from "./windows/supervise";
 
-/** `change-todo-item` and `auto-add` need the to-do list: off, they say so and do nothing. */
+/** `change-todo-item` needs the to-do list: off, it says so and does nothing. */
 const isTodoListOff = () => {
   const why = off("todoList");
   if (why) {
@@ -165,24 +162,6 @@ const commands: Record<string, () => number | Promise<number>> = {
         )
       );
     }
-    return 0;
-  },
-  /**
-   * The auto-add permission (decision 2), only on his own words in this conversation: `auto-add on|off '<his words>'`. Off
-   * until he says yes; his undo of one of its to-do items turns it off again.
-   */
-  async "auto-add"() {
-    if (isTodoListOff()) {
-      return 2;
-    }
-    const [state, ...words] = process.argv.slice(3);
-    const said = words.join(" ").trim();
-    if (!(state === "on" || state === "off") || said.length < 3) {
-      console.error("usage: bun life auto-add on|off '<his words>'");
-      return 2;
-    }
-    const done = await setAutoAdd(state === "on", said);
-    console.log(`${done.id}: ${entryLine(done)}`);
     return 0;
   },
   /**
@@ -295,22 +274,6 @@ const commands: Record<string, () => number | Promise<number>> = {
     }
   },
   design: () => designCommand(process.argv.slice(3)),
-  /** Which engine runs the model steps: `engine [<engine>]`; with no argument, prints the current one. The desk is left alone. */
-  engine() {
-    const [arg] = process.argv.slice(3);
-    if (arg === undefined) {
-      console.log(readEngine());
-      return 0;
-    }
-    const engine = Engine.safeParse(arg);
-    if (!engine.success) {
-      console.error(`usage: bun life engine [${Engine.options.join("|")}]`);
-      return 2;
-    }
-    setSettings({ engine: engine.data });
-    console.log(`engine: ${engine.data}`);
-    return 0;
-  },
   /**
    * Waits for an event as the owner, for an agent outside the desk (a T3 thread's watcher): `events wait <event>
    * ['<arguments json>'] [--cursor <cursor>]`, the arguments of `read_new_events`. Prints the poll's JSON once there is
@@ -534,18 +497,8 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log(pairLinkOf(origin as string, code, pairTokenOf(), mac));
     return 0;
   },
-  /**
-   * The settings as JSON (`settings`), or some parts of them replaced (`settings set '<json>'`, checked whole before
-   * anything is written): the app reads and writes them only through this, so their shape lives in one place.
-   */
-  settings() {
-    const [verb, arg] = process.argv.slice(3);
-    if (verb === "set") {
-      setSettings(JSON.parse(arg ?? "{}") as Partial<Settings>);
-    }
-    console.log(JSON.stringify(readSettings(), null, 2));
-    return Promise.resolve(0);
-  },
+  /** His settings (host/settings-command.ts): `settings [list [<section>] | get <key> | set <key> <value> --said … | reset <key> --said …]`. */
+  settings: () => settingsCommand(process.argv.slice(3)),
   /**
    * The sign-in command, a key or an account made in his own browser: `sign-in openrouter|claude [install]`. Its stdout
    * lines are the host's protocol, `open: <url>` and `installing`; `ai` picks the engine, this gets what it needs.
@@ -573,6 +526,8 @@ const commands: Record<string, () => number | Promise<number>> = {
   voice: () => voiceCommand(process.argv.slice(3)),
   /** Follows the voice server's change feed and keeps the voice units current; never returns (kept running by the app). */
   watch,
+  /** The web address (host/http/web-address.ts), for setup: `web-address status|check <name>|pick [<name>]|own-domain <domain>`, JSON out. */
+  "web-address": () => webAddressCommand(process.argv.slice(3)),
 };
 
 /**

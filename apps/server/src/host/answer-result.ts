@@ -71,6 +71,7 @@ import { lookForDone } from "./done-seen";
 import type { Caller, ToolCall } from "./http/mcp-tool";
 import { openDecisionOf } from "./inbox";
 import { checkMessagesAutomation } from "./mac-access";
+import { changeSetting } from "./settings-gate";
 
 /** An answer's call: `isHisPhone`, his phone's own app, alone runs what only his tap may (the Messages check). */
 type AnswerCall = ToolCall & Pick<Caller, "isHisPhone">;
@@ -602,6 +603,8 @@ async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
         `"Yes" to "${open.question}" (${open.ref})`
       ),
     answerKey,
+    changeSetting: (changes, allowedBy) =>
+      changeSetting(changes, allowedBy, "card", { by: "card" }),
     // His tap alone runs the live test: never a model on his token (claude.ai, ChatGPT).
     checkMessagesAutomation: call.isHisPhone
       ? checkMessagesAutomation

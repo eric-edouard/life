@@ -10,13 +10,14 @@ import { VOICE_URL } from "../../sources/voice-server/voice-server-call";
 import { askFileRoutes } from "./ask-files-routes";
 import { ownerTokens } from "./auth";
 import { chatFileRoutes } from "./chat-files-routes";
-import { connector, HEADERS, LOCAL_PORT, PUBLIC_PORT } from "./http";
+import { connector, HEADERS, LOCAL_PORT, PUBLIC_PORT, WEB_PORT } from "./http";
 import { keyRefusal } from "./local-key";
 import { startMacLinkOnceKeyed } from "./mac-link";
 import { createMcp } from "./mcp";
 import { createIssuer } from "./oauth";
 import { createStatusReads } from "./status-reads";
 import { forwardToVoice } from "./voice-forward";
+import { startWebAddress, webAddressRoutes } from "./web-address";
 
 // The gateway's one HTTP server, on loopback; a tunnel forwards the `connector` setting's origin to it, and the phone
 // link its streams.
@@ -51,13 +52,20 @@ export function serve() {
   }
   // Bun's own cap only: Life's routes keep theirs (`bodyLimit`), and the voice server caps its own. Idle past a held
   // `events/poll` (`MAX_POLL_WAIT_MS`), never cut by Bun's 10 s default.
+  const routes = publicPortRoutes();
   try {
-    listen(PUBLIC_PORT, publicPortRoutes(), undefined, PUBLIC_IDLE_S);
+    listen(PUBLIC_PORT, routes, undefined, PUBLIC_IDLE_S);
   } catch (e) {
     local.stop();
     throw e;
   }
   startMacLinkOnceKeyed();
+  // The web address's TLS end: the same routes behind its certificate, listened again on each renewal.
+  let web: ReturnType<typeof Bun.serve> | undefined;
+  startWebAddress((tls) => {
+    web?.stop();
+    web = listen(WEB_PORT, routes, undefined, PUBLIC_IDLE_S, tls);
+  });
 }
 
 /**
@@ -128,7 +136,8 @@ function listen(
   port: number,
   app: Hono,
   maxRequestBodySize?: number,
-  idleTimeout?: number
+  idleTimeout?: number,
+  tls?: { cert: string; key: string }
 ) {
   const server = Bun.serve({
     // No stack traces or source in an error page: much of this answers before a token.
@@ -138,6 +147,7 @@ function listen(
     ...(idleTimeout === undefined ? {} : { idleTimeout }),
     ...(maxRequestBodySize ? { maxRequestBodySize } : {}),
     port,
+    ...(tls ? { tls } : {}),
   });
   console.log(`Life: listening on 127.0.0.1:${server.port}`);
   return server;
@@ -176,7 +186,7 @@ export const voiceAddressOf = ({
 
 /**
  * The connector's parts: its issuer, /mcp (behind Life's own tokens) and Life's brand, bodies up to 256 KiB; Ask Life's
- * files (`/files`, his token, up to 25 MiB); a chat message's files (`/chat-files`, his token); and the voice server's routes under `/voice` (`voiceAddressOf`).
+ * files (`/files`, his token, up to 25 MiB); a chat message's files (`/chat-files`, his token); the phone's web address proof (`/web-address/proof`, his token); and the voice server's routes under `/voice` (`voiceAddressOf`).
  */
 export function publicPortRoutes(
   voice = voiceAddressOf({ own: isOwnLife(), set: settings().voice?.url })
@@ -196,6 +206,7 @@ export function publicPortRoutes(
   // Ask Life's files keep their own cap, so they come before Life's own.
   app.route("/", askFileRoutes(verify));
   app.route("/", chatFileRoutes(verify));
+  app.route("/", webAddressRoutes(verify));
   return app
     .use(bodyLimit({ maxSize: BODY }))
     .route("/", life.app)

@@ -863,9 +863,10 @@ the action log, which finds each line's turn by session and instant. Never rewri
 ## The owner changes (not in memory/)
 
 `LIFE_STATE_DIR/owner-changes.jsonl`, append-only, one line per change to his settings, his directory or his chat marks:
-`{act: "setting"|"directory"|"chat-marks", what, ref, allowedBy, at, schemaVersion: 1}`, `ref` the setting's key, the
+`{act: "setting"|"directory"|"chat-marks", what, ref, allowedBy, from?, at, schemaVersion: 1}`, `ref` the setting's key, the
 file of `truth/` written or the chat marks' scopes, `allowedBy` his words (`said`), his app's tap ("his tap in <the
-app's OAuth client name>"), or his answer to a card. Written only inside `changeSetting` (`core/settings.ts`),
+app's OAuth client name>"), or his answer to a card; `from` (a setting's, since 9 Dec 2026; older lines have none) the
+door it came through: `tap`, `typed`, `spoken`, `terminal`, `setup` or `card`. Written only inside `changeSetting` (`host/settings-gate.ts`),
 `changeDirectoryEntry` (`host/change-directory-entry.ts`), `changeChatMarks` (`host/chat-marks.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` door, through
 `recordOwnerChange` (`core/owner-changes.ts`); read only by the action log (`host/action-log.ts`). Never rewritten or

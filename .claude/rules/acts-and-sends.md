@@ -145,8 +145,10 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `change_registered_agent`: his word, as an ask of the desk
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes
   them on Drop, unticks them on `matter-reopened`
-- `change_appointment` (his token: Remove, Undo); `change_setting` (his monthly amount; his token
-  or the main session; and, the main session only, his phone settings (`PHONE_SETTINGS`):
+- `change_appointment` (his token: Remove, Undo); `change_setting` (any setting on `SETTING_DEFINITIONS`, through
+  the gate's one writer, `changeSetting` (`host/settings-gate.ts`), which refuses a key off the list, a `typed` one on
+  spoken words and a `confirm` one without his "Are you sure?"; his token or the main session; and, the main session
+  only, his phone settings (`PHONE_SETTINGS`):
   appearance, dictation, transcription and the pendant's reminder and warnings, on
   his words, carried by Ask Life's answer and set by his phone on receipt, never on spoken words). No
   phone setting gates a send
@@ -161,15 +163,15 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   any of his apps, a model's connector included, never an agent; `SECURITY.md`, "What leaves the Mac"), and
   `change_chat_marks`, a write of Life-only state (`changeChatMarks`, `host/chat-marks.ts`), his token, never a network;
   each mark one line in the action log naming the app that set it
-- `act_in_chat` (his chat acts, above) and `change_setting`'s `messaging` part (his receipts and typing switches), his
-  phone's app only (the `phone` claim)
+- `act_in_chat` (his chat acts, above) and `change_setting`'s `messaging.readReceipts` and `messaging.typing` (his receipts and typing
+  switches, the gate's `phone` rule), his phone's app only (the `phone` claim)
 
 Its message poll first hears voice notes with no line (`hearVoiceNotes`): reading, not an act.
 
 ## Life serves no page
 
-Only `/mcp`, its OAuth, Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB (also a typed card's files, stamped into `draft-files/` by `host/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
-`voice-forward.ts`), the status reads and local messaging sign-in (`POST /network/sign-in`) behind the local key (loopback `Host`, no `Origin`), and the desk's door on loopback (one key per agent;
+Only `/mcp`, its OAuth, Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB (also a typed card's files, stamped into `draft-files/` by `host/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the phone's web address proof (`POST /web-address/proof`, his app's token only: the relay's challenge out, the App Attest proof in; `http/web-address.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
+`voice-forward.ts`), the status reads, local messaging sign-in (`POST /network/sign-in`) and setup's web address asks (`/web-address`) behind the local key (loopback `Host`, no `Origin`), and the desk's door on loopback (one key per agent;
 `/guard`, `/spending` by its agent's key; `/main-session` behind the local key). Never take the
 local key on the public port (`docs/architecture.md`, "Pages").
 
