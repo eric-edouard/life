@@ -229,6 +229,30 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     #expect(store.archived.rows.first?.name == "Dinner club")
 }
 
+/// A list (or the archived one) opened out of reach is read once Life answers: never left on its skeleton.
+@Test @MainActor func aListOpenedOutOfReachIsReadOnceLifeAnswers() async throws {
+    let life = FakeLife()
+    let polls = Held<String>()
+    life.polled = { try await polls.wait() }
+    let isOut = Mutex(true)
+    let (rows, archivedRows) = (try listText(["a"]), try listText(["x"], isArchived: true))
+    life.listed = { ask in
+        if isOut.withLock({ $0 }) { throw MCPError.unreachable }
+        return ask.archived ? archivedRows : rows
+    }
+    let store = messaging(life)
+    await store.list.refresh()
+    await store.archived.refresh()
+    #expect(store.list.read.isUnreachable && store.archived.read.isUnreachable)
+    store.follow(isActive: true, tab: .messaging)
+    isOut.withLock { $0 = false }
+    try await until { polls.waiting == 1 }
+    polls.give(.success(quietPoll))
+    try await until { !store.list.rows.isEmpty && !store.archived.rows.isEmpty }
+    #expect(store.list.rows.map(\.name) == ["Chat a"])
+    #expect(store.archived.rows.map(\.name) == ["Chat x"])
+}
+
 /// The archived page read again each time it opens: a chat archived since it last showed is on it.
 @Test @MainActor func theArchivedPageOpenedAgainShowsAChatArchivedSince() async throws {
     let life = FakeLife()

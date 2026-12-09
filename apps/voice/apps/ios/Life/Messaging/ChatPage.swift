@@ -45,7 +45,7 @@ struct ChatPage: View {
             .background(Palette.bg.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
-            .chatPageHead(head)
+            .chatPageHead(head, pictures: headPictures)
             .task {
                 // Back from Life, or back from another page of this chat: the store is still open.
                 guard !didOpen || !page.isOpen else { return }
@@ -64,6 +64,16 @@ struct ChatPage: View {
     }
 
     // MARK: Head
+
+    /// A group's own picture is the chat's, held in memory only; any other head face is a person's. The head only:
+    /// senders in the page stay people's.
+    private var headPictures: PictureCache {
+        let (isGroup, picture) =
+            chat.map { ($0.isGroup, $0.picture) } ?? heldRow.map { ($0.isGroup, $0.picture) }
+            ?? (false, nil)
+        let isOwnPicture = isGroup && { if case .one = picture { true } else { false } }()
+        return isOwnPicture ? life.messaging.chatPictures : life.parties.pictures
+    }
 
     private var head: ChatPageHead {
         guard let chat else {

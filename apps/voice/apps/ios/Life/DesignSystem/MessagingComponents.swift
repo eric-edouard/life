@@ -312,10 +312,14 @@ struct ChatPageHead: View {
 
 extension View {
     /// A chat page under its head: the head in the bar's leading slot, its open link the first line under the bar,
-    /// 24 pt above the messages. Never in the bar itself: what reaches past the bar's frame takes no taps.
-    func chatPageHead(_ head: ChatPageHead) -> some View {
+    /// 24 pt above the messages. Never in the bar itself: what reaches past the bar's frame takes no taps. `pictures`:
+    /// where the head's faces read, when not the page's (a group's own picture).
+    func chatPageHead(_ head: ChatPageHead, pictures: PictureCache? = nil) -> some View {
         toolbar {
-            ToolbarItem(placement: .topBarLeading) { head }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarLeading) {
+                if let pictures { head.environment(pictures) } else { head }
+            }
+            .sharedBackgroundVisibility(.hidden)
         }
         .safeAreaBar(edge: .top, spacing: 0) {
             if let open = head.open {

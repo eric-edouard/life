@@ -174,8 +174,9 @@ public final class MessagingStore {
             }
             self.cursor = news.cursor
             await apply(news.events.map(\.data))
-            // Life answered: a page or search asked out of reach is asked again; a read on open refused out of reach
-            // goes now.
+            // Life answered: a list, page or search asked out of reach is asked again; a read on open refused out of
+            // reach goes now.
+            for store in [list, archived] where store.read.isUnreachable { await store.refresh() }
             for page in pages.values { await page.openIfUnreached() }
             await search.searchIfUnreached()
             await advancePages()

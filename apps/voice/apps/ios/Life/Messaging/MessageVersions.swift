@@ -7,6 +7,7 @@ import SwiftUI
 struct MessageVersionsSheet: View {
     let message: MessageRef
     @Environment(LifeStore.self) private var life
+    @Environment(\.dismiss) private var dismiss
     @State private var answer: Result<MessageVersions, MCPError>?
 
     var body: some View {
@@ -20,6 +21,7 @@ struct MessageVersionsSheet: View {
             }
             .navigationTitle("Edited")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar { CloseItem { dismiss() } }
         }
         // Again when Life comes back in reach, so a read refused out of reach never stays on its error.
         .task(id: life.isOutOfReach) { if (try? answer?.get()) == nil { await read() } }
