@@ -66,9 +66,6 @@
                         StateGlyph.ok; StateGlyph.off; StateGlyph.flag; StateGlyph.busy; StateGlyph.cut
                     }
                 },
-                Sample("LifeIcon") {
-                    HStack { LifeIcon("bag"); LifeIcon("bank"); LifeIcon("bed"); LifeIcon("bike") }
-                },
                 Sample("StateMark") {
                     StateMark(glyph: .ok, word: "Works")
                     StateMark(glyph: .off, word: "Off")
