@@ -451,9 +451,8 @@ import XCTest
     }
 }
 
-/// L6: Life out of reach is a turn inside the thread, scrolling with it, and so is "Back online";
-/// only the coral "!" on the thread's top bar stays fixed (`scripts/thread-covers.test.ts`); a page open over the thread
-/// has its Back there instead.
+/// L6: Life out of reach is a turn inside the thread, scrolling with it, and so is "Back online"; the top bar has no
+/// mark of its own (owner, 9 Dec 2026).
 @MainActor final class L6OutOfReachIsATurnTests: FlowTest {
     func testOutOfReachIsATurn() {
         launch("O3")
@@ -464,7 +463,7 @@ import XCTest
         // A pushed page hides the thread under it: the notice is read once back.
         goBack("the ask's page")
         appears(inThread(AID.noticeOutOfReach), "Your computer isn't answering, in the thread")
-        appears(app.buttons["Life is out of reach"], "the coral !")
+        XCTAssertFalse(app.buttons["Life is out of reach"].exists, "no '!' in the top bar")
         step(2)
         appears(inThread(AID.noticeBack), "Back online, in the thread")
     }

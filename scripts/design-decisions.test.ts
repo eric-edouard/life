@@ -127,6 +127,20 @@ const checks: Record<string, () => void> = {
     expect(matter).toContain("MatterStepRow(");
     expect(matter).toContain("MatterEvidenceRow(");
   },
+  "glass-close-everywhere": () => {
+    const sheets = app("DesignSystem/Sheets");
+    const header = sheets.split("struct SheetHeader")[1]?.split("\n}")[0];
+    expect(header).toContain(
+      "Button(role: .close, action: close).buttonStyle(.glass)"
+    );
+    expect(sheets).toContain(
+      "ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }"
+    );
+    expect(sheets).not.toContain("Palette.tile");
+    expect(app("DesignSystem/Onboarding/OnboardingFlowPrimitives")).toContain(
+      'SheetHeader(title: "Other ways to pair"'
+    );
+  },
   "home-done-or-still-on": () => {
     expect(read("apps/server/src/host/life-thread.ts")).toContain(
       'says: "Done, or still on?"'
@@ -224,7 +238,6 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain("GlassEffectContainer(");
     expect(rootView).toContain('.glassEffectID("primary-nav", in: navGlass)');
     expect(rootView).toContain("door.open(.pendant)");
-    expect(rootView).toContain("door.open(.settings(.connection))");
     const door = app("Root/OutsideThread");
     expect(door).toContain("case settings(SettingsKey?)");
   },
@@ -237,6 +250,12 @@ const checks: Record<string, () => void> = {
     expect(app("DesignSystem/LaunchSplashView")).toContain(
       "struct LaunchSplashOverlay"
     );
+  },
+  "out-of-reach-notice-only": () => {
+    const rootView = app("Root/RootView");
+    expect(rootView).not.toContain('glassEffectID("offline"');
+    expect(rootView).not.toContain('Text("!")');
+    expect(app("Items/Notices")).toContain("id: AID.noticeOutOfReach");
   },
   "persistent-input-and-zoom-blur": () => {
     const rootView = app("Root/RootView");
