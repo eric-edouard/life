@@ -29,6 +29,7 @@ import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
   openAssignment,
   register,
+  writeMatterWatch,
   writeSubject,
 } from "../assignments/assignment-writes";
 import { withdrawOpenDecisions } from "../decisions/decision-asks";
@@ -321,6 +322,16 @@ async function changeFactsOf(
   return { blocked: await startBlockOf(desk, runtimeOf(c.data)) };
 }
 
+/** The matter a re-point would move its agent's assignment off, read before it applies; else undefined. */
+function leftMatterOf(desk: Desk, change: unknown) {
+  const c = AgentChange.safeParse(change);
+  if (!(c.success && c.data.action === "re_point" && c.data.agent)) {
+    return;
+  }
+  const prev = currentAssignmentOf(desk.db, c.data.agent)?.matter_id;
+  return prev && prev !== c.data.matter ? prev : undefined;
+}
+
 /** What the desk does with one ask: why it is refused (spoken, stale, or the change refused), else the change applied. */
 function applyAsk(
   desk: Desk,
@@ -369,22 +380,28 @@ export async function applyAgentChanges(desk: Desk) {
       if (agentChangeOf(db, ask.id)) {
         return null;
       }
+      const left = leftMatterOf(desk, ask.agentChange);
       const done = applyAsk(desk, ask, facts);
       const agent = "id" in done ? done.id : (done.agent ?? null);
       db.run(
         "insert into agent_change (ask, agent_id, error, applied_at) values (?, ?, ?, ?)",
         [ask.id, agent, "error" in done ? done.error : null, now()]
       );
-      return { ...done, agent };
+      return { ...done, agent, left: "id" in done ? left : undefined };
     })();
     if (!r) {
       continue;
+    }
+    // A re-point's previous matter keeps no watch once committed: its worker set it, and works it no more.
+    if (r.left) {
+      writeMatterWatch({ matter_id: r.left }, null, clock());
     }
     // A refusal is logged by its class: its sentence can quote a runtime's output.
     // A refusal by its class (its sentence can quote a runtime's output); a change that threw is an error, by `errorOf`.
     const {
       error: refusal,
       failed,
+      left: _left,
       ...done
     } = r as typeof r & {
       error?: string;

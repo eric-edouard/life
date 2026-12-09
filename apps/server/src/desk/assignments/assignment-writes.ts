@@ -169,11 +169,12 @@ export function register(
 
 /**
  * Writes matter assignment `s`'s matter `watch` event in `matter-log.jsonl`: its wait's message/payment triggers, or
- * `null` (no watch) for a wait without any, a finish or a close. The log refuses a clear on a matter with no watch.
+ * `null` (no watch) for a wait without any, a finish, a close or a re-point off it (`applyAgentChanges`). The log refuses a
+ * clear on a matter with no watch.
  * Not cleared: a first turn that never began (it set no wait) and his Start on another agent (the new assignment's
  * first `set_wait` replaces it).
  */
-function writeMatterWatch(
+export function writeMatterWatch(
   s: { matter_id: string | null },
   watch: MatterWatch | null,
   at: Date
