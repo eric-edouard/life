@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
+  isEngineUnusableOf,
   type MatterPopulationMetrics,
   matterEvalFailuresOf,
   summarizeMatterPopulation,
@@ -139,4 +140,37 @@ test("attention-eval-stops-only-on-decided-failure: too few judged cannot recove
   expect(
     matterEvalFailuresOf(summarizeMatterPopulation(recovered.rows))
   ).toEqual([]);
+});
+
+test("attention-eval-stops-only-on-decided-failure: cli_error skips keep trying while the engine may recover", async () => {
+  let calls = 0;
+  const files = new Array(8).fill(fixture);
+  const result = await evaluateMatterFiles(
+    files,
+    { check: true },
+    () => {
+      calls += 1;
+      if (calls <= 4) {
+        const error = new Error("synthetic CLI hiccup");
+        error.name = "cli_error";
+        return Promise.reject(error);
+      }
+      return Promise.resolve({
+        finalMatters: [],
+        metrics: metrics(),
+        rejected: [],
+      });
+    },
+    quiet
+  );
+  expect(calls).toBe(files.length);
+  expect(result.rows.length).toBe(4);
+  expect(isEngineUnusableOf(result.rows.length, result.skipped)).toBe(false);
+  expect(
+    matterEvalFailuresOf(
+      summarizeMatterPopulation(result.rows),
+      files.length,
+      result.skipped
+    ).some((failure) => failure.startsWith("only 4 of 8"))
+  ).toBe(true);
 });

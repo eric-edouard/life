@@ -35,17 +35,13 @@ export const logOf = (job: string) => join(LOGS, `${labelOf(job)}.log`);
 
 /** One launchd job: kept running by default, or started on its calendar interval. */
 export function plistOf(
-  job: string,
+  job: string | { label: string; output: string },
   dir: string,
   args: string[],
-  options?: {
-    calendar?: { hour: number; minute: number };
-    label?: string;
-    output?: string;
-  }
+  options?: { calendar: { hour: number; minute: number } }
 ) {
-  const label = options?.label ?? labelOf(job);
-  const output = options?.output ?? logOf(job);
+  const label = typeof job === "string" ? labelOf(job) : job.label;
+  const output = typeof job === "string" ? logOf(job) : job.output;
   const schedule = options?.calendar
     ? `<key>StartCalendarInterval</key><dict><key>Hour</key><integer>${options.calendar.hour}</integer><key>Minute</key><integer>${options.calendar.minute}</integer></dict>`
     : "<key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>10</integer>";

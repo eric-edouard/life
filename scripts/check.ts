@@ -1,17 +1,11 @@
 // `bun run check`: the single quality gate. Runs every step concurrently and fails fast.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { SETTINGS } from "@life/server/src/core/settings";
-import {
-  checkInputsOf,
-  MATTER_EVAL_READS,
-  readSwiftTestReads,
-} from "./check-inputs";
+import { checkInputsOf, readSwiftTestReads } from "./check-inputs";
 import { isPhoneFile, scopedSteps, scopeOf } from "./check-scope";
-import { readStepKey, stepPassesAt } from "./check-step-passes";
 import {
   checkLaneOf,
   hasPassed,
@@ -48,6 +42,16 @@ const voice = "apps/voice";
 const ios = `${voice}/apps/ios`;
 const mac = `${voice}/apps/mac-quiet`;
 const lifeMac = "apps/mac";
+// What the attention eval measures: the observer, its filter and their prompts.
+const MATTER_EVAL_READS =
+  /^(apps\/server\/src\/memory\/matters\/matter-(observer|filter)\.ts|prompts\/memory-matter-)/;
+const SWIFT_SERIAL = [
+  "swift test",
+  "swift test mac",
+  "swift build life",
+  "swift test life",
+  "xcodebuild",
+];
 
 // The gate builds Debug only, and install:phone builds Release, so a preview using a DEBUG-only
 // helper (`.previewProcessing()`, `.preview()`) breaks the phone install. Every #Preview sits
@@ -292,26 +296,19 @@ if (passed) {
   // The Swift builds and tests and xcodebuild each take every core: one after another, so they and the server tests are not
   // all starved at once (load 188 with 0% idle at a landing, 21 Nov). On a diff-aware landing (not --full), run only the
   // Swift packages touched by the diff (wire/contract changes still run all 5).
-  const ALL_SERIAL = [
-    "swift test",
-    "swift test mac",
-    "swift build life",
-    "swift test life",
-    "xcodebuild",
-  ];
-  const SERIAL = ALL_SERIAL.filter(
+  const SERIAL = SWIFT_SERIAL.filter(
     (name) =>
       fullFlag || !changed || files.some(inputs[name as keyof typeof inputs])
   );
   for (const [name, cmd] of Object.entries(macSteps)) {
-    if (!ALL_SERIAL.includes(name)) {
+    if (!SWIFT_SERIAL.includes(name)) {
       steps[name] = cmd;
     }
   }
   for (const name of SERIAL) {
     steps[name] = macSteps[name] as string[];
   }
-  for (const name of ALL_SERIAL) {
+  for (const name of SWIFT_SERIAL) {
     if (!SERIAL.includes(name)) {
       console.log(`- ${name}: skipped, untouched Swift target`);
     }
@@ -342,15 +339,8 @@ await Promise.all(
 // diff: a landing of many batches changed 128 files and outlived 10 minutes (9 Dec).
 const limitMinutes = (name: string) => {
   if (
-    [
-      "swift build life",
-      "swift test",
-      "swift test life",
-      "swift test mac",
-      "xcodebuild",
-      "changed tests repeated",
-      "attention eval",
-    ].includes(name)
+    SWIFT_SERIAL.includes(name) ||
+    ["changed tests repeated", "attention eval"].includes(name)
   ) {
     return 30;
   }
@@ -373,55 +363,21 @@ const workerStall = (name: string) => {
   }
 };
 const started = performance.now();
-const passes = stepPassesAt(".");
-const swiftVersion =
-  process.platform === "darwin" &&
-  Object.keys(steps).some(
-    (name) => name.startsWith("swift ") || name === "xcodebuild"
-  )
-    ? Bun.spawnSync(["swift", "--version"]).stdout.toString()
-    : "";
-const keyOf = (name: string, cmd: string[]) => {
-  const matches = Object.entries(inputs).find(([step]) => step === name)?.[1];
-  let extra = matches ? swiftVersion : "";
-  if (name === "attention eval") {
-    extra = existsSync(SETTINGS) ? readFileSync(SETTINGS, "utf8") : "";
-  }
-  return readStepKey(".", cmd, matches, extra);
-};
-const start = ([name, cmd]: [string, string[]]) => {
-  const key = LIVE.includes(name) ? null : keyOf(name, cmd);
-  const cached = key !== null && passes.has(key);
-  return {
-    cached,
+const start = ([name, cmd]: [string, string[]]) => ({
+  name,
+  ...startStep(
     cmd,
-    key,
-    name,
-    ...(cached
-      ? {
-          kill: () => undefined,
-          result: Promise.resolve({ code: 0, output: "" }),
-        }
-      : startStep(
-          cmd,
-          limitMinutes(name) * 60_000,
-          `${process.cwd()}/derived/check/running/${name}`,
-          undefined,
-          workerStall(name),
-          `derived/check/running/${name}.log`
-        )),
-  };
-};
+    limitMinutes(name) * 60_000,
+    `${process.cwd()}/derived/check/running/${name}`,
+    undefined,
+    workerStall(name),
+    `derived/check/running/${name}.log`
+  ),
+});
 // Swift builds/xcodebuild start after TS/Python checks pass: beside 26 bun test workers + tsc + fallow, Swift Testing's
 // 60 s per-test limit timed out healthy Kit tests (e.g. UploadDriverTests, 3 retries / 11 min lost on 9 Dec), and
 // failing fast on TS/lint saves the whole Swift compile. Attention eval still goes last.
-const AFTER_TS = new Set([
-  "swift build life",
-  "swift test",
-  "swift test life",
-  "swift test mac",
-  "xcodebuild",
-]);
+const AFTER_TS = new Set(SWIFT_SERIAL);
 const LAST = "attention eval";
 const procs = Object.entries(steps)
   .filter(([name]) => !AFTER_TS.has(name) && name !== LAST)
@@ -438,26 +394,9 @@ function killAll() {
   }
 }
 
-const judge = async ({
-  name,
-  result,
-  key,
-  cmd,
-  cached,
-}: (typeof procs)[number]) => {
+const judge = async ({ name, result }: (typeof procs)[number]) => {
   const { code, output } = await result;
-  if (cached) {
-    console.log(`✓ ${name} (inputs passed)`);
-    return;
-  }
   if (code === 0) {
-    if (
-      key &&
-      !output.includes("matter eval skipped") &&
-      key === keyOf(name, cmd)
-    ) {
-      passes.record(key);
-    }
     console.log(
       `✓ ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`
     );

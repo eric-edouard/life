@@ -90,7 +90,7 @@ const escapeHtml = (s: string) =>
 function installAgent(repo: string) {
   mkdirSync(STATE_DIR, { recursive: true });
   const { path, text } = plistOf(
-    "nightly-qa",
+    { label: LABEL, output: join(STATE_DIR, "agent.log") },
     repo,
     [
       "/bin/zsh",
@@ -99,8 +99,6 @@ function installAgent(repo: string) {
     ],
     {
       calendar: { hour: 3, minute: 30 },
-      label: LABEL,
-      output: join(STATE_DIR, "agent.log"),
     }
   );
   mkdirSync(join(homedir(), "Library/LaunchAgents"), { recursive: true });

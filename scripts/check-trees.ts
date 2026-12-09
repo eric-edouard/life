@@ -219,19 +219,27 @@ export function checkLaneOf(
 ) {
   const platform = opts.platform ?? process.platform;
   const tree = opts.unlessPassed ? readCleanTree(cwd) : null;
-  let swift = platform === "darwin" && opts.full;
+  let changed: string[] | null = null;
   if (tree && platform === "darwin" && opts.landing && !opts.full) {
     const result = Bun.spawnSync(["git", "merge-base", "origin/main", "HEAD"], {
       cwd,
     });
     const base = result.exitCode === 0 ? result.stdout.toString().trim() : "";
-    const changed = base
+    changed = base
       ? gitOut(cwd, ["diff", "--name-only", base]).split("\n")
       : null;
-    swift =
-      changed === null ||
-      changed.some(checkInputsOf(readSwiftTestReads()).isSwiftRead);
   }
+  const isSwiftRead = changed
+    ? checkInputsOf(readSwiftTestReads()).isSwiftRead
+    : () => false;
+  const swift =
+    swiftSkipReason({
+      changed,
+      full: opts.full,
+      isSwiftRead,
+      landing: opts.landing,
+      platform,
+    }) === null;
   if (
     tree &&
     hasPassed(cwd, tree, { full: opts.full || opts.landing, platform, swift })

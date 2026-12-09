@@ -1,9 +1,6 @@
-// Selection and cached inputs share the gate's predicates: never a second path-to-step table.
+// The gate's Swift target selection, shared by coverage and the pre-queue lane decision.
 import { readFileSync } from "node:fs";
 import { isPhoneFile, isSwiftFile, isSwiftWire } from "./check-scope";
-
-export const MATTER_EVAL_READS =
-  /^(apps\/server\/src\/memory\/matters\/matter-(observer|filter)\.ts|prompts\/memory-matter-)/;
 
 export function readSwiftTestReads() {
   return Array.from(
@@ -25,15 +22,8 @@ export function checkInputsOf(testReads: string[]) {
     allSwift(f) || f.startsWith("apps/voice/apps/mac-quiet/");
   const life = (f: string) => allSwift(f) || f.startsWith("apps/mac/");
   return {
-    "attention eval": (f: string) =>
-      MATTER_EVAL_READS.test(f) ||
-      f.startsWith("scripts/matter-fixtures/") ||
-      f === "apps/server/src/memory/matters/matter-eval.ts" ||
-      f === "scripts/eval-matters.ts",
-    "debug previews": isPhoneFile,
     isSwiftRead: (f: string) => isSwiftFile(f) || contract(f),
     "swift build life": life,
-    "swift format": isSwiftFile,
     "swift test": ios,
     "swift test life": life,
     "swift test mac": mac,

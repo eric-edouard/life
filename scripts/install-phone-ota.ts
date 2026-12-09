@@ -268,10 +268,9 @@ async function ensureLocalOtaServer(opts: {
   })}\n`;
   const logPath = join(homedir(), "Library/Logs", `${opts.launchLabel}.log`);
   const { path: launchPlist, text: expectedPlist } = plistOf(
-    "ota",
+    { label: opts.launchLabel, output: logPath },
     opts.otaDir,
-    [process.execPath, "run", scriptPath],
-    { label: opts.launchLabel, output: logPath }
+    [process.execPath, "run", scriptPath]
   );
 
   const isHealthy = async () => {

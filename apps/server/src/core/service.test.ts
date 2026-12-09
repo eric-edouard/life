@@ -131,13 +131,9 @@ test("a log folder that isn't there yet is nothing to rotate, not an error every
 
 test("launchd-plist-preserves-schedule-and-identities", () => {
   const persistent = plistOf(
-    "ota",
+    { label: "com.example.ota", output: "/tmp/ota.log" },
     "/tmp/a&b",
-    ["bun", "run", "/tmp/<serve>.ts"],
-    {
-      label: "com.example.ota",
-      output: "/tmp/ota.log",
-    }
+    ["bun", "run", "/tmp/<serve>.ts"]
   );
   expect(persistent.path).toEndWith("/com.example.ota.plist");
   expect(persistent.text).toContain("<string>com.example.ota</string>");
@@ -147,11 +143,14 @@ test("launchd-plist-preserves-schedule-and-identities", () => {
   expect(persistent.text).toContain("<key>KeepAlive</key><true/>");
   expect(persistent.text).toContain("<key>RunAtLoad</key><true/>");
   expect(persistent.text).not.toContain("StartCalendarInterval");
-  const scheduled = plistOf("nightly-qa", "/tmp/repo", ["bun", "nightly.ts"], {
-    calendar: { hour: 3, minute: 30 },
-    label: "com.example.nightly",
-    output: "/tmp/agent.log",
-  });
+  const scheduled = plistOf(
+    { label: "com.example.nightly", output: "/tmp/agent.log" },
+    "/tmp/repo",
+    ["bun", "nightly.ts"],
+    {
+      calendar: { hour: 3, minute: 30 },
+    }
+  );
   expect(scheduled.text).toContain("<key>Hour</key><integer>3</integer>");
   expect(scheduled.text).toContain("<key>Minute</key><integer>30</integer>");
   expect(scheduled.text).toContain("/tmp/agent.log");

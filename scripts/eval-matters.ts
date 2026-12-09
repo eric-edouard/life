@@ -127,8 +127,8 @@ export async function evaluateMatterFiles(
       status = "skipped";
       skipped.push({ failure: name, id: fixture.id });
       if (
-        files.length - skipped.length <
-        files.length * MATTER_EVAL_MIN_JUDGED
+        files.length - skipped.length < files.length * MATTER_EVAL_MIN_JUDGED &&
+        !isEngineUnusableOf(rows.length, skipped)
       ) {
         stopped ||= opts.check;
       }
