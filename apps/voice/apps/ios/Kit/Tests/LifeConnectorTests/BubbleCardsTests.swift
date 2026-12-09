@@ -15,7 +15,7 @@ private func inboxCard(_ ref: String) throws -> Decision {
 }
 
 /// Case `bubbles-card-shown-whole`: the server's bubbles card decodes with every bubble and no `text`; its notification
-/// writes each bubble whole on its own line; an old card with `text` reads as one bubble.
+/// is draft-ready and writes each bubble whole on its own line; an old card with `text` reads as one bubble.
 @Test func bubblesCardShownWhole() throws {
     let card = try inboxCard("dec_000000000004")
     let draft = try #require(card.draft)
@@ -23,10 +23,9 @@ private func inboxCard(_ ref: String) throws -> Decision {
     #expect(draft.bubbleWords == ["Bien reçu", "Je signe ce soir"])
     #expect(draft.bubbleTranslations == ["Got it", "I'll sign tonight"])
     #expect(card.canHandEdit)
-    let body = DecisionNotification.of(card, card: "{}").body
-    #expect(body.hasPrefix(#"To Kit on WhatsApp: "Bien reçu""#))
-    #expect(body.contains("\n\"Je signe ce soir\""))
-    #expect(body.components(separatedBy: "Bien reçu").count == 2)
+    let note = DecisionNotification.of(card, card: "{}")
+    #expect(note.title == DraftReadyNotification.title(to: "Kit"))
+    #expect(note.body == "Bien reçu\nJe signe ce soir")
 
     let old = try inboxCard("dec_000000000001")
     #expect(old.draft?.bubbleWords == ["Here is the signed quote."])

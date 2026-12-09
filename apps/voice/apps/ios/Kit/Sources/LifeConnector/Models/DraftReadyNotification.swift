@@ -33,15 +33,12 @@ public enum DraftReadyNotification {
         [DecisionNotification.sendAction, editAction] + (isSuggestion ? [] : [DecisionNotification.laterAction])
     }
 
-    /// A chat draft's words, one per message it sends; none (an ordinary card, its draft drawn whole from the kept
-    /// card) for a mail, a reaction, a reply or a draft with files, whose notification would not show all it sends.
-    /// ponytail: `text` alone until lane 1's `Draft.bubbleWords` lands (PR D, §8.1); a bubbles card then reads its
-    /// bubbles here.
+    /// A chat draft's words, one per message it sends (`bubbleWords`); none (an ordinary card, its draft drawn whole
+    /// from the kept card) for a mail, a reaction, a reply or a draft with files, whose notification would not show all
+    /// it sends.
     public static func words(of draft: Decision.Draft) -> [String] {
-        guard !draft.isMail, draft.reaction == nil, draft.quoted == nil, draft.files?.isEmpty != false,
-            let text = draft.text
-        else { return [] }
-        return [text]
+        guard !draft.isMail, draft.reaction == nil, draft.quoted == nil, draft.files?.isEmpty != false else { return [] }
+        return draft.bubbleWords
     }
 
     /// A suggestion push's words and ids from its read: the suggestion Life made first, into its chat; nil when the

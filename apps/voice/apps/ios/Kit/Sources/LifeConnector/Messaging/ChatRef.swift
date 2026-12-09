@@ -47,6 +47,8 @@ public struct MessageRef: Hashable, Sendable, Codable, CustomStringConvertible {
         self.id = id
     }
 
+    public init(source: String, id: String) { (self.source, self.id) = (source, id) }
+
     public var description: String { "msg:\(source)|\(id)" }
 
     public init(from decoder: any Decoder) throws {

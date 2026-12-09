@@ -673,3 +673,25 @@ private typealias Flag = Box<Bool>
     #expect(try decoded(ChatActAnswer.self, "act_in_chat_unsure").unsure != nil)
     #expect(try decoded(ChatActAnswer.self, "act_in_chat_refused").refused != nil)
 }
+
+/// Regression case `typed-card-bare-message-ids`: a reply names its message by the bare read id Life matches
+/// (`e.id === draft.onMessage`), never the `msg:` ref, and a Send given back replies to the same message again.
+@Test func aReplyNamesItsMessageByItsReadId() throws {
+    var slot = ComposerStore<String>.Slot()
+    slot.target = .reply(msg(2))
+    slot.text = "Yes"
+    let card = try #require(slot.typedCard(into: ben, isTranslated: false, files: [], newest: msg(3)))
+    let json = String(decoding: try JSONEncoder().encode(card), as: UTF8.self)
+    #expect(json.contains(#""onMessage":"whatsapp:33600000001@s.whatsapp.net\/2""#))
+    #expect(card.returned.target == .reply(msg(2)))
+}
+
+/// Regression case `typed-card-files-only-no-text`: a Send of files alone carries no `text`, which Life refuses empty.
+@Test func aFilesOnlySendCarriesNoText() throws {
+    let slot = ComposerStore<String>.Slot()
+    let card = try #require(slot.typedCard(into: ben, isTranslated: false, files: [photo], newest: msg(3)))
+    let draft = try #require(
+        try JSONSerialization.jsonObject(with: JSONEncoder().encode(card)) as? [String: Any])["draft"] as? [String: Any]
+    #expect(draft?["text"] == nil && draft?["bubbles"] == nil)
+    #expect((draft?["files"] as? [Any])?.count == 1)
+}
