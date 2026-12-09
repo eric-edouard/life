@@ -18,7 +18,7 @@ const system = join(LIFE_CODE_DIR, "docs/design/system");
 const {
   DraftBlock,
   ItemRow,
-  LiveSettingsBlock,
+  SettingsAnswerBlock,
   PhraseBlock,
   QuestionBlock,
   TableBlock,
@@ -102,7 +102,7 @@ test("phrase and chat arrows have named actions on both surfaces", () => {
 test("switches and selections expose their values, and folding exposes expansion", () => {
   for (const value of [false, true]) {
     const [toggle] = controls(
-      LiveSettingsBlock({ rows: [{ title: "Sample", value }] })
+      SettingsAnswerBlock({ rows: [{ title: "Sample", value }] })
     );
     expect(toggle).toMatchObject({
       name: "Sample",
@@ -116,7 +116,7 @@ test("switches and selections expose their values, and folding exposes expansion
   }
   expect(
     controls(
-      LiveSettingsBlock({
+      SettingsAnswerBlock({
         rows: [{ title: "Mode", value: 1, values: ["One", "Two"] }],
       })
     ).map((c) => c.state)

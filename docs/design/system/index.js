@@ -8,7 +8,7 @@ import { render as DocumentBlock } from "./DesignSystem/DocumentBlock.js";
 import { render as DraftBlock } from "./LifeUI/DraftBlock.js";
 import { render as ItemRow } from "./Items/ItemRow.js";
 import { render as ItemsBlock } from "./Items/ItemsBlock.js";
-import { render as LiveSettingsBlock } from "./Settings/LiveSettingsBlock.js";
+import { render as SettingsAnswerBlock } from "./Settings/SettingsAnswerBlock.js";
 import { render as PhraseBlock } from "./DesignSystem/PhraseBlock.js";
 import { render as PlaceBlock } from "./DesignSystem/PlaceBlock.js";
 import { render as QuestionBlock } from "./DesignSystem/QuestionBlock.js";
@@ -26,7 +26,7 @@ export {
   DraftBlock,
   ItemRow,
   ItemsBlock,
-  LiveSettingsBlock,
+  SettingsAnswerBlock,
   PhraseBlock,
   PlaceBlock,
   QuestionBlock,

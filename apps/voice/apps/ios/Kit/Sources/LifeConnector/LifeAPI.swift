@@ -102,6 +102,16 @@ public protocol LifeAPI: Sendable {
     func recordInstruction(_ request: InstructionRequest) async throws -> String
     /// His Delete of an instruction (`delete_from_memory` on its id): a preview, then the write on its `confirm`.
     func deleteInstruction(_ id: String, said: String) async throws -> String
+    /// His tap on a Mac step: it opens on his Mac (`open_mac_step`).
+    func openMacStep(_ step: String) async throws -> String
+    /// His revoke of a paired app, after "Are you sure?" (`revoke_paired_app`).
+    func revokePairedApp(_ client: String, confirmed: Bool) async throws -> String
+    /// A thread basic set, or the last change undone (`change_design`).
+    func changeDesign(_ change: DesignChange) async throws -> String
+    /// One change of his own entry, his goals or what Life may keep (`change_directory_entry`).
+    func changeDirectoryEntry(_ change: DirectoryEntryChange) async throws -> String
+    func readRegisteredAgents() async throws -> String
+    func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String
 
     /// His answer, to the Life it was decided for (`origin`, `clientID`, a `PairedLife`'s) and no other.
     func answerDecision(
@@ -245,6 +255,29 @@ public struct MCPLifeAPI: LifeAPI {
         let preview = try await client.call("delete_from_memory", deletion)
         deletion.confirm = try JSONDecoder().decode(Preview.self, from: Data(preview.utf8)).confirm
         return try await client.call("delete_from_memory", deletion)
+    }
+
+    public func openMacStep(_ step: String) async throws -> String {
+        try await client.call("open_mac_step", ["step": step])
+    }
+    public func revokePairedApp(_ client: String, confirmed: Bool) async throws -> String {
+        struct Revoke: Encodable, Sendable {
+            let client: String
+            let confirmed: Bool
+        }
+        return try await self.client.call("revoke_paired_app", Revoke(client: client, confirmed: confirmed))
+    }
+    public func changeDesign(_ change: DesignChange) async throws -> String {
+        try await client.call("change_design", ["change": change])
+    }
+    public func changeDirectoryEntry(_ change: DirectoryEntryChange) async throws -> String {
+        try await client.call("change_directory_entry", change)
+    }
+    public func readRegisteredAgents() async throws -> String {
+        try await client.call("read_registered_agents", [String: String]())
+    }
+    public func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String {
+        try await client.call("change_registered_agent", change)
     }
 
     public func answerDecision(

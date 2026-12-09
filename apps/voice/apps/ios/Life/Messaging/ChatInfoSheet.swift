@@ -21,6 +21,13 @@ struct ChatInfoSheet: View {
             MessagingOutOfReach()
             if let chat = page.read.value?.chat {
                 content(chat)
+                if let ref = chat.ref {
+                    HowLifeHandles(
+                        title: "How Life handles \(chat.name)", own: ["channel:\(ref.key)"],
+                        reaching: Set(
+                            ["channel:\(ref.source)"] + [chat.person.map { "person:\($0)" }].compactMap(\.self)),
+                        name: chat.name)
+                }
             } else if life.isOutOfReach {
                 // Nothing read: the mark above says it once.
             } else if case .failed(let why) = page.read.phase {

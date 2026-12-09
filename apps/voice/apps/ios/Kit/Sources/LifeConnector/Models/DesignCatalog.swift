@@ -50,6 +50,34 @@ public struct DesignCatalog: Decodable, Equatable, Sendable, ParsedRead, NamesPa
         return definitions
     }()
 
+    /// One thread basic as his Settings' Text and spacing shows it: Life's words for it, its bounds or choices.
+    public struct BasicDefinition: Sendable, Hashable, Identifiable {
+        /// Its part of the page: a size, weight or line spacing of text; a gap; or his own messages' bubble.
+        public enum Group: Sendable, CaseIterable { case text, spacing, messages }
+
+        public var id: String { name }
+        public let name: String
+        public let description: String
+        public let `default`: String
+        public let min: Double?
+        public let max: Double?
+        public let choices: [String]?
+
+        public var group: Group {
+            if name.hasPrefix("owner.") { return .messages }
+            return [".size", ".weight", ".lineSpacing"].contains { name.hasSuffix($0) } ? .text : .spacing
+        }
+    }
+
+    /// Every basic this build draws, by name (so a part's size, weight and spacing sit together).
+    public static let basicDefinitions: [BasicDefinition] = definitions.keys.sorted().compactMap { name in
+        definitions[name].map {
+            BasicDefinition(
+                name: name, description: $0.description, default: $0.default, min: $0.min, max: $0.max,
+                choices: $0.choices)
+        }
+    }
+
     public static func cacheKey(clientID: String) -> String { "read_design_catalog-\(clientID)" }
 
     public static let builtIn = DesignCatalog(

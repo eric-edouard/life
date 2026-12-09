@@ -1,0 +1,1854 @@
+{
+  "agentPostRepos": ["example/notes", "example/site"],
+  "macSteps": [
+    {
+      "label": "AI sign-in",
+      "caption": "Lets Life build your memory and answer you",
+      "id": "ai",
+      "section": "ai",
+      "status": "waiting"
+    },
+    {
+      "label": "ElevenLabs key",
+      "caption": "Hears your voice when your Mac can't",
+      "id": "elevenlabs",
+      "section": "pendant",
+      "status": "needed"
+    },
+    {
+      "label": "Google sign-in",
+      "caption": "Connects your Gmail, Calendar, and Drive",
+      "id": "google",
+      "section": "sources",
+      "status": "needed"
+    },
+    {
+      "label": "Pair an app",
+      "caption": "Shows a code to connect another phone or app",
+      "id": "pair",
+      "section": "devicesAndPairing",
+      "status": "needed"
+    },
+    {
+      "label": "Web address",
+      "caption": "Lets you reach Life from anywhere",
+      "id": "reach",
+      "section": "devicesAndPairing",
+      "status": "needed"
+    },
+    {
+      "label": "Backup setup",
+      "caption": "Keeps an encrypted copy of your memory",
+      "id": "backup",
+      "section": "mac",
+      "status": "broken"
+    },
+    {
+      "label": "Full Disk Access",
+      "caption": "Reads your Messages, Notes, Mail, and WhatsApp",
+      "id": "permission:full_disk_access",
+      "section": "mac",
+      "status": "needed"
+    },
+    {
+      "label": "Accessibility",
+      "caption": "Lets Life react, reply, and edit in Messages",
+      "id": "permission:accessibility",
+      "section": "mac",
+      "status": "needed"
+    },
+    {
+      "label": "Calendars",
+      "caption": "Reads your schedule and saves appointments",
+      "id": "permission:calendars",
+      "section": "mac",
+      "status": "needed"
+    },
+    {
+      "label": "Contacts",
+      "caption": "Matches phone numbers and emails to people",
+      "id": "permission:contacts",
+      "section": "mac",
+      "status": "needed"
+    },
+    {
+      "label": "Photos",
+      "caption": "Lets Life describe photos for your memory",
+      "id": "permission:photos",
+      "section": "mac",
+      "status": "needed"
+    },
+    {
+      "caption": "Lets Life read chats and send approved drafts",
+      "id": "network:line",
+      "label": "LINE sign-in",
+      "section": "messaging",
+      "status": "needed"
+    },
+    {
+      "caption": "Lets Life read chats and send approved drafts",
+      "id": "network:instagram",
+      "label": "Instagram sign-in",
+      "section": "messaging",
+      "status": "needed"
+    },
+    {
+      "caption": "Lets Life read chats and send approved drafts",
+      "id": "network:messenger",
+      "label": "Messenger sign-in",
+      "section": "messaging",
+      "status": "needed"
+    },
+    {
+      "caption": "Lets Life read chats and send approved drafts",
+      "id": "network:telegram",
+      "label": "Telegram sign-in",
+      "section": "messaging",
+      "status": "needed"
+    },
+    {
+      "caption": "Lets Life read chats and send approved drafts",
+      "id": "network:linkedin",
+      "label": "LinkedIn sign-in",
+      "section": "messaging",
+      "status": "needed"
+    },
+    {
+      "caption": "Lets Life read chats and send approved drafts",
+      "id": "network:whatsapp",
+      "label": "WhatsApp sign-in",
+      "section": "messaging",
+      "status": "needed"
+    }
+  ],
+  "macStepWords": {
+    "button": "On your Mac",
+    "buttonCaption": "Opens on your Mac",
+    "statuses": {
+      "done": "Done",
+      "needed": "Not set up",
+      "waiting": "Waiting for your Mac",
+      "broken": "Stopped working"
+    }
+  },
+  "pairedApps": [
+    {
+      "client": "client-phone",
+      "name": "Life for iPhone",
+      "isPhone": true
+    },
+    {
+      "client": "client-desk",
+      "name": "Claude Code",
+      "agent": "agt_000000000001",
+      "isPhone": false
+    }
+  ],
+  "profile": {
+    "about": "The owner, in tests.",
+    "called": "Test",
+    "goals": [
+      {
+        "number": 1,
+        "projects": [],
+        "text": "Be well."
+      },
+      {
+        "number": 2,
+        "projects": [],
+        "text": "Ship the garden plan."
+      }
+    ],
+    "languages": ["en", "fr"],
+    "mayKeep": "Keep work and family; skip health details."
+  },
+  "sections": [
+    {
+      "id": "general",
+      "title": "General"
+    },
+    {
+      "id": "notifications",
+      "title": "Notifications"
+    },
+    {
+      "id": "messaging",
+      "title": "Messaging"
+    },
+    {
+      "id": "appearance",
+      "title": "Appearance"
+    },
+    {
+      "id": "todosAndCalendar",
+      "title": "To-dos and calendar"
+    },
+    {
+      "id": "payments",
+      "title": "Payments"
+    },
+    {
+      "id": "pendant",
+      "title": "Pendant and voice"
+    },
+    {
+      "id": "sources",
+      "title": "Sources"
+    },
+    {
+      "id": "ai",
+      "title": "AI"
+    },
+    {
+      "id": "agents",
+      "title": "Agents"
+    },
+    {
+      "id": "profile",
+      "title": "Profile"
+    },
+    {
+      "id": "devicesAndPairing",
+      "title": "Devices and pairing"
+    },
+    {
+      "id": "mac",
+      "title": "Mac"
+    },
+    {
+      "id": "developer",
+      "title": "Developer"
+    }
+  ],
+  "settings": [
+    {
+      "caption": "Days before a step is due",
+      "control": {
+        "kind": "stepper",
+        "max": 30,
+        "min": 0
+      },
+      "default": 3,
+      "info": {
+        "default": "3 days, giving you enough time to act without crowding your inbox early.",
+        "effect": "Raise it to 7 days to plan a week early, or lower it to 1 day to see only tomorrow's deadlines.",
+        "title": "Ask ahead",
+        "what": "How many days before a due date Life surfaces a step you owe in your inbox."
+      },
+      "isChanged": false,
+      "key": "preferences.askWithinDays",
+      "label": "Ask ahead",
+      "section": "general",
+      "unit": {
+        "isBefore": false,
+        "word": "days"
+      },
+      "value": 3
+    },
+    {
+      "caption": "Hours before Life acts on your promise",
+      "control": {
+        "kind": "stepper",
+        "max": 72,
+        "min": 0
+      },
+      "default": 3,
+      "info": {
+        "default": "3 hours, so quick tasks you do yourself never trigger unnecessary follow-ups.",
+        "effect": "Set it to 0 hours if you want help right away, or 24 hours if you prefer a full day to handle it yourself.",
+        "title": "Promise wait",
+        "what": "How long Life waits after you promise to do something before an agent steps in."
+      },
+      "isChanged": false,
+      "key": "preferences.ownPromiseWaitHours",
+      "label": "Promise wait",
+      "section": "general",
+      "unit": {
+        "isBefore": false,
+        "word": "hours"
+      },
+      "value": 3
+    },
+    {
+      "choices": [
+        {
+          "label": "Everything",
+          "value": "low"
+        },
+        {
+          "label": "Important",
+          "value": "medium"
+        },
+        {
+          "label": "Only the biggest",
+          "value": "high"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "medium",
+      "info": {
+        "default": "Important, so high-stakes items reach you while everyday errands wait silently.",
+        "effect": "Pick Only the biggest to keep minor errands quiet in your inbox, or Everything to get a push for every card that opens.",
+        "title": "Interrupt level",
+        "what": "The smallest matter importance allowed to send you a push notification."
+      },
+      "isChanged": false,
+      "key": "preferences.minInterruptImpact",
+      "label": "Interrupt level",
+      "section": "notifications",
+      "value": "medium"
+    },
+    {
+      "caption": "Hours before a deadline",
+      "control": {
+        "kind": "stepper",
+        "max": 48,
+        "min": 0
+      },
+      "default": 3,
+      "info": {
+        "default": "3 hours, so only genuinely pressing deadlines break through your Focus.",
+        "effect": "At 6 hours, a card due at 5 pm can break through Focus at 11 am. Set to 0 to disable deadline breakthroughs.",
+        "title": "Urgent window",
+        "what": "How close a deadline must be before a card breaks through as time-sensitive."
+      },
+      "isChanged": false,
+      "key": "preferences.urgentWithinHours",
+      "label": "Urgent window",
+      "section": "notifications",
+      "unit": {
+        "isBefore": false,
+        "word": "hours"
+      },
+      "value": 3
+    },
+    {
+      "choices": [
+        {
+          "label": "Off",
+          "value": 0
+        },
+        {
+          "label": "10 min",
+          "value": 10
+        },
+        {
+          "label": "15 min",
+          "value": 15
+        },
+        {
+          "label": "30 min",
+          "value": 30
+        },
+        {
+          "label": "60 min",
+          "value": 60
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": 15,
+      "info": {
+        "default": "15 min, catching stalled uploads early without nagging during short recordings.",
+        "effect": "If iOS pauses background uploads for longer than this window, you get a gentle nudge so recordings keep syncing.",
+        "title": "Open Life reminder",
+        "what": "Reminds you to open Life if pendant audio has been waiting to upload."
+      },
+      "isChanged": false,
+      "key": "openAppAfterMinutes",
+      "label": "Open Life reminder",
+      "section": "notifications",
+      "value": null
+    },
+    {
+      "choices": [
+        {
+          "label": "Off",
+          "value": 0
+        },
+        {
+          "label": "10%",
+          "value": 10
+        },
+        {
+          "label": "20%",
+          "value": 20
+        },
+        {
+          "label": "30%",
+          "value": 30
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": 20,
+      "info": {
+        "default": "20%, giving you time to plug in before your pendant stops recording.",
+        "effect": "Set it to 30% for earlier charging reminders, or Off if you prefer to check the battery yourself.",
+        "title": "Low battery alert",
+        "what": "Sends one notification on your phone when your pendant battery drops below this level."
+      },
+      "isChanged": false,
+      "key": "phone.pendantBatteryWarning",
+      "label": "Low battery alert",
+      "rules": ["typed"],
+      "section": "notifications",
+      "value": 20
+    },
+    {
+      "choices": [
+        {
+          "label": "Off",
+          "value": 0
+        },
+        {
+          "label": "70%",
+          "value": 70
+        },
+        {
+          "label": "80%",
+          "value": 80
+        },
+        {
+          "label": "90%",
+          "value": 90
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": 90,
+      "info": {
+        "default": "90%, alerting you only when storage is close to running out.",
+        "effect": "Lower it to 70% if you often go hours away from your phone and want earlier notice to sync.",
+        "title": "Full storage alert",
+        "what": "Notifies you when your pendant's internal storage fills past this threshold."
+      },
+      "isChanged": false,
+      "key": "phone.pendantStorageWarning",
+      "label": "Full storage alert",
+      "rules": ["typed"],
+      "section": "notifications",
+      "value": 90
+    },
+    {
+      "caption": "Mail requires both addresses below",
+      "choices": [
+        {
+          "label": "Mac",
+          "value": false
+        },
+        {
+          "label": "Mail",
+          "value": true
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": false,
+      "info": {
+        "default": "Mac, so nothing leaves your Mac unless you configure email delivery.",
+        "effect": "Choose Mail to receive them in your inbox when away from your desk, or Mac to keep them as local notifications.",
+        "note": "Mail sends report summaries through your email provider.",
+        "title": "Mac alerts",
+        "what": "Chooses where Life sends nightly reports and system health alerts."
+      },
+      "isChanged": true,
+      "key": "mail",
+      "label": "Mac alerts",
+      "rules": ["leaves"],
+      "section": "notifications",
+      "value": true
+    },
+    {
+      "control": {
+        "kind": "text"
+      },
+      "default": null,
+      "info": {
+        "default": "Not set, because Mac alerts stay local until you turn on Mail.",
+        "effect": "Must match a verified domain on your mail key, such as alerts@yourdomain.com, or outgoing alerts will be rejected.",
+        "note": "Needs a matching domain on your Mail key.",
+        "title": "Mail from",
+        "what": "The sender address Life uses when emailing your nightly reports and alerts."
+      },
+      "isChanged": true,
+      "key": "mail.from",
+      "label": "Mail from",
+      "rules": ["leaves"],
+      "section": "notifications",
+      "value": "alerts@life.example.test"
+    },
+    {
+      "control": {
+        "kind": "text"
+      },
+      "default": null,
+      "info": {
+        "default": "Not set, because Mac alerts stay local until you turn on Mail.",
+        "effect": "Changing it redirects future reports and failure alerts to the new inbox right away.",
+        "note": "Sending mail shares report text with your email provider.",
+        "title": "Mail to",
+        "what": "The email address that receives Life's nightly reports and urgent Mac health alerts."
+      },
+      "isChanged": true,
+      "key": "mail.to",
+      "label": "Mail to",
+      "rules": ["leaves"],
+      "section": "notifications",
+      "value": "owner@example.test"
+    },
+    {
+      "choices": [
+        {
+          "label": "Chat",
+          "value": "chat"
+        },
+        {
+          "label": "Person",
+          "value": "person"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "chat",
+      "info": {
+        "default": "Chat, so each app's conversation keeps its own row.",
+        "effect": "Pick Person to see someone's WhatsApp, Telegram and iMessage chats with you as one row and one page. Groups always keep their own row.",
+        "title": "Show chats by",
+        "what": "How Messaging lists your chats: one row per chat, or one row per person."
+      },
+      "isChanged": false,
+      "key": "phone.messagingRows",
+      "label": "Show chats by",
+      "rules": ["typed"],
+      "section": "messaging",
+      "value": "chat"
+    },
+    {
+      "caption": "Let people see when you read their messages in Life",
+      "control": {
+        "kind": "page"
+      },
+      "default": {},
+      "info": {
+        "default": "Off for every network, so you can open and read chats in Life privately without marking them read.",
+        "effect": "While a network is off, opening a chat in Life never marks it read on that network, and nothing else changes. Turning a network on sends read receipts there whenever you open a chat in Life.",
+        "note": "Only applies where the network supports read receipts.",
+        "title": "Read receipts",
+        "what": "Whether Life sends read receipts when you open a chat, letting the other person see you read their messages."
+      },
+      "isChanged": false,
+      "key": "messaging.readReceipts",
+      "label": "Read receipts",
+      "rules": ["phone"],
+      "section": "messaging",
+      "value": {}
+    },
+    {
+      "caption": "Let people see when you are typing a reply in Life",
+      "control": {
+        "kind": "page"
+      },
+      "default": {},
+      "info": {
+        "default": "Off for every network, so you can draft replies in Life privately without showing when you are typing.",
+        "effect": "While a network is off, writing a reply in Life never shows a typing indicator on that network, and nothing else changes. Turning a network on shows \"typing\u2026\" to the other person while you write.",
+        "title": "Typing indicators",
+        "what": "Whether Life shows \"typing\u2026\" to the other person while you write a reply in Life."
+      },
+      "isChanged": false,
+      "key": "messaging.typing",
+      "label": "Typing indicators",
+      "rules": ["phone"],
+      "section": "messaging",
+      "value": {}
+    },
+    {
+      "choices": [
+        {
+          "label": "Auto",
+          "value": "auto"
+        },
+        {
+          "label": "Dark",
+          "value": "dark"
+        },
+        {
+          "label": "Light",
+          "value": "light"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "auto",
+      "info": {
+        "default": "Auto, so Life matches your phone's light and dark look automatically.",
+        "effect": "Pick Dark or Light to keep one look, or Auto to follow your phone's setting. Your choice is saved on your Mac so a new phone gets the same look.",
+        "title": "Theme",
+        "what": "Sets the light or dark look of Life on this phone."
+      },
+      "isChanged": false,
+      "key": "phone.appearance",
+      "label": "Theme",
+      "rules": ["typed"],
+      "section": "appearance",
+      "value": "auto"
+    },
+    {
+      "control": {
+        "kind": "page"
+      },
+      "default": null,
+      "info": {
+        "default": "Off until you pick a list or connect a Google account.",
+        "effect": "Pick Reminders for Apple Reminders or Google for Google Tasks. Off stops Life from creating or ticking off tasks.",
+        "note": "Google syncs task titles with your Google account and needs Google sign-in on your Mac.",
+        "title": "To-do list",
+        "what": "The one task app Life reads from and writes your to-dos to."
+      },
+      "isChanged": true,
+      "key": "todoList",
+      "label": "To-do list",
+      "rules": ["leaves"],
+      "section": "todosAndCalendar",
+      "value": {
+        "backend": "reminders"
+      }
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off, so nothing appears on your to-do list without your tap.",
+        "effect": "When on, saying you need to buy milk adds it automatically. When off, Life asks on a card first.",
+        "title": "Auto-add to-dos",
+        "what": "Lets Life add to-dos you mention aloud directly to your to-do list without asking first."
+      },
+      "isChanged": false,
+      "key": "autoAdd",
+      "label": "Auto-add to-dos",
+      "section": "todosAndCalendar",
+      "value": false
+    },
+    {
+      "control": {
+        "kind": "stepper",
+        "max": 20,
+        "min": 0
+      },
+      "default": 3,
+      "info": {
+        "default": "3 per day, preventing a busy conversation from flooding your task list.",
+        "effect": "Once reached, extra items wait for your approval. Set to 0 to pause auto-adding without turning it off.",
+        "title": "Daily limit",
+        "what": "The maximum number of to-dos Life may auto-add in a single day."
+      },
+      "isChanged": false,
+      "key": "preferences.autoAddDaily",
+      "label": "Daily limit",
+      "section": "todosAndCalendar",
+      "unit": {
+        "isBefore": false,
+        "word": "per day"
+      },
+      "value": 3
+    },
+    {
+      "control": {
+        "kind": "page"
+      },
+      "default": null,
+      "info": {
+        "default": "Your main Life or connected Google calendar, so events stay easy to spot.",
+        "effect": "Changing it puts future Life appointments on that calendar instead. Existing events stay where they were created.",
+        "title": "Appointments calendar",
+        "what": "The calendar where Life saves new appointments it catches from your conversations."
+      },
+      "isChanged": false,
+      "key": "appointmentsCalendar",
+      "label": "Appointments calendar",
+      "rules": ["leaves"],
+      "section": "todosAndCalendar",
+      "value": null
+    },
+    {
+      "choices": [
+        {
+          "label": "Off",
+          "value": 0
+        },
+        {
+          "label": "10 min",
+          "value": 10
+        },
+        {
+          "label": "30 min",
+          "value": 30
+        },
+        {
+          "label": "60 min",
+          "value": 60
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": 30,
+      "info": {
+        "default": "30 min, giving you a comfortable heads-up before an event starts.",
+        "effect": "Pick 10 min for a short nudge before meetings, 60 min for travel time, or Off for no alarm.",
+        "title": "Appointment alarm",
+        "what": "The calendar alert added to each appointment Life creates."
+      },
+      "isChanged": false,
+      "key": "preferences.calendarReminderMinutes",
+      "label": "Appointment alarm",
+      "section": "todosAndCalendar",
+      "value": 30
+    },
+    {
+      "control": {
+        "kind": "page"
+      },
+      "default": null,
+      "info": {
+        "default": "Off, so Life never writes past history into your calendar unless you ask.",
+        "effect": "Pick a dedicated calendar to browse past days in your calendar app, or leave it unset to keep your calendar untouched.",
+        "note": "Using a cloud calendar shares day summaries with that calendar provider.",
+        "title": "Past days calendar",
+        "what": "A calendar where Life writes a quiet timeline of your past conversations and places."
+      },
+      "isChanged": false,
+      "key": "pastCalendar",
+      "label": "Past days calendar",
+      "rules": ["leaves"],
+      "section": "todosAndCalendar",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "page"
+      },
+      "default": null,
+      "info": {
+        "default": "Ask each time, so Life never assumes which app you want to pay from.",
+        "effect": "For example, link EUR to Revolut or THB to your bank app so payment cards open the right app in one tap.",
+        "title": "Pay with",
+        "what": "Your preferred payment app for each currency when Life prepares a payment card."
+      },
+      "isChanged": false,
+      "key": "payments.payWith",
+      "label": "Pay with",
+      "section": "payments",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off, so Life reads no bank or spending history until you connect one.",
+        "effect": "When set, Life can confirm when a bill or transfer clears and match spending to your matters.",
+        "note": "Read locally on your Mac.",
+        "title": "Payments source",
+        "what": "Connects Life to your local payment tracker so it can see booked transactions."
+      },
+      "isChanged": false,
+      "key": "payments.backend",
+      "label": "Payments source",
+      "section": "payments",
+      "value": false
+    },
+    {
+      "caption": "Sends when the pendant connects",
+      "choices": [
+        {
+          "label": "Dim",
+          "value": 10
+        },
+        {
+          "label": "Low",
+          "value": 35
+        },
+        {
+          "label": "Medium",
+          "value": 65
+        },
+        {
+          "label": "Bright",
+          "value": 100
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": 65,
+      "info": {
+        "default": "65, easy to notice without being distracting.",
+        "effect": "Lower to 10 for a discreet glow in dim rooms, or raise to 100 to spot it outdoors. Applies on next connect.",
+        "note": "Limitless pendants only. There is no Off level.",
+        "title": "Pendant light",
+        "what": "Brightness of the indicator light on a Limitless pendant."
+      },
+      "isChanged": false,
+      "key": "phone.pendantLight",
+      "label": "Pendant light",
+      "rules": ["typed"],
+      "section": "pendant",
+      "value": 65
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off, assuming you may pair a pendant. You can switch this back anytime.",
+        "effect": "Hides pendant controls and alerts while keeping Ask Life, dictation, and all your other sources working normally.",
+        "title": "No pendant",
+        "what": "Tells Life you are using the app without a wearable pendant."
+      },
+      "isChanged": false,
+      "key": "phone.noPendant",
+      "label": "No pendant",
+      "rules": ["typed"],
+      "section": "pendant",
+      "value": false
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off until you turn it on, which asks for Bluetooth permission. Kept on your Mac, so your choice survives reinstalling the app.",
+        "effect": "When on, syncing runs in the background and starts again by itself after your phone restarts. When off, syncing stops until you turn it back on.",
+        "title": "Pendant sync",
+        "what": "Syncs recordings from your Omi pendant over Bluetooth in the background."
+      },
+      "isChanged": false,
+      "key": "phone.androidSyncOn",
+      "label": "Pendant sync",
+      "rules": ["typed"],
+      "section": "pendant",
+      "value": false
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On, so new conversations enter your memory automatically.",
+        "effect": "When off, your pendant still syncs audio to your Mac, but recordings wait untranscribed until you turn this back on.",
+        "note": "Sends audio to your transcription service and uses transcription quota.",
+        "title": "Transcribe audio",
+        "what": "Sends recorded pendant audio to be turned into searchable text."
+      },
+      "isChanged": false,
+      "key": "transcription",
+      "label": "Transcribe audio",
+      "rules": ["leaves"],
+      "section": "pendant",
+      "value": null
+    },
+    {
+      "choices": [
+        {
+          "label": "On your Mac",
+          "value": "mac"
+        },
+        {
+          "label": "Instant",
+          "value": "instant"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "mac",
+      "info": {
+        "default": "On your Mac, so dictated audio stays private and costs nothing extra.",
+        "effect": "On your Mac waits for a brief pause and transcribes privately on your Mac. Instant streams words live as you speak.",
+        "note": "Instant sends live voice audio to ElevenLabs.",
+        "title": "Dictation",
+        "what": "Chooses how Life transcribes when you dictate into the Ask Life field."
+      },
+      "isChanged": false,
+      "key": "dictationHeard",
+      "label": "Dictation",
+      "rules": ["leaves"],
+      "section": "pendant",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "list"
+      },
+      "default": [],
+      "info": {
+        "default": "Empty, relying on standard speech recognition and your contacts.",
+        "effect": "Adding a product name or unusual place helps transcripts get it right the first time. People in your directory are included automatically.",
+        "title": "Vocabulary",
+        "what": "Up to 100 custom words, acronyms, or names you want the transcriber to spell accurately."
+      },
+      "isChanged": false,
+      "key": "vocabulary",
+      "label": "Vocabulary",
+      "section": "pendant",
+      "unit": {
+        "isBefore": false,
+        "word": "words"
+      },
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On, running locally on your Mac so transcripts show who spoke.",
+        "effect": "When on, Life labels who said what automatically. When off, recordings keep generic speaker labels.",
+        "title": "Speaker recognition",
+        "what": "Matches familiar voices in your recordings to people you have already named."
+      },
+      "isChanged": false,
+      "key": "voice.speakers",
+      "label": "Speaker recognition",
+      "section": "pendant",
+      "value": true
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off, so unnamed voices stay unlabeled unless you turn guesses on.",
+        "effect": "When on, Life infers likely matches from names and topics mentioned. When off, only voices you explicitly named are identified.",
+        "title": "Voice naming",
+        "what": "Lets Life guess who an unnamed speaker might be during its nightly run using context."
+      },
+      "isChanged": false,
+      "key": "voiceNaming",
+      "label": "Voice naming",
+      "section": "pendant",
+      "value": false
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off, keeping transcripts clean until you confirm a voice.",
+        "effect": "Turn on to spot and correct Life's guesses easily, or keep off to show only confirmed speakers.",
+        "title": "Show voice guesses",
+        "what": "Displays unconfirmed speaker guesses as \"probably Name\" in your transcripts."
+      },
+      "isChanged": false,
+      "key": "voiceGuessesShown",
+      "label": "Show voice guesses",
+      "section": "pendant",
+      "value": false
+    },
+    {
+      "choices": [
+        {
+          "label": "Pendant",
+          "value": "voice"
+        },
+        {
+          "label": "LINE",
+          "value": "line"
+        },
+        {
+          "label": "Instagram",
+          "value": "instagram"
+        },
+        {
+          "label": "Messenger",
+          "value": "messenger"
+        },
+        {
+          "label": "LinkedIn",
+          "value": "linkedin"
+        },
+        {
+          "label": "Telegram",
+          "value": "telegram"
+        },
+        {
+          "label": "WhatsApp",
+          "value": "whatsapp"
+        },
+        {
+          "label": "iMessage",
+          "value": "imessage"
+        },
+        {
+          "label": "Phone & FaceTime",
+          "value": "phone"
+        },
+        {
+          "label": "Apple Mail",
+          "value": "mail"
+        },
+        {
+          "label": "Gmail",
+          "value": "gmail"
+        },
+        {
+          "label": "GitHub",
+          "value": "github"
+        },
+        {
+          "label": "Git",
+          "value": "git"
+        },
+        {
+          "label": "Screen Time",
+          "value": "screen"
+        },
+        {
+          "label": "Apple Health",
+          "value": "apple-health"
+        },
+        {
+          "label": "Apple Photos",
+          "value": "photos"
+        },
+        {
+          "label": "Apple Notes",
+          "value": "notes"
+        },
+        {
+          "label": "Claude",
+          "value": "claude"
+        },
+        {
+          "label": "ChatGPT",
+          "value": "chatgpt"
+        },
+        {
+          "label": "Told Life",
+          "value": "told-life"
+        },
+        {
+          "label": "Agent reports",
+          "value": "agent"
+        }
+      ],
+      "control": {
+        "kind": "multi",
+        "options": [
+          "voice",
+          "line",
+          "instagram",
+          "messenger",
+          "linkedin",
+          "telegram",
+          "whatsapp",
+          "imessage",
+          "phone",
+          "mail",
+          "gmail",
+          "github",
+          "git",
+          "screen",
+          "apple-health",
+          "photos",
+          "notes",
+          "claude",
+          "chatgpt",
+          "told-life",
+          "agent"
+        ]
+      },
+      "default": [],
+      "info": {
+        "default": "Starts with Ask Life and agents only; other sources turn on as you connect them.",
+        "effect": "Turning a source off stops Life from reading new items from it while keeping what is already in your memory.",
+        "note": "Turning on a new source widens what your AI provider reads.",
+        "title": "Enabled sources",
+        "what": "Choose which apps and services Life reads into your memory."
+      },
+      "isChanged": true,
+      "key": "sources",
+      "label": "Enabled sources",
+      "rules": ["leaves"],
+      "section": "sources",
+      "unit": {
+        "isBefore": false,
+        "word": "sources"
+      },
+      "value": [
+        "voice",
+        "imessage",
+        "whatsapp",
+        "line",
+        "mail",
+        "notes",
+        "claude",
+        "chatgpt",
+        "told-life",
+        "agent",
+        "git"
+      ]
+    },
+    {
+      "control": {
+        "kind": "date"
+      },
+      "default": null,
+      "info": {
+        "default": "3 months back, balancing useful context with speed and cost.",
+        "effect": "Moving the date earlier triggers a backfill of older history. Moving it forward skips older items not yet read.",
+        "note": "Reading older history uses AI quota; Life asks you to confirm before starting.",
+        "title": "History start",
+        "what": "How far back Life reads past messages, emails, and notes into memory."
+      },
+      "isChanged": false,
+      "key": "backfillFrom",
+      "label": "History start",
+      "rules": ["confirm"],
+      "section": "sources",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "date"
+      },
+      "default": null,
+      "info": {
+        "default": "The day you turned Photos on, so Life does not scan your entire photo library at once.",
+        "effect": "Photos taken before this date are skipped. Move it earlier to include older trips or receipts.",
+        "title": "Photo descriptions",
+        "what": "The earliest date from which Life describes photos in Apple Photos for your memory."
+      },
+      "isChanged": false,
+      "key": "describePhotos.from",
+      "label": "Photo descriptions",
+      "section": "sources",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "page"
+      },
+      "default": null,
+      "info": {
+        "default": "None, showing raw device names until you label them.",
+        "effect": "Replaces cryptic hardware identifiers with names like Work Mac or iPhone in your daily summaries.",
+        "title": "Device names",
+        "what": "Friendly labels for your devices in Screen Time reports."
+      },
+      "isChanged": false,
+      "key": "deviceNames",
+      "label": "Device names",
+      "section": "sources",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "list"
+      },
+      "default": [],
+      "info": {
+        "default": "None, so all incoming mail is treated as ordinary messages.",
+        "effect": "Mail from these senders is read as agent updates instead of personal messages from friends or colleagues.",
+        "title": "Agent report mail",
+        "what": "Email addresses whose messages Life treats as reports from your external agents."
+      },
+      "isChanged": true,
+      "key": "agentReportSenders",
+      "label": "Agent report mail",
+      "section": "sources",
+      "unit": {
+        "isBefore": false,
+        "word": "senders"
+      },
+      "value": ["alerts@agents.example.test"]
+    },
+    {
+      "choices": [
+        {
+          "label": "Claude",
+          "value": "claude"
+        },
+        {
+          "label": "Codex",
+          "value": "codex"
+        },
+        {
+          "label": "allmodels.io",
+          "value": "allmodels"
+        },
+        {
+          "label": "OpenRouter",
+          "value": "openrouter"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "claude",
+      "info": {
+        "default": "Claude, matching Life's primary setup.",
+        "effect": "Switching providers changes which subscription or key runs future memory and chat turns immediately.",
+        "note": "Your selected provider reads the content from your enabled sources.",
+        "title": "Provider",
+        "what": "The AI service that builds your memory, powers Ask Life, and handles voice AI."
+      },
+      "isChanged": false,
+      "key": "engine",
+      "label": "Provider",
+      "macStep": {
+        "id": "ai",
+        "status": "waiting"
+      },
+      "rules": ["leaves"],
+      "section": "ai",
+      "value": "claude"
+    },
+    {
+      "control": {
+        "kind": "number",
+        "max": 100000,
+        "min": 0
+      },
+      "default": null,
+      "info": {
+        "default": "Off, with no spending cap unless you set one.",
+        "effect": "When spending reaches this cap, Life pauses background runs and notifies you with a card to raise it.",
+        "note": "Applies to billed API usage and paid web searches.",
+        "title": "Monthly limit",
+        "what": "A monthly dollar cap on billed AI usage across memory and agents."
+      },
+      "isChanged": true,
+      "key": "budget.monthlyUsd",
+      "label": "Monthly limit",
+      "section": "ai",
+      "unit": {
+        "isBefore": true,
+        "word": "$"
+      },
+      "value": 25
+    },
+    {
+      "choices": [
+        {
+          "label": "Same as AI",
+          "value": null
+        },
+        {
+          "label": "Claude",
+          "value": "claude"
+        },
+        {
+          "label": "Codex",
+          "value": "codex"
+        },
+        {
+          "label": "allmodels.io",
+          "value": "allmodels"
+        },
+        {
+          "label": "OpenRouter",
+          "value": "openrouter"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": null,
+      "hasLiveDefault": true,
+      "info": {
+        "default": "Same as AI, so everything follows your main provider choice.",
+        "effect": "Pick a separate provider if you want heavy history backfills to draw from a different quota than daily use.",
+        "note": "Backfills send historical messages and notes to the chosen provider.",
+        "title": "Backfill provider",
+        "what": "The AI provider used when importing and reading older history."
+      },
+      "isChanged": false,
+      "key": "backfillEngine",
+      "label": "Backfill provider",
+      "rules": ["leaves"],
+      "section": "ai",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "text"
+      },
+      "default": "English",
+      "info": {
+        "default": "English, or your Mac's language at first setup.",
+        "effect": "Changing it writes future summaries in the new language while keeping original quotes as spoken.",
+        "title": "Memory language",
+        "what": "The language Life writes your memory summaries, pages, and translations into."
+      },
+      "isChanged": false,
+      "key": "memoryLanguage",
+      "label": "Memory language",
+      "rules": ["confirm"],
+      "section": "ai",
+      "value": "English"
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off until you complete AI setup on your Mac.",
+        "effect": "When off, no background agent wakes up or works on matters, while your memory keeps recording as usual.",
+        "title": "Run agents",
+        "what": "Turns Life's background agent runner on or off."
+      },
+      "isChanged": false,
+      "key": "desk",
+      "label": "Run agents",
+      "section": "agents",
+      "value": false
+    },
+    {
+      "choices": [
+        {
+          "label": "Follows AI",
+          "value": null
+        },
+        {
+          "label": "Claude",
+          "value": "claude"
+        },
+        {
+          "label": "Codex",
+          "value": "codex"
+        },
+        {
+          "label": "Pi",
+          "value": "pi"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": null,
+      "hasLiveDefault": true,
+      "info": {
+        "default": "Follows AI, so changing your AI provider updates new agents automatically.",
+        "effect": "Pick a specific runtime to pin all new agents there, or leave it on Follows AI to track your main provider.",
+        "note": "Agents send workspace and context data to their chosen runtime's provider.",
+        "title": "Default runtime",
+        "what": "The default program new registered agents run in."
+      },
+      "isChanged": false,
+      "key": "desk.defaultRuntime",
+      "label": "Default runtime",
+      "rules": ["leaves"],
+      "section": "agents",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "page"
+      },
+      "default": null,
+      "hasLiveDefault": true,
+      "info": {
+        "default": "Follows default, so every role uses your Default runtime.",
+        "effect": "For example, run coding workers on one runtime while keeping research or everyday roles on another.",
+        "title": "Runtime per role",
+        "what": "Overrides the runtime for specific standing agent roles."
+      },
+      "isChanged": false,
+      "key": "desk.roleRuntimes",
+      "label": "Runtime per role",
+      "rules": ["leaves"],
+      "section": "agents",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "page"
+      },
+      "default": {},
+      "info": {
+        "default": "Each runtime's standard balanced model and effort.",
+        "effect": "Higher effort improves hard tasks at higher cost and latency; lower effort makes quick tasks faster.",
+        "title": "Models and effort",
+        "what": "Sets the preferred model and reasoning effort for each runtime."
+      },
+      "isChanged": false,
+      "key": "desk.runtimes",
+      "label": "Models and effort",
+      "rules": ["leaves"],
+      "section": "agents",
+      "value": {}
+    },
+    {
+      "choices": [
+        {
+          "label": "Brave Search",
+          "value": "brave"
+        },
+        {
+          "label": "Perplexity",
+          "value": "perplexity-search"
+        },
+        {
+          "label": "SerpApi",
+          "value": "serpapi"
+        },
+        {
+          "label": "Serper",
+          "value": "serper"
+        },
+        {
+          "label": "Tavily",
+          "value": "tavily"
+        }
+      ],
+      "control": {
+        "kind": "multi",
+        "options": ["brave", "perplexity-search", "serpapi", "serper", "tavily"]
+      },
+      "default": null,
+      "hasLiveDefault": true,
+      "info": {
+        "default": "Built-in order across your configured search providers.",
+        "effect": "Put your preferred search provider first; if it fails or hits a limit, Life automatically tries the next one.",
+        "note": "Search queries leave your Mac to the chosen provider and may incur search fees.",
+        "title": "Web search order",
+        "what": "The fallback order Life uses when an agent searches the web."
+      },
+      "isChanged": false,
+      "key": "desk.webSearch",
+      "label": "Web search order",
+      "rules": ["leaves"],
+      "section": "agents",
+      "unit": {
+        "isBefore": false,
+        "word": "providers"
+      },
+      "value": null
+    },
+    {
+      "caption": "Full folder path",
+      "control": {
+        "kind": "text"
+      },
+      "default": null,
+      "info": {
+        "default": "Not set, so agents keep their notes in Life's internal folder and nothing is committed.",
+        "effect": "After every turn, Life saves agent notes and commits them inside that folder. Changing the path asks you to confirm first.",
+        "title": "Agent notes folder",
+        "what": "The full path to a git folder on your Mac where agents keep their home and each task's notes."
+      },
+      "isChanged": false,
+      "key": "desk.agentsRepo",
+      "label": "Agent notes folder",
+      "rules": ["leaves"],
+      "section": "agents",
+      "value": null
+    },
+    {
+      "caption": "Never read into memory",
+      "control": {
+        "kind": "text"
+      },
+      "default": null,
+      "info": {
+        "default": "Not set, so coding agents have no shared folder to open project repositories from.",
+        "effect": "When a coding agent works on a project, it starts in its own working copy of the matching repository inside this folder. Life never reads this folder into memory, and changing the path asks you to confirm first.",
+        "title": "Code repos folder",
+        "what": "The folder on your Mac holding your code repositories. Paths starting with ~/ are allowed."
+      },
+      "isChanged": true,
+      "key": "reposFolder",
+      "label": "Code repos folder",
+      "rules": ["leaves"],
+      "section": "agents",
+      "value": "~/Work"
+    },
+    {
+      "control": {
+        "kind": "text"
+      },
+      "default": "/Applications/Claude.app",
+      "info": {
+        "default": "/Applications/Claude.app, the standard Mac Applications folder.",
+        "effect": "Change this if Claude lives outside your Applications folder or if you want sessions to open in a different Claude app.",
+        "title": "Claude app",
+        "what": "The path to the Claude app on your Mac that opens when you tap Continue on your Mac for a Claude agent session."
+      },
+      "isChanged": false,
+      "key": "desk.claudeApp",
+      "label": "Claude app",
+      "rules": ["leaves"],
+      "section": "agents",
+      "value": "/Applications/Claude.app"
+    },
+    {
+      "caption": "Folder and expected account",
+      "control": {
+        "kind": "page"
+      },
+      "default": null,
+      "hasLiveDefault": true,
+      "info": {
+        "default": "Claude Code's default login on your Mac.",
+        "effect": "Keeps your agents pinned to one account. If that login is signed out or switched to another account, no Claude agent starts.",
+        "note": "Needs your Mac to sign in or switch accounts.",
+        "title": "Claude login",
+        "what": "The Claude Code login folder and the account it must be signed into for your agents' Claude sessions."
+      },
+      "isChanged": false,
+      "key": "desk.claudeLogin",
+      "label": "Claude login",
+      "rules": ["leaves"],
+      "section": "agents",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off, so Life builds only your core memory and matters until you turn this on.",
+        "effect": "Turn on to keep your views and health notes updated on your pages. Turn off to stop updating those sections without deleting your memory.",
+        "note": "Sends memory context to your AI provider and uses extra AI quota.",
+        "title": "About me",
+        "what": "Adds Views and Health sections about you to people pages built from your memory."
+      },
+      "isChanged": false,
+      "key": "personal.aboutMe",
+      "label": "About me",
+      "section": "profile",
+      "value": false
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off, keeping people pages focused on facts and events until you turn this on.",
+        "effect": "Turn on to add personality and recurring patterns to people pages. Turn off to stop updating them without deleting your memory.",
+        "note": "Sends memory context to your AI provider and uses extra AI quota.",
+        "title": "Personas",
+        "what": "Lets Life write what each person is like and what patterns repeat between you and them."
+      },
+      "isChanged": false,
+      "key": "personal.personas",
+      "label": "Personas",
+      "section": "profile",
+      "value": false
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off, so Life skips relationship summaries until you turn this on.",
+        "effect": "Turn on to keep a running summary of where things stand with close contacts. Turn off to stop updating it without deleting your memory.",
+        "note": "Sends memory context to your AI provider and uses extra AI quota.",
+        "title": "Relationships",
+        "what": "Adds a Between us section to the pages of people close to you."
+      },
+      "isChanged": false,
+      "key": "personal.relationships",
+      "label": "Relationships",
+      "section": "profile",
+      "value": false
+    },
+    {
+      "caption": "Starting month, or off",
+      "control": {
+        "kind": "page"
+      },
+      "default": null,
+      "info": {
+        "default": "Off, so Life writes no monthly histories until you pick a starting month.",
+        "effect": "Pick a starting month to build month by month timelines from then onward, or set it to Off to stop nightly updates without deleting your memory.",
+        "note": "Sends memory context to your AI provider and uses extra AI quota.",
+        "title": "Monthly histories",
+        "what": "Sets the starting month from which Life writes a monthly history each night for everyone who has a page."
+      },
+      "isChanged": false,
+      "key": "personal.histories",
+      "label": "Monthly histories",
+      "section": "profile",
+      "value": null
+    },
+    {
+      "caption": "Turning off disconnects your phone until turned back on from your Mac",
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On, so your iPhone can reach Life whenever your Mac is awake.",
+        "effect": "Turning it off immediately cuts off all phones and paired apps until you re-enable it directly on your Mac.",
+        "title": "Connector",
+        "what": "The server on your Mac that lets this phone and paired apps talk to Life."
+      },
+      "isChanged": false,
+      "key": "connector",
+      "label": "Connector",
+      "rules": ["typed", "confirm"],
+      "section": "devicesAndPairing",
+      "value": true
+    },
+    {
+      "control": {
+        "kind": "text"
+      },
+      "default": null,
+      "info": {
+        "default": "Off, keeping Life reachable only on your local network until you set up the tunnel.",
+        "effect": "When on, an encrypted tunnel keeps Ask Life, cards, and sync working anywhere. Turn off to allow local network access only.",
+        "note": "Turning on needs your Mac. Traffic stays end-to-end encrypted.",
+        "title": "Remote access",
+        "what": "Lets your phone reach Life on your Mac when you are away from home Wi-Fi."
+      },
+      "isChanged": true,
+      "key": "connector.origin",
+      "label": "Remote access",
+      "macStep": {
+        "id": "reach",
+        "status": "needed"
+      },
+      "rules": ["leaves"],
+      "section": "devicesAndPairing",
+      "value": "https://life.example.test"
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On, so Life stays up to date with fixes and improvements.",
+        "effect": "When on, Life checks for new versions and installs them. When off, it stops checking. Changes apply the next time Life opens on your Mac.",
+        "note": "Checking asks Life's release server for the latest version. None of your data leaves your Mac.",
+        "title": "Update checks",
+        "what": "Lets Life check for updates and install them automatically."
+      },
+      "isChanged": false,
+      "key": "updateChecks",
+      "label": "Update checks",
+      "section": "mac",
+      "value": true
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On, turned on during setup so Life stays running in the background.",
+        "effect": "When on, recording, memory, and your phone's connection keep running on their own. When off, you need to open Life yourself on your Mac.",
+        "title": "Open at login",
+        "what": "Opens Life automatically when you log in to your Mac."
+      },
+      "isChanged": false,
+      "key": "openAtLogin",
+      "label": "Open at login",
+      "section": "mac",
+      "value": true
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off until you configure a backup destination and password on your Mac.",
+        "effect": "Shows when the last backup finished and lets you toggle scheduled backups or set your backup password on your Mac.",
+        "note": "Setting or changing the backup password needs your Mac.",
+        "title": "Backup",
+        "what": "Encrypted snapshots of your memory, settings, and voice recordings."
+      },
+      "isChanged": true,
+      "key": "backup",
+      "label": "Backup",
+      "macStep": {
+        "id": "backup",
+        "status": "broken"
+      },
+      "section": "mac",
+      "value": true
+    },
+    {
+      "control": {
+        "kind": "stepper",
+        "max": 600,
+        "min": 0
+      },
+      "default": 60,
+      "info": {
+        "default": "60 seconds, grouping quick back-to-back messages into one wake.",
+        "effect": "Raise it if rapid bursts of messages wake agents too early; set to 0 seconds to wake immediately.",
+        "title": "Agent wake delay",
+        "what": "How long new events must stay quiet before waking a waiting agent."
+      },
+      "isChanged": false,
+      "key": "preferences.wakeSettleSeconds",
+      "label": "Agent wake delay",
+      "rules": ["developer"],
+      "section": "developer",
+      "unit": {
+        "isBefore": false,
+        "word": "seconds"
+      },
+      "value": 60
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off, avoiding duplicate AI calls on every recording.",
+        "effect": "Normally unnecessary because Life writes its own memory summaries. Turn on only when testing the voice server standalone.",
+        "note": "Uses extra AI quota when turned on.",
+        "title": "Voice summaries",
+        "what": "Enables the voice server's own built-in titles and summaries for recordings."
+      },
+      "isChanged": false,
+      "key": "voice.ai",
+      "label": "Voice summaries",
+      "rules": ["developer", "leaves"],
+      "section": "developer",
+      "value": null
+    },
+    {
+      "choices": [
+        {
+          "label": "Cloud Scribe",
+          "value": "scribe"
+        },
+        {
+          "label": "Local, Thai Scribe",
+          "value": "speech"
+        },
+        {
+          "label": "Local only",
+          "value": "local"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": null,
+      "hasLiveDefault": true,
+      "info": {
+        "default": "Follow spoken languages, letting Life choose the best fit automatically.",
+        "effect": "Useful for testing local transcription versus cloud Scribe. Clearing the pin restores automatic language matching.",
+        "title": "Transcriber",
+        "what": "Pins a specific transcription backend instead of picking one automatically from your spoken languages."
+      },
+      "isChanged": false,
+      "key": "voice.transcriber",
+      "label": "Transcriber",
+      "rules": ["developer", "leaves"],
+      "section": "developer",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "text"
+      },
+      "default": null,
+      "hasLiveDefault": true,
+      "info": {
+        "default": "Default local address managed by Life on your Mac.",
+        "effect": "Change this only if you run a custom voice server build on another local port.",
+        "title": "Voice server address",
+        "what": "Custom local address Life uses to talk to the voice server on your Mac."
+      },
+      "isChanged": true,
+      "key": "voice.url",
+      "label": "Voice server address",
+      "rules": ["developer", "leaves"],
+      "section": "developer",
+      "value": "https://voice.example.test"
+    },
+    {
+      "caption": "Provider, model, and options",
+      "control": {
+        "kind": "page"
+      },
+      "default": null,
+      "info": {
+        "default": "Not set, so coding agents work directly in their own copy of each project without T3 Code.",
+        "effect": "When set, coding steps open as T3 Code threads with those settings. Clear it to run coding agents without T3 Code.",
+        "title": "T3 coding seat",
+        "what": "Uses your T3 Code app to run coding steps on your matters, along with the provider, model, and options each thread uses."
+      },
+      "isChanged": false,
+      "key": "desk.t3Seat",
+      "label": "T3 coding seat",
+      "rules": ["developer", "leaves"],
+      "section": "developer",
+      "value": null
+    },
+    {
+      "caption": "For bugs and features you ask of Life",
+      "control": {
+        "kind": "page"
+      },
+      "default": null,
+      "info": {
+        "default": "Not set, so bug reports go to Life's caretaker agent instead.",
+        "effect": "When you report a bug or ask for a feature in Ask Life, Life sends it straight to the matching thread.",
+        "title": "Life work threads",
+        "what": "Your two T3 Code threads for working on Life itself, one for look and screens and one for everything else."
+      },
+      "isChanged": false,
+      "key": "desk.lifeWork",
+      "label": "Life work threads",
+      "rules": ["developer"],
+      "section": "developer",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "list"
+      },
+      "default": null,
+      "info": {
+        "default": "None, skipping archived repositories automatically.",
+        "effect": "Add a repository name if you want Life to keep indexing past issues or commits from an archived project.",
+        "title": "Archived repos",
+        "what": "Archived GitHub repositories that Life should still read into memory."
+      },
+      "isChanged": false,
+      "key": "githubRepos",
+      "label": "Archived repos",
+      "rules": ["developer", "leaves"],
+      "section": "developer",
+      "unit": {
+        "isBefore": false,
+        "word": "repos"
+      },
+      "value": null
+    }
+  ]
+}

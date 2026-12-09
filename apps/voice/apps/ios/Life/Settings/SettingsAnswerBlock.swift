@@ -26,6 +26,8 @@ struct SettingsAnswerBlock: View {
                     }
                 case .phone(let page):
                     opens(page.title, icon: page.symbol, place)
+                case .newInstruction:
+                    EmptyView()
                 }
             }
             if keys?.isEmpty ?? true { opens("Settings", icon: "gearshape", nil) }

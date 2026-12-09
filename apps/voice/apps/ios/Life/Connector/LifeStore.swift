@@ -38,6 +38,8 @@ final class LifeStore {
     @ObservationIgnored var appliesSettings: (SettingsView) -> Void = { _ in }
     /// His instructions (`read_instructions`, with History), for the Instructions page.
     private(set) var instructions = ReadState<InstructionsView>()
+    /// His registered agents (`read_registered_agents`), for Settings → Agents.
+    private(set) var agents = ReadState<RegisteredAgents>()
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
     /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
@@ -361,6 +363,11 @@ final class LifeStore {
         }
     }
 
+    /// His registered agents, read when Settings → Agents opens and after each change.
+    func refreshRegisteredAgents() async {
+        await load({ self.agents.apply($0) }, key: "read_registered_agents") { try await $0.readRegisteredAgents() }
+    }
+
     /// A `life:` link's page (`fetch`), kept in `links[ref]`, bound to `(origin, clientID)`.
     func fetch(_ ref: String, at origin: URL? = nil, clientID: String? = nil) async {
         let targetOrigin = origin ?? pairedOrigin
@@ -507,7 +514,7 @@ final class LifeStore {
         (designRead, person, matters, links, people, integrations) = (
             ReadState(), [:], [:], [:], ReadState(), ReadState()
         )
-        (settings, instructions) = (ReadState(), ReadState())
+        (settings, instructions, agents) = (ReadState(), ReadState(), ReadState())
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()
         messaging.startOver()

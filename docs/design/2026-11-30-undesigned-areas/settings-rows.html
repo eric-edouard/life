@@ -32,17 +32,17 @@
       <section><h3>Help</h3><p>Open a separate turn for diagnostics or backup.</p><div id="b-help"></div></section>
     </article>
   </main>
-  <!-- Grounded in Settings/LiveSettingsBlock.swift, FaceIDRow.swift, AppearanceRow.swift, ServerRow.swift; PhoneAccess in Kit/Sources/LifeConnector/Onboarding.swift.
+  <!-- Grounded in Settings/SettingsAnswerBlock.swift, FaceIDRow.swift, AppearanceRow.swift, ServerRow.swift; PhoneAccess in Kit/Sources/LifeConnector/Onboarding.swift.
        Product: ../../product.md; decisions: ../philosophy.md (30 Nov). -->
   <script type="module">
-    import { LiveSettingsBlock, QuestionBlock, TableBlock } from "../system/index.js";
+    import { SettingsAnswerBlock, QuestionBlock, TableBlock } from "../system/index.js";
     const into = (id, html) => { document.getElementById(id).innerHTML = html; };
 
     const action = (label) => QuestionBlock({answers:[label],recommended:label});
     const quiet = (label) => QuestionBlock({answers:[label]});
     const choice = (label,values,selected) => '<section><b>'+label+'</b>'+QuestionBlock({answers:values,recommended:selected})+'</section>';
-    const sending = LiveSettingsBlock({keys:["faceid","appear"]});
-    const pendant = LiveSettingsBlock({keys:["pendant"]}) +
+    const sending = SettingsAnswerBlock({keys:["faceid","appear"]});
+    const pendant = SettingsAnswerBlock({keys:["pendant"]}) +
       choice("Remind me to open the app",["Off","10 min","15 min","30 min","60 min"],"Off") +
       choice("Warn me at low battery",["Off","10%","20%","30%"],"20%") +
       choice("Warn me when storage fills",["Off","70%","80%","90%"],"80%");

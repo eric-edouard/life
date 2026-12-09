@@ -20,6 +20,15 @@ enum AID {
     static let chatSearch = "messaging.search"
     static let chatHit = "messaging.search.hit"
 
+    // Settings (`SettingsScreen`): a section's row on the root, a setting's row, a Mac step's button, a paired app's
+    // Revoke, the Instructions page's History and Add
+    static func settingsSection(_ id: String) -> String { "settings.section.\(id)" }
+    static func settingsRow(_ key: String) -> String { "settings.row.\(key)" }
+    static func macStep(_ id: String) -> String { "settings.macStep.\(id)" }
+    static func pairedAppRevoke(_ client: String) -> String { "settings.pairedApp.revoke.\(client)" }
+    static let instructionsHistory = "settings.instructions.history"
+    static let instructionsAdd = "settings.instructions.add"
+
     // The notices at the top of the thread (`Notices`)
     static let noticeOutOfReach = "notice.outOfReach"
     static let noticeBack = "notice.back"

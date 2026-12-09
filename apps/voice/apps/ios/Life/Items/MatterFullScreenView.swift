@@ -187,6 +187,12 @@ struct MatterFullScreenView: View {
             }
         }
 
+        // 7b. How Life handles it: his rules on it, the broader ones reaching it, and his mode here.
+        HowLifeHandles(
+            title: "How Life handles this matter", own: ["matter:\(matter.row.id)"],
+            reaching: Set([matter.row.project.map { "project:\($0.id)" }].compactMap(\.self)), name: matter.row.name,
+            matter: matter.isOpen ? matter.row.id : nil)
+
         // 8. Durable Conversation (his words told on this matter)
         if !matter.told.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {

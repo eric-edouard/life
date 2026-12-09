@@ -178,19 +178,34 @@ import XCTest
 @MainActor final class SE1SettingsChangeOneSettingTests: FlowTest {
     func testSettingsChangeOneSetting() {
         launch("SE1", open: "life://open?screen=settings")
-        tap("settings.section.todosAndCalendar")
-        let autoAdd = element("settings.row.autoAdd").switches.firstMatch
+        tap(AID.settingsSection("todosAndCalendar"))
+        let autoAdd = element(AID.settingsRow("autoAdd")).switches.firstMatch
         appears(autoAdd, "Auto-add's switch")
         autoAdd.tap()
         poll("one change_setting") { self.calls().filter { $0["tool"] as? String == "change_setting" }.count == 1 }
         // General leads with his defaults on Everything: a pick is one record_instruction.
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        tap("settings.section.general")
-        let alerts = element("settings.row.instruction.loudness").buttons["Interrupt me"]
+        tap(AID.settingsSection("general"))
+        let alerts = element(AID.settingsRow("instruction.loudness")).buttons["Interrupt me"]
         appears(alerts, "Card alerts' Interrupt me")
         alerts.tap()
         poll("one record_instruction") {
             self.calls().filter { $0["tool"] as? String == "record_instruction" }.count == 1
+        }
+    }
+}
+
+/// SE2: a link to a setting opens its section on a cold cache once the first read lands (#2827); its Mac step's "On
+/// your Mac" is one `open_mac_step`; a paired app's Revoke, after "Are you sure?", is one `revoke_paired_app`.
+@MainActor final class SE2SettingsMacStepAndPairedAppTests: FlowTest {
+    func testSettingsMacStepAndPairedApp() {
+        launch("SE2", open: "life://open?screen=settings/connector.origin")
+        tap(AID.macStep("reach"))
+        poll("one open_mac_step") { self.calls().filter { $0["tool"] as? String == "open_mac_step" }.count == 1 }
+        tap(AID.pairedAppRevoke("client-desk"))
+        tap("confirm.act")
+        poll("one revoke_paired_app") {
+            self.calls().filter { $0["tool"] as? String == "revoke_paired_app" }.count == 1
         }
     }
 }

@@ -106,10 +106,17 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     public let spending: AgentSpending?
     /// Its name ("Halden house agent"; `read_registered_agents` only, an older Life sends none).
     public let name: String?
+    /// Its model and effort, by the desk's words; nil: the desk's defaults for its runtime.
+    public let model: String?
+    public let effort: String?
 
     public var runtimeName: RuntimeName { RuntimeName(rawValue: runtime) ?? .unknown }
     /// Ended or handed over: it holds nothing, and its matter can start another.
     public var isOver: Bool { status == .ended || status == .handedOver }
+    /// Stopped by him: his Settings reads it "Stopped", anything else not over "Active".
+    public var isStopped: Bool { status == .stopped }
+    /// The efforts the desk takes for a model (`models/llm.ts`), the ones his Settings offers.
+    public static let efforts = ["low", "medium", "high"]
 }
 
 /// `read_registered_agents`: what the desk keeps, and whether it is on and its helper runs.

@@ -26,7 +26,7 @@ struct SettingRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)  // the row's id stays on the row, its controls keep theirs
-        .accessibilityIdentifier("settings.row.\(setting.key)")
+        .accessibilityIdentifier(AID.settingsRow(setting.key))
     }
 
     private var differs: Bool { value != setting.default }
@@ -171,10 +171,11 @@ struct ChoicePills: View {
     }
 }
 
-/// A whole number, and one capsule holding less and more.
-private struct SettingStepper: View {
+/// A whole number, and one capsule holding less and more, by `step`.
+struct SettingStepper: View {
     @Binding var value: Int
     let range: ClosedRange<Int>
+    var step = 1
     /// Life's word for the number; none: the bare number.
     var unit: Setting.Unit?
 
@@ -184,8 +185,8 @@ private struct SettingStepper: View {
                 .contentTransition(.numericText(value: Double(value)))
                 .foregroundStyle(Palette.fg)
             HStack(spacing: 0) {
-                step(-1, mark: .minus, label: "Less")
-                step(1, mark: .plus, label: "More")
+                step(-step, mark: .minus, label: "Less")
+                step(step, mark: .plus, label: "More")
             }
             .background(Palette.wash, in: .capsule)
         }

@@ -138,10 +138,12 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     public let unit: Unit?
     /// Its default is read live (a provider Life picks): a reset of a set one asks "Are you sure?".
     public let hasLiveDefault: Bool
+    /// The Mac step that sets it up, with its status; nil when none does.
+    public let macStep: SettingMacStep?
 
     private enum Keys: String, CodingKey {
         case key, label, caption, section, choices, control, `default`, value, isChanged, rules, info, unit,
-            hasLiveDefault
+            hasLiveDefault, macStep
     }
 
     /// A row of pills Life defines outside `read_settings` (`DefaultRow`): its default not set, no rules, no unit.
@@ -151,8 +153,8 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     ) {
         (self.key, self.label, self.caption, self.section, self.choices, self.control) =
             (key, label, caption, section, choices, .pills)
-        (self.default, self.value, isChanged, rules, self.info, unit, hasLiveDefault) =
-            (.null, value, value != .null, [], info, nil, false)
+        (self.default, self.value, isChanged, rules, self.info, unit, hasLiveDefault, macStep) =
+            (.null, value, value != .null, [], info, nil, false, nil)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -171,6 +173,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         info = try c.decodeIfPresent(Info.self, forKey: .info)
         unit = try c.decodeIfPresent(Unit.self, forKey: .unit)
         hasLiveDefault = try c.decodeIfPresent(Bool.self, forKey: .hasLiveDefault) ?? false
+        macStep = try c.decodeIfPresent(SettingMacStep.self, forKey: .macStep)
     }
 
     /// Whether changing it to `next` (`.null`: its reset) needs his "Are you sure?" first, as Life's gate decides
@@ -227,7 +230,8 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     }
 }
 
-/// Life's answer to `read_settings`: the sections in the screen's order, and every setting.
+/// Life's answer to `read_settings`: the sections in the screen's order, every setting, and the parts beside them
+/// (`SettingsParts.swift`), each none from an older Life.
 public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesParties {
     public struct Section: Decodable, Hashable, Sendable, Identifiable {
         public let id: String
@@ -236,12 +240,25 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     public let sections: [Section]
     public let settings: [Setting]
+    public let macSteps: [MacStep]
+    public let macStepWords: MacStepWords?
+    public let pairedApps: [PairedApp]
+    public let profile: ProfileSummary?
+    /// The repos his agents may post to (`bun life send-guard repos`), read-only here.
+    public let agentPostRepos: [String]
 
-    private enum CodingKeys: String, CodingKey { case sections, settings }
+    private enum CodingKeys: String, CodingKey {
+        case sections, settings, macSteps, macStepWords, pairedApps, profile, agentPostRepos
+    }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sections = try c.decode([Section].self, forKey: .sections)
+        macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
+        macStepWords = try c.decodeIfPresent(MacStepWords.self, forKey: .macStepWords)
+        pairedApps = try c.decodeIfPresent([PairedApp].self, forKey: .pairedApps) ?? []
+        profile = try c.decodeIfPresent(ProfileSummary.self, forKey: .profile)
+        agentPostRepos = try c.decodeIfPresent([String].self, forKey: .agentPostRepos) ?? []
         // Android's own pendant sync never shows on the iPhone.
         settings = try c.decode([Setting].self, forKey: .settings).filter {
             $0.key != PhoneSettingValues.Key.androidSyncOn

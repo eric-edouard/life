@@ -1,4 +1,4 @@
-// LiveSettingsBlock (Settings/LiveSettingsBlock.swift): Life's settings in the thread, each acting in place: a switch,
+// SettingsAnswerBlock (Settings/SettingsAnswerBlock.swift): Life's settings in the thread, each acting in place: a switch,
 // a value as pills, or a row that opens something. Props: the `settings` block (`keys`: only those, none: all; `offer`:
 // one more switch, off, whose tap says its question to Life), or `rows` a page composes itself: a group's title
 // (`{group}`), its own markup (`{html}`), or a setting `{key, title, sub?, value?, values?, act?}`, its taps going out
