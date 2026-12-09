@@ -347,10 +347,13 @@ export function changeRulesOf(
 /**
  * How the screen draws a setting, from its definition alone (no key in the app): `pills` over its choices, a `switch`,
  * a `stepper` (whole numbers) or `number` within bounds, `text`, a `date`, a `list` of free values, `multi` (some of
- * `options`, in order), or its own `page` for a value with parts. Pure.
+ * `options`, in order, each shown by its choice's label), or its own `page` for a value with parts. Pure.
  */
 export function controlOf(def: SettingDefinition) {
   const v = def.value;
+  if (v instanceof z.ZodArray && v.element instanceof z.ZodEnum) {
+    return { kind: "multi", options: v.element.options } as const;
+  }
   if (def.choices) {
     return { kind: "pills" } as const;
   }
@@ -372,9 +375,6 @@ export function controlOf(def: SettingDefinition) {
   }
   if (v instanceof z.ZodArray) {
     const item = v.element;
-    if (item instanceof z.ZodEnum) {
-      return { kind: "multi", options: item.options } as const;
-    }
     if (item instanceof z.ZodString || item instanceof z.ZodStringFormat) {
       return { kind: "list" } as const;
     }

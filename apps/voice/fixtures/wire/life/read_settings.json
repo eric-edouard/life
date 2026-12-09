@@ -745,6 +745,92 @@
       "value": false
     },
     {
+      "choices": [
+        {
+          "label": "Pendant",
+          "value": "voice"
+        },
+        {
+          "label": "LINE",
+          "value": "line"
+        },
+        {
+          "label": "Instagram",
+          "value": "instagram"
+        },
+        {
+          "label": "Messenger",
+          "value": "messenger"
+        },
+        {
+          "label": "LinkedIn",
+          "value": "linkedin"
+        },
+        {
+          "label": "Telegram",
+          "value": "telegram"
+        },
+        {
+          "label": "WhatsApp",
+          "value": "whatsapp"
+        },
+        {
+          "label": "iMessage",
+          "value": "imessage"
+        },
+        {
+          "label": "Phone & FaceTime",
+          "value": "phone"
+        },
+        {
+          "label": "Apple Mail",
+          "value": "mail"
+        },
+        {
+          "label": "Gmail",
+          "value": "gmail"
+        },
+        {
+          "label": "GitHub",
+          "value": "github"
+        },
+        {
+          "label": "Git",
+          "value": "git"
+        },
+        {
+          "label": "Screen Time",
+          "value": "screen"
+        },
+        {
+          "label": "Apple Health",
+          "value": "apple-health"
+        },
+        {
+          "label": "Apple Photos",
+          "value": "photos"
+        },
+        {
+          "label": "Apple Notes",
+          "value": "notes"
+        },
+        {
+          "label": "Claude",
+          "value": "claude"
+        },
+        {
+          "label": "ChatGPT",
+          "value": "chatgpt"
+        },
+        {
+          "label": "Told Life",
+          "value": "told-life"
+        },
+        {
+          "label": "Agent reports",
+          "value": "agent"
+        }
+      ],
       "control": {
         "kind": "multi",
         "options": [
@@ -1092,6 +1178,28 @@
       "value": {}
     },
     {
+      "choices": [
+        {
+          "label": "Brave Search",
+          "value": "brave"
+        },
+        {
+          "label": "Perplexity",
+          "value": "perplexity-search"
+        },
+        {
+          "label": "SerpApi",
+          "value": "serpapi"
+        },
+        {
+          "label": "Serper",
+          "value": "serper"
+        },
+        {
+          "label": "Tavily",
+          "value": "tavily"
+        }
+      ],
       "control": {
         "kind": "multi",
         "options": ["brave", "perplexity-search", "serpapi", "serper", "tavily"]

@@ -158,6 +158,18 @@ test('settings-complete: a list is summed up by its count, so each list has its 
   expect(unitless).toEqual([]);
 });
 
+test("settings-complete: a pick of several shows each option by its label, never its id", () => {
+  const unlabelled = SETTING_DEFINITIONS.flatMap((d) => {
+    const control = controlOf(d);
+    return control.kind === "multi"
+      ? control.options
+          .filter((o) => !d.choices?.some((c) => c.value === o))
+          .map((o) => `${d.key}: ${o}`)
+      : [];
+  });
+  expect(unlabelled).toEqual([]);
+});
+
 test("settings-leaves: what widens what leaves the Mac, or names a path Life runs, is `leaves`; no safety value or secret is a setting", () => {
   for (const key of MUST_LEAVE) {
     expect([
