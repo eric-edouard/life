@@ -189,7 +189,8 @@ export function startBackup(folder: string): string {
  * when no backup is set, or when the password can't be read.
  */
 export async function readBackupTarget() {
-  const target = settings().backup;
+  // Read afresh: setup's `backup start` writes it in another process.
+  const target = readSettings().backup;
   if (!target) {
     return;
   }

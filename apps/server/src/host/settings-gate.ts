@@ -1,16 +1,18 @@
 import { z } from "zod";
+import { MAC_STEP_WORDS } from "../core/mac-step-catalog";
 import { off } from "../core/outputs";
 import { type OwnerChangeFrom, recordOwnerChange } from "../core/owner-changes";
 import {
   changeRulesOf,
   controlOf,
   SETTING_DEFINITIONS,
-  SETTING_SECTIONS,
+  type SettingChange,
   type SettingDefinition,
   settingDefinitionOf,
   settingsWithOf,
   settingValueOf,
 } from "../core/setting-definitions";
+import { SETTING_SECTIONS } from "../core/setting-sections";
 import { readSettings, rereadSettings, setSettings } from "../core/settings";
 import { readLedger } from "../memory/memory-files";
 import { dayNow } from "../memory/zones";
@@ -20,16 +22,12 @@ import {
   writeVoiceServer,
 } from "../sources/voice-server/voice-server-call";
 import { autoAddOffOf, setAutoAdd } from "./change-todo-item";
+import { readPairedApps } from "./http/oauth";
+import { macStepsOf, readMacStepStatuses } from "./mac-steps";
 
 // The gate: his one way to change a setting, from every door (the screen, Ask Life, `bun life settings`, setup and a
 // card), and the one read of them all. It looks each key up on the list (`SETTING_DEFINITIONS`), checks the value and
 // the setting's rules, hands it to its store's one writer, and keeps one owner change per key.
-
-/** One change: a setting's key and its new value; `null` puts its default back. */
-export const SettingChange = z
-  .object({ key: z.string().min(1), value: z.unknown() })
-  .strict();
-export type SettingChange = z.infer<typeof SettingChange>;
 
 /** His "Are you sure?": the screen's tap, his answer to a card, or the terminal's `--yes`. */
 export const SettingConfirmed = z
@@ -277,10 +275,14 @@ export const SettingsQuery = z
 
 /**
  * His settings as the screen, Ask Life and the terminal read them: per setting its key, words, section, choices, how
- * it is drawn (`controlOf`), default, value now, whether it differs from the default, and its rules; the sections in
- * the screen's order.
+ * it is drawn (`controlOf`), default, value now, whether it differs from the default, its rules, and the Mac step that
+ * sets it up with its status (`macStep`); the sections in the screen's order; the Mac steps of those sections, each with
+ * its words and status, and the words every step's row shares; and, with Devices and pairing, his paired apps.
  */
-export async function readSettingsView(q: z.infer<typeof SettingsQuery> = {}) {
+export async function readSettingsView(
+  q: z.infer<typeof SettingsQuery> = {},
+  readStatuses = readMacStepStatuses
+) {
   const defs = SETTING_DEFINITIONS.filter(
     (d) =>
       (q.key === undefined || d.key === q.key) &&
@@ -291,9 +293,18 @@ export async function readSettingsView(q: z.infer<typeof SettingsQuery> = {}) {
       `Not done: no setting \`${q.key}\`. Settings: ${keysNear(q.key)}.`
     );
   }
-  const values = await valuesNowOf(defs);
+  const steps = macStepsOf().filter(
+    (m) =>
+      (q.key === undefined && (q.section ?? m.section) === m.section) ||
+      defs.some((d) => d.macStep === m.id)
+  );
+  const [values, statuses] = await Promise.all([
+    valuesNowOf(defs),
+    steps.length > 0 ? readStatuses(steps) : new Map(),
+  ]);
   const settings = defs.map((d, i) => {
     const value = values[i];
+    const stepStatus = d.macStep ? statuses.get(d.macStep) : undefined;
     return {
       caption: d.caption,
       choices: d.choices,
@@ -308,15 +319,32 @@ export async function readSettingsView(q: z.infer<typeof SettingsQuery> = {}) {
         JSON.stringify(value) !== JSON.stringify(d.default),
       key: d.key,
       label: d.label,
+      ...(d.macStep &&
+        stepStatus !== undefined && {
+          macStep: { id: d.macStep, status: stepStatus },
+        }),
       rules: d.rules,
       section: d.section,
       unit: d.unit,
       value,
     };
   });
+  const hasPairing =
+    q.key === undefined &&
+    (q.section ?? "devicesAndPairing") === "devicesAndPairing";
   return {
-    sections: SETTING_SECTIONS.filter((s) =>
-      defs.some((d) => d.section === s.id)
+    ...(steps.length > 0 && {
+      macSteps: steps.map(({ page: _, permission: __, ...m }) => ({
+        ...m,
+        status: statuses.get(m.id),
+      })),
+      macStepWords: MAC_STEP_WORDS,
+    }),
+    ...(hasPairing && { pairedApps: readPairedApps() }),
+    sections: SETTING_SECTIONS.filter(
+      (s) =>
+        defs.some((d) => d.section === s.id) ||
+        steps.some((m) => m.section === s.id)
     ),
     settings,
   };
