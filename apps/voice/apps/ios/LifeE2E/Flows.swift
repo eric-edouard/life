@@ -704,7 +704,7 @@ import XCTest
         poll("the composer, one row after the drag", isOneRow)
     }
 
-    /// Regression case `compact-tabs-hide-while-typing`: the compact tabs leave as the keyboard lifts the field and come
+    /// Regression case `compact-tabs-hide-on-focus`: the compact tabs leave as the keyboard lifts the field and come
     /// back as it lowers it; in no frame sampled across either does the field stand over them, and it only ever moves up
     /// on the way in.
     func testTheTabsNeverCoverTheField() {

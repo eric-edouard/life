@@ -16,7 +16,7 @@ import {
 } from "../at-organization";
 import { pagedNow } from "../closeness";
 import { guessedOf, plain } from "../doubts";
-import { withDraftConfirms } from "../draft-send";
+import { withDraftConfirms } from "../draft-ask";
 import { ICON_PICKS, readIconPicks, withIconPicks } from "../icon-picks";
 import { INSTRUCTIONS } from "../instructions";
 import {

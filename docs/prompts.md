@@ -2682,13 +2682,14 @@ The user message is one JSON object:
 - `messages`: the chat's latest messages, oldest first, each `at`, `who` ("me" for {{owner}}, else the writer's name) and `text` (a photo, a voice note, a sticker or a file is a word in brackets, like `[photo]`).
 - `style`: how {{owner}} writes in this chat, as Life's memory read it: `lines`, each a short description with quotes of {{owner}}'s own words. Empty when Life has not read {{owner}}'s style here yet.
 - `isGroup`: whether it is a group chat.
+- `ownerNames`: the names by which the group knows {{owner}}. A reply to {{owner}} or an open question for the group may need an answer without naming {{owner}}.
 - `languages`: `owner`, the languages {{owner}} reads without help (BCP 47 codes; null when not known), and `chat`, the language the others write in here (null when not known).
 - `matter`: the title of an open matter of {{owner}}'s this chat is part of, so the reply fits it; null when none.
 - `translateInto`: the language of {{owner}}'s memory, a BCP 47 code.
 
 ## When a reply is needed
 
-Say `needed: false`, with no suggestions, when the newest messages need no answer from {{owner}}: a thanks, an "ok", a reaction, a goodbye, a message that closes the exchange, news that asks nothing, or in a group, talk that is not for {{owner}}. Otherwise `needed: true`.
+Say `needed: false`, with no suggestions, when the newest messages need no answer from {{owner}}: a thanks, an "ok", a reaction, a goodbye, a message that closes the exchange, news that asks nothing, or in a group, talk that is not for {{owner}}. Judge questions and requests by their meaning in any language, including question particles without punctuation. Otherwise `needed: true`.
 
 ## The suggestions
 

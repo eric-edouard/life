@@ -1,0 +1,126 @@
+{
+  "earlier": null,
+  "items": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "decision": {
+        "said": null,
+        "since": null,
+        "about": [],
+        "agent": null,
+        "asker": "desk",
+        "at": "2026-11-18T10:00:00.000Z",
+        "clips": [],
+        "context": "A made-up reply with a photo.",
+        "deadline": "2026-11-18T10:00:00.000Z",
+        "draft": {
+          "channel": "imessage",
+          "onMessage": "imessage:parent",
+          "text": "Yes",
+          "to": "Test Ana",
+          "chat": "+15550001111",
+          "quoted": {
+            "file": {
+              "kind": "photo",
+              "name": "picture.jpg",
+              "token": "cf_fixture"
+            },
+            "sender": "Test Ana",
+            "text": ""
+          },
+          "recent": [
+            {
+              "at": "2026-11-18T10:00:00.000Z",
+              "file": {
+                "kind": "photo",
+                "name": "picture.jpg",
+                "token": "cf_fixture"
+              },
+              "id": "imessage:recent",
+              "sender": {
+                "kind": "person",
+                "name": "Test Ana",
+                "ref": "person:test-ana"
+              },
+              "timeZone": "Africa/Lagos"
+            }
+          ]
+        },
+        "goal": null,
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": null,
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "send",
+            "label": "Send",
+            "outgoing": true,
+            "takes": null,
+            "icon": "send"
+          },
+          {
+            "id": "wait",
+            "label": "Wait",
+            "takes": null
+          },
+          {
+            "icon": "drop",
+            "id": "drop",
+            "label": "Drop",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": null,
+        "replaces": null,
+        "revised": null,
+        "revision": null,
+        "question": "Reply?",
+        "ref": "dec_000000000001",
+        "ridesOn": {
+          "matterIds": [],
+          "matters": 0,
+          "observations": 0,
+          "pages": 0
+        },
+        "subject": null,
+        "title": "Reply to the photo",
+        "lifeLinks": [],
+        "confirm": [],
+        "matter": null,
+        "openingPart": null,
+        "pushId": "0123456789abcdef"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000001",
+      "state": "needs_you",
+      "timeZone": "Africa/Lagos"
+    }
+  ],
+  "opening": {
+    "asks": [],
+    "greeting": "Hi",
+    "parts": [
+      {
+        "part": "now",
+        "refs": ["dec_000000000001"],
+        "says": "Here's what's waiting on you right now:"
+      }
+    ]
+  },
+  "version": "fixed"
+}

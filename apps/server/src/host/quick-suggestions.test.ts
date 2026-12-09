@@ -114,9 +114,9 @@ test("suggestions-only-when-needed: the pre-check holds before any model call", 
     "Muted or archived in Life"
   );
   expect(need(chatWith({ notify: "off" }))).toBe("Notifications off");
-  expect(need(group("see you all"))).toBe("Not for you");
+  expect(need(group("see you all"))).toBeUndefined();
   // His name only inside a longer word does not name him.
-  expect(need(group("Tomatoes are in."))).toBe("Not for you");
+  expect(need(group("Tomatoes are in."))).toBeUndefined();
   expect(need(group("Ask Thomas."))).toBeUndefined();
   expect(need(group("tom, you in"))).toBeUndefined();
   expect(need(group("who's in?"))).toBeUndefined();
@@ -213,17 +213,19 @@ test("suggestions-only-when-needed: a chat state is paid for once, its translati
   expect(asked.at(-1)).toMatchObject({ matter: "Dinner" });
 });
 
-test("suggestions-only-when-needed: a group naming him only inside a longer word, or a chat with notifications off, makes no call", async () => {
+test("suggestions-only-when-needed: suggestions-question-any-language: the model judges group messages without a punctuation or name gate", async () => {
   chat = chatWith({
     isGroup: true,
     messages: [
       chatMessage({ at: ago(MIN), id: "g2", text: "Tomatoes are in." }),
     ],
   });
+  reply = { needed: false };
   expect(await suggestionsFor(REF, deps())).toMatchObject({ state: "none" });
+  expect(asked).toHaveLength(1);
   chat = chatWith({ notify: "off" });
   expect(await suggestionsFor(REF, deps())).toMatchObject({ state: "none" });
-  expect(asked).toHaveLength(0);
+  expect(asked).toHaveLength(1);
 });
 
 test("suggestions-only-when-needed: none when the model says no reply is needed, being made without a style", async () => {
@@ -608,4 +610,49 @@ test("drafts-always-styled: suggestions and translate_text read the chat's store
   } finally {
     rmSync(STYLE_WANTS, { force: true });
   }
+});
+
+test("suggestions-question-any-language: Thai, Japanese and French questions reach the model, which can decline unrelated group talk", async () => {
+  for (const [i, text] of [
+    "ไปกินข้าวกันไหม",
+    "明日来ますか",
+    "Tu viens demain",
+  ].entries()) {
+    chat = chatWith({
+      isGroup: true,
+      messages: [chatMessage({ at: ago(MIN), id: `g${i}`, text })],
+    });
+    // biome-ignore lint/performance/noAwaitInLoops: each chat state is tested with its own model reply
+    expect(await suggestionsFor(REF, deps())).toMatchObject({ state: "ready" });
+  }
+  expect(asked).toHaveLength(3);
+  expect(asked[0]).toMatchObject({
+    isGroup: true,
+    ownerNames: ["Tom", "Thomas"],
+  });
+});
+
+test("suggestions-question-any-language: arrivals pre-check group questions cheaply before the model", () => {
+  const need = (text: string) =>
+    suggestionNeedOf(
+      chatWith({
+        isGroup: true,
+        messages: [chatMessage({ at: ago(MIN), id: "group-question", text })],
+      }),
+      [],
+      KEY,
+      NOW,
+      true
+    );
+  for (const text of [
+    "ไปกินข้าวกันไหม",
+    "ไปด้วยมั้ย",
+    "est-ce que tu viens",
+    "来ますか？",
+    "هل ستأتي؟",
+    "Τι κάνεις;",
+  ]) {
+    expect(need(text)).toBeUndefined();
+  }
+  expect(need("see you all")).toBe("Not for you");
 });

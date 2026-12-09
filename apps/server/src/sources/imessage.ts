@@ -220,7 +220,7 @@ export function incomingImessage(
         { date: number | bigint; guid: string; row: number },
         [number | null]
       >(
-        "select ROWID as row, guid, date from message where ROWID >= ? and item_type = 0 order by ROWID"
+        "select ROWID as row, guid, date from message where ROWID >= ? and item_type = 0 and associated_message_type = 0 order by ROWID"
       )
       .all(from ?? null)
       .map((r) => ({

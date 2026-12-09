@@ -14,6 +14,8 @@ import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
 import { type Cursor, cursorAt } from "../memory/draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as draftAsk from "../memory/draft-ask";
+// biome-ignore lint/performance/noNamespaceImport: a test stands in for the send
 import * as draftSend from "../memory/draft-send";
 import { EDITED_BY_HAND, editDraftByHand } from "../memory/hand-edit";
 import { findMatter } from "../memory/matters/matter-store";
@@ -149,7 +151,7 @@ async function dispute() {
     id,
   ]);
   seedMatters([matter()]);
-  const resolved = spyOn(draftSend, "resolveDraft").mockImplementation(
+  const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(
     (d) => Promise.resolve({ ...d, chat: CHATS[d.to ?? ""] }) as never
   );
   const ask = (to: string, text: string, isRedraft = false) =>

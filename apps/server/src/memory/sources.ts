@@ -153,7 +153,7 @@ const withFiles =
 
 /**
  * A source's reader with what he deleted applied (`deletedEventsOf`), never past a replayed copy's clock (`readEndOf`):
- * the one way a source's words come in, the send paths aside (`draft-send.ts`, which must send exactly what he approved).
+ * the one way a source's words come in, the draft paths aside (`draft-ask.ts` and `draft-send.ts`, which must send exactly what he approved).
  */
 export const deletedReadOf =
   (name: string, read: (since: Date, before?: Date) => SourceEvent[]) =>

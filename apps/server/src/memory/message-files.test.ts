@@ -434,7 +434,7 @@ test.skipIf(!(Bun.which("sips") && Bun.which("textutil")))(
   }
 );
 
-test("a voice note is heard by lifelog, offline too: its words, an empty line for audio it cannot hear, nothing while busy, asked again once 5 minutes passed", async () => {
+test("voice-note-duration-before-play: a voice note is heard by lifelog, offline too: its words, an empty line for audio it cannot hear, nothing while busy, asked again once 5 minutes passed", async () => {
   const dir = mkdtempSync(join(tmpdir(), "voice-"));
   const note = (name: string, bytes: string): SourceFile => {
     writeFileSync(join(dir, name), bytes);
@@ -448,7 +448,11 @@ test("a voice note is heard by lifelog, offline too: its words, an empty line fo
   const answers = new Map([
     [
       digest("sha256", "OggS heard", 64),
-      Response.json({ text: "See you  at eight", words: [] }),
+      Response.json({
+        durationMs: 12_000,
+        text: "See you  at eight",
+        words: [],
+      }),
     ],
     [digest("sha256", "OggS noise", 64), new Response("", { status: 400 })],
   ]);
@@ -473,6 +477,7 @@ test("a voice note is heard by lifelog, offline too: its words, an empty line fo
   try {
     await describeFilesOnArrival([event(...files)]);
     const known = readFiles();
+    expect(known.get("t:heard.ogg")?.durationMs).toBe(12_000);
     expect(known.get("t:heard.ogg")?.text).toBe("See you at eight");
     expect(known.get("t:noise.ogg")?.text).toBeUndefined();
     expect(known.has("t:noise.ogg")).toBe(true);

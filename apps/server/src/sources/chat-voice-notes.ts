@@ -12,7 +12,11 @@ import { TimedWords } from "./voice-server/voice-server-transcript";
 // A message's voice note, heard by the voice server's speech pipeline (`POST /voice-notes/transcript`): Ogg Opus in, words out.
 
 /** The voice server's answer: its words, empty when nothing was heard, with their times (none when not known). */
-export const VoiceNoteWords = z.object({ text: z.string(), words: TimedWords });
+export const VoiceNoteWords = z.object({
+  durationMs: z.number().nonnegative(),
+  text: z.string(),
+  words: TimedWords,
+});
 /** What the voice server takes as it is; anything else (iMessage's CAF, a bridge's M4A) is made Ogg Opus by ffmpeg. */
 const OGG = new Set(["audio/ogg", "audio/opus"]);
 /**
@@ -83,7 +87,7 @@ export async function readVoiceNoteWords(
   } catch (error) {
     const { status } = error as { status?: number };
     if (status === 400 || status === 413) {
-      return { text: "", words: [] };
+      return { durationMs: undefined, text: "", words: [] };
     }
     log("file.read", { ...errorOf(error), what: "voice note" });
   }
@@ -105,7 +109,7 @@ export async function readChatVoiceNoteWords(
     await Bun.write(copy, bytes);
     const ogg = await toOggOpus(copy, file.mime);
     if (ogg === null) {
-      return { text: "", words: [] };
+      return { durationMs: undefined, text: "", words: [] };
     }
     return (
       ogg &&

@@ -2,18 +2,27 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
+import { z } from "zod";
+import { parseChatFileToken } from "../core/chat-file-token";
+import { clock, DAY, SECOND } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
 import { SCHEMA } from "../desk-store/desk-schema";
 import { estimateOf } from "../desk-store/desk-turn-reads";
+import { agentQuestionCheckOf } from "../memory/decisions/agent-question-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import { requestDecision } from "../memory/decisions/agent-questions";
+import {
+  agentQuestionsNow,
+  requestDecision,
+} from "../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { rateDecision } from "../memory/decisions/decision-after-answer";
 import { recordDelivered } from "../memory/decisions/decision-delivery";
+import { StoredDraft } from "../memory/draft";
 import { CORRECTIONS } from "../memory/memory-files";
 import { HOW_ASKED } from "../memory/opening-part";
+import { shownCardOf } from "../memory/refs";
 import { Correction } from "../records/observation";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import {
@@ -40,11 +49,11 @@ beforeEach(async () => {
   db.run(
     "insert into agent (id, status, created_at, brief, runtime, folder) values ('agt_a', 'active', '', '', 'claude', ''), ('agt_b', 'active', '', '', 'claude', ''), ('agt_p', 'active', '', '', 'claude', '')"
   );
+  const who = await import("../memory/who");
+  const people = await who.readPeople();
   spies.push(
     spyOn(await import("./inbox"), "openDecisionsNow").mockResolvedValue([]),
-    spyOn(await import("../memory/who"), "readPeople").mockResolvedValue(
-      {} as never
-    ),
+    spyOn(who, "readPeople").mockResolvedValue(people),
     spyOn(
       await import("../memory/matters/matters"),
       "readMatterBook"
@@ -570,4 +579,120 @@ test("a card carries its matters' icons for the row's face; a matter with none s
   expect(withMatterIcons({ matter: null, onMatters: [] }, looks).matter).toBe(
     null
   );
+});
+
+// Regression case other-message-files-open: the phone reads cards here, not only from read_inbox.
+test("other-message-files-open: read_thread mints recent and quoted chat-file tokens after version checks, for open and closed cards", async () => {
+  const now = new Date(clock().getTime() - SECOND);
+  const file = { kind: "photo", name: "picture.jpg" };
+  const { id } = await requestDecision(
+    "desk",
+    {
+      context: "A made-up reply with a photo.",
+      deadline: new Date(now.getTime() + DAY).toISOString(),
+      draft: {
+        channel: "imessage",
+        onMessage: "imessage:parent",
+        styleDigest: "none",
+        text: "Yes",
+        to: "Test Ana",
+      },
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Reply?",
+      title: "Reply to the photo",
+    },
+    now,
+    (draft) =>
+      Promise.resolve(
+        StoredDraft.parse({
+          ...draft,
+          chat: "+15550001111",
+          files: undefined,
+          quoted: { file, sender: "Test Ana", text: "" },
+          recent: [
+            {
+              at: now.toISOString(),
+              file,
+              id: "imessage:recent",
+              sender: {
+                kind: "person",
+                name: "Test Ana",
+                ref: "person:test-ana",
+              },
+            },
+          ],
+        })
+      )
+  );
+  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, now);
+  const asked = agentQuestionsNow().find((q) => q.id === id);
+  if (!asked) {
+    throw new Error("Missing fixture card");
+  }
+  const open = spyOn(
+    await import("./inbox"),
+    "openDecisionsNow"
+  ).mockResolvedValue([
+    {
+      ...shownCardOf(agentQuestionCheckOf(asked, { statuses: {} })),
+      confirm: [],
+      matter: null,
+      openingPart: null,
+      pushId: "0123456789abcdef",
+    },
+  ]);
+  spies.push(open);
+  const cardWire = z.object({
+    items: z.array(
+      z.object({
+        decision: z
+          .object({
+            draft: z.object({
+              quoted: z.object({ file: z.object({ token: z.string() }) }),
+              recent: z.array(
+                z.object({ file: z.object({ token: z.string() }) })
+              ),
+            }),
+          })
+          .optional(),
+        ref: z.string().optional(),
+      })
+    ),
+  });
+  const first = await readThread();
+  const card = cardWire.parse(first).items.find((i) => i.ref === id)?.decision;
+  expect(parseChatFileToken(card?.draft.recent[0]?.file.token ?? "")).toEqual({
+    c: "+15550001111",
+    i: "imessage:recent",
+    p: { file: 0 },
+    s: "imessage",
+  });
+  expect(parseChatFileToken(card?.draft.quoted.file.token ?? "")).toEqual({
+    c: "+15550001111",
+    i: "imessage:parent",
+    p: { file: 0 },
+    s: "imessage",
+  });
+  expectWire(
+    "read_thread_chat_files",
+    JSON.parse(
+      JSON.stringify({ ...first, version: "fixed" }, (key, value) =>
+        key === "token" ? "cf_fixture" : value
+      )
+    ),
+    true
+  );
+  expect(await readThread({ ifNot: first.version })).toMatchObject({
+    unchanged: true,
+  });
+  await answerAgentQuestion(id, ["wait"], undefined, { now, via: "connector" });
+  open.mockResolvedValue([]);
+  const closed = cardWire
+    .parse(await readThread())
+    .items.find((i) => i.ref === id)?.decision;
+  expect(closed?.draft.recent[0]?.file.token).toStartWith("cf_");
+  expect(closed?.draft.quoted.file.token).toStartWith("cf_");
 });

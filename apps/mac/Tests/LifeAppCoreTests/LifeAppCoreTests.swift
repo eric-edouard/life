@@ -287,3 +287,26 @@ private actor Gateway {
   #expect(SetupStep.live(explicit: nil, isKnown: { _ in true }).isEmpty)
   #expect(SetupStep.live(explicit: .ai, isKnown: { _ in false }) == SetupStep.allCases)
 }
+
+@Test("imessage-automation-check-wire") func messagesAutomationDecodesStatusAndCheck() throws {
+  func data(_ text: String) -> Data { Data(text.utf8) }
+  #expect(
+    try AutomationCheck.read(data(#"{"acts":["reply"],"isStale":false,"accessibility":"done","automation":"done"}"#))
+      == .proven(["reply"], isStale: false))
+  #expect(
+    try AutomationCheck.read(data(#"{"acts":[],"isStale":false,"accessibility":"done","automation":"refused"}"#))
+      == .permissions(accessibility: "done", automation: "refused"))
+  #expect(try AutomationCheck.outcome(data(#"{"accessibility":"asked"}"#)) == .askedAccessibility)
+  #expect(try AutomationCheck.outcome(data(#"{"automation":"asked"}"#)) == .askedAutomation)
+  guard
+    case .checked(let acts) = try AutomationCheck.outcome(
+      data(#"{"proof":[{"act":"reply"},{"act":"edit","why":"not ready"}]}"#))
+  else { Issue.record("No proof"); return }
+  #expect(acts.count == 2 && acts[1].why == "not ready")
+}
+
+@Test("imessage-automation-status-words") func permissionStatusWordsMatchTheSetupCopy() {
+  #expect(AutomationCheck.statusName("done") == "On")
+  #expect(AutomationCheck.statusName("missing") == "Not set")
+  #expect(AutomationCheck.statusName("refused") == "Off")
+}

@@ -25,6 +25,7 @@ import { readObservationSource } from "../memory/read-appointments";
 import { askDeepLinkOf } from "../memory/refs";
 import { withPayeeAccountsOf } from "../memory/your-move";
 import { readEventZone } from "../memory/zones";
+import { withCardChatFiles } from "./card-chat-files";
 import { monthBudgetOf } from "./spending";
 
 // The open checks as every reader sees them (the connector, the app's answers, pushes, the nightly report, the status, the CLI):
@@ -134,8 +135,10 @@ export const unchangedOf = (version: string) => ({
 });
 
 /** Attaches each connector decision card's `deepLink` (`life://open?kind=decision&ref=…`), never on `read_thread`. */
-const withDecisionDeepLink = <C extends { ref?: string }>(c: C) =>
-  c.ref ? { ...c, deepLink: askDeepLinkOf(c.ref) } : c;
+const withDecisionDeepLink = <C extends Partial<Decision>>(c: C) => {
+  const shown = withCardChatFiles(c);
+  return shown.ref ? { ...shown, deepLink: askDeepLinkOf(shown.ref) } : shown;
+};
 
 /**
  * `read_inbox`: `limit` checks of his inbox, after the card `after` (else from the first), what blocks first, then most

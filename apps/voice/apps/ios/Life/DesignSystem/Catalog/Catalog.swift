@@ -471,6 +471,7 @@ import Wire
 
         var settingsSamples: [Sample] {
             [
+                Sample("SettingsNote") { SettingsNote(text: "Changes apply to new messages only.") },
                 Sample("SettingsBlock", route: ("settings", 0)) { settings },
                 Sample("SettingSwitchRow") { switchRows },
             ]
@@ -484,7 +485,9 @@ import Wire
                 },
                 Sample("AskFoot") { AskFoot(text: "Yes: I move the booking to Sunday.") },
                 Sample("SaidMessage") { SaidMessage(text: "Les papiers du chat sont prêts.", line: "LINE, Thu 8 Oct") },
-                Sample("LineTranslation") { LineTranslation(text: "Les papiers du chat sont prêts.") },
+                Sample("MessageTranslation") {
+                    MessageTranslation(text: "สวัสดีครับ วันนี้เป็นอย่างไรบ้าง", languages: ["en", "fr"], translateInto: "en")
+                },
                 Sample("PersonCards") { PersonCards(people: Self.people) },
                 Sample("PersonChips") { PersonChips(people: Self.people + [.owner]) },
                 Sample("PersonPickList") {

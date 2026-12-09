@@ -39,6 +39,8 @@ const PROMPT_WAIT = 10 * MIN;
 const PANES: Record<AccessCheck, string> = {
   accessibility:
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+  automation:
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
   calendars:
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
   contacts:
@@ -53,6 +55,7 @@ const PANES: Record<AccessCheck, string> = {
 const HelperStatuses = z
   .object({
     accessibility: AccessStatus,
+    automation: AccessStatus,
     calendars: AccessStatus,
     contacts: AccessStatus,
     photos: AccessStatus,
@@ -124,10 +127,14 @@ export async function startMessagesAutomationCheck(
   read = readAccessNow,
   prove = proveAutomation
 ) {
-  const status = (await read()).statuses.accessibility ?? "missing";
-  if (status !== "done") {
-    await showAccessStepOnMac("accessibility", status);
-    return;
+  const { statuses } = await read();
+  for (const check of ["accessibility", "automation"] satisfies AccessCheck[]) {
+    const status = statuses[check] ?? "missing";
+    if (status !== "done") {
+      // biome-ignore lint/performance/noAwaitInLoops: permission steps are asked in order, one per tap
+      await showAccessStepOnMac(check, status);
+      return { asked: check };
+    }
   }
   return { proof: prove(readOwnerHandles()) };
 }
@@ -136,11 +143,11 @@ export async function startMessagesAutomationCheck(
 export async function checkMessagesAutomation(): ReturnType<CheckMessagesAutomation> {
   const started = await startMessagesAutomationCheck();
   const at = clock().toISOString();
-  if (!started) {
+  if ("asked" in started) {
     return {
       at,
       kind: "done-seen",
-      line: "Asked on your Mac: allow Life under Accessibility, then tap again",
+      line: `Allow Life under ${started.asked === "automation" ? "Automation for Messages" : "Accessibility"} on your Mac, then tap again.`,
       state: "not_found",
     };
   }
@@ -162,7 +169,9 @@ export async function imessageAutomationCommand([verb]: string[]) {
       const started = await startMessagesAutomationCheck();
       console.log(
         JSON.stringify(
-          started ? { proof: await started.proof } : { accessibility: "asked" }
+          "proof" in started
+            ? { proof: await started.proof }
+            : { [started.asked]: "asked" }
         )
       );
       return 0;
@@ -174,11 +183,14 @@ export async function imessageAutomationCommand([verb]: string[]) {
   if (verb === "off") {
     changeImessageAutomation({ acts: [], provenFor: "" });
   }
+  const { statuses } = await readAccessNow();
   const proven = readImessageAutomation();
   const build = proven.provenFor === "" ? "" : automationBuildNow();
   console.log(
     JSON.stringify({
+      accessibility: statuses.accessibility,
       acts: provenActsOf(proven, build),
+      automation: statuses.automation,
       isStale: isAutomationStaleOf(proven, build),
     })
   );

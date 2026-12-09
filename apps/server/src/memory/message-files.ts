@@ -159,7 +159,7 @@ interface Content {
   hash: string;
   refs: string[];
 }
-type Read = { images: string[] } | { text: string };
+type Read = { images: string[] } | { durationMs?: number; text: string };
 
 const isVoiceNote = (f: SourceFile) => f.mime.startsWith("audio/");
 /** A voice note the voice server did not answer is asked again after this, by whichever pass meets it. */
@@ -289,7 +289,10 @@ async function prepare(
       }
       return;
     }
-    return { text: oneLineOf(heard.text, VOICE_TEXT_MAX) };
+    return {
+      durationMs: heard.durationMs,
+      text: oneLineOf(heard.text, VOICE_TEXT_MAX),
+    };
   }
   if (DOCUMENT.test(f.mime)) {
     const out = await run(["textutil", "-convert", "txt", "-stdout", src]);
@@ -396,7 +399,12 @@ export async function describeFiles(
       }
     }
     const read = prepared.flatMap((p) =>
-      "text" in p ? lines(p, p.text ? { text: p.text } : {}) : []
+      "text" in p
+        ? lines(p, {
+            durationMs: p.durationMs,
+            ...(p.text ? { text: p.text } : {}),
+          })
+        : []
     );
     appendNew([...copies, ...read]);
     const images = prepared.filter((p) => "images" in p);

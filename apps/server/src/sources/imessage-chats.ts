@@ -43,8 +43,8 @@ import {
 
 // iMessage and SMS chats as Messaging reads them (glossary "messaging reads"), live from the Messages database,
 // read-only. A chat is its `chat_identifier`, as `read` keys it: one handle's iMessage and SMS `chat` rows are one chat,
-// read over the union of their rows. A tapback is a chat reaction here, never a chat message (units still read it as
-// `read` gives it: nothing is re-processed). Messages changes rows in place (receipts, edits, unsends): `inPlace` says so.
+// read over the union of their rows. A tapback is a chat reaction here, never a chat message.
+// Messages changes rows in place (receipts, edits, unsends): `inPlace` says so.
 
 const IN_PLACE_MS = 7 * 86_400_000;
 const TILDE = /^~/;

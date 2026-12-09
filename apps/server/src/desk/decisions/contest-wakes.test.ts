@@ -21,9 +21,9 @@ import { readRegisteredAgents } from "../../host/registered-agents";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { requestDecision } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
-import { CONTEST_WAIT } from "../../memory/draft-contest";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat
-import * as draftSend from "../../memory/draft-send";
+import * as draftAsk from "../../memory/draft-ask";
+import { CONTEST_WAIT } from "../../memory/draft-contest";
 import {
   advance,
   ahead,
@@ -146,7 +146,7 @@ test("a waiting card wakes its holder once, at once, with facts only; the holder
 });
 
 test("a merged card's answer wakes both agents", async () => {
-  const resolved = spyOn(draftSend, "resolveDraft").mockImplementation(
+  const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(
     readChat as never
   );
   const { desk, waiting } = setup();
@@ -241,7 +241,7 @@ test("a paired holder's merge: his answer wakes the desk agent whose card it mer
 });
 
 test("a desk holder's merge: the paired agent whose card it merged hears his answer, without the holder's words", async () => {
-  const resolved = spyOn(draftSend, "resolveDraft").mockImplementation(
+  const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(
     readChat as never
   );
   const { desk, waiting } = setup();

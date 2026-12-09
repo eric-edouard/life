@@ -6,6 +6,7 @@ import { log } from "../../core/log";
 import { OWNER_ASKER } from "../../core/names";
 import { draftStyleRefusalOf, sentDraftsOf } from "../communication-style-read";
 import { type Cursor, isNewMessageDraft } from "../draft";
+import { resolveDraft } from "../draft-ask";
 import {
   CONTEST_WAIT,
   contestOf,
@@ -18,7 +19,6 @@ import {
   waitingOnOf,
   waitsOf,
 } from "../draft-contest";
-import { resolveDraft } from "../draft-send";
 import { decisionRefsProblemOf, readsOnce } from "../find-refs";
 import { readMergedInto } from "../matters/matter-index";
 import {
@@ -470,11 +470,12 @@ async function resolveAskDraft(
   ask: z.infer<typeof Ask>,
   readChat: typeof resolveDraft,
   now: Date,
-  typed: true | undefined
+  typed: true | undefined,
+  onSeen: (since: Cursor) => void
 ) {
   // `styleDigest` is the ask's proof it read the style (`draftStyleRefusalOf`), never stored.
   const { styleDigest, ...asked } = ask.draft ?? { to: "" };
-  const draft = ask.draft && (await readChat(asked, now));
+  const draft = ask.draft && (await readChat(asked, now, undefined, onSeen));
   const outgoingProblem = outgoingProblemOf(ask.options, draft);
   if (outgoingProblem) {
     throw new Error(`Not done: ${outgoingProblem}.`);
@@ -567,7 +568,12 @@ async function askCard(
     : matter?.steps.at(-1);
   const subject =
     matter && matter.id === ask.subject ? newest?.ref : ask.subject;
-  const draft = await resolveAskDraft(ask, readChat, now, typed);
+  let since: Cursor | undefined;
+  const draft = await resolveAskDraft(ask, readChat, now, typed, (cursor) => {
+    if (!typed) {
+      since = cursor;
+    }
+  });
   const shown = previewOrShown(ask, draft, seen, now);
   const { at, claims, contests, merged, replacing, revised } = askContestOf(
     ask,
@@ -591,6 +597,7 @@ async function askCard(
         ...(subject ? { subject } : {}),
         ...(typed ? { origin: "typed" as const } : {}),
         ...(seenUpTo ? { seenUpTo } : {}),
+        ...(since ? { since } : {}),
         ...(fromSuggestion ? { fromSuggestion } : {}),
         asker,
         at,

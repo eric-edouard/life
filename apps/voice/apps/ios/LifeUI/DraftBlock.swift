@@ -1,5 +1,4 @@
 import LifeConnector
-import NaturalLanguage
 import SwiftUI
 import Translation
 import UIKit
@@ -200,7 +199,7 @@ public struct DraftBlock: View {
         MessageBubble(tone: line.isMine ? .washed : .theirs, look: look) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 if let file = line.file {
-                    fileRow(file.name, size: file.size, glyph: file.kind.glyph)
+                    receivedFile(file)
                 }
                 // Its words, its time at their last line's foot (the prototype's `.tm`).
                 HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
@@ -208,7 +207,7 @@ public struct DraftBlock: View {
                     Text(line.at.clock(in: calendar.atZone(line.timeZone).timeZone)).font(.meta).foregroundStyle(
                         Palette.muted)
                 }
-                if let text = line.text, !line.isMine { LineTranslation(text: text) }
+                if let text = line.text, !line.isMine { MessageTranslation(text: text) }
             }
             .font(.line)
         }
@@ -220,6 +219,19 @@ public struct DraftBlock: View {
         ForEach(Array(zip(files.indices, files)), id: \.0) { index, file in
             opens(index, file) { drafted(fileRow(file.name, size: file.size, glyph: file.glyph)) }
                 .messageSide(isMine: true)
+        }
+    }
+
+    @ViewBuilder private func receivedFile(_ file: Decision.Draft.Recent.File) -> some View {
+        if let token = file.token, let opening = opening, let open = opening.openChat {
+            let id = "\(zoomScope)/\(token)"
+            Button {
+                open(token, file.name, id)
+            } label: {
+                fileRow(file.name, size: file.size, glyph: file.kind.glyph)
+            }.buttonStyle(.plain).matchedTransitionSource(id: id, in: opening.namespace)
+        } else {
+            fileRow(file.name, size: file.size, glyph: file.kind.glyph)
         }
     }
 
@@ -259,7 +271,7 @@ public struct DraftBlock: View {
         let accent = onSent ? look.bar : look.accent
         return VStack(alignment: .leading, spacing: 1) {
             Text(quoted.sender).font(.heading).foregroundStyle(accent)
-            if let file = quoted.file { fileRow(file.name, size: file.size, glyph: file.kind.glyph).font(.line) }
+            if let file = quoted.file { receivedFile(file).font(.line) }
             if !quoted.text.isEmpty {
                 Text(quoted.text).font(.line).fixedSize(horizontal: false, vertical: true).opacity(0.9)
             }
@@ -375,11 +387,13 @@ public struct DraftBlock: View {
 public struct DraftFileOpening {
     public let open: (_ card: String, _ index: Int, _ name: String, _ zoomFrom: String) -> Void
     public let namespace: Namespace.ID
+    public let openChat: ((_ token: String, _ name: String, _ zoomFrom: String) -> Void)?
 
     public init(
         open: @escaping (_ card: String, _ index: Int, _ name: String, _ zoomFrom: String) -> Void,
-        namespace: Namespace.ID
-    ) { (self.open, self.namespace) = (open, namespace) }
+        namespace: Namespace.ID,
+        openChat: ((_ token: String, _ name: String, _ zoomFrom: String) -> Void)? = nil
+    ) { (self.open, self.namespace, self.openChat) = (open, namespace, openChat) }
 }
 
 extension EnvironmentValues {
@@ -510,47 +524,7 @@ extension Decision.Draft.File {
     fileprivate var glyph: String { isPhoto ? "photo" : "doc" }
 }
 
-/// A message in a language his phone isn't set to, translated to English (Life's memory language) under its words,
-/// muted, inside its bubble (a draft's chat strip, a guessed person's message). On the phone, by Apple's on-device
-/// Translation: the words never leave it. Nothing shows while the language is unsure, the same as his, or not
-/// downloaded for Translation on his phone.
-public struct LineTranslation: View {
-    public let text: String
-    public init(text: String) { self.text = text }
-    @State private var english: String?
-
-    public var body: some View {
-        Group {
-            if let english {
-                Text(english).font(.line).foregroundStyle(Palette.muted).textSelection(.enabled)
-            }
-        }
-        .task(id: text) { english = await Self.translated(text) }
-    }
-
-    /// Its English, from a language his phone already holds for Translation; none when it holds none.
-    private static func translated(_ text: String) async -> String? {
-        guard let source = foreignLanguage(of: text) else { return nil }
-        return try? await OnDeviceTranslation.translate(text, from: source, to: english)
-    }
-
-    private static let english = Locale.Language(identifier: "en")
-
-    /// The text's language when sure of it (80 %) and it is none of his phone's languages nor English, else nil.
-    private static func foreignLanguage(of text: String) -> Locale.Language? {
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(text)
-        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first, confidence >= 0.8
-        else { return nil }
-        let his = Set(Locale.preferredLanguages.map { Locale.Language(identifier: $0).languageCode }).union([
-            english.languageCode
-        ])
-        let found = Locale.Language(identifier: language.rawValue)
-        return his.contains(found.languageCode) ? nil : found
-    }
-}
-
-/// Apple's on-device Translation, the app's one door to it, both ways: a message into his language (`LineTranslation`),
+/// Apple's on-device Translation, the app's one door to it, both ways: a message into his language (`MessageTranslation`),
 /// his words into a chat's and back (the composer). The words never leave the phone. It translates only between
 /// languages the phone already holds; else it throws.
 public enum OnDeviceTranslation {

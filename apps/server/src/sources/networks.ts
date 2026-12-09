@@ -54,10 +54,7 @@ function lineCallOf(text: string): CallNotice | undefined {
   return { seconds, video: VIDEO.test(g.kind ?? "") };
 }
 
-/**
- * A call in the Telegram bridge's notices: the whole call in one, missed or rejected (0 s), else its length (none
- * said: 0 s). Read only by the chat page for now: units read Telegram with no `callOf` until his OK to re-cut its days.
- */
+/** A call in the Telegram bridge's notices: the whole call in one, missed or rejected (0 s), else its length (none said: 0 s). */
 export function telegramCallOf(text: string): CallNotice | undefined {
   const g = TELEGRAM_CALL.exec(text)?.groups;
   if (!g) {
@@ -205,8 +202,7 @@ export const NETWORKS = [
       secret: ["network.api_hash"],
     },
     appOpenUrl: "tg://",
-    // Its call notices, for the chat page only (`telegramCallOf`): units keep no `callOf` until his OK.
-    chatCallOf: telegramCallOf,
+    callOf: telegramCallOf,
     // A username opens its chat; a numeric id opens nothing.
     chatLinkOf: (handle: string) =>
       TELEGRAM_USERNAME.test(handle)
@@ -288,8 +284,6 @@ export type Network = (typeof NETWORKS)[number] & {
     secret: readonly string[];
   };
   callOf?: (text: string) => CallNotice | undefined;
-  /** How its notices say a call on the chat page, where units don't read one yet (`callOf` wins when set). */
-  chatCallOf?: (text: string) => CallNotice | undefined;
   chatLinkOf?: (handle: string) => string | undefined;
   /** The exact thread in its app on his phone (`Descriptor.chatOpenOf`); none: its `appOpenUrl`. */
   chatOpenOf?: (c: ChatOpenFacts) => string | undefined;

@@ -1,7 +1,8 @@
+import LifeAppCore
 import SwiftUI
 
 /// Under the iMessage source: "Let Life react, reply and edit in Messages". Accessibility first (its pane opens on this
-/// Mac), Automation (Life → Messages, macOS asks at the check's first message), then the live test with a check per act.
+/// Mac), Automation (Life → Messages, explicitly asked before the live test), then the live test with a check per act.
 struct MessagesAutomationTile: View {
   let automation: AutomationCheck
   let check: () -> Void
@@ -64,7 +65,7 @@ struct MessagesAutomationTile: View {
       Text("✓").font(Brand.sans(13.5, 650)).foregroundStyle(Brand.ok)
     case .proven(let acts, let isStale):
       Chip(words: isStale || !acts.isEmpty ? "Check again" : "Check now", small: true) { check() }
-    case .askedAccessibility, .checked, .failed:
+    case .askedAccessibility, .askedAutomation, .permissions, .checked, .failed:
       Chip(words: "Check again", small: true) { check() }
     }
   }
@@ -83,6 +84,14 @@ struct MessagesAutomationTile: View {
       Text("Checking in your chat with yourself. Keep Messages in the background.")
         .font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
         .transition(.opacity)
+    case .permissions(let accessibility, let automation):
+      Text(
+        "Accessibility: \(AutomationCheck.statusName(accessibility)) · Automation for Messages: \(AutomationCheck.statusName(automation))"
+      )
+      .font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+    case .askedAutomation:
+      Text("Allow Life to use Messages when asked, or switch it on under Automation, then check again.")
+        .font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
     case .askedAccessibility:
       Text("System Settings opened beside this window. Switch Life on under Accessibility, then check again.")
         .font(Brand.sans(13.5)).foregroundStyle(Brand.flag)

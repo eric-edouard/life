@@ -27,20 +27,21 @@ struct MessagingSettings: View {
     @ViewBuilder private var networks: some View {
         if let held = list.read.value?.networkReach {
             if held.isEmpty {
-                Text("Connect your chats on your computer to choose how each one notifies.").font(.line)
-                    .foregroundStyle(Palette.muted).padding(.horizontal, Metrics.Spacing.l)
+                SettingsNote(text: "Connect your chats on your computer to choose how each one notifies.").padding(
+                    .horizontal, Metrics.Spacing.l)
             }
             ForEach(held, id: \.source) { network($0) }
         } else if life.isOutOfReach {
             // Nothing read yet: the notice above says why, this what waits on it.
-            Text(
-                life.isOffline
+            SettingsNote(
+                text:
+                    life.isOffline
                     ? "Each network’s choices show when you’re online"
                     : "Each network’s choices show when your computer answers"
             )
-            .font(.line).foregroundStyle(Palette.muted).padding(.horizontal, Metrics.Spacing.l)
+            .padding(.horizontal, Metrics.Spacing.l)
         } else if case .failed(let why) = list.read.phase {
-            Text("Life couldn’t read your networks: \(why)").font(.line).foregroundStyle(Palette.muted)
+            SettingsNote(text: "Life couldn’t read your networks: \(why)")
                 .padding(.horizontal, Metrics.Spacing.l)
         } else {
             Spinner().frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.l)
@@ -81,9 +82,10 @@ struct MessagingSettings: View {
                     }
                 }
                 if signals.isEmpty {
-                    Text("\(network.label) has no read receipt or typing settings for Life").font(.line)
-                        .foregroundStyle(Palette.muted).padding(.bottom, Metrics.Spacing.m)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    SettingsNote(text: "\(network.label) has no read receipt or typing settings for Life").padding(
+                        .bottom, Metrics.Spacing.m
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .disabled(life.isOutOfReach)

@@ -182,7 +182,7 @@ export const deletedWordsOf = (
 
 /**
  * `events` with what he deleted applied: a message whose words are gone whole is dropped, a cut's words blanked. The one
- * way a source's messages come in, the send paths aside (`draft-send.ts`, which must send exactly what he approved).
+ * way a source's messages come in, the draft paths aside (`draft-ask.ts` and `draft-send.ts`, which must send exactly what he approved).
  */
 export const deletedEventsOf = (
   name: string,

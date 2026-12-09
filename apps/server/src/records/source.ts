@@ -61,8 +61,7 @@ export const SourceEvent = z
     files: z.array(SourceFile).optional(),
     fromMe: z.boolean(),
     id: z.string(),
-    // iMessage only: a tapback or its removal, read as a line like any message (units keep reading it); "someone wrote
-    // since" skips it (`wroteSince`), as bridged reactions are never messages. Set only by `readImessage`.
+    // iMessage only: a tapback or its removal, excluded from units; "someone wrote since" skips it.
     isReaction: z.literal(true).optional(),
     // His words to Life, to keep (a mark): mail he sent only to himself, a `tell_life` line. Set by its reader; a
     // self-chat's messages are marked by `chatDay` (units.ts), which knows whose a chat is.
