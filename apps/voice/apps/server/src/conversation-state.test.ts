@@ -1,5 +1,5 @@
 // The one rule for where a conversation stands and why it waits, on its facts alone.
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { conversations, sources } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
@@ -11,6 +11,8 @@ import {
   type World,
   waitingOf,
 } from "./conversation-state";
+// biome-ignore lint/performance/noNamespaceImport: spied on to verify incremental fingerprint scoping
+import * as runs from "./runs";
 import { setSwitches } from "./switches";
 import { mapJob, seedTranscript, testDb } from "./testing";
 
@@ -121,36 +123,55 @@ test("voice-conversation-states-scoped-due: incremental refresh updates open and
       macAble: () => false,
       macStuckSince: () => null,
     });
+    const scopedCalls: (string[] | null)[] = [];
+    const origRunDue = runs.runDue;
+    const dueSpy = spyOn(runs, "runDue").mockImplementation((db, ids) => {
+      scopedCalls.push(ids);
+      return origRunDue(db, ids);
+    });
     const now = new Date(start + 3_600_000);
-    states.refresh(now);
-    const read = (id: string) =>
-      env.db.query.conversations
-        .findFirst({ where: eq(conversations.id, id) })
-        .sync();
-    expect(read(openId)?.waitingReason).toBe("macAway");
-    expect(read(settledId)?.waitingReason).toBeNull();
+    try {
+      states.refresh(now);
+      const read = (id: string) =>
+        env.db.query.conversations
+          .findFirst({ where: eq(conversations.id, id) })
+          .sync();
+      expect(read(openId)?.waitingReason).toBe("macAway");
+      expect(read(settledId)?.waitingReason).toBeNull();
+      expect(scopedCalls).toEqual([null]);
 
-    // Incremental tick with no new changes: refreshes open conversation, leaves settled untouched.
-    states.refresh(now);
-    expect(read(openId)?.waitingReason).toBe("macAway");
+      // Incremental tick with no new changes: scopes runDue to open conversations only.
+      scopedCalls.length = 0;
+      states.refresh(now);
+      expect(read(openId)?.waitingReason).toBe("macAway");
+      expect(scopedCalls).toEqual([[openId]]);
 
-    // Touching the settled conversation with a new turn refreshes it on the next incremental tick.
-    const settledJob = seedTranscript(env.db, [
-      { end: 10, speakerId: "speaker_0", start: 0, text: "missed turn" },
-    ]);
-    mapJob(env.db, settledJob, [[start + 10_000, start + 20_000]]);
-    logChange(env.db, "conversation", [settledId]);
-    states.refresh(now);
-    expect(read(settledId)?.waitingReason).toBe("macAway");
+      // Touching the settled conversation with a new turn scopes runDue to open + touched only.
+      scopedCalls.length = 0;
+      const settledJob = seedTranscript(env.db, [
+        { end: 10, speakerId: "speaker_0", start: 0, text: "missed turn" },
+      ]);
+      mapJob(env.db, settledJob, [[start + 10_000, start + 20_000]]);
+      logChange(env.db, "conversation", [settledId]);
+      states.refresh(now);
+      expect(read(settledId)?.waitingReason).toBe("macAway");
+      expect(scopedCalls).toEqual([[openId, settledId]]);
 
-    // Once all conversations are settled and nothing changed, incremental refresh returns cleanly.
-    env.db
-      .update(conversations)
-      .set({ closedAt: now })
-      .where(eq(conversations.id, openId))
-      .run();
-    states.refresh(now);
-    expect(read(openId)?.waitingReason).toBe("macAway");
+      // Once all conversations are settled and nothing changed (after the previous update's own change-log entry drains),
+      // incremental refresh skips runDue completely.
+      env.db
+        .update(conversations)
+        .set({ closedAt: now })
+        .where(eq(conversations.id, openId))
+        .run();
+      states.refresh(now);
+      scopedCalls.length = 0;
+      states.refresh(now);
+      expect(read(openId)?.waitingReason).toBe("macAway");
+      expect(scopedCalls).toEqual([]);
+    } finally {
+      dueSpy.mockRestore();
+    }
   } finally {
     env.drop();
   }

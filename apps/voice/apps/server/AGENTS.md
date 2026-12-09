@@ -36,8 +36,9 @@ against. What the server owns and what the phone copies: `docs/sync.md`.
   values ('rebuild')` after. A copy (`VACUUM INTO`: the daily snapshot, the export) is rebuilt where it is restored
   (`export.ts` `importArchive` does; so do the restore steps in `docs/transcription-server.md`), not when it is
   taken.
-- `GET /status` scans the last day; the Mac host polls `GET /status/live` (`status.ts` `liveStatus`, the device
-  token only), and `/status` is that plus the scans. Something cheap goes in the live part.
+- `GET /status` scans the last day; the Mac host and readers poll `GET /status/live` (`status.ts` `liveStatus`),
+  and `/status` is that plus the scans. Something cheap goes in the live part.
+- A query-plan regression test explains the exported production SQL fragment itself, never a copied SQL string.
 - `voice-server export|import <folder>` (`export.ts`, dispatched at the top of `index.ts`) moves the archive and its
   audio as a folder; with `RESTIC_*` set, the daily snapshot is a restic one of an export (`restic.ts`) instead of
   `snapshotArchive`. `docs/transcription-server.md` has both.

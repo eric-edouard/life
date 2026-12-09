@@ -44,6 +44,7 @@ const READS = [
   "GET /speakers/voices",
   "GET /spending",
   "GET /status",
+  "GET /status/live",
   "GET /transcription-jobs/{id}/transcript",
   "GET /visits",
   "GET /where",

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isTimeZone } from "../../core/time-zone";
 import { call, voiceServerMissing } from "./voice-server-call";
 
-/** What Life reads of the voice server's `GET /status/live`: the Pendant and the phone as last reported, every field may be absent or null (untyped in the contract). */
+/** What Life reads of the voice server's `GET /status/live`: the Pendant and the phone as last reported, every field may be absent or null. */
 export const VoiceServerStatus = z.object({
   pendant: z
     .object({

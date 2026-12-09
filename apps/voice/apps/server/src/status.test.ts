@@ -21,6 +21,7 @@ import { idle } from "./dictation";
 import { record } from "./events";
 import type { Job } from "./job-results";
 import { services } from "./services";
+import { LATEST_VALID_SUMMARY_SQL } from "./status";
 import { setSwitches } from "./switches";
 import { OWNER_TOKEN, testConfig, testDb } from "./testing";
 
@@ -237,7 +238,7 @@ test("status's pipeline: blocks waiting and at ElevenLabs, open speech, failures
   expect(off.pipeline.ai).toMatchObject({ blockedBy: null, waiting: 0 });
 });
 
-test("the live status is the cheap part, for the device token only", async () => {
+test("the live status is the cheap part, open to readers too", async () => {
   const read = "reader-token";
   const app = createApp(
     services(
@@ -266,7 +267,9 @@ test("the live status is the cheap part, for the device token only", async () =>
     lastError: null,
     lastOkAt: null,
   });
-  expect((await get("/status/live", read)).status).toBe(403);
+  const liveAsReader = await get("/status/live", read);
+  expect(liveAsReader.status).toBe(200);
+  expect(await liveAsReader.json()).toEqual(live);
   const full = await (await get("/status", read)).json();
   expect(full.pipeline).toEqual(live.pipeline);
   expect(full.transcription.latency).toBeDefined();
@@ -275,7 +278,7 @@ test("the live status is the cheap part, for the device token only", async () =>
 test("voice-status-live-index: latest valid summary reads its partial index instead of scanning intelligence_runs", () => {
   const plan = env.db
     .all<{ detail: string }>(
-      sql`explain query plan select max(updated_at) as at from intelligence_runs where state = 'valid'`
+      sql`explain query plan ${LATEST_VALID_SUMMARY_SQL}`
     )
     .map((r) => r.detail)
     .join(" | ");

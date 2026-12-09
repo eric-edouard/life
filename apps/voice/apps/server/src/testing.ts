@@ -36,8 +36,8 @@ export const WEBHOOK_SECRET = "whsec-test";
 // service built once per file never points past the newest change.
 /**
  * Undoes the newest migrations' schema on a disposable DB, for a test that runs the migrations after an earlier one
- * again: `spending`'s indexes and the voice note hearings' seconds (`isTableKept` false: the test drops that table
- * itself), and `dictation_heard`'s switch.
+ * again: `intelligence_runs_valid_updated`, `spending`'s indexes, the voice note hearings' seconds (`isTableKept`
+ * false: the test drops that table itself), and `dictation_heard`'s switch.
  */
 export function undoNewestMigrations(db: Db, isTableKept = true) {
   db.run(sql.raw("drop index if exists intelligence_runs_valid_updated"));
