@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "../core/clock";
 import { TEST } from "../core/paths";
+import { thrownErrorOf } from "../core/thrown-error";
 import {
   BRIDGES,
   configOf,
@@ -116,7 +117,7 @@ export async function readBlock(bridge: string) {
   try {
     return bridgeBlockOf(bridge, await readLogins(bridge));
   } catch (e) {
-    return `${bridge} bridge not answering: ${(e instanceof Error ? e : new Error(String(e))).message}`;
+    return `${bridge} bridge not answering: ${thrownErrorOf(e).message}`;
   }
 }
 

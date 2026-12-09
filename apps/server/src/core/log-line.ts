@@ -6,6 +6,7 @@ import {
 } from "@logtape/logtape";
 import { redactByField } from "@logtape/redaction";
 import { clock } from "./clock";
+import { thrownErrorOf } from "./thrown-error";
 
 // A log line's shape, for Life and Voice alike, through LogTape: `time`, `level`, `category` (`[app, process, step…]`),
 // `msg` (LogTape's raw template, its placeholders the line's own fields), then the fields. Pure of paths and settings,
@@ -96,7 +97,7 @@ export const templateOf = (kind: string, e: Record<string, unknown>) =>
 
 /** An error from a model or its provider: logged as its type only (its words can echo what was asked). */
 export const fromModel = (e: unknown) =>
-  Object.assign(e instanceof Error ? e : new Error(String(e)), {
+  Object.assign(thrownErrorOf(e), {
     isFromModel: true,
   });
 const FIRST_LINE = /[\r\n].*$/s;
@@ -106,7 +107,7 @@ const firstLineOf = (text: string) =>
 
 /** An error as a line keeps it: a model's (`fromModel`) by its type only; Life's own by its message's first line, kept on the Mac. */
 export const errorOf = (e: unknown) => {
-  const err = e instanceof Error ? e : new Error(String(e));
+  const err = thrownErrorOf(e);
   const errorType = err.name;
   return (err as { isFromModel?: boolean }).isFromModel
     ? { error: errorType, errorType }

@@ -2,6 +2,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { redact } from "../core/redact";
 import { refuseOutwardInCopy } from "../core/replay";
+import { thrownErrorOf } from "../core/thrown-error";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor, SendPath } from "../sources/contract";
 import {
@@ -252,9 +253,7 @@ export async function sendDraft(
   } catch (e) {
     // Its class only (the error's words name the chat): anything but `not sent:` may have gone, as the app shows it.
     sent(
-      (e instanceof Error ? e : new Error(String(e))).message.startsWith(
-        "not sent:"
-      )
+      thrownErrorOf(e).message.startsWith("not sent:")
         ? "not sent"
         : "may have gone"
     );

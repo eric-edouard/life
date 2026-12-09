@@ -1,4 +1,5 @@
 import { clock } from "../core/clock";
+import { thrownErrorOf } from "../core/thrown-error";
 import { windowProblemOf } from "./chat-takes";
 import { laterPartFailed, type Outgoing, type SendPath } from "./contract";
 import {
@@ -438,12 +439,7 @@ export function matrixSend(
             return who.name ?? handleOf(chat);
           } catch (e) {
             // The bridge's answer for a handle the network has no account for.
-            if (
-              (e instanceof Error
-                ? e
-                : new Error(String(e))
-              ).message.startsWith("404 ")
-            ) {
+            if (thrownErrorOf(e).message.startsWith("404 ")) {
               return;
             }
             throw e;

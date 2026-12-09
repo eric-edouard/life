@@ -4,6 +4,7 @@ import { log } from "../core/log";
 import { recordOwnerChange } from "../core/owner-changes";
 import { refuseOutwardInCopy } from "../core/replay";
 import { readMessagingSignals } from "../core/settings";
+import { thrownErrorOf } from "../core/thrown-error";
 import { enabledSources } from "../memory/sources";
 import { windowProblemOf } from "../sources/chat-takes";
 import type { Descriptor, SendPath } from "../sources/contract";
@@ -194,7 +195,7 @@ export async function actInChatByHisWord(
       unsend: () => unsend(a, at),
     }[a.act]();
   } catch (e) {
-    answer = answerOf(e instanceof Error ? e : new Error(String(e)));
+    answer = answerOf(thrownErrorOf(e));
   }
   const outcome = Object.keys(answer).find((k) => k !== "done") ?? "done";
   log("chat.act", { act: a.act, outcome, source });
