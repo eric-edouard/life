@@ -1,16 +1,22 @@
 {
   "chat": {
     "isGroup": false,
+    "languages": ["fr"],
     "marks": {
       "archived": false,
       "markedUnread": false,
       "mutedUntil": null,
+      "notify": null,
       "pinned": null
     },
     "members": 2,
     "name": "Ben",
     "networkReach": {
       "state": "ok"
+    },
+    "personNotify": {
+      "notify": null,
+      "person": "person:ben"
     },
     "picture": {
       "id": "p_ben"
@@ -20,10 +26,7 @@
       "edit": false,
       "file": true,
       "mentions": false,
-      "reaction": [
-        "👍",
-        "❤️"
-      ],
+      "reaction": ["👍", "❤️"],
       "readReceipts": false,
       "reply": true,
       "typing": false,
@@ -31,9 +34,7 @@
     }
   },
   "draft": {
-    "bubbles": [
-      "Perfect, see you there"
-    ],
+    "bubbles": ["Perfect, see you there"],
     "by": "agent",
     "decision": "dec_000000000001",
     "notSent": null,

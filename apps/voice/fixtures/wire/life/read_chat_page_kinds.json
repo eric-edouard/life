@@ -1,16 +1,22 @@
 {
   "chat": {
     "isGroup": false,
+    "languages": ["fr"],
     "marks": {
       "archived": false,
       "markedUnread": false,
       "mutedUntil": null,
+      "notify": null,
       "pinned": null
     },
     "members": 2,
     "name": "Ben",
     "networkReach": {
       "state": "ok"
+    },
+    "personNotify": {
+      "notify": null,
+      "person": "person:ben"
     },
     "picture": {
       "id": "p_ben"
@@ -104,18 +110,13 @@
           "count": 2,
           "key": "❤️",
           "mine": true,
-          "names": [
-            "You",
-            "Cleo"
-          ]
+          "names": ["You", "Cleo"]
         },
         {
           "count": 1,
           "key": "😂",
           "mine": false,
-          "names": [
-            "Ben"
-          ]
+          "names": ["Ben"]
         }
       ],
       "replyTo": {

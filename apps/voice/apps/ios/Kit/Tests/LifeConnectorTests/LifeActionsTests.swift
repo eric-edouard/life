@@ -121,6 +121,13 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         markChanges.withLock { $0.append(change) }
         return try await marksChanged(change)
     }
+    /// Each signals switch recorded (`change_setting {messaging}`), and what it answers.
+    let signalChanges = Mutex<[(ChatSignal, Bool, String)]>([])
+    var signalChanged: @Sendable () async throws -> String = { "{}" }
+    func changeSetting(_ signal: ChatSignal, isOn: Bool, source: String) async throws -> String {
+        signalChanges.withLock { $0.append((signal, isOn, source)) }
+        return try await signalChanged()
+    }
     /// Each held poll asked: its cursor and wait; and what it answers (the fixture by default).
     let polls = Mutex<[(cursor: String?, wait: Duration)]>([])
     var polled: @Sendable () async throws -> String = { try wireText("life/events_poll_chat_changed.json") }

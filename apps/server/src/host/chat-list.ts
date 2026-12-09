@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { byInstant } from "../core/clock";
 import { digest } from "../core/hash";
+import { readMessagingSignals } from "../core/settings";
 import { decode, encode } from "../memory/changes";
 import { chatMessagesShownOf } from "../memory/chat-deletions";
 import { messageRefOf } from "../memory/deletions";
 import { bubblesOf } from "../memory/draft";
 import { readOwnerLanguages, readTranslateInto } from "../memory/languages";
-import type { ChatMarks } from "../records/chat-mark";
+import type { ChatMarks, ChatNotify } from "../records/chat-mark";
 import {
   type ChatMessage,
   type NetworkMarks,
@@ -91,11 +92,12 @@ const incomingOf = (e: ChatEntry) =>
     id: messageRefOf(e.source, e.summary.lastIncoming.id),
   };
 
-/** Life's marks as a row or a chat page's head shows them. */
+/** Life's marks as a row or a chat page's head shows them; `notify` its own, null while it follows the default. */
 export const marksOf = (m: ChatMarks | undefined) => ({
   archived: Boolean(m?.archived),
   markedUnread: Boolean(m?.markedUnread),
   mutedUntil: m?.mutedUntil ?? null,
+  notify: m?.notify ?? null,
   pinned: m?.pinned ?? null,
 });
 
@@ -333,10 +335,18 @@ export interface ChatListRequest {
 
 const LIMIT_MAX = 100;
 
-/** A source's network reach as the list shows it, with the unread messages its chats hold, neither muted nor archived in Life (the filter chips' number, counted as the tab's badge is). */
+/**
+ * A source's network reach as the list shows it, with the unread messages its chats hold, neither muted nor archived in
+ * Life (the filter chips' number, counted as the tab's badge is), and what Settings → Messaging shows of it: his notify
+ * mark on it (null: `on`, the default), his signals switches (`readMessagingSignals`) and which of them it takes at all
+ * (`takes`: its send path marks read, shows typing).
+ */
 export type ListedReach = NetworkReach & {
   label: string;
+  notify: ChatNotify | null;
+  signals: { readReceipts: boolean; typing: boolean };
   source: string;
+  takes: { readReceipts: boolean; typing: boolean };
   unread: number;
 };
 
@@ -374,7 +384,18 @@ function networkReachOf(fold: ChatFoldNow): ListedReach[] {
           !fold.marks[e.ref]?.archived
       )
       .reduce((n, e) => n + e.unread, 0);
-    return { label: s.label, source: s.name as string, ...reach, unread };
+    return {
+      label: s.label,
+      notify: fold.notify.sources[s.name]?.notify ?? null,
+      signals: readMessagingSignals(s.name),
+      source: s.name as string,
+      ...reach,
+      takes: {
+        readReceipts: Boolean(s.send?.markRead),
+        typing: Boolean(s.send?.typing),
+      },
+      unread,
+    };
   });
 }
 
@@ -397,7 +418,9 @@ export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
       sendsFromHere: isHisPhone,
       translateInto: readTranslateInto(),
     };
-    const version = `v_${digest("sha256", JSON.stringify([fold.stamp, asked, owner]), 12)}`;
+    // His signals switches live in settings, outside the fold: the version moves with them too.
+    const signals = fold.sources.map((s) => readMessagingSignals(s.name));
+    const version = `v_${digest("sha256", JSON.stringify([fold.stamp, asked, owner, signals]), 12)}`;
     if (request.ifNot === version) {
       return { unchanged: true, version };
     }

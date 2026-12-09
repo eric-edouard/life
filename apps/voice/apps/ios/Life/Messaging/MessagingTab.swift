@@ -253,6 +253,7 @@ private struct ChatRowCell: View {
         case .unmute: ("Unmute", .bell)
         case .archive: ("Archive", .fold)
         case .unarchive: ("Unarchive", .undo)
+        case .notify: ("Notifications", .bell)
         }
     }
 

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { DAY, MIN } from "../core/clock";
 import { OWNER_CHANGES } from "../core/owner-changes";
+import { setSettings } from "../core/settings";
 import { type Deletions, NO_DELETIONS } from "../memory/deletions";
 import { chatRefOf } from "../memory/refs";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
@@ -172,6 +173,49 @@ test("chats come newest first, a pinned chat in pin order first however old, arc
   );
 });
 
+test("notify-settings-scoped: each network says his notify mark on it, his signals switches and which it takes; the version moves with a switch", async () => {
+  state.sources = [
+    {
+      ...source("whatsapp", wa),
+      send: {
+        markRead: () => Promise.resolve(),
+      } as unknown as Descriptor["send"],
+    },
+    source("imessage", im),
+  ];
+  await mark({ notify: "quiet", source: "whatsapp" });
+  const { list } = reader();
+  const networks = (a: ChatListAnswer) =>
+    ("networkReach" in a ? a.networkReach : []).map((n) => [
+      n.source,
+      n.notify,
+      n.signals,
+      n.takes,
+    ]);
+  const before = await list({});
+  expect(networks(before)).toEqual([
+    [
+      "whatsapp",
+      "quiet",
+      { readReceipts: false, typing: false },
+      { readReceipts: true, typing: false },
+    ],
+    [
+      "imessage",
+      null,
+      { readReceipts: false, typing: false },
+      { readReceipts: false, typing: false },
+    ],
+  ]);
+  setSettings({ messaging: { readReceipts: { whatsapp: true } } });
+  const after = await list({ ifNot: before.version });
+  expect(networks(after)[0]?.[2]).toEqual({
+    readReceipts: true,
+    typing: false,
+  });
+  setSettings({ messaging: null });
+});
+
 test("`before` pages the fold with no gap or duplicate", async () => {
   await mark({ chats: [{ chat: chatRefOf("whatsapp", OLD) }], pinned: 1 });
   const { list } = reader();
@@ -262,6 +306,7 @@ test("a merged row sums its members' unread, names each member's own newest, and
     archived: false,
     markedUnread: false,
     mutedUntil: ago(-2),
+    notify: null,
     pinned: 1,
   });
   // Groups and unresolved handles stay per chat.

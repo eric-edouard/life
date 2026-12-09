@@ -126,8 +126,8 @@ export type PayWith = z.infer<typeof PayWith>;
 
 /**
  * His chat signals per network (a source's name): whether his read receipts (`readReceipts`) and his typing (`typing`)
- * go out from Messaging (chat acts, `host/chat-acts.ts`). Set from his phone alone (`change_setting`'s `messaging`, Face
- * ID there to turn one on); a network left out is off.
+ * go out from Messaging (chat acts, `host/chat-acts.ts`). Set from his phone alone (`change_setting`'s `messaging`,
+ * Settings → Messaging); a network left out is off.
  */
 export const MessagingSignals = z
   .object({

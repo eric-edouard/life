@@ -4,7 +4,8 @@ import SwiftUI
 
 /// A chat's info (`.chatInfo`), a sheet over its page from a tap on the head: `ChatInfoContent` over the page's chat
 /// and its marks (`ChatPageStore.marks`, from the page's own read, so they show however the chat was opened), each
-/// mark one chat mark tap (`ChatPageStore.mark`), and "Show hidden messages" the page's own
+/// mark one chat mark tap (`ChatPageStore.mark`), its person's notify pick one `change_chat_marks {person, notify}`
+/// (`ChatListStore.notify(_:for:)`), and "Show hidden messages" the page's own
 /// (`ChatPageStore.showsHidden`). Out of reach, the mark heads it and the marks are off.
 /// "Open in <app>" joins it with the chat's open link (PR B).
 struct ChatInfoSheet: View {
@@ -38,10 +39,14 @@ struct ChatInfoSheet: View {
         return ChatInfoContent(
             faces: faces, more: more, name: chat.name, subline: chat.subline, networks: chat.networks,
             networkTrouble: chat.networkReach.notice(Channel.name(chat.networks.first)),
-            marks: page.marks.map(shown), isMarkable: !life.isOutOfReach,
+            marks: page.marks.map(shown), person: person(of: chat), isMarkable: !life.isOutOfReach,
             offWhy: OutOfReachNotice.of(isOffline: life.isOffline).messagingWords,
             failure: failure, showsHidden: page.showsHidden,
             tap: { mark in Task { await page.mark(mark) } },
+            notifyPerson: { notify in
+                guard let person = chat.personNotify?.person else { return }
+                Task { await life.messaging.list.notify(notify, for: .person(person)) }
+            },
             showHidden: { page.showsHidden = $0 }
         )
         // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
@@ -54,11 +59,22 @@ struct ChatInfoSheet: View {
         return ChatInfoContent.Marks(
             isPinned: marks.pinned != nil,
             mute: marks.isMuted(at: now) ? marks.mutedUntil?.line(now: now, calendar: .autoupdatingCurrent) : nil,
-            isArchived: marks.archived, isUnread: marks.markedUnread)
+            isArchived: marks.archived, isUnread: marks.markedUnread, notify: marks.notify)
+    }
+
+    /// A 1:1's person as the sheet's notify row shows them: his newest pick here, else the page's read.
+    private func person(of chat: ChatPageChat) -> ChatInfoContent.Person? {
+        chat.personNotify.map {
+            ChatInfoContent.Person(
+                name: chat.name, notify: life.messaging.list.notify(of: .person($0.person), read: $0.notify))
+        }
     }
 
     private var failure: String? {
-        guard case .failed(let failure, _) = page.markRun else { return nil }
-        return "Not saved: \(failure.reason)"
+        let person = page.read.value?.chat.personNotify.flatMap { life.messaging.list.markRuns[.notify(.person($0.person))] }
+        for run in [page.markRun, person] {
+            if case .failed(let failure, _) = run { return "Not saved: \(failure.reason)" }
+        }
+        return nil
     }
 }

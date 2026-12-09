@@ -354,7 +354,7 @@ private func header(_ seen: Seen, _ name: String) -> String? {
     #expect(json["archived"] as? Bool == true)
     #expect(Set(json.keys) == ["chats", "pinned", "mutedUntil", "archived"])
     let notify = try #require(
-        JSONSerialization.jsonObject(with: JSONEncoder().encode(ChatMarksChange(.source("line"), notify: .quiet)))
+        JSONSerialization.jsonObject(with: JSONEncoder().encode(ChatMarksChange(.source("line"), notify: .set(.quiet))))
             as? [String: String])
     #expect(notify == ["source": "line", "notify": "quiet"])
 }

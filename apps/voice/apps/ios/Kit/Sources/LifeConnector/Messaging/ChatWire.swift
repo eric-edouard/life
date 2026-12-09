@@ -82,14 +82,18 @@ public struct NetworkReach: Decodable, Sendable, Equatable {
 }
 
 /// One network on the chat list: its reach, its name in words, and the unread messages its chats hold (the filter
-/// chips' number, never the badge).
+/// chips' number, never the badge); and what Settings → Messaging shows of it: his notify mark on it (nil: on, the
+/// default), his two signals switches and which of them it takes at all.
 public struct ListedReach: Decodable, Sendable, Equatable {
     public let source: String
     public let label: String
     public let unread: Int
     public let reach: NetworkReach
+    public let notify: ChatNotify?
+    public let signals: ChatSignals
+    public let takes: ChatSignals
 
-    private enum Keys: String, CodingKey { case source, label, unread }
+    private enum Keys: String, CodingKey { case source, label, unread, notify, signals, takes }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -97,7 +101,33 @@ public struct ListedReach: Decodable, Sendable, Equatable {
         label = try c.decode(String.self, forKey: .label)
         unread = try c.decode(Int.self, forKey: .unread)
         reach = try NetworkReach(from: decoder)
+        notify = try c.decodeIfPresent(ChatNotify.self, forKey: .notify)
+        signals = try c.decode(ChatSignals.self, forKey: .signals)
+        takes = try c.decode(ChatSignals.self, forKey: .takes)
     }
+}
+
+/// His two chat signals on one network, read receipts and typing (glossary "chat signals"): whether he lets each go out
+/// (`signals`, off until he turns it on), or whether the network carries it at all (`takes`).
+public struct ChatSignals: Decodable, Sendable, Equatable {
+    public let readReceipts: Bool
+    public let typing: Bool
+
+    public init(readReceipts: Bool, typing: Bool) {
+        (self.readReceipts, self.typing) = (readReceipts, typing)
+    }
+
+    public subscript(_ signal: ChatSignal) -> Bool {
+        switch signal {
+        case .readReceipts: readReceipts
+        case .typing: typing
+        }
+    }
+}
+
+/// One of his chat signals, as `change_setting`'s `messaging` names it.
+public enum ChatSignal: String, Sendable, Hashable, CaseIterable {
+    case readReceipts, typing
 }
 
 /// Life-only chat marks as a row shows them (glossary "chat marks"): never the network's.
@@ -107,6 +137,8 @@ public struct ChatMarks: Decodable, Sendable, Equatable {
     public internal(set) var mutedUntil: ChatMute?
     public internal(set) var archived: Bool
     public internal(set) var markedUnread: Bool
+    /// How it notifies, its own pick; nil: it follows its person's, then its network's (§8.2).
+    public internal(set) var notify: ChatNotify?
 
     /// Whether it is muted at `now`: always, or until a time still ahead.
     public func isMuted(at now: Date) -> Bool {
@@ -248,6 +280,14 @@ public struct ChatPageChat: Decodable, Sendable, Equatable {
     public let merged: [ChatRow.Member]?
     /// A merged page's chats he can send through, newest first.
     public let sendVia: [ChatRef]?
+    /// A 1:1's person (a merged page's own) and his notify mark on them; nil for a group or no one known.
+    public let personNotify: PersonNotify?
+
+    /// A person and how they notify, his pick; `notify` nil: their network's.
+    public struct PersonNotify: Decodable, Sendable, Equatable {
+        public let person: String
+        public let notify: ChatNotify?
+    }
 }
 
 /// A message's file as a chat page serves it, fetched by its sealed `token` from `/chat-files` (glossary "chat file
@@ -491,7 +531,7 @@ public struct MessageVersions: Decodable, Sendable, Equatable {
 
 extension MessageVersions: ParsedRead {}
 
-/// How a chat, a person or a network notifies: every message, quietly, or not at all.
+/// How a chat, a person or a network notifies of a draft ready: as usual, quietly, or not at all.
 public enum ChatNotify: String, UnknownTolerant, Encodable, Sendable {
     case on, quiet, off
     case unknown
@@ -533,11 +573,13 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
     public var markedUnread: Bool?
     public var hide: [MessageRef]?
     public var unhide: [MessageRef]?
-    public var notify: ChatNotify?
+    /// A level set, or cleared back to the default (its person's, then its network's, then on).
+    public var notify: Edit<ChatNotify>?
 
     public init(
         _ scope: Scope, pinned: Edit<Int>? = nil, mutedUntil: Edit<ChatMute>? = nil, archived: Bool? = nil,
-        markedUnread: Bool? = nil, hide: [MessageRef]? = nil, unhide: [MessageRef]? = nil, notify: ChatNotify? = nil
+        markedUnread: Bool? = nil, hide: [MessageRef]? = nil, unhide: [MessageRef]? = nil,
+        notify: Edit<ChatNotify>? = nil
     ) {
         (self.scope, self.pinned, self.mutedUntil, self.archived) = (scope, pinned, mutedUntil, archived)
         (self.markedUnread, self.hide, self.unhide, self.notify) = (markedUnread, hide, unhide, notify)
@@ -556,7 +598,7 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
         try container.encodeIfPresent(markedUnread, forKey: .markedUnread)
         try container.encodeIfPresent(hide, forKey: .hide)
         try container.encodeIfPresent(unhide, forKey: .unhide)
-        try container.encodeIfPresent(notify, forKey: .notify)
+        try Self.encode(notify, .notify, in: &container)
     }
 
     private static func encode<Value>(

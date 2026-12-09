@@ -133,11 +133,13 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   (in an answer or a card's context) opens that chat in Messaging; a `msg:` link still opens the message as evidence.
 - Messaging lists his chats from every network Life reads on his Mac: a network filter, pinned chats first, then the
   rest, and "Archived (N)" last; search finds chats and messages (newest first). Settings → Messaging's "Show chats
-  by" shows one row per chat or one per person. Pin, Mute, Archive, Read, Unread, Delete for me and Unhide are marks
+  by" shows one row per chat or one per person, and per network its draft notifications (On, Quiet, Off) and, where
+  the network carries them, "Send read receipts" and "Show when you're typing" (both off until he turns them on). Pin, Mute, Archive, Read, Unread, Delete for me and Unhide are marks
   in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
   he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
   with Copy and "Open in <app>"; its head opens the chat's info sheet (faces, name and network, the network's trouble,
-  and under "Only in Life" Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
+  and under "Only in Life" its draft notifications for this chat and, on a 1:1, for that person (Default, On, Quiet,
+  Off), then Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the
   open chat live. Messaging sends nothing yet: replies and reactions come with its composer.
 - Out of reach, every Messaging screen shows the same inline notice as the thread at the top of its content

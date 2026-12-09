@@ -325,11 +325,13 @@
                     .clipShape(.rect(cornerRadius: Metrics.Radius.block))
                 },
                 Sample("ChatInfoContent", route: ("messaging", 21)) {
-                    // A 1:1 pinned and muted on a network signed out, a group out of reach, a merged chat no list holds.
+                    // A 1:1 pinned, muted and quiet on a network signed out, its person on the default; a group out of
+                    // reach; a merged chat no list holds.
                     ChatInfoContent(
                         faces: [ana], name: "Lena Moreau", subline: "WhatsApp", networks: ["whatsapp"],
                         networkTrouble: "WhatsApp is signed out on your computer",
-                        marks: .init(isPinned: true, mute: "Until 21:04"), failure: "Not saved: Marks are per chat",
+                        marks: .init(isPinned: true, mute: "Until 21:04", notify: .quiet),
+                        person: .init(name: "Lena Moreau"), failure: "Not saved: Marks are per chat",
                         showsHidden: false)
                     ChatInfoContent(
                         faces: group, more: 3, name: "Climbing Sundays", subline: "Telegram · 7 people",

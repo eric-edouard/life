@@ -379,7 +379,7 @@ export function messagingToolsOf(
         ),
       says: [
         'His token only. Life-only chat marks. Fields: `fetch("ask/change_chat_marks")`.',
-        "On his tap. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify`. Exactly one scope. Each mark is one line in his action log naming the app.",
+        "On his tap. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default). Exactly one scope. Each mark is one line in his action log naming the app.",
       ],
       surfaces: ["connector"],
     }),

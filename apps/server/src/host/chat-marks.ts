@@ -273,8 +273,8 @@ function chatMarksAfter(
   if (c.markedUnread !== undefined) {
     next.markedUnread = c.markedUnread || undefined;
   }
-  if (c.notify) {
-    next.notify = c.notify;
+  if (c.notify !== undefined) {
+    next.notify = c.notify ?? undefined;
   }
   if (c.hide || c.unhide) {
     const out = new Set((c.unhide ?? []).map((r) => readIdOf(r, source)));
@@ -319,8 +319,8 @@ function ownerChangeLinesOf(c: ChatMarksChange) {
   if (c.hide?.length) {
     lines.push(`hid ${c.hide.length} message(s)`);
   }
-  if (c.notify) {
-    lines.push(`notify set to ${c.notify}`);
+  if (c.notify !== undefined) {
+    lines.push(`notify set to ${c.notify ?? "default"}`);
   }
   return lines;
 }
@@ -402,11 +402,17 @@ function marksAfter(before: ChatMarksFile, c: ChatMarksChange): ChatMarksFile {
   after.chats = Object.fromEntries(
     Object.entries(after.chats).filter(([, m]) => Object.keys(m).length > 0)
   );
-  if (c.person && c.notify) {
-    after.people[c.person] = { notify: c.notify };
+  if (c.person && c.notify !== undefined) {
+    const { [c.person]: _, ...people } = after.people;
+    after.people = c.notify
+      ? { ...people, [c.person]: { notify: c.notify } }
+      : people;
   }
-  if (c.source && c.notify) {
-    after.sources[c.source] = { notify: c.notify };
+  if (c.source && c.notify !== undefined) {
+    const { [c.source]: _, ...sources } = after.sources;
+    after.sources = c.notify
+      ? { ...sources, [c.source]: { notify: c.notify } }
+      : sources;
   }
   const marked = (f: ChatMarksFile) => Object.keys(f.chats).length;
   if (marked(after) > MARKED_CHATS_MAX && marked(after) > marked(before)) {

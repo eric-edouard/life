@@ -122,6 +122,8 @@ public protocol LifeAPI: Sendable {
     func readMessageVersions(message: MessageRef) async throws -> String
     /// His Life-only marks changed (`change_chat_marks`), as `ChatMarksResult`.
     func changeChatMarks(_ change: ChatMarksChange) async throws -> String
+    /// One of his chat signals turned on or off for one network (`change_setting` with `messaging`).
+    func changeSetting(_ signal: ChatSignal, isOn: Bool, source: String) async throws -> String
     /// The held poll of `chat.changed` past `cursor` (nil: from now), as `ChatChangedPoll`: answered on news or after
     /// `wait`, its read bounded by `wait` + 15 s.
     func pollChatChanges(cursor: String?, wait: Duration) async throws -> String
@@ -282,6 +284,10 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func changeChatMarks(_ change: ChatMarksChange) async throws -> String {
         try await client.call("change_chat_marks", change)
+    }
+
+    public func changeSetting(_ signal: ChatSignal, isOn: Bool, source: String) async throws -> String {
+        try await client.call("change_setting", ["messaging": [signal.rawValue: [source: isOn]]])
     }
 
     public func pollChatChanges(cursor: String?, wait: Duration) async throws -> String {
