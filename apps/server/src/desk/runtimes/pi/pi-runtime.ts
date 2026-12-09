@@ -429,15 +429,18 @@ export function piRowOf(
     continueOnMac: isOwn
       ? async (a, ref) => {
           const run = runOfMode(a, ref, false, false);
+          // Not a record (`.json`): the launcher reads it into its record and removes it at its end.
+          const status = join(TERMINAL_SESSIONS, `${ref}.status`);
           const launch: PiTerminalLaunch = {
             command: run.command,
             drop: [KEY, ...GATED_KEYS],
             entrypoint: TERMINAL_ENTRYPOINT,
-            env: run.env,
+            env: { ...run.env, [PI_EXTENSION_ENV.status]: status },
             file: run.file ?? "",
             folder: a.folder,
             records: TERMINAL_SESSIONS,
             ref,
+            status,
           };
           await openInTerminal(launch, place.dir);
         }
