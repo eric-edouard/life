@@ -30,7 +30,6 @@ import {
   type Update,
 } from "../contract";
 import { doorOf } from "../door-keys";
-import { continueInClaudeApp, transcriptOf } from "../host-sessions";
 import {
   claudeQueryOptionsOf,
   isClaudeNewEnough,
@@ -45,6 +44,7 @@ import {
   windowOfSession,
 } from "./claude-result-hook";
 import { claudeSdkRuntime } from "./claude-sdk-runtime";
+import { continueInClaudeApp, transcriptOf } from "./claude-sessions";
 
 const agent: Agent = {
   door: doorOf("agt_0123456789ab"),

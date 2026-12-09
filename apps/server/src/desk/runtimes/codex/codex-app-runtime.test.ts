@@ -19,7 +19,6 @@ import {
 import { connectorReadsOf } from "../connector-reads";
 import { type Agent, READS_SERVER, type Update } from "../contract";
 import { doorOf } from "../door-keys";
-import { CODEX_GUARD_KEY, readCodexBlock } from "../host-sessions";
 import {
   approvalReplyOf,
   codexAppRuntime,
@@ -31,6 +30,7 @@ import {
   SECOND_LIFE_CODEX,
 } from "./codex-app-runtime";
 import { codexServerOf } from "./codex-server";
+import { CODEX_GUARD_KEY, readCodexBlock } from "./codex-sessions";
 
 setDefaultTimeout(TEST_RUNTIME_TIMEOUT_MS);
 

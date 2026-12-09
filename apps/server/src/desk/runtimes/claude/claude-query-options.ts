@@ -17,7 +17,7 @@ import {
   READS_SERVER,
   SILENT_MODEL_MS,
 } from "../contract";
-import { loginEnvLess, readSendFacts, replayProxyOf } from "../host-sessions";
+import { loginEnvLess, readSendFacts } from "../host-sessions";
 import { SEND_GUARD_HOOK, type SendFacts, sendRefusalOf } from "../send-guard";
 import { pruneResults } from "../tool-results";
 import {
@@ -26,6 +26,7 @@ import {
   OUTSIDE_MATCHER,
   resultHookOf,
 } from "./claude-result-hook";
+import { replayProxyOf } from "./claude-sessions";
 import { denyPreToolUse } from "./claude-turn-hooks";
 
 // The SDK `Options` for one Claude session (`claudeSdkRuntime`'s open): its environment, MCP servers, tools and hooks.

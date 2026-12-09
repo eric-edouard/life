@@ -10,13 +10,6 @@ import { errorOf, fromModel } from "../../../core/log-line";
 import { isOwnLife, WINDOWS } from "../../../core/platform";
 import { readProgram } from "../../../core/proc";
 import type { Runtime, Update, Usage } from "../contract";
-import {
-  continueInClaudeApp,
-  listInClaudeApp,
-  readClaudeExchanges,
-  readClaudeSessionFolder,
-  readClaudeSessionState,
-} from "../host-sessions";
 import { invalidCallsOf } from "../invalid-calls";
 import { providerPause } from "../provider-pause";
 import {
@@ -33,6 +26,13 @@ import {
 import { inTurnSpendingStop } from "../spending-in-turn";
 import { claudeQueryOptionsOf, readClaudeBlock } from "./claude-query-options";
 import { windowOfSession } from "./claude-result-hook";
+import {
+  continueInClaudeApp,
+  listInClaudeApp,
+  readClaudeExchanges,
+  readClaudeSessionFolder,
+  readClaudeSessionState,
+} from "./claude-sessions";
 import { turnHooksOf } from "./claude-turn-hooks";
 
 // Claude Code native runtime over `@anthropic-ai/claude-agent-sdk` (`query()`): one subprocess per session, kept warm

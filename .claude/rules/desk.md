@@ -191,7 +191,7 @@ not. One over an hour old (`SPOKEN_ASK_FRESH`) or already received never runs (`
 
 ## Sessions on his Mac
 
-- Never resume a Claude session a live process holds: the wake waits (`isSessionOpen`, `host-sessions.ts`). One
+- Never resume a Claude session a live process holds: the wake waits (`isSessionOpen`, `claude-sessions.ts`). One
   session, one process. Life's own warm process (a kept session) is let go the moment another holds it.
 - Each fresh Claude session is listed in his app's sidebar once (`listInApp`); the import starts no process.
 - It comes to the front only on his "Continue on your Mac" (`desk/moves/continue-on-mac.ts`), guard loaded.

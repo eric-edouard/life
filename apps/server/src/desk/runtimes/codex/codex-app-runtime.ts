@@ -18,16 +18,7 @@ import {
   type Runtime,
   type Update,
 } from "../contract";
-import {
-  codexHooksBody,
-  guardEnv,
-  loginEnvLess,
-  readCodexBlock,
-  readCodexExchanges,
-  readCodexHooksTrust,
-  readCodexSessionFolder,
-  readCodexSessionState,
-} from "../host-sessions";
+import { guardEnv, loginEnvLess } from "../host-sessions";
 import { invalidCallsOf } from "../invalid-calls";
 import { isProviderFailure, providerPause } from "../provider-pause";
 import {
@@ -42,6 +33,14 @@ import {
 } from "../session-runtime";
 import { inTurnSpendingStop } from "../spending-in-turn";
 import { type CodexServer, codexServerOf } from "./codex-server";
+import {
+  codexHooksBody,
+  readCodexBlock,
+  readCodexExchanges,
+  readCodexHooksTrust,
+  readCodexSessionFolder,
+  readCodexSessionState,
+} from "./codex-sessions";
 import {
   type ActiveTurn,
   codexTurnUsageOf,
