@@ -9,7 +9,7 @@ import { backUpDb, openWritable } from "../../core/sqlite";
 import { eventRefOf } from "../../desk-store/desk-read";
 import { isBeforeDeskAnchors } from "../../desk-store/desk-shape";
 import { projectMatterLog } from "../../memory/matters/matter-events";
-import { closeAssignmentRow } from "./desk-writes";
+import { closeAssignmentRow, endWhenIdle } from "./desk-writes";
 
 // The desk's store steps (.claude/rules/memory.md, "A rename or a new field backfills"): only the desk helper runs them,
 // at its start, in order; `openDesk` never migrates. A new step is appended to `STORE_STEPS`, nothing else: its new
@@ -79,13 +79,13 @@ function bindMappedAnchors(db: Database, matterLog?: string) {
 /**
  * Closes each open assignment still held only by steps no matter holds (no `matter_id`, no intention): its open turn cut
  * first, so nothing resumes it; an active agent's through `closeAssignmentRow` (it gives back, and ends the agent when
- * idle), any other's closed as is.
+ * idle), any other's closed as is, a stopped agent then ended when it holds no open assignment (`endWhenIdle`).
  */
 function closeUnmapped(db: Database) {
   const at = clock().toISOString();
-  for (const { id } of db
-    .query<{ id: string }, []>(
-      "select s.id from assignment s where s.closed_at is null and s.matter_id is null and exists (select 1 from anchor n where n.assignment_id = s.id) and not exists (select 1 from anchor i where i.assignment_id = s.id and i.step like 'ins\\_%' escape '\\')"
+  for (const { agent_id, id } of db
+    .query<{ agent_id: string; id: string }, []>(
+      "select s.id, s.agent_id from assignment s where s.closed_at is null and s.matter_id is null and exists (select 1 from anchor n where n.assignment_id = s.id) and not exists (select 1 from anchor i where i.assignment_id = s.id and i.step like 'ins\\_%' escape '\\')"
     )
     .all()) {
     db.run(
@@ -97,6 +97,13 @@ function closeUnmapped(db: Database) {
         "update assignment set closed_at = ?, outcome = ? where id = ? and closed_at is null",
         [at, UNMAPPED_OUTCOME, id]
       );
+      if (
+        db
+          .query("select 1 from agent where id = ? and status = 'stopped'")
+          .get(agent_id)
+      ) {
+        endWhenIdle(db, agent_id, "ended", UNMAPPED_OUTCOME);
+      }
     }
   }
 }

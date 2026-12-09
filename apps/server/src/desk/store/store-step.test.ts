@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -98,6 +99,17 @@ test("the old shape is derived from the schema: a column gone is old, a table go
   expect(() => openDesk(path)).toThrow("not migrated");
 });
 
+/** No active or stopped agent is left holding no open assignment (`endWhenIdle`'s invariant), after a step. */
+function expectNoAgentWithoutWork(db: Database) {
+  expect(
+    db
+      .query(
+        "select id from agent a where status in ('active', 'stopped') and not exists (select 1 from assignment s where s.agent_id = a.id and s.closed_at is null)"
+      )
+      .all()
+  ).toEqual([]);
+}
+
 test("the desk-anchors step binds a mapped assignment, closes an unmapped one, keeps intentions, and runs once", async () => {
   const { dir, path } = fresh();
   const log = join(dir, "matter-log.jsonl");
@@ -138,13 +150,15 @@ test("the desk-anchors step binds a mapped assignment, closes an unmapped one, k
   db.run("create table answerer_event (id integer primary key)");
   db.run("alter table thread_entry drop column told");
   db.run(
-    "insert into agent (id, brief, runtime, folder, status, role, created_at) values ('agt_a', 'b', 'fake', '/', 'active', 'personal', ?1), ('agt_b', 'b', 'fake', '/', 'active', null, ?1), ('agt_c', 'b', 'fake', '/', 'stopped', null, ?1), ('agt_e', 'b', 'fake', '/', 'active', null, ?1)",
+    "insert into agent (id, brief, runtime, folder, status, role, created_at) values ('agt_a', 'b', 'fake', '/', 'active', 'personal', ?1), ('agt_b', 'b', 'fake', '/', 'active', null, ?1), ('agt_c', 'b', 'fake', '/', 'stopped', null, ?1), ('agt_d', 'b', 'fake', '/', 'stopped', null, ?1), ('agt_e', 'b', 'fake', '/', 'active', null, ?1)",
     [at]
   );
   for (const [id, agent, anchors] of [
     ["asg_mapped", "agt_a", ["msg:gmail|d202"]],
     ["asg_unmapped", "agt_b", ["obs_00000000d299"]],
     ["asg_stopped", "agt_c", ["obs_00000000d298"]],
+    ["asg_stopped_left", "agt_d", ["obs_00000000d296"]],
+    ["asg_stopped_kept", "agt_d", ["ins_00000000d202"]],
     ["asg_intention", "agt_e", ["ins_00000000d201", "obs_00000000d297"]],
   ] as const) {
     db.run(
@@ -187,7 +201,9 @@ test("the desk-anchors step binds a mapped assignment, closes an unmapped one, k
   ).toEqual([
     { id: "agt_a", role: null, status: "active" },
     { id: "agt_b", role: null, status: "ended" },
-    { id: "agt_c", role: null, status: "stopped" },
+    // A stopped agent left with no open assignment ends; one that keeps another stays stopped.
+    { id: "agt_c", role: null, status: "ended" },
+    { id: "agt_d", role: null, status: "stopped" },
     { id: "agt_e", role: null, status: "active" },
   ]);
   for (const table of ["project_handoff", "answerer_event"]) {
@@ -224,6 +240,20 @@ test("the desk-anchors step binds a mapped assignment, closes an unmapped one, k
       outcome: UNMAPPED_OUTCOME,
     },
     {
+      anchors: "ins_00000000d202",
+      closed: 0,
+      id: "asg_stopped_kept",
+      matter_id: null,
+      outcome: null,
+    },
+    {
+      anchors: null,
+      closed: 1,
+      id: "asg_stopped_left",
+      matter_id: null,
+      outcome: UNMAPPED_OUTCOME,
+    },
+    {
       anchors: null,
       closed: 1,
       id: "asg_unmapped",
@@ -234,6 +264,7 @@ test("the desk-anchors step binds a mapped assignment, closes an unmapped one, k
   expect(
     after.query("select matter_id, agent_id, lease from matter_work").all()
   ).toEqual([{ agent_id: "agt_a", lease: "idle", matter_id: matter }]);
+  expectNoAgentWithoutWork(after);
   expect(
     after.query("select turn_id, ref from turn_input order by turn_id").all()
   ).toEqual([{ ref: `evt_queued@${at}`, turn_id: 3 }]);
