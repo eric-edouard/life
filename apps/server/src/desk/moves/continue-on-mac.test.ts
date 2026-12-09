@@ -303,16 +303,19 @@ test("pi-terminal-spend-uncounted: what his run on his Mac spent becomes one con
     )
     .get(id)?.at;
   const asked: string[] = [];
-  fake.runtime.readSpentSince = (_ref, since) => {
-    asked.push(since);
-    return {
-      billedUsd: 0.25,
-      contextFirst: null,
-      contextLast: null,
-      tokensCached: 0,
-      tokensIn: 3000,
-      tokensOut: 200,
-    };
+  desk.runtimes.fake = {
+    ...fake.runtime,
+    readSpentSince: (_ref: string, since: string) => {
+      asked.push(since);
+      return {
+        billedUsd: 0.25,
+        contextFirst: null,
+        contextLast: null,
+        tokensCached: 0,
+        tokensIn: 3000,
+        tokensOut: 200,
+      };
+    },
   };
   await tapped(desk, id);
   queue(id, "whatsapp:m1");
