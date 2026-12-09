@@ -299,7 +299,8 @@ private struct EntryView: View {
     }
 
     var body: some View {
-        // Read here, not by the thread: a streamed word redraws its own turn, never the whole timeline.
+        // Read here, not by the thread: `live` changes only as an ask starts or ends, and a streamed word changes this
+        // entry's own `LiveAnswer`, so it redraws this turn alone.
         let live = thread.live[entry.id]
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if let live, case let words = live.words.filter({ !$0.isEmpty }), !words.isEmpty {

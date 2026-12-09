@@ -60,8 +60,10 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var reactions: [ThreadWireEntry.Reaction]?
 }
 
-/// What the session is doing for one ask as it streams: the step it is on, and the answer so far.
-public struct LiveAnswer: Equatable, Sendable {
+/// What the session is doing for one ask as it streams: the step it is on, and the answer so far. Its own observable
+/// object: a streamed word redraws the row reading it, never every row reading `LifeThread.live`.
+@MainActor @Observable
+public final class LiveAnswer {
     public struct Step: Equatable, Sendable {
         public let verb, what: String
     }
@@ -83,6 +85,8 @@ public struct LiveAnswer: Equatable, Sendable {
     /// A step came after these words, so they were not the answer: they stay on screen until the next words replace
     /// them, so the answer never blinks out and in again.
     public var isPastStep = false
+
+    public init() {}
 }
 
 /// His one conversation with Life's main session (`ask_main_session`). He sends words; the session streams its steps and
@@ -97,7 +101,8 @@ public final class LifeThread {
 
     /// The answer that just arrived on this phone. A history read or restored cache never pulses the edge.
     public private(set) var latestLandedAnswer: UUID?
-    /// By entry: what the session is doing for each ask under way.
+    /// By entry: what the session is doing for each ask under way. Changes only as an ask starts or ends; its streaming
+    /// changes its own `LiveAnswer`.
     public private(set) var live: [UUID: LiveAnswer] = [:]
     /// What applies a `setting` or `aura` act of a live answer on this phone (the app's `PhoneSettings.apply`).
     @ObservationIgnored public var appliesOnReceipt: (MainSessionAct) -> Void = { _ in }
@@ -461,20 +466,21 @@ public final class LifeThread {
 
     private func apply(_ line: MainSessionLine, to id: UUID, in pairing: (Int, Int)) {
         guard pairing == currentPairing else { return }
+        // Read once, never `live[id]?.x = …`, which writes `live` back and redraws every row.
+        let l = live[id]
         switch line {
-        case .status(let stage): live[id]?.stage = stage
-        case .thinking: live[id]?.stage = .thinking
+        case .status(let stage): l?.stage = stage
+        case .thinking: l?.stage = .thinking
         case .step(let verb, let what):
-            var l = live[id] ?? LiveAnswer()
+            let l = l ?? LiveAnswer()
+            if live[id] == nil { live[id] = l }
             (l.stage, l.step, l.isPastStep) = (.thinking, .init(verb: verb, what: what), true)
-            live[id] = l
         case .words(let text):
-            guard var l = live[id] else { return }
+            guard let l else { return }
             if l.isPastStep { (l.words, l.isPastStep) = ([], false) }
             if l.words.isEmpty { l.words = [""] }
             l.words[l.words.count - 1] += text
-            live[id] = l
-        case .block: live[id]?.words.append("")
+        case .block: l?.words.append("")
         case .reaction(let emoji): update(id) { $0.lifeReaction = emoji }
         }
     }
