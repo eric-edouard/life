@@ -56,9 +56,22 @@ export function readImessageAutomation(): ImessageAutomation {
   return cached.read;
 }
 
-/** Writes it whole (`proveAutomation`, and his off in `imessageAutomationCommand`). */
+/** Writes it whole: only `changeImessageAutomation`, and tests. */
 export const writeImessageAutomation = (a: ImessageAutomation) =>
   writeJson(IMESSAGE_AUTOMATION, a);
+
+/**
+ * Changes it from the file as it is now (`proveAutomation`, and his off in `imessageAutomationCommand`), `testRows` only
+ * growing: a row another writer recorded is never dropped.
+ */
+export function changeImessageAutomation(change: Partial<ImessageAutomation>) {
+  const now = readImessageAutomation();
+  writeImessageAutomation({
+    ...now,
+    ...change,
+    testRows: [...new Set([...now.testRows, ...(change.testRows ?? [])])],
+  });
+}
 
 let build: string | undefined;
 

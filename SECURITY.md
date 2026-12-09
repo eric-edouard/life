@@ -275,8 +275,8 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   card for a new WhatsApp chat sends the number to WhatsApp, through its bridge, to ask whether it has an account.
 - iMessage automation's live test (`proveAutomation`, `sources/messages-app.ts`), on his tap only (the Mac's setup step, or
   the fix ask's "I'm at my Mac" from his phone's Life app, never a model on his token; never on its own, also after a macOS update): one message `Life automation check` to
-  his own note-to-self chat, reacted to, replied to, edited and unsent; iMessage carries these through Apple. Every test
-  message ends unsent, even one that lands after its send timed out, and its rows never enter memory (`testRows`; approved by the plan review he delegated it to, D31).
+  his own note-to-self chat, reacted to, replied to, edited and unsent; iMessage carries these through Apple. One test at a
+  time on this Mac. Every test message ends unsent, even one that lands within two minutes after its send timed out, and its rows never enter memory (`testRows`; approved by the plan review he delegated it to, D31).
   Off: turn off "Let Life react, reply and edit in Messages" on the Mac (`life imessage-automation off`): no act runs
   until he checks again.
 - By Gmail, through gog, as a mail from one of his accounts: a card's draft (from, to, cc, subject, text and the files he

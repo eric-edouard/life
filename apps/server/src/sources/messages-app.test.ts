@@ -635,3 +635,70 @@ test("imessage-automation-test-only-on-tap: an OS change empties the acts and no
   ]);
   writeImessageAutomation({ acts: [], provenFor: "", testRows: [] });
 });
+
+test("imessage-automation-test-net: text only in attributedBody and a received copy are recorded; every act failing keeps a stale proof; a second check at once is refused", async () => {
+  const body = (text: string) => {
+    const b = Buffer.from(text, "utf8");
+    return Buffer.concat([
+      Buffer.from("NSString"),
+      Buffer.from([1, 0x94, 0x84, 1, 0x2b, b.length]),
+      b,
+    ]);
+  };
+  const stale = { acts: [...ALL], provenFor: "0.26.5 25A100", testRows: [] };
+  writeImessageAutomation(stale);
+  const f = fixture();
+  const m = automated(f);
+  f.db.run(
+    "insert into chat values (9, 'iMessage;-;owner@example.com', 'owner@example.com', 'iMessage', 45)"
+  );
+  // Current macOS: the sent row's text only in attributedBody, and the copy he receives, its own guid, the same.
+  let sends = 0;
+  const run = async (cmd: string[], stdin?: string) => {
+    const done = await m.run(cmd, stdin);
+    if (cmd[0] === "osascript") {
+      sends += 1;
+    }
+    if (cmd[0] === "osascript" && sends === 1) {
+      f.db.run(
+        "update message set text = null, attributedBody = ? where guid = 'row-101'",
+        [body("Life automation check")]
+      );
+      f.db.run(
+        "insert into message (ROWID, guid, date, is_from_me, text, attributedBody, is_sent) values (500, 'copy-500', ?, 0, null, ?, 0)",
+        [toAppleNs(new Date(Date.now() + 1000)), body("Life automation check")]
+      );
+      f.db.run("insert into chat_message_join values (9, 500)");
+    }
+    // Every act fails, as when Messages comes to the front mid-test.
+    return cmd[0] === "imessage-cli"
+      ? { ...GOOD, code: 1, stderr: "Messages is in use" }
+      : done;
+  };
+  const o = {
+    cli: "imessage-cli",
+    confirmMs: 400,
+    db: f.path,
+    install: () => Promise.resolve(),
+    pollMs: 20,
+    run,
+  };
+  const first = proveAutomation(["owner@example.com"], o);
+  // One check at a time on this Mac: a second tap is refused before anything runs.
+  expect(() => proveAutomation(["owner@example.com"], o)).toThrow(
+    "Not done: a check of Messages is already running"
+  );
+  const proof = await first;
+  expect(proof.every((p) => p.why)).toBe(true);
+  expect(sends).toBe(1);
+  const written = readImessageAutomation();
+  expect(written.testRows).toContain("imessage:copy-500");
+  expect(written.testRows).toContain("imessage:row-101");
+  // Nothing passed: the stale proof stays, so his Mac still asks him to check again.
+  expect(written.provenFor).toBe(stale.provenFor);
+  expect(isAutomationStaleOf(written, "0.26.6 25B200")).toBe(true);
+  // The check ended: another may run.
+  await proveAutomation(["owner@example.com"], o);
+  expect(sends).toBe(2);
+  writeImessageAutomation({ acts: [], provenFor: "", testRows: [] });
+});

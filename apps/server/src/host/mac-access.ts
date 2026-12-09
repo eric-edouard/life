@@ -5,10 +5,10 @@ import { MIN } from "../core/clock";
 import { readJson, unreadable, writeJson } from "../core/files";
 import {
   automationBuildNow,
+  changeImessageAutomation,
   isAutomationStaleOf,
   provenActsOf,
   readImessageAutomation,
-  writeImessageAutomation,
 } from "../core/imessage-automation";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -116,7 +116,8 @@ export async function showAccessStepOnMac(
 /**
  * His tap on "Check Messages" (the Mac's setup step, or the fix ask's "I'm at my Mac"): Accessibility first, shown on
  * his Mac while it is off (undefined); else iMessage automation's live test in his note-to-self chat, started
- * (`proveAutomation`, up to a few minutes): its `proof`, still running. Never called on its own.
+ * (`proveAutomation`, up to a few minutes): its `proof`, still running; throws while another check runs. Never called on
+ * its own.
  */
 export async function startMessagesAutomationCheck(
   read = readAccessNow,
@@ -164,11 +165,7 @@ export async function imessageAutomationCommand([verb]: string[]) {
     }
   }
   if (verb === "off") {
-    writeImessageAutomation({
-      acts: [],
-      provenFor: "",
-      testRows: readImessageAutomation().testRows,
-    });
+    changeImessageAutomation({ acts: [], provenFor: "" });
   }
   const proven = readImessageAutomation();
   const build = proven.provenFor === "" ? "" : automationBuildNow();
