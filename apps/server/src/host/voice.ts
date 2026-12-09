@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
+import { isMeasuredCopy } from "../core/clock";
 import { EMBEDDER_URL } from "../core/embedder";
 import { digest, sha256Of } from "../core/hash";
 import {
@@ -30,11 +31,11 @@ import {
 } from "../core/service";
 import { settings } from "../core/settings";
 import {
-  call,
   readOwnerOnly,
   readVoiceSecrets,
   secretOf,
   VOICE_URL,
+  writeVoiceServer,
 } from "../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "./backup";
 import { isCapableHere } from "./computer";
@@ -654,11 +655,17 @@ async function setLanguageMode(mode: string) {
   for (let tries = 1; ; tries += 1) {
     try {
       // biome-ignore lint/performance/noAwaitInLoops: one try after another
-      await call("/switches", 10, { transcriber: mode }, "PUT");
+      await writeVoiceServer({
+        body: { transcriber: mode },
+        method: "PUT",
+        path: "/switches",
+        timeoutS: 10,
+      });
       console.log(`voice: language mode ${mode}`);
       return 0;
     } catch (e) {
-      if (tries === 30) {
+      // A measured copy refuses it: asking again would change nothing.
+      if (tries === 30 || isMeasuredCopy()) {
         console.error(`voice: ${(e as Error).message}`);
         return 1;
       }

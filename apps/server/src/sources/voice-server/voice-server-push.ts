@@ -41,7 +41,11 @@ export async function notifyPhone(push: Push) {
   if (voiceServerMissing()) {
     return false;
   }
-  return await writeVoiceServer("POST", "/notifications", push).then(
+  return await writeVoiceServer({
+    body: push,
+    method: "POST",
+    path: "/notifications",
+  }).then(
     (answer) => {
       const a = (answer ?? {}) as { reason?: string; sent?: boolean };
       recordPhonePush(a);

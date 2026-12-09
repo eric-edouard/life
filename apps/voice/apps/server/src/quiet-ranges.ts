@@ -202,7 +202,7 @@ export function settleMac(db: Db, now: Date) {
   });
 }
 
-// The Mac heard at `heardAt` (a hello, ping or pong, sent after everything it sent before), and
+// The Mac heard at `heardAt` (its last ordered proof: a hello or heartbeat whose events applied), and
 // awake when it said hello.
 export function storeMacHeard(db: Db, heardAt: Date, { awake = false } = {}) {
   db.transaction((tx) => {

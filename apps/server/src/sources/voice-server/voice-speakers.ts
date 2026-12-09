@@ -280,7 +280,9 @@ let isDown = false;
 export const readNamingQueueNow = async () =>
   voiceServerMissing()
     ? []
-    : z.array(NamingQueueItem).parse(await call("/naming-queue", 30));
+    : z
+        .array(NamingQueueItem)
+        .parse(await call("/naming-queue", { timeoutS: 30 }));
 
 /**
  * The one writer of the kept queue: one read at a time, kept unless an answer was sent since it started (its list may
@@ -332,9 +334,10 @@ export async function answerNamingQueue(
     | { kind: "assign"; personId: string }
     | { kind: "ignore" | "media" | "not_relevant" }
 ) {
-  const done = await writeVoiceServer("POST", "/naming-queue/answer", {
-    answer,
-    voices,
+  const done = await writeVoiceServer({
+    body: { answer, voices },
+    method: "POST",
+    path: "/naming-queue/answer",
   });
   // His answered voice leaves the kept list now, and no read started before it can put it back.
   answered += 1;

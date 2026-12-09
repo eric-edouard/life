@@ -25,7 +25,7 @@ export const VoiceServerStatus = z.object({
     .nullish(),
 });
 export const readVoiceServerStatus = async () =>
-  VoiceServerStatus.parse(await call("/status", 15));
+  VoiceServerStatus.parse(await call("/status", { timeoutS: 15 }));
 
 /**
  * The phone's zone, from its newest heartbeat; null when the voice server is not set up or that heartbeat names no zone Intl

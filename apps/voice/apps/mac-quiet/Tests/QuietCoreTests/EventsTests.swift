@@ -132,13 +132,12 @@ private let decoder = {
 }
 
 @Test func theHelloListsTheEnginesAndTheCallsStillRunning() throws {
-    let hello = try object(helloMessage(running: ["b", "a"]))
+    let at = Date(timeIntervalSince1970: 1_790_000_000)
+    let hello = try object(helloMessage(running: ["b", "a"], at: at, lastSeq: 42))
     #expect(hello["type"] as? String == "hello" && hello["engines"] as? [String] == ["claude", "codex"])
     #expect(hello["running"] as? [String] == ["a", "b"])
-    let at = Date(timeIntervalSince1970: 1_790_000_000)
-    let provedHello = try object(helloMessage(running: ["a"], at: at, lastSeq: 42))
-    #expect(provedHello["lastSeq"] as? Int == 42)
-    #expect(provedHello["at"] as? String == "2026-09-21T14:13:20.000Z")
+    #expect(hello["lastSeq"] as? Int == 42)
+    #expect(hello["at"] as? String == "2026-09-21T14:13:20.000Z")
     let heartbeat = try object(heartbeatMessage(at: at, lastSeq: 42))
     #expect(heartbeat["type"] as? String == "heartbeat")
     #expect(heartbeat["lastSeq"] as? Int == 42)

@@ -58,42 +58,42 @@ function speakerTarget(a: Fix) {
   throw new Error("speaker needs: to or newName");
 }
 
-/** The corrections Life forwards to the voice server, the owner's explicit ones (its other writes are `notifyPhone` and `answerNamingQueue`, `voice-speakers.ts`). Each names the fields it needs and the request it makes. */
+/** The corrections Life forwards to the voice server, the owner's explicit ones (all its writes: `VOICE_SERVER_WRITES`). Each names the fields it needs and the request it makes. */
 const FORWARDS: Record<
   string,
   { needs: (keyof Fix)[]; request: (a: Fix) => Write }
 > = {
   merge_people: {
     needs: ["id", "personId"],
-    request: (a) => [
-      "POST",
-      `/people/${seg(a.id)}/merge`,
-      { personId: a.personId },
-    ],
+    request: (a) => ({
+      body: { personId: a.personId },
+      method: "POST",
+      path: `/people/${seg(a.id)}/merge`,
+    }),
   },
   rename_person: {
     needs: ["id"],
-    request: (a) => [
-      "PATCH",
-      `/people/${seg(a.id)}`,
-      { aliases: a.aliases, name: a.name },
-    ],
+    request: (a) => ({
+      body: { aliases: a.aliases, name: a.name },
+      method: "PATCH",
+      path: `/people/${seg(a.id)}`,
+    }),
   },
   speaker: {
     needs: ["jobId", "label"],
-    request: (a) => [
-      "PUT",
-      `/transcripts/${seg(a.jobId)}/speakers/${seg(a.label)}`,
-      { target: speakerTarget(a), turnIndex: a.turnIndex },
-    ],
+    request: (a) => ({
+      body: { target: speakerTarget(a), turnIndex: a.turnIndex },
+      method: "PUT",
+      path: `/transcripts/${seg(a.jobId)}/speakers/${seg(a.label)}`,
+    }),
   },
   title: {
     needs: ["id", "title"],
-    request: (a) => [
-      "PUT",
-      `/conversations/${seg(a.id)}/title`,
-      { editedAt: clock().toISOString(), title: a.title },
-    ],
+    request: (a) => ({
+      body: { editedAt: clock().toISOString(), title: a.title },
+      method: "PUT",
+      path: `/conversations/${seg(a.id)}/title`,
+    }),
   },
 };
 export const FORWARD_KINDS = Object.keys(FORWARDS);
@@ -108,5 +108,5 @@ export async function forward(kind: string, a: Fix) {
   if (missing.length > 0) {
     throw new Error(`${kind} needs: ${missing.join(", ")}`);
   }
-  return await writeVoiceServer(...f.request(a));
+  return await writeVoiceServer(f.request(a));
 }
