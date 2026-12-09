@@ -380,8 +380,10 @@ export const piOpenOf =
       }
     });
     loadExtension.catch(() => undefined);
-    const notStarted = exited.then(() => {
-      throw new Error("pi exited as it started");
+    const notStarted = exited.then((e) => {
+      const why =
+        e?.message ?? `code ${child.exitCode}, signal ${child.signalCode}`;
+      throw new Error(`pi exited as it started (${why})`);
     });
     notStarted.catch(() => undefined);
     await withinLaunch(

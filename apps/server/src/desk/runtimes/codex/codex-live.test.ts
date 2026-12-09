@@ -4,6 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import {
+  TEST_LAUNCH_WITHIN_MS,
+  TEST_RUNTIME_TIMEOUT_MS,
+} from "../../test-support/test-launch";
 import type { Agent } from "../contract";
 import { codexAppRuntime } from "./codex-app-runtime";
 
@@ -119,7 +123,7 @@ const agent: Agent = {
 test.skipIf(!codex)(
   "live Codex: the send guard refuses an MCP server's send before the server hears it, and five wrong calls of one tool stop the turn",
   async () => {
-    const rt = codexAppRuntime(true, 30_000, 1000, {
+    const rt = codexAppRuntime(true, TEST_LAUNCH_WITHIN_MS, 1000, {
       readProgram: () => program,
     });
     const run = await rt.start(agent, "go");
@@ -133,5 +137,5 @@ test.skipIf(!codex)(
       "Invalid arguments for tool read_note"
     );
   },
-  60_000
+  TEST_RUNTIME_TIMEOUT_MS
 );

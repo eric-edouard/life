@@ -1,12 +1,18 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  TEST_LAUNCH_WITHIN_MS,
+  TEST_RUNTIME_TIMEOUT_MS,
+} from "../../test-support/test-launch";
 import type { Agent } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
 import { type PiRow, runHeard } from "./pi-connection";
 import { PI_EXTENSION_COMMAND } from "./pi-extension";
 import { piRuntime } from "./pi-runtime";
+
+setDefaultTimeout(TEST_RUNTIME_TIMEOUT_MS);
 
 const dir = mkdtempSync(join(tmpdir(), "life-pi-conn-"));
 afterAll(() => rmSync(dir, { force: true, recursive: true }));
@@ -42,6 +48,16 @@ test("withinLaunch times out and kills a pi process that never answers get_comma
   );
 });
 
+// Regression case desk-pi-exit-says-why (#2737): "pi exited as it started" said nothing of how it ended.
+test("a pi that exits as it starts says how it ended", async () => {
+  await expect(
+    piRuntime(fakePiRow("process.exit(3);"), TEST_LAUNCH_WITHIN_MS).start(
+      agent,
+      "Hi."
+    )
+  ).rejects.toThrow("pi exited as it started (code 3, signal null)");
+});
+
 test("stop on an idle kept session sends no abort command", async () => {
   const seenFile = join(dir, "seen.log");
   const script = `
@@ -62,7 +78,7 @@ test("stop on an idle kept session sends no abort command", async () => {
     });
     rl.on("close", () => process.exit(0));
   `;
-  const pi = piRuntime(fakePiRow(script));
+  const pi = piRuntime(fakePiRow(script), TEST_LAUNCH_WITHIN_MS);
   const run = await pi.talk(agent, null, "Hi.", () => undefined);
   expect((await run.ended).ok).toBe(true);
   await pi.stop(run.ref);
@@ -97,7 +113,7 @@ test("stopping a background turn guarantees cancelled and never arms providerPau
     });
     rl.on("close", () => process.exit(0));
   `;
-  const pi = piRuntime(fakePiRow(script));
+  const pi = piRuntime(fakePiRow(script), TEST_LAUNCH_WITHIN_MS);
 
   const stopped = await pi.start(agent, "[hang]");
   await stopped.begun;
@@ -127,7 +143,7 @@ test("withinLaunch rejects and kills pi when get_commands omits Life's extension
     setInterval(() => {}, 10_000);
   `;
   await expect(
-    piRuntime(fakePiRow(script), 5000).start(agent, "Hi.")
+    piRuntime(fakePiRow(script), TEST_LAUNCH_WITHIN_MS).start(agent, "Hi.")
   ).rejects.toThrow(
     "Life's pi extension did not load: no agent runs unguarded"
   );
@@ -160,7 +176,7 @@ test("talk error leaves providerPause unarmed, and Life never asks pi to compact
     });
     rl.on("close", () => process.exit(0));
   `;
-  const pi = piRuntime(fakePiRow(script));
+  const pi = piRuntime(fakePiRow(script), TEST_LAUNCH_WITHIN_MS);
 
   const talkErr = await pi.talk(agent, null, "[err]", () => undefined);
   expect(await talkErr.ended).toEqual({ ok: false, why: "500 upstream" });
@@ -199,7 +215,7 @@ test("a steer goes into the running turn as pi's `steer`, on `start` and on `tal
     });
     rl.on("close", () => process.exit(0));
   `;
-  const pi = piRuntime(fakePiRow(script));
+  const pi = piRuntime(fakePiRow(script), TEST_LAUNCH_WITHIN_MS);
   const started = await pi.start(agent, "Hi.");
   expect(await pi.steer(started.ref, "News one.")).toBe(true);
   expect((await started.ended).ok).toBe(true);
@@ -266,7 +282,10 @@ test("Life's compaction of an idle session is pi's own `compact` command: done o
     });
     rl.on("close", () => process.exit(0));
   `;
-  const pi = piRuntime({ ...fakePiRow(script), canCompact: true });
+  const pi = piRuntime(
+    { ...fakePiRow(script), canCompact: true },
+    TEST_LAUNCH_WITHIN_MS
+  );
   const run = await pi.start(agent, "Hi.");
   await run.ended;
   await pi.compact?.(agent, run.ref);
@@ -293,7 +312,10 @@ test("a pi compaction stopped while it runs fails at once: nothing waits on the 
     });
     rl.on("close", () => process.exit(0));
   `;
-  const pi = piRuntime({ ...fakePiRow(script), canCompact: true });
+  const pi = piRuntime(
+    { ...fakePiRow(script), canCompact: true },
+    TEST_LAUNCH_WITHIN_MS
+  );
   const run = await pi.start(agent, "Hi.");
   await run.ended;
   const compacting = pi.compact?.(agent, run.ref);

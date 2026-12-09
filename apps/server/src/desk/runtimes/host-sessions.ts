@@ -31,13 +31,21 @@ import {
 
 export type SessionState = "running" | "idle" | "gone";
 
-/** Codex's `Runtime.block`: why `<program> login status` fails in the home its sessions run on (his, or Life's own for a second Life), none once signed in. */
-export async function readCodexBlock(program: string, isOwn: boolean) {
+/**
+ * Codex's `Runtime.block`: why `<program> login status` fails in the home its sessions run on (his, or Life's own for a
+ * second Life), none once signed in. A probe that times out (a loaded Mac) is no sign-out: none, and a Codex that really
+ * hangs fails its launch with its own reason.
+ */
+export async function readCodexBlock(
+  program: string,
+  isOwn: boolean,
+  timeout = 5000
+) {
   const r = await exec([program, "login", "status"], {
     env: { ...cliEnv(), ...(isOwn ? {} : { CODEX_HOME }) },
-    timeout: 5000,
+    timeout,
   });
-  return r.code === 0
+  return r.code === 0 || r.timedOut
     ? undefined
     : `codex login status: ${(r.stdout + r.stderr).trim().slice(-200) || r.code}`;
 }
