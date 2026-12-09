@@ -282,11 +282,19 @@ export async function readMatterRecords(people: People) {
 }
 
 /** Every matter on `today`, with the records it was read from and his owner steps (`ownerStepsOf`). */
-export async function readMatterBookAndRecords(people: People, today: string) {
-  const records = await readMatterRecords(people);
+export const readMatterBookAndRecords = async (people: People, today: string) =>
+  matterBookAndRecordsOf(await readMatterRecords(people), today);
+
+/** Every matter on `today` and his owner steps, from records already read (`readMatterBookAndRecords`). Pure. */
+export const matterBookAndRecordsOf = (
+  records: Awaited<ReturnType<typeof readMatterRecords>>,
+  today: string
+) => {
   const book = liveMatterBook(records, today);
   return { book, ownerSteps: ownerStepsAgain(records, book, today), records };
-}
+};
+/** The book, his owner steps and the records they were read from (`readMatterBookAndRecords`). */
+export type MatterBookAndRecords = ReturnType<typeof matterBookAndRecordsOf>;
 
 /** His owner steps on `today` beside `book` (`ownerStepsOf`), from records already read. */
 export const ownerStepsAgain = (

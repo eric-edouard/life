@@ -1,16 +1,27 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
+import { mkdirSync, rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { appendJsonl } from "../core/files";
 import { stamp } from "../models/llm";
-import type { Episode } from "../records/episode";
+import { Episode } from "../records/episode";
 import {
   DAY_RECORD_READ,
   DayRecord,
   type ReadReply,
 } from "../records/read-reply";
+import { madeBy } from "../test-data/record-fixtures";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as summaries from "./conversation-summaries";
 import { askedDaysOf, dayRecordInputOf, dayRecords } from "./day-records";
+import { buildIndex } from "./index-writer";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as matters from "./matters/matters";
+import { EPISODES, INDEX } from "./memory-files";
 import { type DayParts, dayRecordsOf, readDayRecord } from "./read-day";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as readReplyFiles from "./read-replies";
 import { makeReplies, readReplies, storeReply } from "./read-replies";
 import { readsOf, type Step } from "./run";
 
@@ -252,4 +263,56 @@ test("of more than a week of closed days, only the newest seven are asked, oldes
     "2026-10-09",
     "2026-10-10",
   ]);
+});
+
+test("day-records-read-once: a night's days share one read of the matter book and of the summaries", async () => {
+  const [first, last] = ["2031-03-02", "2031-03-04"];
+  const days = [first, "2031-03-03", last];
+  const episode = {
+    copies: [],
+    day: first,
+    end: last,
+    id: "ep_0000000000d1",
+    importance: 2,
+    madeBy,
+    people: [],
+    place: null,
+    schemaVersion: 1,
+    start: first,
+    title: "Sailing week",
+    units: ["unit_0000000000d1"],
+    what: "Sailed along the coast.",
+    within: null,
+  } satisfies Episode;
+  const path = join(EPISODES, `${first}.jsonl`);
+  const book = spyOn(matters, "readMatterBookAndRecords");
+  const held = spyOn(summaries, "currentSummaries");
+  const replies = spyOn(readReplyFiles, "makeReplies").mockResolvedValue({
+    failed: [],
+    stored: 1,
+  });
+  try {
+    mkdirSync(dirname(INDEX), { recursive: true });
+    appendJsonl(path, Episode, [episode]);
+    buildIndex([], INDEX, {
+      corrections: [],
+      live: new Set(),
+      retired: new Map(),
+      standing: new Map(),
+    });
+    await dayRecords(
+      days,
+      { end: () => undefined } as unknown as Step,
+      join(dir, "shared")
+    );
+    expect(replies).toHaveBeenCalledTimes(3);
+    expect(book).not.toHaveBeenCalled();
+    expect(held).toHaveBeenCalledTimes(1);
+  } finally {
+    book.mockRestore();
+    held.mockRestore();
+    replies.mockRestore();
+    rmSync(path, { force: true });
+    rmSync(INDEX, { force: true });
+  }
 });
