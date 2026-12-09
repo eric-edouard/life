@@ -1,0 +1,29 @@
+[
+  {
+    "issue": 2443,
+    "max": 31,
+    "module": "apps/server/src/records/matter-version"
+  },
+  {
+    "definedIn": "apps/server/src/memory/matters/matter-store.ts",
+    "issue": 2443,
+    "max": 1,
+    "symbol": "appendMatter"
+  },
+  {
+    "issue": 2443,
+    "max": 6,
+    "module": "apps/server/src/memory/matters/matter-carry"
+  },
+  {
+    "issue": 2443,
+    "max": 7,
+    "module": "apps/server/src/memory/matters/matter-legacy"
+  },
+  {
+    "definedIn": "apps/server/src/memory/matters/matter-events.ts",
+    "issue": 2443,
+    "max": 11,
+    "symbol": "projectMatterLog"
+  }
+]

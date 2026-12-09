@@ -172,7 +172,7 @@ A user's pick under setup's "How far back" (`backfillFrom`) is that yes for his 
 
 **Never:** commit anything of his; hand-edit or wipe `memory/`; touch the archive's files; push or add a remote to the
 data repo; add a send beside a card's draft, a connector tool or an action; let Life's own code act or send on recorded
-content; print secrets; merge before the debt verdict passes on the PR's current head (once it passes, any agent
+content; print secrets; merge outside `tools/merge-pr.sh` or before the debt verdict passes on the PR's current head (once it passes, any agent
 merges, without asking him).
 
 ## Workflow
@@ -185,6 +185,9 @@ merges, without asking him).
   (`.claude/rules/one-way.md`); docs stay short and written for humans.
 - Every PR follows the `golden-rule` skill where available: a debt plan before code, the debt verdict before merge.
   Builders read `docs/builders.md` first.
+- Merge PRs only through `tools/merge-pr.sh`; every deferral ("follow-up", "deferred", "later", "out of scope", "left undone") in a PR body names its own `#N` issue, never the parent epic.
+- Close an epic only through `tools/close-epic.sh` once every checkbox is ticked, every "must be empty" search is empty on `origin/main`, and its `scripts/retiring.json` entries are gone.
+- The thread running an epic never reviews its PRs or closes it; a fresh reviewer from another model family checks the close.
 - Open `debt` issues stay at 80 or fewer; above that, the next round is a burndown before any new feature (`tools/sweep.sh` prints the count).
 - Design lane (owner's ruling): a designs-only PR (`docs/design/`, brand tokens and images; not `apps/design`)
   runs the design checks alone and merges on them, with no verdict (paths: `scripts/check-scope.ts`, `.work-on-code.json`).

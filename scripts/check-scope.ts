@@ -44,6 +44,7 @@ export const STATIC_TESTS = [
   "./scripts/prompts-doc.test.ts",
   "./scripts/prompts-in-code.test.ts",
   "./scripts/real-time-in-tests.test.ts",
+  "./scripts/retiring.test.ts",
   "./scripts/source-names.test.ts",
   "./scripts/what-leaves.test.ts",
 ];
