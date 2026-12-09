@@ -42,6 +42,7 @@ private func whatsappIs(_ state: String) throws -> String {
     return (store.list, try #require(store.list.rows.first { $0.target == ben }))
 }
 
+/// Case `merged-row-marks-one-write`.
 @Test @MainActor func mergedRowMarksOneWrite() async throws {
     let life = FakeLife()
     life.listed = { _ in try benMerged(unreadChats: 1) }
@@ -113,6 +114,22 @@ private func whatsappIs(_ state: String) throws -> String {
     #expect(list.unread(of: row) == 1)
 }
 
+/// A read on open Life refuses wrote nothing, so the list's stamp does not move: the row goes back to unread with the
+/// tab badge, though the next read answers unchanged.
+@Test @MainActor func aRefusedReadOnOpenPutsTheUnreadBack() async throws {
+    let life = FakeLife()
+    let first = try benMerged(unreadChats: 1)
+    life.listed = { ask in ask.ifNot.map { #"{"unchanged":true,"version":"\#($0)"}"# } ?? first }
+    let (list, row) = try await merged(life)
+    #expect(list.unread(of: row) == 1)
+    life.marksChanged = { _ in throw MCPError.refused("Not done") }
+    let through = [ChatMarksChange.Chat(whatsapp, readInLifeThrough: row.last.id)]
+    #expect(await list.readOnOpen(ben, through: through) == false)
+    await list.refresh()
+    #expect(list.unread(of: row) == 1 && list.unreadChats == 1)
+}
+
+/// Case `out-of-reach-mutes-every-write`.
 @Test @MainActor func outOfReachMutesEveryWrite() async throws {
     let life = FakeLife()
     let store = messaging(life)
@@ -123,11 +140,10 @@ private func whatsappIs(_ state: String) throws -> String {
     let page = try JSONDecoder.wire.decode(ChatPage.self, from: Data(wireText("life/read_chat_page.json").utf8))
     let message = try #require(page.messages.first)
 
-    let marks: [ChatMark] = [.pin, .unpin, .mute(.hour), .unmute, .archive, .unarchive, .unread, .read]
+    let marks: [ChatMarkTap] = [.pin, .unpin, .mute(.hour), .unmute, .archive, .unarchive, .unread, .read]
     for mark in marks { #expect(await store.list.mark(row, mark) == false) }
     #expect(await store.list.hide(message) == false)
     #expect(await store.list.hide(message, isHidden: false) == false)
-    #expect(await store.list.notify(.off, .source("whatsapp")) == false)
     let through = [ChatMarksChange.Chat(whatsapp, readInLifeThrough: row.last.id)]
     #expect(await store.list.readOnOpen(row.target, through: through) == false)
     #expect(life.markChanges.withLock { $0.isEmpty })
@@ -144,6 +160,7 @@ private func whatsappIs(_ state: String) throws -> String {
     #expect(life.markChanges.withLock { $0 } == [ChatMarksChange(.chats(through), markedUnread: false)])
 }
 
+/// Case `signed-out-keeps-life-only-marks`.
 @Test @MainActor func signedOutKeepsLifeOnlyMarks() async throws {
     let life = FakeLife()
     life.listed = { _ in try whatsappIs("signed_out") }
@@ -154,7 +171,7 @@ private func whatsappIs(_ state: String) throws -> String {
     let page = try JSONDecoder.wire.decode(ChatPage.self, from: Data(wireText("life/read_chat_page.json").utf8))
     let message = try #require(page.messages.first)
 
-    for mark: ChatMark in [.pin, .mute(.week), .archive, .unarchive, .read, .unread] {
+    for mark: ChatMarkTap in [.pin, .mute(.week), .archive, .unarchive, .read, .unread] {
         #expect(await store.list.mark(row, mark))
     }
     #expect(await store.list.hide(message))
@@ -179,11 +196,11 @@ private func whatsappIs(_ state: String) throws -> String {
     paris.timeZone = try #require(TimeZone(identifier: "Europe/Paris"))
     // Saturday 27 March 2027, noon in Paris: a week on crosses the clocks going forward.
     let now = try #require(paris.date(from: DateComponents(year: 2027, month: 3, day: 27, hour: 12)))
-    #expect(ChatMark.Mute.hour.until(from: now, calendar: paris) == .until(now.addingTimeInterval(3600)))
-    #expect(ChatMark.Mute.eightHours.until(from: now, calendar: paris) == .until(now.addingTimeInterval(8 * 3600)))
+    #expect(ChatMarkTap.Mute.hour.until(from: now, calendar: paris) == .until(now.addingTimeInterval(3600)))
+    #expect(ChatMarkTap.Mute.eightHours.until(from: now, calendar: paris) == .until(now.addingTimeInterval(8 * 3600)))
     let week = try #require(paris.date(from: DateComponents(year: 2027, month: 4, day: 3, hour: 12)))
-    #expect(ChatMark.Mute.week.until(from: now, calendar: paris) == .until(week))
-    #expect(ChatMark.Mute.always.until(from: now, calendar: paris) == .always)
+    #expect(ChatMarkTap.Mute.week.until(from: now, calendar: paris) == .until(week))
+    #expect(ChatMarkTap.Mute.always.until(from: now, calendar: paris) == .always)
 
     let life = FakeLife()
     let store = MessagingStore(api: life, generation: PairingGeneration(), now: { now }, calendar: paris)

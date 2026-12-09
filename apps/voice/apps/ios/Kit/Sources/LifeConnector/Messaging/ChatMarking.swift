@@ -1,14 +1,15 @@
 import Foundation
 
-/// A chat mark (glossary) he sets on a chat row (§10.2): Life-only, never the network's, so a network down or signed
-/// out still takes it.
-public enum ChatMark: Sendable, Equatable {
+/// A chat mark tap (glossary): what he taps on a chat row (§10.2), one `change_chat_marks`. Life-only, never the
+/// network's, so a network down or signed out still takes it.
+public enum ChatMarkTap: Sendable, Equatable {
     case pin, unpin
     case mute(Mute), unmute
     case archive, unarchive
     /// "Mark unread": `markedUnread` only.
     case unread
-    /// The Read swipe and "Mark read": each chat read in Life through its own newest, `markedUnread` cleared.
+    /// The Read swipe and "Mark read": not a mark. Each chat's read in Life through advances to its own newest, and the
+    /// `markedUnread` mark clears in the same call.
     case read
 
     /// Mute's choices: 1 h, 8 h and a week on from now in his zone, or until he unmutes.
@@ -27,12 +28,10 @@ public enum ChatMark: Sendable, Equatable {
     }
 }
 
-/// What one mark's tap runs under in `ChatListStore.markRuns`: a second tap while it runs is ignored.
+/// What one tap runs under in `ChatListStore.markRuns`: a second tap while it runs is ignored.
 public enum ChatMarkKey: Hashable, Sendable {
     case row(ChatPageTarget)
     case message(MessageRef)
-    /// A `notify` level of a chat, person or network, by its ref or source name.
-    case notify(String)
 }
 
 extension ChatRow {
@@ -52,7 +51,7 @@ extension ChatListStore {
 
     /// His tap of `mark` on `row`: true once Life recorded it.
     @discardableResult
-    public func mark(_ row: ChatRow, _ mark: ChatMark) async -> Bool {
+    public func mark(_ row: ChatRow, _ mark: ChatMarkTap) async -> Bool {
         let chats = row.chats
         guard !chats.isEmpty else { return false }
         let was = marks(of: row)
@@ -99,32 +98,24 @@ extension ChatListStore {
         return await write(.message(message.id), change) { {} }
     }
 
-    /// How a chat, a person or a network notifies: true once Life recorded it.
-    @discardableResult
-    public func notify(_ notify: ChatNotify, _ scope: ChatMarksChange.Scope) async -> Bool {
-        let key: String
-        switch scope {
-        case .chats(let chats): key = chats.map(\.chat.description).joined(separator: " ")
-        case .person(let person): key = person
-        case .source(let source): key = source
-        }
-        return await write(.notify(key), ChatMarksChange(scope, notify: notify)) { {} }
-    }
-
     /// Read on open (§10.4), the one quiet write: each of `chats` read in Life through its `readInLifeThrough` and
-    /// `target`'s `markedUnread` cleared, its unread 0 at once. No `ActionState`, a failure silent (the next list read
-    /// shows what landed). Out of reach nothing is called and false is returned: the page asks again once reach returns,
+    /// `target`'s `markedUnread` cleared, its unread 0 at once. No `ActionState`, a failure silent: Life wrote nothing,
+    /// so the row goes back as it was. Out of reach nothing is called and false is returned: the page asks again once reach returns,
     /// if its newest is still on screen.
     @discardableResult
     public func readOnOpen(_ target: ChatPageTarget, through chats: [ChatMarksChange.Chat]) async -> Bool {
         guard !chats.isEmpty, !isOutOfReach() else { return false }
-        chats.map(\.chat).forEach(readHere)
+        let readNow = Set(chats.map(\.chat)).filter { !isReadHere($0) }
+        let was = marked[target]
+        readNow.forEach(readHere)
         if let row = rows.first(where: { $0.target == target }) {
             var shown = marks(of: row)
             shown.markedUnread = false
             marked[target] = shown
         }
         guard (try? await api.changeChatMarks(ChatMarksChange(.chats(chats), markedUnread: false))) != nil else {
+            marked[target] = was
+            unreadHere(readNow)
             return false
         }
         await refresh()
