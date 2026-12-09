@@ -21,8 +21,12 @@ export const isSwiftWire = (f: string) =>
 export const isSwiftFile = (f: string) => SWIFT_DIR.test(f) || isSwiftWire(f);
 
 /** The design lane (owner's ruling, 30 Nov): the designs, the brand's tokens and images. Not the designs app's code. */
-export const isDesignFile = (f: string) =>
+const isDesignFile = (f: string) =>
   f.startsWith("docs/design/") || BRAND_FILE.test(f);
+
+/** Whether a diff touches only the design lane (needs no debt verdict, runs only scrub and design tests). */
+export const isDesignOnly = (files: string[]) =>
+  files.length > 0 && files.every(isDesignFile);
 
 /** The phone app and its Kit: a push touching them compiles the app even before landing (main broke twice, #2539). */
 export const isPhoneFile = (f: string) => f.startsWith("apps/voice/apps/ios/");
@@ -36,6 +40,7 @@ export const DESIGN_TESTS = [
   "./scripts/marks.test.ts",
   "./scripts/ui-copy.test.ts",
   "./scripts/brand.test.ts",
+  "./scripts/retiring.test.ts",
 ];
 
 /** Fast whole-repo static scanners (read files from disk rather than importing them). */
@@ -44,11 +49,13 @@ export const STATIC_TESTS = [
   "./scripts/prompts-doc.test.ts",
   "./scripts/prompts-in-code.test.ts",
   "./scripts/real-time-in-tests.test.ts",
+  "./scripts/retiring.test.ts",
   "./scripts/source-names.test.ts",
   "./scripts/what-leaves.test.ts",
 ];
 
 const WIRE_STATIC_TESTS = [
+  "./scripts/retiring.test.ts",
   "./scripts/wire-fixtures.test.ts",
   "./scripts/swift-ref-kinds.test.ts",
 ];
@@ -141,7 +148,7 @@ export function scopedSteps(
     voiceTestStep: (extraArgs: string[]) => string[];
   }
 ) {
-  const isDesignOnly = files.length > 0 && files.every(isDesignFile);
+  const designOnly = isDesignOnly(files);
   const code = files.filter((f) => TS.test(f));
   const present = files.filter(isPresent);
   const { biome = [] } = steps;
@@ -173,7 +180,7 @@ export function scopedSteps(
   return Object.fromEntries(
     Object.entries(kept).filter(
       (e): e is [string, string[]] =>
-        !!e[1] && (!isDesignOnly || ["scrub", "test"].includes(e[0]))
+        !!e[1] && (!designOnly || ["scrub", "test"].includes(e[0]))
     )
   );
 }

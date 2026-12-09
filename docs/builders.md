@@ -35,7 +35,7 @@ then merges it once its debt verdict passes. Your brief adds the task; these hol
 ## Design lane (owner's ruling, 30 Nov)
 
 A PR touching only `docs/design/**` and `assets/brand/` tokens and images runs only the design checks (the designs
-app's tests, `design-components`, `brand`, scrub), needs no debt verdict, and you merge it yourself with `gh pr merge`
+app's tests, `design-components`, `brand`, scrub), needs no debt verdict, and you merge it yourself with `tools/merge-pr.sh`
 once its push passes. `apps/design` (the designs app's code) is not in the lane.
 
 ## Waiting
@@ -46,7 +46,9 @@ until a file or state appears). Never end your turn just to wait: each wake re-r
 ## Review and merge
 
 - The debt verdict: the `golden-rule` skill's fresh independent review, written into the PR description as its
-  `## Debt verdict`. Merge once it passes on the PR's current head.
+  `## Debt verdict` (with `Reviewed-by: <provider>/<model>`, `Plan:`, `Head: <sha>`, and `Verdict:`, using `###` for
+  `Fix now` and `Track as debt issue` sub-headings). Merge only through `tools/merge-pr.sh <pr>` once it passes on
+  the PR's current head.
 
 ## Report
 

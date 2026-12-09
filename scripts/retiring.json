@@ -1,0 +1,186 @@
+[
+  {
+    "args": ["records/matter-version", "apps/server/src", "scripts"],
+    "issue": 2881,
+    "max": 67
+  },
+  {
+    "args": [
+      "\\b(matterOfNow|matterNowOfLegacy|rawRefOfLegacy|legacyLifecycleOf|appendMatterAsEvents|appendCarriedEvents|legacyEventsOf|carryLegacyMatters|carryLegacyMarks|pinOfCorrection|pinInLog|projectedOf|subjectOfMatterNow)\\b",
+      "apps/server/src",
+      "scripts"
+    ],
+    "issue": 2881,
+    "max": 99
+  },
+  {
+    "args": [
+      "\\b(appendMatter|appendMatters|markOffered|markOfferedForInbox|withNextLook|findMatter|readMattersNow|readMatterNow|readMattersForGateNow|readHisPins|readMatterPins|readLaterPins|readDismissedMatterPins|matterPhaseOf|closeRetiredMatters|readMatterWakeFilters)\\b",
+      "apps/server/src",
+      "scripts"
+    ],
+    "issue": 2881,
+    "max": 312
+  },
+  {
+    "args": ["\\b(isOpen|isWatched)\\(", "apps/server/src", "scripts"],
+    "issue": 2881,
+    "max": 14
+  },
+  {
+    "args": [
+      "\\b(isEveryStepEnded|hisCloseOf|recheckOf|primaryOfMatter|upsertKeepingOf|sourcesCheckedOf|verifySources|isAdmittedOf|watchOfWait|readMatters|matterDeletionLayers|reopenMatterVersion|restoreMatterBefore|writtenLinesOf|loneStepKeyOf|StoredMatterWait|MatterWait|MatterSources?)\\b",
+      "apps/server/src",
+      "scripts"
+    ],
+    "issue": 2881,
+    "max": 204
+  },
+  {
+    "args": ["\\b(type|interface) Matter\\b", "apps/server/src", "scripts"],
+    "issue": 2881,
+    "max": 9
+  },
+  {
+    "args": [
+      "\\b(migrateMatterLog|enrichMatterLog|unreadMatterIdsOf|matterShownLayers|keptMatterVersionsOf|isMatterVersionDeleted|withoutDroppedOf)\\b",
+      "apps/server/src",
+      "scripts"
+    ],
+    "issue": 2881,
+    "max": 41
+  },
+  {
+    "args": ["shownKeyOf\\.matterVersion\\(", "apps/server/src", ":!*.test.ts"],
+    "issue": 2881,
+    "max": 4
+  },
+  {
+    "args": [
+      "MATTER_VERSIONS|matter-versions\\.jsonl",
+      "apps/server/src",
+      "scripts",
+      ":!*.test.ts",
+      ":!**/records/matter-event.ts"
+    ],
+    "issue": 2881,
+    "max": 32
+  },
+  {
+    "args": [
+      "\\.legacy\\b",
+      "apps/server/src",
+      ":!**/memory/matters/matter-events.ts",
+      ":!*.test.ts"
+    ],
+    "issue": 2881,
+    "max": 1
+  },
+  {
+    "args": [
+      "(legacy|notified)\\?: \\{",
+      "apps/server/src/records/matter-event.ts"
+    ],
+    "issue": 2881,
+    "max": 2
+  },
+  {
+    "args": ["kind: \"notified\"", "apps/server/src", ":!*.test.ts"],
+    "issue": 2881,
+    "max": 2
+  },
+  {
+    "args": ["ByWhom<NextStep>", "apps/server/src"],
+    "issue": 2881,
+    "max": 1
+  },
+  {
+    "args": [
+      "ending_unconfirmed|StoredMatterState|MatterUpsert|MatterResolve|foldedInto|endingAskedAt|ownerHoldsSince",
+      "apps/server/src"
+    ],
+    "issue": 2881,
+    "max": 253
+  },
+  {
+    "args": [
+      "\\b(projectMatterLog|readMatterLog|foldMatterEvents|projectMatterEvents|emptyMatterFold)\\(",
+      "apps/server/src",
+      ":!**/memory/matters/matter-index.ts",
+      ":!**/memory/matters/matter-events.ts",
+      ":!**/desk/store/store-step.ts",
+      ":!*.test.ts"
+    ],
+    "issue": 2881,
+    "max": 19
+  },
+  {
+    "args": [
+      "lifecycle ===|lifecycle !==",
+      "apps/server/src",
+      ":!**/memory/matters/matter-events.ts",
+      ":!*.test.ts"
+    ],
+    "issue": 2881,
+    "max": 25
+  },
+  {
+    "args": [
+      "-l",
+      "matter-carry|matter-legacy|matter-log-move|replay-matters-migrate|observer-wire",
+      "apps/server/src",
+      "scripts"
+    ],
+    "issue": 2881,
+    "max": 18
+  },
+  {
+    "args": [
+      "\"(state|rev|foldedInto|ownerHoldsSince|endingAskedAt)\"",
+      "scripts/matter-fixtures"
+    ],
+    "issue": 2881,
+    "max": 10
+  },
+  {
+    "args": [
+      "\"(foldedInto|ownerHoldsSince|endingAskedAt)\"|probably_done",
+      "apps/voice/fixtures"
+    ],
+    "issue": 2881,
+    "max": 2
+  },
+  {
+    "args": [
+      "probablyDone|probably_done",
+      "apps/voice/apps/ios",
+      "apps/server/src"
+    ],
+    "issue": 2881,
+    "max": 31
+  },
+  {
+    "args": [
+      "\\bsourceRef\\b",
+      "apps/voice/apps/ios",
+      "apps/voice/fixtures",
+      "apps/server/src/host/matter-talk-read.ts"
+    ],
+    "issue": 2881,
+    "max": 7
+  },
+  {
+    "args": [
+      "ending_unconfirmed|ownerHoldsSince|matterOfNow|appendMatter\\b|closeRetiredMatters|Matter\\.(wait|state|ownerHoldsSince)|matterPhaseOf|probably_done|MatterView\\.open",
+      "docs",
+      ".claude/rules",
+      "prompts",
+      ":!docs/plans/**",
+      ":!docs/handoff/**",
+      ":!prompts/memory-matter-observer.v1[01].md",
+      ":!prompts/memory-matter-observer.v[0-9].md"
+    ],
+    "issue": 2881,
+    "max": 35
+  }
+]
