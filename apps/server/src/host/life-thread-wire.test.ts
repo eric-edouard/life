@@ -218,7 +218,7 @@ test("closed-card-keeps-outcome: a closed card carries what his answer added and
   );
   open = [];
   const at = new Date().toISOString();
-  const line = { at, id, schemaVersion: DECISIONS_VERSION };
+  const line = { at, id, schemaVersion: DECISIONS_VERSION } as const;
   appendJsonl(DECISIONS, Added, [
     { ...line, eventId: "ev-made-up", kind: "added" as const },
   ]);
