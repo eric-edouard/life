@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import {
-  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -12,6 +11,11 @@ import { join } from "node:path";
 import { RULES_HEADING } from "../../../core/names";
 import { untilAnswers } from "../../../core/proc";
 import { CODEX_HOME } from "../../../models/providers/codex";
+import {
+  runtimeFakeCommand,
+  runtimeFakeProgram,
+  runtimeFakeShell,
+} from "../../test-support/runtime-fakes";
 import {
   TEST_LAUNCH_WITHIN_MS,
   TEST_RUNTIME_TIMEOUT_MS,
@@ -53,26 +57,22 @@ beforeAll(() => {
   fakeDir = mkdtempSync(join(tmpdir(), "life-codex-app-"));
   logFile = join(fakeDir, "rpc.jsonl");
   writeFileSync(logFile, "");
-  const shell = join(fakeDir, "shell.sh");
-  writeFileSync(
-    shell,
-    `#!/bin/sh\nCODEX_API_KEY=sk-codex OPENAI_API_KEY=sk-openai LIFE_TEST_LOGIN=ok exec sh -c "$2"\n`
+  process.env.SHELL = runtimeFakeShell(
+    'CODEX_API_KEY=sk-codex OPENAI_API_KEY=sk-openai LIFE_TEST_LOGIN=ok exec sh -c "$2"'
   );
-  chmodSync(shell, 0o755);
-  process.env.SHELL = shell;
 
   // Fake codex app-server script run by Bun: records every incoming JSON-RPC message + LIFE_DESK_AGENT and replies.
-  fakeCodex = join(fakeDir, "fake-codex");
-  writeFileSync(
-    fakeCodex,
-    `#!${process.execPath}
+  fakeCodex = runtimeFakeProgram(
+    `
 import { appendFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+const dir = process.env.LIFE_RUNTIME_FAKE_DIR;
 if (process.argv[2] === "login") {
-  const isOut = existsSync(${JSON.stringify(join(fakeDir, "signed-out"))});
+  const isOut = existsSync(join(dir, "signed-out"));
   console.log(isOut ? "Not logged in" : "Logged in using ChatGPT");
   process.exit(isOut ? 1 : 0);
 }
-const log = ${JSON.stringify(logFile)};
+const log = join(dir, "rpc.jsonl");
 let threadCounter = 0;
 let turnCounter = 0;
 let cumInput = 0;
@@ -104,7 +104,7 @@ process.stdin.on("data", (chunk) => {
       }
       send(started);
     } else if (msg.method === "thread/resume") {
-      if (existsSync(${JSON.stringify(join(fakeDir, "resume-replays-none"))})) {
+      if (existsSync(join(dir, "resume-replays-none"))) {
         send({ id: msg.id, result: { thread: { id: msg.params.threadId } } });
         continue;
       }
@@ -149,15 +149,15 @@ process.stdin.on("data", (chunk) => {
     } else if (msg.method === "thread/compact/start") {
       send({ id: msg.id, result: {} });
       const t = { threadId: msg.params.threadId, turnId: "compact_" + msg.params.threadId };
-      if (existsSync(${JSON.stringify(join(fakeDir, "compact-hangs"))})) continue;
-      if (existsSync(${JSON.stringify(join(fakeDir, "compact-fails"))})) {
+      if (existsSync(join(dir, "compact-hangs"))) continue;
+      if (existsSync(join(dir, "compact-fails"))) {
         send({ method: "turn/completed", params: { threadId: t.threadId, turn: { error: { message: "Test: compaction failed" }, id: t.turnId, status: "failed" } } });
         continue;
       }
       send({ method: "turn/started", params: { threadId: t.threadId, turn: { id: t.turnId, status: "inProgress" } } });
       send({ method: "item/completed", params: { item: { id: "c1", type: "contextCompaction" }, ...t } });
       // Its summary's tokens, on the thread's running total as any turn's.
-      if (!existsSync(${JSON.stringify(join(fakeDir, "compact-spends-none"))})) {
+      if (!existsSync(join(dir, "compact-spends-none"))) {
         cumInput += 500;
         cumOutput += 40;
       }
@@ -177,9 +177,9 @@ process.stdin.on("data", (chunk) => {
     }
   }
 });
-`
+`,
+    { LIFE_RUNTIME_FAKE_DIR: fakeDir }
   );
-  chmodSync(fakeCodex, 0o755);
 });
 
 afterAll(() => {
@@ -486,10 +486,9 @@ test("a server let go once idle is never handed out again, and a request to it r
 });
 
 test("a server that dies as it starts says its exit code", async () => {
-  const dies = join(tmpdir(), `codex-dies-${process.pid}`);
-  writeFileSync(dies, "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+  const dies = runtimeFakeCommand("process.exit(3);");
   const serverOf = codexServerOf(
-    () => Promise.resolve({ command: [dies, "app-server"], env: {} }),
+    () => Promise.resolve({ command: [...dies, "app-server"], env: {} }),
     () => ({ result: {} }),
     10,
     TEST_LAUNCH_WITHIN_MS
@@ -642,9 +641,7 @@ test("a Codex compaction that fails says why, and one stopped while it runs ends
 });
 
 test("Codex's sign-in check runs in the home its sessions run on: his, or Life's own for a second Life", async () => {
-  const probe = join(fakeDir, "login-probe");
-  writeFileSync(probe, '#!/bin/sh\necho "home=$CODEX_HOME"\nexit 1\n');
-  chmodSync(probe, 0o755);
+  const probe = runtimeFakeShell('echo "home=$CODEX_HOME"\nexit 1');
   expect(await readCodexBlock(probe, false)).toContain(`home=${CODEX_HOME}`);
   expect(await readCodexBlock(probe, true)).toBe("codex login status: home=");
 });
@@ -652,9 +649,7 @@ test("Codex's sign-in check runs in the home its sessions run on: his, or Life's
 // Regression case desk-codex-block-ignores-timeout (#2726): under load a signed-in Codex's `login status` outlasted the
 // probe's 5 s and read as blocked.
 test("a Codex sign-in check that times out is no block", async () => {
-  const slow = join(fakeDir, "slow-login-probe");
-  writeFileSync(slow, "#!/bin/sh\nexec sleep 1\n");
-  chmodSync(slow, 0o755);
+  const slow = runtimeFakeShell("exec sleep 1");
   expect(await readCodexBlock(slow, true, 100)).toBeUndefined();
 });
 

@@ -1,5 +1,6 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { untilAnswers } from "../../../core/proc";
+import { runtimeFakeCommand } from "../../test-support/runtime-fakes";
 import {
   TEST_LAUNCH_WITHIN_MS,
   TEST_RUNTIME_TIMEOUT_MS,
@@ -100,11 +101,14 @@ test("pi-foreign-session-holder-ready: a session another process holds reads as 
   await held.ended;
   expect(await pi.state(held.ref)).toBe("idle");
   // The shell waits for its child: the holder is not Life's own direct child and inherits its pipes.
+  const holder = runtimeFakeCommand(
+    'console.log(process.pid + " ready"); process.stdin.resume();'
+  );
   const launcher = Bun.spawn(
     [
       "bash",
       "-c",
-      `exec 3<&0; (exec -a "pi --session ${held.ref}" "${process.execPath}" -e 'console.log(process.pid + " ready"); process.stdin.resume();' <&3) & wait`,
+      `exec 3<&0; (exec -a "pi --session ${held.ref}" ${holder.map((arg) => JSON.stringify(arg)).join(" ")} <&3) & wait`,
     ],
     { stderr: "inherit", stdin: "pipe", stdout: "pipe" }
   );
