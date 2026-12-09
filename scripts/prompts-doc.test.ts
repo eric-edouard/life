@@ -41,21 +41,30 @@ test("every name the catalog's text puts in backticks is still in the code", () 
   expect(catalogNameProblemsOf(CATALOG, readCodeNames())).toEqual([]);
 });
 
-test("a gone function, a gone file, a gone command word and an unknown night step are each a problem", () => {
+test("a gone function, a gone file, a gone command word, an unknown night step and an input key its callers don't write are each a problem", () => {
   const code = {
     hasFile: (path: string) => path === "memory/here.ts",
     nightSteps: new Set(["episodes", "day records"]),
-    words: new Set(["readHere", "life", "memory", "here"]),
+    shownWords: new Map([
+      ["memory-a", new Set(["day", "lines"])],
+      ["memory-c", new Set(["day"])],
+    ]),
+    words: new Set(["readHere", "life", "memory", "here", "lines"]),
   };
   const problems = catalogNameProblemsOf(
     {
       "memory-a": {
-        input: "Input: `{{owner}}` and `<context>`.",
+        input: "Input: the `day`, its `lines`, `{{owner}}` and `<context>`.",
         when: "Night step `episodes`, inside `day records` (`readHere`, `memory/here.ts`); also `life memory here --force`.",
       },
       "memory-b": {
         input: "",
         when: "Night step `pagez` (`readGone`, `memory/gone.ts`); also `life memory gone`; inside `night readings`.",
+      },
+      // `lines` is a word of the code, but not of the code that builds this prompt's calls.
+      "memory-c": {
+        input: "Input: the `day`, its `lines`.",
+        when: "Night step `episodes`.",
       },
     },
     code
@@ -67,6 +76,7 @@ test("a gone function, a gone file, a gone command word and an unknown night ste
     "memory-b: names `life memory gone`, which the code doesn't have",
     "memory-b: names `night readings`, which the code doesn't have",
     "memory-b: night step `pagez` is not a step of the night",
+    "memory-c: names `lines`, which the code doesn't have",
   ]);
 });
 
