@@ -302,10 +302,7 @@ function isClosedByCode(
         },
       ],
     },
-    {
-      file,
-      instantOf: (ref) => (ref === source.sourceRef ? source.at : undefined),
-    }
+    { file }
   );
   return "isWritten" in done && done.isWritten;
 }

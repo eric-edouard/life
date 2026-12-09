@@ -63,7 +63,7 @@ export function closeRetiredMatters(
         byRef.set(ref, { at: s.ending?.at ?? s.at, ref });
       }
     }
-    // The newest six: a close after his reopen needs a record newer than it.
+    // The newest six: a close after his reopen needs a record newer than it, by the record's own instant.
     const refs = [...byRef.values()].slice(-6);
     if (refs.length === 0) {
       continue;
@@ -83,7 +83,7 @@ export function closeRetiredMatters(
             matterId: v.id,
             refs,
           },
-      { d, file, instantOf: (ref) => byRef.get(ref)?.at }
+      { d, file }
     );
     if ("isWritten" in r) {
       written.push(v.id);
@@ -120,7 +120,7 @@ function mailIdOfRef(ref: string) {
 /**
  * Appends to the matter log the close of each open matter (`matters`, the index's) whose every raw record is a mail
  * Mail now keeps in junk or trash (`readSkipped`, case junked-mail-closes-matter): Mail's move is the reader's verdict
- * that it was spam, so code drops it, `why` junked. No `instantOf`: his reopen stays final, as the log's fold reads it.
+ * that it was spam, so code drops it, `why` junked. The log's fold decides after his reopen, as for every writer.
  * The ids written.
  */
 export function closeJunkedMatters(

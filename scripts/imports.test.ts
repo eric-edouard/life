@@ -337,6 +337,45 @@ test("now is read only through clock()", () => {
   ).toEqual([]);
 });
 
+// The matter log's folds read the records' own instants from one source, `recordInstantsNow`: a writer folding with
+// other instants than its readers writes lines every read refuses (`instantOf` is for tests alone).
+const MATTER_FOLD_CALL =
+  /(?<!function )\b(?:projectMatterLog|projectMatterEvents|foldMatterEvents|appendMatterEvent|appendCarriedEvents|readOpenMattersIndexed)\(/g;
+// An `instantOf` override, or an arrow (`() => undefined`) passed as an argument of its own.
+const OTHER_INSTANTS = /\binstantOf\b|^(?:async\s*)?(?:\w+|\([^()]*\))\s*=>/;
+/** The top-level arguments of the call whose `(` ends at `from`, to its matching `)`. */
+const argsAt = (text: string, from: number) => {
+  const args = [""];
+  let depth = 1;
+  for (const c of text.slice(from)) {
+    if ("([{".includes(c)) {
+      depth += 1;
+    } else if (")]}".includes(c)) {
+      depth -= 1;
+    }
+    if (depth === 0) {
+      break;
+    }
+    if (depth === 1 && c === ",") {
+      args.push("");
+    } else {
+      args[args.length - 1] += c;
+    }
+  }
+  return args.map((a) => a.trim());
+};
+test("every fold of the matter log in production reads its instants from recordInstantsNow", () => {
+  const overrides = [...texts()].flatMap(([f, t]) =>
+    [...t.matchAll(MATTER_FOLD_CALL)].flatMap((m) => {
+      const args = argsAt(t, m.index + m[0].length);
+      return args.some((a) => OTHER_INSTANTS.test(a))
+        ? [`${f}: ${m[0]}${args.join(", ")})`]
+        : [];
+    })
+  );
+  expect(overrides).toEqual([]);
+});
+
 // A calendar day is `localDate`, `dayNow` or `daysBefore`; a tripwire (`iso(…).slice` slips by).
 test("no calendar day is cut from a UTC instant", () => {
   expect(

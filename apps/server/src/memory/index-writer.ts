@@ -265,9 +265,9 @@ export function buildIndex(
 }
 
 /**
- * Exposes searchable texts as a temporary SQLite view for `embedNew`, without loading them: all of them, or only the
- * units `units` names (those a reindex just wrote). Whole only when all of them, the index and every source were read:
- * only then may vectors of absent hashes go.
+ * Exposes searchable texts as a temporary SQLite view for `embedNew`, without loading them: all of them, or (a temp
+ * table) only the units `units` names (those a reindex just wrote). Whole only when all of them, the index and every
+ * source were read: only then may vectors of absent hashes go.
  */
 export function readSearchedTexts(
   db: Database,
@@ -286,8 +286,9 @@ export function readSearchedTexts(
     for (const id of units) {
       written.run(id);
     }
+    // A table, not a view: a few written units, so `embedNew`'s two reads of it cost one scan of the units' search.
     db.run(
-      `create temp view searched as ${hasIndex ? `${unitRows} where u.id in (select id from written_units)` : "select null as at, null as hash, null as text where 0"}`
+      `create temp table searched as ${hasIndex ? `${unitRows} where u.id in (select id from written_units)` : "select null as at, null as hash, null as text where 0"}`
     );
     return false;
   }

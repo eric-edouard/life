@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -20,6 +20,7 @@ import { buildIndex } from "./index-writer";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "./matters/matters";
 import { CORRECTIONS, EPISODES, INDEX } from "./memory-files";
+import { PERSON_PICTURES_INDEX } from "./party";
 import { type DayParts, dayRecordsOf, readDayRecord } from "./read-day";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readReplyFiles from "./read-replies";
@@ -382,5 +383,20 @@ test("day-records-given-records: the night's records serve while nothing they re
     replies.mockRestore();
     rmSync(path, { force: true });
     rmSync(INDEX, { force: true });
+  }
+});
+
+// Regression case matter-records-current-covers-people (#2767): the records' stamp left out part of what their `people`
+// was read from (the pictures' index, the lid map), so the night's day records kept a stale read of who people are.
+test("matter-records-current-covers-people: a change to the pictures' index reads the records again", async () => {
+  rmSync(PERSON_PICTURES_INDEX, { force: true });
+  const records = await matters.readMatterRecords(await readPeople());
+  expect(matters.isMatterRecordsCurrent(records)).toBe(true);
+  mkdirSync(dirname(PERSON_PICTURES_INDEX), { recursive: true });
+  writeFileSync(PERSON_PICTURES_INDEX, "{}");
+  try {
+    expect(matters.isMatterRecordsCurrent(records)).toBe(false);
+  } finally {
+    rmSync(PERSON_PICTURES_INDEX, { force: true });
   }
 });

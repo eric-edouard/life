@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-import { readChangeStamp } from "../../core/files";
 import { openAssignments } from "../../desk-store/desk-read";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import { projectMatterLog } from "../../memory/matters/matter-events";
@@ -9,10 +8,10 @@ import {
   matterFinderOf,
 } from "../../memory/matters/matter-steps";
 import {
-  MATTER_BOOK_READS,
+  matterBookStampOf,
   readMatterBookAndRecords,
 } from "../../memory/matters/matters";
-import { deletionsNow, MATTER_LOG } from "../../memory/memory-files";
+import { deletionsNow } from "../../memory/memory-files";
 import type { People } from "../../memory/who";
 import { dayNow } from "../../memory/zones";
 import type { OpenedBy } from "../../records/registered-agent";
@@ -78,7 +77,7 @@ export async function matterEndsOf(desk: Desk, people: People) {
     return [];
   }
   const key = JSON.stringify([
-    readChangeStamp([...MATTER_BOOK_READS, MATTER_LOG]),
+    matterBookStampOf(),
     dayNow(),
     onMatters.map(({ a, steps }) => [a.id, a.matter_id, a.opened_by, steps]),
   ]);

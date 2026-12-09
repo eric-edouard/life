@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { appendJsonl, readAppended, readChangeStamp } from "../../core/files";
+import { appendJsonl, readAppended } from "../../core/files";
 import { isOnline } from "../../models/llm";
 import {
   MATTER_ICONS,
@@ -21,8 +21,8 @@ import { readCallsToday } from "../run-log";
 import type { People } from "../who";
 import { dayNow } from "../zones";
 import {
-  MATTER_BOOK_READS,
   type MatterView,
+  matterBookStampOf,
   matterTextOf,
   readMatterBook,
 } from "./matters";
@@ -169,10 +169,7 @@ let seenAllPicked: string | undefined;
  */
 export async function pickIconsOnArrival(people: People) {
   const seenKey = () =>
-    JSON.stringify([
-      readChangeStamp([...MATTER_BOOK_READS, MATTER_ICON_PICKS]),
-      dayNow(),
-    ]);
+    JSON.stringify([matterBookStampOf([MATTER_ICON_PICKS]), dayNow()]);
   const key = seenKey();
   if (key === seenAllPicked || isLocked()) {
     return;
