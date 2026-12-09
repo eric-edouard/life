@@ -592,11 +592,13 @@ export async function migrateDecisionEventTags(
   cal: Pick<GoogleCalendar, "list" | "retag">
 ) {
   const step = "calendar.migrate.decision_tags";
-  const old = await cal.list(
-    "2000-01-01T00:00:00Z",
-    "2100-01-01T00:00:00Z",
-    "lifeOutput=card"
-  );
+  const old = (
+    await cal.list(
+      "2000-01-01T00:00:00Z",
+      "2100-01-01T00:00:00Z",
+      "lifeOutput=card"
+    )
+  ).filter((e) => e.props.lifeOutput === "card");
   if (old.length === 0) {
     return 0;
   }

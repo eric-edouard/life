@@ -19,6 +19,7 @@ import {
 } from "../memory/matters/matter-events";
 import { Matter } from "../records/matter-version";
 import { Correction } from "../records/observation";
+import { retagArgsOf } from "./google-calendar";
 import {
   enrichMatterLog,
   isAppOnOwnLife,
@@ -591,4 +592,42 @@ test("Life's card events take the decision tag once, failures stay for the next 
   expect(events.get("his")).toEqual(before.his);
   expect(await migrateDecisionEventTags(cal)).toBe(0);
   expect(patched).toEqual(["card-1", "card-2"]);
+});
+
+test("the tag migration patches only an event tagged as Life's card, and only its private properties, telling no guest", async () => {
+  expect(
+    retagArgsOf("cal@x", "card-1", {
+      lifeCard: "",
+      lifeDecision: "dec_000000000001",
+      lifeOutput: "decision",
+    })
+  ).toEqual([
+    "update",
+    "cal@x",
+    "card-1",
+    "--private-prop=lifeCard=",
+    "--private-prop=lifeDecision=dec_000000000001",
+    "--private-prop=lifeOutput=decision",
+    "--send-updates=none",
+  ]);
+  const patched: string[] = [];
+  const unfiltered = {
+    list: () =>
+      Promise.resolve<
+        { allDay: boolean; id: string; props: Record<string, string> }[]
+      >([
+        {
+          allDay: false,
+          id: "card",
+          props: { lifeCard: "dec_000000000003", lifeOutput: "card" },
+        },
+        { allDay: false, id: "his", props: { someApp: "card" } },
+      ]),
+    retag: (id: string) => {
+      patched.push(id);
+      return Promise.resolve();
+    },
+  };
+  expect(await migrateDecisionEventTags(unfiltered)).toBe(1);
+  expect(patched).toEqual(["card"]);
 });
