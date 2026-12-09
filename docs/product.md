@@ -129,7 +129,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   place.
 - A phrase shown to someone fills the screen while the field and the top controls fade.
 - When his Mac stops answering the phone's syncs for 2 minutes while the phone has a network, one notification says
-  so ("Your Mac isn't answering"), and its next answer replaces it with "Your Mac is back" (his ask of 8 Dec 2026). The
+  so ("Your computer isn't answering"), and its next answer replaces it with "Your computer is back" (his ask of 8 Dec 2026). The
   phone watches because a Mac that is down can't speak; it judges only when it runs, so without the Pendant waking it,
   he may hear late (`MacReach`).
 

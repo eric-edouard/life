@@ -112,9 +112,9 @@ targetTemplates:
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Life saves a payee's QR code to your photos, so your bank app can read it.
         INFOPLIST_KEY_NSFaceIDUsageDescription: Life asks for Face ID before it sends a message in your name from a notification.
         INFOPLIST_KEY_NSHealthShareUsageDescription: Life reads your sleep and workouts to send them to your own server.
-        INFOPLIST_KEY_NSCameraUsageDescription: Life uses the camera to scan the pairing code on your Mac, and to take a photo you send with an ask.
+        INFOPLIST_KEY_NSCameraUsageDescription: Life uses the camera to scan the pairing code on your computer, and to take a photo you send with an ask.
         # The Mac link tries a direct path to the Mac on this network first (iroh). The app dials before its extensions.
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Life reaches your Mac directly when it is on the same network.
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: Life reaches your computer directly when it is on the same network.
     info:
       properties:
         UILaunchScreen:

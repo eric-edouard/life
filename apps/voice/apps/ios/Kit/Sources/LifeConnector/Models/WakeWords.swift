@@ -197,7 +197,7 @@ extension RegisteredAgent {
         let place =
             switch sessionOpenIn {
             case .claudeApp: "in your Claude app"
-            case .terminal: "on your Mac"
+            case .terminal: "on your computer"
             case .claudeCode, .unknown: "in Claude Code"
             }
         let since = sessionOpenSince.map { " since \(SaidWords.time($0, locale: locale, timeZone: timeZone))" } ?? ""

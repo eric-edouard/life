@@ -370,7 +370,7 @@ private actor FirstDialFails {
 
 /// Regression case: ios-iroh-address-masking
 @Test func loopbackOverTheMacLinkReadsAsTheLink() throws {
-    #expect(try #require(URL(string: "http://127.0.0.1:46200")).addressWords == "Your Mac (encrypted link)")
+    #expect(try #require(URL(string: "http://127.0.0.1:46200")).addressWords == "Your computer (encrypted link)")
     #expect(try #require(URL(string: "https://life.example.com")).addressWords == "life.example.com")
     #expect(try #require(URL(string: "https://life.example.com:8443")).addressWords == "life.example.com:8443")
 }

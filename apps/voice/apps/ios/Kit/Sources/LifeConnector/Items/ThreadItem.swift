@@ -87,11 +87,8 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         at = try? c.decodeIfPresent(Date.self, forKey: .at)
         state = (try? c.decode(State.self, forKey: .state)) ?? .unknown
         later = try? c.decodeIfPresent(Date.self, forKey: .later)
-        // A read from before 5 Dec 2026 (a kept copy, or a Mac not yet rebuilt) has no `isOpen`: a card waiting on him
-        // or his Later is open.
-        let isOpen =
-            try c.decodeIfPresent(Bool.self, forKey: .isOpen)
-            ?? [.needsYou, .later, .unknown].contains(state)
+        // A missing `isOpen` reads as open, so an ask is never dropped.
+        let isOpen = try c.decodeIfPresent(Bool.self, forKey: .isOpen) ?? true
         let decodedDecision = isOpen ? try? c.decodeIfPresent(Decision.self, forKey: .decision) : nil
         decision = decodedDecision
         if let id = decodedDecision?.pushId {

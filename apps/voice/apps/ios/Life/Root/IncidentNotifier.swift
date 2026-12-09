@@ -105,10 +105,10 @@ final class IncidentNotifier: NSObject {
         let content = UNMutableNotificationContent()
         switch change {
         case .down:
-            content.title = "Your Mac isn't answering"
+            content.title = "Your computer isn't answering"
             content.body = "Life can't reach it right now. Everything waits safely on this iPhone until it's back."
         case .back:
-            content.title = "Your Mac is back"
+            content.title = "Your computer is back"
             content.body = "Life can reach it again."
         }
         Task {

@@ -172,7 +172,7 @@ struct LiveSettingsBlock: View {
             }
             if let count = transcription.waiting[.macAway] {
                 Row(
-                    title: "\(conversationCount(count)) waiting for your Mac", icon: "desktopcomputer",
+                    title: "\(conversationCount(count)) waiting for your computer", icon: "desktopcomputer",
                     detail: transcription.macDetail)
             }
             if notificationsListed {
@@ -207,7 +207,7 @@ struct LiveSettingsBlock: View {
     private var lifeSilence: String {
         let since =
             life.asks.items.loadedAt.map { "Last read \($0.formatted(date: .omitted, time: .shortened)). " } ?? ""
-        return since + "The Mac may be asleep."
+        return since + "Your computer may be asleep."
     }
 
     // MARK: This phone allows
@@ -259,7 +259,7 @@ struct LiveSettingsBlock: View {
     /// Where his words are heard when he talks into any field: option cards, each with what it means.
     private static let dictationChoices: [(heard: ServerClient.Switches.DictationHeard, title: String, line: String)] =
         [
-            (.mac, "On your Mac", "Words appear when you pause, heard on your Mac."),
+            (.mac, "On your computer", "Words appear when you pause, heard on your computer."),
             (.instant, "Instant (ElevenLabs)", "Words appear as you speak. Your audio goes to ElevenLabs."),
         ]
 

@@ -122,10 +122,10 @@ struct TranscriptionFacts: Equatable {
         switch macLlm?.reason {
         case .auth?:
             switches?.engine == .codex
-                ? "Your Mac needs a ChatGPT login: Life → Settings → Voice."
-                : "Your Mac needs a Claude login: Life → Settings → Voice."
+                ? "Your computer needs a ChatGPT login: Life → Settings → Voice."
+                : "Your computer needs a Claude login: Life → Settings → Voice."
         case .limit?: "Your subscription limit is reached; it resumes when the limit resets."
-        default: "They go on once your Mac is awake and online."
+        default: "They go on once your computer is awake and online."
         }
     }
 }

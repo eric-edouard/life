@@ -59,11 +59,11 @@ import SwiftUI
             "This replaces the pairing this phone has now: \(now.joined(separator: " and ")). Pair only if it moved to the address above."
     }
 
-    func checkLines(for connection: Connection, hostLabel: String = "Mac") -> [CheckLine] {
+    func checkLines(for connection: Connection) -> [CheckLine] {
         let run = runs[connection] ?? Run()
         // A step that failed says so (its reason is under the lines); one that passed or waits says what it decisions.
-        let host = connection == .life ? hostLabel : "server"
-        let subject = connection == .life ? "Your \(hostLabel)" : "Your server"
+        let host = connection == .life ? "computer" : "server"
+        let subject = "Your \(host)"
         var words =
             connection == .life
             ? ["The link is valid", "\(subject) accepts this phone", "Your thread reads"]
@@ -266,7 +266,7 @@ struct PairingCard: View {
     @ViewBuilder private func progress(_ offer: PairOffer) -> some View {
         ForEach(offer.connections) { connection in
             if offer.connections.count > 1 { Caps(connection.name) }
-            CheckLines(lines: offer.checkLines(for: connection, hostLabel: "computer"))
+            CheckLines(lines: offer.checkLines(for: connection))
         }
         if phase == .done {
             ForEach(offer.connections) { connection in

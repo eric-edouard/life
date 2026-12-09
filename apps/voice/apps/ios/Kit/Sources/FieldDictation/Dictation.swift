@@ -46,7 +46,7 @@ public final class Dictation {
 
         public var line: String {
             switch self {
-            case .notReached: "Your Mac did not answer."
+            case .notReached: "Your computer did not answer."
             case .notWritten: "Not written. Please say it again."
             case .refused: "Life cannot use the microphone."
             case .busy: "The microphone is busy. Try again after your call."

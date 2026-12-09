@@ -308,7 +308,7 @@ import Wire
                 Sample("NoticeBlock", route: ("thread", 8)) {
                     section("Notice, and back") {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                            NoticeBlock(title: "Your Mac isn't answering · since 10:42", mark: .mac)
+                            NoticeBlock(title: "Your computer isn't answering · since 10:42", mark: .mac)
                             NoticeBlock(title: "You're offline · since 15:40", mark: .offline)
                             Text("Back · 2 sent").font(.line).foregroundStyle(Palette.muted)
                         }

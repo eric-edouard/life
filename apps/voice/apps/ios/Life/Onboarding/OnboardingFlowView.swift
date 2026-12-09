@@ -407,7 +407,7 @@ struct OnboardingFlowView: View {
                     .font(.onboardingTitle)
                     .foregroundStyle(Palette.fg)
                     .multilineTextAlignment(.center)
-                Text("Life is ready on this iPhone.\nEverything syncs privately with your Mac.")
+                Text("Life is ready on this iPhone.\nEverything syncs privately with your computer.")
                     .font(.onboardingLead)
                     .foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)

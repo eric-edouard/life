@@ -211,7 +211,7 @@ private struct AnyAgents: Decodable {
     #expect(agent.rowLine(locale: english, timeZone: utc) == "Paused: open in your Claude app since 09:12")
 }
 
-@Test func aWaitingAgentContinuedInTerminalSaysItIsOpenOnHisMac() throws {
+@Test func aWaitingAgentContinuedInTerminalSaysItIsOpenOnHisComputer() throws {
     let json = """
         {"id":"a","title":"t","status":"waiting","runtime":"pi","link":null,"notes":"","outcome":null,
          "notStarted":null,"project":null,"matter":null,"wait":null,"statusSince":null,"wakesOn":[],
@@ -219,7 +219,7 @@ private struct AnyAgents: Decodable {
          "sessionOpenSince":"2026-11-22T14:05:00.000Z"}
         """
     let agent = try JSONDecoder.wire.decode(RegisteredAgent.self, from: Data(json.utf8))
-    #expect(agent.rowLine(locale: english, timeZone: utc) == "Paused: open on your Mac since 14:05")
+    #expect(agent.rowLine(locale: english, timeZone: utc) == "Paused: open on your computer since 14:05")
 }
 
 @Test func aNarrowedLineSaysItsAccountAndChatKindUnderIt() throws {

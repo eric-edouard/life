@@ -149,7 +149,7 @@
                     ForEach([-1, 0], id: \.self) { chosen in
                         ChoiceCards(
                             options: [
-                                ("On your Mac", "Words appear when you pause."),
+                                ("On your computer", "Words appear when you pause."),
                                 ("Instant", "Words appear as you speak."),
                             ],
                             chosen: chosen
@@ -222,7 +222,7 @@
                     OnboardingNoteCard(
                         icon: .shield,
                         title: "macbook-pro.local",
-                        message: "End-to-end encrypted.\nYour data stays on your Mac."
+                        message: "End-to-end encrypted.\nYour data stays on your computer."
                     )
                 },
                 Sample("PageShell") { PageShellSample() },

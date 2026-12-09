@@ -90,7 +90,7 @@ struct AuraKnobs: View {
     @Binding var state: EdgeState
 
     static let stateNames: [EdgeState: String] = [
-        .rest: "Idle", .speaking: "You speak", .working: "Working", .still: "No Mac",
+        .rest: "Idle", .speaking: "You speak", .working: "Working", .still: "No computer",
     ]
 
     var body: some View {

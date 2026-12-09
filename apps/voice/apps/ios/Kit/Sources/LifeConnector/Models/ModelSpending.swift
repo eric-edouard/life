@@ -26,7 +26,7 @@ public enum SpendProvider: String, UnknownTolerant, Sendable {
         }
     }
 
-    /// Runs on his Mac at $0: one row, "On this Mac".
+    /// Runs on his computer at $0: one row, "On your computer".
     var isOnThisMac: Bool { self == .describer || self == .apple || self == .speech }
 }
 
@@ -298,7 +298,7 @@ public struct ModelSpending: Decodable, Sendable, Equatable, ParsedRead, NamesPa
         let amount = rows.reduce(0) { $0 + ($1.billed?.amount ?? 0) }
         let names = rows.map(\.provider.name).joined(separator: ", ")
         return SpendLine(
-            title: "On this Mac", value: SpendWords.dollars(amount),
+            title: "On your computer", value: SpendWords.dollars(amount),
             detail: names.prefix(1).uppercased() + names.dropFirst(), isZero: amount <= 0)
     }
 }
