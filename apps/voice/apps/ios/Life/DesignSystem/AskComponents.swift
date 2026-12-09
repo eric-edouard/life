@@ -22,7 +22,7 @@ struct AnswerPills: View {
     }
 
     /// The Later pill's id.
-    static let later = "later"
+    static let later = DecisionNotification.later
     /// Skip's id: no answer, the next card (a card about who someone is has it in Later's place).
     static let skip = DecisionNotification.Pill.skip
 
