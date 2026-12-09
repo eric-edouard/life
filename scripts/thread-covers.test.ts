@@ -93,8 +93,13 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
   expect(holders).toEqual(["Root/RootView.swift"]);
   // Life's compact tabs stand in for the system's bar: their room in each tab's own bottom bar (a tab view passes none
   // down), the bar itself drawn once over the tab view.
+  // The Debug gallery's sample of the slot places nothing in the app.
   expect(
-    files.filter((file) => code(file).some((line) => COMPACT_TABS.test(line)))
+    files.filter(
+      (file) =>
+        !file.startsWith("DesignSystem/Catalog/") &&
+        code(file).some((line) => COMPACT_TABS.test(line))
+    )
   ).toEqual(["Messaging/MessagingTab.swift", "Root/RootView.swift"]);
   expect(
     code("Messaging/MessagingTab.swift")

@@ -115,10 +115,10 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     }
 
     /// How a change gets through: `typed` never on spoken words, `confirm` only after "Are you sure?", `leaves` typed
-    /// and confirmed when it widens what leaves the Mac, `developer` for the developer, `phone` only from the phone's
-    /// own page for its section (Settings → Messaging's networks), never a generic row.
+    /// and confirmed when it widens what leaves the Mac, `phone` only from the app on his phone (this one), `developer`
+    /// for the developer.
     public enum Rule: String, UnknownTolerant, Sendable {
-        case typed, confirm, leaves, developer, phone
+        case typed, confirm, leaves, phone, developer
         case unknown
     }
 
@@ -287,8 +287,6 @@ public struct PhoneSettingValues: Equatable, Sendable {
     public enum Appearance: String, Sendable { case auto, dark, light }
 
     public let appearance: Appearance?
-    /// "Show chats by".
-    public let messagingRows: MessagingRows?
     /// The recording light, out of 100.
     public let pendantLight: Int?
     /// The Pendant's battery below which he is warned, in percent; 0 is off.
@@ -298,18 +296,16 @@ public struct PhoneSettingValues: Equatable, Sendable {
     public let hasNoPendant: Bool?
 
     public init(
-        appearance: Appearance? = nil, messagingRows: MessagingRows? = nil, pendantLight: Int? = nil,
-        pendantBatteryWarning: Int? = nil, pendantStorageWarning: Int? = nil, hasNoPendant: Bool? = nil
+        appearance: Appearance?, pendantLight: Int?, pendantBatteryWarning: Int?, pendantStorageWarning: Int?,
+        hasNoPendant: Bool?
     ) {
-        (self.appearance, self.messagingRows) = (appearance, messagingRows)
-        (self.pendantLight, self.hasNoPendant) = (pendantLight, hasNoPendant)
+        (self.appearance, self.pendantLight, self.hasNoPendant) = (appearance, pendantLight, hasNoPendant)
         (self.pendantBatteryWarning, self.pendantStorageWarning) = (pendantBatteryWarning, pendantStorageWarning)
     }
 
     /// Their keys in `read_settings`.
     enum Key {
         static let appearance = "phone.appearance"
-        static let messagingRows = "phone.messagingRows"
         static let pendantLight = "phone.pendantLight"
         static let pendantBatteryWarning = "phone.pendantBatteryWarning"
         static let pendantStorageWarning = "phone.pendantStorageWarning"
@@ -317,25 +313,10 @@ public struct PhoneSettingValues: Equatable, Sendable {
         static let androidSyncOn = "phone.androidSyncOn"
     }
 
-    /// Every one's key in `read_settings`.
-    public static let keys = PhoneSettingValues().byKey.map(\.key)
-
-    /// Only the values under `keys`; the others nil.
-    public func only(_ keys: Set<String>) -> PhoneSettingValues {
-        func kept<T>(_ value: T?, _ key: String) -> T? { keys.contains(key) ? value : nil }
-        return PhoneSettingValues(
-            appearance: kept(appearance, Key.appearance), messagingRows: kept(messagingRows, Key.messagingRows),
-            pendantLight: kept(pendantLight, Key.pendantLight),
-            pendantBatteryWarning: kept(pendantBatteryWarning, Key.pendantBatteryWarning),
-            pendantStorageWarning: kept(pendantStorageWarning, Key.pendantStorageWarning),
-            hasNoPendant: kept(hasNoPendant, Key.noPendant))
-    }
-
     /// Each by its key, as Life stores it.
     fileprivate var byKey: [(key: String, value: SettingValue?)] {
         [
             (Key.appearance, appearance.map { .string($0.rawValue) }),
-            (Key.messagingRows, messagingRows.map { .string($0.rawValue) }),
             (Key.pendantLight, pendantLight.map { .number(Double($0)) }),
             (Key.pendantBatteryWarning, pendantBatteryWarning.map { .number(Double($0)) }),
             (Key.pendantStorageWarning, pendantStorageWarning.map { .number(Double($0)) }),
@@ -350,7 +331,6 @@ extension SettingsView {
         func value(_ key: String) -> SettingValue? { setting(key).map(\.value).flatMap { $0 == .null ? nil : $0 } }
         return PhoneSettingValues(
             appearance: value(Key.appearance)?.text.flatMap(PhoneSettingValues.Appearance.init),
-            messagingRows: value(Key.messagingRows)?.text.flatMap(MessagingRows.init),
             pendantLight: value(Key.pendantLight)?.number,
             pendantBatteryWarning: value(Key.pendantBatteryWarning)?.number,
             pendantStorageWarning: value(Key.pendantStorageWarning)?.number,
@@ -359,7 +339,10 @@ extension SettingsView {
 
     /// Whether Life holds every one of the phone's own settings (an older Life holds none).
     public var holdsPhoneSettings: Bool {
-        PhoneSettingValues().byKey.allSatisfy { setting($0.key) != nil }
+        PhoneSettingValues(
+            appearance: nil, pendantLight: nil, pendantBatteryWarning: nil, pendantStorageWarning: nil,
+            hasNoPendant: nil
+        ).byKey.allSatisfy { setting($0.key) != nil }
     }
 
     /// The phone's own values Life doesn't hold, to write up: each one that differs from Life's and that Life offers;
