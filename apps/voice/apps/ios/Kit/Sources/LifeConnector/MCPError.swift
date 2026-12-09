@@ -35,6 +35,15 @@ public enum MCPError: Error, Equatable, Sendable {
         }
     }
 
+    /// In words, for a page whose read failed: Life's own refusal as it said it, never a 5xx's or a malformed answer's
+    /// text.
+    public var readReason: String {
+        switch self {
+        case .failed, .streamDropped: "Life didn't open it."
+        default: reason
+        }
+    }
+
     /// The error as the phone's log names it (`ActionFailure.kind`, the one vocabulary for `life.action` and
     /// `life.call.failed`): its kind, never its words (which may be Life's own text).
     var kind: String {

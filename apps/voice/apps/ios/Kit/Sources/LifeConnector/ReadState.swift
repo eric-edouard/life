@@ -56,7 +56,7 @@ public struct ReadState<Value: Sendable>: Sendable {
             phase = .loaded
         case .failed(.unreachable), .failed(.offline): phase = .unreachable
         case .failed(.notPaired): phase = .notPaired
-        case .failed(let error): phase = .failed(error.reason)
+        case .failed(let error): phase = .failed(error.readReason)
         }
     }
 
@@ -158,7 +158,7 @@ public enum ReadOutcome: Sendable, Equatable {
     public static func of(_ error: MCPError) -> ReadOutcome {
         switch error {
         case .unreachable, .offline: .unreachable
-        default: .failed(error.reason)
+        default: .failed(error.readReason)
         }
     }
 }
