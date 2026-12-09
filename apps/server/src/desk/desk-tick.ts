@@ -28,7 +28,7 @@ import { applyAgentChanges } from "./door/agent-changes";
 import { tellLiveLifeWork } from "./main-session/life-work-live";
 import { compactMainSession } from "./main-session/main-session";
 import { readMainBrief } from "./main-session/main-session-prompt";
-import { receiveSpokenAsks } from "./main-session/spoken-ask-intake";
+import { receiveSpokenAndToldAsks } from "./main-session/spoken-and-told-ask-intake";
 import { blankDeletedThreadEntries } from "./main-session/thread-deletions";
 import { advanceMoves, writeRuntimeBlocks } from "./moves/agent-moves";
 import { takeBackMainIfLeft } from "./moves/continue-on-mac";
@@ -129,7 +129,7 @@ export async function tick(desk: Desk, isPollDue = true) {
   await receivePausedImports(desk);
   const people = readPeopleOnce();
   // A failure here never holds his answers or the turns due.
-  await receiveSpokenAsks(desk).catch((error: unknown) =>
+  await receiveSpokenAndToldAsks(desk).catch((error: unknown) =>
     log("desk.asks", { ...errorOf(error), ok: false })
   );
   await openIntentions(desk);

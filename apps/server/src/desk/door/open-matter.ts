@@ -17,7 +17,7 @@ import {
   askLifeRefOf,
   hisWordsIn,
 } from "../main-session/main-session-turn-state";
-import { readToldAsk } from "../main-session/spoken-ask-intake";
+import { readToldAsk } from "../main-session/spoken-and-told-ask-intake";
 import type { Desk } from "../store/desk-writes";
 
 // `open_matter` on the desk door (#2443): replaces `promote` and one-off projects with strictly less power.

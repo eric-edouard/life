@@ -55,7 +55,10 @@ import { wakeDue } from "../wakes/wake-due";
 import { askMainSession, keepMainSession } from "./main-session";
 import { readMainBrief, SETUP_INTERVIEW } from "./main-session-prompt";
 import { endWithinLimit } from "./main-turn-limit";
-import { readToldAsk, receiveSpokenAsks } from "./spoken-ask-intake";
+import {
+  readToldAsk,
+  receiveSpokenAndToldAsks,
+} from "./spoken-and-told-ask-intake";
 
 // The main session (Ask Life, slice 1): registered on his first words, one desk turn per ask on a session the runtime
 // keeps, its lines heard as they come, its answer the words after its last tool call; one ask at a time, a retry under
@@ -493,7 +496,7 @@ test("on his words the main session acts through its door: each act's `said` mus
   // His words reach the agent through the spoken-ask intake, as he said them, on its own assignment, never by meaning.
   const told = readLedger().find((a) => a.after.to === own);
   expect(told?.instruction?.quote).toBe("book the dentist");
-  await receiveSpokenAsks(t.desk);
+  await receiveSpokenAndToldAsks(t.desk);
   expect(readToldAsk(t.desk, { id: own }, told?.id ?? "")).toMatchObject({
     at: told?.instruction?.at ?? "",
     words: "book the dentist",

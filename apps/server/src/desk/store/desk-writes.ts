@@ -74,24 +74,30 @@ export const saveCursor = (db: Database, name: string, value: string | null) =>
 export const COMPLAINTS_CURSOR = "complaints";
 
 /**
- * The desk's cursor over the ledger for his spoken asks (`desk/main-session/spoken-ask-intake.ts`): how many lines it has read, and
+ * The desk's cursor over the ledger for his spoken and told asks (`desk/main-session/spoken-and-told-ask-intake.ts`): how many lines it has read, and
  * the asks read that still wait for a place (`waiting`), so one that waits never holds the scan.
  */
-const SPOKEN_ASKS_CURSOR = "spoken-asks";
-export interface SpokenAsksCursor {
+const SPOKEN_AND_TOLD_ASKS_CURSOR = "spoken-asks"; // the stored key keeps its old name
+export interface SpokenAndToldAsksCursor {
   line: number;
   waiting: string[];
 }
-export const readSpokenAsksCursor = (db: Database): SpokenAsksCursor =>
-  JSON.parse(readCursor(db, SPOKEN_ASKS_CURSOR) ?? '{"line":0,"waiting":[]}');
-export const saveSpokenAsksCursor = (db: Database, c: SpokenAsksCursor) =>
-  saveCursor(db, SPOKEN_ASKS_CURSOR, JSON.stringify(c));
+export const readSpokenAndToldAsksCursor = (
+  db: Database
+): SpokenAndToldAsksCursor =>
+  JSON.parse(
+    readCursor(db, SPOKEN_AND_TOLD_ASKS_CURSOR) ?? '{"line":0,"waiting":[]}'
+  );
+export const saveSpokenAndToldAsksCursor = (
+  db: Database,
+  c: SpokenAndToldAsksCursor
+) => saveCursor(db, SPOKEN_AND_TOLD_ASKS_CURSOR, JSON.stringify(c));
 
 /**
  * Gives back what assignment `id` received from an intake and never handed to a turn (its agent finished, or its first
- * turn never began, while one came): his complaints, his spoken asks and paused imports. Their receipts (the event rows) go, and each
+ * turn never began, while one came): his complaints, his spoken and told asks and paused imports. Their receipts (the event rows) go, and each
  * intake takes them again on its next tick, for an agent that will read them: the complaints' cursor steps back to the
- * first of them, the spoken asks join the asks that wait, a paused import is received again once its receipt is gone.
+ * first of them, the spoken and told asks join the asks that wait, a paused import is received again once its receipt is gone.
  * In the caller's transaction.
  */
 function giveBack(db: Database, id: string) {
@@ -117,8 +123,8 @@ function giveBack(db: Database, id: string) {
   }
   const asks = back.flatMap((e) => (e.name === ASK_TOLD ? e.event_id : []));
   if (asks.length > 0) {
-    const c = readSpokenAsksCursor(db);
-    saveSpokenAsksCursor(db, {
+    const c = readSpokenAndToldAsksCursor(db);
+    saveSpokenAndToldAsksCursor(db, {
       ...c,
       waiting: [...new Set([...c.waiting, ...asks])],
     });

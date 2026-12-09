@@ -38,7 +38,7 @@ const CAPS: Record<string, number> = {
   "apps/server/src/desk/main-session/main-session-steer.test.ts": 17,
   "apps/server/src/desk/main-session/main-session-switch.test.ts": 1,
   "apps/server/src/desk/main-session/main-session.test.ts": 11,
-  "apps/server/src/desk/main-session/spoken-asks.test.ts": 3,
+  "apps/server/src/desk/main-session/spoken-and-told-asks.test.ts": 3,
   "apps/server/src/desk/matter-conversation.test.ts": 1,
   "apps/server/src/desk/moves/agent-moves.test.ts": 2,
   "apps/server/src/desk/runtimes/codex/codex-app-runtime.test.ts": 5,

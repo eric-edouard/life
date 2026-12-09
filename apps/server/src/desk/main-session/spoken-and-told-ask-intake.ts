@@ -11,7 +11,10 @@ import {
 } from "../../desk-store/desk-read";
 import { ASK_TOLD } from "../../events/events";
 import { askOf, LEDGER, parseLedgerEntry } from "../../memory/memory-files";
-import { isSpokenAsk, type LedgerEntry } from "../../records/ledger-entry";
+import {
+  isSpokenOrToldAsk,
+  type LedgerEntry,
+} from "../../records/ledger-entry";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import {
   workerAssignmentOf,
@@ -20,9 +23,9 @@ import {
 import {
   type Desk,
   queue,
-  readSpokenAsksCursor,
+  readSpokenAndToldAsksCursor,
   recordToldWork,
-  saveSpokenAsksCursor,
+  saveSpokenAndToldAsksCursor,
 } from "../store/desk-writes";
 import { askMainSession, isAsking } from "./main-session";
 import {
@@ -32,9 +35,9 @@ import {
   screenOf,
 } from "./thread-entries";
 
-// The desk's one intake of his asks of the desk in the ledger, of two kinds (`isSpokenAsk` takes both), each tick after
-// his complaints: his spoken asks ("hey Life", `host/hear.ts`) and the told asks (below). Its names (this file,
-// `receiveSpokenAsks`, the `spoken-asks` cursor) say "spoken" for both. Every spoken ask is one ask of the main session, as his words through Ask Life are (his decision of 27 Nov
+// The desk's one intake of his asks of the desk in the ledger, of two kinds (`isSpokenOrToldAsk` takes both), each tick after
+// his complaints: his spoken asks ("hey Life", `host/hear.ts`) and the told asks (below). Its stored cursor keeps
+// its old name, `spoken-asks`. Every spoken ask is one ask of the main session, as his words through Ask Life are (his decision of 27 Nov
 // 2026: "The main session"; it hands work on with `tell_agent`), and always ends with something he sees (his "Yes,
 // always reply" of that day): its thread entry, opened with one push that Life heard him, then its
 // answer or its error (`askMainSession`). Its receipt is that entry (`ask_key`: the ask's id), so an ask is asked once;
@@ -162,9 +165,9 @@ function askSpoken(desk: Desk, a: LedgerEntry) {
 }
 
 /** Receives his new asks of the desk, each once: a spoken one asked of the main session, a told one queued for its agent. */
-export async function receiveSpokenAsks(desk: Desk) {
+export async function receiveSpokenAndToldAsks(desk: Desk) {
   const { db } = desk;
-  const cursor = readSpokenAsksCursor(db);
+  const cursor = readSpokenAndToldAsksCursor(db);
   // Its page's lines only (`readLines`): a tick parses no more of the ledger than it reads.
   const rows = Array.from(
     readLines(LEDGER, cursor.line, cursor.line + ROWS_PER_TICK),
@@ -172,7 +175,7 @@ export async function receiveSpokenAsks(desk: Desk) {
   );
   const all = [
     ...cursor.waiting.flatMap((id) => askOf(id) ?? []),
-    ...rows.flatMap((a) => (a && isSpokenAsk(a) ? [a] : [])),
+    ...rows.flatMap((a) => (a && isSpokenOrToldAsk(a) ? [a] : [])),
   ].filter((a) => {
     // A spoken ask queued for an agent before the main session took them, and never handed: taken back, asked here.
     if (!toldToOf(a)) {
@@ -240,14 +243,14 @@ export async function receiveSpokenAsks(desk: Desk) {
   const waiting = db.transaction(() => {
     const ids = [
       ...new Set([
-        ...readSpokenAsksCursor(db).waiting,
+        ...readSpokenAndToldAsksCursor(db).waiting,
         ...all.map((a) => a.id),
       ]),
     ].filter((id) => {
       const a = askOf(id);
       return a ? !isSettled(db, a) : false;
     });
-    saveSpokenAsksCursor(db, {
+    saveSpokenAndToldAsksCursor(db, {
       line: cursor.line + rows.length,
       waiting: ids,
     });
@@ -282,7 +285,7 @@ export function readToldAsk(
   ask: string
 ) {
   const a = receiptOf(db, ask)?.assignment_id === s.id ? askOf(ask) : undefined;
-  if (!(a?.instruction && isSpokenAsk(a) && toldToOf(a))) {
+  if (!(a?.instruction && isSpokenOrToldAsk(a) && toldToOf(a))) {
     return { error: `Not done: no told ask ${ask} was received here.` };
   }
   const entry = entryOfAsk(db, a);

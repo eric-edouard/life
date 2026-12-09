@@ -22,7 +22,7 @@ export const TODO_CHANGE_KINDS = [
  * writes. `ref` is where his words are; `before` and `after` the to-do item's fields; `target` what was touched. An ask
  * (`kind` ask, `target` `AGENT_WORD`) has `after` {agent, confidence, conversation?, turns?, title?, parent?}; its agent is
  * the desk (`DESK_AGENT`; another agent's name on asks until 21 Nov 2026): his spoken ask has `conversation`
- * (`isSpokenAsk`); one from `change_registered_agent` has `agentChange` (`AgentChange`), which the desk applies.
+ * (`isSpokenOrToldAsk`); one from `change_registered_agent` has `agentChange` (`AgentChange`), which the desk applies.
  * His complaint (`isComplaint`) is one for the desk with `complaint` instead: the desk hands it to the caretaker.
  * `TASK_LINES` have no `instruction` and its id as `target`: the agent's updates and replies until 2 Nov 2026, Life's nudges and his steers until 20 Oct; they only parse now.
  * A reply (`after` {text}) is what the agent told him; one on no task targets `chat`.
@@ -108,12 +108,12 @@ export const isComplaint = (a: LedgerEntry) =>
   a.kind === "ask" && a.after.complaint !== undefined;
 
 /**
- * His spoken ask: a "hey Life" span the hearing recorded (`host/hear.ts`), an ask of the desk with the `conversation` it
- * was said in, which the desk routes to one agent (`desk/main-session/spoken-ask-intake.ts`); or his words through Ask Life that the
+ * His spoken or told ask: a "hey Life" span the hearing recorded (`host/hear.ts`), an ask of the desk with the `conversation` it
+ * was said in, which the desk routes to one agent (`desk/main-session/spoken-and-told-ask-intake.ts`); or his words through Ask Life that the
  * main session handed to one agent (`tell_agent`), with the assignment they go `to`. Never pulled (`asksFor`): the desk
  * reads it itself, as it does his complaints.
  */
-export const isSpokenAsk = (a: LedgerEntry) =>
+export const isSpokenOrToldAsk = (a: LedgerEntry) =>
   a.kind === "ask" &&
   a.after.agent === DESK_AGENT &&
   (a.after.conversation !== undefined || a.after.to !== undefined);

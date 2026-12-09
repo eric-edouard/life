@@ -15,8 +15,8 @@ import * as push from "../../sources/voice-server/voice-server-push";
 import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";
 import {
   closeAssignmentRow,
-  readSpokenAsksCursor,
-  saveSpokenAsksCursor,
+  readSpokenAndToldAsksCursor,
+  saveSpokenAndToldAsksCursor,
 } from "../store/desk-writes";
 import {
   asgOf,
@@ -29,7 +29,11 @@ import {
   COULD_NOT_START,
   CUT_BY_RESTART,
 } from "./main-session";
-import { NOT_SURE, receiveSpokenAsks, TOO_OLD } from "./spoken-ask-intake";
+import {
+  NOT_SURE,
+  receiveSpokenAndToldAsks,
+  TOO_OLD,
+} from "./spoken-and-told-ask-intake";
 
 // His spoken asks ("hey Life") from the ledger: each one ask of the main session, which always ends with something he
 // sees (his decisions of 27 Nov 2026: "The main session", "Yes, always reply"); his words the main session told one
@@ -65,8 +69,8 @@ function deskOf() {
   const lines = existsSync(LEDGER)
     ? readFileSync(LEDGER, "utf8").split("\n").length - 1
     : 0;
-  saveSpokenAsksCursor(s.desk.db, { line: lines, waiting: [] });
-  const receive = () => receiveSpokenAsks(s.desk);
+  saveSpokenAndToldAsksCursor(s.desk.db, { line: lines, waiting: [] });
+  const receive = () => receiveSpokenAndToldAsks(s.desk);
   /** Waits until the main session was given `count` messages; the last one's session. */
   const toldMain = async (count: number) => {
     for (let i = 0; i < 40 && s.fake.said.length < count; i += 1) {
@@ -127,8 +131,8 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
     const pushId = expect.stringMatching(PUSH_ID);
     expect(pushes.mock.calls).toEqual([[{ kind: "thread.heard", pushId }]]);
     // A tick while it runs (and a lost cursor) asks nothing again.
-    saveSpokenAsksCursor(d.s.desk.db, {
-      ...readSpokenAsksCursor(d.s.desk.db),
+    saveSpokenAndToldAsksCursor(d.s.desk.db, {
+      ...readSpokenAndToldAsksCursor(d.s.desk.db),
       waiting: [id],
     });
     await d.receive();
@@ -137,7 +141,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
     await settle();
     expect(d.entryOf(id)).toMatchObject({ answer: "Added test milk." });
     await d.receive();
-    expect(readSpokenAsksCursor(d.s.desk.db).waiting).toEqual([]);
+    expect(readSpokenAndToldAsksCursor(d.s.desk.db).waiting).toEqual([]);
     expect(d.s.fake.said).toHaveLength(1);
     // Its answer replaces the heard push: the same id, still no words.
     expect(pushes.mock.calls).toEqual([
@@ -205,7 +209,7 @@ test("every spoken ask ends with an answer or an error in his thread: a reply, n
       expect(e?.answer ?? e?.error).toBeString();
     }
     await d.receive();
-    expect(readSpokenAsksCursor(d.s.desk.db).waiting).toEqual([]);
+    expect(readSpokenAndToldAsksCursor(d.s.desk.db).waiting).toEqual([]);
   } finally {
     pushes.mockRestore();
   }
@@ -328,7 +332,7 @@ test("his words told to one agent go there; its agent ended, to a worker the des
     [on, kept, { to, why: "told" }],
     [on, late, { to, why: "told" }],
   ]);
-  expect(readSpokenAsksCursor(d.s.desk.db).waiting).toEqual([]);
+  expect(readSpokenAndToldAsksCursor(d.s.desk.db).waiting).toEqual([]);
   // No thread entry: the main session wrote his.
   expect(d.entryOf(kept)).toBeNull();
 });
@@ -410,7 +414,7 @@ test("deleted-while-running: a spoken ask he deletes while its turn runs leaves 
       [new Date().toISOString(), id]
     );
     await d.receive();
-    expect(readSpokenAsksCursor(d.s.desk.db).waiting).toEqual([]);
+    expect(readSpokenAndToldAsksCursor(d.s.desk.db).waiting).toEqual([]);
     d.s.fake.hear(ref, { kind: "words", text: "Added test milk." });
     d.s.fake.exit(ref, true);
     await settle();

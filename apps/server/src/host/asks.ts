@@ -12,14 +12,14 @@ import { clip } from "../memory/units";
 import {
   type Instruction,
   isComplaint,
-  isSpokenAsk,
+  isSpokenOrToldAsk,
   LedgerEntry,
 } from "../records/ledger-entry";
 import { entryId } from "./change-todo-item";
 
 // His asks of the desk (the built-in agent `desk`, `DESK_AGENT`): each "hey Life" (`hear.ts`, a spoken ask), his word
 // about a registered agent (`change_registered_agent`) and his complaint is one `ask` line in memory/ledger.jsonl, which
-// the desk reads itself (`desk/door/agent-changes.ts`, `desk/main-session/spoken-ask-intake.ts`, `desk/caretaker/complaint-intake.ts`). The rest
+// the desk reads itself (`desk/door/agent-changes.ts`, `desk/main-session/spoken-and-told-ask-intake.ts`, `desk/caretaker/complaint-intake.ts`). The rest
 // of Life keeps no state of an ask past that line (his word, 2 Nov 2026); the agents' updates and replies before it stay
 // as history (`TASK_LINES`).
 
@@ -73,7 +73,7 @@ export function asksFor(agent: string, cursor?: string, limit = PAGE) {
         a.instruction &&
         a.after.agent === agent &&
         !isComplaint(a) &&
-        !isSpokenAsk(a)
+        !isSpokenOrToldAsk(a)
         ? {
             agentChange: a.after.agentChange,
             at: a.at,
