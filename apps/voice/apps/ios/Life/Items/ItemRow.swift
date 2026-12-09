@@ -68,8 +68,6 @@ struct ItemRow: View {
             ) {
                 door?.open(.ask(.ref(ask.ref)), zoomFrom: zoomID(row))
             }
-            // What its mark shows, said: the end-to-end flows read it too.
-            .accessibilityValue(life.asks.isQueued(ask.ref) ? UICopy.queued : ask.state == .settled ? "Settled" : "")
             .contextMenu { menu }
             .pageZoomSource(zoomID(row))
         }
