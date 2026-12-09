@@ -1,25 +1,35 @@
 import process from "node:process";
 import { isDesignOnly } from "./check-scope";
+import { checkRetiringDiff, PIPE, runOrExit, unfencedLines } from "./retiring";
 
 export interface PrMergeInput {
   body: string;
   files: string[];
   headRefOid: string;
   isOpenIssue: (id: string) => boolean;
+  retiring?: { base: string | null; head: string | null };
 }
 
-const PIPE = { stderr: "pipe", stdout: "pipe" } as const;
+const field = (name: string, value: string) =>
+  new RegExp(
+    `^(?:[-*]\\s+)?(?:\\*\\*)?${name}(?:\\*\\*)?:(?:\\*\\*)?\\s*${value}`,
+    "im"
+  );
+
 const VERDICT_HEADING = /^##\s+Debt verdict\b[^\n]*$/im;
-const NEXT_H2 = /^##\s+/m;
-const VERDICT_LINE = /^Verdict:\s*(debt reduced|debt added)\b/im;
-const HEAD_LINE = /^Head:\s*([0-9a-f]{7,40})\b/im;
-const PARENT_EPIC = /\bPart of\s+#(\d+)\b/gi;
+const NEXT_H2 = /^##\s+(?!(?:Fix now|Track as debt issue)\b)/im;
+const VERDICT_LINE = field("Verdict", "(debt reduced|debt added)\\b");
+const HEAD_LINE = field("Head", "([0-9a-f]{7,40})\\b");
+const REVIEWED_BY_LINE = field("Reviewed-by", "(\\S+/\\S+)");
+const PLAN_LINE = field("Plan", "\\S");
+const TRACKED_ISSUES_LINE =
+  /^(?:[-*]\s+)?(?:\*\*)?Tracked issues(?:\*\*)?:(?:\*\*)?/i;
+const PARENT_EPIC = /\b(?:Part of|Refs|Epic):?\s+#(\d+)\b/gi;
 const ISSUE_REF = /#(\d+)\b/g;
-const CODE_FENCE = /^\s*```/;
 const HEADING = /^\s*#{1,6}\s/;
 const INLINE_CODE = /`[^`]*`/g;
 const DEFERRAL_LINE =
-  /\b(?:follow-?ups?(?:\s*[:(]|\s+(?:pr|issue|task|work|ticket|cleanup|tracked|filed|needed|remaining|left)\b)|(?:in|as|for)\s+(?:a\s+)?(?:[\w-]+\s+)?follow-?up\b|deferred(?!\s+pins?\b)|out of (?:this )?(?:brief's )?scope|left undone|not done|leftovers?(?:\s*[:(]|\s+(?:to|for|work|items?|tasks?)\b))/i;
+  /\b(?:follow-?ups?(?:\s*[:(]|\s+(?:pr|issue|task|work|ticket|cleanup|tracked|filed|needed|remaining|left)\b)|(?:in|as|for)\s+(?:a\s+)?(?:[\w-]+\s+)?follow-?up\b|deferred(?!\s+pins?\b)|out of (?:this )?(?:brief'?s )?scope|left undone|not done|leftovers?(?:\s*[:(]|\s+(?:to|for|work|items?|tasks?)\b)|next steps?|waits on|kept on purpose until)/i;
 
 function checkVerdict(body: string, headRefOid: string): string[] {
   const match = VERDICT_HEADING.exec(body);
@@ -35,6 +45,14 @@ function checkVerdict(body: string, headRefOid: string): string[] {
       "## Debt verdict must contain `Verdict: debt reduced` or `Verdict: debt added`"
     );
   }
+  if (!REVIEWED_BY_LINE.test(section)) {
+    errors.push(
+      "## Debt verdict must contain `Reviewed-by: <provider>/<model>`"
+    );
+  }
+  if (!PLAN_LINE.test(section)) {
+    errors.push("## Debt verdict must contain `Plan:`");
+  }
   const head = HEAD_LINE.exec(section)?.[1];
   if (!head) {
     errors.push(
@@ -48,6 +66,29 @@ function checkVerdict(body: string, headRefOid: string): string[] {
   return errors;
 }
 
+function checkTrackedIssuesLine(
+  line: number,
+  text: string,
+  stripped: string,
+  parentEpics: Set<string>,
+  isOpenIssue: (id: string) => boolean
+): string[] {
+  const errors: string[] = [];
+  for (const m of stripped.matchAll(ISSUE_REF)) {
+    const id = m[1] ?? "";
+    if (parentEpics.has(id)) {
+      errors.push(
+        `line ${line} cites parent epic #${id} as a tracking issue: ${text.trim()}`
+      );
+    } else if (id && !isOpenIssue(id)) {
+      errors.push(
+        `line ${line} cites #${id} which is not an open issue: ${text.trim()}`
+      );
+    }
+  }
+  return errors;
+}
+
 function checkDeferrals(
   body: string,
   isOpenIssue: (id: string) => boolean
@@ -56,16 +97,23 @@ function checkDeferrals(
     [...body.matchAll(PARENT_EPIC)].map((m) => m[1] ?? "")
   );
   const errors: string[] = [];
-  let inFence = false;
-  for (const [i, line] of body.replaceAll("\r\n", "\n").split("\n").entries()) {
-    if (CODE_FENCE.test(line)) {
-      inFence = !inFence;
+  for (const { line, text } of unfencedLines(body)) {
+    if (HEADING.test(text)) {
       continue;
     }
-    if (inFence || HEADING.test(line)) {
+    const stripped = text.replace(INLINE_CODE, "");
+    if (TRACKED_ISSUES_LINE.test(stripped)) {
+      errors.push(
+        ...checkTrackedIssuesLine(
+          line,
+          text,
+          stripped,
+          parentEpics,
+          isOpenIssue
+        )
+      );
       continue;
     }
-    const stripped = line.replace(INLINE_CODE, "");
     if (!DEFERRAL_LINE.test(stripped)) {
       continue;
     }
@@ -74,14 +122,14 @@ function checkDeferrals(
       .filter((id) => id && !parentEpics.has(id));
     if (refs.length === 0) {
       errors.push(
-        `line ${i + 1} defers work without a tracking issue (#N): ${line.trim()}`
+        `line ${line} defers work without a tracking issue (#N): ${text.trim()}`
       );
       continue;
     }
     for (const id of refs) {
       if (!isOpenIssue(id)) {
         errors.push(
-          `line ${i + 1} cites #${id} which is not an open issue: ${line.trim()}`
+          `line ${line} cites #${id} which is not an open issue: ${text.trim()}`
         );
       }
     }
@@ -94,20 +142,24 @@ export const checkPrForMerge = ({
   files,
   headRefOid,
   isOpenIssue,
+  retiring,
 }: PrMergeInput): string[] => [
   ...(isDesignOnly(files) ? [] : checkVerdict(body, headRefOid)),
   ...checkDeferrals(body, isOpenIssue),
+  ...(retiring
+    ? checkRetiringDiff(retiring.base, retiring.head, isOpenIssue)
+    : []),
 ];
 
-function runGhOrExit(args: string[]): string {
-  const res = Bun.spawnSync(["gh", ...args], PIPE);
-  if (res.exitCode !== 0) {
-    console.error(
-      res.stderr.toString().trim() || `gh ${args.slice(0, 2).join(" ")} failed`
+export function isOpenIssueJson(raw: string): boolean {
+  try {
+    const { state, url } = JSON.parse(raw) as { state?: string; url?: string };
+    return (
+      state === "OPEN" && typeof url === "string" && !url.includes("/pull/")
     );
-    process.exit(res.exitCode || 1);
+  } catch {
+    return false;
   }
-  return res.stdout.toString();
 }
 
 function makeIssueOpenChecker(): (id: string) => boolean {
@@ -118,22 +170,35 @@ function makeIssueOpenChecker(): (id: string) => boolean {
       return cached;
     }
     const res = Bun.spawnSync(
-      ["gh", "issue", "view", id, "--json", "state"],
+      ["gh", "issue", "view", id, "--json", "state,url"],
       PIPE
     );
-    let open = false;
-    if (res.exitCode === 0) {
-      try {
-        open =
-          (JSON.parse(res.stdout.toString()) as { state?: string }).state ===
-          "OPEN";
-      } catch {
-        open = false;
-      }
-    }
+    const open = res.exitCode === 0 && isOpenIssueJson(res.stdout.toString());
     cache.set(id, open);
     return open;
   };
+}
+
+function fetchRetiringAt(ref: string): string | null {
+  const res = Bun.spawnSync(
+    [
+      "gh",
+      "api",
+      `repos/{owner}/{repo}/contents/scripts/retiring.json?ref=${ref}`,
+      "-H",
+      "Accept: application/vnd.github.raw+json",
+    ],
+    PIPE
+  );
+  if (res.exitCode === 0) {
+    return res.stdout.toString();
+  }
+  const err = res.stderr.toString().trim();
+  if (err.includes("HTTP 404")) {
+    return null;
+  }
+  console.error(err || `gh api retiring.json@${ref} failed`);
+  process.exit(res.exitCode || 1);
 }
 
 function main() {
@@ -147,13 +212,27 @@ function main() {
     process.exit(2);
   }
   const data = JSON.parse(
-    runGhOrExit(["pr", "view", pr, "--json", "body,headRefOid,number,url"])
-  ) as { body?: string; headRefOid?: string; number?: number; url?: string };
+    runOrExit([
+      "gh",
+      "pr",
+      "view",
+      pr,
+      "--json",
+      "baseRefName,body,headRefOid,number,url",
+    ])
+  ) as {
+    baseRefName?: string;
+    body?: string;
+    headRefOid?: string;
+    number?: number;
+    url?: string;
+  };
   if (!(data.number && data.headRefOid)) {
     console.error(`gh pr view ${pr} returned no PR number or headRefOid`);
     process.exit(1);
   }
-  const files = runGhOrExit([
+  const files = runOrExit([
+    "gh",
     "api",
     "--paginate",
     `repos/{owner}/{repo}/pulls/${data.number}/files`,
@@ -163,11 +242,18 @@ function main() {
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
+  const retiring = files.includes("scripts/retiring.json")
+    ? {
+        base: fetchRetiringAt(data.baseRefName || "main"),
+        head: fetchRetiringAt(data.headRefOid),
+      }
+    : undefined;
   const errors = checkPrForMerge({
     body: data.body ?? "",
     files,
     headRefOid: data.headRefOid,
     isOpenIssue: makeIssueOpenChecker(),
+    retiring,
   });
   const label = data.url || pr;
   if (errors.length > 0) {

@@ -2,20 +2,26 @@ import { expect, test } from "bun:test";
 import { checkEpicForClose, findUntickedCheckboxes } from "./close-epic";
 
 // Regression case: epic-guards-close-epic
-test("findUntickedCheckboxes catches unticked items and ignores ticked ones and code fences", () => {
-  const body = `
-## Plan
-- [x] P0 contract
-- [ ] E2 delete old store
-* [ ] E3 remove bridge
-
-\`\`\`md
-- [ ] example inside fence
-\`\`\`
-`;
+test("findUntickedCheckboxes catches unticked items and handles inline and multi-backtick fences", () => {
+  const body = [
+    "## Plan",
+    "- [x] P0 contract",
+    "- [ ] E2 delete old store",
+    "* [ ] E3 remove bridge",
+    "```ts inline```",
+    "- [ ] after inline code",
+    "````md",
+    "```",
+    "- [ ] inside 4-backtick fence",
+    "```",
+    "````",
+    "- [ ] after 4-backtick fence",
+  ].join("\n");
   expect(findUntickedCheckboxes(body)).toEqual([
-    { line: 4, text: "E2 delete old store" },
-    { line: 5, text: "E3 remove bridge" },
+    { line: 3, text: "E2 delete old store" },
+    { line: 4, text: "E3 remove bridge" },
+    { line: 6, text: "after inline code" },
+    { line: 12, text: "after 4-backtick fence" },
   ]);
 });
 

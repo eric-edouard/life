@@ -185,7 +185,7 @@ merges, without asking him).
   (`.claude/rules/one-way.md`); docs stay short and written for humans.
 - Every PR follows the `golden-rule` skill where available: a debt plan before code, the debt verdict before merge.
   Builders read `docs/builders.md` first.
-- Merge PRs only through `tools/merge-pr.sh`; every deferral ("follow-up", "deferred", "out of scope", "left undone", "not done", "leftover") in a PR body names its own open `#N` issue, never the parent epic.
+- Merge PRs only through `tools/merge-pr.sh`; every deferral ("follow-up", "deferred", "out of scope", "left undone", "not done", "leftover", "next step", "waits on", "kept on purpose until") in a PR body names its own open `#N` issue (never a PR or the parent epic), and `Tracked issues:` lists only open issues.
 - Close an epic only through `tools/close-epic.sh` once every checkbox is ticked and its must-be-empty searches in `scripts/retiring.json` (under its issue number) are empty on `origin/main`.
 - The thread running an epic never reviews its PRs or closes it; a fresh reviewer from another model family checks the close.
 - Tests never read `origin/` refs or live remote state.

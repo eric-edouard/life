@@ -3,12 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import {
+  PIPE,
+  parseRetiringList,
   patternOf,
   type RetiringEntry,
   type RgResult,
-  readRetiringList,
+  runOrExit,
   runRg,
   trackedFilesOf,
+  unfencedLines,
 } from "./retiring";
 
 export interface EpicCloseInput {
@@ -18,26 +21,16 @@ export interface EpicCloseInput {
   search: (args: string[]) => RgResult;
 }
 
-const PIPE = { stderr: "pipe", stdout: "pipe" } as const;
-const CODE_FENCE_OPEN = /^\s*```/;
-const CODE_FENCE_CLOSE = /^\s*```\s*$/;
 const UNTICKED_BOX = /^\s*(?:[-*+]|\d+\.)\s+\[ \]\s*(.*)$/;
 const DIGITS = /^\d+$/;
 const LEADING_HASH = /^#/;
 
 export function findUntickedCheckboxes(body: string) {
   const unticked: { line: number; text: string }[] = [];
-  let inFence = false;
-  for (const [i, line] of body.replaceAll("\r\n", "\n").split("\n").entries()) {
-    if (inFence) {
-      inFence = !CODE_FENCE_CLOSE.test(line);
-    } else if (CODE_FENCE_OPEN.test(line)) {
-      inFence = true;
-    } else {
-      const match = UNTICKED_BOX.exec(line);
-      if (match) {
-        unticked.push({ line: i + 1, text: (match[1] ?? "").trim() });
-      }
+  for (const { line, text } of unfencedLines(body)) {
+    const match = UNTICKED_BOX.exec(text);
+    if (match) {
+      unticked.push({ line, text: (match[1] ?? "").trim() });
     }
   }
   return unticked;
@@ -69,15 +62,6 @@ export function checkEpicForClose({
   return errors;
 }
 
-function runOrExit(cmd: string[]): string {
-  const proc = Bun.spawnSync(cmd, PIPE);
-  if (proc.exitCode !== 0) {
-    console.error(proc.stderr.toString().trim() || `${cmd.join(" ")} failed`);
-    process.exit(proc.exitCode || 1);
-  }
-  return proc.stdout.toString();
-}
-
 function withOriginMainWorktree<T>(fn: (dir: string) => T): T {
   const tmp = mkdtempSync(join(tmpdir(), "life-close-epic-"));
   const add = Bun.spawnSync(
@@ -96,24 +80,6 @@ function withOriginMainWorktree<T>(fn: (dir: string) => T): T {
     Bun.spawnSync(["git", "worktree", "remove", "--force", tmp], PIPE);
     rmSync(tmp, { force: true, recursive: true });
   }
-}
-
-function readOriginRetiringList(): RetiringEntry[] {
-  const show = Bun.spawnSync(
-    ["git", "show", "origin/main:scripts/retiring.json"],
-    PIPE
-  );
-  if (show.exitCode === 0) {
-    return JSON.parse(show.stdout.toString()) as RetiringEntry[];
-  }
-  const err = show.stderr.toString().trim();
-  if (
-    err.includes("not in 'origin/main'") ||
-    err.includes("does not exist in 'origin/main'")
-  ) {
-    return readRetiringList();
-  }
-  throw new Error(err || "git show origin/main:scripts/retiring.json failed");
 }
 
 function main() {
@@ -138,7 +104,10 @@ function main() {
   const data = JSON.parse(
     runOrExit(["gh", "issue", "view", issue, "--json", "body,url"])
   ) as { body?: string; url?: string };
-  const retiringEntries = readOriginRetiringList();
+  const retiringEntries = parseRetiringList(
+    runOrExit(["git", "show", "origin/main:scripts/retiring.json"]),
+    "origin/main:scripts/retiring.json"
+  );
   const errors = withOriginMainWorktree((dir) => {
     const tracked = trackedFilesOf(dir);
     return checkEpicForClose({

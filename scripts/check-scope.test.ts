@@ -61,6 +61,11 @@ test("a push scopes TS tests via --changed plus explicit non-import edges, and f
     });
   }
 
+  // Wire fixtures also run the retiring ratchet so fixture-only pushes cannot slip past it.
+  expect(scopeOf(["apps/voice/fixtures/foo.json"])?.extra).toContain(
+    "./scripts/retiring.test.ts"
+  );
+
   // Prompts, root config, packages and patches run everything.
   for (const f of [
     "prompts/a.md",

@@ -46,7 +46,8 @@ until a file or state appears). Never end your turn just to wait: each wake re-r
 ## Review and merge
 
 - The debt verdict: the `golden-rule` skill's fresh independent review, written into the PR description as its
-  `## Debt verdict` (with `Head: <sha>` and `Verdict:`). Merge only through `tools/merge-pr.sh <pr>` once it passes on
+  `## Debt verdict` (with `Reviewed-by: <provider>/<model>`, `Plan:`, `Head: <sha>`, and `Verdict:`, using `###` for
+  `Fix now` and `Track as debt issue` sub-headings). Merge only through `tools/merge-pr.sh <pr>` once it passes on
   the PR's current head.
 
 ## Report
