@@ -306,6 +306,19 @@ public final class ChatPageStore {
             window = nil
             return
         }
+        await list.sendReceipts(receipts())
+    }
+
+    /// Each chat's read receipt per advance (§10.4): a merged page's members' on their own newest from someone else,
+    /// else on the newest such message held; each only where his switch and the chat allow one.
+    private func receipts() -> [ChatAct] {
+        guard let chat = read.value?.chat else { return [] }
+        if let merged = chat.merged { return merged.compactMap(\.receipt) }
+        guard let ref = chat.ref else { return [] }
+        let incoming = messages.last { !$0.fromMe && $0.chat == ref && $0.id.source == ref.source }
+        let receipt = ChatAct.read(
+            incoming?.id, in: ref, isOn: chat.signals?.readReceipts, isTaken: chat.takes?.readReceipts)
+        return receipt.map { [$0] } ?? []
     }
 
     /// Each chat through its own newest: held here, or (a merged page's member with none held) its `merged[].last`.

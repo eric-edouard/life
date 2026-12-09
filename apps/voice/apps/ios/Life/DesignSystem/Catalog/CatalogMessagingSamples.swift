@@ -208,7 +208,7 @@
                         from: "English", to: "Thai", isOn: .constant(true), going: .constant([]), isTranslating: true, look: whatsapp) {}
                     TranslationRow(
                         from: "English", to: "Thai", isOn: .constant(true), going: .constant([]),
-                        failure: "Thai isn't downloaded on this iPhone. Send goes as you typed it.",
+                        failure: "Thai isn’t downloaded on this iPhone. Send goes as you typed it.",
                         fixes: [("Download Thai", {})], betterWording: {})
                 },
                 Sample("SuggestionChips", route: ("messaging", 20)) {

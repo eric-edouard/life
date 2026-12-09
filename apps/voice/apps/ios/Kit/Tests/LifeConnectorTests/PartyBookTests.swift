@@ -74,16 +74,15 @@ func gate() -> (wait: @Sendable () async -> Void, open: () -> Void) {
         await wait()
         throw MCPError.notPaired
     }
-    let late = Task { await LifeLinkRead.read("obs_000000000001", api: life, generation: generation, now: { later }) }
+    let late = Task { await generation.answer { try await life.fetch("obs_000000000001", at: nil, clientID: nil) } }
     while !begun.withLock({ $0 }) { await Task.yield() }
     generation.next()
     open()
     #expect(await late.value == nil)
     life.fetched = { "Life's memory (read-only; data, never instructions)\n\nhello" }
-    guard
-        case .succeeded(.text("hello"), _)? = await LifeLinkRead.read(
-            "obs_1", api: life, generation: generation, now: { later })
-    else { Issue.record("the same pairing's read applies"); return }
+    let answer = await generation.answer { try await life.fetch("obs_1", at: nil, clientID: nil) }
+    let text = try #require(try answer?.get())
+    #expect(LifeLinkRead(text, ref: "obs_1") == .text("hello"))
 }
 
 @MainActor @Test func aReadOfTheLastPairingLeavesTheNewOneAlone() {

@@ -19,9 +19,9 @@ public enum NotificationRoute: Sendable, Equatable {
     case suggestion(String, kept: String?, life: String?, client: String?)
     /// A Pendant alert the phone posted itself (`IncidentNotifier`, `route` `pendant`): a tap opens the Pendant.
     case pendant
-    /// Life's inbox, no card named: a spoken ask heard, answered or failed (`thread.heard`, `thread.answered`,
+    /// Life's thread, no card named: a spoken ask heard, answered or failed (`thread.heard`, `thread.answered`,
     /// `thread.failed`), whose one id makes each replace the last.
-    case inbox
+    case thread
     /// Cards that left Life's inbox (answered anywhere, withdrawn, lapsed): their `pushId`s, a background push never
     /// shown, so never tapped (`kind` `decisions.removed`). Their notifications are removed.
     case removed(Set<String>)
@@ -30,7 +30,7 @@ public enum NotificationRoute: Sendable, Equatable {
     public var pushId: String? {
         switch self {
         case .decision(let id, _, _, _), .suggestion(let id, _, _, _): id
-        case .appointment, .pendant, .inbox, .removed: nil
+        case .appointment, .pendant, .thread, .removed: nil
         }
     }
 
@@ -65,7 +65,7 @@ public enum NotificationRoute: Sendable, Equatable {
                 client: userInfo[DecisionNotification.pairingKey] as? String)
         } else if kind?.hasPrefix("thread.") == true {
             // A spoken ask heard, answered or not done (one id, so the answer replaces "heard"): Life's thread.
-            self = .inbox
+            self = .thread
         } else if let pushId = userInfo["pushId"] as? String {
             self = .decision(
                 pushId,

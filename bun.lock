@@ -37,9 +37,6 @@
         "vite": "7.2.2",
       },
     },
-    "apps/edge": {
-      "name": "@life/edge",
-    },
     "apps/mac": {
       "name": "@life/mac",
     },
@@ -359,8 +356,6 @@
     "@life/config": ["@life/config@workspace:packages/config"],
 
     "@life/design": ["@life/design@workspace:apps/design"],
-
-    "@life/edge": ["@life/edge@workspace:apps/edge"],
 
     "@life/mac": ["@life/mac@workspace:apps/mac"],
 

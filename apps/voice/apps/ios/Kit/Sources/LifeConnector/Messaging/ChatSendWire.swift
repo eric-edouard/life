@@ -16,13 +16,13 @@ public struct TypedCard: Encodable, Sendable, Equatable {
         /// 2 to 6 bubbles, in order.
         public let bubbles: [String]?
         public let translations: [String]?
-        /// The message it replies to (`msg:` ref).
+        /// The message it replies to, by its bare read id (`MessageRef.id`): Life matches it as `read_chats` gives it.
         public let onMessage: String?
         /// His photos and files, each already up on Life's Mac (`POST /files`), going with the first bubble.
         public let files: [File]?
         /// His reaction (one emoji) on `onMessage`, and nothing else.
         public var reaction: String?
-        /// His own sent message whose words `text` replaces (an edit).
+        /// His own sent message whose words `text` replaces (an edit), by its bare read id.
         public var replacesMessage: String?
         /// A message Life copies into this chat, as his preview showed it.
         public var forwards: Forward?
@@ -57,18 +57,19 @@ public struct TypedCard: Encodable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey { case draft, seenUpTo, sameSecond, fromSuggestion }
 
     /// A send of `bubbles` (each its words and, translated, his own beside) into `chat`, made from the composer's
-    /// `composed`: one bubble as `text`, 2 to 6 as `bubbles`, translations only when any bubble has one.
+    /// `composed`: one bubble as `text`, 2 to 6 as `bubbles`, none (files alone) neither, translations only when any
+    /// bubble has one.
     public init(
         chat: ChatRef, bubbles: [ComposerBubble.Outgoing], composed: [ComposerBubble], files: [ThreadFile] = [],
         replyTo: MessageRef? = nil, seenUpTo: MessageRef?, fromSuggestion: String? = nil
     ) {
         let texts = bubbles.map(\.text)
         let translations = bubbles.contains { $0.translation != nil } ? bubbles.map { $0.translation ?? $0.text } : nil
-        let isOne = texts.count == 1
+        let (isOne, isMany) = (texts.count == 1, texts.count > 1)
         draft = Draft(
             channel: chat.source, to: chat.key, text: isOne ? texts[0] : nil,
-            translation: isOne ? translations?[0] : nil, bubbles: isOne ? nil : texts,
-            translations: isOne ? nil : translations, onMessage: replyTo?.description,
+            translation: isOne ? translations?[0] : nil, bubbles: isMany ? texts : nil,
+            translations: isMany ? translations : nil, onMessage: replyTo?.id,
             files: files.isEmpty ? nil : files.map { File(upload: $0.id, name: $0.name, type: $0.type) })
         (self.seenUpTo, self.fromSuggestion, self.composed) = (seenUpTo, fromSuggestion, composed)
     }
@@ -83,7 +84,7 @@ public struct TypedCard: Encodable, Sendable, Equatable {
     public static func reaction(_ key: String, on message: ChatMessage) -> TypedCard {
         var draft = Draft(
             channel: message.chat.source, to: message.chat.key, text: nil, translation: nil, bubbles: nil,
-            translations: nil, onMessage: message.id.description, files: nil)
+            translations: nil, onMessage: message.id.id, files: nil)
         draft.reaction = key
         return TypedCard(act: draft)
     }
@@ -96,7 +97,7 @@ public struct TypedCard: Encodable, Sendable, Equatable {
         var draft = Draft(
             channel: chat.source, to: chat.key, text: text, translation: translation, bubbles: nil, translations: nil,
             onMessage: nil, files: nil)
-        draft.replacesMessage = message.description
+        draft.replacesMessage = message.id
         return TypedCard(act: draft, composed: composed)
     }
 
@@ -110,8 +111,8 @@ public struct TypedCard: Encodable, Sendable, Equatable {
         return TypedCard(act: draft, seenUpTo: seenUpTo)
     }
 
-    /// The words it sends, one per bubble.
-    public var words: [String] { draft.bubbles ?? draft.text.map { [$0] } ?? [] }
+    /// The words it sends, one per bubble; files alone, one empty bubble (the one his page draws them going with).
+    public var words: [String] { draft.bubbles ?? draft.text.map { [$0] } ?? (draft.files == nil ? [] : [""]) }
 
     /// A card's most bubbles.
     public static let mostBubbles = 6
@@ -122,12 +123,15 @@ public struct TypedCard: Encodable, Sendable, Equatable {
     /// What goes back in his composer if it does not go: his bubbles as composed, his files, the message it replied to
     /// or edited.
     public var returned: ReturnedSend {
-        let edited = draft.replacesMessage.flatMap(MessageRef.init).map { ComposerTarget.editMessage($0, chat) }
-        return ReturnedSend(
+        ReturnedSend(
             bubbles: composed,
             files: (draft.files ?? []).map { ThreadFile(id: $0.upload, name: $0.name, type: $0.type) },
-            target: edited ?? draft.onMessage.flatMap(MessageRef.init).map(ComposerTarget.reply))
+            target: editedMessage.map { .editMessage($0, chat) }
+                ?? draft.onMessage.map { .reply(MessageRef(source: draft.channel, id: $0)) })
     }
+
+    /// The message this Send edits: `replacesMessage` carries its bare read id, in this card's network.
+    public var editedMessage: MessageRef? { draft.replacesMessage.map { MessageRef(source: draft.channel, id: $0) } }
 }
 
 extension TypedCard.Draft {
@@ -195,6 +199,13 @@ public struct ChatAct: Encodable, Sendable, Equatable {
     /// His reaction `key` taken back from `message`.
     public static func unreact(_ key: String, on message: ChatMessage) -> Self {
         Self(chat: message.chat, act: .unreact, message: message.id, key: key)
+    }
+
+    /// His read receipt on `message` in `chat` (§10.4): only when his switch for its network (`isOn`) and the chat
+    /// (`isTaken`) both say yes; else nil, and nothing leaves (S5).
+    public static func read(_ message: MessageRef?, in chat: ChatRef, isOn: Bool?, isTaken: Bool?) -> Self? {
+        guard let message, isOn == true, isTaken == true else { return nil }
+        return Self(chat: chat, act: .read, message: message)
     }
 
     /// His `message` deleted for everyone: asked only once he confirmed it, so `confirmed` is always true.

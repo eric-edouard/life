@@ -277,7 +277,8 @@ struct ChatComposer: View {
         }
         guard let card else { return }
         let id = UUID()
-        flight?.launch(entryID: id)
+        // An edit lands on its own bubble (`ChatSends.edits`), never a new one: no flight.
+        if card.draft.replacesMessage == nil { flight?.launch(entryID: id) }
         life.composers[target].clear()
         Task { await sends.send(card, id: id) }
     }
@@ -287,7 +288,7 @@ struct ChatComposer: View {
     private func sendDraft(_ submission: ThreadAsks.DraftEditSubmission) {
         guard submission.isComplete else { return }
         let ref = submission.edit.ref
-        let option = life.asks.ask(ref)?.decision?.options.first { $0.outgoing == true }?.id ?? TypedCard.send
+        let option = page.read.value?.draft.flatMap { $0.decision == ref ? $0.sendOption : nil } ?? TypedCard.send
         let isChanged = if case .byHand(let original) = submission.edit.kind { original != submission.words } else { true }
         if !isChanged { life.asks.cancelDraftEdit(in: target) }
         Task {
@@ -355,7 +356,7 @@ struct ChatComposer: View {
                 }
             } catch {
                 let name = languageName(missing?.to.languageCode?.identifier)
-                translationFailure = "\(name) isn't downloaded on this iPhone. Send goes as you typed it."
+                translationFailure = "\(name) isn’t downloaded on this iPhone. Send goes as you typed it."
                 isTranslationLacking = true
                 return
             }

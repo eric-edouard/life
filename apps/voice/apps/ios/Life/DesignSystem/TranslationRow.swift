@@ -80,6 +80,7 @@ struct TranslationRow: View {
     }
 }
 
+#if DEBUG
 #Preview("TranslationRow") {
     @Previewable @State var going = ["พรุ่งนี้เจอกันสิบโมงนะ", "เจอกันพรุ่งนี้"]
     VStack(spacing: Metrics.Spacing.m) {
@@ -89,9 +90,10 @@ struct TranslationRow: View {
         TranslationRow(from: "English", to: "Thai", isOn: .constant(true), going: .constant([]), isTranslating: true) {}
         TranslationRow(
             from: "English", to: "French", isOn: .constant(true), going: .constant([]),
-            failure: "French isn't downloaded on this iPhone. Send goes as you typed it.",
+            failure: "French isn’t downloaded on this iPhone. Send goes as you typed it.",
             fixes: [("Download French", {})]
         ) {}
     }
     .padding().background(Palette.bg)
 }
+#endif

@@ -104,7 +104,8 @@ public final class MessagingStore {
         return state == .ok
     }
 
-    /// The one Messaging answer entry (§10.3): Life's and the chat network's reach are asked before each call, and out
+    /// The one Messaging answer entry (§10.3): Life's and the chat network's reach (Life's alone for an answer that
+    /// sends nothing) are asked before each call, and out
     /// of reach nothing more is called (no queue, no repeat), so the words go back to the composer. A typed card is
     /// asked seen up to the messages of its second the page shows (`sameSecond`), and `asked` told its ref at once.
     public func answerSend(
@@ -113,11 +114,14 @@ public final class MessagingStore {
         let source: String? =
             switch answer {
             case .typed(let card): card.draft.channel
-            case .card, .editThenSend:
+            case .card, .sendsNothing, .editThenSend:
                 pages[target]?.read.value?.chat.ref?.source ?? target.chatRef?.source
                     ?? pages[target]?.read.value?.chat.sendVia?.first?.source
             }
-        let isReachable = { [self] in source.map { canSend(in: target, through: $0) } ?? false }
+        let isReachable = { [self] in
+            if case .sendsNothing = answer { return !isOutOfReach() }
+            return source.map { canSend(in: target, through: $0) } ?? false
+        }
         guard isReachable() else { return .outOfReach }
         let request: AnswerRequest
         switch answer {
@@ -132,11 +136,11 @@ public final class MessagingStore {
             } catch {
                 return isReachable() ? .notAsked(MCPError.of(error).reason) : .outOfReach
             }
-        case .card(let card):
+        case .card(let card), .sendsNothing(let card):
             request = card
         case .editThenSend(let submission, let option):
             guard let copy = await commitDraftEdit(submission) else {
-                return isReachable() ? .notAsked("Your change wasn't kept. Nothing was sent.") : .outOfReach
+                return isReachable() ? .notAsked("Your change wasn’t kept. Nothing was sent.") : .outOfReach
             }
             request = AnswerRequest(ref: copy, options: [option])
         }
@@ -193,7 +197,7 @@ public final class MessagingStore {
         var bytes: [Data] = []
         for file in message.files {
             do { bytes.append(try await api.readChatFile(token: file.token, form: .full)) } catch {
-                return isOutOfReach() ? .outOfReach : .notAsked("Couldn't read the file to forward. Nothing was sent.")
+                return isOutOfReach() ? .outOfReach : .notAsked("Couldn’t read the file to forward. Nothing was sent.")
             }
         }
         let digest = ForwardDigest.of(text: message.text, files: bytes)

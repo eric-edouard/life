@@ -71,7 +71,8 @@ private final class Box<T>: @unchecked Sendable {
     let end = await store.react("❤️", on: photo, in: .person("person:ben"))
     let card = try #require(life.typedAsks.withLock { $0 }.only)
     #expect(card.draft.reaction == "❤️")
-    #expect(card.draft.onMessage == photo.id.description)
+    // Life matches the bare read id (`e.id === draft.onMessage`), never the `msg:` ref.
+    #expect(card.draft.onMessage == photo.id.id)
     #expect(card.chat == ben)
     #expect(card.draft.text == nil && card.draft.bubbles == nil && card.seenUpTo == nil)
     #expect(answered.value == [AnswerRequest(ref: "dec_000000000001", options: [TypedCard.send])])
@@ -115,7 +116,8 @@ private final class Box<T>: @unchecked Sendable {
     slot.target = .editMessage(MessageRef("msg:telegram|telegram:4400000002/7")!, cleo)
     slot.text = "Dinner on Saturday?"
     let card = try #require(slot.typedCard(into: ben, isTranslated: false, files: [], newest: nil))
-    #expect(card.draft.replacesMessage == "msg:telegram|telegram:4400000002/7")
+    #expect(card.draft.replacesMessage == "telegram:4400000002/7")
+    #expect(String(decoding: try JSONEncoder().encode(card), as: UTF8.self).contains(#""replacesMessage":"telegram:4400000002\/7""#))
     #expect(card.draft.text == "Dinner on Saturday?")
     #expect(card.chat == cleo)
     #expect(card.draft.onMessage == nil && card.draft.bubbles == nil && card.draft.files == nil)
@@ -207,7 +209,7 @@ private final class Box<T>: @unchecked Sendable {
     #expect(await store.react("❤️", on: mine, in: .chat(ben)) == .outOfReach)
     #expect(await store.forward(mine, into: ben, seen: []) == .outOfReach)
     #expect(life.chatActs.withLock { $0 }.isEmpty && life.typedAsks.withLock { $0 }.isEmpty)
-    #expect(ChatAnswerEnd.outOfReach.whyNotSent == "Life or the chat's app is out of reach")
+    #expect(ChatAnswerEnd.outOfReach.whyNotSent == "Life or the chat’s app is out of reach")
 }
 
 /// Edit keeps what he was writing in that chat (§10.5 "his words stay in the field"): back when he leaves the edit,

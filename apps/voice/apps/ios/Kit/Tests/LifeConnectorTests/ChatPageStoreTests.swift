@@ -24,7 +24,8 @@ func edited(_ fixture: String, _ change: (inout [String: Any]) throws -> Void) t
 /// Ben's page holding messages `ids` (his own those in `mine`), a minute apart, newest first as the wire gives them.
 private func pageText(
     _ ids: [Int], fromMe: Set<Int> = [], earlier: String? = nil, later: String? = nil, readMine: Int? = nil,
-    theirs: Int? = nil, isGroup: Bool = false, change: (Int, inout [String: Any]) -> Void = { _, _ in }
+    theirs: Int? = nil, isGroup: Bool = false, receipts: Bool = false,
+    change: (Int, inout [String: Any]) -> Void = { _, _ in }
 ) throws -> String {
     try edited("read_chat_page") { page in
         let template = try #require((page["messages"] as? [[String: Any]])?.last)
@@ -41,6 +42,7 @@ private func pageText(
         (page["earlier"], page["later"], page["isStart"]) = (earlier ?? NSNull(), later ?? NSNull(), earlier == nil)
         var chat = try #require(page["chat"] as? [String: Any])
         chat["isGroup"] = isGroup
+        chat["signals"] = ["readReceipts": receipts, "typing": false]
         page["chat"] = chat
         page["readThrough"] = [
             "mine": readMine.map { msg($0).description as Any } ?? NSNull(),
@@ -347,6 +349,50 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(life.markChanges.withLock { $0.count } == 2)
     #expect(life.markChanges.withLock { $0.allSatisfy { $0.markedUnread == false } })
     #expect(life.chatActs.withLock { $0 }.isEmpty)
+}
+
+/// Case `read-receipt-only-when-switched-on` (switched on): with his switch on and the chat taking one, read on open,
+/// the Read swipe and "Mark read" each send one `act_in_chat {read}` on the newest message from someone else; a merged
+/// page only for each member whose own switch and chat both say yes.
+@Test @MainActor func aReadReceiptGoesOnlyWhereSwitchedOnAndTaken() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2, 3], fromMe: [3], receipts: true) }
+    life.listed = { _ in
+        try edited("read_chat_list") { list in
+            var chats = try #require(list["chats"] as? [[String: Any]])
+            chats[0]["signals"] = ["readReceipts": true]
+            list["chats"] = chats
+        }
+    }
+    let store = quietMessaging(life)
+    store.follow(isActive: true, tab: .messaging)
+    let chatPage = store.page(.chat(ben))
+    await chatPage.open()
+    await showsNewest(chatPage)
+    try await until { life.chatActs.withLock { $0.count } == 1 }
+    #expect(life.chatActs.withLock { $0 } == [ChatAct(chat: ben, act: .read, message: msg(2))])
+
+    await store.list.refresh()
+    let row = try #require(store.list.rows.first)
+    #expect(await store.list.mark(row, .read))
+    #expect(life.chatActs.withLock { $0.last } == ChatAct(chat: ben, act: .read, message: try #require(row.lastIncoming?.id)))
+
+    // A merged page: Telegram's chat takes no receipt, so WhatsApp's alone goes.
+    life.chatActs.withLock { $0 = [] }
+    life.paged = { _ in
+        try edited("read_chat_page_person") { page in
+            var chat = try #require(page["chat"] as? [String: Any])
+            var members = try #require(chat["merged"] as? [[String: Any]])
+            for i in members.indices { members[i]["signals"] = ["readReceipts": true] }
+            chat["merged"] = members
+            page["chat"] = chat
+        }
+    }
+    let merged = store.page(.person("person:ben"))
+    await merged.open()
+    await showsNewest(merged)
+    try await until { life.chatActs.withLock { $0.count } == 1 }
+    #expect(life.chatActs.withLock { $0 } == [ChatAct(chat: ben, act: .read, message: msg(3))])
 }
 
 // MARK: The held poll's facts

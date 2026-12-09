@@ -7,6 +7,9 @@ import Observation
 public enum ChatAnswer: Sendable, Equatable {
     case typed(TypedCard)
     case card(AnswerRequest)
+    /// An answer on a card already asked that sends nothing ("Don't send", "Later"): only Life's reach is asked, never
+    /// the chat's network (pick P6: a network down mutes only what touches it).
+    case sendsNothing(AnswerRequest)
     case editThenSend(ThreadAsks.DraftEditSubmission, option: String)
 }
 
@@ -22,7 +25,7 @@ public enum ChatAnswerEnd: Sendable, Equatable {
     /// Why a one-tap send (a reaction, a forward) didn't go, in Life's words; nil once it went.
     public var whyNotSent: String? {
         switch self {
-        case .outOfReach: "Life or the chat's app is out of reach"
+        case .outOfReach: "Life or the chat’s app is out of reach"
         case .notAsked(let why): why
         case .answered(_, let state):
             if DraftDelivery(state) == .sent {
@@ -30,7 +33,7 @@ public enum ChatAnswerEnd: Sendable, Equatable {
             } else if case .failed(let failure, _) = state {
                 failure.reason
             } else {
-                "It wasn't confirmed"
+                "It wasn’t confirmed"
             }
         }
     }
@@ -63,8 +66,17 @@ public final class ChatSends {
         case ended(ActionFailure)
     }
 
+    /// His edit of one of his sent messages: its new words, drawn on that message's own bubble.
+    public struct Edit: Equatable, Sendable {
+        public let words: String
+        /// It went: its words stay on the bubble until the page shows them.
+        public var isSent: Bool
+    }
+
     /// His Sends on this page, in order.
     public private(set) var outgoing: [Outgoing] = []
+    /// His edits on this page, by the message each changes: pending on that bubble, never a new one.
+    public private(set) var edits: [MessageRef: Edit] = [:]
     /// His typed card a "wrote since" stopped: its words are back in the composer.
     public private(set) var blocked: Outgoing?
     /// Who wrote while he typed, for the banner over the composer; nil once he sent again or left.
@@ -89,6 +101,8 @@ public final class ChatSends {
     private let handBackMatter: @MainActor (String) async -> Void
     /// The cards whose message the page shows now (`sentByCard`).
     private var shownByCards: Set<String> = []
+    /// The words the page shows now on each message he edits.
+    private var shownTexts: [MessageRef: String] = [:]
     /// Puts Sends back in the composer, in order.
     @ObservationIgnored public var giveBack: @MainActor ([ReturnedSend]) -> Void = { _ in }
 
@@ -106,6 +120,7 @@ public final class ChatSends {
     /// it never stops it again.
     public func send(_ card: TypedCard, id: UUID = UUID()) async {
         (refusal, movedBy, redrafting) = (nil, nil, nil)
+        if let message = card.editedMessage { return await edit(message, card) }
         var one = Outgoing(id: id, card: card, phase: .held)
         if let blocked, blocked.card.draft == card.draft { (one.ref, one.askedAt) = (blocked.ref, blocked.askedAt) }
         blocked = nil
@@ -161,8 +176,30 @@ public final class ChatSends {
         dropShown()
     }
 
+    /// The words the page now shows on each message he edits: a sent edit stands in for them no more once they match.
+    /// A bridged edit's message keeps its own id (its `sentByCard` names the edit's event), so words, never cards.
+    public func shown(texts: [MessageRef: String]) {
+        shownTexts = texts
+        dropShown()
+    }
+
     private func dropShown() {
         outgoing.removeAll { $0.phase == .sent && $0.ref.map(shownByCards.contains) == true }
+        edits = edits.filter { !($0.value.isSent && shownTexts[$0.key] == $0.value.words) }
+    }
+
+    /// His edit of `message`: its bubble shows the new words at once, pending until it went; never held behind his
+    /// Sends, never drawn as a new message. If it did not go, his words go back to the composer, editing it again.
+    private func edit(_ message: MessageRef, _ card: TypedCard) async {
+        edits[message] = Edit(words: card.words.first ?? "", isSent: false)
+        let end = await answerSend(.typed(card)) { _ in }
+        guard let why = end.whyNotSent else {
+            edits[message]?.isSent = true
+            return dropShown()
+        }
+        edits[message] = nil
+        if end != .outOfReach { refusal = why }
+        giveBack([card.returned])
     }
 
     private func isLapsed(_ one: Outgoing) -> Bool {
@@ -209,7 +246,13 @@ public final class ChatSends {
                 movedBy = wrote.by
                 giveBackAll(from: at)
             } else {
-                if case .failed(let failure, _) = state { outgoing[at].phase = .ended(failure) }
+                // Not sent, or ended unconfirmed (no failure, never `sent`): it ends here either way, so it never
+                // blocks the page's next Send.
+                let failure =
+                    if case .failed(let failure, _) = state { failure } else {
+                        ActionFailure(reason: "It wasn’t confirmed", retry: .no, mayHaveHappened: true)
+                    }
+                outgoing[at].phase = .ended(failure)
                 stopHolding()
             }
         }

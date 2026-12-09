@@ -14,6 +14,7 @@ import type { Caller } from "../../host/http/mcp-tool";
 import { CHANGE_REGISTERED_AGENT } from "../../host/http/tools/agent-tools";
 import { CHANGE_APPOINTMENT } from "../../host/http/tools/appointment-tools";
 import { REQUEST_DECISION } from "../../host/http/tools/decision-tools";
+import { CHANGE_DESIGN } from "../../host/http/tools/design-tools";
 import {
   CHANGE_DIRECTORY_ENTRY,
   CORRECT_MEMORY,
@@ -22,6 +23,10 @@ import {
 } from "../../host/http/tools/his-word-tools";
 import { RECORD_INSTRUCTION } from "../../host/http/tools/instruction-tools";
 import { CHANGE_CHAT_MARKS } from "../../host/http/tools/messaging-tools";
+import {
+  OPEN_MAC_STEP,
+  REVOKE_PAIRED_APP,
+} from "../../host/http/tools/mac-and-app-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import { wholeTextOf } from "../../host/http/tools/shared-write";
 import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
@@ -34,7 +39,7 @@ import { fakeRuntime } from "../test-support/fake-runtime";
 import { doorToolsOf } from "../test-support/test-desk";
 import { doorCallerOf } from "./door-caller";
 
-// The eleven writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
+// The fourteen writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
 // surface lists for them, name, description, schema and annotations, pinned as a digest of its `tools/list` entry. A
 // digest changes only with a deliberate change of what a client reads: update it in that change's PR. Each has one text
 // (`says`): the connector's line, and at the door its role line then its whole text.
@@ -48,6 +53,7 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "7ee9a2e9fcaae598",
     door: "b22b88e4ea3429e5",
   },
+  change_design: { connector: "11e3fa80267ce1f1", door: "451b6a343e3b9368" },
   change_directory_entry: {
     connector: "80c6a53f639f888a",
     door: "986b544310764be9",
@@ -63,11 +69,16 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "29b2af3700d38aa7",
     door: "62eea15d35112484",
   },
+  open_mac_step: { connector: "b2a0a51e745d7b2b", door: "a2b14d25b7c19cce" },
   record_instruction: {
     connector: "bc70ce9a6889a959",
     door: "2435cee1394211ab",
   },
   request_decision: { connector: "5704d048d0276928", door: "22246d0ae5078a80" },
+  revoke_paired_app: {
+    connector: "3f7f5cfe043806e6",
+    door: "4d1c98db381f2333",
+  },
   tell_life: { connector: "8c1d8aa5ce2f9953", door: "3c34af3fbe1b025e" },
 };
 
@@ -79,7 +90,7 @@ const desk: Desk = {
 
 type Listed = { description: string; name: string }[];
 
-/** The main session's door, which lists all eleven (one main session per desk: made once). */
+/** The main session's door, which lists all fourteen (one main session per desk: made once). */
 const main = register(desk, {
   brief: "Test brief",
   folder: dir,
@@ -131,6 +142,9 @@ test("each shared write has one text: the connector shows its line, the door its
     CHANGE_DIRECTORY_ENTRY,
     RECORD_INSTRUCTION,
     CHANGE_CHAT_MARKS,
+    CHANGE_DESIGN,
+    OPEN_MAC_STEP,
+    REVOKE_PAIRED_APP,
   ]) {
     const line = typeof w.says === "string" ? w.says : w.says[0];
     const role = { "caretaker,main": mainOrCaretaker, main: mainOnly }[

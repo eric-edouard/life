@@ -647,14 +647,17 @@ const ROLE_DOORS = {
       "delete_from_memory",
       "follow_life_work",
       "hand_life_work",
+      "open_mac_step",
       "open_matter",
       "read_assignment",
       "record_instruction",
       "request_decision",
+      "revoke_paired_app",
       "tell_agent",
       "tell_life",
     ],
-    total: 21_310,
+    // Settings' writes at its door since 9 Dec 2026 (`open_mac_step`, `revoke_paired_app`, `change_design` shared).
+    total: 21_921,
   },
   worker: {
     longest: 4358,

@@ -93,7 +93,7 @@ public final class ComposerStore<Attachment: Equatable> {
             }
             let replyTo: MessageRef? = if case .reply(let message) = target { message } else { nil }
             return TypedCard(
-                chat: chat, bubbles: going.isEmpty ? [.init(text: "", translation: nil)] : going, composed: withWords,
+                chat: chat, bubbles: going, composed: withWords,
                 files: files, replyTo: replyTo, seenUpTo: seenUpTo ?? newest, fromSuggestion: fromSuggestion)
         }
 

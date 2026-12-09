@@ -46,23 +46,4 @@ public struct ReadCache: Sendable {
     }
 
     public func clear() { try? FileManager.default.removeItem(at: directory) }
-
-    /// Decodes `text` off the main actor and writes it to disk only if `generation` is still at `pairing` once
-    /// decoded. Returns `nil` (writing nothing) if a new pairing started while decoding.
-    @MainActor
-    public func decodeAndStore<V: ParsedRead>(
-        _ text: String, as type: V.Type, key: String, asked: Date,
-        generation: PairingGeneration, pairing: Int
-    ) async throws -> V? {
-        let value = try await Self.decode(text, as: type)
-        guard pairing == generation.current else { return nil }
-        store(text, key: key, asked: asked)
-        return value
-    }
-
-    @concurrent private nonisolated static func decode<V: ParsedRead>(
-        _ text: String, as: V.Type
-    ) async throws -> V {
-        try V.parsed(text)
-    }
 }

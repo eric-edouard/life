@@ -71,7 +71,7 @@ extension OnboardingFlowView {
         }
     }
 
-    /// Deduplicates identical hostnames across `.life` and `.voice` connections (e.g. `life.ericedouard.com` once).
+    /// Deduplicates identical hostnames across `.life` and `.voice` connections (e.g. `life.example.com` once).
     func uniqueAddresses(for offer: PairOffer) -> String {
         var seen = Set<String>()
         let unique = offer.connections.map(offer.address).filter { seen.insert($0).inserted }

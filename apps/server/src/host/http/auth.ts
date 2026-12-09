@@ -14,16 +14,18 @@ export type Refused = ReturnType<typeof refused>;
 
 /**
  * Whose a token is: the owner's OAuth client and scopes when the issuer signed it for Life (`life:read`) to the owner,
- * else a `refusal` and `why`: `forbidden` when it is valid but someone else's or another scope, `invalid` otherwise.
- * The one check behind /mcp.
+ * else a `refusal` and `why`: `forbidden` when it is valid but someone else's or another scope, `invalid` otherwise,
+ * an app he revoked included (`isPaired` false: its client is gone, `revokePairedApp`). The one check behind /mcp.
  */
 export function ownerTokens({
+  isPaired,
   issuer,
   jwks,
   now = Date.now,
   ownerSub,
   resource,
 }: {
+  isPaired: (clientId: string) => boolean;
   issuer: string;
   jwks: JWTVerifyGetKey;
   now?: () => number;
@@ -42,6 +44,9 @@ export function ownerTokens({
       if (payload.sub !== ownerSub || !scopes.includes(SCOPE)) {
         const why = payload.sub === ownerSub ? `no ${SCOPE}` : "not the owner";
         return refused("forbidden", why);
+      }
+      if (!isPaired(String(payload.client_id))) {
+        return refused("invalid", "this app was revoked");
       }
       // The agent it was paired as (`bun life pair <agent>`), none for a plain app: tools read it on `extra.agent`.
       const agent =

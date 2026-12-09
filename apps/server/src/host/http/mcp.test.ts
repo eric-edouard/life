@@ -106,7 +106,7 @@ test("a token signed with a key the issuer lacks is the token's fault", async ()
   );
 });
 
-test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `change_registered_agent` ask for approval, `change_directory_entry`, `change_todo_item`, `tell_life` and `ask_main_session` write but are not destructive", async () => {
+test("tools/list: the read-only tools; `correct_memory`, `answer_decision`, `change_registered_agent` and `revoke_paired_app` ask for approval, `change_directory_entry`, `change_todo_item`, `tell_life` and `ask_main_session` write but are not destructive", async () => {
   const { json } = await rpc(await token(), "tools/list");
   const tools: {
     annotations: Record<string, boolean>;
@@ -128,6 +128,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "ask_main_session(catalog,files,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
     "change_appointment(action,appointment)",
     "change_chat_marks(archived,chats,hide,markedUnread,mutedUntil,notify,person,pinned,source,unhide)",
+    "change_design(change,said)",
     "change_directory_entry(action,aliases,area,called,domains,goal,handles,id,kind,languages,name,number,order,people,pictureFrom,projects,relation,repos,said,status,text)",
     "change_registered_agent(action,agent,effort,folder,model,name,runtime,said,step)",
     "change_setting(changes,confirmed,said)",
@@ -135,6 +136,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "correct_memory(aliases,correction,id,jobId,kind,label,name,newName,personId,title,to,turnIndex)",
     "delete_from_memory(about,confirm,cuts,refs,said,withSources)",
     "fetch(at,fromTurn,id,limit,until)",
+    "open_mac_step(said,step)",
     "read_action_log(before,limit)",
     "read_appointments(appointment,pushId)",
     "read_area_page(name)",
@@ -167,6 +169,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "read_voice_note_words(message)",
     "record_instruction(effect,replaces,said,scope,text,until,via)",
     "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,previewed,question,recommended,revises,subject,title,typed,why,withdraw)",
+    "revoke_paired_app(client,confirmed,said)",
     "search(from,query,to)",
     "search_chat_messages(before,chat,limit,q,sources)",
     "tell_life(asked,said)",
@@ -200,6 +203,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
         "answer_decision",
         "change_registered_agent",
         "delete_from_memory",
+        "revoke_paired_app",
       ].includes(name),
       openWorldHint: false,
       readOnlyHint: false,

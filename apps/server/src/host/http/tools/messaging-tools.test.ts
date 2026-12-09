@@ -777,6 +777,11 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
         to: "Ben",
       },
       id: "dec_000000000001",
+      matter: "mat_000000000001",
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { icon: "drop", id: "drop", label: "Don't send" },
+      ],
       state: "open",
     } as unknown as (typeof cards)[number],
   ];
@@ -786,8 +791,14 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
     bubbles: ["Perfect, see you there"],
     by: "agent",
     decision: "dec_000000000001",
+    matter: "mat_000000000001",
     notSent: null,
     onMessage: id("2"),
+    options: [
+      { id: "send", label: "Send", outgoing: true },
+      { id: "drop", label: "Don't send", outgoing: null },
+    ],
+    reaction: null,
     remainderOf: null,
     translations: null,
   });
@@ -811,6 +822,10 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
     {
       draft: { ...draft, bubbles: ["On my way", "5 min"] },
       id: "dec_00000000000b",
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { id: "later", label: "Later" },
+      ],
       remainderOf: "dec_00000000000a",
       state: "open",
     },
@@ -824,6 +839,11 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
       bubbles: ["On my way", "5 min"],
       decision: "dec_00000000000b",
       notSent: "Ben wrote since",
+      // A remainder card is in no `read_thread`: its answers come with it.
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { id: "later", label: "Later", outgoing: null },
+      ],
       remainderOf: "dec_00000000000a",
     });
     expectWire("read_chat_page_remainder", page.draft);

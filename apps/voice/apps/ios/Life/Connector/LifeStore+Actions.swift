@@ -98,7 +98,7 @@ extension LifeStore {
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "answer") { awake.end() }
         if request.isUndo { asks.unsettle(request.ref) }
-        let (shown, pairing) = (asks.ask(request.ref), asks.pairing)
+        let (shown, pairing) = (asks.askOnAMatter(request.ref), asks.pairing)
         await send(request, for: target)
         let outcome: ActionState<ActionProof> = target.generation == runs.pairing ? state(of: key) : .idle
         awake.end()
