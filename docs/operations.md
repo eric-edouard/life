@@ -411,8 +411,8 @@ first.
   missed, extra, duplicates, and start, end and place against the voice server's stays.
 - **Attention eval:** `bun scripts/eval-matters.ts` runs the made-up fixtures (`scripts/matter-fixtures`) through the
   real filter and observer on his provider and scores recall, precision, closures, nudges and wording (`mustNotSay`; a fixture's `{{owner}}` and `{{ownerFirst}}` are his name as the prompts give it). It is a gate: `--check`
-  exits non-zero under `MATTER_EVAL_BAR` (`memory/matters/matter-eval.ts`), and `bun run check` runs it only for a diff
-  touching the observer, its filter or their prompts (about a minute of model calls; skipped, passing, when the provider
+  exits non-zero under `MATTER_EVAL_BAR` (`memory/matters/matter-eval.ts`), and `bun run check` runs it only on a branch push (never a landing) whose diff
+  touches the observer, its filter or their prompts (about a minute of model calls; skipped, passing, when the provider
   can't be reached or its engine can't run, out of credits or signed out). A fixture under its bar runs once more and the second run decides: the model's reading varies run to run, a real regression misses both. A skip scores nothing: its PR says what it
   scored, or that it scored nothing. Each case reports progress as it settles. New cases stop only after a confirmed
   critical miss/false closure already exceeds the gate's limit, or too few fixtures can still be judged; in-flight cases

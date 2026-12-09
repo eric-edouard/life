@@ -11,7 +11,7 @@
 # HEAVY_LANE=release: an owner-facing build (Life.app, the phone install); starts at once and pauses queued default jobs.
 # HEAVY_LANE=sim: iOS Simulator jobs (e2e:phone, e2e:demo, mock screenshots); serializes e2e-1 without blocking checks.
 # HEAVY_LANE=light: a job under a minute (one test file, one tsc, already-passed check); its own lane, one at a time.
-# The locks are shared by every session's builders.
+# The locks are shared by every session's builders, and by any repo on the Mac: run this script by its absolute path.
 # A job already inside a slot (HEAVY_HELD) runs at once: waiting would deadlock on its own parent's lock (28 Nov: a
 # build-and-swap wrapped in heavy.sh waited 35 minutes on the release lock it held, and every push queued behind it).
 [ -n "${HEAVY_HELD:-}" ] && exec "$@"
