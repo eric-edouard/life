@@ -82,6 +82,8 @@ let activeTurn = null;
 let buffer = "";
 process.stdin.setEncoding("utf8");
 const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
+// Its input's end is Life closing it: a test waits on this line, never on a clock.
+process.stdin.on("end", () => appendFileSync(log, JSON.stringify({ agent: process.env.LIFE_DESK_AGENT, msg: { method: "<end>" } }) + "\\n"));
 process.stdin.on("data", (chunk) => {
   buffer += chunk;
   const lines = buffer.split("\\n");
@@ -443,15 +445,31 @@ test("two agents' threads share one server, each hears only its own, and a close
   await rt.stop(b.ref);
 });
 
+/** Waits for the fake server tagged `tag` to log its input's end: Life has closed it, so its requests reject. */
+const untilClosed = (tag: string) =>
+  untilAnswers(
+    async () =>
+      readFileSync(logFile, "utf8").includes(
+        JSON.stringify({ agent: tag, msg: { method: "<end>" } })
+      ) || undefined,
+    `${tag}'s close`,
+    TEST_LAUNCH_WITHIN_MS,
+    10
+  );
+
 test("a server let go once idle is never handed out again, and a request to it rejects at once", async () => {
   const serverOf = codexServerOf(
-    () => Promise.resolve({ command: [fakeCodex, "app-server"], env: {} }),
+    () =>
+      Promise.resolve({
+        command: [fakeCodex, "app-server"],
+        env: { LIFE_DESK_AGENT: "idle-let-go" },
+      }),
     () => ({ result: {} }),
     10,
     TEST_LAUNCH_WITHIN_MS
   );
   const one = await serverOf();
-  await Bun.sleep(30);
+  await untilClosed("idle-let-go");
   await expect(one.request("thread/start", {})).rejects.toThrow("exited");
   expect(await serverOf()).not.toBe(one);
 });
@@ -472,7 +490,11 @@ test("a server that dies as it starts says its exit code", async () => {
 // slow `thread/start` ("codex app-server exited" on a loaded Mac).
 test("a request in flight keeps the server warm: a thread slower to start than its idle wait still starts (#2203)", async () => {
   const serverOf = codexServerOf(
-    () => Promise.resolve({ command: [fakeCodex, "app-server"], env: {} }),
+    () =>
+      Promise.resolve({
+        command: [fakeCodex, "app-server"],
+        env: { LIFE_DESK_AGENT: "warm-in-flight" },
+      }),
     () => ({ result: {} }),
     10,
     TEST_LAUNCH_WITHIN_MS
@@ -482,7 +504,7 @@ test("a request in flight keeps the server warm: a thread slower to start than i
     thread: { id: "thr_1" },
   });
   expect(await serverOf()).toBe(s);
-  await Bun.sleep(30);
+  await untilClosed("warm-in-flight");
   await expect(s.request("thread/start", {})).rejects.toThrow("exited");
 });
 
