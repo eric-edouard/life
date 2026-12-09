@@ -190,7 +190,7 @@ const clippedOf = (text: string, max: number) => {
 const pushBodyOf = (ask: z.infer<typeof Ask>, d: StoredDraft | undefined) =>
   d
     ? [
-        `To ${d.to} on ${channelNameOf(d.channel)}${d.text ? `: "${d.text}"` : ""}`,
+        `To ${d.to}${d.channel ? ` on ${channelNameOf(d.channel)}` : ""}${d.text ? `: "${d.text}"` : ""}`,
         ...(d.files ?? []).map((f) => `File ${f.name} (${sizeWords(f.size)})`),
         ...(d.reaction ? [`Reaction ${d.reaction}`] : []),
       ].join(" / ")

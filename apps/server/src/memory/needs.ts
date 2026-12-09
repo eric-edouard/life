@@ -266,7 +266,10 @@ export const HALF_CENT = 0.005;
  * What a PromptPay code asks, worked out when read: `asks` its amount in Life's words, and `asksOther` when the card's
  * `amount` is another (past half a cent, or in another currency); nothing for a code that asks no amount.
  */
-const qrAsksOf = (n: Of<"qr">, amount?: Of<"amount">) => {
+const qrAsksOf = (
+  n: Of<"qr">,
+  amount?: Of<"amount">
+): { asks?: string; asksOther?: true } => {
   const baht = n.payload ? promptPayBahtOf(n.payload) : undefined;
   if (baht === undefined) {
     return {};
