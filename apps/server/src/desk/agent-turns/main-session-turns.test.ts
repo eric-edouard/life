@@ -1,5 +1,5 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { clock, MIN } from "../../core/clock";
+import { clock, DAY, MIN } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import {
   agentOf,
@@ -9,6 +9,8 @@ import {
 } from "../../desk-store/desk-read";
 import { MAIN_SESSION_PATH } from "../../host/http/http";
 import { localKey } from "../../host/http/local-key";
+import { requestDecision } from "../../memory/decisions/agent-questions";
+import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { register } from "../assignments/assignment-writes";
 import { doorFetch } from "../door/desk-door";
 import {
@@ -17,7 +19,12 @@ import {
   STOP_NEEDS_KEY,
   stopMainSession,
 } from "../main-session/main-session";
-import { askEntryOf, openEntry } from "../main-session/thread-entries";
+import { messageOf } from "../main-session/main-session-prompt";
+import {
+  askEntryOf,
+  openEntry,
+  recordTold,
+} from "../main-session/thread-entries";
 import { sessionRuntime } from "../runtimes/session-runtime";
 import { openDesk } from "../store/desk-writes";
 import { advance, setup } from "../test-support/test-desk";
@@ -291,4 +298,48 @@ test("endUnbegunTurns leaves watched MAIN_ASK turns to main-session's own limit 
   t.fake.exit(ref);
   expect(await pending).toMatchObject({ kind: "reply", text: "Here it is." });
   expect(askEntryOf(t.desk.db, "k-unbegun")?.answer).toBe("Here it is.");
+});
+
+test("desk-rollback-untells-cards: an ask whose turn is rolled back hides none of the cards its prompt was told from the next ask", async () => {
+  const { desk } = setup();
+  const mainId = register(desk, {
+    brief: "Main",
+    role: "main",
+    runtime: "fake",
+  });
+  const a = agentOf(desk.db, mainId);
+  const s = currentAssignmentOf(desk.db, mainId);
+  if (!(a && s)) {
+    throw new Error("Test: missing main agent");
+  }
+  openEntry(desk.db, { key: "ask-first", words: "First" });
+  advance(10 * MIN);
+  const { id: card } = await requestDecision("planner", {
+    context: "A made-up nudge.",
+    deadline: new Date(clock().getTime() + DAY).toISOString(),
+    onSilence: "wait",
+    options: [
+      { id: "ok", label: "Nudge them" },
+      { id: "wait", label: "Wait" },
+    ],
+    question: "Call the made-up garage?",
+    title: "Call the made-up garage",
+  });
+  recordDelivered(card, { rules: ["test"], verdict: "deliver" }, clock());
+  advance(10 * MIN);
+  const entryA = openEntry(desk.db, { key: "ask-a", words: "Ask A" });
+  const turn = claimAgentTurn(desk.db, {
+    agent: a,
+    assignmentId: s.id,
+    cause: MAIN_ASK,
+    threadEntryId: entryA,
+  });
+  const promptA = messageOf(desk.db, { words: "Ask A" }, entryA);
+  expect(promptA.told).toEqual([card]);
+  recordTold(desk.db, entryA, promptA.told);
+  expect(rollbackUnstartedTurn(desk.db, turn ?? 0)).toBe(true);
+
+  advance(10 * MIN);
+  const entryB = openEntry(desk.db, { key: "ask-b", words: "Ask B" });
+  expect(messageOf(desk.db, { words: "Ask B" }, entryB).told).toEqual([card]);
 });

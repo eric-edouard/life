@@ -372,9 +372,11 @@ const steerOf =
     recordTold(db, nextEntry, steered.told);
     const isTaken = await runtime.steer(ref, steered.text).catch(() => false);
     if (!isTaken) {
-      db.run("update thread_entry set turn_id = null where id = ?", [
-        nextEntry,
-      ]);
+      // Untold too: an ask the turn never took told no card (`postedSinceOf`).
+      db.run(
+        "update thread_entry set turn_id = null, told = '[]' where id = ?",
+        [nextEntry]
+      );
       state.words.splice(state.words.indexOf(words), 1);
     }
     return isTaken;
