@@ -245,9 +245,9 @@ async function signUpOnce(onStage: OnStage): Promise<Record<string, string>> {
       ...readState(),
       ...(isRandomPick ? { isRandomPick: undefined, pick: undefined } : {}),
       proof: undefined,
-      refused: String(answer.error),
+      refused: String(answer.error ?? "refused"),
     });
-    return { refused: String(answer.error) };
+    return { refused: String(answer.error ?? "refused") };
   }
   writeState({
     ...readState(),
@@ -439,14 +439,19 @@ async function daily() {
 
 let served: ((tls: { cert: string; key: string }) => void) | undefined;
 
+const TLS_PORT_FAILED = "the TLS port: ";
+
 /** Listens with the certificate; a port taken or a broken key is logged and kept for the status, never the gateway's end. */
 function serveSafely() {
   try {
     served?.(tlsOf());
+    if (readState().renewFailed?.startsWith(TLS_PORT_FAILED)) {
+      writeState({ ...readState(), renewFailed: undefined });
+    }
   } catch (e) {
     writeState({
       ...readState(),
-      renewFailed: `the TLS port: ${(e as Error).message}`,
+      renewFailed: `${TLS_PORT_FAILED}${(e as Error).message}`,
     });
     console.error(
       `Life: the web address's TLS port is off: ${(e as Error).message}`
