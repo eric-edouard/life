@@ -4,7 +4,7 @@ import { appendJsonl } from "../core/files";
 import { packed } from "../core/lists";
 import { isPromptVersion } from "../models/prompt-parts";
 import type { Episode } from "../records/episode";
-import type { Matter } from "../records/matter-version";
+import type { MatterNow } from "../records/matter-event";
 import {
   Extracted,
   Observation,
@@ -17,7 +17,8 @@ import type { VoiceConversation } from "../sources/voice-server/voice-turns";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
 import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
-import { readMattersNow } from "./matters/matter-store";
+import { isClosingMatter, isOpenMatter } from "./matters/matter-events";
+import { readOpenMattersIndexed } from "./matters/matter-index";
 import {
   EXTRACTED,
   episodesNow,
@@ -390,25 +391,41 @@ export const ownContinued = (
   continued: ReadonlyMap<string, number>
 ) => new Set(g.units.map((b) => b.unit.id).filter((id) => continued.has(id)));
 
-function collectMatterRefs(matters: readonly Matter[]) {
+function addMatterRefs(
+  m: MatterNow,
+  refs: Set<string>,
+  voiceInstants: string[]
+) {
+  const raw = m.sources ?? [];
+  const sources = raw.some((s) => s.ref === m.primary.ref)
+    ? raw
+    : [m.primary, ...raw];
+  for (const s of sources) {
+    refs.add(s.ref);
+    const qualified = sourceRefOf(s.channel, s.ref);
+    if (qualified) {
+      refs.add(qualified);
+    }
+    if (s.channel === "voice" || s.ref.includes("@")) {
+      voiceInstants.push(s.at);
+    }
+  }
+  for (const step of m.steps) {
+    for (const r of step.refs) {
+      refs.add(r.ref);
+    }
+    if (step.refs.length === 0) {
+      refs.add(step.id);
+    }
+  }
+}
+
+function collectMatterRefs(matters: readonly MatterNow[]) {
   const refs = new Set<string>();
   const voiceInstants: string[] = [];
   for (const m of matters) {
-    if (m.state === "dismissed") {
-      continue;
-    }
-    for (const s of m.sources) {
-      refs.add(s.sourceRef);
-      const qualified = sourceRefOf(s.channel, s.sourceRef);
-      if (qualified) {
-        refs.add(qualified);
-      }
-      if (s.channel === "voice" || s.sourceRef.includes("@")) {
-        voiceInstants.push(s.at);
-      }
-    }
-    for (const step of m.steps) {
-      refs.add(step.ref);
+    if (isOpenMatter(m) || isClosingMatter(m)) {
+      addMatterRefs(m, refs, voiceInstants);
     }
   }
   return { refs, voiceInstants };
@@ -445,7 +462,7 @@ function unitMatchesMatter(
  */
 export function matterConfirmedUnitIds(
   built: readonly Built[],
-  matters: readonly Matter[]
+  matters: readonly MatterNow[]
 ): Set<string> {
   const { refs, voiceInstants } = collectMatterRefs(matters);
   if (refs.size === 0 && voiceInstants.length === 0) {
@@ -498,7 +515,7 @@ export async function extract(evidence: Evidence) {
       ...readConfirmedArrivals(
         inWindow.map((b) => b.unit.start).sort()[0] ?? clock().toISOString()
       ).map((a) => a.unit),
-      ...matterConfirmedUnitIds(inWindow, readMattersNow()),
+      ...matterConfirmedUnitIds(inWindow, readOpenMattersIndexed()),
     ])
   );
   const unitOf = new Map(known.map((o) => [o.id, o.unit]));

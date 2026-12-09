@@ -40,14 +40,14 @@ import {
   selectWorkerOf,
 } from "./held-matters";
 import { isMoveEndBack } from "./matter-controls";
+import { isOpenMatter } from "./matter-events";
 import { readMatterChatsOf, subjectOfMatter } from "./matter-filter";
+import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
 import {
-  isOwnerHoldingOf,
-  readMatterNow,
-  readOpenMatterHolders,
-} from "./matter-folds";
-import { MATTER_INDEX, readOpenMattersIndexed } from "./matter-index";
-import { matterOfNow } from "./matter-legacy";
+  MATTER_INDEX,
+  readMergedInto,
+  readOpenMattersIndexed,
+} from "./matter-index";
 import {
   isRunning,
   matterEndOf,
@@ -461,7 +461,7 @@ export function handOutGateOf(
 export const isOutOf =
   (
     live: ReturnType<typeof instructionsNow>,
-    stored: ReadonlyMap<string, Matter>
+    stored: ReadonlyMap<string, Matter | MatterNow>
   ) =>
   (
     v: Pick<MatterView, "id" | "owedTo" | "projects" | "waitingOn" | "with"> & {
@@ -489,14 +489,14 @@ const readOutChatsOf = (
 
 /**
  * Whether he holds a matter now (`isOwnerHoldingOf`) and whether his `out` mode holds on an open one (`isOutOf`), from
- * one read of the matter index and of `readMatterNow` (a merged id answers for the matter it went into), never the
- * whole log twice. A closed or unknown matter is neither; with no `out` line in force, `isOut` is false at the cost of
- * reading the instruction file (as `readIsDirect`).
+ * one read of the matter index and of `readMergedInto` (a merged id answers for the matter it went into), never
+ * the whole log twice. A closed or unknown matter is neither; with no `out` line in force, `isOut` is false at the
+ * cost of reading the instruction file (as `readIsDirect`).
  */
 export function readMatterHolds(file = MATTER_LOG, indexFile = MATTER_INDEX) {
   const d = deletionsNow();
   const indexed = readOpenMattersIndexed(d, file, indexFile);
-  const matterNow = readMatterNow(d, file, indexFile);
+  const matterNow = readMergedInto(d, file, indexFile);
   return {
     isOut: isOutMatterOf(indexed, matterNow),
     isOwnerHolding: isOwnerHoldingOf(indexed, matterNow),
@@ -514,11 +514,7 @@ function isOutMatterOf(
   if (!all.some((i) => i.effect === "out" && isLiveOf(i, replaced, now))) {
     return () => false;
   }
-  const open = new Map(
-    indexed
-      .filter((m) => m.lifecycle === "open")
-      .map((m) => [m.id, matterOfNow(m)])
-  );
+  const open = new Map(indexed.filter(isOpenMatter).map((m) => [m.id, m]));
   const live = instructionsNow();
   const isOut = isOutOf(live, open);
   const chats = readOutChatsOf(live, [...open.values()]);

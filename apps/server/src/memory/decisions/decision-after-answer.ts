@@ -3,7 +3,7 @@ import { appendJsonl } from "../../core/files";
 import { log } from "../../core/log";
 import { OWNER_ASKER } from "../../core/names";
 import { recordMatterControl } from "../matters/matter-controls";
-import { readMatterNow } from "../matters/matter-folds";
+import { readMergedInto } from "../matters/matter-index";
 import { localDate } from "../zones";
 import {
   type AgentQuestion,
@@ -82,7 +82,7 @@ export function rateDecision(
   };
   appendJsonl(DECISIONS, Rated, [line]);
   // On the matter it was folded into, if it was.
-  const matter = d.matter && readMatterNow()(d.matter);
+  const matter = d.matter && readMergedInto()(d.matter);
   if (matter) {
     recordMatterControl(
       matter,

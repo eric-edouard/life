@@ -1,6 +1,7 @@
 import type { MatterNow } from "../../records/matter-event";
 import type { Deletions } from "../deletions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
+import { isOpenMatter } from "./matter-events";
 import {
   MATTER_INDEX,
   readMergedInto,
@@ -13,7 +14,7 @@ import {
 
 /**
  * Where each matter is now, read once: the one it was merged into (through every later merge); itself otherwise. An
- * absent matter (a card on none) stays absent. Delegates to `readMergedInto` (renamed across callers in PR 3a).
+ * absent matter (a card on none) stays absent. Kept only for parallel PR 3b's `desk/` callers; deleted when 3b lands.
  */
 export const readMatterNow = (
   d: Deletions = deletionsNow(),
@@ -28,7 +29,7 @@ export const readOpenMatterHolders = (
 ) =>
   new Map(
     readOpenMattersIndexed(deletionsNow(), file, indexFile)
-      .filter((m) => m.lifecycle === "open")
+      .filter(isOpenMatter)
       .map((m) => [m.id, m.control === "owner" ? m.lastEventAt : null])
   );
 
@@ -42,7 +43,7 @@ export const isOwnerHoldingOf = (
 ) => {
   const held = new Set(
     open.flatMap((m) =>
-      m.lifecycle === "open" && m.control === "owner" ? [m.id] : []
+      isOpenMatter(m) && m.control === "owner" ? [m.id] : []
     )
   );
   return (id: string | null | undefined) =>
@@ -57,6 +58,6 @@ export function readIsOwnerHolding(
   const d = deletionsNow();
   return isOwnerHoldingOf(
     readOpenMattersIndexed(d, file, indexFile),
-    readMatterNow(d, file, indexFile)
+    readMergedInto(d, file, indexFile)
   );
 }

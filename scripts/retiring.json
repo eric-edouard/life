@@ -2,7 +2,7 @@
   {
     "args": ["records/matter-version", "apps/server/src", "scripts"],
     "issue": 2881,
-    "max": 63
+    "max": 60
   },
   {
     "args": [
@@ -11,7 +11,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 81
+    "max": 77
   },
   {
     "args": [
@@ -20,7 +20,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 311
+    "max": 278
   },
   {
     "args": ["\\b(isOpen|isWatched)\\(", "apps/server/src", "scripts"],
@@ -39,7 +39,7 @@
   {
     "args": ["\\b(type|interface) Matter\\b", "apps/server/src", "scripts"],
     "issue": 2881,
-    "max": 9
+    "max": 8
   },
   {
     "args": [
@@ -112,7 +112,7 @@
       ":!*.test.ts"
     ],
     "issue": 2881,
-    "max": 16
+    "max": 15
   },
   {
     "args": [
@@ -122,7 +122,7 @@
       ":!*.test.ts"
     ],
     "issue": 2881,
-    "max": 23
+    "max": 16
   },
   {
     "args": [
@@ -132,7 +132,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 12
+    "max": 11
   },
   {
     "args": [

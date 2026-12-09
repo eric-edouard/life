@@ -8,7 +8,6 @@ import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isOnline } from "../../models/llm";
-import type { Matter } from "../../records/matter-version";
 import { ARRIVAL_APPOINTMENT_READ } from "../../records/read-reply";
 import { eventKey } from "../../records/source";
 import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
@@ -326,7 +325,7 @@ const MIN_CHUNK_CHARS = 8000;
  * matters' index (`openIndexOf`) and his rules, never under `MIN_CHUNK_CHARS`.
  */
 export const chunkCharsOf = (
-  all: readonly Matter[],
+  all: Parameters<typeof openIndexOf>[0],
   rules: ReturnType<typeof matterRulesNow>
 ) =>
   Math.max(

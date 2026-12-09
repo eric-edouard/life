@@ -51,7 +51,7 @@ import { isAgentReport, isMailerHandle, UNKNOWN } from "../units";
 import { observationsNow, type People } from "../who";
 import { localDate } from "../zones";
 import { matterGateOf } from "./matter-delivery";
-import { readMatterNow } from "./matter-folds";
+import { readMergedInto } from "./matter-index";
 import {
   episodeAt,
   type Finder,
@@ -187,7 +187,7 @@ export function readMatterPins(
 }
 
 /** His Later by the key it holds on now (`laterKeyOf`): until when (`deferred`), and since when it waits for home (`deferredHome`). */
-export function readLaterPins(matterNow = readMatterNow()) {
+export function readLaterPins(matterNow = readMergedInto()) {
   // Keyed outside the cached fold, which sees only the corrections file: a fold since moves his Later along.
   const his = readHisPins();
   const now = <V>(
@@ -213,7 +213,7 @@ export function readLaterPins(matterNow = readMatterNow()) {
 const MOVE = "move:";
 const MOVE_STEP = /^(move:[^/]*)\/.*$/;
 /** The key his Later holds on: a your move check's matter (`move:<matter>`, the matter it was folded into since), else the check. */
-const laterKeyOf = (ref: string, matterNow = readMatterNow()) => {
+const laterKeyOf = (ref: string, matterNow = readMergedInto()) => {
   const key = ref.replace(MOVE_STEP, "$1");
   return key.startsWith(MOVE)
     ? `${MOVE}${matterNow(key.slice(MOVE.length))}`
@@ -224,7 +224,7 @@ const laterKeyOf = (ref: string, matterNow = readMatterNow()) => {
  * The matter his Later on check `ref` holds now: the one its `deferred` line named, followed to where it was folded;
  * for a line from before it named one, a your move check's own (`laterKeyOf`) or a new matter check's, also followed.
  */
-export const laterMatterOf = (ref: string, matterNow = readMatterNow()) => {
+export const laterMatterOf = (ref: string, matterNow = readMergedInto()) => {
   const named = readHisPins().deferredMatter.get(ref.replace(MOVE_STEP, "$1"));
   if (named) {
     return matterNow(named);
@@ -245,7 +245,7 @@ export const laterUntilOf = (ref: string, now = clock()) =>
  * many checks (his thread asks hundreds).
  */
 export function readLaterUntil(now = clock()) {
-  const matterNow = readMatterNow();
+  const matterNow = readMergedInto();
   const pins = readLaterPins(matterNow);
   const arrived = readHomeArrival() ?? "";
   return (ref: string) => {

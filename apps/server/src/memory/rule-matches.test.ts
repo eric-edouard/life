@@ -2,11 +2,13 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { MatterNow } from "../records/matter-event";
 import { MatterUpsert } from "../records/matter-version";
 import { seedMatters } from "../test-data/test-matters";
 import { NO_DELETIONS } from "./deletions";
 import type { OwnerInstruction } from "./instructions";
 import { reopenMatterVersion } from "./matters/matter-controls";
+import { readOpenMattersIndexed } from "./matters/matter-index";
 import { applyUpsert } from "./matters/matter-state";
 import { readMattersNow } from "./matters/matter-store";
 import { applyRuleToOpenMatters, oneCallOf } from "./rule-matches";
@@ -68,10 +70,8 @@ test.each(["suppress", "out"] as const)(
     for (const m of [order1, rent, order2]) {
       seedMatters([m], file);
     }
-    const match = (_r: unknown, live: readonly { id: string }[]) =>
-      Promise.resolve(
-        live.filter((m) => m.id !== rent.id) as (typeof order1)[]
-      );
+    const match = (_r: unknown, live: readonly MatterNow[]) =>
+      Promise.resolve(live.filter((m) => m.id !== rent.id));
     const closed = await applyRuleToOpenMatters(rule(effect), {
       file,
       match,
@@ -130,16 +130,22 @@ test("a failed call closes nothing, and a rule scoped elsewhere never reaches th
 
 // Regression (the legacy matters step, 19 Nov handover "Seen, not fixed"): a size cap split the open matters a call sees.
 test("no size cap splits the open matters: a long store goes in one call, short, or throws", () => {
-  const many = Array.from({ length: 60 }, (_, i) => ({
-    ...matterOf((i % 9) + 1, "Renew the card"),
-    sources: [
-      {
-        at: "2026-12-01T08:00:00Z",
-        quote: "The renewal failed again, the card was declined.",
-        sourceRef: "msg:mail|m1",
-      },
-    ],
-  }));
+  const file = tempFile();
+  seedMatters(
+    Array.from({ length: 60 }, (_, i) => ({
+      ...matterOf((i % 9) + 1, "Renew the card"),
+      id: `matter_${i.toString(16).padStart(12, "0")}`,
+      sources: [
+        {
+          at: "2026-12-01T08:00:00Z",
+          quote: "The renewal failed again, the card was declined.",
+          sourceRef: "msg:mail|m1",
+        },
+      ],
+    })),
+    file
+  );
+  const many = readOpenMattersIndexed(NO_DELETIONS, file);
   const full = JSON.stringify(oneCallOf(many, 1e9)).length;
   expect(oneCallOf(many, full - 1)).toHaveLength(60);
   expect(() => oneCallOf(many, 10)).toThrow();

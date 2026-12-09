@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { DAY, iso } from "../../core/clock";
+import type { MatterNow } from "../../records/matter-event";
 import {
-  type Matter,
   MatterControl,
   MatterResolve,
   MatterUpsert,
@@ -631,59 +631,58 @@ test("matterConfirmedUnitIds lets low-importance real-time attention arrivals by
       start: "2026-10-15T12:00:00Z",
     }),
   };
-  const makeMatter = (
-    over: Partial<Matter>,
-    upsertOver: Parameters<typeof baseUpsert>[0]
-  ): Matter => {
-    const r = applyUpsert(undefined, baseUpsert(upsertOver), {
-      at: "2026-10-15T10:00:00Z",
-      policyHash: POLICY,
-    });
-    if (!r.ok) {
-      throw new Error("expected ok");
-    }
-    return { ...r.matter, ...over };
-  };
-  const matters: Matter[] = [
-    makeMatter(
-      { id: "matter_0000000000a1", state: "open" },
+  const nowMatter = (
+    id: string,
+    at: string,
+    channel: string,
+    ref: string,
+    over: Partial<MatterNow> = {}
+  ): MatterNow => ({
+    control: "life",
+    goal: "Follow up",
+    id,
+    lastEventAt: at,
+    lifecycle: "open",
+    origin: "inferred",
+    people: [],
+    primary: { at, channel, ref },
+    projects: [],
+    revision: 1,
+    splitInto: [],
+    steps: [],
+    ...over,
+  });
+  const matters: MatterNow[] = [
+    nowMatter(
+      "matter_0000000000a1",
+      "2026-10-15T10:00:00Z",
+      "whatsapp",
+      "msg:whatsapp|m-prom-1",
       {
-        sources: [
+        steps: [
           {
-            at: "2026-10-15T10:00:00Z",
-            channel: "whatsapp",
-            quote: "Can you send the invoice?",
-            sourceRef: "msg:whatsapp|m-prom-1",
+            id: "step_1",
+            kind: "to_do",
+            owes: "owner",
+            refs: [
+              { at: "2026-10-15T10:00:00Z", ref: "msg:whatsapp|m-prom-1" },
+            ],
           },
         ],
-        steps: [{ kind: "to_do", ref: "msg:whatsapp|m-prom-1" }],
       }
     ),
-    makeMatter(
-      { id: "matter_0000000000a2", state: "dismissed" },
-      {
-        sources: [
-          {
-            at: "2026-10-15T11:00:00Z",
-            channel: "whatsapp",
-            sourceRef: "msg:whatsapp|m-dismissed",
-          },
-        ],
-        steps: [],
-      }
+    nowMatter(
+      "matter_0000000000a2",
+      "2026-10-15T11:00:00Z",
+      "whatsapp",
+      "msg:whatsapp|m-dismissed",
+      { lifecycle: "closed" }
     ),
-    makeMatter(
-      { id: "matter_0000000000a3", state: "open" },
-      {
-        sources: [
-          {
-            at: "2026-10-15T12:15:00Z",
-            channel: "voice",
-            sourceRef: "job1:3@2026-10-15T12:15:00Z",
-          },
-        ],
-        steps: [],
-      }
+    nowMatter(
+      "matter_0000000000a3",
+      "2026-10-15T12:15:00Z",
+      "voice",
+      "job1:3@2026-10-15T12:15:00Z"
     ),
   ];
   const confirmed = matterConfirmedUnitIds(

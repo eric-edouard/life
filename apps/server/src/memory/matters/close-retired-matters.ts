@@ -3,7 +3,12 @@ import { mailIdOfMessage } from "../../sources/mail-lookup";
 import type { Deletions } from "../deletions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { isDerivedRefOf, parseRef } from "../refs";
-import { appendMatterEvent, projectMatterLog } from "./matter-events";
+import {
+  appendMatterEvent,
+  isClosingMatter,
+  isOpenMatter,
+} from "./matter-events";
+import { readOpenMattersIndexed } from "./matter-index";
 import { isActionable, type MatterStepNow } from "./matter-steps";
 import type { MatterView } from "./matters";
 
@@ -40,8 +45,8 @@ export function closeRetiredMatters(
   const { file = MATTER_LOG } = opts;
   const d = opts.d ?? deletionsNow();
   const isOpenInLog = new Set(
-    projectMatterLog(d, undefined, file)
-      .matters.filter((m) => m.lifecycle === "open" && !m.mergedInto)
+    readOpenMattersIndexed(d, file)
+      .filter(isOpenMatter)
       .map((m) => m.id)
   );
   const units = new Map(records.observations.map((o) => [o.id, o.unit]));
@@ -129,7 +134,7 @@ export function closeJunkedMatters(
   opts: { at: string; d?: Deletions; file?: string }
 ) {
   const resting = matters
-    .filter((m) => m.lifecycle !== "closed" && !m.mergedInto)
+    .filter((m) => isOpenMatter(m) || isClosingMatter(m))
     .map((m) => ({ m, refs: rawRefsOf(m) }))
     .filter(
       ({ refs }) => refs.length > 0 && refs.every((r) => mailIdOfRef(r.ref))

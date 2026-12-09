@@ -5,7 +5,6 @@ import { isDeleted } from "./deletions";
 import { findTurn } from "./find-refs";
 import { readInstructions } from "./instructions";
 import { readMatterByIdIndexed } from "./matters/matter-index";
-import { readMattersNow } from "./matters/matter-store";
 import {
   deletionsNow,
   readEpisodes,
@@ -248,15 +247,13 @@ export async function resolvedTargetOf(
   }
 }
 
-/** Matter `id`'s title as its readers read it (`readMattersNow`), else its goal in the log (a merged one). */
+/** Matter `id`'s title as the log reads it (`readMatterByIdIndexed`), else its goal. */
 function matterTitleOf(id: string) {
-  const title =
-    readMattersNow().find((m) => m.id === id)?.title ??
-    readMatterByIdIndexed(id)?.goal;
-  if (title === undefined) {
+  const m = readMatterByIdIndexed(id);
+  if (!m) {
     throw new Error(`Not done: no matter ${id}.`);
   }
-  return title;
+  return m.title ?? m.goal.slice(0, 160);
 }
 
 /** A line's own words, for the cuts on it: a message's text, a turn's words, as the reads give them. */

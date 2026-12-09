@@ -10,8 +10,7 @@ import {
 } from "../instructions";
 import { deletionsNow } from "../memory-files";
 import { subjectOfMatter } from "./matter-filter";
-import { readMatterNow } from "./matter-folds";
-import { readOpenMattersIndexed } from "./matter-index";
+import { readMergedInto, readOpenMattersIndexed } from "./matter-index";
 
 // Where his `direct` holds (his word of 7 Dec 2026, "answer this person's messages directly"): on a desk event, by its
 // assignment's matter and its own facts. Read once a tick; its wake skips the settle (`nextWakeOf`) and its matter's
@@ -19,20 +18,11 @@ import { readOpenMattersIndexed } from "./matter-index";
 
 /** An open matter as his instructions hold on it (`subjectOfMatter`): its id, people, projects and channels. Pure. */
 export const subjectOfMatterNow = (m: MatterNow): InstructionSubject =>
-  subjectOfMatter({
-    id: m.id,
-    people: m.people,
-    projects: m.projects,
-    sources: (m.sources ?? [m.primary]).map(({ ref, ...r }) => ({
-      ...r,
-      sourceRef: ref,
-    })),
-    ...(m.watch ? { wait: { ...m.watch, events: m.watch.triggers } } : {}),
-  });
+  subjectOfMatter(m);
 
 /**
  * Whether his `direct` holds on a desk event, read once (a tick's): on its assignment's matter (merged ids followed;
- * `subjectOfMatterNow`) or the event's own person, people, chat, source or matter. With no `direct` line in force,
+ * `subjectOfMatter`) or the event's own person, people, chat, source or matter. With no `direct` line in force,
  * false at the cost of reading the instruction file.
  */
 export function readIsDirect(now = clock()) {
@@ -44,12 +34,11 @@ export function readIsDirect(now = clock()) {
   const lines = instructionsNow(now).filter(
     (i) => i.effect === "direct" || i.effect === "no-direct"
   );
-  // ponytail: folds the matter log again beside `instructionsNow`'s, only while a `direct` line is in force; share one fold if a tick feels it.
-  const matterNow = readMatterNow(deletionsNow());
+  const matterNow = readMergedInto(deletionsNow());
   const open = new Map(readOpenMattersIndexed().map((m) => [m.id, m]));
   return (matter: string | null | undefined, payload = "{}") => {
     const m = matter ? open.get(matterNow(matter)) : undefined;
-    const of = m ? subjectOfMatterNow(m) : {};
+    const of = m ? subjectOfMatter(m) : {};
     const e = payloadSubjectOf(payload);
     return isDirectOn(
       instructionsOn(lines, {

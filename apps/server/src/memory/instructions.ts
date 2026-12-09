@@ -9,7 +9,7 @@ import { readOwnerName } from "../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../records/fields";
 import { MatterMode } from "../records/matter-event";
 import { type HoldsDeleted, isGone } from "./deletions";
-import { readMatterNow } from "./matters/matter-folds";
+import { readMergedInto } from "./matters/matter-index";
 import { deletionsNow, MEMORY } from "./memory-files";
 
 // What he wants of Life, in his words (an instruction: "never draft to my landlord", "keep it short"), each held to a
@@ -163,7 +163,7 @@ export function instructionsNow(now = clock()) {
   const all = readInstructions();
   const replaced = new Set(all.flatMap((i) => i.replaces ?? []));
   const d = deletionsNow();
-  const matterNow = readMatterNow(d);
+  const matterNow = readMergedInto(d);
   // A line on a matter since folded holds on the matter it went into.
   return all
     .filter((i) => isLiveOf(i, replaced, now) && !isGone(i.id, d))

@@ -273,7 +273,7 @@ test("matter-readers-on-log: a standing rule reads the open matters from the log
   await applyRuleToOpenMatters(rule, {
     file: log,
     match: (_r, live) => {
-      seen.push(...live.map((m) => m.title));
+      seen.push(...live.map((m) => m.title ?? m.goal));
       return Promise.resolve([]);
     },
     refOf: (r) => r,

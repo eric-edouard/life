@@ -6,8 +6,17 @@ import { MatterUpsert } from "../../records/matter-version";
 import { seedMatters } from "../../test-data/test-matters";
 import { deletionsOf, NO_DELETIONS } from "../deletions";
 import { CORRECTIONS, MATTER_LOG, recordCorrection } from "../memory-files";
-import { appendMatterEvent } from "./matter-events";
-import { readMatterNow } from "./matter-folds";
+import {
+  appendMatterEvent,
+  isClosingMatter,
+  isOpenMatter,
+} from "./matter-events";
+import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
+import {
+  readMatterByIdIndexed,
+  readMergedInto,
+  readOpenMattersIndexed,
+} from "./matter-index";
 import { applyUpsert } from "./matter-state";
 import { readMattersNow } from "./matter-store";
 import { laterMatterOf, laterUntilOf } from "./matters";
@@ -92,8 +101,8 @@ test("a merged matter reads as gone, and its id as the matter it went into", () 
   const { a, b, c } = folded(file);
   const live = readMattersNow(NO_DELETIONS, undefined, file);
   expect(live.map((m) => m.id)).toEqual([a.id, c.id]);
-  expect(readMatterNow(NO_DELETIONS, file)(b.id)).toBe(a.id);
-  expect(readMatterNow(NO_DELETIONS, file)(c.id)).toBe(c.id);
+  expect(readMergedInto(NO_DELETIONS, file)(b.id)).toBe(a.id);
+  expect(readMergedInto(NO_DELETIONS, file)(c.id)).toBe(c.id);
 });
 
 test("deleting the survivor hides what went into it", () => {
@@ -130,4 +139,87 @@ test("his Later on a new matter check, from before its line named a matter, hold
   expect(laterMatterOf("matter_cccccccccccc", matterNow)).toBe(
     "matter_cccccccccccc"
   );
+});
+
+test("one-open-rule-everywhere: open, closing, closed and merged matters agree across predicates and index readers", () => {
+  const file = tempFile();
+  const [openM, closingM, closedM, mergedM] = [
+    matterOf(1),
+    matterOf(2),
+    matterOf(3),
+    matterOf(4),
+  ];
+  seedMatters([openM, closingM, closedM, mergedM], file);
+  appendMatterEvent(
+    {
+      action: "take",
+      at: "2026-12-05T09:00:00.000Z",
+      by: "owner",
+      kind: "control",
+      matterId: openM.id,
+    },
+    { file }
+  );
+  appendMatterEvent(
+    {
+      at: "2026-12-05T09:01:00.000Z",
+      by: "code",
+      kind: "closing",
+      matterId: closingM.id,
+      refs: [{ at: "2026-12-05T08:50:00.000Z", ref: "msg:mail|m2-close" }],
+    },
+    { file }
+  );
+  appendMatterEvent(
+    {
+      at: "2026-12-05T09:02:00.000Z",
+      by: "owner",
+      ending: "done",
+      kind: "closed",
+      matterId: closedM.id,
+      refs: [],
+    },
+    { file }
+  );
+  appendMatterEvent(
+    {
+      at: "2026-12-05T09:03:00.000Z",
+      by: "code",
+      into: openM.id,
+      kind: "merged_into",
+      matterId: mergedM.id,
+    },
+    { file }
+  );
+
+  const byId = (id: string) => readMatterByIdIndexed(id, NO_DELETIONS, file);
+  const [openNow, closingNow, closedNow, mergedNow] = [
+    byId(openM.id),
+    byId(closingM.id),
+    byId(closedM.id),
+    byId(mergedM.id),
+  ];
+  expect(openNow && isOpenMatter(openNow)).toBe(true);
+  expect(openNow && isClosingMatter(openNow)).toBe(false);
+  expect(closingNow && isOpenMatter(closingNow)).toBe(false);
+  expect(closingNow && isClosingMatter(closingNow)).toBe(true);
+  expect(closedNow && isOpenMatter(closedNow)).toBe(false);
+  expect(closedNow && isClosingMatter(closedNow)).toBe(false);
+  expect(mergedNow && isOpenMatter(mergedNow)).toBe(false);
+  expect(mergedNow && isClosingMatter(mergedNow)).toBe(false);
+
+  const indexed = readOpenMattersIndexed(NO_DELETIONS, file);
+  expect(indexed.map((m) => m.id).toSorted()).toEqual(
+    [openM.id, closingM.id].toSorted()
+  );
+  const holders = readOpenMatterHolders(file);
+  expect([...holders.keys()]).toEqual([openM.id]);
+
+  const mergedInto = readMergedInto(NO_DELETIONS, file);
+  expect(mergedInto(mergedM.id)).toBe(openM.id);
+  const isHolding = isOwnerHoldingOf(indexed, mergedInto);
+  expect(isHolding(openM.id)).toBe(true);
+  expect(isHolding(mergedM.id)).toBe(true);
+  expect(isHolding(closingM.id)).toBe(false);
+  expect(isHolding(closedM.id)).toBe(false);
 });

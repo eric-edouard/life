@@ -2,11 +2,12 @@ import { join } from "node:path";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { callCharsOf } from "../models/llm";
-import type { Matter } from "../records/matter-version";
+import type { MatterNow } from "../records/matter-event";
 import { instructionsOn, type OwnerInstruction } from "./instructions";
 import { recordMatterControl } from "./matters/matter-controls";
+import { isOpenMatter } from "./matters/matter-events";
 import { subjectOfMatter } from "./matters/matter-filter";
-import { readMattersNow } from "./matters/matter-store";
+import { readOpenMattersIndexed } from "./matters/matter-index";
 import { deletionsNow, MATTER_LOG } from "./memory-files";
 import { begin, readsOf } from "./run";
 import { clip } from "./units";
@@ -21,25 +22,25 @@ import { readPeople } from "./who";
 export const RULE_MATCHES_PROMPT = "memory-rule-matches.v1";
 const CALL_ID = /^m(\d+)$/;
 
-const isOpen = (m: Matter) => m.state === "open" || m.state === "offered";
-
 /** The characters of a matter's primary quote a call is shown. */
 const QUOTE_CHARS = 160;
 
 /** What a call is shown of one matter: words, people and places it belongs, never its sources' ids. Pure. */
-const shownOf = (m: Matter, i: number) => {
+const shownOf = (m: MatterNow, i: number) => {
+  const sources = m.sources ?? [m.primary];
   const quote =
-    m.sources.find((s) => s.sourceRef === m.primarySource)?.quote ??
-    m.sources[0]?.quote;
+    sources.find((s) => s.ref === m.primary.ref)?.quote ??
+    m.primary.quote ??
+    sources[0]?.quote;
   return {
     goal: m.goal,
     id: `m${i + 1}`,
-    title: m.title,
+    title: m.title ?? m.goal.slice(0, 160),
     ...(m.nextStep ? { next: m.nextStep.text } : {}),
     ...(quote ? { quote: clip(quote, QUOTE_CHARS) } : {}),
     ...(m.people.length ? { people: m.people } : {}),
     ...(m.projects.length ? { projects: m.projects } : {}),
-    ...(m.areas.length ? { areas: m.areas } : {}),
+    ...(m.areas?.length ? { areas: m.areas } : {}),
     steps: m.steps.length,
   };
 };
@@ -48,7 +49,7 @@ const shownOf = (m: Matter, i: number) => {
  * Every open matter in one call, never cut by a size: a matter a rule covers is never left out of its call. Past
  * `limit` the quotes and next steps go; past it still, it throws. Pure.
  */
-export function oneCallOf(open: readonly Matter[], limit: number) {
+export function oneCallOf(open: readonly MatterNow[], limit: number) {
   const full = open.map(shownOf);
   if (JSON.stringify(full).length <= limit) {
     return full;
@@ -65,9 +66,9 @@ export function oneCallOf(open: readonly Matter[], limit: number) {
 /** The open matters among `live` (oldest first) the model says rule `rule` covers, in one call (`oneCallOf`). Writes nothing. */
 export async function matchesOfRule(
   rule: Pick<OwnerInstruction, "said" | "scope" | "text">,
-  live: readonly Matter[]
+  live: readonly MatterNow[]
 ) {
-  const open = live.filter(isOpen);
+  const open = live.filter(isOpenMatter);
   if (open.length === 0) {
     return [];
   }
@@ -119,13 +120,15 @@ export async function applyRuleToOpenMatters(
     return [];
   }
   const fold = refOf ?? (await readPeople()).refOf;
-  const live = readMattersNow(deletionsNow(), fold, file).filter(
-    (m) =>
-      isOpen(m) &&
-      !m.rejectedClosures?.includes(line.id) &&
-      instructionsOn([line], subjectOfMatter(m)).length > 0
-  );
-  let matched: readonly Matter[] = [];
+  const live = readOpenMattersIndexed(deletionsNow(), file)
+    .map((m) => ({ ...m, people: [...new Set(m.people.map((p) => fold(p)))] }))
+    .filter(
+      (m) =>
+        isOpenMatter(m) &&
+        !m.rejectedClosures?.includes(line.id) &&
+        instructionsOn([line], subjectOfMatter(m)).length > 0
+    );
+  let matched: readonly MatterNow[] = [];
   try {
     matched = await match(line, live);
   } catch (e) {

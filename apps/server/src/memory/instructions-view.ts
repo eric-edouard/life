@@ -15,8 +15,7 @@ import {
   type OwnerInstruction,
   readInstructions,
 } from "./instructions";
-import { readMatterNow } from "./matters/matter-folds";
-import { readOpenMattersIndexed } from "./matters/matter-index";
+import { readMergedInto, readOpenMattersIndexed } from "./matters/matter-index";
 import { deletionsNow } from "./memory-files";
 import { directoryPartiesOf, loadTruth } from "./read-truth";
 
@@ -140,7 +139,7 @@ function defaultsOf(
         label: effect ? EFFECT_LABELS[effect] : nullLabel,
       })),
       effect: line?.effect === "handle" ? null : (line?.effect ?? null),
-      ...(line ? { line: line.id } : {}),
+      ...(line === undefined ? {} : { line: line.id }),
     };
   });
 }
@@ -285,7 +284,7 @@ export async function readInstructionsView(
     return { defaults, effects: EFFECT_CHOICES, groups };
   }
   const d = deletionsNow();
-  const matterNow = readMatterNow(d);
+  const matterNow = readMergedInto(d);
   // A line on a matter since folded reads on the matter it went into, as `instructionsNow` reads it.
   const all = readInstructions().map((i) =>
     kindOf(i.scope) === "matter"

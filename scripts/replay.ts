@@ -49,7 +49,7 @@ import {
   modeOf,
   OwnerInstruction,
 } from "@life/server/src/memory/instructions";
-import { readMatterNow } from "@life/server/src/memory/matters/matter-folds";
+import { readMergedInto } from "@life/server/src/memory/matters/matter-index";
 import {
   CORRECTIONS,
   INDEX,
@@ -605,7 +605,7 @@ export function ruleScoreOf(rows: readonly Row[], closed: readonly string[]) {
  */
 async function runRules(c: ReplayCases, keep: boolean) {
   const run = clock().toISOString().replaceAll(":", "-");
-  const answers = answersScoreOf(c, readMatterNow());
+  const answers = answersScoreOf(c, readMergedInto());
   for (const k of ["act", "when"] as const) {
     console.table({ [k]: countOf(answers[k].map((a) => a.outcome)) });
   }

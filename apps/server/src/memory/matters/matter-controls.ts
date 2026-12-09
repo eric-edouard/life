@@ -9,6 +9,7 @@ import {
   emptyMatterFold,
   foldMatterEvents,
   isEventDeleted,
+  isOpenMatter,
   projectMatterLog,
   readMatterLog,
   recordInstantsNow,
@@ -150,7 +151,7 @@ export function recordMatterControl(
   // His reopen opens its steps again too: open with every step ended would read closed.
   const reopenedSteps =
     control.kind === "reopen" &&
-    (now.lifecycle !== "open" || now.steps.every((s) => s.ending))
+    (!isOpenMatter(now) || now.steps.every((s) => s.ending))
       ? now.steps.flatMap((s) =>
           s.ending ? [{ kind: "step_reopened", step: s.id }] : []
         )
@@ -356,7 +357,7 @@ export function restoreMatterBefore(
   const done = appendHis(
     matterId,
     [
-      ...(now.lifecycle === "open" ? [] : [{ kind: "reopened", refs: [] }]),
+      ...(isOpenMatter(now) ? [] : [{ kind: "reopened", refs: [] }]),
       ...steps.map((step) => ({ kind: "step_reopened", step })),
     ],
     { at: (opts.now ?? clock()).toISOString(), file }
