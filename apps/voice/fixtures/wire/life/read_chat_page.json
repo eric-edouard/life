@@ -1,6 +1,7 @@
 {
   "chat": {
     "isGroup": false,
+    "languages": ["fr"],
     "members": 2,
     "name": "Ben",
     "networkReach": {

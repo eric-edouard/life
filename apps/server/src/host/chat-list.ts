@@ -4,6 +4,7 @@ import { decode, encode } from "../memory/changes";
 import { chatMessagesShownOf } from "../memory/chat-deletions";
 import { messageRefOf } from "../memory/deletions";
 import { bubblesOf } from "../memory/draft";
+import { readOwnerLanguages, readTranslateInto } from "../memory/languages";
 import type { ChatMarks } from "../records/chat-mark";
 import {
   type ChatMessage,
@@ -346,8 +347,16 @@ export type ChatListAnswer =
       chats: ChatRow[];
       earlier: string | null;
       networkReach: ListedReach[];
-      /** `sendsFromHere`: whether the asking app may send and act (his phone's token claim); else it shows "Pair again". */
-      owner: { sendsFromHere: boolean };
+      /**
+       * `languages`: his languages (`readOwnerLanguages`), null while his entry has none (nothing translated);
+       * `translateInto`: his memory language's code. `sendsFromHere`: whether the asking app may send and act (his
+       * phone's token claim); else it shows "Pair again".
+       */
+      owner: {
+        languages: string[] | null;
+        sendsFromHere: boolean;
+        translateInto: string;
+      };
       unreadChats: number;
       version: string;
     };
@@ -376,7 +385,12 @@ export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
   ): Promise<ChatListAnswer> => {
     const fold = await readFold();
     const { ifNot: _, ...asked } = request;
-    const version = `v_${digest("sha256", JSON.stringify([fold.stamp, asked, isHisPhone]), 12)}`;
+    const owner = {
+      languages: readOwnerLanguages() ?? null,
+      sendsFromHere: isHisPhone,
+      translateInto: readTranslateInto(),
+    };
+    const version = `v_${digest("sha256", JSON.stringify([fold.stamp, asked, owner]), 12)}`;
     if (request.ifNot === version) {
       return { unchanged: true, version };
     }
@@ -400,7 +414,7 @@ export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
       chats: page.map((r) => r.row),
       earlier: from.length > limit && lastKey ? cursorOf(lastKey) : null,
       networkReach: networkReachOf(fold),
-      owner: { sendsFromHere: isHisPhone },
+      owner,
       unreadChats: live.filter(
         (r) => (r.unread > 0 || r.marks.markedUnread) && !r.marks.mutedUntil
       ).length,

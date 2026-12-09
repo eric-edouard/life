@@ -374,12 +374,24 @@ test("a brief holds what he is to them, their language, family and home, how he 
       { from: "contacts", kind: "work", text: "ignored" },
     ],
     inPerson: ["2026-10-20", "2026-10-25", "2026-10-26"],
-    language: "fr",
+    languages: ["fr"],
     often: ["Ben", "Cleo"],
     relation: "close friend",
   });
   expect(brief).toBe(
     "close friend; speaks French; lives in Lyon; family sister: Mia; heard in person on 3 days, by call on 1 days, last on 2026-10-26; often recorded the same days as Ben and Cleo"
+  );
+  // person-languages-list: one language reads as before the list; two are both named.
+  expect(
+    namingBriefOf({
+      byCall: [],
+      details: [],
+      inPerson: [],
+      languages: ["en", "fr"],
+      often: [],
+    })
+  ).toBe(
+    "speaks English and French; heard in person on 0 days, by call on 0 days"
   );
   const long = namingBriefOf({
     byCall: [],

@@ -443,6 +443,28 @@ function aroundPage(
   return { isEnd: false, streams: [...chats, ...callStreams], taken };
 }
 
+/**
+ * A chat's `languages`, from his directory: one person's own list, or for several each one's first, most common first
+ * (ties by code). Data, never a guess: none known, none listed. Pure.
+ */
+export function chatLanguagesOf(
+  people: ChatFoldNow["people"],
+  refs: readonly (string | null)[]
+) {
+  const listOf = (ref: string | null) =>
+    people.truth.people.find((p) => `person:${p.id}` === ref)?.languages ?? [];
+  if (refs.length === 1) {
+    return [...listOf(refs[0] ?? null)];
+  }
+  const counts = new Map<string, number>();
+  for (const first of refs.flatMap((r) => listOf(r).slice(0, 1))) {
+    counts.set(first, (counts.get(first) ?? 0) + 1);
+  }
+  return [...counts]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([code]) => code);
+}
+
 /** The page's chat: one chat's name, picture and what it takes, or a person's, with each member chat (merged). */
 function headerOf(
   fold: ChatFoldNow,
@@ -458,6 +480,7 @@ function headerOf(
     const party = fold.people.partyOf(request.person);
     return {
       isGroup: false,
+      languages: chatLanguagesOf(fold.people, [request.person]),
       members: 2,
       merged: members.map(mergedOf),
       name: party.name,
@@ -470,6 +493,12 @@ function headerOf(
   }
   return {
     isGroup: Boolean(e?.summary.isGroup),
+    languages: chatLanguagesOf(
+      fold.people,
+      (e?.summary.members ?? []).map((h) =>
+        fold.people.resolve(h, e?.source as Descriptor["name"])
+      )
+    ),
     members: (e?.summary.members.length ?? 0) + 1,
     name: e ? chatRowNameOf(e, fold.people) : (head?.key ?? ""),
     networkReach,
