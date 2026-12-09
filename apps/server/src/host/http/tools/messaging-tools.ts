@@ -201,11 +201,10 @@ export function messagingToolsOf(
       name: "read_quick_suggestions",
       run: async (a) => {
         if (a.chat) {
-          const {
-            file: _,
-            notify: _off,
-            ...answer
-          } = await suggestionsFor(a.chat, model.suggestions);
+          const { file: _, ...answer } = await suggestionsFor(
+            a.chat,
+            model.suggestions
+          );
           return answer;
         }
         if (!a.pushId) {

@@ -72,3 +72,4 @@
 - heavy.sh (9 Dec 17:08): main's newest tools/heavy.sh copied into this worktree (1-10 file bun tests go to the light lane with no wait). Pass -jobs 6 on any manual xcodebuild.
 - Release train (9 Dec 17:25): B skips its own full check: B lands only inside the combined feat/messaging-rest push, which runs the one full gate. B's gate agent: report 'deferred to the combined landing' with targeted light tests + tsc only. Never run bun run check here again.
 - Release train (9 Dec 17:30): HEAVY_PRIORITY=1 is for messaging-c only until C lands; never set it here.
+- Main red (9 Dec 17:42): clock.test.ts fails on scripts/run-step.ts (Date.now()). Do NOT fix it here: Settings B1b (#2821) fixes it; merge origin/main before the gate.

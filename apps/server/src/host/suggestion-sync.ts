@@ -99,15 +99,32 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
       level: notify === "quiet" ? "passive" : "active",
       pushId,
     });
+  // Whether chat `ref`'s newest message is still `forMessage` and the chat still notifies: its suggestion may push.
+  const notifyIfLive = async (ref: string, forMessage: string) => {
+    const found = await deps.chat(ref);
+    const newest = found?.chat.messages[0];
+    return found &&
+      newest &&
+      messageRefOf(found.chat.source, newest.id) === forMessage &&
+      found.chat.notify !== "off"
+      ? found.chat.notify
+      : undefined;
+  };
   const suggest = async (ref: string) => {
     const a = await suggestionsFor(ref, deps);
-    if (a.state === "ready" && a.file && a.notify && a.notify !== "off") {
+    // The style wait and the model call take a while: a message landing meanwhile (its arrival found nothing to take
+    // back yet) makes this one stale before it is recorded, so the chat is read again first.
+    const notify =
+      a.state === "ready" && a.file
+        ? await notifyIfLive(a.chat.ref, a.forMessage)
+        : undefined;
+    if (a.state === "ready" && a.file && notify) {
       const held = await deps.isBadMoment();
       await recordSuggestionPush(a, a.file, deps.now(), deps.pushes, held);
       if (!held) {
         await pushSuggestion(
           suggestionPushIdOf(a.chat.ref, a.forMessage),
-          a.notify
+          notify
         );
       }
     }
@@ -149,23 +166,17 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
     }
     for (const [id, p] of held) {
       // biome-ignore lint/performance/noAwaitInLoops: one chat read at a time, in the order they were made
-      const found = await deps.chat(p.chat);
-      const newest = found?.chat.messages[0];
-      const isLive =
-        newest !== undefined &&
-        found !== undefined &&
-        messageRefOf(found.chat.source, newest.id) === p.forMessage &&
-        found.chat.notify !== "off";
+      const notify = await notifyIfLive(p.chat, p.forMessage);
       await writingPushes(deps.pushes, (all) => {
         const { [id]: was, ...rest } = all;
-        if (!(isLive && was)) {
+        if (!(notify && was)) {
           return rest;
         }
         const { held: _pushed, ...shown } = was;
         return { ...rest, [id]: shown };
       });
-      if (isLive) {
-        await pushSuggestion(id, found.chat.notify);
+      if (notify) {
+        await pushSuggestion(id, notify);
       }
     }
   };

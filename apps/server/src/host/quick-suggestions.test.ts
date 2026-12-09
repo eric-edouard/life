@@ -452,6 +452,33 @@ test("stale-suggestion-push-removed: a newer message, or his own reply, takes th
   }
 });
 
+test("stale-suggestion-push-removed: a message landing while the model call runs, his or theirs, leaves no push of the stale one", async () => {
+  for (const fromMe of [false, true]) {
+    chat = chatWith();
+    let answer: () => void = () => undefined;
+    const s = syncDeps({
+      ask: () =>
+        new Promise((resolve) => {
+          answer = () => resolve(reply);
+        }),
+      dir: join(dir, `sug-mid-${fromMe}`),
+    });
+    const q = startQuickSuggestions(s.d);
+    q.arrived([REF]);
+    // biome-ignore lint/performance/noAwaitInLoops: his reply and theirs, one after the other
+    await flush();
+    await s.fire(75 * SECOND);
+    chat = newer(fromMe);
+    q.arrived([REF]);
+    await flush();
+    answer();
+    await flush();
+    expect(s.pushed).toEqual([]);
+    expect(readSuggestionPushes(s.d.pushes)).toEqual({});
+    q.stop();
+  }
+});
+
 test("suggestions-only-when-needed: the sweep drops what is past 14 days; two pushes written at once both land", async () => {
   const old = join(dir, "old.json");
   const fresh = join(dir, "fresh.json");
