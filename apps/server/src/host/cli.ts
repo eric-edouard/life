@@ -7,6 +7,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { OWNER_WRITES, ROLE_ASKERS } from "../core/names";
 import { off } from "../core/outputs";
+import { IS_COMPILED_HELPER } from "../core/paths";
 import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
 import type { SettingChange } from "../core/setting-definitions";
@@ -65,7 +66,7 @@ import {
   normalizePhone,
 } from "./init";
 import { instructionsCommand } from "./instructions-command";
-import { migrateSettings } from "./migrate";
+import { migrateSettingsFile, runReleaseMigrations } from "./migrate";
 import { duration } from "./report";
 import { restore } from "./restore";
 import { settingsCommand } from "./settings-command";
@@ -119,8 +120,13 @@ const commands: Record<string, () => number | Promise<number>> = {
    * What the app shows, as JSON, so it reads none of Life's files: whether Life is set up, whether a phone is paired, the
    * status page the gateway serves on this Mac with the key that opens it (`localKey`), and the helper commands a host
    * keeps running with how often it runs the nightly and restarts a stopped command (`appAnswer`, host/app-answer.ts).
+   * In the installed Mac app (`IS_COMPILED_HELPER`), runs this release's migrations under memory's lock first, before
+   * Life.app starts any helper.
    */
-  app() {
+  async app() {
+    if (IS_COMPILED_HELPER) {
+      await runReleaseMigrations();
+    }
     console.log(JSON.stringify(appAnswer()));
     return 0;
   },
@@ -591,8 +597,8 @@ export async function main(more: typeof commands = {}) {
     process.exit(2);
   }
   try {
-    // The settings' old keys gone, before the command reads any (host/migrate.ts).
-    await migrateSettings();
+    // Only retired settings keys (never memory migrations) before a command reads settings.json (host/migrate.ts).
+    migrateSettingsFile();
     process.exit(await command());
   } catch (e) {
     crashed(e);
