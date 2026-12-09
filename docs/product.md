@@ -140,7 +140,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the
   open chat live. Messaging sends nothing yet: replies and reactions come with its composer.
 - Out of reach, every Messaging screen shows the same inline notice as the thread at the top of its content
-  ("Nothing is sent until your Mac answers", or "until you're online"), never a toast, and its marks are off: rows
+  (its title, then "Since 5:00 PM. Marks wait until your computer answers", or "until you're online"), never a toast, and its marks are off: rows
   don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read
   and open; a network signed out on his Mac keeps its Life-only marks.
 - When his Mac stops answering the phone's syncs for 2 minutes while the phone has a network, one notification says

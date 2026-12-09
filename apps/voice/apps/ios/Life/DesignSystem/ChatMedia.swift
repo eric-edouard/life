@@ -32,6 +32,8 @@ struct FileBubble: View {
     var open: ChatOpen?
     /// A photo or video its words caption: drawn bare, for the words' bubble to hold (`TextBubble.media`).
     var isCaptioned = false
+    /// "21:04": on a bare photo or video as `MediaTime`, at a file's foot; nil where the words' bubble shows it.
+    var time: String?
 
     @State private var image: UIImage?
 
@@ -64,6 +66,7 @@ struct FileBubble: View {
                 Image(uiImage: image).resizable().scaledToFit()
                     .frame(maxWidth: Metrics.Chat.thumb, maxHeight: Metrics.Chat.thumb)
                     .overlay { if kind == .video { PlayDisc() } }
+                    .overlay(alignment: .bottomTrailing) { if let time, !isCaptioned { MediaTime(time: time) } }
                     .clipShape(shape)
                     .transition(.opacity)
                     .accessibilityElement(children: .ignore)
@@ -87,7 +90,7 @@ struct FileBubble: View {
     }
 
     private var row: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+        VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
             if let voice {
                 VoiceNote(
                     transcript: voice.transcript, audio: voice.audio, seconds: voice.seconds, look: look,
@@ -101,8 +104,25 @@ struct FileBubble: View {
                         if let size { Text(size.formatted(.byteCount(style: .file))).opacity(Metrics.Opacity.dim) }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let time {
+                Text(time).font(.meta).monospacedDigit().opacity(Metrics.Opacity.dim * 1.4)
             }
         }
+    }
+}
+
+/// A message's time on its picture (a bare photo, a video, a sticker), as WhatsApp lays it: white on a dark capsule in
+/// the corner. It sits on the picture, not the page, so it is the same in both themes.
+struct MediaTime: View {
+    let time: String
+
+    var body: some View {
+        Text(time).font(.meta).monospacedDigit().foregroundStyle(.white)
+            .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs / 2)
+            .background(.black.opacity(Metrics.Opacity.faded), in: .capsule)
+            .padding(Metrics.Spacing.s)
     }
 }
 
@@ -173,7 +193,7 @@ private struct VoiceNote: View {
                         // (`ChatColoursTests`), in either theme; the mark in the page's own colour or the sent fill.
                         Glyph(isPlaying ? .pause : .play, size: Metrics.Chat.badge)
                             .foregroundStyle(tone == .sent ? look.sent : AnyShapeStyle(Palette.on))
-                            .frame(width: Metrics.disc, height: Metrics.disc)
+                            .frame(width: Self.disc, height: Self.disc)
                             .background(look.ink(tone), in: .circle)
                     }
                     .buttonStyle(.plain)
@@ -182,8 +202,11 @@ private struct VoiceNote: View {
                     Glyph(.wave, size: Metrics.Chat.badge)
                 }
                 progress
-                Text(Self.clock(isCurrent ? heard : length)).font(.meta).monospacedDigit().fixedSize()
-                    .opacity(Metrics.Opacity.dim * 1.4)
+                // Its length while still, the time heard while it plays; nothing until the length is known.
+                if length > 0 {
+                    Text(Self.clock(isCurrent ? heard : length)).font(.meta).monospacedDigit().fixedSize()
+                        .opacity(Metrics.Opacity.dim * 1.4)
+                }
             }
             if let transcript { words(transcript).fixedSize(horizontal: false, vertical: true) }
         }
@@ -209,6 +232,9 @@ private struct VoiceNote: View {
             .frame(height: Metrics.Spacing.xs - 1)
             .accessibilityHidden(true)
     }
+
+    /// The play disc: lighter than a file's, next to the thin bar (UI review, 9 Dec).
+    private static let disc: CGFloat = 36
 
     /// "0:12", "1:05".
     static func clock(_ seconds: Double) -> String {
@@ -274,6 +300,8 @@ struct StickerView: View {
             }
         }
         .frame(width: Metrics.Chat.sticker, height: Metrics.Chat.sticker)
+        // An image sticker that fills its box (a photo) keeps the photos' round corners; a cut-out one is untouched.
+        .clipShape(.rect(cornerRadius: Metrics.Radius.control))
         .motion(Motion.standard, value: shown == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Sticker \(alt)")
@@ -345,13 +373,20 @@ struct LoopingVideo: View {
     var open: ChatOpen?
     /// Its width over its height, kept while it plays; nil: as wide as it is given.
     var aspect: CGFloat?
+    /// Its longest side and corner while it plays (a GIF's); nil: its container's (a sticker's box). Its failure bubble
+    /// is never held to it, so its words never spill past the page's edge.
+    var side: CGFloat?
+    var radius: CGFloat = 0
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimated
     @State private var isPlayable: Bool?
 
     var body: some View {
         Group {
             switch isPlayable {
-            case true?: LoopingPlayer(url: url, isPlaying: playsAnimated).aspectRatio(aspect, contentMode: .fit)
+            case true?:
+                LoopingPlayer(url: url, isPlaying: playsAnimated).aspectRatio(aspect, contentMode: .fit)
+                    .frame(maxWidth: side, maxHeight: side)
+                    .clipShape(.rect(cornerRadius: radius))
             case false?:
                 // Fitted to its words, never to the video's shape.
                 MessageBubble(tone: .theirs, look: .of(nil)) {

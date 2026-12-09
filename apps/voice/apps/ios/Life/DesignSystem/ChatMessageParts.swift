@@ -294,17 +294,22 @@ struct MessageFocus<Bar: View>: View {
             ForEach(message.acts) { row($0) }
             if !message.later.isEmpty {
                 Divider().padding(.vertical, Metrics.Spacing.xs)
-                ForEach(message.later) { row($0) }
-                // Once, under the acts it explains, whole on up to two lines.
-                Text(message.laterReason).font(.meta).foregroundStyle(Palette.muted)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, Metrics.Spacing.l).padding(.top, Metrics.Spacing.xs)
+                ForEach(explainedLater) { row($0) }
             }
         }
         .padding(.bottom, Metrics.Spacing.s)
         .frame(width: Metrics.Chat.focusMenu)
         .glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.sheet))
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
+    }
+
+    /// The later acts, `laterReason` once as the last one's second line, so it reads as theirs.
+    private var explainedLater: [MessageFocusAct] {
+        message.later.enumerated().map { i, act in
+            var act = act
+            if i == message.later.count - 1 { act.subtitle = message.laterReason }
+            return act
+        }
     }
 
     private func row(_ act: MessageFocusAct) -> some View {

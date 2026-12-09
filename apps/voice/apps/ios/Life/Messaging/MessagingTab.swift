@@ -18,7 +18,9 @@ struct MessagingTab: View {
                     ChatSearchResults(search: life.messaging.search)
                 }
             }
-            .searchable(text: $words, prompt: "Search chats and messages")
+            // Always in place: the large title and the pills rest at the same height on every visit.
+            .searchable(
+                text: $words, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search chats and messages")
             .onChange(of: words) { _, words in life.messaging.search.type(words) }
             .navigationTitle("Messaging")
                 // Large in every state: the title never jumps as the list fills or empties.
@@ -254,7 +256,7 @@ private struct ChatRowCell: View {
         switch mark {
         case .read: (isInMenu ? "Mark read" : "Read", .tick)
         case .unread: (isInMenu ? "Mark unread" : "Unread", .bubble)
-        case .pin: ("Pin", .pin)
+        case .pin: ("Pin", .pinned)
         case .unpin: ("Unpin", .pinned)
         case .mute: ("Mute", .muted)
         case .unmute: ("Unmute", .bell)

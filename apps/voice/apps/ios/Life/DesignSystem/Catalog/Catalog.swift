@@ -194,7 +194,7 @@ import Wire
                         .search, .mic, .send, .close, .fold, .offline, .mac, .open, .tick, .bubble, .calendar, .pin,
                         .doc,
                         .person, .undo, .back, .stop, .clock, .card, .wave, .life, .bank, .pinned, .muted, .pause,
-                        .alert,
+                        .alert, .trash,
                     ]
                     FlowLayout(spacing: Metrics.Spacing.m) {
                         ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in Glyph(mark, size: 24) }
@@ -335,7 +335,7 @@ import Wire
                         ForEach([true, false], id: \.self) { isOffline in
                             let notice = OutOfReachNotice.of(isOffline: isOffline)
                             NoticeBlock(
-                                title: notice.title + " · since 10:42", message: notice.messagingWords,
+                                title: notice.title, message: "Since 10:42. \(notice.messagingWords)",
                                 mark: notice.mark)
                         }
                     }
