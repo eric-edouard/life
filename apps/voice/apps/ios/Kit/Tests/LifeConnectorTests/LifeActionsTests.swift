@@ -73,10 +73,23 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func uploadFile(_ data: Data, type: String, at origin: URL?, clientID: String?) async throws -> String { "file_1" }
     func readFile(_ id: String, at origin: URL?, clientID: String?) async throws -> Data { Data() }
     func readCardFile(_ card: String, index: Int, at origin: URL?, clientID: String?) async throws -> Data { Data() }
-    func readChatFile(token: String, form: ChatFileForm) async throws -> Data { Data() }
+    let chatFileReads = Mutex(0)
+    func readChatFile(token: String, form: ChatFileForm) async throws -> Data {
+        chatFileReads.withLock { $0 += 1 }
+        return Data()
+    }
+    /// Each `read_chat_list` asked, and what it answers (the fixtures by default).
+    let listAsks = Mutex<[ChatListAsk]>([])
+    var listed: @Sendable (ChatListAsk) async throws -> String = {
+        try wireText($0.archived ? "life/read_chat_list_archived.json" : "life/read_chat_list.json")
+    }
     func readChatList(archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?)
         async throws -> String
-    { try wireText(archived ? "life/read_chat_list_archived.json" : "life/read_chat_list.json") }
+    {
+        let ask = ChatListAsk(archived: archived, before: before, ifNot: ifNot, merged: merged, sources: sources)
+        listAsks.withLock { $0.append(ask) }
+        return try await listed(ask)
+    }
     func readChatPage(_ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?)
         async throws -> String
     { try wireText("life/read_chat_page.json") }
@@ -89,8 +102,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func changeChatMarks(_ change: ChatMarksChange) async throws -> String {
         try wireText("life/change_chat_marks.json")
     }
+    /// Each held poll asked: its cursor and wait; and what it answers (the fixture by default).
+    let polls = Mutex<[(cursor: String?, wait: Duration)]>([])
+    var polled: @Sendable () async throws -> String = { try wireText("life/events_poll_chat_changed.json") }
     func pollChatChanges(cursor: String?, wait: Duration) async throws -> String {
-        try wireText("life/events_poll_chat_changed.json")
+        polls.withLock { $0.append((cursor, wait)) }
+        return try await polled()
     }
 
     func answerDecision(
@@ -101,6 +118,15 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         requests.withLock { $0.append(answer) }
         return try answers.removeFirst()(onProgress)
     }
+}
+
+/// One `read_chat_list` as asked.
+struct ChatListAsk: Sendable, Equatable {
+    var archived = false
+    var before: String?
+    var ifNot: String?
+    var merged = false
+    var sources: [String]?
 }
 
 private let at = Date(timeIntervalSince1970: 1_800_000_000)

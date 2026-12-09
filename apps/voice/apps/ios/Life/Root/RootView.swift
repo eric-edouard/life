@@ -98,6 +98,7 @@ struct RootView: View {
                         let isOn = door.selectedTab == .messaging
                         Label("Messaging", image: isOn ? "tab.messaging" : "tab.messaging.outline")
                     }
+                    .badge(life.messaging.list.unreadChats ?? 0)
                     .accessibilityIdentifier(AID.messagingTab)
                 }
                 .tabBarMinimizeBehavior(.onScrollDown)
@@ -178,7 +179,20 @@ struct RootView: View {
         }
         // A new card's push reads the asks again; a tapped notification opens the full-screen Ask directly with zero
         // flash of chat and zero keyboard autofocus.
-        .onChange(of: capture.cardPushes) { Task { await life.refreshItems() } }
+        .onChange(of: capture.cardPushes) {
+            Task {
+                async let asks: Void = life.refreshItems()
+                async let badge: Void = life.messaging.cardPushed()
+                _ = await (asks, badge)
+            }
+        }
+        // Messaging's held poll while it is in front; the tab badge's reads while Life is; neither in the background
+        // nor before a pairing.
+        .onChange(
+            of: MessagingFront(isActive: scenePhase == .active && life.isPaired, tab: door.selectedTab), initial: true
+        ) {
+            _, front in life.messaging.follow(isActive: front.isActive, tab: front.tab)
+        }
         .onChange(of: keptFileIDs, initial: true) { _, ids in life.dropFiles(except: ids) }
         // Another pairing (even at the same URL): unsent words, attachments, open overlays, and confirmations belong to
         // the last one.
@@ -658,4 +672,10 @@ extension View {
     fileprivate func floatingTapTarget() -> some View {
         frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.circle)
     }
+}
+
+/// What Messaging's loops follow: whether the app is in front, and its tab.
+private struct MessagingFront: Equatable {
+    let isActive: Bool
+    let tab: AppTab
 }

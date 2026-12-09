@@ -32,6 +32,8 @@ final class LifeStore {
     private(set) var integrations = ReadState<IntegrationList>()
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
+    /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
+    let messaging: MessagingStore
 
     /// What an action acts on: the store makes every key itself, so a screen asks for the state of what it shows.
     nonisolated enum ActionKey: Hashable, Sendable {
@@ -108,6 +110,7 @@ final class LifeStore {
         self.api = api
         parties = PartyBook(pictures: PictureCache(directory: pictures, api: api), generation: PairingGeneration())
         flights = ReadFlights(generation: parties.generation)
+        messaging = MessagingStore(api: api, generation: parties.generation, now: now)
         linkFetches = ReadFanout(flights: flights, generation: parties.generation)
         matterFetches = ReadFanout(flights: flights, generation: parties.generation)
         runner = LifeActions(api: api, now: now)
@@ -137,6 +140,15 @@ final class LifeStore {
             asks.items.apply(.succeeded(value, kept.at))
         }
         asks.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
+        messaging.noteRead = { [weak self] result, asked in
+            let event: ReadState<Bool>.Event =
+                switch result {
+                case .success: .succeeded(true, asked)
+                case .failure(let error): .failed(error)
+                }
+            self?.recordConnection(event, asked: asked)
+        }
+        messaging.isOutOfReach = { [weak self] in self?.isOutOfReach ?? true }
     }
 
     var isPaired: Bool { pairedOrigin != nil }
@@ -471,6 +483,7 @@ final class LifeStore {
         )
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()
+        messaging.startOver()
         runs.startOver(pairing: parties.generation.current)
     }
 

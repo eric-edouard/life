@@ -1,0 +1,136 @@
+import Foundation
+import Observation
+
+/// The Messaging tab's reads: the chat list and the archived one, and the held poll that keeps them live while
+/// Messaging is in front. The one thing `LifeStore` builds and empties. It reaches the app's one `LifeConnection` only
+/// through the two closures `LifeStore` injects (the reach seam): its reads note how they ended (`noteRead`), and every
+/// write asks `isOutOfReach` first. `readChatFile` is the one read never noted: a slow file is not a sleeping Mac.
+@MainActor @Observable
+public final class MessagingStore {
+    public let list: ChatListStore
+    /// `.archivedChats`' list (`read_chat_list {archived: true}`), read when that page opens.
+    public let archived: ChatListStore
+    /// How each of its reads ended, as of when it was asked: `LifeStore.recordConnection`.
+    @ObservationIgnored public var noteRead: (Result<Void, MCPError>, Date) -> Void {
+        get { reads.noteRead }
+        set { reads.noteRead = newValue }
+    }
+    /// Whether Life is out of reach now (`LifeStore.isOutOfReach`): every write asks it before any call.
+    @ObservationIgnored public var isOutOfReach: () -> Bool = { false }
+
+    @ObservationIgnored private let api: any LifeAPI
+    @ObservationIgnored private let reads: LatestRead
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private var poll: Task<Void, Never>?
+    @ObservationIgnored private var badge: Task<Void, Never>?
+    /// Where the held poll goes on from; nil: from now.
+    @ObservationIgnored private var cursor: String?
+    /// Whether the app is in front, and its tab: what `follow` last saw.
+    @ObservationIgnored private var front: (isActive: Bool, tab: AppTab) = (false, .life)
+
+    /// How long a held poll waits for news.
+    static let pollWait: Duration = .milliseconds(50_000)
+    /// How long after a failed poll the next one goes.
+    static let pollRetry: Duration = .seconds(5)
+    /// How often the tab badge is read while Life is selected.
+    static let badgeEvery: Duration = .seconds(60)
+
+    public init(
+        api: any LifeAPI, generation: PairingGeneration, now: @escaping @Sendable () -> Date = { Date() },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
+        let reads = LatestRead(generation: generation, now: now)
+        (self.api, self.reads, self.sleep) = (api, reads, sleep)
+        list = ChatListStore(isArchived: false, api: api, reads: reads, sleep: sleep)
+        archived = ChatListStore(isArchived: true, api: api, reads: reads, sleep: sleep)
+    }
+
+    /// The app came forward or went away, or the tab changed. Active with Messaging selected: the held poll, and no
+    /// badge reads (the list is live). Active with Life selected: the badge read now and every `badgeEvery`, no poll.
+    /// In the background: neither.
+    public func follow(isActive: Bool, tab: AppTab) {
+        front = (isActive, tab)
+        let polls = isActive && tab == .messaging
+        let badges = isActive && tab == .life
+        if !polls {
+            poll?.cancel()
+            poll = nil
+        } else if poll == nil {
+            poll = Task { [weak self] in await self?.pollWhileInFront() }
+        }
+        if !badges {
+            badge?.cancel()
+            badge = nil
+        } else if badge == nil {
+            badge = Task { [weak self] in await self?.readBadgeWhileActive() }
+        }
+    }
+
+    /// A card's push came: the badge read again (Messaging, in front, is already live).
+    public func cardPushed() async {
+        guard front == (true, .life) else { return }
+        await list.refresh()
+    }
+
+    /// A chat file's bytes in one form. Never noted in `LifeConnection`: a slow `playable` is not a sleeping Mac.
+    public func readChatFile(token: String, form: ChatFileForm) async throws -> Data {
+        try await api.readChatFile(token: token, form: form)
+    }
+
+    /// Another pairing, or none: every list empties, and the loops start again under the new one.
+    public func startOver() {
+        poll?.cancel()
+        badge?.cancel()
+        (poll, badge, cursor) = (nil, nil, nil)
+        list.empty()
+        archived.empty()
+        follow(isActive: front.isActive, tab: front.tab)
+    }
+
+    // MARK: Loops
+
+    private func readBadgeWhileActive() async {
+        while !Task.isCancelled {
+            await list.refresh()
+            do { try await sleep(Self.badgeEvery) } catch { return }
+        }
+    }
+
+    /// One held poll at a time: news applied and polled again at once; a failure noted, polled again after `pollRetry`.
+    private func pollWhileInFront() async {
+        while !Task.isCancelled {
+            let cursor = cursor
+            guard
+                let (answer, _) = await reads.answer("chat.changed", { [api] in
+                    try await api.pollChatChanges(cursor: cursor, wait: Self.pollWait)
+                })
+            else { continue }  // another pairing began: poll it from now
+            guard !Task.isCancelled else { return }
+            guard case .success(let text) = answer, let news = try? ChatChangedPoll.parsed(text) else {
+                do { try await sleep(Self.pollRetry) } catch { return }
+                continue
+            }
+            self.cursor = news.cursor
+            await apply(news.events.map(\.data))
+        }
+    }
+
+    /// `chat.changed` facts: typing redrawn from the payload alone; a `reread` reads every page again; any other fact
+    /// reads page one `ifNot` (a new message may bring a chat not loaded yet to the top), once per batch.
+    func apply(_ facts: [ChatChanged]) async {
+        var readsList = false
+        for fact in facts {
+            if fact.changes.contains(.reread) {
+                await list.refresh(isWhole: true)
+                return
+            }
+            if let chat = fact.chat, fact.changes.contains(.typing) {
+                list.noteTyping(fact.typing ?? [], in: chat)
+            }
+            readsList = readsList || fact.changes.contains { $0 != .typing && $0 != .receipt }
+        }
+        if readsList { await list.refresh() }
+    }
+}
+
+extension ChatChangedPoll: ParsedRead {}

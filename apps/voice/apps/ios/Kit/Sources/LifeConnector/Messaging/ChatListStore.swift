@@ -1,0 +1,192 @@
+import Foundation
+import Observation
+
+/// How the chat list shows his chats (the phone setting `messaging_rows`, "Show chats by"): one row per chat, or one per
+/// person, their 1:1 chats merged.
+public enum MessagingRows: String, Sendable {
+    case chat, person
+}
+
+extension ChatRow {
+    /// The page its tap opens, and the key the list dedupes its pages by: its chat, or (merged) its person.
+    public var target: ChatPageTarget {
+        if let ref { return .chat(ref) }
+        return .person(person ?? "")
+    }
+}
+
+/// The chat list (`read_chat_list`), or the archived one: its pages in list order, merged and deduped, the next asked
+/// as he scrolls; its filter and row shape; others' typing from the held poll; the tab badge's and "Archived (N)"'s
+/// counts, always the server's (never counted from the rows loaded).
+@MainActor @Observable
+public final class ChatListStore {
+    /// What the list reads: changing either drops every page and its version (the shapes never share one).
+    struct Shape: Equatable {
+        var rows: MessagingRows
+        /// Only these networks; nil: all.
+        var sources: [String]?
+    }
+
+    public let isArchived: Bool
+    /// Page one's read: the networks, the counts, the version, and what the list shows (`shown`).
+    public private(set) var read = ReadState<ChatList>()
+    /// Every page's rows in list order, each chat once.
+    public private(set) var rows: [ChatRow] = []
+    /// A next page is being read.
+    public private(set) var isReadingEarlier = false
+    public var rowsBy: MessagingRows { shape.rows }
+    public var sources: [String]? { shape.sources }
+
+    private var shape = Shape(rows: .chat)
+    private var pages: [(rows: [ChatRow], earlier: String?)] = []
+    private var cursorsAsked: Set<String> = []
+    /// Chats read here since the last list read, their unread 0 until it lands.
+    private var chatsReadHere: Set<ChatRef> = []
+    private var typing: [ChatRef: (names: [String], stamp: Int)] = [:]
+    private var typingStamps = 0
+    @ObservationIgnored private let api: any LifeAPI
+    @ObservationIgnored private let reads: LatestRead
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+
+    /// The next page is asked when this row from the end appears.
+    static let earlierFromEnd = 15
+    /// Others' typing clears this long after the last fact naming it.
+    static let typingLasts: Duration = .seconds(15)
+
+    init(
+        isArchived: Bool, api: any LifeAPI, reads: LatestRead, sleep: @escaping @Sendable (Duration) async throws -> Void
+    ) {
+        (self.isArchived, self.api, self.reads, self.sleep) = (isArchived, api, reads, sleep)
+    }
+
+    // MARK: Counts
+
+    /// The Messaging tab's badge: chats with unread, over every listed chat.
+    public var unreadChats: Int? { read.value?.unreadChats }
+    /// "Archived (N)"'s N.
+    public var archivedCount: Int? { read.value?.archivedCount }
+    /// No messaging source is on: "Connect your chats on your Mac".
+    public var hasNoSource: Bool { read.value?.networkReach.isEmpty == true }
+
+    /// A row's unread: a merged row's the sum of its chats', each read here since counting 0.
+    public func unread(of row: ChatRow) -> Int {
+        if let merged = row.merged {
+            return merged.filter { !chatsReadHere.contains($0.ref) }.reduce(0) { $0 + $1.unread }
+        }
+        return row.ref.map(chatsReadHere.contains) == true ? 0 : row.unread
+    }
+
+    /// Who is typing in a row's chat (a merged row: in any of its chats), from the held poll.
+    public func typing(in row: ChatRow) -> [String] {
+        let chats = row.merged?.map(\.ref) ?? row.ref.map { [$0] } ?? []
+        return chats.flatMap { typing[$0]?.names ?? [] }
+    }
+
+    // MARK: Reads
+
+    /// Page one, asked `ifNot` the version held: while nothing changed, the list stays as it is. `isWhole` (a `reread`
+    /// fact): asked without it, and every later page dropped when it lands.
+    public func refresh(isWhole: Bool = false) async {
+        let shape = shape
+        let ifNot = isWhole ? nil : read.value?.version
+        read.apply(.started)
+        guard
+            let (answer, asked) = await reads.answer(slot, { [api, isArchived] in
+                try await api.readChatList(
+                    archived: isArchived, before: nil, ifNot: ifNot, merged: shape.rows == .person,
+                    sources: shape.sources)
+            }), shape == self.shape
+        else { return }
+        switch answer {
+        case .failure(let error): read.apply(.failed(error))
+        case .success(let text):
+            if let held = read.value, ifNot != nil, held.isUnchanged(by: text) {
+                read.apply(.succeeded(held, asked))
+                return
+            }
+            guard let list = try? ChatList.parsed(text) else {
+                read.apply(.failed(.failed("Life's answer was not what this app reads.")))
+                return
+            }
+            read.apply(.succeeded(list, asked))
+            let page = (rows: list.chats, earlier: list.earlier)
+            pages = isWhole || pages.isEmpty ? [page] : [page] + pages.dropFirst()
+            chatsReadHere = []
+            settle()
+        }
+    }
+
+    /// A row appeared: once it is `earlierFromEnd` from the end, the next page is read, once per cursor.
+    public func appeared(_ row: ChatRow) async {
+        guard let index = rows.firstIndex(where: { $0.target == row.target }),
+            index >= rows.count - Self.earlierFromEnd, let cursor = pages.last?.earlier,
+            !cursorsAsked.contains(cursor)
+        else { return }
+        let shape = shape
+        cursorsAsked.insert(cursor)
+        isReadingEarlier = true
+        defer { if shape == self.shape { isReadingEarlier = false } }
+        guard
+            let (answer, _) = await reads.answer("\(slot) \(cursor)", { [api, isArchived] in
+                try await api.readChatList(
+                    archived: isArchived, before: cursor, ifNot: nil, merged: shape.rows == .person,
+                    sources: shape.sources)
+            }), shape == self.shape
+        else { return }
+        guard case .success(let text) = answer, let list = try? ChatList.parsed(text) else {
+            cursorsAsked.remove(cursor)  // asked again when a row next appears
+            return
+        }
+        guard pages.last?.earlier == cursor else { return }
+        pages.append((list.chats, list.earlier))
+        settle()
+    }
+
+    /// Only these networks (nil: all; one: "Only this one"): page one read again in that shape.
+    public func filter(_ sources: [String]?) async {
+        await reshape(Shape(rows: shape.rows, sources: sources))
+    }
+
+    /// His "Show chats by": the list read again in that shape, with no version; an open chat page stays.
+    public func show(by rows: MessagingRows) async {
+        await reshape(Shape(rows: rows, sources: shape.sources))
+    }
+
+    private func reshape(_ new: Shape) async {
+        guard new != shape else { return }
+        shape = new
+        empty()
+        await refresh()
+    }
+
+    // MARK: Changes
+
+    /// He read `chat` here (read on open): its count is 0 until the next list read, a merged row's other chats unchanged.
+    public func readHere(_ chat: ChatRef) { chatsReadHere.insert(chat) }
+
+    /// Who is typing in `chat` now (empty: no one), from a `chat.changed` fact; it clears `typingLasts` after the last.
+    func noteTyping(_ names: [String], in chat: ChatRef) {
+        typingStamps += 1
+        let stamp = typingStamps
+        typing[chat] = names.isEmpty ? nil : (names, stamp)
+        guard !names.isEmpty else { return }
+        Task { [weak self, sleep] in
+            guard (try? await sleep(Self.typingLasts)) != nil, let self, typing[chat]?.stamp == stamp else { return }
+            typing[chat] = nil
+        }
+    }
+
+    /// Nothing of this list stays (a pairing change, a new shape).
+    func empty() {
+        (read, rows, pages, cursorsAsked, chatsReadHere, typing, isReadingEarlier) = (
+            ReadState(), [], [], [], [], [:], false
+        )
+    }
+
+    private var slot: String { isArchived ? "archived chats" : "chats" }
+
+    private func settle() {
+        var seen = Set<ChatPageTarget>()
+        rows = pages.flatMap(\.rows).filter { seen.insert($0.target).inserted }
+    }
+}
