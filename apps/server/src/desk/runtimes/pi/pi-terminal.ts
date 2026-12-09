@@ -35,7 +35,7 @@ export interface PiTerminalLaunch {
 
 /**
  * The launcher `pid`'s record of `launch`, begun at `startedAt`: pi's status as its extension last wrote it in
- * `statusFile` (`busy` from a run's start to its end, else `idle`), quiet since the latest of its start, that status
+ * `statusFile` since then (`busy` from a run's start to its end, else `idle`), quiet since the latest of its start, that status
  * and the session file's last write.
  */
 export function terminalRecordOf(
@@ -48,8 +48,12 @@ export function terminalRecordOf(
   let statusUpdatedAt = startedAt;
   try {
     const s = JSON.parse(readFileSync(statusFile, "utf8"));
-    status = s.status === "busy" ? "busy" : "idle";
-    statusUpdatedAt = Math.max(statusUpdatedAt, Number(s.at) || 0);
+    const at = Number(s.at) || 0;
+    // A status from before this run (a crashed one's left behind) says nothing of it.
+    if (at >= startedAt) {
+      status = s.status === "busy" ? "busy" : "idle";
+      statusUpdatedAt = at;
+    }
   } catch {
     // none written yet
   }
@@ -78,6 +82,10 @@ if (import.meta.main) {
   }
   // pi reads its keys raw; a signal still reaching the launcher must not leave pi running unrecorded.
   process.on("SIGINT", () => undefined);
+  // Before pi runs: a status a crashed run left behind is gone, and anything older than this start is ignored.
+  mkdirSync(launch.records, { recursive: true });
+  rmSync(launch.status, { force: true });
+  const startedAt = clock().getTime();
   const [program = "", ...args] = launch.command;
   const pi = spawn(program, args, {
     cwd: launch.folder,
@@ -92,9 +100,7 @@ if (import.meta.main) {
   process.on("SIGHUP", () => pi.kill("SIGHUP"));
   // Written once pi runs, so the desk's `pgrep` already sees it when the record says "open"; again each 15 s with the
   // session's last write as its quiet.
-  mkdirSync(launch.records, { recursive: true });
   const record = join(launch.records, `${process.pid}.json`);
-  const startedAt = clock().getTime();
   const write = () =>
     writeFileSync(
       record,

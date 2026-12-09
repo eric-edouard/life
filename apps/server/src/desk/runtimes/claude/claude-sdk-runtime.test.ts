@@ -507,7 +507,7 @@ test("claudeSdkRuntime drives start, talk (kept session), cancel, stop, usage ac
   const tHang = await rt.talk(agent, t1.ref, "[hang]", (u) => updates.push(u));
   await tHang.begun;
   await rt.cancel(t1.ref);
-  expect(await tHang.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(await tHang.ended).toMatchObject({ ok: false, why: "cancelled" });
   expect(stats.interrupts).toBe(1);
   // Session is still kept open for the next prompt.
   const t2 = await rt.talk(agent, t1.ref, "second", (u) => updates.push(u));
@@ -545,7 +545,7 @@ test("claudeSdkRuntime drives start, talk (kept session), cancel, stop, usage ac
   const bg = await rt.start(agent, "[hang]");
   await bg.begun;
   await rt.stop(bg.ref);
-  expect(await bg.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(await bg.ended).toMatchObject({ ok: false, why: "cancelled" });
   expect(rt.paused?.(agent.model)).toBeUndefined();
 
   // Background failure returns ok: false.
@@ -569,6 +569,26 @@ test("Claude: a steered turn's run-on counts both runs' tokens (#2031)", async (
     tokensOut: 4,
   });
   await rt.stop(run.ref);
+});
+
+test("claude-exit-keeps-usage: a Claude that exits before its result still ends with what the turn spent", async () => {
+  const rt = claudeSdkRuntime(false, 5000, 5000, {
+    query: fakeQueryFactory([]),
+    readBlock: async () => undefined,
+    readProgram: () => "/usr/local/bin/claude",
+  });
+  const run = await rt.start(agent, "[exit]");
+  expect(await run.ended).toEqual({
+    ok: false,
+    usage: {
+      contextFirst: 40,
+      contextLast: 40,
+      tokensCached: 0,
+      tokensIn: 40,
+      tokensOut: 7,
+    },
+    why: "Claude exited before finishing the turn",
+  });
 });
 
 test("Claude: five wrong calls of one tool interrupt the turn, which ends failed with why", async () => {

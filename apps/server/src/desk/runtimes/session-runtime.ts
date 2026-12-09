@@ -227,7 +227,7 @@ export function turnSlot<T extends ActiveTurnBase>(
           resolveTurn(
             turn.isCancelled
               ? {
-                  end: { ok: false, why: "cancelled" },
+                  end: { ok: false, usage: r.end.usage, why: "cancelled" },
                   isProviderError: false,
                   logged: { error: "cancelled" },
                 }

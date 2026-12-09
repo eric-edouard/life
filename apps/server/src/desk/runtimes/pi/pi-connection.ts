@@ -156,8 +156,9 @@ function addSpent(u: Usage, m: CallUsage) {
   u.tokensOut += m.output;
 }
 
-/** What pi's session file lines `lines` spent after `since` (ISO): its assistant messages' calls (`addSpent`); none when none. */
+/** What pi's session file lines `lines` spent after `since` (ISO; empty: from its start): its assistant messages' calls (`addSpent`); none when none. */
 export function spentSinceOf(lines: string[], since: string) {
+  const sinceMs = since ? Date.parse(since) : Number.NEGATIVE_INFINITY;
   const u = noUsage();
   let calls = 0;
   for (const l of lines) {
@@ -166,7 +167,7 @@ export function spentSinceOf(lines: string[], since: string) {
       e?.type === "message" &&
       e.message?.role === "assistant" &&
       e.message.usage &&
-      (e.timestamp ?? "") > since
+      Date.parse(e.timestamp ?? "") > sinceMs
     ) {
       addSpent(u, e.message.usage);
       calls += 1;
@@ -471,10 +472,12 @@ export const piOpenOf =
       if (r.success !== true) {
         throw new Error(r.error ?? "it did not compact");
       }
-      const usage = noUsage();
-      if (r.data?.usage) {
-        addSpent(usage, r.data.usage);
+      // pi said nothing of its spend: none, never a turn of zero tokens.
+      if (!r.data?.usage) {
+        return;
       }
+      const usage = noUsage();
+      addSpent(usage, r.data.usage);
       return usage;
     };
     return {

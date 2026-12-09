@@ -340,3 +340,40 @@ test("pi-terminal-spend-uncounted: what his run on his Mac spent becomes one con
     .all(id);
   expect(spent).toEqual([{ begun_at: null, cost_usd: 0.25, tokens_in: 3000 }]);
 });
+
+test("terminal-spend-without-wake: opened on his Mac and closed before any wake was due, its spend is still counted at the next wake", async () => {
+  const { desk, fake, queue, waiting } = setup();
+  const id = await waiting(HOUR);
+  const session = agentOf(desk.db, id)?.session ?? "";
+  const asked: string[] = [];
+  desk.runtimes.fake = {
+    ...fake.runtime,
+    readSpentSince: (_ref: string, since: string) => {
+      asked.push(since);
+      return {
+        contextFirst: null,
+        contextLast: null,
+        tokensCached: 0,
+        tokensIn: 1000,
+        tokensOut: 50,
+      };
+    },
+  };
+  await tapped(desk, id);
+  // He chats there and closes it; no wake came due meanwhile.
+  const s = fake.sessions.get(session);
+  if (s) {
+    s.running = false;
+  }
+  queue(id, "whatsapp:m1");
+  advance(10 * MIN);
+  await wakeDue(desk);
+  expect(asked).toHaveLength(1);
+  expect(
+    desk.db
+      .query<{ tokens_in: number }, [string]>(
+        "select tokens_in from turn where agent_id = ? and cause = 'continued_on_mac'"
+      )
+      .all(id)
+  ).toEqual([{ tokens_in: 1000 }]);
+});

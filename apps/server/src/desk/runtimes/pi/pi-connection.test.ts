@@ -387,4 +387,38 @@ test("pi-terminal-spend-uncounted: a session file's spend after an instant is it
     tokensOut: 10,
   });
   expect(spentSinceOf(lines, "2026-12-02T00:00:00.000Z")).toBeUndefined();
+  // An instant is compared as one, whatever its offset: 11:01:30 in Paris is 10:01:30Z, before both calls.
+  expect(spentSinceOf(lines, "2026-12-01T11:01:30+01:00")).toMatchObject({
+    tokensIn: 500,
+  });
+  // No row before it: the whole file.
+  expect(spentSinceOf(lines, "")).toMatchObject({ tokensIn: 600 });
+});
+
+test("pi-compact-no-usage: a compaction pi says nothing of the spend of comes back with none, never zeros", async () => {
+  const script = `
+    import { createInterface } from "node:readline";
+    const rl = createInterface({ input: process.stdin });
+    rl.on("line", (raw) => {
+      const m = JSON.parse(raw);
+      if (m.type === "get_commands") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [{ name: ${JSON.stringify(PI_EXTENSION_COMMAND)} }] } }));
+      } else if (m.type === "prompt") {
+        console.log(JSON.stringify({ id: m.id, type: "response", success: true }));
+        console.log(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop" } }));
+        console.log(JSON.stringify({ type: "agent_settled" }));
+      } else if (m.type === "compact") {
+        console.log(JSON.stringify({ id: m.id, type: "response", command: "compact", success: true, data: { summary: "s" } }));
+      }
+    });
+    rl.on("close", () => process.exit(0));
+  `;
+  const pi = piRuntime(
+    { ...fakePiRow(script), canCompact: true },
+    TEST_LAUNCH_WITHIN_MS
+  );
+  const run = await pi.start(agent, "Hi.");
+  await run.ended;
+  expect(await pi.compact?.(agent, run.ref)).toBeUndefined();
+  await pi.stop(run.ref);
 });

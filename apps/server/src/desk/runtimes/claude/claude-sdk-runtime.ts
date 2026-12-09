@@ -161,6 +161,26 @@ function resultUsageOf(
   };
 }
 
+/**
+ * What a turn that ended with no result spent so far: its answers' usage (`spent`, across every run of a steered turn), or
+ * its earlier runs' when no answer came since; none when it spent nothing.
+ */
+function spentSoFarOf(turn: ActiveTurn): Usage | undefined {
+  const answers = [...turn.spent.values()];
+  if (answers.length === 0) {
+    return turn.carried;
+  }
+  const sum = (k: "tokensCached" | "tokensIn" | "tokensOut") =>
+    answers.reduce((n, u) => n + u[k], 0);
+  return {
+    contextFirst: turn.first,
+    contextLast: turn.last,
+    tokensCached: sum("tokensCached"),
+    tokensIn: sum("tokensIn"),
+    tokensOut: sum("tokensOut"),
+  };
+}
+
 export function claudeTurnOutcomeOf(
   msg: SDKResultMessage,
   heard: {
@@ -447,14 +467,24 @@ const openOf =
           }
         }
       } catch (error) {
-        turns.current?.resolve({
-          end: { ok: false, why: (error as Error).message || String(error) },
+        const t = turns.current;
+        t?.resolve({
+          end: {
+            ok: false,
+            usage: spentSoFarOf(t),
+            why: (error as Error).message || String(error),
+          },
           isProviderError: false,
           logged: errorOf(fromModel(error)),
         });
       } finally {
-        turns.current?.resolve({
-          end: { ok: false, why: "Claude exited before finishing the turn" },
+        const t = turns.current;
+        t?.resolve({
+          end: {
+            ok: false,
+            usage: spentSoFarOf(t),
+            why: "Claude exited before finishing the turn",
+          },
           isProviderError: false,
           logged: { error: "exited" },
         });

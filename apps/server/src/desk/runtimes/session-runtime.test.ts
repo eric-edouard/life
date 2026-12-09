@@ -1,7 +1,16 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { type Agent, SessionLive } from "./contract";
 import type { SessionState } from "./host-sessions";
-import { type Connection, sessionRuntime } from "./session-runtime";
+import { providerPause } from "./provider-pause";
+import {
+  type ActiveTurnBase,
+  type Connection,
+  sessionRuntime,
+  turnSlot,
+} from "./session-runtime";
 
 // Warm processes (3 Dec 2026): an agent's process is kept across its desk turns, and let go once another holds its session.
 
@@ -105,4 +114,27 @@ test("a stop lets the session go at the call: a new session opens at once, thoug
   const fresh = await rt.talk(agent, null, "Fresh", () => undefined);
   expect(fresh.ref).toBe("sess_new");
   expect(opens).toEqual(["sess_old", undefined]);
+});
+
+test("cancelled-turn-keeps-usage: a cancelled turn still ends with what it spent", async () => {
+  const pause = providerPause(
+    "test",
+    join(mkdtempSync(join(tmpdir(), "pause-")), "provider-pause.json")
+  );
+  const slot = turnSlot<ActiveTurnBase>(agent, false, pause);
+  const run = slot.begin(undefined, {});
+  slot.cancel();
+  const usage = {
+    contextFirst: 10,
+    contextLast: 20,
+    tokensCached: 1,
+    tokensIn: 100,
+    tokensOut: 5,
+  };
+  run.turn.resolve({
+    end: { ok: true, usage },
+    isProviderError: false,
+    logged: {},
+  });
+  expect(await run.ended).toEqual({ ok: false, usage, why: "cancelled" });
 });

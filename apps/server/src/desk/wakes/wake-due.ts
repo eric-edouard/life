@@ -29,7 +29,7 @@ import { readPacket } from "../assignments/agent-packet";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { spendingStopNow } from "../decisions/spending-stop";
 import { movedLinesOf } from "../moves/agent-moves";
-import { takeBackIfLeft } from "../moves/continue-on-mac";
+import { openSessions, takeBackIfLeft } from "../moves/continue-on-mac";
 import { PrePromptCancelled } from "../runtimes/contract";
 import { blockOf, runnableAgentOf } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
@@ -48,9 +48,6 @@ import {
 
 // The due wakes (the desk spec, section 6): which turns the wake rule (`assignmentWakeOf`) says are due now, and what
 // each one starts: a fresh session's packet, or the message that wakes a resumed one.
-
-/** The sessions a due wake found open outside the desk, by agent and session, logged once each until a wake finds them free. ponytail: per process, so a desk restart logs a hold once more. */
-const openSessions = new Set<string>();
 
 /** A deadline wake of an agent's own assignment: since when to sweep (`since`: when its last turn ended); none for another cause or a first turn. A matter's wake carries its record instead (`resumedRecordOf`). */
 const sinceLineOf = (since?: string) =>

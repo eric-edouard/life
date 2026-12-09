@@ -25,6 +25,13 @@ import type { Desk } from "../store/desk-writes";
 // it is open there its runtime says `running`, so the desk's wakes wait (`wake`, `wakes/wake-due.ts`) and resume on their own
 // once he leaves it: closed, or quiet when a wake is due (`takeBackIfLeft`). No button takes it back.
 
+/**
+ * The sessions open outside the desk, by agent and session: each opened here, or found open by a due wake (logged once),
+ * until a wake finds it free and counts what it spent there (`wake-due.ts`). ponytail: per process, so a desk restart
+ * forgets an opening and logs a hold once more.
+ */
+export const openSessions = new Set<string>();
+
 /** His one refusal while a turn runs: the words his phone shows. */
 export const BUSY = "Busy. Try in a moment";
 
@@ -66,6 +73,7 @@ export async function continueOnMac(
       sessionAgentFor(desk.db, a, { session: a.session }),
       a.session
     );
+    openSessions.add(`${a.id} ${a.session}`);
     return { id: a.id };
   } catch (e) {
     return { error: (e as Error).message };
