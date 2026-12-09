@@ -4,12 +4,13 @@ import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { type AgentRole, DESK_AGENT } from "../../core/names";
-import { agentRowsOnMatter } from "../../desk-store/agent-reads";
+import { lastActiveWorkerOnMatter } from "../../desk-store/agent-reads";
 import {
   agentChangeOf,
   agentOf,
   currentAssignmentOf,
   isFull,
+  openAssignmentOfMatter,
   readCursor,
   runtimeOf,
   standingAgents,
@@ -40,6 +41,7 @@ import {
   closeAssignmentRow,
   type Desk,
   parkAgentMatterWork,
+  queue,
   saveCursor,
   unparkAgentMatterWork,
 } from "../store/desk-writes";
@@ -101,11 +103,25 @@ export function startOnHisWords(
   desk: Desk,
   c: AgentChange,
   brief: string,
-  { blocked, taker }: { blocked?: string; taker?: string } = {}
+  {
+    askId,
+    blocked,
+    taker,
+  }: { askId?: string; blocked?: string; taker?: string } = {}
 ): { error: string } | { id: string } {
   if (c.matter) {
     const holder = holderOfMatter(desk.db, c.matter);
     if (holder) {
+      const open = openAssignmentOfMatter(desk.db, c.matter);
+      if (open && askId && brief && brief !== open.said) {
+        queue(desk.db, "ask.told", [
+          {
+            assignment: open.id,
+            eventId: `told:${askId}`,
+            payload: { ask: askId, to: open.id },
+          },
+        ]);
+      }
       return { id: holder };
     }
     if (!taker) {
@@ -211,7 +227,7 @@ function apply(
   let refused: string | null;
   switch (c.action) {
     case "start":
-      return startOnHisWords(desk, c, brief, facts);
+      return startOnHisWords(desk, c, brief, { ...facts, askId: ask });
     case "hand_over":
       return applyHandOver(desk, ask, c, facts);
     case "continue_on_mac":
@@ -267,8 +283,7 @@ async function readTakerOf(db: Desk["db"]) {
       return;
     }
     return select({
-      lastWorker: agentRowsOnMatter(db, v.id).find((a) => a.status === "active")
-        ?.id,
+      lastWorker: lastActiveWorkerOnMatter(db, v.id),
       needsCoding: Boolean(shown(v)?.repos.length),
       ownerPick,
     })?.id;

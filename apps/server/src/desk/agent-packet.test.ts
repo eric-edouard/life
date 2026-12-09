@@ -225,7 +225,7 @@ test("solocal-parity-2026-12-09: readPacket includes assignment.said when it dif
     [
       {
         ...matterView("mine", ["obs_mine"]),
-        goal: { by: "life", text: "Keep the test portal account active" },
+        goal: { by: "owner", text: "Keep the test portal account active" },
       },
     ],
     () => wakeDue(d)

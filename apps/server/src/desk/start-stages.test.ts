@@ -279,7 +279,7 @@ test("a desk that does not act within the limit is unconfirmed, at the stage rea
   });
 });
 
-test("a start on a matter already held answers with the agent that holds it", async () => {
+test("a start on a matter already held answers with the agent that holds it and hands its new words as ask.told", async () => {
   const { result } = await start(1, "Test: other words on matter 1");
   expect(result).toMatchObject({
     agent: worker,
@@ -287,6 +287,16 @@ test("a start on a matter already held answers with the agent that holds it", as
     runtime: "claude",
     state: "started",
   });
+  const { ask } = result as { ask: string };
+  const queued = desk.db
+    .query<{ name: string }, [string]>(
+      "select name from event where name = 'ask.told' and event_id = ?"
+    )
+    .get(`told:${ask}`);
+  const delivered = fake.said.some(
+    (m) => m.message.includes("ask.told") && m.message.includes(ask)
+  );
+  expect(Boolean(queued) || delivered).toBe(true);
 });
 
 test("stop answers done, with no stages", async () => {

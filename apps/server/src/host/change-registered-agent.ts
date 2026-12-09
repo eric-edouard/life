@@ -58,7 +58,7 @@ export const RegisteredAgentChange = AgentChange.omit({
     .min(1)
     .max(8000)
     .describe(
-      "His own words, verbatim: a start's are its brief, and on a matter its goal (at most 200 characters)"
+      "His own words, verbatim: a start's are its brief, and on a matter without an owner goal its goal (at most 200 characters)"
     ),
   step: z
     .string()

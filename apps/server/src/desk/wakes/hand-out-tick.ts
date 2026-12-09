@@ -1,6 +1,6 @@
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
-import { agentRowsOnMatter } from "../../desk-store/agent-reads";
+import { lastActiveWorkerOnMatter } from "../../desk-store/agent-reads";
 import {
   handedOutActive,
   heldByAgents,
@@ -75,11 +75,7 @@ export async function openIntentions(desk: Desk) {
   if (standing.length === 0) {
     return;
   }
-  const agentFor = agentForMatterOf(
-    standing,
-    await loadTruth(),
-    (id) => agentRowsOnMatter(db, id).find((a) => a.status === "active")?.id
-  );
+  const agentFor = agentForMatterOf(standing, await loadTruth());
   for (const i of due) {
     const project = i.scope.startsWith("project:") ? i.scope.slice(8) : null;
     const agent = agentFor({ projects: project ? [project] : [] });
@@ -118,10 +114,8 @@ export async function handOutNext(
     return [];
   }
   const { facts, matters } = await read();
-  const agentFor = agentForMatterOf(
-    standing,
-    await loadTruth(),
-    (id) => agentRowsOnMatter(db, id).find((a) => a.status === "active")?.id
+  const agentFor = agentForMatterOf(standing, await loadTruth(), (id) =>
+    lastActiveWorkerOnMatter(db, id)
   );
   const isHeld = isHeldOf(heldByAgents(db));
   return handOutOf({

@@ -90,6 +90,10 @@ export const agentRowsOnMatter = (db: Database, matter: string) =>
     )
     .all(matter);
 
+/** The most recent active worker that already worked on `matter`, or undefined when none. */
+export const lastActiveWorkerOnMatter = (db: Database, matter: string) =>
+  agentRowsOnMatter(db, matter).find((a) => a.status === "active")?.id;
+
 /** The assignment an act's session was working on at its instant: its agent, and his words or its matter. */
 export interface ActTurn {
   agent: string;
