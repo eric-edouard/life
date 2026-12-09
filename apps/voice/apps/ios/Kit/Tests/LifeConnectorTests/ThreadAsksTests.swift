@@ -591,3 +591,41 @@ private func cache() -> ReadCache {
     #expect(try ask("later").marker(isQueued: false) == .later)
     #expect(try ask("under_way").marker(isQueued: false) == .underWay)
 }
+
+private func matterCheck(_ ref: String, draft: String? = nil) throws -> Decision {
+    let drafted = draft.map { #","draft":{"to":"Nora","text":"\#($0)"}"# } ?? ""
+    let json =
+        #"{"ref":""# + ref
+        + #"","group":"agent question","title":"Is it done?","question":"Is the lease renewed?","asker":"a","options":[],"clips":[],"likelyPeople":[],"links":[]"#
+        + drafted + "}"
+    return try JSONDecoder().decode(Decision.self, from: Data(json.utf8))
+}
+
+/// Regression case `matter-page-checks-open`: a matter page's ending check (its ref is the matter's id) and a hidden
+/// your-move draft, which the thread's read never lists, resolve on the matter page and its Ask page; an Ask page open
+/// on one is not withdrawn by a thread read; and routing still opens the matter id as the matter.
+@MainActor @Test func matterPageChecksOpenAndRoutingKeepsTheMatter() throws {
+    let asks = ThreadAsks(cache: nil)
+    let matter = "matter_00000000000a"
+    let ending = try matterCheck(matter)
+    let hidden = try matterCheck("dec_00000000000b", draft: "See you at 8")
+    let empty = try ThreadRead.parsed(#"{"items":[]}"#)
+    asks.items.apply(.succeeded(empty, at))
+    asks.keep(matterChecks: [ending, hidden], of: matter)
+    #expect(asks.askOnAMatter(matter)?.decision?.ref == matter)
+    #expect(asks.askOnAMatter(hidden.ref)?.decision?.draft != nil)
+    #expect(asks.ask(matter) == nil && asks.ask(hidden.ref) == nil)
+    #expect(LifeRefPage(matter, hasHeldAsk: asks.ask(matter) != nil) == .matter)
+    #expect(AskRow.itemsRows(of: [matter], ask: asks.ask) == [.matter(matter)])
+    let page = UUID()
+    asks.registerOpenedAsk(id: page)
+    asks.changeOpenedAsk(id: page, .open(hidden.ref))
+    var scroll = ThreadScroll()
+    asks.reconcile(empty, asked: at.addingTimeInterval(1), scroll: &scroll)
+    #expect(!asks.isWithdrawn(hidden.ref))
+    #expect(asks.openRef(onTop: [page]) == hidden.ref)
+    asks.keep(matterChecks: [ending], of: matter)
+    #expect(asks.askOnAMatter(hidden.ref) == nil)
+    asks.startOver()
+    #expect(asks.askOnAMatter(matter) == nil)
+}

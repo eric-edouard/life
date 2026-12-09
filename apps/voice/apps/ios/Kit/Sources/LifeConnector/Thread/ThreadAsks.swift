@@ -112,6 +112,10 @@ public final class ThreadAsks {
     /// The asks he answered, as he left them: Life's own decisions leave its read once answered, and a row keeps its place
     /// settled, like an agent's card Life still lists.
     private var answeredAsks: [String: ThreadAsk] = [:]
+    /// Each matter page's checks as its newest read lists them, by matter id: its ending check and a hidden your-move
+    /// card, which the thread's read never lists. Only `askOnAMatter` reads them.
+    /// ponytail: one entry per matter page opened this pairing; trim like `LifeStore.matters` if that ever grows.
+    private var matterChecks: [String: [ThreadAsk]] = [:]
     private var isFlushing = false
     /// Bumped by `startOver`: work begun under an earlier pairing (a flush, an answer's settling) touches nothing after.
     public private(set) var pairing = 0
@@ -169,8 +173,8 @@ public final class ThreadAsks {
         draftEditTake = nil
         committingDraftSessions.removeAll()
         lease.startOver()
-        (items, queued, caughtUp, taps, pushedCards, answeredAsks) = (
-            ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:]
+        (items, queued, caughtUp, taps, pushedCards, answeredAsks, matterChecks) = (
+            ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:], [:]
         )
         draftEditSession = UUID()
         (openedAsks, naming, namingWords, namedVoice, draftEdit, draftEditWords, sentChange) = (
@@ -185,6 +189,17 @@ public final class ThreadAsks {
     /// the newest read has it, else a tapped push's.
     public func ask(_ ref: String) -> ThreadAsk? {
         answeredAsks[ref] ?? items.value?.ask(ref) ?? pushedCards.asks.first { $0.ref == ref }
+    }
+
+    /// `ask(ref)`, else a check a matter page's newest read holds (`keep(matterChecks:of:)`): for the matter page and
+    /// the Ask page opened from it only. Routing keeps `ask`, so a matter id still opens its matter.
+    public func askOnAMatter(_ ref: String) -> ThreadAsk? {
+        ask(ref) ?? matterChecks.values.lazy.flatMap(\.self).first { $0.ref == ref }
+    }
+
+    /// The checks `matter`'s newest read lists, in place of those its last read did.
+    public func keep(matterChecks decisions: [Decision], of matter: String) {
+        matterChecks[matter] = decisions.map(ThreadAsk.init(decision:))
     }
 
     /// The newest card standing in for `ref` (a hand-edit or a redraft replaced it), or `ref` itself.
@@ -222,10 +237,13 @@ public final class ThreadAsks {
     }
 
     /// A whole read of Life's, asked at `asked`: the pushed cards it now holds leave, and an answered ask it lists
-    /// closed is Life's again; one Life no longer lists stays as he left it.
+    /// closed is Life's again; one Life no longer lists stays as he left it. An open page on a matter's check is not
+    /// withdrawn: the thread's read never lists those.
     public func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
+        let onMatters = Set(matterChecks.values.flatMap { $0.map(\.ref) })
         pushedCards.reconcile(
-            read, asked: asked, scroll: &scroll, watching: openedAsks.cardRefs.map(latestRef(from:)))
+            read, asked: asked, scroll: &scroll,
+            watching: openedAsks.cardRefs.map(latestRef(from:)).filter { !onMatters.contains($0) })
         if let edit = draftEdit, isClosed(edit.ref, in: read) { cancelDraftEdit() }
         // A name he is typing also ends when nothing knows its ask any more.
         if let naming,

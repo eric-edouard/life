@@ -287,6 +287,7 @@ final class LifeStore {
             deliver: {
                 self.matters[id, default: ReadState()].apply($0)
                 ReadState.trim(&self.matters, to: Self.pagesKept, keeping: id)
+                if case .succeeded(let matter, _) = $0 { self.asks.keep(matterChecks: matter.decisions, of: id) }
             }
         ) {
             [self] in
