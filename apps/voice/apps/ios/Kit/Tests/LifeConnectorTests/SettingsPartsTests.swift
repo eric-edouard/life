@@ -77,7 +77,7 @@ import Testing
 /// How Life handles a matter or chat: its own lines, then the broader lines still deciding that reach it.
 @Test func howLifeHandlesASubjectListsItsOwnLinesThenTheBroaderOnes() throws {
     let view = try InstructionsView.parsed(wireText("life/read_instructions.json"))
-    let person = try #require(view.groups.flatMap(\.lines).first { $0.scope.hasPrefix("person:") })
+    let person = try #require(view.groups.flatMap(\.lines).first { !$0.isAll })
     let chat = view.handling(own: ["channel:k1"], reaching: [person.scope])
     #expect(chat.own.isEmpty)
     #expect(chat.broader.contains(person) && chat.broader.contains { $0.isAll })

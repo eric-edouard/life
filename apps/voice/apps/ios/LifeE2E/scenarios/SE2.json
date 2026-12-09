@@ -7,14 +7,14 @@
     {
       "reads": {
         "change_design": "wire/life/design-catalog.json",
-        "change_directory_entry": "e2e/read_settings_complete.json",
-        "open_mac_step": "e2e/read_settings_complete.json",
+        "change_directory_entry": "e2e/read_settings_paired.json",
+        "open_mac_step": "e2e/read_settings_paired.json",
         "read_design_catalog": "wire/life/design-catalog.json",
         "read_instructions": "wire/life/read_instructions.json",
         "read_registered_agents": "wire/life/read_registered_agents.json",
-        "read_settings": "e2e/read_settings_complete.json",
+        "read_settings": "e2e/read_settings_paired.json",
         "read_thread": "wire/life/read_thread.json",
-        "revoke_paired_app": "e2e/read_settings_complete.json"
+        "revoke_paired_app": "e2e/read_settings_paired.json"
       }
     }
   ],

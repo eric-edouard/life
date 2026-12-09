@@ -1,0 +1,199 @@
+{
+  "agentPostRepos": ["example/notes", "example/site"],
+  "macSteps": [
+    {
+      "label": "Pair an app",
+      "caption": "Shows a code to connect another phone or app",
+      "id": "pair",
+      "section": "devicesAndPairing",
+      "status": "needed"
+    },
+    {
+      "label": "Web address",
+      "caption": "Lets you reach Life from anywhere",
+      "id": "reach",
+      "section": "devicesAndPairing",
+      "status": "needed"
+    },
+    {
+      "label": "Backup setup",
+      "caption": "Keeps an encrypted copy of your memory",
+      "id": "backup",
+      "section": "mac",
+      "status": "broken"
+    },
+    {
+      "label": "Full Disk Access",
+      "caption": "Reads your Messages, Notes, Mail, and WhatsApp",
+      "id": "permission:full_disk_access",
+      "section": "mac",
+      "status": "needed"
+    },
+    {
+      "label": "Accessibility",
+      "caption": "Lets Life react, reply, and edit in Messages",
+      "id": "permission:accessibility",
+      "section": "mac",
+      "status": "needed"
+    },
+    {
+      "label": "Calendars",
+      "caption": "Reads your schedule and saves appointments",
+      "id": "permission:calendars",
+      "section": "mac",
+      "status": "needed"
+    },
+    {
+      "label": "Contacts",
+      "caption": "Matches phone numbers and emails to people",
+      "id": "permission:contacts",
+      "section": "mac",
+      "status": "needed"
+    },
+    {
+      "label": "Photos",
+      "caption": "Lets Life describe photos for your memory",
+      "id": "permission:photos",
+      "section": "mac",
+      "status": "needed"
+    }
+  ],
+  "macStepWords": {
+    "button": "On your Mac",
+    "buttonCaption": "Opens on your Mac",
+    "statuses": {
+      "done": "Done",
+      "needed": "Not set up",
+      "waiting": "Waiting for your Mac",
+      "broken": "Stopped working"
+    }
+  },
+  "pairedApps": [
+    { "client": "client-phone", "name": "Life for iPhone", "isPhone": true },
+    {
+      "client": "client-desk",
+      "name": "Claude Code",
+      "agent": "agt_000000000001",
+      "isPhone": false
+    }
+  ],
+  "profile": {
+    "about": "The owner, in tests.",
+    "called": "Test",
+    "goals": [
+      { "number": 1, "projects": [], "text": "Be well." },
+      { "number": 2, "projects": [], "text": "Ship the garden plan." }
+    ],
+    "languages": ["en", "fr"],
+    "mayKeep": "Keep work and family; skip health details."
+  },
+  "sections": [
+    { "id": "appearance", "title": "Appearance" },
+    { "id": "agents", "title": "Agents" },
+    { "id": "profile", "title": "Profile" },
+    { "id": "devicesAndPairing", "title": "Devices and pairing" },
+    { "id": "mac", "title": "Mac" }
+  ],
+  "settings": [
+    {
+      "control": { "kind": "switch" },
+      "default": false,
+      "info": {
+        "default": "Off, so Life builds only your core memory and matters until you turn this on.",
+        "effect": "Turn on to keep your views and health notes updated on your pages. Turn off to stop updating those sections without deleting your memory.",
+        "note": "Sends memory context to your AI provider and uses extra AI quota.",
+        "title": "About me",
+        "what": "Adds Views and Health sections about you to people pages built from your memory."
+      },
+      "isChanged": false,
+      "key": "personal.aboutMe",
+      "label": "About me",
+      "section": "profile",
+      "value": false
+    },
+    {
+      "control": { "kind": "switch" },
+      "default": false,
+      "info": {
+        "default": "Off, keeping people pages focused on facts and events until you turn this on.",
+        "effect": "Turn on to add personality and recurring patterns to people pages. Turn off to stop updating them without deleting your memory.",
+        "note": "Sends memory context to your AI provider and uses extra AI quota.",
+        "title": "Personas",
+        "what": "Lets Life write what each person is like and what patterns repeat between you and them."
+      },
+      "isChanged": false,
+      "key": "personal.personas",
+      "label": "Personas",
+      "section": "profile",
+      "value": false
+    },
+    {
+      "control": { "kind": "switch" },
+      "default": false,
+      "info": {
+        "default": "Off, so Life skips relationship summaries until you turn this on.",
+        "effect": "Turn on to keep a running summary of where things stand with close contacts. Turn off to stop updating it without deleting your memory.",
+        "note": "Sends memory context to your AI provider and uses extra AI quota.",
+        "title": "Relationships",
+        "what": "Adds a Between us section to the pages of people close to you."
+      },
+      "isChanged": false,
+      "key": "personal.relationships",
+      "label": "Relationships",
+      "section": "profile",
+      "value": false
+    },
+    {
+      "caption": "Starting month, or off",
+      "control": { "kind": "page" },
+      "default": null,
+      "info": {
+        "default": "Off, so Life writes no monthly histories until you pick a starting month.",
+        "effect": "Pick a starting month to build month by month timelines from then onward, or set it to Off to stop nightly updates without deleting your memory.",
+        "note": "Sends memory context to your AI provider and uses extra AI quota.",
+        "title": "Monthly histories",
+        "what": "Sets the starting month from which Life writes a monthly history each night for everyone who has a page."
+      },
+      "isChanged": false,
+      "key": "personal.histories",
+      "label": "Monthly histories",
+      "section": "profile",
+      "value": null
+    },
+    {
+      "caption": "Turning off disconnects your phone until turned back on from your Mac",
+      "control": { "kind": "switch" },
+      "default": true,
+      "info": {
+        "default": "On, so your iPhone can reach Life whenever your Mac is awake.",
+        "effect": "Turning it off immediately cuts off all phones and paired apps until you re-enable it directly on your Mac.",
+        "title": "Connector",
+        "what": "The server on your Mac that lets this phone and paired apps talk to Life."
+      },
+      "isChanged": false,
+      "key": "connector",
+      "label": "Connector",
+      "rules": ["typed", "confirm"],
+      "section": "devicesAndPairing",
+      "value": true
+    },
+    {
+      "control": { "kind": "text" },
+      "default": null,
+      "info": {
+        "default": "Off, keeping Life reachable only on your local network until you set up the tunnel.",
+        "effect": "When on, an encrypted tunnel keeps Ask Life, cards, and sync working anywhere. Turn off to allow local network access only.",
+        "note": "Turning on needs your Mac. Traffic stays end-to-end encrypted.",
+        "title": "Remote access",
+        "what": "Lets your phone reach Life on your Mac when you are away from home Wi-Fi."
+      },
+      "isChanged": true,
+      "key": "connector.origin",
+      "label": "Remote access",
+      "macStep": { "id": "reach", "status": "needed" },
+      "rules": ["leaves"],
+      "section": "devicesAndPairing",
+      "value": "https://life.example.test"
+    }
+  ]
+}
