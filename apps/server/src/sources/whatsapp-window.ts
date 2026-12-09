@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { byInstant } from "../core/clock";
 import type { Row } from "./archived";
 
 /** A WhatsApp archive row as `whatsappReadSqlOf` and `readWhatsappPage` give it. */
@@ -143,8 +144,10 @@ export function readWhatsappPage(
   });
   return combined
     .sort((a, b) => {
+      const left = String(a.id);
+      const right = String(b.id);
       const order =
-        a.at.localeCompare(b.at) || String(a.id).localeCompare(String(b.id));
+        byInstant(a.at, b.at) || Number(left > right) - Number(left < right);
       return isBefore ? -order : order;
     })
     .slice(0, limit);

@@ -233,7 +233,6 @@ test("settings-external-write: same-size in-place edits and repeated corrupt rea
   }
 });
 
-
 test("his read receipts switch is read again once settings.json is rewritten", () => {
   const before = readSettings().messaging;
   try {

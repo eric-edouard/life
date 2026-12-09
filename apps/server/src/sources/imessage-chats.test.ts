@@ -338,3 +338,22 @@ test("imessage-indexed-cursor: same-nanosecond pages across SMS and iMessage use
   expect(reads.readThrough([BEN]).get(BEN)?.unread).toBe(2);
   db.close();
 });
+
+test("page-merge-binary-order: mixed-case ids tied across iMessage and SMS page in SQLite order", () => {
+  const { add, reads } = setUp();
+  add("Z", 1, "upper");
+  add("a", 1, "lower", {}, 2);
+  add("B", 1, "earlier upper");
+  const seen: string[] = [];
+  let before: { at: string; id: string } | undefined;
+  for (let i = 0; i < 3; i += 1) {
+    const [row] = reads.page(BEN, { before }, 1);
+    if (!row) {
+      throw new Error("missing page row");
+    }
+    seen.push(row.id);
+    before = { at: row.at, id: row.id };
+  }
+  expect(seen).toEqual([id("a"), id("Z"), id("B")]);
+  expect(reads.chatList(new Date(0))[0]?.lastIncoming?.id).toBe(id("a"));
+});

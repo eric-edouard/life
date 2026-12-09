@@ -353,7 +353,7 @@ function readSide(db: Database, chat: string, side: PageSide) {
   const compare = (a: Row, b: Row) => {
     const order =
       Number(a.date > b.date) - Number(a.date < b.date) ||
-      a.guid.localeCompare(b.guid);
+      Number(a.guid > b.guid) - Number(a.guid < b.guid);
     return isBefore ? -order : order;
   };
   const rows = [
@@ -397,7 +397,7 @@ function newestIn(
     .sort(
       (a, b) =>
         Number(a.date < b.date) - Number(a.date > b.date) ||
-        b.guid.localeCompare(a.guid)
+        Number(b.guid > a.guid) - Number(b.guid < a.guid)
     )[0];
 }
 

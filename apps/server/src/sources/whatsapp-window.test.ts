@@ -181,3 +181,24 @@ test("a before page in a big group ranks only the rows above its lower bound, an
   expect(page).toEqual(oldPage(db, [GROUP], 20, before));
   expect(page[0]).toMatchObject({ id: "M09989", text: "edit 99" });
 });
+
+test("page-merge-binary-order: mixed-case ids tied across WhatsApp keys page in SQLite order", () => {
+  const { add, db } = archive();
+  add(BEN, "Z", 0, "upper");
+  add(BEN_LID, "a", 0, "lower");
+  add(BEN, "B", 0, "earlier upper");
+  const seen: string[] = [];
+  let cursor: { at: string; id: string } | undefined;
+  for (let i = 0; i < 3; i += 1) {
+    const [row] = readWhatsappPage(db, [BEN, BEN_LID], 1, {
+      cursor,
+      direction: "before",
+    });
+    if (!row) {
+      throw new Error("missing page row");
+    }
+    seen.push(String(row.id));
+    cursor = { at: row.at, id: String(row.id) };
+  }
+  expect(seen).toEqual(["a", "Z", "B"]);
+});
