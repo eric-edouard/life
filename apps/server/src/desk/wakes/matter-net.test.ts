@@ -1,5 +1,5 @@
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, MIN } from "../../core/clock";
@@ -255,6 +255,7 @@ test("a closing matter ends a handed-out agent as over while his own keeps going
 test("assignment-on-missing-matter-closes: an open assignment whose matter is absent from the log closes with an explicit outcome", async () => {
   const missing = "matter_00000000dead";
   const { agent, desk } = setup(missing);
+  openLoggedMatter(MATTER_A);
   const asgId = asgOf(desk, agent);
   expect(hasLiveMatterLease(desk.db, missing)).toBe(true);
   await endAgentsOnOverMatters(desk);
@@ -267,6 +268,32 @@ test("assignment-on-missing-matter-closes: an open assignment whose matter is ab
     .get(asgId);
   expect(closedAsg?.outcome).toBe(MATTER_MISSING_OUTCOME);
 });
+
+// Regression case: missing-matter-log-closes-nothing
+for (const unavailable of ["absent", "unreadable"] as const) {
+  test(`missing-matter-log-closes-nothing: ${unavailable} log preserves assignments and leases`, async () => {
+    const missing = "matter_00000000dead";
+    const { agent, desk } = setup(missing);
+    openLoggedMatter(MATTER_A);
+    // Warm the index before losing access to the source of truth.
+    expect(readMatterByIdIndexed(MATTER_A)).toBeDefined();
+    if (unavailable === "absent") {
+      rmSync(MATTER_LOG);
+    } else {
+      chmodSync(MATTER_LOG, 0);
+    }
+    try {
+      await endAgentsOnOverMatters(desk);
+      expect(agentOf(desk.db, agent)?.status).toBe("active");
+      expect(currentAssignmentOf(desk.db, agent)?.outcome).toBeNull();
+      expect(hasLiveMatterLease(desk.db, missing)).toBe(true);
+    } finally {
+      if (unavailable === "unreadable") {
+        chmodSync(MATTER_LOG, 0o600);
+      }
+    }
+  });
+}
 
 test("an open assignment on a merged matter follows the merge map: stays open while target is open, closes once target closes", async () => {
   const target = "matter_00000000e002";

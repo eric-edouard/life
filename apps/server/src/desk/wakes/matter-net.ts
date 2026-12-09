@@ -1,3 +1,4 @@
+import { accessSync, constants } from "node:fs";
 import { openAssignments } from "../../desk-store/desk-read";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import {
@@ -8,7 +9,7 @@ import {
   readMatterByIdIndexed,
   readMergedInto,
 } from "../../memory/matters/matter-index";
-import { deletionsNow } from "../../memory/memory-files";
+import { deletionsNow, MATTER_LOG } from "../../memory/memory-files";
 import type { MatterNow } from "../../records/matter-event";
 import type { OpenedBy } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
@@ -52,14 +53,21 @@ export const matterEndOutcomeOf = (
 };
 
 /**
- * The open matter assignments to close on their matter, each with its outcome (`matterEndOutcomeOf`): resolves merged
- * matter ids through `readMergedInto` and reads each matter from the index (`readMatterByIdIndexed`).
+ * The open matter assignments to close on their matter, each with its outcome (`matterEndOutcomeOf`). Nothing closes
+ * when the log is absent or unreadable. Resolves merged ids through `readMergedInto` and reads each matter from the
+ * index (`readMatterByIdIndexed`).
  */
 export function matterEndsOf(desk: Desk): MatterEnd[] {
   const onMatters = openAssignments(desk.db).filter(
     (a): a is typeof a & { matter_id: string } => a.matter_id !== null
   );
   if (onMatters.length === 0) {
+    return [];
+  }
+  // An unavailable log cannot prove any assignment's matter is missing.
+  try {
+    accessSync(MATTER_LOG, constants.R_OK);
+  } catch {
     return [];
   }
   const d = deletionsNow();

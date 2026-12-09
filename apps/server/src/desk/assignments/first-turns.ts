@@ -1,5 +1,6 @@
 import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
 import { instructionsFor, modeOf } from "../../memory/instructions";
+import { matterSubjectOf } from "../../memory/matters/matter-filter";
 import {
   readMatterByIdIndexed,
   readMergedInto,
@@ -19,23 +20,7 @@ export const firstTurnOf = (
   }
   const id = s.matter_id ? readMergedInto()(s.matter_id) : undefined;
   const m = id ? readMatterByIdIndexed(id) : undefined;
-  const of = m
-    ? {
-        channels: [
-          ...new Set([
-            ...(m.sources ?? [m.primary]).flatMap((src) =>
-              src.channel ? [src.channel] : []
-            ),
-            ...(m.watch?.triggers.flatMap((e) =>
-              e.from_me && e.chat ? [e.chat] : []
-            ) ?? []),
-          ]),
-        ],
-        matter: m.id,
-        people: m.people,
-        projects: m.projects,
-      }
-    : { matter: id };
+  const of = m ? matterSubjectOf(m) : { matter: id };
   const mode = modeOf(instructionsFor(of));
   return briefText("first-turn.v2", [s.opened_by, mode]);
 };
