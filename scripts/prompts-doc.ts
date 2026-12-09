@@ -421,7 +421,7 @@ const readShownWords = (
       )
     );
     return (text: string) =>
-      new RegExp(`\\.${key}\\b`).test(text) ||
+      new RegExp(`\\bREADS\\.${key}\\b`).test(text) ||
       aliases.some((a) => uses(a, text));
   };
   return new Map(
