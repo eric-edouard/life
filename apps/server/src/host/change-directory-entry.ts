@@ -22,6 +22,7 @@ import { writeWhole } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
 import { recordOwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
+import { settings } from "../core/settings";
 import { commitMemory } from "../memory/memory-files";
 import {
   ABOUT,
@@ -43,6 +44,7 @@ import {
   Project,
 } from "../records/truth";
 import { listRow } from "./init";
+import { reconcileVoiceSwitches } from "./voice-switches";
 
 // Changes his directory (docs/glossary.md: his people, organizations, projects, areas and goals, in truth/) by his own
 // words, through the connector's `change_directory_entry`, his card's tap (`addDirectoryEntryByHisWord`,
@@ -275,11 +277,7 @@ function withGoal(me: string, text: string, number?: number) {
   const starts = goalStartsOf(lines, goals);
   if (number) {
     const start = starts[number - 1] ?? refuse(`there is no goal ${number}.`);
-    lines.splice(
-      start,
-      (starts[number] ?? goals.end) - start,
-      `${number}. ${body}`
-    );
+    lines.splice(start, 1, `${number}. ${body}`);
   } else {
     lines.splice(goals.end, 0, `${starts.length + 1}. ${body}`);
   }
@@ -663,11 +661,22 @@ async function apply(a: Change) {
     ref: `truth/${path}`,
     what,
   });
+  let committed = true;
   try {
     await commitMemory(["truth"], `Truth, by his words: ${what}\n\n${a.said}`);
   } catch {
     // Written is done: git may be busy (the night holds its index); the night's run commits truth/ too.
-    return `Done: ${what}; committed with the night's run.`;
+    committed = false;
   }
-  return `Done: ${what}.`;
+  if (
+    a.kind === "person" &&
+    a.id === ME &&
+    a.languages &&
+    !settings().voice?.transcriber
+  ) {
+    await reconcileVoiceSwitches(settings(), { tries: 1 });
+  }
+  return committed
+    ? `Done: ${what}.`
+    : `Done: ${what}; committed with the night's run.`;
 }

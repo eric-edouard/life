@@ -28,7 +28,6 @@ import {
 import { createStepsUI, runFlowSteps, stepAnswerOf } from "./setup-steps.js";
 
 // MARK: - The supervisor
-
 /** A helper command (`runCommand`); a page it opened in his browser (`open: <url>`) is drawn at once: the supervisor
  * opened it there, and the step says so. */
 const command = (args, input, onLine) =>
@@ -39,7 +38,6 @@ const command = (args, input, onLine) =>
     }
     onLine?.(line);
   });
-
 /** The whole state a fresh look gives: what `life app` and `life settings` answer (`/app`, `/settings`: read in the page's
  * own process), and the integrations. */
 async function readState() {
@@ -102,7 +100,6 @@ const STEPS_UI = createStepsUI({
   S,
   sources,
 });
-
 /** The one cream answer at the foot, or none while the step has nothing to answer. */
 const answer = () =>
   stepAnswerOf(stepNow(), {
@@ -113,7 +110,6 @@ const answer = () =>
     S,
     sources,
   });
-
 /** What the page shows: the step, Back, the dots and the one answer. */
 function draw() {
   const now = snapshot();
@@ -147,14 +143,12 @@ function draw() {
     showQR();
   }
 }
-
 /** The state as one string: what a redraw depends on, so a poll that changed nothing keeps his focus and his scroll. */
 function snapshot() {
   return JSON.stringify(S, (key, value) =>
     key === "drawn" || typeof value === "function" ? undefined : value
   );
 }
-
 /** Every control of the step it draws: each a tap on one command or one answer. */
 function wire() {
   const body = document.getElementById("body");
@@ -240,6 +234,12 @@ function tap(el) {
     S.far = el.dataset.far;
     draw();
   } else if (el.dataset.lang) {
+    if (
+      S.langs[el.dataset.lang] &&
+      Object.values(S.langs).filter(Boolean).length === 1
+    ) {
+      return;
+    }
     S.langs[el.dataset.lang] = !S.langs[el.dataset.lang];
     draw();
   } else if (el.dataset.retry) {
@@ -270,7 +270,6 @@ document.addEventListener("click", (event) => {
     go(-1);
   }
 });
-
 /** The foot's one answer, by the step it is on. */
 async function answered() {
   const id = stepNow();
@@ -316,7 +315,6 @@ async function answered() {
     default:
   }
 }
-
 /** A ticked source's row, only while it is off: a row that is on shows ticked and stays. */
 function toggleSource(id) {
   const x = integrationWithId(id);
@@ -326,7 +324,6 @@ function toggleSource(id) {
   S.picked[id] = !S.picked[id];
   draw();
 }
-
 /** "Connect": Google's consent first, then every other ticked row becomes a source the helper reads. */
 async function connectAll() {
   const on = sources().filter((x) => S.picked[x.id] && x.state === "off");
@@ -358,7 +355,6 @@ async function connectAll() {
   await readState();
   draw();
 }
-
 /** Signs in one more Google account after the first is connected. */
 async function connectAnotherGoogle() {
   const address = S.extraGoogle.trim();
@@ -378,7 +374,6 @@ async function connectAnotherGoogle() {
   await readState();
   draw();
 }
-
 /** One setting changed through the helper's gate, which keeps its defaults; what it said when it refused is kept for the step that asked. */
 async function writeSetting(key, value) {
   const wrote = await command([
@@ -398,7 +393,6 @@ async function writeSetting(key, value) {
   S.saveWhy = "";
   return true;
 }
-
 /** "How far back" answered: the day he picked goes into the settings, which the night reads from there on. */
 async function readFrom() {
   const from = picked()?.from;
@@ -412,17 +406,23 @@ async function readFrom() {
   go(1);
 }
 
-/** The languages answered: voice starts here with ElevenLabs (`voice start`, the scribe mode), and voice becomes a source. */
 async function startVoice() {
-  await command(["voice", "start"]);
-  await command(["voice", "language-mode", "scribe"]);
+  S.saveWhy = "";
+  const saved = await command([
+    "setup-languages",
+    JSON.stringify(Object.keys(S.langs).filter((name) => S.langs[name])),
+  ]);
+  if (saved.code !== 0) {
+    S.saveWhy = saved.err || "Life could not save that.";
+    draw();
+    return;
+  }
   const listed = S.settings.sources ?? [];
   if (!listed.includes("voice")) {
     await writeSetting("sources", [...listed, "voice"]);
   }
   go(1);
 }
-
 /** Where a cloud copy could go (`backup folders`), the first one picked. */
 async function readFolders() {
   const out = await command(["backup", "folders"]);
@@ -432,7 +432,6 @@ async function readFolders() {
   }
   draw();
 }
-
 /** "Back up here": the helper mints the key and prints it once; that key is the page's whole body until he saved it. */
 async function startBackup() {
   if (!S.folder) {
@@ -452,7 +451,6 @@ async function startBackup() {
 }
 
 // MARK: - The flows (lines that tick themselves)
-
 /** Runs a flow from its current line: each line once, in order, and a failed line stops it until its fix runs it again. */
 async function runFlow(id) {
   await runFlowSteps(S.flows[id], {
@@ -475,13 +473,11 @@ async function runFlow(id) {
     },
   });
 }
-
 /** Opens `page` in his browser: a flow's sign-in or payment, where his passwords and 1Password are. */
 function openPage(page) {
   S.openedUrl = page;
   window.open(page, "_blank", "noreferrer");
 }
-
 /** Waits for `test` to hold, reading again every 3 seconds: the credits' balance, then DeepSeek's first word. */
 async function waitFor(test, seconds) {
   for (let waited = 0; waited < seconds; waited += 3) {
@@ -493,7 +489,6 @@ async function waitFor(test, seconds) {
   }
   return false;
 }
-
 /** Step 3's lines, in the design's order: Claude found or installed and signed in, then OpenRouter's key, its credits and
  * a first word with DeepSeek. A failed line stops the flow until its fix runs it again. */
 function aiLines(choice) {
@@ -555,7 +550,6 @@ function aiLines(choice) {
   }
   return lines;
 }
-
 /** He picked how Life thinks: the flow's lines, then the command it starts with. A tap while the flow runs changes nothing. */
 function pickAI(choice) {
   if (S.flows.ai?.running === true) {
@@ -572,7 +566,6 @@ function pickAI(choice) {
   };
   runFlow("ai");
 }
-
 /** "Set up ElevenLabs": their API keys page in his browser, then the field where he pastes his key. */
 function startVoiceFlow() {
   S.flows.voice = {
@@ -594,7 +587,6 @@ function startVoiceFlow() {
   };
   runFlow("voice");
 }
-
 /** The Save chip under the key field: voice keeps the key (`voice key elevenLabsKey`, on stdin, never an argument). */
 async function saveElevenKey() {
   const saved = await command(["voice", "key", "elevenLabsKey"], S.elevenKey);
@@ -608,7 +600,6 @@ async function saveElevenKey() {
   await readVoiceKey();
   draw();
 }
-
 /** What voice says of itself (`life voice status`): its ElevenLabs key is set when it says so. */
 async function readVoiceKey() {
   const out = await command(["voice", "status"]);
@@ -628,7 +619,6 @@ async function readVoiceKey() {
 }
 
 // MARK: - His phone
-
 /** Validates and saves a remote HTTPS connector origin so the phone QR becomes reachable. */
 async function saveOrigin() {
   const raw = S.origin.trim();
@@ -675,7 +665,6 @@ function enterPhone() {
   S.origin = S.settings?.connector?.origin ?? "";
   draw();
 }
-
 /** A fresh pairing link (`pair --link`) on his tap: its QR, the code in it, and gone after its 5 minutes. */
 async function showCode() {
   const problem = phoneOriginProblem();
@@ -705,7 +694,6 @@ function hideCode() {
   S.code = "";
   draw();
 }
-
 /** The QR itself, drawn by the page's own server (`GET /qr`, behind the key): creams between the squares. */
 async function showQR() {
   /** @type {HTMLElement | null} */
@@ -720,7 +708,6 @@ async function showQR() {
     box.innerHTML = await reply.text();
   }
 }
-
 /** The phone step ends the setup: the page says it is done, and tries to close itself. */
 function watchPhone() {
   if (stepNow() !== "phone" || S.pairedAtEntry || S.paired) {
@@ -743,7 +730,6 @@ function watchPhone() {
 }
 
 // MARK: - Reading again, and starting
-
 /** The window opened: what this PC is, drawn at once, then the helper's answers, and a read every 3 seconds after. */
 async function start() {
   const [computer, drawnMark] = await Promise.all([
@@ -763,14 +749,12 @@ async function start() {
   draw();
   poll();
 }
-
 /** The state again, one read after another, so a slow read never stacks up behind another. */
 async function poll() {
   await readState();
   draw();
   setTimeout(poll, 3000);
 }
-
 /** The key and the step from the page's own address (`/#<key>&step=phone`), then neither in the address bar. */
 function takeAddress() {
   const parts = location.hash.slice(1).split("&").filter(Boolean);

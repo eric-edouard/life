@@ -26,7 +26,7 @@ first, one change at a time across processes (`oneAtATimeAcross`). Its doors:
   (`addOrganizationPersonByHisWord`, life#874)
 - the main session's `change_directory_entry`, `said` found in his words of that ask (`hisWordsIn`)
 - `bun life change-directory-entry '<json>'`, run by his own sessions on his words, never by another desk agent (a
-  rule of the brief, not the send guard).
+  CLI and send-guard refusal via `OWNER_WRITES`).
 
 Models return JSON that zod validates; every quote is checked against its source (`memory/quote-check.ts`).
 

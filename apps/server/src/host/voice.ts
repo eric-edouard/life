@@ -36,10 +36,10 @@ import {
   VOICE_URL,
 } from "../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "./backup";
-import { isCapableHere, LANGUAGE_MODES } from "./computer";
+import { isCapableHere } from "./computer";
 import { connector, connectorOrigin } from "./http/http";
 import type { MacLinkAddress } from "./http/mac-link";
-import { reconcileVoiceSwitches, setLanguageMode } from "./voice-switches";
+import { reconcileVoiceSwitches } from "./voice-switches";
 
 // Voice: the pendant pipeline's processes on this Mac (its server, the Mac helper, speaker recognition, the embedder),
 // each a launchd job Life's helper installs (`voiceStart`), so a Life crash, quit or update never stops them: the server
@@ -675,7 +675,7 @@ export function recordingsLineOf(verb: string, code: number, stdout: string) {
     : { line: `The ${verb} failed: ${result.error ?? stopped}`, ok: false };
 }
 
-const USAGE = `usage: life voice start [--refresh] | stop | status | key <${OWNER_KEYS.join("|")}> (value on stdin) | language-mode <${LANGUAGE_MODES.join("|")}> | backup-password | sign-in-chatgpt | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;
+const USAGE = `usage: life voice start [--refresh] | stop | status | key <${OWNER_KEYS.join("|")}> (value on stdin) | backup-password | sign-in-chatgpt | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;
 
 /** `voice start`; `--refresh` (Life.app's launch): only jobs already written, then reconciles voice's switches. */
 async function startCommand(refresh: boolean) {
@@ -715,12 +715,6 @@ export async function voiceCommand(args: string[]) {
     setVoiceKey(arg, await Bun.stdin.text());
     await voiceStart();
     return 0;
-  }
-  if (
-    verb === "language-mode" &&
-    (LANGUAGE_MODES as readonly string[]).includes(arg)
-  ) {
-    return await setLanguageMode(arg);
   }
   if (verb === "backup-password") {
     const target = await readBackupTarget();

@@ -39,11 +39,14 @@ export const AGENT_POST_SIGNATURE =
 export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   agents: ["change"],
   ask: true,
+  "change-directory-entry": true,
   "chat-marks": true,
+  design: ["set", "reset-all", "undo", "save", "publish"],
   instructions: ["add", "replace", "end", "delete"],
   pair: ["revoke"],
   "send-guard": ["repos"],
   settings: ["set", "reset", "mac-step"],
+  "setup-languages": true,
 };
 
 /**

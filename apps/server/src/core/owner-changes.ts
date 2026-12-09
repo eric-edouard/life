@@ -5,9 +5,9 @@ import { appendJsonl, readAppended } from "./files";
 import { LIFE_STATE_DIR } from "./paths";
 
 // The owner changes (`owner-changes.jsonl` in the state folder): each change to his settings, his directory, his chat
-// marks, his paired apps or the repos his agents may post to, and each chat act of his, with the words or tap of his
+// marks, his design basics, his paired apps or the repos his agents may post to, and each chat act of his, with the words or tap of his
 // that allowed it, one line per change, never rewritten. Written only inside their one writer each (`changeSetting`,
-// `changeDirectoryEntry`, `changeChatMarks`, `actInChatByHisWord`, `revokePairedApp`, `changeAgentPostRepos`; his
+// `changeDirectoryEntry`, `designCatalogAt().change`, `changeChatMarks`, `actInChatByHisWord`, `revokePairedApp`, `changeAgentPostRepos`; his
 // phone's settings, which his phone applies, at the main session's door); read by the action log. None of them keeps
 // any other record of the words.
 
@@ -31,6 +31,7 @@ export const OwnerChange = z
   .object({
     act: z.enum([
       "setting",
+      "design",
       "directory",
       "chat-marks",
       "chat-act",
@@ -53,9 +54,10 @@ export type OwnerChange = z.infer<typeof OwnerChange>;
 
 /** Appends one change, stamped now. */
 export const recordOwnerChange = (
-  c: Omit<OwnerChange, "at" | "schemaVersion">
+  c: Omit<OwnerChange, "at" | "schemaVersion">,
+  state = LIFE_STATE_DIR
 ) =>
-  appendJsonl(OWNER_CHANGES, OwnerChange, [
+  appendJsonl(join(state, "owner-changes.jsonl"), OwnerChange, [
     { ...c, at: clock().toISOString(), schemaVersion: 1 },
   ]);
 

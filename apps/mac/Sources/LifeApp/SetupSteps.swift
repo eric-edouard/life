@@ -126,6 +126,9 @@ struct LangsStep: View {
         }
       }
       Part(at: 3) { eleven }
+      if let why = setup.languageWhy {
+        Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
+      }
     }
     .task(id: [setup.mac.map { String($0.capable) } ?? ""] + setup.langs.sorted()) {
       await setup.readLanguageMode()

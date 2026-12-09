@@ -24,7 +24,7 @@ export const LOCAL_LANGUAGES = [
 export const ROUTED_LANGUAGES = ["Thai"] as const;
 
 /** Voice's language modes, its `transcriber` switch (`apps/voice/apps/server/openapi.json`, `Switches`). */
-export const LANGUAGE_MODES = ["scribe", "speech", "local"] as const;
+const LANGUAGE_MODES = ["scribe", "speech", "local"] as const;
 export type LanguageMode = (typeof LANGUAGE_MODES)[number];
 
 const codesOf = (names: readonly string[]) =>
@@ -185,9 +185,13 @@ export function setupLanguageModeOf(
   names: readonly string[],
   capable: boolean
 ): LanguageMode {
-  const codes = names.map(languageCodeOf);
+  const codes = setupLanguageCodesOf(names);
   return automaticTranscriberOf(
     codes.every((code) => code !== undefined) ? codes : undefined,
     capable
   );
 }
+
+/** Setup labels resolved to real language codes; Other remains unspecified. */
+export const setupLanguageCodesOf = (names: readonly string[]) =>
+  names.map(languageCodeOf);

@@ -1,11 +1,13 @@
 import { isMeasuredCopy } from "../core/clock";
 import { type Settings, settings } from "../core/settings";
+import { readOwnerLanguages } from "../memory/languages";
 import {
   voiceServerMissing,
   writeVoiceServer,
 } from "../sources/voice-server/voice-server-call";
+import { automaticTranscriberOf } from "./computer";
 
-// Syncs Life's settings that voice follows (`engine`, `voice.transcriber`, and setup's `language-mode`) to the voice
+// Syncs Life's settings that voice follows (`engine`, `voice.transcriber`, and owner languages) to the voice
 // server's `PUT /switches` endpoint.
 
 /** Voice's engines: voice follows Life's `engine` when it is one of them. */
@@ -36,7 +38,7 @@ async function writeVoiceSwitches(
 }
 
 /**
- * Reconciles voice's `engine` (and any pinned `voice.transcriber`) from `current` settings, best-effort: never throws
+ * Reconciles voice's `engine` and the pinned or automatic transcriber from `current` settings, best-effort: never throws
  * when voice is not set up or not answering (called after `engine` changes and when voice starts).
  */
 export async function reconcileVoiceSwitches(
@@ -47,25 +49,16 @@ export async function reconcileVoiceSwitches(
     return false;
   }
   const engine = current.engine ?? "claude";
+  const languages = readOwnerLanguages();
+  const transcriber =
+    current.voice?.transcriber ??
+    (languages?.length ? automaticTranscriberOf(languages) : undefined);
   const body: Record<string, unknown> = {
     ...(VOICE_ENGINES.has(engine) && { engine }),
-    ...(current.voice?.transcriber && {
-      transcriber: current.voice.transcriber,
-    }),
+    ...(transcriber && { transcriber }),
   };
   return (
     Object.keys(body).length > 0 &&
     (await writeVoiceSwitches(body, opts)) === undefined
   );
-}
-
-/** Setup's languages, into voice's own switch through its REST contract; voice has just started, so it retries briefly. */
-export async function setLanguageMode(mode: string) {
-  const err = await writeVoiceSwitches({ transcriber: mode });
-  if (err) {
-    console.error(`voice: ${err.message}`);
-    return 1;
-  }
-  console.log(`voice: language mode ${mode}`);
-  return 0;
 }

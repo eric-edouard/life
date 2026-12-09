@@ -619,7 +619,7 @@ function readStarted(name = "started") {
   ) as { stages: { stage: string }[] };
 }
 
-test("a new matter's Start the desk did not start: the result says where it stopped, the card stays, and his next tap starts again", async () => {
+test("registered-agent-goal-kept: a new matter's Start the desk did not start: the result says where it stopped, the card stays, and his next tap starts again", async () => {
   const newMatter = asInbox({
     group: "new matter",
     matter: { id: "matter_000000000008", name: "Frame the photo" },
@@ -644,7 +644,9 @@ test("a new matter's Start the desk did not start: the result says where it stop
     .mockResolvedValueOnce(readStarted("not_started") as never)
     .mockResolvedValueOnce(readStarted() as never);
   try {
-    const refused = await call(newMatter.ref, ["start"], "tap-1").result;
+    const first = call(newMatter.ref, ["start"], "tap-1");
+    const refused = await first.result;
+    expect(first.steps[0]?.plan).not.toContain("goal_saved");
     expect(refused).toMatchObject({
       start: { failed: { stage: "desk_accepted" }, state: "not_started" },
     });

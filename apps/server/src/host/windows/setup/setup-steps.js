@@ -267,7 +267,7 @@ export function createStepsUI(ctx) {
         : S.flows.voice
           ? `${flowLines(S, "voice")}${S.flows.voice.done ? `<div class="field"><label for="eleven">Paste your key here</label><input id="eleven" type="password" value="${esc(S.elevenKey)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-save>Save</button><button type="button" class="chip" data-skip>Skip for now</button></div>${whyLine(S.elevenWhy)}` : ""}`
           : `<div class="chips"><button type="button" class="chip" data-eleven>Set up ElevenLabs</button><button type="button" class="chip" data-skip>Skip for now</button></div>`;
-      return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">ElevenLabs hears your voice for this PC.</div><div class="kv"><span>Paid to ElevenLabs</span><b>$0.20 an hour heard</b></div>${key}<div class="priv">Only your recordings go to ElevenLabs, on your account. A few hours a month are free.</div></div>`;
+      return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">ElevenLabs hears your voice for this PC.</div><div class="kv"><span>Paid to ElevenLabs</span><b>$0.20 an hour heard</b></div>${key}<div class="priv">Only your recordings go to ElevenLabs, on your account. A few hours a month are free.</div></div>${whyLine(S.saveWhy)}`;
     },
     phone() {
       const { paired, pairedAtEntry } = S;

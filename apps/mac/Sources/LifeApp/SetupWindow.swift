@@ -127,6 +127,7 @@ final class Setup {
   var isStartingVoice = false
   var elevenKey = ""
   var elevenWhy: String?
+  var languageWhy: String?
   // Step 5: what Life reads.
   var ticked: Set<String> = []
   var say: [String] = []

@@ -180,14 +180,12 @@ test("a repeat of the same start answers with the same agent's stages and starts
   );
 });
 
-test("a start whose words are already his goal writes no second one (the phone's goal-then-start)", async () => {
+test("registered-agent-goal-kept: a start whose words are already his goal writes no second one (the phone's goal-then-start)", async () => {
   const before = goalsSaved().length;
   const { result, steps } = await start(5, hisGoal.text);
   expect(result).toMatchObject({ state: "started" });
-  expect(steps.map((s) => s.step ?? "plan").slice(0, 2)).toEqual([
-    "plan",
-    "goal_saved",
-  ]);
+  expect(steps.some((s) => s.step === "goal_saved")).toBe(false);
+  expect(steps[0]?.plan).not.toContain("goal_saved");
   expect(goalsSaved()).toHaveLength(before);
 });
 

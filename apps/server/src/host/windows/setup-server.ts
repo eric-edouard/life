@@ -13,6 +13,7 @@ import { appAnswer } from "../app-answer";
 import { connectorOrigin, phonePairProblemOf, text } from "../http/http";
 import { keyRefusal, localKey } from "../http/local-key";
 import { integrationsNow } from "../integrations";
+import { parseSetupLanguages } from "../setup-languages";
 import {
   openInBrowser,
   runHelper,
@@ -96,7 +97,6 @@ const WHOLE_COMMANDS = new Set([
   "sign-in claude install",
   "sign-in openrouter",
   "voice key elevenLabsKey",
-  "voice language-mode scribe",
   "voice start",
   "voice status",
 ]);
@@ -156,6 +156,14 @@ export function isSetupCommand(args: readonly string[]): boolean {
     (rest.length === 0 && NO_ARGUMENT_COMMANDS.has(command))
   ) {
     return true;
+  }
+  if (command === "setup-languages" && rest.length === 1) {
+    try {
+      parseSetupLanguages(rest[0] ?? "");
+      return true;
+    } catch {
+      return false;
+    }
   }
   if (command === "init") {
     return isInit(rest);
