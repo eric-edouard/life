@@ -404,8 +404,9 @@ struct MessageFocus<Bar: View>: View {
 
     private func row(_ act: MessageFocusAct) -> some View {
         Button {
-            close()
+            // The act first: a confirmation it opens shows at once, not after the menu's closing animation.
             act.run()
+            close()
         } label: {
             HStack(spacing: Metrics.Spacing.m) {
                 Group { if let mark = act.mark { Glyph(mark, size: Metrics.Chat.badge * 1.25) } }

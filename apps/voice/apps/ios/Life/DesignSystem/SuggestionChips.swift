@@ -23,14 +23,14 @@ struct SuggestionChips: View {
                                     Text(bubbles[0]).font(.heading).lineLimit(1)
                                     if bubbles.count > 1 {
                                         Text("· \(bubbles.count) messages").font(.meta).monospacedDigit()
-                                            .foregroundStyle(Palette.muted).fixedSize()
+                                            .foregroundStyle(.secondary).fixedSize()
                                     }
                                 }
                                 .foregroundStyle(Palette.fg)
                                 .padding(.horizontal, Metrics.Spacing.m)
                                 .frame(maxWidth: Metrics.Chat.thumb)
                                 .frame(minHeight: Metrics.chip)
-                                .glassEffect(.regular.interactive(), in: .capsule)
+                                .glassEffect(.overContent.interactive(), in: .capsule)
                                 .frame(minHeight: Metrics.tapTarget)
                                 .contentShape(.capsule)
                             }
@@ -49,4 +49,10 @@ struct SuggestionChips: View {
             .motion(Motion.rise, value: suggestions)
         }
     }
+}
+
+extension Glass {
+    /// Glass over a chat's messages (its chips, its translation row): tinted with the page, so a photo or sticker under
+    /// it never shows through as a blob or swallows its words.
+    static var overContent: Glass { .regular.tint(Palette.bg.opacity(0.6)) }
 }

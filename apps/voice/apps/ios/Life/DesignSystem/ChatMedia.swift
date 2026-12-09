@@ -186,7 +186,7 @@ extension FileKind {
 
 /// A sticker (D10, §10.4): no bubble, `Metrics.Chat.sticker` square, drawn by its format. An image from its full bytes
 /// (animated by ImageIO), a video sticker as a muted loop, a Lottie one by lottie-ios, each read once; its alt emoji when
-/// the format is unknown or its form fails to load or parse.
+/// the format is unknown or its form fails to load, parse or play.
 struct StickerView: View {
     /// The form the phone asks for, set by the Mac from the file's type.
     let format: Sticker.Format
@@ -239,10 +239,11 @@ struct StickerView: View {
             case .lottie: return .lottie(try LottieAnimation.from(data: try await read(.lottie)))
             case .video:
                 guard let pageID else { return .alt }
-                return .video(
-                    try await PageTempFiles.shared.file(token, named: "sticker.mp4", page: pageID) {
-                        try await read(.playable)
-                    })
+                let url = try await PageTempFiles.shared.file(token, named: "sticker.mp4", page: pageID) {
+                    try await read(.playable)
+                }
+                // One that can't play is its alt, never a video's failure tile cropped to the sticker's box.
+                return try await AVURLAsset(url: url).load(.isPlayable) ? .video(url) : .alt
             case .unknown: return .alt
             }
         } catch {

@@ -30,12 +30,14 @@ struct TranslationRow: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
             HStack(spacing: Metrics.Spacing.s) {
+                // The label takes what's left, so the switch and the chip sit on one trailing edge in every row.
                 Toggle(isOn: $isOn) {
-                    Text("Write in \(from) → \(to)").font(.metaStrong).foregroundStyle(Palette.muted)
+                    Text("Write in \(from) → \(to)").font(.metaStrong).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
-                .fixedSize()
-                Spacer(minLength: 0)
-                if isOn {
+                // Cream marks an on switch, as every switch of the app (`RowSwitch`); never the system's green.
+                .tint(Palette.fg)
+                if isOn, failure == nil {
                     QuietChip("Better wording", isMuted: true, isBusy: isBetterWordingBusy, action: betterWording)
                         .fixedSize()
                         .disabled(!canBetterWord || going.isEmpty || isTranslating || isBetterWordingBusy)
@@ -44,7 +46,8 @@ struct TranslationRow: View {
             if !isOn {
                 EmptyView()
             } else if let failure {
-                Text(failure).font(.meta).foregroundStyle(Palette.flag)
+                // Calm news, not a fault: Send still goes, as typed.
+                Text(failure).font(.meta).foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .appears()
                 ForEach(fixes.indices, id: \.self) { i in
@@ -79,7 +82,7 @@ struct TranslationRow: View {
 
 #Preview("TranslationRow") {
     @Previewable @State var going = ["พรุ่งนี้เจอกันสิบโมงนะ", "เจอกันพรุ่งนี้"]
-    VStack {
+    VStack(spacing: Metrics.Spacing.m) {
         TranslationRow(
             from: "English", to: "Thai", isOn: .constant(true), going: $going, backTranslations: [nil, "See you tomorrow"],
             look: .of("whatsapp"), betterWording: {})

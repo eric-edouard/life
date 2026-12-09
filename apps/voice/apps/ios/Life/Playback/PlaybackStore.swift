@@ -18,8 +18,8 @@ final class PlaybackStore {
 
     /// Which recording plays (the caller's id), so one lights at a time; `nil` once stopped.
     private(set) var playingID: String?
-    /// The length of the chat note playing (`play(_:at:id:read:)`), in seconds, once read off its bytes: Life sends
-    /// none yet.
+    /// The length of the chat note playing (`play(_:at:id:read:)`), in seconds, once read off its bytes or, when they
+    /// don't say, its player item: Life sends none yet.
     private(set) var duration: Double?
     /// Where the player is in the file, in seconds, about 30 times a second while it plays; the split stays when paused.
     private(set) var position: Double = 0
@@ -68,7 +68,12 @@ final class PlaybackStore {
             player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) {
                 [weak self] time in
                 MainActor.assumeIsolated {
-                    if let self, time.isNumeric { self.position = max(time.seconds, self.seekStart) }
+                    guard let self, time.isNumeric else { return }
+                    self.position = max(time.seconds, self.seekStart)
+                    // A note whose bytes didn't say its length: the player's item does once it reads it.
+                    if self.duration == nil, let length = self.player.currentItem?.duration, length.isNumeric {
+                        self.duration = length.seconds
+                    }
                 }
             })
     }
@@ -132,7 +137,7 @@ final class PlaybackStore {
         case .chatFile(let token):
             guard let data = try? await read?(token) else { return false }
             let asset = MemoryAudioAsset(data)
-            duration = (try? await asset.load(.duration)).map(\.seconds)
+            duration = (try? await asset.load(.duration)).flatMap { $0.isNumeric ? $0.seconds : nil }
             return play(AVPlayerItem(asset: asset), from: seconds, id: id, onEnd: nil)
         case nil:
             return false

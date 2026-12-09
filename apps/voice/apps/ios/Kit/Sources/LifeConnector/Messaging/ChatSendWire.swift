@@ -281,4 +281,12 @@ public struct QuickSuggestions: Decodable, Sendable, Equatable {
 
     /// The suggestion a notification kept (its id), as Life holds it now.
     public func suggestion(_ id: String?) -> Suggestion? { suggestions.first { $0.id == id } }
+
+    /// Ready to show under a chat whose newest message is `newest` (`isMine`: his): never once he wrote since (here,
+    /// a draft he sent, another device) or a newer message came, so a chip never repeats what just went.
+    public func isShown(newest: MessageRef?, isMine: Bool) -> Bool {
+        guard state == .ready, !suggestions.isEmpty else { return false }
+        guard let newest else { return true }
+        return !isMine && (forMessage.map { $0 == newest } ?? true)
+    }
 }

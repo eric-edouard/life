@@ -565,6 +565,18 @@ private typealias Flag = Box<Bool>
     }
 }
 
+@Test func suggestionsStepAsideOnceAnythingNewerIsInTheChat() throws {
+    let ready = try JSONDecoder.wire.decode(
+        QuickSuggestions.self, from: Data(wireText("life/read_quick_suggestions_ready.json").utf8))
+    let answered = try #require(ready.forMessage)
+    let newer = try #require(MessageRef("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/4"))
+    #expect(ready.isShown(newest: answered, isMine: false))
+    // His draft went, or he wrote from another device: the chip would repeat it.
+    #expect(!ready.isShown(newest: newer, isMine: true))
+    // Ben wrote again: they answer an older message.
+    #expect(!ready.isShown(newest: newer, isMine: false))
+}
+
 // MARK: New answers, from B's fixtures
 
 @Test func everyNewAnswerDecodes() throws {

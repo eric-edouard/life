@@ -642,7 +642,7 @@ private struct MessageRow: View {
                 token: file.token, durationMs: message.voice?.durationMs ?? 0, transcript: message.voice?.transcript,
                 look: look, isMine: isMine,
                 read: { try await life.messaging.readChatFile(token: $0, form: .playable) },
-                loadWords: { await life.messaging.voiceNoteWords(of: message.id) })
+                loadWords: { await life.messaging.voiceNoteWords(of: message.id) }, time: time)
         } else {
             let thumb = thumbs[file.token]
             Button {

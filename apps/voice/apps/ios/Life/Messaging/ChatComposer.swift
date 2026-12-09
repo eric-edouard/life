@@ -59,6 +59,21 @@ struct ChatComposer: View {
         return slot.text == page.messages.first { $0.id == id }?.text
     }
 
+    /// Every bubble he wrote is already in the chat's language: nothing to translate, so no row and Send takes his words.
+    /// The one check both use, so they never disagree.
+    private var isAllInChatLanguage: Bool {
+        guard let language else { return false }
+        let written = slot.bubbles.filter { !$0.words.isEmpty }
+        return !written.isEmpty
+            && written.allSatisfy { bubble in
+                bubble.translatedFrom == bubble.words
+                    ? bubble.translated == bubble.words && !bubble.isReworded
+                    : NLLanguageRecognizer.dominantLanguage(for: bubble.words).map {
+                        ChatLanguage.isSame($0.rawValue, language)
+                    } == true
+            }
+    }
+
     private var canSend: Bool { into.map { life.messaging.canSend(in: target, through: $0.source) } ?? false }
 
     var body: some View {
@@ -68,7 +83,8 @@ struct ChatComposer: View {
                 SuggestionChips(suggestions: suggestions.suggestions.map(\.bubbles)) { pick(suggestions, $0) }
                     .transition(Motion.appears)
             }
-            if isTranslated, draftEdit == nil, !isEditUnchanged, !slot.text.isEmpty || !slot.rows.isEmpty {
+            if isTranslated, draftEdit == nil, !isEditUnchanged, !isAllInChatLanguage, !slot.text.isEmpty || !slot.rows.isEmpty
+            {
                 translation.transition(Motion.appears)
             }
             if let sendVia = chat?.sendVia, sendVia.count > 1 { viaPicker(sendVia) }
@@ -122,14 +138,22 @@ struct ChatComposer: View {
         }
     }
 
+    /// Life's suggestions while they still answer the chat's newest message, and nothing of his is on its way (a Send
+    /// here, or Life's draft he just sent): never a chip repeating what just went.
     private var readySuggestions: QuickSuggestions? {
-        guard let suggestions = page.suggestions, suggestions.state == .ready, !suggestions.suggestions.isEmpty else {
-            return nil
-        }
+        let newest = page.messages.last
+        let isDraftGoing =
+            switch page.read.value?.draft.map({ life.state(of: .answer(ref: $0.decision)) }) {
+            case .running?, .succeeded?: true
+            default: false
+            }
+        guard let suggestions = page.suggestions, suggestions.isShown(newest: newest?.id, isMine: newest?.fromMe == true),
+            sends.outgoing.isEmpty, !isDraftGoing
+        else { return nil }
         return suggestions
     }
 
-    /// In the composer's glass, so what scrolls under it never shows through its words.
+    /// In the composer's glass, tinted with the page so what scrolls under it never shows through as a blob.
     private var translation: some View {
         TranslationRow(
             from: languageName(hisLanguage), to: languageName(language),
@@ -142,7 +166,7 @@ struct ChatComposer: View {
             failure: translationFailure,
             fixes: translationFailure == nil ? [] : translationFixes, look: .of(into?.source),
             canBetterWord: !life.isOutOfReach, isBetterWordingBusy: isBetterWording, betterWording: betterWording)
-        .glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.sheet))
+        .glassEffect(.overContent, in: .rect(cornerRadius: Metrics.Radius.sheet))
     }
 
     /// A failed translation is never a dead end: Send takes his words as typed, and the language can download.
@@ -241,7 +265,7 @@ struct ChatComposer: View {
     private var card: TypedCard? {
         let files = slot.attachments.compactMap(\.sent)
         guard let into, files.count == slot.attachments.count else { return nil }
-        return slot.typedCard(into: into, isTranslated: translates && !isTranslationLacking, files: files, newest: page.newest(in: into))
+        return slot.typedCard(into: into, isTranslated: translates && !isTranslationLacking && !isAllInChatLanguage, files: files, newest: page.newest(in: into))
     }
 
     // MARK: Acts

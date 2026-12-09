@@ -552,8 +552,9 @@ struct DeletedLine: View {
             }
         }
         .font(.body15)
-        // A step back from a live bubble: gone from the chat, kept by Life.
-        .opacity(Metrics.Opacity.dim * 1.4)
+        // A step back from a live bubble: gone from the chat, kept by Life. His own sits on the washed fill already, so
+        // a second fade would take its words under readable contrast in dark.
+        .opacity(isMine ? 1 : Metrics.Opacity.dim * 1.4)
         .messageSide(isMine: isMine)
         .accessibilityElement(children: .combine)
     }

@@ -38,31 +38,35 @@ struct ChatPageSends: View {
         let look = ChatLook.of(one.card.draft.channel)
         switch one.phase {
         case .held:
-            bubbles(words, look: look, one: one, pending: words.map { _ in true })
+            bubbles(words, look: look, landing: one, pending: words.map { _ in true })
         case .going, .sent:
             let delivery =
                 one.phase == .sent ? DraftDelivery.sent : DraftDelivery(life.state(of: .answer(ref: one.ref ?? "")))
-            bubbles(words, look: look, one: one, pending: words.indices.map(delivery.isDrafted(bubble:)))
+            bubbles(words, look: look, landing: one, pending: words.indices.map(delivery.isDrafted(bubble:)))
         case .ended(let failure):
             ended(one, words: words, look: look, failure: failure)
         }
     }
 
-    /// Each bubble on his side: pending at 60% with a small clock, solid once it went; the last lands the flight.
-    private func bubbles(_ words: [String], look: ChatLook, one: ChatSends.Outgoing, pending: [Bool]) -> some View {
-        VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
+    /// Each bubble on his side: pending at 60% with a small clock; once it went, his sent bubble with its time and tick,
+    /// as the page will show its message. The last lands the flight of a Send from the field.
+    private func bubbles(_ words: [String], look: ChatLook, landing one: ChatSends.Outgoing?, pending: [Bool]) -> some View {
+        let time = chatTimeOf(life.now(), calendar: .autoupdatingCurrent)
+        return VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
             ForEach(words.indices, id: \.self) { i in
                 let isPending = pending[i]
+                let isLast = i == words.count - 1
                 HStack(spacing: Metrics.Spacing.xs) {
                     Spacer(minLength: 0)
-                    if isPending { Glyph(.clock, size: 12).foregroundStyle(Palette.muted).accessibilityHidden(true) }
-                    MessageBubble(tone: .sent, look: look, isLastOfRun: i == words.count - 1) { Text(words[i]) }
-                        .font(.line)
-                        .opacity(isPending ? 0.6 : 1)
+                    if isPending {
+                        Glyph(.clock, size: 12).foregroundStyle(Palette.muted).accessibilityHidden(true)
+                        MessageBubble(tone: .sent, look: look, isLastOfRun: isLast) { Text(words[i]) }
+                            .font(.line).opacity(Metrics.Opacity.pending)
+                    } else {
+                        TextBubble(text: words[i], look: look, isMine: true, isLastOfRun: isLast, time: time, delivery: .sent)
+                    }
                 }
-                .modifier(
-                    Landing(isLast: i == words.count - 1, id: one.id, words: words[i], network: one.card.draft.channel)
-                )
+                .modifier(Landing(one: isLast ? one : nil, words: words[i]))
                 .accessibilityLabel(isPending ? "Sending: \(words[i])" : "Sent: \(words[i])")
             }
         }
@@ -71,13 +75,16 @@ struct ChatPageSends: View {
 
     /// The last bubble of a Send is where its flight from the field lands.
     private struct Landing: ViewModifier {
-        let isLast: Bool
-        let id: UUID
+        /// The Send whose flight lands here; nil: none does (a draft, or not its last bubble).
+        let one: ChatSends.Outgoing?
         let words: String
-        let network: String
 
         func body(content: Content) -> some View {
-            if isLast { content.sendFlightLanding(id: id, words: words, files: [], network: network) } else { content }
+            if let one {
+                content.sendFlightLanding(id: one.id, words: words, files: [], network: one.card.draft.channel)
+            } else {
+                content
+            }
         }
     }
 
@@ -115,69 +122,86 @@ struct ChatPageSends: View {
     // MARK: Life's draft
 
     /// The open agent card for this chat, dashed in the draft look: a tap on it opens its bubbles in the field to change;
-    /// every option of the card under it, then "See card". Shimmering while Life redrafts after the thread moved.
+    /// every option of the card under it, then "See card". Shimmering while Life redrafts after the thread moved. Once
+    /// he sends it here: his sent bubbles, each with its clock until it went, "Sending 1 of 3…" in the options' place,
+    /// then "✓ Sent" a moment; refused, Life's reason stays under it with the options back.
     private func agentDraft(_ draft: LifeConnector.ChatPage.Draft) -> some View {
         let decision = life.asks.ask(draft.decision)?.decision
         let look = ChatLook.of(target.chatRef?.source ?? chat.sendVia?.first?.source)
         let isRedrafting = sends.redrafting == draft.decision
-        // Sent as drafted: each bubble turns solid as it goes, on Life's progress.
         let answer = life.state(of: .answer(ref: draft.decision))
         let delivery = DraftDelivery(answer)
-        // Answered on this phone: its words and its options go at once (no second Send), before the page reads it again.
-        let isAnswered = if case .succeeded = answer { true } else { false }
+        // Answering or answered on this phone: its words go at once (no second Send), before the page reads it again.
+        let isGoing = switch answer {
+        case .running, .succeeded: true
+        default: false
+        }
         let canAnswer =
             !isRedrafting
             && (target.chatRef ?? chat.sendVia?.first).map {
                 life.messaging.canSend(in: target, through: $0.source)
             } == true
+        let failure: String? = if case .failed(let failure, _) = answer { failure.reason } else { draft.notSent }
         return VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
-            if !isAnswered {
+            if isGoing {
+                bubbles(
+                    draft.bubbles, look: look, landing: nil, pending: draft.bubbles.indices.map(delivery.isDrafted(bubble:)))
+                if answer.isRunning {
+                    Text(Self.sending(delivery, of: draft.bubbles.count)).font(.meta).foregroundStyle(Palette.muted)
+                        .contentTransition(.numericText())
+                } else if delivery == .sent {
+                    SentMark().transition(.opacity)
+                }
+            } else {
                 Text(isRedrafting ? "Life is redrafting…" : "Life drafted this").font(.meta)
                     .foregroundStyle(Palette.muted)
-            }
-            Button {
-                guard let decision, decision.canHandEdit else { return }
-                life.asks.beginDraftEdit(
-                    .init(
-                        ref: draft.decision, title: AskLook(decision: decision).title(fallback: chat.name),
-                        matter: decision.conversationMatter, kind: .byHand(original: draft.bubbles)),
-                    in: target)
-            } label: {
-                VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
-                    ForEach(draft.bubbles.indices, id: \.self) { i in
-                        let isDrafted = delivery.isDrafted(bubble: i)
-                        MessageBubble(
-                            tone: isDrafted ? .washed : .sent, look: look, isLastOfRun: i == draft.bubbles.count - 1,
-                            isDashed: isDrafted
-                        ) {
-                            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                                if isRedrafting {
-                                    ShimmerText(text: Text(draft.bubbles[i]))
-                                } else {
-                                    Text(draft.bubbles[i])
-                                }
-                                if let his = draft.translations, his.indices.contains(i) {
-                                    Text(his[i]).font(.meta).foregroundStyle(Palette.muted)
+                Button {
+                    guard let decision, decision.canHandEdit else { return }
+                    life.asks.beginDraftEdit(
+                        .init(
+                            ref: draft.decision, title: AskLook(decision: decision).title(fallback: chat.name),
+                            matter: decision.conversationMatter, kind: .byHand(original: draft.bubbles)),
+                        in: target)
+                } label: {
+                    VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
+                        ForEach(draft.bubbles.indices, id: \.self) { i in
+                            MessageBubble(
+                                tone: .washed, look: look, isLastOfRun: i == draft.bubbles.count - 1, isDashed: true
+                            ) {
+                                VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                                    if isRedrafting {
+                                        ShimmerText(text: Text(draft.bubbles[i]))
+                                    } else {
+                                        Text(draft.bubbles[i])
+                                    }
+                                    if let his = draft.translations, his.indices.contains(i) {
+                                        Text(his[i]).font(.meta).foregroundStyle(Palette.muted)
+                                    }
                                 }
                             }
+                            .font(.line)
                         }
-                        .font(.line)
                     }
                 }
-            }
-            .buttonStyle(.plain)
-            .disabled(isRedrafting || isAnswered)
-            .accessibilityHint(isAnswered ? "" : "Change it before it goes")
-            if isAnswered {
-                if delivery == .sent { SentMark().transition(.opacity) }
-            } else {
-                if let notSent = draft.notSent { Text("Not sent: \(notSent)").font(.meta).foregroundStyle(Palette.flag) }
-                options(of: draft, decision: decision, canAnswer: canAnswer).transition(.opacity)
+                .buttonStyle(.plain)
+                .disabled(isRedrafting)
+                .accessibilityHint("Change it before it goes")
+                if let failure { Text("Not sent: \(failure)").font(.meta).foregroundStyle(Palette.flag) }
+                options(of: draft, decision: decision, canAnswer: canAnswer)
+                    .padding(.top, Metrics.Spacing.xs)
+                    .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .motion(Motion.standard, value: isRedrafting)
-        .motion(Motion.standard, value: isAnswered)
+        .motion(Motion.standard, value: isGoing)
+    }
+
+    /// Its progress in words while it goes: "Sending 2 of 3…", on Life's progress, never a timer.
+    private static func sending(_ delivery: DraftDelivery, of count: Int) -> String {
+        guard count > 1 else { return "Sending…" }
+        let handed = if case .handed(let bubbles) = delivery { bubbles } else { 0 }
+        return "Sending \(min(handed + 1, count)) of \(count)…"
     }
 
     /// Every option of its card, the one that sends filled, then "See card".

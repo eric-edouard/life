@@ -3,7 +3,8 @@ import LifeUI
 import SwiftUI
 
 /// A chat's voice note (§10.6) in its network's bubble: Play or Pause, a waveform drawn from its length alone (no levels
-/// are sent), its time and its speed (1×, 1.5×, 2×); under them its transcript, "Transcribing…" while the Mac has none.
+/// are sent), its length or time heard and its speed (1×, 1.5×, 2×); under them "Couldn’t play" when it didn't, its
+/// transcript ("Transcribing…" while the Mac has none) and the message's time.
 /// On the first play its word timings load, and then the words light as they are heard and a tap on one plays from it;
 /// without timings the words show whole. Played from memory by the app's one player (`PlaybackStore`), never from disk.
 struct VoiceNoteBubble: View {
@@ -19,6 +20,8 @@ struct VoiceNoteBubble: View {
     let read: (String) async throws -> Data
     /// Its word timings (contract `TimedWords`), `nil` when it has none.
     let loadWords: () async -> [[Int64]]?
+    /// "21:04", at its foot as on every bubble.
+    var time: String?
 
     @Environment(PlaybackStore.self) private var playback
     @State private var words: [[Int64]]?
@@ -40,20 +43,31 @@ struct VoiceNoteBubble: View {
         return seconds > 0 ? min(position, seconds) : position
     }
 
+    /// "0:42": heard while it plays, else its length; "-:--" while neither is known.
+    private var clock: String {
+        let shown = isCurrent ? heard : seconds
+        return isCurrent || seconds > 0 ? Duration.seconds(shown).formatted(.time(pattern: .minuteSecond)) : "-:--"
+    }
+
     var body: some View {
         MessageBubble(tone: isMine ? .sent : .theirs, look: look) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 HStack(spacing: Metrics.Spacing.s) {
                     playButton
                     NoteWaveform(seconds: seconds, heard: seconds > 0 ? heard / seconds : 0)
-                    // Its length while still, the time heard while it plays (even before its length is known).
-                    if seconds > 0 || isCurrent {
-                        Text(Duration.seconds(isCurrent ? heard : seconds).formatted(.time(pattern: .minuteSecond)))
-                            .font(.meta).monospacedDigit().contentTransition(.numericText())
-                    }
+                    // Its length while still, the time heard while it plays; its slot always held, so Play never
+                    // widens the bubble.
+                    Text("00:00").hidden()
+                        .overlay(alignment: .trailing) {
+                            Text(clock).contentTransition(.numericText())
+                        }
+                        .font(.meta).monospacedDigit()
                     speedButton
                 }
                 .accessibilityElement(children: .contain)
+                if failed {
+                    Text("Couldn’t play").font(.meta).foregroundStyle(Palette.muted).transition(.opacity)
+                }
                 if let transcript {
                     // Whole while still; playing, the words heard in full ink and the rest in the second.
                     ReadAlongWords(
@@ -69,6 +83,11 @@ struct VoiceNoteBubble: View {
                 }
             }
             .motion(Motion.standard, value: transcript == nil)
+            .motion(Motion.standard, value: failed)
+            if let time {
+                Text(time).font(.meta).monospacedDigit().opacity(Metrics.Opacity.dim * 1.4)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
         .font(.line)
         .messageSide(isMine: isMine)
@@ -87,17 +106,17 @@ struct VoiceNoteBubble: View {
                     Spinner(size: .small)
                 } else {
                     // The bubble's ink as the disc, the mark in the page's colour or the sent fill (`ChatColoursTests`).
-                    Glyph(failed ? .alert : isPlaying ? .pause : .play, size: Metrics.Chat.badge)
+                    Glyph(isPlaying ? .pause : .play, size: Metrics.Chat.badge)
                         .foregroundStyle(isMine ? look.sent : AnyShapeStyle(Palette.on))
                 }
             }
             .frame(width: Self.disc, height: Self.disc)
-            .background(failed ? Palette.flag : look.ink(isMine ? .sent : .theirs), in: .circle)
+            .background(look.ink(isMine ? .sent : .theirs), in: .circle)
             .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
         }
         .buttonStyle(.plain).disabled(isFetching)
         .accessibilityLabel(
-            isFetching ? "Loading the voice message" : failed ? "Couldn't load it. Try again" : isPlaying ? "Pause" : "Play")
+            isFetching ? "Loading the voice message" : failed ? "Couldn’t play. Try again" : isPlaying ? "Pause" : "Play")
     }
 
     private var speedButton: some View {
