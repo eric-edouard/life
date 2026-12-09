@@ -2,6 +2,7 @@ import LifeConnector
 import LifeUI
 import NaturalLanguage
 import SwiftUI
+import Translation
 import UIKit
 
 /// What a chat page opens on: a chat or a person's chats merged, the name its row showed (the head's until the page is
@@ -47,7 +48,7 @@ struct ChatPage: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
             .chatPageHead(head)
-            .safeAreaBar(edge: .bottom, spacing: 0) { ChatComposer(target: presentation.target) }
+            .safeAreaBar(edge: .bottom, spacing: 0) { ChatComposer(target: presentation.target, isMenuOpen: focus != nil) }
             .task {
                 // Back from Life, or back from another page of this chat: the store is still open.
                 guard !didOpen || !page.isOpen else { return }
@@ -382,6 +383,13 @@ private struct MessageRow: View {
     @State private var actFailure: String?
     /// Translate on: its words or transcript in his language under it.
     @State private var isTranslationShown = false
+    /// Translate's result: its words in his language.
+    @State private var translation: String?
+    /// The languages Translate lacks on this phone, for its Download (the system's own prompt asks him).
+    @State private var translationMissing: (from: Locale.Language, to: Locale.Language)?
+    @State private var download: TranslationSession.Configuration?
+    /// His Unsend: true while it goes, false once gone; drawn at once, before the page reads it again.
+    @State private var unsending: Bool?
     /// "+" on the reaction bar: the emoji keyboard, for any emoji.
     @State private var isPickingEmoji = false
 
@@ -443,7 +451,17 @@ private struct MessageRow: View {
     }
 
     @ViewBuilder private var drawn: some View {
-        switch item.look.body {
+        if let unsending {
+            DeletedLine(
+                text: unsending ? "Unsending…" : "You unsent this message", isMine: true, look: look, time: time,
+                mark: nil)
+        } else {
+            drawn(as: item.look.body)
+        }
+    }
+
+    @ViewBuilder private func drawn(as body: ChatMessage.Look.Body) -> some View {
+        switch body {
         case .deletedByOthers:
             DeletedLine(
                 text: message.text.isEmpty ? ChatPage.word(of: message.files.first?.kind ?? .file) : message.text,
@@ -463,10 +481,13 @@ private struct MessageRow: View {
         } else {
             VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.xs) {
                 if let sticker = message.sticker {
-                    StickerView(format: sticker.format, alt: sticker.alt ?? "🙂", token: sticker.token) { form in
-                        try await life.messaging.readChatFile(token: sticker.token, form: form)
+                    // Its time under it, quiet, the same in both themes: never on the art.
+                    VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
+                        StickerView(format: sticker.format, alt: sticker.alt ?? "🙂", token: sticker.token) { form in
+                            try await life.messaging.readChatFile(token: sticker.token, form: form)
+                        }
+                        Text(time).font(.meta).monospacedDigit().foregroundStyle(Palette.muted)
                     }
-                    .overlay(alignment: .bottomTrailing) { MediaTime(time: time).padding(-Metrics.Spacing.s) }
                     .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
                 } else if let captioned {
                     // Its words caption it: one bubble, as the network draws it.
@@ -492,7 +513,8 @@ private struct MessageRow: View {
                 }
                 if let link = message.link, let url = link.url.flatMap(URL.init(string:)) {
                     LinkCard(
-                        url: url, line: link.description, title: link.title, image: link.image.flatMap { thumbs[$0] }
+                        url: url, line: link.description, title: link.title, image: link.image.flatMap { thumbs[$0] },
+                        time: time, delivery: page.delivery(of: message)
                     )
                     .messageSide(isMine: isMine)
                 }
@@ -502,15 +524,52 @@ private struct MessageRow: View {
             .onChange(of: message.reactions) {
                 if reacting == .removing(isSent: true) || isSentAdding { reacting = nil }
             }
-            if isTranslationShown, let words = translatable {
-                LineTranslation(text: words).padding(.horizontal, Metrics.Spacing.s).messageSide(isMine: isMine)
-                    .transition(.opacity)
+            if isTranslationShown {
+                translated.padding(.horizontal, Metrics.Spacing.s).messageSide(isMine: isMine).transition(.opacity)
             }
             if let actFailure {
                 Text(actFailure).font(.meta).foregroundStyle(Palette.flag).padding(.horizontal, Metrics.Spacing.s)
                     .messageSide(isMine: isMine).transition(.opacity)
             }
         }
+    }
+
+    /// Translate's line under it, muted: its words in his language, else why not with Download, never nothing.
+    @ViewBuilder private var translated: some View {
+        Group {
+            if let translation {
+                Text(translation).font(.line).foregroundStyle(Palette.muted).textSelection(.enabled)
+            } else if let missing = translationMissing {
+                HStack(spacing: Metrics.Spacing.s) {
+                    Text("\(Self.languageName(missing.from)) isn't downloaded on this iPhone").font(.meta)
+                        .foregroundStyle(Palette.muted)
+                    QuietChip("Download") { download = .init(source: missing.from, target: missing.to) }.fixedSize()
+                }
+            } else {
+                ShimmerText(text: Text("Translating…")).font(.meta)
+            }
+        }
+        .downloadsTranslation(download) {
+            download = nil
+            await translate()
+        }
+    }
+
+    /// Its words or transcript into his first language, on the phone; the languages it lacks when it can't.
+    private func translate() async {
+        guard let words = translatable else { return }
+        let his = Locale.Language(identifier: life.messaging.list.read.value?.owner?.languages?.first ?? "en")
+        let from = Locale.Language(identifier: NLLanguageRecognizer.dominantLanguage(for: words)?.rawValue ?? "und")
+        do {
+            translation = try await OnDeviceTranslation.translate(words, from: from, to: his)
+            translationMissing = nil
+        } catch {
+            translationMissing = (from, his)
+        }
+    }
+
+    private static func languageName(_ language: Locale.Language) -> String {
+        language.languageCode.flatMap { Locale.current.localizedString(forLanguageCode: $0.identifier) } ?? "This language"
     }
 
     private var isSentAdding: Bool { if case .adding(_, isSent: true) = reacting { true } else { false } }
@@ -568,8 +627,8 @@ private struct MessageRow: View {
             Group {
                 if let url = files[file.token] {
                     LoopingVideo(
-                        url: url, open: nil, aspect: Self.aspect(of: file), side: Metrics.Chat.thumb,
-                        radius: look.radius)
+                        url: url, open: chat.open, aspect: Self.aspect(of: file), side: Metrics.Chat.thumb,
+                        radius: look.radius, time: time)
                 } else {
                     Spinner().frame(width: Metrics.Chat.thumb * 0.75, height: Metrics.Chat.thumb * 0.75)
                         .background(Palette.tint, in: .rect(cornerRadius: look.radius))
@@ -592,7 +651,8 @@ private struct MessageRow: View {
                 FileBubble(
                     kind: Self.kind(of: file), name: file.name ?? ChatPage.word(of: file.kind), size: file.size,
                     look: look, isMine: isMine, thumb: thumb?.isEmpty == false ? thumb : nil,
-                    hasFailed: thumb?.isEmpty == true, isPresent: file.present, isCaptioned: isCaptioned,
+                    hasFailed: thumb?.isEmpty == true, isPresent: file.present, open: chat.open,
+                    isCaptioned: isCaptioned,
                     time: isCaptioned ? nil : time)
             }
             .buttonStyle(.plain)
@@ -682,8 +742,11 @@ private struct MessageRow: View {
                 run: { door.open(.forward(ForwardPresentation(message: message))) })
         case .translate:
             return MessageFocusAct(
-                title: isTranslationShown ? "Show original" : "Translate",
-                run: { Motion.animate(Motion.standard) { isTranslationShown.toggle() } })
+                title: isTranslationShown ? "Show original" : "Translate", mark: .translate,
+                run: {
+                    Motion.animate(Motion.standard) { isTranslationShown.toggle() }
+                    if isTranslationShown, translation == nil { Task { await translate() } }
+                })
         }
     }
 
@@ -778,12 +841,18 @@ private struct MessageRow: View {
             .confirm(
                 .init(
                     title: "Unsend for everyone?",
-                    message: "It disappears from \(app) for everyone in this chat.\(allowed ?? "")", action: "Unsend"
+                    message: "It disappears from \(app) for everyone in this chat.\(allowed ?? "")", action: "Unsend",
+                    isDestructive: true
                 ) {
                     actFailure = nil
+                    Motion.animate(Motion.standard) { unsending = true }
                     Task {
                         let why = Self.why(await life.messaging.act(.unsend(message)))
-                        Motion.animate(Motion.standard) { actFailure = why }
+                        // Gone: it stays "You unsent this message"; refused, it comes back with Life's reason.
+                        Motion.animate(Motion.standard) {
+                            unsending = why == nil ? false : nil
+                            actFailure = why.map { "Not unsent: \($0)" }
+                        }
                     }
                 }))
     }

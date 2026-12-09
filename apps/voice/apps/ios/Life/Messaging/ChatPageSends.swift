@@ -121,15 +121,20 @@ struct ChatPageSends: View {
         let look = ChatLook.of(target.chatRef?.source ?? chat.sendVia?.first?.source)
         let isRedrafting = sends.redrafting == draft.decision
         // Sent as drafted: each bubble turns solid as it goes, on Life's progress.
-        let delivery = DraftDelivery(life.state(of: .answer(ref: draft.decision)))
+        let answer = life.state(of: .answer(ref: draft.decision))
+        let delivery = DraftDelivery(answer)
+        // Answered on this phone: its words and its options go at once (no second Send), before the page reads it again.
+        let isAnswered = if case .succeeded = answer { true } else { false }
         let canAnswer =
             !isRedrafting
             && (target.chatRef ?? chat.sendVia?.first).map {
                 life.messaging.canSend(in: target, through: $0.source)
             } == true
         return VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
-            Text(isRedrafting ? "Life is redrafting…" : "Life drafted this").font(.metaStrong)
-                .foregroundStyle(Palette.muted)
+            if !isAnswered {
+                Text(isRedrafting ? "Life is redrafting…" : "Life drafted this").font(.meta)
+                    .foregroundStyle(Palette.muted)
+            }
             Button {
                 guard let decision, decision.canHandEdit else { return }
                 life.asks.beginDraftEdit(
@@ -161,27 +166,58 @@ struct ChatPageSends: View {
                 }
             }
             .buttonStyle(.plain)
-            .disabled(isRedrafting)
-            .accessibilityHint("Change it before it goes")
-            if let notSent = draft.notSent { Text("Not sent: \(notSent)").font(.meta).foregroundStyle(Palette.flag) }
-            EditChips(edits: []) {
-                ForEach(decision?.options ?? [], id: \.id) { option in
-                    QuietChip(option.label, isMuted: option.outgoing != true) {
-                        Task {
-                            _ = await sends.answerDraft(
-                                .card(AnswerRequest(ref: draft.decision, options: [option.id])), ref: draft.decision)
-                        }
-                    }
-                    .fixedSize()
-                    .disabled(!canAnswer || life.state(of: .answer(ref: draft.decision)).isRunning)
-                }
-                QuietChip("See card", isMuted: true) {
-                    door.open(.ask(.ref(draft.decision, origin: nil, client: nil)))
-                }
-                .fixedSize()
+            .disabled(isRedrafting || isAnswered)
+            .accessibilityHint(isAnswered ? "" : "Change it before it goes")
+            if isAnswered {
+                if delivery == .sent { SentMark().transition(.opacity) }
+            } else {
+                if let notSent = draft.notSent { Text("Not sent: \(notSent)").font(.meta).foregroundStyle(Palette.flag) }
+                options(of: draft, decision: decision, canAnswer: canAnswer).transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .motion(Motion.standard, value: isRedrafting)
+        .motion(Motion.standard, value: isAnswered)
+    }
+
+    /// Every option of its card, the one that sends filled, then "See card".
+    private func options(
+        of draft: LifeConnector.ChatPage.Draft, decision: Decision?, canAnswer: Bool
+    ) -> some View {
+        EditChips(edits: []) {
+            ForEach(decision?.options ?? [], id: \.id) { option in
+                QuietChip(option.label, isMuted: option.outgoing != true, isPrimary: option.outgoing == true) {
+                    Task {
+                        _ = await sends.answerDraft(
+                            .card(AnswerRequest(ref: draft.decision, options: [option.id])), ref: draft.decision)
+                    }
+                }
+                .fixedSize()
+                .disabled(!canAnswer || life.state(of: .answer(ref: draft.decision)).isRunning)
+            }
+            QuietChip("See card", isMuted: true) {
+                door.open(.ask(.ref(draft.decision, origin: nil, client: nil)))
+            }
+            .fixedSize()
+        }
+    }
+}
+
+/// "✓ Sent" under a draft that went from here, in Life's calm `ok`, fading after a moment (Sending… → ✓ Sent → settled).
+private struct SentMark: View {
+    @State private var isShown = true
+
+    var body: some View {
+        HStack(spacing: Metrics.Spacing.xs) {
+            Glyph(.tick, size: Metrics.Chat.badge * 0.75)
+            Text("Sent")
+        }
+        .font(.meta).foregroundStyle(Palette.ok)
+        .opacity(isShown ? 1 : 0)
+        .accessibilityElement(children: .combine)
+        .task {
+            try? await Task.sleep(for: .seconds(2))
+            Motion.animate(Motion.standard) { isShown = false }
+        }
     }
 }

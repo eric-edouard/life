@@ -2,6 +2,7 @@ import LifeConnector
 import LifeUI
 import NaturalLanguage
 import SwiftUI
+import Translation
 
 /// A chat page's field (§10.5): his words for this chat, kept in its `ComposerStore` slot (they survive tabs, chats,
 /// sheets and the page being popped), and over them what this Send needs: the thread-moved banner, Life's suggestions,
@@ -10,6 +11,8 @@ import SwiftUI
 /// switch for the network and the chat both take it.
 struct ChatComposer: View {
     let target: ChatPageTarget
+    /// A message's menu is open over the page: Life's suggestions step aside.
+    var isMenuOpen = false
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scenePhase
@@ -20,6 +23,13 @@ struct ChatComposer: View {
     /// A merged page's pick of the chat new sends go through; nil: its newest.
     @State private var via: ChatRef?
     @State private var translationFailure: String?
+    /// The languages a failed translation lacks, for its Download; the system's own prompt asks him.
+    @State private var missing: (from: Locale.Language, to: Locale.Language)?
+    @State private var download: TranslationSession.Configuration?
+    /// He turned "Write in … → …" off (or picked Send as typed): his words go as he typed them.
+    @State private var sendsAsTyped = false
+    /// The phone couldn't translate his words: Send takes them as typed meanwhile.
+    @State private var isTranslationLacking = false
     @State private var isBetterWording = false
 
     private var page: ChatPageStore { life.messaging.page(target) }
@@ -40,16 +50,25 @@ struct ChatComposer: View {
 
     private var isTranslated: Bool { ChatLanguage.isTranslated(language, owner: owner?.languages) }
 
+    /// Whether what goes is translated now: a translated chat, his switch on, and not an edit he hasn't changed yet.
+    private var translates: Bool { isTranslated && !sendsAsTyped && !isEditUnchanged }
+
+    /// Editing one of his messages, its words as they were: nothing to translate until he changes them.
+    private var isEditUnchanged: Bool {
+        guard case .editMessage(let id, _)? = slot.target else { return false }
+        return slot.text == page.messages.first { $0.id == id }?.text
+    }
+
     private var canSend: Bool { into.map { life.messaging.canSend(in: target, through: $0.source) } ?? false }
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
             banner
-            if draftEdit == nil, slot.isEmpty, canSend, let suggestions = readySuggestions {
+            if draftEdit == nil, slot.isEmpty, canSend, !isFocused, !isMenuOpen, let suggestions = readySuggestions {
                 SuggestionChips(suggestions: suggestions.suggestions.map(\.bubbles)) { pick(suggestions, $0) }
                     .transition(Motion.appears)
             }
-            if isTranslated, draftEdit == nil, !slot.text.isEmpty || !slot.rows.isEmpty {
+            if isTranslated, draftEdit == nil, !isEditUnchanged, !slot.text.isEmpty || !slot.rows.isEmpty {
                 translation.transition(Motion.appears)
             }
             if let sendVia = chat?.sendVia, sendVia.count > 1 { viaPicker(sendVia) }
@@ -60,6 +79,11 @@ struct ChatComposer: View {
         .motion(Motion.standard, value: sends.movedBy)
         .motion(Motion.standard, value: slot.isEmpty)
         .task(id: translationKey) { await translate() }
+        .downloadsTranslation(download) {
+            // Asked; the words translate again, downloaded or not.
+            download = nil
+            await translate()
+        }
         .onAppear {
             sends.giveBack = { [life, target] back in
                 life.composers[target].giveBack(back, file: AskAttachment.init(returned:))
@@ -105,16 +129,31 @@ struct ChatComposer: View {
         return suggestions
     }
 
+    /// In the composer's glass, so what scrolls under it never shows through its words.
     private var translation: some View {
         TranslationRow(
             from: languageName(hisLanguage), to: languageName(language),
+            isOn: Binding(get: { !sendsAsTyped }, set: { sendsAsTyped = !$0 }),
             going: Binding(
                 get: { slot.bubbles.filter { !$0.words.isEmpty }.compactMap(\.translated) },
                 set: { edited in rewordBubbles(edited) }),
             backTranslations: slot.bubbles.filter { !$0.words.isEmpty }.map { $0.isReworded ? $0.backTranslation : nil },
             isTranslating: slot.bubbles.contains { !$0.words.isEmpty && $0.translatedFrom != $0.words },
-            failure: translationFailure, look: .of(into?.source),
+            failure: translationFailure,
+            fixes: translationFailure == nil ? [] : translationFixes, look: .of(into?.source),
             canBetterWord: !life.isOutOfReach, isBetterWordingBusy: isBetterWording, betterWording: betterWording)
+        .glassEffect(.regular, in: .rect(cornerRadius: Metrics.Radius.sheet))
+    }
+
+    /// A failed translation is never a dead end: Send takes his words as typed, and the language can download.
+    private var translationFixes: [(String, () -> Void)] {
+        guard let missing else { return [] }
+        return [
+            (
+                "Download \(languageName(missing.to.languageCode?.identifier))",
+                { download = .init(source: missing.from, target: missing.to) }
+            )
+        ]
     }
 
     /// "via WhatsApp ▾": the chat new sends go through, newest first; it steers only new sends.
@@ -202,7 +241,7 @@ struct ChatComposer: View {
     private var card: TypedCard? {
         let files = slot.attachments.compactMap(\.sent)
         guard let into, files.count == slot.attachments.count else { return nil }
-        return slot.typedCard(into: into, isTranslated: isTranslated, files: files, newest: page.newest(in: into))
+        return slot.typedCard(into: into, isTranslated: translates && !isTranslationLacking, files: files, newest: page.newest(in: into))
     }
 
     // MARK: Acts
@@ -262,35 +301,42 @@ struct ChatComposer: View {
 
     /// What the translation follows: each bubble's words, and each reworded one awaiting what it says back.
     private var translationKey: [String] {
-        guard isTranslated else { return [] }
+        guard translates else { return [] }
         return [language ?? ""] + slot.bubbles.map { "\($0.words)|\($0.isReworded && $0.backTranslation == nil)" }
     }
 
     /// Each bubble whose words changed, into the chat's language on the phone; each reworded one, back into his.
+    /// Words he already wrote in the chat's language go as typed, never asked of Translation.
     private func translate() async {
-        guard isTranslated, let language else { return }
+        guard translates, let language else { return }
         try? await Task.sleep(for: .milliseconds(350))
         guard !Task.isCancelled else { return }
         let to = Locale.Language(identifier: language)
         let his = Locale.Language(identifier: hisLanguage ?? "en")
-        translationFailure = nil
+        (translationFailure, missing, isTranslationLacking) = (nil, nil, false)
         for bubble in slot.bubbles where !bubble.words.isEmpty {
+            let source = NLLanguageRecognizer.dominantLanguage(for: bubble.words)?.rawValue
             do {
-                if bubble.translatedFrom != bubble.words {
-                    let source = NLLanguageRecognizer.dominantLanguage(for: bubble.words).map {
-                        Locale.Language(identifier: $0.rawValue)
-                    }
-                    let made = try await OnDeviceTranslation.translate(bubble.words, from: source ?? his, to: to)
+                if bubble.translatedFrom != bubble.words, let source, ChatLanguage.isSame(source, language) {
+                    update(bubble) { $0.translated = bubble.words; $0.translatedFrom = bubble.words; $0.isReworded = false }
+                } else if bubble.translatedFrom != bubble.words {
+                    let from = source.map { Locale.Language(identifier: $0) } ?? his
+                    missing = (from, to)
+                    let made = try await OnDeviceTranslation.translate(bubble.words, from: from, to: to)
                     update(bubble) { $0.translated = made; $0.translatedFrom = bubble.words; $0.isReworded = false }
                 } else if bubble.isReworded, bubble.backTranslation == nil, let translated = bubble.translated {
+                    missing = (to, his)
                     let back = try await OnDeviceTranslation.translate(translated, from: to, to: his)
                     update(bubble) { $0.backTranslation = back }
                 }
             } catch {
-                translationFailure = "Couldn't translate: \(languageName(language)) isn't downloaded on this iPhone"
+                let name = languageName(missing?.to.languageCode?.identifier)
+                translationFailure = "\(name) isn't downloaded on this iPhone. Send goes as you typed it."
+                isTranslationLacking = true
                 return
             }
         }
+        missing = nil
     }
 
     /// He changed what goes: kept exactly, and said back in his language before it may go.

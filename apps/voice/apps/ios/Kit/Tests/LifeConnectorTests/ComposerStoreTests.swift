@@ -67,6 +67,17 @@ private typealias Store = ComposerStore<String>
         ])
 }
 
+/// Regression case `typed-in-chat-language-goes-as-typed`: French typed in a French chat goes as typed, with no
+/// translation line; and an owner who speaks English and French gets no translation row in a French chat.
+@Test func wordsAlreadyInTheChatsLanguageGoAsTyped() {
+    var slot = Store.Slot()
+    slot.bubbles = [ComposerBubble(words: "Super, à vendredi", translated: "Super, à vendredi", translatedFrom: "Super, à vendredi")]
+    #expect(slot.outgoing(isTranslated: true) == [.init(text: "Super, à vendredi", translation: nil)])
+    #expect(!ChatLanguage.isTranslated("fr", owner: ["en", "fr"]))
+    #expect(ChatLanguage.isTranslated("fr", owner: ["en"]))
+    #expect(ChatLanguage.isSame("fr-FR", "fr") && !ChatLanguage.isSame("en", "fr"))
+}
+
 /// `AskField` clears his words and attachments on an owner change unless it is a loading overlay resolving on the same
 /// presentation, and drops a late upload on the same rule; Send stays muted until the overlay resolves.
 @Test func aLoadingOverlayOwnerKeepsWordsOnlyWhenItResolves() {

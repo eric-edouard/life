@@ -182,13 +182,15 @@ public struct ComposerBubble: Equatable, Sendable {
     }
 
     /// Exactly what is shown is what goes (§6.3): untranslated, his words; translated, the translation with his
-    /// words as `translation`, or, once he edited the translation, it exactly with its back-translation. Nil while
-    /// translating, once his words changed since the translation, or while a reworded one has no back-translation yet.
+    /// words as `translation`, or, once he edited the translation, it exactly with its back-translation; words he
+    /// already wrote in the chat's language (`translated == words`) go as typed. Nil while translating, once his words
+    /// changed since the translation, or while a reworded one has no back-translation yet.
     public func outgoing(isTranslated: Bool) -> Outgoing? {
         guard isTranslated else { return Outgoing(text: words, translation: nil) }
         guard !isTranslating, let translated, translatedFrom == words, !isReworded || backTranslation != nil else {
             return nil
         }
+        if translated == words, !isReworded { return Outgoing(text: words, translation: nil) }
         return Outgoing(text: translated, translation: backTranslation ?? words)
     }
 }

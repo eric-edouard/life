@@ -17,6 +17,9 @@ struct LinkCard: View {
     var title: String?
     /// A preview's image bytes, as the network sent them.
     var image: Data?
+    /// A chat's link: its message's time ("21:04") and, on his, how far it went, at the card's foot.
+    var time: String?
+    var delivery: ChatMessage.Delivery?
 
     /// One row of the table: the hosts it answers to, its name, and its mark's colours and letter.
     private struct Kind {
@@ -115,9 +118,12 @@ struct LinkCard: View {
         let kind = kind
         Link(destination: url) {
             VStack(alignment: .leading, spacing: 0) {
+                // Inset on the card's own surface, its corners following the card's.
                 if let picture = image.flatMap(UIImage.init(data:)) {
                     Image(uiImage: picture).resizable().scaledToFill()
                         .frame(maxWidth: .infinity, maxHeight: Metrics.Chat.thumb * 0.6).clipped()
+                        .clipShape(.rect(cornerRadius: Metrics.Radius.block - Metrics.Spacing.xs))
+                        .padding([.horizontal, .top], Metrics.Spacing.xs)
                         .accessibilityHidden(true)
                 }
                 HStack(spacing: Metrics.Spacing.m) {
@@ -141,6 +147,15 @@ struct LinkCard: View {
                         .accessibilityHidden(true)
                 }
                 .padding(Metrics.Spacing.m)
+                if let time {
+                    HStack(spacing: Metrics.Spacing.xs) {
+                        Text(time).monospacedDigit()
+                        if let delivery { DeliveryTicks(delivery: delivery) }
+                    }
+                    .font(.meta).foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding([.horizontal, .bottom], Metrics.Spacing.m).padding(.top, -Metrics.Spacing.s)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.paper)

@@ -461,15 +461,16 @@ struct ReactionPills: View {
                     .background(reaction.isMine ? Palette.tint : Palette.glass, in: .capsule)
                     .background(Palette.bg, in: .capsule)
                     .opacity(reaction.isPending ? 0.5 : 1)
-                    // The pill stays small on the bubble's foot; its tap reaches a full target round it.
-                    .contentShape(.rect.inset(by: -Metrics.Spacing.s))
+                    // The pill stays small on the bubble's foot; its tap reaches a 44 pt target round it.
+                    .contentShape(.rect.inset(by: -Metrics.Spacing.m))
                 }
                 .menuStyle(.button).buttonStyle(.plain)
                 .accessibilityLabel("\(reaction.emoji), \(StackedFaces.label(names: reaction.who, rest: 0))")
                 .appears(.scale.combined(with: .opacity))
             }
         }
-        .padding(.horizontal, Metrics.Spacing.s)
+        // Inset onto the bubble's corner, never on its rounded edge.
+        .padding(.horizontal, Metrics.Spacing.m)
         .frame(maxWidth: .infinity, alignment: isOnMine ? .trailing : .leading)
         .motion(Motion.react, value: reactions)
     }
@@ -530,13 +531,15 @@ struct CallLine: View {
 }
 
 /// A message its sender deleted (D12): a bubble like any on its side, its words kept, muted and italic, and "Deleted"
-/// beside its time at its foot.
+/// beside its time at its foot. His own Unsend draws the same way, its words saying so and no mark.
 struct DeletedLine: View {
     let text: String
     var isMine = false
     let look: ChatLook
     /// "21:04".
     let time: String
+    /// Beside the time; nil: the time alone.
+    var mark: String? = "Deleted"
 
     var body: some View {
         MessageBubble(tone: isMine ? .washed : .theirs, look: look) {
@@ -558,7 +561,7 @@ struct DeletedLine: View {
     private var words: some View { Text(text).italic().foregroundStyle(Palette.muted) }
 
     private var foot: some View {
-        Text("Deleted · \(time)").font(.meta).monospacedDigit().foregroundStyle(Palette.muted).fixedSize()
+        Text(mark.map { "\($0) · \(time)" } ?? time).font(.meta).monospacedDigit().foregroundStyle(Palette.muted).fixedSize()
     }
 }
 

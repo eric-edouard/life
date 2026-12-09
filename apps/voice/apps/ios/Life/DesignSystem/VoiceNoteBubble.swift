@@ -34,7 +34,11 @@ struct VoiceNoteBubble: View {
     private var seconds: Double {
         durationMs > 0 ? Double(durationMs) / 1000 : isCurrent ? playback.duration ?? 0 : 0
     }
-    private var heard: Double { isCurrent ? min(max(playback.heardPosition, 0), seconds) : 0 }
+    private var heard: Double {
+        guard isCurrent else { return 0 }
+        let position = max(playback.heardPosition, 0)
+        return seconds > 0 ? min(position, seconds) : position
+    }
 
     var body: some View {
         MessageBubble(tone: isMine ? .sent : .theirs, look: look) {
@@ -42,8 +46,8 @@ struct VoiceNoteBubble: View {
                 HStack(spacing: Metrics.Spacing.s) {
                     playButton
                     NoteWaveform(seconds: seconds, heard: seconds > 0 ? heard / seconds : 0)
-                    // Its length while still, the time heard while it plays; nothing until the length is known.
-                    if seconds > 0 {
+                    // Its length while still, the time heard while it plays (even before its length is known).
+                    if seconds > 0 || isCurrent {
                         Text(Duration.seconds(isCurrent ? heard : seconds).formatted(.time(pattern: .minuteSecond)))
                             .font(.meta).monospacedDigit().contentTransition(.numericText())
                     }
@@ -59,7 +63,9 @@ struct VoiceNoteBubble: View {
                     .transition(.opacity)
                     .accessibilityLabel(transcript)
                 } else {
-                    ShimmerText(text: Text("Transcribing…")).transition(.opacity)
+                    // A status, not words: muted and small.
+                    ShimmerText(text: Text("Transcribing…")).font(.meta).foregroundStyle(.secondary)
+                        .transition(.opacity)
                 }
             }
             .motion(Motion.standard, value: transcript == nil)
@@ -102,7 +108,7 @@ struct VoiceNoteBubble: View {
             Text(speed.formatted() + "×").font(.metaStrong).monospacedDigit()
                 .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs)
                 .background(look.quoteTint, in: .capsule)
-                .frame(minHeight: Metrics.tapTarget)
+                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -147,7 +153,9 @@ private struct NoteWaveform: View {
             }
         }
         .frame(height: 24)
-        .accessibilityHidden(true)
+        .accessibilityElement()
+        .accessibilityLabel("Played")
+        .accessibilityValue(heard.formatted(.percent.precision(.fractionLength(0))))
     }
 
     /// A bar's height, 0 to 1: two slow waves, so neighbours rise and fall together as speech does.

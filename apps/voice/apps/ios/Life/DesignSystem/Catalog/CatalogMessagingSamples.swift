@@ -199,16 +199,17 @@
                 },
                 Sample("TranslationRow", route: ("messaging", 19)) {
                     TranslationRow(
-                        from: "English", to: "Thai", going: .constant(["พรุ่งนี้เจอกันสิบโมงนะ"]), look: whatsapp,
+                        from: "English", to: "Thai", isOn: .constant(true), going: .constant(["พรุ่งนี้เจอกันสิบโมงนะ"]), look: whatsapp,
                         betterWording: {})
                     TranslationRow(
-                        from: "English", to: "Thai", going: .constant(["เจอกันพรุ่งนี้"]),
+                        from: "English", to: "Thai", isOn: .constant(true), going: .constant(["เจอกันพรุ่งนี้"]),
                         backTranslations: ["See you tomorrow"], look: whatsapp, canBetterWord: false, betterWording: {})
                     TranslationRow(
-                        from: "English", to: "Thai", going: .constant([]), isTranslating: true, look: whatsapp) {}
+                        from: "English", to: "Thai", isOn: .constant(true), going: .constant([]), isTranslating: true, look: whatsapp) {}
                     TranslationRow(
-                        from: "English", to: "Thai", going: .constant([]),
-                        failure: "Couldn't translate: Thai isn't downloaded on this iPhone", betterWording: {})
+                        from: "English", to: "Thai", isOn: .constant(true), going: .constant([]),
+                        failure: "Thai isn't downloaded on this iPhone. Send goes as you typed it.",
+                        fixes: [("Download Thai", {})], betterWording: {})
                 },
                 Sample("SuggestionChips", route: ("messaging", 20)) {
                     SuggestionChips(

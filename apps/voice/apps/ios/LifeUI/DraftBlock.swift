@@ -524,6 +524,19 @@ public enum OnDeviceTranslation {
     }
 }
 
+extension View {
+    /// Once `pair` is set, the system's own prompt asks him to download its languages for Translation (nothing when
+    /// they are there); then `done`, downloaded or not. The one door to a download.
+    public func downloadsTranslation(
+        _ pair: TranslationSession.Configuration?, then done: @escaping @MainActor @Sendable () async -> Void
+    ) -> some View {
+        translationTask(pair) { @concurrent session in
+            try? await session.prepareTranslation()
+            await done()
+        }
+    }
+}
+
 /// A draft's delivery line: small, on his side, under his last bubble.
 private struct DeliveryLineStyle: ViewModifier {
     func body(content: Content) -> some View {

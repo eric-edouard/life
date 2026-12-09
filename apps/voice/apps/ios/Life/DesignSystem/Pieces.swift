@@ -101,7 +101,8 @@ enum TextLink {
 
 /// An action, or what opens a sheet, as a quiet chip (decision 85): a 14 glyph (when it has one: a label row's chip has
 /// none, "Select", "Close 20") then its words, 13 / 600, on a `tint` capsule 32 high in a 44 tap area, no border;
-/// `isMuted` for a line that says where something came from, `iconTint` for Life's own mark in `ai`.
+/// `isMuted` for a line that says where something came from, `iconTint` for Life's own mark in `ai`, `isPrimary` for the
+/// one primary among a card's chips: filled in `fg`, its words in the page's colour.
 struct QuietChip: View {
     let title: String
     let symbol: String?
@@ -109,13 +110,15 @@ struct QuietChip: View {
     var mark: String?
     var isMuted = false
     var isBusy = false
+    var isPrimary = false
     var iconTint: Color?
     let action: () -> Void
 
     init(
         _ title: String, symbol: String? = nil, mark: String? = nil, isMuted: Bool = false, isBusy: Bool = false,
-        iconTint: Color? = nil, action: @escaping () -> Void
+        isPrimary: Bool = false, iconTint: Color? = nil, action: @escaping () -> Void
     ) {
+        self.isPrimary = isPrimary
         self.title = title
         self.symbol = symbol
         self.mark = mark
@@ -141,14 +144,14 @@ struct QuietChip: View {
             }
             .foregroundStyle(color)
             .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: Metrics.chip)
-            .background(Palette.tint, in: .capsule)
+            .background(isPrimary ? Palette.fg : Palette.tint, in: .capsule)
             .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
         }
         .buttonStyle(.plain).disabled(isBusy)
     }
 
     /// The chip's colour, its glyph's unless `iconTint` gives it another.
-    private var color: Color { isMuted ? Palette.muted : Palette.fg }
+    private var color: Color { isPrimary ? Palette.bg : isMuted ? Palette.muted : Palette.fg }
 }
 
 extension View {

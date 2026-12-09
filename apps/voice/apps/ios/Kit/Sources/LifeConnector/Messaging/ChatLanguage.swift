@@ -29,6 +29,9 @@ public enum ChatLanguage {
         return !owner.map(base).contains(base(language))
     }
 
+    /// Whether two codes name the same language ("fr-FR" and "fr").
+    public static func isSame(_ one: String, _ other: String) -> Bool { base(one) == base(other) }
+
     private static func base(_ code: String) -> String {
         String(code.lowercased().split(separator: "-").first ?? "")
     }

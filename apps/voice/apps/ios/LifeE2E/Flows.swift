@@ -131,6 +131,19 @@ import XCTest
         launch("MS3", open: "life://open?ref=\(ref)")
         landsOnTheChatPage()
     }
+
+    /// Regression case `swipe-to-reply-never-taps`: a swipe right on a photo replies to it, and never also opens the
+    /// photo (the tap under the swipe is cancelled once the swipe starts); a quote's jump is guarded the same way.
+    func testASwipeOnAPhotoRepliesAndNeverOpensIt() {
+        let ref = Self.ben.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        launch("MS3", open: "life://open?ref=\(ref)")
+        appears(element(AID.chatPage), "the chat page")
+        let photo = app.buttons["Photo"].firstMatch
+        appears(photo, "Ben's photo")
+        photo.swipeRight()
+        appears(app.staticTexts["Replying to Ben"], "the field replying to the photo")
+        XCTAssertTrue(element(AID.chatComposer).exists, "still on the chat page: the photo did not open")
+    }
 }
 
 /// Case `composer-words-per-owner` (the app half): Life's field and a chat page's field each keep their own words across

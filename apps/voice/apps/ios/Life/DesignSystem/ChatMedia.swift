@@ -11,7 +11,7 @@ import UIKit
 // stops animated images (`accessibilityPlayAnimatedImages`), stickers and loops hold their first frame.
 
 /// A file in a chat (§10.4): a photo or a video as its thumb, at most `Metrics.Chat.thumb` on its longest side, aspect
-/// kept, a spinner on its tile until the bytes come, a short "Couldn't load" when they can't; any other file as its
+/// kept, a spinner on its tile until the bytes come, the same tile saying so when they can't or the Mac never got them; any other file as its
 /// glyph, name and size in the network's bubble (a voice note is `VoiceNoteBubble`). One the Mac doesn't hold says so, with the app that has it.
 struct FileBubble: View {
     let kind: FileKind
@@ -39,10 +39,10 @@ struct FileBubble: View {
             media.task(id: thumb) { image = thumb.flatMap(UIImage.init(data:)) }
         } else {
             Group {
-                if !isPresent {
-                    bubble { CouldntShow(text: "Not on your computer", open: open) }
-                } else if kind == .photo || kind == .video {
+                if kind == .photo || kind == .video {
                     media
+                } else if !isPresent {
+                    bubble { CouldntShow(text: "Not on your computer", open: open) }
                 } else {
                     bubble { row }
                 }
@@ -72,9 +72,9 @@ struct FileBubble: View {
             } else if hasFailed || !isPresent {
                 let text =
                     !isPresent
-                    ? "Not on your computer" : kind == .video ? "Couldn’t load the video" : "Couldn’t load the photo"
+                    ? "Not on your computer" : kind == .video ? "Couldn’t load this video" : "Couldn’t load this photo"
                 if isCaptioned { CouldntShow(text: text, open: open).padding(Metrics.Spacing.s) } else {
-                    bubble { CouldntShow(text: text, open: open) }
+                    MediaFailed(isVideo: kind == .video, text: text, open: open, time: time, radius: look.radius)
                 }
             } else {
                 Spinner()
@@ -117,6 +117,31 @@ struct MediaTime: View {
     }
 }
 
+/// A photo or video Life can't show, as its own tile (the loading tile's shape and fill, in both themes): its mark
+/// struck through, a short line that wraps, its time, and the app that holds it (`ChatOpenLink`) when there is one.
+private struct MediaFailed: View {
+    let isVideo: Bool
+    let text: String
+    let open: ChatOpen?
+    var time: String?
+    let radius: CGFloat
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            Glyph(isVideo ? .playOff : .photo, size: Metrics.Chat.playDisc / 2)
+            Text(text).font(.meta).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            if let open { ChatOpenLink(open: open) }
+            if let time { Text(time).font(.meta).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing) }
+        }
+        .foregroundStyle(Palette.muted)
+        .padding(Metrics.Spacing.m)
+        .frame(width: Metrics.Chat.thumb * 0.75)
+        .frame(minHeight: Metrics.Chat.thumb * 0.5)
+        .background(Palette.tint, in: .rect(cornerRadius: max(radius, Metrics.Radius.control)))
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// A video's play mark on its thumb: a white mark on clear glass, as Photos draws it. It sits on the picture, not the
 /// page, so it is the same in both themes.
 private struct PlayDisc: View {
@@ -129,9 +154,8 @@ private struct PlayDisc: View {
     }
 }
 
-/// A file Life can't show (its thumb unread, a video that won't play, one the Mac never got): the alert mark, never one
-/// that looks as if it plays, what went wrong, and the app that holds it (`ChatOpenLink`) when there is one. Photos,
-/// videos and loops say it the same way, in one compact bubble, its words on one line after the mark, never wrapped.
+/// A document the Mac never got, or a captioned photo or video Life can't show (a bare one is `MediaFailed`): the alert
+/// mark, what went wrong on one line after it, and the app that holds it (`ChatOpenLink`) when there is one.
 private struct CouldntShow: View {
     let text: String
     let open: ChatOpen?
@@ -272,6 +296,8 @@ struct LoopingVideo: View {
     /// is never held to it, so its words never spill past the page's edge.
     var side: CGFloat?
     var radius: CGFloat = 0
+    /// "21:04", on its failure tile.
+    var time: String?
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimated
     @State private var isPlayable: Bool?
 
@@ -283,11 +309,7 @@ struct LoopingVideo: View {
                     .frame(maxWidth: side, maxHeight: side)
                     .clipShape(.rect(cornerRadius: radius))
             case false?:
-                // Fitted to its words, never to the video's shape.
-                MessageBubble(tone: .theirs, look: .of(nil)) {
-                    CouldntShow(text: "Couldn’t play the video", open: open)
-                }
-                .font(.line)
+                MediaFailed(isVideo: true, text: "Couldn’t play this video", open: open, time: time, radius: radius)
             case nil: Color.clear
             }
         }
