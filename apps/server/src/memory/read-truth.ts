@@ -25,8 +25,8 @@ export const OWNER = `person:${ME}`;
 /** The people other than the owner among an observation's entity refs. */
 export const othersIn = (subjects: string[]) =>
   subjects.filter((e) => e.startsWith("person:") && e !== OWNER);
-/** The first paragraph of truth/me.md. */
-const ABOUT = /^# Me\n\n(.+(?:\n.+)*)/;
+/** The first paragraph of truth/me.md, under `# Me` (none when a `#` heading comes first). */
+export const ABOUT = /^# Me\n\n((?!#)[^\n]+(?:\n(?!#)[^\n]+)*)/;
 /** truth/me.md's goals: the block under `## Goals`, his words in his priority order. */
 const GOALS = /(?:^|\n)## Goals\n([\s\S]*?)(?=\n## |$)/;
 /** truth/me.md's `## What Life may keep`: his own words on what Life may and may not keep. */

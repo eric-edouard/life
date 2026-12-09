@@ -143,7 +143,7 @@ export const DeletionRequest = z
       .max(200)
       .default([])
       .describe(
-        "What goes whole: a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn, a file:…, a matter, a card"
+        "What goes whole: a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn, a file:…, a matter, a card, an instruction (ins_…)"
       ),
     said: z.string().trim().min(1).max(300),
     withSources: z.boolean().default(false),
@@ -267,7 +267,13 @@ export async function planDeletion(
   const days = [
     ...new Set(named.flatMap((n) => (n.day ? [n.day] : []))),
   ].sort();
-  const asked = new Set([...ask.refs, ...cuts.map((c) => c.ref)]);
+  // His instructions go alone: one is no record anything rests on, so none cascades (`citedOf`, `matter-events.ts`).
+  const rules = new Set(
+    named.flatMap((n) => (n.kind === "instruction" ? [n.id] : []))
+  );
+  const asked = new Set(
+    [...ask.refs, ...cuts.map((c) => c.ref)].filter((r) => !rules.has(r))
+  );
   // The layers the cascade is worked out over: the days' units, every fact (the ones he names or whose unit he does, it
   // picks), the matters' steps, the cards' subjects and his open to-do items. Interior messages and turns resolve to
   // their unit by deterministic unit id (or frozen chapter span) even though stored `Unit.refs` keeps only endpoints.
@@ -318,7 +324,7 @@ export async function planDeletion(
   const holds = copyMatchOf(
     [...ask.cuts.map((c) => c.quote), ...whole.filter((w) => w !== "")],
     [
-      ...named.map((n) => n.id),
+      ...named.flatMap((n) => (rules.has(n.id) ? [] : [n.id])),
       ...reaches.cards,
       ...reaches.facts,
       ...reaches.matters,
@@ -536,7 +542,12 @@ export async function deleteFromMemory(
       withdrawn: withdrawDeletedDecisions(plan.reaches.cards),
     };
   });
-  const rebuild = await readDaysAgain(plan.days);
+  // His instructions are in no day and no index: deleting only them reads nothing again.
+  const rebuild: RebuildOutcome | null = plan.named.every(
+    (n) => n.kind === "instruction"
+  )
+    ? { published: [], reindexed: false }
+    : await readDaysAgain(plan.days);
   const rebuildError =
     rebuild === null
       ? "memory lock held; rebuild deferred"

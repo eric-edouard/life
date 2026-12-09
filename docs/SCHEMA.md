@@ -444,11 +444,13 @@ never his.
 
 ## instructions.jsonl
 
-What he wants of Life, append-only, one synchronous line each outside the lock (`recordInstruction`, `memory/instructions.ts`):
-`{schemaVersion: 1, id: "ins_…", at, scope, text, said, effect?, until?, replaces?}`. `scope` is `all`, `person:<id>`,
+What he wants of Life, append-only, one synchronous line each outside the lock (`recordInstruction`, `memory/instructions.ts`,
+called only by `applyInstruction`): `{schemaVersion: 1, id: "ins_…", at, scope, text, said, effect?, until?, replaces?, via?}`;
+`via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is `all`, `person:<id>`,
 `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `effect` one of the closed list code enforces; `said` his
 words verbatim. A line is never rewritten: a correction is a new line that `replaces` an older one, and `until` ends one.
-Read only by `instructionsFor` (and `inForceOf`).
+Read only by `instructionsFor` (and `inForceOf`), and whole by `read_instructions` (`readInstructionsView`). One he deletes
+is a `deleted` correction naming its `ins_…`.
 
 ## corrections.jsonl
 

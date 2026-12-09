@@ -119,6 +119,8 @@ const NOT_FETCHED = {
   chat: (id: string) => `a chat (${id}) is read in Messaging, not fetched`,
   decision: (id: string) =>
     `a decision (${id}) is his to answer in Life, not to fetch`,
+  instruction: (id: string) =>
+    `an instruction (${id}) is read with read_instructions, not fetched`,
 };
 const isNotFetched = (
   ref: Ref
