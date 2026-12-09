@@ -269,8 +269,10 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   `read_quick_suggestions`, `translate_text`, `/chat-files`, chat pictures, voice-note timings: `read_voice_note_words`): to his apps on his token only, never a paired agent: his phone over
   the Mac link (end to end encrypted), and any app on his token that is a chat with a model (his Claude or ChatGPT
   connector), which passes what it reads, unredacted, to that model's provider, as for the IBAN above. Off: don't
-  connect that app, or remove its sign-in. Nothing is kept on the phone's disk (his ask of 8 Dec 2026): text, images
-  and chat pictures stay in memory; a GIF's video or a file he opens full page goes to a protected temp file deleted
+  connect that app, or remove its sign-in. Only the chat list's first page is cached on the phone's disk (his yes of 10 Dec 2026):
+  encrypted with a pairing-specific key derived from this install's Keychain secret, protected with
+  NSFileProtectionComplete and excluded from backups; pairing again or unpairing clears it. Messages, images
+  and chat pictures stay in memory; chat-file HTTP responses use a memory-only URLCache cleared on a deletion or hide; a GIF's video or a file he opens full page goes to a protected temp file deleted
   when its page closes and at every launch. One exception: a draft-ready notification (an agent's draft into a chat, or a
   quick suggestion) keeps its title and the draft's words, which iOS stores with the notification until it is
   removed; its stored details hold only the push id, a digest of the words shown and the pairing, never the chat, its

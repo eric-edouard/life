@@ -58,14 +58,14 @@ public final class MessagingStore {
     static let badgeEvery: Duration = .seconds(60)
 
     public init(
-        api: any LifeAPI, generation: PairingGeneration, rows: MessagingRows = .chat,
+        api: any LifeAPI, generation: PairingGeneration, rows: MessagingRows = .chat, cache: ReadCache? = nil,
         now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .autoupdatingCurrent,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         let reads = LatestRead(generation: generation, now: now)
         (self.api, self.reads, self.sleep, self.calendar, self.now) = (api, reads, sleep, calendar, now)
         list = ChatListStore(
-            isArchived: false, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep)
+            isArchived: false, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep, cache: cache)
         archived = ChatListStore(isArchived: true, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep)
         chatPictures = PictureCache(directory: nil, api: api)
         search = ChatSearchStore(list: list, api: api, reads: reads, sleep: sleep)
@@ -319,7 +319,10 @@ public final class MessagingStore {
     }
 
     /// Another pairing, or none: every list empties, and the loops start again under the new one.
-    public func startOver() {
+    public func startOver(cache: ReadCache? = nil) {
+        list.cache?.clear()
+        list.cache = cache
+        api.clearChatFileCache()
         poll?.cancel()
         badge?.cancel()
         prefetch?.cancel()
@@ -393,6 +396,7 @@ public final class MessagingStore {
         }
         var (readsList, isWhole) = (false, false)
         for fact in facts {
+            if !Set(fact.changes).isDisjoint(with: [.edit, .marks, .reread]) { api.clearChatFileCache() }
             if let chat = fact.chat, fact.changes.contains(.typing) {
                 list.noteTyping(fact.typing ?? [], in: chat)
             }

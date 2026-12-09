@@ -45,6 +45,7 @@ public final class ChatListStore {
     public var rowsBy: MessagingRows { shape.rows }
     public var sources: [String]? { shape.sources }
 
+    @ObservationIgnored var cache: ReadCache?
     private var shape: Shape
     private var pages: [(rows: [ChatRow], earlier: String?)] = []
     private var cursorsAsked: Set<String> = []
@@ -83,13 +84,19 @@ public final class ChatListStore {
 
     init(
         isArchived: Bool, rows: MessagingRows, api: any LifeAPI, reads: LatestRead, calendar: Calendar,
-        sleep: @escaping @Sendable (Duration) async throws -> Void
+        sleep: @escaping @Sendable (Duration) async throws -> Void, cache: ReadCache? = nil
     ) {
+        self.cache = cache
         shape = Shape(rows: rows)
         (self.isArchived, self.api, self.reads, self.calendar, self.sleep) = (isArchived, api, reads, calendar, sleep)
         actions = LifeActions(api: api, now: reads.now)
         markRuns = ActionRuns(now: reads.now)
-
+        if let held = cache?.load(cacheKey), let list = try? ChatList.parsed(held.text) {
+            read.apply(.succeeded(list, held.at))
+            read.apply(.failed(.unreachable))
+            pages = [(list.chats, list.earlier)]
+            settle()
+        }
     }
 
     /// The stores' clock: what a row's time and a mute's end are read against.
@@ -168,6 +175,7 @@ public final class ChatListStore {
                 read.apply(.failed(.unreadable))
                 return
             }
+            cache?.store(text, key: cacheKey, asked: asked)
             read.apply(.succeeded(list, asked))
             // A later page holds the rows after its previous page's `earlier`: it stays only while page one ends
             // where it did. Else they and their cursors go, so the next page is asked again from the new end.
@@ -258,6 +266,10 @@ public final class ChatListStore {
             ReadState(), [], [], [], [], [:], false, [:]
         )
         (notified, signalled, reading) = ([:], [:], nil)
+    }
+
+    private var cacheKey: String {
+        "chat-list-\(isArchived)-\(shape.rows.rawValue)-\((shape.sources ?? []).sorted().joined(separator: ","))"
     }
 
     private var slot: String { isArchived ? "archived chats" : "chats" }

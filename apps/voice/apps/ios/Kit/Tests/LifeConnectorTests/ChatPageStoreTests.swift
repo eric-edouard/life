@@ -680,3 +680,16 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     await page.open()
     #expect(life.pageAsks.withLock { $0.count } == 1)
 }
+
+/// Regression case `messaging-phone-speed`: deletion facts and local hides flush every cached chat file response.
+@Test @MainActor func hidingAndEditingClearTheChatFileCache() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.apply(try fact(#""edit""#))
+    #expect(life.chatFileCacheClears.withLock { $0 } == 1)
+    await store.apply(try fact(#""marks""#))
+    #expect(life.chatFileCacheClears.withLock { $0 } == 2)
+    let message = try #require(try ChatPage.parsed(pageText([1])).messages.first)
+    #expect(await store.list.hide(message))
+    #expect(life.chatFileCacheClears.withLock { $0 } == 3)
+}

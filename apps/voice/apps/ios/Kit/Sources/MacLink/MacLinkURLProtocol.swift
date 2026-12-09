@@ -16,9 +16,12 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
     /// The one session maker for every client of Life and the voice server. A direct request with no path fails at
     /// once, never waits for one; one over the Mac link may wait while the Mac is dialed (up to 10 s, `MacLinkDialer`).
     /// Ephemeral: nothing is cached or kept on disk.
-    public static func makeURLSession() -> URLSession {
+    public static func makeURLSession() -> URLSession { makeURLSession(cache: nil) }
+
+    public static func makeURLSession(cache: URLCache?) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.waitsForConnectivity = false
+        configuration.urlCache = cache
         var protocols: [AnyClass] = [MacLinkURLProtocol.self]
         #if DEBUG
             protocols = protocolsOfTests + protocols
@@ -44,7 +47,12 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
             do {
                 guard let address = request.macLink else { throw URLError(.unsupportedURL) }
                 try await MacLinkDialer.shared.exchange(request, with: address) { response in
-                    toClient { $0.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed) }
+                    toClient {
+                        $0.urlProtocol(
+                            self, didReceive: response,
+                            cacheStoragePolicy: request.url?.path.hasPrefix("/chat-files/") == true
+                                ? .allowedInMemoryOnly : .notAllowed)
+                    }
                 } body: { data in
                     toClient { $0.urlProtocol(self, didLoad: data) }
                 }

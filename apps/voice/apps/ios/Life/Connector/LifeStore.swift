@@ -118,7 +118,8 @@ final class LifeStore {
         self.api = api
         parties = PartyBook(pictures: PictureCache(directory: pictures, api: api), generation: PairingGeneration())
         flights = ReadFlights(generation: parties.generation)
-        messaging = MessagingStore(api: api, generation: parties.generation, rows: .kept(), now: now)
+        let chatCache = Self.chatListCache(tokens)
+        messaging = MessagingStore(api: api, generation: parties.generation, rows: .kept(), cache: chatCache, now: now)
         runner = LifeActions(api: api, now: now)
         runs = ActionRuns(now: now) { key, tap, ended, began, finished, limit in
             traceAction(key, tap: tap, ended, began: began, finished: finished, limit: limit)
@@ -497,6 +498,16 @@ final class LifeStore {
         startOver()
     }
 
+    private static func chatListCache(_ tokens: any TokenStore) -> ReadCache? {
+        tokens.load().flatMap { credentials in
+            MacLinkSecret.read().map {
+                ReadCache(
+                    directory: URL.applicationSupportDirectory.appending(path: "lifelog/chat-list"),
+                    secret: $0, pairing: credentials.endpoint)
+            }
+        }
+    }
+
     /// Another Life, or none: nothing of the last one stays (its reads and their copies, files, asks, answers and their
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
@@ -510,7 +521,7 @@ final class LifeStore {
         (settings, instructions) = (ReadState(), ReadState())
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()
-        messaging.startOver()
+        messaging.startOver(cache: Self.chatListCache(tokens))
         composers.startOver()
         runs.startOver(pairing: parties.generation.current)
     }

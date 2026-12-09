@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// The last good answer of each read, as the tool's JSON text, one file per key: a cold start with no Mac in reach
@@ -5,9 +6,19 @@ import Foundation
 /// as if there were none.
 public struct ReadCache: Sendable {
     private let directory: URL
+    private let encryptionKey: SymmetricKey?
 
     public init(directory: URL) {
         self.directory = directory
+        encryptionKey = nil
+    }
+
+    /// Messaging page one, encrypted under a pairing-specific key derived from the install's Keychain secret.
+    public init(directory: URL, secret: Data, pairing: LifeEndpoint) {
+        self.directory = directory
+        encryptionKey = HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: SymmetricKey(data: secret), salt: Data(pairing.clientID.utf8),
+            info: Data(("life-chat-list-cache-v1\0" + pairing.origin.absoluteString).utf8), outputByteCount: 32)
     }
 
     private func file(_ key: String) -> URL {
@@ -22,7 +33,22 @@ public struct ReadCache: Sendable {
         var excluded = URLResourceValues()
         excluded.isExcludedFromBackup = true
         try? folder.setResourceValues(excluded)
-        try? Data(text.utf8).write(to: file(key), options: .atomic)
+        let plain = Data(text.utf8)
+        let data: Data
+        if let encryptionKey {
+            guard let sealed = try? AES.GCM.seal(plain, using: encryptionKey).combined else { return }
+            data = sealed
+        } else {
+            data = plain
+        }
+        #if os(iOS)
+            let options: Data.WritingOptions = encryptionKey == nil ? [.atomic] : [.atomic, .completeFileProtection]
+        #else
+            let options: Data.WritingOptions = [.atomic]
+        #endif
+        do { try data.write(to: file(key), options: options) } catch { return }
+        var stored = file(key)
+        try? stored.setResourceValues(excluded)
         try? FileManager.default.setAttributes([.modificationDate: asked], ofItemAtPath: file(key).path)
     }
 
@@ -32,7 +58,16 @@ public struct ReadCache: Sendable {
         guard let data = try? Data(contentsOf: url),
             let at = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         else { return nil }
-        return (String(decoding: data, as: UTF8.self), at)
+        let plain: Data
+        if let encryptionKey {
+            guard let box = try? AES.GCM.SealedBox(combined: data),
+                let opened = try? AES.GCM.open(box, using: encryptionKey)
+            else { return nil }
+            plain = opened
+        } else {
+            plain = data
+        }
+        return (String(decoding: plain, as: UTF8.self), at)
     }
 
     /// When the oldest read kept was asked, `except` one key (a file that is not a read); nil when none is kept.

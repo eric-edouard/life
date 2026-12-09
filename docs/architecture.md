@@ -304,6 +304,9 @@ its callers' tasks; `MessagingStore` prefetches the top six newest chat pages se
 marks. Opening a page reads suggestions beside its page and leaves list refreshes to the held poll while it runs.
 `ChatSearchStore` shows loaded name matches immediately, cancels superseded searches and reads after a 150 ms pause.
 `LifeToken` caches Keychain credentials in process, invalidated on save, clear and a 401 reload.
+Only list page one persists, through encrypted `ReadCache`, protected with complete file protection and excluded
+from backup. Its key derives from the install's Keychain secret and pairing; pairing changes clear it. Chat-file
+HTTP responses use a separate memory-only URLCache, cleared on edit, marks and reread facts and a local hide.
 
 ## The app
 

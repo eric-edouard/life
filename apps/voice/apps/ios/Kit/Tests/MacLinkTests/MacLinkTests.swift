@@ -414,3 +414,16 @@ private actor FirstDialFails {
         #expect((error as? URLError)?.code == .timedOut)
     }
 }
+
+/// Regression case `messaging-phone-speed`: only a caller's explicit memory-only cache is installed.
+@Test func sessionsKeepChatFilesInMemoryOnly() {
+    let uncached = MacLinkURLProtocol.makeURLSession()
+    defer { uncached.invalidateAndCancel() }
+    #expect(uncached.configuration.urlCache == nil)
+    let cache = URLCache(memoryCapacity: 64 * 1024 * 1024, diskCapacity: 0, directory: nil)
+    let files = MacLinkURLProtocol.makeURLSession(cache: cache)
+    defer { files.invalidateAndCancel() }
+    #expect(files.configuration.urlCache === cache)
+    #expect(files.configuration.urlCache?.diskCapacity == 0)
+    #expect(files.configuration.urlCache?.memoryCapacity == 64 * 1024 * 1024)
+}

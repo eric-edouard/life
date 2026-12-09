@@ -133,6 +133,7 @@ public protocol LifeAPI: Sendable {
     func readCardFile(_ card: String, index: Int, at origin: URL?, clientID: String?) async throws -> Data
     /// A chat file's bytes in one form (`GET /chat-files/<token>?form=`), from the Life paired now.
     func readChatFile(token: String, form: ChatFileForm) async throws -> Data
+    func clearChatFileCache()
 
     /// His chats as Messaging lists them (`read_chat_list`), as `ChatList`: archived ones or the others, one row per person
     /// (`merged`), only these networks (`sources`, nil: all), before `earlier`; `ifNot` the version held.
@@ -313,6 +314,8 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.readCardFile(card, index: index, at: origin, clientID: clientID)
     }
 
+    public func clearChatFileCache() { client.clearChatFileCache() }
+
     /// Kept out of `LifeConnection`: a slow file is not a sleeping Mac.
     public func readChatFile(token: String, form: ChatFileForm) async throws -> Data {
         try await client.readChatFile(token, form: form)
@@ -446,4 +449,8 @@ public struct MatterHolderAnswer: Decodable, Sendable {
     public static func isWritten(_ text: String) -> Bool {
         (try? JSONDecoder().decode(Self.self, from: Data(text.utf8)))?.done.isEmpty == false
     }
+}
+
+extension LifeAPI {
+    public func clearChatFileCache() {}
 }

@@ -203,7 +203,7 @@ extension ChatListStore {
     @discardableResult
     public func hide(_ message: ChatMessage, isHidden: Bool = true) async -> Bool {
         var change = ChatMarksChange(.chats([ChatMarksChange.Chat(message.chat)]))
-        if isHidden { change.hide = [message.id] } else { change.unhide = [message.id] }
+        if isHidden { api.clearChatFileCache(); change.hide = [message.id] } else { change.unhide = [message.id] }
         return await write(.message(message.id), change) { {} }
     }
 

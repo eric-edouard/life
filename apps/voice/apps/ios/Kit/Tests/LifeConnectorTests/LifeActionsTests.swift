@@ -183,6 +183,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         translations.withLock { $0.append((text, into)) }
         return try wireText("life/translate_text.json")
     }
+    let chatFileCacheClears = Mutex(0)
+    func clearChatFileCache() { chatFileCacheClears.withLock { $0 += 1 } }
+
     func readQuickSuggestions(chat: ChatRef) async throws -> String {
         try wireText("life/read_quick_suggestions_ready.json")
     }
