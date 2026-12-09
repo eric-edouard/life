@@ -1,10 +1,11 @@
 // The server: auth and error handling, around each domain's routes (routes/).
 import { timingSafeEqual } from "node:crypto";
 import { OpenAPIHono } from "@hono/zod-openapi";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { bearerAuth } from "hono/bearer-auth";
 import { except } from "hono/combine";
 import { HTTPException } from "hono/http-exception";
-import { type Config, sha256Hex } from "./config";
+import type { Config } from "./config";
 import { storeServerError } from "./diagnostics";
 import { appleHealthRoutes } from "./routes/apple-health";
 import { backupRoutes } from "./routes/backup";

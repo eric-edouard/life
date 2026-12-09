@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { countRows } from "@voice/db";
 import { backupFiles, transcriptionJobs } from "@voice/db/schema";
 import { Glob } from "bun";
@@ -8,7 +9,6 @@ import { eq } from "drizzle-orm";
 import { createApp } from "./app";
 import { memoryAudioStore } from "./audio-store";
 import { backupStatus, snapshotArchive } from "./backup";
-import { sha256Hex } from "./config";
 import { services } from "./services";
 import { OWNER_TOKEN, oggOpus, testConfig, testDb } from "./testing";
 

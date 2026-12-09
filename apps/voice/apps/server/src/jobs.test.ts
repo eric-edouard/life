@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { countRows } from "@voice/db";
 import {
   conversations,
@@ -13,7 +14,6 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { memoryAudioStore } from "./audio-store";
-import { sha256Hex } from "./config";
 import { admit, bought } from "./cutter";
 import { idle } from "./dictation";
 import { PARSER_VERSION } from "./elevenlabs";

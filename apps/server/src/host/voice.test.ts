@@ -12,6 +12,9 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
+import { createApp } from "../../../voice/apps/server/src/app";
+import { services } from "../../../voice/apps/server/src/services";
+import { testConfig, testDb } from "../../../voice/apps/server/src/testing";
 import { EMBEDDER_URL } from "../core/embedder";
 // biome-ignore lint/performance/noNamespaceImport: spied on, to read as his own Life.
 import * as platform from "../core/platform";
@@ -646,4 +649,29 @@ test("RESTIC_BINARY uses the platform-aware packaged path and voice server finge
   expect(withBackup).toBeDefined();
   expect(withBackup).not.toBe(withoutBackup);
   expect(withOtherRepo).not.toBe(withBackup);
+});
+
+test("voice-token-hash-boundary: the voice server authenticates the host's device token hash", async () => {
+  const token = "fixture-host-device-token";
+  const host = serverEnvOf(inputs({ secrets: { deviceToken: token } }));
+  const env = testDb();
+  try {
+    const app = createApp(
+      services(
+        testConfig("http://localhost:1", {
+          DEVICE_TOKEN_HASH: host.DEVICE_TOKEN_HASH,
+        }),
+        env.db,
+        { intelligence: null, search: null }
+      )
+    );
+    const request = (bearer: string) =>
+      app.request("/changes?since=0&wait=0", {
+        headers: { Authorization: `Bearer ${bearer}` },
+      });
+    expect((await request(token)).status).toBe(200);
+    expect((await request("wrong-token")).status).toBe(401);
+  } finally {
+    env.drop();
+  }
 });

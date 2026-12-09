@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { untilAnswers } from "@life/server/src/core/proc";
-import { sha256Hex } from "../src/config";
 import { buildServer } from "./build-server";
 
 const TOKEN = "host-test-token";

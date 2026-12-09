@@ -12,6 +12,7 @@
 // writes its own sources' (routes/timeline.ts).
 
 import { clock } from "@life/server/src/core/clock";
+import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import {
   hasRawPages,
@@ -34,7 +35,7 @@ import {
   max,
 } from "drizzle-orm";
 import type { AudioStore } from "../audio-store";
-import { sha256Hex, singleFlight } from "../config";
+import { singleFlight } from "../config";
 import { storeFragment } from "../cutter";
 import { reportError } from "../diagnostics";
 import { record } from "../events";

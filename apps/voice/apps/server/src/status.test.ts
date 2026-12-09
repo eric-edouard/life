@@ -1,6 +1,7 @@
 // GET /status: what the owner's sessions read about capture and processing.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { sha256Hex } from "@life/server/src/core/hash";
 import {
   conversations,
   intelligenceRuns,
@@ -11,7 +12,6 @@ import {
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 import { createApp } from "./app";
-import { sha256Hex } from "./config";
 import {
   storeDiagnostic,
   storeHeartbeat,

@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -581,4 +581,71 @@ test("the name lifelog gave a person id is the newest one, and no name leaves th
     { at: "2026-10-01T00:00:00.000Z", id: "p2", name: null },
   ]);
   expect([...names]).toEqual([["p1", "Dana"]]);
+});
+
+test("voice-store-refold: an old projection restarts at zero and refills upgraded columns", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-refold-"));
+  const files = storeFiles(dir);
+  const old = new Database(files.file);
+  old.run(`create table conversations (id text primary key, closed integer);
+    insert into conversations values ('c1', null);
+    create table transcription_jobs (id text primary key, state text);
+    insert into transcription_jobs values ('job-1', null);
+    create table chapters (id text);`);
+  old.close();
+  writeFileSync(files.cursor, JSON.stringify({ cursor: "99" }));
+  const server = voiceServer({
+    "/changes": (_body, params) => {
+      expect(params.get("since")).toBe("0");
+      return pageFixture({
+        conversations: [conversation("c1", { closed: true })],
+        jobs: [
+          {
+            captureEnd: "2026-10-14T10:01:00.000Z",
+            captureStart: "2026-10-14T10:00:00.000Z",
+            endedOnSilence: true,
+            id: "job-1",
+            pages: [[1, 2]],
+            sourceId: "source-1",
+            state: "done",
+          },
+        ],
+      });
+    },
+  });
+  const upgraded = openStore(dir);
+  try {
+    expect(existsSync(files.cursor)).toBe(false);
+    expect(upgraded.db.query("select * from conversations").all()).toEqual([]);
+    await poll(upgraded, 0);
+    expect(server.seen[0]?.path).toContain("/changes");
+    expect(isConversationClosed(upgraded, "c1")).toBe(true);
+    expect(upgraded.db.query("select * from transcription_jobs").get()).toEqual(
+      {
+        capture_end: "2026-10-14T10:01:00.000Z",
+        capture_start: "2026-10-14T10:00:00.000Z",
+        ended_on_silence: 1,
+        first_page: 1,
+        id: "job-1",
+        last_page: 2,
+        source_id: "source-1",
+        state: "done",
+      }
+    );
+    expect(
+      upgraded.db
+        .query("select name from sqlite_master where name = 'chapters'")
+        .get()
+    ).toBeNull();
+    const reopened = openStore(dir);
+    expect(
+      reopened.db.query("select count(*) as n from conversations").get()
+    ).toEqual({ n: 1 });
+    expect(existsSync(files.cursor)).toBe(true);
+    reopened.db.close();
+  } finally {
+    upgraded.db.close();
+    server.close();
+    rmSync(dir, { force: true, recursive: true });
+  }
 });

@@ -7,7 +7,7 @@
 //   bun run mint-token corrections  a reader's token, CORRECTIONS_TOKEN_HASH: reads and corrections
 //                                   (docs/voice-source.md)
 import { randomBytes } from "node:crypto";
-import { sha256Hex } from "../src/config";
+import { sha256Hex } from "@life/server/src/core/hash";
 
 const KINDS = {
   corrections: ["the reader's settings", "CORRECTIONS_TOKEN_HASH"],

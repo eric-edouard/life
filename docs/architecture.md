@@ -16,6 +16,8 @@ memory, across voice and every other source, is Life's.
 - Life reads the voice server through its REST API with a device token (`apps/server/src/sources/voice-server/`): the change feed
   into a small store of who spoke when, never the words (except an ask's), and a turn's words, search and places on
   demand.
+- The local voice projection has a schema version. A changed shape clears the projection and its cursor, then
+  refolds the feed from zero; the voice archive and stored memory stay as they are.
 - Life builds its voice units from the voice server's conversations and their turns, by code; the voice server's summaries are never
   read. The chapter units already stored stay as they are: facts, his ratings and corrections cite them.
 - Life writes to the voice server through one logged door, `writeVoiceServer`, refused in a measured copy, and only to the
@@ -27,6 +29,9 @@ memory, across voice and every other source, is Life's.
   not leave the Mac, nor their text go to a third party for embeddings. Life embeds its own texts with the embedder
   the voice server's `embedder` job runs, on loopback (`memory/vectors.ts`): the one call to the voice server's side
   outside its REST contract.
+
+The to-do reader folds only newly appended ledger lines. It keeps each backend's linked items, unresolved adds
+and newest Life write in a process-local projection; a replaced ledger starts the fold again.
 
 ## The pipeline
 

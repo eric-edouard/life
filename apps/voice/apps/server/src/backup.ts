@@ -11,7 +11,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
-import { sha256Of } from "@life/server/src/core/hash";
+import { sha256Hex, sha256Of } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import { backupFiles, transcriptionJobs } from "@voice/db/schema";
 import type { BunFile } from "bun";
