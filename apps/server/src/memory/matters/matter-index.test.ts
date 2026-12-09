@@ -143,7 +143,6 @@ test("matter-index-incremental: a read folds only the lines appended since, and 
   const bytes = readFileSync(s.file);
   bytes[1] = "#".charCodeAt(0);
   writeFileSync(s.file, bytes);
-  // Same inode and birth time (written in place), so the index is trusted.
   const read = s.read();
   expect(read.map((m) => [m.id, m.control])).toEqual([
     [A, "owner"],
@@ -262,16 +261,13 @@ test("matter-index-by-key: readMatterByKeyIndexed matches primary.ref only on op
   s.open(C, "2026-12-02T09:00:00Z", "later-key", "msg:whatsapp|shared");
   s.open(B, "2026-12-01T09:00:00Z", "closed-key");
   s.owner({ ending: "done", kind: "closed", matterId: B, refs: [] });
-  // Matches primary.ref, picking the earliest opened matter deterministically.
   expect(
     readMatterByKeyIndexed("msg:whatsapp|shared", NO_DELETIONS, s.file, s.index)
       ?.id
   ).toBe(A);
-  // Does not match matterKey.
   expect(
     readMatterByKeyIndexed("deposit-refund", NO_DELETIONS, s.file, s.index)
   ).toBeUndefined();
-  // Does not match closed matters.
   expect(
     readMatterByKeyIndexed(`msg:whatsapp|${B}`, NO_DELETIONS, s.file, s.index)
   ).toBeUndefined();

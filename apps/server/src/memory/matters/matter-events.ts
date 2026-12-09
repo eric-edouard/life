@@ -14,7 +14,6 @@ import {
   type HoldsDeleted,
   isCut,
   isGone,
-  NO_DELETIONS,
   sourceRefOf,
 } from "../deletions";
 import { deletionsNow, MATTER_LOG, readLedger } from "../memory-files";
@@ -157,7 +156,9 @@ const APPLY: {
         rejectedClosures: [
           ...new Set([
             ...(m.rejectedClosures ?? []),
-            ...(e.rejectedRefs ?? []).filter((ref) => !(isGone(ref, d) || isCut(ref, d))),
+            ...(e.rejectedRefs ?? []).filter(
+              (ref) => !(isGone(ref, d) || isCut(ref, d))
+            ),
           ]),
         ],
       };
@@ -200,7 +201,10 @@ const APPLY: {
       return {
         ...m,
         rejectedClosures: [
-          ...new Set([...(m.rejectedClosures ?? []), ...pin.value.filter((ref) => !(isGone(ref, d) || isCut(ref, d)))]),
+          ...new Set([
+            ...(m.rejectedClosures ?? []),
+            ...pin.value.filter((ref) => !(isGone(ref, d) || isCut(ref, d))),
+          ]),
         ],
       };
     }
@@ -373,7 +377,7 @@ export function foldMatterEvents(
   fold: MatterFold,
   events: readonly MatterEvent[],
   instants: InstantOf,
-  d: Deletions = NO_DELETIONS
+  d: Deletions
 ) {
   const { accepted, byId, holds, refused } = fold;
   for (const e of events) {
@@ -417,7 +421,7 @@ export function foldMatterEvents(
 export function projectMatterEvents(
   events: readonly MatterEvent[],
   instants: InstantOf,
-  d: Deletions = NO_DELETIONS
+  d: Deletions
 ) {
   const { byId, refused } = foldMatterEvents(
     emptyMatterFold(),
@@ -519,7 +523,9 @@ export const eventRefsOf = (e: MatterEvent) => [
   e.id,
   e.matterId,
   ...citedOf(e),
-  ...(e.kind === "control" && e.action === "reject_close" ? (e.rejectedRefs ?? []) : []),
+  ...(e.kind === "control" && e.action === "reject_close"
+    ? (e.rejectedRefs ?? [])
+    : []),
   ...(e.kind === "pin" && e.pin.field === "rejectedClosures"
     ? e.pin.value
     : []),
@@ -708,11 +714,12 @@ export function appendCarriedEvents(
   existing: readonly MatterEvent[],
   events: readonly MatterEvent[],
   instants: InstantOf,
+  d: Deletions,
   file = MATTER_LOG
 ) {
-  const fold = foldMatterEvents(emptyMatterFold(), existing, instants);
+  const fold = foldMatterEvents(emptyMatterFold(), existing, instants, d);
   const accepted = events.filter((e) => {
-    foldMatterEvents(fold, [e], instants);
+    foldMatterEvents(fold, [e], instants, d);
     return !fold.refused.includes(e.id);
   });
   if (accepted.length > 0) {

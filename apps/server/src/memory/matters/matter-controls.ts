@@ -174,7 +174,7 @@ function acceptedEventsOf(id: string, file: string) {
     if (e.matterId !== id || isEventDeleted(e, d)) {
       return false;
     }
-    foldMatterEvents(fold, [e], instants);
+    foldMatterEvents(fold, [e], instants, d);
     return !fold.refused.includes(e.id);
   });
 }

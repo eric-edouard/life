@@ -8,7 +8,6 @@ import {
   readSync,
   rmSync,
 } from "node:fs";
-
 import { dirname, join } from "node:path";
 import { parseLineAt, readFileStamp } from "../../core/files";
 import { digest } from "../../core/hash";
@@ -32,16 +31,12 @@ import {
   readMatterLog,
   recordInstantsNow,
 } from "./matter-events";
-
 // One disposable SQLite projection of the matter log for open, due, by-id, merge and extraction-window reads.
 // Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction, re-reading `meta` inside it so concurrent
 // processes never interleave. `log_refs` scopes deletion rebuilds to refs cited by the log.
-
 export const MATTER_INDEX = join(OUT, "matter-index.sqlite");
-
 const indexFileOf = (file: string) =>
   file === MATTER_LOG ? MATTER_INDEX : `${file}.sqlite`;
-
 /** Bump on any change to the index schema or to the fold it caches (`foldMatterEvents`, `isEventDeleted`). */
 // 2: `MatterNow` holds its reading, its sources and his hold's instant (#2443, E2b-1). 3: a closure's instruction is no
 // record a deletion takes (`citedOf`). 4: the fold reads records' own instants (`recordInstantsNow`), so a re-tick ends a
@@ -51,7 +46,6 @@ const indexFileOf = (file: string) =>
 // 7: retired owner `pin` events ignored at fold; `control` adds `dismissed`, `reject_close`, and `feedback` (#2905).
 // 8: deletions match channel-qualified refs; a deleted rejection filters only that ref, preserving its pin.
 const INDEX_VERSION = 8;
-
 const SCHEMA = `
 create table if not exists meta (
   singleton integer primary key check (singleton = 1),
@@ -78,7 +72,6 @@ create table if not exists log_refs (
   ref text primary key
 ) without rowid;
 `;
-
 const EMPTY_DELETIONS_STAMP = digest("sha256", "[[],[]]", 16);
 const CORRUPT_SQLITE = /SQLITE_NOTADB|SQLITE_CORRUPT|not a database|malformed/i;
 const SCHEMA_SQLITE = /no such (table|column)|has no column named/i;
@@ -87,22 +80,18 @@ const CACHE_MISS = Symbol("cache-miss");
 const VERSION_MISMATCH = Symbol("version-mismatch");
 const DEFAULT_BUSY_MS = 10_000;
 let removedLegacyJson = false;
-
 type MatterRowStatus = "open" | "closing" | "closed" | "merged";
-
 interface MetaRow {
   deletions: string;
   end_offset: number;
   log_birthtime_ms: number;
   log_ino: number;
 }
-
 interface LogStamp {
   birthtimeMs: number;
   ino: number;
   size: number;
 }
-
 const statusOf = (m: MatterNow): MatterRowStatus => {
   if (m.mergedInto) {
     return "merged";
@@ -115,18 +104,15 @@ const statusOf = (m: MatterNow): MatterRowStatus => {
   }
   return "closed";
 };
-
 const matchesSqlite = (pattern: RegExp, e: unknown) => {
   const err = e as { code?: string; message?: string } | null;
   return pattern.test(err?.code ?? "") || pattern.test(err?.message ?? "");
 };
-
 const removeDbFiles = (path: string) => {
   for (const suffix of ["", "-wal", "-shm"]) {
     rmSync(`${path}${suffix}`, { force: true });
   }
 };
-
 const versionOf = (db: Database) =>
   db.query<{ user_version: number }, []>("pragma user_version").get()
     ?.user_version ?? 0;
@@ -645,6 +631,22 @@ export const readOpenMattersIndexed = (
   readMattersWhere(
     "status in ('open', 'closing')",
     (m) => isOpenMatter(m) || isClosingMatter(m),
+    d,
+    file,
+    index,
+    busyMs
+  );
+
+/** The log's non-merged matters (open, closing, and closed), ordered by position, through the matter index. Without a log, none. */
+export const readUnmergedMattersIndexed = (
+  d: Deletions = deletionsNow(),
+  file = MATTER_LOG,
+  index = indexFileOf(file),
+  busyMs = DEFAULT_BUSY_MS
+): MatterNow[] =>
+  readMattersWhere(
+    "status != 'merged'",
+    (m) => !m.mergedInto,
     d,
     file,
     index,

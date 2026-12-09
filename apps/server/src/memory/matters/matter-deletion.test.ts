@@ -260,8 +260,9 @@ test("matter-deletion-preserves-later-rejections: deleting an older closure ref 
   };
   s.write({ kind: "pin", pin: { field: "rejectedClosures", value: [CLOSE] } });
   const pin = s.write({
-    kind: "pin",
-    pin: { field: "rejectedClosures", value: [CLOSE, line.id] },
+    action: "reject_close",
+    kind: "control",
+    rejectedRefs: [CLOSE, line.id],
   });
   expect(s.read()?.rejectedClosures).toEqual([CLOSE, line.id]);
   const correction = Correction.parse({

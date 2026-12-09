@@ -375,7 +375,8 @@ export function appendMatterAsEvents(
   }
 ): { events: MatterEvent[]; outcome: CarryOutcome } {
   const file = o.file ?? MATTER_LOG;
-  const existing = loggedEventsOf(given.id, file, o.d ?? deletionsNow());
+  const d = o.d ?? deletionsNow();
+  const existing = loggedEventsOf(given.id, file, d);
   // Its messages' senders first, so a carry compares and writes its sources as the log holds them: the log's own
   // sender for a ref it holds, read from the message only for a new one (a message that can't be opened now never
   // revises a matter that didn't change).
@@ -399,7 +400,7 @@ export function appendMatterAsEvents(
   };
   const instants = recordInstantsNow();
   const nowOf = (events: readonly MatterEvent[]) =>
-    projectMatterEvents(events, instants).matters[0];
+    projectMatterEvents(events, instants, d).matters[0];
   const logged = nowOf(existing);
   if (!(logged || o.isTouched || isAdmittedOf(m))) {
     return {
@@ -423,7 +424,7 @@ export function appendMatterAsEvents(
       return { events: [], outcome: "uncarried" };
     }
   }
-  const written = appendCarriedEvents(existing, carried, instants, file);
+  const written = appendCarriedEvents(existing, carried, instants, d, file);
   return { events: written, outcome: written.length ? "written" : "unchanged" };
 }
 

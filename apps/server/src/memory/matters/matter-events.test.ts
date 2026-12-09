@@ -72,7 +72,8 @@ const INSTANTS: Record<string, string> = {
 const fold = (events: MatterEvent[]) => {
   const { matters, refused } = projectMatterEvents(
     events,
-    (ref) => INSTANTS[ref]
+    (ref) => INSTANTS[ref],
+    NO_DELETIONS
   );
   return { m: matters[0], refused };
 };
