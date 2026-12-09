@@ -51,8 +51,8 @@ const verify = ownerTokens({
   resource: RESOURCE,
 });
 
-/** An app's whole sign-in: authorize with the pairing code, then trade the code for tokens. */
-async function signIn(client: string, pairing: string, redirect = CALLBACK) {
+/** Starts authorization with one PKCE verifier, kept for the token exchange. */
+async function authorize(client: string, pairing: string, redirect = CALLBACK) {
   const verifier = randomBytes(32).toString("base64url");
   const ask = {
     client_id: client,
@@ -64,6 +64,12 @@ async function signIn(client: string, pairing: string, redirect = CALLBACK) {
     state: "s1",
   };
   const back = await call("/auth/oauth2/authorize", form({ ...ask, pairing }));
+  return { back, verifier };
+}
+
+/** An app's whole sign-in: authorize with the pairing code, then trade the code for tokens. */
+async function signIn(client: string, pairing: string, redirect = CALLBACK) {
+  const { back, verifier } = await authorize(client, pairing, redirect);
   if (back.status !== 302) {
     return { page: await back.text() };
   }
@@ -165,27 +171,12 @@ test("oauth-loopback-redirect-literal-ip: a desktop app's loopback return addres
   expect(await at("http://localhost:53124/elsewhere")).toHaveProperty("page");
   expect(await signIn(DOC, pair(), `${CALLBACK}:8443`)).toHaveProperty("page");
 
-  const authorize = async (redirectUri: string) => {
-    const verifier = randomBytes(32).toString("base64url");
-    const back = await call(
-      "/auth/oauth2/authorize",
-      form({
-        client_id: DESKTOP_DOC,
-        code_challenge: createHash("sha256")
-          .update(verifier)
-          .digest("base64url"),
-        code_challenge_method: "S256",
-        pairing: pair(),
-        redirect_uri: redirectUri,
-        resource: RESOURCE,
-        response_type: "code",
-      })
-    );
-    return { back, verifier };
-  };
-
   // A `localhost` loopback redirects to literal `127.0.0.1` with `no-store`, bypassing host-wide HSTS on `localhost`.
-  const first = await authorize("http://localhost:53124/callback");
+  const first = await authorize(
+    DESKTOP_DOC,
+    pair(),
+    "http://localhost:53124/callback"
+  );
   expect(first.back.status).toBe(302);
   expect(first.back.headers.get("cache-control")).toBe("no-store");
   const location = new URL(first.back.headers.get("location") ?? "");
@@ -196,6 +187,8 @@ test("oauth-loopback-redirect-literal-ip: a desktop app's loopback return addres
   // `/token` still requires the original `redirect_uri`: another port or the rewritten literal host is refused.
   const expectRefused = async (wrongRedirect: string) => {
     const { back, verifier } = await authorize(
+      DESKTOP_DOC,
+      pair(),
       "http://localhost:53124/callback"
     );
     const trade = await call(
@@ -218,19 +211,7 @@ test("oauth-loopback-redirect-literal-ip: a desktop app's loopback return addres
 });
 
 test("a code serves once and only with its verifier; an unpaired registration is not kept", async () => {
-  const verifier = randomBytes(32).toString("base64url");
-  const ask = {
-    client_id: DOC,
-    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-    code_challenge_method: "S256",
-    redirect_uri: CALLBACK,
-    resource: RESOURCE,
-    response_type: "code",
-  };
-  const back = await call(
-    "/auth/oauth2/authorize",
-    form({ ...ask, pairing: pair() })
-  );
+  const { back, verifier } = await authorize(DOC, pair());
   const code = new URL(back.headers.get("location") ?? "").searchParams.get(
     "code"
   );
