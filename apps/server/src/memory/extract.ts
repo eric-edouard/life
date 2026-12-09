@@ -405,13 +405,9 @@ function addMatterRefs(
       voiceInstants.push(s.at);
     }
   }
+  // A step confirms by its first ref alone, as before the index (row 3a moves readers, never what extract keeps).
   for (const step of m.steps) {
-    for (const r of step.refs) {
-      refs.add(r.ref);
-    }
-    if (step.refs.length === 0) {
-      refs.add(step.id);
-    }
+    refs.add(step.refs[0]?.ref ?? step.id);
   }
 }
 
