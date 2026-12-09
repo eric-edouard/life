@@ -347,7 +347,7 @@ private struct ChatHead: View {
         let url = decision.networkIdentity?.openUrl
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             head(url)
-            if isUnopened { Text("Couldn't open the chat.").font(.line).foregroundStyle(Palette.flag) }
+            if isUnopened { Text("Couldn’t open the chat.").font(.line).foregroundStyle(Palette.flag) }
         }
         .motion(Motion.standard, value: isUnopened)
     }

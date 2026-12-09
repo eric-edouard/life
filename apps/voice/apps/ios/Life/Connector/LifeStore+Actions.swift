@@ -111,6 +111,16 @@ extension LifeStore {
         return outcome
     }
 
+    /// A screen's answer, his send tap (`SendTap`): a chat draft's answer out of reach is never queued, nothing is
+    /// called and the out-of-reach notice stands. False when nothing was called.
+    @discardableResult
+    func answerTapped(_ request: AnswerRequest, on decision: Decision?, for target: PairedLife? = nil) async -> Bool {
+        let mayQueue = SendTap.mayQueue(on: decision)
+        if !mayQueue, isOutOfReach { return false }
+        await answer(request, for: target, queueIfOutOfReach: mayQueue)
+        return true
+    }
+
     /// His answer naming who an ask is about: who it is (`who`) or no one (`who` nil).
     func answerNaming(_ decision: Decision, _ request: AnswerRequest?, who: String?, for target: PairedLife? = nil)
         async
@@ -138,13 +148,16 @@ extension LifeStore {
     /// matter hand-back); by words, its agent redoes it. Bound to the edit session and exact visible words captured at
     /// Send tap time so typing more words, cancelling/reopening the same card, or a competing answer during hand-back
     /// never submits stale or newly-typed words or clears the field.
-    func commitDraftEdit(_ submission: ThreadAsks.DraftEditSubmission, for target: PairedLife? = nil) async {
-        guard !state(of: .answer(ref: submission.edit.ref)).isRunning else { return }
+    /// `mayQueue` false (a chat's draft, `SendTap.mayQueue`) never keeps it for later out of reach.
+    func commitDraftEdit(_ submission: ThreadAsks.DraftEditSubmission, for target: PairedLife? = nil, mayQueue: Bool)
+        async
+    {
+        guard !state(of: .answer(ref: submission.edit.ref)).isRunning, mayQueue || !isOutOfReach else { return }
         guard
             let request = await asks.waitForHandBackAndCommit(
                 submission, isCardBusy: { self.state(of: .answer(ref: submission.edit.ref)).isRunning })
         else { return }
-        await answer(request, for: target, queueIfOutOfReach: true)
+        await answer(request, for: target, queueIfOutOfReach: mayQueue)
         asks.changeSettled(request.ref)
     }
 

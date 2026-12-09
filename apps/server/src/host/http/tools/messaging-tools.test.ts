@@ -587,6 +587,16 @@ test("a chat page's head carries its Life-only marks, whether or not a list row 
     chats: [{ chat: chatRefOf("telegram", BEN_TG) }],
     markedUnread: true,
   });
+  await answerOf("change_chat_marks", {
+    chats: [{ chat: chatRefOf("whatsapp", BEN) }],
+    notify: "quiet",
+  });
+  await answerOf("change_chat_marks", { notify: "off", person: "person:ben" });
+  // A network's pick answers its scope's marks as they now stand: the phone's proof it was kept.
+  expectWire(
+    "change_chat_marks_source",
+    await answerOf("change_chat_marks", { notify: "quiet", source: "whatsapp" })
+  );
   const chat = await answerOf("read_chat_page", {
     chat: chatRefOf("whatsapp", BEN),
   });
@@ -594,14 +604,25 @@ test("a chat page's head carries its Life-only marks, whether or not a list row 
     archived: true,
     markedUnread: false,
     mutedUntil: MUTED,
+    notify: "quiet",
     pinned: 1,
+  });
+  // notify-settings-scoped: a 1:1's sheet shows his notify mark on its person too.
+  expect(chat.chat.personNotify).toEqual({
+    notify: "off",
+    person: "person:ben",
   });
   const person = await answerOf("read_chat_page", { person: "person:ben" });
   expect(person.chat.marks).toEqual({
     archived: false,
     markedUnread: true,
     mutedUntil: MUTED,
+    notify: "quiet",
     pinned: 1,
+  });
+  expect(person.chat.personNotify).toEqual({
+    notify: "off",
+    person: "person:ben",
   });
 });
 

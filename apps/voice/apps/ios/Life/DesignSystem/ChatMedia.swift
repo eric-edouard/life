@@ -397,7 +397,7 @@ struct LoopingVideo: View {
             case false?:
                 // Fitted to its words, never to the video's shape.
                 MessageBubble(tone: .theirs, look: .of(nil)) {
-                    CouldntShow(text: "Couldn't play the video", open: open)
+                    CouldntShow(text: "Couldn’t play the video", open: open)
                 }
                 .font(.line)
             case nil: Color.clear

@@ -36,9 +36,9 @@ struct MessageVersionsSheet: View {
             default: nil
             }
         if let why, why == MCPError.unreadable.reason || why.contains("not found") {
-            return ("Your computer can't show past versions yet", "Update Life on your computer to see them")
+            return ("Your computer can’t show past versions yet", "Update Life on your computer to see them")
         }
-        return ("Couldn't show past versions", error.reason)
+        return ("Couldn’t show past versions", error.reason)
     }
 
     @ViewBuilder private var content: some View {

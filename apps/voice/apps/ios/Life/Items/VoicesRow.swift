@@ -201,7 +201,7 @@ struct VoicesFullScreenContent: View {
     private func moment(_ decision: Decision) -> some View {
         let shown = decision.clips[clip % decision.clips.count].trimmed()
         return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            ReadAlong(clip: shown).id("\(decision.ref)-\(clip)")
+            ReadAlong(source: .init(shown)).id("\(decision.ref)-\(clip)")
             if decision.clips.count > 1 {
                 Button("Another moment") { clip += 1 }
                     .font(.line).fontWeight(.semibold).foregroundStyle(Palette.fg)

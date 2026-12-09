@@ -132,13 +132,22 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   (in an answer or a card's context) opens that chat in Messaging; a `msg:` link still opens the message as evidence.
 - Messaging lists his chats from every network Life reads on his Mac: a network filter, pinned chats first, then the
   rest, and "Archived (N)" last; search finds chats and messages (newest first). Settings → Messaging's "Show chats
-  by" shows one row per chat or one per person. Pin, Mute, Archive, Read, Unread, Delete for me and Unhide are marks
+  by" shows one row per chat or one per person, and per network its draft notifications (On, Quiet, Off) and, where
+  the network carries them, "Send read receipts" and "Show when you're typing" (both off until he turns them on). Pin, Mute, Archive, Read, Unread, Delete for me and Unhide are marks
   in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
   he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
   with Copy and "Open in <app>"; its head opens the chat's info sheet (faces, name and network, the network's trouble,
-  and under "Only in Life" Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
+  and under "Only in Life" its draft notifications for this chat and, on a 1:1, for that person (Default, On, Quiet,
+  Off), then Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the
   open chat live. Messaging sends nothing yet: replies and reactions come with its composer.
+- A draft into a chat (an agent's chat-draft card, or a quick suggestion Life made when someone wrote) notifies as
+  "Draft for Mai is ready", every bubble whole in its body and its expanded view, never a chat strip or picture. Its
+  actions are Send, Edit… (opens the chat) and, on an agent's card, Later. Send reads the draft again first and sends
+  nothing if it changed ("That draft changed. Open the chat"); a quick suggestion goes as his own message, never
+  queued, and "Mai wrote since" stops it as Life words it. A tap reads the draft, then opens its chat page (a
+  suggestion's bubbles in the composer); a card with no chat draft opens the card; a draft already answered says "That
+  draft was already handled".
 - Out of reach, every Messaging screen shows the same inline notice as the thread at the top of its content
   (its title, then "Since 5:00 PM. Marks wait until your computer answers", or "until you're online"), never a toast, and its marks are off: rows
   don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read

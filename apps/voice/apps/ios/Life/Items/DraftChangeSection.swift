@@ -3,7 +3,7 @@ import LifeUI
 import SwiftUI
 
 /// A draft card's chat strip and what changes it: "Change something…" (his words) and Edit (his hand edit), both in the
-/// one Ask Life field (`ThreadAsks.draftEdit`), and the card's quick edits.
+/// one Ask Life field (`ThreadAsks.draftEdits`), and the card's quick edits.
 struct DraftChangeSection: View {
     let ask: ThreadAsk
     let decision: Decision

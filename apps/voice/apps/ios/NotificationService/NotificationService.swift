@@ -8,7 +8,7 @@ import UserNotifications
 /// carries a count any more, `core/push.ts`). Anything else, or any failure (offline, the Mac asleep, the card answered
 /// meanwhile, the time iOS gives running out), shows the push as it came: it still opens its card (`NotificationRoute`,
 /// which reads the same `pushId`). An appointment Life added (`life.calendar`) is written the same way from
-/// `read_appointments`.
+/// `read_appointments`, and a quick suggestion (`life.suggestion`) from `read_quick_suggestions`.
 nonisolated final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
     /// One session for the process: several pushes at once make one refresh.
     private static let api = MCPLifeAPI(
@@ -54,6 +54,13 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             Task {
                 let read = try? await Self.api.readAppointment(.pushId(pushId), at: paired, clientID: clientID)
                 deliver { $0.written(byAppointment: read, life: paired, client: clientID) }
+            }
+            return
+        }
+        if request.content.categoryIdentifier == DraftReadyNotification.suggestionCategory {
+            Task {
+                let read = try? await Self.api.readQuickSuggestions(pushId: pushId, at: paired, clientID: clientID)
+                deliver { $0.written(bySuggestions: read, life: paired, client: clientID) }
             }
             return
         }
@@ -134,8 +141,25 @@ extension UNNotificationContent {
         return content
     }
 
-    /// This push with the card's words, its matter's thread, the card kept for the expanded view and the answer, and the
-    /// badge its read gave (`nil`: the app's own count stands).
+    /// A suggestion's push with its words ("Draft for Ben is ready", every bubble), its ids kept for Send and the tap with
+    /// its pairing `(life, client)`, and Send; stamped, its fixed words and no Send, when the read holds none.
+    nonisolated fileprivate func written(
+        bySuggestions read: String?, life: URL?, client: String?
+    ) -> UNNotificationContent {
+        guard let read, let suggestions = QuickSuggestions.parsed(read),
+            let written = DraftReadyNotification.written(suggestions),
+            let content = mutableCopy() as? UNMutableNotificationContent
+        else { return stamped(life: life, client: client) }
+        (content.title, content.body) = (written.title, written.body)
+        content.categoryIdentifier = DraftReadyNotification.suggestionSendCategory
+        content.userInfo[DraftReadyNotification.keptKey] = DraftReadyNotification.keptText(written.kept)
+        content.userInfo[DecisionNotification.lifeKey] = life?.absoluteString
+        content.userInfo[DecisionNotification.pairingKey] = client
+        return content
+    }
+
+    /// This push with the card's words, its matter's thread, the card kept for the expanded view and the answer (a
+    /// chat-draft card: its draft-ready ids alone, `DecisionNotification.kept`), and the badge its read gave (`nil`: the app's own count stands).
     nonisolated fileprivate func written(
         by card: DecisionNotification, life: URL?, client: String?, badge: Int?
     ) -> UNNotificationContent {
@@ -145,7 +169,7 @@ extension UNNotificationContent {
         content.body = card.body
         content.threadIdentifier = card.thread
         content.categoryIdentifier = card.category
-        content.userInfo[DecisionNotification.userInfoKey] = card.card
+        for (key, value) in card.kept { content.userInfo[key] = value }
         content.userInfo[DecisionNotification.lifeKey] = life?.absoluteString
         content.userInfo[DecisionNotification.pairingKey] = client
         content.badge = badge.map { NSNumber(value: $0) }

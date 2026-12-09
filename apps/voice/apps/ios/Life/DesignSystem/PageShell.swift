@@ -68,7 +68,7 @@ struct PageLoadingSkeleton: View {
             switch kind {
             case .ask:
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    Text("Life's question is opening").font(.profileName)
+                    Text("Life’s question is opening").font(.profileName)
                     Text("What it asks and why, in a few lines of text, while Life reads it.").font(.threadBody)
                     TintPill(title: "Answer")
                 }
@@ -163,11 +163,11 @@ struct PageLoadNotice: View {
     }
 
     static func failed(
-        _ message: String = "Life didn't open it.", isDisabled: Bool = false, retry: @escaping () -> Void
+        _ message: String = "Life didn’t open it.", isDisabled: Bool = false, retry: @escaping () -> Void
     )
         -> Self
     {
-        Self(title: "Couldn't open", message: message, isDisabled: isDisabled, retry: retry)
+        Self(title: "Couldn’t open", message: message, isDisabled: isDisabled, retry: retry)
     }
 }
 

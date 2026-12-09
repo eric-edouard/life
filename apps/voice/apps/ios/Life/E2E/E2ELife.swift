@@ -96,6 +96,8 @@
             /// With `up`: the origins that don't answer fail as the phone having no internet, not as the Mac not answering.
             var offline: Bool?
             var reads: [String: String]?
+            /// A write tool Life refuses from this step on, with its error text (`change_setting`, `change_chat_marks`).
+            var refuses: [String: String]?
         }
         struct Answer: Decodable, Sendable {
             var ref: String
@@ -141,6 +143,10 @@
             var used: Set<Int> = []
             /// An answered ask's first result: a repeat of the same answer gets it, under any key.
             var answered: [String: String] = [:]
+            /// What Settings → Messaging wrote and Life kept: each network's notify level (nil: the default) and each
+            /// signal's per network, served by every later `read_chat_list` (`kept(in:)`).
+            var notify: [String: String?] = [:]
+            var signals: [String: [String: Bool]] = [:]
         }
         static let state = Mutex<Held?>(nil)
 
@@ -332,6 +338,66 @@
             return String(decoding: (try? JSONSerialization.data(withJSONObject: whole)) ?? Data(), as: UTF8.self)
         }
 
+        /// A Settings → Messaging or info sheet write (`change_setting` of `messaging.<signal>`, a notify pick's
+        /// `change_chat_marks`, a chat's, a person's or a network's): the step's refusal, else kept, answered in its
+        /// recorded fixture's shape with what Life now keeps. Nil: another call.
+        private func settingWrite(
+            _ tool: String, _ arguments: [String: Any], held: Held, steps: [E2EScenario.Step]
+        ) -> (text: String, isError: Bool)? {
+            let messaging = tool == "change_setting" ? Self.signalChanges(arguments) : nil
+            let scopes = tool == "change_chat_marks" && arguments.keys.contains("notify") ? Self.scopes(arguments) : nil
+            let source = arguments["source"] as? String
+            guard messaging != nil || scopes != nil else { return nil }
+            if let refusal = steps.reversed().compactMap({ $0.refuses?[tool] }).first { return (refusal, true) }
+            let level = arguments["notify"] as? String
+            let signals = Self.state.withLock { now -> [String: [String: Bool]] in
+                for (signal, sources) in messaging ?? [:] { now?.signals[signal, default: [:]].merge(sources) { $1 } }
+                if let source { now?.notify[source] = .some(level) }
+                return now?.signals ?? [:]
+            }
+            let answer: Any
+            if let messaging {
+                answer = messaging.keys.map { ["default": [String: Bool](), "key": "messaging.\($0)", "value": signals[$0] ?? [:]] }
+            } else {
+                var marks = Self.object(fixture("wire/life/change_chat_marks_source.json", in: held)) ?? [:]
+                marks["marks"] = (scopes ?? []).map { ["scope": $0, "notify": level.map { $0 as Any } ?? NSNull()] }
+                answer = marks
+            }
+            return (String(decoding: (try? JSONSerialization.data(withJSONObject: answer)) ?? Data(), as: UTF8.self), false)
+        }
+
+        /// A `change_chat_marks`' scopes as its answer names them: its network, its person, or each of its chats.
+        private static func scopes(_ arguments: [String: Any]) -> [String] {
+            if let scope = (arguments["source"] ?? arguments["person"]) as? String { return [scope] }
+            return (arguments["chats"] as? [[String: Any]] ?? []).compactMap { $0["chat"] as? String }
+        }
+
+        /// A `change_setting`'s `messaging.<signal>` changes, by signal then source; nil when it names none.
+        private static func signalChanges(_ arguments: [String: Any]) -> [String: [String: Bool]]? {
+            let changes = (arguments["changes"] as? [[String: Any]] ?? []).compactMap { change -> (String, [String: Bool])? in
+                guard let key = change["key"] as? String, key.hasPrefix("messaging."),
+                    let value = change["value"] as? [String: Bool]
+                else { return nil }
+                return (String(key.dropFirst("messaging.".count)), value)
+            }
+            return changes.isEmpty ? nil : Dictionary(changes) { $1 }
+        }
+
+        /// A chat list read with what Settings → Messaging wrote here over its networks' notify and signals.
+        private static func kept(in read: String) -> String {
+            let (notify, signals) = state.withLock { ($0?.notify ?? [:], $0?.signals ?? [:]) }
+            guard var list = object(read), var reach = list["networkReach"] as? [[String: Any]] else { return read }
+            for i in reach.indices {
+                guard let source = reach[i]["source"] as? String else { continue }
+                if let level = notify[source] { reach[i]["notify"] = level.map { $0 as Any } ?? NSNull() }
+                var on = reach[i]["signals"] as? [String: Bool] ?? [:]
+                for (signal, sources) in signals { if let isOn = sources[source] { on[signal] = isOn } }
+                reach[i]["signals"] = on
+            }
+            list["networkReach"] = reach
+            return String(decoding: (try? JSONSerialization.data(withJSONObject: list)) ?? Data(), as: UTF8.self)
+        }
+
         private static func object(_ text: String) -> [String: Any]? {
             try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
         }
@@ -389,6 +455,10 @@
                 guard let token else { return Reply(chunks: [Data(Self.message(text, isError: isError).utf8)]) }
                 return Self.stream(
                     lines.map { Self.progress(token, $0) } + [Self.message(text, isError: isError)], pace: pace)
+            }
+            if let write = settingWrite(tool, arguments, held: held, steps: steps) {
+                log(["tool": tool, "outcome": write.isError ? "refused" : "kept"])
+                return ended(write.text, isError: write.isError)
             }
             switch tool {
             case "answer_decision":
@@ -474,7 +544,8 @@
                     lines: lines, pace: held.scenario.pace)
             default:
                 let path = steps.reversed().compactMap { $0.reads?[tool] }.first
-                let text = path.map { fixture($0, in: held) } ?? "{}"
+                let read = path.map { fixture($0, in: held) } ?? "{}"
+                let text = tool == "read_chat_list" ? Self.kept(in: read) : read
                 log(["tool": tool, "bytes": text.utf8.count])
                 return ended(text)
             }

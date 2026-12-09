@@ -536,10 +536,10 @@ import Testing
     editAsks.changeOpenedAsk(id: editOverlayID, .open("dec_live"))
     editAsks.beginDraftEdit(
         .init(ref: "dec_live", title: "Live card", matter: "m_edit", kind: .byHand(originalText: "Original")))
-    #expect(editAsks.draftEdit?.ref == "dec_live")
+    #expect(editAsks.draftEdit()?.ref == "dec_live")
     editAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(6)))
     editAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(6), scroll: &scroll)
-    #expect(editAsks.draftEdit == nil)
+    #expect(editAsks.draftEdit() == nil)
     for _ in 0..<50 where releasedMatters.withLock({ $0.count }) < 2 {
         try await Task.sleep(for: .milliseconds(10))
     }
@@ -567,7 +567,7 @@ import Testing
     )
     closedAsks.items.apply(.succeeded(closedRead, epoch.addingTimeInterval(8)))
     closedAsks.reconcile(closedRead, asked: epoch.addingTimeInterval(8), scroll: &scroll)
-    #expect(closedAsks.draftEdit == nil)
+    #expect(closedAsks.draftEdit() == nil)
     #expect(closedAsks.openedAsk(for: closedOverlayID) == nil && closedAsks.openRef(onTop: [closedOverlayID]) == nil)
     #expect(closedAsks.isOpenedAskSettled(id: closedOverlayID))
     #expect(closedAsks.ask("dec_live") != nil)
@@ -653,10 +653,10 @@ import Testing
         .init(ref: "dec_live", title: "Live card", matter: nil, kind: .byHand(originalText: "Original")))
     olderReadAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(5)))
     olderReadAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(5), scroll: &scroll)
-    #expect(olderReadAsks.draftEdit?.ref == "dec_live")
+    #expect(olderReadAsks.draftEdit()?.ref == "dec_live")
     olderReadAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(11)))
     olderReadAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(11), scroll: &scroll)
-    #expect(olderReadAsks.draftEdit == nil)
+    #expect(olderReadAsks.draftEdit() == nil)
 
     // Re-pairing BEFORE the scheduled `beginDraftEdit` task even starts executes zero `holdMatter` calls.
     let preStartAsks = ThreadAsks(cache: nil)

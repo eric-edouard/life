@@ -101,9 +101,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         #else
             let life = LifeStore(path: path)
         #endif
-        life.thread.appliesOnReceipt = { [weak self] act in
-            guard let self else { return }
-            PhoneSettings.apply(act, sync: self.sync)
+        life.thread.appliesOnReceipt = { [weak self, weak life] act in
+            guard let self, let life else { return }
+            PhoneSettings.apply(act, sync: self.sync, life: life)
         }
         return life
     }()
@@ -144,6 +144,24 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 self.life.forget(.answer(ref: request.ref))
             }
             return ended.notificationOutcome(for: decision, request: request)
+        }
+        capture.notifier.answerSuggestion = { [weak self] pushId, kept, origin, client in
+            guard let self, let paired = self.life.pairedLife else {
+                return ("Not sure.", "Open Life to check the chat before trying again.")
+            }
+            // In memory: the suggestion read again from the Life stamped on the notification, then his typed card,
+            // answered Send at once, never queued.
+            switch await SuggestionNotificationAnswer.ask(
+                pushId: pushId, kept: kept, life: origin, client: client, pairedWith: paired.origin,
+                clientID: paired.clientID, api: self.life.api)
+            {
+            case .refused(let line): return (DraftDelivery.notSent.word, line)
+            case .card(let ref, let to):
+                let request = AnswerRequest(ref: ref, options: ["send"])
+                let ended = await self.life.answer(request, for: paired, queueIfOutOfReach: false)
+                if self.life.pairedLife?.generation == paired.generation { self.life.forget(.answer(ref: ref)) }
+                return SuggestionNotificationAnswer.outcome(ended, to: to)
+            }
         }
         capture.notifier.removeAppointment = { [weak self] id, life, client in
             guard case .succeeded? = await self?.life.removeNotifiedAppointment(id, life: life, client: client) else {
@@ -262,7 +280,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
         if case .removed(let gone)? = NotificationRoute(userInfo: userInfo) {
-            await LifeStore.removeNotifications(sparingResults: true) { gone.contains($0) }
+            await LifeStore.removeNotifications(sparingResults: true, withSuggestions: true) { gone.contains($0) }
             // The badge follows the same read: what left the inbox no longer counts.
             await life.refreshItems(sparingResults: true)
             return .newData

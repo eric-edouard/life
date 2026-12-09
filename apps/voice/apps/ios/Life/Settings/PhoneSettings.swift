@@ -7,12 +7,13 @@ import SwiftUI
 /// A setting Life changed on his words, from the answer to his ask (`MainSessionAct`, `PHONE_SETTINGS` on the server): kept
 /// where his settings block's own rows keep it, never noted back to Life (it knows).
 @MainActor enum PhoneSettings {
-    static func apply(_ act: MainSessionAct, sync: SyncStore) {
+    static func apply(_ act: MainSessionAct, sync: SyncStore, life: LifeStore) {
         guard case .setting(let key, let value) = act else { return }
-        Task { await set(key, value, sync: sync) }
+        Task { await set(key, value, sync: sync, life: life) }
     }
 
-    private static func set(_ key: PhoneChange.Key, _ value: PhoneChange.Value, sync: SyncStore) async {
+    private static func set(_ key: PhoneChange.Key, _ value: PhoneChange.Value, sync: SyncStore, life: LifeStore) async
+    {
         let isOn = value == .on
         switch key {
         case .appearance:

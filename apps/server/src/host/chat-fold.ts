@@ -439,7 +439,11 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
     const sources = deps.sources();
     const byName = new Map(sources.map((s) => [s.name as string, s]));
     const messagingOf = readOnceEach((name) => byName.get(name)?.messaging);
-    const marks = readChatMarks(now, messagingOf).chats;
+    const {
+      chats: marks,
+      people: notifyPeople,
+      sources: notifySources,
+    } = readChatMarks(now, messagingOf);
     const through = readChatReadThrough(messagingOf);
     const d = deps.deletions();
     const names = JSON.stringify(sources.map((s) => s.name));
@@ -508,6 +512,8 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       fileTexts: deps.fileTexts,
       marks,
       messagingOf,
+      /** His notify marks on a person and on a network (`chat-marks.json`), each absent while unset. */
+      notify: { people: notifyPeople, sources: notifySources },
       people: fold.people,
       pictures: deps.chatPictures(),
       reach: sync.reach,
@@ -519,6 +525,8 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         [...fold.cursors],
         through.seq,
         marks,
+        notifyPeople,
+        notifySources,
         peopleStamp,
         decisionsStamp,
         sync.seq,

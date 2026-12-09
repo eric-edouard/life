@@ -569,6 +569,7 @@ function headerOf(
       networkReach,
       open: openOf(head),
       person: request.person,
+      personNotify: personNotifyOf(fold, request.person),
       picture: party.picture ?? null,
       ref: null,
       sendVia: members.map((x) => x.ref),
@@ -587,12 +588,22 @@ function headerOf(
     name: e ? chatRowNameOf(e, fold.people) : (head?.key ?? ""),
     networkReach,
     open: openOf(head),
+    personNotify: personNotifyOf(fold, e && personOfChat(e, fold.people)),
     picture: e ? chatPictureOf(e, fold) : null,
     ref: head?.ref ?? null,
     signals: readMessagingSignals(head?.source.name ?? ""),
     takes: head?.source.send?.takes(head.key) ?? null,
   };
 }
+
+/** A 1:1's person (or a merged page's) and his notify mark on them (null: the default); none for a group or no one known. */
+const personNotifyOf = (
+  fold: ChatFoldNow,
+  person: string | null | undefined
+) =>
+  person
+    ? { notify: fold.notify.people[person]?.notify ?? null, person }
+    : null;
 
 /** One chat's read points as message refs: his (the later of the network's and Life's), and theirs; none on a merged page. */
 function readThroughOf(member: Member | undefined) {

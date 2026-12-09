@@ -1,0 +1,9 @@
+[
+  {
+    "default": {},
+    "key": "messaging.readReceipts",
+    "value": {
+      "whatsapp": true
+    }
+  }
+]

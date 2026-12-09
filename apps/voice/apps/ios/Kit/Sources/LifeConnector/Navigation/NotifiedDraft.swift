@@ -1,0 +1,35 @@
+import Foundation
+
+/// Where a draft-ready notification's tap lands once its read answers (spec §9.1, `DraftLanding`'s `Landing`): the
+/// chat page, with a suggestion's bubbles for its composer, or the card itself when it has no chat draft.
+public enum NotifiedDraft: Sendable, Equatable {
+    case chat(ChatPageTarget, name: String, composer: Composer?)
+    case card
+
+    /// A suggestion's words as the chat's composer takes them, and the message it answers.
+    public struct Composer: Sendable, Equatable {
+        public let suggestion: QuickSuggestions.Suggestion
+        public let seenUpTo: MessageRef?
+    }
+
+    /// A suggestion push's read: its chat, the kept suggestion in the composer while its bubbles are the ones shown
+    /// (none otherwise, or when Life made none); nil when gone.
+    public static func of(_ read: QuickSuggestions, kept: DraftReadyNotification.Kept?) -> NotifiedDraft? {
+        guard read.state != .gone, let chat = read.chat else { return nil }
+        let suggestion = read.suggestion(kept?.suggestion).flatMap { suggestion in
+            kept.map { DraftReadyNotification.isUnchanged(suggestion.bubbles, kept: $0) } == true ? suggestion : nil
+        }
+        return .chat(
+            .chat(chat.ref), name: chat.name,
+            composer: suggestion.map { Composer(suggestion: $0, seenUpTo: read.forMessage.flatMap(MessageRef.init)) })
+    }
+
+    /// A card read by its push: its chat's page when it is a chat draft (the page draws the draft and its options),
+    /// else the card.
+    public static func of(_ decision: Decision) -> NotifiedDraft {
+        guard let draft = decision.draft, !draft.isMail, let source = draft.channel,
+            let key = decision.networkIdentity?.chat
+        else { return .card }
+        return .chat(.chat(ChatRef(source: source, key: key)), name: draft.to, composer: nil)
+    }
+}

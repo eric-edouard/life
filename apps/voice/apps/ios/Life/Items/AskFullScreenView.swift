@@ -76,7 +76,7 @@ struct AskFullScreenView: View {
 
     private var isEditingThisDraft: Bool {
         guard let ref = ask?.ref ?? activeRef else { return false }
-        return life.asks.draftEdit?.ref == ref
+        return life.asks.draftEdit()?.ref == ref
     }
 
     private var notificationOrigin: String? {
@@ -419,8 +419,9 @@ struct AskFullScreenView: View {
                     pick: { reaction in
                         let target = life.pairedLife
                         Task {
-                            await life.answer(
-                                .rating(ask.ref, RatingMark.of(reaction)), for: target, queueIfOutOfReach: true)
+                            await life.answerTapped(
+                                .rating(ask.ref, RatingMark.of(reaction)), on: ask.decision ?? keptDecision,
+                                for: target)
                             if case .succeeded = life.state(of: .answer(ref: ask.ref)) {
                                 rated = reaction
                             } else if life.asks.isQueued(ask.ref) {
@@ -459,9 +460,7 @@ struct AskFullScreenView: View {
         if let look {
             look.body { party in
                 guard let request = decision.answer(naming: .person(party.ref)) else { return }
-                tapped = request.options.first
-                let target = life.pairedLife
-                Task { await life.answer(request, for: target, queueIfOutOfReach: true) }
+                tap(request, on: decision)
             }
         }
 
@@ -514,9 +513,7 @@ struct AskFullScreenView: View {
             guard let guess = AskLook(decision: decision).guess,
                 let request = decision.answer(naming: .person(guess.ref))
             else { return }
-            tapped = request.options.first
-            let target = life.pairedLife
-            Task { await life.answer(request, for: target, queueIfOutOfReach: true) }
+            tap(request, on: decision)
             return
         }
         guard let option = decision.options.first(where: { $0.id == id }) else { return }
@@ -526,26 +523,25 @@ struct AskFullScreenView: View {
             Motion.animate { life.startNaming(decision) }
             return
         }
-        tapped = option.id
+        tap(AnswerRequest(ref: ask.ref, options: [option.id], note: option.takes == .note ? words : nil), on: decision)
+    }
+
+    /// His tap, through the one in-app gate (`LifeStore.answerTapped`): its pill shows at once, and goes back to
+    /// unpicked when the chat's draft can't go out of reach.
+    private func tap(_ request: AnswerRequest, on decision: Decision?, showing pill: String? = nil) {
+        let pill = pill ?? request.options.first
+        tapped = pill
         let target = life.pairedLife
         Task {
-            await life.answer(
-                AnswerRequest(
-                    ref: ask.ref,
-                    options: [option.id],
-                    note: option.takes == .note ? words : nil
-                ),
-                for: target,
-                queueIfOutOfReach: true
-            )
+            if await !life.answerTapped(request, on: decision, for: target), tapped == pill { tapped = nil }
         }
     }
 
     /// His Done on a multi-select card: every option he ticked, in one answer.
     private func answerPicks(_ ids: [String], ask: ThreadAsk) {
-        tapped = AskActionsSection.donePicks
-        let target = life.pairedLife
-        Task { await life.answer(AnswerRequest(ref: ask.ref, options: ids), for: target, queueIfOutOfReach: true) }
+        tap(
+            AnswerRequest(ref: ask.ref, options: ids), on: ask.decision ?? keptDecision,
+            showing: AskActionsSection.donePicks)
     }
 
     /// His Later until `until` (none: Life picks); the ask stays open on its new state with Undo, never closed under him.

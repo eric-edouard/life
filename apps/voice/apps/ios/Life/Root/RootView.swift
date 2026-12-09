@@ -117,7 +117,7 @@ struct RootView: View {
             }
         }
         // Focus the single persistent AskField when entering draft-edit mode, and dismiss keyboard when leaving it.
-        .onChange(of: life.asks.draftEdit) { old, edit in
+        .onChange(of: life.asks.draftEdit()) { old, edit in
             if edit != nil {
                 isAsking = true
             } else if old != nil {
@@ -127,7 +127,7 @@ struct RootView: View {
         .onChange(of: door.fieldPages.map(\.id)) {
             // Any screen opened or closed ends naming: the field never answers an ask he no longer sees.
             life.asks.naming = nil
-            guard let edit = life.asks.draftEdit else { return }
+            guard let edit = life.asks.draftEdit() else { return }
             if case .ask(let presentation) = door.topField {
                 let topRef: String? =
                     switch presentation.kind {
@@ -195,7 +195,16 @@ struct RootView: View {
             capture.routeToOpen = nil
             dismissKeyboard()
             if case .decision(let pushId, let card, let origin, let client) = route {
-                door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
+                // No card kept (a chat-draft card, or the service timed out): read first, to land on its chat page.
+                if card == nil {
+                    door.replace(with: .draftLanding(.init(pushId: pushId, kind: .card, life: origin, client: client)))
+                } else {
+                    door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
+                }
+            } else if case .suggestion(let pushId, let kept, let origin, let client) = route {
+                let landing = DraftLandingPresentation(
+                    pushId: pushId, kind: .suggestion(kept: kept), life: origin, client: client)
+                door.replace(with: .draftLanding(landing))
             } else if case .appointment(_, let kept, let origin, let client) = route,
                 DecisionNotification.isOf(
                     life: origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID),
@@ -369,21 +378,22 @@ struct RootView: View {
         // While naming or editing a draft, the field binds directly to `ThreadAsks`'s own state (`namingWords` /
         // `draftEditWords`) so the visible text has one owner and is never cleared until accepted or cancelled.
         let isNaming = life.asks.naming != nil
-        let isEditingDraft = life.asks.draftEdit != nil
+        let isEditingDraft = life.asks.draftEdit() != nil
         let fieldText: Binding<String> =
             if isNaming {
                 Binding(get: { life.asks.namingWords }, set: { life.asks.namingWords = $0 })
             } else if isEditingDraft {
-                Binding(get: { life.asks.draftEditWords }, set: { life.asks.draftEditWords = $0 })
+                Binding(get: { life.asks.draftEditWords() }, set: { life.asks.setDraftEditWords($0) })
             } else {
                 $text
             }
         return AskField(
+            owner: ComposerOwner.current(door: door, life: life),
             text: fieldText,
             attachments: $attachments, canAttach: !isNaming, isWorking: thread.isWorking && !isNaming,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
-            draftEdit: life.asks.draftEdit,
+            draftEdit: life.asks.draftEdit(),
             send: isNaming
                 ? {
                     let target = life.pairedLife
@@ -484,7 +494,8 @@ struct RootView: View {
                 !life.state(of: .answer(ref: submission.edit.ref)).isRunning
             else { return }
             let target = life.pairedLife
-            Task { await life.commitDraftEdit(submission, for: target) }
+            let mayQueue = SendTap.mayQueue(on: life.asks.ask(submission.edit.ref)?.decision)
+            Task { await life.commitDraftEdit(submission, for: target, mayQueue: mayQueue) }
             return
         }
         // Wait until an opening Ask, Matter, or Profile overlay resolves before routing Send so words never leak into

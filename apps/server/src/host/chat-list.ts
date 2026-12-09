@@ -7,7 +7,7 @@ import { chatMessagesShownOf } from "../memory/chat-deletions";
 import { messageRefOf } from "../memory/deletions";
 import { bubblesOf } from "../memory/draft";
 import { readOwnerLanguages, readTranslateInto } from "../memory/languages";
-import type { ChatMarks } from "../records/chat-mark";
+import type { ChatMarks, ChatNotify } from "../records/chat-mark";
 import {
   type ChatMessage,
   type NetworkMarks,
@@ -94,11 +94,12 @@ const incomingOf = (e: ChatEntry) =>
     id: messageRefOf(e.source, e.summary.lastIncoming.id),
   };
 
-/** Life's marks as a row or a chat page's head shows them. */
+/** Life's marks as a row or a chat page's head shows them; `notify` its own, null while it follows the default. */
 export const marksOf = (m: ChatMarks | undefined) => ({
   archived: Boolean(m?.archived),
   markedUnread: Boolean(m?.markedUnread),
   mutedUntil: m?.mutedUntil ?? null,
+  notify: m?.notify ?? null,
   pinned: m?.pinned ?? null,
 });
 
@@ -366,10 +367,18 @@ export interface ChatListRequest {
 
 const LIMIT_MAX = 100;
 
-/** A source's network reach as the list shows it, with the unread messages its chats hold, neither muted nor archived in Life (the filter chips' number, counted as the tab's badge is). */
+/**
+ * A source's network reach as the list shows it, with the unread messages its chats hold, neither muted nor archived in
+ * Life (the filter chips' number, counted as the tab's badge is), and what Settings → Messaging shows of it: his notify
+ * mark on it (null: `on`, the default), his signals switches (`readMessagingSignals`) and which of them it takes at all
+ * (`takes`: one of its chats takes it, by its send path's `takes`).
+ */
 export type ListedReach = NetworkReach & {
   label: string;
+  notify: ChatNotify | null;
+  signals: { readReceipts: boolean; typing: boolean };
   source: string;
+  takes: { readReceipts: boolean; typing: boolean };
   unread: number;
 };
 
@@ -438,15 +447,26 @@ function listedRowOf(
 function networkReachOf(fold: ChatFoldNow): ListedReach[] {
   return fold.sources.map((s) => {
     const reach: NetworkReach = fold.reach.get(s.name) ?? { state: "ok" };
-    const unread = [...fold.entries.values()]
+    const chats = [...fold.entries.values()].filter((e) => e.source === s.name);
+    const unread = chats
       .filter(
-        (e) =>
-          e.source === s.name &&
-          !fold.marks[e.ref]?.mutedUntil &&
-          !fold.marks[e.ref]?.archived
+        (e) => !(fold.marks[e.ref]?.mutedUntil || fold.marks[e.ref]?.archived)
       )
       .reduce((n, e) => n + e.unread, 0);
-    return { label: s.label, source: s.name as string, ...reach, unread };
+    // A signal the network carries: one of its chats takes it, as the chat acts check (`send.takes`).
+    const chatTakes = chats.map((e) => s.send?.takes(e.summary.chat));
+    return {
+      label: s.label,
+      notify: fold.notify.sources[s.name]?.notify ?? null,
+      signals: readMessagingSignals(s.name),
+      source: s.name as string,
+      ...reach,
+      takes: {
+        readReceipts: chatTakes.some((t) => t?.readReceipts),
+        typing: chatTakes.some((t) => t?.typing),
+      },
+      unread,
+    };
   });
 }
 

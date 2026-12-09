@@ -67,6 +67,8 @@ import Wire
                         .frame(maxWidth: Metrics.phoneWidth).frame(maxWidth: .infinity)
                     }
                     .scrollPosition($position)
+                    // The status bar's band stays the page's own colour: no sample above the one captured shows in it.
+                    .overlay(alignment: .top) { Palette.bg.frame(height: 0).ignoresSafeArea(edges: .top) }
                 }
                 .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(Self.scheme)
                 .environment(\.isEveryAppInstalled, true)
@@ -325,8 +327,8 @@ import Wire
                 Sample("NoticeBlock", route: ("thread", 8)) {
                     section("Notice, and back") {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                            NoticeBlock(title: "Your computer isn't answering · since 10:42", mark: .mac)
-                            NoticeBlock(title: "You're offline · since 15:40", mark: .offline)
+                            NoticeBlock(title: "Your computer isn’t answering · since 10:42", mark: .mac)
+                            NoticeBlock(title: "You’re offline · since 15:40", mark: .offline)
                             Text("Back · 2 sent").font(.line).foregroundStyle(Palette.muted)
                         }
                     }
@@ -494,11 +496,12 @@ import Wire
                         ))
                 },
                 Sample("ReadAlong") {
-                    ReadAlong(clip: Self.fixture(#"{"text":"Sunday at ten, if that still works."}"#))
+                    ReadAlong(source: .init(Self.fixture(#"{"text":"Sunday at ten, if that still works."}"#) as Decision.Clip))
                     ReadAlong(
-                        clip: Self.fixture(
-                            #"{"text":"Say hi to Kit","words":[[0,300,3],[400,600,3],[700,800,3],[900,1200,4]],"audio":{"jobId":"00000000-0000-4000-8000-000000000001","start":0,"end":1.2}}"#
-                        )
+                        source: .init(
+                            Self.fixture(
+                                #"{"text":"Say hi to Kit","words":[[0,300,3],[400,600,3],[700,800,3],[900,1200,4]],"audio":{"jobId":"00000000-0000-4000-8000-000000000001","start":0,"end":1.2}}"#
+                            ) as Decision.Clip)
                     ).allowsHitTesting(false).disabled(true)
                 },
             ]

@@ -17,6 +17,7 @@ struct PillStyle: ButtonStyle {
     /// The action is running: its own fill, a spinner then the label, and no taps.
     var isBusy = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -41,7 +42,7 @@ struct PillStyle: ButtonStyle {
         .motion(Motion.pillPress, value: configuration.isPressed)
         .motion(Motion.standard, value: kind)
         .motion(Motion.standard, value: isBusy)
-        .opacity(isBusy ? 1 : isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
+        .opacity(isBusy ? 1 : isEnabled ? (configuration.isPressed ? 0.85 : 1) : isFadedAsBlock ? 1 : 0.4)
         .contentShape(shape)
         .allowsHitTesting(!isBusy)
     }
@@ -479,7 +480,7 @@ enum RowState: Equatable {
 }
 
 /// A tap's line under its control, as a row's second line shows it: the spinner and "Saving…", the green result, or
-/// the failure; nothing once known.
+/// the failure under the row's own words (announced to VoiceOver as it shows); nothing once known.
 struct TapLine: View {
     let state: RowState
     var detail: String?
@@ -502,7 +503,12 @@ struct TapLine: View {
                 Text(word).font(.heading)
             }
             .foregroundStyle(Palette.ok)
-        case .refused(let message): Text(message).font(.line).foregroundStyle(Palette.flag)
+        case .refused(let message):
+            VStack(alignment: .leading, spacing: 2) {
+                if let detail { Text(detail).font(.line).foregroundStyle(Palette.muted) }
+                Text(message).font(.line).foregroundStyle(Palette.flag)
+                    .onAppear { AccessibilityNotification.Announcement(message).post() }
+            }
         }
     }
 }
@@ -518,11 +524,13 @@ struct Row<Trailing: View>: View {
     var state = RowState.known
     /// His mark follows the name on its last line.
     var isMarked = false
-    /// A list's row takes its height from its list (`groupedRow`); a settings row keeps 56, or 64 with a second line.
+    /// A list's row takes its height from its list (`groupedRow`); a settings row keeps 52 at least, one line or two.
     var isInList = false
     @ViewBuilder var trailing: Trailing
 
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
     var body: some View {
         let text = VStack(alignment: .leading, spacing: 2) {
@@ -531,11 +539,16 @@ struct Row<Trailing: View>: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Disabled only the words fade, its control showing its own state (`RowSwitch`, `RowValue`); in a block that
+        // fades as one (`fadedAsBlock`), the block fades them.
+        .opacity(isEnabled || isFadedAsBlock ? 1 : Metrics.Opacity.faded)
         let end = HStack(spacing: 8) {
             if state == .asking || state == .saving { StateGlyph.busy }
             if state != .asking { trailing }
         }
         .tint(Palette.fg)
+        // The title wraps before its value is squeezed.
+        .fixedSize(horizontal: true, vertical: false)
         // At the accessibility sizes the trailing control goes under the text, so no word is squeezed.
         let stacked = size.isAccessibilitySize
         return Group {
@@ -554,7 +567,7 @@ struct Row<Trailing: View>: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .frame(minHeight: isInList ? nil : (state == .known && detail == nil ? 56 : 64))
+        .frame(minHeight: isInList ? nil : 52)
         .contentShape(.rect)
     }
 
@@ -584,6 +597,8 @@ extension Row where Trailing == EmptyView {
 /// A row's value in `note` and a chevron: for a row that opens a page or a menu.
 struct RowValue: View {
     var text: String?
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
     var body: some View {
         HStack(spacing: 8) {
@@ -591,6 +606,7 @@ struct RowValue: View {
             Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Palette.muted).accessibilityHidden(true)
         }
+        .opacity(isEnabled || isFadedAsBlock ? 1 : Metrics.Opacity.faded)
         .frame(minHeight: 44)
     }
 }
