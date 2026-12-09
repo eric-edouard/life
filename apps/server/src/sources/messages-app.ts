@@ -568,6 +568,7 @@ function messagesApp({
   };
   return {
     automate,
+    confirmed,
     guidOf,
     isInFront,
     isTyping,
@@ -643,12 +644,12 @@ export async function proveAutomation(
   const testRows = [...was.testRows];
   const from = toAppleNs(clock());
   const all: Refusals = { ...DONE, acts: AUTOMATION_ACTS };
+  let message: string | null = null;
   /** Every row in the chat since the test began that is the test's own (its text, or a tapback or reply on its message), recorded. */
-  const message = await m.tell(chat, { text: AUTOMATION_TEST_TEXT });
   const keep = () => {
     const rows = m.read((db) =>
       db
-        .query<{ guid: string }, [string, bigint, string, string]>(
+        .query<{ guid: string }, [string, bigint, string, string | null]>(
           `select m.guid from message m join chat_message_join j on j.message_id = m.ROWID
              join chat c on c.ROWID = j.chat_id
             where c.guid = ?1 and m.date >= ?2 and (instr(coalesce(m.text, ''), ?3) > 0
@@ -660,6 +661,26 @@ export async function proveAutomation(
     testRows.push(...rows.filter((id) => !testRows.includes(id)));
     writeImessageAutomation({ ...was, testRows });
   };
+  try {
+    message = await m.tell(chat, { text: AUTOMATION_TEST_TEXT });
+  } catch (e) {
+    // `may have gone`: it can still land; waited for, recorded and unsent, so it never reads as his.
+    message = (e as Error).message.startsWith(SENT.unsure)
+      ? await m
+          .confirmed(
+            chat,
+            from,
+            { text: AUTOMATION_TEST_TEXT },
+            performance.now() + (o.confirmMs ?? CONFIRM_MS)
+          )
+          .catch(() => null)
+      : null;
+    keep();
+    if (message) {
+      await m.retract(chat, message, all).catch(() => undefined);
+    }
+    throw e;
+  }
   keep();
   const proof: AutomationProof = [];
   const step = async (act: AutomationAct, run: () => Promise<unknown>) => {

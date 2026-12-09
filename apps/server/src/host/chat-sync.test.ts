@@ -541,14 +541,21 @@ test("imessage-typing-gated: only an iMessage chat with a live watch lease is re
   await imessageTypingPass(db, m.deps, last);
   m.later(10_000);
   expireTyping(db, m.deps);
+  // Unreadable (Messages in front) past `TYPING_MS`: the row lapses; typing read again is a move, shown again.
   isTyping = undefined;
   await imessageTypingPass(db, m.deps, last);
-  expect(reads).toEqual(["+15550100", "+15550100", "+15550100"]);
-  // The lease lapses: no more reads, and the typing it showed is cleared.
-  m.later(41_000);
+  m.later(10_000);
+  expireTyping(db, m.deps);
+  isTyping = true;
   await imessageTypingPass(db, m.deps, last);
-  expect(reads.length).toBe(3);
+  expect(reads).toEqual(["+15550100", "+15550100", "+15550100", "+15550100"]);
+  // The lease lapses: no more reads, and the typing it showed is cleared.
+  m.later(31_000);
+  await imessageTypingPass(db, m.deps, last);
+  expect(reads.length).toBe(4);
   expect(rowsOf(m.deps.path).map((r) => [r.chat, r.typing])).toEqual([
+    [ana, ["+15550100"]],
+    [ana, []],
     [ana, ["+15550100"]],
     [ana, []],
   ]);

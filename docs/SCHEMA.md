@@ -860,8 +860,8 @@ hand or exported away.
 
 ## iMessage automation (not in memory/)
 
-`LIFE_STATE_DIR/imessage-automation.json`, written whole by its one writer, `proveAutomation` (`sources/messages-app.ts`,
-on his tap only; schema `core/imessage-automation.ts`): `{provenFor, acts, testRows}`. `provenFor` is the
+`LIFE_STATE_DIR/imessage-automation.json`, written whole by `proveAutomation` (`sources/messages-app.ts`,
+on his tap only) and his off (`life imessage-automation off`: `acts` and `provenFor` emptied, `testRows` kept); schema `core/imessage-automation.ts`: `{provenFor, acts, testRows}`. `provenFor` is the
 `<imessage-cli version> <macOS build>` the test ran on; `acts` what it proved (`reaction`, `reply`, `edit`, `unsend`,
 `read`, `typing`), read as none on another build; `testRows` every row the test made, as `imessage:<guid>`, only
 growing: memory leaves them out by id (`isLifeOutput`). `LIFE_STATE_DIR/chat-leases.json` (`host/chat-leases.ts`, the

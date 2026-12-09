@@ -8,6 +8,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { DAY } from "../core/clock";
+import {
+  readImessageAutomation,
+  writeImessageAutomation,
+} from "../core/imessage-automation";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { HOME } from "../core/platform";
 import {
@@ -29,7 +33,11 @@ import type { InboxDecision } from "../memory/decisions/decisions";
 import { decisionOfAgentQuestion } from "../memory/decisions/decisions";
 import { answerWithResult } from "./answer-result";
 import { lookAtMac, lookForAccessDone } from "./done-seen";
-import { startMessagesAutomationCheck, TCC_DB } from "./mac-access";
+import {
+  imessageAutomationCommand,
+  startMessagesAutomationCheck,
+  TCC_DB,
+} from "./mac-access";
 
 // An access card (his decision of 28 Nov 2026): one card of steps Life ticks itself from the Mac's statuses, read by
 // Life.app's helper; his "I'm at my Mac" shows the next missing step there and leaves the card open until all are done.
@@ -249,4 +257,25 @@ test("Check Messages: Accessibility off is shown on his Mac and nothing runs; on
     await (await startMessagesAutomationCheck(undefined, prove))?.proof
   ).toEqual([]);
   expect(handled).toHaveLength(1);
+});
+
+test("his off on the Mac's tile: no act on and no check asked again after a macOS update, the test's rows still left out of memory", async () => {
+  writeImessageAutomation({
+    acts: ["reaction", "reply"],
+    provenFor: "0.26.6 25B200",
+    testRows: ["imessage:row-1"],
+  });
+  const printed = spyOn(console, "log").mockImplementation(() => undefined);
+  expect(await imessageAutomationCommand(["off"])).toBe(0);
+  const [said] = printed.mock.calls.map((c) => String(c[0]));
+  printed.mockRestore();
+  expect(readImessageAutomation()).toEqual({
+    acts: [],
+    provenFor: "",
+    testRows: ["imessage:row-1"],
+  });
+  expect(JSON.parse(said ?? "")).toEqual({
+    acts: [],
+    isStale: false,
+  });
 });

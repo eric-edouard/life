@@ -611,5 +611,27 @@ test("imessage-automation-test-only-on-tap: an OS change empties the acts and no
     "imessage:row-103",
     "imessage:row-104",
   ]);
+
+  // osascript killed past its hand-over, the message landing a moment later: still recorded and unsent, never his.
+  writeImessageAutomation({ acts: [], provenFor: "", testRows: [] });
+  const g = fixture();
+  const l = automated(g);
+  g.db.run(
+    "insert into chat values (9, 'iMessage;-;owner@example.com', 'owner@example.com', 'iMessage', 45)"
+  );
+  const killed = (cmd: string[], stdin?: string) => {
+    if (cmd[0] !== "osascript") {
+      return l.run(cmd, stdin);
+    }
+    setTimeout(() => l.run(cmd, stdin), 60);
+    return Promise.resolve({ ...GOOD, killed: true });
+  };
+  await expect(
+    proveAutomation(["owner@example.com"], { ...o, db: g.path, run: killed })
+  ).rejects.toThrow("may have gone");
+  expect(readImessageAutomation().testRows).toEqual(["imessage:row-101"]);
+  expect(cliCalls(l.calls)).toEqual([
+    ["undo-send", "iMessage;-;owner@example.com", "row-101"],
+  ]);
   writeImessageAutomation({ acts: [], provenFor: "", testRows: [] });
 });

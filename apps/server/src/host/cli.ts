@@ -335,7 +335,7 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log("kept");
     return 0;
   },
-  /** iMessage automation, the Mac setup step's (host/mac-access.ts): `imessage-automation` what is proven; `imessage-automation check`, his tap, runs the live test. */
+  /** iMessage automation, the Mac setup step's (host/mac-access.ts): `imessage-automation` what is proven; `imessage-automation check`, his tap, runs the live test; `imessage-automation off`, his tap, turns its acts off. */
   "imessage-automation": () => imessageAutomationCommand(process.argv.slice(3)),
   /**
    * One verb for whatever is brought in (`import <folder> [--dry]`): a Life export (a manifest: `restore`, into a new

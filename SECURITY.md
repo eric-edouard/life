@@ -274,9 +274,11 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   his answer to its outgoing option (his decision of 18 Nov 2026; .claude/rules/acts-and-sends.md). Asking a
   card for a new WhatsApp chat sends the number to WhatsApp, through its bridge, to ask whether it has an account.
 - iMessage automation's live test (`proveAutomation`, `sources/messages-app.ts`), on his tap only (the Mac's setup step, or
-  an access card's "I'm at my Mac"; never on its own, also after a macOS update): one message `Life automation check` to
+  the fix ask's "I'm at my Mac" from his phone's Life app, never a model on his token; never on its own, also after a macOS update): one message `Life automation check` to
   his own note-to-self chat, reacted to, replied to, edited and unsent; iMessage carries these through Apple. Every test
-  message ends unsent, and its rows never enter memory (`testRows`; approved by the plan review he delegated it to, D31).
+  message ends unsent, even one that lands after its send timed out, and its rows never enter memory (`testRows`; approved by the plan review he delegated it to, D31).
+  Off: turn off "Let Life react, reply and edit in Messages" on the Mac (`life imessage-automation off`): no act runs
+  until he checks again.
 - By Gmail, through gog, as a mail from one of his accounts: a card's draft (from, to, cc, subject, text and the files he
   approved), once, on his answer to its outgoing option. It goes to Google's Gmail API, then to its recipients; a file is
   written for a moment to a private temporary folder for gog, and removed after. One such card is the caretaker's

@@ -371,6 +371,8 @@ export async function imessageTypingPass(
     // biome-ignore lint/performance/noAwaitInLoops: each read drives Messages: one at a time
     const is = await deps.imessageTyping(chatOf(ref).chat);
     if (is === undefined) {
+      // Unread: its row may lapse meanwhile, so the next read that sees typing is a move again.
+      last.delete(ref);
       continue;
     }
     if (is !== (last.get(ref) ?? false)) {

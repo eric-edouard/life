@@ -67,9 +67,12 @@ import {
 import { runApifyByHisWord } from "./decision-apify-run";
 import { addEventByHisWord } from "./decision-event-calendar";
 import { lookForDone } from "./done-seen";
-import type { ToolCall } from "./http/mcp-tool";
+import type { Caller, ToolCall } from "./http/mcp-tool";
 import { openDecisionOf } from "./inbox";
 import { checkMessagesAutomation } from "./mac-access";
+
+/** An answer's call: `isHisPhone`, his phone's own app, alone runs what only his tap may (the Messages check). */
+type AnswerCall = ToolCall & Pick<Caller, "isHisPhone">;
 
 // His answer to a check, with proof (`answer_decision`): what was written, what changed, what a send did, whether the
 // asker was told. Nothing is stored here: each fact is read again from the store that owns it (the decisions' lines,
@@ -530,7 +533,7 @@ function repeatOf(
     : undefined;
 }
 
-async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
+async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
   const { answerKey, report } = call;
   const known = agentQuestionsNow(clock(), { withTyped: true }).find(
     (x) => x.id === ref
@@ -606,7 +609,10 @@ async function answer(ref: string, a: DecisionAnswer, call: ToolCall) {
         `"Yes" to "${open.question}" (${open.ref})`
       ),
     answerKey,
-    checkMessagesAutomation,
+    // His tap alone runs the live test: never a model on his token (claude.ai, ChatGPT).
+    checkMessagesAutomation: call.isHisPhone
+      ? checkMessagesAutomation
+      : undefined,
     end,
     endYourMove: () => {
       // As a decision's end: a step neither open nor ended is refused, never "recorded" with nothing closed.
@@ -713,5 +719,5 @@ export function oneAnswerAtATime(
 export const answerWithResult = (
   ref: string,
   a: DecisionAnswer,
-  call: ToolCall
+  call: AnswerCall
 ) => oneAnswerAtATime(ref, saidOf(a), () => answer(ref, a, call));

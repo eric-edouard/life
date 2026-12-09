@@ -431,8 +431,26 @@ struct MessagesAutomationTile: View {
     .task { await setup.readAutomation() }
   }
 
-  /// The one action: a check, its spinner while it runs, a tick once every act passed.
+  /// A check, its spinner while it runs, a tick once every act passed; and his off while any act is on.
   @ViewBuilder private var control: some View {
+    HStack(spacing: 8) {
+      checkControl
+      if isOn {
+        Chip(words: "Turn off", small: true) { Task { await setup.turnAutomationOff() } }
+      }
+    }
+  }
+
+  /// Whether any act is on now: proven on this macOS, or just passed.
+  private var isOn: Bool {
+    switch setup.automation {
+    case .proven(let acts, false): !acts.isEmpty
+    case .checked(let proof): proof.contains { $0.why == nil }
+    default: false
+    }
+  }
+
+  @ViewBuilder private var checkControl: some View {
     switch setup.automation {
     case .unread, .checking:
       Spinner()

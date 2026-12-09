@@ -247,4 +247,10 @@ extension Setup {
     }
     automation = outcome.proof.map { .checked($0) } ?? .askedAccessibility
   }
+
+  /// His off: no act runs until he checks again; the test's rows still stay out of memory.
+  func turnAutomationOff() async {
+    _ = await Helper.run(["imessage-automation", "off"])
+    await readAutomation()
+  }
 }

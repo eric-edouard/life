@@ -199,6 +199,10 @@ test("imessage-automation-test-only-on-tap: a proof of another build asks the Me
   await expect(
     answerDecision(card, { options: ["mac"] }, "session")
   ).rejects.toThrow("Not done: only his own app checks his Mac.");
+  // His token from a model (claude.ai, ChatGPT), not his phone: host gives no check, so it is refused too.
+  await expect(
+    answerDecision(card, { options: ["mac"] }, "connector")
+  ).rejects.toThrow("Not done: only his own app checks his Mac.");
   const r = await answerDecision(card, { options: ["mac"] }, "connector", {
     checkMessagesAutomation,
   });

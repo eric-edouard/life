@@ -92,7 +92,7 @@ export type EndYourMove = () => Promise<unknown[]>;
 /** His "I'm at my Mac" on the Messages automation fix ask (host: `checkMessagesAutomation`, started, never awaited to its end): what Life did on his Mac. */
 export type CheckMessagesAutomation = () => Promise<string>;
 
-/** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the desk's start, a your move's end and the Messages automation check (his own token's `answer_decision` only). */
+/** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the desk's start, a your move's end and the Messages automation check (his phone's own `answer_decision` only). */
 interface WriterExtras {
   addDirectoryEntry?: AddDirectoryEntry;
   addOrganizationPerson?: AddOrganizationPerson;
@@ -627,7 +627,7 @@ const WRITERS: {
  * draft is sent only `via` his app); returns the check, the lines written and, for a voice, its queue item. `onStep`
  * hears `recorded` once they are, and a send's or a start's own steps; `answerKey` is his app's key for this tap, kept on a
  * decision's answer; `startAgent` (a new matter's Start), `end` (a decision's `ends` option), `look` (its `looks` option) and `addDirectoryEntry` (a new
- * person or organization he names, `partyNamed`), `addOrganizationPerson` (an at organization card's Yes) and `checkMessagesAutomation` (the Messages automation fix ask's I'm at my Mac) are given only for his own token's `answer_decision`. Throws when the
+ * person or organization he names, `partyNamed`), `addOrganizationPerson` (an at organization card's Yes) and `checkMessagesAutomation` (the Messages automation fix ask's I'm at my Mac, his phone's alone) are given only for his own token's `answer_decision`. Throws when the
  * option is not one of its own.
  */
 export async function answerDecision(

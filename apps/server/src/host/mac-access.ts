@@ -8,6 +8,7 @@ import {
   isAutomationStaleOf,
   provenActsOf,
   readImessageAutomation,
+  writeImessageAutomation,
 } from "../core/imessage-automation";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -142,9 +143,10 @@ export async function checkMessagesAutomation() {
 }
 
 /**
- * `imessage-automation [check]`, the Mac setup step's: with no argument, the acts proven on this build and whether a
+ * `imessage-automation [check|off]`, the Mac setup step's: with no argument, the acts proven on this build and whether a
  * proof of another build waits on a new check (JSON); `check`, his tap: Accessibility asked, or the live test run and
- * each act's outcome (JSON).
+ * each act's outcome (JSON); `off`, his tap: no act proven any more (only a new check turns them on), the test's rows
+ * still left out of memory, then what is proven now (JSON).
  */
 export async function imessageAutomationCommand([verb]: string[]) {
   if (verb === "check") {
@@ -160,6 +162,13 @@ export async function imessageAutomationCommand([verb]: string[]) {
       console.error((e as Error).message);
       return 1;
     }
+  }
+  if (verb === "off") {
+    writeImessageAutomation({
+      acts: [],
+      provenFor: "",
+      testRows: readImessageAutomation().testRows,
+    });
   }
   const proven = readImessageAutomation();
   const build = proven.provenFor === "" ? "" : automationBuildNow();

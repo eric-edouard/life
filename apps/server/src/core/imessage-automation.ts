@@ -7,7 +7,7 @@ import { IMESSAGE_CLI_VERSION } from "./pinned";
 
 // iMessage automation (glossary): what its live test proved on this Mac (`proveAutomation`, `sources/messages-app.ts`,
 // on his tap only), and the rows the test made, read here so memory leaves them out by id (`isLifeOutput`). Life's
-// state, not memory: only the test writes it.
+// state, not memory: only the test writes it, and his off (`life imessage-automation off`), which keeps `testRows`.
 
 /** What the live test proves, one by one: an act missing here never runs `imessage-cli`. */
 export const AUTOMATION_ACTS = [
@@ -56,7 +56,7 @@ export function readImessageAutomation(): ImessageAutomation {
   return cached.read;
 }
 
-/** Writes it whole (`proveAutomation`, its one writer). */
+/** Writes it whole (`proveAutomation`, and his off in `imessageAutomationCommand`). */
 export const writeImessageAutomation = (a: ImessageAutomation) =>
   writeJson(IMESSAGE_AUTOMATION, a);
 
