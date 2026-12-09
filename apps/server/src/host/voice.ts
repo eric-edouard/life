@@ -555,6 +555,39 @@ export function voiceLineOf(
   return down.length ? `Running; not running: ${down.join(", ")}` : "Running";
 }
 
+const HEALTH_ATTEMPTS = 2;
+const HEALTH_RETRY_MS = 250;
+const HEALTH_TIMEOUT_MS = 3000;
+
+/**
+ * Probes `${url}/health`, retrying once after 250 ms (3 s timeout per try, ~6.25 s worst case when hung) so a single
+ * slow answer under Mac load never flashes "Not answering"; a closed loopback port still fails fast (~250 ms).
+ */
+export async function isVoiceAnswering(
+  url = VOICE_URL,
+  {
+    fetchHealth = (target: string, init: RequestInit) => fetch(target, init),
+    sleep = (ms: number) => Bun.sleep(ms),
+  } = {}
+) {
+  for (let attempt = 0; attempt < HEALTH_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) {
+      // biome-ignore lint/performance/noAwaitInLoops: sequential health retries
+      await sleep(HEALTH_RETRY_MS);
+    }
+    const ok = await fetchHealth(`${url}/health`, {
+      signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+    }).then(
+      (r) => r.ok,
+      () => false
+    );
+    if (ok) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * What Life.app's Settings shows of voice, all decided here: its line (each child's why from `VOICE_LAUNCHES`, its
  * launchd state), whether the server answers `/health` on loopback, the switches as they apply, what is set up, and
@@ -573,21 +606,22 @@ export async function voiceStatus(at = voicePathsHere()) {
   } catch (e) {
     return { line: (e as Error).message };
   }
-  const children = Object.fromEntries(
-    await Promise.all(
+  const [children, answering] = await Promise.all([
+    Promise.all(
       VOICE_CHILDREN.map(async (c) => {
         const launch = VOICE_LAUNCHES[c](inputs);
         const why = typeof launch === "object" ? null : (launch ?? "off");
-        return [c, { state: (await readJobState(jobOf(c))) ?? null, why }];
+        return [
+          c,
+          { state: (await readJobState(jobOf(c))) ?? null, why },
+        ] as const;
       })
-    )
-  ) as Record<VoiceChild, VoiceChildStatus>;
-  const answering = await fetch(`${VOICE_URL}/health`, {
-    signal: AbortSignal.timeout(2000),
-  }).then(
-    (r) => r.ok,
-    () => false
-  );
+    ).then(
+      (entries) =>
+        Object.fromEntries(entries) as Record<VoiceChild, VoiceChildStatus>
+    ),
+    isVoiceAnswering(),
+  ]);
   return {
     answering,
     /** Whether Life's own backup is set: voice's backups go there. */
