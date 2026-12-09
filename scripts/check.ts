@@ -143,7 +143,7 @@ const macSteps: Record<string, string[]> = {
   "swift build life": [
     "sh",
     "-c",
-    `bun scripts/app.ts --sparkle && swift build --package-path ${lifeMac} --scratch-path .build/life-mac --cache-path '${spmCache}' --quiet`,
+    `bun scripts/app.ts --sparkle && swift build --jobs 8 --package-path ${lifeMac} --scratch-path .build/life-mac --cache-path '${spmCache}' --quiet`,
   ],
   "swift format": [
     "swift",
@@ -159,6 +159,8 @@ const macSteps: Record<string, string[]> = {
   "swift test": [
     "swift",
     "test",
+    "--jobs",
+    "8",
     "--package-path",
     `${ios}/Kit`,
     "--scratch-path",
@@ -172,6 +174,8 @@ const macSteps: Record<string, string[]> = {
   "swift test life": [
     "swift",
     "test",
+    "--jobs",
+    "8",
     "--package-path",
     lifeMac,
     "--scratch-path",
@@ -183,6 +187,8 @@ const macSteps: Record<string, string[]> = {
   "swift test mac": [
     "swift",
     "test",
+    "--jobs",
+    "8",
     "--package-path",
     mac,
     "--scratch-path",
