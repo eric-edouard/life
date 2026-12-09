@@ -47,8 +47,8 @@ The dated rulings below say what each step may and may not do.
     conversation's words (`conversation.recorded`, read on the Mac only for a filter whose other keys pass).
   - the matter pipeline's real-time arrival observer (`memory/matters/matter-arrival.ts`, `memory/matters/matter-observer.ts`,
     `desk/wakes/arrival-route.ts`, `pollMatterWakes`): an open matter with `shouldInterrupt: true` wakes only the worker
-    holding its `matter_work` lease, as a facts-only `matter.woke`; an unleased one goes to the asks answerer when one is
-    named, else is marked offered for the hand-out. None once he wrote in its chat after another person's lines, while he
+    holding its `matter_work` lease, as a facts-only `matter.woke`; an unleased one is marked offered for the
+    hand-out. None once he wrote in its chat after another person's lines, while he
     holds it, or while his mode on it is `out` (`isOutOf`, also the hand-out's).
 - His spoken ask (`wakeOf` high, `host/hear.ts`) wakes no agent: it is an ask of the main session, like Ask Life
   (`desk/main-session/spoken-ask-intake.ts`), which hands work on with `tell_agent` (`ask.spoken`: facts only).
@@ -63,8 +63,8 @@ The dated rulings below say what each step may and may not do.
 
 ## Every incoming message is screened, and news for a matter always reaches someone who can act
 
-what the arrival gate holds, the night screens (`screenHeldArrivals`); a stopped agent holds no news while
-the asks answerer stands (`pollArrivals`, `answerer_event`).
+what the arrival gate holds, the night screens (`screenHeldArrivals`); a stopped agent holds no news: its
+matter is marked offered for the hand-out (`pollMatterWakes`).
 
 ## Life starts and wakes his registered agents, and nothing else of Life does
 

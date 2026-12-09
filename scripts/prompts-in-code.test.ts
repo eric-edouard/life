@@ -25,7 +25,6 @@ const STILL_IN_CODE: Record<string, number> = {
   "apps/server/src/events/events.ts": 2,
   "apps/server/src/host/http/mcp.ts": 1,
   "apps/server/src/host/http/oauth.ts": 1,
-  "apps/server/src/host/http/tools/agent-tools.ts": 3,
   "apps/server/src/host/http/tools/decision-tools.ts": 4,
   "apps/server/src/host/http/tools/event-tools.ts": 2,
   "apps/server/src/host/http/tools/life-status-tools.ts": 1,

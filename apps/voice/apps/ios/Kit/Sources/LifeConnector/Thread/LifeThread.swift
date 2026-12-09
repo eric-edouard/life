@@ -73,8 +73,6 @@ public struct LiveAnswer: Equatable, Sendable {
         case received
         /// It waits for his last ask to finish.
         case queued
-        /// It waits for the outside answerer (`desk.asksAnsweredBy`) to pick it up.
-        case handed
         case thinking
     }
     public var stage = Stage.sending

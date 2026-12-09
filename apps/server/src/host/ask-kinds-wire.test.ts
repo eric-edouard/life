@@ -261,7 +261,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
 
 test("every kind of line the main session streams, and the acts its answer reports", () => {
   const lines = [
-    { kind: "status", state: "handed" },
+    { kind: "status", state: "queued" },
     { kind: "thinking" },
     { kind: "step", verb: "Opening", what: "the matter" },
     { kind: "words", text: "Done. " },

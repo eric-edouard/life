@@ -157,7 +157,7 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
 - To the model provider he chose: the text Life reads, only through the hosts he chose and never one that keeps
   prompts (`docs/operations.md`, "Model engines"): his Claude or Codex subscription through its own CLI, or with his
   key OpenRouter (`openrouter.ai`) or allmodels.io (`api.allmodels.io`). Phone & FaceTime call lines reach the model exactly as WhatsApp
-  call lines do (who, when, how long; no content), so nothing new leaves the Mac. His Ask Life words go with the refs on his screen and his phone changes since his last ask (each permission's state, his Thread, Appearance and Face ID before Send settings, and the screen he last opened: Settings, Connection, Diagnostics, a profile or the pendant; names from a closed list, no content), and when he wrote words sent late (his yes of 30 Nov 2026). The photos and files he attaches to an ask (his ask of 5 Dec 2026) go with it, as he sent them, to whoever answers it: the main session's model provider, or the paired asks answerer and its provider; they are kept on the Mac beside the desk's store (`desk-store/ask-files.ts`) only while an entry of his thread shows them, and his deletion of that entry removes them at the desk's next poll. With the `apple-health` source on,
+  call lines do (who, when, how long; no content), so nothing new leaves the Mac. His Ask Life words go with the refs on his screen and his phone changes since his last ask (each permission's state, his Thread, Appearance and Face ID before Send settings, and the screen he last opened: Settings, Connection, Diagnostics, a profile or the pendant; names from a closed list, no content), and when he wrote words sent late (his yes of 30 Nov 2026). The photos and files he attaches to an ask (his ask of 5 Dec 2026) go with it, as he sent them, to the main session's model provider; they are kept on the Mac beside the desk's store (`desk-store/ask-files.ts`) only while an entry of his thread shows them, and his deletion of that entry removes them at the desk's next poll. With the `apple-health` source on,
   that text includes each day's Apple Health lines (sleep and workouts). With the `photos` source on, it includes each
   day's photo lines: times, Apple's place and address, coordinates to 10 m, scene words, the words Apple found in the
   photos, the names Apple's People gives, his captions and, with `describePhotos` on, Life's own one-paragraph description of each
@@ -177,19 +177,6 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
 - With `desk.lifeWork` set (`desk/t3/life-work.ts`, 5 Dec 2026): the main session's brief for a bug he reported or a
   feature he asked of Life (his words, the Ask Life refs, what it knows), the same way to one of his own T3 threads
   and the provider it runs on. Off: unset `desk.lifeWork`.
-- With `desk.asksAnsweredBy` set (his T3 trial, his yes of 4 Dec 2026; `desk/main-session/main-session-outside.ts`,
-  `host/event-poll.ts`): his Ask Life words, spoken or typed, and the talk just before them (his words and Life's
-  answers, deleted ones hidden) and the cards in his thread around them (what each asked, his answer, whether it was
-  sent, and its drafts' words and recipients, his yes of 4 Dec 2026) and the refs on his screen (ids only), and the files he attached as
-  their paths on this Mac (never their bytes: only an answerer on this Mac opens them), to the one
-  paired agent the setting names, through its `ask.received` poll; here his
-  T3 main session on this Mac, and from it to the provider his T3 runs on. That agent alone may post the answer
-  (`answer_ask`, once per ask, its words streamed to his phone as they grow), shown to him as Life's, its blocks
-  checked first, then follow-ups under an ask it answered (`follows`, within a day, 5 at most, his yes of 4 Dec 2026:
-  work it started brought back to his thread, nothing leaving the Mac), and while his ask waits, the bare names of the
-  tools it calls (`step`, his yes of 4 Dec 2026), shown as Life's own step lines, nothing stored; it sends nothing to
-  anyone. Life's
-  main session then runs no turn. Off: unset `desk.asksAnsweredBy`.
 - To a paired agent that polls the connector's `call.ended`, `payment.booked`, `stay.arrived` or
   `conversation.recorded` (his yes of 4 Dec 2026; `events/channel-events-poll.ts`, `voiceChannelOf`, `events/event-channels.ts`): the facts
   a desk wake hands, which its reads already give (`fetch`, `read_payments`, `read_places_visited`, `read_day`): a

@@ -589,53 +589,6 @@ export function conversationAroundOf(db: Database, entry: number) {
 }
 
 /**
- * The cards in his thread around his ask at `at` (`ask.received`'s `cards`): delivered, asked before it, asked or
- * answered within `DAY` before it, up to `AROUND` by latest, oldest first; none he deleted, withdrawn or lapsed (gone from
- * his thread). Each: its title, his answer (its options' labels and his note), whether its draft went, and its draft (where, and the
- * words), so "send it there too" finds what he just sent (4 Dec 2026).
- */
-export function decisionsAroundOf(at: string) {
-  const now = clock();
-  const from = new Date(Date.parse(at) - DAY).toISOString();
-  const gone = deletionsNow().refs;
-  const lastOf = (d: AgentQuestion) => d.answer?.at ?? d.at;
-  return agentQuestionsNow(now)
-    .filter(
-      (d) =>
-        d.at <= at &&
-        lastOf(d) >= from &&
-        deliveryOf(d, now).state === "delivered" &&
-        d.state !== "withdrawn" &&
-        d.state !== "lapsed" &&
-        !gone.has(d.id)
-    )
-    .toSorted((a, b) => lastOf(a).localeCompare(lastOf(b)))
-    .slice(-AROUND)
-    .map((d) => ({
-      answer: d.answer
-        ? {
-            at: d.answer.at,
-            note: d.answer.note ?? null,
-            options: d.options
-              .filter((o) => d.answer?.options.includes(o.id))
-              .map((o) => o.label),
-          }
-        : null,
-      at: d.at,
-      draft: d.draft
-        ? {
-            channel: d.draft.channel ?? null,
-            text: d.draft.text ?? null,
-            to: d.draft.to,
-          }
-        : null,
-      ref: d.id,
-      sent: sentAtOf(d) !== null,
-      title: d.title,
-    }));
-}
-
-/**
  * The thread entries not yet blanked whose words, answer or refs hold what a deletion removes (`holds`), and the quiet
  * lines whose words hold it (an agent's `doing` may quote it): its preview's.
  * Every entry is read: a deletion is rare and the thread small (ponytail: a scan; by day if it ever grows large).
