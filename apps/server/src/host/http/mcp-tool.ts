@@ -53,7 +53,7 @@ export type Tool<S extends z.ZodObject> = (
 
 /**
  * One tool: its `name`, `says` (its description whole, or its short line then its tool page, made when it is
- * registered when it reads live settings; `tool()` ends the line with how to open the page, `linesOf`), its `input`, its `access` (never a default: a tool is never a write by
+ * registered when it reads live settings; `tool()` ends the line with how to open the page, `saysOf`), its `input`, its `access` (never a default: a tool is never a write by
  * omission), `isData` (its answers are data, wrapped as such where they are made, `asDataOf`; by default each read an
  * agent makes, his own app's staying plain JSON), `isHisOnly` (his own token alone: a paired agent's call is refused,
  * `NOT_HIS`), `isOffered` (false: not registered, as while its source or output is off) and its `run`.
@@ -251,7 +251,7 @@ export const isHisRead = (server: LifeServer, agent?: string) =>
   server.mode === "connector" && !agent;
 
 /** A tool's `says` as its short line and its tool page (none for a tool whose line is whole), the page made now. */
-export const linesOf = (says: ToolDefinition<z.ZodObject>["says"]) => {
+export const saysOf = (says: ToolDefinition<z.ZodObject>["says"]) => {
   if (typeof says === "string") {
     return [says, undefined] as const;
   }
@@ -301,7 +301,7 @@ export function tool<S extends z.ZodObject>(
     return;
   }
   const annotations = ANNOTATIONS[access];
-  const [line, page] = linesOf(description);
+  const [line, page] = saysOf(description);
   if (page) {
     server.pages.set(name, page);
   }

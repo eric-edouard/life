@@ -9,7 +9,7 @@ import {
   openTurn,
 } from "../../desk-store/desk-read";
 import { buildServer } from "../../host/http/mcp";
-import { lifeServerOf, linesOf, tool } from "../../host/http/mcp-tool";
+import { lifeServerOf, saysOf, tool } from "../../host/http/mcp-tool";
 import { CHANGE_REGISTERED_AGENT } from "../../host/http/tools/agent-tools";
 import { CHANGE_APPOINTMENT } from "../../host/http/tools/appointment-tools";
 import { REQUEST_DECISION } from "../../host/http/tools/decision-tools";
@@ -81,8 +81,11 @@ export function readsServerOf(desk: Desk, id: string) {
   const server = buildServer("reads");
   const role = doorRoleOf(agentOf(desk.db, id));
   for (const w of SHARED_AT_DOOR) {
-    const [, page] = linesOf(w.says);
-    if (page && w.doorRoles.includes(role)) {
+    if (!w.doorRoles.includes(role) || w.isOffered?.() === false) {
+      continue;
+    }
+    const [, page] = saysOf(w.says);
+    if (page) {
       server.pages.set(w.name, page);
     }
   }
@@ -186,7 +189,7 @@ export function doorServer(desk: Desk, id: string) {
    */
   const sharedAtDoor = (w: SharedWrite<z.ZodObject>) => {
     const roleLine = ROLE_LINES[[...w.doorRoles].sort().join()] ?? "";
-    const [line, page] = linesOf(w.says);
+    const [line, page] = saysOf(w.says);
     return door({
       access: "write",
       doorRoles: w.doorRoles,

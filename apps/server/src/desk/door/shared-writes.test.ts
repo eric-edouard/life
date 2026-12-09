@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { digest } from "../../core/hash";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
-import { descriptionOf, linesOf } from "../../host/http/mcp-tool";
+import { descriptionOf, saysOf } from "../../host/http/mcp-tool";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { register } from "../assignments/assignment-writes";
@@ -46,7 +46,7 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "3b17a9e2c27c1b3c",
     door: "ce621bdf968ebc16",
   },
-  request_decision: { connector: "ca5afdfc68161ce3", door: "f3fe5a9008d1d3a0" },
+  request_decision: { connector: "07ff1dc1f3f85d41", door: "b49db2d97bc7ccad" },
   revoke_paired_app: {
     connector: "fbdbc07f47faf2bb",
     door: "299b0377b8792838",
@@ -110,7 +110,7 @@ test("each shared write has one text: the connector shows its line, the door its
   const mainOrCaretaker =
     "The main session, on his words (`said`, his own words of this ask, verbatim), or the caretaker, on his complaint's (`said`, the words of a complaint it is fixing, verbatim): ";
   for (const w of SHARED_AT_DOOR) {
-    const [line, page] = linesOf(w.says);
+    const [line, page] = saysOf(w.says);
     const role =
       { "caretaker,main": mainOrCaretaker, main: mainOnly }[
         [...w.doorRoles].sort().join()
@@ -141,7 +141,7 @@ async function fetchAtReads(id: string, ref: string) {
 }
 
 test("the reads beside a door open the tool pages of the shared writes its role holds, and name them on a miss", async () => {
-  const page = linesOf(CHANGE_SETTING.says)[1] ?? "";
+  const page = saysOf(CHANGE_SETTING.says)[1] ?? "";
   expect(await fetchAtReads(main, "ask/change_setting")).toContain(
     page.slice(0, 80)
   );

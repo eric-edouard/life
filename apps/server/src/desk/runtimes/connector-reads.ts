@@ -20,8 +20,8 @@ export const isReadingThisLife = () => isOwnLife() || isSecondLifeReading();
  * tool page it is pointed to opens: his main session's (`isMain`), or a frozen copy's agents, on a Life whose door
  * serves them (`isReadingThisLife`).
  */
-export const isReadingAtDoor = (isMain: boolean) =>
-  isReadingThisLife() && (isMain || isSecondLifeReading());
+export const isReadingAtDoor = (isMain: boolean, isOwn = isOwnLife()) =>
+  (isOwn && isMain) || (!isOwn && isSecondLifeReading());
 
 /** Where agent `a`'s session reads the connector, with its door's key: beside its door, at `/reads/`. */
 export const connectorReadsOf = (a: Agent) => ({
@@ -35,6 +35,4 @@ export const connectorReadsOf = (a: Agent) => ({
  * of his own Life reads it too (`pi-runtime.ts`).
  */
 export const hostReadsOf = (a: Agent, isOwn: boolean) =>
-  a.isMainSession || (!isOwn && isSecondLifeReading())
-    ? connectorReadsOf(a)
-    : undefined;
+  isReadingAtDoor(a.isMainSession, isOwn) ? connectorReadsOf(a) : undefined;

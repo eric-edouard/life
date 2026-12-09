@@ -4,7 +4,7 @@ import { setSettings, settings } from "../../core/settings";
 import { askPageOf } from "../../memory/decisions/decision-request";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { buildServer, CONNECTOR_TOOLS } from "./mcp";
-import { linesOf } from "./mcp-tool";
+import { saysOf } from "./mcp-tool";
 import { peopleAndOrganizationsPage } from "./tools/memory-read-tools";
 
 test("read_people_and_organizations' page tells only of the parts whose add-on is on", () => {
@@ -43,7 +43,7 @@ test("each tool's description stays within 600 characters, all within 15,200, an
   for (const id of new Set(said.join(" ").match(/ask\/(card|options)/g))) {
     expect(askPageOf(id), id).toBeTruthy();
   }
-  const paged = CONNECTOR_TOOLS.filter((t) => linesOf(t.says)[1]);
+  const paged = CONNECTOR_TOOLS.filter((t) => saysOf(t.says)[1]);
   expect(paged.length).toBeGreaterThan(15);
   const missed = await Promise.all(
     paged.map(async (t) => {
@@ -63,7 +63,7 @@ test("each tool's description stays within 600 characters, all within 15,200, an
 
 test("a tool's short line names no field its tool page leaves out: a field renamed in one fails here", () => {
   const drift = CONNECTOR_TOOLS.flatMap((t) => {
-    const [line, page] = linesOf(t.says);
+    const [line, page] = saysOf(t.says);
     const fields = Object.keys(t.input.shape);
     return page
       ? [...line.matchAll(/`(\w+)`/g)]

@@ -657,7 +657,7 @@ const ROLE_DOORS = {
       "tell_life",
     ],
     // The shared writes as their short lines, their tool pages beside the door (`readsServerOf`, #2652).
-    total: 8551,
+    total: 8582,
   },
   worker: {
     longest: 4358,

@@ -50,7 +50,7 @@ export const REQUEST_DECISION = sharedWrite({
   says: [
     [
       'Ask the owner instead of messaging him: one card in his inbox (`read_inbox`, a push). The one way to message for him: its `draft`, sent when he picks its outgoing option (in his own app, by `answer_decision` once he approved the exact text in this chat). Rules and self-check: `fetch("ask/decision")`. An agent\'s card comes back as a preview first: repeat it unchanged with `previewed` to ask it. Or `withdraw` (yours, or any on his word) or `keep`, with `why`. Returns its id and, to an agent,',
-      "a `cursor` for `read_new_events`.",
+      "a `cursor` for `read_new_events`. Held chats, returns: its page.",
     ].join(" "),
     [
       `Ask the owner one decision (one open at a time per matter). ${DECISION_RULES} An agent's card (at the door or the connector) first comes back as its preview, as his phone shows it, and nothing is asked: read it as he will, run the self-check, then repeat it unchanged with \`previewed\` to ask it, or change it; his own (his app's, or the main session's, \`said\`) is asked at once, \`shown\` in the response. A desk worker or the caretaker: the subject may be any matter it holds, or one of its steps (none given: this turn's matter's id,`,
