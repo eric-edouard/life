@@ -38,14 +38,14 @@ const NOT_CODE = new Set([
 const STILL_IN_CODE: Record<string, number> = {
   "apps/server/src/desk/door/main-session-tools.ts": 2,
   "apps/server/src/desk/door/outside-work-tools.ts": 2,
-  "apps/server/src/desk/door/work-tools.ts": 4,
+  "apps/server/src/desk/door/work-tools.ts": 1,
   "apps/server/src/desk/main-session/main-session-prompt.ts": 2,
   "apps/server/src/events/events.ts": 2,
   "apps/server/src/host/http/mcp.ts": 1,
-  "apps/server/src/host/http/tools/decision-tools.ts": 3,
+  "apps/server/src/host/http/tools/decision-tools.ts": 2,
   "apps/server/src/host/http/tools/event-tools.ts": 2,
-  "apps/server/src/host/http/tools/life-status-tools.ts": 1,
-  "apps/server/src/host/http/tools/matter-tools.ts": 1,
+  "apps/server/src/host/http/tools/life-status-tools.ts": 2,
+  "apps/server/src/host/http/tools/matter-tools.ts": 2,
   "apps/server/src/host/http/tools/memory-read-tools.ts": 1,
   "apps/server/src/memory/decisions/decision-request.ts": 6,
   "apps/server/src/memory/needs.ts": 4,
@@ -78,7 +78,48 @@ const operandsOf = (n: Node): Node[] =>
     ? [...operandsOf(n.left as Node), ...operandsOf(n.right as Node)]
     : [n];
 
-/** Every string in `node`, a `+` chain of strings as one, a template's own expressions read on their own. */
+/** The fixed text of a `+` chain's strings, joined; none when it holds no string. */
+function chainTextOf(operands: Node[]) {
+  const texts = operands.map(textOf).filter((t) => t !== undefined);
+  return texts.length > 0 ? texts.join("") : undefined;
+}
+
+/** The parts of `operands` that are code, not text, read on their own: a template's expressions, a non-string. */
+function codeIn(operands: Node[], out: string[]) {
+  for (const n of operands) {
+    if (n.type === "TemplateLiteral") {
+      textsIn(n.expressions, out);
+    } else if (textOf(n) === undefined) {
+      textsIn(n, out);
+    }
+  }
+}
+
+/** The elements of `[...].join(sep)` as `+` chains and its separator, or none when `n` is no such call. */
+function joinedOf(n: Node) {
+  const callee = n.callee as Node | undefined;
+  if (
+    n.type !== "CallExpression" ||
+    callee?.type !== "MemberExpression" ||
+    callee.computed ||
+    (callee.property as Node).name !== "join" ||
+    (callee.object as Node).type !== "ArrayExpression"
+  ) {
+    return;
+  }
+  const [arg] = n.arguments as Node[];
+  return {
+    elements: ((callee.object as Node).elements as (Node | null)[]).flatMap(
+      (e) => (e ? [operandsOf(e)] : [])
+    ),
+    separator: arg ? (textOf(arg) ?? " ") : ",",
+  };
+}
+
+/**
+ * Every string in `node`, a `+` chain of strings as one and a `[...].join(sep)` of strings as one, a template's own
+ * expressions read on their own.
+ */
 function textsIn(node: unknown, out: string[] = []) {
   if (Array.isArray(node)) {
     for (const n of node) {
@@ -89,17 +130,22 @@ function textsIn(node: unknown, out: string[] = []) {
   if (!isNode(node)) {
     return out;
   }
-  const operands = operandsOf(node);
-  const texts = operands.map(textOf);
-  if (texts.some((t) => t !== undefined)) {
-    out.push(texts.filter((t) => t !== undefined).join(""));
-    for (const n of operands) {
-      if (n.type === "TemplateLiteral") {
-        textsIn(n.expressions, out);
-      } else if (textOf(n) === undefined) {
-        textsIn(n, out);
-      }
+  const joined = joinedOf(node);
+  const joinedTexts = joined?.elements.map(chainTextOf);
+  if (joined && joinedTexts?.some((t) => t !== undefined)) {
+    out.push(joinedTexts.filter((t) => t !== undefined).join(joined.separator));
+    for (const operands of joined.elements) {
+      codeIn(operands, out);
     }
+    textsIn((node.callee as Node).property, out);
+    textsIn(node.arguments, out);
+    return out;
+  }
+  const operands = operandsOf(node);
+  const text = chainTextOf(operands);
+  if (text !== undefined) {
+    out.push(text);
+    codeIn(operands, out);
     return out;
   }
   for (const [key, value] of Object.entries(node)) {
@@ -132,6 +178,11 @@ test("prompts-guard-mispair: a backtick in a comment, a template inside a templa
   expect(proseIn(`const b = \`\${\`inner\`} ${LINE}\`;`)).toBe(1);
   expect(
     proseIn(`const c = "${LINE.slice(0, 150)}" + name + "${LINE.slice(150)}";`)
+  ).toBe(1);
+  expect(
+    proseIn(
+      `const g = ["${LINE.slice(0, 150)}", name, "${LINE.slice(150)}"].join("\\n");`
+    )
   ).toBe(1);
   expect(proseIn(`/* "${LINE}" */ const d = 1;`)).toBe(0);
   expect(proseIn(`const e = <p title="${LINE}">x</p>;`, "e.tsx")).toBe(1);
