@@ -148,7 +148,8 @@ async function rewriteMemoryLines(dir: string, step: MemoryStep) {
       await commitMemory(["memory"], step.before, dir);
     }
     // An unterminated tail stays unterminated: a whole row rewritten like the others, a torn one byte for byte.
-    const out = lines.map(step.lineOf).join("\n");
+    // Each line alone: `map` would hand `lineOf` the line's index as its second argument (the 10 Dec release crash).
+    const out = lines.map((line) => step.lineOf(line)).join("\n");
     writeWhole(
       path,
       wholeTail

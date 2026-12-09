@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -10,6 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { APP_FOLDERS } from "../core/platform";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as messages from "../memory/message-by-id";
 import { Correction } from "../records/observation";
 import { retagArgsOf } from "./google-calendar";
 import {
@@ -433,6 +435,32 @@ test("the senders step (#2532): each message a matter event cites takes its send
   for (const l of [kept, gone, other]) {
     expect(senderLineOf(l, senderOf)).toBe(l);
   }
+});
+
+// Regression migration-line-not-index: the app's start ran each memory step's line rewrite through `map`, which handed
+// the senders step the line's index as its sender reader, so every Mac release from 9 Dec crashed and rolled back.
+test("migration-line-not-index: the senders step rewrites a log whose second line cites a message without a sender", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-migrate-data-"));
+  mkdirSync(join(dir, "memory"));
+  const path = join(dir, "memory", "matter-log.jsonl");
+  const other = '{"kind":"pin","refs":[{"ref":"obs_000000000001"}]}';
+  const cites =
+    '{"kind":"closing","refs":[{"at":"2026-12-07T09:00:00.000Z","ref":"msg:whatsapp|wamid-1"}]}';
+  writeFileSync(path, `${other}\n${cites}\n`);
+  const sender = spyOn(messages, "messageSenderOf").mockImplementation((ref) =>
+    ref === "msg:whatsapp|wamid-1" ? "unknown:+15550000001" : undefined
+  );
+  try {
+    await runReleaseMigrations(
+      mkdtempSync(join(tmpdir(), "life-migrate-")),
+      dir
+    );
+  } finally {
+    sender.mockRestore();
+  }
+  const lines = readFileSync(path, "utf8").split("\n");
+  expect(lines[0]).toBe(other);
+  expect(JSON.parse(lines[1] ?? "").refs[0].by).toBe("unknown:+15550000001");
 });
 
 // Regression cli-never-runs-memory-migrations (#2851): running any `bun life` CLI command from a checkout/worktree
