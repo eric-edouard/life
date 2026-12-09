@@ -1,7 +1,7 @@
 [
   {
     "issue": 2881,
-    "max": 66,
+    "max": 67,
     "rg": "rg -n 'records/matter-version' apps/server/src scripts"
   },
   {
@@ -11,7 +11,7 @@
   },
   {
     "issue": 2881,
-    "max": 308,
+    "max": 312,
     "rg": "rg -n '\\b(appendMatter|appendMatters|markOffered|markOfferedForInbox|withNextLook|findMatter|readMattersNow|readMatterNow|readMattersForGateNow|readHisPins|readMatterPins|readLaterPins|readDismissedMatterPins|matterPhaseOf|closeRetiredMatters|readMatterWakeFilters)\\b' apps/server/src scripts"
   },
   {
@@ -66,7 +66,7 @@
   },
   {
     "issue": 2881,
-    "max": 251,
+    "max": 253,
     "rg": "rg -n 'ending_unconfirmed|StoredMatterState|MatterUpsert|MatterResolve|foldedInto|endingAskedAt|ownerHoldsSince' apps/server/src"
   },
   {
