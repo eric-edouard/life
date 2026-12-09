@@ -4,6 +4,7 @@ import { answerIconOf } from "../records/answer-icon";
 import { AppointmentId } from "../records/appointment";
 import {
   EpisodeId,
+  InstructionId,
   SUBJECT_PREFIX,
   SubjectRef,
   UnitId,
@@ -29,6 +30,7 @@ export type Ref = { id: string } & (
   | { kind: "conversation" }
   | { kind: "episode" }
   | { kind: "file"; file: string }
+  | { kind: "instruction" }
   | { kind: "matter"; thread?: { before?: string; matter: string } }
   | { kind: "message"; message: string; source: SourceName }
   | { kind: "observation" }
@@ -71,6 +73,7 @@ const BY_FORM: {
     | "appointment"
     | "decision"
     | "episode"
+    | "instruction"
     | "matter"
     | "observation"
     | "unit";
@@ -78,6 +81,7 @@ const BY_FORM: {
   { is: (id) => AppointmentId.safeParse(id).success, kind: "appointment" },
   { is: (id) => AgentQuestionId.safeParse(id).success, kind: "decision" },
   { is: (id) => EpisodeId.safeParse(id).success, kind: "episode" },
+  { is: (id) => InstructionId.safeParse(id).success, kind: "instruction" },
   {
     is: (id) =>
       MatterId.safeParse(id).success ||
@@ -256,6 +260,7 @@ const DERIVED_KINDS = new Set<RefKind>([
   "ask",
   "decision",
   "episode",
+  "instruction",
   "observation",
   "person",
 ]);

@@ -1,5 +1,6 @@
 import { appendJsonl, readAppended } from "../../core/files";
 import { newId } from "../../core/hash";
+import { InstructionId } from "../../records/fields";
 import {
   type MatterClosureProof,
   MatterEvent,
@@ -410,12 +411,19 @@ export const readMatterLog = (file = MATTER_LOG) =>
     }
   );
 
-/** The raw records event `e` cites: its refs, an opening's primary. */
+/**
+ * The records event `e` rests on. His instruction a closure cites (`by`) is his rule, not evidence: deleting the rule
+ * never undoes what it did, as ending it does not.
+ */
 const citedOf = (e: MatterEvent) => {
   if (e.kind === "opened") {
     return [e.primary.ref];
   }
-  return "refs" in e ? e.refs.map((r) => r.ref) : [];
+  return "refs" in e
+    ? e.refs.flatMap((r) =>
+        InstructionId.safeParse(r.ref).success ? [] : [r.ref]
+      )
+    : [];
 };
 
 /** The words event `e` writes (a goal, a step, a watch), never his `said`. */

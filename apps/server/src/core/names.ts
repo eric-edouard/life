@@ -32,6 +32,16 @@ export const AGENT_POST_SIGNATURE =
   "— Posted by an AI agent for this account, not reviewed before posting.";
 
 /**
+ * The commands that write as him, by the verbs that do (`true`: the command itself): refused under the desk
+ * (`LIFE_DESK_AGENT`, set on every desk agent's tools), as their twin in the send guard (`desk/runtimes/send-guard.ts`)
+ * refuses them in an agent's shell (`send-guard.test.ts` checks each). Life's own agents never write as him.
+ */
+export const OWNER_WRITES: Record<string, true | readonly string[]> = {
+  ask: true,
+  instructions: ["add", "replace", "end", "delete"],
+};
+
+/**
  * His connector's tools that write (each definition in `host/http/tools/` whose `access` is not `read`, on or off; a
  * test in `host/http/tools/connector-tools.test.ts` checks this mirror exactly): the send guard refuses them to an agent on any server but
  * its desk door, so an agent never writes as him. A mirror, not an import: the guard is bundled alone (`send-guard-hook.ts`).
@@ -47,6 +57,7 @@ export const CONNECTOR_WRITES = [
   "change_todo_item",
   "correct_memory",
   "delete_from_memory",
+  "record_instruction",
   "request_decision",
   "tell_life",
 ];

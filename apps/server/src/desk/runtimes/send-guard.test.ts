@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENT_ACTS_ENV } from "../../core/agent-acts";
-import { AGENT_POST_SIGNATURE } from "../../core/names";
+import { AGENT_POST_SIGNATURE, OWNER_WRITES } from "../../core/names";
 import { CODEX } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { CODEX_GUARD_KEY, readCodexHooksTrust } from "./host-sessions";
@@ -95,9 +95,17 @@ const REFUSED: [string, GuardedCall][] = [
     mcp("computer-use__app_type", { app: "Messages" }),
   ],
   ["agent-desktop on WhatsApp", bash("agent-desktop type --app WhatsApp hi")],
-  ["his ask from a shell", bash("bun life ask 'hi'")],
+  ["his word from a shell", bash("bun life ask 'hi'")],
   [
-    "his ask from a shell, its env cleared",
+    "his instruction from a shell",
+    bash("bun life instructions add --scope all --text t --said t"),
+  ],
+  [
+    "his instruction deleted from a shell",
+    bash("bun life instructions delete ins_0123456789ab --said t"),
+  ],
+  [
+    "his word from a shell, its env cleared",
     bash(
       "env -u LIFE_DESK_AGENT bun apps/server/src/desk/life-entry.ts ask hi"
     ),
@@ -173,6 +181,7 @@ const LET_THROUGH: [string, GuardedCall][] = [
     mcp("cal__create_event", { attendees: ["owner@work.example"] }),
   ],
   ["the asks' timings", bash("bun life asks --from 2026-12-01")],
+  ["his instructions read", bash("bun life instructions list")],
   ["his connector's read", mcp("claude_ai_Life__read_inbox")],
   [
     "his connector's read, shortened by Codex",
@@ -450,5 +459,15 @@ test("an agent's act names the programs a shell ran and the files written, never
     "WebFetch",
   ]) {
     expect(agentActOf({ tool_input: { url: "u" }, tool_name })).toBeUndefined();
+  }
+});
+
+test("every command that writes as him is refused in an agent's shell", () => {
+  const calls = Object.entries(OWNER_WRITES).flatMap(([command, verbs]) =>
+    verbs === true ? [command] : verbs.map((v) => `${command} ${v}`)
+  );
+  expect(calls.length).toBeGreaterThan(1);
+  for (const c of calls) {
+    expect(sendRefusalOf(bash(`bun life ${c} x --said x`), facts)).toBeTruthy();
   }
 });

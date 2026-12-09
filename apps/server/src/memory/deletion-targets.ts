@@ -2,6 +2,7 @@ import type { Unit } from "../records/unit";
 import { agentQuestionsNow } from "./decisions/agent-questions";
 import { isDeleted } from "./deletions";
 import { findMessage, findTurn } from "./find-refs";
+import { readInstructions } from "./instructions";
 import { readMatterByIdIndexed } from "./matters/matter-index";
 import { readMattersNow } from "./matters/matter-store";
 import {
@@ -178,6 +179,14 @@ export async function resolvedTargetOf(id: string): Promise<ResolvedTarget> {
         throw new Error(`Not done: no decision ${id}.`);
       }
       return named("decision", card.title);
+    }
+    case "instruction": {
+      // One line of his instructions, in force or not: it goes whole, nothing cut from any other layer.
+      const line = readInstructions().find((i) => i.id === id);
+      if (!line) {
+        throw new Error(`Not done: no instruction ${id}.`);
+      }
+      return named("instruction", `${line.scope}: ${line.text}`);
     }
     default:
       throw new Error(

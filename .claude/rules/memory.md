@@ -17,7 +17,8 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 
 - `ledger.jsonl`: `changeTodoItem`, `setAutoAdd`, `ask`, the sync pass (`inbound`). The `read_memory_changes` cursor
   counts its lines: a line never moves.
-- `instructions.jsonl`: `recordInstruction` (`memory/instructions.ts`; a correction `replaces` a line), read only by
+- `instructions.jsonl`: `recordInstruction` (`memory/instructions.ts`; a correction `replaces` a line), called only by
+  `applyInstruction` (`memory/apply-instruction.ts`, every door's one way in), read only by
   `instructionsFor` and `inForceOf`, and whole by the action log (`readActionLog`, each line with his words).
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
 - `publications.jsonl`: `publishUnits`.
@@ -71,6 +72,9 @@ and `histories/` never remove a file.
   deleted words, named by id among its refs (`matterEventsReachedOf`); an opening taken takes its matter.
 - Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`): a preview,
   then the write only on its digest.
+- One of his instructions he deletes (`ins_…`, a bare ref like `obs_`) is one `deleted` correction naming its id, hidden
+  at read (`isGone`, `instructionsNow`), its line never rewritten and nothing cut from other layers; it reads no day
+  again and rebuilds no index.
 - Copies outside `memory/` are hidden at read: his instructions (`instructionsFor`) and the Life thread's entries
   (listed in the delete preview but outside its digest; `readThread`, blanked by `desk/main-session/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the desk off too;
   hidden by `quietLineOf` and the thread, deleted by the desk's tick).

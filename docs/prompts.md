@@ -1643,7 +1643,7 @@ figure its cites don't hold.
 | [memory-matter-icon](#memory-matter-icon) | v1 | Night step `matter icons`; by day by the watcher for new matters (`pickIconsOnArrival`). |
 | [memory-matter-situation](#memory-matter-situation) | v2 | Night step `matter situations`. |
 | [memory-project-situation](#memory-project-situation) | v2 | Night step `project situations`; also `life memory project-situations`. |
-| [memory-rule-matches](#memory-rule-matches) | v1 | When the owner records a rule (`record_instruction` → `applyRuleToOpenMatters`, `desk/door/main-session-tools.ts`); also `life memory rule-matches` on a copy. |
+| [memory-rule-matches](#memory-rule-matches) | v1 | When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
 
 #### memory-appointments
 
@@ -1930,7 +1930,7 @@ One JSON object and nothing else. `parts` in reading order, each a piece of Mark
 | | |
 |---|---|
 | File | [prompts/memory-rule-matches.v1.md](../prompts/memory-rule-matches.v1.md), v1 |
-| Used when | When the owner records a rule (`record_instruction` → `applyRuleToOpenMatters`, `desk/door/main-session-tools.ts`); also `life memory rule-matches` on a copy. |
+| Used when | When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
 | Called from | [apps/server/src/memory/rule-matches.ts](../apps/server/src/memory/rule-matches.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the open `matters` and the new `rule` (`said`, `scope`, `text`). |

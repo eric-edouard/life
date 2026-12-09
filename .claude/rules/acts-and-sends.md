@@ -116,7 +116,9 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `ask_main_session` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
   that matter's worker); his complaint reaches the caretaker only this way
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session at the door on his words; preview,
-  then the write on its digest)
+  then the write on its digest; an instruction by its `ins_…`)
+- `record_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session at the door on his
+  words), through `applyInstruction` alone, the one way in for every door (`bun life instructions` too)
 - Messaging's reads, `read_chat_list`, `read_chat_page`, `read_message_versions` and `search_chat_messages` (his token:
   any of his apps, a model's connector included, never an agent; `SECURITY.md`, "What leaves the Mac"), and
   `change_chat_marks`, a write of Life-only state (`changeChatMarks`, `host/chat-marks.ts`), his token, never a network;

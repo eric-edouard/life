@@ -275,6 +275,18 @@ test("forward and recordCorrection have only their known importers", () => {
   ]);
 });
 
+// His instructions come in one way (`applyInstruction`), so a mode or a `suppress` reaches the open matters from any
+// door: the connector's and the main session's `record_instruction` (one definition) and `bun life instructions`.
+test("case instruction-out-reaches-open-matters-from-every-door: recordInstruction has one importer, applyInstruction, which every door calls", () => {
+  expect(importers(["recordInstruction"], "instructions")).toEqual([
+    "apps/server/src/memory/apply-instruction.ts",
+  ]);
+  expect(importers(["applyInstruction"], "apply-instruction")).toEqual([
+    "apps/server/src/host/http/tools/instruction-tools.ts",
+    "apps/server/src/host/instructions-command.ts",
+  ]);
+});
+
 /** The `file:line`s of server code (and voice's, with `voice`) matching `pattern`, outside the files in `except`. */
 const linesMatching = (
   pattern: RegExp,

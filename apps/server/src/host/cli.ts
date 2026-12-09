@@ -5,7 +5,7 @@ import { ProtocolError } from "@modelcontextprotocol/server";
 import { daysBefore } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { Engine, ROLE_ASKERS } from "../core/names";
+import { Engine, OWNER_WRITES, ROLE_ASKERS } from "../core/names";
 import { off } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
@@ -62,6 +62,7 @@ import {
   isSetUp,
   normalizePhone,
 } from "./init";
+import { instructionsCommand } from "./instructions-command";
 import { migrateSettings } from "./migrate";
 import { duration } from "./report";
 import { restore } from "./restore";
@@ -77,6 +78,12 @@ const pluginOff = () => {
     console.error(why);
   }
   return Boolean(why);
+};
+
+/** Whether `bun life <command> <verb>` writes as him (`OWNER_WRITES`). Pure. */
+export const isOwnerWriteOf = (command: string, verb?: string) => {
+  const writes = OWNER_WRITES[command];
+  return writes === true || Boolean(verb && writes?.includes(verb));
 };
 
 const commands: Record<string, () => number | Promise<number>> = {
@@ -110,7 +117,7 @@ const commands: Record<string, () => number | Promise<number>> = {
   /**
    * His words to Life's main session, relayed verbatim by his session on his Mac (his yes of 8 Dec 2026), the same path as
    * his phone's Ask Life (`askDesk`): `ask '<his words>' [--matter <id>]`. Prints each line it streams, then its answer, as
-   * JSON lines. Refused under the desk (`LIFE_DESK_AGENT`): Life's own agents never ask as him.
+   * JSON lines. One of `OWNER_WRITES`.
    */
   async ask() {
     const { values, positionals } = parseArgs({
@@ -119,10 +126,6 @@ const commands: Record<string, () => number | Promise<number>> = {
       options: { matter: { type: "string" } },
     });
     const words = positionals.join(" ").trim();
-    if (process.env.LIFE_DESK_AGENT) {
-      console.error("refused: Life's own agents never ask as him");
-      return 2;
-    }
     if (!words) {
       console.error("usage: bun life ask '<his words>' [--matter <id>]");
       return 2;
@@ -484,6 +487,8 @@ const commands: Record<string, () => number | Promise<number>> = {
     console.log("Life: data ready");
     return 0;
   },
+  /** His instructions: `instructions list|add|replace|end|delete …` (host/instructions-command.ts), writes on `--said`. */
+  instructions: () => instructionsCommand(process.argv.slice(3)),
   /** The memory pipeline and its read path: `memory nightly|episodes|extract|search…` (apps/server/src/host/command.ts). */
   memory: () => memoryCommand(process.argv.slice(3)),
   /**
@@ -602,6 +607,10 @@ export async function main(more: typeof commands = {}) {
   };
   process.on("uncaughtException", crashed);
   process.on("unhandledRejection", crashed);
+  if (process.env.LIFE_DESK_AGENT && isOwnerWriteOf(name, process.argv[3])) {
+    console.error("refused: Life's own agents never write as him");
+    process.exit(2);
+  }
   try {
     // The settings' old keys gone, before the command reads any (host/migrate.ts).
     await migrateSettings();
