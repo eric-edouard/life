@@ -1,9 +1,10 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readSettings, setSettings } from "../core/settings";
 import { openWritable } from "../core/sqlite";
+import type { Episode } from "../records/episode";
 import type { SourceEvent } from "../records/source";
 import {
   archiveDb,
@@ -13,7 +14,7 @@ import {
 import type { Descriptor } from "../sources/contract";
 import { readGithub } from "../sources/github";
 import { apply } from "../sources/voice-server/voice-feed";
-import { unit } from "../test-data/record-fixtures";
+import { madeBy, unit } from "../test-data/record-fixtures";
 import {
   conversation,
   pageFixture,
@@ -190,6 +191,42 @@ test("a message by its id, whatever its age; a source that can't find one says s
   );
   expect(shown).toContain("[line removed: looked like a secret]");
   expect(shown).not.toContain("4471");
+});
+
+test("fetch-opens-an-episode: an episode id opens the episode as it stands, a dead one says why", async () => {
+  const episode = {
+    copies: [],
+    day: "2031-02-03",
+    end: null,
+    id: "ep_0000000000e1",
+    importance: 2,
+    madeBy,
+    people: [],
+    place: "the harbour",
+    schemaVersion: 1,
+    start: "2031-02-03 09:00",
+    title: "Boat repair",
+    units: ["unit_0000000000e1", "unit_0000000000e2"],
+    what: "Fixed the hull.",
+    within: null,
+  } satisfies Episode;
+  const path = join(memoryFiles.EPISODES, `${episode.day}.jsonl`);
+  mkdirSync(memoryFiles.EPISODES, { recursive: true });
+  writeFileSync(path, `${JSON.stringify(episode)}\n`);
+  try {
+    expect(await found(episode.id)).toBe(true);
+    expect(await found("ep_0000000000e9")).toBe("no episode ep_0000000000e9");
+    const shown = JSON.stringify(
+      await openById(episode.id, undefined, undefined, () =>
+        Promise.resolve("")
+      )
+    );
+    expect(shown).toContain("Boat repair");
+    expect(shown).toContain("Fixed the hull.");
+    expect(shown).toContain("unit_0000000000e1 unit_0000000000e2");
+  } finally {
+    rmSync(path, { force: true });
+  }
 });
 
 test("fetch prints a miss as before", async () => {
