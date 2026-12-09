@@ -94,8 +94,9 @@ records a ref and title once), the archive after its pass, and the app restarts 
 ## The check
 
 No CI: the pre-push hook runs `bun run check`. A push is scoped to the branch's diff against `origin/main`
-(`scripts/check-scope.ts`, a small path-to-tests table that runs more when unsure: a server layer reaches every layer
-above it, the core, the voice server, prompts, docs and config run every test), with lint and types on what changed and
+(`scripts/check-scope.ts`: Bun's import-graph selection `bun test --changed=<base>` plus a small table of non-import
+edges for designs, Swift, fixtures and whole-repo static scanners; prompts, root config, packages and patches run every
+test), with lint and types on what changed and
 scrub, cases and voice eval always (the design lane runs fewer: `docs/builders.md`). A landing run (`HEAVY_LANE=land`) runs everything, the Swift
 builds included; `--full` does the same by hand. A push touching the phone app (`apps/voice/apps/ios/`) also compiles it
 (xcodebuild), landing or not. The check, like every heavy script, takes

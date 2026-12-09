@@ -1,22 +1,12 @@
-// What `bun run check` runs for a branch's diff (docs/operations.md, "The check"): a push runs only the tests of the
-// areas it touches, a landing runs everything. A small table, not a dependency graph: when unsure it runs more.
+// What `bun run check` runs for a branch's diff (docs/operations.md, "The check"): a push runs Bun's import-graph
+// selection (`bun test --changed=<base>`) plus the small table of non-import edges below; a landing runs everything.
 
 const BRAND_FILE = /^assets\/brand\/.+\.(css|svg|png|jpe?g|webp)$/;
-const SCRIPTS_ONLY =
-  /^(scripts|tools|\.githooks|apps\/mac|apps\/voice\/apps\/(ios|mac-quiet|android))\//;
-const SERVER_LAYER = /^apps\/server\/src\/([^/]+)\//;
-
-// The server's layers, lowest first (docs/architecture.md, "The code"): a change reaches its layer and every one above.
-const LAYERS = [
-  ["core", "test-data"],
-  ["records"],
-  ["models", "sources", "todo-list", "payments", "web-search", "apify"],
-  ["memory"],
-  ["personal", "events"],
-  ["desk-store"],
-  ["host"],
-  ["desk"],
-];
+const CODE_FILE = /\.(?:tsx?|jsx?|mjs|cjs|json)$/;
+const SWIFT_DIR = /^(?:apps\/mac|apps\/voice\/apps\/(?:ios|mac-quiet))\//;
+const VOICE_TS = /^apps\/voice\/(?:apps\/(?:server|stt-bench)|packages)\//;
+const FULL_SUITE =
+  /^(?:prompts\/|packages\/|patches\/|(?:package\.json|bun\.lock|tsconfig\.json|biome\.json|bunfig\.toml|\.fallowrc\.json)$)/;
 
 /** The design lane (owner's ruling, 30 Nov): the designs, the brand's tokens and images. Not the designs app's code. */
 export const isDesignFile = (f: string) =>
@@ -36,70 +26,121 @@ export const DESIGN_TESTS = [
   "./scripts/brand.test.ts",
 ];
 
-/** The test paths a changed file needs, or null for every test (the core, the voice server, docs, prompts, config). */
-export function testsOf(f: string): string[] | null {
-  if (isDesignFile(f) || f.startsWith(".claude/skills/life-design/")) {
-    return DESIGN_TESTS;
-  }
-  // Every code change runs scripts/: its whole-code tests (imports, hosts, the design system's Swift) read all of it.
-  if (f.startsWith("apps/design/")) {
-    return [...DESIGN_TESTS, "./scripts/"];
-  }
-  if (f.startsWith("apps/edge/")) {
-    return ["./apps/edge/", "./scripts/"];
-  }
-  if (f.startsWith("apps/web-relay/")) {
-    return ["./apps/web-relay/", "./scripts/"];
-  }
-  if (SCRIPTS_ONLY.test(f)) {
-    return ["./scripts/"];
-  }
-  const layer = SERVER_LAYER.exec(f)?.[1] ?? "";
-  const at = LAYERS.findIndex((l) => l.includes(layer));
-  return at > 0
-    ? [
-        ...LAYERS.slice(at)
-          .flat()
-          .map((d) => `./apps/server/src/${d}/`),
-        "./scripts/",
-      ]
-    : null;
+/** Fast whole-repo static scanners (read files from disk rather than importing them). */
+export const STATIC_TESTS = [
+  "./scripts/imports.test.ts",
+  "./scripts/prompts-doc.test.ts",
+  "./scripts/prompts-in-code.test.ts",
+  "./scripts/real-time-in-tests.test.ts",
+  "./scripts/source-names.test.ts",
+  "./scripts/what-leaves.test.ts",
+];
+
+const SWIFT_STATIC_TESTS = [
+  "./scripts/design-system.test.ts",
+  "./scripts/life-icons.test.ts",
+  "./scripts/swift-ref-kinds.test.ts",
+  "./scripts/ui-copy.test.ts",
+];
+
+export interface TestScope {
+  /** Run `bun test --changed=<base>` over the main TS test roots. */
+  changed: boolean;
+  /** Non-import edge tests that must run unconditionally for this diff. */
+  extra: string[];
+  /** Run `bun test --changed=<base>` over the voice TS test roots. */
+  voice: boolean;
 }
 
-/** The union of `changed`'s test paths, or null for every test. */
-export function testsOfAll(changed: string[]): string[] | null {
-  const all = new Set<string>();
+const WIRE_STATIC_TESTS = [
+  "./scripts/wire-fixtures.test.ts",
+  "./scripts/swift-ref-kinds.test.ts",
+];
+
+function scopeOfFile(f: string): TestScope | null {
+  if (FULL_SUITE.test(f)) {
+    return null;
+  }
+  if (isDesignFile(f) || f.startsWith(".claude/skills/life-design/")) {
+    return { changed: false, extra: DESIGN_TESTS, voice: false };
+  }
+  if (f.startsWith("assets/marks/")) {
+    return { changed: false, extra: ["./scripts/marks.test.ts"], voice: false };
+  }
+  if (
+    f.startsWith("apps/voice/fixtures/") ||
+    f === "apps/voice/apps/server/openapi.json"
+  ) {
+    return { changed: false, extra: WIRE_STATIC_TESTS, voice: true };
+  }
+  if (SWIFT_DIR.test(f)) {
+    return {
+      changed: false,
+      extra: [...STATIC_TESTS, ...SWIFT_STATIC_TESTS],
+      voice: false,
+    };
+  }
+  const extra = f.startsWith("apps/design/")
+    ? [...STATIC_TESTS, ...DESIGN_TESTS]
+    : STATIC_TESTS;
+  if (VOICE_TS.test(f)) {
+    return { changed: true, extra, voice: true };
+  }
+  const changed = CODE_FILE.test(f);
+  return {
+    changed,
+    extra,
+    voice: changed && f.startsWith("apps/server/src/core/"),
+  };
+}
+
+/**
+ * The test scope a branch's changed files need, or null for the whole suite (prompts, root config, packages, patches).
+ */
+export function scopeOf(changed: string[]): TestScope | null {
+  const extra = new Set<string>();
+  let useChanged = false;
+  let voice = false;
   for (const f of changed) {
-    const tests = testsOf(f);
-    if (!tests) {
+    const one = scopeOfFile(f);
+    if (!one) {
       return null;
     }
-    for (const t of tests) {
-      all.add(t);
+    useChanged ||= one.changed;
+    voice ||= one.voice;
+    for (const t of one.extra) {
+      extra.add(t);
     }
   }
-  return [...all];
+  return { changed: useChanged, extra: [...extra], voice };
 }
 
 const TS = /\.tsx?$/;
 
 /**
- * The steps a run scoped to `files` keeps of the whole check's `steps`: `tests` (from `testsOfAll`), biome on the changed
- * files still there, types and fallow when TypeScript changed, and the `live` steps (reading his data outside the tree)
- * unless only designs changed (the design lane: scrub and the design tests alone). The rest runs at landing.
+ * The steps a run scoped to `files` keeps of the whole check's `steps`: affected TS tests via `--changed=<baseRef>`,
+ * non-import edge tests (`scope.extra`), biome on changed files still there, types and fallow when TypeScript changed,
+ * and the `live` steps (reading the owner's data outside the tree) unless only designs changed (the design lane: scrub
+ * and the design tests alone). The rest runs at landing.
  */
 export function scopedSteps(
   steps: Record<string, string[]>,
   files: string[],
-  tests: string[],
+  scope: TestScope,
   {
-    live,
+    baseRef,
     isPresent,
+    live,
+    testRoots,
     testStep,
+    voiceTestStep,
   }: {
-    live: string[];
+    baseRef: string;
     isPresent: (f: string) => boolean;
+    live: string[];
+    testRoots: string[];
     testStep: (paths: string[]) => string[];
+    voiceTestStep: (extraArgs: string[]) => string[];
   }
 ) {
   const isDesignOnly = files.length > 0 && files.every(isDesignFile);
@@ -111,8 +152,22 @@ export function scopedSteps(
     "design types":
       code.some((f) => f.startsWith("apps/design/")) && steps["design types"],
     fallow: code.length > 0 && steps.fallow,
-    test: tests.length > 0 && testStep(tests),
+    "identity test":
+      files.some((f) => f.startsWith("apps/voice/apps/identity/")) &&
+      steps["identity test"],
+    openapi:
+      files.some((f) => f.startsWith("apps/voice/apps/server/")) &&
+      steps.openapi,
+    "py compile":
+      files.some((f) => f.startsWith("apps/voice/apps/identity/")) &&
+      steps["py compile"],
+    "static tests":
+      scope.changed && scope.extra.length > 0 && testStep(scope.extra),
+    test: scope.changed
+      ? testStep([`--changed=${baseRef}`, ...testRoots])
+      : scope.extra.length > 0 && testStep(scope.extra),
     types: code.some((f) => !f.startsWith("apps/design/")) && steps.types,
+    "voice test": scope.voice && voiceTestStep([`--changed=${baseRef}`]),
   };
   for (const name of live) {
     kept[name] = steps[name];

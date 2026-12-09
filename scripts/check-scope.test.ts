@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import {
   DESIGN_TESTS,
   isPhoneFile,
+  STATIC_TESTS,
   scopedSteps,
-  testsOfAll,
+  scopeOf,
 } from "./check-scope";
 
 test("a push touching the phone app or its Kit compiles the phone (#2539)", () => {
@@ -17,32 +18,58 @@ test("a push touching the phone app or its Kit compiles the phone (#2539)", () =
   ).toEqual([true, true, false, false]);
 });
 
-test("a push runs the tests of what it touches, and more when unsure", () => {
-  expect(
-    testsOfAll(["docs/design/x/a.html", "assets/brand/tokens.css"])
-  ).toEqual(DESIGN_TESTS);
-  // A layer reaches every layer above it, never below.
-  expect(testsOfAll(["apps/server/src/host/http/server.ts"])).toEqual([
-    "./apps/server/src/host/",
-    "./apps/server/src/desk/",
-    "./scripts/",
-  ]);
-  expect(
-    testsOfAll(["apps/voice/apps/ios/Kit/A.swift", "scripts/check.ts"])
-  ).toEqual(["./scripts/"]);
-  // The core, the voice server, prompts, docs and config run everything.
+test("a push scopes TS tests via --changed plus explicit non-import edges, and falls back on global files", () => {
+  expect(scopeOf(["docs/design/x/a.html", "assets/brand/tokens.css"])).toEqual({
+    changed: false,
+    extra: DESIGN_TESTS,
+    voice: false,
+  });
+
+  // Server files use Bun's import graph (--changed) plus fast static scanners; core also scopes voice tests.
+  expect(scopeOf(["apps/server/src/host/http/server.ts"])).toEqual({
+    changed: true,
+    extra: STATIC_TESTS,
+    voice: false,
+  });
+  expect(scopeOf(["apps/server/src/core/clock.ts"])).toEqual({
+    changed: true,
+    extra: STATIC_TESTS,
+    voice: true,
+  });
+  expect(scopeOf(["apps/voice/apps/server/src/a.ts"])).toEqual({
+    changed: true,
+    extra: STATIC_TESTS,
+    voice: true,
+  });
+
+  // Docs and Swift run only their static scanners, not the whole TS suite.
+  expect(scopeOf(["SECURITY.md", "docs/glossary.md"])).toEqual({
+    changed: false,
+    extra: STATIC_TESTS,
+    voice: false,
+  });
+  const swift = scopeOf(["apps/voice/apps/ios/Kit/A.swift"]);
+  expect(swift?.changed).toBe(false);
+  expect(swift?.extra).toContain("./scripts/swift-ref-kinds.test.ts");
+  expect(swift?.extra).toContain("./scripts/imports.test.ts");
+
+  // Prompts, root config, packages and patches run everything.
   for (const f of [
-    "apps/server/src/core/clock.ts",
-    "apps/voice/apps/server/src/a.ts",
     "prompts/a.md",
-    "AGENTS.md",
     "package.json",
-    "apps/server/src/a.ts",
+    "bun.lock",
+    "tsconfig.json",
+    "packages/config/tsconfig.base.json",
+    "patches/a.patch",
   ]) {
-    expect(testsOfAll(["scripts/check.ts", f])).toBeNull();
+    expect(scopeOf(["scripts/check.ts", f])).toBeNull();
   }
-  // The designs app's code is not a design file.
-  expect(testsOfAll(["apps/design/src/catalog.ts"])).toContain("./scripts/");
+
+  // The designs app's code is not a design-only file.
+  const designApp = scopeOf(["apps/design/src/catalog.ts"]);
+  expect(designApp?.changed).toBe(true);
+  expect(designApp?.extra).toContain("./scripts/imports.test.ts");
+  expect(designApp?.extra).toContain("./apps/design/");
 });
 
 test("a scoped run keeps what the diff needs; designs alone keep scrub and their tests", () => {
@@ -60,12 +87,20 @@ test("a scoped run keeps what the diff needs; designs alone keep scrub and their
       "voice test",
     ].map((name) => [name, [name]])
   );
-  const run = (files: string[]) =>
-    scopedSteps(steps, files, testsOfAll(files) ?? [], {
+  const run = (files: string[]) => {
+    const scope = scopeOf(files);
+    if (!scope) {
+      throw new Error("expected scoped run");
+    }
+    return scopedSteps(steps, files, scope, {
+      baseRef: "abc123",
       isPresent: (f) => !f.includes("gone"),
       live: ["cases", "scrub", "voice eval"],
+      testRoots: ["./apps/server/src/", "./scripts/"],
       testStep: (paths) => ["test", ...paths],
+      voiceTestStep: (extraArgs) => ["voice", ...extraArgs],
     });
+  };
   expect(run(["docs/design/a.html"])).toEqual({
     scrub: ["scrub"],
     test: ["test", ...DESIGN_TESTS],
@@ -79,12 +114,23 @@ test("a scoped run keeps what the diff needs; designs alone keep scrub and their
     "cases",
     "fallow",
     "scrub",
+    "static tests",
     "test",
     "types",
     "voice eval",
   ]);
   expect(server.biome).toEqual(["biome", "apps/server/src/desk/a.ts"]);
+  expect(server.test).toEqual([
+    "test",
+    "--changed=abc123",
+    "./apps/server/src/",
+    "./scripts/",
+  ]);
+  expect(server["static tests"]).toEqual(["test", ...STATIC_TESTS]);
   expect(run(["apps/design/src/a.tsx"])["design types"]).toEqual([
     "design types",
   ]);
+  const voice = run(["apps/voice/apps/server/src/a.ts"]);
+  expect(voice["voice test"]).toEqual(["voice", "--changed=abc123"]);
+  expect(voice.openapi).toEqual(["openapi"]);
 });

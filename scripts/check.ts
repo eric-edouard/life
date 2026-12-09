@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import process from "node:process";
-import { isPhoneFile, scopedSteps, testsOfAll } from "./check-scope";
+import { isPhoneFile, scopedSteps, scopeOf } from "./check-scope";
 import {
   hasPassed,
   readCleanTree,
@@ -57,6 +57,27 @@ const testStep = (paths: string[]) => [
   ...paths,
 ];
 
+const TEST_ROOTS = [
+  "./apps/server/src/",
+  "./scripts/",
+  "./apps/edge/",
+  "./apps/web-relay/",
+  "./apps/design/",
+];
+const voiceTestStep = (extraArgs: string[] = []) => [
+  "bun",
+  "test",
+  // A fresh global per file, so the preload runs for each (`--parallel` below implies it).
+  "--isolate",
+  "--timeout",
+  "60000",
+  ...extraArgs,
+  ...noteTestFile,
+  `./${voice}/apps/server/`,
+  `./${voice}/apps/stt-bench/`,
+  `./${voice}/packages/`,
+];
+
 const BIOME = ["bun", "x", "--bun", "ultracite", "check"];
 let steps: Record<string, string[]> = {
   biome: BIOME,
@@ -83,13 +104,7 @@ let steps: Record<string, string[]> = {
   ],
   // Vendored skills are upstream text.
   scrub: ["bun", "scripts/scrub-check.ts", ":!.claude/skills"],
-  test: testStep([
-    "./apps/server/src/",
-    "./scripts/",
-    "./apps/edge/",
-    "./apps/web-relay/",
-    "./apps/design/",
-  ]),
+  test: testStep(TEST_ROOTS),
   types: ["bun", "x", "--bun", "tsc", "--noEmit"],
   // Replays his answered voices (on his Mac only) against the committed counts.
   "voice eval": [
@@ -97,18 +112,7 @@ let steps: Record<string, string[]> = {
     `${voice}/apps/server/scripts/eval-voices.ts`,
     "--check",
   ],
-  "voice test": [
-    "bun",
-    "test",
-    // A fresh global per file, so the preload runs for each (`--parallel` below implies it).
-    "--isolate",
-    "--timeout",
-    "60000",
-    ...noteTestFile,
-    `./${voice}/apps/server/`,
-    `./${voice}/apps/stt-bench/`,
-    `./${voice}/packages/`,
-  ],
+  "voice test": voiceTestStep(),
 };
 
 const xcodebuild = [
@@ -192,20 +196,23 @@ const isSwiftRead = (f: string) =>
 const LIVE = ["cases", "scrub", "voice eval"];
 // Without main to compare with (a clone with no origin), every step runs.
 const base = await Bun.$`git merge-base origin/main HEAD`.nothrow().quiet();
-const changed =
-  base.exitCode === 0
-    ? (
-        await Bun.$`git diff --name-only ${base.text().trim()}; git ls-files --others --exclude-standard`.text()
-      ).split("\n")
-    : null;
-// A scoped run: the tests of the areas the diff touches, lint and types on what changed, the live steps (check-scope.ts).
+const baseRef = base.exitCode === 0 ? base.text().trim() : "";
+const changed = baseRef
+  ? (
+      await Bun.$`git diff --name-only ${baseRef}; git ls-files --others --exclude-standard`.text()
+    ).split("\n")
+  : null;
+// A scoped run: affected TS tests via `bun test --changed`, non-import edge tests, lint and types on what changed, and live steps (check-scope.ts).
 const files = (changed ?? []).filter(Boolean);
-const tests = full || !changed ? null : testsOfAll(files);
-if (tests) {
-  steps = scopedSteps(steps, files, tests, {
+const scope = full || !changed ? null : scopeOf(files);
+if (scope) {
+  steps = scopedSteps(steps, files, scope, {
+    baseRef,
     isPresent: existsSync,
     live: LIVE,
+    testRoots: TEST_ROOTS,
     testStep,
+    voiceTestStep,
   });
 }
 // Each test file the push adds runs 10 times and each it edits 3, so a flaky one fails its own push (scripts/flaky-tests.ts).
@@ -250,9 +257,9 @@ if (passed) {
   lane = "land";
 }
 await inHeavyLane(lane);
-if (tests && !passed) {
+if (scope && !passed) {
   console.log(
-    `- scoped to the diff: ${Object.keys(steps).join(", ")}; tests ${tests.join(" ") || "none"}`
+    `- scoped to the diff: ${Object.keys(steps).join(", ")}${scope.changed ? ` (changed vs ${baseRef.slice(0, 8)})` : ""}`
   );
 }
 if (passed) {
