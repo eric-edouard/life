@@ -99,9 +99,9 @@ edges for designs, Swift, fixtures and whole-repo static scanners; prompts, root
 test), with lint and types on what changed and
 scrub, cases and voice eval always (the design lane runs fewer: `docs/builders.md`). A landing run (`HEAVY_LANE=land`)
 runs the full TS/Python suite and runs Swift when the diff touches Swift or what it reads (`isSwiftRead`); `--full` runs
-everything unconditionally, Swift included. A nightly QA sweep (`bun scripts/nightly-qa.ts [run|status|install <mail-to>]`,
-03:30 daily) runs `--full`, `e2e:phone`, and `e2e:demo` (when phone/desk code changed) on a clean worktree of `origin/main`,
-mailing the owner only on failure. A push touching the phone app (`apps/voice/apps/ios/`) also compiles it
+everything unconditionally, Swift included. A nightly QA sweep (`bun scripts/nightly-qa.ts [run|status|install]`,
+03:30 daily) runs `--full`, `e2e:phone`, and `e2e:demo` (when phone, desk, or host code changed) on a clean worktree of
+`origin/main`, reporting through `sendReport` only on failure. A push touching the phone app (`apps/voice/apps/ios/`) also compiles it
 (xcodebuild), landing or not. The check, like every heavy script, takes
 `tools/heavy.sh`'s lane itself (`scripts/heavy-lane.ts`). Each step has a wall-clock limit (`scripts/check.ts`): past it, its
 processes are killed and the check fails, naming the stuck step and test file.

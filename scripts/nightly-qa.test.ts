@@ -7,7 +7,7 @@ import { lastPassedDemoSha, readNightlyLog, shouldRunDemo } from "./nightly-qa";
 const dir = mkdtempSync(join(tmpdir(), "nightly-qa-"));
 afterAll(() => rmSync(dir, { force: true, recursive: true }));
 
-test("e2e:demo runs on first nightly or when phone/desk code changed since last green demo", () => {
+test("e2e:demo runs on first nightly or when phone, desk, or host code changed since last green demo", () => {
   expect(shouldRunDemo(null, [])).toBe(true);
   expect(
     shouldRunDemo("abc123", [
@@ -19,6 +19,9 @@ test("e2e:demo runs on first nightly or when phone/desk code changed since last 
     true
   );
   expect(shouldRunDemo("abc123", ["apps/server/src/desk/life-entry.ts"])).toBe(
+    true
+  );
+  expect(shouldRunDemo("abc123", ["apps/server/src/host/http/server.ts"])).toBe(
     true
   );
 });

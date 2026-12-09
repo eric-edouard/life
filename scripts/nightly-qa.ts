@@ -1,7 +1,7 @@
-// Nightly full regression and E2E sweep (`bun scripts/nightly-qa.ts [run|status|install <mail-to>]`):
-// Runs `bun run check --full`, `bun run e2e:phone`, and (when phone/desk code changed since the last green demo)
-// `bun run e2e:demo` in a clean temporary worktree of `origin/main`. Logs each run to `derived/check/nightly-qa.jsonl`
-// and mails the owner via Resend only on failure.
+// Nightly full regression and E2E sweep (`bun scripts/nightly-qa.ts [run|status|install]`):
+// Runs `bun run check --full`, `bun run e2e:phone`, and (when phone, desk, or host code changed since the last green
+// demo) `bun run e2e:demo` in a clean temporary worktree of `origin/main`. Logs each run to
+// `derived/check/nightly-qa.jsonl` and delivers a failure report through Life's `sendReport` only on failure.
 import {
   appendFileSync,
   existsSync,
@@ -15,12 +15,13 @@ import { join } from "node:path";
 import process from "node:process";
 import { iso, realTime } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/proc";
+import { sendReport } from "@life/server/src/host/report";
+import { isPhoneFile } from "./check-scope";
 
 const STATE_DIR = join(homedir(), ".local/state/life-nightly-qa");
-const MAIL_FILE = join(STATE_DIR, "mail-to");
 const LOG_FILE = "derived/check/nightly-qa.jsonl";
 const LABEL = "com.ericedouard.life-nightly-qa";
-const DEMO_PATHS = /^(?:apps\/voice\/apps\/ios\/|apps\/server\/src\/desk\/)/;
+const STEP_TIMEOUT_MS = 45 * 60_000;
 
 export interface NightlyRecord {
   at: string;
@@ -31,11 +32,18 @@ export interface NightlyRecord {
   steps: Record<string, { code: number; seconds: number }>;
 }
 
-/** Whether `e2e:demo` should run: true when no prior demo SHA exists or phone/desk files changed since it. */
+/** Whether `e2e:demo` should run: true when no prior demo SHA exists or phone, desk, or host files changed since it. */
 export const shouldRunDemo = (
   lastDemoSha: string | null,
   changedSinceLastDemo: string[]
-) => !lastDemoSha || changedSinceLastDemo.some((f) => DEMO_PATHS.test(f));
+) =>
+  !lastDemoSha ||
+  changedSinceLastDemo.some(
+    (f) =>
+      isPhoneFile(f) ||
+      f.startsWith("apps/server/src/desk/") ||
+      f.startsWith("apps/server/src/host/")
+  );
 
 /** Reads the most recent nightly records from `file` (ignoring blank or malformed lines). */
 export function readNightlyLog(file = LOG_FILE): NightlyRecord[] {
@@ -62,7 +70,12 @@ export const lastPassedDemoSha = (records: NightlyRecord[]) =>
 
 function runCmd(cmd: string[], cwd: string) {
   const started = performance.now();
-  const proc = Bun.spawnSync(cmd, { cwd, stderr: "pipe", stdout: "pipe" });
+  const proc = Bun.spawnSync(cmd, {
+    cwd,
+    stderr: "pipe",
+    stdout: "pipe",
+    timeout: STEP_TIMEOUT_MS,
+  });
   return {
     code: proc.exitCode,
     output: proc.stdout.toString() + proc.stderr.toString(),
@@ -70,40 +83,11 @@ function runCmd(cmd: string[], cwd: string) {
   };
 }
 
-function sendFailureMail(subject: string, text: string) {
-  const to =
-    process.env.LIFE_NIGHTLY_MAIL_TO ??
-    (existsSync(MAIL_FILE) ? readFileSync(MAIL_FILE, "utf8").trim() : "");
-  const apiKey = process.env.RESEND_PERSONAL_API_KEY;
-  if (!(to && apiKey)) {
-    console.error("nightly-qa: skipped failure email (missing mail-to or key)");
-    return;
-  }
-  Bun.spawnSync(
-    [
-      "resend",
-      "emails",
-      "send",
-      "--from",
-      "Claude <alerts@send.ericedouard.com>",
-      "--to",
-      to,
-      "--subject",
-      subject,
-      "--text",
-      text,
-    ],
-    { env: { ...process.env, RESEND_API_KEY: apiKey } }
-  );
-}
+const escapeHtml = (s: string) =>
+  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-function installAgent(mailTo: string, repo: string) {
-  if (!mailTo.includes("@")) {
-    console.error("usage: bun scripts/nightly-qa.ts install <mail-to>");
-    process.exit(1);
-  }
+function installAgent(repo: string) {
   mkdirSync(STATE_DIR, { recursive: true });
-  writeFileSync(MAIL_FILE, `${mailTo}\n`);
   const plist = join(homedir(), `Library/LaunchAgents/${LABEL}.plist`);
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -130,28 +114,30 @@ function installAgent(mailTo: string, repo: string) {
   console.log(`installed ${LABEL} (daily at 03:30)`);
 }
 
-function runNightly(repo: string) {
-  gitOut(repo, ["fetch", "-q", "origin", "main"]);
-  const sha = gitOut(repo, ["rev-parse", "origin/main"]);
-  const history = readNightlyLog(join(repo, LOG_FILE));
-  const lastDemo = lastPassedDemoSha(history);
-  const changedSinceDemo = lastDemo
-    ? gitOut(repo, ["diff", "--name-only", lastDemo, sha])
-        .split("\n")
-        .filter(Boolean)
-    : [];
-  const runDemo = shouldRunDemo(lastDemo, changedSinceDemo);
-
-  const wt = `/private/tmp/life-nightly-qa-${sha.slice(0, 8)}`;
-  rmSync(wt, { force: true, recursive: true });
-  gitOut(repo, ["worktree", "add", "--detach", wt, sha]);
-
+async function runNightly(repo: string) {
   const steps: Record<string, { code: number; seconds: number }> = {};
+  let sha = "unknown";
+  let wt = "";
   let failedStep: string | undefined;
   let failureTail = "";
   let demoSha: string | undefined;
 
   try {
+    gitOut(repo, ["fetch", "-q", "origin", "main"]);
+    sha = gitOut(repo, ["rev-parse", "origin/main"]);
+    const history = readNightlyLog(join(repo, LOG_FILE));
+    const lastDemo = lastPassedDemoSha(history);
+    const changedSinceDemo = lastDemo
+      ? gitOut(repo, ["diff", "--name-only", lastDemo, sha])
+          .split("\n")
+          .filter(Boolean)
+      : [];
+    const runDemo = shouldRunDemo(lastDemo, changedSinceDemo);
+
+    wt = `/private/tmp/life-nightly-qa-${sha.slice(0, 8)}`;
+    rmSync(wt, { force: true, recursive: true });
+    gitOut(repo, ["worktree", "add", "--detach", wt, sha]);
+
     const plan: [string, string[]][] = [
       ["install", ["bun", "install", "--ignore-scripts"]],
       ["check --full", ["bun", "run", "check", "--full"]],
@@ -172,9 +158,14 @@ function runNightly(repo: string) {
         demoSha = sha;
       }
     }
+  } catch (e) {
+    failedStep = "setup";
+    failureTail = e instanceof Error ? e.message : String(e);
   } finally {
-    Bun.spawnSync(["git", "-C", repo, "worktree", "remove", "--force", wt]);
-    rmSync(wt, { force: true, recursive: true });
+    if (wt) {
+      Bun.spawnSync(["git", "-C", repo, "worktree", "remove", "--force", wt]);
+      rmSync(wt, { force: true, recursive: true });
+    }
   }
 
   const record: NightlyRecord = {
@@ -190,29 +181,30 @@ function runNightly(repo: string) {
   console.log(JSON.stringify(record));
 
   if (failedStep) {
-    sendFailureMail(
-      `Life nightly QA failed: ${failedStep} (${sha.slice(0, 8)})`,
-      `Step "${failedStep}" failed on origin/main (${sha.slice(0, 8)}).\n\nLast lines:\n${failureTail}`
-    );
+    const subject = `Life nightly QA failed: ${failedStep} (${sha.slice(0, 8)})`;
+    const text = `Step "${failedStep}" failed on origin/main (${sha.slice(0, 8)}).\n\nLast lines:\n${failureTail}`;
+    await sendReport(`nightly-qa/${sha.slice(0, 8)}/${failedStep}`, {
+      html: `<pre>${escapeHtml(text)}</pre>`,
+      subject,
+      text,
+    });
     process.exit(1);
   }
 }
 
 if (import.meta.main) {
   const repo = process.cwd();
-  const [cmd = "run", arg = ""] = process.argv.slice(2);
+  const [cmd = "run"] = process.argv.slice(2);
   if (cmd === "status") {
     for (const r of readNightlyLog(join(repo, LOG_FILE)).slice(-5)) {
       console.log(JSON.stringify(r));
     }
   } else if (cmd === "install") {
-    installAgent(arg, repo);
+    installAgent(repo);
   } else if (cmd === "run") {
-    runNightly(repo);
+    await runNightly(repo);
   } else {
-    console.error(
-      "usage: bun scripts/nightly-qa.ts [run|status|install <mail-to>]"
-    );
+    console.error("usage: bun scripts/nightly-qa.ts [run|status|install]");
     process.exit(1);
   }
 }
