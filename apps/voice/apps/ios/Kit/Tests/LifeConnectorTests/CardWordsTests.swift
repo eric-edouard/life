@@ -47,6 +47,18 @@ private let since = #"{"by":"Nora","channel":"whatsapp","text":"Signed it this m
     #expect(picks.leadQuestion(beside: "t", drawsPeople: false) == "Who is it?")
 }
 
+/// A draft reads the same in the app, the notification and the server's preview: no lead question, its whole reason
+/// before its chat; any other card its question, then the context beyond it.
+@Test func aDraftLeadsWithItsReasonOnEverySurface() throws {
+    let context = #","context":"Is the lease renewed?\n\nNora asked twice.""#
+    let drafted = try card("agent question", context + #","draft":{"to":"Nora","text":"Renewed."}"#)
+    #expect(drafted.leadQuestion(beside: drafted.title, drawsPeople: false) == nil)
+    #expect(drafted.leadContext(beside: drafted.title) == "Is the lease renewed?\n\nNora asked twice.")
+    let plain = try card("agent question", context)
+    #expect(plain.leadQuestion(beside: plain.title, drawsPeople: false) == "Is the lease renewed?")
+    #expect(plain.leadContext(beside: plain.title) == "Nora asked twice.")
+}
+
 @Test func theNeedsAreDrawnInOneOrder() throws {
     let needs =
         #","needs":[{"kind":"text","line":"Reference: R-7","label":"Reference","text":"R-7"},"#

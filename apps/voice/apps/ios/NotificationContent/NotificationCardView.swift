@@ -2,7 +2,7 @@ import LifeConnector
 import LifeUI
 import SwiftUI
 
-/// The expanded notification view for any Life card: its title, lead question (`leadQuestion`), context and draft
+/// The expanded notification view for any Life card: its title, lead question (`leadQuestion`), context (`leadContext`) and draft
 /// (`DraftBlock`, its full chat or mail strip), then the card's body as the app draws it (`CardBody`), less what only
 /// the app has (people to pick, a bank app), with no default text (`UNNotificationExtensionDefaultContentHidden`).
 /// The whole card scrolls when taller than the expanded viewport so long email drafts and attachments remain fully
@@ -45,7 +45,7 @@ struct NotificationCardView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
 
-        if let context = decision.contextBeyond([decision.title, decision.question]) {
+        if let context = decision.leadContext(beside: decision.title) {
             MarkdownView(text: context, paragraph: .line, tone: Palette.muted)
         }
 

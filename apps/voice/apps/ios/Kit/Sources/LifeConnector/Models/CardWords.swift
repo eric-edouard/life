@@ -43,15 +43,26 @@ extension Decision {
         }
     }
 
-    /// The question under the title: never its repeat, never on an ending (its sentence asks it), and never where the
-    /// surface draws the people the card picks from, whose prompt it is (the app does, the notification doesn't).
+    /// The question under the title: never its repeat, never on a draft (its reason and chat ask it), never on an
+    /// ending (its sentence asks it), and never where the surface draws the people the card picks from, whose prompt it
+    /// is (the app does, the notification doesn't). The server's preview (`decisionShownOf`) keeps the same rule.
     public func leadQuestion(beside title: String, drawsPeople: Bool) -> String? {
         let question = self.question.trimmingCharacters(in: .whitespacesAndNewlines)
         let picksPerson = drawsPeople && options.contains { $0.takes == .person }
         guard !question.isEmpty, question != title.trimmingCharacters(in: .whitespacesAndNewlines), group != .ending,
-            !picksPerson
+            draft == nil, !picksPerson
         else { return nil }
         return question
+    }
+
+    /// The context under the lead question: a draft's whole reason, before its chat; else what the title and question
+    /// don't already say.
+    public func leadContext(beside title: String) -> String? {
+        guard draft == nil else {
+            let why = context?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return why.isEmpty ? nil : why
+        }
+        return contextBeyond([title, question])
     }
 
     public var needParts: [NeedPart] {
