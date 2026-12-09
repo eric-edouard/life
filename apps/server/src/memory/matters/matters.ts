@@ -576,8 +576,9 @@ function resolveSteps(
 /**
  * Where a stored matter stands now (docs/glossary.md, "matter phase"): closed by its stored state (`done` and
  * `dismissed` read done, `ending_unconfirmed` probably done); else closed once every to-do, promise, wait and to-do
- * item has ended (probably done while a link alone ended one: his word still closes it), though its state still reads
- * open until the night writes its close (`closeRetiredMatters`; case matter-open-after-steps-ended); else open, where `statusOf` says. Pure.
+ * item has ended (probably done while a link alone ended one: his word still closes it), though the log reads it open
+ * until the night writes its close (`closeRetiredMatters`, the one place that decides it; case matter-open-after-steps-ended);
+ * else open, where `statusOf` says. Pure.
  */
 export function matterPhaseOf(
   m: Pick<Matter, "at" | "deadline" | "state">,

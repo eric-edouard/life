@@ -12,6 +12,7 @@ import {
   projectMatterLog,
   readMatterLog,
 } from "./matter-events";
+import { readOpenMattersIndexed } from "./matter-index";
 import { matterOfNow } from "./matter-legacy";
 import { sourceVersionsOf } from "./matter-state";
 import { isActionable } from "./matter-steps";
@@ -179,6 +180,63 @@ function acceptedEventsOf(id: string, file: string) {
 const stepIdOf = (m: MatterNow, ref: string) =>
   m.steps.find((s) => (s.refs[0]?.ref ?? s.id) === ref)?.id;
 
+/** A record that ended (a to-do item's key, an observation), when, and whether it was dropped (won't be done). */
+export interface RecordEnded {
+  at: string;
+  dropped: boolean;
+  ref: string;
+}
+
+/**
+ * `step_ended` drafts on `m`'s steps resting on `ended` (`stepIdOf`): code's only on a step not ended yet and citing
+ * its record, his citing nothing (his word corrects an ending of Life's).
+ */
+const stepEndingsOf = (
+  m: MatterNow,
+  ended: readonly RecordEnded[],
+  by: "code" | "owner"
+): Draft[] =>
+  ended.flatMap((r) => {
+    const step = stepIdOf(m, r.ref);
+    const isEnded = m.steps.some((s) => s.id === step && s.ending);
+    if (!step || (by === "code" && isEnded)) {
+      return [];
+    }
+    return [
+      {
+        ending: r.dropped ? "dropped" : "done",
+        kind: "step_ended",
+        step,
+        ...(by === "code"
+          ? { by, refs: [{ at: r.at, ref: r.ref }] }
+          : { refs: [] }),
+      },
+    ];
+  });
+
+/**
+ * The minute records end (his to-do items ticked or removed, his `outdated`), their steps end in the log: `step_ended`
+ * on each open matter (`readOpenMattersIndexed`) holding one of them, by code or by his word (`by`), case
+ * step-ending-written-same-minute. Only open matters are read, so a matter he closed stays as his close left it (his
+ * Undo checks its revision). Never a close: the night's `closeRetiredMatters` alone decides that. The ids written.
+ */
+export function endStepsOnRecords(
+  ended: readonly RecordEnded[],
+  o: { by: "code" | "owner"; file?: string; index?: string; now?: Date }
+) {
+  if (ended.length === 0) {
+    return [];
+  }
+  const file = o.file ?? MATTER_LOG;
+  const at = (o.now ?? clock()).toISOString();
+  return readOpenMattersIndexed(undefined, file, o.index).flatMap((m) => {
+    const drafts = stepEndingsOf(m, ended, o.by);
+    return drafts.length > 0 && appendHis(m.id, drafts, { at, file }).matter
+      ? [m.id]
+      : [];
+  });
+}
+
 /**
  * Marks specific `stepRefs` on `matterId` as ended (`done`, or `dropped`) by his word, closing the whole matter only
  * when no actionable step remains owed. The matter as it now stands, or undefined when none of them was written.
@@ -194,12 +252,14 @@ export function endMatterSteps(
   if (!now || stepRefs.length === 0) {
     return undefined;
   }
-  const ending = isDropped ? "dropped" : "done";
-  const steps = stepRefs.flatMap((ref) => stepIdOf(now, ref) ?? []);
   const at = (opts.now ?? clock()).toISOString();
   const ended = appendHis(
     matterId,
-    steps.map((step) => ({ ending, kind: "step_ended", refs: [], step })),
+    stepEndingsOf(
+      now,
+      stepRefs.map((ref) => ({ at, dropped: isDropped, ref })),
+      "owner"
+    ),
     { at, file }
   );
   const after = ended.matter && matterOfNow(ended.matter);
@@ -210,6 +270,7 @@ export function endMatterSteps(
   if (isOwed) {
     return after;
   }
+  const ending = isDropped ? "dropped" : "done";
   const closed = appendHis(matterId, [{ ending, kind: "closed", refs: [] }], {
     at,
     file,
