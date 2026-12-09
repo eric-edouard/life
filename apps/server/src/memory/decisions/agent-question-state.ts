@@ -47,6 +47,8 @@ export const voidedBy = (
   return {
     ...d,
     ...outcome,
+    // The event his Undo removed is no outcome any more: a later `adds` writes again.
+    ...(l.kind === "answer-withdrawn" && l.removed ? { added: undefined } : {}),
     answer: undefined,
     send: undefined,
     voided: [

@@ -42,8 +42,9 @@ Models return JSON that zod validates; every quote is checked against its source
   main session on his words), is never written again until his Undo. Its push carries an opaque id only.
 - An agent's calendar event: a card's one `event` need, written once when he picks its `adds` option
   alone (`answer_decision`, his token only: `addEventByHisWord`, `host/decision-event-calendar.ts`), never retried, marked
-  `lifeOutput=decision` so no sync rewrites it. Only Life's own reading may add unasked (its sureness); an agent's event
-  always asks.
+  `lifeOutput=decision` so no sync rewrites it. His Undo of that answer (his token only) removes it from the calendar its
+  `added` line names, and nothing else (`removeEventByHisWord`). Only Life's own reading may add unasked (its sureness);
+  an agent's event always asks.
 - An agent's Apify run: a card's one `apify` need, started once when he picks its `runs` option alone
   (his token only: `runApifyByHisWord`, `host/decision-apify-run.ts`), never retried, pay-per-event actors only, under the
   card's dollar cap. Agents get reads only (`find_apify_actors`, `read_apify_run`); `APIFY_TOKEN` never reaches them

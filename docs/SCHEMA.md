@@ -296,7 +296,7 @@ outside the lock, schemaVersion 3, by `kind`:
   decision is open again and the next answer is the first (`notSent` holds it, `voided` every answer one voided, each with its outcome, so a repeat of any of those taps by its `answerKey` finds its own); any other
   outcome belongs to the answer it follows. With no outcome 5 minutes after his answer, the send never ended (worked out
   when read). A lapse a late `not sent:` voided settles at that line's `at`.
-- `added` (`answerAgentQuestion`, when his answer was an `adds` option alone, through his app, on a card with an `event` need): `id`, `at`, and `eventId` (the calendar event written) or `error`. Written once, never retried; with none 2 minutes after his answer, the write never ended (worked out when read).
+- `added` (`answerAgentQuestion`, when his answer was an `adds` option alone, through his app, on a card with an `event` need): `id`, `at`, and `eventId` (the calendar event written, with the `calendar` and `account` it went to: his Undo removes it there; none on older lines, which offer no Undo) or `error`. Written once, never retried; with none 2 minutes after his answer, the write never ended (worked out when read).
 - `ended` (`answerAgentQuestion`, when his answer was an `ends` option alone, through his app): `id`, `at`, and `error` when
   closing failed (or found nothing open on a step not ended). It closed the step or matter by his word (`endByHisWord`: its to-do items ticked,
   its observations by an `outdated` correction); nothing left open counts as ended. With none 31 minutes after his
@@ -306,7 +306,7 @@ outside the lock, schemaVersion 3, by `kind`:
   stands; `deliveryOf` reads it: held until `until` or sent back, a card is in no list; an agent's card with `ask` and no
   line is `pending` (open until the gate's tick); a card before the gate is delivered.
 - `answer-withdrawn` (`withdrawAnswer`, his Undo through `answer_decision`): `id`, `at`, `unsent` (the sent message Life
-  deleted for everyone first). It voids his answer as `not sent:` does: the card is open again.
+  deleted for everyone first), `removed` (the calendar event Life removed first: a later `adds` writes again). It voids his answer as `not sent:` does: the card is open again.
 - `rated` (`rateDecision`): `id`, `at`, `mark` (`bad`, `okay`, `good`, or null: taken back), his "How am I doing?"; the latest stands.
 - `done-seen` (`recordDoneSeen`): `id`, `at`, `state` (`seen` with the payment's `eventId`, none on an access card, or `not_found`, with `error`
   when the look failed), Life's outcome of looking for the card's step done, never his answer. A `not_found` voids the

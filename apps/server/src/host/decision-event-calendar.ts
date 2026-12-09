@@ -1,6 +1,7 @@
 import { refuseOutwardInCopy } from "../core/replay";
 import { settings } from "../core/settings";
 import { DESCRIPTION_MAX, mapLinksOf } from "../memory/calendar-events";
+import type { Added } from "../memory/decisions/agent-question-lines";
 import type { AddEventByHisWord } from "../memory/decisions/decision-add";
 import { eventOf } from "../memory/needs";
 import { clip } from "../memory/units";
@@ -8,9 +9,10 @@ import { googleCalendar } from "./google-calendar";
 
 // An agent's event on his yes (his word of 21 Nov 2026): a card's `event` need written once into the `appointments`
 // setting's calendar, with its popup reminders (never mail, never guests, nothing sent), marked `lifeOutput=decision` so
-// neither the appointments' sync nor the Past calendar ever touches it again: an event he deletes stays deleted.
+// neither the appointments' sync nor the Past calendar ever touches it again: an event he deletes stays deleted. His
+// Undo of that answer removes it from the calendar it went to, and only it (`removeEventByHisWord`).
 
-/** Writes the card's event on his answer; returns its Google id, throws when it could not (recorded as `added`'s error, never retried). */
+/** Writes the card's event on his answer; returns its Google id and calendar, throws when it could not (recorded as `added`'s error, never retried). */
 export const addEventByHisWord: AddEventByHisWord = async (d) => {
   const { appointmentsCalendar: s } = settings();
   const event = eventOf(d.needs);
@@ -21,7 +23,7 @@ export const addEventByHisWord: AddEventByHisWord = async (d) => {
     throw new Error("the decision holds no event");
   }
   refuseOutwardInCopy("a card's calendar event");
-  return await googleCalendar(s.calendar, s.account).create(
+  const eventId = await googleCalendar(s.calendar, s.account).create(
     {
       allDay: false,
       busy: true,
@@ -40,4 +42,19 @@ export const addEventByHisWord: AddEventByHisWord = async (d) => {
     },
     { lifeDecision: d.id, lifeOutput: "decision" }
   );
+  return { account: s.account, calendar: s.calendar, eventId };
 };
+
+/** Removes the event his answer's `added` line holds from the calendar it went to, whatever his setting says now; one already gone counts as removed. */
+export async function removeEventByHisWord({
+  account,
+  calendar,
+  eventId,
+}: Pick<Added, "account" | "calendar" | "eventId">) {
+  if (!(account && calendar && eventId)) {
+    throw new Error("Not done: Life doesn't know which calendar holds it.");
+  }
+  refuseOutwardInCopy("removing a card's calendar event");
+  await googleCalendar(calendar, account).remove(eventId);
+  return eventId;
+}

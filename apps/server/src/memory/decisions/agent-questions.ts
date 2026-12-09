@@ -560,11 +560,9 @@ async function settleOnAnswer(
   run: () => Promise<unknown>,
   onStep?: (step: string, detail?: Record<string, unknown>) => void
 ) {
+  // A run gives its id, an add its event and calendar (`AddEventByHisWord`), an end nothing kept.
   const outcome = await run().then(
-    (r) =>
-      typeof r === "string"
-        ? { [kind === "ran" ? "runId" : "eventId"]: r }
-        : {},
+    (r) => ({ added: r, ended: {}, ran: { runId: r } })[kind],
     (e: Error) => ({ error: e.message })
   );
   const line = {
