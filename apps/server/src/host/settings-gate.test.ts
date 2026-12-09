@@ -1,0 +1,143 @@
+import { afterEach, expect, test } from "bun:test";
+import { readOwnerChanges } from "../core/owner-changes";
+import { PREFERENCE_DEFAULTS } from "../core/preferences";
+import {
+  readPreferences,
+  readSettings,
+  rereadSettings,
+  SETTINGS,
+  type Settings,
+  writeSettings,
+} from "../core/settings";
+import { changeSetting, readSettingsView } from "./settings-gate";
+
+const BEFORE: Settings = readSettings();
+afterEach(() => {
+  writeSettings(SETTINGS, BEFORE);
+  rereadSettings();
+});
+
+const set = (key: string, value: unknown) =>
+  changeSetting([{ key, value }], "test", "typed", { by: "tap" });
+const lastChange = () => readOwnerChanges().at(-1);
+
+test("his monthly amount is set through the gate, every other part kept; zero, an unknown key and an empty change are refused", async () => {
+  expect(await set("budget.monthlyUsd", 40)).toEqual([
+    { default: null, key: "budget.monthlyUsd", value: 40 },
+  ]);
+  const { budget, ...rest } = readSettings();
+  expect(budget).toEqual({ monthlyUsd: 40 });
+  expect(rest).toEqual(BEFORE);
+  await expect(set("budget.monthlyUsd", 0)).rejects.toThrow("Not done");
+  // The halo is gone, and a key off the list is refused naming its section's keys.
+  await expect(set("aura", {})).rejects.toThrow("no setting `aura`");
+  await expect(set("budget.dailyUsd", 3)).rejects.toThrow("budget.monthlyUsd");
+  await expect(changeSetting([], "test", "tap")).rejects.toThrow("Not done");
+  // Reset: the key leaves, and so does its emptied part.
+  await set("budget.monthlyUsd", null);
+  expect(readSettings()).toEqual(BEFORE);
+});
+
+test("a preference is set over its default, the owner change saying what it was and from where; `null` puts the default back without writing it", async () => {
+  await changeSetting(
+    [{ key: "preferences.askWithinDays", value: 5 }],
+    "ask me a week out",
+    "spoken"
+  );
+  expect(readPreferences().askWithinDays).toBe(5);
+  expect(lastChange()).toMatchObject({
+    allowedBy: "ask me a week out",
+    from: "spoken",
+    ref: "preferences.askWithinDays",
+    what: "preferences.askWithinDays set to 5 (was 3)",
+  });
+  await set("preferences.autoAddDaily", 0);
+  expect(readSettings().preferences).toEqual({
+    askWithinDays: 5,
+    autoAddDaily: 0,
+  });
+  await changeSetting(
+    [
+      { key: "preferences.askWithinDays", value: null },
+      { key: "preferences.autoAddDaily", value: null },
+    ],
+    "test",
+    "tap"
+  );
+  expect(readOwnerChanges().at(-2)?.what).toBe(
+    "preferences.askWithinDays reset to default 3 (was 5)"
+  );
+  // Defaults are never frozen into his file: no key left, no `preferences`.
+  expect(readSettings()).toEqual(BEFORE);
+  expect(readPreferences()).toEqual(PREFERENCE_DEFAULTS);
+  await expect(set("preferences.askWithinDays", 31)).rejects.toThrow(
+    "Not done"
+  );
+});
+
+test("a `confirm` setting needs his yes; a `leaves` one is typed only, and needs his yes when it widens what leaves but not when it narrows", async () => {
+  await expect(
+    changeSetting([{ key: "backfillFrom", value: "2021-03-04" }], "t", "typed")
+  ).rejects.toThrow('"Are you sure?"');
+  await set("backfillFrom", "2021-03-04");
+  expect(readSettings().backfillFrom).toBe("2021-03-04");
+  await expect(set("backfillFrom", "2021-02-30")).rejects.toThrow("Not done");
+  const { sources } = BEFORE;
+  // Spoken words never change what leaves, even narrowing it.
+  await expect(
+    changeSetting([{ key: "sources", value: sources.slice(1) }], "t", "spoken")
+  ).rejects.toThrow("typed words");
+  // A source off narrows: no yes needed. One on widens: refused without it.
+  await changeSetting(
+    [{ key: "sources", value: sources.slice(1) }],
+    "t",
+    "typed"
+  );
+  expect(readSettings().sources).toEqual(sources.slice(1));
+  await expect(
+    changeSetting([{ key: "sources", value: sources }], "t", "typed")
+  ).rejects.toThrow('"Are you sure?"');
+  await expect(
+    changeSetting([{ key: "engine", value: "codex" }], "t", "tap")
+  ).rejects.toThrow('"Are you sure?"');
+});
+
+test("a switch keeps its part: the desk off and on again, the connector off keeps its address, an add-on's part goes with it", async () => {
+  await set("desk", true);
+  expect(readSettings().desk).toEqual({ runtimes: {} });
+  await set("desk.defaultRuntime", "codex");
+  await set("desk.defaultRuntime", null);
+  // The desk stays on with nothing else set.
+  expect(readSettings().desk).toEqual({ runtimes: {} });
+  await set("desk", false);
+  expect(readSettings().desk).toBeUndefined();
+  await set("connector", false);
+  expect(readSettings().connector).toBe(false);
+  await set("connector", true);
+  expect(readSettings().connector).toBeUndefined();
+  await set("personal.aboutMe", true);
+  expect(readSettings().personal).toEqual({ aboutMe: {} });
+  await set("personal.aboutMe", false);
+  expect(readSettings().personal).toBeUndefined();
+  // Mail turns on only by its two addresses.
+  await set("mail", false);
+  expect(readSettings().mail).toBeUndefined();
+  await expect(set("mail", true)).rejects.toThrow("mail.from");
+});
+
+test("the settings read gives every setting with its words, value and default, by section", async () => {
+  await set("budget.monthlyUsd", 25);
+  const { sections, settings } = await readSettingsView({ section: "ai" });
+  expect(sections.map((s) => s.title)).toEqual(["AI"]);
+  expect(settings.find((s) => s.key === "budget.monthlyUsd")).toMatchObject({
+    default: null,
+    isChanged: true,
+    label: "Monthly limit",
+    value: 25,
+  });
+  expect(settings.find((s) => s.key === "memoryLanguage")).toMatchObject({
+    isChanged: false,
+    value: "English",
+  });
+  await expect(readSettingsView({ key: "aura" })).rejects.toThrow("no setting");
+});

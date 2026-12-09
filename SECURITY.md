@@ -149,7 +149,9 @@ key`, on stdin, never an argument).
 
 ## What leaves the Mac
 
-The one list; nothing else leaves. The voice server (`apps/voice`), its own process, keeps its own in
+The one list; nothing else leaves. A setting that widens it (`leaves`, `core/setting-definitions.ts`) changes only on
+typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins are never settings: they are set on his
+Mac only, never through Ask Life or a phone field. The voice server (`apps/voice`), its own process, keeps its own in
 [apps/voice/SECURITY.md](apps/voice/SECURITY.md).
 
 - To n0's public iroh relay in Singapore (`aps1-1.relay.n0.iroh.link`), from the first phone pairing on, with the connector on: the Mac link's

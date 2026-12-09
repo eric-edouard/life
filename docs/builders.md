@@ -26,6 +26,7 @@ then merges it once its debt verdict passes. Your brief adds the task; these hol
 - A push runs `bun run check` scoped to your diff against `origin/main` (`scripts/check-scope.ts`): the tests of the
   areas it touches, lint and types on what changed, scrub, cases and voice eval. The landing push runs it whole, Swift
   builds included (`--full` does the same by hand). A clean tree that passed is not checked again.
+- A new configurable is a setting definition in the same PR (`.claude/rules/one-way.md`); `scripts/settings-complete.test.ts` fails without it.
 - While iterating, run only the changed test files: `bun test <file>`; several at once with `--isolate`, as the gate does (without it they share one data copy, its settings and files). While a check is red, rerun only the failed step's files (`bun test <file>`, `tsc`, `ultracite check <path>`), never `bun run check` over and over.
 - A test that hangs fails at 30 s (the voice server's at 60 s) with its name, and a step past its limit names its stuck file
   (`derived/check/<step>.log`). Fix the cause (a fixed sleep, a real clock, a shared temp path or port, a wait with no

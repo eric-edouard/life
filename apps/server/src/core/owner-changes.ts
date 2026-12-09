@@ -9,6 +9,20 @@ import { LIFE_STATE_DIR } from "./paths";
 // one writer each (`changeSetting`, `changeDirectoryEntry`, `changeChatMarks`; his phone's settings, which his phone
 // applies, at the main session's door); read by the action log. None of them keeps any other record of the words.
 
+/**
+ * Which door a setting's change came through: his tap on the screen, his words typed or spoken to Life, the terminal,
+ * setup, or his answer to a card. Lines before 9 Dec 2026 have none.
+ */
+export const OwnerChangeFrom = z.enum([
+  "card",
+  "setup",
+  "spoken",
+  "tap",
+  "terminal",
+  "typed",
+]);
+export type OwnerChangeFrom = z.infer<typeof OwnerChangeFrom>;
+
 export const OWNER_CHANGES = join(LIFE_STATE_DIR, "owner-changes.jsonl");
 
 export const OwnerChange = z
@@ -16,6 +30,7 @@ export const OwnerChange = z
     act: z.enum(["setting", "directory", "chat-marks"]),
     allowedBy: z.string().min(1),
     at: z.iso.datetime({ offset: true }),
+    from: OwnerChangeFrom.optional(),
     /** What it changed: a setting's key, the file of truth/ a directory change wrote, or the chat marks' scopes. */
     ref: z.string().min(1),
     schemaVersion: z.literal(1),

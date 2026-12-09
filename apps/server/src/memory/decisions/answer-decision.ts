@@ -1,7 +1,7 @@
 import { clock } from "../../core/clock";
 import { oneAtATime } from "../../core/lock";
 import type { DecisionGroup } from "../../core/names";
-import { changeSetting, readMonthlyUsd } from "../../core/settings";
+import { readMonthlyUsd } from "../../core/settings";
 import { PersonRef } from "../../records/fields";
 import {
   answerNamingQueue,
@@ -92,10 +92,17 @@ export type AddOrganizationPerson = (
 /** Ends by his word a your move card's step (its matter with it when the last open one), on its Mark as done or Drop (read by host before the plan: host's `closingOf` and `endByHisWord`); gives the lines written. */
 export type EndYourMove = () => Promise<unknown[]>;
 
+/** Changes his settings on his answer to a card (host: the settings gate's `changeSetting`, confirmed by the card). */
+export type ChangeSettingByCard = (
+  changes: { key: string; value: unknown }[],
+  allowedBy: string
+) => Promise<unknown>;
+
 /** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the desk's start and a your move's end (his own token's `answer_decision` only). */
 interface WriterExtras {
   addDirectoryEntry?: AddDirectoryEntry;
   addOrganizationPerson?: AddOrganizationPerson;
+  changeSetting?: ChangeSettingByCard;
   endYourMove?: EndYourMove;
   onStep?: (step: string, detail?: Record<string, unknown>) => void;
   startAgent?: StartAgent;
@@ -457,22 +464,25 @@ const WRITERS: {
       ),
     ],
   },
-  // A fix ask: Raise doubles the monthly amount (his `change_setting`); Keep holds it until the month's end; Later, Life's
+  // A fix ask: Raise doubles the monthly amount (`changeSetting`, his answer its confirm); Keep holds it until the month's end; Later, Life's
   // time. Messaging sign-ins happen on his Mac and clear the card automatically once the bridge reconnects.
   fix: {
     keep: (c, a) =>
       correct([{ kind: "deferred", ref: c.ref, until: monthEndOf() }], a),
     later: deferOf,
-    raise: (c) => {
+    raise: async (c, _a, x) => {
       const monthly = readMonthlyUsd();
       if (monthly === undefined) {
         throw new Error("Not done: no monthly amount is set.");
       }
-      changeSetting(
-        { monthlyUsd: monthly * 2 },
+      if (!x.changeSetting) {
+        throw new Error("Not done: his settings change only from his app.");
+      }
+      await x.changeSetting(
+        [{ key: "budget.monthlyUsd", value: monthly * 2 }],
         `his answer "Raise" to "${c.question}"`
       );
-      return Promise.resolve([]);
+      return [];
     },
   },
   "guessed person": {
@@ -626,6 +636,7 @@ export async function answerDecision(
     addOrganizationPerson,
     add,
     answerKey,
+    changeSetting,
     end,
     endYourMove,
     look,
@@ -686,6 +697,7 @@ export async function answerDecision(
     const done = await write(check, typed.a, {
       addDirectoryEntry,
       addOrganizationPerson,
+      changeSetting,
       endYourMove,
       onStep,
       startAgent,

@@ -1,13 +1,7 @@
 import { z } from "zod";
-import { recordOwnerChange } from "../../../core/owner-changes";
-import { changeSetting, SettingChange } from "../../../core/settings";
 import { DeletionRequest } from "../../../memory/delete-from-memory";
 import { isSourceOn } from "../../../memory/sources";
 import { recordToldLife, TellLife } from "../../../memory/told-life";
-import {
-  PHONE_SETTINGS_LINE,
-  PhoneSetting,
-} from "../../../records/main-session-wire";
 import {
   Fix,
   FORWARD_KINDS,
@@ -23,7 +17,7 @@ import { NOT_HIS } from "../mcp-tool";
 import { connectorWriteOf, sharedWrite } from "./shared-write";
 
 // What he says goes into Life, on his word: his corrections (`correct_memory`), his deletions (`delete_from_memory`,
-// `memory/delete-from-memory.ts`, a preview first), what he tells Life to keep, his settings and his directory.
+// `memory/delete-from-memory.ts`, a preview first), what he tells Life to keep and his directory.
 
 /** His words of this ask, verbatim, as the door takes them. */
 const SAID_AT_DOOR = z.string().min(1).max(8000);
@@ -145,74 +139,6 @@ export const TELL_LIFE = sharedWrite({
   says: 'His token only at the connector. Keep what the owner tells Life, only when he asked it to remember ("remember that…", an interview he asked for): `said`, his own words, verbatim, never a summary, and `asked`, the question he answered, if any. Life reads it with the rest of his day, at the night\'s run.',
 });
 
-/**
- * His settings: the Mac's (his tap in his app when `said` is left out, at the connector), or one of his phone's
- * (`phone`, the door's), which his phone applies once the answer reaches it: never on words spoken to Life.
- */
-export const CHANGE_SETTING = sharedWrite({
-  access: "reversible",
-  connector: { omit: ["phone"] },
-  door: {
-    fields: { said: z.string().min(1).max(2000) },
-  },
-  doorRoles: ["main"],
-  input: SettingChange.extend({
-    phone: PhoneSetting.optional(),
-    said: z
-      .string()
-      .min(1)
-      .max(2000)
-      .optional()
-      .describe(
-        "His words of this ask, verbatim; left out: his tap in his app"
-      ),
-  }),
-  isHisOnly: true,
-  name: "change_setting",
-  run: ({ phone, said, ...change }, caller) => {
-    if (said !== undefined) {
-      caller.hisWords(said);
-    }
-    if (phone && caller.isSpoken(said ?? "")) {
-      throw new Error(
-        "Not done: his phone sets a setting only from an answer in Ask Life; tell him to ask there."
-      );
-    }
-    const isMacChange = Object.values(change).some((v) => v !== undefined);
-    const now =
-      isMacChange || !phone
-        ? changeSetting(change, said ?? "his tap in his app")
-        : {};
-    if (isMacChange) {
-      caller.acted({ kind: "done" });
-    }
-    if (!phone) {
-      return Promise.resolve(now);
-    }
-    caller.acted({ kind: "setting", ...phone });
-    recordOwnerChange({
-      act: "setting",
-      allowedBy: said ?? "",
-      ref: `phone.${phone.key}`,
-      what: `his phone's ${phone.key} set to ${JSON.stringify(phone.value)}, applied by his phone`,
-    });
-    return Promise.resolve({
-      ...now,
-      phone: "Goes to his phone with your answer, which applies it.",
-    });
-  },
-  says: [
-    'His app\'s token only, on his word: `monthlyUsd` (what Life may spend), `payWith` (the apps he pays with), `backfillFrom` (the day the backfill reads from; `null` stops it) or `preferences` (his pacing; `null` resets a key). Returns the settings as they now stand. Each: `fetch("ask/change_setting")`.',
-    [
-      "The monthly amount Life may spend, in billed dollars (`monthlyUsd`; his subscriptions don't count; past it, background work slows; one piece of work stops and asks at 2% of it), or the apps he pays with (`payWith`, the whole list, his current ones kept unless he changed them: each `{currency, app: {name, url}, payer?}`, `url` an https link into the app, `payer` a `project:` or `person:` ref of his directory when he pays as it, absent",
-      "for himself; a payment card in that currency for that payer shows the app), or the local day the backfill reads his history from (`backfillFrom`, `YYYY-MM-DD`; his pick of a range in setup is its approval, bounded by the monthly amount and his quota; `null` stops the backfill), or his preferences (`preferences`, only the keys he changed, `null` puts one back to its default; say the new value and its default): `askWithinDays` (3: a step he owes asks him this many days before it is due), `urgentWithinHours`",
-      "(3: a card's push breaks through this near its deadline; 0 never by deadline), `ownPromiseWaitHours` (3: an agent waits this long on his own promise; 0 at once), `calendarReminderMinutes` (30: the reminder on Life's appointments; 0 none), `autoAddDaily` (3: to-do items auto-added a day; 0 pauses), `minInterruptImpact` (`medium`: below it a matter stays quiet; `low`, `medium` or `high`), `wakeSettleSeconds` (60: new messages must be quiet this long before they wake an agent; 0 at once; for one person,",
-      `matter or chat, his \`direct\` through \`record_instruction\`). Ask Life only: one setting of his phone (\`phone\`, \`{key, value}\`: ${PHONE_SETTINGS_LINE}), which his phone applies when the answer reaches it; never on words spoken to Life. His mode (\`prepare\`, \`tell\`, \`out\`) or how loud every push is (\`quiet\`, \`interrupt\`) is \`record_instruction\` with \`scope: "all"\` (Ask Life), never this.`,
-      "The send guard, a send only as the exact draft he tapped and what leaves the Mac are never settings. Returns the Mac's settings as they now stand (`preferences` with defaults filled in), when it changed one, and with `phone`, what his phone does.",
-    ].join(" "),
-  ],
-});
-
 // His directory, by his words: always on (it needs no source), his token only like `tell_life`.
 export const CHANGE_DIRECTORY_ENTRY = sharedWrite({
   access: "reversible",
@@ -243,6 +169,5 @@ export const HIS_WORD_TOOLS = [
   CORRECT_MEMORY,
   DELETE_FROM_MEMORY,
   TELL_LIFE,
-  CHANGE_SETTING,
   CHANGE_DIRECTORY_ENTRY,
 ].map(connectorWriteOf);

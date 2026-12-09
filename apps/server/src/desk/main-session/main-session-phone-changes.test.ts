@@ -133,16 +133,21 @@ test("one `change_setting` reports each part it changed: the Mac's settings as `
     const words = "Pay in baht with Kasikorn, spend 40 a month, and dark mode";
     const both = await askedOf(t, words, async (r) => {
       await callDoorOf(t, main()?.id ?? "", "change_setting", {
-        payWith: [
+        changes: [
           {
-            app: { name: "K PLUS", url: "https://kplus.example/pay" },
-            currency: "THB",
+            key: "payments.payWith",
+            value: [
+              {
+                app: { name: "K PLUS", url: "https://kplus.example/pay" },
+                currency: "THB",
+              },
+            ],
           },
         ],
         said: words,
       });
       await callDoorOf(t, main()?.id ?? "", "change_setting", {
-        monthlyUsd: 40,
+        changes: [{ key: "budget.monthlyUsd", value: 40 }],
         phone: { key: "appearance", value: "dark" },
         said: words,
       });
