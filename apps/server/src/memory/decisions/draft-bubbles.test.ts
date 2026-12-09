@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { HOUR } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/names";
@@ -128,19 +128,39 @@ const typedBubbles = (bubbles = BUBBLES, now = new Date()) =>
     { seenUpTo: seenNow(now), typed: true }
   );
 
-const send = (id: string, steps: unknown[] = []) =>
-  answerAgentQuestion(id, ["send"], undefined, {
+/** Lets every pending promise step run. */
+const flush = async () => {
+  for (let i = 0; i < 20; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: each turn of the microtask queue
+    await Promise.resolve();
+  }
+};
+
+/** His Send, its gaps between bubbles run on the fake clock (each step a freshen's longest wait), not real seconds. */
+const send = async (id: string, steps: unknown[] = []) => {
+  let isDone = false;
+  const sending = answerAgentQuestion(id, ["send"], undefined, {
     deliver: sendDraft,
     freshen,
     onStep: (step, detail) => steps.push({ step, ...detail }),
     via: "connector",
+  }).finally(() => {
+    isDone = true;
   });
+  while (!isDone) {
+    // biome-ignore lint/performance/noAwaitInLoops: one gap of the send at a time
+    await flush();
+    jest.advanceTimersByTime(FRESHEN_MS);
+  }
+  return await sending;
+};
 
 const all = () => agentQuestionsNow(new Date(), { withTyped: true });
 const texts = () => [...archived, ...network].map((e) => e.text);
 
 let sources: ReturnType<typeof spyOn>;
 beforeEach(() => {
+  jest.useFakeTimers();
   rmSync(DECISIONS, { force: true });
   rmSync(MATTER_LOG, { force: true });
   network = [];
@@ -151,6 +171,7 @@ beforeEach(() => {
   sources = spyOn(sourcesModule, "enabledSources").mockReturnValue([maiChat()]);
 });
 afterEach(() => {
+  jest.useRealTimers();
   sources.mockRestore();
   rmSync(DECISIONS, { force: true });
 });
