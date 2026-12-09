@@ -84,7 +84,6 @@ private func answer(started: Bool = true, paired: Bool = true) throws -> Info {
   @Test func macHelperStartupRecoversAfterProcessLaunchFailureAndRestartReturns() async throws {
     let delays = Delays()
     let ready = try answer()
-    var canLaunch = false
     var children: [Process] = []
     var reads = 0
     let supervisor = Supervisor(
@@ -93,7 +92,7 @@ private func answer(started: Bool = true, paired: Bool = true) throws -> Info {
       },
       process: { _ in
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: canLaunch ? "/bin/sleep" : "/made-up/missing-helper")
+        p.executableURL = URL(fileURLWithPath: children.count < 2 ? "/made-up/missing-helper" : "/bin/sleep")
         p.arguments = ["60"]
         children.append(p)
         return p
@@ -101,7 +100,6 @@ private func answer(started: Bool = true, paired: Bool = true) throws -> Info {
     defer { supervisor.stop() }
     await supervisor.start()
     #expect(children.count == 2)
-    canLaunch = true
     await supervisor.refresh()
     #expect(children.count == 3 && children.last?.isRunning == true)
     await supervisor.refresh()

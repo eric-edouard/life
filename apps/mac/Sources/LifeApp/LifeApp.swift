@@ -17,9 +17,14 @@ import SwiftUI
 /// opens setup by itself while Life isn't set up or no phone is paired.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-  let supervisor = Supervisor(
-    readInfo: { await Helper.info() }, process: Helper.supervisedProcess,
-    refreshVoice: { _ = await Helper.run(["voice", "start", "--refresh"]) })
+  let supervisor: Supervisor
+
+  override init() {
+    supervisor = Supervisor(
+      readInfo: { await Helper.info() }, process: Helper.supervisedProcess,
+      refreshVoice: { _ = await Helper.run(["voice", "start", "--refresh"]) })
+    super.init()
+  }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     // Unknown status never opens setup. Apply launch settings after the first successful read, including a retry.
