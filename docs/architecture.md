@@ -299,6 +299,10 @@ The repo around it is a Bun workspace:
 
 No Turborepo: `bun run check` runs every step at once, and a task cache would buy two short steps. There is no CI: the pre-push hook runs `bun run check`.
 
+Messaging's phone stores own their reads: `ChatListStore` joins page-one reads of the same shape, independently of
+its callers' tasks; `MessagingStore` prefetches the top six newest chat pages sequentially into memory without read
+marks. Opening a page reads suggestions beside its page and leaves list refreshes to the held poll while it runs.
+
 ## The app
 
 `Life.app` (`apps/mac/`, SwiftUI, menu bar) is how Life is installed. It runs the compiled helper (`scripts/helper.ts`): the

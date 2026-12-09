@@ -100,7 +100,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readChatPage(_ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?)
         async throws -> String
     {
-        let ask = ChatPageAsk(target: target, before: before, after: after, around: around)
+        let ask = ChatPageAsk(target: target, before: before, after: after, around: around, limit: limit)
         pageAsks.withLock { $0.append(ask) }
         return try await paged(ask)
     }
@@ -170,10 +170,10 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
     /// Each chat act asked, and what it answers (done by default).
     let chatActs = Mutex<[ChatAct]>([])
-    var actAnswer: @Sendable (ChatAct) throws -> String = { _ in try wireText("life/act_in_chat_done.json") }
+    var actAnswer: @Sendable (ChatAct) async throws -> String = { _ in try wireText("life/act_in_chat_done.json") }
     func actInChat(_ act: ChatAct) async throws -> String {
         chatActs.withLock { $0.append(act) }
-        return try actAnswer(act)
+        return try await actAnswer(act)
     }
     func readVoiceNoteWords(message: MessageRef) async throws -> String {
         try wireText("life/read_voice_note_words.json")
@@ -217,6 +217,7 @@ struct ChatPageAsk: Sendable, Equatable {
     var before: String?
     var after: String?
     var around: MessageRef?
+    var limit: Int? = nil
 }
 
 /// One `read_chat_list` as asked.

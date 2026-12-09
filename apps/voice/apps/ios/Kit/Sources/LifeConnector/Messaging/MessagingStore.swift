@@ -43,6 +43,7 @@ public final class MessagingStore {
     @ObservationIgnored private var pages: [ChatPageTarget: ChatPageStore] = [:]
     @ObservationIgnored private var chatSends: [ChatPageTarget: ChatSends] = [:]
     @ObservationIgnored private var poll: Task<Void, Never>?
+    @ObservationIgnored private var prefetch: Task<Void, Never>?
     @ObservationIgnored private var badge: Task<Void, Never>?
     /// Where the held poll goes on from; nil: from now.
     @ObservationIgnored private var cursor: String?
@@ -63,10 +64,36 @@ public final class MessagingStore {
     ) {
         let reads = LatestRead(generation: generation, now: now)
         (self.api, self.reads, self.sleep, self.calendar, self.now) = (api, reads, sleep, calendar, now)
-        list = ChatListStore(isArchived: false, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep)
+        list = ChatListStore(
+            isArchived: false, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep)
         archived = ChatListStore(isArchived: true, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep)
         chatPictures = PictureCache(directory: nil, api: api)
         search = ChatSearchStore(list: list, api: api, reads: reads, sleep: sleep)
+        list.isPolling = { [weak self] in self?.poll != nil }
+        list.didRead = { [weak self] in self?.prefetchPages() }
+    }
+
+    /// The top six newest pages, read one at a time off the tap path; no read marks or receipts.
+    private func prefetchPages() {
+        prefetch?.cancel()
+        let rows = Array(list.rows.prefix(6)).filter { page($0.target).needsPrefetch(newest: $0.last.id) }
+        let pairing = reads.generation.current
+        prefetch = Task { [weak self] in
+            guard let self else { return }
+            for row in rows {
+                guard !Task.isCancelled, reads.generation.current == pairing else { return }
+                let page = page(row.target)
+                guard
+                    let (answer, _) = await reads.answer(
+                        "prefetch \(row.target)",
+                        { [api] in
+                            try await api.readChatPage(row.target, before: nil, after: nil, around: nil, limit: 20)
+                        }), !Task.isCancelled, reads.generation.current == pairing,
+                    case .success(let text) = answer, let value = try? ChatPage.parsed(text)
+                else { continue }
+                page.seed(value)
+            }
+        }
     }
 
     /// The chat page of `target`, the same one each time: open it with `open`, and `close` it when he leaves.
@@ -295,6 +322,8 @@ public final class MessagingStore {
     public func startOver() {
         poll?.cancel()
         badge?.cancel()
+        prefetch?.cancel()
+        prefetch = nil
         (poll, badge, cursor) = (nil, nil, nil)
         for store in [list, archived] {
             store.empty()
@@ -359,6 +388,9 @@ public final class MessagingStore {
     /// the list whole; any other fact (a receipt included: it carries his unread count) reads page one `ifNot`, once per
     /// batch.
     func apply(_ facts: [ChatChanged]) async {
+        if facts.contains(where: { $0.changes.contains { ![.typing, .receipt, .networkReach].contains($0) } }) {
+            prefetch?.cancel()
+        }
         var (readsList, isWhole) = (false, false)
         for fact in facts {
             if let chat = fact.chat, fact.changes.contains(.typing) {

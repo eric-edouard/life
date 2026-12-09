@@ -67,6 +67,8 @@ public final class ChatListStore {
     var signalled: [ChatMarkKey: Bool] = [:]
     /// Whether Life is out of reach now (`MessagingStore.isOutOfReach`): every mark asks it before any call.
     @ObservationIgnored var isOutOfReach: () -> Bool = { false }
+    @ObservationIgnored var isPolling: () -> Bool = { false }
+    @ObservationIgnored var didRead: () -> Void = {}
     @ObservationIgnored let api: any LifeAPI
     @ObservationIgnored let actions: LifeActions
     /// His calendar, in his zone: a week's mute ends at this hour 7 days on.
@@ -87,6 +89,7 @@ public final class ChatListStore {
         (self.isArchived, self.api, self.reads, self.calendar, self.sleep) = (isArchived, api, reads, calendar, sleep)
         actions = LifeActions(api: api, now: reads.now)
         markRuns = ActionRuns(now: reads.now)
+
     }
 
     /// The stores' clock: what a row's time and a mute's end are read against.
@@ -158,6 +161,7 @@ public final class ChatListStore {
         case .success(let text):
             if let held = read.value, ifNot != nil, held.isUnchanged(by: text) {
                 read.apply(.succeeded(held, asked))
+                didRead()
                 return
             }
             guard let list = try? ChatList.parsed(text) else {
@@ -177,6 +181,7 @@ public final class ChatListStore {
             marked = marked.filter { markRuns[.row($0.key)]?.isRunning == true }
             await settleSettings(list)
             settle()
+            didRead()
         }
     }
 

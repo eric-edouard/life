@@ -511,3 +511,39 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
     #expect(await store.list.notify(.quiet, for: .person(person.person)) == false)
     #expect(reason(.notify(.person(person.person))) == ChatListStore.unconfirmed)
 }
+
+/// Regression case `messaging-phone-speed`: the held poll owns the next list read after read-on-open.
+@Test @MainActor func readingOnOpenUsesThePollAndKeepsUnreadZero() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.list.refresh()
+    let row = try #require(store.list.rows.first)
+    store.list.isPolling = { true }
+    let before = life.listAsks.withLock { $0.count }
+    #expect(await store.list.readOnOpen(row.target, through: row.chats))
+    #expect(life.markChanges.withLock { $0.count } == 1)
+    #expect(life.listAsks.withLock { $0.count } == before)
+    #expect(store.list.unread(of: row) == 0)
+    store.list.isPolling = { false }
+    #expect(await store.list.readOnOpen(row.target, through: row.chats))
+    #expect(life.listAsks.withLock { $0.count } == before + 1)
+}
+
+/// Regression case `messaging-phone-speed`: a merged page's receipts start together instead of waiting per network.
+@Test @MainActor func readReceiptsAreSentConcurrently() async throws {
+    let life = FakeLife()
+    let held = Held<String>()
+    life.actAnswer = { _ in try await held.wait() }
+    let receipts = try [
+        ChatAct(chat: whatsapp, act: .read, message: msg("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3")),
+        ChatAct(chat: telegram, act: .read, message: msg("msg:telegram|telegram:4400000001/7")),
+    ]
+    let list = messaging(life).list
+    let sent = Task { await list.sendReceipts(receipts) }
+    defer { sent.cancel() }
+    try await until { held.waiting == 2 }
+    held.give(.success("{}"))
+    held.give(.success("{}"))
+    await sent.value
+    #expect(life.chatActs.withLock { $0.count } == 2)
+}

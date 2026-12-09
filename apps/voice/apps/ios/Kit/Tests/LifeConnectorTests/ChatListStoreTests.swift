@@ -111,7 +111,9 @@ func facts(_ json: String) throws -> [ChatChanged] {
 func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: PairingGeneration = PairingGeneration())
     -> MessagingStore
 {
-    MessagingStore(api: life, generation: generation, now: { epoch }, sleep: clock.sleep)
+    let store = MessagingStore(api: life, generation: generation, now: { epoch }, sleep: clock.sleep)
+    store.list.didRead = {}  // These tests drive page reads explicitly; prefetch has its own coverage.
+    return store
 }
 
 // MARK: Pages

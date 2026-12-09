@@ -140,7 +140,9 @@ extension ChatListStore {
 
     /// His read receipts, each one quiet `act_in_chat`: a failure silent, never undoing the read in Life (§10.4).
     func sendReceipts(_ acts: [ChatAct]) async {
-        for act in acts { _ = try? await api.actInChat(act) }
+        await withTaskGroup(of: Void.self) { group in
+            for act in acts { group.addTask { [api] in _ = try? await api.actInChat(act) } }
+        }
     }
 
     /// His tap of `mark` on `target`'s `chats` (newest first, each through its newest), whose marks he sees as `was`:
@@ -225,7 +227,7 @@ extension ChatListStore {
             unreadHere(readNow)
             return false
         }
-        await refresh(isAfterChange: true)
+        if !isPolling() { await refresh(isAfterChange: true) }
         return true
     }
 
