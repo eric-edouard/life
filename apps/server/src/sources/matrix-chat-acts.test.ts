@@ -41,7 +41,7 @@ function bridge() {
 }
 
 /** A made-up homeserver that takes every call, keeps each, and acts as the bridge would on an edit and a redaction. */
-function homeserver(bridgeFile: string, status = 200) {
+function homeserver(bridgeFile: string, status: number, countsEdits: boolean) {
   const seen: { body: string; method: string; path: string }[] = [];
   const server = Bun.serve({
     fetch: async (req) => {
@@ -51,7 +51,7 @@ function homeserver(bridgeFile: string, status = 200) {
         return Response.json({ errcode: "M_FORBIDDEN" }, { status });
       }
       const db = new Database(bridgeFile);
-      if (path.includes("/send/m.room.message/edit-")) {
+      if (countsEdits && path.includes("/send/m.room.message/edit-")) {
         db.run("update message set edit_count = edit_count + 1");
       }
       if (path.includes("/redact/")) {
@@ -68,10 +68,11 @@ function homeserver(bridgeFile: string, status = 200) {
 
 function pathAt(
   rooms: Record<string, string> = { "chat-a": ROOM, "chat-b": "!unjoined" },
-  status = 200
+  status = 200,
+  countsEdits = true
 ) {
   const b = bridge();
-  const hs = homeserver(b.file, status);
+  const hs = homeserver(b.file, status, countsEdits);
   const synapse = synapseWith(
     { [ROOM]: FEATURES, "!unjoined": FEATURES },
     [[ROOM, "$mine", 10]],
@@ -121,8 +122,10 @@ test("send-path-acts-contract: an edit is one m.replace on his event, confirmed 
   } finally {
     server.stop();
   }
-  expect(seen.map((r) => [r.method, r.path])).toEqual([
-    ["PUT", "/_matrix/client/v3/rooms/!r/send/m.room.message/edit-0-$mine"],
+  expect(seen[0]?.path).toStartWith(
+    "/_matrix/client/v3/rooms/!r/send/m.room.message/edit-0-$mine-"
+  );
+  expect(seen.slice(1).map((r) => [r.method, r.path])).toEqual([
     ["PUT", "/_matrix/client/v3/rooms/!r/redact/$re1/undo-$re1"],
     ["POST", "/_matrix/client/v3/rooms/!r/receipt/m.read/$mine"],
     ["PUT", "/_matrix/client/v3/rooms/!r/typing/@owner:life.local"],
@@ -186,4 +189,25 @@ test("a refused receipt or typing did nothing: `not done:`", async () => {
   } finally {
     server.stop();
   }
+});
+
+test("two edits of one message at the same edit count each reach the homeserver with their own text and txn", async () => {
+  setSystemTime(new Date("2026-12-01T00:05:00Z"));
+  // The bridge never counts either edit: each ends `may have gone`, and the count stays 0.
+  const { path, seen, server } = pathAt(undefined, 200, false);
+  try {
+    for (const text of ["See you at 9", "See you at 10"]) {
+      // biome-ignore lint/performance/noAwaitInLoops: one edit card after the other
+      await expect(path.edit?.("chat-a", "m1", text)).rejects.toThrow(
+        "may have gone: the fake bridge didn't confirm the edit"
+      );
+    }
+  } finally {
+    server.stop();
+  }
+  expect(seen.map((r) => JSON.parse(r.body)["m.new_content"].body)).toEqual([
+    "See you at 9",
+    "See you at 10",
+  ]);
+  expect(new Set(seen.map((r) => r.path)).size).toBe(2);
 });

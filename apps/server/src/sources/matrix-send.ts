@@ -371,8 +371,10 @@ export function matrixSend(
         throw new Error(`not sent: ${problem}`);
       }
       const content = { body: text, msgtype: "m.text" };
+      // One txn per edit and text: the homeserver answers a repeated txn with the earlier event and sends nothing new.
+      const txn = `edit-${edits}-${event}-${Bun.hash(text).toString(36)}`;
       await matrixCall(
-        `${path}/send/m.room.message/${encodeURIComponent(`edit-${edits}-${event}`)}`,
+        `${path}/send/m.room.message/${encodeURIComponent(txn)}`,
         token,
         {
           body: JSON.stringify({
