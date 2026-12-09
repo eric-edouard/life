@@ -109,6 +109,23 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.read.value == nil)
 }
 
+/// Two pages of one chat on the path share its store: the top one leaving keeps the one under it open, and only a chat
+/// no page shows closes.
+@Test @MainActor func aChatPageClosesOnlyOnceNoPageShowsIt() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2]) }
+    let messaging = quietMessaging(life)
+    let page = messaging.page(.chat(ben)), other = messaging.page(.chat(telegram))
+    await page.open()
+    await other.open()
+    messaging.closePages(notIn: [.chat(ben)])
+    #expect(page.isOpen)
+    #expect(page.messages.map(\.id) == [msg(1), msg(2)])
+    #expect(!other.isOpen)
+    messaging.closePages(notIn: [])
+    #expect(!page.isOpen)
+}
+
 // MARK: Read on open
 
 /// Case `opening-chat-reads-it`.

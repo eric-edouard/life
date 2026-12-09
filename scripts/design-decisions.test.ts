@@ -253,7 +253,7 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain(
       "TabView(selection: Bindable(door).selectedTab)"
     );
-    expect(rootView).toContain(".tabBarMinimizeBehavior(.onScrollDown)");
+    expect(rootView).not.toContain("tabBarMinimizeBehavior");
     expect(rootView).toMatch(TABS_ONCE_SET_UP);
     expect(app("Messaging/MessagingTab")).toContain(
       "NavigationStack(path: Bindable(door).messagingPath)"

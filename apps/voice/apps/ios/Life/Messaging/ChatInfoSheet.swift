@@ -7,7 +7,6 @@ import SwiftUI
 /// mark one chat mark tap (`ChatPageStore.mark`), its person's notify pick one `change_chat_marks {person, notify}`
 /// (`ChatListStore.notify(_:for:)`), and "Show hidden messages" the page's own
 /// (`ChatPageStore.showsHidden`). Out of reach, the mark heads it and the marks are off.
-/// "Open in <app>" joins it with the chat's open link (PR B).
 struct ChatInfoSheet: View {
     let target: ChatPageTarget
     @Environment(LifeStore.self) private var life
@@ -20,8 +19,8 @@ struct ChatInfoSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             MessagingOutOfReach()
-            if let chat = page.read.value?.chat {
-                content(chat)
+            if let chat = page.read.value?.chat, let marks = page.marks {
+                content(chat, marks)
             } else if life.isOutOfReach {
                 // Nothing read: the mark above says it once.
             } else if case .failed(let why) = page.read.phase {
@@ -35,7 +34,7 @@ struct ChatInfoSheet: View {
         .background(Palette.sheet)
     }
 
-    private func content(_ chat: ChatPageChat) -> some View {
+    private func content(_ chat: ChatPageChat, _ marks: ChatMarks) -> some View {
         let (faces, more) = ChatFace.of(chat.picture, name: chat.name)
         let isOwnPicture = chat.isGroup && { if case .one = chat.picture { true } else { false } }()
         let personDefault = networkNotify(chat.networks.first)

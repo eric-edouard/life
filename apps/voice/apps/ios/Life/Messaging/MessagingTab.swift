@@ -218,8 +218,8 @@ private struct ChatRowCell: View {
         .environment(isOwnPicture ? life.messaging.chatPictures : life.parties.pictures)
     }
 
-    /// Mute's swipe: the aura's orchid, apart from Archive's grey.
-    private static let muteFill = Palette.auraColours.first { $0.name == "orchid" }?.color ?? Palette.faint
+    /// Mute's swipe: Life blue, apart from Archive's grey.
+    private static let muteFill = Palette.ai
 
     private static func isRead(_ act: ChatRowActs.Act) -> Bool { act == .tap(.read) || act == .tap(.unread) }
 

@@ -40,7 +40,7 @@ struct ChatInfoContent: View {
     let subline: String
     /// Its networks, newest first: one, or a merged chat's, marked beside its subline.
     let networks: [String]
-    /// Why its network can't send ("Telegram is signed out on your Mac"); nil while it can.
+    /// Why its network can't send ("Telegram is signed out on your computer"); nil while it can.
     var networkTrouble: String?
     /// Nil: no list he holds has its row, so its marks aren't known here.
     var marks: Marks?
@@ -99,7 +99,7 @@ struct ChatInfoContent: View {
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private func markRows(_ marks: Marks) -> some View {
+    private var markRows: some View {
         Group {
             Row(title: "Notifications for this chat", detail: "When a draft is ready", state: state(.notify)) {
                 RowMenu(

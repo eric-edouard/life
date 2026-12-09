@@ -46,13 +46,13 @@ public func chatRowTimeOf(_ date: Date, now: Date, calendar: Calendar, locale: L
 }
 
 extension ListedReach {
-    /// Its line under Messaging's out-of-reach mark while it can't send: "Telegram is signed out on your Mac". Nil
+    /// Its line under Messaging's out-of-reach mark while it can't send: "Telegram is signed out on your computer". Nil
     /// while ok. Its chats stay usable: every chat mark is Life's own.
     public var notice: String? { reach.notice(label) }
 }
 
 extension NetworkReach {
-    /// Network `label`'s line while it can't send ("Telegram is signed out on your Mac"), on the list and on its chat
+    /// Network `label`'s line while it can't send ("Telegram is signed out on your computer"), on the list and on its chat
     /// pages; nil while ok.
     public func notice(_ label: String) -> String? {
         switch state {

@@ -13,6 +13,7 @@ const svg = (path, weight = 1.8, turn = false) =>
 /** App v4’s marks. Swift draws these paths in Glyph; the HTML fold starts closed. */
 export const MARK = {
   alert: svg("M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7.5v5M12 16.4v0.2"),
+  archive: svg("M3.5 4.5h17v4h-17zM5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V8.5M10 12.5h4"),
   bell: svg("M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18c0 0-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"),
   bubble: svg("M4 5.5h16v10H9l-5 4z"),
   cal: svg("M6.5 5.5h11a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17V8a2.5 2.5 0 0 1 2.5-2.5ZM4 10h16M8.5 3.5v4M15.5 3.5v4"),
@@ -24,6 +25,7 @@ export const MARK = {
   copy: svg("M9 9h11v11H9zM15 9V4H4v11h5", 1.8),
   doc: svg("M7 3h7l5 5v13H7zM14 3v5h5"),
   fold: svg("m6 15 6-6 6 6", 2, true),
+  forward: svg("M15 4l5 5-5 5M20 9H10a6 6 0 0 0-6 6v5", 2),
   full: svg("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"),
   heart: svg("M12 20.5C7 17 4.5 13.5 4.5 10.3A4.3 4.3 0 0 1 12 7.5a4.3 4.3 0 0 1 7.5 2.8c0 3.2-2.5 6.7-7.5 10.2Z"),
   mail: svg("M5.5 5.5h13A2.5 2.5 0 0 1 21 8v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16V8a2.5 2.5 0 0 1 2.5-2.5ZM3.5 7.5l8.5 6 8.5-6"),
@@ -39,9 +41,11 @@ export const MARK = {
   play: svg("M8 6.5 18 12 8 17.5Z"),
   plus: svg("M12 5v14M5 12h14", 2),
   pulse: svg("M3 12h4l2.5-6 4 12 2.5-6H21"),
+  reply: svg("M9 4 4 9l5 5M4 9h10a6 6 0 0 1 6 6v5", 2),
   settings: svg("M4 8h3.5M11.5 8H20M11.5 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM4 16h8.5M16.5 16H20M16.5 16a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"),
   shield: svg("M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z"),
   speak: svg("M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"),
+  unarchive: svg("M3.5 4.5h17v4h-17zM5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V8.5M12 17v-5.5M9.5 14l2.5-2.5 2.5 2.5"),
   up: svg("m6 14 6-6 6 6M12 8v10", 2),
 };
 

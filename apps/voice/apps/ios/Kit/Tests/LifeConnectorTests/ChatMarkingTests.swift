@@ -31,7 +31,7 @@ private func whatsappIs(_ state: String) throws -> String {
     var list = try #require(
         try JSONSerialization.jsonObject(with: Data(wireText("life/read_chat_list.json").utf8)) as? [String: Any])
     var reach = try #require(list["networkReach"] as? [[String: Any]])
-    (reach[0]["state"], reach[0]["why"]) = (state, "WhatsApp is signed out on your Mac")
+    (reach[0]["state"], reach[0]["why"]) = (state, "WhatsApp is signed out on your computer")
     list["networkReach"] = reach
     return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
 }

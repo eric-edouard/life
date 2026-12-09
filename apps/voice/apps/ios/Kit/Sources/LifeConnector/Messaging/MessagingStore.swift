@@ -67,6 +67,12 @@ public final class MessagingStore {
         return page
     }
 
+    /// Messaging's path changed: every open chat page whose target no page on it shows closes. Two pages of one chat
+    /// share its store, so one of them leaving never closes the other's.
+    public func closePages(notIn shown: Set<ChatPageTarget>) {
+        for (target, page) in pages where page.isOpen && !shown.contains(target) { page.close() }
+    }
+
     /// The app came forward or went away, or the tab changed. Active with Messaging selected: the held poll, and no
     /// badge reads (the list is live). Active with Life selected: the badge read now and every `badgeEvery`, no poll.
     /// In the background: neither.
@@ -168,8 +174,10 @@ public final class MessagingStore {
             }
             self.cursor = news.cursor
             await apply(news.events.map(\.data))
-            // Life answered: a page opened out of reach opens, and a read on open refused out of reach goes now.
+            // Life answered: a page or search asked out of reach is asked again; a read on open refused out of reach
+            // goes now.
             for page in pages.values { await page.openIfUnreached() }
+            await search.searchIfUnreached()
             await advancePages()
         }
     }
