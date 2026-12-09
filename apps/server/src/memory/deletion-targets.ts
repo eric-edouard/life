@@ -104,6 +104,40 @@ async function resolvedObservation(id: string): Promise<ResolvedTarget> {
   };
 }
 
+/** One line of his instructions, in force or not: it goes whole, nothing cut from any other layer. */
+function resolvedInstruction(id: string): ResolvedTarget {
+  const line = readInstructions().find((i) => i.id === id);
+  if (!line) {
+    throw new Error(`Not done: no instruction ${id}.`);
+  }
+  return {
+    named: {
+      day: null,
+      id,
+      kind: "instruction",
+      line: clip(`${line.scope}: ${line.text}`, 120),
+    },
+  };
+}
+
+/** A thread entry by its words (`words`, undefined when there is no such entry). */
+function resolvedThreadEntry(
+  id: string,
+  words: string | undefined
+): ResolvedTarget {
+  if (words === undefined) {
+    throw new Error(`Not done: no thread entry ${id}.`);
+  }
+  return {
+    named: {
+      day: null,
+      id,
+      kind: "thread entry",
+      line: clip(words || id, 120),
+    },
+  };
+}
+
 /**
  * A ref's kind, short line, day, and resolved unit id when known; a thread entry (`thread:<id>`) by its words, read by
  * the host (`entryWords`). Throws when it is not there.
@@ -132,11 +166,7 @@ export async function resolvedTargetOf(
   });
   const entry = parseThreadEntryRef(id);
   if (entry !== undefined) {
-    const words = entryWords(entry);
-    if (words === undefined) {
-      throw new Error(`Not done: no thread entry ${id}.`);
-    }
-    return named("thread entry", words || id);
+    return resolvedThreadEntry(id, entryWords(entry));
   }
   const ref = parseRef(id);
   if ("error" in ref) {
@@ -194,14 +224,8 @@ export async function resolvedTargetOf(
       }
       return named("decision", card.title);
     }
-    case "instruction": {
-      // One line of his instructions, in force or not: it goes whole, nothing cut from any other layer.
-      const line = readInstructions().find((i) => i.id === id);
-      if (!line) {
-        throw new Error(`Not done: no instruction ${id}.`);
-      }
-      return named("instruction", `${line.scope}: ${line.text}`);
-    }
+    case "instruction":
+      return resolvedInstruction(id);
     default:
       throw new Error(
         `Not done: a deletion names no ${ref.kind}: its units, its messages or its turns instead.`
