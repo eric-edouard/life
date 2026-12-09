@@ -19,7 +19,7 @@ struct MacSignInWebView: NSViewRepresentable {
     configuration.websiteDataStore = .nonPersistent()
     let catcher = context.coordinator
     configuration.userContentController.addUserScript(
-      WKUserScript(source: Catcher.noPasskeys, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+      WKUserScript(source: WebNavigationPolicy.noPasskeys, injectionTime: .atDocumentStart, forMainFrameOnly: false))
     if step.fields.contains(where: { $0.sources.contains { [.requestHeader, .requestBody].contains($0.type) } }) {
       configuration.userContentController.addUserScript(
         WKUserScript(source: Catcher.requestHook, injectionTime: .atDocumentStart, forMainFrameOnly: false))
@@ -51,13 +51,6 @@ struct MacSignInWebView: NSViewRepresentable {
 
   @MainActor final class Catcher: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     static let handler = "signIn"
-    /// Passkeys can't work in an app's web view (no WebAuthn entitlement): a site offering one spins forever, so hide
-    /// WebAuthn and the site falls back to a password or a code.
-    static let noPasskeys = """
-      (() => { try {
-        Object.defineProperty(window, 'PublicKeyCredential', { value: undefined, configurable: true });
-      } catch (e) {} })();
-      """
     static let requestHook = """
       (() => {
         const post = (url, headers, body) => { try { window.webkit.messageHandlers.signIn.postMessage(

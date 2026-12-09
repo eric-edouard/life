@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptCore
 import LifeAppWire
 import Testing
 
@@ -106,6 +107,48 @@ func aPublicHttpsPageIsAllowed(url: String) throws {
 ])
 func aLocalPlainOrCustomPageIsRefused(url: String) throws {
   #expect(!WebNavigationPolicy.isAllowed(try #require(URL(string: url))))
+}
+
+/// Regression case: `instagram-passkey-infinite-loading` — deleting `PublicKeyCredential` makes
+/// `'PublicKeyCredential' in window` false, and `publicKey` calls on `navigator.credentials` reject immediately with
+/// `NotSupportedError` while non-passkey credential calls still pass through.
+@Test func noPasskeysHidesPublicKeyCredentialAndRejectsWebAuthn() throws {
+  let ctx = try #require(JSContext())
+  ctx.evaluateScript(
+    """
+    var window = this;
+    function DOMException(message, name) { this.message = message; this.name = name; }
+    window.PublicKeyCredential = function PublicKeyCredential() {};
+    function CredentialsContainer() {}
+    CredentialsContainer.prototype.get = function (opts) { return Promise.resolve('orig-get:' + Boolean(opts && opts.password)); };
+    CredentialsContainer.prototype.create = function (opts) { return Promise.resolve('orig-create:' + Boolean(opts && opts.password)); };
+    var navigator = { credentials: new CredentialsContainer() };
+    """)
+  ctx.evaluateScript(WebNavigationPolicy.noPasskeys)
+  #expect(ctx.evaluateScript("'PublicKeyCredential' in window").toBool() == false)
+  #expect(ctx.evaluateScript("typeof window.PublicKeyCredential").toString() == "undefined")
+
+  var results: [String: String] = [:]
+  let record: @convention(block) (String, String) -> Void = { key, value in results[key] = value }
+  ctx.setObject(record, forKeyedSubscript: "_record" as NSString)
+  ctx.evaluateScript(
+    """
+    navigator.credentials.get({ publicKey: { challenge: [] } })
+      .then(() => _record('getPK', 'resolved'), (e) => _record('getPK', e.name));
+    navigator.credentials.create({ publicKey: { challenge: [] } })
+      .then(() => _record('createPK', 'resolved'), (e) => _record('createPK', e.name));
+    CredentialsContainer.prototype.get.call(navigator.credentials, { publicKey: { challenge: [] } })
+      .then(() => _record('protoGetPK', 'resolved'), (e) => _record('protoGetPK', e.name));
+    navigator.credentials.get({ password: true })
+      .then((v) => _record('getPassword', v), (e) => _record('getPassword', 'err:' + e.name));
+    navigator.credentials.create({ password: true })
+      .then((v) => _record('createPassword', v), (e) => _record('createPassword', 'err:' + e.name));
+    """)
+  #expect(results["getPK"] == "NotSupportedError")
+  #expect(results["createPK"] == "NotSupportedError")
+  #expect(results["protoGetPK"] == "NotSupportedError")
+  #expect(results["getPassword"] == "orig-get:true")
+  #expect(results["createPassword"] == "orig-create:true")
 }
 
 // MARK: - The sign-in's steps
