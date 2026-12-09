@@ -1,7 +1,7 @@
 import { basename } from "node:path";
-import { SECOND } from "../core/clock";
+import { clock, SECOND } from "../core/clock";
 import { onFileChange } from "../core/file-trigger";
-import { log } from "../core/log";
+import { log, logFileOf } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { sweepAskFiles } from "../desk-store/ask-files";
 import { TICK_STEP } from "../host/status/crash-card";
@@ -103,11 +103,14 @@ export function tickOnWrites(
 /** One step of the tick: its name (`desk.tick.<name>` in its error line), its run, and whether it guards the steps after it. */
 type TickStep = readonly [name: string, run: () => unknown, isGuard?: boolean];
 
-/** Each failing step's last error, so a step that throws every tick logs once (and once more when it recovers). */
+/**
+ * Each failing step's last error and its UTC log day, so a step that throws every tick logs once a day (the crash card
+ * reads only today's log) and once more when it recovers.
+ */
 const failing = new Map<string, string>();
 
 /**
- * Runs `steps` in order. One that throws is logged as a `run.error` of step `desk.tick.<name>` (once per step and error;
+ * Runs `steps` in order. One that throws is logged as a `run.error` of step `desk.tick.<name>` (once per step, error and day;
  * `desk.step_recovered` once it runs again; the crash card counts it), and the rest still run. A guard's failure ends
  * them instead and rejects (the helper crashes, as it always did): its later steps would undo what it guards.
  */
@@ -124,8 +127,9 @@ export async function runSteps(steps: readonly TickStep[]) {
         throw error;
       }
       const e = errorOf(error);
-      if (failing.get(name) !== e.error) {
-        failing.set(name, e.error);
+      const seen = `${logFileOf(clock().toISOString())} ${e.error}`;
+      if (failing.get(name) !== seen) {
+        failing.set(name, seen);
         log("run.error", {
           ...e,
           command: "desk",

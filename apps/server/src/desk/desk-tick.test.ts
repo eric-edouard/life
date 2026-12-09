@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { appendFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -125,4 +125,32 @@ test("desk-tick-step-throws: a step that throws is logged once and the rest stil
     ])
   ).rejects.toThrow("no store");
   expect(woken).toEqual([]);
+});
+
+test("desk-tick-step-fails-past-midnight: a step failing with the same error past UTC midnight logs once more, in the new day's log", async () => {
+  const errorsOn = (day: string) =>
+    logEvents<{ step: string }>(logFileOf(day), "run.error").filter(
+      (e) => e.step === `${TICK_STEP}test_midnight`
+    );
+  const steps = [
+    [
+      "test_midnight",
+      () => {
+        throw new Error("still broken");
+      },
+    ],
+  ] as const;
+  try {
+    setSystemTime(new Date("2031-05-01T23:59:00Z"));
+    await runSteps(steps);
+    await runSteps(steps);
+    setSystemTime(new Date("2031-05-02T00:01:00Z"));
+    await runSteps(steps);
+    await runSteps(steps);
+  } finally {
+    setSystemTime();
+  }
+  // The crash card reads only today's log: a persistent failure stays on it.
+  expect(errorsOn("2031-05-01")).toHaveLength(1);
+  expect(errorsOn("2031-05-02")).toHaveLength(1);
 });

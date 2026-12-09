@@ -295,7 +295,7 @@ test("the door: his words by the local key stream NDJSON lines then the answer; 
   ]);
   expect(await (await post({})).json()).toEqual({ done: true });
   expect(t.fake.kept).toEqual([ref]);
-  // His reaction is kept on the entry and starts no turn; Stop with nothing running says so.
+  // His reaction is kept on the entry and starts no turn; his keyed Stop with nothing running says so.
   expect(await (await post({ react: { entry: 1, with: "❤️" } })).json()).toEqual(
     { done: true }
   );
@@ -303,7 +303,7 @@ test("the door: his words by the local key stream NDJSON lines then the answer; 
     t.desk.db.query("select reactions from thread_entry where id = 1").get()
   ).toEqual({ reactions: expect.stringContaining('"by":"owner","with":"❤️"') });
   expect(t.fake.said).toHaveLength(1);
-  expect(await (await post({ stop: true })).json()).toEqual({
+  expect(await (await post({ key: "k-none", stop: true })).json()).toEqual({
     done: false,
     why: "Life is not answering anything now.",
   });
