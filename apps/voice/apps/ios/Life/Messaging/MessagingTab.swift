@@ -49,7 +49,8 @@ struct ChatListScreen: View {
         .motion(Motion.standard, value: list.rows.map(\.target))
         .motion(Motion.standard, value: life.isOutOfReach)
         .refreshable { await list.refresh() }
-        .task { if held == nil { await list.refresh() } }
+        // Each time the page shows: `ifNot` the version held, so the archived list (no poll keeps it) is never stale.
+        .task { await list.refresh() }
         .task(id: pictureIDs) {
             async let people: Void = life.parties.pictures.want(pictureIDs.people)
             async let chats: Void = life.messaging.chatPictures.want(pictureIDs.chats)
@@ -169,7 +170,7 @@ private struct ChatRowCell: View {
             time: chatRowTimeOf(row.last.at, now: list.now, calendar: .autoupdatingCurrent), preview: row.previewLine,
             previewMark: previewMark, unread: list.unread(of: row), isMarkedUnread: marks.markedUnread,
             typing: typing, draft: row.draft?.preview, isPinned: marks.pinned != nil, isMuted: isMuted,
-            failure: failure
+            failure: failure, more: more
         )
         // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
         .environment(isOwnPicture ? life.messaging.chatPictures : life.parties.pictures)
@@ -242,6 +243,12 @@ private struct ChatRowCell: View {
     }
 
     private var isOwnPicture: Bool { !row.pictureIDs.chat.isEmpty }
+
+    /// A group's members past the faces Life sent.
+    private var more: Int {
+        if case .stack(_, let more) = row.picture { return more }
+        return 0
+    }
 
     private var faces: [ChatFace] {
         switch row.picture {

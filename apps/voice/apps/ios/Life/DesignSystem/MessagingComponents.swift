@@ -93,6 +93,8 @@ struct ChatListRow: View {
     var isMuted = false
     /// Why the last mark he tapped did not hold ("Not archived: your Mac isn't answering").
     var failure: String?
+    /// A group's members past the faces Life sent (its `more`).
+    var more = 0
 
     private var isUnread: Bool { unread > 0 || isMarkedUnread }
     /// What new looks like here: `ai`, grey on a muted chat (it asks nothing of him).
@@ -134,12 +136,23 @@ struct ChatListRow: View {
             if faces.count > 1 {
                 // A group with no picture of its own: two members, one up-left and one down-right, in a person's square.
                 let small = slot * 0.68
+                // The rest ("+N") on the empty corner opposite the network's mark, on a ring of the page's ground.
                 ZStack {
                     Face(name: faces[0].name, pictureID: faces[0].pictureID, size: small)
                         .cutUnder(size: small, at: CGSize(width: slot - small, height: slot - small))
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     Face(name: faces[1].name, pictureID: faces[1].pictureID, size: small)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    if rest > 0 {
+                        Text("+\(rest)").font(.metaStrong).monospacedDigit().foregroundStyle(Palette.muted)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                            .padding(.horizontal, Metrics.Spacing.xs)
+                            .frame(minWidth: Metrics.Chat.badge + Metrics.Spacing.xs, minHeight: Metrics.Chat.badge)
+                            .background(Palette.tint, in: .capsule)
+                            .padding(Metrics.Spacing.xs / 2).background(Palette.bg, in: .capsule)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                            .offset(x: Metrics.Spacing.xs, y: -Metrics.Spacing.xs / 2)
+                    }
                 }
             } else if let face = faces.first {
                 Face(name: face.name, pictureID: face.pictureID, size: slot)
@@ -215,10 +228,13 @@ struct ChatListRow: View {
         .motion(Motion.rise, value: isMarkedUnread)
     }
 
+    /// The members past the two faces drawn.
+    private var rest: Int { faces.count > 1 ? faces.count - 2 + more : 0 }
+
     private var accessibilityWords: String {
         let second = failure ?? typing ?? draft.map { "Draft: \($0)" } ?? preview
         let marks = [
-            isPinned ? "Pinned" : nil, isMuted ? "Muted" : nil,
+            rest > 0 ? "\(faces.count + more) people" : nil, isPinned ? "Pinned" : nil, isMuted ? "Muted" : nil,
             unread > 0 ? "\(unread) unread" : isMarkedUnread ? "Unread" : nil,
             networks.isEmpty ? nil : networks.map(Channel.name).formatted(.list(type: .and)),
         ]
@@ -237,6 +253,8 @@ struct ChatPageHead: View {
     let subline: String
     /// The chat's networks: one, or a merged chat's.
     var networks: [String] = []
+    /// A group's members past `faces` (its `more`), counted in the stack's "+N".
+    var more = 0
     var isTyping = false
     /// Where the chat opens in its app; nil: no app on the phone takes it.
     var open: ChatOpen?
@@ -246,7 +264,7 @@ struct ChatPageHead: View {
         Button(action: openInfo) {
             HStack(spacing: Metrics.Spacing.s) {
                 if faces.count > 1 {
-                    StackedFaces(faces: faces, size: Metrics.Chat.headFace)
+                    StackedFaces(faces: faces, size: Metrics.Chat.headFace, more: more)
                 } else if let face = faces.first {
                     Face(name: face.name, pictureID: face.pictureID, size: Metrics.Chat.headFace)
                 }

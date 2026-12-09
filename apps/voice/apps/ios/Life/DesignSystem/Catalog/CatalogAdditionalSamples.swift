@@ -427,7 +427,8 @@
                             time: "Mon", preview: "You: thanks!", draft: "8 works for me")
                         ChatListRow(
                             faces: group, networks: ["whatsapp"], name: "Building 4B", time: "Sun",
-                            preview: "Noor: the lift is fixed", previewMark: .photo, unread: 24, isMuted: true)
+                            preview: "Noor: the lift is fixed", previewMark: .photo, unread: 24, isMuted: true,
+                            more: 18)
                         ChatListRow(
                             faces: [ana], networks: ["instagram"], name: "Lena Moreau", time: "1 Dec",
                             preview: "Voice message", previewMark: .wave, isMarkedUnread: true)
@@ -456,7 +457,7 @@
                                     name: isTyping ? "Lena Moreau" : "Climbing Sundays",
                                     subline: isTyping ? "WhatsApp" : "Telegram · Lena, Sara and 3 more",
                                     networks: isTyping ? ["whatsapp", "imessage"] : ["telegram"],
-                                    isTyping: isTyping,
+                                    more: isTyping ? 0 : 3, isTyping: isTyping,
                                     open: isTyping ? Self.whatsApp : Self.telegram))
                         }
                         .frame(height: Metrics.listRow * 3)

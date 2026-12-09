@@ -70,10 +70,12 @@ final class FakeClock: Sendable {
 
 /// `read_chat_list`'s fixture with one row per key (its row under `chat:whatsapp|<key>`), and these counts.
 func listText(
-    _ keys: [String], earlier: String? = nil, version: String = "v1", unreadChats: Int = 0, archivedCount: Int = 0
+    _ keys: [String], earlier: String? = nil, version: String = "v1", unreadChats: Int = 0, archivedCount: Int = 0,
+    isArchived: Bool = false
 ) throws -> String {
+    let fixture = isArchived ? "life/read_chat_list_archived.json" : "life/read_chat_list.json"
     var list = try #require(
-        try JSONSerialization.jsonObject(with: Data(wireText("life/read_chat_list.json").utf8)) as? [String: Any])
+        try JSONSerialization.jsonObject(with: Data(wireText(fixture).utf8)) as? [String: Any])
     let row = try #require((list["chats"] as? [[String: Any]])?.first)
     list["chats"] = keys.map { key in
         var chat = row
@@ -227,6 +229,20 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     #expect(store.archived.rows.first?.name == "Dinner club")
 }
 
+/// The archived page read again each time it opens: a chat archived since it last showed is on it.
+@Test @MainActor func theArchivedPageOpenedAgainShowsAChatArchivedSince() async throws {
+    let life = FakeLife()
+    let (before, after) = (
+        try listText(["a"], version: "v1", isArchived: true), try listText(["a", "x"], version: "v2", isArchived: true)
+    )
+    life.listed = { ask in ask.ifNot == nil ? before : after }
+    let archived = messaging(life).archived
+    await archived.refresh()  // first open
+    await archived.refresh()  // opened again, after he archived x
+    #expect(life.listAsks.withLock { $0.map(\.ifNot) } == [nil, "v1"])
+    #expect(archived.rows.map(\.name) == ["Chat a", "Chat x"])
+}
+
 @Test @MainActor func noMessagingSourceIsAnEmptyNetworkReach() async throws {
     let life = FakeLife()
     life.listed = { _ in try wireText("life/read_chat_list_no_source.json") }
@@ -260,8 +276,13 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     #expect(life.listAsks.withLock { $0.last } == ChatListAsk(ifNot: nil, merged: false))
     #expect(list.rows.first?.ref != nil)
 
-    // The setting kept on the phone is the shape of the first read, the archived list's too.
-    let kept = MessagingStore(api: life, generation: PairingGeneration(), rows: .person, now: { epoch })
+    // The setting kept on the phone is the shape the app starts in, the archived list's too.
+    let defaults = try #require(UserDefaults(suiteName: "merged-rows-setting"))
+    defer { defaults.removePersistentDomain(forName: "merged-rows-setting") }
+    #expect(MessagingRows.kept(in: defaults) == .chat)
+    defaults.set(MessagingRows.person.rawValue, forKey: MessagingRows.key)
+    let kept = MessagingStore(
+        api: life, generation: PairingGeneration(), rows: .kept(in: defaults), now: { epoch })
     await kept.list.refresh()
     await kept.archived.refresh()
     #expect(life.listAsks.withLock { $0.suffix(2).map(\.merged) } == [true, true])

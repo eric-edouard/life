@@ -110,7 +110,7 @@ final class LifeStore {
         self.api = api
         parties = PartyBook(pictures: PictureCache(directory: pictures, api: api), generation: PairingGeneration())
         flights = ReadFlights(generation: parties.generation)
-        messaging = MessagingStore(api: api, generation: parties.generation, now: now)
+        messaging = MessagingStore(api: api, generation: parties.generation, rows: .kept(), now: now)
         linkFetches = ReadFanout(flights: flights, generation: parties.generation)
         matterFetches = ReadFanout(flights: flights, generation: parties.generation)
         runner = LifeActions(api: api, now: now)

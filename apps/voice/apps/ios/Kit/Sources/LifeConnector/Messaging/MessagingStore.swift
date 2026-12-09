@@ -8,7 +8,7 @@ import Observation
 @MainActor @Observable
 public final class MessagingStore {
     public let list: ChatListStore
-    /// `.archivedChats`' list (`read_chat_list {archived: true}`), read when that page opens.
+    /// `.archivedChats`' list (`read_chat_list {archived: true}`), read each time that page opens.
     public let archived: ChatListStore
     public let search: ChatSearchStore
     /// Group chats' own pictures, held in memory only (S1); people's faces keep the app's `PictureCache`.

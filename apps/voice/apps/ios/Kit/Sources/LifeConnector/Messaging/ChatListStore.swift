@@ -8,6 +8,11 @@ public enum MessagingRows: String, Sendable, CaseIterable {
 
     /// Where the phone keeps it (`@AppStorage`).
     public static let key = "messaging.rows"
+
+    /// The choice kept in `defaults` (`@AppStorage`'s store), the shape the app starts in; unset: one row per chat.
+    public static func kept(in defaults: UserDefaults = .standard) -> MessagingRows {
+        defaults.string(forKey: key).flatMap(MessagingRows.init(rawValue:)) ?? .chat
+    }
 }
 
 extension ChatRow {
