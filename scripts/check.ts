@@ -31,17 +31,6 @@ const landing =
 const fullFlag = process.argv.includes("--full");
 const full = landing || fullFlag;
 const spmCache = join(homedir(), "Library/Caches/life-spm");
-if (!process.env.HEAVY_HELD) {
-  // Keep landing coverage when an already-passed tree queues in light, even if it changes while waiting.
-  process.env.LIFE_CHECK_LANDING = landing ? "1" : "";
-  await inHeavyLane(
-    checkLaneOf(".", {
-      full: fullFlag,
-      landing,
-      unlessPassed: process.argv.includes("--unless-passed"),
-    })
-  );
-}
 
 const voice = "apps/voice";
 const ios = `${voice}/apps/ios`;
@@ -138,6 +127,48 @@ let steps: Record<string, string[]> = {
   ],
   "voice test": voiceTestStep(),
 };
+
+// Before queueing: lint and types on the diff (about 10 s, outside the lane), so a trivial error fails at once instead
+// of after minutes in the queue (10 Dec: 24 of 50 failed landings died within 30 s, after queueing). Not for an
+// already-passed tree, which takes the light lane.
+if (!process.env.HEAVY_HELD) {
+  const lane = checkLaneOf(".", {
+    full: fullFlag,
+    landing,
+    unlessPassed: process.argv.includes("--unless-passed"),
+  });
+  if (lane !== "light") {
+    const { baseRef, changed } = readCheckChanges(".");
+    if (changed) {
+      // A diff too broad to scope (a dependency, a config) lints and types everything.
+      const quickScope = scopeOf(changed);
+      const quick = quickScope
+        ? scopedSteps(steps, changed, quickScope, {
+            baseRef,
+            isPresent: existsSync,
+            live: [],
+            testRoots: TEST_ROOTS,
+            testStep,
+            voiceTestStep,
+          })
+        : steps;
+      for (const name of ["biome", "types", "design types"]) {
+        const cmd = quick[name];
+        if (
+          cmd &&
+          Bun.spawnSync(cmd, { stdio: ["ignore", "inherit", "inherit"] })
+            .exitCode !== 0
+        ) {
+          console.error(`✗ preflight ${name} failed: fix it before queueing.`);
+          process.exit(1);
+        }
+      }
+    }
+  }
+  // Keep landing coverage when an already-passed tree queues in light, even if it changes while waiting.
+  process.env.LIFE_CHECK_LANDING = landing ? "1" : "";
+  await inHeavyLane(lane);
+}
 
 const xcodebuild = [
   "sh",
@@ -257,9 +288,9 @@ if (full && changedTests.length > 0) {
     ...changedTests.filter((f) => addedTests.has(f)),
   ];
 }
-// the matter eval spends model calls (about a minute): only for a diff touching the observer, its filter or their
-// prompts, never in `LIVE` (a tree that passed does not run it again).
-if (files.some((f) => MATTER_EVAL_READS.test(f))) {
+// the matter eval spends model calls (about a minute): only on a branch push touching the observer, its filter or their
+// prompts; never on a landing (its live model calls timed out 4 landing retries of #2801), never in `LIVE`.
+if (!landing && files.some((f) => MATTER_EVAL_READS.test(f))) {
   steps["attention eval"] = ["bun", "scripts/eval-matters.ts", "--check"];
 }
 const why = swiftSkipReason({
