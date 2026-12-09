@@ -483,7 +483,7 @@ test("places: each stay lists the conversations recorded during it", async () =>
   ]);
 });
 
-test("with the actions output off, the connector offers no Reminders tool", async () => {
+test("with the to-do list off, the connector offers no Reminders tool", async () => {
   const on = settings().todoList;
   setSettings({ todoList: null });
   try {

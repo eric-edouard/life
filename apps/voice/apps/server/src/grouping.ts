@@ -1,4 +1,4 @@
-// Grouping on the server (rebuild P4), ported from the phone's old Segmentation.swift, run per
+// Grouping on the server (docs/timeline.md), ported from the phone's old Segmentation.swift, run per
 // source from the timeline facts the phone sends (PUT /sources/{id}/timeline), the words, Mac
 // dictation and owner edits. Forward-only: a change marks its range dirty on the
 // source, and a run regroups from the last boundary before it to the first closed conversation

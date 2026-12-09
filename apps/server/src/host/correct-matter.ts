@@ -492,13 +492,6 @@ async function reopenMatter(
   ];
 }
 
-/**
- * `outdated`: the matter is done, or with `outcome` `dropped` won't be done (his Drop), and every step still open, or
- * ended only by a link (until his word, as on a Looks done matter), closes (`endByHisWord`). `matter-direction` (his goal or next step), `matter-important` (his mark, on or off),
- * `matter-icon` (his icon, or null: Life picks again) and `matter-project` (a project of his directory): pinned to
- * every step the matter holds; the line written is the new state. Returns what was written, reporting its plan and steps
- * (`report`, `mcp-tool.ts`): one per to-do item ticked (removed when dropped), then `recorded`.
- */
 /** His pin in the matter log too, where it holds the matter (refused, nothing written, where it doesn't). */
 function pinInLog(matterId: string, said: Record<string, unknown>) {
   const pin = pinOfCorrection(said);
@@ -513,6 +506,13 @@ function pinInLog(matterId: string, said: Record<string, unknown>) {
   }
 }
 
+/**
+ * `outdated`: the matter is done, or with `outcome` `dropped` won't be done (his Drop), and every step still open, or
+ * ended only by a link (until his word, as on a Looks done matter), closes (`endByHisWord`). `matter-direction` (his goal or next step), `matter-important` (his mark, on or off),
+ * `matter-icon` (his icon, or null: Life picks again) and `matter-project` (a project of his directory): pinned to
+ * every step the matter holds; the line written is the new state. Returns what was written, reporting its plan and steps
+ * (`report`, `mcp-tool.ts`): one per to-do item ticked (removed when dropped), then `recorded`.
+ */
 export async function correctMatter(
   correction: Record<string, unknown>,
   report: ToolCall["report"] = () => undefined
