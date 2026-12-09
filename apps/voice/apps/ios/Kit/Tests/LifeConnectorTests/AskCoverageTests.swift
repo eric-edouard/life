@@ -155,6 +155,21 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     #expect(outdated.closed?.added == nil && AnswerOutcome.of(closed: outdated.closed, asked: outdated.asked) == nil)
 }
 
+/// Regression settled-apify-run-not-running (#2762): a card whose paid run was started read "Running" forever, the
+/// stored run winning over Life's read that its turn on the answer had ended.
+@Test func settledApifyRunNotRunning() throws {
+    let text = try wireText("life/read_thread_closed_outcomes.json").replacing(
+        /"added": \{[^}]*\},/, with: "")
+    func ask(_ state: String) throws -> ThreadAsk {
+        let json = text.replacingOccurrences(of: #""state": "settled""#, with: #""state": "\#(state)""#)
+        return try #require(JSONDecoder.wire.decode(ThreadRead.self, from: Data(json.utf8)).asks.first)
+    }
+    let running = AnswerOutcome(state: .running, line: "Running")
+    #expect(AnswerOutcome.shown(live: nil, ask: try ask("settled")) == nil)
+    #expect(AnswerOutcome.shown(live: running, ask: try ask("settled")) == nil)
+    #expect(AnswerOutcome.shown(live: nil, ask: try ask("under_way")) == running)
+}
+
 /// Regression closed-card-ignores-stale-done-seen: a withdrawn card kept the not_found or maybe it had when it was
 /// withdrawn, so its page read "Not seen yet. I look again" instead of why it was withdrawn.
 @Test func closedCardIgnoresStaleDoneSeen() throws {

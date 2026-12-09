@@ -640,7 +640,8 @@ private func wireEntry(
     let id = try #require(thread.entries.first?.id)
     try await until { thread.live[id]?.words.count == 4 }
     #expect(thread.live[id]?.words.filter { !$0.isEmpty } == ["Here are your choices."])
-    // Words, blocks and steps change the ask's own live answer, never `live` itself (one row redraws, not all).
+    // Regression thread-row-redraws-alone (#2354): words, blocks and steps change the ask's own live answer, never
+    // `live` itself (one row redraws, not all).
     let answering = try #require(thread.live[id])
     hold.finish()
     try await until { thread.live[id]?.isPastStep == true }
