@@ -15,8 +15,10 @@ import { isMailerHandle } from "../units";
 import {
   isEnded,
   type MatterRecords,
+  type MatterStepNow,
   matterReadingsOf,
   ownerStepsOf,
+  statusOf,
 } from "./matter-steps";
 import type { MatterView } from "./matters";
 
@@ -770,4 +772,26 @@ test("stack-4-old-dates-over-fresh: a matter whose next step is an open decision
     }
   );
   expect(ranked.map((v) => v.id)).toEqual(["asked", "marked", "plain"]);
+});
+
+// Regression case: matter-event-due-on-local-day: a step he owes is late from his local day after its due, never UTC's:
+// `today` is his day (`dayNow`), and a step's date is compared with it, never with an instant.
+test("matter-event-due-on-local-day: a step due on 9 Dec is late on his 10 Dec, not before", () => {
+  const step: MatterStepNow = {
+    at: "2026-12-01T10:00:00Z",
+    day: "2026-12-01",
+    kind: "to_do",
+    quote: "Send the landlord the inventory",
+    ref: "obs_00000000d001",
+    text: "Send the landlord the inventory",
+    when: "2026-12-09",
+  };
+  const v = {
+    open: true,
+    openSteps: [step],
+    since: "2026-12-01",
+    steps: [step],
+  };
+  expect(statusOf(v, "2026-12-10")).toBe("stuck");
+  expect(statusOf(v, "2026-12-09")).toBe("moving");
 });
