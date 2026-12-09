@@ -327,7 +327,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.usernotifications.content-extension
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationViewController
           NSExtensionAttributes:
-            UNNotificationExtensionCategory: [life.decision, life.decision.send, life.suggestion, life.suggestion.send]
+            UNNotificationExtensionCategory: [life.decision, life.decision.send, life.decision.who, life.suggestion, life.suggestion.send]
             UNNotificationExtensionDefaultContentHidden: true
             UNNotificationExtensionInitialContentSizeRatio: 0.35
             # The chat's head, copy buttons and links are interactive right inside the expanded notification.

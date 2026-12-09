@@ -123,8 +123,8 @@ private func ask(_ life: FakeLife, kept: DraftReadyNotification.Kept? = shown, c
     -> SuggestionNotificationAnswer.Asked
 {
     await SuggestionNotificationAnswer.ask(
-        pushId: "push_9", kept: kept, life: origin.absoluteString, client: client, pairedWith: origin, clientID: "c1",
-        api: life)
+        pushId: "push_9", kept: kept, stamp: PairingStamp(life: origin.absoluteString, client: client),
+        pairedWith: PairedLife(origin: origin, clientID: "c1"), api: life)
 }
 
 @Test func sendAsksATypedCardFromTheSuggestion() async throws {

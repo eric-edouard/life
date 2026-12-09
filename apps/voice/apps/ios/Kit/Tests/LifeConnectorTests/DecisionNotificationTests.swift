@@ -29,6 +29,19 @@ func decisionJSON(
     #expect(note.card.contains(#""ref":"dec_0123456789abcdef""#))
 }
 
+/// Regression case `ios-who-notification-no-later`: a card about who someone is uses `whoCategory` (no Later or
+/// Reply… on the Watch or collapsed notification), omits Later in expanded actions, and refuses `later` in `answer`.
+@Test func aboutWhoCardNeverOffersOrAcceptsLaterFromNotification() throws {
+    let raw =
+        #"{"ref":"dec_who","pushId":"1111222233334444","group":"name","title":"Who is Alex?","question":"Who is Alex?","asker":"life","options":[{"id":"yes","label":"Yes"}],"clips":[],"likelyPeople":[],"links":[]}"#
+    let note = try #require(DecisionNotification.of(pushId: "1111222233334444", inbox: inbox([raw])))
+    #expect(note.category == DecisionNotification.whoCategory)
+    let decision = try #require(DecisionNotification.decision(raw))
+    #expect(decision.isAboutWho)
+    #expect(!DecisionNotification.actions(decision).contains { $0.identifier == DecisionNotification.later })
+    #expect(DecisionNotification.answer(DecisionNotification.later, typed: nil, to: decision) == nil)
+}
+
 @Test func aDraftShowsWhoItGoesToAndItsWords() throws {
     let draft = #","draft":{"to":"Maya","text":"Thursday works, 8 pm at Lupa?"}"#
     let note = try #require(
@@ -222,7 +235,7 @@ private let drafted = decisionJSON(
     let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
     let origin = testURL("https://\(a)")
     let read = await DecisionNotification.read(pushId: "push-1", pairedWith: origin) {
-        try await api.readInbox(pushId: "push-1", at: $0)
+        try await api.readInbox(pushId: "push-1", for: PairedLife(origin: $0))
     }
     #expect(read?.life == origin && read?.card.title.isEmpty == false)
     // The badge a notification carries is the read's own count of what blocks, never a push's: the fixture's `now`.
@@ -230,7 +243,7 @@ private let drafted = decisionJSON(
     // Paired with B between the push and its read: the read refuses rather than reading B under A's name.
     store.save(credentials(host: b, access: "access-b"))
     let crossed = await DecisionNotification.read(pushId: "push-1", pairedWith: origin) {
-        try await api.readInbox(pushId: "push-1", at: $0)
+        try await api.readInbox(pushId: "push-1", for: PairedLife(origin: $0))
     }
     #expect(crossed == nil && !Stub.requested(b))
 }
@@ -473,17 +486,14 @@ private let drafted = decisionJSON(
     #expect(decodedRef == "msg:chat#42")
     #expect(decodedLife == originA)
     #expect(decodedClient == "client-a")
-    #expect(
-        DecisionNotification.isOf(
-            life: decodedLife, client: decodedClient, pairedWith: URL(string: originA), clientID: "client-a"))
+    let stamp = PairingStamp(life: decodedLife, client: decodedClient)
+    #expect(stamp.matches(origin: URL(string: originA), clientID: "client-a"))
     // Two Mac Link Macs sharing the same loopback URL but different clientIDs never cross-route.
+    #expect(!stamp.matches(origin: URL(string: originA), clientID: "client-b"))
+    #expect(!stamp.matches(origin: URL(string: "https://b.invalid"), clientID: "client-a"))
+    // Partial stamp (origin without client) is mismatched whenever the active pairing holds a clientID.
     #expect(
-        !DecisionNotification.isOf(
-            life: decodedLife, client: decodedClient, pairedWith: URL(string: originA), clientID: "client-b"))
-    #expect(
-        !DecisionNotification.isOf(
-            life: decodedLife, client: decodedClient, pairedWith: URL(string: "https://b.invalid"), clientID: "client-a"
-        ))
+        PairingStamp(life: decodedLife, client: nil).isMismatched(origin: URL(string: originA), clientID: "client-a"))
     #expect(LifeRefPage(decodedRef) == .evidence)
     #expect(LifeRefPage("person:maya") == .profile)
     #expect(LifeRefPage("person:maya/now") == .profile)
@@ -684,7 +694,7 @@ private let drafted = decisionJSON(
         asked += 1
         return await flights.runChecked("fetch-msg:1") {
             view.apply(.started)
-            guard let answer = await generation.answer({ try await life.fetch("msg:1", at: nil, clientID: nil) })
+            guard let answer = await generation.answer({ try await life.fetch("msg:1", for: nil) })
             else { return .stalePairing }
             do {
                 view.apply(.succeeded(LifeLinkRead(try answer.get(), ref: "msg:1"), now))

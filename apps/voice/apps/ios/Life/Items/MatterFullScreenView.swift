@@ -280,17 +280,12 @@ struct MatterFullScreenView: View {
 
     private func reread() async {
         guard life.asks.pairing == presentation.pairing else { return }
-        if let origin = presentation.origin, !DecisionNotification.isOf(life: origin, pairedWith: life.pairedOrigin) {
+        guard !PairingStamp(life: presentation.origin, client: presentation.client).isMismatched(life.pairedLife) else {
             return
         }
-        if let client = presentation.client,
-            !DecisionNotification.isOf(
-                life: presentation.origin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID)
-        {
-            return
+        let target = presentation.origin.flatMap(URL.init(string:)).map {
+            PairedLife(origin: $0, clientID: presentation.client)
         }
-        await life.refreshMatter(
-            presentation.matterId, at: presentation.origin.flatMap(URL.init(string:)), clientID: presentation.client
-        )
+        await life.refreshMatter(presentation.matterId, for: target)
     }
 }

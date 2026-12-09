@@ -259,21 +259,21 @@ public enum LifeLinkRead: Sendable, Equatable {
         }
     }
 
-    /// Resolves `ref` for a full-screen overlay: checks issuing `origin` and `pairing` before and after every `await`,
+    /// Resolves `ref` for a full-screen overlay: checks issuing `stamp` and `pairing` before and after every `await`,
     /// skips inbox refresh for known evidence, never fetches a missing card (`dec_…`), preserves the pass's exact
     /// failure reason (`.unreachable` vs `.failed(reason)`) instead of falsely claiming "Already handled", and never
     /// sends a fetch to a newer pairing.
     @MainActor public static func resolve(
         ref: String,
         isEvidence: Bool,
-        origin: String?,
-        pairedOrigin: () -> URL?,
+        stamp: PairingStamp,
+        pairedLife: () -> PairedLife?,
         pairing: () -> Int,
         hasAsk: (String) -> Bool,
         refresh: () async -> ReadOutcome,
         fetch: (String) async -> Bool
     ) async -> Resolution {
-        if let origin, !DecisionNotification.isOf(life: origin, pairedWith: pairedOrigin()) {
+        if stamp.isMismatched(pairedLife()) {
             return .notFound
         }
         let startPairing = pairing()
@@ -285,7 +285,7 @@ public enum LifeLinkRead: Sendable, Equatable {
         if hasAsk(ref) { return .ask(ref) }
         let outcome = await refresh()
         guard !Task.isCancelled, pairing() == startPairing else { return .stalePairing }
-        if let origin, !DecisionNotification.isOf(life: origin, pairedWith: pairedOrigin()) {
+        if stamp.isMismatched(pairedLife()) {
             return .notFound
         }
         if hasAsk(ref) { return .ask(ref) }

@@ -47,7 +47,56 @@ public struct PairedLife: Sendable, Equatable {
     public let clientID: String?
     public let generation: Int
 
-    public init(origin: URL, clientID: String? = nil, generation: Int) {
+    public init(origin: URL, clientID: String? = nil, generation: Int = 0) {
         (self.origin, self.clientID, self.generation) = (origin, clientID, generation)
+    }
+
+    public init(_ endpoint: LifeEndpoint, generation: Int = 0) {
+        self.init(origin: endpoint.origin, clientID: endpoint.clientID, generation: generation)
+    }
+}
+
+/// The `(life, client)` pairing stamp carried by a notification or deep link, checked in one place against the active
+/// pairing (`PairedLife` or `(origin, clientID)`).
+public struct PairingStamp: Sendable, Equatable {
+    public let life: String?
+    public let client: String?
+
+    public init(life: String? = nil, client: String? = nil) {
+        (self.life, self.client) = (life, client)
+    }
+
+    /// True when the stamp explicitly names a pairing (`life` and non-empty `client`) that matches `(origin, clientID)`.
+    public func matches(origin: URL?, clientID: String?) -> Bool {
+        guard let life, !life.isEmpty, let origin, life == origin.absoluteString,
+            let client, !client.isEmpty, let clientID, !clientID.isEmpty
+        else { return false }
+        return client == clientID
+    }
+
+    /// True when the stamp explicitly names `paired` (exact origin and exact non-empty `clientID`).
+    public func matches(_ paired: PairedLife?) -> Bool {
+        matches(origin: paired?.origin, clientID: paired?.clientID)
+    }
+
+    /// True when a stamp is present (`life` or `client` is non-empty) and disagrees with the active pairing:
+    /// - an absent stamp (both nil/empty) is not mismatched;
+    /// - when the active pairing has a `clientID`, a partial stamp (missing `life` or `client`) is mismatched;
+    /// - when the active pairing has no `clientID` (legacy/tests), only the origin (and `unpaired`) is checked.
+    public func isMismatched(origin: URL?, clientID: String?) -> Bool {
+        if client == DecisionNotification.unpairedStamp { return true }
+        let hasLife = life.map { !$0.isEmpty } ?? false
+        let hasClient = client.map { !$0.isEmpty } ?? false
+        guard hasLife || hasClient else { return false }
+        guard let origin else { return true }
+        if let clientID, !clientID.isEmpty {
+            return !matches(origin: origin, clientID: clientID)
+        }
+        return hasLife && life != origin.absoluteString
+    }
+
+    /// True when a stamp is present and disagrees with `paired`.
+    public func isMismatched(_ paired: PairedLife?) -> Bool {
+        isMismatched(origin: paired?.origin, clientID: paired?.clientID)
     }
 }

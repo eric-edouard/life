@@ -157,8 +157,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         capture.notifier.canOpenAppointment = { [weak self] origin, client in
             guard let self else { return false }
-            return DecisionNotification.isOf(
-                life: origin, client: client, pairedWith: self.life.pairedOrigin, clientID: self.life.pairedClientID)
+            return PairingStamp(life: origin, client: client).matches(self.life.pairedLife)
         }
         let sync = sync
         AppDependencyManager.shared.add(dependency: sync)

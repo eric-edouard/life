@@ -331,9 +331,7 @@ public final class ThreadAsks {
         pushId: String, kept: String?, origin: String?, client: String? = nil,
         pairedWith: URL?, clientID: String? = nil, at: Date, clearNaming: Bool = true
     ) -> ThreadAsk? {
-        if DecisionNotification.isMismatchedStamp(
-            life: origin, client: client, pairedWith: pairedWith, clientID: clientID)
-        {
+        if PairingStamp(life: origin, client: client).isMismatched(origin: pairedWith, clientID: clientID) {
             return nil
         }
         if clearNaming, let naming, ask(naming)?.decision?.pushId != pushId { self.naming = nil }

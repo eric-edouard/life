@@ -28,11 +28,11 @@ public struct MCPClient: Sendable {
 
     /// The tool's answer text (JSON, as the tool wrote it). `onProgress` gets each progress message of the stream. `answerKey`
     /// is the one key of one tap of his, the same on every repeat of it: Life then answers a repeat with the first answer's result.
-    /// `origin`: the Life the call was decided for (`PairedLife`); it goes there with that Life's bearer or not at all.
+    /// `target`: the Life the call was decided for (`PairedLife`); it goes there with that Life's bearer or not at all.
     /// Nil: the Life paired now.
     public func call(
         _ tool: String, _ arguments: some Encodable & Sendable = [String: String](), answerKey: String? = nil,
-        at origin: URL? = nil, clientID: String? = nil, onProgress: (@Sendable (Data) -> Void)? = nil
+        for target: PairedLife? = nil, onProgress: (@Sendable (Data) -> Void)? = nil
     ) async throws -> String {
         let token = onProgress == nil ? nil : UUID().uuidString
         do {
@@ -41,7 +41,7 @@ public struct MCPClient: Sendable {
                     method: "tools/call", name: tool, arguments: arguments, progressToken: token,
                     answerKey: answerKey),
                 timeout: onProgress == nil ? Self.readTimeoutSeconds : Self.actionIdleTimeoutSeconds,
-                at: origin, clientID: clientID, onProgress: onProgress)
+                for: target, onProgress: onProgress)
         } catch {
             // A call with no progress streamed is recorded here, whatever the tool (`life.call.failed`); one that acts
             // streams its steps, so its failure is its `life.action`'s, and recording both would count one twice.
@@ -61,7 +61,7 @@ public struct MCPClient: Sendable {
         return try await attempt(
             Envelope(
                 method: "events/poll", name: name, arguments: [String: String](), cursor: cursor, wait: milliseconds),
-            timeout: Double(milliseconds) / 1000 + Self.pollMarginSeconds, at: nil, clientID: nil, onProgress: nil)
+            timeout: Double(milliseconds) / 1000 + Self.pollMarginSeconds, for: nil, onProgress: nil)
     }
 
     /// How long past its `wait` a held poll may take before the Mac counts as out of reach.
@@ -70,12 +70,12 @@ public struct MCPClient: Sendable {
     /// One JSON-RPC request (`tools/call` or `events/poll`) to `/mcp`, with the pairing's bearer, again once with a
     /// fresh one after a 401: the one request path of every connector call.
     private func attempt(
-        _ envelope: Envelope<some Encodable>, timeout: TimeInterval, at origin: URL?, clientID: String?,
+        _ envelope: Envelope<some Encodable>, timeout: TimeInterval, for target: PairedLife?,
         onProgress: (@Sendable (Data) -> Void)?
     ) async throws -> String {
         let body = try JSONEncoder().encode(envelope)
         // One pairing for the whole call, its retry included: its URL, clientID and bearer, never a later pairing's.
-        let pairing = try await session.pairing(at: origin, clientID: clientID)
+        let pairing = try await session.pairing(for: target)
         let url = pairing.origin.appending(path: "mcp")
         var bearer = try await session.bearer(of: pairing)
         for attempt in 0...1 {
@@ -105,12 +105,12 @@ public struct MCPClient: Sendable {
 
     private struct Unauthorized: Error {}
 
-    /// Keeps a photo's or file's bytes on Life's Mac (`POST /files`, the raw bytes), bound to `(origin, clientID)` when
+    /// Keeps a photo's or file's bytes on Life's Mac (`POST /files`, the raw bytes), bound to `target` when
     /// provided: Life's id for them.
-    func uploadFile(_ data: Data, type: String, at origin: URL? = nil, clientID: String? = nil) async throws -> String {
+    func uploadFile(_ data: Data, type: String, for target: PairedLife? = nil) async throws -> String {
         // A photo takes longer than a read to go over a slow link.
         let data = try await files(
-            method: "POST", path: "files", body: data, type: type, timeout: 60, at: origin, clientID: clientID)
+            method: "POST", path: "files", body: data, type: type, timeout: 60, for: target)
         struct Kept: Decodable { let id: String }
         guard let kept = try? JSONDecoder().decode(Kept.self, from: data) else {
             throw MCPError.failed("Life's answer holds no file.")
@@ -118,16 +118,16 @@ public struct MCPClient: Sendable {
         return kept.id
     }
 
-    /// A file's bytes (`GET /files/<id>`), bound to `(origin, clientID)` when provided, while an entry of his thread
+    /// A file's bytes (`GET /files/<id>`), bound to `target` when provided, while an entry of his thread
     /// shows it.
-    func readFile(_ id: String, at origin: URL? = nil, clientID: String? = nil) async throws -> Data {
-        try await files(method: "GET", path: "files/\(id)", body: nil, type: nil, at: origin, clientID: clientID)
+    func readFile(_ id: String, for target: PairedLife? = nil) async throws -> Data {
+        try await files(method: "GET", path: "files/\(id)", body: nil, type: nil, for: target)
     }
 
     /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), while the card is his.
-    func readCardFile(_ card: String, index: Int, at origin: URL? = nil, clientID: String? = nil) async throws -> Data {
+    func readCardFile(_ card: String, index: Int, for target: PairedLife? = nil) async throws -> Data {
         try await files(
-            method: "GET", path: "files/\(card)/\(index)", body: nil, type: nil, at: origin, clientID: clientID)
+            method: "GET", path: "files/\(card)/\(index)", body: nil, type: nil, for: target)
     }
 
     /// A chat file's bytes in one form (`GET /chat-files/<token>?form=`), at 60 s: a first `playable` may transcode
@@ -139,23 +139,22 @@ public struct MCPClient: Sendable {
     }
 
     /// One `POST /web-address/proof` (`WebAddressProof`): this install's proof, or nil to ask what to prove.
-    func webAddressProof(_ proof: WebAddressProof.Proof?, at origin: URL? = nil, clientID: String? = nil)
+    func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairedLife? = nil)
         async throws -> WebAddressProof.Answer
     {
         // An empty body, never nil: the Mac may first ask the relay and Let's Encrypt, past a read's 10 seconds.
         let body = try proof.map { try JSONEncoder().encode($0) } ?? Data()
         let data = try await files(
-            method: "POST", path: "web-address/proof", body: body, type: "application/json", at: origin,
-            clientID: clientID)
+            method: "POST", path: "web-address/proof", body: body, type: "application/json", for: target)
         return WebAddressProof.Answer(data)
     }
 
     /// One exchange with Life's file door, with the pairing's bearer, again once with a fresh one after a 401.
     private func files(
         method: String, path: String, query: [URLQueryItem] = [], body: Data?, type: String?,
-        timeout: TimeInterval = readTimeoutSeconds, at origin: URL? = nil, clientID: String? = nil
+        timeout: TimeInterval = readTimeoutSeconds, for target: PairedLife? = nil
     ) async throws -> Data {
-        let pairing = try await session.pairing(at: origin, clientID: clientID)
+        let pairing = try await session.pairing(for: target)
         var bearer = try await session.bearer(of: pairing)
         for attempt in 0...1 {
             // Query items, never a `?` in the path (`appending(path:)` percent-encodes it); none, no bare `?` either.

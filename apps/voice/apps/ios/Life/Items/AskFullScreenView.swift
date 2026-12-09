@@ -94,12 +94,7 @@ struct AskFullScreenView: View {
     }
 
     private var isOriginAllowed: Bool {
-        if let client = notificationClient {
-            return DecisionNotification.isOf(
-                life: notificationOrigin, client: client, pairedWith: life.pairedOrigin, clientID: life.pairedClientID)
-        }
-        guard let origin = notificationOrigin else { return true }
-        return DecisionNotification.isOf(life: origin, pairedWith: life.pairedOrigin)
+        !PairingStamp(life: notificationOrigin, client: notificationClient).isMismatched(life.pairedLife)
     }
 
     /// Active ask ref: falls back to `cachedRef` on frame 0 before `onAppear` runs so already-loaded asks render
@@ -287,18 +282,19 @@ struct AskFullScreenView: View {
             }
             let isEvidence: Bool
             if case .evidence = presentation.kind { isEvidence = true } else { isEvidence = false }
-            let targetOrigin = origin.flatMap(URL.init(string:))
+            let stamp = PairingStamp(life: origin, client: client)
+            let targetLife = origin.flatMap(URL.init(string:)).map { PairedLife(origin: $0, clientID: client) }
             resolution.isResolving = true
             let result = await LifeLinkRead.resolve(
                 ref: ref,
                 isEvidence: isEvidence,
-                origin: origin,
-                pairedOrigin: { life.pairedOrigin },
+                stamp: stamp,
+                pairedLife: { life.pairedLife },
                 pairing: { life.asks.pairing },
                 hasAsk: { life.asks.askOnAMatter($0) != nil },
                 refresh: { await life.refreshItemsChecked() },
                 fetch: { target in
-                    await life.fetch(target, at: targetOrigin, clientID: client)
+                    await life.fetch(target, for: targetLife)
                     let state = life.links[target]
                     return state?.value != nil || state?.hasFailed == true
                 }

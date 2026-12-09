@@ -21,7 +21,7 @@ extension LifeStore {
         guard let life = target ?? pairedLife, life.generation == parties.generation.current else {
             throw MCPError.notPaired
         }
-        let id = try await api.uploadFile(data, type: type, at: life.origin, clientID: life.clientID)
+        let id = try await api.uploadFile(data, type: type, for: life)
         guard life.generation == parties.generation.current else { throw MCPError.notPaired }
         let file = ThreadFile(id: id, name: name, type: type, size: data.count)
         if keepLocal { keep(data, as: file) }
@@ -38,7 +38,7 @@ extension LifeStore {
         let url = Self.keptFile(file)
         if FileManager.default.fileExists(atPath: url.path) { return url }
         guard
-            let data = try? await api.readFile(file.id, at: life.origin, clientID: life.clientID),
+            let data = try? await api.readFile(file.id, for: life),
             life.generation == parties.generation.current
         else { return nil }
         keep(data, as: file)
@@ -54,7 +54,7 @@ extension LifeStore {
         case .card(let card, let index):
             guard let life = pairedLife else { return nil }
             return try? await PageTempFiles.shared.file("\(card)/\(index)", named: presentation.name, page: pageID) {
-                let data = try await api.readCardFile(card, index: index, at: life.origin, clientID: life.clientID)
+                let data = try await api.readCardFile(card, index: index, for: life)
                 guard life.generation == parties.generation.current else { throw CancellationError() }
                 return data
             }
@@ -101,9 +101,7 @@ extension LifeStore {
     func resolveNotifiedAsk(
         pushId: String, kept: String?, origin: String?, client: String? = nil
     ) async -> LifeLinkRead.Resolution {
-        if DecisionNotification.isMismatchedStamp(
-            life: origin, client: client, pairedWith: pairedOrigin, clientID: pairedClientID)
-        {
+        if PairingStamp(life: origin, client: client).isMismatched(pairedLife) {
             return .notFound
         }
         let at = now()
@@ -159,7 +157,9 @@ extension LifeStore {
     private func readNotifiedPush(_ pushId: String) -> @Sendable (URL) async throws -> String {
         let clientID = pairedClientID
         return { [api] origin in
-            try await self.readNotingReach { try await api.readInbox(pushId: pushId, at: origin, clientID: clientID) }
+            try await self.readNotingReach {
+                try await api.readInbox(pushId: pushId, for: PairedLife(origin: origin, clientID: clientID))
+            }
         }
     }
 }

@@ -168,7 +168,7 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
         return .json(resultMessage("{}"))
     }
     let api = MCPLifeAPI(client: mcp)
-    _ = try await api.readInbox(pushId: "0123456789abcdef", at: nil)
+    _ = try await api.readInbox(pushId: "0123456789abcdef", for: nil)
     _ = try await api.readThread(before: nil, ifNot: nil)
     _ = try await api.readThread(before: "2026-11-20", ifNot: "v1")
     let arguments = try sent.withLock {

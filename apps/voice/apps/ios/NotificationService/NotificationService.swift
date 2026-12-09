@@ -47,19 +47,20 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         }
         let paired = endpoint.origin
         let clientID = endpoint.clientID
+        let target = PairedLife(endpoint)
         lock.withLock {
             pending = Pending(deliver: contentHandler, original: request.content, life: paired, client: clientID)
         }
         if request.content.categoryIdentifier == CalendarNotification.category {
             Task {
-                let read = try? await Self.api.readAppointment(.pushId(pushId), at: paired, clientID: clientID)
+                let read = try? await Self.api.readAppointment(.pushId(pushId), for: target)
                 deliver { $0.written(byAppointment: read, life: paired, client: clientID) }
             }
             return
         }
         if request.content.categoryIdentifier == DraftReadyNotification.suggestionCategory {
             Task {
-                let read = try? await Self.api.readQuickSuggestions(pushId: pushId, at: paired, clientID: clientID)
+                let read = try? await Self.api.readQuickSuggestions(pushId: pushId, for: target)
                 deliver { $0.written(bySuggestions: read, life: paired, client: clientID) }
             }
             return
@@ -67,7 +68,9 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         Task {
             let read = await DecisionNotification.read(
                 pushId: pushId, pairedWith: paired,
-                readPush: { try await Self.api.readInbox(pushId: pushId, at: $0, clientID: clientID) })
+                readPush: {
+                    try await Self.api.readInbox(pushId: pushId, for: PairedLife(origin: $0, clientID: clientID))
+                })
             finish(with: read?.card, life: read?.life, client: clientID, badge: read?.badge)
         }
     }

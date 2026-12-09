@@ -68,7 +68,10 @@ public struct DecisionNotification: Sendable, Equatable {
     }
 
     static func of(_ decision: Decision, card: String) -> DecisionNotification {
-        let category = mainButton(decision)?.id == send ? sendCategory : Self.category
+        let category =
+            decision.isAboutWho
+            ? whoCategory
+            : mainButton(decision)?.id == send ? sendCategory : Self.category
         let thread = decision.matter?.id ?? "life-decisions"
         if let draft = decision.draft, case let words = DraftReadyNotification.words(of: draft), !words.isEmpty {
             return DecisionNotification(
@@ -89,10 +92,12 @@ public struct DecisionNotification: Sendable, Equatable {
 
     // MARK: Answering from the notification
 
-    /// The category every card's push names (`ALERTS`, lifelog's `apns-request.ts`).
+    /// The category every card's push names (`ALERTS`, voice's `apns-request.ts`).
     public static let category = "life.decision"
-    /// A card it can send from: its category's actions, which the Watch shows, are Send and Reply….
+    /// A card it can send from: its category's actions, which the Watch shows, are Send and Later.
     public static let sendCategory = "life.decision.send"
+    /// A card about who someone is: no Later or Reply… on the Watch or collapsed notification.
+    public static let whoCategory = "life.decision.who"
     /// The action that sends the card's draft.
     public static let send = "send"
     /// The action that answers in his own words, typed or dictated (a decision's, `Decision.takesOwnWords`).
@@ -130,34 +135,11 @@ public struct DecisionNotification: Sendable, Equatable {
         _ card: String?, pushId: String, life: String?, client: String? = nil,
         pairedWith paired: URL?, clientID: String? = nil
     ) -> Decision? {
-        let matches =
-            clientID != nil
-            ? isOf(life: life, client: client, pairedWith: paired, clientID: clientID)
-            : isOf(life: life, pairedWith: paired)
-        guard let card, matches, let decision = decision(card), decision.pushId == pushId else { return nil }
+        let stamp = PairingStamp(life: life, client: client)
+        guard let card, let paired, life != nil, !stamp.isMismatched(origin: paired, clientID: clientID),
+            let decision = decision(card), decision.pushId == pushId
+        else { return nil }
         return decision
-    }
-
-    /// Whether what was read from the Life at `life` (an origin, as a notification keeps it) is of the Life the phone is
-    /// paired with now (`paired`): across processes and launches, a pairing is its Life's origin; within the app it is
-    /// its `PairingGeneration`.
-    public static func isOf(life: String?, pairedWith paired: URL?) -> Bool {
-        life != nil && life == paired?.absoluteString
-    }
-
-    /// Whether an explicitly stamped notification (`life` or `client` present) disagrees with the current pairing
-    /// `(origin, clientID)`, including a pre-upgrade partial stamp (`life` present without `client`) when the phone
-    /// holds a `clientID`. Completely unstamped notifications (both nil) are not mismatched and still resolve `pushId`.
-    public static func isMismatchedStamp(
-        life: String?, client: String?, pairedWith origin: URL?, clientID: String?
-    ) -> Bool {
-        if client == unpairedStamp { return true }
-        let hasLife = life.map { !$0.isEmpty } ?? false
-        let hasClient = client.map { !$0.isEmpty } ?? false
-        if hasLife, life != origin?.absoluteString { return true }
-        if hasClient, clientID != nil, client != clientID { return true }
-        if hasLife, !hasClient, clientID != nil { return true }
-        return false
     }
 
     /// Outcome of resolving a notification's `pushId` against the current pairing.
@@ -178,7 +160,7 @@ public struct DecisionNotification: Sendable, Equatable {
         pairedWith paired: URL?, clientID: String? = nil,
         readPush: @Sendable (URL) async throws -> String
     ) async -> Lookup {
-        if isMismatchedStamp(life: life, client: client, pairedWith: paired, clientID: clientID) {
+        if PairingStamp(life: life, client: client).isMismatched(origin: paired, clientID: clientID) {
             return .notFound
         }
         if let decision = decision(
@@ -344,7 +326,7 @@ public struct DecisionNotification: Sendable, Equatable {
             }
             return decision.answer(words: typed)
         }
-        if action == later { return .later(decision.ref) }
+        if action == later { return decision.isAboutWho ? nil : .later(decision.ref) }
         if action == send {
             return sendOption(decision).flatMap(decision.answer)
         }
@@ -374,14 +356,6 @@ public struct DecisionNotification: Sendable, Equatable {
             + [draft.mentions.flatMap { $0.isEmpty ? nil : "Mentions " + $0.map(\.name).joined(separator: ", ") }]
             + [draft.from.map { "From \($0)" }, draft.cc.map { "Cc \($0)" }, draft.subject.map { "Subject \($0)" }])
             .compactMap(\.self).joined(separator: "\n")
-    }
-
-    /// Whether a notification stamped with `life` and `client` belongs to the currently paired `(origin, clientID)`.
-    public static func isOf(life: String?, client: String?, pairedWith origin: URL?, clientID: String?) -> Bool {
-        guard isOf(life: life, pairedWith: origin), let client, !client.isEmpty, let clientID, !clientID.isEmpty else {
-            return false
-        }
-        return client == clientID
     }
 
     /// Builds the app's registered `life://open?ref=<ref>&life=<origin>&client=<clientID>[&kind=<kind>]` deep link for

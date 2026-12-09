@@ -299,35 +299,33 @@ final class LifeStore {
         center.removeDeliveredNotifications(withIdentifiers: gone.map(\.request.identifier))
     }
 
-    /// A person's or organization's page (`<ref>/now`), read when their profile opens, bound to `(origin, clientID)`.
-    func refreshPerson(_ ref: String, at origin: URL? = nil, clientID: String? = nil) async {
-        let targetOrigin = origin ?? pairedOrigin
-        let targetClient = clientID ?? pairedClientID
+    /// A person's or organization's page (`<ref>/now`), read when their profile opens, bound to `target`.
+    func refreshPerson(_ ref: String, for target: PairedLife? = nil) async {
+        let bound = target ?? pairedLife
         await load(
             {
                 self.person[ref, default: ReadState()].apply($0)
                 ReadState.trim(&self.person, to: Self.pagesKept, keeping: ref)
             }, key: "person-\(ref)",
-            origin: targetOrigin, clientID: targetClient
+            target: bound
         ) {
-            try await $0.fetch("\(ref)/now", at: targetOrigin, clientID: targetClient)
+            try await $0.fetch("\(ref)/now", for: bound)
         }
     }
 
     /// A matter's page (`read_matter`), kept in `matters[id]` so returning or deep-linking renders at once while it
-    /// reads again, bound to `(origin, clientID)`; the checks it holds go to `asks` (`keep(matterChecks:of:)`).
-    func refreshMatter(_ id: String, at origin: URL? = nil, clientID: String? = nil) async {
-        let targetOrigin = origin ?? pairedOrigin
-        let targetClient = clientID ?? pairedClientID
+    /// reads again, bound to `target`; the checks it holds go to `asks` (`keep(matterChecks:of:)`).
+    func refreshMatter(_ id: String, for target: PairedLife? = nil) async {
+        let bound = target ?? pairedLife
         await load(
             {
                 self.matters[id, default: ReadState()].apply($0)
                 ReadState.trim(&self.matters, to: Self.pagesKept, keeping: id)
                 self.asks.trimMatterChecks(to: self.matters.keys)
                 if case .succeeded(let matter, _) = $0 { self.asks.keep(matterChecks: matter.decisions, of: id) }
-            }, key: "read_matter-\(id)", origin: targetOrigin, clientID: targetClient
+            }, key: "read_matter-\(id)", target: bound
         ) {
-            try await $0.readMatter(id, at: targetOrigin, clientID: targetClient)
+            try await $0.readMatter(id, for: bound)
         }
     }
 
@@ -368,18 +366,17 @@ final class LifeStore {
         await load({ self.agents.apply($0) }, key: "read_registered_agents") { try await $0.readRegisteredAgents() }
     }
 
-    /// A `life:` link's page (`fetch`), kept in `links[ref]`, bound to `(origin, clientID)`.
-    func fetch(_ ref: String, at origin: URL? = nil, clientID: String? = nil) async {
-        let targetOrigin = origin ?? pairedOrigin
-        let targetClient = clientID ?? pairedClientID
+    /// A `life:` link's page (`fetch`), kept in `links[ref]`, bound to `target`.
+    func fetch(_ ref: String, for target: PairedLife? = nil) async {
+        let bound = target ?? pairedLife
         await load(
             {
                 self.links[ref, default: ReadState()].apply($0)
                 ReadState.trim(&self.links, to: Self.pagesKept, keeping: ref)
-            }, key: "fetch-\(ref)", origin: targetOrigin, clientID: targetClient, held: { nil },
+            }, key: "fetch-\(ref)", target: bound, held: { nil },
             parse: { LifeLinkRead($0, ref: ref) }
         ) { api, _ in
-            try await api.fetch(ref, at: targetOrigin, clientID: targetClient)
+            try await api.fetch(ref, for: bound)
         }
     }
 
@@ -407,7 +404,7 @@ final class LifeStore {
     /// An appointment Life added to his calendar (`read_appointments`): read when its sheet opens, kept by the sheet.
     func readAppointment(_ key: AppointmentKey, _ update: @escaping (ReadState<Appointment>.Event) -> Void) async {
         await load(update, key: "read_appointments-\(key.id)") {
-            try await $0.readAppointment(key, at: nil, clientID: nil)
+            try await $0.readAppointment(key, for: nil)
         }
     }
 
@@ -415,10 +412,10 @@ final class LifeStore {
     /// kept for a cold start by `keep`, if any. A read of the Life paired before this one applies nothing, not even its
     /// failure (`PairingGeneration`). Every caller of one key writes the same slot, so each waiting view gets the result.
     private func load<V: ParsedRead & NamesParties>(
-        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, origin: URL? = nil, clientID: String? = nil,
+        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, target: PairedLife? = nil,
         fetch: @escaping @Sendable (any LifeAPI) async throws -> String
     ) async {
-        await load(update, key: key, origin: origin, clientID: clientID, held: { nil }) { api, _ in
+        await load(update, key: key, target: target, held: { nil }) { api, _ in
             try await fetch(api)
         }
     }
@@ -427,19 +424,19 @@ final class LifeStore {
     /// Life says nothing changed, that value holds, read as of now, and its kept copy stays as it is.
     @discardableResult
     private func load<V: ParsedRead & NamesParties>(
-        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, origin: URL? = nil, clientID: String? = nil,
+        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, target: PairedLife? = nil,
         keep: ((String, Date) -> Void)? = nil,
         held: @escaping () -> V?,
         fetch: @escaping @Sendable (any LifeAPI, _ ifNot: String?) async throws -> String
     ) async -> ReadOutcome {
         await load(
-            update, key: key, origin: origin, clientID: clientID, keep: keep, held: held, parse: V.parsed, fetch: fetch)
+            update, key: key, target: target, keep: keep, held: held, parse: V.parsed, fetch: fetch)
     }
 
     /// A read whose value `parse` makes of its text (a link's page needs its ref).
     @discardableResult
     private func load<V: Sendable & NamesParties>(
-        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, origin: URL? = nil, clientID: String? = nil,
+        _ update: @escaping (ReadState<V>.Event) -> Void, key: String, target: PairedLife? = nil,
         keep: ((String, Date) -> Void)? = nil,
         held: @escaping () -> V?,
         parse: @escaping @Sendable (String) throws -> V,
@@ -473,7 +470,7 @@ final class LifeStore {
                 apply(.succeeded(value, asked))
                 return .succeeded
             } catch let error as MCPError {
-                if error == .notPaired, isCurrentPairing(origin: origin, clientID: clientID) {
+                if error == .notPaired, isCurrentPairing(target) {
                     forgetPairing()
                 }
                 apply(.failed(error))
@@ -491,9 +488,10 @@ final class LifeStore {
 
     // MARK: Pairing
 
-    /// Whether a `.notPaired` reply for `(origin, clientID)` applies to the active pairing.
-    private func isCurrentPairing(origin: URL?, clientID: String?) -> Bool {
-        (origin == nil || origin == pairedOrigin) && (clientID == nil || clientID == pairedClientID)
+    /// Whether a `.notPaired` reply for `target` applies to the active pairing.
+    private func isCurrentPairing(_ target: PairedLife?) -> Bool {
+        guard let target else { return true }
+        return target.origin == pairedOrigin && (target.clientID == nil || target.clientID == pairedClientID)
     }
 
     /// Life no longer knows this phone (a read says so): nothing of it stays.

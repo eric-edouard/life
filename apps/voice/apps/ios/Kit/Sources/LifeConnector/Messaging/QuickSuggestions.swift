@@ -26,15 +26,14 @@ public enum SuggestionNotificationAnswer {
     }
 
     public static func ask(
-        pushId: String, kept: DraftReadyNotification.Kept?, life: String?, client: String?,
-        pairedWith origin: URL, clientID: String?, api: any LifeAPI
+        pushId: String, kept: DraftReadyNotification.Kept?, stamp: PairingStamp,
+        pairedWith target: PairedLife, api: any LifeAPI
     ) async -> Asked {
-        guard let kept, let id = kept.suggestion,
-            DecisionNotification.isOf(life: life, client: client, pairedWith: origin, clientID: clientID)
+        guard let kept, let id = kept.suggestion, stamp.matches(target)
         else { return .refused(openIt) }
         let read: QuickSuggestions
         do {
-            let text = try await api.readQuickSuggestions(pushId: pushId, at: origin, clientID: clientID)
+            let text = try await api.readQuickSuggestions(pushId: pushId, for: target)
             read = try JSONDecoder.wire.decode(QuickSuggestions.self, from: Data(text.utf8))
         } catch {
             return .refused(MCPError.of(error).reason)
@@ -47,7 +46,7 @@ public enum SuggestionNotificationAnswer {
         }
         do {
             let text = try await api.requestTypedCard(
-                TypedCard(suggestion, in: chat.ref, forMessage: read.forMessage), at: origin, clientID: clientID)
+                TypedCard(suggestion, in: chat.ref, forMessage: read.forMessage), for: target)
             let asked = try JSONDecoder.wire.decode(AskedCard.self, from: Data(text.utf8))
             return .card(ref: asked.ref, to: chat.name)
         } catch {
