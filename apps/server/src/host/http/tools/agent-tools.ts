@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { errorOf } from "../../../core/log-line";
 import { off } from "../../../core/outputs";
-import { asksAnswererOf } from "../../../core/settings";
 import { hasAskFiles } from "../../../desk-store/ask-files";
 import { BLOCKS } from "../../../records/answer-blocks";
 import {
@@ -10,7 +9,6 @@ import {
   type MainSessionAsk,
   MainSessionAskFields,
   type MainSessionLine,
-  OutsideAnswer,
 } from "../../../records/main-session-wire";
 import {
   changeRegisteredAgent,
@@ -170,7 +168,7 @@ export const AGENT_TOOLS = [
   connectorWriteOf(CHANGE_REGISTERED_AGENT),
   connectorTool({
     access: "reversible",
-    input: MainSessionAskFields.omit({ answer: true, key: true }),
+    input: MainSessionAskFields.omit({ key: true }),
     isHisOnly: true,
     name: "ask_main_session",
     run: async (ask, call) => {
@@ -187,38 +185,6 @@ export const AGENT_TOOLS = [
         `while one runs waits its turn. Its progress notifications stream what it does as it goes, each a JSON line: \`thinking\`; \`step\` (\`verb\`, \`what\`: what it does now); \`words\` (\`text\`, a chunk of its Markdown); \`block\` (\`type\`, \`block\`: one of Life's components, once checked: ${BLOCK_KINDS}); \`reaction\` (\`with\`: Life's reaction to his words). A \`step\` after words starts the words and blocks again. Returns its answer (JSON): \`reply\` (\`entry\`, its thread`,
         "entry; `text`, its Markdown with its checked blocks fenced as ```life:<type>; `refs`, the `life:` refs it cites; `acts`, what it did, in order: `done`, `agent`, `decision`, `fix`, `setting` (`key`, `value`: a phone setting to set now), `aura` (the edge's look to draw now); `reaction`) or `error` (`what`; his words stay his to send again). Without `words`: `stop` true stops the running ask; `react` (`entry`, `with`) puts his reaction",
         "on one of Life's entries (never his word for an act, and it starts no turn); neither is his presence on the screen, which keeps the session open (`{done, why}`). The tap's `life/answerKey` makes a retry ask once. It acts on his words when he asks (his agents, his cards, a matter done, a correction, a complaint to the caretaker); it never sends: anything outward is a card he taps.",
-      ].join(" "),
-    ],
-    surfaces: ["connector"],
-  }),
-  // Ask Life answered from outside (his yes of 4 Dec 2026): the one paired agent `desk.asksAnsweredBy` names, and no
-  // other token, posts an answer to his ask, once, its words streamed as it grows and the tools it calls meanwhile shown as
-  // Life's steps, then up to 5 follow-ups within a day (`desk/main-session/main-session-outside.ts`).
-  connectorTool({
-    access: "reversible",
-    input: OutsideAnswer,
-    name: "answer_ask",
-    run: async (answer, { agent }) => {
-      if (!agent || agent !== asksAnswererOf()) {
-        throw new Error(
-          "Not done: only the agent that answers his asks (`desk.asksAnsweredBy`) can."
-        );
-      }
-      const r = await askDesk({ answer }, () => undefined);
-      if ("why" in r && r.why) {
-        throw new Error(r.why);
-      }
-      if ("kind" in r && r.kind === "error") {
-        throw new Error(r.what);
-      }
-      return { done: true };
-    },
-    says: [
-      'Only the paired agent `desk.asksAnsweredBy` names: answer his ask `entry` (from `ask.received`). No `text`: you picked it up (within 20 s); `text`: your answer, once, within 5 minutes, Markdown with Life\'s blocks; `partial` streams it as it grows; `follows` brings back work you started from it (within a day, 5 at most); `step` alone names a tool you call meanwhile. It sends nothing to anyone. Timing and each mode: `fetch("ask/answer_ask")`.',
-      [
-        "Only the paired agent Life's `desk.asksAnsweredBy` setting names: answer his ask `entry` (from `ask.received`). Without `text`, you picked it up (his phone shows Life is on it; within 20 s of his ask, or 5 minutes for one Life resumed after a restart, else it ends unanswered); with `text`, your answer, once, within 5 minutes of the pick-up: Markdown in his language, Life's blocks fenced as ```life:<type>, checked before he sees them. With `partial` true, `text` is your answer",
-        "so far, sent again whole as it grows: his phone shows what it adds (one that doesn't extend it starts the words again); then `text` alone, the whole answer, ends it. With `follows` true (his yes of 4 Dec 2026), `text` follows an ask you answered: work you started from it brought back to him, a question for him included, shown under it; within a day of his ask, 5 at most. With `step` alone (his yes of 4 Dec 2026), the bare name of a tool you call while his ask waits for your",
-        "answer: his phone shows Life's own line for it (\"Reading your chats\"), at most one a second. It sends nothing to anyone: anything for someone else is a card's draft (`request_decision`).",
       ].join(" "),
     ],
     surfaces: ["connector"],

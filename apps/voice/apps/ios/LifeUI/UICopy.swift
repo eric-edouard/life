@@ -16,7 +16,6 @@ public enum UICopy {
     public static let sending = "Sending…"
     public static let received = "Life has it"
     public static let queuedAsk = "Waiting for your last ask"
-    public static let handed = "Waiting for T3 to pick it up"
     public static let pickTime = "Pick a time…"
     public static let total = "Total"
     public static let undoing = "Undoing…"

@@ -574,14 +574,14 @@ private func wireEntry(
     defer { hold.finish() }
     life.asked = { progress in
         progress(Data(#"{"kind":"status","state":"received"}"#.utf8))
-        progress(Data(#"{"kind":"status","state":"handed"}"#.utf8))
+        progress(Data(#"{"kind":"status","state":"queued"}"#.utf8))
         for await _ in stream {}
         return replyText
     }
     let thread = LifeThread(api: life)
     thread.ask("Help", screen: MainSessionScreen())
     let id = try #require(thread.entries.first?.id)
-    try await until { thread.live[id]?.stage == .handed }
+    try await until { thread.live[id]?.stage == .queued }
     hold.finish()
     try await until { thread.entries.first?.phase == .answered }
 }

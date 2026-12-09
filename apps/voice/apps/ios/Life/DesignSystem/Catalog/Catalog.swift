@@ -320,7 +320,6 @@ import Wire
                     StepsLine()
                     StepsLine(stage: .sending)
                     StepsLine(stage: .queued)
-                    StepsLine(stage: .handed)
                 },
                 Sample("ThreadItemRow", route: ("items", 0)) { items },
                 Sample("ThinkingMark") { ThinkingMark() },

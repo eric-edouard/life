@@ -116,12 +116,6 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   at once
 - `ask_main_session` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
   that matter's worker); his complaint reaches the caretaker only this way
-- `answer_ask` (his T3 trial, his yes): only the paired agent `desk.asksAnsweredBy` names, over the door's
-  loopback: picks up, may send its answer so far as it grows (`partial`, only his phone's words of that ask), then
-  answers, his ask once (`desk/main-session/main-session-outside.ts`); with `follows` (his yes), up to 5 follow-ups
-  under an ask it answered, within a day of it (`followOutsideAnswer`: work it started brought back); with `step` alone
-  (his yes), the bare name of a tool it calls while his ask waits for its answer, which Life shows as its
-  own step line (`receiveOutsideStep`, `stepOf`), never its words, at most one a second, nothing stored; it sends nothing
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session at the door on his words; preview,
   then the write on its digest)
 - Messaging's reads, `read_chat_list`, `read_chat_page`, `read_message_versions` and `search_chat_messages` (his token:

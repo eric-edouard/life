@@ -119,9 +119,7 @@ doc named.
   it off), updated in the same PR that adds it (`scripts/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
   users (the relay, push) can't read their data: end-to-end encrypted, ids only.
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
-  One paired agent, the asks answerer, only while `desk.asksAnsweredBy` names it (his yes), may answer his asks, follow them up and name
-  the tools it calls while he waits (`answer_ask`, `follows`, `step`: `acts-and-sends.md`). Life serves no page and
-  signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the owner's ruling).
+  Life serves no page and signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the owner's ruling).
 - **He is the center, not one more person:** his page and situation are projections like anyone's; his goals live only
   in `truth/me.md`; no separate record about him.
 - **Nothing draws over the thread except `OutsideThread`'s cases; the check enforces it.** `.claude/rules/surfaces.md`.

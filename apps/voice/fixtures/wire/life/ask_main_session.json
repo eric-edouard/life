@@ -1,7 +1,7 @@
 [
   {
     "kind": "status",
-    "state": "handed"
+    "state": "queued"
   },
   {
     "kind": "thinking"
