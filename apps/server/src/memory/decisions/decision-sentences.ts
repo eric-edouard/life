@@ -137,6 +137,17 @@ export const saidOfLine = (
   to: titles.get(l.unit) ?? null,
 });
 
+/** Words of a kept line as a card quotes them: who said them, on which source, on which day, linked to its unit. Pure. */
+export const lineQuoteOf = (
+  text: string,
+  people: Pick<People, "nameOf">,
+  line: SaidLine
+): Quote => ({
+  ref: line.unit,
+  text,
+  where: `${byOf(people, line.speaker)}, ${sourceOf(line.source.channel).label}, ${plain(line.date)}`,
+});
+
 /**
  * The words a step stands on as its card quotes them: with its kept line, who said it, on which source, on which day
  * ("Nora, WhatsApp, 7 Sep") and the line's unit; else a message's source (its ref's, else the step's `channel`) and day
@@ -148,11 +159,7 @@ export function stepQuoteOf(
   line?: SaidLine
 ): Quote {
   if (line) {
-    return {
-      ref: line.unit,
-      text: step.quote,
-      where: `${byOf(people, line.speaker)}, ${sourceOf(line.source.channel).label}, ${plain(line.date)}`,
-    };
+    return lineQuoteOf(step.quote, people, line);
   }
   const ref = parseRef(step.ref);
   const source =

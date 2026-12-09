@@ -88,6 +88,7 @@ import {
 } from "./decision-context";
 import { literalOf, withQuoteOf } from "./decision-quotes";
 import {
+  lineQuoteOf,
   nameGroupsOf,
   readSentences,
   saidOfLine,
@@ -362,13 +363,7 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
           },
           lines,
           [],
-          held
-            ? stepQuoteOf(
-                { day: held.date, quote: held.quote, ref: held.unit },
-                people,
-                held
-              )
-            : null
+          held ? lineQuoteOf(held.quote, people, held) : null
         );
       }
     );
