@@ -396,6 +396,7 @@ export const BRIDGED_CHAT_TABLES = `create table if not exists reactions (
     key text not null, at text not null, removed integer not null default 0, seenAt text not null,
     unique (chat, eventId, removed));
   create index if not exists reactions_on on reactions (chat, onEventId);
+  create index if not exists reactions_by_at on reactions (at);
   create table if not exists stickers (
     chat text not null, eventId text not null, stream integer not null, sender text not null, fromMe integer not null,
     at text not null, alt text, file text not null, removed integer not null default 0, seenAt text not null,
