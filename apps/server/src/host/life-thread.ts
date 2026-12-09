@@ -59,6 +59,7 @@ import { dayNow, readEventZone } from "../memory/zones";
 import { answerIconOf } from "../records/answer-icon";
 import type { Correction } from "../records/observation";
 import { undoOf } from "./answer-undo";
+import { withCardChatFiles } from "./card-chat-files";
 import {
   answerVersionOf,
   checkWithEventZones,
@@ -401,11 +402,18 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   if (o.ifNot === version) {
     return unchangedOf(version);
   }
+  type Item =
+    | (typeof items)[number]
+    | NonNullable<typeof opening>["asks"][number];
+  const withFiles = (item: Item) =>
+    item.kind === "ask"
+      ? { ...item, decision: withCardChatFiles(item.decision) }
+      : item;
   const isOlderCard = all.some((d) => d.at < from);
   return {
     earlier: isOlder || isOlderCard ? from : null,
-    items,
-    opening,
+    items: items.map(withFiles),
+    opening: opening && { ...opening, asks: opening.asks.map(withFiles) },
     version,
   };
 }

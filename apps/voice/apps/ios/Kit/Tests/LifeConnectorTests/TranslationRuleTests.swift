@@ -16,3 +16,15 @@ import Wire
     #expect(ChatLanguage.detect("") == nil)
     #expect(ChatLanguage.of(theirs: ["ok", "👍"], languages: ["fr"]) == "fr")
 }
+
+@Test("translation-toggle-shares-auto-state") func menuAndCaptionToggleTheSameAutomaticTranslation() {
+    var visibility = MessageTranslationVisibility.automatic
+    #expect(visibility.isShown(automatically: true))
+    visibility.toggle(automatically: true)
+    #expect(visibility == .original)
+    #expect(!visibility.isShown(automatically: true))
+    visibility.toggle(automatically: true)
+    #expect(visibility == .translated)
+    #expect(visibility.isShown(automatically: true))
+    #expect(!MessageTranslationVisibility.automatic.isShown(automatically: false))
+}

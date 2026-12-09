@@ -147,7 +147,7 @@ export async function checkMessagesAutomation(): ReturnType<CheckMessagesAutomat
     return {
       at,
       kind: "done-seen",
-      line: `TODO: Allow Life under ${started.asked === "automation" ? "Automation for Messages" : "Accessibility"} on your Mac, then tap again`,
+      line: `Allow Life under ${started.asked === "automation" ? "Automation for Messages" : "Accessibility"} on your Mac, then tap again.`,
       state: "not_found",
     };
   }

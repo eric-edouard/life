@@ -8,23 +8,28 @@ public struct MessageTranslation: View {
     public let text: String
     public let languages: [String]?
     public let translateInto: String?
-    public var isRequested: Bool
+    private let sharedVisibility: Binding<MessageTranslationVisibility>?
     @Environment(\.messageTranslationOwner) private var owner
     @State private var translated: String?
-    @State private var showsOriginal = false
+    @State private var localVisibility = MessageTranslationVisibility.automatic
     @State private var isMissing = false
     @State private var download: TranslationSession.Configuration?
 
-    public init(text: String, languages: [String]? = nil, translateInto: String? = nil, isRequested: Bool = false) {
-        (self.text, self.languages, self.translateInto, self.isRequested) = (
-            text, languages, translateInto, isRequested
+    public init(
+        text: String, languages: [String]? = nil, translateInto: String? = nil,
+        visibility: Binding<MessageTranslationVisibility>? = nil
+    ) {
+        (self.text, self.languages, self.translateInto, self.sharedVisibility) = (
+            text, languages, translateInto, visibility
         )
     }
 
+    private var visibility: Binding<MessageTranslationVisibility> { sharedVisibility ?? $localVisibility }
+    private var isShown: Bool { visibility.wrappedValue.isShown(automatically: shouldTranslate) }
     private var source: String? { ChatLanguage.detect(text) }
     private var target: String? { translateInto ?? owner?.translateInto }
     private var shouldTranslate: Bool {
-        target != nil && (isRequested || ChatLanguage.isTranslated(source, owner: languages ?? owner?.languages))
+        target != nil && ChatLanguage.isTranslated(source, owner: languages ?? owner?.languages)
     }
     private var key: String { [text, source ?? "", target ?? "", String(shouldTranslate)].joined(separator: "|") }
 
@@ -32,26 +37,29 @@ public struct MessageTranslation: View {
         Group {
             if shouldTranslate, let source, let target {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    if let translated {
-                        Button {
-                            showsOriginal.toggle()
-                        } label: {
-                            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                                Text(showsOriginal ? text : translated).font(.line)
-                                // TODO(words): Gemini supplies the translation attribution.
-                                Text(
-                                    "TODO: Translated from \(Locale.current.localizedString(forLanguageCode: source) ?? source)"
-                                )
-                                .font(.meta)
-                            }
-                        }.buttonStyle(.plain)
-                    } else if isMissing {
-                        Button("Download") {
-                            download = .init(source: .init(identifier: source), target: .init(identifier: target))
-                        }.font(.line)
-                    } else {
-                        ShimmerText(text: Text("Translating…")).font(.meta)
+                    if isShown, translated == nil {
+                        if isMissing {
+                            Button("Download") {
+                                download = .init(source: .init(identifier: source), target: .init(identifier: target))
+                            }.font(.line)
+                        } else {
+                            ShimmerText(text: Text("Translating…")).font(.meta)
+                        }
                     }
+                    Button {
+                        visibility.wrappedValue.toggle(automatically: shouldTranslate)
+                    } label: {
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                            if isShown, let translated {
+                                Text(translated).font(.line).textSelection(.enabled)
+                            }
+                            Text(
+                                isShown
+                                    ? "Translated from \(Locale.current.localizedString(forLanguageCode: source) ?? source) · Show original"
+                                    : "Original · Show translation"
+                            ).font(.meta)
+                        }
+                    }.buttonStyle(.plain)
                 }.foregroundStyle(Palette.muted)
             }
         }
@@ -64,7 +72,6 @@ public struct MessageTranslation: View {
     private func translate() async {
         translated = nil
         isMissing = false
-        showsOriginal = false
         guard shouldTranslate, let source, let target else { return }
         do {
             let value = try await OnDeviceTranslation.translate(

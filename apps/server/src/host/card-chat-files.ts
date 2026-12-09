@@ -1,12 +1,11 @@
 import { chatFileTokenOf } from "../core/chat-file-token";
-import type { Decision } from "../memory/decisions/life-decisions";
-import type { RecentMessage } from "../memory/draft";
+import type { RecentMessage, StoredDraft } from "../memory/draft";
 
 /** A card read mints tokens for archived chat files; the asked line and approved draft remain untouched. */
-export function withCardChatFiles<C extends Partial<Decision>>(
-  card: C,
+export function withCardChatFiles<C extends object>(
+  card: C & { draft?: StoredDraft | null },
   token = chatFileTokenOf
-): C {
+): C & { draft?: StoredDraft | null } {
   const { draft } = card;
   if (!(draft?.channel && draft.chat)) {
     return card;

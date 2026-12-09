@@ -471,7 +471,7 @@ import Wire
 
         var settingsSamples: [Sample] {
             [
-                Sample("SettingsNote") { SettingsNote(text: "TODO: settings note sample") },
+                Sample("SettingsNote") { SettingsNote(text: "Changes apply to new messages only.") },
                 Sample("SettingsBlock", route: ("settings", 0)) { settings },
                 Sample("SettingSwitchRow") { switchRows },
             ]

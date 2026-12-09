@@ -304,3 +304,9 @@ private actor Gateway {
   else { Issue.record("No proof"); return }
   #expect(acts.count == 2 && acts[1].why == "not ready")
 }
+
+@Test("imessage-automation-status-words") func permissionStatusWordsMatchTheSetupCopy() {
+  #expect(AutomationCheck.statusName("done") == "On")
+  #expect(AutomationCheck.statusName("missing") == "Not set")
+  #expect(AutomationCheck.statusName("refused") == "Off")
+}

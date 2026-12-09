@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Carbon
 import Contacts
@@ -62,8 +63,21 @@ func askAccess(_ check: String) {
   case "calendars":
     store.requestFullAccessToEvents { _, _ in answered.signal() }
   case "automation":
-    _ = messagesAutomation(ask: true)
-    return
+    if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.MobileSMS").isEmpty {
+      _ = messagesAutomation(ask: true)
+      return
+    }
+    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.MobileSMS") else {
+      fail("Messages could not be found")
+    }
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.activates = false
+    configuration.hides = true
+    NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
+      if let error { fail(error.localizedDescription) }
+      _ = messagesAutomation(ask: true)
+      answered.signal()
+    }
   case "accessibility":
     // The system's alert, which opens the pane: nothing to wait for.
     let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String

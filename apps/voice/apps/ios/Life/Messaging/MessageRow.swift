@@ -33,7 +33,7 @@ struct MessageRow: View {
     /// Why his last act on it didn't go ("Reaction not sent: …"), under it until his next.
     @State private var actFailure: String?
     /// Translate on: its words or transcript in his language under it.
-    @State private var isTranslationShown = false
+    @State private var translationVisibility = MessageTranslationVisibility.automatic
     /// His Unsend: true while it goes, false once gone; drawn at once, before the page reads it again.
     @State private var unsending: Bool?
     /// "+" on the reaction bar: the emoji keyboard, for any emoji.
@@ -172,10 +172,11 @@ struct MessageRow: View {
             .onChange(of: message.reactions) {
                 if reacting == .removing(isSent: true) || isSentAdding { reacting = nil }
             }
-            if let words = translatable, isTranslated || isTranslationShown {
+            if let words = translatable, isTranslated {
                 MessageTranslation(
                     text: words, languages: life.messaging.list.read.value?.owner?.languages,
-                    translateInto: life.messaging.list.read.value?.owner?.translateInto, isRequested: isTranslationShown
+                    translateInto: life.messaging.list.read.value?.owner?.translateInto,
+                    visibility: $translationVisibility
                 ).padding(.horizontal, Metrics.Spacing.s).messageSide(isMine: isMine).transition(.opacity)
             }
             if let actFailure {
@@ -363,9 +364,10 @@ struct MessageRow: View {
                 run: { door.open(.forward(ForwardPresentation(message: message))) })
         case .translate:
             return MessageFocusAct(
-                title: isTranslationShown ? "Show original" : "Translate", mark: .translate,
+                title: translationVisibility.isShown(automatically: isTranslated)
+                    ? "Show original" : "Show translation", mark: .translate,
                 run: {
-                    Motion.animate(Motion.standard) { isTranslationShown.toggle() }
+                    Motion.animate(Motion.standard) { translationVisibility.toggle(automatically: isTranslated) }
                 })
         }
     }

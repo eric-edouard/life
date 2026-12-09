@@ -85,10 +85,12 @@ struct MessagesAutomationTile: View {
         .font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
         .transition(.opacity)
     case .permissions(let accessibility, let automation):
-      Text("TODO: Accessibility: \(accessibility). Automation for Messages: \(automation).")
-        .font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+      Text(
+        "Accessibility: \(AutomationCheck.statusName(accessibility)) · Automation for Messages: \(AutomationCheck.statusName(automation))"
+      )
+      .font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
     case .askedAutomation:
-      Text("TODO: Allow Life to control Messages under Automation, then check again.")
+      Text("Allow Life to use Messages when asked, or switch it on under Automation, then check again.")
         .font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
     case .askedAccessibility:
       Text("System Settings opened beside this window. Switch Life on under Accessibility, then check again.")

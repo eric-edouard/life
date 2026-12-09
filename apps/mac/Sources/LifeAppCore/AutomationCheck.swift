@@ -18,6 +18,14 @@ public enum AutomationCheck: Equatable, Sendable {
   case checked([Act])
   case failed(String)
 
+  public static func statusName(_ status: String) -> String {
+    switch status {
+    case "done": "On"
+    case "refused": "Off"
+    default: "Not set"
+    }
+  }
+
   public static func read(_ data: Data) throws -> Self {
     struct Read: Decodable {
       let acts: [String]
