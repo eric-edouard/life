@@ -158,9 +158,10 @@ final class LifeStore {
 
     // MARK: Reads
 
-    /// Coming forward: the thread's asks, unless read in the last 30 s (a card's push says what changed since).
+    /// Coming forward: the thread's asks, unless read in the last 30 s (a card's push says what changed since). The
+    /// design catalog is read beside it, never ahead: a slow catalog read never holds the thread or a queued answer.
     func refreshOnForeground() async {
-        await refreshDesignCatalog()
+        Task { await refreshDesignCatalog() }
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.
         if hasReadSinceLaunch, let read = asks.items.loadedAt, now().timeIntervalSince(read) < Self.foregroundReadsAfter
         {
