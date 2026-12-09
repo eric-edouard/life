@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { scriptedWatch, until } from "../test-data/file-trigger-test-watch";
+import { scriptedWatch } from "../test-data/file-trigger-test-watch";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as clock from "./clock";
 import { fileAt, foldersOf, onFileChange } from "./file-trigger";
@@ -43,6 +43,16 @@ afterEach(() => {
   }
   mock.restore();
 });
+
+/** Waits for what a timer or a watch brings; the bound is only how long a failure takes to show. */
+const until = async (done: () => boolean, ms = 10_000) => {
+  const end = Date.now() + ms;
+  while (!done() && Date.now() < end) {
+    // biome-ignore lint/performance/noAwaitInLoops: waiting on a timer or a watch
+    await Bun.sleep(10);
+  }
+  return done();
+};
 
 /** Lets a released run end and what it owes start: promise steps only, so no timer (a fallback) can come between. */
 const drained = async () => {
