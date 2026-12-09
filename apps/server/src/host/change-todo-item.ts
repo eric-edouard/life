@@ -18,7 +18,7 @@ import { localDate } from "../memory/zones";
 import { type Instruction, LedgerEntry, stands } from "../records/ledger-entry";
 import type { Observation } from "../records/observation";
 import { TOP_AT } from "../records/unit";
-import { ownerSpoke } from "../sources/voice-server/voice-feed";
+import { ownerSpoke } from "../sources/voice-server/voice-server-feed";
 import { withStore } from "../sources/voice-server/voice-store";
 import {
   backend,

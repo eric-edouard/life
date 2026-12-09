@@ -18,7 +18,7 @@ import {
   roleStartBlockOf,
   standingAgentOf,
 } from "../assignments/role-agents";
-import { movedLinesOf } from "../moves/agent-moves";
+import { movedLinesOf } from "../moves/moved-lines";
 import {
   PrePromptCancelled,
   type RunEnd,
@@ -49,7 +49,7 @@ import {
   type TurnState,
   turnsIn,
 } from "./main-session-turn-state";
-import { endWithinLimit } from "./main-turn-limit";
+import { COULD_NOT_FINISH, endWithinLimit } from "./main-turn-limit";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 import {
   answerEntry,
@@ -80,6 +80,14 @@ const ASKS_KEPT = 20;
 
 /** What his phone says while the main session is stopped. */
 const MAIN_STOPPED = "Life's main session is stopped.";
+/** What he sees when a restart cut the main session's turn on his ask: never asked again, its acts would run twice. */
+export const CUT_BY_RESTART =
+  "Life restarted before it finished this: say it again.";
+/** What he sees when Life failed on his ask for a reason of its own: the reason goes to the log (`desk.turn`), never to him. */
+export const COULD_NOT_START =
+  "Life couldn't start on this: say it again in a moment.";
+/** What he sees on an ask his Stop ended. */
+export const STOPPED = "You stopped this.";
 
 type AskPhase = "queued" | "opening" | "running" | "settled";
 
@@ -285,8 +293,8 @@ async function steerIntoTurn(
     );
     if (waited === "aborted") {
       // Keyed Stop while waiting: end now, claiming no turn.
-      endEntryWith(db, entry, "cancelled", true);
-      return { entry, kind: "error", what: "cancelled" };
+      endEntryWith(db, entry, STOPPED, true);
+      return { entry, kind: "error", what: STOPPED };
     }
   }
   // No turn: this ask claims the next before any await, so the asks woken with it steer into it.
@@ -393,14 +401,29 @@ async function settleAnswerOf(
   end: RunEnd,
   heard: ReturnType<typeof hearAnswer>,
   state: TurnState,
-  entry: number
+  entry: number,
+  isOwnFailure = false
 ): Promise<{ answer: MainSessionAnswer; write: (txDb: Desk["db"]) => void }> {
   const failed = (why: string) => ({
     answer: { entry, kind: "error", what: why } as const,
     write: (txDb: Desk["db"]) => endEntryWith(txDb, entry, why, true),
   });
   if (!end.ok) {
-    return failed(end.why ?? "the session failed");
+    // A run his Stop cancelled ends with his Stop's line.
+    if (end.why === "cancelled") {
+      return failed(STOPPED);
+    }
+    // The turn limit's own line is already plain; any other reason (Life's own failure before the launch or inside the
+    // desk, a runtime that exited mid-turn, a provider error) goes to the log, and he sees a plain line.
+    if (end.why === COULD_NOT_FINISH) {
+      return failed(COULD_NOT_FINISH);
+    }
+    log("desk.turn", {
+      ok: false,
+      what: "main.failed",
+      why: end.why ?? "no reason",
+    });
+    return failed(isOwnFailure ? COULD_NOT_START : COULD_NOT_FINISH);
   }
   const text = await heard.text();
   if (!(text || heard.reaction)) {
@@ -439,16 +462,23 @@ async function answerNow(
     kind: "error",
     what,
   });
-  const failBeforeTurn = (what: string, isEnded = Boolean(ask.spoken)) => {
+  const failBeforeTurn = (what: string, isEnded = ask.spoken !== undefined) => {
     endEntryWith(db, entry, what, isEnded);
     return failed(what);
   };
+  /** Fails on a reason of Life's own: he sees the plain line, the log the reason. */
+  const failOnOwnReason = (why: string) => {
+    log("desk.turn", { ok: false, what: "main.failed", why });
+    return failBeforeTurn(COULD_NOT_START);
+  };
   if (handle.abort.signal.aborted) {
-    return failBeforeTurn("cancelled", true);
+    return failBeforeTurn(STOPPED, true);
   }
   const main = await mainOf(desk);
   if ("why" in main) {
-    return failBeforeTurn(main.why);
+    return main.why === MAIN_STOPPED
+      ? failBeforeTurn(MAIN_STOPPED)
+      : failOnOwnReason(main.why);
   }
   const { s } = main;
   const a = await runnableAgentOf(desk, main.a);
@@ -457,7 +487,7 @@ async function answerNow(
   const move = m?.moved_at ? m.ask : null;
   const runtime = desk.runtimes[a.runtime];
   if (!runtime) {
-    return failBeforeTurn(`no runtime ${a.runtime}`);
+    return failOnOwnReason(`no runtime ${a.runtime}`);
   }
   const state: TurnState = {
     acts: [],
@@ -535,8 +565,14 @@ async function answerNow(
           db.run("update agent set brief = ? where id = ?", [brief, a.id]);
         }
       },
-      prepareSettleInTx: async (end) => {
-        const settled = await settleAnswerOf(end, heard, state, entry);
+      prepareSettleInTx: async (end, _turn, isOwnFailure) => {
+        const settled = await settleAnswerOf(
+          end,
+          heard,
+          state,
+          entry,
+          isOwnFailure
+        );
         answerResult = settled.answer;
         return settled.write;
       },
@@ -548,12 +584,20 @@ async function answerNow(
     }
     if (result.kind === "refused") {
       return result.reason === "cancelled"
-        ? failBeforeTurn("cancelled", true)
+        ? failBeforeTurn(STOPPED, true)
         : failBeforeTurn(
             "Life's main session is busy or closed: send your words again."
           );
     }
-    return answerResult ?? failed("the session failed");
+    if (answerResult) {
+      return answerResult;
+    }
+    log("desk.turn", {
+      ok: false,
+      what: "main.failed",
+      why: `no answer settled (${result.kind})`,
+    });
+    return failed(COULD_NOT_START);
   } finally {
     if (claimedTurn !== undefined) {
       turnsIn(db).delete(claimedTurn);
@@ -586,7 +630,7 @@ export function storedAnswerOf(
       return {
         entry: e.id,
         kind: "error",
-        what: e.error ?? "Life restarted before answering.",
+        what: e.error ?? CUT_BY_RESTART,
       };
     }
     return { entry: e.id };
@@ -676,6 +720,10 @@ export function askMainSession(
   const { key } = ask;
   const stored = key ? storedAnswerOf(desk.db, key, ask) : undefined;
   if (stored && "kind" in stored) {
+    // A spoken ask ends here, its line his answer: nothing else will end it (`spokenOf` gives `{}` with no conversation).
+    if (ask.spoken !== undefined && stored.kind === "error" && stored.entry) {
+      endEntryWith(desk.db, stored.entry, stored.what, true);
+    }
     return Promise.resolve(stored);
   }
   let isAsked = false;
@@ -690,9 +738,14 @@ export function askMainSession(
     isAsked = true;
   })
     .catch((error: unknown): MainSessionAnswer => {
-      const what = errorOf(error).error;
-      endEntryWith(desk.db, entry, what, isAsked || ask.spoken);
-      return { entry, kind: "error", what };
+      log("desk.turn", { ...errorOf(error), ok: false, what: "main.failed" });
+      endEntryWith(
+        desk.db,
+        entry,
+        COULD_NOT_START,
+        isAsked || ask.spoken !== undefined
+      );
+      return { entry, kind: "error", what: COULD_NOT_START };
     })
     .then((answered) => {
       handle.phase = "settled";

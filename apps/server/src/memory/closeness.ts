@@ -5,7 +5,7 @@ import { isPromptVersion } from "../models/prompt-parts";
 import type { MadeBy } from "../records/fields";
 import { Closeness, ClosenessLevel } from "../records/observation";
 import { chatGroups, type SourceEvent } from "../records/source";
-import { speakerTurns } from "../sources/voice-server/voice-speakers";
+import { speakerTurns } from "../sources/voice-server/voice-server-speakers";
 import { type Store, withStore } from "../sources/voice-server/voice-store";
 import { isAnsweredCall } from "./call-line";
 import { CLOSENESS, writtenPeople } from "./memory-files";

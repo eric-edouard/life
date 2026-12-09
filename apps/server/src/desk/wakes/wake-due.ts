@@ -28,8 +28,8 @@ import {
 import { readPacket } from "../assignments/agent-packet";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { spendingStopNow } from "../decisions/spending-stop";
-import { movedLinesOf } from "../moves/agent-moves";
 import { openSessions, takeBackIfLeft } from "../moves/continue-on-mac";
+import { movedLinesOf } from "../moves/moved-lines";
 import { PrePromptCancelled } from "../runtimes/contract";
 import { blockOf, runnableAgentOf } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";

@@ -59,7 +59,7 @@ export const readMainBrief = () =>
     recipientRule: RECIPIENT_RULE,
   });
 
-/** An ask, or one of his spoken asks (`spoken-ask-intake.ts`: its conversation and the turn it starts at; never on the strict wire). */
+/** An ask, or one of his spoken asks (`spoken-and-told-ask-intake.ts`: its conversation and the turn it starts at; never on the strict wire). */
 export type Ask = MainSessionAsk & {
   spoken?: { conversation?: string; turn?: number };
 };

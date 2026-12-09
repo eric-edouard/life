@@ -11,7 +11,7 @@ import type { SourceEvent } from "../records/source";
 import type { Person } from "../records/truth";
 import type { Unit } from "../records/unit";
 import { readAssistant } from "../sources/assistants";
-import { apply } from "../sources/voice-server/voice-feed";
+import { apply } from "../sources/voice-server/voice-server-feed";
 import { openStore, WATCH } from "../sources/voice-server/voice-store";
 import {
   readConversations,

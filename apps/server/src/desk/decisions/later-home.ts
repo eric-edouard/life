@@ -6,8 +6,11 @@ import { errorOf } from "../../core/log-line";
 import { HOME_ARRIVAL, readHomeArrival } from "../../memory/arrival-home";
 import { readLaterPins } from "../../memory/matters/matters";
 import { dayStart, wall, zoneNow } from "../../memory/zones";
-import { visits, whereAt } from "../../sources/voice-server/voice-places";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
+import {
+  visits,
+  whereAt,
+} from "../../sources/voice-server/voice-server-places";
 
 // The desk's tick step that keeps his last arrival home while a Later waits for it (`memory/arrival-home.ts`, read by
 // `laterUntilOf`): its own step before the gate, never inside it.

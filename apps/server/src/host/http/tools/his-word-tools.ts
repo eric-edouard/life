@@ -12,7 +12,7 @@ import {
   Fix,
   FORWARD_KINDS,
   forward,
-} from "../../../sources/voice-server/voice-corrections";
+} from "../../../sources/voice-server/voice-server-corrections";
 import {
   changeDirectoryEntry,
   DirectoryEntryChange,

@@ -34,7 +34,7 @@ import {
 } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
-import { apply } from "../sources/voice-server/voice-feed";
+import { apply } from "../sources/voice-server/voice-server-feed";
 import { openStore, WATCH } from "../sources/voice-server/voice-store";
 import { turnRef } from "../sources/voice-server/voice-turns";
 import { unit } from "../test-data/record-fixtures";

@@ -10,13 +10,13 @@ import {
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
-import { apply, ownerSpoke, Page, poll } from "./voice-feed";
-import { visits } from "./voice-places";
 import { conversationsWith } from "./voice-server-conversations";
+import { apply, ownerSpoke, Page, poll } from "./voice-server-feed";
+import { visits } from "./voice-server-places";
 import { searchVoice } from "./voice-server-search";
+import { voiceNamesOf } from "./voice-server-speakers";
 import { endedOnSilence, isConversationClosed } from "./voice-server-speech";
 import { readPhoneZone, VoiceServerStatus } from "./voice-server-status";
-import { voiceNamesOf } from "./voice-speakers";
 import { newestTurn, openStore, storeFiles } from "./voice-store";
 import {
   readConversations,

@@ -1,9 +1,10 @@
 // The send guard: what an agent of his own Life may not send by itself (his word of 20 Nov 2026: "yes you can add it":
 // the tools that put words in front of another person in his name, outside a card, are refused; everything else keeps
 // full power). Pure: the rules over one tool call and the facts its row passes (`SendFacts`), and `agentActOf`, what a
-// call does for the action log. Claude runs it in process (`sendGuardHookOf`, `claude-query-options.ts`), Codex as a
-// `PreToolUse` command hook (`send-guard-hook.ts`), pi in its extension (`pi-extension.ts`), before every tool call
-// whatever its name, so a tool that comes later is guarded as it comes; nothing goes in his own config.
+// call does for the action log. Claude runs it in the SDK's `hooks.PreToolUse` (`sendGuardHookOf`,
+// `claude/claude-query-options.ts`), Codex as a `PreToolUse` command hook (`send-guard-hook.ts`), pi in its extension
+// (`pi-extension.ts`), before every tool call whatever its name, so a tool that comes later is guarded as it comes;
+// nothing goes in his own config.
 // Partial on purpose (SECURITY.md): it reads a call's text, so a tab already open on a messaging site, a script that
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
 
@@ -33,8 +34,9 @@ export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 export const SPENDING_STOPS_ENV = "LIFE_SPENDING_STOPS";
 
 /**
- * Codex's hook: a shell command, the same text everywhere (Codex trusts it by its hash), any failure a refusal (exit 2).
- * The script is checked first: `bun` given no file prints its help and exits 0. Claude reads only its `matcher`.
+ * Codex's hook (Claude's SDK hook and the Life plugin's door, through `writeDoorFile`, take only its `matcher`): a shell
+ * command, the same text everywhere (Codex trusts it by its hash), any failure a refusal (exit 2). The script is checked
+ * first: `bun` given no file prints its help and exits 0.
  */
 export const SEND_GUARD_HOOK = {
   command:

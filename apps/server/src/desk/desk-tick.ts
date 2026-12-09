@@ -30,7 +30,7 @@ import { tellLiveLifeWork } from "./main-session/life-work-live";
 import { applyThreadDeletions } from "./main-session/main-questions";
 import { compactMainSession } from "./main-session/main-session";
 import { readMainBrief } from "./main-session/main-session-prompt";
-import { receiveSpokenAsks } from "./main-session/spoken-ask-intake";
+import { receiveSpokenAndToldAsks } from "./main-session/spoken-and-told-ask-intake";
 import {
   applyAgentChanges,
   followRuntimeSettings,
@@ -204,7 +204,7 @@ export async function tick(desk: Desk, isPollDue = true) {
     ["compact_main", () => compactMainSession(desk)],
     ["complaints", () => receiveComplaints(desk)],
     ["paused_imports", () => receivePausedImports(desk)],
-    ["spoken_asks", () => receiveSpokenAsks(desk)],
+    ["spoken_asks", () => receiveSpokenAndToldAsks(desk)],
     ["intentions", () => openIntentions(desk)],
     ["hand_out", () => handOutNext(desk)],
     ["thread_deletions", () => applyThreadDeletions(desk.db)],

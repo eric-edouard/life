@@ -41,7 +41,7 @@ import {
   STAY_ARRIVED,
 } from "../events/event-channels";
 import {
-  ASK_SPOKEN,
+  ASK_TOLD,
   CALL_ENDED,
   COMPLAINT_RECEIVED,
   DECISION_ANSWERED,
@@ -199,7 +199,7 @@ const headOf = (s: string) => s.split("\n")[0]?.slice(0, 160) ?? "";
 const QUEUED_SHOWN = 10;
 /** A queued event's name in his words, beside its chat when it has one. */
 const QUEUED_WORDS: Record<string, string> = {
-  [ASK_SPOKEN]: "what you said for it",
+  [ASK_TOLD]: "what you said for it",
   [CALL_ENDED]: "a call that ended",
   [COMPLAINT_RECEIVED]: "your complaint",
   [CONVERSATION_RECORDED]: "a recorded conversation",

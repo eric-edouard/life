@@ -11,9 +11,9 @@ import {
 } from "../../memory/memory-files";
 import { noteZones } from "../../memory/zones";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as voiceServerPlaces from "../../sources/voice-server/voice-places";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerCall from "../../sources/voice-server/voice-server-call";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as voiceServerPlaces from "../../sources/voice-server/voice-server-places";
 import { recordArrivalHome } from "./later-home";
 
 // Made-up places throughout.

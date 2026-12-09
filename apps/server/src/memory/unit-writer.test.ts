@@ -4,7 +4,7 @@ import { linesOf } from "../core/files";
 import { readSettings, setSettings } from "../core/settings";
 import { Published } from "../records/publication";
 import type { Unit } from "../records/unit";
-import { apply } from "../sources/voice-server/voice-feed";
+import { apply } from "../sources/voice-server/voice-server-feed";
 import { openStore, WATCH } from "../sources/voice-server/voice-store";
 import {
   conversation as feedConversation,

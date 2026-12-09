@@ -6,7 +6,7 @@ import { setSettings, settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import { readImessage } from "../sources/imessage";
 import { copyNotes, readAppleNotes } from "../sources/notes";
-import { apply } from "../sources/voice-server/voice-feed";
+import { apply } from "../sources/voice-server/voice-server-feed";
 import { readConversations } from "../sources/voice-server/voice-turns";
 import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
 import { unit } from "../test-data/record-fixtures";

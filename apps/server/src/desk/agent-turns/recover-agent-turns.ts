@@ -219,7 +219,7 @@ export async function endLostTurns(desk: Desk) {
 /**
  * At the desk helper's start, before its first tick, when it watches and runs nothing: closes every open turn with no
  * outcome (and any open `MAIN_ASK` turn, including legacy stores where `outcome` was pre-filled) as `cut`. Leaves
- * `thread_entry.turn_id` intact and `answered_at` unset so `spoken-ask-intake.ts` sends `thread.failed` and Ask Life
+ * `thread_entry.turn_id` intact and `answered_at` unset so `spoken-and-told-ask-intake.ts` sends `thread.failed` and Ask Life
  * retries refuse auto-replay.
  */
 export function endTurnsCutByRestart(desk: Desk) {

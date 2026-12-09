@@ -262,14 +262,14 @@ test("only the payments backend imports money, and only money.ts runs the money 
 test("writeVoiceServer has only its known importers", () => {
   expect(importers(["writeVoiceServer"], "voice-server-call")).toEqual([
     "apps/server/src/host/voice.ts",
-    "apps/server/src/sources/voice-server/voice-corrections.ts",
+    "apps/server/src/sources/voice-server/voice-server-corrections.ts",
     "apps/server/src/sources/voice-server/voice-server-push.ts",
-    "apps/server/src/sources/voice-server/voice-speakers.ts",
+    "apps/server/src/sources/voice-server/voice-server-speakers.ts",
   ]);
 });
 
 test("forward and recordCorrection have only their known importers", () => {
-  expect(importers(["forward"], "voice-corrections")).toEqual([
+  expect(importers(["forward"], "voice-server-corrections")).toEqual([
     "apps/server/src/host/http/tools/his-word-tools.ts",
   ]);
   expect(importers(["recordCorrection"], "memory-files")).toEqual([

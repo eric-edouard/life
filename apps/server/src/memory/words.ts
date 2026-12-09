@@ -5,12 +5,12 @@ import { redact } from "../core/redact";
 import { chatGroups, type SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { readImportedConversation } from "../sources/assistants";
-import { readTranscript } from "../sources/voice-server/voice-server-transcript";
 import {
   readVoiceKinds,
   type VoiceKind,
   voiceKey,
-} from "../sources/voice-server/voice-speakers";
+} from "../sources/voice-server/voice-server-speakers";
+import { readTranscript } from "../sources/voice-server/voice-server-transcript";
 import { openStore, withStore } from "../sources/voice-server/voice-store";
 import {
   authorOf,

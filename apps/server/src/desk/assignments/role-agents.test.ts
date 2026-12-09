@@ -13,7 +13,8 @@ import {
 import { parkedSessionOf, runtimeFallbackOf } from "../../desk-store/move-read";
 import { AgentChange } from "../../records/registered-agent";
 import { sessionAgentOf } from "../agent-turns/settle-agent-turn";
-import { movedLinesOf, writeRuntimeBlocks } from "../moves/agent-moves";
+import { writeRuntimeBlocks } from "../moves/agent-moves";
+import { movedLinesOf } from "../moves/moved-lines";
 import {
   returnFromFallbacks,
   runnableAgentOf,

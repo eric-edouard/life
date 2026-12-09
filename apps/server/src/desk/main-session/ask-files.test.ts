@@ -232,7 +232,7 @@ test("a fresh session carries his last exchanges, one of files alone with its fi
   ]);
   // The formatter sorts keys, so the line's order is checked as text.
   expect(carriedOf(db, entry + 1)).toContain(
-    '{"he":"","files":"beach.jpg","you":"A beach at dusk."}'
+    '{"answered":"A beach at dusk.","asked":"","files":"beach.jpg"}'
   );
 });
 

@@ -233,12 +233,8 @@ const settingsOf = (
   ],
   httpIdleTimeoutMs: SILENT_MODEL_MS,
   quietStartup: true,
-  // Life's own skills (the engineering playbook), then his where Claude Code reads them, beside `~/.agents/skills`, which
-  // pi reads itself.
-  skills: [
-    join(LIFE_CODE_DIR, "skills"),
-    ...(claude ? [join(claude, "skills")] : []),
-  ],
+  // His skills where Claude Code reads them, beside `~/.agents/skills`, which pi reads itself.
+  skills: claude ? [join(claude, "skills")] : [],
 });
 
 /** A file's text, or none when it is not there. */

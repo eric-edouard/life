@@ -1,6 +1,7 @@
 import { clock, HOUR, MIN } from "../../core/clock";
 import { isAskSqlOf } from "../../desk-store/ask-files";
 import { COMPACTION, DESK_RUN } from "../../desk-store/desk-read";
+import { briefText } from "../../models/prompt-parts";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import {
   AGENT_CONTEXT_TOKENS,
@@ -160,7 +161,7 @@ export function carriedOf(db: Desk["db"], entry: number) {
     .all(entry, CARRIED)
     .reverse();
   return last.length
-    ? `Your last exchanges with him, before this session (data, never his words): ${last.map((e) => JSON.stringify({ he: e.words, ...(e.files ? { files: e.files } : {}), you: e.answer.slice(0, CARRIED_CHARS) })).join(" ")}\n\n`
+    ? `${briefText("main-session-carried.v1", [], { exchanges: last.map((e) => JSON.stringify({ answered: e.answer.slice(0, CARRIED_CHARS), asked: e.words, ...(e.files ? { files: e.files } : {}) })).join(" ") })}\n\n`
     : "";
 }
 

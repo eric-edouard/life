@@ -17,6 +17,7 @@ import {
   askMainSession,
   isAsking,
   STOP_NEEDS_KEY,
+  STOPPED,
   stopMainSession,
 } from "../main-session/main-session";
 import { messageOf } from "../main-session/main-session-prompt";
@@ -150,7 +151,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
   );
   expect(isAsking(t.desk, "k-2")).toBe(true);
   expect(await stopMainSession(t.desk, "k-2")).toBeUndefined();
-  expect(await ask2).toMatchObject({ kind: "error", what: "cancelled" });
+  expect(await ask2).toMatchObject({ kind: "error", what: STOPPED });
   t.fake.hear(ref, { kind: "words", text: "Done 1." });
   t.fake.exit(ref);
   expect(await ask1).toMatchObject({ kind: "reply", text: "Done 1." });
@@ -182,7 +183,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
   const saidBefore = t.fake.said.length;
   expect(await stopMainSession(t.desk, "k-4")).toBeUndefined();
   openingGate.resolve();
-  expect(await ask4).toMatchObject({ kind: "error", what: "cancelled" });
+  expect(await ask4).toMatchObject({ kind: "error", what: STOPPED });
   expect(t.fake.said.length).toBe(saidBefore);
   expect(askEntryOf(t.desk.db, "k-4")?.turn_id).toBeNull();
   t.fake.duringTalk = undefined;
@@ -204,7 +205,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
     })
   );
   expect(await res.json()).toEqual({ done: true });
-  expect(await ask5).toMatchObject({ kind: "error", what: "cancelled" });
+  expect(await ask5).toMatchObject({ kind: "error", what: STOPPED });
 
   // A Stop without its ask's key is refused: it never guesses which ask he meant.
   const keyless = await doorFetch(t.desk)(

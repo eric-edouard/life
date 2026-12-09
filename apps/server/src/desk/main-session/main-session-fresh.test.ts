@@ -64,7 +64,7 @@ test("a main session past its size, or quiet over an hour, is stopped and the ne
   expect(grown?.ref).not.toBe(first.ref);
   expect(t.fake.stopped).toContain(first.ref);
   expect(grown?.message).toContain(
-    'Your last exchanges with him, before this session (data, never his words): {"he":"Hello","you":"Hi."} {"he":"And now?","you":"Ok."}'
+    'Your last exchanges with Test, before this session (data, never Test\'s words): {"answered":"Hi.","asked":"Hello"} {"answered":"Ok.","asked":"And now?"}'
   );
   // Small and quiet over an hour: kept, read again for no more than a fresh start.
   lastTurn(60_000, 120);
@@ -73,7 +73,7 @@ test("a main session past its size, or quiet over an hour, is stopped and the ne
   lastTurn(80_000, 120);
   const quiet = await next("Still there?")();
   expect(quiet?.ref).not.toBe(grown?.ref);
-  expect(quiet?.message).toStartWith("Your last exchanges with him");
+  expect(quiet?.message).toStartWith("Your last exchanges with");
 });
 
 test("a big main session quiet 10 minutes is compacted in the background, and his next ask lands in the same session (main-session-fresh-loses-his-talk)", async () => {
@@ -101,7 +101,7 @@ test("a big main session quiet 10 minutes is compacted in the background, and hi
   expect(t.fake.compacted).toEqual([first.ref]);
   const resumed = await next("Where were we?")();
   expect(resumed?.ref).toBe(first.ref);
-  expect(resumed?.message).not.toContain("Your last exchanges with him");
+  expect(resumed?.message).not.toContain("Your last exchanges with");
 });
 
 test("compaction-tokens-uncounted: a compaction's usage lands as a compaction turn spending counts, and the next tick does not compact again", async () => {
@@ -193,7 +193,7 @@ test("an ask during a compaction never waits on it: the compaction is stopped an
   t.fake.runtime.stop = stop;
   expect(t.fake.stopped).toContain(first.ref);
   expect(during?.ref).not.toBe(first.ref);
-  expect(during?.message).toStartWith("Your last exchanges with him");
+  expect(during?.message).toStartWith("Your last exchanges with");
   // A failed compaction is not tried again; past the hour the next ask starts fresh.
   lastTurn(80_000, 11);
   compactMainSession(t.desk);
