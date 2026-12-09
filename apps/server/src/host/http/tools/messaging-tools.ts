@@ -7,6 +7,7 @@ import { decode, encode } from "../../../memory/changes";
 import {
   chatFileShownOf,
   chatVersionsShownOf,
+  isChatMessageCut,
 } from "../../../memory/chat-deletions";
 import {
   chatsNamedOf,
@@ -265,17 +266,20 @@ export function messagingToolsOf(
           ?.page(chat, { around: id }, 1)
           .find((x) => x.id === id);
         const file = m?.files.find((f) => f.kind === "voice");
-        // What he deleted is never heard: no words, nothing sent.
+        // What he deleted or cut is never heard: no words, nothing sent.
+        const d = deps.deletions();
         const shown =
           m &&
           file &&
-          chatFileShownOf(
-            source,
-            id,
-            file,
-            { file: m.files.indexOf(file) },
-            deps.deletions()
-          );
+          (isChatMessageCut(source, id, d)
+            ? undefined
+            : chatFileShownOf(
+                source,
+                id,
+                file,
+                { file: m.files.indexOf(file) },
+                d
+              ));
         if (!(m && shown?.path && shown.present)) {
           return { text: "", words: [] };
         }
@@ -292,7 +296,7 @@ export function messagingToolsOf(
       },
       says: [
         'His token only. A voice note\'s words with their times. Fields: `fetch("ask/read_voice_note_words")`.',
-        "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. Heard by the voice server once; a note heard before times were kept is heard again once, by its transcription provider (ElevenLabs Scribe for Thai), off with the voice server's transcription switch. A note he deleted, or not on this Mac: no words.",
+        "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. Heard by the voice server once; a note heard before times were kept is heard again once, by its transcription provider (ElevenLabs Scribe for Thai), off with the voice server's transcription switch. A note he deleted or cut words from, or not on this Mac: no words.",
       ],
       surfaces: ["connector"],
     }),

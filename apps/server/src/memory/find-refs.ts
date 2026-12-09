@@ -1,9 +1,11 @@
+import { clock } from "../core/clock";
 import { payments } from "../payments/backend";
 import type { Episode } from "../records/episode";
 import type { Correction } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import type { FileEntry, Unit } from "../records/unit";
 import { readImportedConversation } from "../sources/assistants";
+import type { Descriptor } from "../sources/contract";
 import { openStore, withStore } from "../sources/voice-server/voice-store";
 import { turnPlace } from "../sources/voice-server/voice-turns";
 import { isPaidDecisionOf, readAll } from "./decisions/agent-question-state";
@@ -23,7 +25,7 @@ import {
 } from "./read-appointments";
 import { partErrorOf, type ReadPartRef } from "./read-part";
 import { lifeRefsOf, parseRef, type Ref } from "./refs";
-import { enabledSources } from "./sources";
+import { enabledSources, readySources, type Tables, tables } from "./sources";
 import { meant, type People, personFor, readPeople } from "./who";
 import { dayNow } from "./zones";
 
@@ -62,6 +64,15 @@ export function readsOnce(
 export type Hit =
   | { appointment: AppointmentSheet; kind: "appointment" }
   | { kind: "ask"; page: string }
+  | {
+      chat: string;
+      kind: "chat";
+      label: string;
+      name: string;
+      ref: string;
+      source: string;
+      table: NonNullable<Tables["CHATS"][keyof Tables["CHATS"]]>;
+    }
   | { kind: "conversation" }
   | { episode: Episode; kind: "episode" }
   | { event: SourceEvent; kind: "message" }
@@ -91,6 +102,35 @@ function findSlip(card: string) {
     : miss(`${card} is not a paid payment card`);
 }
 
+/** A chat by its ref, on a source that can be read now and holds it: its key in that source, its name and table. */
+export function findChat(
+  ref: Extract<Ref, { kind: "chat" }>,
+  sources: () => Pick<
+    Descriptor,
+    "label" | "messaging" | "name"
+  >[] = readySources,
+  chats: () => Partial<Tables["CHATS"]> = () => tables().CHATS
+) {
+  const source = sources().find((s) => s.name === ref.source);
+  const table = chats()[ref.source as keyof Tables["CHATS"]];
+  const m = source?.messaging;
+  const chat = m?.readChatKeyOf()(ref.chat) ?? ref.chat;
+  const summary = m
+    ?.chatList(clock(), undefined, { chats: [chat] })
+    .find((c) => c.chat === chat);
+  return source && table && summary
+    ? hit({
+        chat,
+        kind: "chat",
+        label: source.label,
+        name: summary.name ?? (summary.members.join(", ") || chat),
+        ref: ref.id,
+        source: ref.source,
+        table,
+      })
+    : miss(`no chat ${ref.id} on a source that is on`);
+}
+
 /** A unit by its id. */
 export async function findUnit(id: string) {
   const unit = await readUnit(id);
@@ -114,7 +154,6 @@ export async function findTurn(
 
 /** Why a ref of a kind read elsewhere is never fetched. */
 const NOT_FETCHED = {
-  chat: (id: string) => `a chat (${id}) is read in Messaging, not fetched`,
   decision: (id: string) =>
     `a decision (${id}) is his to answer in Life, not to fetch`,
   instruction: (id: string) =>
@@ -135,6 +174,8 @@ export async function findRef(
     return miss(NOT_FETCHED[ref.kind](ref.id));
   }
   switch (ref.kind) {
+    case "chat":
+      return findChat(ref);
     case "ask": {
       const page = askPageOf(ref.id);
       return page ? hit({ kind: "ask", page }) : miss(noAskPageOf(ref.id));
