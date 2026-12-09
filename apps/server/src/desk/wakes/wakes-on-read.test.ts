@@ -168,6 +168,7 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
     {
       calls: true,
       chat: { app: null, group: null, name: null },
+      fromHim: false,
       kind: "message",
     },
   ]);
