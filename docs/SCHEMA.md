@@ -833,14 +833,15 @@ The one-time backfill (bridged) and fill (WhatsApp) of these rows keep their cur
 
 ## The matter index (not in memory/)
 
-One rebuildable derived SQLite store in `derived/memory/matter-index.sqlite` (WAL, never exported; `memory/matters/matter-index.ts`):
+One rebuildable derived SQLite store in `derived/memory/matter-index.sqlite` (WAL, never exported, keyed on `PRAGMA user_version`; `memory/matters/matter-index.ts`):
 
-- `meta`: one row (`singleton = 1`) stamped with `version`, the byte the fold stopped at (`end_offset`), the log file's
-  inode and birth time, and `deletions`, a digest of only the deleted and cut refs that touch `log_refs`.
-- `matters`: one row per matter (`id`, `status` `open`/`closing`/`closed`/`merged`, `merged_into`, `primary_ref`,
-  folded `MatterNow` JSON, his holds on it, its accepted event ids, and `revision`), indexed on `status` and
-  `(primary_ref, status)`. Answers `readOpenMattersIndexed`, `readDueWatchesIndexed`, `readMatterByIdIndexed`,
-  `readMatterByKeyIndexed`, `readMergedInto`, and `readMatterEventsIndexed` without folding the log.
+- `meta`: one row (`singleton = 1`) stamped with the byte the fold stopped at (`end_offset`), the log file's inode and
+  birth time, and `deletions`, a digest of only the deleted and cut refs that touch `log_refs`.
+- `matters`: one row per matter (`id`, `position` = first log offset, `status` `open`/`closing`/`closed`/`merged`,
+  `merged_into`, `primary_ref`, folded `MatterNow` JSON, his holds on it, its accepted event ids, and `revision`),
+  indexed on `(status, position)` and `(primary_ref, status)`. Answers `readOpenMattersIndexed`, `readDueWatchesIndexed`,
+  `readMatterByIdIndexed`, `readMatterByKeyIndexed`, `readMergedInto`, and `readMatterEventsIndexed` without folding the
+  log.
 - `log_refs`: every ref cited by the log (normalized via `refKeyOf`), so deletions that do not touch the matter log
   leave the deletions stamp unchanged and never trigger a rebuild.
 

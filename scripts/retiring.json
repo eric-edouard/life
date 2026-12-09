@@ -1,10 +1,6 @@
 [
   {
-    "args": [
-      "records/matter-version",
-      "apps/server/src",
-      "scripts"
-    ],
+    "args": ["records/matter-version", "apps/server/src", "scripts"],
     "issue": 2881,
     "max": 63
   },
@@ -27,11 +23,7 @@
     "max": 311
   },
   {
-    "args": [
-      "\\b(isOpen|isWatched)\\(",
-      "apps/server/src",
-      "scripts"
-    ],
+    "args": ["\\b(isOpen|isWatched)\\(", "apps/server/src", "scripts"],
     "issue": 2881,
     "max": 14
   },
@@ -45,11 +37,7 @@
     "max": 192
   },
   {
-    "args": [
-      "\\b(type|interface) Matter\\b",
-      "apps/server/src",
-      "scripts"
-    ],
+    "args": ["\\b(type|interface) Matter\\b", "apps/server/src", "scripts"],
     "issue": 2881,
     "max": 9
   },
@@ -63,11 +51,7 @@
     "max": 19
   },
   {
-    "args": [
-      "shownKeyOf\\.matterVersion\\(",
-      "apps/server/src",
-      ":!*.test.ts"
-    ],
+    "args": ["shownKeyOf\\.matterVersion\\(", "apps/server/src", ":!*.test.ts"],
     "issue": 2881,
     "max": 4
   },
@@ -101,19 +85,12 @@
     "max": 2
   },
   {
-    "args": [
-      "kind: \"notified\"",
-      "apps/server/src",
-      ":!*.test.ts"
-    ],
+    "args": ["kind: \"notified\"", "apps/server/src", ":!*.test.ts"],
     "issue": 2881,
     "max": 2
   },
   {
-    "args": [
-      "ByWhom<NextStep>",
-      "apps/server/src"
-    ],
+    "args": ["ByWhom<NextStep>", "apps/server/src"],
     "issue": 2881,
     "max": 1
   },

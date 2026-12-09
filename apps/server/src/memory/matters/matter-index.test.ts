@@ -83,7 +83,6 @@ function setup() {
               end_offset: number;
               log_birthtime_ms: number;
               log_ino: number;
-              version: number;
             },
             []
           >("select * from meta where singleton = 1")
@@ -92,7 +91,6 @@ function setup() {
           end_offset: number;
           log_birthtime_ms: number;
           log_ino: number;
-          version: number;
         }
     );
   const storedRow = (id: string) =>
@@ -105,6 +103,7 @@ function setup() {
             id: string;
             matter_json: string;
             merged_into: string | null;
+            position: number;
             primary_ref: string;
             revision: number;
             status: string;
@@ -341,7 +340,7 @@ test("matter-index-recovers: a missing, corrupt or other-version index, or repla
     { lifecycle: "closed" }
   );
   const db = new Database(s.index);
-  db.run("update meta set version = 0 where singleton = 1");
+  db.run("pragma user_version = 0");
   db.close();
   expect(readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)).toMatchObject(
     { lifecycle: "closed" }
@@ -382,13 +381,31 @@ test("matter-index-recovers: a missing, corrupt or other-version index, or repla
     readMatterEventsIndexed(B, NO_DELETIONS, s.file, s.index).revision
   ).toBe(1);
 
-  // Schema error even when user_version matches (e.g. missing table): recovers by delete-and-rebuild.
+  // Schema error even when user_version matches (e.g. missing table): rebuilds in place under BEGIN IMMEDIATE.
   const missingTable = new Database(s.index);
   missingTable.run("drop table matters");
   missingTable.close();
   expect(
     readMatterEventsIndexed(B, NO_DELETIONS, s.file, s.index).revision
   ).toBe(1);
+
+  // Newer build's user_version (> INDEX_VERSION): leaves tables untouched and answers from a full fold.
+  const newer = new Database(s.index);
+  newer.run("pragma user_version = 99");
+  newer.close();
+  expect(readMatterByIdIndexed(B, NO_DELETIONS, s.file, s.index)).toMatchObject(
+    { id: B, lifecycle: "open" }
+  );
+  expect(
+    s.queryDb(
+      (q) =>
+        q.query<{ user_version: number }, []>("pragma user_version").get()
+          ?.user_version
+    )
+  ).toBe(99);
+  const restoreVersion = new Database(s.index);
+  restoreVersion.run("pragma user_version = 5");
+  restoreVersion.close();
 
   // SQLITE_BUSY past timeout on grow: falls back to a full fold without throwing.
   writeWhole(s.file, `${lines[2]}\n`);
@@ -455,6 +472,43 @@ test("matter-index-concurrent-grow: a missing matter during grow forces a full r
   expect(c2).toBe(0);
   expect(JSON.parse(o1)).toEqual({ byId: "open", open: [A, B] });
   expect(JSON.parse(o2)).toEqual({ byId: "open", open: [A, B] });
+});
+
+test("matter-index-keeps-log-order: touching an older matter keeps open matters and due watches in log order, matching the full fold", () => {
+  const s = setup();
+  s.open(A);
+  s.open(B);
+  s.open(C);
+  expect(s.read().map((m) => m.id)).toEqual([A, B, C]);
+  // Touch A via incremental grow: its position stays first, matching the full fold.
+  s.owner({
+    kind: "pin",
+    matterId: A,
+    pin: { field: "goal", value: "Touched" },
+  });
+  const indexed = s.read();
+  const full = projectMatterLog(NO_DELETIONS, undefined, s.file).matters;
+  expect(indexed.map((m) => m.id)).toEqual([A, B, C]);
+  expect(indexed).toEqual(full);
+  expect(s.storedRow(A)?.position).toBeLessThan(s.storedRow(B)?.position ?? 0);
+  expect(s.storedRow(B)?.position).toBeLessThan(s.storedRow(C)?.position ?? 0);
+
+  // Busy fallback returns the exact same log order too.
+  s.owner({
+    kind: "pin",
+    matterId: B,
+    pin: { field: "goal", value: "Touched B" },
+  });
+  const blocker = new Database(s.index);
+  blocker.run("begin immediate");
+  try {
+    expect(
+      readOpenMattersIndexed(NO_DELETIONS, s.file, s.index, 25).map((m) => m.id)
+    ).toEqual([A, B, C]);
+  } finally {
+    blocker.run("rollback");
+    blocker.close();
+  }
 });
 
 test("matter-index-due-watches: an open matter whose watch's until passed", () => {
