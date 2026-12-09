@@ -67,7 +67,8 @@ extension Setup {
     isStartingVoice = true
     defer { isStartingVoice = false }
     guard let data = try? JSONEncoder().encode(langs.sorted()),
-      let names = String(data: data, encoding: .utf8) else { return }
+      let names = String(data: data, encoding: .utf8)
+    else { return }
     let saved = await Helper.run(["setup-languages", names])
     guard saved.code == 0 else { return }
     if await addSources(["voice"]) { await supervisor.restart() }
