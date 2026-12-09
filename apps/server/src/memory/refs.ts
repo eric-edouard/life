@@ -287,6 +287,12 @@ const DERIVED_KINDS = new Set<RefKind>([
   "person",
 ]);
 
+/** Whether `id` names one message (`msg:<source>|<id>`), which `fetch` opens. */
+export const isMessageRefOf = (id: string) => {
+  const r = parseRef(id);
+  return !("error" in r) && r.kind === "message";
+};
+
 /**
  * Whether a source ref names Life's own reading rather than someone's words or a record: a matter (a to-do item's key
  * is his own record), a thread, or a derived kind. A malformed ref is never raw. Pure.

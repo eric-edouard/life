@@ -5,14 +5,17 @@ import { readTurnClip } from "../../sources/voice-server/voice-server-speakers";
 import { parseTurnRef } from "../../sources/voice-server/voice-turns";
 import { isCut, isGone } from "../deletions";
 import { plain } from "../doubts";
+import type { MatterStepNow } from "../matters/matter-steps";
 import { offerEndOf } from "../matters/matters";
 import { deletionsNow, readUnitsFor } from "../memory-files";
 import { locate, type SourceLine } from "../quote-check";
 import { OWNER } from "../read-truth";
+import { isMessageRefOf } from "../refs";
 import { kindOf, sourceOf } from "../sources";
 import { holdsName, isFrozen, nameKey } from "../units";
 import type { People } from "../who";
 import { readEach, spokenLines, unitLines } from "../words";
+import type { Quote } from "./decision-quotes";
 import type { Decision, Said } from "./life-decisions";
 
 // What a name check shows of its sentence: the line of the unit that holds the name, verbatim, with who said it, to
@@ -135,9 +138,43 @@ export const saidOfLine = (
   to: titles.get(l.unit) ?? null,
 });
 
-/** Where and when a line was said, in words: "whatsapp, 7 Sep". */
-export const whereOf = (l: { date: string; source: { channel: string } }) =>
-  `${l.source.channel}, ${plain(l.date)}`;
+/** Who said a quote, where and when, in words ("Mia, whatsapp, 7 Sep"), a part not known left out. */
+const whereOf = (
+  by: string | undefined,
+  channel: string | undefined,
+  day: string
+) => [by, channel, plain(day)].filter(Boolean).join(", ");
+
+/** A kept line as a card quotes it (`Quote`): its words, who said them, where and when, opening its unit. Pure. */
+export const lineQuoteOf = (
+  l: SaidLine,
+  people: Pick<People, "nameOf">
+): Quote => ({
+  ref: l.unit,
+  text: l.quote,
+  where: whereOf(byOf(people, l.speaker), l.source.channel, l.date),
+});
+
+/**
+ * The words a step rests on as its card quotes them: its line, when Life read one (`lineQuoteOf`); else its own words
+ * with its message's sender (`by`), its channel and day, opening that message. Pure.
+ */
+export const stepQuoteOf = (
+  step: Pick<MatterStepNow, "by" | "channel" | "day" | "quote" | "ref">,
+  line: SaidLine | undefined,
+  people: Pick<People, "nameOf">
+): Quote =>
+  line
+    ? lineQuoteOf(line, people)
+    : {
+        ...(isMessageRefOf(step.ref) && { ref: step.ref }),
+        text: step.quote,
+        where: whereOf(
+          step.by && byOf(people, step.by),
+          step.channel,
+          step.day
+        ),
+      };
 
 /** Words with no line of ours behind them (a step that is an episode's or a to-do item's): their day, nobody known. */
 export const saidOfQuote = (text: string, at: string | null): Said => ({

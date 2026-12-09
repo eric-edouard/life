@@ -6,8 +6,8 @@ import type {
 } from "../../records/matter-event";
 import type {
   Matter,
-  MatterSource,
   MatterStep,
+  StoredMatterSource,
   StoredMatterState,
 } from "../../records/matter-version";
 import { isEveryStepEnded } from "./matter-state";
@@ -53,12 +53,13 @@ const legacyStepOf = (
   ...(s.ending === "dismissed" && { endedBy: "legacy", ending: "dropped" }),
 });
 
-/** `ref` as legacy version `m` cites it: with its source's instant, channel and quote when it is one, else at `at`. Pure. */
+/** `ref` as legacy version `m` cites it: with its source's instant, sender, channel and quote when it is one, else at `at`. Pure. */
 export function rawRefOfLegacy(m: Matter, ref: string, at = m.at): RawRef {
   const s = m.sources.find((x) => x.sourceRef === ref);
   return {
     at: s?.at ?? at,
     ref,
+    ...(s?.by && { by: s.by }),
     ...(s?.channel && { channel: s.channel }),
     ...(s?.quote && { quote: s.quote }),
   };
@@ -157,9 +158,10 @@ const STATE_OF: Record<MatterLifecycle, StoredMatterState> = {
 };
 
 /** A log ref as a legacy source. Pure. */
-const sourceOf = (r: RawRef): MatterSource => ({
+const sourceOf = (r: RawRef): StoredMatterSource => ({
   at: r.at,
   sourceRef: r.ref,
+  ...(r.by && { by: r.by }),
   ...(r.channel && { channel: r.channel }),
   ...(r.quote && { quote: r.quote }),
 });

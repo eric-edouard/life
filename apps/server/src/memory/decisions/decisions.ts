@@ -48,7 +48,7 @@ import { needsShownOf } from "../needs";
 import { withNetworkIdentities } from "../network-identity";
 import { inboxOrderOf, type OpeningPart, openingPartOf } from "../opening-part";
 import { rankContextOf, rankedMattersOf } from "../read-open-items";
-import { shownCardOf } from "../refs";
+import { isMessageRefOf, shownCardOf } from "../refs";
 import {
   samePersonAsksOf,
   samePersonPairOf,
@@ -88,12 +88,13 @@ import {
 } from "./decision-context";
 import { literalOf, withQuoteOf } from "./decision-quotes";
 import {
+  lineQuoteOf,
   nameGroupsOf,
   readSentences,
   saidOfLine,
   saidOfQuote,
   shownStepsOf,
-  whereOf,
+  stepQuoteOf,
 } from "./decision-sentences";
 import { type Fix, fixesNow, type MonthBudget } from "./fix-decisions";
 import {
@@ -257,11 +258,7 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
                 title: `${LIFE_DECISIONS["new matter"].title}: ${v.name}`,
               },
               day: first.day,
-              quote: {
-                text: first.quote,
-                unit: firstLine?.unit,
-                where: plain(first.day),
-              },
+              quote: stepQuoteOf(first, firstLine, c.people),
             },
           ]
         : [];
@@ -359,9 +356,7 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
           },
           lines,
           [],
-          held
-            ? { text: held.quote, unit: held.unit, where: whereOf(held) }
-            : null
+          held ? lineQuoteOf(held, c.people) : null
         );
       }
     );
@@ -401,7 +396,7 @@ export const decisionsOf = (inputs: DecisionInputs): Decision[] => {
       .map(({ basis, check, day, matter: pick, quote, matterRank }) => {
         const context = withQuoteOf(
           check.context,
-          (id) => inputs.where.has(id),
+          (ref) => inputs.where.has(ref) || isMessageRefOf(ref),
           quote
         );
         const card = {

@@ -19,6 +19,7 @@ import {
   readMatterLog,
   recordInstantsNow,
   uncarriedOpenMattersOf,
+  withSenderOf,
 } from "./matter-events";
 import { matterNowOfLegacy, rawRefOfLegacy } from "./matter-legacy";
 
@@ -402,13 +403,13 @@ export type CarryOutcome =
   | "uncarried";
 
 /**
- * Matter `m`, worked out by `by` (or moved by the migration), written into the log at `file` (`legacyEventsOf`). A
- * matter the log doesn't hold enters it only on his touch (`isTouched`) or the admission bar (`isAdmittedOf`), and
- * only whole: its opening accepted (raw), a close the log accepts as such, and open only carrying a watch, a step he
- * owes or a live lease (`hasLease`). Else it is not written (and, moved by the migration, stays read-only history).
+ * Matter `given`, worked out by `by` (or moved by the migration), its messages with their senders (`withSenderOf`),
+ * written into the log at `file` (`legacyEventsOf`). A matter the log doesn't hold enters it only on his touch
+ * (`isTouched`) or the admission bar (`isAdmittedOf`), and only whole: its opening accepted (raw), a close the log
+ * accepts as such, and open only carrying a watch, a step he owes or a live lease (`hasLease`). Else it is not written (and, moved by the migration, stays read-only history).
  */
 export function appendMatterAsEvents(
-  m: Matter,
+  given: Matter,
   o: Carry & {
     d?: Deletions;
     file?: string;
@@ -416,6 +417,11 @@ export function appendMatterAsEvents(
     isTouched?: boolean;
   }
 ): { events: MatterEvent[]; outcome: CarryOutcome } {
+  // Its messages' senders first, so a carry compares and writes its sources as the log holds them.
+  const m = {
+    ...given,
+    sources: given.sources.map((s) => withSenderOf(s, s.sourceRef)),
+  };
   const file = o.file ?? MATTER_LOG;
   const existing = loggedEventsOf(m.id, file, o.d ?? deletionsNow());
   const instants = recordInstantsNow();

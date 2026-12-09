@@ -6,11 +6,11 @@ import { isoDate } from "../records/fields";
 import type { Matter } from "../records/matter-version";
 import { readAppointments } from "./appointments";
 import { locationOf, mapUrlsOf } from "./calendar-events";
-import { literalOf, type Quote } from "./decisions/decision-quotes";
+import { literalOf } from "./decisions/decision-quotes";
 import {
   saidOfLine,
   saidOfQuote,
-  whereOf,
+  stepQuoteOf,
 } from "./decisions/decision-sentences";
 import { type Decision, LIFE_DECISIONS } from "./decisions/life-decisions";
 import { plain } from "./doubts";
@@ -170,7 +170,16 @@ export const readPlaces = () =>
 
 type Step = Pick<
   MatterStepNow,
-  "at" | "day" | "kind" | "quote" | "ref" | "text" | "when" | "with"
+  | "at"
+  | "by"
+  | "channel"
+  | "day"
+  | "kind"
+  | "quote"
+  | "ref"
+  | "text"
+  | "when"
+  | "with"
 >;
 
 /** What the cards are worked out from: a part of the checks' inputs (`DecisionInputs`). */
@@ -392,18 +401,13 @@ export function yourMoveDecisionsOf(
       subject: step.ref,
       title: step.text,
     };
-    const quote: Quote = {
-      text: step.quote,
-      unit: line?.unit,
-      where: line ? whereOf(line) : plain(step.day),
-    };
     return [
       {
         check,
         day: since,
         matter: matterIds[0],
         matterRank: c.matterRank?.get(v.id),
-        quote,
+        quote: stepQuoteOf(step, line, c.people),
       },
     ];
   });

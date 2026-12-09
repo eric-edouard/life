@@ -4,11 +4,38 @@ import { idPartsOf } from "../sources/chat-reads";
 import type { Descriptor } from "../sources/contract";
 import { chatMessagesShownOf } from "./chat-deletions";
 import { deletionsNow } from "./memory-files";
-import { deletedReadOf } from "./sources";
-import { isLifeOutput } from "./units";
+import { parseRef } from "./refs";
+import { deletedReadOf, enabledSources } from "./sources";
+import { isLifeOutput, speakerOf } from "./units";
 
-// One message opened by its id from its source's store, as `fetch` opens it (`find-refs.ts`) and a forward copies it
-// (`resolveDraft`, `draft-send.ts`): what he deleted applied, never Life's own.
+// One message opened by its id from its source's store, as `fetch` opens it (`find-refs.ts`), a forward copies it
+// (`resolveDraft`, `draft-send.ts`) and a matter's ref names its sender (`messageSenderOf`): what he deleted applied,
+// never Life's own.
+
+/** A message by its ref: only from a source he turned on, one with a reader of chat or mail. */
+export function findMessage(ref: { message: string; source: string }) {
+  const d = enabledSources().find((x) => x.name === ref.source);
+  return d && (d.kind === "chat" || d.kind === "mail")
+    ? findMessageIn(d, ref.message)
+    : {
+        found: false as const,
+        why: `${ref.source} is off or holds no messages`,
+      };
+}
+
+/**
+ * Who sent the message `ref` names (`msg:<source>|<id>`), as a matter's ref keeps it (`by`): his ref when he did, else
+ * its sender as written (`unknown:<sender>`, `speakerOf`), which every reader reads again as who it is today
+ * (`People.refOf`); none for any other ref or a message that can't be opened.
+ */
+export function messageSenderOf(ref: string) {
+  const r = parseRef(ref);
+  if ("error" in r || r.kind !== "message") {
+    return;
+  }
+  const found = findMessage(r);
+  return found.found ? speakerOf(r.source, found.event, () => null) : undefined;
+}
 
 /**
  * A message by its id, from its source's store whatever its age (`messageAt`), as its reader gives it, else a sticker

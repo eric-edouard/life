@@ -100,7 +100,7 @@ test("a name's unit is read once, with the cards' sentences, and its quote links
       where,
     });
     expect(name?.context).toBe(
-      "> Dre fixed it\n\n*[whatsapp, 1 Oct](life:unit_00000000000d)*"
+      "> Dre fixed it\n\n*[Camille, whatsapp, 1 Oct](life:unit_00000000000d)*"
     );
     expect(name?.lifeLinks).toEqual([
       { kind: "unit", ref: "unit_00000000000d" },

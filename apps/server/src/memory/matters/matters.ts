@@ -10,8 +10,8 @@ import type {
 } from "../../records/matter";
 import type {
   Matter,
-  MatterSource,
   MatterStep,
+  StoredMatterSource,
 } from "../../records/matter-version";
 import { Correction } from "../../records/observation";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
@@ -549,12 +549,14 @@ function synthesizeStep(
   m: Matter,
   ref: string,
   kind: MatterStepNow["kind"],
-  source: MatterSource | undefined,
+  source: StoredMatterSource | undefined,
   step?: MatterStep
 ): MatterStepNow {
   const at = source?.at ?? m.at;
   return {
     at,
+    ...(source?.by && { by: source.by }),
+    ...(source?.channel && { channel: source.channel }),
     day: localDate(at),
     ending: stepEndingFromMatter(m, step),
     kind,

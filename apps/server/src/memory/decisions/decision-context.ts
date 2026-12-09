@@ -100,7 +100,10 @@ export interface DecisionInputs {
   > & {
     important?: boolean;
     openSteps?: YourMoveInputs["matters"][number]["openSteps"];
-    steps: Pick<MatterStepNow, "at" | "day" | "quote" | "ref">[];
+    steps: Pick<
+      MatterStepNow,
+      "at" | "by" | "channel" | "day" | "quote" | "ref"
+    >[];
   })[];
   /** What each name check shows of its sentence, by the name's key (`readNameContexts`); a name whose unit could not be read has none. */
   nameContexts: ReadonlyMap<string, NameContext>;

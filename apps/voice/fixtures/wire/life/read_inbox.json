@@ -1005,7 +1005,7 @@
         }
       ],
       "contactsCard": null,
-      "context": "> \"Sam fixed the strap\" said Gran\n\n*[whatsapp, 12 Oct](life:unit_000000000001)*",
+      "context": "> \"Sam fixed the strap\" said Gran\n\n*[Gran, whatsapp, 12 Oct](life:unit_000000000001)*",
       "deadline": null,
       "draft": null,
       "goal": null,
@@ -1258,5 +1258,5 @@
   "deadlinesToday": 0,
   "now": 6,
   "total": 12,
-  "version": "1a2867144e3dd710"
+  "version": "7a3287cc47305376"
 }

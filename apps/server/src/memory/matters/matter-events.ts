@@ -6,10 +6,12 @@ import {
   MatterEvent,
   type MatterNow,
   type MatterNowStep,
+  type RawRef,
 } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { type Deletions, type HoldsDeleted, isCut, isGone } from "../deletions";
 import { deletionsNow, MATTER_LOG, readLedger } from "../memory-files";
+import { messageSenderOf } from "../message-by-id";
 import { unsupportedNumbersOf } from "../quote-check";
 import { isDerivedRefOf } from "../refs";
 import { type FreshRead, isRawReadOf } from "./matter-support";
@@ -532,8 +534,31 @@ function unsupportedEventOf(
   return numbers.length > 0 ? "number_not_in_source" : undefined;
 }
 
+/** `r` (a ref, or a source as a matter holds it, citing `ref`) with its message's sender (`by`, `messageSenderOf`) when it has none. */
+export function withSenderOf<R extends { by?: string }>(
+  r: R,
+  ref: string,
+  senderOf = messageSenderOf
+): R {
+  const by = r.by ?? senderOf(ref);
+  return by ? { ...r, by } : r;
+}
+
+/** Event `e` (parsed, or a stored line as read) with each message it cites carrying its sender (`withSenderOf`). */
+export function withSendersOf<E extends object>(
+  e: E,
+  senderOf = messageSenderOf
+): E {
+  const of = (r: RawRef) => withSenderOf(r, r.ref, senderOf);
+  return {
+    ...e,
+    ...("primary" in e && { primary: of(e.primary as RawRef) }),
+    ...("refs" in e && Array.isArray(e.refs) && { refs: e.refs.map(of) }),
+  };
+}
+
 /**
- * Appends one event to the matter log, its id minted here, a single-line synchronous append, when it rests on its
+ * Appends one event to the matter log, each message it cites with its sender (`withSendersOf`), its id minted here, a single-line synchronous append, when it rests on its
  * evidence (`unsupportedEventOf`) and the log's own read accepts it (`projectMatterLog`: the combining rule, the safe
  * reopen, the raising line), so the writer and every read agree; a racing write is settled the same way at read.
  * Returns the matter as it now stands, or why it was refused (none: the log holds no such matter).
@@ -551,7 +576,9 @@ export function appendMatterEvent(
 ) {
   const { file = MATTER_LOG } = opts;
   const d = opts.d ?? deletionsNow();
-  const event = MatterEvent.parse({ ...draft, id: newId("mev") });
+  const event = withSendersOf(
+    MatterEvent.parse({ ...draft, id: newId("mev") })
+  );
   const instants = opts.instantOf ?? recordInstantsNow();
   const kept = readMatterLog(file).filter((e) => !isEventDeleted(e, d));
   const before = projectMatterEvents(kept, instants).matters.find(

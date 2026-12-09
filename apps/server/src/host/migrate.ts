@@ -14,10 +14,12 @@ import {
 import {
   projectMatterLog,
   readMatterLog,
+  withSendersOf,
 } from "../memory/matters/matter-events";
 import { readMatters } from "../memory/matters/matter-store";
 import { commitMemory, deletionsNow } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
+import { messageSenderOf } from "../memory/message-by-id";
 import { nameKey } from "../memory/units";
 import type { GoogleCalendar } from "./google-calendar";
 import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
@@ -28,7 +30,8 @@ import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
 // name's question (`decision-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
 // ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); Life's icon picks move to `icon-picks.jsonl` (#2763, `migrateIconPicks`); matters move into the matter log (#2443, E1, `migrateMatterLog`), and the ones moved
 // before it held their reading and marks take them (E2b-1, E2b-2, `enrichMatterLog`); Life's card events in his calendar take the decision tag (#2452,
-// `migrateDecisionEventTags`, run by the appointments sync, not here). Delete each once
+// `migrateDecisionEventTags`, run by the appointments sync, not here); each message a matter cites takes its sender (#2532,
+// `migrateMessageSenders`). Delete each once
 // it has run on his install.
 
 /** The settings' keys this release drops. */
@@ -428,6 +431,32 @@ interface DraftLine {
 const withFilesOf = ({ file, ...d }: DraftLine) =>
   file === undefined ? d : { ...d, files: [file] };
 
+/** One matter log line as it reads now: each message it cites with its sender (`withSendersOf`); any other line byte for byte. */
+export function senderLineOf(line: string, senderOf = messageSenderOf) {
+  if (!line.includes('"msg:')) {
+    return line;
+  }
+  const e = JSON.parse(line) as object;
+  const next = withSendersOf(e, senderOf);
+  return Bun.deepEquals(next, e) ? line : JSON.stringify(next);
+}
+
+/**
+ * Each message a matter cites carries its sender (`senderLineOf`; his yes of 8 Dec 2026, #2532), so its card names who
+ * wrote it without reading a store.
+ */
+// ponytail: a message that can't be opened (its source off, deleted) keeps its ref without a sender and is read again
+// on each start; mark the step done if that ever costs.
+export const migrateMessageSenders = (dir: string) =>
+  rewriteMemoryLines(dir, {
+    after: "Memory: the messages a matter cites carry their senders",
+    before: "Memory: before the messages a matter cites take their senders",
+    file: "matter-log.jsonl",
+    isOld: (l) => senderLineOf(l) !== l,
+    lineOf: senderLineOf,
+    what: "his matters cite messages without their senders",
+  });
+
 /**
  * One decisions line as it reads now: an `asked` card's draft, and each of a batch's, holding one stamped `file`
  * holds it as `files: [file]` (life#2215, his yes of 4 Dec 2026). Any other line comes back byte for byte; a recent
@@ -651,4 +680,5 @@ export async function migrateSettings(
   await migrateDraftFiles(dir);
   await migrateMatterLog(dir, state);
   await enrichMatterLog(dir);
+  await migrateMessageSenders(dir);
 }

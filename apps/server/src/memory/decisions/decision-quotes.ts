@@ -17,17 +17,17 @@ export const literalOf = (s: string) =>
     .replace(LIST_NUMBER, "$1\\$2")
     .replace(LIST_MARK, "\\$&");
 
-/** The words a guess of Life's rests on, where they were said ("whatsapp, 7 Sep"), and the unit they were said in, if known. */
+/** The words a guess of Life's rests on, who said them where and when ("Mia, whatsapp, 7 Sep"), and the record they were said in (a unit, a message), if known. */
 export interface Quote {
+  ref?: string;
   text: string;
-  unit?: string;
   where?: string;
 }
 
-/** A check's context with the words it rests on after its own: `> quote`, then `*where*`, a `life:` link to its unit when that unit was read (`isUnitRead`). */
+/** A check's context with the words it rests on after its own: `> quote`, then `*where*`, a `life:` link to its record when it opens (`isOpenable`). */
 export function withQuoteOf(
   context: string | null,
-  isUnitRead: (id: string) => boolean,
+  isOpenable: (ref: string) => boolean,
   q?: Quote
 ) {
   if (!q) {
@@ -35,7 +35,7 @@ export function withQuoteOf(
   }
   const where = literalOf(q.where ?? "an earlier message");
   const source =
-    q.unit && isUnitRead(q.unit) ? `[${where}](life:${q.unit})` : where;
+    q.ref && isOpenable(q.ref) ? `[${where}](life:${q.ref})` : where;
   // Each recorded line stays a line of the quote (a hard break, `\` at its end), and literal.
   const quoted = q.text
     .trim()

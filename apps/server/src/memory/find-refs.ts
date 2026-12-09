@@ -14,7 +14,7 @@ import { isDeleted } from "./deletions";
 import { matterOfSteps } from "./matters/matter-steps";
 import { readMatterBook } from "./matters/matters";
 import { deletionsNow, readIndex, readUnit } from "./memory-files";
-import { findMessageIn } from "./message-by-id";
+import { findMessage } from "./message-by-id";
 import { readFiles } from "./message-files";
 import { type Need, needRefsOf } from "./needs";
 import { readEpisode } from "./person-episodes";
@@ -25,7 +25,7 @@ import {
 } from "./read-appointments";
 import { partErrorOf, type ReadPartRef } from "./read-part";
 import { lifeRefsOf, parseRef, type Ref } from "./refs";
-import { enabledSources, readySources, type Tables, tables } from "./sources";
+import { readySources, type Tables, tables } from "./sources";
 import { meant, type People, personFor, readPeople } from "./who";
 import { dayNow } from "./zones";
 
@@ -254,14 +254,6 @@ async function findConversation(id: string, open = openStore) {
 async function findThread(id: string, reads: SharedReads) {
   const matter = matterOfSteps(await reads.book(), [id]);
   return matter ? hit({ kind: "matter", matter }) : miss(`no matter ${id}`);
-}
-
-/** A message by its ref: only from a source he turned on, one with a reader of chat or mail. */
-export function findMessage(ref: { message: string; source: string }) {
-  const d = enabledSources().find((x) => x.name === ref.source);
-  return d && (d.kind === "chat" || d.kind === "mail")
-    ? findMessageIn(d, ref.message)
-    : miss(`${ref.source} is off or holds no messages`);
 }
 
 /** An appointment as its event sheet shows it (`read_appointments`, `fetch`), its message opened by `findMessage`. */

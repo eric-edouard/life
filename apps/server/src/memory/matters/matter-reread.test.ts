@@ -9,6 +9,8 @@ import * as findRefs from "../find-refs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryFiles from "../memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as messageById from "../message-by-id";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../who";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as words from "../words";
@@ -165,7 +167,7 @@ test("a recording the voice server can't serve now is unread, never a failed loo
 // "@"; read as a voice turn it was never found, and every close citing mail was refused as unverified.
 test("mail-source-read-as-voice-turn: a mail message is read from its source, never as a voice turn", async () => {
   const ref = "msg:gmail|gmail:a/CAN0x+fake@mail.gmail.com";
-  const found = spyOn(findRefs, "findMessage").mockImplementation(
+  const found = spyOn(messageById, "findMessage").mockImplementation(
     () =>
       ({
         event: { text: "Payment received, thanks" },
