@@ -3,7 +3,7 @@ import { z } from "zod";
 import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
 import { isoDateTime } from "../../records/fields";
-import { StoredDraft } from "../draft";
+import { Cursor, StoredDraft } from "../draft";
 import { MEMORY } from "../memory-files";
 import { accessOf, amountOf, type Need } from "../needs";
 import { isDay, time, wall, when } from "../zones";
@@ -41,6 +41,10 @@ export const Asked = Ask.extend({
   /** The asking agent's project, on cards from 4 to 8 Dec 2026 only (no new card carries it): his instructions on it still hold on them at the gate and the push (`decisionInstructionsOf`). */
   project: z.string().min(1).optional(),
   schemaVersion: z.literal(DECISIONS_VERSION),
+  /** His typed card's: the newest message his phone showed when he started typing, and those shown in its second (`Cursor`): "someone wrote since" counts from it (`sinceOf`). */
+  seenUpTo: Cursor.optional(),
+  /** A hand-edit copy's or a remainder's: where its original's "someone wrote since" had reached, carried whole (`sinceOf`). */
+  since: Cursor.optional(),
   /** The fingerprint of its matter's cited sources when asked (`sourceVersionsOf`), the desk's: a card on the same matter is asked again unanswered only once it changed (`repeatProblemOf`). Cards before 3 Dec 2026, or off a matter, have none. */
   sourceVersions: z.string().min(1).optional(),
 }).strict();
@@ -114,9 +118,25 @@ export const SendFailed = Sent.omit({ kind: true })
     kind: z.literal("send-failed"),
     /** The message that refused the send ("someone wrote since"): when, by whom, its words on one line. */
     wrote: z
-      .object({ at: isoDateTime, by: z.string(), text: z.string() })
+      .object({
+        at: isoDateTime,
+        by: z.string(),
+        /** Its read id, and every other id read stamped in its second: seen, so none blocks again (`sinceOf`). Lines before 9 Dec 2026 have none. */
+        id: z.string().optional(),
+        sameSecond: z.array(z.string()).optional(),
+        text: z.string(),
+      })
       .strict()
       .optional(),
+  })
+  .strict();
+/** His answered send's turn in its chat came (`sendOnAnswer`, one send per chat): its limit counts from here, never from his answer. Written just before the send path runs. */
+export const SendStarted = z
+  .object({
+    at: isoDateTime,
+    id: AgentQuestionId,
+    kind: z.literal("send-started"),
+    schemaVersion: z.literal(DECISIONS_VERSION),
   })
   .strict();
 /** What his answer's `adds` option did (`addEventByHisWord`): the calendar event written (`eventId`), or `error` when it failed or never finished. Written once, never retried. */
@@ -232,6 +252,7 @@ export const Line = z.discriminatedUnion("kind", [
   Kept,
   Sent,
   SendFailed,
+  SendStarted,
   Ended,
   Added,
   Ran,
@@ -307,6 +328,8 @@ export type AgentQuestion = Asked & {
   replaces?: string;
   /** Its draft's send outcome, once the send ended. */
   send?: Send;
+  /** His standing answer's send began: its turn in its chat came (`send-started`). */
+  sendStarted?: z.infer<typeof SendStarted>;
   state: AgentQuestionState;
   /** Every answer a `not sent:` or `not_found` outcome voided, with that outcome, oldest first: a repeat of any of those taps (its `answerKey`) finds its own here. */
   voided?: {

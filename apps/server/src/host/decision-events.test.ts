@@ -178,7 +178,7 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
     };
     setSystemTime(new Date(start.getTime() + 2 * 60_000));
     withdrawDraftsAnsweredInChat(undefined, (cards) =>
-      cards.map(({ since }) => [mine].filter((e) => e.at > since.toISOString()))
+      cards.map(({ since }) => [mine].filter((e) => e.at > since.at))
     );
     setSystemTime(new Date(start.getTime() + 3 * 60_000));
     const withdrawn = await poll("planner", first.cursor);

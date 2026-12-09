@@ -113,6 +113,8 @@ export interface SendPath {
   keysOf?: (chat: string) => string[];
   /** How long a send of this draft may take, at most (its own waits added up): the app draws it. */
   limitMs: (draft: Outgoing) => number;
+  /** The id `read` gives a message it sent into `chat`, from the id `send` returned (Matrix: a bare `$event` once the homeserver holds it); none where they are the same. */
+  messageIdOf?: (chat: string, id: string) => string;
   /** For a chat it can open (a new 1:1 chat, a new issue): its name there, none when it has no such chat. */
   opens?: (chat: string) => Promise<string | undefined>;
   /** How `to` names a chat it can open, for the agent asking (with `opens`). */

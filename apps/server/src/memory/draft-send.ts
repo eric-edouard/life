@@ -16,13 +16,17 @@ import { messageIdOfMail } from "../sources/mail-lookup";
 import { directOf } from "./closeness";
 import { sentIdsOf } from "./decisions/agent-question-lines";
 import {
+  type Cursor,
   draftProblemOf,
   forwardDigestOf,
+  isNewMessageDraft,
   isOneEmoji,
+  isPastCursor,
   isSendable,
   MessageDraft,
   type RecentMessage,
   type StoredDraft,
+  secondOf,
 } from "./draft";
 import {
   isChat,
@@ -541,10 +545,17 @@ export function chatTakesLinesOf(chat?: string, sources = enabledSources()) {
 }
 
 type OnStep = (step: string, detail?: Record<string, unknown>) => void;
+/** A send's checks: who hears its steps, where "someone wrote since" counts from, and his own sends it leaves out (`wroteSince`). */
+interface SendSteps {
+  onStep?: OnStep;
+  ownIds?: ReadonlySet<string>;
+  since: Cursor;
+}
 
 /**
- * What was written in each card's draft chat (or any chat or mail thread, by its channel and id) after its `since`,
- * oldest first, his own messages too: the one test of "someone wrote since" (the send's refusal, `withdrawDraftsAnsweredInChat`, and an
+ * What was written in each card's draft chat (or any chat or mail thread, by its channel and id) past its `since`
+ * (`isPastCursor`), oldest first, his own messages too, but not `ownIds` (his own sends, `ownIdsOf`) nor a reaction
+ * (`isReaction`): the one test of "someone wrote since" (the send's refusal, `withdrawDraftsAnsweredInChat`, and an
  * arrival he answered before its wake). None for a draft with no chat (a mail draft has none). Each channel is read
  * once, from its earliest `since`; a chat matches under each of its keys (`keysOf`: a new 1:1 chat's `@lid` too). A
  * channel that can't be read now leaves its cards `undefined` (logged), never the others' (#1845): the send refuses on
@@ -552,25 +563,35 @@ type OnStep = (step: string, detail?: Record<string, unknown>) => void;
  * ponytail: the archive's copy can trail the network by its copier's interval, so a message written seconds ago may be missed.
  */
 export function wroteSince(
-  cards: { draft: Pick<StoredDraft, "channel" | "chat">; since: Date }[],
+  cards: {
+    draft: Pick<StoredDraft, "channel" | "chat">;
+    ownIds?: ReadonlySet<string>;
+    since: Cursor;
+  }[],
   sources = enabledSources()
 ) {
   const read = new Map<string | undefined, SourceEvent[] | undefined>(
     sources.filter(isSending).flatMap((s) => {
       const since = cards
         .filter((c) => c.draft.channel === s.name && c.draft.chat)
-        .map((c) => c.since.getTime());
+        .map((c) => secondOf(c.since.at));
       return since.length > 0
         ? [[s.name, readOrLog(s, new Date(Math.min(...since)))] as const]
         : [];
     })
   );
-  return cards.map(({ draft, since }) => {
+  return cards.map(({ draft, ownIds, since }) => {
     const events = read.has(draft.channel) ? read.get(draft.channel) : [];
     const keys = events && keysOrLog(draft, sources);
     return keys
       ? events
-          ?.filter((e) => keys.has(e.chat) && e.at > since.toISOString())
+          ?.filter(
+            (e) =>
+              keys.has(e.chat) &&
+              !e.isReaction &&
+              !ownIds?.has(e.id) &&
+              isPastCursor(e, since)
+          )
           .toSorted((a, b) => a.at.localeCompare(b.at))
       : undefined;
   });
@@ -603,7 +624,7 @@ function readOrLog(s: ChatSource, since: Date) {
 /** Everything before the hand-off: the draft as its path takes it, and that path, or why nothing goes (`sendDraft`). */
 async function readySend(
   draft: StoredDraft,
-  { onStep, since }: { onStep?: OnStep; since: Date },
+  { onStep, ownIds, since }: SendSteps,
   sources: Descriptor[]
 ) {
   const s = sources.find((x) => x.name === draft.channel);
@@ -635,8 +656,9 @@ async function readySend(
   if (refusal) {
     throw never(refusal);
   }
-  if (isChat(s)) {
-    const [read] = wroteSince([{ draft, since }], [s]);
+  // A reaction or an edit after others wrote is the normal case: only a new message checks.
+  if (isChat(s) && isNewMessageDraft(draft)) {
+    const [read] = wroteSince([{ draft, ownIds, since }], [s]);
     if (!read) {
       throw new Error(
         `not sent: ${s.label} can't be read now to check no one wrote in ${draft.to} since this card was asked`
@@ -652,6 +674,13 @@ async function readySend(
           wrote: {
             at: wrote.at,
             by: wrote.fromMe ? (await readPeople()).nameOf(OWNER) : draft.to,
+            id: wrote.id,
+            // Every message read in its second is seen with it: none blocks his next Send again (`sinceOf`).
+            sameSecond: read
+              .filter(
+                (e) => e !== wrote && secondOf(e.at) === secondOf(wrote.at)
+              )
+              .map((e) => e.id),
             text: oneLineOf(redact(wrote.text), 120),
           },
         }
@@ -664,15 +693,15 @@ async function readySend(
 
 /**
  * Sends a stored draft once per `txn` (its decision's id, `<id>.v<n>` once an answer of his was voided, `answerRevisionOf`; `.<i>` after it for a batch's later drafts), exactly as the card showed it: a file's bytes are read now and
- * must hash to its stamp, and a chat nobody wrote in since `since` (the card's asking, or his last attempt that went
- * nowhere; his own messages count) else nothing goes. `onStep` hears `chat_checked` (a chat only), `handed` (the
+ * must hash to its stamp, and, for a new message, a chat nobody wrote in past `since` (`sinceOf`; his own messages
+ * count, but not his sends `ownIds`) else nothing goes. `onStep` hears `chat_checked` (a chat only), `handed` (the
  * network took it) and `confirmed` (with its event ids). Returns the sent messages' ids, in order (Life's own where the path knows them). Throws why not:
  * anything that fails before the hand-off is `not sent:` (nothing left), whatever it says.
  */
 export async function sendDraft(
   draft: StoredDraft,
   txn: string,
-  steps: { onStep?: OnStep; since: Date },
+  steps: SendSteps,
   sources = enabledSources()
 ) {
   const sent = (outcome: string) =>
@@ -705,59 +734,6 @@ export async function sendDraft(
         : "may have gone"
     );
     throw e;
-  }
-}
-
-/** The send path of `draft`'s channel, when it can delete what it sent (`SendPath.unsend`). */
-const unsendingOf = (draft: StoredDraft, sources: Descriptor[]) => {
-  const path = sources.find((x) => x.name === draft.channel)?.send;
-  return path?.unsend && path.unsendLine
-    ? { unsend: path.unsend, unsendLine: path.unsendLine }
-    : undefined;
-};
-
-/** What the other side will see when his Undo deletes the message `eventId`, sent at `sentAt`, now; none when its chat allows no delete now. */
-export function unsendLineOf(
-  draft: StoredDraft,
-  sentAt: string,
-  now = clock(),
-  sources = enabledSources()
-) {
-  return draft.chat
-    ? unsendingOf(draft, sources)?.unsendLine(draft.chat, sentAt, now)
-    : undefined;
-}
-
-const NOT_DELETED = /^not deleted: /;
-
-/** Deletes the messages `eventIds` his answer sent with `draft` (its parts, in order), for everyone, once its chat allows it now (`unsendLineOf`); the last part first, so a failure leaves the first one, the card's message; resolves once its network confirmed each. Throws `not deleted: …`. */
-export async function unsendDraft(
-  draft: StoredDraft,
-  eventIds: readonly string[],
-  sentAt: string,
-  sources = enabledSources()
-) {
-  refuseOutwardInCopy("a delete of a sent message");
-  const path = unsendingOf(draft, sources);
-  const { chat } = draft;
-  if (!(chat && path?.unsendLine(chat, sentAt, clock()))) {
-    throw new Error("not deleted: this chat allows no delete now");
-  }
-  for (const [i, eventId] of eventIds.entries().toArray().reverse()) {
-    // biome-ignore lint/performance/noAwaitInLoops: one at a time, the last part first
-    await path.unsend(chat, eventId).catch((e: Error) => {
-      const why = e.message.replace(NOT_DELETED, "");
-      const done = eventIds.length - 1 - i;
-      throw new Error(
-        `not deleted: ${why}${done > 0 ? ` (${done} of its ${eventIds.length} parts were deleted)` : ""}`
-      );
-    });
-    log("draft.send", {
-      channel: draft.channel,
-      id: eventId,
-      ok: true,
-      outcome: "deleted",
-    });
   }
 }
 

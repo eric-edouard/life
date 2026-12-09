@@ -294,8 +294,16 @@ outside the lock, schemaVersion 3, by `kind`:
   part was surely not sent, keeps the `eventId` and `moreEventIds` of the parts that went, for his Undo), and `canRetry: false` when the same draft
   can never go (the file gone or changed, no chat, the channel off). A `not sent:` line voids the answer before it: the
   decision is open again and the next answer is the first (`notSent` holds it, `voided` every answer one voided, each with its outcome, so a repeat of any of those taps by its `answerKey` finds its own); any other
-  outcome belongs to the answer it follows. With no outcome 5 minutes after his answer, the send never ended (worked out
-  when read). A lapse a late `not sent:` voided settles at that line's `at`.
+  outcome belongs to the answer it follows. With no outcome past its send's limit and a minute from its `send-started`
+  (or his answer, on a line without one), the send never ended (worked out when read). A lapse a late `not sent:` voided
+  settles at that line's `at`. A `wrote` (the message that refused a send: `at`, `by`, `text`, and since 9 Dec 2026 its
+  `id` and `sameSecond`, every other id read in its second) moves the card's send cursor past that second.
+- `send-started` (`sendOnAnswer`, since 9 Dec 2026: one send per chat): `id`, `at`, written when his answered send's turn
+  in its chat came, just before it goes; its limit counts from it. An answered send without one waits its turn behind
+  the send ahead in its chat; past that one's end with none, nothing of it went (`not sent:`, worked out when read).
+- `seenUpTo` and `since` on an `asked` line (since 9 Dec 2026): a send cursor, `{at, id, sameSecond}`: his typed card's
+  newest message his page showed, and a hand-edit copy's or remainder's carried cursor. "Someone wrote since" counts a
+  message in a later second, or in that second and not seen (`sinceOf`, `isPastCursor`).
 - `added` (`answerAgentQuestion`, when his answer was an `adds` option alone, through his app, on a card with an `event` need): `id`, `at`, and `eventId` (the calendar event written) or `error`. Written once, never retried; with none 2 minutes after his answer, the write never ended (worked out when read).
 - `ended` (`answerAgentQuestion`, when his answer was an `ends` option alone, through his app): `id`, `at`, and `error` when
   closing failed (or found nothing open on a step not ended). It closed the step or matter by his word (`endByHisWord`: its to-do items ticked,

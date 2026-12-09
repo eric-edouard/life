@@ -271,6 +271,30 @@ export function oneAtATime() {
   };
 }
 
+/**
+ * `oneAtATime` per key, within this process: calls with the same key never overlap, a failure included; calls with
+ * different keys run side by side. A call with nothing ahead under its key starts at once, in the caller's tick. A key
+ * is forgotten once its last call ends.
+ */
+export function oneAtATimePer() {
+  const tails = new Map<string, Promise<void>>();
+  return <T>(key: string, run: () => Promise<T>) => {
+    const tail = tails.get(key);
+    const next = tail ? tail.then(run) : Promise.try(run);
+    const settled = next.then(
+      () => undefined,
+      () => undefined
+    );
+    tails.set(key, settled);
+    settled.then(() => {
+      if (tails.get(key) === settled) {
+        tails.delete(key);
+      }
+    });
+    return next;
+  };
+}
+
 const SYNC_WAIT = new Int32Array(new SharedArrayBuffer(4));
 
 /**

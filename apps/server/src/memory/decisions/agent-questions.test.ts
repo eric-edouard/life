@@ -9,7 +9,7 @@ import {
 import { appendFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DAY, HOUR, MIN } from "../../core/clock";
-import { isSendable, type StoredDraft } from "../draft";
+import { cursorAt, isSendable, type StoredDraft } from "../draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSendParts from "../draft-send-parts";
 import type { AgentQuestion } from "./agent-question-lines";
@@ -228,7 +228,7 @@ test("his answer to a draft's outgoing option alone sends its exact text once, i
     [
       { ...draft, chat: "155@s.whatsapp.net", to: "Kit Moreau" },
       id,
-      { onStep: undefined, since: NOW },
+      { onStep: undefined, ownIds: new Set(), since: cursorAt(NOW) },
     ],
   ]);
   expect(done.at(-1)).toMatchObject({ eventId: "$event1", kind: "sent" });
@@ -380,11 +380,11 @@ test("a not-sent outcome voids its answer: the card is open again, only his next
     send: { eventId: "$ev9" },
     state: "answered",
   });
-  // The send's own words: since his last attempt that went nowhere, under its own answer's send id.
+  // The send's own words: from the card's ask (a refusal that found no message moves nothing), under its own answer's send id.
   expect(sent[0]).toMatchObject([
     expect.anything(),
     `${id}.v1`,
-    { since: new Date(open?.notSent?.at ?? "") },
+    { since: cursorAt(NOW) },
   ]);
   const gone = await draftCard();
   await answerAgentQuestion(gone.id, ["send"], undefined, {

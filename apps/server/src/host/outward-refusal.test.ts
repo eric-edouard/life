@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { startRun } from "../apify/backend";
 import { refuseOutwardInCopy } from "../core/replay";
 import { sendOnAnswer } from "../memory/decisions/decision-send";
+import { cursorAt } from "../memory/draft";
 import { sendDraft } from "../memory/draft-send";
 import { writeVoiceServer } from "../sources/voice-server/voice-server-call";
 import { changeTodoItem } from "./change-todo-item";
@@ -18,7 +19,7 @@ test("an outward act is refused in a measured copy, before it reads anything", a
   expect(() => refuseOutwardInCopy("a send")).toThrow(refused);
   const nothing = {} as never;
   await expect(
-    sendDraft(nothing, "txn", { since: new Date(0) })
+    sendDraft(nothing, "txn", { since: cursorAt(new Date(0)) })
   ).rejects.toThrow(refused);
   await expect(sendOnAnswer(nothing, { deliver: sendDraft })).rejects.toThrow(
     refused

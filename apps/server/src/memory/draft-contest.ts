@@ -1,16 +1,19 @@
 import { clock, MIN } from "../core/clock";
 import { DESK_AGENT } from "../core/names";
+import type { Descriptor, MessagingReads } from "../sources/contract";
 import {
   type AgentQuestion,
   DECISIONS_VERSION,
   type Delivered,
+  eventIdsOf,
   isTypedCard,
   type Withdrawn,
   withdrawnOf,
 } from "./decisions/agent-question-lines";
 import { deliveryOf } from "./decisions/decision-delivery";
 import { isRedraftOf } from "./decisions/decision-request";
-import type { StoredDraft } from "./draft";
+import { type Cursor, type StoredDraft, secondOf } from "./draft";
+import { enabledSources } from "./sources";
 
 // A draft's contest (his yes of 21 Nov 2026: Life introduces the agents). A card whose draft goes into a chat another
 // asker's open card holds (the held card) waits on it (`contests`, stamped when asked): the holder yields (withdraws
@@ -57,14 +60,80 @@ export const decisionsHearingOf = (
 export const isSameAsker = (a: Asker, b: Asker) =>
   a.asker === b.asker && a.agent === b.agent;
 
-/** The chat `d`'s draft goes into, as a key (a mail or a new 1:1 chat has none). */
-const chatKeyOf = (d: Pick<AgentQuestion, "draft">) =>
-  d.draft?.chat && `${d.draft.channel} ${d.draft.chat}`;
+/** Each messaging source's chat key rule (`readChatKeyOf`) as last read, and when. */
+const keyRules = new WeakMap<
+  MessagingReads,
+  { at: number; rule: (key: string) => string }
+>();
+
+/** `chat` as its source keys it whatever key it was drafted under (WhatsApp folds a `@lid` to its phone JID). ponytail: each rule read at most once a minute (WhatsApp's reads its `@lid` map), so a `@lid` mapped within it folds a minute late. */
+function canonicalOf(s: Descriptor | undefined, chat: string) {
+  const m = s?.messaging;
+  if (!m) {
+    return chat;
+  }
+  const t = performance.now();
+  const kept = keyRules.get(m);
+  if (kept && t - kept.at < MIN) {
+    return kept.rule(chat);
+  }
+  let rule: (key: string) => string;
+  try {
+    rule = m.readChatKeyOf();
+  } catch {
+    // Its store unreadable now: each key is its own.
+    rule = (key) => key;
+  }
+  keyRules.set(m, { at: t, rule });
+  return rule(chat);
+}
 
 /**
- * The pending cards with a draft into a chat (open, or waiting on another card), by that chat as `${channel} ${draft.chat}`,
- * oldest first: what the chat list shows as a chat's draft. A plain read; the host folds each key through its source's
- * `chatKeyOf`. Not `heldChatOf`, the contest rule for one new card.
+ * The chat `d`'s draft goes into, as one key whatever key it was drafted under: `${channel} ${canonical}` (a mail or a
+ * new 1:1 chat has none). The one key of the contest, his Send's withdrawal, `withdrawDraftsAnsweredInChat`,
+ * `ownIdsOf` and one send per chat, never `draft.chat` raw.
+ */
+export const chatKeyOf = (
+  d: Pick<AgentQuestion, "draft">,
+  sources: Descriptor[] = enabledSources()
+) =>
+  d.draft?.chat &&
+  `${d.draft.channel} ${canonicalOf(
+    sources.find((s) => s.name === d.draft?.channel),
+    d.draft.chat
+  )}`;
+
+/**
+ * His own sends into `d`'s chat (`chatKeyOf`) whose outcome came from the second `since` starts, by the ids `read`
+ * gives them (their path's `messageIdOf`): "someone wrote since" leaves them out (`wroteSince`), so his card's own
+ * send never blocks the next one. Every answered card's, his typed cards' and the agents' cards he sent.
+ */
+export function ownIdsOf(
+  list: readonly AgentQuestion[],
+  d: Pick<AgentQuestion, "draft">,
+  since: Cursor,
+  sources: Descriptor[] = enabledSources()
+) {
+  const key = chatKeyOf(d, sources);
+  const from = new Date(secondOf(since.at)).toISOString();
+  const path = sources.find((s) => s.name === d.draft?.channel)?.send;
+  return new Set(
+    list.flatMap((x) => {
+      const chat = x.draft?.chat;
+      return key &&
+        chat &&
+        x.send &&
+        x.send.at >= from &&
+        chatKeyOf(x, sources) === key
+        ? eventIdsOf(x.send).map((id) => path?.messageIdOf?.(chat, id) ?? id)
+        : [];
+    })
+  );
+}
+
+/**
+ * The pending cards with a draft into a chat (open, or waiting on another card), by that chat (`chatKeyOf`), oldest
+ * first: what the chat list shows as a chat's draft. Not `heldChatOf`, the contest rule for one new card.
  */
 export function openCardsByChat(list: readonly AgentQuestion[]) {
   const byChat = new Map<string, AgentQuestion[]>();

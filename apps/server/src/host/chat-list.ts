@@ -346,7 +346,7 @@ export type ChatListAnswer =
       chats: ChatRow[];
       earlier: string | null;
       networkReach: ListedReach[];
-      /** `sendsFromHere`: whether the asking app may send and act (his phone's `phone` claim); else it shows "Pair again". */
+      /** `sendsFromHere`: whether the asking app may send and act (his phone's token claim); else it shows "Pair again". */
       owner: { sendsFromHere: boolean };
       unreadChats: number;
       version: string;

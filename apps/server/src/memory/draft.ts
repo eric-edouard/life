@@ -143,7 +143,56 @@ export const isSendable = (d?: StoredDraft): d is StoredDraft =>
 export const bubblesOf = (d: Pick<MessageDraft, "bubbles" | "text">) =>
   d.bubbles ?? (d.text ? [d.text] : []);
 
-/** The digest a forward names (`forwards.digest`): of the message's words and its files' sha256, in order, as his preview showed them. */
+/** Whether a draft puts words or files into its chat as a new message: not a `reaction` nor an edit (`replacesMessage`), which act on a message, never contest a chat and skip "someone wrote since". */
+export const isNewMessageDraft = (
+  d: Pick<MessageDraft, "reaction" | "replacesMessage"> | undefined
+) => !(d?.reaction || d?.replacesMessage);
+
+/**
+ * Where "someone wrote since" counts from (glossary "send cursor"): a second, and the messages seen stamped in it, `id`
+ * and `sameSecond` (read ids). A message counts when written in a later second, or in that second and not seen: ids
+ * are random, so order inside one second means nothing (WhatsApp keeps seconds).
+ */
+export const Cursor = z
+  .object({
+    at: isoDateTime,
+    id: z.string().min(1).nullable(),
+    sameSecond: z.array(z.string().min(1)).max(100),
+  })
+  .strict();
+export type Cursor = z.infer<typeof Cursor>;
+
+/** The cursor of an instant: every message in its second counts. */
+export const cursorAt = (at: Date | string): Cursor => ({
+  at: new Date(at).toISOString(),
+  id: null,
+  sameSecond: [],
+});
+
+/** The start of the second `at` falls in, in ms: where a read for a cursor begins. */
+export const secondOf = (at: string) =>
+  Math.floor(Date.parse(at) / 1000) * 1000;
+
+/** Whether message `e` counts past cursor `c` (`Cursor`). */
+export const isPastCursor = (e: { at: string; id: string }, c: Cursor) => {
+  const [s, cs] = [secondOf(e.at), secondOf(c.at)];
+  return s > cs || (s === cs && e.id !== c.id && !c.sameSecond.includes(e.id));
+};
+
+/** The latest of `cursors`: the latest second, every message seen in it by any of them counted as seen. */
+export function latestCursorOf(cursors: readonly Cursor[]): Cursor {
+  const last = Math.max(...cursors.map((c) => secondOf(c.at)));
+  const inIt = cursors.filter((c) => secondOf(c.at) === last);
+  if (inIt.length === 1) {
+    return inIt[0] as Cursor;
+  }
+  const seen = new Set(
+    inIt.flatMap((c) => [...(c.id ? [c.id] : []), ...c.sameSecond])
+  );
+  return { at: (inIt[0] as Cursor).at, id: null, sameSecond: [...seen] };
+}
+
+/** The digest a forward names (`forwards.digest`):of the message's words and its files' sha256, in order, as his preview showed them. */
 export const forwardDigestOf = (text: string, fileDigests: readonly string[]) =>
   digest("sha256", JSON.stringify([text, ...fileDigests]), 64);
 

@@ -3,6 +3,7 @@ import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
+import { type Cursor, isNewMessageDraft } from "../draft";
 import {
   contestOf,
   contestOfAskIn,
@@ -38,6 +39,7 @@ import {
   actDueOf,
   actOutcomeOf,
   readAll,
+  sendsAheadEndOf,
   stateOf,
   withOutcomeOf,
 } from "./agent-question-state";
@@ -92,13 +94,14 @@ const isSettledRead = (d: AgentQuestion) => {
 function ownReadOf(
   stored: Omit<AgentQuestion, "state">,
   matterNow: ReturnType<typeof readMatterNow>,
-  now: Date
+  now: Date,
+  aheadEnd: number | undefined
 ): AgentQuestion {
   const kept = settledReads.get(stored);
   if (kept) {
     return kept;
   }
-  const o = withOutcomeOf(stored, now);
+  const o = withOutcomeOf(stored, now, aheadEnd);
   const read = { ...o, matter: matterNow(o.matter), state: stateOf(o, now) };
   if (isSettledRead(read)) {
     settledReads.set(stored, read);
@@ -118,7 +121,26 @@ export function agentQuestionsNow(
   { withTyped = false }: { withTyped?: boolean } = {}
 ): AgentQuestion[] {
   const matterNow = readMatterNow();
-  const own = [...readAll().values()].map((d) => ownReadOf(d, matterNow, now));
+  const stored = [...readAll().values()];
+  // The settled cards as kept, in one pass; only a card still moving is read, and only it can be a send waiting its turn.
+  const own: AgentQuestion[] = new Array(stored.length);
+  const moving: number[] = [];
+  for (let i = 0; i < stored.length; i += 1) {
+    const kept = settledReads.get(stored[i] as object);
+    if (kept) {
+      own[i] = kept;
+    } else {
+      moving.push(i);
+    }
+  }
+  const aheads = sendsAheadEndOf(
+    stored,
+    moving.map((i) => stored[i] as Omit<AgentQuestion, "state">)
+  );
+  for (const i of moving) {
+    const d = stored[i] as Omit<AgentQuestion, "state">;
+    own[i] = ownReadOf(d, matterNow, now, aheads.get(d.id));
+  }
   const mergers = new Map(
     own.flatMap((d) => (d.merges ? [[d.merges, d] as const] : []))
   );
@@ -207,9 +229,12 @@ export function withSupersededOf<D extends AgentQuestion>(
   });
 }
 
-/** Whether his answer to `d` started sending its draft and its outcome is not in: its chat is still held. */
+/** Whether his answer to `d` started sending a new message (`isNewMessageDraft`) and its outcome is not in: its chat is still held. A reaction or an edit going holds nothing; it only takes its turn (one send per chat). */
 export const isSendingOf = (d: AgentQuestion) =>
-  d.state === "answered" && actDueOf(d) === "send" && !d.send;
+  d.state === "answered" &&
+  actDueOf(d) === "send" &&
+  !d.send &&
+  isNewMessageDraft(d.draft);
 
 /** Decision `id` while it is open (`isWaitingToo`: or waiting; `withTyped`: his typed cards too, `agentQuestionsNow`); throws otherwise. */
 export function readOpenDecision(
@@ -342,6 +367,8 @@ interface Held {
   prefer?: string;
   /** The preview's digest the asker saw (`previewed`), or null for none: given, the card is asked only when it matches, else its preview is refused in its place (`DecisionPreview`). */
   seen?: string | null;
+  /** His typed card's `seenUpTo` (`Cursor`), its chat's newest message his phone showed: a new message needs it. */
+  seenUpTo: Cursor;
   /** His typed card (`typedRequestOf`), from his phone's token alone (the connector checks the caller): `origin: "typed"` on its asked line, delivered silently in the same append. */
   typed: true;
 }
@@ -369,6 +396,17 @@ async function resolveAskDraft(
   return draft;
 }
 
+/** Why a card's draft is refused for its parts (`draftPartsRefusalOf`), or, his typed new message, for lacking `seenUpTo`: "someone wrote since" counts from it. */
+const askedDraftRefusalOf = (
+  draft: z.infer<typeof Ask>["draft"],
+  typed: true | undefined,
+  seenUpTo: Cursor | undefined
+) =>
+  draftPartsRefusalOf(draft, typed) ||
+  (typed && draft && isNewMessageDraft(draft) && !seenUpTo
+    ? "Not asked: no `seenUpTo`: a new message names the newest one his phone showed."
+    : undefined);
+
 /** A new card (`requestDecision`): checked, its draft's chat resolved and its contest found, then written. */
 async function askCard(
   asker: string,
@@ -380,6 +418,7 @@ async function askCard(
     instructions = [],
     prefer,
     seen,
+    seenUpTo,
     typed,
   }: Partial<Held> = {}
 ) {
@@ -390,7 +429,7 @@ async function askCard(
     );
   }
   const ask = parsed.data;
-  const refusal = draftPartsRefusalOf(ask.draft, typed);
+  const refusal = askedDraftRefusalOf(ask.draft, typed, seenUpTo);
   if (refusal) {
     throw new Error(refusal);
   }
@@ -454,6 +493,7 @@ async function askCard(
         ...(draft ? { draft } : {}),
         ...(subject ? { subject } : {}),
         ...(typed ? { origin: "typed" as const } : {}),
+        ...(seenUpTo ? { seenUpTo } : {}),
         asker,
         at,
         // In UTC, so deadlines sort as strings (`decisionsOf`).

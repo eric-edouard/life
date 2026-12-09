@@ -18,7 +18,7 @@ import {
   rateDecision,
   withdrawAnswer,
 } from "../memory/decisions/decision-after-answer";
-import { unsendDraft, unsendLineOf } from "../memory/draft-send";
+import { unsendDraft, unsendLineOf } from "../memory/draft-unsend";
 import { forgetTaps, oneAnswerAtATime } from "./answer-result";
 import { undoMoveEnd } from "./correct-matter";
 

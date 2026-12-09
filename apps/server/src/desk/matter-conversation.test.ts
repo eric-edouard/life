@@ -12,6 +12,7 @@ import {
 } from "../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
+import { type Cursor, cursorAt } from "../memory/draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "../memory/draft-send";
 import { EDITED_BY_HAND, editDraftByHand } from "../memory/hand-edit";
@@ -269,7 +270,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   expect(record).toContain(`Its card ${edited} holds his own text`);
   // The replaced card never sends; his pick sends exactly his text, "someone wrote since" counted from the card's ask.
   await expect(answerAgentQuestion(third.id, ["send"])).rejects.toThrow();
-  const sent: { since: Date; text?: string }[] = [];
+  const sent: { since: Cursor; text?: string }[] = [];
   await answerAgentQuestion(edited, ["send"], undefined, {
     deliver: (d, _txn, { since }) => {
       sent.push({ since, text: d.text });
@@ -279,7 +280,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   });
   expect(sent).toEqual([
     {
-      since: new Date(now.find((d) => d.id === third.id)?.at ?? ""),
+      since: cursorAt(now.find((d) => d.id === third.id)?.at ?? ""),
       text: "Hi Ana, the photos show it clean. When does the deposit come back?",
     },
   ]);

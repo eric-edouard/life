@@ -11,9 +11,10 @@ import {
   TYPED_ONLY_REFUSAL,
   typedRequestOf,
 } from "../../../memory/decisions/decision-request";
-import type { MessageDraft } from "../../../memory/draft";
+import type { Cursor, MessageDraft } from "../../../memory/draft";
 import { resolveDraft } from "../../../memory/draft-send";
-import { askDeepLinkOf } from "../../../memory/refs";
+import { askDeepLinkOf, parseRef } from "../../../memory/refs";
+import { enabledSources } from "../../../memory/sources";
 import type { MainSessionAct } from "../../../records/main-session-wire";
 import { ConnectorDraft, withDraftFilesOf } from "../../draft-files";
 import type { Caller, ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
@@ -24,10 +25,16 @@ import type { Caller, ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
 
 /** His typed card as his phone's composer sends it (`request_decision`'s connector-only `typed` part): its draft alone; Life fills the rest (`typedRequestOf`). */
 export const TypedPart = z
-  .object({ draft: ConnectorDraft })
+  .object({
+    draft: ConnectorDraft,
+    /** The read ids of the other messages the page showed stamped in `seenUpTo`'s second. */
+    sameSecond: z.array(z.string().min(1).max(400)).max(100).optional(),
+    /** The newest message the page showed when he started typing (its `msg:` ref): "someone wrote since" counts from it. A new message needs it; a reaction or an edit doesn't. */
+    seenUpTo: z.string().min(1).max(500).optional(),
+  })
   .strict()
   .describe(
-    "His phone's Life app only: his own message from its composer, as `{draft}`, alone. Life fills the card and asks it silently."
+    "His phone's Life app only: his own message from its composer, as `{draft, seenUpTo, sameSecond}`, alone. Life fills the card and asks it silently."
   );
 
 /** A card as `request_decision` takes it: an asker's, or his phone's typed card (`typed`, the connector's alone). */
@@ -178,10 +185,30 @@ async function askTypedCard(
     typedRequestOf({ draft, name: stored.to }, now),
     now,
     () => Promise.resolve(stored),
-    { typed: true }
+    {
+      ...(typed.seenUpTo
+        ? { seenUpTo: seenUpToOf(typed.seenUpTo, typed.sameSecond) }
+        : {}),
+      typed: true,
+    }
   );
   // What his phone shows of it: the draft as Life stored it (the chat's name, the files as read).
   return { ref: id, shown: readAll().get(id)?.draft ?? null };
+}
+
+/** His phone's `seenUpTo` (a `msg:` ref) as the cursor it stores: the message's id and when it was written, with the ids shown in its second. */
+function seenUpToOf(ref: string, sameSecond: string[] = []): Cursor {
+  const r = parseRef(ref);
+  const m = "error" in r || r.kind !== "message" ? undefined : r;
+  const at =
+    m &&
+    enabledSources()
+      .find((s) => s.name === m.source)
+      ?.messageAt?.(m.message);
+  if (!(m && at)) {
+    throw new Error("Not asked: `seenUpTo` names no message Life reads.");
+  }
+  return { at: at.first, id: m.message, sameSecond };
 }
 
 /** The connector's caller: his token's word, or a paired agent's; `said` as given; no turn to keep an act on. */

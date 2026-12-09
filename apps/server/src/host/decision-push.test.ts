@@ -15,6 +15,7 @@ import { recordDelivered } from "../memory/decisions/decision-delivery";
 import { typedRequestOf } from "../memory/decisions/decision-request";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../memory/decisions/decisions";
+import { cursorAt } from "../memory/draft";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
 import { CORRECTIONS, MATTER_LOG } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -298,7 +299,7 @@ test("typed-card-never-pushes: his typed card is asked and silently delivered in
     now,
     () =>
       Promise.resolve({ ...draft, chat: "166@s.whatsapp.net", to: "Mai Tran" }),
-    { typed: true }
+    { seenUpTo: cursorAt(now), typed: true }
   );
   expect(append).toHaveBeenCalledTimes(1);
   expect(

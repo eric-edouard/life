@@ -18,9 +18,11 @@ import {
   TYPED_ONLY_REFUSAL,
   typedRequestOf,
 } from "../../../memory/decisions/decision-request";
-import type { MessageDraft } from "../../../memory/draft";
+import { cursorAt, type MessageDraft } from "../../../memory/draft";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat and its send
 import * as draftSend from "../../../memory/draft-send";
+import { enabledSources } from "../../../memory/sources";
+import type { Descriptor } from "../../../sources/contract";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { memoryCommand } from "../../command";
@@ -34,6 +36,9 @@ const typedDraft = { channel: "whatsapp", text: "On my way", to: CHAT };
 const readChat = ({ files: _, ...d }: MessageDraft) =>
   Promise.resolve({ ...d, chat: CHAT, to: "Mai Tran" });
 
+/** The newest message his phone's page showed when he started typing. */
+const SEEN = "msg:whatsapp|whatsapp:166/1";
+const SEEN_AT = new Date(Date.now() - 60_000).toISOString();
 const PHONE = { agent: undefined, phone: true };
 const PLAIN = { agent: undefined };
 const AGENT = {};
@@ -46,18 +51,29 @@ const call = async (
   (await rpc(await token(over), "tools/call", { arguments: args, name })).json
     .result as { content: { text: string }[]; isError: boolean };
 const askTyped = (over: Record<string, unknown>, extra: object = {}) =>
-  call("request_decision", { typed: { draft: typedDraft }, ...extra }, over);
+  call(
+    "request_decision",
+    { typed: { draft: typedDraft, seenUpTo: SEEN }, ...extra },
+    over
+  );
 
 let resolved: ReturnType<typeof spyOn>;
 let sends: ReturnType<typeof spyOn>;
+let seen: ReturnType<typeof spyOn>;
 beforeEach(() => {
   rmSync(DECISIONS, { force: true });
   resolved = spyOn(draftSend, "resolveDraft").mockImplementation(readChat);
   sends = spyOn(draftSend, "sendDraft").mockResolvedValue(["$ev1"]);
+  // The message his page showed last, as WhatsApp's archive dates it.
+  seen = spyOn(
+    enabledSources().find((s) => s.name === "whatsapp") as Descriptor,
+    "messageAt"
+  ).mockReturnValue({ first: SEEN_AT, last: SEEN_AT });
 });
 afterEach(() => {
   resolved.mockRestore();
   sends.mockRestore();
+  seen.mockRestore();
   rmSync(DECISIONS, { force: true });
 });
 
@@ -106,6 +122,36 @@ test("typed-card-only-from-his-app: asked only by his phone's token, never by an
     title: "To Mai Tran",
   });
   expect(resolved).toHaveBeenCalledTimes(1);
+  // "Someone wrote since" counts from the message his page showed, as Life dates it.
+  expect(readAll().get(ref)?.seenUpTo).toEqual({
+    at: SEEN_AT,
+    id: "whatsapp:166/1",
+    sameSecond: [],
+  });
+});
+
+test("typed-card-only-from-his-app: a new message typed without `seenUpTo` is refused; a reaction needs none", async () => {
+  const bare = await call(
+    "request_decision",
+    { typed: { draft: typedDraft } },
+    PHONE
+  );
+  expect(bare.content[0]?.text).toContain("no `seenUpTo`");
+  const reaction = await call(
+    "request_decision",
+    {
+      typed: {
+        draft: {
+          channel: "whatsapp",
+          onMessage: "whatsapp:166/1",
+          reaction: "👍",
+          to: CHAT,
+        },
+      },
+    },
+    PHONE
+  );
+  expect(reaction.isError, reaction.content[0]?.text).toBe(false);
 });
 
 test("typed-card-only-from-his-app: his open typed card is answered from his phone alone, never another app on his token or the command line", async () => {
@@ -169,7 +215,7 @@ for (const asker of ["planner", OWNER_ASKER]) {
       typedRequestOf({ draft: typedDraft, name: "Mai Tran" }, now),
       now,
       readChat,
-      { typed: true }
+      { seenUpTo: cursorAt(now), typed: true }
     );
     // His Send, its send still running: answered, no `sent` line yet.
     appendFileSync(
@@ -218,7 +264,7 @@ test("his typed card never takes the place of the main session's card past its d
     typedRequestOf({ draft: typedDraft, name: "Mai Tran" }, now),
     now,
     readChat,
-    { typed: true }
+    { seenUpTo: cursorAt(now), typed: true }
   );
   const all = agentQuestionsNow(past, { withTyped: true });
   expect(all.find((d) => d.id === main.id)?.supersededBy).toBeUndefined();

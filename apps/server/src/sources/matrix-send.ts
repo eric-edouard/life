@@ -294,6 +294,10 @@ export function matrixSend(
       CALL_MS +
       (d.files?.length ?? 0) * UPLOAD_MS +
       partsOf(d).length * (CALL_MS + where(d).confirmMs),
+    messageIdOf: (chat, id) => {
+      const w = where();
+      return id.startsWith("$") ? idOf(chat, id, w.bridges, w.synapse) : id;
+    },
     opens: handleOf
       ? async (chat) => {
           if (!handleOf(chat)) {

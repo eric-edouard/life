@@ -1,6 +1,6 @@
 // `bun scripts/bench-decisions.ts [--days n] [--per-day n]`: times `agentQuestionsNow` over synthetic typed cards (chats-tab
 // spec §5.1, PR B gate 0c): `--days` days (10 years) of `--per-day` typed sends, each with its lines (asked and its silent
-// delivery, answered, sent; one in five a remainder card asked and withdrawn), about 5 lines a send. Writes only into a
+// delivery, answered, send-started, sent; one in five a remainder card asked and withdrawn), about 5 lines a send. Writes only into a
 // fresh temporary data folder it makes (`LIFE_OWNER_DATA_DIR`), never his data; prints the timings; exits 1 past 100 ms.
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -76,6 +76,7 @@ for (let day = 0; day < Number(values.days); day += 1) {
         options: ["send"],
         via: "connector",
       }),
+      JSON.stringify({ ...v, at: iso(2100), id, kind: "send-started" }),
       JSON.stringify({
         ...v,
         at: iso(4000),

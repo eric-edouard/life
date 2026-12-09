@@ -220,7 +220,7 @@ export function imessageFixture(
   const path = join(tmp("imessage-"), "chat.db");
   const db = new Database(path);
   db.run(`create table message (ROWID integer primary key, guid text, date integer, is_from_me integer, text text,
-    attributedBody blob, handle_id integer, item_type integer)`);
+    attributedBody blob, handle_id integer, item_type integer, associated_message_type integer default 0)`);
   db.run("create table handle (ROWID integer primary key, id text)");
   db.run(
     "create table chat (ROWID integer primary key, chat_identifier text, display_name text)"
@@ -236,7 +236,7 @@ export function imessageFixture(
   db.run("insert into handle values (1, '+33611111111')");
   // Messages leaves a 1:1 chat's name empty.
   db.run("insert into chat values (1, '+33611111111', '')");
-  db.run("insert into message values (1, 'g1', ?, 0, ?, null, 1, 0)", [
+  db.run("insert into message values (1, 'g1', ?, 0, ?, null, 1, 0, 0)", [
     toAppleNs(new Date(clock().getTime() - MIN)),
     text,
   ]);

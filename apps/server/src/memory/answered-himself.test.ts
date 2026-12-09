@@ -12,6 +12,7 @@ import {
   requestDecision,
 } from "./decisions/agent-questions";
 import { answerAgentQuestion } from "./decisions/answer-agent-question";
+import { cursorAt } from "./draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
 import { findMatter } from "./matters/matter-store";
@@ -184,7 +185,7 @@ test("unreadable-source-spares-others: a chat source that can't be read now leav
   } as Descriptor;
   const chat = kitChat([{ fromMe: true, min: 5 }]);
   const [unread] = draftSend.wroteSince(
-    [{ draft: { channel: "telegram", chat: "77" }, since: NOW }],
+    [{ draft: { channel: "telegram", chat: "77" }, since: cursorAt(NOW) }],
     [broken, chat]
   );
   expect(unread).toBeUndefined();

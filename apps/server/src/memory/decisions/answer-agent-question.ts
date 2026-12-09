@@ -3,8 +3,10 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { log } from "../../core/log";
+import { isNewMessageDraft } from "../draft";
 import { isPending, isSameChat } from "../draft-contest";
 import { sendDraft } from "../draft-send";
+import { recordMatterControl } from "../matters/matter-controls";
 import {
   Added,
   type AgentQuestion,
@@ -14,6 +16,7 @@ import {
   DoneSeen,
   doneSeenShownOf,
   Ended,
+  isTypedCard,
   Ran,
   withdrawnOf,
 } from "./agent-question-lines";
@@ -174,6 +177,34 @@ async function settleOnAnswer(
 }
 
 /**
+ * His Send of a new message (`isNewMessageDraft`) withdraws every other card into its chat first, open or waiting (the
+ * one it `replaces`, any other a contest opened): one draft per chat when it goes. A reaction or an edit contests
+ * nothing. His typed card's words in their place: he answered himself, as in the chat (`withdrawDraftsAnsweredInChat`),
+ * so each withdrawn card's matter becomes his (`take`); his pick of one agent's draft over another's is no answer of his own.
+ */
+function preemptChatOf(d: Omit<AgentQuestion, "state">, now: Date) {
+  if (!isNewMessageDraft(d.draft)) {
+    return;
+  }
+  const preempted = agentQuestionsNow(now, { withTyped: true }).filter(
+    (x) => x.id !== d.id && isPending(x) && isSameChat(x, d)
+  );
+  appendWithdrawals(
+    preempted.map((x) =>
+      withdrawnOf(x.id, now, "he sent a newer draft into its chat instead", {
+        replacedBy: d.id,
+      })
+    ),
+    "send"
+  );
+  if (isTypedCard(d)) {
+    for (const m of new Set(preempted.flatMap((x) => x.matter ?? []))) {
+      recordMatterControl(m, { kind: "take" }, { now });
+    }
+  }
+}
+
+/**
  * Records his answer to an open decision: option ids, or none with his words. The first answer stands; a second is
  * refused, unless its send ended `not sent:` (then the card is open and the next answer is the first). When it is a
  * draft's outgoing option alone, through his app (`via` connector), Life sends the draft once (`deliver`) and records
@@ -266,16 +297,16 @@ export async function answerAgentQuestion(
   if (act !== "send" || !draft) {
     return [line];
   }
-  // His Send withdraws every other card into its chats first, open or waiting (the one it `replaces`, any other a contest opened): one draft per chat when it goes.
-  appendWithdrawals(
-    agentQuestionsNow(now, { withTyped: true })
-      .filter((x) => x.id !== id && isPending(x) && isSameChat(x, d))
-      .map((x) =>
-        withdrawnOf(x.id, now, "he sent a newer draft into its chat instead", {
-          replacedBy: id,
-        })
-      ),
-    "send"
-  );
-  return [line, await sendOnAnswer({ ...stored, draft }, { deliver, onStep })];
+  preemptChatOf(stored, now);
+  return [
+    line,
+    await sendOnAnswer(
+      { ...stored, draft },
+      {
+        deliver,
+        onStep,
+        readCards: () => agentQuestionsNow(clock(), { withTyped: true }),
+      }
+    ),
+  ];
 }
