@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { ProtocolError } from "@modelcontextprotocol/server";
 import { daysBefore } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -9,6 +10,7 @@ import { off } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
 import { readSettings, type Settings, setSettings } from "../core/settings";
+import { PollParams } from "../events/events";
 import { DAYS } from "../memory/gather";
 import { collectHistorical } from "../memory/historical-collection";
 import {
@@ -44,6 +46,7 @@ import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";
 import { applyGoogleConnectDefaults, connectGoogle } from "./connect-google";
 import { designCommand } from "./design-catalog-store";
+import { waitForEvents } from "./event-poll";
 import { stage } from "./export";
 import { gateway } from "./gateway";
 import { connectorOrigin, phonePairProblemOf } from "./http/http";
@@ -303,6 +306,47 @@ const commands: Record<string, () => number | Promise<number>> = {
     setSettings({ engine: engine.data });
     console.log(`engine: ${engine.data}`);
     return 0;
+  },
+  /**
+   * Waits for an event as the owner, for an agent outside the desk (a T3 thread's watcher): `events wait <event>
+   * ['<arguments json>'] [--cursor <cursor>]`, the arguments of `read_new_events`. Prints the poll's JSON once there is
+   * news (`waitForEvents`); pass its `cursor` back to wait for the next. No cursor: from now.
+   */
+  async events() {
+    const { values, positionals } = parseArgs({
+      allowPositionals: true,
+      args: process.argv.slice(3),
+      options: { cursor: { type: "string" } },
+    });
+    const [verb, name, args = "{}"] = positionals;
+    const usage =
+      "usage: bun life events wait <event> ['<arguments json>'] [--cursor <cursor>]";
+    let poll: Parameters<typeof waitForEvents>[0];
+    try {
+      poll = PollParams.parse({
+        arguments: JSON.parse(args),
+        cursor: values.cursor ?? null,
+        name,
+      });
+    } catch (e) {
+      console.error(`${usage}\n${(e as Error).message}`);
+      return 2;
+    }
+    if (verb !== "wait") {
+      console.error(usage);
+      return 2;
+    }
+    try {
+      console.log(JSON.stringify(await waitForEvents(poll)));
+      return 0;
+    } catch (e) {
+      // A refused filter or event is an answer, not a crash.
+      if (e instanceof ProtocolError) {
+        console.error(e.message);
+        return 2;
+      }
+      throw e;
+    }
   },
   /** Everything Life holds, into a new folder with its manifest (apps/server/src/host/export.ts): `export <dir>`. No secrets. */
   async export() {

@@ -278,6 +278,9 @@ permission. Each tool's description says what it is for, within 600 characters (
   With `wait` (ms, at most 50 s) Life holds the poll until there is news, its deadline, or the client goes
   (`pollEventsHeld`): re-polled when its event's file changes (the decisions file, the archive's arrival stamp for
   messages, `chat-sync`'s stamp for `chat.changed`), and every 10 s whatever (the only look for channels).
+  On his Mac, `bun life events wait <event> ['<arguments json>'] [--cursor c]` holds it as the owner, hold after hold,
+  until there is news (`waitForEvents`), and prints it: how a session of his outside the desk (a T3 thread's watcher)
+  is woken. A read with its own cursor: the desk's agents waiting on the same events wake as before.
   `call.ended`, `payment.booked`, `stay.arrived` and `conversation.recorded` are the desk's own events, for any paired agent (his yes of 4 Dec
   2026; `channel-events-poll.ts`): the same readers, filter check (`filterRefusalOf`, `wait-filters.ts`) and facts as
   a desk wake; a call goes once its words are heard, with its turn refs (`fetch` one with `at`/`until`). Their reads
