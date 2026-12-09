@@ -16,6 +16,7 @@ const check = (
   checkPrForMerge({
     body,
     closingIssues: opts.closingIssues,
+    commitsAfter: opts.commitsAfter,
     files: opts.files ?? ["apps/server/src/a.ts"],
     headRefOid: HEAD,
     isOpenIssue: opts.isOpenIssue ?? ALL_OPEN,
@@ -192,4 +193,40 @@ test("closing keywords refuse guarded epics, count as parent refs, and retiring 
   expect(
     check(validBody(), { retiring: { base: mk(5), head: null } })[0]
   ).toContain("was deleted");
+});
+
+test("fix commits after the reviewed head pass once listed; anything else needs a new verdict", () => {
+  const stale = (fixes: string) =>
+    `Summary.\n\n## Debt verdict\nReviewed-by: a/b\nPlan: matched\nHead: 111111111111\nVerdict: debt reduced\nFixes after review: ${fixes}`;
+  const fix = "fix lint\n\nAgent-Model: a/b\nAgent-Step: fix-1";
+  const reviewFix = "typo\n\nAgent-Step: review-fix";
+  expect(
+    check(stale("lint"), { commitsAfter: () => [fix, reviewFix] })
+  ).toEqual([]);
+  for (const [fixes, commitsAfter] of [
+    ["lint", () => [fix, "new feature\n\nAgent-Step: build"]],
+    ["none", () => [fix]],
+    ["lint", () => null],
+    ["lint", () => []],
+  ] as const) {
+    expect(check(stale(fixes), { commitsAfter })[0]).toContain(
+      "Head (111111111111) != PR head"
+    );
+  }
+});
+
+test("a board.madworks.ai debt item counts as a tracking issue", () => {
+  const body = validBody(
+    "",
+    "## Track as debt issue\n- Split the parser (`a.ts:3`)\nTracked issues: https://board.madworks.ai/life/issue/LIFE-247"
+  );
+  expect(check(body, { isOpenIssue: () => false })).toEqual([]);
+  expect(
+    check(
+      validBody(
+        "",
+        "## Track as debt issue\n- Split the parser\nTracked issues: none"
+      )
+    )[0]
+  ).toContain("must cite an open tracking issue");
 });
