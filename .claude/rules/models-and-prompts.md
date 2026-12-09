@@ -28,5 +28,7 @@ Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` c
   then reaches his provider inside the photo lines like the rest of the line. Real-time arrivals (mail, chat, voice)
   go through the two-stage matter pipeline (`memory/matters/matter-filter.ts` -> `memory/matters/matter-observer.ts`) on his
   chosen provider.
+  Messaging's three calls run on it too: quick suggestions (`messaging-quick-suggestions`), a chat's style
+  (`memory-chat-style`) and a draft's translation (`messaging-translate`); each sees words only, no tools.
 
 - Codex is pinned in `apps/server/package.json` and runs with its own `CODEX_HOME` (`docs/operations.md`).

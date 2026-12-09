@@ -51,7 +51,11 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `decisions.jsonl`: `answerAgentQuestion` and `recordDoneSeen` (`memory/decisions/answer-agent-question.ts`; sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),
   `withdrawDraftsAnsweredInChat` (`memory/answered-himself.ts`), `editDraftByHand` (`memory/hand-edit.ts`), `askRevision` (`memory/decisions/decision-revision.ts`), `withdrawDeletedDecisions`, the gate's `recordDelivered`,
   `withdrawAnswer` and `rateDecision` (`memory/decisions/decision-after-answer.ts`), `requestDecision` and the rest (`memory/decisions/agent-questions.ts`). Older schema
-  versions' lines stay, skipped.
+  versions' lines stay, skipped. His typed card's `asked` line carries `origin: typed` (written only from the
+  connector's flag, never from a request's body) with its silent `delivered` line in the same append; a remainder card's
+  `asked` line its `remainderOf` and `since`, in the same append as its silent `delivered`; a hand-edit copy its `since`;
+  a send blocked by a message its `SendFailed.wrote.id` and `sameSecond`. No new `withdrawn` reason: his Send's
+  preemption keeps "he sent a newer draft into its chat instead", for new-message drafts only. No `sends.jsonl`.
 
 Code rewrites only `units/`, `episodes/<day>.jsonl`, `situations/`, `project-situations/`, `matter-situations/`,
 `personas/`, `communication-styles/`, `histories/` (a month or story only by its re-read), `appointments.json` (whole),
@@ -128,7 +132,10 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 - An agent's card pushes once, when the gate delivers it (`desk/decisions/gate.ts`); Life's own decisions push nothing. Time-sensitive only within his `urgentWithinHours` (3 by default) of its deadline, else per his `interrupt` or `quiet` instruction
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
   refusal beating a grant), never for a sensitive subject; low importance or weak evidence only under
-  his `interrupt`. None of his words go through Apple.
+  his `interrupt`. A card into a chat whose notifications are `off` (`chatNotifyOf`: chat over person over network, a
+  Life mute counting as off) never pushes and one into a `quiet` chat is passive, both decided in `pushNew`, which both
+  card paths reach (the whole look and, while a run holds the lock, the decisions' own lines). None of his words go
+  through Apple.
 - His answer is the only thing written, with the check as shown (`fact-checks.jsonl`).
 
 ## Reading
