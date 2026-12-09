@@ -13,8 +13,8 @@ struct ChatLinkRow: View {
     let title: String
     /// The bullet before the title, from the ask's state (`AskMarker`).
     var marker: AskMarker = .bullet
-    /// What it opens, drawn while it is open (`marker` is `.bullet`).
-    var face: ItemFace = .mark(.bubble)
+    /// What it opens, drawn while it is open (`marker` is `.bullet`): every caller picks it, never a default.
+    let face: ItemFace
     var isFaded: Bool = false
     var accessibilityID: String?
     let onOpen: () -> Void

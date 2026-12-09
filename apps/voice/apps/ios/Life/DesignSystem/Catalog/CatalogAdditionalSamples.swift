@@ -238,11 +238,13 @@
                         ) {}
                         ChatLinkRow(
                             title: "Send invoice to Kit",
-                            marker: .settled
+                            marker: .settled,
+                            face: .mark(.bubble)
                         ) {}
                         ChatLinkRow(
                             title: "Renew the passport",
-                            marker: .later
+                            marker: .later,
+                            face: .mark(.bubble)
                         ) {}
                     }
                 },
