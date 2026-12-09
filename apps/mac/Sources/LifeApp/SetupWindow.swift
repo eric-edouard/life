@@ -81,11 +81,12 @@ struct SetupView: View {
     case .far: FarStep(setup: setup)
     case .backup: BackupStep(setup: setup)
     case .phone: PhoneStep(setup: setup)
+    case .address: AddressStep(setup: setup)
     }
   }
 }
 
-/// The nine steps of setup, in the order he meets them, each drawn by its own view (`SetupSteps.swift`) and skipped once
+/// The ten steps of setup, in the order he meets them, each drawn by its own view (`SetupSteps.swift`) and skipped once
 /// its answer is known.
 enum SetupStep: String, CaseIterable {
   case computer
@@ -97,6 +98,7 @@ enum SetupStep: String, CaseIterable {
   case far
   case backup
   case phone
+  case address
 }
 
 /// The setup's whole state: his answers, each flow's lines, what this Mac and the helper say, and the step he is on. The
@@ -104,7 +106,7 @@ enum SetupStep: String, CaseIterable {
 @MainActor @Observable
 final class Setup {
   /// Where his place is kept, so macOS's "Quit & Reopen" after Full Disk Access comes back to the same step; cleared when
-  /// the phone pairs, which ends setup.
+  /// setup ends (`finish`).
   static let keptStep = "setupStep"
 
   /// The languages setup offers, in the design's order, plus Other for languages outside local speech and Thai routing.
@@ -118,6 +120,8 @@ final class Setup {
   static let farAnswers = ["Read 3 months", "Read the last year", "Read everything"]
 
   let supervisor: Supervisor
+  /// Step 10: his Life's web address.
+  let address: WebAddressPicker
 
   // Step 1: this Mac.
   private(set) var mac: Computer?
@@ -173,6 +177,7 @@ final class Setup {
 
   init(supervisor: Supervisor, step: SetupStep? = nil) {
     self.supervisor = supervisor
+    address = WebAddressPicker(supervisor: supervisor)
     current =
       step ?? UserDefaults.standard.string(forKey: Self.keptStep).flatMap(SetupStep.init(rawValue:)) ?? .computer
     // The Mac's own language is ticked first; English stands in when this Mac speaks another.
@@ -191,6 +196,7 @@ final class Setup {
     if email.isEmpty { email = await Self.icloudAddress() }
     await readSettings()
     await readVoiceKey()
+    await address.read()
     poll()
   }
 
@@ -198,6 +204,7 @@ final class Setup {
   func pause() {
     polling?.cancel()
     polling = nil
+    address.stop()
   }
 
   /// The helper's own answer and its integrations, then what the steps do with a fresh read.
@@ -346,7 +353,8 @@ final class Setup {
 
   /// Whether he has a step to go back to.
   var canGoBack: Bool {
-    guard let at = live.firstIndex(of: step) else { return false }
+    // The address comes after pairing: the phone's step has nothing left to do.
+    guard step != .address, let at = live.firstIndex(of: step) else { return false }
     return at > 0
   }
 
@@ -379,6 +387,7 @@ final class Setup {
     case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
     case .far: return aiIntegration?.howFarBack?.picked != nil
     case .backup: return hasBackup && backupKey == nil
+    case .address: return address.shown == nil
     case .computer, .langs, .sources, .messaging, .phone: return false
     }
   }
@@ -507,16 +516,22 @@ final class Setup {
     codeExpired = expired
   }
 
-  /// The window closes by itself only when the phone pairs while this step shows, and never when he opened it with a
-  /// phone already paired; three seconds after, so he reads that it happened.
+  /// The phone paired while this step shows (never when he opened it with a phone already paired): three seconds after,
+  /// so he reads that it happened, the web address step, or the end when this Mac already has its address.
   private func watchPhone() {
     guard phoneEntered, step == .phone, !pairedAtEntry, !paired, supervisor.info?.phonePaired == true else { return }
     paired = true
-    UserDefaults.standard.removeObject(forKey: Self.keptStep)
     Task {
       try? await Task.sleep(for: .seconds(3))
-      SetupWindow.close()
+      await address.read()
+      if live.contains(.address) { keep(.address) } else { finish() }
     }
+  }
+
+  /// Setup's end: its kept place cleared, the window closed.
+  func finish() {
+    UserDefaults.standard.removeObject(forKey: Self.keptStep)
+    SetupWindow.close()
   }
 
   // MARK: - Flows
