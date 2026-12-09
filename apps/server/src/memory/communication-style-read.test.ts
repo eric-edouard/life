@@ -22,8 +22,11 @@ import {
   styleTargetOfChat,
 } from "./communication-style-read";
 import { makeCommunicationStyle } from "./communication-styles";
-import type { AgentQuestion } from "./decisions/agent-question-lines";
-import { DECISIONS } from "./decisions/agent-question-lines";
+import {
+  type AgentQuestion,
+  bubbleDigestsOf,
+  DECISIONS,
+} from "./decisions/agent-question-lines";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the drafts Life sent
 import * as agentQuestions from "./decisions/agent-questions";
 import { requestDecision } from "./decisions/agent-questions";
@@ -398,7 +401,7 @@ const stored = (over: object) => ({
 });
 const key = (text: string) => `whatsapp|${ONE}|${text}`;
 
-test("style-learns-his-words-only: his typed and hand-edited bubbles teach his style; an untouched agent draft's bubbles, a translated typed card and a hand edit's unchanged bubbles never do", () => {
+test("style-learns-his-words-only: his typed and hand-edited bubbles teach his style; an untouched agent draft's bubbles, a translated typed card, a picked suggestion's unchanged bubbles and a hand edit's unchanged bubbles never do", () => {
   const edited = sentCard({
     changed: ["edit:hand"],
     draft: stored({ bubbles: ["Hi Mai", "running late, 10 min"] }),
@@ -411,6 +414,22 @@ test("style-learns-his-words-only: his typed and hand-edited bubbles teach his s
     sentCard({ draft: stored({ text: "typed by me" }), origin: "typed" }),
     sentCard({
       draft: stored({ text: "ฉันมาสาย", translation: "I'm late" }),
+      origin: "typed",
+    }),
+    sentCard({
+      draft: stored({ text: "Sounds good!" }),
+      fromSuggestion: {
+        digest: bubbleDigestsOf(["Sounds good!"]),
+        id: "sug_000000000001",
+      },
+      origin: "typed",
+    }),
+    sentCard({
+      draft: stored({ bubbles: ["Sure thing", "See you at 8 instead"] }),
+      fromSuggestion: {
+        digest: bubbleDigestsOf(["Sure thing", "See you at 7"]),
+        id: "sug_000000000002",
+      },
       origin: "typed",
     }),
     sentCard({
@@ -432,6 +451,9 @@ test("style-learns-his-words-only: his typed and hand-edited bubbles teach his s
   expect(notHis.has(key("Agent bubble two"))).toBe(true);
   expect(notHis.has(key("typed by me"))).toBe(false);
   expect(notHis.has(key("ฉันมาสาย"))).toBe(true);
+  expect(notHis.has(key("Sounds good!"))).toBe(true);
+  expect(notHis.has(key("Sure thing"))).toBe(true);
+  expect(notHis.has(key("See you at 8 instead"))).toBe(false);
   expect(notHis.has(key("Hi Mai"))).toBe(true);
   expect(notHis.has(key("running late, 10 min"))).toBe(false);
 });

@@ -15,7 +15,10 @@ import { isoDateTime } from "../records/fields";
 import type { SourceEvent } from "../records/source";
 import type { MessagingReads } from "../sources/contract";
 import { pagedNow } from "./closeness";
-import type { AgentQuestion } from "./decisions/agent-question-lines";
+import {
+  type AgentQuestion,
+  bubbleDigestsOf,
+} from "./decisions/agent-question-lines";
 import { deletedEventsOf } from "./deletions";
 import { bubblesOf, type StoredDraft } from "./draft";
 import { COMMUNICATION_STYLES, deletionsNow } from "./memory-files";
@@ -230,7 +233,8 @@ const draftKeyOf = (source: string, chat: string, text: string) =>
 /**
  * The bubbles Life sent for him that are not his words, each keyed as his message coming back from the chat is: every
  * bubble of an agent's card; of his hand edit's copy, the bubbles left as the card he edited had them; of his typed
- * card, all of a translated one (Apple's or the model's words). His typed and hand-edited bubbles teach his style.
+ * card, all of a translated one (Apple's or the model's words) and any bubble kept unchanged from a quick suggestion
+ * (`fromSuggestion`). His typed and hand-edited bubbles teach his style.
  */
 export function sentDraftsOf(list: readonly AgentQuestion[]) {
   const editedFrom = new Map(
@@ -259,7 +263,14 @@ function notHisBubblesOf(
 ) {
   const bubbles = bubblesOf(x);
   if (d.origin === "typed") {
-    return x.translation || x.translations ? bubbles : [];
+    if (x.translation || x.translations) {
+      return bubbles;
+    }
+    if (!d.fromSuggestion) {
+      return [];
+    }
+    const suggested = new Set(d.fromSuggestion.digest.split(" "));
+    return bubbles.filter((b) => suggested.has(bubbleDigestsOf([b])));
   }
   if (d.changed?.includes("edit:hand")) {
     const kept = new Set(
