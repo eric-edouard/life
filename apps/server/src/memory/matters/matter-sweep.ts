@@ -21,12 +21,14 @@ import {
 } from "./matter-delivery";
 import { isPolicyStale, subjectOfMatter } from "./matter-filter";
 import {
-  defaultObserverReaders,
   type ObserveResult,
   type ObserverAsk,
-  type ObserverReaders,
   observeMatter,
 } from "./matter-observer";
+import {
+  defaultObserverReaders,
+  type ObserverReaders,
+} from "./matter-observer-readers";
 import { isWatched, recheckOf, resolveMatterPeople } from "./matter-state";
 import { isOwedByHim } from "./matter-steps";
 import {

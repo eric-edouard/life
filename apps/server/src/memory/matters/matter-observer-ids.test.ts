@@ -1,11 +1,8 @@
 import { expect, test } from "bun:test";
 import { MatterUpsert } from "../../records/matter-version";
 import { projectsShownOf } from "../../records/truth";
-import {
-  MAX_READS,
-  type ObserverReaders,
-  observeMatter,
-} from "./matter-observer";
+import { MAX_READS, observeMatter } from "./matter-observer";
+import type { ObserverReaders } from "./matter-observer-readers";
 import { applyUpsert } from "./matter-state";
 
 // Identity in one observer run: which ids it may act on (shown, indexed, looked up) and how a key finds its matter.
