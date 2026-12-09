@@ -15,7 +15,7 @@ const DOOR = "Root/OutsideThread.swift";
 const PRESENTS =
   /\.(sheet|fullScreenCover|popover|alert|confirmationDialog|inspector|fileImporter|fileExporter|photosPicker|quickLookPreview)\s*\(/;
 const LAYERS = /\.(overlay|safeAreaInset|safeAreaBar)\s*[({]/;
-const COMPACT_TABS = /\.compactTabs\(/;
+const COMPACT_TABS = /CompactTabsSlot\(\)/;
 const TAB_VIEW = /\bTabView\b/;
 const NOTICES = /\bNotices\(\)/;
 /** A line that only closes, continues or binds: no child of the block. */
@@ -80,23 +80,28 @@ test("the views holding the thread layer only its fixed frame", () => {
     "Root/RootView.swift: .overlay { if aura.isOn { halo } }",
     "Root/RootView.swift: .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }",
     "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: 0) { topControls }",
-    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { askField }",
-    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { if case .file = page.what {} else { askField } }",
+    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar() }",
+    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar(under: page.what) }",
   ]);
 });
 
-test("the system tab bar is RootView's alone, and the Messaging tab layers nothing over its list", () => {
+test("the system tab bar is RootView's alone, and the Messaging tab layers only the compact tabs under its pages", () => {
   const holders = files.filter((file) =>
     code(file).some((line) => TAB_VIEW.test(line))
   );
   expect(holders).toEqual(["Root/RootView.swift"]);
-  // Life's compact tabs stand in for the system's bar, on the same tab view.
+  // Life's compact tabs stand in for the system's bar, in each tab's own bottom bar (a tab view passes none down).
   expect(
     files.filter((file) => code(file).some((line) => COMPACT_TABS.test(line)))
-  ).toEqual(["Root/RootView.swift"]);
+  ).toEqual(["Messaging/MessagingTab.swift", "Root/RootView.swift"]);
   expect(
-    code("Messaging/MessagingTab.swift").filter((line) => LAYERS.test(line))
-  ).toEqual([]);
+    code("Messaging/MessagingTab.swift")
+      .filter((line) => LAYERS.test(line))
+      .map((line) => line.trim())
+  ).toEqual([
+    ".safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }",
+    "OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }",
+  ]);
 });
 
 test("a chat page layers exactly its '3 new' pill (23 Nov pick) and a lifted message (9 Dec ruling)", () => {

@@ -62,9 +62,12 @@ const checks: Record<string, () => void> = {
     expect(chat).toContain("openURL(url)");
   },
   "compact-tabs": () => {
-    // Compact width: Life's glass tabs on the tab view, the system's bar hidden; the chosen one's pill morphs.
+    // Compact width: Life's glass tabs under the field in each tab's bottom bar, the system's bar hidden; hidden while he
+    // types (keyboard up or the field focused); the chosen one's pill slides.
     const rootView = app("Root/RootView");
-    expect(rootView).toContain(".compactTabs(");
+    expect(rootView).toContain("CompactTabsSlot()");
+    expect(rootView).toContain("isFieldFocused: isAsking");
+    expect(rootView).toContain("UIResponder.keyboardWillShowNotification");
     expect(rootView).toContain("!isTabSidebar && sideBar == nil");
     // Regular width and the iPhone Duo keep the system's side tabs (his ruling), read in each tab's content.
     expect(rootView).toContain(".tabViewStyle(.sidebarAdaptable)");
@@ -72,10 +75,14 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain(
       "MessagingTab().modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))"
     );
-    expect(rootView).toContain(".toolbarVisibility(systemTabBar, for: .tabBar)");
+    expect(rootView).toContain(
+      ".toolbarVisibility(systemTabBar, for: .tabBar)"
+    );
     const bar = app("DesignSystem/CompactTabBar");
-    expect(bar).toContain('.glassEffectID("chosen", in: glass)');
-    expect(bar).toContain("UIResponder.keyboardWillShowNotification");
+    expect(bar).toContain(
+      ".matchedGeometryEffect(id: selection, in: pill, isSource: false)"
+    );
+    expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
   },
   "decision-follow-up": () => {
     const html = library.ItemRow({
@@ -307,8 +314,9 @@ const checks: Record<string, () => void> = {
   "persistent-input-and-zoom-blur": () => {
     const rootView = app("Root/RootView");
     expect(rootView).toContain(
-      ".safeAreaBar(edge: .bottom, spacing: 0) { askField }"
+      ".safeAreaBar(edge: .bottom, spacing: 0) { bottomBar() }"
     );
+    expect(rootView).toContain("if case .file? = page {} else { askField }");
     expect(rootView).toContain("door.closeOverlays()");
     expect(rootView).not.toContain("ZoomBackdropBlur");
     expect(rootView).toContain(

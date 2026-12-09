@@ -130,8 +130,8 @@ extension OutsideThread: TabbedPage {
 
     func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool { pages.isTopLayer(page, in: tab) }
     /// Which tabs show (`TabbedPages.tabsShown`).
-    func tabsShown(isTabBarAtBottom: Bool, isKeyboardUp: Bool) -> TabsShown {
-        pages.tabsShown(isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp)
+    func tabsShown(isTabBarAtBottom: Bool, isKeyboardUp: Bool, isFieldFocused: Bool) -> TabsShown {
+        pages.tabsShown(isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFieldFocused)
     }
 
     /// Opens `what` over whatever is open. Pass `animated: false` for instant notification launches.

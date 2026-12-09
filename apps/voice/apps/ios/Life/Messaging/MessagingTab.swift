@@ -21,11 +21,13 @@ struct MessagingTab: View {
             .searchable(text: $words, prompt: "Search chats and messages")
             .onChange(of: words) { _, words in life.messaging.search.type(words) }
             .navigationTitle("Messaging")
-                // Large in every state: the title never jumps as the list fills or empties.
-                .navigationBarTitleDisplayMode(.large)
-                .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
-                    OverlayPage(door: door, page: page)
-                }
+            // Large in every state: the title never jumps as the list fills or empties.
+            .navigationBarTitleDisplayMode(.large)
+            .safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }
+            .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
+                // Each page takes the bar itself, as on Life; a chat page hides them (`hidesTabs`).
+                OverlayPage(door: door, page: page).safeAreaBar(edge: .bottom, spacing: 0) { CompactTabsSlot() }
+            }
         }
     }
 }

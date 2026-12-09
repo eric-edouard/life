@@ -11,8 +11,8 @@ What the phone shows and how it behaves is in `docs/product.md` ("The phone") an
 `docs/design/philosophy.md`; this file keeps the rules for its code.
 
 Once paired and past onboarding, `RootView` draws the system `TabView` (Life and Messaging; never before, so no tab bar in
-onboarding). In compact width (not on the Duo's side rail) its bar is hidden for Life's own `CompactTabBar` under the field (`compactTabs`; which tabs
-show is `TabbedPages.tabsShown`: none while the keyboard is up or under a page that `hidesTabs`). The Life tab keeps a `NavigationStack` (iPhone Duo's vertical rail stays native): `ThreadView` is its root, and
+onboarding). In compact width (not on the Duo's side rail) its bar is hidden for Life's own `CompactTabBar` under the field, in each tab's own bottom bar (`CompactTabsSlot`; which tabs
+show is `TabbedPages.tabsShown`: none while the keyboard is up, Life's field is focused (a hardware keyboard, dictation), or under a page that `hidesTabs`). The Life tab keeps a `NavigationStack` (iPhone Duo's vertical rail stays native): `ThreadView` is its root, and
 Asks, Matters, Profiles and files (Quick Look, `FilePage`) are pushed on it (`OutsideThreadDoor.lifePath`, `OverlayPage`; `TabbedPages` keeps each tab's path, `lifePath` and `messagingPath`; `MessagingTab` binds its own stack to `messagingPath`), all under the one
 `AskField` (`.safeAreaBar(edge: .bottom)` on the thread and on each page but a file's, which keeps the field's words for the page below: `fieldPages`). No custom transitions: a page opened from a row zooms out of it (`pageZoomSource`, `.navigationTransition(.zoom)`), others push; the system draws both and their swipe back.
 

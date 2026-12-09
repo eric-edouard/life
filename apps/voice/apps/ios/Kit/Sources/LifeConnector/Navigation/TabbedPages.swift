@@ -86,12 +86,12 @@ public final class TabbedPages<Page: TabbedPage> {
     }
 
     /// Which tabs show: where the system's bar would sit at the bottom (no tab side bar, no side rail) Life's own, hidden
-    /// while the keyboard is up (the field takes the room) or while the selected tab's top page hides them; elsewhere
-    /// the system's, which a page hides itself.
-    public func tabsShown(isTabBarAtBottom: Bool, isKeyboardUp: Bool) -> TabsShown {
+    /// while he types (the keyboard up, or the field focused with no software keyboard: the field takes the room) or
+    /// while the selected tab's top page hides them; elsewhere the system's, which a page hides itself.
+    public func tabsShown(isTabBarAtBottom: Bool, isKeyboardUp: Bool, isFieldFocused: Bool) -> TabsShown {
         guard isTabBarAtBottom else { return .system }
         let isHiddenByPage = pages(in: selectedTab).last?.what.hidesTabs == true
-        return isKeyboardUp || isHiddenByPage ? .none : .compact
+        return isKeyboardUp || isFieldFocused || isHiddenByPage ? .none : .compact
     }
 
     /// Opens `what` over whatever is open; a page of the other tab selects it.

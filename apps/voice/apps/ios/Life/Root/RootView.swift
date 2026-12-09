@@ -3,7 +3,7 @@ import LifeUI
 import SwiftUI
 import UIKit
 
-/// The whole app: once paired and past onboarding, two tabs (compact width: Life's glass tabs, `compactTabs`; regular
+/// The whole app: once paired and past onboarding, two tabs (compact width: Life's glass tabs, `CompactTabsSlot`; regular
 /// width and the Duo's side rail: the system's): Life, a clean chat-first thread with a bottom input bar and a top-right Pendant dot, Asks,
 /// Matters, and Profiles pushed natively over it (`OutsideThread`); and Messaging, his chats (`MessagingTab`). Before
 /// that, onboarding alone, no tab bar.
@@ -28,6 +28,8 @@ struct RootView: View {
     @State private var attachments: [AskAttachment] = []
     @State private var isSpeaking = false
     @FocusState private var isAsking: Bool
+    /// The software keyboard is up (the field's, the search's or a composer's): the compact tabs give it the room.
+    @State private var isKeyboardUp = false
     /// Whether the setup interview is asking for his words in the thread.
     @State private var isInterviewShown = false
 
@@ -112,9 +114,19 @@ struct RootView: View {
                 .defaultTabBarPlacement(.sidebar)
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
-                .compactTabs(
-                    door: door, isTabBarAtBottom: isTabBarAtBottom, unreadChats: life.messaging.list.unreadChats ?? 0
+                // Each tab's own bottom bar places them (`CompactTabsSlot`): a tab view passes no bar down to its tabs.
+                .environment(
+                    \.areCompactTabsShown,
+                    door.tabsShown(
+                        isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isAsking
+                    ) == .compact
                 )
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                    isKeyboardUp = true
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                    isKeyboardUp = false
+                }
                 // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.
                 .environment(\.hasTrailingSideBar, sideBar == .trailing)
                 .environment(\.pageZoom, pageZoom)
@@ -300,12 +312,11 @@ struct RootView: View {
                     .environment(\.isInThread, true)
             }
             .safeAreaBar(edge: .top, spacing: 0) { topControls }
-            .safeAreaBar(edge: .bottom, spacing: 0) { askField }
+            .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar() }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
                 OverlayPage(door: door, page: page)
-                    // A file fills its page: nothing to ask there.
-                    .safeAreaBar(edge: .bottom, spacing: 0) { if case .file = page.what {} else { askField } }
+                    .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar(under: page.what) }
             }
             .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
             .toolbar {
@@ -387,6 +398,15 @@ struct RootView: View {
     }
 
     private var isResolvingOverlay: Bool { !ComposerOwner.current(door: door, life: life).canSend }
+
+    /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it.
+    private func bottomBar(under page: OutsideThread? = nil) -> some View {
+        VStack(spacing: 0) {
+            // A file fills its page: nothing to ask there.
+            if case .file? = page {} else { askField }
+            CompactTabsSlot()
+        }
+    }
 
     private var askField: some View {
         // While naming or editing a draft, the field binds directly to `ThreadAsks`'s own state (`namingWords` /
