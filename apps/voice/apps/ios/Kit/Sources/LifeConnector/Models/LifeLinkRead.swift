@@ -61,23 +61,6 @@ public enum LifeLinkRead: Sendable, Equatable {
         let why: String?
     }
 
-    /// The page of `ref` as one read's event: nil when another pairing began while it ran, which applies nothing to
-    /// the new Life, not even its failure (`PairingGeneration`). Passing `origin` and `clientID` binds the transport to
-    /// that exact pairing.
-    @MainActor public static func read(
-        _ ref: String, at origin: URL? = nil, clientID: String? = nil, api: any LifeAPI,
-        generation: PairingGeneration, now: () -> Date
-    ) async -> ReadState<LifeLinkRead>.Event? {
-        guard let answer = await generation.answer({ try await api.fetch(ref, at: origin, clientID: clientID) }) else {
-            return nil
-        }
-        do {
-            return .succeeded(LifeLinkRead(try answer.get(), ref: ref), now())
-        } catch {
-            return .failed(Task.isCancelled ? .cancelled : error as? MCPError ?? .failed("Life didn't open it."))
-        }
-    }
-
     /// `fetch`'s reply for `ref`, decoded by its kind (`LifeRef`): a person's record, a matter's thread, a person's
     /// latest exchanges or reach, a payment slip, an appointment, a message's or a file's words; Life's text whenever
     /// the reply is not that kind's shape, so a miss (`(no message with id …)`) is always text.

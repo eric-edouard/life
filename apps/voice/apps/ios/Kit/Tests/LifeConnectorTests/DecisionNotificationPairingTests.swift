@@ -74,7 +74,7 @@ import Testing
                 return .succeeded
             },
             fetch: { target in
-                _ = await LifeLinkRead.read(target, api: life, generation: generation, now: { Date() })
+                _ = await generation.answer { try await life.fetch(target, at: nil, clientID: nil) }
                 return true
             }
         )
@@ -105,7 +105,7 @@ import Testing
         hasAsk: { _ in false },
         refresh: { ReadOutcome.of(offlineError) },
         fetch: { target in
-            _ = await LifeLinkRead.read(target, api: life, generation: generation, now: { Date() })
+            _ = await generation.answer { try await life.fetch(target, at: nil, clientID: nil) }
             return true
         }
     )
@@ -121,7 +121,7 @@ import Testing
         hasAsk: { _ in false },
         refresh: { .failed("Life refused the read.") },
         fetch: { target in
-            _ = await LifeLinkRead.read(target, api: life, generation: generation, now: { Date() })
+            _ = await generation.answer { try await life.fetch(target, at: nil, clientID: nil) }
             return true
         }
     )
@@ -137,7 +137,7 @@ import Testing
         hasAsk: { _ in false },
         refresh: { .succeeded },
         fetch: { target in
-            _ = await LifeLinkRead.read(target, api: life, generation: generation, now: { Date() })
+            _ = await generation.answer { try await life.fetch(target, at: nil, clientID: nil) }
             return true
         }
     )
@@ -163,7 +163,7 @@ import Testing
             return .succeeded
         },
         fetch: { target in
-            _ = await LifeLinkRead.read(target, at: sameOrigin, api: life, generation: generation, now: { Date() })
+            _ = await generation.answer { try await life.fetch(target, at: sameOrigin, clientID: nil) }
             return true
         }
     )
@@ -223,11 +223,7 @@ import Testing
     let mcpAPI = MCPLifeAPI(client: MCPClient(session: lifeSession, urlSession: session))
     let originA = testURL("https://\(hostA)")
     store.save(credentials(host: hostB, access: "access-b"))
-    let event = await LifeLinkRead.read("msg:1", at: originA, api: mcpAPI, generation: generation, now: { epoch })
-    guard case .failed(.notPaired)? = event else {
-        Issue.record("Expected .failed(.notPaired), got \(String(describing: event))")
-        return
-    }
+    await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.fetch("msg:1", at: originA) }
     let profileRef = "\(LifeRefPage.profileRef(of: "person:acme/now"))/now"
     await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.fetch(profileRef, at: originA) }
     await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.readMatter("matter_lease", at: originA) }
