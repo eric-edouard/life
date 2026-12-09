@@ -136,15 +136,29 @@ export async function embedNew(
         `select s.hash from searched_hashes s where not exists (select 1 from vectors v where v.hash = s.hash) order by s.at desc limit ${WRITE_EVERY}`
       )
       .all();
-    const readText = db.query<{ text: string }, [string]>(
-      "select text from searched where hash = ? limit 1"
-    );
+    // One scan of `searched` for every missing text (it has no index on `hash`): their hashes in a temp table, the
+    // first text read for each kept.
+    db.run("create temp table missing (hash text primary key)");
+    const add = db.prepare("insert into missing values (?)");
+    for (const { hash } of hashes) {
+      add.run(hash);
+    }
+    const texts = new Map<string, string>();
+    for (const { hash, text } of db
+      .query<{ hash: string; text: string }, []>(
+        "select hash, text from searched where hash in (select hash from missing)"
+      )
+      .all()) {
+      if (!texts.has(hash)) {
+        texts.set(hash, text);
+      }
+    }
     const missing = hashes.map(({ hash }) => {
-      const row = readText.get(hash);
-      if (!row) {
+      const text = texts.get(hash);
+      if (text === undefined) {
         throw new Error(`missing searched text for ${hash}`);
       }
-      return [hash, row.text] as const;
+      return [hash, text] as const;
     });
     if (missing.length === 0) {
       return 0;
