@@ -9,8 +9,8 @@ struct BlockActions {
     var say: ((String) -> Bool)?
 }
 
-/// One of Life's components (`LifeBlock`). Items and pictures are Life's own things by ref, drawn live (`Items/`); the
-/// rest are the design system's blocks.
+/// One of Life's answer blocks (`LifeBlock`), switched to its view: each is `DesignSystem/<Kind>Block.swift`; items and
+/// pictures are Life's own things by ref, drawn live (`Items/`).
 struct BlockView: View {
     let block: LifeBlock
     let actions: BlockActions

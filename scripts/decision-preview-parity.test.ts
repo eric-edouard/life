@@ -8,8 +8,8 @@ import {
 } from "../apps/server/src/memory/decisions/decision-request";
 
 // Keeps decision-card docs (`decision-request.ts`) and phone preview (`decision-preview.ts`)
-// aligned with the iOS UI (`AskLook.swift`, `Payment.swift`), so agents never tell the
-// owner to tap a hidden button or miss a card capability.
+// aligned with the iOS UI (`AskLook.swift`, the card's body `CardBody.swift` over `CardWords.swift`,
+// `Payment.swift`), so agents never tell the owner to tap a hidden button or miss a card capability.
 
 const askLook = readFileSync(
   "apps/voice/apps/ios/Life/Items/AskLook.swift",
@@ -17,6 +17,17 @@ const askLook = readFileSync(
 );
 const decisionSwift = readFileSync(
   "apps/voice/apps/ios/Kit/Sources/LifeConnector/Models/Decision.swift",
+  "utf8"
+);
+const ios = "apps/voice/apps/ios";
+const cardBody = readFileSync(`${ios}/LifeUI/CardBody.swift`, "utf8");
+const cardBlocks = readFileSync(`${ios}/LifeUI/CardBlocks.swift`, "utf8");
+const cardWords = readFileSync(
+  `${ios}/Kit/Sources/LifeConnector/Models/CardWords.swift`,
+  "utf8"
+);
+const notification = readFileSync(
+  `${ios}/Kit/Sources/LifeConnector/Models/DecisionNotification.swift`,
   "utf8"
 );
 const paymentSwift = readFileSync(
@@ -97,7 +108,7 @@ test("decisionShownOf stays aligned with iOS option hiding, footers, and bank ap
       "payment",
     ],
   ];
-  expect(askLook).toContain("decision.needsFoot");
+  expect(cardBody).toContain("decision.needsFoot");
   for (const [line, ask, doneSeenBy] of footers) {
     expect(decisionSwift).toContain(line);
     expect(decisionShownOf(ask, undefined, doneSeenBy)).toContain(
@@ -128,4 +139,48 @@ test("decisionShownOf stays aligned with iOS option hiding, footers, and bank ap
     );
     expect(shown).toContain(`Bank app: ${app}`);
   }
+});
+
+test("the preview's order and words are the phone's: its body, its needs, its plan, its push", () => {
+  // The body's order (`CardBody`): people, words, needs, bank app, footer, plan.
+  const order = [
+    "people",
+    "decision.cardWords",
+    "decision.needParts",
+    "decision.bankApp",
+    "decision.needsFoot",
+    "PlanSentence(",
+  ].map((part) => cardBody.indexOf(part));
+  expect(order.every((at) => at >= 0)).toBe(true);
+  expect(order).toEqual(order.toSorted((a, b) => a - b));
+  // The needs' order (`needParts`): the pay code, else links, events and paid runs, then amounts, then the rest.
+  expect(cardWords).toContain(
+    "if let code = payCode { return [.payCode(code, rows: shownNeedRows)] }"
+  );
+  expect(cardWords).toContain(
+    "return specials + amounts + (others.isEmpty ? [] : [.rows(others)])"
+  );
+  // The plan's sentence and the push's clip.
+  expect(cardBlocks).toContain(
+    'step.by == .owner ? "Your part: \\(text)\\(when)." : "I \\(text)\\(when)."'
+  );
+  expect(notification).toContain("static let bodyLimit = 110");
+  // The code's amount is the server's reading: the phone parses no EMV code.
+  expect(paymentSwift).toContain("qr.asks");
+  expect(paymentSwift).not.toContain("emvFields");
+  const shown = decisionShownOf(
+    {
+      context: "Details.",
+      deadline: "2026-12-10T09:00:00.000Z",
+      links: [],
+      onSilence: null,
+      options: [{ id: "go", label: "Go" }],
+      plan: [{ by: "owner", text: "Pay it", when: "today" }],
+      question: "Proceed?",
+      title: "Decision",
+    },
+    undefined,
+    "tap"
+  );
+  expect(shown).toContain("Plan: Your part: pay it, today.");
 });

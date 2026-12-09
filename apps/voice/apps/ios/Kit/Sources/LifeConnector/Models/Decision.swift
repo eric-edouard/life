@@ -142,9 +142,8 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
     public struct LifeLink: Decodable, Sendable, Equatable {
         /// What a ref names (`RefKind`, `memory/refs.ts`).
         public enum Kind: String, UnknownTolerant, Sendable {
-            case appointment, ask, conversation, decision, episode, file, matter, message, observation, payments,
-                person,
-                slip, turn, unit
+            case appointment, ask, chat, conversation, decision, episode, file, matter, message, observation,
+                payments, person, slip, turn, unit
             case unknown
         }
         public let ref: String
@@ -694,7 +693,7 @@ extension Decision {
             return "Add: it goes in your calendar with these reminders."
         }
         if options.contains(where: { $0.runs == true }) { return "I search once and stop at the limit." }
-        if isPaymentLookedFor {
+        if doneSeenBy == .payment {
             if doneSeen?.state == .maybe, let line = doneSeen?.line { return line }
             return "I watch your bank and close this when the transfer shows."
         }

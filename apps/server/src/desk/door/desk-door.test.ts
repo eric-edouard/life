@@ -202,7 +202,7 @@ test("an agent's card comes back as its preview, asked only when repeated unchan
   const shown = JSON.parse(first.text ?? "{}");
   expect(shown.asked).toBe(false);
   expect(shown.previewed).toMatch(DIGEST);
-  expect(shown.preview).toContain("Card: Test: bake the cake?");
+  expect(shown.preview).toContain("Card: a test\nTest: bake the cake?");
   expect(shown.preview).toContain("[Tell the agent…]");
   expect(shown.preview).toContain("Before any card, read it as he will");
   expect(agentQuestionsNow()).toHaveLength(before);

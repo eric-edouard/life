@@ -357,9 +357,7 @@ struct AskFullScreenView: View {
                 ended: endedBlock(of: ask, outcome: outcome))
 
             // What and why first: a draft's reason sits under its title, then the chat, all one scroll.
-            if let card, card.draft != nil,
-                let why = card.context?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-            {
+            if let card, card.draft != nil, let why = card.leadContext(beside: title) {
                 MarkdownView(text: why, paragraph: .threadBody, tone: Palette.fg)
             }
 
@@ -443,19 +441,15 @@ struct AskFullScreenView: View {
 
     /// Lead question and supporting context for non-draft asks (never duplicates `AskLook`'s person-picker prompt).
     @ViewBuilder private func nonDraftLead(decision: Decision, title: String) -> some View {
-        let questionText = decision.question.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasPersonPicker = decision.options.contains { $0.takes == .person }
-        let showsLeadQuestion =
-            !questionText.isEmpty && questionText != title && decision.group != .ending && !hasPersonPicker
-        if showsLeadQuestion {
-            Text(questionText)
+        if let lead = decision.leadQuestion(beside: title, drawsPeople: true) {
+            Text(lead)
                 .font(.threadBody)
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
         }
 
-        if let contextText = decision.contextBeyond([title, questionText]) {
+        if let contextText = decision.leadContext(beside: title) {
             MarkdownView(text: contextText, paragraph: .threadBody, tone: Palette.fg)
         }
     }

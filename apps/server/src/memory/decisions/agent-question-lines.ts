@@ -5,7 +5,7 @@ import { payments } from "../../payments/backend";
 import { isoDateTime } from "../../records/fields";
 import { StoredDraft } from "../draft";
 import { MEMORY } from "../memory-files";
-import { accessOf, amountOf, type Need } from "../needs";
+import { accessOf, amountOf, isQrAskingOtherOf, type Need } from "../needs";
 import { isDay, time, wall, when } from "../zones";
 import { Ask, type DONE_SEEN_BY } from "./decision-request";
 
@@ -368,13 +368,14 @@ function maybeLineOf(l: DoneSeen) {
   return `Is it your transfer${l.payee ? ` to ${l.payee}` : ""}${day ? ` on ${day}${at}` : ""}? Tap I've paid`;
 }
 
-/** How Life sees `d`'s step done now: `payment` while payments are on (amendment 1: a card with no channel to look in is `tap`), `access` while the permissions helper is there to check the Mac, else `tap`. */
+/** How Life sees `d`'s step done now: `payment` while payments are on and its code asks no other amount than its own (amendment 1: a card with no channel to look in is `tap`), `access` while the permissions helper is there to check the Mac, else `tap`. */
 export const doneSeenByOf = (
   d: Pick<AgentQuestion, "doneSeenBy" | "needs">
 ): (typeof DONE_SEEN_BY)[number] =>
   (d.doneSeenBy === "payment" &&
     payments() &&
     amountOf(d.needs) &&
+    !isQrAskingOtherOf(d.needs) &&
     "payment") ||
   (d.doneSeenBy === "access" &&
     permissionsHelperPath() &&

@@ -448,12 +448,12 @@ import Wire
                         .init(glyph: .note, text: "Invoice 214", action: .copy("214", label: "Copy")),
                     ])
                 },
-                Sample("CardNeedsView") {
+                Sample("CardBody") {
                     let decision: Decision = Self.fixture(
                         String(Self.cardJSON("whatsapp").dropLast())
                             + #","needs":[{"kind":"amount","line":"180 €","value":"180"}]}"#
                     )
-                    CardNeedsView(decision: decision) { _ in EmptyView() }
+                    CardBody(decision: decision)
                 },
                 Sample("AmountBox") { AmountBox(text: "180 €", copy: "180") },
                 Sample("SpendLine") { SpendLine(line: "About 1 € more · 1 € so far") },
