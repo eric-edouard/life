@@ -482,7 +482,8 @@ struct OutOfReachNotice: Equatable {
     /// The title on every screen, then since when, on the chat rows' clock (the phone's locale; past today, their day):
     /// "You're offline · since 5:00 PM", "… · since Mon".
     func title(since: Date?, now: Date = Date()) -> String {
-        since.map { "\(title) · since \(chatRowTimeOf($0, now: now, calendar: .autoupdatingCurrent))" } ?? title
+        since.map { "\(title) · \(unbroken("since \(chatRowTimeOf($0, now: now, calendar: .autoupdatingCurrent))"))" }
+            ?? title
     }
 }
 

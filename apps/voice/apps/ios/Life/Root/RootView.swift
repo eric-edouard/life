@@ -101,7 +101,6 @@ struct RootView: View {
                     .badge(life.messaging.list.unreadChats ?? 0)
                     .accessibilityIdentifier(AID.messagingTab)
                 }
-                .tabBarMinimizeBehavior(.onScrollDown)
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
                 // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.

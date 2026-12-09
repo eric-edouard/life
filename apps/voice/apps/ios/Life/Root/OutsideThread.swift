@@ -305,15 +305,9 @@ private struct ModalLevel: ViewModifier {
             }
             .ignoresSafeArea()
         case .chatInfo(let target):
-            ChatInfoSheet(target: target)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-                .presentationBackground(Palette.sheet)
+            ChatInfoSheet(target: target).fittedSheet()
         case .messageVersions(let message):
-            MessageVersionsSheet(message: message)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-                .presentationBackground(Palette.sheet)
+            MessageVersionsSheet(message: message).fittedSheet()
         case .ask, .matter, .profile, .file, .archivedChats, .chatPage, .confirm, .filesPicker, .photos: EmptyView()
         #if DEBUG
             case .gallery: CatalogView { door.closeModal(from: level) }

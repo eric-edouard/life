@@ -327,8 +327,8 @@ extension View {
 /// The list's filter (§10.2): All, then each network with its unread count, in one row of quiet pills running to the
 /// screen's edges; the chosen ones inverted (`on` on `fg`). A tap keeps one network on or off; a long press on a pill
 /// (lifting that pill alone), or the accessibility action, offers "Only <network>". An empty selection is All. Whenever
-/// the pick or the pills change, the row scrolls back to the first one picked (or All) at its leading edge, so what is
-/// on always shows; a pill VoiceOver reaches scrolls to the middle, whole before it is pressed. The count is unread
+/// the pick or the pills change, the row scrolls just enough to show the first one picked (or back to All), so what is
+/// on always shows and a row that fits never moves; a pill VoiceOver reaches scrolls to the middle, whole before it is pressed. The count is unread
 /// messages in chats neither muted nor archived.
 struct PlatformFilterBar: View {
     /// Each network the list reads, in Life's order (`networkReach`), with its unread count.
@@ -386,10 +386,13 @@ struct PlatformFilterBar: View {
         .motion(Motion.standard, value: selection)
     }
 
-    /// Back to the first pill picked, in the row's order, or All.
+    /// All back at the leading edge when nothing is picked; else the first pill picked, in the row's order, only as far as
+    /// it is clipped (no anchor: the least scroll), so a row that fits from All never moves.
     private func scrollToPick(_ reader: ScrollViewProxy) {
-        let first = networks.first { selection.contains($0.network) }?.network ?? Self.all
-        Motion.animate(Motion.standard) { reader.scrollTo(first, anchor: .leading) }
+        let first = networks.first { selection.contains($0.network) }?.network
+        Motion.animate(Motion.standard) {
+            if let first { reader.scrollTo(first) } else { reader.scrollTo(Self.all, anchor: .leading) }
+        }
     }
 
     @ViewBuilder private func pill(_ item: (network: String, unread: Int)) -> some View {
@@ -515,33 +518,49 @@ struct CallLine: View {
     }
 }
 
-/// A message its sender deleted (D12): its words kept, muted and italic, under "Deleted".
+/// A message its sender deleted (D12): a bubble like any on its side, its words kept, muted and italic, and "Deleted"
+/// beside its time at its foot.
 struct DeletedLine: View {
     let text: String
     var isMine = false
+    let look: ChatLook
+    /// "21:04".
+    let time: String
 
     var body: some View {
-        VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.xs / 2) {
-            Text("Deleted").font(.metaStrong).foregroundStyle(Palette.muted)
-            Text(text).font(.heading).fontWeight(.regular).italic().foregroundStyle(Palette.muted)
-                .multilineTextAlignment(isMine ? .trailing : .leading)
+        MessageBubble(tone: isMine ? .washed : .theirs, look: look) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) { words; foot }
+                VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
+                    words.frame(maxWidth: .infinity, alignment: .leading)
+                    foot
+                }
+            }
         }
+        .font(.body15)
         .messageSide(isMine: isMine)
         .accessibilityElement(children: .combine)
     }
+
+    private var words: some View { Text(text).italic().foregroundStyle(Palette.muted) }
+
+    private var foot: some View {
+        Text("Deleted · \(time)").font(.meta).monospacedDigit().foregroundStyle(Palette.muted).fixedSize()
+    }
 }
 
-/// A day's pill between a chat's messages, a quiet fill, sticky at the top while its day scrolls (§10.4).
+/// A day's pill between a chat's messages, sticky at the top while its day scrolls (§10.4): on glass, centred in its
+/// own band, so what scrolls under it never shares its row.
 struct DateSeparator: View {
     /// "Today", "Tue 3 Dec".
     let day: String
 
     var body: some View {
-        Text(day).font(.metaStrong).foregroundStyle(Palette.muted)
+        Text(day).font(.metaStrong).foregroundStyle(Palette.fg)
             .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.xs)
-            .background(Palette.tint, in: .capsule)
+            .glassEffect(.regular, in: .capsule)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, Metrics.Spacing.xs)
+            .padding(.top, Metrics.Spacing.s).padding(.bottom, Metrics.Spacing.xs)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -673,7 +692,12 @@ struct ChatSearchRow: View {
             }
         }
         .frame(width: size, height: size)
-        .overlay(alignment: .bottomTrailing) { NetworkMark(network: network, size: Metrics.Chat.badge) }
+        // The list rows' ring and offset, scaled to this face, so the mark never covers its initial.
+        .overlay(alignment: .bottomTrailing) {
+            NetworkMark(network: network, size: Metrics.Chat.badge * 3 / 4)
+                .padding(Metrics.Spacing.xs / 2).background(Palette.bg, in: .circle)
+                .offset(x: Metrics.Spacing.xs, y: Metrics.Spacing.xs / 2)
+        }
     }
 
     /// "Ben: " muted, then the snippet: its matches in `fg` and strong, the rest muted.

@@ -26,25 +26,31 @@ struct FileBubble: View {
     var hasFailed = false
     /// False: the network never gave the Mac this file (`present: false`).
     var isPresent = true
-    /// A voice note: "Voice message, 0:08", its words, its sound (its page's temp file) and its length in seconds.
-    var voice: (line: String, transcript: String?, audio: URL?, seconds: Double)?
+    /// A voice note: its words, its sound (its page's temp file) and its length in seconds (0: read off the sound).
+    var voice: (transcript: String?, audio: URL?, seconds: Double)?
     /// The app that holds the file, when the Mac doesn't.
     var open: ChatOpen?
+    /// A photo or video its words caption: drawn bare, for the words' bubble to hold (`TextBubble.media`).
+    var isCaptioned = false
 
     @State private var image: UIImage?
 
     var body: some View {
-        Group {
-            if !isPresent {
-                bubble { CouldntShow(text: "Not on your computer", open: open) }
-            } else if kind == .photo || kind == .video {
-                media
-            } else {
-                bubble { row }
+        if isCaptioned {
+            media.task(id: thumb) { image = thumb.flatMap(UIImage.init(data:)) }
+        } else {
+            Group {
+                if !isPresent {
+                    bubble { CouldntShow(text: "Not on your computer", open: open) }
+                } else if kind == .photo || kind == .video {
+                    media
+                } else {
+                    bubble { row }
+                }
             }
+            .messageSide(isMine: isMine)
+            .task(id: thumb) { image = thumb.flatMap(UIImage.init(data:)) }
         }
-        .messageSide(isMine: isMine)
-        .task(id: thumb) { image = thumb.flatMap(UIImage.init(data:)) }
     }
 
     private func bubble(@ViewBuilder _ content: () -> some View) -> some View {
@@ -63,10 +69,12 @@ struct FileBubble: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(kind == .video ? "Video" : "Photo")
                     .accessibilityAddTraits(.isImage)
-            } else if hasFailed {
-                bubble {
-                    CouldntShow(
-                        text: kind == .video ? "Couldn't load the video" : "Couldn't load the photo", open: open)
+            } else if hasFailed || !isPresent {
+                let text =
+                    !isPresent
+                    ? "Not on your Mac" : kind == .video ? "Couldn't load the video" : "Couldn't load the photo"
+                if isCaptioned { CouldntShow(text: text, open: open).padding(Metrics.Spacing.s) } else {
+                    bubble { CouldntShow(text: text, open: open) }
                 }
             } else {
                 Spinner()
@@ -82,8 +90,8 @@ struct FileBubble: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             if let voice {
                 VoiceNote(
-                    line: voice.line, transcript: voice.transcript, audio: voice.audio, seconds: voice.seconds,
-                    look: look, tone: isMine ? .sent : .theirs)
+                    transcript: voice.transcript, audio: voice.audio, seconds: voice.seconds, look: look,
+                    tone: isMine ? .sent : .theirs)
             } else {
                 HStack(spacing: Metrics.Spacing.s) {
                     Glyph(kind.mark).frame(width: Metrics.disc, height: Metrics.disc)
@@ -112,7 +120,7 @@ private struct PlayDisc: View {
 
 /// A file Life can't show (its thumb unread, a video that won't play, one the Mac never got): the alert mark, never one
 /// that looks as if it plays, what went wrong, and the app that holds it (`ChatOpenLink`) when there is one. Photos,
-/// videos and loops say it the same way, in one compact bubble.
+/// videos and loops say it the same way, in one compact bubble, its words on one line after the mark, never wrapped.
 private struct CouldntShow: View {
     let text: String
     let open: ChatOpen?
@@ -121,28 +129,32 @@ private struct CouldntShow: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             HStack(spacing: Metrics.Spacing.xs) {
                 Glyph(.alert, size: Metrics.Chat.badge)
-                Text(text).font(.lineStrong)
+                Text(text).font(.lineStrong).lineLimit(1)
             }
+            .fixedSize()
             if let open { ChatOpenLink(open: open) }
         }
     }
 }
 
-/// A voice note in its bubble: a play disc beside its line, then its transcript, each word lit as the sound reaches it
-/// (spread evenly over the note: the Mac gives no word times). Played by the app's one player (`PlaybackStore`), as a
-/// voice clip's `ReadAlong` is.
+/// A voice note in its bubble: a play disc, its progress as a bar beside its length ("0:12"; the time heard while it
+/// plays), then its transcript, each word lit as the sound reaches it (spread evenly over the note: the Mac gives no word
+/// times). Played by the app's one player (`PlaybackStore`), as a voice clip's `ReadAlong` is.
 private struct VoiceNote: View {
-    let line: String
     let transcript: String?
     let audio: URL?
+    /// Its length from the wire; 0: read off the sound once it is on the phone.
     let seconds: Double
     let look: ChatLook
     let tone: BubbleTone
     @Environment(PlaybackStore.self) private var playback
+    @State private var measured: Double = 0
 
     private var id: String { audio?.absoluteString ?? "" }
     private var isCurrent: Bool { audio != nil && playback.playingID == id }
     private var isPlaying: Bool { isCurrent && playback.isPlaying }
+    private var length: Double { seconds > 0 ? seconds : measured }
+    private var heard: Double { isCurrent ? min(playback.heardPosition, length) : 0 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
@@ -169,18 +181,46 @@ private struct VoiceNote: View {
                 } else {
                     Glyph(.wave, size: Metrics.Chat.badge)
                 }
-                Text(line).font(.lineStrong)
+                progress
+                Text(Self.clock(isCurrent ? heard : length)).font(.meta).monospacedDigit().fixedSize()
+                    .opacity(Metrics.Opacity.dim * 1.4)
             }
             if let transcript { words(transcript).fixedSize(horizontal: false, vertical: true) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(length > 0 ? "Voice message, \(Self.clock(length))" : "Voice message")
+        .task(id: audio) {
+            guard seconds <= 0, let audio, let time = try? await AVURLAsset(url: audio).load(.duration) else { return }
+            measured = time.seconds.isFinite ? time.seconds : 0
         }
         .onDisappear { if isCurrent { playback.stop() } }
     }
 
+    /// How far it has played: the heard part in the bubble's ink, the rest at a wash of it.
+    private var progress: some View {
+        let ink = look.ink(tone)
+        return Capsule().fill(ink.opacity(Metrics.Opacity.faded))
+            .overlay(alignment: .leading) {
+                GeometryReader { bar in
+                    Capsule().fill(ink).frame(width: length > 0 ? bar.size.width * heard / length : 0)
+                }
+            }
+            .frame(minWidth: Metrics.tapTarget * 2, maxWidth: .infinity)
+            .frame(height: Metrics.Spacing.xs - 1)
+            .accessibilityHidden(true)
+    }
+
+    /// "0:12", "1:05".
+    static func clock(_ seconds: Double) -> String {
+        let whole = Int(seconds.rounded())
+        return "\(whole / 60):\(String(format: "%02d", whole % 60))"
+    }
+
     /// The transcript: whole while still, then the words heard in full ink and the rest in the second.
     private func words(_ transcript: String) -> Text {
-        guard isCurrent, seconds > 0 else { return Text(transcript) }
+        guard isCurrent, length > 0 else { return Text(transcript) }
         let words = transcript.split(separator: " ")
-        let heard = Int((min(playback.heardPosition / seconds, 1) * Double(words.count)).rounded(.up))
+        let heard = Int((min(playback.heardPosition / length, 1) * Double(words.count)).rounded(.up))
         let said = Text(words.prefix(heard).joined(separator: " "))
         let toCome = Text(words.dropFirst(heard).joined(separator: " ")).foregroundStyle(.secondary)
         return Text("\(said) \(toCome)")
@@ -303,14 +343,17 @@ private final class FrameRun {
 struct LoopingVideo: View {
     let url: URL
     var open: ChatOpen?
+    /// Its width over its height, kept while it plays; nil: as wide as it is given.
+    var aspect: CGFloat?
     @Environment(\.accessibilityPlayAnimatedImages) private var playsAnimated
     @State private var isPlayable: Bool?
 
     var body: some View {
         Group {
             switch isPlayable {
-            case true?: LoopingPlayer(url: url, isPlaying: playsAnimated)
+            case true?: LoopingPlayer(url: url, isPlaying: playsAnimated).aspectRatio(aspect, contentMode: .fit)
             case false?:
+                // Fitted to its words, never to the video's shape.
                 MessageBubble(tone: .theirs, look: .of(nil)) {
                     CouldntShow(text: "Couldn't play the video", open: open)
                 }

@@ -266,6 +266,27 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     try await until { life.markChanges.withLock { $0.count } == 1 }
 }
 
+/// A page opened out of reach opens once Life answers again: never left on its spinner (UI review, 9 Dec).
+@Test @MainActor func aPageOpenedOutOfReachOpensOnceLifeAnswers() async throws {
+    let life = FakeLife()
+    let polls = Held<String>()
+    life.polled = { try await polls.wait() }
+    let isOut = Mutex(true)
+    life.paged = { _ in
+        if isOut.withLock({ $0 }) { throw MCPError.unreachable }
+        return try pageText([1, 2])
+    }
+    let store = messaging(life)
+    store.follow(isActive: true, tab: .messaging)
+    let page = store.page(.chat(ben))
+    await page.open()
+    #expect(page.read.isUnreachable)
+    isOut.withLock { $0 = false }
+    try await until { polls.waiting == 1 }
+    polls.give(.success(quietPoll))
+    try await until { page.shown.count == 2 }
+}
+
 /// A merged page reads every member through its own newest in one write, and draws a divider after each one's `mine`.
 @Test @MainActor func aMergedPageReadsEveryMemberInOneWrite() async throws {
     let life = FakeLife()

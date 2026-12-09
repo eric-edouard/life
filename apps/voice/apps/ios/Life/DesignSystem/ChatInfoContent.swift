@@ -5,9 +5,9 @@ import SwiftUI
 /// A chat's info (`.chatInfo`, §8.3 "The chat info sheet"), opened from its page's head: its faces and name over its
 /// network and who is in it, its network's trouble when it can't send (silence while it can), then everything Life
 /// alone keeps about it, under "Only in Life": how a draft ready here notifies, for this chat and, on a 1:1, for its
-/// person (Default, On, Quiet, Off), Pin, Mute (until when), Archive, Unread (once its marks are read) and "Show hidden
-/// messages". The marks act at once; while Life is out of reach they show at 40%, off, with why in their hint. "Show
-/// hidden messages" only redraws the page, so it never goes off.
+/// person (Default, On, Quiet, Off), Pin, Mute (until when), Archive, Mark as unread (once its marks are read) and
+/// "Show hidden messages". The marks act at once; while Life is out of reach they show at 40%, off, with why in their
+/// hint. "Show hidden messages" only redraws the page, so it never goes off.
 struct ChatInfoContent: View {
     /// Life's own marks as he sees them now.
     struct Marks: Equatable {
@@ -127,8 +127,8 @@ struct ChatInfoContent: View {
             Row(title: "Archive") {
                 RowSwitch(title: "Archive", isOn: marks.isArchived) { tap($0 ? .archive : .unarchive) }
             }
-            Row(title: "Unread") {
-                RowSwitch(title: "Unread", isOn: marks.isUnread) { tap($0 ? .unread : .read) }
+            Row(title: "Mark as unread") {
+                RowSwitch(title: "Mark as unread", isOn: marks.isUnread) { tap($0 ? .unread : .read) }
             }
         }
         .disabled(!isMarkable)

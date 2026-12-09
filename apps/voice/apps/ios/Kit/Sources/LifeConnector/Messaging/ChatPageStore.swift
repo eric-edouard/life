@@ -56,8 +56,10 @@ public final class ChatPageStore {
     private var isOpen = false
     /// Each open's number: an answer to an earlier open applies nothing.
     private var opening = 0
-    /// Opened around a message: the "Unread" divider waits for the newest.
-    private var isAround = false
+    /// What this open was asked around (nil: the newest): the "Unread" divider waits for the newest, and an open that
+    /// found Life out of reach is asked again around it.
+    private var around: MessageRef?
+    private var isAround: Bool { around != nil }
     /// Each chat's `readThrough.mine` when this open read its first page, before read on open moved it.
     private var mineAtOpen: [ChatRef: MessageRef] = [:]
     /// The messages the view has on screen, as each bubble reports it: read on open waits for the newest drawn among them.
@@ -170,7 +172,7 @@ public final class ChatPageStore {
     public func open(around message: MessageRef? = nil) async {
         opening += 1
         let mine = opening
-        (isOpen, showsHidden, isAround, onScreen, mineAtOpen, marked) = (true, false, message != nil, [], [:], nil)
+        (isOpen, showsHidden, around, onScreen, mineAtOpen, marked) = (true, false, message, [], [:], nil)
         advancedThrough = nil  // each open reads the chat again: he may have marked it unread since
         read.apply(.started)
         guard
@@ -191,6 +193,13 @@ public final class ChatPageStore {
             mineAtOpen[chat] = mine
         }
         await advanceIfDue()
+    }
+
+    /// Life answers again (the held poll): a page open with nothing read because Life was out of reach opens now, never
+    /// left on its spinner until he leaves and comes back.
+    func openIfUnreached() async {
+        guard isOpen, read.isUnreachable else { return }
+        await open(around: around)
     }
 
     /// The page before the oldest held, asked when the top comes near; once per cursor.

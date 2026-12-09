@@ -27,6 +27,8 @@ struct ChatPage: View {
     @State private var leftAt: MessageRef?
     /// The message his long press lifted.
     @State private var focus: FocusedMessage?
+    /// The message just jumped to (a search hit, a quote), tinted a moment so he sees where he landed.
+    @State private var flashed: MessageRef?
 
     private var page: ChatPageStore { life.messaging.page(presentation.target) }
     private var chat: ChatPageChat? { page.read.value?.chat }
@@ -41,7 +43,7 @@ struct ChatPage: View {
                 guard !didOpen else { return }  // back from Life: the page is still open
                 didOpen = true
                 await page.open(around: presentation.around)
-                if let around = presentation.around { position.scrollTo(id: around, anchor: .center) }
+                if let around = presentation.around { await land(on: around) }
             }
             .task(id: pictureIDs) {
                 async let people: Void = life.parties.pictures.want(pictureIDs.people)
@@ -57,8 +59,17 @@ struct ChatPage: View {
 
     private var head: ChatPageHead {
         guard let chat else {
+            // Not read yet (or out of reach): the head its row showed, so it never loses its face and network.
+            guard let row = heldRow else {
+                return ChatPageHead(
+                    faces: [], name: presentation.name ?? "", subline: "",
+                    openInfo: { door.open(.chatInfo(presentation.target)) })
+            }
+            let (faces, more) = ChatFace.of(row.picture, name: row.name)
             return ChatPageHead(
-                faces: [], name: presentation.name ?? "", subline: "",
+                faces: faces, name: row.name,
+                subline: chatSublineOf(networks: row.networks, isGroup: row.isGroup, members: row.members),
+                networks: row.networks.count > 1 ? row.networks : [], more: more,
                 openInfo: { door.open(.chatInfo(presentation.target)) })
         }
         let (faces, more) = ChatFace.of(chat.picture, name: chat.name)
@@ -74,12 +85,34 @@ struct ChatPage: View {
         if let chat {
             messages(of: chat)
         } else if life.isOutOfReach {
-            ScrollView { notices(of: nil).padding(.horizontal, Metrics.Spacing.l) }
+            heldOnly
         } else if case .failed(let why) = page.read.phase {
             PageLoadNotice.failed(why) { Task { await page.open(around: presentation.around) } }
         } else {
             Spinner().frame(maxWidth: .infinity, maxHeight: .infinity).transition(Motion.replaces)
         }
+    }
+
+    /// This chat's row in a list he holds: what the page shows before its first read.
+    private var heldRow: ChatRow? {
+        (life.messaging.list.rows + life.messaging.archived.rows).first { $0.target == presentation.target }
+    }
+
+    /// Out of reach with nothing read: the mark, then what is already known, its row's last message at the foot as its
+    /// bubble, and when it opens. Never a blank page.
+    private var heldOnly: some View {
+        VStack(spacing: Metrics.Spacing.m) {
+            notices(of: nil)
+            Spacer(minLength: 0)
+            if let row = heldRow {
+                TextBubble(
+                    text: row.previewLine, look: .of(row.source), isMine: row.last.fromMe,
+                    time: chatTimeOf(row.last.at, calendar: .autoupdatingCurrent))
+            }
+            Text("This chat opens when your Mac answers").font(.line).foregroundStyle(Palette.muted)
+                .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.l)
     }
 
     /// Life out of reach, then this chat's network when it can't send, at the top of the content column (P6).
@@ -115,6 +148,11 @@ struct ChatPage: View {
                                 openFile: openFile, focus: { lift($0) }, isFocused: focus?.id == item.id
                             )
                             .id(item.id)
+                            .background {
+                                if flashed == item.id {
+                                    Palette.tint.padding(.horizontal, -Metrics.Spacing.l).transition(.opacity)
+                                }
+                            }
                             .onAppear { if item.index <= Self.earlierAt { Task { await page.readEarlier() } } }
                             // Read on open: every bubble reports, so an arrival off screen is never taken as seen.
                             .onScrollVisibilityChange(threshold: 0.5) { isShown in
@@ -193,15 +231,25 @@ struct ChatPage: View {
     /// A reply's quote: to its message, held or read around it; on a merged page, in its own chat's page.
     private func jump(to message: MessageRef, in chat: ChatRef) {
         if page.messages.contains(where: { $0.id == message }) {
-            Motion.animate(Motion.standard) { position.scrollTo(id: message, anchor: .center) }
+            Task { await land(on: message) }
         } else if let there = page.target.pageAround(in: chat) {
             door.open(.chatPage(ChatPagePresentation(target: there, around: message)))
         } else {
             Task {
                 await page.open(around: message)
-                position.scrollTo(id: message, anchor: .center)
+                await land(on: message)
             }
         }
+    }
+
+    /// To `message`, centred, once its page has drawn (a scroll asked before the list exists lands nowhere), then a
+    /// moment's tint on it.
+    private func land(on message: MessageRef) async {
+        try? await Task.sleep(for: .milliseconds(80))
+        Motion.animate(Motion.standard) { position.scrollTo(id: message, anchor: .center) }
+        Motion.animate(Motion.standard) { flashed = message }
+        try? await Task.sleep(for: .seconds(1.2))
+        Motion.animate(Motion.standard) { if flashed == message { flashed = nil } }
     }
 
     private func openFile(_ file: ChatFile) {
@@ -343,7 +391,7 @@ private struct MessageRow: View {
         case .deletedByOthers:
             DeletedLine(
                 text: message.text.isEmpty ? ChatPage.word(of: message.files.first?.kind ?? .file) : message.text,
-                isMine: isMine)
+                isMine: isMine, look: look, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent))
         case .hidden:
             kind.hiddenInLife(isMine: isMine)
         case .bubble:
@@ -364,10 +412,20 @@ private struct MessageRow: View {
                         try await life.messaging.readChatFile(token: sticker.token, form: form)
                     }
                     .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+                } else if let captioned {
+                    // Its words caption it: one bubble, as the network draws it.
+                    TextBubble(
+                        text: message.text, look: look, isMine: isMine, isLastOfRun: item.place.closesRun,
+                        quote: quote, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
+                        delivery: page.delivery(of: message), isEdited: item.look.isEdited,
+                        openVersions: { door.open(.messageVersions(message.id)) }
+                    ) {
+                        file(captioned, isCaptioned: true)
+                    }
                 } else {
                     ForEach(message.files, id: \.token) { file($0) }
                 }
-                if !message.text.isEmpty {
+                if !message.text.isEmpty, captioned == nil {
                     TextBubble(
                         text: message.text, look: look, isMine: isMine, isLastOfRun: item.place.closesRun,
                         quote: quote, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
@@ -388,13 +446,21 @@ private struct MessageRow: View {
         }
     }
 
+    /// The one photo or video its words caption, drawn inside their bubble; nil where the network sends the words apart
+    /// (Messages.app) or it carries more than one file.
+    private var captioned: ChatFile? {
+        guard !message.text.isEmpty, !look.isCaptionApart, message.files.count == 1, let only = message.files.first,
+            only.kind == .photo || only.kind == .video
+        else { return nil }
+        return only
+    }
+
     /// One file: a GIF's loop, else its bubble; a photo, video or document opens full page on a tap.
-    @ViewBuilder private func file(_ file: ChatFile) -> some View {
+    @ViewBuilder private func file(_ file: ChatFile, isCaptioned: Bool = false) -> some View {
         if file.kind == .gif, file.present {
             Group {
                 if let url = files[file.token] {
-                    LoopingVideo(url: url, open: nil)
-                        .aspectRatio(Self.aspect(of: file), contentMode: .fit)
+                    LoopingVideo(url: url, open: nil, aspect: Self.aspect(of: file))
                         .frame(maxWidth: Metrics.Chat.thumb, maxHeight: Metrics.Chat.thumb)
                         .clipShape(.rect(cornerRadius: look.radius))
                 } else {
@@ -408,7 +474,7 @@ private struct MessageRow: View {
         } else if file.kind == .voice {
             FileBubble(
                 kind: .audio, name: file.name ?? "Voice message", look: look, isMine: isMine, isPresent: file.present,
-                voice: ("Voice message", nil, files[file.token], 0)
+                voice: (nil, files[file.token], 0)
             )
             .task(id: file.token) { await keep(file, form: .playable, named: "voice.m4a") }
         } else {
@@ -419,7 +485,7 @@ private struct MessageRow: View {
                 FileBubble(
                     kind: Self.kind(of: file), name: file.name ?? ChatPage.word(of: file.kind), size: file.size,
                     look: look, isMine: isMine, thumb: thumb?.isEmpty == false ? thumb : nil,
-                    hasFailed: thumb?.isEmpty == true, isPresent: file.present)
+                    hasFailed: thumb?.isEmpty == true, isPresent: file.present, isCaptioned: isCaptioned)
             }
             .buttonStyle(.plain)
             .disabled(!file.present)
@@ -477,13 +543,13 @@ private struct MessageRow: View {
                     isEnabled: !life.isOutOfReach
                 ) { hide(true) })
         var later = [
-            MessageFocusAct(title: "Reply", mark: .undo, isEnabled: false),
-            MessageFocusAct(title: "Forward", isEnabled: false),
+            MessageFocusAct(title: "Reply", mark: .reply, isEnabled: false),
+            MessageFocusAct(title: "Forward", mark: .forward, isEnabled: false),
         ]
         if isMine, !message.text.isEmpty {
             later += [
                 MessageFocusAct(title: "Edit", mark: .paintbrush, isEnabled: false),
-                MessageFocusAct(title: "Unsend", isEnabled: false),
+                MessageFocusAct(title: "Unsend", mark: .undo, isEnabled: false),
             ]
         }
         let day = chatDayOf(message.at, now: life.now(), calendar: .autoupdatingCurrent)

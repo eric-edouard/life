@@ -188,11 +188,17 @@ private struct ChatRowCell: View {
             ForEach(acts.leadingSwipe, id: \.self) { act($0).tint(Palette.muted) }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            // Neutral fills: indigo (`ai`) is Life's guess, never a mark of his.
-            ForEach(acts.trailingSwipe, id: \.self) { act($0).tint($0 == .mute ? Palette.faint : Palette.muted) }
+            // Two calm fills told apart, never indigo (`ai` is Life's guess, never a mark of his).
+            ForEach(acts.trailingSwipe, id: \.self) { act($0).tint($0 == .mute ? Self.muteFill : Palette.muted) }
         }
         .contextMenu {
-            ForEach(acts.menu, id: \.self) { act($0, isInMenu: true).disabled(!acts.isEnabled) }
+            // Read reaches no network either way; the rest are Life's alone, said once as their section's title.
+            ForEach(acts.menu.filter(Self.isRead), id: \.self) { act($0, isInMenu: true).disabled(!acts.isEnabled) }
+            Section("Only in Life") {
+                ForEach(acts.menu.filter { !Self.isRead($0) }, id: \.self) {
+                    act($0, isInMenu: true).disabled(!acts.isEnabled)
+                }
+            }
         }
         .sensoryFeedback(.selection, trigger: marks)
     }
@@ -212,8 +218,12 @@ private struct ChatRowCell: View {
         .environment(isOwnPicture ? life.messaging.chatPictures : life.parties.pictures)
     }
 
-    /// One act as a button: in the menu each says it is Life's alone ("Only in Life"), but Read, which reaches no
-    /// network either way. Mute is its own menu of choices, or, off, a plain entry that opens nothing.
+    /// Mute's swipe: the aura's orchid, apart from Archive's grey.
+    private static let muteFill = Palette.auraColours.first { $0.name == "orchid" }?.color ?? Palette.faint
+
+    private static func isRead(_ act: ChatRowActs.Act) -> Bool { act == .tap(.read) || act == .tap(.unread) }
+
+    /// One act as a button. Mute is its own menu of choices, or, off, a plain entry that opens nothing.
     @ViewBuilder private func act(_ act: ChatRowActs.Act, isInMenu: Bool = false) -> some View {
         switch act {
         case .mute where acts.isEnabled:
@@ -224,12 +234,10 @@ private struct ChatRowCell: View {
                 Button("Always") { tap(.mute(.always)) }
             } label: {
                 Label { Text("Mute") } icon: { Glyph.menuIcon(.muted) }
-                if isInMenu { Text("Only in Life") }
             }
         case .mute:
             Button {} label: {
                 Label { Text("Mute") } icon: { Glyph.menuIcon(.muted) }
-                Text("Only in Life")
             }
         case .tap(let mark):
             let (title, image) = Self.words(of: mark, isInMenu: isInMenu)
@@ -237,7 +245,6 @@ private struct ChatRowCell: View {
                 tap(mark)
             } label: {
                 Label { Text(title) } icon: { Glyph.menuIcon(image) }
-                if isInMenu, mark != .read, mark != .unread { Text("Only in Life") }
             }
         }
     }
@@ -251,8 +258,8 @@ private struct ChatRowCell: View {
         case .unpin: ("Unpin", .pinned)
         case .mute: ("Mute", .muted)
         case .unmute: ("Unmute", .bell)
-        case .archive: ("Archive", .fold)
-        case .unarchive: ("Unarchive", .undo)
+        case .archive: ("Archive", .archive)
+        case .unarchive: ("Unarchive", .unarchive)
         case .notify: ("Notifications", .bell)
         }
     }

@@ -614,8 +614,9 @@ struct RowMenu<Choice: Hashable>: View {
     }
 }
 
-/// A row's switch: a cream track with a black knob when on, a `tint` track with a cream knob when off. Never the
-/// system's green: green means it worked (`ok`), and only the tick says so.
+/// A row's switch: a cream track with a black knob when on (cream marks a chosen value, owner 26 Nov), a `glass` track
+/// with a `muted` knob when off, so off never reads as on (UI review, 9 Dec). Never the system's green: green means it
+/// worked (`ok`), and only the tick says so.
 struct RowSwitch: View {
     let title: String
     let isOn: Bool
@@ -629,7 +630,7 @@ struct RowSwitch: View {
             Capsule().fill(isOn ? Palette.fg : Palette.glass)
                 .frame(width: Metrics.switchTrack.width, height: Metrics.switchTrack.height)
                 .overlay(alignment: isOn ? .trailing : .leading) {
-                    Circle().fill(isOn ? Palette.on : Palette.fg).frame(
+                    Circle().fill(isOn ? Palette.on : Palette.muted).frame(
                         width: Metrics.switchKnob, height: Metrics.switchKnob
                     )
                     .padding(gap)
