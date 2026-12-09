@@ -7,7 +7,6 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { EventEmitter } from "node:events";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as fs from "node:fs";
 import {
@@ -19,6 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { scriptedWatch, until } from "../test-data/file-trigger-test-watch";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as clock from "./clock";
 import { fileAt, foldersOf, onFileChange } from "./file-trigger";
@@ -44,16 +44,6 @@ afterEach(() => {
   mock.restore();
 });
 
-/** Waits for what a timer or a watch brings; the bound is only how long a failure takes to show. */
-const until = async (done: () => boolean, ms = 10_000) => {
-  const end = Date.now() + ms;
-  while (!done() && Date.now() < end) {
-    // biome-ignore lint/performance/noAwaitInLoops: waiting on a timer or a watch
-    await Bun.sleep(10);
-  }
-  return done();
-};
-
 /** Lets a released run end and what it owes start: promise steps only, so no timer (a fallback) can come between. */
 const drained = async () => {
   for (let i = 0; i < 20; i += 1) {
@@ -66,28 +56,6 @@ const drained = async () => {
 const REAL_WATCH_MS = 60_000;
 /** A fallback no test waits long enough to see: a run is then the watch's. */
 const FALLBACK_OFF_MS = 10 * REAL_WATCH_MS;
-
-/** A watch the test speaks for: `hear()` is the event a real watch sends for the file; `fail()` its error. */
-function scriptedWatch() {
-  let listener: ((kind: string, file: string) => void) | undefined;
-  let latest: EventEmitter | undefined;
-  let armed = 0;
-  spyOn(fs, "watch").mockImplementation(((
-    _: string,
-    heard: typeof listener
-  ) => {
-    listener = heard;
-    armed += 1;
-    latest = Object.assign(new EventEmitter(), { close: () => undefined });
-    return latest;
-  }) as never);
-  return {
-    /** How many watches the trigger armed. */
-    armed: () => armed,
-    fail: () => latest?.emit("error", new Error("made-up")),
-    hear: (file = "lines.jsonl") => listener?.("change", file),
-  };
-}
 
 /** Counts the fallbacks: each reads the clock once (and its judge, on a change unheard); nothing else in the trigger does. */
 const fallbacksCounted = () => spyOn(clock, "realTime");

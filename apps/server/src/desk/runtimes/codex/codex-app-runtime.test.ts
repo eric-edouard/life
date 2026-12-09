@@ -52,6 +52,7 @@ const shellWas = process.env.SHELL;
 beforeAll(() => {
   fakeDir = mkdtempSync(join(tmpdir(), "life-codex-app-"));
   logFile = join(fakeDir, "rpc.jsonl");
+  writeFileSync(logFile, "");
   const shell = join(fakeDir, "shell.sh");
   writeFileSync(
     shell,
@@ -519,7 +520,7 @@ test("a request in flight keeps the server warm: a thread slower to start than i
 });
 
 const TURN_ID = /^turn_/;
-test("a steer goes into the running turn by `turn/steer`, even right after launch, before `turn/start` names it; never a new turn", async () => {
+test("codex-steer-independent-fixture: a steer goes into the running turn by `turn/steer`, even right after launch, before `turn/start` names it; never a new turn", async () => {
   const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
     readProgram: () => fakeCodex,
   });

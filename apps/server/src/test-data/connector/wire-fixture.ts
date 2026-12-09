@@ -6,7 +6,7 @@ import { join } from "node:path";
 // `apps/voice/fixtures/wire/life/<name>.json`, every file there written by a test through here, and Kit's `LifeConnector`
 // tests, Life.app's `LifeAppWireTests` and the E2E flows read the same files (the flows' hand-made reads are
 // `fixtures/e2e/`). `WRITE_WIRE=1` rewrites them (then `bun run fix`); `WRITE_WIRE=<folder>` writes them there instead
-// (`scripts/wire-fixtures.test.ts`: no file there is hand-made). Ids and instants made when a test ran are numbered by
+// (`scripts/wire-fixtures.test.ts` checks producer names). Ids and instants made when a test ran are numbered by
 // their first appearance (`isMadeNow`), so a fixture is the same every run.
 const LIFE_WIRE = join(import.meta.dir, "../../../../voice/fixtures/wire/life");
 

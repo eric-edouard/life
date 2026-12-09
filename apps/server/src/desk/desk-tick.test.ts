@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { appendFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -6,6 +6,7 @@ import { clock as lifeClock, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
 import { crashCard, TICK_STEP } from "../host/status/crash-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import { scriptedWatch } from "../test-data/file-trigger-test-watch";
 import { runSteps, tickOnWrites } from "./desk-tick";
 
 // Regression case: desk-ticks-on-his-answer. His answer started its turn only at the clock's next tick (p50 4 s).
@@ -15,66 +16,60 @@ afterEach(() => {
   for (const stop of stops.splice(0)) {
     stop();
   }
+  mock.restore();
 });
 
-const until = async (done: () => boolean, ms = 3000) => {
-  const end = Date.now() + ms;
-  while (!done() && Date.now() < end) {
-    // biome-ignore lint/performance/noAwaitInLoops: waiting on a real watch
-    await Bun.sleep(10);
-  }
-};
-
-/** The desk's trigger on a fresh memory folder, its fallback a minute away, its poll's clock `clock.at`, counting its ticks. */
+/** The desk's input events are scripted; real-watch delivery is covered in file-trigger.test.ts. */
 async function started(clock = { at: 0 }) {
+  const watch = scriptedWatch();
   const dir = mkdtempSync(join(tmpdir(), "desk-ticks-"));
-  const answers = join(dir, basename(DECISIONS));
   const ticks: boolean[] = [];
+  let next = Promise.withResolvers<void>();
   stops.push(
     tickOnWrites(
       (isPollDue) => {
         ticks.push(isPollDue);
+        next.resolve();
         return Promise.resolve();
       },
-      { poll: MIN, settle: 50, tick: MIN },
+      { poll: MIN, settle: 0, tick: MIN },
       dir,
       () => clock.at
     )
   );
-  await Bun.sleep(200);
-  return { answers, dir, ticks };
+  await next.promise;
+  const answer = async () => {
+    next = Promise.withResolvers<void>();
+    appendFileSync(join(dir, basename(DECISIONS)), "{}\n");
+    watch.hear(basename(DECISIONS));
+    await next.promise;
+  };
+  return { answer, ticks, watch };
 }
 
 test("desk-ticks-on-his-answer: his answer written to decisions ticks the desk at once, not at the clock", async () => {
-  const { answers, ticks } = await started();
+  const { answer, ticks } = await started();
   expect(ticks).toEqual([true]);
-  appendFileSync(answers, '{"kind":"answer"}\n');
-  await until(() => ticks.length === 2);
+  await answer();
   expect(ticks).toEqual([true, false]);
 });
 
 test("a file that is none of its inputs ticks nothing", async () => {
-  const { dir, ticks } = await started();
-  appendFileSync(join(dir, "units.jsonl"), "{}\n");
-  await Bun.sleep(400);
+  const { ticks, watch } = await started();
+  const timer = spyOn(globalThis, "setTimeout");
+  watch.hear("units.jsonl");
+  expect(timer).not.toHaveBeenCalled();
   expect(ticks).toEqual([true]);
 });
 
-test("the messages' poll is due by time since the last poll, whatever woke the tick", async () => {
+test("desk-poll-clock-after-input: the messages' poll is due by time since the last poll, whatever woke the tick", async () => {
   const clock = { at: 0 };
-  const { answers, ticks } = await started(clock);
-  await until(() => ticks.length === 1);
-  appendFileSync(answers, "{}\n");
-  await until(() => ticks.length === 2);
-  // The poll's clock is moved, never waited on: a loaded Mac ran the real one late (#2481).
+  const { answer, ticks } = await started(clock);
+  await answer();
   clock.at = MIN;
-  // On a loaded Mac one write can arrive as two events past the settle: count from the ticks so far.
-  const before = ticks.length;
-  appendFileSync(answers, "{}\n");
-  await until(() => ticks.length === before + 1);
-  expect(ticks.slice(0, 2)).toEqual([true, false]);
-  expect(ticks.slice(2, before)).not.toContain(true);
-  expect(ticks.at(-1)).toBe(true);
+  await answer();
+  await answer();
+  expect(ticks).toEqual([true, false, true, false]);
 });
 
 test("desk-tick-step-throws: a step that throws is logged once and the rest still run; a failing guard runs nothing after it", async () => {
