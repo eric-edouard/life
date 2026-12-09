@@ -114,21 +114,25 @@ export type WebSearchProviderName = z.infer<typeof WebSearchProviderName>;
 
 /**
  * What each runtime is and can do, read wherever code would otherwise test a runtime's name: `word`, the program as
- * its maker calls it (as he reads it); `isInHisClaudeApp`, its sessions listed in his Claude app's sidebar, where the
- * Life plugin runs in them. What a runtime does (`paused`, `continueOnMac`) is on its `Runtime` (`desk/runtimes/contract.ts`).
+ * its maker calls it (as he reads it); `canListInHisClaudeApp`, its sessions listed in his Claude app's sidebar, where
+ * the Life plugin runs in them, while the desk runs on his default login (`isDeskInHisClaudeApp`). What a runtime does (`paused`, `continueOnMac`) is on its `Runtime` (`desk/runtimes/contract.ts`).
  */
 export const RUNTIME_CAPABILITIES: Record<
   RuntimeName,
   {
-    isInHisClaudeApp: boolean;
+    canListInHisClaudeApp: boolean;
     /** Who its turns are spent with (spending's provider): Claude's and Codex's plans, or OpenRouter on Life's key. */
     spentWith: "claude" | "codex" | "openrouter";
     word: string;
   }
 > = {
-  claude: { isInHisClaudeApp: true, spentWith: "claude", word: "Claude Code" },
-  codex: { isInHisClaudeApp: false, spentWith: "codex", word: "Codex" },
-  pi: { isInHisClaudeApp: false, spentWith: "openrouter", word: "pi" },
+  claude: {
+    canListInHisClaudeApp: true,
+    spentWith: "claude",
+    word: "Claude Code",
+  },
+  codex: { canListInHisClaudeApp: false, spentWith: "codex", word: "Codex" },
+  pi: { canListInHisClaudeApp: false, spentWith: "openrouter", word: "pi" },
 };
 
 /** Runtime `runtime`'s capabilities (`RUNTIME_CAPABILITIES`), none for a runtime the desk doesn't know (a test's). */

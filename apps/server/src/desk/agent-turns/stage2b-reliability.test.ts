@@ -409,6 +409,19 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
   const saidBeforeWait = fake.said.length;
   await wakeDue(desk);
   expect(fake.said.length).toBe(saidBeforeWait);
+  // paid-tools-at-open-stop-card: a turn woken meanwhile (his answer to another card) gets the waiting line, so its
+  // runtime refuses every call but the door's; its turn binds no card.
+  const woken = Number(
+    desk.db.run(
+      "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
+      [agent, s.id, clock().toISOString()]
+    ).lastInsertRowid
+  );
+  expect(await spendingStopInTurn(desk, agent, 0.1)).toContain(
+    "still waiting for"
+  );
+  expect(turnOf(desk.db, woken)?.stopped_spending).toBeNull();
+  desk.db.run("delete from turn where id = ?", [woken]);
 
   // Owner picks "stop" instead of "keep".
   await answerAgentQuestion(declinedCard.id, ["stop_here"]);

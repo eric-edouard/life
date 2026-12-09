@@ -25,12 +25,15 @@ import {
 } from "./caretaker/complaint-intake";
 import { pollAnswers } from "./decisions/answer-poll";
 import { gateDecisions } from "./decisions/gate";
-import { applyAgentChanges, followRuntimeSettings } from "./door/agent-changes";
 import { tellLiveLifeWork } from "./main-session/life-work-live";
 import { applyThreadDeletions } from "./main-session/main-questions";
 import { compactMainSession } from "./main-session/main-session";
 import { readMainBrief } from "./main-session/main-session-prompt";
 import { receiveSpokenAsks } from "./main-session/spoken-ask-intake";
+import {
+  applyAgentChanges,
+  followRuntimeSettings,
+} from "./moves/agent-changes";
 import { advanceMoves, writeRuntimeBlocks } from "./moves/agent-moves";
 import { takeBackMainIfLeft } from "./moves/continue-on-mac";
 import type { Desk } from "./store/desk-writes";

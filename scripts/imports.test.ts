@@ -56,7 +56,7 @@ const READS_LITERAL = new RegExp(
 const MODEL_CALL_FILES = [
   "apps/server/src/desk/runtimes/claude/claude-sdk-runtime.ts",
   "apps/server/src/desk/runtimes/codex/codex-app-runtime.ts",
-  "apps/server/src/desk/runtimes/host-sessions.ts",
+  "apps/server/src/desk/runtimes/codex/codex-sessions.ts",
   "apps/server/src/desk/runtimes/pi/pi-runtime.ts",
   "apps/server/src/models/describer.ts",
   "apps/server/src/models/providers/claude.ts",

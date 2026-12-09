@@ -184,6 +184,19 @@ export function fakeQueryFactory(
           await scripted(emit, next.value, promptIter, stats);
           continue;
         }
+        if (text.includes("[exit]")) {
+          // One answer, then Claude exits before its result.
+          emit({
+            message: {
+              content: [{ text: "half", type: "text" }],
+              id: "msg_exit",
+              usage: { input_tokens: 40, output_tokens: 7 },
+            },
+            parent_tool_use_id: null,
+            type: "assistant",
+          } as unknown as SDKMessage);
+          break;
+        }
         if (text.includes("[wrong]")) {
           // Read called wrong five times, then the model runs on until interrupted; it ends "success".
           for (let i = 0; i < 5; i += 1) {

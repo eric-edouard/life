@@ -164,7 +164,8 @@ export async function spendingStopNow(
 /**
  * The spending stop inside agent `agent`'s running turn (pi's extension asks after each tool call: `/spending`), `usd`
  * what the turn was billed so far: the stop's line, which ends the turn (the extension then runs only the door's tools,
- * for its notes and its card), when its assignment reached its stop; null otherwise, and for his own words (his asks,
+ * for its notes and its card), when its assignment reached its stop, or the waiting line while its stop card is open;
+ * null otherwise, and for his own words (his asks,
  * `HIS_ASK_CAUSES`, and his answer to the main session: its background turns stop like any agent's), no turn, or a
  * turn already stopped for spending. The turn keeps its cause and records `stopped_spending = 1` so its
  * `request_decision` call binds its card in `spending_stop_decision`.
@@ -185,7 +186,12 @@ export async function spendingStopInTurn(
     return null;
   }
   const stop = await spendingStopNow(db, s, monthBudgetOf()?.monthly, usd);
-  if (!stop || stop === "waits") {
+  if (stop === "waits") {
+    // His stop card is still open: a turn woken meanwhile (his answer to another card) does no work here but the
+    // door's until he answers it, and binds no card (no `stopped_spending`).
+    return briefText("spending-stop-waiting.v1");
+  }
+  if (!stop) {
     return null;
   }
   db.run("update turn set stopped_spending = 1 where id = ?", [t.id]);

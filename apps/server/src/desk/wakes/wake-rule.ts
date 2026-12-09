@@ -4,6 +4,7 @@ import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
 import {
   type AssignmentRow,
+  DESK_RUN,
   type EventRow,
   filtersOf,
   handedCountOf,
@@ -181,7 +182,7 @@ export const isHoldingHisWords = (
   !!db
     .query(
       `select 1 from event where assignment_id = ?1 and name in (${HIS_WORDS.map((_, i) => `?${i + 3}`).join(", ")}) and consumed_at is null and dropped_at is null and (?2 is null or ${handedCountOf("event")} = 0)
-       union all select 1 from handed_work where assignment_id = ?1 and handed_at > coalesce(?2, (select max(started_at) from turn where assignment_id = ?1 and ended_at is not null), '')`
+       union all select 1 from handed_work where assignment_id = ?1 and handed_at > coalesce(?2, (select max(started_at) from turn where assignment_id = ?1 and ended_at is not null and ${DESK_RUN}), '')`
     )
     .get(s.id, turn?.started_at ?? null, ...HIS_WORDS);
 

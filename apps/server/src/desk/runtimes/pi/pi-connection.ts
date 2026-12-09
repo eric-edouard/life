@@ -44,7 +44,12 @@ export interface PiLine {
   args?: unknown;
   assistantMessageEvent?: { delta?: string; type: string };
   command?: string;
-  data?: { commands?: { name: string }[]; disposition?: string };
+  /** A response's: the commands pi lists, a steer's disposition, a compaction's summary call (`CompactionResult.usage`). */
+  data?: {
+    commands?: { name: string }[];
+    disposition?: string;
+    usage?: CallUsage;
+  };
   /** How long a tool ran (`tool_execution_end`). */
   durationMs?: number;
   /** A custom entry the extension appended (`entry_appended`): the tool schemas' size. */
@@ -129,6 +134,17 @@ function addUsage(u: Usage, m: CallUsage | undefined) {
   u.contextLast = m.totalTokens;
 }
 
+/** A run's usage before its first call. */
+const noUsage = (): Usage => ({
+  billedUsd: 0,
+  contextFirst: null,
+  contextLast: null,
+  searchUsd: 0,
+  tokensCached: 0,
+  tokensIn: 0,
+  tokensOut: 0,
+});
+
 /** Adds one model call's tokens and billed dollars to the run's, never its context: a subagent's calls are not the session's. */
 function addSpent(u: Usage, m: CallUsage) {
   u.billedUsd =
@@ -138,6 +154,26 @@ function addSpent(u: Usage, m: CallUsage) {
   u.tokensIn += m.input + m.cacheWrite;
   u.tokensCached += m.cacheRead;
   u.tokensOut += m.output;
+}
+
+/** What pi's session file lines `lines` spent after `since` (ISO; empty: from its start): its assistant messages' calls (`addSpent`); none when none. */
+export function spentSinceOf(lines: string[], since: string) {
+  const sinceMs = since ? Date.parse(since) : Number.NEGATIVE_INFINITY;
+  const u = noUsage();
+  let calls = 0;
+  for (const l of lines) {
+    const e = parseLine(l) as (PiLine & { timestamp?: string }) | undefined;
+    if (
+      e?.type === "message" &&
+      e.message?.role === "assistant" &&
+      e.message.usage &&
+      Date.parse(e.timestamp ?? "") > sinceMs
+    ) {
+      addSpent(u, e.message.usage);
+      calls += 1;
+    }
+  }
+  return calls > 0 ? u : undefined;
 }
 
 /** A line pi printed, read as JSON; none when it is not. */
@@ -211,11 +247,12 @@ export function runHeard(c: HeardTurn, l: PiLine): RunEnd | undefined {
   if (l.type !== "agent_settled") {
     return;
   }
+  // A failed end keeps what was spent: its turn records it as any (#1656).
   if (l.aborted) {
-    return { ok: false, why: c.stopWhy ?? "cancelled" };
+    return { ok: false, usage: c.usage, why: c.stopWhy ?? "cancelled" };
   }
   return c.stop === "error" || c.stop === "aborted"
-    ? { ok: false, why: c.why ?? c.stop }
+    ? { ok: false, usage: c.usage, why: c.why ?? c.stop }
     : { ok: true, usage: c.usage };
 }
 
@@ -360,7 +397,7 @@ export const piOpenOf =
     exited.then(() => {
       const c = turns.current;
       c?.resolve({
-        end: { ok: false, why: "pi exited" },
+        end: { ok: false, usage: c.usage, why: "pi exited" },
         isProviderError: false,
         logged: { error: c.stop ?? "ended" },
       });
@@ -399,15 +436,7 @@ export const piOpenOf =
 
     const prompt: Connection["prompt"] = (message, onUpdate) => {
       const { begun, ended, step, turn } = turns.begin(onUpdate, {
-        usage: {
-          billedUsd: 0,
-          contextFirst: null,
-          contextLast: null,
-          searchUsd: 0,
-          tokensCached: 0,
-          tokensIn: 0,
-          tokensOut: 0,
-        },
+        usage: noUsage(),
       });
       ask({ message, type: "prompt" }).then((r) => {
         const why = promptRefusalOf(r);
@@ -437,12 +466,19 @@ export const piOpenOf =
     const steer = async (text: string) =>
       turns.current !== undefined &&
       (await ask({ message: text, type: "steer" })).success === true;
-    /** pi's own compaction (its `compact` command), between runs. */
+    /** pi's own compaction (its `compact` command), between runs: what its summary call spent. */
     const compact = async () => {
       const r = await ask({ type: "compact" });
       if (r.success !== true) {
         throw new Error(r.error ?? "it did not compact");
       }
+      // pi said nothing of its spend: none, never a turn of zero tokens.
+      if (!r.data?.usage) {
+        return;
+      }
+      const usage = noUsage();
+      addSpent(usage, r.data.usage);
+      return usage;
     };
     return {
       close,

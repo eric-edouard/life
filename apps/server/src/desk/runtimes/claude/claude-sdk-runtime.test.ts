@@ -20,6 +20,7 @@ import {
   rereadSettings,
   setSettings,
 } from "../../../core/settings";
+import { readIsLifePluginOn } from "../../../host/claude-app-listing";
 import { readOpenSessionRecords } from "../../../host/open-session-records";
 import { fakeQueryFactory } from "../../test-support/claude-fake-query";
 import {
@@ -34,7 +35,6 @@ import {
   type Update,
 } from "../contract";
 import { doorOf } from "../door-keys";
-import { continueInClaudeApp, transcriptOf } from "../host-sessions";
 import {
   claudeQueryOptionsOf,
   isClaudeNewEnough,
@@ -49,6 +49,7 @@ import {
   windowOfSession,
 } from "./claude-result-hook";
 import { claudeSdkRuntime } from "./claude-sdk-runtime";
+import { continueInClaudeApp, transcriptOf } from "./claude-sessions";
 
 const agent: Agent = {
   door: doorOf("agt_0123456789ab"),
@@ -156,6 +157,44 @@ cat "$CLAUDE_CONFIG_DIR/status.json"
   },
   TEST_RUNTIME_TIMEOUT_MS
 );
+
+test("claude-login-app-link: on the desk's own Claude login his app sees none of its sessions: no link, no opening, the plugin read from that login", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-login-link-"));
+  writeFileSync(
+    join(dir, "settings.json"),
+    JSON.stringify({ enabledPlugins: { "life@life": true } })
+  );
+  const rt = claudeSdkRuntime(true, 5000, 5000, {
+    query: fakeQueryFactory([], { interrupts: 0 }),
+    readBlock: async () => undefined,
+    readProgram: () => "/usr/local/bin/claude",
+  });
+  const { desk } = readSettings();
+  setSettings({
+    desk: {
+      ...desk,
+      claudeLogin: { configDir: dir, email: "sam@example.com" },
+      runtimes: desk?.runtimes ?? {},
+    },
+  });
+  rereadSettings();
+  try {
+    const run = await rt.start(agent, "brief");
+    await run.ended;
+    expect(run.link).toBe("");
+    await expect(continueInClaudeApp(agent, run.ref)).rejects.toThrow(
+      "another Claude account"
+    );
+    expect(readIsLifePluginOn()).toBe(true);
+  } finally {
+    setSettings({ desk: desk ?? null });
+    rereadSettings();
+  }
+  // Read at call time: back on his default login, the same runtime links his app.
+  const run = await rt.start(agent, "brief");
+  await run.ended;
+  expect(run.link).toBe(`claude://claude.ai/epitaxy/local_${run.ref}`);
+});
 
 test("a failed claude --version is asked again, never kept (a timeout after wake must not block agents until restart)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-flaky-claude-"));
@@ -483,7 +522,7 @@ test("claudeSdkRuntime drives start, talk (kept session), cancel, stop, usage ac
   const tHang = await rt.talk(agent, t1.ref, "[hang]", (u) => updates.push(u));
   await tHang.begun;
   await rt.cancel(t1.ref);
-  expect(await tHang.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(await tHang.ended).toMatchObject({ ok: false, why: "cancelled" });
   expect(stats.interrupts).toBe(1);
   // Session is still kept open for the next prompt.
   const t2 = await rt.talk(agent, t1.ref, "second", (u) => updates.push(u));
@@ -521,7 +560,7 @@ test("claudeSdkRuntime drives start, talk (kept session), cancel, stop, usage ac
   const bg = await rt.start(agent, "[hang]");
   await bg.begun;
   await rt.stop(bg.ref);
-  expect(await bg.ended).toEqual({ ok: false, why: "cancelled" });
+  expect(await bg.ended).toMatchObject({ ok: false, why: "cancelled" });
   expect(rt.paused?.(agent.model)).toBeUndefined();
 
   // Background failure returns ok: false.
@@ -545,6 +584,26 @@ test("Claude: a steered turn's run-on counts both runs' tokens (#2031)", async (
     tokensOut: 4,
   });
   await rt.stop(run.ref);
+});
+
+test("claude-exit-keeps-usage: a Claude that exits before its result still ends with what the turn spent", async () => {
+  const rt = claudeSdkRuntime(false, 5000, 5000, {
+    query: fakeQueryFactory([]),
+    readBlock: async () => undefined,
+    readProgram: () => "/usr/local/bin/claude",
+  });
+  const run = await rt.start(agent, "[exit]");
+  expect(await run.ended).toEqual({
+    ok: false,
+    usage: {
+      contextFirst: 40,
+      contextLast: 40,
+      tokensCached: 0,
+      tokensIn: 40,
+      tokensOut: 7,
+    },
+    why: "Claude exited before finishing the turn",
+  });
 });
 
 test("Claude: five wrong calls of one tool interrupt the turn, which ends failed with why", async () => {

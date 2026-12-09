@@ -8,6 +8,10 @@ import {
   type AssignmentRow,
   agentOf,
   assignmentOf,
+  type COMPACTION,
+  type CONTINUED_ON_MAC,
+  currentAssignmentOf,
+  DESK_RUN,
   eventRefOf,
   handedCountOf,
   isWaiting,
@@ -16,6 +20,7 @@ import {
   modelOf,
   type SelectedEvent,
   type TurnRow,
+  turnModelOf,
   turnOf,
 } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
@@ -123,7 +128,7 @@ export function sessionSpeedOf(
         { assignment_id: string; cause: string; started_at: string },
         [string, string]
       >(
-        "select assignment_id, cause, started_at from turn where agent_id = ? and session = ? order by id limit 1"
+        `select assignment_id, cause, started_at from turn where agent_id = ? and session = ? and ${DESK_RUN} order by id limit 1`
       )
       .get(a.id, start.session);
     if (first) {
@@ -290,6 +295,38 @@ function applyUsage(
       [usage.contextFirst, t.session]
     );
   }
+}
+
+/**
+ * Records what agent `a`'s session spent outside a desk run (`cause`: Life's compaction of it, his own run of it on his
+ * Mac) as one ended spend-only turn on its current assignment: never run, waited on or woken (no `begun_at`, no
+ * outcome, no context), so the readers of the desk's runs skip it (`DESK_RUN`) and spending counts it. None without
+ * usage or an assignment.
+ */
+export function recordSpendTurn(
+  db: Desk["db"],
+  a: Pick<AgentRow, "effort" | "id" | "model" | "runtime" | "session">,
+  cause: typeof COMPACTION | typeof CONTINUED_ON_MAC,
+  usage: Usage | undefined
+) {
+  const s = usage && currentAssignmentOf(db, a.id);
+  if (!s) {
+    return;
+  }
+  const at = now();
+  db.transaction(() => {
+    const id = Number(
+      db.run(
+        "insert into turn (agent_id, assignment_id, session, cause, started_at, ended_at, model) values (?, ?, ?, ?, ?, ?, ?)",
+        [a.id, s.id, a.session, cause, at, at, turnModelOf(a)]
+      ).lastInsertRowid
+    );
+    applyUsage(
+      db,
+      { id, session: null },
+      { ...usage, contextFirst: null, contextLast: null }
+    );
+  })();
 }
 
 export interface SettleOptions {

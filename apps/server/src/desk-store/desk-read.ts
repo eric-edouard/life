@@ -116,6 +116,12 @@ export const MAIN_ASK = "main_ask";
 /** The turns that answer his own words (his ask of the main session, his question to a worker through it): the spending stop never stops them nor counts them. */
 export const HIS_ASK_CAUSES = [MAIN_ASK, MAIN_QUESTION];
 
+/** A spend-only turn's causes (`recordSpendTurn`): Life's compaction of a session, his own run of it on his Mac. */
+export const COMPACTION = "compaction";
+export const CONTINUED_ON_MAC = "continued_on_mac";
+/** A turn row's condition for "a turn the desk ran": every row but a spend-only turn, which only spending reads. */
+export const DESK_RUN = `cause not in ('${COMPACTION}', '${CONTINUED_ON_MAC}')`;
+
 /** A wake that asks him about a piece of work at its spending stop. */
 export const SPENDING_STOP = "spending_stop";
 
@@ -195,7 +201,7 @@ export const openAssignmentsOf = (db: Database, id: string) =>
 export const lastTurns = (db: Database, id: string, n = 4) =>
   db
     .query<TurnRow, [string, number]>(
-      "select * from turn where assignment_id = ? order by id desc limit ?"
+      `select * from turn where assignment_id = ? and ${DESK_RUN} order by id desc limit ?`
     )
     .all(id, n);
 
@@ -635,7 +641,7 @@ export function readStartFacts(
       id
     ),
     turn: one<{ begun_at: string | null }>(
-      "select begun_at from turn where assignment_id = ? order by id limit 1",
+      `select begun_at from turn where assignment_id = ? and ${DESK_RUN} order by id limit 1`,
       assignment?.id
     ),
   };

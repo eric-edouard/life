@@ -19,7 +19,6 @@ import {
 import { connectorReadsOf } from "../connector-reads";
 import { type Agent, READS_SERVER, type Update } from "../contract";
 import { doorOf } from "../door-keys";
-import { CODEX_GUARD_KEY, readCodexBlock } from "../host-sessions";
 import {
   approvalReplyOf,
   codexAppRuntime,
@@ -31,6 +30,7 @@ import {
   SECOND_LIFE_CODEX,
 } from "./codex-app-runtime";
 import { codexServerOf } from "./codex-server";
+import { CODEX_GUARD_KEY, readCodexBlock } from "./codex-sessions";
 
 setDefaultTimeout(TEST_RUNTIME_TIMEOUT_MS);
 
@@ -454,6 +454,18 @@ test("a server let go once idle is never handed out again, and a request to it r
   await Bun.sleep(30);
   await expect(one.request("thread/start", {})).rejects.toThrow("exited");
   expect(await serverOf()).not.toBe(one);
+});
+
+test("a server that dies as it starts says its exit code", async () => {
+  const dies = join(tmpdir(), `codex-dies-${process.pid}`);
+  writeFileSync(dies, "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+  const serverOf = codexServerOf(
+    () => Promise.resolve({ command: [dies, "app-server"], env: {} }),
+    () => ({ result: {} }),
+    10,
+    TEST_LAUNCH_WITHIN_MS
+  );
+  await expect(serverOf()).rejects.toThrow("code 3, signal null");
 });
 
 // Regression case codex-idle-closes-starting-server (5 Dec 2026): the idle timer armed at launch closed the server under a

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type {
   ContextEvent,
@@ -64,6 +64,8 @@ export const PI_EXTENSION_ENV = {
   search: "LIFE_PI_SEARCH",
   /** The desk's session ref: its agents' acts are kept under it (`core/agent-acts.ts`), its subagents' too. */
   session: "LIFE_PI_SESSION",
+  /** In Terminal only (`pi-terminal.ts`): the file where pi's status goes, busy from a run's start to its end. */
+  status: "LIFE_PI_STATUS",
 } as const;
 
 /** The provider as the runtime gives it (`LIFE_PI_PROVIDER`): everything but its key. */
@@ -353,6 +355,23 @@ const turnBilledOf = (entries: readonly SessionEntry[]) =>
       0
     );
 
+/** In Terminal (`PI_EXTENSION_ENV.status` set by Life's launcher): pi's status for its record, busy while a run works. */
+function writeStatus(pi: ExtensionAPI) {
+  const file = process.env[PI_EXTENSION_ENV.status];
+  if (!file) {
+    return;
+  }
+  const write = (status: "busy" | "idle") => () => {
+    try {
+      writeFileSync(file, JSON.stringify({ at: clock().getTime(), status }));
+    } catch {
+      // the launcher gone: nothing reads it
+    }
+  };
+  pi.on("agent_start", write("busy"));
+  pi.on("agent_end", write("idle"));
+}
+
 /** The spending stop inside a turn (`spending-in-turn.ts`): what the turn was billed goes to the door after each call. */
 function stopAtSpendingStop(
   pi: ExtensionAPI,
@@ -460,6 +479,8 @@ export const lifeDeskOf =
     if (door) {
       keepRecordOnCompaction(pi, door, config.apiKey);
       stopAtSpendingStop(pi, door);
+      // Not a subagent's (no door): its run's end is not pi's.
+      writeStatus(pi);
     }
     pruneResults(config.results, clock().getTime());
     pi.on("tool_result", (event, ctx) => {

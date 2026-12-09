@@ -163,9 +163,13 @@ export function codexServerOf(
       const { command, env } = await spec();
       // Of no one agent, in no one's folder: each thread has its own (`cwd`), its tools their agent (`shell_environment_policy.set`).
       const p = spawnFor({ folder: tmpdir() }, command, env, openingOf());
-      const notStarted = new Promise<never>((_, reject) =>
-        p.child.once("error", reject)
-      );
+      /** Why it ended: the spawn's error, else its exit code and signal. */
+      const whyOf = (e: Error | undefined) =>
+        e?.message ?? `code ${p.child.exitCode}, signal ${p.child.signalCode}`;
+      const notStarted = p.exited.then((e) => {
+        throw new Error(`codex app-server exited as it started (${whyOf(e)})`);
+      });
+      notStarted.catch(() => undefined);
       write = (msg) => {
         if (!p.child.stdin.destroyed) {
           p.child.stdin.write(`${JSON.stringify(msg)}\n`);
@@ -184,14 +188,14 @@ export function codexServerOf(
           }
         }
       });
-      p.exited.then(() => {
+      p.exited.then((e) => {
         isClosed = true;
         clearTimeout(timer);
         if (current === s) {
           current = undefined;
         }
         for (const [, wait] of pending) {
-          wait.reject(new Error("codex app-server exited"));
+          wait.reject(new Error(`codex app-server exited (${whyOf(e)})`));
         }
         pending.clear();
         for (const [, ear] of threads) {
