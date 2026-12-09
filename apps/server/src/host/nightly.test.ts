@@ -362,6 +362,7 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
     spyOn(mods.settings, "settings").mockReturnValue({
       desk: {},
       engine: "claude",
+      sources: [],
     } as never),
     spyOn(mods.who, "readPeople").mockResolvedValue({} as never),
     spyOn(mods.gather, "gather").mockResolvedValue({ failed: [] } as never),
