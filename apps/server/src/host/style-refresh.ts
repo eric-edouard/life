@@ -14,6 +14,7 @@ import {
   type StylePeople,
   type StyleWant,
   styleTargetOfChat,
+  WANT_KEPT,
 } from "../memory/communication-style-read";
 import {
   makeCommunicationStyle,
@@ -29,11 +30,13 @@ import type { MessagingReads } from "../sources/contract";
 import { CHAT_CHANGES_SCHEMA } from "./chat-changes";
 
 // The one maker of a wanted communication style (glossary "style want"), and the refresh of a style on events: a
-// watcher job (`watch-jobs.ts`). Each pass makes the wants first (no cap), then the event refreshes that came due, each
+// watcher job (`watch-jobs.ts`). Each pass makes the wants first, then the event refreshes that came due, each
 // under the memory lock (`locked`), model call included, as the night makes them; while a run holds it, nothing is
 // made and the next pass (10 s on) tries again. Wants settled are dropped from `style-wants.jsonl` under the appenders'
 // own turn (`dropStyleWants`), so no want appended meanwhile is lost. One pass at a time in one process: two wants for
-// one ref, from any process, make one call.
+// one ref, from any process, make one call. A failed want is tried again `RETRY_FAILED` on, `TRIES` calls at most in a
+// process, and dropped `WANT_KEPT` after its line (drafts stop waiting on it after `DRAFTS_WAIT`); a failed event
+// refresh is dropped at once (the next event brings it back).
 //
 // Events, read past cursors kept by the pass (a pass reads only what is new, whatever the history's length):
 // `chat-changes.sqlite`'s `message` rows past its `seq` (the chats that moved), each counted from its style's `built` on
@@ -49,8 +52,10 @@ const DEBOUNCE = 10 * MIN;
 const NEW_MESSAGES = 30;
 /** The most event refreshes an hour (never a want). */
 const REFRESHES_AN_HOUR = 20;
-/** How long a failed call waits before its want or event refresh is tried again. */
+/** How long a failed want waits before it is tried again. */
 const RETRY_FAILED = 10 * MIN;
+/** The most calls a want gets in one process. */
+const TRIES = 3;
 
 /** What a pass reads and does, each injectable for tests. */
 export interface StyleRefreshDeps {
@@ -89,7 +94,7 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
   let cursor: { decisions: number; seq: number } | undefined;
   const due = new Map<string, Due>();
   const refreshed: number[] = [];
-  const failedAt = new Map<string, number>();
+  const failed = new Map<string, { at: number; count: number }>();
   let running = false;
 
   /** The events past the cursors, each due `DEBOUNCE` on; a first pass only takes where they end. */
@@ -148,13 +153,20 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
     );
   }
 
-  /** The wants first, then the event refreshes due now, made within a day's and an hour's limits. */
+  /** The wants to try now (and those past `WANT_KEPT`, to drop), then the event refreshes due now, made within a day's and an hour's limits. */
   function workOf(now: Date) {
     const t = now.getTime();
+    const all = readStyleWants(deps.wantsPath);
+    const expired = all
+      .filter((w) => t - Date.parse(w.at) >= WANT_KEPT)
+      .map((w) => w.ref);
     const wants = [
       ...new Map(
-        readStyleWants(deps.wantsPath)
-          .filter((w) => t - (failedAt.get(w.ref) ?? 0) >= RETRY_FAILED)
+        all
+          .filter((w) => {
+            const f = failed.get(w.ref);
+            return !f || (f.count < TRIES && t - f.at >= RETRY_FAILED);
+          })
           .map((w) => [w.ref, { ref: w.ref, sample: w.sample, want: true }])
       ).values(),
     ];
@@ -162,12 +174,7 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
       refreshed.shift();
     }
     const events = [...due]
-      .filter(
-        ([ref, d]) =>
-          d.at <= t &&
-          t - (failedAt.get(ref) ?? 0) >= RETRY_FAILED &&
-          !wants.some((w) => w.ref === ref)
-      )
+      .filter(([ref, d]) => d.at <= t && !wants.some((w) => w.ref === ref))
       .flatMap(([ref, d]) => {
         const built = readStyleOf(ref)?.built;
         if (built && t - Date.parse(built) < DAY) {
@@ -177,7 +184,24 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
         return [{ ref, sample: d.sample, want: false }];
       })
       .slice(0, Math.max(0, REFRESHES_AN_HOUR - refreshed.length));
-    return [...wants, ...events];
+    return { expired, work: [...wants, ...events] };
+  }
+
+  /** What a call came to, kept: a failed want counted, an event refresh done with, failed or not. Whether its want is settled. */
+  function afterCall(w: { ref: string; want: boolean }, made: StyleMade) {
+    const t = deps.now().getTime();
+    due.delete(w.ref);
+    if (made === "failed") {
+      if (w.want) {
+        const count = (failed.get(w.ref)?.count ?? 0) + 1;
+        failed.set(w.ref, { at: t, count });
+      }
+      return false;
+    }
+    if (!w.want && made === "made") {
+      refreshed.push(t);
+    }
+    return true;
   }
 
   return async function refreshStyles() {
@@ -189,20 +213,18 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
     try {
       const now = deps.now();
       await readEvents(now);
-      for (const w of workOf(now)) {
+      const { expired, work } = workOf(now);
+      for (const ref of expired) {
+        settled.add(ref);
+      }
+      for (const w of work) {
         // biome-ignore lint/performance/noAwaitInLoops: one style at a time, each under the lock
         const made = await deps.locked(() => deps.make(w));
         if (made === null) {
           break;
         }
-        if (made === "failed") {
-          failedAt.set(w.ref, deps.now().getTime());
-          continue;
-        }
-        settled.add(w.ref);
-        due.delete(w.ref);
-        if (!w.want && made === "made") {
-          refreshed.push(deps.now().getTime());
+        if (afterCall(w, made)) {
+          settled.add(w.ref);
         }
       }
     } finally {

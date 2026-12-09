@@ -537,15 +537,25 @@ test("a paged person's style made from a want or an event reads their own sample
     expect(input.chat.map((m) => m.text)).toContain("imessage mine 0");
     expect(input.mail.map((m) => m.text)).toContain("mail mine 1");
     expect(input.chat.some((m) => m.text.startsWith("ok "))).toBe(false);
-    // A source it could not read makes nothing: the style stays as it is.
+    // A source it could not read: made from the chat that passed the gate, so a draft to them never waits on it.
+    rmSync(COMMUNICATION_STYLES, { force: true, recursive: true });
     expect(
       await makeCommunicationStyle(
         { ref: ana, sample: chatRefOf("whatsapp", ONE) },
         NOW,
         () => Promise.resolve({ events, failed: ["mail"], since: new Date(0) })
       )
-    ).toBe("failed");
-    expect(ask).toHaveBeenCalledTimes(1);
+    ).toBe("made");
+    const fallback = ask.mock.calls[1]?.[0] as unknown as {
+      input: { chat: { text: string }[]; mail: unknown[] };
+    };
+    expect(fallback.input.chat.some((m) => m.text.startsWith("ok "))).toBe(
+      true
+    );
+    expect(fallback.input.mail).toEqual([]);
+    expect(styleForChat(ana)).toMatchObject({
+      digest: expect.stringMatching(DIGEST),
+    });
   } finally {
     ask.mockRestore();
   }

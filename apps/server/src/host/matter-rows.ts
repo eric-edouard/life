@@ -91,16 +91,34 @@ async function readRowsAndChecksNow(
   return { checks: open, rows: await read };
 }
 
-/** `read_people_and_organizations` and `bun life memory person`: the person read (`readPerson`) with the matter rows and his open checks read now (the same list `read_inbox` reads); a mail address no paged person has, the style a mail to it takes (`mailStyleNowOf`). */
-export const readPeopleAndOrganizations = async (
+/**
+ * `read_people_and_organizations` and `bun life memory person`: the person read (`readPerson`) with the matter rows and
+ * his open checks read now (the same list `read_inbox` reads). A mail address no paged person has carries the style a
+ * mail to it takes (`mailStyleNowOf`): in its person's `now` when someone goes by it, else as the whole answer.
+ */
+export async function readPeopleAndOrganizations(
   name?: string,
   o: Parameters<typeof readPerson>[1] = {}
-) =>
-  (name && (await mailStyleNowOf(name, sentDraftsNow))) ||
-  readPerson(name, o, async () => {
+) {
+  const read = await readPerson(name, o, async () => {
     const { checks, rows } = await readRowsAndChecksNow();
     return {
       decisions: checks.map(checkWithEventZones),
       matters: rows.matters,
     };
   });
+  const isNoOne = typeof read === "object" && "noOne" in read;
+  const isNow = typeof read === "object" && "communicationStyleState" in read;
+  const mail =
+    name && (isNoOne || isNow) && (await mailStyleNowOf(name, sentDraftsNow));
+  if (!mail) {
+    return read;
+  }
+  return isNoOne
+    ? mail
+    : {
+        ...read,
+        communicationStyle: mail.communicationStyle,
+        communicationStyleState: mail.communicationStyleState,
+      };
+}

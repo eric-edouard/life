@@ -229,9 +229,6 @@ export async function makeCommunicationStyle(
   const sample = want.ref.startsWith("person:")
     ? await personSampleOf(want.ref, people, sent, wanted, readPersonEvents)
     : wanted;
-  if (!sample) {
-    return "failed";
-  }
   const isChatStyle = want.ref.startsWith("chat:");
   const prompt = isChatStyle ? CHAT_STYLE_PROMPT : COMMUNICATION_STYLE_PROMPT;
   const step = await begin(
@@ -267,9 +264,9 @@ export async function makeCommunicationStyle(
 
 /**
  * A paged person's sample as the night reads it (`communicationStyleTargetsOf`): their 1:1 chats and mail threads, both
- * ways, his drafts left out; none when a source could not be read (they would look as if they stopped writing there).
- * With fewer than `MIN_HIS_MESSAGES` of his there (the chat that passed the gate is older than their newest elsewhere),
- * the gate's own sample (`wanted`), so a reader that found writing is never left waiting on a style.
+ * ways, his drafts left out. With a source that could not be read (they would look as if they stopped writing there), or
+ * fewer than `MIN_HIS_MESSAGES` of his there (the chat that passed the gate is older than their newest elsewhere), the
+ * gate's own sample (`wanted`), so a reader that found writing is never left waiting on a style.
  */
 async function personSampleOf(
   ref: string,
@@ -282,7 +279,7 @@ async function personSampleOf(
   // pass if a pass's person styles get slow.
   const { events, failed } = await readPersonEvents();
   if (failed.length > 0) {
-    return;
+    return wanted;
   }
   const [target] = communicationStyleTargetsOf(
     new Set([ref]),

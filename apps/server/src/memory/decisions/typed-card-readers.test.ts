@@ -19,9 +19,8 @@ const KEEPERS: Record<string, string> = {
   "host/draft-files.ts": "the sweep keeps a typed card's files",
   "host/style-refresh.ts": "his sent typed card refreshes its chat's style",
   "memory/answered-himself.ts": "his own message withdraws his open card",
-  "memory/communication-styles.ts": "his typed words teach his style",
   "memory/decisions/agent-questions.ts":
-    "the contest, the Send withdrawal, a deletion's withdrawals",
+    "the contest, the Send withdrawal, a deletion's withdrawals, the sent drafts no style learns from (his typed words do)",
   "memory/decisions/answer-agent-question.ts": "his answer and its send",
   "memory/delete-from-memory.ts": "a deleted message reaches every card",
   "memory/hand-edit.ts": "his hand edit of a card",

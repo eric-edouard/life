@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { clock, DAY } from "../core/clock";
+import { clock, DAY, MIN } from "../core/clock";
 import { appendJsonl, linesOf, readJson, writeWhole } from "../core/files";
 import { digest } from "../core/hash";
 import { oneAtATimeAcross } from "../core/lock";
@@ -113,13 +113,28 @@ export const dropStyleWants = (made: ReadonlySet<string>, path = STYLE_WANTS) =>
     return Promise.resolve();
   });
 
-/** A style as stored now, a pure read: its digest and lines, `being made` while wanted, else `"none"`. */
-export function styleForChat(ref: StyleRef, wants = readStyleWants): StyleNow {
+/**
+ * How long drafts wait on a want (`being made`). Past it, a want not made yet (its calls failed, or a run held the lock)
+ * no longer holds them: they take the stored style or `"none"`, and no other want for its ref is appended while it is
+ * kept (`WANT_KEPT`).
+ */
+const DRAFTS_WAIT = 30 * MIN;
+/** How long a want stays in the wants file at most, made or not. */
+export const WANT_KEPT = DAY;
+
+/** A style as stored now, a pure read: its digest and lines, `being made` while wanted (`DRAFTS_WAIT`), else `"none"`. */
+export function styleForChat(
+  ref: StyleRef,
+  wants = readStyleWants,
+  now = clock()
+): StyleNow {
   const lines = readStyleOf(ref)?.lines ?? [];
   if (lines.length > 0) {
     return { digest: styleDigestOf(lines), lines };
   }
-  return wants().some((w) => w.ref === ref)
+  return wants().some(
+    (w) => w.ref === ref && now.getTime() - Date.parse(w.at) < DRAFTS_WAIT
+  )
     ? { state: "being made" }
     : NO_STYLE;
 }
@@ -131,8 +146,8 @@ export function styleForChat(ref: StyleRef, wants = readStyleWants): StyleNow {
 export type ReadSentDrafts = () => ReadonlySet<string>;
 
 /**
- * A style for a draft: as stored, else, where writing exists (`hasWriting`), one want appended and `being made`; else
- * `"none"`. Writes only the wants file (state), never memory/.
+ * A style for a draft: as stored, else, where writing exists (`hasWriting`) and no want is kept for it, one want
+ * appended and `being made`; else `"none"`. Writes only the wants file (state), never memory/.
  */
 export async function styleOrWant(
   ref: StyleRef,
@@ -144,8 +159,14 @@ export async function styleOrWant(
     path = STYLE_WANTS,
   }: { hasWriting?: () => boolean; path?: string } = {}
 ): Promise<StyleNow> {
-  const style = styleForChat(ref, () => readStyleWants(path));
-  if (isBeingMade(style) || style.digest !== "none" || !hasWriting()) {
+  const wants = readStyleWants(path);
+  const style = styleForChat(ref, () => wants, now);
+  if (
+    isBeingMade(style) ||
+    style.digest !== "none" ||
+    wants.some((w) => w.ref === ref) ||
+    !hasWriting()
+  ) {
     return style;
   }
   await inWantsTurn(async () =>
