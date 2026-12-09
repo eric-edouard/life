@@ -58,6 +58,10 @@ import {
   readPortalJoins,
   recordPortalJoinProof,
 } from "./portal-joins";
+import {
+  startQuickSuggestions,
+  suggestionSyncDepsNow,
+} from "./suggestion-sync";
 
 // `chat-sync` (`bun life chat-sync`, supervised on the Mac only): the one writer of `chat-changes.sqlite`, the
 // `chat.changed` facts his app's held poll reads. Its producers, each on its own trigger so none waits on another:
@@ -92,6 +96,8 @@ export interface ChatSyncDeps {
   reaches: () => Promise<Map<string, NetworkReach>>;
   sources: () => IndexedSource[];
   stamp: string;
+  /** Life's quick suggestions in this process (`startQuickSuggestions`): handed each chat that got messages. */
+  suggestions: () => ReturnType<typeof startQuickSuggestions>;
   /** One `/sync` from `since`; none while he has no homeserver account. */
   sync: (since: string | undefined) => Promise<SyncAnswer | undefined>;
 }
@@ -128,6 +134,7 @@ export const chatSyncDepsNow = (): ChatSyncDeps => ({
     networkReachesOf(await readNetworkIntegrationReads(clock())),
   sources: messagingSources,
   stamp: CHAT_CHANGES_WRITTEN,
+  suggestions: () => startQuickSuggestions(suggestionSyncDepsNow()),
   sync: (since) => {
     const at = account();
     return at ? readSync(since, at) : Promise.resolve(undefined);
@@ -442,14 +449,15 @@ export function joinInvitedPortals(
 }
 
 /**
- * Each source's rows past its cursor as one `message` fact per chat moved, with its newest message. A source with no
- * cursor yet only records where it ends: history is no news.
+ * Each source's rows past its cursor as one `message` fact per chat moved, with its newest message; returns those chats'
+ * refs. A source with no cursor yet only records where it ends: history is no news.
  */
 export function changedPass(
   db: Database,
   deps: ChatSyncDeps,
   sources: readonly IndexedSource[]
 ) {
+  const moved: string[] = [];
   for (const s of sources) {
     const stored = cursorOf(db, s.name);
     // ponytail: a first pass drains every row's id once (CHANGED_SLICE at a time); a source end read if it's slow.
@@ -478,20 +486,22 @@ export function changedPass(
     recordChatChanges(db, deps, facts, () =>
       setCursor(db, s.name, JSON.stringify(to))
     );
+    moved.push(...facts.map((f) => f.chat));
   }
+  return moved;
 }
 
 /**
  * An in-place store moved (receipts, unread, edits, unsends rewrite its rows): its new rows (`changed`), then each
  * chat's fingerprint against the stored one. Its read points moved: `receipt`; else its text did: `edit` (an edit or an
- * unsend, both re-read). A chat with no stored fingerprint only records.
+ * unsend, both re-read). A chat with no stored fingerprint only records. Returns the chats that got messages.
  */
 export function inPlacePass(
   db: Database,
   deps: ChatSyncDeps,
   s: IndexedSource
 ) {
-  changedPass(db, deps, [s]);
+  const arrived = changedPass(db, deps, [s]);
   const prints = s.messaging.inPlace?.() ?? new Map<string, string>();
   const stored = new Map(
     db
@@ -506,7 +516,7 @@ export function inPlacePass(
   );
   const moved = [...prints].filter(([c, p]) => stored.get(c)?.print !== p);
   if (moved.length === 0) {
-    return;
+    return arrived;
   }
   const throughs = s.messaging.readThrough(moved.map(([c]) => c));
   const facts: Omit<ChatChangedFact, "at">[] = [];
@@ -534,6 +544,7 @@ export function inPlacePass(
       );
     }
   });
+  return arrived;
 }
 
 /** Each messaging source's network reach now; a source whose reach moved gets one `networkReach` fact. */
@@ -629,8 +640,9 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
     }
   })();
 
+  const suggestions = deps.suggestions();
   const changed = () => {
-    changedPass(db, deps, deps.sources());
+    suggestions.arrived(changedPass(db, deps, deps.sources()));
     indexSoon();
   };
   const stops = [
@@ -653,7 +665,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
               job: "chat-sync.in-place",
               ...f,
               run: () => {
-                inPlacePass(db, deps, s);
+                suggestions.arrived(inPlacePass(db, deps, s));
                 indexSoon();
               },
               statEveryMs: IN_PLACE_STAT_MS,
@@ -699,6 +711,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
   indexSoon();
   return () => {
     isStopped = true;
+    suggestions.stop();
     clearInterval(typing);
     clearInterval(readTyping);
     clearInterval(reaches);

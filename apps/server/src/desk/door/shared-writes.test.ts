@@ -40,8 +40,8 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     door: "595b3d331838b52f",
   },
   change_directory_entry: {
-    connector: "9d4befb350811695",
-    door: "88a9a27d5bb986c5",
+    connector: "e74e1e7beb6589f3",
+    door: "5a9879b99b277958",
   },
   change_registered_agent: {
     connector: "4ce9586a5ce4d30b",
@@ -54,7 +54,7 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "707b5e36b924e1dc",
     door: "2f9c6180c8e8ad48",
   },
-  request_decision: { connector: "a4d23ef216c6901e", door: "f147285682c27fe2" },
+  request_decision: { connector: "962a1550e7f6870e", door: "f147285682c27fe2" },
   tell_life: { connector: "8c1d8aa5ce2f9953", door: "3c34af3fbe1b025e" },
 };
 

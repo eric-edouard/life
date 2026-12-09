@@ -268,7 +268,9 @@ permission. Each tool's description says what it is for, within 600 characters (
   chats): `read_chat_list` (the chat list, `host/chat-list.ts`), `read_chat_page` (a chat page, `host/chat-page.ts`;
   each file, link image and sticker as a chat file token, `core/chat-file-token.ts`, served by `GET
   /chat-files/<token>?form=full|thumb|playable|lottie`, his token only, `host/http/chat-files-routes.ts`),
-  `read_message_versions`, `search_chat_messages` (the chat search index, his hidden messages never hits) and
+  `read_message_versions`, `search_chat_messages` (the chat search index, his hidden messages never hits),
+  `read_quick_suggestions` (quick suggestions, `host/quick-suggestions.ts`), `translate_text` (`host/translate-text.ts`),
+  `read_voice_note_words` (a voice note's timed words from the voice server) and
   `change_chat_marks` (Life-only chat marks through `changeChatMarks`, `host/chat-marks.ts`; a reversible write, each
   mark one action-log line naming the app).
 - `correct_memory`, `answer_decision` (a `same-person` merges two people) and `delete_from_memory` are annotated destructive so clients ask first. `change_todo_item` is not (a remove goes to

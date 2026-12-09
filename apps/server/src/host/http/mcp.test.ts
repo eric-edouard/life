@@ -158,6 +158,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "read_person_pictures(ids)",
     "read_places_visited(at,from,latitude,longitude,place,radiusM,to)",
     "read_processing_runs(cursor,limit,steps)",
+    "read_quick_suggestions(chat,pushId)",
     "read_registered_agents()",
     "read_resource_samples()",
     "read_spending(month)",
@@ -167,6 +168,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "search(from,query,to)",
     "search_chat_messages(before,chat,limit,q,sources)",
     "tell_life(asked,said)",
+    "translate_text(chat,into,text)",
   ]);
   // Clients see each tool's real schema, though `tool()` validates the arguments itself.
   const byName = (n: string) =>

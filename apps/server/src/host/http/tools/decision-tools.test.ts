@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 // biome-ignore lint/performance/noNamespaceImport: a test ticks the clock
 import * as clocks from "../../../core/clock";
 import { DAY, HOUR } from "../../../core/clock";
+import { writeJson } from "../../../core/files";
 import { OWNER_ASKER } from "../../../core/names";
+import { QUICK_SUGGESTIONS } from "../../../core/paths";
 import {
+  bubbleDigestsOf,
   DECISIONS,
   DECISIONS_VERSION,
 } from "../../../memory/decisions/agent-question-lines";
@@ -380,4 +384,42 @@ test("multi-bubble-remainder-never-resends: a bubble run stopped after 1 of 3 an
   });
   expect(remainder?.draft?.bubbles).toEqual(["On my way", "5 min"]);
   expectWire("answer_decision_stopped", answer, true);
+});
+
+test("a picked suggestion's typed card is stamped from Life's own file; once that is gone the ask is refused, never stamped from the phone's bubbles", async () => {
+  const name = "ab".repeat(16);
+  const id = `sug_${name}_0`;
+  const file = join(QUICK_SUGGESTIONS, `${name}.json`);
+  writeJson(file, {
+    at: SEEN_AT,
+    chat: `chat:whatsapp|${CHAT}`,
+    forMessage: SEEN,
+    styleDigest: "s1",
+    suggestions: [{ bubbles: ["On my way"], id, translations: null }],
+  });
+  try {
+    const picked = await call(
+      "request_decision",
+      { typed: { draft: typedDraft, fromSuggestion: id, seenUpTo: SEEN } },
+      PHONE
+    );
+    expect(picked.isError, picked.content[0]?.text).toBe(false);
+    const { ref } = JSON.parse(picked.content[0]?.text ?? "{}");
+    expect(readAll().get(ref)?.fromSuggestion).toEqual({
+      digest: bubbleDigestsOf(["On my way"]),
+      id,
+    });
+    rmSync(file);
+    const gone = await call(
+      "request_decision",
+      { typed: { draft: typedDraft, fromSuggestion: id, seenUpTo: SEEN } },
+      PHONE
+    );
+    expect(gone.isError).toBe(true);
+    expect(gone.content[0]?.text).toContain(
+      "Not asked: that suggestion is gone; read suggestions again"
+    );
+  } finally {
+    rmSync(file, { force: true });
+  }
 });

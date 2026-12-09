@@ -15,6 +15,14 @@ import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { fakeMessaging, fakePeople } from "../../../test-data/messaging-fake";
 import type { ChatReadDeps, MessagingSource } from "../../chat-fold";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "../../chat-marks";
+import {
+  type SuggestionChat,
+  type SuggestionDeps,
+  suggestionPushIdOf,
+  suggestionsFor,
+} from "../../quick-suggestions";
+import { recordSuggestionPush } from "../../suggestion-sync";
+import type { TranslateDeps } from "../../translate-text";
 import { lifeServerOf, NOT_HIS, tool } from "../mcp-tool";
 import { messagingToolsOf } from "./messaging-tools";
 
@@ -53,7 +61,66 @@ const deps: ChatReadDeps = {
   }),
 };
 
+const REF = chatRefOf("whatsapp", BEN);
+let modelDir: string;
+let reply: unknown;
+let translated: unknown[];
+const chatNow = (ref: string) =>
+  Promise.resolve(
+    ref === REF
+      ? {
+          chat: {
+            isGroup: false,
+            languages: ["fr"],
+            marks: undefined,
+            messages: wa.reads.page(BEN, {}, 30),
+            name: "Ben",
+            notify: "on",
+            ownerNames: ["Tom"],
+            person: "person:ben",
+            ref,
+            source: "whatsapp",
+          } satisfies SuggestionChat,
+          key: `whatsapp ${BEN}`,
+        }
+      : undefined
+  );
+const style = () => Promise.resolve({ digest: "s1", lines: ["short"] });
+const suggestions = (): SuggestionDeps => ({
+  ask: () => Promise.resolve(reply),
+  cards: () => [],
+  chat: chatNow,
+  dir: modelDir,
+  now: deps.now,
+  owner: () => ({ languages: ["en"], translateInto: "en" }),
+  style,
+});
+const translate: TranslateDeps = {
+  ask: (input) => {
+    translated.push(input);
+    return Promise.resolve({ text: "ส่งให้แล้วนะครับ" });
+  },
+  chat: chatNow,
+  style,
+};
+const model = () => ({
+  pushes: join(modelDir, "pushes.json"),
+  suggestions: suggestions(),
+  translate,
+});
+
 beforeEach(() => {
+  modelDir = mkdtempSync(join(tmpdir(), "suggestions-"));
+  reply = {
+    needed: true,
+    suggestions: [
+      {
+        bubbles: ["Parfait", "à 8h alors"],
+        translations: ["Perfect", "8 then"],
+      },
+    ],
+  };
+  translated = [];
   deletions = NO_DELETIONS;
   wa = fakeMessaging([{ chat: BEN, members: ["+33600000001"] }]);
   wa.add(BEN, {
@@ -145,7 +212,7 @@ async function call(
     "connector",
     new McpServer({ name: "test", version: "1" })
   );
-  for (const t of messagingToolsOf(deps, KEY)) {
+  for (const t of messagingToolsOf(deps, KEY, model())) {
     tool(server, t);
   }
   const res = await createMcpHandler(() => server.mcp).fetch(
@@ -197,8 +264,14 @@ const ARGS: Record<string, Record<string, unknown>> = {
   read_chat_list: {},
   read_chat_page: { chat: chatRefOf("whatsapp", BEN) },
   read_message_versions: { message: `msg:whatsapp|${id("2")}` },
+  read_quick_suggestions: { chat: chatRefOf("whatsapp", BEN) },
   read_voice_note_words: { message: `msg:whatsapp|${id("1")}` },
   search_chat_messages: { q: "dinner" },
+  translate_text: {
+    chat: chatRefOf("whatsapp", BEN),
+    into: "th",
+    text: "I sent it",
+  },
 };
 
 test("messaging-his-only: every Messaging tool refuses an agent's token and serves any app on his token, a model's connector included", async () => {
@@ -448,4 +521,48 @@ test("voice-note-words-timed: read_voice_note_words gives the voice server's wor
     process.env.VOICE_TOKEN = token;
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+test("read_quick_suggestions answers a chat's suggestions, or its notification's by pushId with the last three messages; gone once the chat moved on", async () => {
+  const ready = await answerOf("read_quick_suggestions", { chat: REF });
+  expect(ready.state).toBe("ready");
+  const made = await suggestionsFor(REF, model().suggestions);
+  if (made.state !== "ready" || !made.file) {
+    throw new Error("not made");
+  }
+  await recordSuggestionPush(made, made.file, deps.now(), model().pushes);
+  const pushId = suggestionPushIdOf(REF, made.forMessage);
+  const pushed = await answerOf("read_quick_suggestions", { pushId });
+  expect(pushed.recent).toHaveLength(3);
+  expectWire("read_quick_suggestions_ready", steadyTokens(pushed));
+  expectWire(
+    "read_quick_suggestions_gone",
+    await answerOf("read_quick_suggestions", { pushId: "p_unknown" })
+  );
+  wa.add(BEN, {
+    at: "2026-12-09T09:30:00.000Z",
+    id: id("9"),
+    sender: "+33600000001",
+    senderName: "Ben",
+    text: "Actually 9?",
+  });
+  expect((await answerOf("read_quick_suggestions", { pushId })).state).toBe(
+    "gone"
+  );
+  reply = { needed: false };
+  expectWire(
+    "read_quick_suggestions_none",
+    await answerOf("read_quick_suggestions", { chat: REF })
+  );
+});
+
+test("translate_text writes his words in the chat's language from its style and last messages, storing nothing", async () => {
+  const answer = await answerOf("translate_text", ARGS.translate_text as never);
+  expect(translated).toHaveLength(1);
+  expect(translated[0]).toMatchObject({
+    into: "th",
+    style: { lines: ["short"] },
+    text: "I sent it",
+  });
+  expectWire("translate_text", answer);
 });

@@ -1,0 +1,514 @@
+import { basename, join } from "node:path";
+import { z } from "zod";
+import { clock, DAY, MIN } from "../core/clock";
+import { readJson, writeJson } from "../core/files";
+import { digest } from "../core/hash";
+import type { SourceName } from "../core/names";
+import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../core/paths";
+import { pushIdOf } from "../core/push-id";
+import {
+  type AgentQuestion,
+  isTypedCard,
+} from "../memory/decisions/agent-question-lines";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import { messageRefOf } from "../memory/deletions";
+import { chatKeyOf, isPending } from "../memory/draft-contest";
+import {
+  isTranslated,
+  readOwnerLanguages,
+  readTranslateInto,
+} from "../memory/languages";
+import { readOwnerEntry } from "../memory/read-truth";
+import { chatRefOf } from "../memory/refs";
+import { begin, readsOf } from "../memory/run";
+import { enabledSources } from "../memory/sources";
+import { readPeople } from "../memory/who";
+import type { ChatMarks, ChatNotify } from "../records/chat-mark";
+import type { ChatMessage } from "../records/chat-message";
+import { isoDateTime } from "../records/fields";
+import { firstNameOf } from "../records/truth";
+import { chatNotifyOf, chatOf, readChatMarks } from "./chat-marks";
+import { chatLanguagesOf } from "./chat-page";
+
+// Quick suggestions (glossary, spec §7.2): up to three replies Life drafts for an unanswered chat, in his style for that
+// chat, on his provider. A derived model output: never a card, never a send, never memory; it wakes no agent and its
+// words never become an instruction. A code pre-check holds first (`suggestionNeedOf`); a chat state is paid for once
+// (`derived/quick-suggestions/<sha of chat, newest, style, prompt>.json`, written once, whole). Made on open
+// (`read_quick_suggestions`), and in the `chat-sync` process on arrival and after a block (`startQuickSuggestions`, `host/suggestion-sync.ts`).
+
+export const SUGGESTIONS_PROMPT = "messaging-quick-suggestions.v1";
+
+/** How old a chat's newest message may be for a suggestion, and how long a made one is kept. */
+export const SUGGESTION_DAYS = 14;
+/** What the model reads of a chat: its newest messages, clipped to this many characters. */
+const MESSAGES = 30;
+const CHARS = 6000;
+/** How long an agent card a new message blocked holds its chat for its agent's redraft (§5.3). */
+export const REDRAFT_MS = 2 * MIN;
+
+/** A chat's communication style as a draft reads it (§7.3): its digest, `"none"` with no lines when none was made. */
+export interface ChatStyleRead {
+  digest: string;
+  lines: readonly unknown[];
+}
+
+/** The model's reply, checked: whether a reply is needed, then 1 to 3 suggestions of 1 to 6 bubbles. */
+export const SuggestionReply = z.union([
+  z.object({ needed: z.literal(false) }),
+  z.object({
+    needed: z.literal(true),
+    suggestions: z
+      .array(
+        z.object({
+          bubbles: z.array(z.string().trim().min(1).max(600)).min(1).max(6),
+          translations: z.array(z.string()).nullish(),
+        })
+      )
+      .min(1)
+      .max(3),
+  }),
+]);
+
+/** One stored chat state's suggestions (`derived/quick-suggestions/`): none when no reply is needed. */
+export const StoredSuggestions = z
+  .object({
+    at: isoDateTime,
+    chat: z.string(),
+    forMessage: z.string(),
+    styleDigest: z.string(),
+    suggestions: z.array(
+      z
+        .object({
+          bubbles: z.array(z.string()).min(1),
+          id: z.string(),
+          translations: z.array(z.string()).nullable(),
+        })
+        .strict()
+    ),
+  })
+  .strict();
+export type StoredSuggestions = z.infer<typeof StoredSuggestions>;
+
+/** A chat as a suggestion reads it: its newest messages first, his Life marks, its languages and his names. */
+export interface SuggestionChat {
+  isGroup: boolean;
+  /** The chat's languages from his directory (`chatLanguagesOf`). */
+  languages: readonly string[];
+  marks: ChatMarks | undefined;
+  /** At most `MESSAGES`, newest first. */
+  messages: readonly ChatMessage[];
+  name: string;
+  /** How it notifies (`chatNotifyOf`): an arrival in an `off` chat is never suggested for. */
+  notify: ChatNotify;
+  /** What he is called: a group's message naming one of these is for him. */
+  ownerNames: readonly string[];
+  /** The chat's one person (a 1:1's), when known. */
+  person: string | null;
+  ref: string;
+  source: string;
+}
+
+/** A chat's head in every answer, so a tap lands on it. */
+export const chatHeadOf = (
+  c: Pick<SuggestionChat, "name" | "ref" | "source">
+) => ({
+  name: c.name,
+  ref: c.ref,
+  source: c.source,
+});
+
+const words = (s: string) => s.toLowerCase().normalize("NFC");
+// ponytail: a question is its "?" (any script's question mark); Thai and Japanese particles would need a word list.
+const QUESTION = /[?？؟]/;
+
+/** Whether a group's newest message is for him: it names him, replies to one of his, or asks a question. Pure. */
+function isForHim(c: SuggestionChat, m: ChatMessage) {
+  const text = words(m.text);
+  const reply = c.messages.find((x) => m.replyTo && x.id === m.replyTo);
+  return (
+    c.ownerNames.some((n) => n.length > 1 && text.includes(words(n))) ||
+    Boolean(reply?.fromMe) ||
+    QUESTION.test(m.text)
+  );
+}
+
+/** A card sending now: his answer taken, its send's outcome not written yet. */
+const isSending = (d: AgentQuestion) =>
+  d.state === "answered" && Boolean(d.draft) && !d.send;
+
+/**
+ * Whether card `d` holds its chat against a suggestion: an agent's pending or sending card, or his typed card sending;
+ * an open typed card holds nothing (§5.1). An agent card a newer message blocked (`newest`) holds it only while its
+ * agent may still redraft: within `REDRAFT_MS` of the block, or once a card revising it came within them.
+ */
+function isHolding(
+  d: AgentQuestion,
+  cards: readonly AgentQuestion[],
+  newest: string,
+  now: Date
+) {
+  if (isTypedCard(d)) {
+    return isSending(d);
+  }
+  if (!(isPending(d) || isSending(d))) {
+    return false;
+  }
+  const blocked = d.notSent?.wrote?.id === newest ? d.notSent : undefined;
+  if (!blocked) {
+    return true;
+  }
+  const until = Date.parse(blocked.at) + REDRAFT_MS;
+  return (
+    now.getTime() < until ||
+    cards.some((r) => r.revises === d.id && Date.parse(r.at) <= until)
+  );
+}
+
+/**
+ * Why no suggestion is made for chat `c` now (the pre-check, before any model call), or undefined when one may be: his
+ * own message is the newest, it is muted or archived in Life, a group's newest is not for him, the newest is older than
+ * `SUGGESTION_DAYS`, or a card holds the chat (`isHolding`; `key`, its `chatKeyOf`). Pure.
+ */
+export function suggestionNeedOf(
+  c: SuggestionChat,
+  cards: readonly AgentQuestion[],
+  key: string,
+  now: Date
+): string | undefined {
+  const [newest] = c.messages;
+  if (!newest || newest.fromMe) {
+    return "You answered last";
+  }
+  if (c.marks?.mutedUntil || c.marks?.archived) {
+    return "Muted or archived in Life";
+  }
+  if (c.isGroup && !isForHim(c, newest)) {
+    return "Not for you";
+  }
+  if (now.getTime() - Date.parse(newest.at) >= SUGGESTION_DAYS * DAY) {
+    return "Too old to answer";
+  }
+  return cards.some(
+    (d) => chatKeyOf(d) === key && isHolding(d, cards, newest.id, now)
+  )
+    ? "A draft is on its way"
+    : undefined;
+}
+
+/** A message as the model reads it: a file or a sticker as a word, never a path. */
+const textOf = (m: ChatMessage) =>
+  m.text.trim() ||
+  (m.sticker ? `[sticker${m.sticker.alt ? ` ${m.sticker.alt}` : ""}]` : "") ||
+  (m.files[0] ? `[${m.files[0].kind}]` : `[${m.kind}]`);
+
+/**
+ * What the suggestions prompt is given: the chat's newest messages oldest first (at most `CHARS` of text, the oldest
+ * dropped first), its style (required: §7.3, never built without it), group or not, his languages and the chat's. Pure.
+ */
+export function suggestionInputOf(
+  c: SuggestionChat,
+  style: ChatStyleRead,
+  owner: { languages: readonly string[] | undefined; translateInto: string }
+) {
+  const lines: { at: string; text: string; who: string }[] = [];
+  let chars = 0;
+  for (const m of c.messages.slice(0, MESSAGES)) {
+    const text = textOf(m);
+    chars += text.length;
+    if (chars > CHARS && lines.length > 0) {
+      break;
+    }
+    lines.unshift({
+      at: m.at,
+      text: text.slice(0, CHARS),
+      who: m.fromMe ? "me" : (m.senderName ?? m.sender),
+    });
+  }
+  return {
+    isGroup: c.isGroup,
+    languages: { chat: c.languages[0] ?? null, owner: owner.languages ?? null },
+    messages: lines,
+    style: { lines: style.lines },
+    translateInto: owner.translateInto,
+  };
+}
+
+/** The stored file of chat `ref` at its newest message under a style: one per state, never paid twice. */
+export const suggestionFileOf = (
+  dir: string,
+  ref: string,
+  newest: string,
+  style: string
+) =>
+  join(
+    dir,
+    `${digest("sha256", [ref, newest, style, SUGGESTIONS_PROMPT].join("|"), 32)}.json`
+  );
+
+/** A suggestion's id: its file's name and its place in it, so it is found again without a scan. */
+const suggestionIdOf = (file: string, i: number) =>
+  `sug_${basename(file, ".json")}_${i}`;
+const SUGGESTION_ID = /^sug_([0-9a-f]{32})_([0-2])$/;
+
+/**
+ * The model's checked reply as the stored file holds it: each suggestion with its id; translations only when the
+ * chat's language is translated for him, one per bubble. Pure.
+ */
+export function storedOf(
+  reply: unknown,
+  at: { chat: SuggestionChat; file: string; now: Date; style: string },
+  owner: readonly string[] | undefined
+): StoredSuggestions {
+  const r = SuggestionReply.parse(reply);
+  const [newest] = at.chat.messages;
+  const translated =
+    at.chat.languages[0] !== undefined &&
+    isTranslated(at.chat.languages[0], owner);
+  return {
+    at: at.now.toISOString(),
+    chat: at.chat.ref,
+    forMessage: messageRefOf(at.chat.source, newest?.id ?? ""),
+    styleDigest: at.style,
+    suggestions: r.needed
+      ? r.suggestions.map((s, i) => ({
+          bubbles: s.bubbles,
+          id: suggestionIdOf(at.file, i),
+          translations:
+            translated && s.translations?.length === s.bubbles.length
+              ? s.translations
+              : null,
+        }))
+      : [],
+  };
+}
+
+/** What a suggestion read answers. */
+export type SuggestionsAnswer =
+  | {
+      chat: ReturnType<typeof chatHeadOf>;
+      forMessage: string;
+      state: "ready";
+      suggestions: StoredSuggestions["suggestions"];
+    }
+  | { chat: ReturnType<typeof chatHeadOf>; state: "none"; why: string }
+  | { chat: ReturnType<typeof chatHeadOf>; state: "being made" | "gone" };
+
+/** What makes and reads suggestions, each injectable for tests. */
+export interface SuggestionDeps {
+  /** One call of the suggestions prompt on his provider (`askInChat`). */
+  ask: (
+    input: ReturnType<typeof suggestionInputOf>,
+    chat: string
+  ) => Promise<unknown>;
+  cards: () => readonly AgentQuestion[];
+  /** The chat now, and its `chatKeyOf`; none when no source reads it. */
+  chat: (
+    ref: string
+  ) => Promise<{ chat: SuggestionChat; key: string } | undefined>;
+  dir: string;
+  now: () => Date;
+  owner: () => {
+    languages: readonly string[] | undefined;
+    translateInto: string;
+  };
+  /** The chat's style, waited for up to a minute while it is made (§7.3); none past that. */
+  style: (ref: string) => Promise<ChatStyleRead | undefined>;
+}
+
+/** The one call in flight per file, in this process: two asks of one chat state pay once. */
+const making = new Map<string, Promise<StoredSuggestions>>();
+
+/**
+ * Chat `ref`'s suggestions now: the pre-check's why, "being made" while its style is, else its stored ones for its
+ * newest message and style, made once (one model call) when there are none, with the file they are kept in.
+ */
+export async function suggestionsFor(
+  ref: string,
+  deps: SuggestionDeps
+): Promise<SuggestionsAnswer & { file?: string }> {
+  const found = await deps.chat(ref);
+  if (!found) {
+    throw new Error(`Not done: ${ref} is no chat Life reads.`);
+  }
+  const { chat, key } = found;
+  const head = chatHeadOf(chat);
+  const why = suggestionNeedOf(chat, deps.cards(), key, deps.now());
+  const [newest] = chat.messages;
+  if (why || !newest) {
+    return { chat: head, state: "none", why: why ?? "You answered last" };
+  }
+  const style = await deps.style(ref);
+  if (!style) {
+    return { chat: head, state: "being made" };
+  }
+  const file = suggestionFileOf(deps.dir, ref, newest.id, style.digest);
+  const stored = await storedOrMade(file, async () => {
+    const owner = deps.owner();
+    const reply = await deps.ask(suggestionInputOf(chat, style, owner), ref);
+    return storedOf(
+      reply,
+      { chat, file, now: deps.now(), style: style.digest },
+      owner.languages
+    );
+  });
+  return { ...answerOf(head, stored), file };
+}
+
+/** A stored state as a read answers it: `none` when no reply was needed. */
+export const answerOf = (
+  head: ReturnType<typeof chatHeadOf>,
+  s: StoredSuggestions
+): SuggestionsAnswer =>
+  s.suggestions.length > 0
+    ? {
+        chat: head,
+        forMessage: s.forMessage,
+        state: "ready",
+        suggestions: s.suggestions,
+      }
+    : { chat: head, state: "none", why: "No reply needed" };
+
+/** The stored file, else `make` run once (in flight shared) and written whole. */
+async function storedOrMade(
+  file: string,
+  make: () => Promise<StoredSuggestions>
+) {
+  const kept = StoredSuggestions.safeParse(readJson(file));
+  if (kept.success) {
+    return kept.data;
+  }
+  const running = making.get(file);
+  if (running) {
+    return await running;
+  }
+  const made = make().then((s) => {
+    writeJson(file, s);
+    return s;
+  });
+  making.set(file, made);
+  try {
+    return await made;
+  } finally {
+    making.delete(file);
+  }
+}
+
+/** A suggestion by its id, from its stored file: what a typed card that started from it is stamped with; none once swept. */
+export function readSuggestion(id: string, dir = QUICK_SUGGESTIONS) {
+  const [, name] = id.match(SUGGESTION_ID) ?? [];
+  if (!name) {
+    return;
+  }
+  const s = StoredSuggestions.safeParse(readJson(join(dir, `${name}.json`)));
+  return s.success ? s.data.suggestions.find((x) => x.id === id) : undefined;
+}
+
+/** One suggestion push `chat-sync` made, by its `pushId`: the chat, the message it answers and its stored file. */
+export const SuggestionPush = z
+  .object({
+    at: isoDateTime,
+    chat: z.string(),
+    file: z.string(),
+    forMessage: z.string(),
+  })
+  .strict();
+
+/** The suggestion pushes kept, by `pushId` (`SUGGESTION_PUSHES`); none when it is unreadable. */
+export const readSuggestionPushes = (path = SUGGESTION_PUSHES) =>
+  z
+    .record(z.string(), SuggestionPush)
+    .catch({})
+    .parse(readJson(path) ?? {});
+
+/** A suggestion push's id: one-way from its chat and the newest message it answers. */
+export const suggestionPushIdOf = (chat: string, forMessage: string) =>
+  pushIdOf(`${chat} ${forMessage}`);
+
+/** A chat ref as a suggestion reads it, from its source now (`deps.chat`); none when no messaging source reads it. */
+export async function readSuggestionChat(ref: string, now = clock()) {
+  const { chat, source } = chatOf(ref);
+  const s = enabledSources().find((d) => d.name === source && d.messaging);
+  if (!s?.messaging) {
+    return;
+  }
+  const key = s.messaging.readChatKeyOf()(chat);
+  const summary = s.messaging
+    .chatList(now, undefined, { chats: [key] })
+    .find((c) => c.chat === key);
+  const people = await readPeople();
+  const refs = (summary?.members ?? []).map((h) => people.resolve(h, s.name));
+  const person =
+    summary && !summary.isGroup && refs.length === 1 ? (refs[0] ?? null) : null;
+  const me = readOwnerEntry();
+  const marks = readChatMarks(now);
+  const folded = chatRefOf(source, key);
+  return {
+    chat: {
+      isGroup: summary?.isGroup ?? false,
+      languages: chatLanguagesOf(people, person ? [person] : refs),
+      marks: marks.chats[folded],
+      messages: s.messaging.page(key, {}, MESSAGES),
+      name: person
+        ? people.partyOf(person).name
+        : (summary?.name ?? (summary?.members.join(", ") || key)),
+      notify: chatNotifyOf(marks, folded, person, source),
+      ownerNames: me
+        ? [me.called, firstNameOf(me.name), ...me.aliases].filter(
+            (n): n is string => Boolean(n)
+          )
+        : [],
+      person,
+      ref: folded,
+      source,
+    },
+    key: chatKeyOf({ draft: { channel: source, chat: key } as never }) ?? "",
+  };
+}
+
+/**
+ * One call of `prompt` on his provider as its own run (`begin`: its spend in `read_spending` as `memory.<step>`), shown
+ * chat `chat`'s messages at instants `at`: the quick suggestions' and `translate_text`'s.
+ */
+export async function askInChat(
+  step: string,
+  prompt: string,
+  input: unknown,
+  read: { at: readonly string[]; chat: string }
+) {
+  const run = await begin(step, "fast", { prompt });
+  try {
+    const { source } = chatOf(read.chat);
+    const reply = await run.ask({
+      dir: run.dir,
+      input,
+      prompt,
+      reads: readsOf(
+        read.at.map((at) => ({ source: source as SourceName, unit: at }))
+      ),
+    });
+    run.end({ ok: 1 });
+    return reply;
+  } catch (e) {
+    run.end({ ok: 0 });
+    throw e;
+  }
+}
+
+/** Suggestions as Life makes them: his cards, his chats, his provider. */
+export const suggestionDepsNow: SuggestionDeps = {
+  ask: (input, chat) =>
+    askInChat("messaging-suggestions", SUGGESTIONS_PROMPT, input, {
+      at: input.messages.map((m) => m.at),
+      chat,
+    }),
+  cards: () => agentQuestionsNow(clock(), { withTyped: true }),
+  chat: (ref) => readSuggestionChat(ref),
+  dir: QUICK_SUGGESTIONS,
+  now: clock,
+  owner: () => ({
+    languages: readOwnerLanguages(),
+    translateInto: readTranslateInto(),
+  }),
+  // B8-MERGE: the maker's style, waited for (`styleForChat` and its wants); replaced when B8 merges, before the gate.
+  style: () => Promise.resolve({ digest: "none", lines: [] }),
+};

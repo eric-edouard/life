@@ -65,7 +65,10 @@ the reads-only connector, complaints, the nightly, pushes, the CLI) never hold i
 with a model (his Claude or ChatGPT) passes it to that model's provider. Life never pays: he does, in his bank's app.
 One exception (his ask of 8 Dec 2026): Messaging reads show his messages as their app does, unredacted, to his token
 only, so also to the provider of a model app on his token (see "What leaves the Mac"). Model calls on them
-(suggestions, translation, chat styles) take the same path as every other model call.
+(suggestions, translation, chat styles) take the same path as every other model call: quick suggestions read a chat's
+last 30 messages and its style, when he opens a chat he hasn't answered or one gets a message no agent wakes for (off:
+mute the chat or set its notifications off); `translate_text`, his words, the chat's last 10 messages and its style,
+on his tap of Better wording only.
 
 ## Agents
 
@@ -254,7 +257,7 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
   agents get. An agent of his own Life that finds a token elsewhere (a skill, an MCP server, 1Password) is held only
   by its brief.
 - His chats in Messaging (`read_chat_list`, `read_chat_page`, `read_message_versions`, `search_chat_messages`,
-  `/chat-files`, chat pictures, voice-note timings): to his apps on his token only, never a paired agent: his phone over
+  `read_quick_suggestions`, `translate_text`, `/chat-files`, chat pictures, voice-note timings: `read_voice_note_words`): to his apps on his token only, never a paired agent: his phone over
   the Mac link (end to end encrypted), and any app on his token that is a chat with a model (his Claude or ChatGPT
   connector), which passes what it reads, unredacted, to that model's provider, as for the IBAN above. Off: don't
   connect that app, or remove its sign-in. Nothing is kept on the phone's disk (his ask of 8 Dec 2026): text, images

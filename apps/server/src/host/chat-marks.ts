@@ -11,6 +11,7 @@ import {
   type ChatMarks,
   type ChatMarksChange,
   ChatMarksFile,
+  type ChatNotify,
   ChatReadThroughFile,
   HIDDEN_MAX,
 } from "../records/chat-mark";
@@ -165,6 +166,28 @@ export function readChatMarks(now = clock(), messaging = messagingNow) {
   );
   return { ...file, chats };
 }
+
+/**
+ * How a chat notifies now (spec §8.2): `off` while Life mutes it (`readChatMarks` drops a lapsed mute), else its own
+ * notify, its person's, its network's, else `on`. Pure.
+ */
+export const chatNotifyOf = (
+  marks: Pick<ChatMarksFile, "chats" | "people" | "sources">,
+  ref: string,
+  person: string | null,
+  source: string
+): ChatNotify => {
+  const chat = marks.chats[ref];
+  if (chat?.mutedUntil) {
+    return "off";
+  }
+  return (
+    chat?.notify ??
+    (person ? marks.people[person]?.notify : undefined) ??
+    marks.sources[source as keyof ChatMarksFile["sources"]]?.notify ??
+    "on"
+  );
+};
 
 /** Where Life read each chat through, under its chat ref as its source names it now; two stored keys of one chat take the later. */
 export function readChatReadThrough(messaging = messagingNow) {

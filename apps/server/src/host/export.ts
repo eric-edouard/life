@@ -27,6 +27,8 @@ import {
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
   PROJECT_WORK_FOLDERS,
+  QUICK_SUGGESTIONS,
+  SUGGESTION_PUSHES,
 } from "../core/paths";
 import { slashed } from "../core/platform";
 import { execOk } from "../core/proc";
@@ -59,7 +61,7 @@ export const FORMAT = 1;
 export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
 
 /**
- * In Life's state but never exported: rebuilt (the index, passages, vectors, the exchange counts, the mentions, the recorded days, the chat search index, the chat files' cache, `chat-sync`'s changes and their stamp), the watcher's store (copied whole on its own) and the
+ * In Life's state but never exported: rebuilt (the index, passages, vectors, the exchange counts, the mentions, the recorded days, the chat search index, the chat files' cache, `chat-sync`'s changes and their stamp, the quick suggestions and their pushes), the watcher's store (copied whole on its own) and the
  * secrets.
  */
 const KEPT_OUT = [
@@ -74,6 +76,8 @@ const KEPT_OUT = [
   CHAT_FILES,
   CHAT_CHANGES,
   CHAT_CHANGES_WRITTEN,
+  QUICK_SUGGESTIONS,
+  SUGGESTION_PUSHES,
   ...Object.values(SECRETS),
   ...Object.values(SECRET_DIRS),
 ].map((p) => pathIn(LIFE_STATE_DIR, p));

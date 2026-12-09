@@ -362,6 +362,8 @@ export function requestDecision(
 
 interface Held {
   claim: Claim;
+  /** His typed card's quick suggestion, stamped from Life's own file (`Asked.fromSuggestion`). */
+  fromSuggestion: NonNullable<Asked["fromSuggestion"]>;
   /** The ids of his instructions in force on the card (`instructionsFor`), kept on its `asked` line. */
   instructions: string[];
   prefer?: string;
@@ -415,6 +417,7 @@ async function askCard(
   readChat: typeof resolveDraft,
   {
     claim = (_subject, _matter, _id, _replacing, write) => write({}),
+    fromSuggestion,
     instructions = [],
     prefer,
     seen,
@@ -494,6 +497,7 @@ async function askCard(
         ...(subject ? { subject } : {}),
         ...(typed ? { origin: "typed" as const } : {}),
         ...(seenUpTo ? { seenUpTo } : {}),
+        ...(fromSuggestion ? { fromSuggestion } : {}),
         asker,
         at,
         // In UTC, so deadlines sort as strings (`decisionsOf`).

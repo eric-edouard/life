@@ -305,6 +305,9 @@ outside the lock, schemaVersion 3, by `kind`:
 - `send-started` (`sendOnAnswer`, since 9 Dec 2026: one send per chat): `id`, `at`, written when his answered send's turn
   in its chat came, just before it goes; its limit counts from it. An answered send without one waits its turn behind
   the send ahead in its chat; past that one's end with none, nothing of it went (`not sent:`, worked out when read).
+- `fromSuggestion` on a typed card's `asked` line (since 9 Dec 2026): `{id, digest}`, the quick suggestion his composer
+  started from and each of its bubbles' sha256 (16 hex, space-separated, `bubbleDigestsOf`), stamped from Life's own
+  file at ask; a remainder or hand-edit copy drops it.
 - `seenUpTo` and `since` on an `asked` line (since 9 Dec 2026): a send cursor, `{at, id, sameSecond}`: his typed card's
   newest message his page showed, and a hand-edit copy's or remainder's carried cursor (a remainder's: the second that
   stopped its original). A remainder card's `asked` line has `remainderOf`, the card whose bubbles stopped, and a silent

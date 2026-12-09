@@ -9,7 +9,7 @@ import { partsIn } from "@life/server/src/models/prompt-parts";
 
 export const PROMPTS_DOC = "docs/prompts.md";
 
-/** The groups in the order the page shows them: memory first, then agents, each with its subgroups. */
+/** The groups in the order the page shows them: memory first, then agents, then Messaging, each with its subgroups. */
 const GROUPS = [
   {
     group: "Memory",
@@ -24,6 +24,7 @@ const GROUPS = [
     ],
   },
   { group: "Agents", subgroups: ["Briefs", "Cards"] },
+  { group: "Messaging", subgroups: ["Replies"] },
 ] as const;
 type Subgroup = (typeof GROUPS)[number]["subgroups"][number];
 
@@ -271,6 +272,18 @@ export const CATALOG: Record<string, Entry> = {
       "Input: the files (id, name, type, pages), each image attached (a scanned PDF: its first pages).",
     subgroup: "Files and photos",
     when: "By day on arrival (`describeFilesOnArrival`), at night for recent files (`gather`), and in an Instagram import.",
+  },
+  "messaging-quick-suggestions": {
+    input:
+      "Input: the chat's last 30 messages oldest first (at most 6000 characters), its communication style, group or not, the chat's language and his, the language translations go into.",
+    subgroup: "Replies",
+    when: "When he opens a chat he has not answered (`read_quick_suggestions`), and in `chat-sync` on an arrival no agent wakes for or after a card's send was blocked (`host/suggestion-sync.ts`); once per chat state, after the code pre-check (`suggestionNeedOf`, `host/quick-suggestions.ts`).",
+  },
+  "messaging-translate": {
+    input:
+      "Input: his text, the target language, the chat's communication style and its last 10 messages oldest first.",
+    subgroup: "Replies",
+    when: "On his tap of Better wording in a chat's composer (`translate_text`, `host/translate-text.ts`).",
   },
   "photo-description": {
     frame: "local",

@@ -1,0 +1,9 @@
+{
+  "chat": {
+    "name": "Ben",
+    "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+    "source": "whatsapp"
+  },
+  "state": "none",
+  "why": "No reply needed"
+}

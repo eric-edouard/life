@@ -137,6 +137,21 @@ export function openWatchesOf(
   });
 }
 
+/**
+ * Whether an open matter's watch would wake its agent for `x` now (`openWatchesOf`; a matter he holds wakes no agent):
+ * Life's quick suggestions skip such a chat, its agent drafts.
+ */
+export const isWatchedByMatter = (
+  x: Matchable,
+  people: People,
+  now = clock()
+) =>
+  openWatchesOf(
+    readOpenMattersIndexed(deletionsNow(), MATTER_LOG, MATTER_INDEX),
+    people,
+    readIsDirect(now)
+  ).some((w) => !w.isOwnerHeld && w.isMatch(x));
+
 /** An event as a watch sees it: what a filter tests, the source it would cite, and when it happened (a payment booked
  * without an instant: its day alone, `when`). */
 export interface WaitEvent {

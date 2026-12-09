@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
+import { digest } from "../../core/hash";
 import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
 import { isoDateTime } from "../../records/fields";
@@ -30,6 +31,11 @@ export const Asked = Ask.extend({
   draft: StoredDraft.optional(),
   /** Suggested next asks, written by cards before 3 Dec 2026 and never shown: kept so those lines parse, never read. */
   follow: z.array(z.string()).optional(),
+  /** His typed card's: the quick suggestion his composer started from, its id and its bubbles' digests (`bubbleDigestsOf`), stamped at ask from Life's own file, so his style never learns its words. */
+  fromSuggestion: z
+    .object({ digest: z.string().min(1), id: z.string().min(1) })
+    .strict()
+    .optional(),
   id: AgentQuestionId,
   /** The ids of his instructions in force on it when asked (`instructionsFor`), the desk's; cards before it, or with none, have none. */
   instructions: z.array(z.string().regex(/^ins_[0-9a-f]{12}$/)).optional(),
@@ -281,17 +287,22 @@ export const Stored = z.union([Line, Historical]);
 
 export type Asked = z.infer<typeof Asked>;
 
-/** The fields a card's copy (a hand edit's, a remainder's) never takes from it: its contest, merge, old drafts, its draft and cursors, which the copy sets. */
+/** Bubbles as `fromSuggestion.digest` holds them: each bubble's sha256 (16 hex), space-separated, so a bubble sent unchanged is told per bubble. */
+export const bubbleDigestsOf = (bubbles: readonly string[]) =>
+  bubbles.map((b) => digest("sha256", b, 16)).join(" ");
+
+/** The fields a card's copy (a hand edit's, a remainder's) never takes from it: its contest, merge, old drafts, its draft, cursors and suggestion, which the copy sets. */
 const NOT_COPIED = new Set([
   "contests",
   "draft",
   "drafts",
+  "fromSuggestion",
   "merges",
   "revises",
   "seenUpTo",
   "since",
 ]);
-/** Card `d`'s own `asked` fields a copy of it keeps (never its contest, merge, old drafts or cursors): the copy sets the rest. */
+/** Card `d`'s own `asked` fields a copy of it keeps (never its contest, merge, old drafts, cursors or suggestion): the copy sets the rest. */
 export const askedCopyOf = (d: object) =>
   Object.fromEntries(
     Object.entries(d).filter(([k]) => k in Asked.shape && !NOT_COPIED.has(k))
