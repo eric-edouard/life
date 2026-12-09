@@ -72,20 +72,49 @@ import Testing
 
 /// Regression case: settings-page-removals-confirm.
 @Test func structuredPageRemovalsConfirm() throws {
-    let list = try JSONDecoder().decode(
-        Setting.self,
-        from: Data(
-            #"{"key":"payments.payWith","label":"Pay with","section":"general","control":{"kind":"page"},"value":["card","cash"],"default":null,"isChanged":true,"rules":[]}"#
-                .utf8))
-    #expect(list.destructiveChange(to: .list([.string("card")])) == .remove("cash"))
+    func page(_ key: String, _ value: SettingValue) throws -> Setting {
+        let json = String(decoding: try JSONEncoder().encode(value), as: UTF8.self)
+        return try JSONDecoder().decode(
+            Setting.self,
+            from: Data(
+                #"{"key":"\#(key)","label":"Page","section":"general","control":{"kind":"page"},"value":\#(json),"default":null,"isChanged":true,"rules":[]}"#
+                    .utf8))
+    }
+    func payment(_ name: String, currency: String, payer: String? = nil) -> SettingValue {
+        var parts: [String: SettingValue] = [
+            "app": .record(["name": .string(name), "url": .string("https://app.example.test")]),
+            "currency": .string(currency),
+        ]
+        if let payer { parts["payer"] = .string(payer) }
+        return .record(parts)
+    }
+    let first = payment("Card app", currency: "USD", payer: "person:someone")
+    let second = payment("Bank app", currency: "EUR")
+    let list = try page("payments.payWith", .list([first, second]))
+    #expect(!list.needsConfirm(to: .list([payment("Card app", currency: "EUR", payer: "person:someone"), second])))
+    #expect(!list.needsConfirm(to: .list([second, first])))
+    #expect(list.needsConfirm(to: .list([first])))
     #expect(list.destructiveChange(to: .list([])) == .reset)
-    #expect(list.destructiveChange(to: .list([.string("card"), .string("cash"), .string("transfer")])) == nil)
-    let map = try JSONDecoder().decode(
-        Setting.self,
-        from: Data(
-            #"{"key":"deviceNames","label":"Device names","section":"general","control":{"kind":"page"},"value":{"a":"Phone","b":"Tablet"},"default":null,"isChanged":true,"rules":[]}"#
-                .utf8))
+    #expect(list.needsConfirm(to: .list([payment("Card app", currency: "USD"), second])))
+    #expect(!list.needsConfirm(to: .list([first, second, payment("Wallet app", currency: "GBP")])))
+
+    let runtime = try page(
+        "desk.runtimes", .record(["codex": .record(["model": .string("model-a"), "effort": .string("low")])]))
+    #expect(
+        runtime.destructiveChange(to: .record(["codex": .record(["model": .string("model-a")])]))
+            == .remove("codex.effort"))
+    #expect(
+        !runtime.needsConfirm(to: .record(["codex": .record(["model": .string("model-b"), "effort": .string("low")])])))
+    #expect(runtime.destructiveChange(to: .record([:])) == .reset)
+    let seat = try page(
+        "desk.t3Seat",
+        .record([
+            "provider": .string("codex"), "model": .string("model-a"), "options": .record(["effort": .string("low")]),
+        ]))
+    #expect(
+        seat.destructiveChange(to: .record(["provider": .string("codex"), "model": .string("model-a")]))
+            == .remove("options"))
+    let map = try page("deviceNames", .record(["a": .string("Phone"), "b": .string("Tablet")]))
     #expect(map.destructiveChange(to: .record(["a": .string("Phone")])) == .remove("b"))
     #expect(map.destructiveChange(to: .record([:])) == .reset)
-    #expect(map.destructiveChange(to: .record(["a": .string("New phone"), "b": .string("Tablet")])) == nil)
 }

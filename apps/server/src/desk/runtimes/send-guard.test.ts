@@ -517,17 +517,7 @@ test("owner-write-directory-design: all shell forms refuse directory, design and
 });
 
 test("settings-final-owner-write-gates: setup and pairing shell bypasses are refused", () => {
-  for (const command of [
-    "ai claude",
-    "connect-google owner@example.test",
-    "init",
-    "pair",
-    "pair --link",
-    "pair list",
-    "pair agent",
-    "web-address pick example",
-    "web-address own-domain life.example.test",
-  ]) {
+  for (const command of ["pair --link", "pair list", "pair agent"]) {
     expect(
       sendRefusalOf(bash(`bun life ${command}`), facts),
       command

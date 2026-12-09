@@ -60,9 +60,7 @@ struct HowLifeHandles: View {
                             let request = modes.pick(picked, on: "matter:\(matter)", replacing: current)
                         else { return }
                         door.record(
-                            request,
-                            message: "Life will close open matters that match this rule and stay quiet on new ones.",
-                            action: "Do nothing"
+                            request, context: .mode
                         ) {
                             failure = nil
                             Task {

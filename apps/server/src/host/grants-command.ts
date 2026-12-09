@@ -9,7 +9,7 @@ import { readPairedApps, revokePairedApp } from "./http/oauth";
 import { readRegisteredAgents } from "./registered-agents";
 
 // His grants from a shell, run by his own sessions on his words (`--said`), never by a desk agent (`host/cli.ts` refuses
-// each write under `LIFE_DESK_AGENT`, and the send guard in an agent's shell: `OWNER_WRITES`): his registered agents
+// each owner write and every pairing verb under `LIFE_DESK_AGENT`, and the send guard in an agent's shell: `OWNER_WRITES`): his registered agents
 // (`bun life agents`), his paired apps (`bun life pair list|revoke`) and the repos his agents may post to
 // (`bun life send-guard repos`). The same writers as the screen and Ask Life. The verb comes first, always: the
 // refusals read it there.

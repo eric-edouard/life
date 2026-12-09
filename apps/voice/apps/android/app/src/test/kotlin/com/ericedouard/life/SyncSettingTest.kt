@@ -5,12 +5,12 @@ import org.junit.Test
 
 class SyncSettingTest {
     // Regression case: android-sync-resume-without-echo.
-    @Test fun serverChangesOnResumeDoNotAskForWriteBack() {
-        val stopped = SyncSetting.of(isKept = true, isOn = true, lifeOn = false)
-        assertEquals(SyncSetting(syncHere = false), stopped)
-        val started = SyncSetting.of(isKept = true, isOn = false, lifeOn = true)
-        assertEquals(SyncSetting(syncHere = true), started)
-        assertEquals(SyncSetting(), SyncSetting.of(isKept = true, isOn = true, lifeOn = true))
+    @Test fun serverFollowDoesNotEchoButDeniedPermissionStillNotifiesLife() {
+        assertEquals(false, SyncSetting.shouldNotifyLife(notifyLife = false))
+        assertEquals(false, SyncSetting.shouldNotifyLife(notifyLife = false, permissionRefused = false))
+        assertEquals(true, SyncSetting.shouldNotifyLife(notifyLife = false, permissionRefused = true))
+        assertEquals(true, SyncSetting.shouldNotifyLife(notifyLife = true))
+        assertEquals(true, SyncSetting.shouldNotifyLife(notifyLife = true, permissionRefused = true))
     }
 
     // android-sync-setting: every first-run, kept, local and server combination.

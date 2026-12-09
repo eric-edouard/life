@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
             startForegroundService(Intent(this, SyncService::class.java))
         }
         // Life hears sync on only once it runs; Nearby devices refused, it is off there too, so no open asks again.
-        if (notifyLifeOnPermission || !isGranted) tellLife(isGranted)
+        if (SyncSetting.shouldNotifyLife(notifyLifeOnPermission, permissionRefused = !isGranted)) tellLife(isGranted)
         notifyLifeOnPermission = true
     }
 
@@ -191,7 +191,7 @@ class MainActivity : ComponentActivity() {
         } else {
             store.isSyncOn = false
             stopService(Intent(this, SyncService::class.java))
-            if (notifyLife) tellLife(false)
+            if (SyncSetting.shouldNotifyLife(notifyLife)) tellLife(false)
         }
     }
 
