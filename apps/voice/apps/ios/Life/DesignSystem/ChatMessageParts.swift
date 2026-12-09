@@ -191,46 +191,6 @@ struct NewMessagesPill: View {
     }
 }
 
-extension View {
-    /// Swipe a message right to reply to it: it follows the finger, the reply arrow shows behind it, and a release past
-    /// `Metrics.tapTarget` replies; it springs home either way. Nil `reply` (before Messaging sends, D): the gesture is off.
-    func swipeToReply(_ reply: (() -> Void)?) -> some View { modifier(SwipeToReply(reply: reply)) }
-}
-
-private struct SwipeToReply: ViewModifier {
-    let reply: (() -> Void)?
-    @State private var pull: CGFloat = 0
-
-    private var isArmed: Bool { pull >= Metrics.tapTarget }
-
-    func body(content: Content) -> some View {
-        content
-            .offset(x: pull)
-            .background(alignment: .leading) {
-                if pull > 0 {
-                    Glyph(.reply, size: Metrics.Chat.badge).foregroundStyle(Palette.muted)
-                        .opacity(pull / Metrics.tapTarget).scaleEffect(isArmed ? 1 : 0.7)
-                        .accessibilityHidden(true)
-                }
-            }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: Metrics.Spacing.l)
-                    .onChanged { drag in
-                        guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
-                        Motion.animate(Motion.thumbFollows) {
-                            pull = min(max(drag.translation.width, 0), Metrics.tapTarget * 1.3)
-                        }
-                    }
-                    .onEnded { _ in
-                        if isArmed { reply?() }
-                        Motion.animate(Motion.thumbHome) { pull = 0 }
-                    },
-                isEnabled: reply != nil
-            )
-            .sensoryFeedback(.impact(weight: .light), trigger: isArmed) { _, armed in armed }
-    }
-}
-
 /// One entry of a lifted message's menu: what it says, its mark, and what it does.
 struct MessageFocusAct: Identifiable {
     let title: String
@@ -245,7 +205,7 @@ struct MessageFocusAct: Identifiable {
 }
 
 /// A message his long press lifted: its bubble drawn again where it was (`frame`, in the page's own space), what its
-/// menu offers, and the acts that come with Messaging's sends (D), shown off under `laterReason`.
+/// menu offers, and the acts that come with a later update, shown off under `laterReason`.
 struct FocusedMessage {
     let id: MessageRef
     let frame: CGRect

@@ -102,3 +102,28 @@ import Testing
     #expect(!search.hits.isEmpty)
     #expect(life.searches.withLock { $0.map(\.q) } == ["dinner", "dinner"])
 }
+
+/// A search asked out of reach is asked again once Life answers, and its hits show: never a blank screen.
+@Test @MainActor func aSearchOutOfReachIsAskedOnceLifeAnswers() async throws {
+    let life = FakeLife()
+    let clock = FakeClock()
+    let polls = Held<String>()
+    life.polled = { try await polls.wait() }
+    let isOut = Mutex(true)
+    life.searched = { _, _ in
+        if isOut.withLock({ $0 }) { throw MCPError.unreachable }
+        return try wireText("life/search_chat_messages.json")
+    }
+    let store = messaging(life, clock: clock)
+    let search = store.search
+    search.type("dinner")
+    try await until { clock.held.waiting == 1 }
+    clock.advance()
+    try await until { search.read.isUnreachable }
+    store.follow(isActive: true, tab: .messaging)
+    isOut.withLock { $0 = false }
+    try await until { polls.waiting == 1 }
+    polls.give(.success(quietPoll))
+    try await until { !search.hits.isEmpty }
+    #expect(life.searches.withLock { $0.map(\.q) } == ["dinner", "dinner"])
+}

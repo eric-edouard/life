@@ -6,7 +6,6 @@ import SwiftUI
 /// and its marks (`ChatPageStore.marks`, from the page's own read, so they show however the chat was opened), each
 /// mark one chat mark tap (`ChatPageStore.mark`), and "Show hidden messages" the page's own
 /// (`ChatPageStore.showsHidden`). Out of reach, the mark heads it and the marks are off.
-/// "Open in <app>" joins it with the chat's open link (PR B).
 struct ChatInfoSheet: View {
     let target: ChatPageTarget
     @Environment(LifeStore.self) private var life
@@ -17,8 +16,8 @@ struct ChatInfoSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             MessagingOutOfReach()
-            if let chat = page.read.value?.chat {
-                content(chat)
+            if let chat = page.read.value?.chat, let marks = page.marks {
+                content(chat, marks)
             } else if life.isOutOfReach {
                 // Nothing read: the mark above says it once.
             } else if case .failed(let why) = page.read.phase {
@@ -32,13 +31,13 @@ struct ChatInfoSheet: View {
         .background(Palette.sheet)
     }
 
-    private func content(_ chat: ChatPageChat) -> some View {
+    private func content(_ chat: ChatPageChat, _ marks: ChatMarks) -> some View {
         let (faces, more) = ChatFace.of(chat.picture, name: chat.name)
         let isOwnPicture = chat.isGroup && { if case .one = chat.picture { true } else { false } }()
         return ChatInfoContent(
             faces: faces, more: more, name: chat.name, subline: chat.subline, networks: chat.networks,
             networkTrouble: chat.networkReach.notice(Channel.name(chat.networks.first)),
-            marks: page.marks.map(shown), isMarkable: !life.isOutOfReach,
+            marks: shown(marks), isMarkable: !life.isOutOfReach,
             offWhy: OutOfReachNotice.of(isOffline: life.isOffline).messagingWords,
             failure: failure, showsHidden: page.showsHidden,
             tap: { mark in Task { await page.mark(mark) } },
