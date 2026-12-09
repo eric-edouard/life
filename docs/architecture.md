@@ -297,6 +297,12 @@ The repo around it is a Bun workspace:
 | `derived/` | Generated, gitignored: a checkout's state |
 | root | `bts.jsonc` (so `create-better-t-stack add` works), `bunfig.toml` (a hoisted install, for Codex's binary), the workspace's version catalog |
 
+The static gates freeze whole-history read callers and per-file epoch-start constructors (`whole-reads.test.ts`),
+server and voice cycles and host HTTP import edges (`zones-and-cycles.test.ts`), and existing unmarked migration
+callers (`migrations.test.ts`). Their exception inventories only shrink. Fallow also separates the host subfolders and
+voice's database, routes, logic, speakers, thin phone and fixtures. Matters' whole-read exemption is a retirement entry
+under #2881 so that epic cannot close while the exemption remains.
+
 No Turborepo: `bun run check` runs every step at once, and a task cache would buy two short steps. There is no CI: the pre-push hook runs `bun run check`.
 
 Messaging's phone stores own their reads: `ChatListStore` joins page-one reads of the same shape, independently of

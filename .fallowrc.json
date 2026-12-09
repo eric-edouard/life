@@ -82,6 +82,18 @@
         "patterns": ["apps/server/src/desk-store/**"]
       },
       {
+        "name": "host-http",
+        "patterns": ["apps/server/src/host/http/**"]
+      },
+      {
+        "name": "host-windows",
+        "patterns": ["apps/server/src/host/windows/**"]
+      },
+      {
+        "name": "host-status",
+        "patterns": ["apps/server/src/host/status/**"]
+      },
+      {
         "name": "host",
         "patterns": ["apps/server/src/host/**"]
       },
@@ -147,6 +159,40 @@
       {
         "name": "desk",
         "patterns": ["apps/server/src/desk/**"]
+      },
+      {
+        "name": "voice-tests",
+        "patterns": [
+          "apps/voice/**/*.test.ts",
+          "apps/voice/**/fixtures/**",
+          "apps/voice/apps/server/src/testing.ts",
+          "apps/voice/apps/server/src/job-bench.ts",
+          "apps/voice/apps/server/src/speakers/recognize-fixture.ts"
+        ]
+      },
+      {
+        "name": "voice-db",
+        "patterns": ["apps/voice/packages/db/**"]
+      },
+      {
+        "name": "voice-routes",
+        "patterns": [
+          "apps/voice/apps/server/src/routes/**",
+          "apps/voice/apps/server/src/app.ts",
+          "apps/voice/apps/server/src/index.ts"
+        ]
+      },
+      {
+        "name": "voice-speakers",
+        "patterns": ["apps/voice/apps/server/src/speakers/**"]
+      },
+      {
+        "name": "voice-thin-phone",
+        "patterns": ["apps/voice/apps/server/src/thin-phone/**"]
+      },
+      {
+        "name": "voice-logic",
+        "patterns": ["apps/voice/apps/server/src/**"]
       }
     ],
     "rules": [
@@ -239,7 +285,10 @@
           "personal",
           "records",
           "events",
-          "desk-store"
+          "desk-store",
+          "host-http",
+          "host-windows",
+          "host-status"
         ]
       },
       {
@@ -286,7 +335,10 @@
           "desk-store",
           "runtime-contract",
           "desk-store-writes",
-          "wake-rule"
+          "wake-rule",
+          "host-windows",
+          "host-status",
+          "host-http"
         ]
       },
       {
@@ -308,7 +360,9 @@
           "runtime-contract",
           "desk-store-writes",
           "wake-rule",
-          "desk-runtimes"
+          "desk-runtimes",
+          "host-windows",
+          "host-status"
         ]
       },
       {
@@ -331,7 +385,9 @@
           "desk-store-writes",
           "wake-rule",
           "desk-runtimes",
-          "desk-t3"
+          "desk-t3",
+          "host-windows",
+          "host-status"
         ]
       },
       {
@@ -355,7 +411,9 @@
           "wake-rule",
           "desk-runtimes",
           "desk-t3",
-          "desk-decisions"
+          "desk-decisions",
+          "host-windows",
+          "host-status"
         ]
       },
       {
@@ -380,7 +438,9 @@
           "desk-runtimes",
           "desk-t3",
           "desk-decisions",
-          "desk-assignments"
+          "desk-assignments",
+          "host-windows",
+          "host-status"
         ]
       },
       {
@@ -406,7 +466,9 @@
           "desk-t3",
           "desk-decisions",
           "desk-assignments",
-          "desk-agent-turns"
+          "desk-agent-turns",
+          "host-windows",
+          "host-status"
         ]
       },
       {
@@ -433,7 +495,9 @@
           "desk-decisions",
           "desk-assignments",
           "desk-agent-turns",
-          "desk-moves"
+          "desk-moves",
+          "host-windows",
+          "host-status"
         ]
       },
       {
@@ -461,7 +525,9 @@
           "desk-assignments",
           "desk-agent-turns",
           "desk-moves",
-          "desk-wakes"
+          "desk-wakes",
+          "host-windows",
+          "host-status"
         ]
       },
       {
@@ -490,7 +556,9 @@
           "desk-agent-turns",
           "desk-moves",
           "desk-wakes",
-          "desk-caretaker"
+          "desk-caretaker",
+          "host-windows",
+          "host-status"
         ]
       },
       {
@@ -520,7 +588,10 @@
           "desk-moves",
           "desk-wakes",
           "desk-caretaker",
-          "desk-main-session"
+          "desk-main-session",
+          "host-windows",
+          "host-status",
+          "host-http"
         ]
       },
       {
@@ -551,7 +622,10 @@
           "desk-wakes",
           "desk-caretaker",
           "desk-main-session",
-          "desk-door"
+          "desk-door",
+          "host-windows",
+          "host-status",
+          "host-http"
         ]
       },
       {
@@ -583,7 +657,107 @@
           "desk-caretaker",
           "desk-main-session",
           "desk-door",
-          "desk"
+          "desk",
+          "host-windows",
+          "host-status",
+          "host-http"
+        ]
+      },
+      {
+        "from": "host-http",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "memory",
+          "personal",
+          "records",
+          "events",
+          "desk-store",
+          "host-http",
+          "host",
+          "host-windows",
+          "host-status"
+        ]
+      },
+      {
+        "from": "host-windows",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "memory",
+          "personal",
+          "records",
+          "events",
+          "desk-store",
+          "host-http",
+          "host",
+          "host-windows",
+          "host-status"
+        ]
+      },
+      {
+        "from": "host-status",
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "todo-list",
+          "payments",
+          "apify",
+          "memory",
+          "personal",
+          "records",
+          "events",
+          "desk-store",
+          "host-http",
+          "host",
+          "host-windows",
+          "host-status"
+        ]
+      },
+      {
+        "from": "voice-db",
+        "allow": ["core"]
+      },
+      {
+        "from": "voice-routes",
+        "allow": [
+          "core",
+          "voice-db",
+          "voice-logic",
+          "voice-speakers",
+          "voice-thin-phone"
+        ]
+      },
+      {
+        "from": "voice-speakers",
+        "allow": ["core", "voice-db", "voice-logic"]
+      },
+      {
+        "from": "voice-thin-phone",
+        "allow": ["core", "voice-db", "voice-logic", "voice-speakers"]
+      },
+      {
+        "from": "voice-logic",
+        "allow": ["core", "voice-db", "voice-speakers", "voice-thin-phone"]
+      },
+      {
+        "from": "voice-tests",
+        "allow": [
+          "core",
+          "voice-db",
+          "voice-routes",
+          "voice-logic",
+          "voice-speakers",
+          "voice-thin-phone"
         ]
       }
     ]
