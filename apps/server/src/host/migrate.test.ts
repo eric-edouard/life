@@ -418,11 +418,12 @@ test("the tag migration patches only an event tagged as Life's card, and only it
 });
 
 test("the senders step (#2532): each message a matter event cites takes its sender, a given one kept, any other ref or line byte for byte", () => {
-  const senderOf = (ref: string) =>
-    ref === "msg:whatsapp|wamid-1" ? "unknown:+15550000001" : undefined;
+  const sender = spyOn(messages, "messageSenderOf").mockImplementation((ref) =>
+    ref === "msg:whatsapp|wamid-1" ? "unknown:+15550000001" : undefined
+  );
   const opened =
     '{"at":"2026-12-07T09:00:00.000Z","by":"model","id":"mev_1","kind":"opened","matterId":"matter_000000000001","primary":{"at":"2026-12-07T09:00:00.000Z","ref":"msg:whatsapp|wamid-1"}}';
-  expect(JSON.parse(senderLineOf(opened, senderOf)).primary).toEqual({
+  expect(JSON.parse(senderLineOf(opened)).primary).toEqual({
     at: "2026-12-07T09:00:00.000Z",
     by: "unknown:+15550000001",
     ref: "msg:whatsapp|wamid-1",
@@ -433,10 +434,10 @@ test("the senders step (#2532): each message a matter event cites takes its send
     '{"kind":"closing","refs":[{"at":"2026-12-07T09:00:00.000Z","ref":"msg:whatsapp|wamid-9"}]}';
   const other = '{"kind":"pin","refs":[{"ref":"obs_000000000001"}]}';
   for (const l of [kept, gone, other]) {
-    expect(senderLineOf(l, senderOf)).toBe(l);
+    expect(senderLineOf(l)).toBe(l);
   }
+  sender.mockRestore();
 });
-
 // Regression migration-line-not-index: the app's start ran each memory step's line rewrite through `map`, which handed
 // the senders step the line's index as its sender reader, so every Mac release from 9 Dec crashed and rolled back.
 test("migration-line-not-index: the senders step rewrites a log whose second line cites a message without a sender", async () => {

@@ -8,6 +8,13 @@ rollback() {
   rm -rf /Applications/Life.app && mv /Applications/Life-previous.app /Applications/Life.app && open /Applications/Life.app
   exit 1
 }
+# Helper crashes logged since $START (log lines stamp `time`); with an argument, only that command's, and fails when none.
+crashes_since() {
+  grep -h '"step":"crash"' "$LOG" 2>/dev/null | python3 -I -c "
+import sys,json
+n=sum(1 for l in sys.stdin if (e:=json.loads(l))['time'][:19]>='$START' and ('$1'=='' or e.get('command')=='$1'))
+print(n); sys.exit(0 if n or '$1'=='' else 1)"
+}
 osascript -e 'quit app "Life"'; sleep 8
 pkill -f "^/Applications/Life.app/Contents/Helpers/life " ; sleep 2
 rm -rf /Applications/Life-previous.app && mv /Applications/Life.app /Applications/Life-previous.app
@@ -19,10 +26,11 @@ for i in {1..120}; do
   sleep 5; ok=0
   for h in archive watch desk; do pgrep -f "Life.app/Contents/Helpers/life $h" >/dev/null && ok=$((ok+1)); done
   [ $ok = 3 ] && { up=$((i*5)); break; }
+  crashes_since 'app' >/dev/null && rollback "APP START CRASHED"
 done
 [ $up = 0 ] && rollback "HELPERS DID NOT START"
 sleep 90
-crashes=$(grep -h '"step":"crash"' "$LOG" 2>/dev/null | python3 -c "import sys,json;s='$START';print(sum(1 for l in sys.stdin if json.loads(l)['at'][:19]>=s))")
+crashes=$(crashes_since)
 [ "$crashes" -ge 3 ] && rollback "HELPERS CRASH-LOOP ($crashes crashes)"
 echo "SWAP_OK after ${up}s, no crash loop in 90 s"
 exit 0
