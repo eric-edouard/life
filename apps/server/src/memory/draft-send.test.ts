@@ -23,8 +23,6 @@ import { chatTakesLinesOf, resolveDraft, sendDraft } from "./draft-send";
 import { unsendDraft, unsendLineOf } from "./draft-unsend";
 import { readPeople } from "./who";
 
-/** A chat that takes everything besides text. */
-
 const KIT_JID = /^\d+@s\.whatsapp\.net$/;
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 const SINCE = cursorAt(NOW);
@@ -96,9 +94,13 @@ test("a draft names one chat its bridge holds: a chat key, or a person with one 
     line("!ana:life.local", "Test Ana"),
     line("ana-export-id", "Test Ana"),
     line("!crew:life.local", "Boat crew"),
+    { ...line("!kit:life.local", "Test Kit"), chatName: undefined },
+    { ...line("!crewless:life.local", "Test Kit"), chatName: undefined },
   ]);
   const read = (to: string) =>
     resolveDraft({ channel: "sendnet", text: hi, to }, NOW, [sendnet]);
+  expect((await read("!kit:life.local")).to).toBe("Test Kit"); // Regression case recipient-unnamed-chat: a 1:1 chat with no stored name reads as the one person writing there; a group's stays its key.
+  expect((await read("!crewless:life.local")).to).toBe("!crewless:life.local");
   expect(await read("!crew:life.local")).toMatchObject({
     channel: "sendnet",
     chat: "!crew:life.local",

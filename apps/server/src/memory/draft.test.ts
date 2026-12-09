@@ -6,6 +6,7 @@ import {
   draftWords,
   MessageDraft,
   StoredDraft,
+  shownRecipientOf,
 } from "./draft";
 
 const chat = (over: Partial<MessageDraft> = {}): MessageDraft => ({
@@ -228,4 +229,17 @@ test("a draft may carry a plain translation shown beneath it in the report and p
       "chat"
     )
   ).toContain("with `text` only");
+});
+
+// Regression case recipient-cleaned-everywhere: pushes, answer results and the action log read a draft's recipient through one helper.
+test("a draft's recipient reads as its card shows it: a chat's without a bridge tag or account id, a mail's as written", () => {
+  expect(
+    shownRecipientOf({
+      chat: "155@s.whatsapp.net",
+      to: "Test Kit (WA) (155@s.whatsapp.net)",
+    })
+  ).toBe("Test Kit");
+  expect(shownRecipientOf({ to: "kit@example.org (WA)" })).toBe(
+    "kit@example.org (WA)"
+  );
 });

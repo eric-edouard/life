@@ -182,6 +182,24 @@ interface ChatSource {
 /** A send path's raw read of `s` (no deletions applied: it sends exactly what he approved), never past a replayed copy's clock. */
 const readRaw = (s: ChatSource, since: Date) => s.read(since, readEndOf());
 
+/** A 1:1 chat with no stored name by the one other person writing there (as `quoted` names them), never its key; none for a group or a chat he alone wrote in. */
+function oneToOneNameOf(
+  chat: string | undefined,
+  events: SourceEvent[],
+  send: SendPath,
+  people: People
+) {
+  if (!chat || send.people?.(chat) !== 2) {
+    return;
+  }
+  const names = new Set(
+    events
+      .filter((e) => e.chat === chat && !e.fromMe)
+      .map((e) => people.partyOf(speakerOf(e.source, e, people.resolve)).name)
+  );
+  return names.size === 1 ? [...names][0] : undefined;
+}
+
 /** The one chat a draft names on source `s`, and the events read to find it. Throws `Not done: …`. */
 async function chatOf(
   draft: MessageDraft,
@@ -199,6 +217,7 @@ async function chatOf(
   let chat = chats[0] as string;
   let name =
     shownChatNameOf(events.findLast((e) => e.chat === chat)?.chatName) ??
+    oneToOneNameOf(chat, events, send, people) ??
     draft.to;
   const opened = chats.length
     ? undefined

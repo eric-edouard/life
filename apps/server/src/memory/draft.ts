@@ -2,6 +2,7 @@ import { z } from "zod";
 import { digest } from "../core/hash";
 import { isoDateTime } from "../records/fields";
 import type { SourceEvent } from "../records/source";
+import { shownChatNameOf } from "../sources/archived";
 import { mentionsAt } from "../sources/matrix-content";
 import { Party } from "./party";
 
@@ -137,6 +138,10 @@ export const StoredDraft = MessageDraft.extend({
   sendBlocked: z.string().optional(),
 }).strict();
 export type StoredDraft = z.infer<typeof StoredDraft>;
+
+/** Who a draft goes to as he reads it, on its card, a push, an answer's result and the action log: a chat's by its name (`shownChatNameOf`), never a bridge tag or an account id a draft asked before stored; a mail's addresses as written. Pure. */
+export const shownRecipientOf = (d: Pick<StoredDraft, "chat" | "to">) =>
+  (d.chat && shownChatNameOf(d.to)) || d.to;
 
 /** Whether a stored draft is one Life can send: it resolved a source and a chat (or, for mail, a sender), and its send path wasn't blocked. */
 export const isSendable = (d?: StoredDraft): d is StoredDraft =>

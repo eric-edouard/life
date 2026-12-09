@@ -37,7 +37,7 @@ import {
 import { ADD_LIMIT_MS, RUN_LIMIT_MS } from "../memory/decisions/decision-add";
 import { notSentOf } from "../memory/decisions/decision-after-answer";
 import type { Decision } from "../memory/decisions/life-decisions";
-import type { StoredDraft } from "../memory/draft";
+import { type StoredDraft, shownRecipientOf } from "../memory/draft";
 import { sendLimitMs, sendStepsOf } from "../memory/draft-send-parts";
 import {
   isAwaitingHisWord,
@@ -189,7 +189,7 @@ function draftSentOf(draft: StoredDraft, line?: AgentQuestion["send"]) {
       channel: draft.channel,
       ...sentIdsOf(eventIdsOf(line)),
       state: "sent",
-      to: draft.to,
+      to: shownRecipientOf(draft),
     };
   }
   if (!line) {
