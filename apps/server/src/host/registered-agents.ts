@@ -353,7 +353,8 @@ export async function readRegisteredAgents(
       helper,
       isPluginOn: agents.some(
         (a) =>
-          capabilitiesOf(a.runtime)?.isInHisClaudeApp && a.status !== "ended"
+          capabilitiesOf(a.runtime)?.canListInHisClaudeApp &&
+          a.status !== "ended"
       )
         ? readIsLifePluginOn()
         : undefined,

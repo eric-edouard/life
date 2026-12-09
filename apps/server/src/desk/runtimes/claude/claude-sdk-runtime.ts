@@ -9,6 +9,7 @@ import {
 import { errorOf, fromModel } from "../../../core/log-line";
 import { isOwnLife, WINDOWS } from "../../../core/platform";
 import { readProgram } from "../../../core/proc";
+import { isDeskInHisClaudeApp } from "../../../core/settings";
 import type { Runtime, Update, Usage } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
 import { providerPause } from "../provider-pause";
@@ -545,7 +546,9 @@ const claudeSessionRow = (isOwn: boolean): SessionRow => ({
   block: () => readClaudeBlock(readProgram("claude")),
   canCompact: true,
   continueOnMac: isOwn && !WINDOWS ? continueInClaudeApp : undefined,
-  link: (ref) => `claude://claude.ai/epitaxy/local_${ref}`,
+  // His app opens the link only when it sees the desk's sessions; else no link, as pi's.
+  link: (ref) =>
+    isDeskInHisClaudeApp() ? `claude://claude.ai/epitaxy/local_${ref}` : "",
   listInApp: isOwn && !WINDOWS ? listInClaudeApp : undefined,
   readExchanges: readClaudeExchanges,
   readSessionFolder: readClaudeSessionFolder,

@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { DAY, HOUR, MIN } from "../core/clock";
 import { type AgentRole, capabilitiesOf } from "../core/names";
 import { isOwnLife } from "../core/platform";
+import { isDeskInHisClaudeApp } from "../core/settings";
 import {
   agentRowsOnMatter,
   agentsEndedSince,
@@ -283,7 +284,10 @@ function healthOf(
   }
 ) {
   const isListed =
-    capabilitiesOf(a.runtime)?.isInHisClaudeApp && a.session && isOwnLife();
+    capabilitiesOf(a.runtime)?.canListInHisClaudeApp &&
+    a.session &&
+    isOwnLife() &&
+    isDeskInHisClaudeApp();
   const home = runtimeFallbackOf(db, a.id);
   const homeBlock = home && around.blocks[home];
   return agentHealthOf(

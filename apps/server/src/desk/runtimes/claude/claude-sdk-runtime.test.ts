@@ -20,6 +20,7 @@ import {
   rereadSettings,
   setSettings,
 } from "../../../core/settings";
+import { readIsLifePluginOn } from "../../../host/claude-app-listing";
 import { readOpenSessionRecords } from "../../../host/open-session-records";
 import { fakeQueryFactory } from "../../test-support/claude-fake-query";
 import { connectorReadsOf } from "../connector-reads";
@@ -147,6 +148,44 @@ cat "$CLAUDE_CONFIG_DIR/status.json"
     setSettings({ desk: desk ?? null });
     rereadSettings();
   }
+});
+
+test("claude-login-app-link: on the desk's own Claude login his app sees none of its sessions: no link, no opening, the plugin read from that login", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-login-link-"));
+  writeFileSync(
+    join(dir, "settings.json"),
+    JSON.stringify({ enabledPlugins: { "life@life": true } })
+  );
+  const rt = claudeSdkRuntime(true, 5000, 5000, {
+    query: fakeQueryFactory([], { interrupts: 0 }),
+    readBlock: async () => undefined,
+    readProgram: () => "/usr/local/bin/claude",
+  });
+  const { desk } = readSettings();
+  setSettings({
+    desk: {
+      ...desk,
+      claudeLogin: { configDir: dir, email: "sam@example.com" },
+      runtimes: desk?.runtimes ?? {},
+    },
+  });
+  rereadSettings();
+  try {
+    const run = await rt.start(agent, "brief");
+    await run.ended;
+    expect(run.link).toBe("");
+    await expect(continueInClaudeApp(agent, run.ref)).rejects.toThrow(
+      "another Claude account"
+    );
+    expect(readIsLifePluginOn()).toBe(true);
+  } finally {
+    setSettings({ desk: desk ?? null });
+    rereadSettings();
+  }
+  // Read at call time: back on his default login, the same runtime links his app.
+  const run = await rt.start(agent, "brief");
+  await run.ended;
+  expect(run.link).toBe(`claude://claude.ai/epitaxy/local_${run.ref}`);
 });
 
 test("a failed claude --version is asked again, never kept (a timeout after wake must not block agents until restart)", async () => {

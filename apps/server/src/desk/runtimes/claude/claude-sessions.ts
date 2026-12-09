@@ -5,7 +5,11 @@ import { linesOf } from "../../../core/files";
 import { log } from "../../../core/log";
 import { exec } from "../../../core/proc";
 import { claudeExchangesOf } from "../../../core/session-exchanges";
-import { deskClaudeHome, settings } from "../../../core/settings";
+import {
+  deskClaudeHome,
+  isDeskInHisClaudeApp,
+  settings,
+} from "../../../core/settings";
 import { readOpenSessionRecords } from "../../../host/open-session-records";
 import type { Agent } from "../contract";
 import {
@@ -50,9 +54,6 @@ export async function isSessionOpen(ref: string) {
   );
 }
 
-/** Whether the desk's sessions run on their own login (`desk.claudeLogin`): his Claude app reads only the default one's. */
-const isOnOwnLogin = () => settings().desk?.claudeLogin !== undefined;
-
 /** Opens his Claude app (`desk.claudeApp`) on session `ref` by its own import of a CLI session (`claude://resume`), in front or not: `open`'s exit code. */
 const openInClaudeApp = async (ref: string, isInFront: boolean) =>
   (
@@ -70,7 +71,7 @@ const openInClaudeApp = async (ref: string, isInFront: boolean) =>
  * the desk's wakes (`isSessionOpen`) until he leaves it (`takeBackIfLeft`).
  */
 export async function continueInClaudeApp(_: Agent, ref: string) {
-  if (isOnOwnLogin()) {
+  if (!isDeskInHisClaudeApp()) {
     throw new Error(
       "Your agents use another Claude account than your Claude app, so it can't open this session."
     );
@@ -86,7 +87,7 @@ export async function continueInClaudeApp(_: Agent, ref: string) {
  * 2026); only his typing there does, which the desk's session-open rule and take-back handle. Never throws: a failure is logged.
  */
 export async function listInClaudeApp(a: Agent, ref: string) {
-  if (isOnOwnLogin() || !transcriptOf(ref)) {
+  if (!(isDeskInHisClaudeApp() && transcriptOf(ref))) {
     return;
   }
   const code = await openInClaudeApp(ref, false);
