@@ -265,18 +265,37 @@ export function buildIndex(
 }
 
 /**
- * Exposes searchable texts as a temporary SQLite view for `embedNew`, without loading them. Whole only when the
- * index and every source were read: only then may vectors of absent hashes go.
+ * Exposes searchable texts as a temporary SQLite view for `embedNew`, without loading them: all of them, or only the
+ * units `units` names (those a reindex just wrote). Whole only when all of them, the index and every source were read:
+ * only then may vectors of absent hashes go.
  */
-export function readSearchedTexts(db: Database): boolean {
+export function readSearchedTexts(
+  db: Database,
+  units?: readonly string[]
+): boolean {
   const hasIndex = existsSync(INDEX);
-  let indexed = "select null as at, null as hash, null as text where 0";
   if (hasIndex) {
     db.run("attach database ? as search_index", [`file:${INDEX}?mode=ro`]);
-    indexed = `select o.date as at, h.hash, ${OBSERVATION_TEXT} as text from search_index.observations o join search_index.search_hashes h on h.id = o.id where ${CURRENT}
-      union all select u.date as at, h.hash, ${UNIT_TEXT} as text from search_index.unit_search s join search_index.units u on u.id = s.id join search_index.search_hashes h on h.id = u.id
-      union all select e.at, h.hash, e.text from search_index.searched_texts e join search_index.search_hashes h on h.id = e.id`;
   }
+  const unitRows = `select u.date as at, h.hash, ${UNIT_TEXT} as text from search_index.unit_search s join search_index.units u on u.id = s.id join search_index.search_hashes h on h.id = u.id`;
+  if (units) {
+    db.run("create temp table written_units (id text primary key)");
+    const written = db.prepare(
+      "insert or ignore into written_units values (?)"
+    );
+    for (const id of units) {
+      written.run(id);
+    }
+    db.run(
+      `create temp view searched as ${hasIndex ? `${unitRows} where u.id in (select id from written_units)` : "select null as at, null as hash, null as text where 0"}`
+    );
+    return false;
+  }
+  const indexed = hasIndex
+    ? `select o.date as at, h.hash, ${OBSERVATION_TEXT} as text from search_index.observations o join search_index.search_hashes h on h.id = o.id where ${CURRENT}
+      union all ${unitRows}
+      union all select e.at, h.hash, e.text from search_index.searched_texts e join search_index.search_hashes h on h.id = e.id`
+    : "select null as at, null as hash, null as text where 0";
   const wholePassages = readPassageTexts(db);
   db.run(
     `create temp view searched as ${indexed} union all select at, hash, text from passage_texts`

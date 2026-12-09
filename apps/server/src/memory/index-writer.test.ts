@@ -187,6 +187,38 @@ test("embedding reads indexed episode text and unit hashes through read-only sto
   }
 });
 
+test("embed-written-units: after a reindex of units, the embed reads only those units' texts and is never whole (nothing pruned)", () => {
+  mkdirSync(dirname(INDEX), { recursive: true });
+  const [a, b] = [
+    unit({ id: "unit_0000000000b1", title: "Ferry times" }),
+    unit({ id: "unit_0000000000b2", title: "Bakery order" }),
+  ];
+  buildIndex(
+    [],
+    INDEX,
+    {
+      corrections: [],
+      live: new Set(),
+      retired: new Map(),
+      standing: new Map(),
+    },
+    [{ unit: a }, { unit: b }],
+    new Date("2099-01-01")
+  );
+  const db = new Database(":memory:");
+  try {
+    expect(readSearchedTexts(db, [b.id])).toBe(false);
+    const texts = db
+      .query<{ text: string }, []>("select text from searched")
+      .all()
+      .map((r) => r.text);
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toStartWith("Bakery order");
+  } finally {
+    db.close();
+  }
+});
+
 test("a conversation summary is indexed under its first turn's ref, with its day, its text and its hash", async () => {
   const path = join(await mkdtemp(join(tmpdir(), "life-summary-")), "i.sqlite");
   const summary = {

@@ -126,10 +126,11 @@ let isEmbedOwed = false;
 /** The fallback: how often the texts search ranks by meaning are embedded besides after each reindex that wrote any. */
 const EMBED_EVERY = 10 * MIN;
 /**
- * The texts search ranks by meaning with no vector yet (`embedNew`), right after a reindex wrote any (`reindexFor`) and
- * on its own timer, one at a time beside the loop: one asked during a run runs once after it.
+ * The texts search ranks by meaning with no vector yet (`embedNew`), right after a reindex wrote any (`reindexFor`:
+ * only the units it wrote, `units`, when it wrote no more) and on its own timer (all of them, and the vectors no
+ * longer searched pruned), one at a time beside the loop: one asked during a run runs once after it, whole.
  */
-async function embedSearched() {
+async function embedSearched(units?: readonly string[]) {
   const embedder = embedderNow();
   if (!embedder) {
     return;
@@ -140,7 +141,7 @@ async function embedSearched() {
   }
   embedding = true;
   try {
-    await embedNew(embedder, readSearchedTexts);
+    await embedNew(embedder, (db) => readSearchedTexts(db, units));
   } finally {
     embedding = false;
     if (isEmbedOwed) {
@@ -327,7 +328,8 @@ async function settle(
 let isIndexOwed = true;
 /**
  * The index after a sync (under the lock): whole when owed (`isIndexOwed`) or when a unit went or a code rule dropped
- * or took one back, else only the units written (`reindexUnits`). Whether it wrote any (`indexLocked` then embeds).
+ * or took one back, else only the units written (`reindexUnits`). What it wrote, `whole` or those units, for
+ * `indexLocked` to embed; null when nothing.
  */
 async function reindexFor(
   built: { hasGoneOrBack: boolean; written: Unit[] } | null
@@ -340,7 +342,10 @@ async function reindexFor(
     await reindexUnits(built.written);
   }
   isIndexOwed = false;
-  return isWhole || Boolean(built?.written.length);
+  if (isWhole) {
+    return "whole";
+  }
+  return built?.written.length ? built.written : null;
 }
 
 /**
@@ -353,10 +358,11 @@ async function indexLocked<T extends Parameters<typeof reindexFor>[0]>(
 ) {
   const done = await locked(async () => {
     const built = await write();
-    return { built, isWritten: await reindexFor(built) };
+    return { built, indexed: await reindexFor(built) };
   });
-  if (done?.isWritten) {
-    embedEvery();
+  const indexed = done?.indexed;
+  if (indexed) {
+    embedEvery(indexed === "whole" ? undefined : indexed.map((u) => u.id));
   }
   return done;
 }
@@ -558,7 +564,7 @@ export async function watch(): Promise<number> {
   appointmentsEvery();
   const timers = [
     setInterval(minute, MIN),
-    setInterval(embedEvery, EMBED_EVERY),
+    setInterval(() => embedEvery(), EMBED_EVERY),
     setInterval(describeEvery, DESCRIBE_EVERY),
     setInterval(picturesEvery, HOUR),
     setInterval(appointmentsEvery, APPOINTMENTS_EVERY),
@@ -747,8 +753,8 @@ function appointmentsEvery() {
   );
 }
 
-function embedEvery() {
-  embedSearched().catch((e: Error) =>
+function embedEvery(units?: readonly string[]) {
+  embedSearched(units).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.embed" })
   );
 }
