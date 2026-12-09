@@ -40,8 +40,7 @@ struct ItemRow: View {
                 Button(o.label) {
                     let target = life.pairedLife
                     Task {
-                        await life.answer(
-                            AnswerRequest(ref: ask.ref, options: [o.id]), for: target, queueIfOutOfReach: true)
+                        await life.answerTapped(AnswerRequest(ref: ask.ref, options: [o.id]), on: decision, for: target)
                     }
                 }
             }

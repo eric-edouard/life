@@ -1,6 +1,5 @@
 import LifeConnector
 import LifeUI
-import LocalAuthentication
 import OwnerSettings
 import ServerAPI
 import SwiftUI
@@ -9,28 +8,30 @@ import SwiftUI
 /// where his settings block's own rows keep it, never noted back to Life (it knows). Face ID before Send turns off only
 /// after his Face ID, as a send asks it; on, at once.
 @MainActor enum PhoneSettings {
-    static func apply(_ act: MainSessionAct, sync: SyncStore) {
+    static func apply(_ act: MainSessionAct, sync: SyncStore, life: LifeStore) {
         switch act {
         case .aura(let aura): AuraPreview.shared.keep(aura)
-        case .setting(let key, let value): Task { await set(key, value, sync: sync) }
+        case .setting(let key, let value): Task { await set(key, value, sync: sync, life: life) }
         default: break
         }
     }
 
-    private static func set(_ key: PhoneChange.Key, _ value: PhoneChange.Value, sync: SyncStore) async {
+    /// His Face ID before Send switch, from his settings or his words: off only after his Face ID (`proveOwner`), on at
+    /// once; false when it was not changed.
+    static func setFaceIDBeforeSend(_ isOn: Bool, life: LifeStore) async -> Bool {
+        if !isOn, await !life.proveOwner("Turn off Face ID before Send") { return false }
+        AppGroup.defaults.set(isOn, forKey: AppGroup.Key.asksFaceIDToSend)
+        return true
+    }
+
+    private static func set(_ key: PhoneChange.Key, _ value: PhoneChange.Value, sync: SyncStore, life: LifeStore) async
+    {
         let isOn = value == .on
         switch key {
         case .appearance:
             guard let appearance = Appearance.allCases.first(where: { $0.change == value }) else { return }
             UserDefaults.standard.set(appearance.rawValue, forKey: Appearance.key)
-        case .faceIDBeforeSend:
-            if !isOn {
-                let reason = "Turn off Face ID before Send"
-                guard
-                    (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true
-                else { return }
-            }
-            AppGroup.defaults.set(isOn, forKey: AppGroup.Key.asksFaceIDToSend)
+        case .faceIDBeforeSend: _ = await setFaceIDBeforeSend(isOn, life: life)
         case .halo: AuraPreview.shared.isOn = isOn
         case .dictation:
             guard let heard = ServerClient.Switches.DictationHeard(rawValue: value.rawValue) else { return }
