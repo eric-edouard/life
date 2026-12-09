@@ -299,7 +299,7 @@ const spawn = Bun.spawnSync.bind(Bun);
 Bun.spawnSync = (cmd, options) => {
   const directory = process.env.LIFE_DOOR_TEST_DIR;
   appendFileSync(directory + "/calls.jsonl", JSON.stringify(cmd) + "\\n");
-  if (cmd[0] !== "gh") return spawn(cmd, { ...options, cwd: directory });
+  if (cmd[0] !== "gh") return spawn(cmd, { ...options, cwd: options?.cwd ?? directory });
   const args = cmd.slice(1);
   const c = JSON.parse(readFileSync(directory + "/config.json", "utf8"));
   let output = "", exitCode = 0;
@@ -311,7 +311,8 @@ Bun.spawnSync = (cmd, options) => {
   else if (args[0] === "api" && args.some(a => a.includes("/git/ref/heads/"))) output = c.baseOid;
   else if (args[0] === "api" && args.some(a => a.endsWith("/files"))) output = c.files.join("\\n");
   else if (args[0] === "api" && c.evidence[args[1]]) output = JSON.stringify(c.evidence[args[1]]);
-  else throw new Error("unhandled gh: " + args.join(" "));
+  // An unknown call exits 97, never 1, so it can never pass for a door's expected refusal.
+  else return { exitCode: 97, stdout: Buffer.alloc(0), stderr: Buffer.from("unhandled gh: " + args.join(" ")) };
   return { exitCode, stdout: Buffer.from(output), stderr: Buffer.alloc(0) };
 };
 `
