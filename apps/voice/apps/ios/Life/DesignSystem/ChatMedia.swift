@@ -320,10 +320,12 @@ struct StickerView: View {
             case .lottie: return .lottie(try LottieAnimation.from(data: try await read(.lottie)))
             case .video:
                 guard let pageID else { return .alt }
-                return .video(
-                    try await PageTempFiles.shared.file(token, named: "sticker.mp4", page: pageID) {
-                        try await read(.playable)
-                    })
+                let url = try await PageTempFiles.shared.file(token, named: "sticker.mp4", page: pageID) {
+                    try await read(.playable)
+                }
+                // One that can't play is its emoji, never `LoopingVideo`'s failure bubble cut by the sticker's box.
+                guard (try? await AVURLAsset(url: url).load(.isPlayable)) == true else { return .alt }
+                return .video(url)
             case .unknown: return .alt
             }
         } catch {
