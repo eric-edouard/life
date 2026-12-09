@@ -135,9 +135,13 @@ test("a switch keeps its part: the desk off and on again, the connector off keep
   await expect(set("mail", true)).rejects.toThrow("mail.from");
 });
 
-test("the settings read gives every setting with its words, value and default, by section", async () => {
+test("settings-read-no-live-status: every setting has its words, value and default, by section", async () => {
   await set("budget.monthlyUsd", 25);
-  const { sections, settings } = await readSettingsView({ section: "ai" });
+  // This assertion checks fields; live integration checks are covered by mac-steps.test.ts.
+  const { sections, settings } = await readSettingsView(
+    { section: "ai" },
+    async () => new Map()
+  );
   expect(sections.map((s) => s.title)).toEqual(["AI"]);
   expect(settings.find((s) => s.key === "budget.monthlyUsd")).toMatchObject({
     default: null,

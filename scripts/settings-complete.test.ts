@@ -229,3 +229,213 @@ test("settings-complete: every voice server switch and its vocabulary is a defin
   expect(api.Vocabulary.properties.terms.maxItems).toBe(100);
   expect(voiceKeys).toContain("vocabulary");
 });
+
+/** Phone storage holds local state or a cache of Life's settings, never a second configurable. */
+const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
+  alertSettings:
+    "local applied cache of phone warning settings, followed by PhoneSettings",
+  appearance: "local cache of phone.appearance for first paint",
+  "apple-health.syncedThrough.\\(kind.rawValue)":
+    "per-kind Health import cursor",
+  e2eAwayLimit: "debug end-to-end launch argument, not a production preference",
+  e2eClock: "debug end-to-end launch argument, not a production preference",
+  e2eDir: "debug end-to-end launch argument, not a production preference",
+  e2eFixtures: "debug end-to-end launch argument, not a production preference",
+  e2eKeepAnimations:
+    "debug end-to-end launch argument, not a production preference",
+  e2eOpenURL: "debug end-to-end launch argument, not a production preference",
+  e2ePaired: "debug end-to-end launch argument, not a production preference",
+  e2eReset: "debug end-to-end launch argument, not a production preference",
+  e2eScenario: "debug end-to-end launch argument, not a production preference",
+  faceNote: "Watch complication note cache",
+  fakePendant: "debug launch scenario, not a production preference",
+  heartbeatSchedule: "next heartbeat work schedule",
+  incidentReducer: "notification deduplication state",
+  keptEvents: "bounded extension diagnostics queue",
+  lastLibrarySwitch: "last library export/import result shown locally",
+  lifeEndpoint: "paired connector endpoint; device-local pairing state",
+  lightBrightnessCheck:
+    "device-local observation of whether the pendant light changed",
+  lightBrightnessLevel:
+    "last brightness applied to this pendant; phone.pendantLight owns the setting",
+  macReach: "last connector reachability state",
+  "messaging.rows":
+    "local cache of phone.messagingRows, followed by PhoneSettings",
+  noPendantUnsent: "pending onboarding answer to be sent to Life",
+  onboarding: "device-local onboarding progress",
+  pairedServer: "paired voice endpoint; device-local pairing state",
+  pairedServerMacLink: "paired Mac relay link; device-local pairing state",
+  pendantChanges: "last notified pendant state",
+  pendantKind: "paired pendant device kind",
+  pendantPeripheral: "paired Bluetooth peripheral id",
+  pendantSnapshot: "widget cache of pendant status",
+  phoneSettingsMoved: "one-time settings migration marker",
+  phoneSettingsMovedKeys: "per-key settings migration markers",
+  playbackEvictedAt: "last playback-cache eviction time",
+  pushToken: "device APNs registration",
+  pushTokenSent: "last APNs registration acknowledged by the server",
+  recordingGlance: "Watch cache of current recording status",
+  watchGlanceSequence: "monotonic Watch relay cursor",
+  webAddressDone: "pairings whose one-time web-address setup completed",
+  webAddressTried: "retry timing for one-time web-address setup",
+};
+
+const PHONE_DEFAULTS_KEY = /^.*\bforKey:\s*(.+?)\s*$/s;
+const PHONE_APP_STORAGE_KEY = /^\s*("(?:\\.|[^"\\])*"|[\w.]+)(?:\s*,|\s*$)/;
+const PHONE_KEY_LITERAL = /^"(?:\\.|[^"\\])*"$/;
+const PHONE_KEY_SYMBOL = /^[\w.]+$/;
+const PHONE_TEST_PATH = /(^|\/)(Tests|\.build)\//;
+
+/** The arguments of a Swift call, keeping quoted and nested parentheses intact. */
+function swiftCallBodyOf(source: string, start: number) {
+  let depth = 1;
+  let quoted = false;
+  let end = start;
+  for (; end < source.length && depth > 0; end += 1) {
+    const c = source[end];
+    if (c === "\\") {
+      end += 1;
+      continue;
+    }
+    if (c === '"') {
+      quoted = !quoted;
+    }
+    if (!quoted) {
+      if (c === "(") {
+        depth += 1;
+      }
+      if (c === ")") {
+        depth -= 1;
+      }
+    }
+  }
+  return source.slice(start, end - 1);
+}
+
+function phoneStorageKeyOf(
+  expression: string,
+  source: string,
+  constants: string
+) {
+  if (PHONE_KEY_LITERAL.test(expression)) {
+    return expression.slice(1, -1);
+  }
+  if (!PHONE_KEY_SYMBOL.test(expression)) {
+    return `unresolved:${expression}`;
+  }
+  const parts = expression.split(".");
+  const name = parts.at(-1);
+  const [type] = parts;
+  const scope =
+    parts.length > 1 && type !== "Self" && type !== "Key"
+      ? (constants.split(
+          new RegExp(`(?:enum|struct|class)\\s+${type}\\b`)
+        )[1] ?? "")
+      : source;
+  const declaration = new RegExp(
+    `\\b(?:let|var)\\s+${name}(?:\\s*:\\s*String)?\\s*=\\s*("(?:\\\\.|[^"\\\\])*")`
+  ).exec(scope);
+  return declaration?.[1]?.slice(1, -1) ?? `unresolved:${expression}`;
+}
+
+/** Defaults calls, including injected suites and AppGroup aliases; decoder/dictionary forKey calls are excluded. */
+function phoneStorageKeysOf(
+  source: string,
+  constants: string = source
+): string[] {
+  const keys: string[] = [];
+  // Find typed/inferred defaults receivers as well as the shared app-group suite.
+  const receivers = new Set(["UserDefaults.standard", "AppGroup.defaults"]);
+  for (const m of source.matchAll(
+    /\b(?:let|var|_)?\s*(\w+)\s*(?::\s*UserDefaults\b|=\s*UserDefaults\b)/g
+  )) {
+    if (m[1]) {
+      receivers.add(m[1]);
+      receivers.add(`Self.${m[1]}`);
+    }
+  }
+  for (const [, alias, original] of source.matchAll(
+    /\b(?:let|var)\s+(\w+)\s*=\s*([\w.]+)/g
+  )) {
+    if (alias && original && receivers.has(original)) {
+      receivers.add(alias);
+    }
+  }
+  const calls =
+    /(@AppStorage\s*\(|\b(UserDefaults\([^)]*\)[!?]?|[\w.]+)\.\w+\s*\()/g;
+  for (const match of source.matchAll(calls)) {
+    if (
+      match[2] &&
+      !(receivers.has(match[2]) || match[2].startsWith("UserDefaults("))
+    ) {
+      continue;
+    }
+    const start = (match.index ?? 0) + match[0].length;
+    const body = swiftCallBodyOf(source, start);
+    const expression = (
+      match[2] ? PHONE_DEFAULTS_KEY : PHONE_APP_STORAGE_KEY
+    ).exec(body)?.[1];
+    if (expression) {
+      keys.push(phoneStorageKeyOf(expression, source, constants));
+    } else {
+      keys.push(`unresolved:${match[0]}`);
+    }
+  }
+  return keys;
+}
+
+test("phone-storage-complete: every Swift defaults key has an explicit non-setting reason", () => {
+  const dir = join(import.meta.dir, "../apps/voice/apps/ios");
+  const files = [...new Glob("**/*.swift").scanSync(dir)].filter(
+    (f) => !PHONE_TEST_PATH.test(f)
+  );
+  const constants = files
+    .map((f) => readFileSync(join(dir, f), "utf8"))
+    .join("\n");
+  const found = files.flatMap((file) => {
+    const source = readFileSync(join(dir, file), "utf8");
+    return phoneStorageKeysOf(source, `${source}\n${constants}`).map(
+      (key) => key
+    );
+  });
+  expect(found.filter((key) => key.startsWith("unresolved:"))).toEqual([]);
+  expect(
+    [...new Set(found)]
+      .filter((key) => !NOT_SETTING_PHONE_STORAGE[key])
+      .toSorted()
+  ).toEqual([]);
+  expect(
+    Object.keys(NOT_SETTING_PHONE_STORAGE).filter((key) => !found.includes(key))
+  ).toEqual([]);
+  expect(
+    Object.values(NOT_SETTING_PHONE_STORAGE).every(
+      (reason) => reason.trim().length > 0
+    )
+  ).toBe(true);
+});
+
+test("phone-storage-complete: literals, aliases and unresolved keys cannot bypass the gate", () => {
+  expect(
+    phoneStorageKeysOf(`
+    @AppStorage("newSetting") var choice = false
+    let cache = UserDefaults.standard
+    cache.set(true, forKey: "anotherSetting")
+    func read(_ suite: UserDefaults) { suite.bool(forKey: missingKey) }
+    AppGroup.defaults.data(forKey: "sharedSetting")
+    UserDefaults(suiteName: "suite")!.set(true, forKey: "inlineSetting")
+    let knownKey = "oneTimeMarker"
+    cache.set(true, forKey: knownKey + "suffix")
+    cache.register(defaults: ["hiddenSetting": true])
+    UserDefaults.standard.set(true, forKey: Self.knownKey)
+  `)
+  ).toEqual([
+    "newSetting",
+    "anotherSetting",
+    "unresolved:missingKey",
+    "sharedSetting",
+    "inlineSetting",
+    'unresolved:knownKey + "suffix"',
+    "unresolved:cache.register(",
+    "oneTimeMarker",
+  ]);
+});

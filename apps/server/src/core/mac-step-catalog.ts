@@ -16,14 +16,16 @@ export const MAC_STEP_STATUSES = [
 export type MacStepStatus = (typeof MAC_STEP_STATUSES)[number];
 
 /** Setup's pages a step opens (Swift's `SetupStep`, Windows' `setup-steps.js`), by their ids. */
-export type SetupPage =
-  | "address"
-  | "ai"
-  | "backup"
-  | "langs"
-  | "messaging"
-  | "phone"
-  | "sources";
+export const SETUP_PAGES = [
+  "address",
+  "ai",
+  "backup",
+  "langs",
+  "messaging",
+  "phone",
+  "sources",
+] as const;
+export type SetupPage = (typeof SETUP_PAGES)[number];
 
 /** The permissions a Mac step opens (the access checks but free space, which is no permission). */
 export const PERMISSION_STEPS = [

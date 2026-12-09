@@ -45,6 +45,8 @@ export const DESIGN_TESTS = [
 
 /** Fast whole-repo static scanners (read files from disk rather than importing them). */
 export const STATIC_TESTS = [
+  "./scripts/setup-pages.test.ts",
+  "./scripts/settings-complete.test.ts",
   "./scripts/imports.test.ts",
   "./scripts/prompts-doc.test.ts",
   "./scripts/prompts-in-code.test.ts",

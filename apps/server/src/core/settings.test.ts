@@ -216,3 +216,18 @@ test("messaging-defaults-in-schema: the schema alone yields every messaging defa
   ).map((r) => r.key);
   expect(repeated).toEqual([]);
 });
+
+test("settings-external-write: same-size in-place edits and repeated corrupt reads never return stale values", () => {
+  const before = readSettings();
+  try {
+    writeFileSync(SETTINGS, JSON.stringify({ budget: { monthlyUsd: 40 } }));
+    expect(settings().budget?.monthlyUsd).toBe(40);
+    writeFileSync(SETTINGS, JSON.stringify({ budget: { monthlyUsd: 50 } }));
+    expect(settings().budget?.monthlyUsd).toBe(50);
+    writeFileSync(SETTINGS, "{");
+    expect(() => settings()).toThrow();
+    expect(() => settings()).toThrow();
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
+});

@@ -28,7 +28,7 @@ import {
 import { integrationsNow } from "./integrations";
 import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 import { hasElevenLabsKeyOf } from "./voice";
-import { openInBrowser } from "./windows/children";
+import { openInBrowser, setupPageUrlOf } from "./windows/children";
 
 // The Mac steps on this computer (`core/mac-step-catalog.ts`): each one's status, read live, and `openMacStep`, the one way
 // his phone, Ask Life and the terminal open one: setup's page in Life.app (its `life-setup://<page>` link) or Windows'
@@ -44,7 +44,13 @@ const WAIT_AT_MOST = HOUR;
 type Opened = Record<string, { at: number; was: MacStepStatus }>;
 
 /** The pages Windows' setup page has (`setup-state.js`): no Mac permissions, messaging or public address there. */
-const WINDOWS_PAGES = new Set(["ai", "langs", "sources", "backup", "phone"]);
+export const WINDOWS_PAGES = new Set([
+  "ai",
+  "langs",
+  "sources",
+  "backup",
+  "phone",
+]);
 
 /** Every Mac step on this computer, in the screen's order. */
 export const macStepsOf = (): MacStep[] =>
@@ -174,7 +180,7 @@ async function openPane(step: MacStep, access?: AccessStatuses) {
       throw new Error("Not done: Life's setup page is not running here.");
     }
     const page = readFileSync(SETUP_PAGE_FILE, "utf8").trim();
-    await openInBrowser(`${page}&step=${step.page}`);
+    await openInBrowser(setupPageUrlOf(page, step.page));
     return;
   }
   await execOk(["open", `${SETUP_LINK}://${step.page}`]);

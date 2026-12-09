@@ -4,6 +4,9 @@ import com.ericedouard.life.LifePairing
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.FakeLife.Companion.cutOff
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -32,6 +35,27 @@ class ConnectorTest {
         assertEquals("""{"ok":true}""", client.call(credentials.pairingId, "ask_main_session", answerKey = "tap-1") { lines += it })
         assertEquals(listOf("""{"kind":"thinking"}"""), lines)
         assertEquals("tap-1", life.meta(1)["life/answerKey"]!!.jsonPrimitive.content)
+    }
+
+    // android-sync-setting: the actual API and wire arguments against the loopback server.
+    @Test fun readsAndChangesSyncSetting() = runBlocking {
+        val credentials = life.pair()
+        val api = LifeAPI(MCPClient(FakeLife.Memory(credentials)), credentials.pairingId)
+        for (value in listOf("true", "false", "null")) {
+            life.answer = { """{"settings":[{"key":"phone.androidSyncOn","value":$value}]}""" }
+            assertEquals(Json.parseToJsonElement(value), api.readSetting("phone.androidSyncOn"))
+        }
+        life.answer = { """{"settings":[]}""" }
+        assertEquals(null, api.readSetting("phone.androidSyncOn"))
+        life.answer = { """{"ok":true}""" }
+        api.changeSetting("phone.androidSyncOn", JsonPrimitive(false))
+        val params = life.bodies.map { Json.parseToJsonElement(it).jsonObject["params"]!!.jsonObject }
+        assertEquals("read_settings", params.first()["name"]!!.jsonPrimitive.content)
+        assertEquals(Json.parseToJsonElement("""{"key":"phone.androidSyncOn"}"""), params.first()["arguments"])
+        assertEquals("change_setting", params.last()["name"]!!.jsonPrimitive.content)
+        assertEquals(Json.parseToJsonElement("""{"changes":[{"key":"phone.androidSyncOn","value":false}]}"""), params.last()["arguments"])
+        life.answer = { "not json" }
+        assertTrue(failure { api.readSetting("phone.androidSyncOn") } is LifeError.Failed)
     }
 
     @Test fun aWrongCodeIsSaid() {

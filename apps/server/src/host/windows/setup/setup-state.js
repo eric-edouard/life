@@ -3,7 +3,7 @@
 
 import { cleanPhone, E164 } from "./setup-steps.js";
 
-const STEPS = [
+export const STEPS = [
   "computer",
   "you",
   "ai",
@@ -53,6 +53,7 @@ export const S = {
   elevenKey: "",
   elevenWhy: "",
   email: "",
+  explicitStep: "",
   extraGoogle: "",
   far: null,
   flows: {},
@@ -134,7 +135,8 @@ export function isKnown(id) {
   }
 }
 
-export const live = () => STEPS.filter((id) => !isKnown(id));
+export const live = () =>
+  STEPS.filter((id) => id === S.explicitStep || !isKnown(id));
 
 /** The step shown: the one he reached, or, once its answer is known, the next one still unanswered. */
 export function stepNow() {
