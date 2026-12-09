@@ -148,9 +148,11 @@ export interface WaitEvent {
   when?: { at?: string; day: string };
 }
 
-/** What a look matches once: a matter, or a direct matter's chat. */
+/** What a look matches once: a matter, or a direct matter's chat (its channel and name: a name alone repeats across apps). */
 const matchKeyOf = (x: Waiting, e: WaitEvent) =>
-  x.isDirect ? `${x.id} ${e.matchable.chat ?? ""}` : x.id;
+  x.isDirect
+    ? `${x.id}\0${e.matchable.channel}\0${e.matchable.chat ?? ""}`
+    : x.id;
 
 /** Whether `x` is eligible to match `e` right now (not held by owner for a non-ending wake, not already matched/seen, at or after `since`). */
 const canMatchWatch = (

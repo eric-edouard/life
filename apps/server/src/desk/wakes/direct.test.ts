@@ -174,7 +174,7 @@ test("direct-watch: a direct matter's watch hears each message of its people and
   expect(waiting[1]?.triggers).toHaveLength(2);
 });
 
-test("direct-watch: one without people still never closes by code; one he holds wakes nothing; one wake a look per chat", async () => {
+test("direct-watch: one without people still never closes by code; one he holds wakes nothing; one wake a look per chat, per channel", async () => {
   const people = await readPeople();
   const ending = {
     ends: true,
@@ -240,6 +240,20 @@ test("direct-watch: one without people still never closes by code; one he holds 
       .get("matter_000000000005")
       ?.map((x) => x.sourceRef)
   ).toEqual(["msg:whatsapp|a1", "msg:whatsapp|b1"]);
+  // The same chat name on another channel is another chat: its own wake.
+  const onLine = {
+    matchable: { ...message("c1", 2).matchable, channel: "line" },
+    source: {
+      ...message("c1", 2).source,
+      channel: "line",
+      sourceRef: "msg:line|c1",
+    },
+  };
+  expect(
+    matchesOf(watching("life"), [...both, onLine])
+      .get("matter_000000000005")
+      ?.map((x) => x.sourceRef)
+  ).toEqual(["msg:whatsapp|a1", "msg:line|c1"]);
   const notDirect = openWatchesOf(
     [
       m("matter_000000000005", {
