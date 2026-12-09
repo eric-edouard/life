@@ -28,7 +28,11 @@ import {
   RETRIES,
 } from "../wakes/wake-rule";
 import { activeTurnOf, isWatchedTurn } from "./active-turns";
-import { closeTurnInTx, settleAgentTurn } from "./settle-agent-turn";
+import {
+  closeTurnInTx,
+  logTurnEnded,
+  settleAgentTurn,
+} from "./settle-agent-turn";
 
 // Recovery and fencing for open desk turns: startup cut recovery (`endTurnsCutByRestart`), unwatched lost-turn cleanup
 // (`endLostTurns`), unbegun launch timeouts (`endUnbegunTurns`), Undo withdrawal (`stopWithdrawn`), and move/stop
@@ -224,7 +228,11 @@ export function endTurnsCutByRestart(desk: Desk) {
       "select * from turn where ended_at is null and (outcome is null or cause = ?)"
     )
     .all(MAIN_ASK)) {
-    desk.db.transaction(() => closeTurnInTx(desk.db, t, "cut", undefined))();
+    if (
+      desk.db.transaction(() => closeTurnInTx(desk.db, t, "cut", undefined))()
+    ) {
+      logTurnEnded(t, "cut", undefined);
+    }
   }
 }
 

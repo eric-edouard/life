@@ -1,5 +1,6 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
+import { logEvents, logFileOf } from "../../core/log";
 import { setSettings } from "../../core/settings";
 import {
   agentOf,
@@ -118,6 +119,33 @@ test("a run that ends late never closes the turn after its own", async () => {
   const next = open();
   await settleAgentTurn(desk, first, { ok: false, why: "Test: late end" });
   expect(turnOf(desk.db, next)?.ended_at).toBeNull();
+});
+
+test("desk-turn-end-log-after-commit: a settle that throws and rolls back leaves its turn open and no ended line", async () => {
+  const { desk } = setup();
+  const { open } = withTurn(desk);
+  const turn = open();
+  const endedLines = () =>
+    logEvents<{ phase?: string; turn?: number }>(
+      logFileOf(clock().toISOString()),
+      "desk.turn"
+    ).filter((l) => l.turn === turn && l.phase === "ended");
+  await expect(
+    settleAgentTurn(
+      desk,
+      turn,
+      { ok: false, why: "Test: a failed run" },
+      {
+        settleInTx: () => {
+          throw new Error("Test: the entry write failed");
+        },
+      }
+    )
+  ).rejects.toThrow("the entry write failed");
+  expect(turnOf(desk.db, turn)?.ended_at).toBeNull();
+  expect(endedLines()).toEqual([]);
+  await settleAgentTurn(desk, turn, { ok: false, why: "Test: a failed run" });
+  expect(endedLines()).toHaveLength(1);
 });
 
 test("a run that begins after its turn was closed counts no event as handed", async () => {
