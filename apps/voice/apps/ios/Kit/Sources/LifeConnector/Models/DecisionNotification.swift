@@ -15,7 +15,8 @@ public struct DecisionNotification: Sendable, Equatable {
     public let thread: String
     /// The card as Life sent it (JSON), kept with the notification for its expanded view and its answer.
     public let card: String
-    /// `sendCategory` for a card it can send from (Send on the Watch too), else `category`.
+    /// `whoCategory` for an about-who card (no Watch/collapsed actions), `sendCategory` for a card it can send from,
+    /// else `category`.
     public let category: String
     /// A chat-draft card's draft-ready ids (its bubbles' digest): then the card itself is not kept (spec §8.1).
     public var draftReady: DraftReadyNotification.Kept? = nil
@@ -128,15 +129,13 @@ public struct DecisionNotification: Sendable, Equatable {
         (userInfo[userInfoKey] as? String).flatMap(decision)
     }
 
-    /// The card a notification kept, if it is this push's and was read from the pairing the phone holds now
-    /// (`life` and, when `clientID` is supplied, `client`); nil otherwise, including an older notification that lacks
-    /// `decisionClient` so the caller resolves `pushId` against the current Mac before using any card.
+    /// The card a notification kept, if it is this push's and its stamp matches `paired`; nil otherwise, including an
+    /// older notification that lacks `decisionClient` when `paired` holds one so the caller resolves `pushId` against
+    /// the current Mac before using any card.
     public static func decision(
-        _ card: String?, pushId: String, life: String?, client: String? = nil,
-        pairedWith paired: URL?, clientID: String? = nil
+        _ card: String?, pushId: String, life: String?, client: String? = nil, pairedWith paired: PairedLife?
     ) -> Decision? {
-        let stamp = PairingStamp(life: life, client: client)
-        guard let card, let paired, life != nil, !stamp.isMismatched(origin: paired, clientID: clientID),
+        guard let card, PairingStamp(life: life, client: client).matches(paired),
             let decision = decision(card), decision.pushId == pushId
         else { return nil }
         return decision
@@ -157,20 +156,18 @@ public struct DecisionNotification: Sendable, Equatable {
     /// `(life, client)` stamp before any network read so a re-pair to the same Mac never answers an old notification.
     public static func lookup(
         pushId: String, kept: String?, life: String?, client: String? = nil,
-        pairedWith paired: URL?, clientID: String? = nil,
+        pairedWith paired: PairedLife?,
         readPush: @Sendable (URL) async throws -> String
     ) async -> Lookup {
-        if PairingStamp(life: life, client: client).isMismatched(origin: paired, clientID: clientID) {
+        if PairingStamp(life: life, client: client).isMismatched(paired) {
             return .notFound
         }
-        if let decision = decision(
-            kept, pushId: pushId, life: life, client: client, pairedWith: paired, clientID: clientID)
-        {
+        if let decision = decision(kept, pushId: pushId, life: life, client: client, pairedWith: paired) {
             return .found(decision)
         }
         guard let paired else { return .notFound }
         do {
-            let read = try await readPush(paired)
+            let read = try await readPush(paired.origin)
             switch find(pushId: pushId, in: read) {
             case .found(let decision, _): return .found(decision)
             case .notFound: return .notFound
@@ -190,12 +187,11 @@ public struct DecisionNotification: Sendable, Equatable {
     /// The one door to a notification's card: opening it, and every answer from it, Send included.
     public static func card(
         pushId: String, kept: String?, life: String?, client: String? = nil,
-        pairedWith paired: URL?, clientID: String? = nil,
+        pairedWith paired: PairedLife?,
         readPush: @Sendable (URL) async throws -> String
     ) async -> Decision? {
         if case .found(let decision) = await lookup(
-            pushId: pushId, kept: kept, life: life, client: client,
-            pairedWith: paired, clientID: clientID, readPush: readPush)
+            pushId: pushId, kept: kept, life: life, client: client, pairedWith: paired, readPush: readPush)
         {
             return decision
         }

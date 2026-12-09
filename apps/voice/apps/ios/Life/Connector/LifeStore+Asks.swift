@@ -91,7 +91,7 @@ extension LifeStore {
     ) -> ThreadAsk? {
         asks.notifiedAsk(
             pushId: pushId, kept: kept, origin: origin, client: client,
-            pairedWith: pairedOrigin, clientID: pairedClientID, at: now(), clearNaming: clearNaming)
+            pairedWith: pairedLife, at: now(), clearNaming: clearNaming)
     }
 
     /// Resolves a notification card from Life when not yet cached, refreshing the inbox and falling back to direct
@@ -112,7 +112,7 @@ extension LifeStore {
         if let paired = pairedLife {
             targeted = await DecisionNotification.lookup(
                 pushId: pushId, kept: kept, life: origin, client: client,
-                pairedWith: paired.origin, clientID: pairedClientID, readPush: readNotifiedPush(pushId))
+                pairedWith: paired, readPush: readNotifiedPush(pushId))
             if case .found(let decision) = targeted, paired.generation == parties.generation.current {
                 return asks.hold(ThreadAsk(decision: decision), at: at) ? .ask(decision.ref) : .notFound
             }
@@ -139,7 +139,7 @@ extension LifeStore {
         guard let paired = pairedLife,
             let decision = await DecisionNotification.card(
                 pushId: pushId, kept: kept, life: life, client: client,
-                pairedWith: paired.origin, clientID: pairedClientID, readPush: readNotifiedPush(pushId))
+                pairedWith: paired, readPush: readNotifiedPush(pushId))
         else { return nil }
         return (decision, paired)
     }
@@ -150,7 +150,7 @@ extension LifeStore {
         guard let paired = pairedLife else { return .notFound }
         return await DecisionNotification.lookup(
             pushId: pushId, kept: nil, life: life, client: client,
-            pairedWith: paired.origin, clientID: pairedClientID, readPush: readNotifiedPush(pushId))
+            pairedWith: paired, readPush: readNotifiedPush(pushId))
     }
 
     /// A push's card read from the Life paired now, its answer noted on the reach seam (`readNotingReach`).

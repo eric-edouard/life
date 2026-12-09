@@ -250,15 +250,16 @@ private let drafted = decisionJSON(
 
 @Test func aKeptNotificationProvidesAnOpenRowWithoutTheMacOrCache() async throws {
     let origin = URL(string: "https://example.invalid")!
+    let paired = PairedLife(origin: origin)
     let kept = decisionJSON(pushId: "push-1")
     let card = try #require(
         await DecisionNotification.card(
-            pushId: "push-1", kept: kept, life: origin.absoluteString, pairedWith: origin,
+            pushId: "push-1", kept: kept, life: origin.absoluteString, pairedWith: paired,
             readPush: { _ in throw MCPError.unreachable }))
     let ask = ThreadAsk(decision: card)
     #expect(ask.ref == "dec_push-1" && ask.isAnswerable)
     #expect(
-        DecisionNotification.decision(kept, pushId: "push-1", life: "https://other.invalid", pairedWith: origin) == nil)
+        DecisionNotification.decision(kept, pushId: "push-1", life: "https://other.invalid", pairedWith: paired) == nil)
 }
 
 @Test func independentNotificationAsksSurviveOfflineUntilAnAuthoritativeRead() throws {
@@ -487,13 +488,15 @@ private let drafted = decisionJSON(
     #expect(decodedLife == originA)
     #expect(decodedClient == "client-a")
     let stamp = PairingStamp(life: decodedLife, client: decodedClient)
-    #expect(stamp.matches(origin: URL(string: originA), clientID: "client-a"))
+    let pairedA = PairedLife(origin: URL(string: originA)!, clientID: "client-a")
+    let pairedB = PairedLife(origin: URL(string: originA)!, clientID: "client-b")
+    let pairedOther = PairedLife(origin: URL(string: "https://b.invalid")!, clientID: "client-a")
+    #expect(stamp.matches(pairedA))
     // Two Mac Link Macs sharing the same loopback URL but different clientIDs never cross-route.
-    #expect(!stamp.matches(origin: URL(string: originA), clientID: "client-b"))
-    #expect(!stamp.matches(origin: URL(string: "https://b.invalid"), clientID: "client-a"))
+    #expect(!stamp.matches(pairedB))
+    #expect(!stamp.matches(pairedOther))
     // Partial stamp (origin without client) is mismatched whenever the active pairing holds a clientID.
-    #expect(
-        PairingStamp(life: decodedLife, client: nil).isMismatched(origin: URL(string: originA), clientID: "client-a"))
+    #expect(PairingStamp(life: decodedLife, client: nil).isMismatched(pairedA))
     #expect(LifeRefPage(decodedRef) == .evidence)
     #expect(LifeRefPage("person:maya") == .profile)
     #expect(LifeRefPage("person:maya/now") == .profile)

@@ -503,15 +503,17 @@ private func asks(
         as: UTF8.self)
     let a = URL(string: "https://life-a.example.test")!
     let b = URL(string: "https://life-b.example.test")!
+    let pairedA = PairedLife(origin: a)
+    let pairedB = PairedLife(origin: b)
     // Delivered under A, opened under A: the card.
     #expect(
-        DecisionNotification.decision(kept, pushId: "push-n1", life: a.absoluteString, pairedWith: a)?.ref
+        DecisionNotification.decision(kept, pushId: "push-n1", life: a.absoluteString, pairedWith: pairedA)?.ref
             == decision.ref)
     // Delivered under A, opened under B: nothing; the read under B opens it.
-    #expect(DecisionNotification.decision(kept, pushId: "push-n1", life: a.absoluteString, pairedWith: b) == nil)
+    #expect(DecisionNotification.decision(kept, pushId: "push-n1", life: a.absoluteString, pairedWith: pairedB) == nil)
     // An older notification that names no Life, or another push's card: nothing.
-    #expect(DecisionNotification.decision(kept, pushId: "push-n1", life: nil, pairedWith: a) == nil)
-    #expect(DecisionNotification.decision(kept, pushId: "push-x", life: a.absoluteString, pairedWith: a) == nil)
+    #expect(DecisionNotification.decision(kept, pushId: "push-n1", life: nil, pairedWith: pairedA) == nil)
+    #expect(DecisionNotification.decision(kept, pushId: "push-x", life: a.absoluteString, pairedWith: pairedA) == nil)
 }
 
 /// Every answer from a notification goes through one door (`DecisionNotification.card`): a card kept under A, answered from
@@ -529,14 +531,18 @@ private func asks(
     }
     let a = URL(string: "https://life-a.example.test")!
     let b = URL(string: "https://life-b.example.test")!
+    let pairedA = PairedLife(origin: a)
+    let pairedB = PairedLife(origin: b)
     // Kept under A, its button tapped under B: B's read holds its own card of that ref, under B's pushId, never A's.
     let bHolds = try inbox([first.merging(["ref": "name:alex", "pushId": "push-b"]) { $1 }], total: 1)
     let crossed = await DecisionNotification.card(
-        pushId: "push-a", kept: kept, life: a.absoluteString, pairedWith: b
+        pushId: "push-a", kept: kept, life: a.absoluteString, pairedWith: pairedB
     ) { _ in bHolds }
     #expect(crossed == nil)
     // Kept under A, answered under A: the kept card, with no read.
-    let bound = await DecisionNotification.card(pushId: "push-a", kept: kept, life: a.absoluteString, pairedWith: a) {
+    let bound = await DecisionNotification.card(
+        pushId: "push-a", kept: kept, life: a.absoluteString, pairedWith: pairedA
+    ) {
         _ in
         Issue.record("a bound card needs no read")
         return ""
@@ -544,7 +550,7 @@ private func asks(
     #expect(bound?.ref == "name:alex")
     // A notification from before the binding, its card the 600th open: Life's read of its pushId holds it.
     let legacyRead = try inbox([card], total: 600)
-    let legacy = await DecisionNotification.card(pushId: "push-a", kept: kept, life: nil, pairedWith: a) { _ in
+    let legacy = await DecisionNotification.card(pushId: "push-a", kept: kept, life: nil, pairedWith: pairedA) { _ in
         legacyRead
     }
     #expect(legacy?.ref == "name:alex")

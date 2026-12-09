@@ -6,8 +6,8 @@ import UIKit
 extension LifeStore {
     // MARK: Actions
 
-    /// Removes an appointment from a delivered calendar notification, only when its `(life, client)` stamp matches the
-    /// pairing currently held by the phone, and sends the removal bound to that exact `(origin, clientID)`.
+    /// Removes an appointment from a delivered calendar notification, only when its pairing stamp matches the active
+    /// `PairedLife`, and sends the removal bound to that pairing.
     @discardableResult
     func removeNotifiedAppointment(_ id: String, life: String?, client: String?) async -> ActionState<ActionProof> {
         guard let paired = pairedLife, PairingStamp(life: life, client: client).matches(paired) else {
