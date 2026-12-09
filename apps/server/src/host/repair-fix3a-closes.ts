@@ -37,11 +37,20 @@ const jsonObjectsOf = (file: string): Record<string, unknown>[] =>
       })
     : [];
 
+// His old overrides of goal, importance, icon or projects are not his word on a close (no overrides: 10 Dec).
+const NOT_HIS_CLOSE = new Set([
+  "deleted",
+  "matter-direction",
+  "matter-icon",
+  "matter-important",
+  "matter-project",
+]);
+
 const correctionNamesMatter = (
   c: Record<string, unknown>,
   m: LegacyMatter
 ): boolean => {
-  if (c.kind === "deleted") {
+  if (NOT_HIS_CLOSE.has(String(c.kind))) {
     return false;
   }
   if (c.matter === m.id) {

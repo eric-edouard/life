@@ -145,6 +145,13 @@ test("Fix 3A repair: re-closes 6 Dec matters missing from the log with their sta
         steps: ["obs_000000000001"],
       },
       {
+        at: "2026-12-06T11:30:00.000Z",
+        kind: "outdated",
+        observations: ["obs_000000000001"],
+        outcome: "done",
+        schemaVersion: 1,
+      },
+      {
         at: "2026-12-06T15:00:00.000Z",
         kind: "outdated",
         observations: ["obs_000000000002"],
