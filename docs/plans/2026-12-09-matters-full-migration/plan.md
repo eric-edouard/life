@@ -59,10 +59,10 @@ moved" into "migration done". All 12 PRs merged in about five hours on one day. 
 leftovers", and no issue tracked the rest. Every later fix then built on the shape that was in front of it: the
 snapshot. The full post-mortem is `why-it-stopped-short.md`.
 
-**The rule:** a migration is not done while any old-model symbol exists in code. A ratchet test lands **first** (PR 1).
-It counts every old-model symbol per file, fails if any count goes up, and fails if a file not on its list starts using
-one. Each PR lowers the ceilings in the same diff. The last PR turns the ratchet into a ban (all ceilings zero, no
-exception) and closes the tracking issue through the epic-close gate.
+**The rule:** a migration is not done while any old-model symbol exists in code. The ratchet lands **first** (with the guards,
+#2891): `scripts/retiring.json` keeps one count per search below, and the check fails when a count differs from its max.
+Each PR lowers the maxes in the same diff. The last PR brings every max to zero and closes the tracking issue through
+`tools/close-epic.sh`.
 
 ## 3. The whole extent
 
@@ -355,7 +355,7 @@ rg -n '\bsourceRef\b' apps/voice/apps/ios apps/voice/fixtures apps/server/src/ho
 rg -n 'ending_unconfirmed|ownerHoldsSince|matterOfNow|appendMatter\b|closeRetiredMatters|Matter\.(wait|state|ownerHoldsSince)|matterPhaseOf|probably_done|MatterView\.open' docs .claude/rules prompts -g '!docs/plans/**' -g '!docs/handoff/**' -g '!prompts/memory-matter-observer.v1[01].md' -g '!prompts/memory-matter-observer.v[0-9].md'
 ```
 
-Plus one type check in the ratchet (from PR 10): `MatterView` has no `open` key (`// @ts-expect-error` on reading it).
+Plus one type test PR 10 adds beside `matters.ts`: `MatterView` has no `open` key (`// @ts-expect-error` on reading it).
 
 Allowed on purpose: `records/matter-event.ts` parses the `legacy` and `notified` event kinds (the log is append-only:
 102 `legacy` and 80 `notified` lines today; both apply as no-ops) and the `matter-versions.jsonl` literal of `legacy`;
