@@ -292,3 +292,48 @@ test("claude-holder-substring: a Claude record's pid is signalled only while it 
   expect(await own.exited).not.toBe(0);
   rmSync(join(dir, `${own.pid}.json`), { force: true });
 });
+
+test("pi-terminal-spend-uncounted: what his run on his Mac spent becomes one continued_on_mac turn once it lets go, counted from the session's last row", async () => {
+  const { desk, fake, queue, waiting } = setup();
+  const id = await waiting(HOUR);
+  const session = agentOf(desk.db, id)?.session ?? "";
+  const lastEnd = desk.db
+    .query<{ at: string }, [string]>(
+      "select max(ended_at) as at from turn where agent_id = ?"
+    )
+    .get(id)?.at;
+  const asked: string[] = [];
+  fake.runtime.readSpentSince = (_ref, since) => {
+    asked.push(since);
+    return {
+      billedUsd: 0.25,
+      contextFirst: null,
+      contextLast: null,
+      tokensCached: 0,
+      tokensIn: 3000,
+      tokensOut: 200,
+    };
+  };
+  await tapped(desk, id);
+  queue(id, "whatsapp:m1");
+  advance(10 * MIN);
+  // Open on his Mac: the wake waits, nothing read yet.
+  await wakeDue(desk);
+  expect(asked).toEqual([]);
+  // He let go: its spend is read from the session's last row, once, before the wake runs.
+  const s = fake.sessions.get(session);
+  if (s) {
+    s.running = false;
+  }
+  await wakeDue(desk);
+  expect(asked).toEqual([lastEnd ?? ""]);
+  const spent = desk.db
+    .query<
+      { begun_at: string | null; cost_usd: number; tokens_in: number },
+      [string]
+    >(
+      "select begun_at, cost_usd, tokens_in from turn where agent_id = ? and cause = 'continued_on_mac'"
+    )
+    .all(id);
+  expect(spent).toEqual([{ begun_at: null, cost_usd: 0.25, tokens_in: 3000 }]);
+});

@@ -50,6 +50,14 @@ export const waitingSinceOf = (db: Database, id: string) =>
     )
     .get(id)?.at ?? null;
 
+/** When the last turn row of agent `id` on session `session` ended, a spend-only turn's too; none before one. */
+export const lastEndOnSession = (db: Database, id: string, session: string) =>
+  db
+    .query<{ at: string | null }, [string, string]>(
+      "select max(ended_at) as at from turn where agent_id = ? and session = ?"
+    )
+    .get(id, session)?.at ?? undefined;
+
 /** Agent `id`'s last turn, open or not. */
 export const latestTurnOfAgent = (db: Database, id: string) =>
   db

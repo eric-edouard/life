@@ -8,7 +8,7 @@ import {
 } from "../../test-support/test-launch";
 import type { Agent } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
-import { type PiRow, runHeard } from "./pi-connection";
+import { type PiRow, runHeard, spentSinceOf } from "./pi-connection";
 import { PI_EXTENSION_COMMAND } from "./pi-extension";
 import { piRuntime } from "./pi-runtime";
 
@@ -354,4 +354,37 @@ test("pi-exit-drops-usage: pi exiting mid-turn ends it failed with the usage hea
   expect(end.ok).toBe(false);
   expect(end.why).toBe("pi exited");
   expect(end.usage).toMatchObject({ tokensIn: 500, tokensOut: 20 });
+});
+
+test("pi-terminal-spend-uncounted: a session file's spend after an instant is its assistant calls' alone", () => {
+  const line = (timestamp: string, role: string, input: number) =>
+    JSON.stringify({
+      message: {
+        role,
+        usage: {
+          cacheRead: 10,
+          cacheWrite: 0,
+          cost: { total: 0.5, totalFromProvider: true },
+          input,
+          output: 5,
+          totalTokens: input + 15,
+        },
+      },
+      timestamp,
+      type: "message",
+    });
+  const lines = [
+    line("2026-12-01T09:00:00.000Z", "assistant", 100),
+    line("2026-12-01T11:00:00.000Z", "user", 999),
+    line("2026-12-01T11:01:00.000Z", "assistant", 200),
+    line("2026-12-01T11:02:00.000Z", "assistant", 300),
+    "not json",
+  ];
+  expect(spentSinceOf(lines, "2026-12-01T10:00:00.000Z")).toMatchObject({
+    billedUsd: 1,
+    tokensCached: 20,
+    tokensIn: 500,
+    tokensOut: 10,
+  });
+  expect(spentSinceOf(lines, "2026-12-02T00:00:00.000Z")).toBeUndefined();
 });

@@ -156,6 +156,25 @@ function addSpent(u: Usage, m: CallUsage) {
   u.tokensOut += m.output;
 }
 
+/** What pi's session file lines `lines` spent after `since` (ISO): its assistant messages' calls (`addSpent`); none when none. */
+export function spentSinceOf(lines: string[], since: string) {
+  const u = noUsage();
+  let calls = 0;
+  for (const l of lines) {
+    const e = parseLine(l) as (PiLine & { timestamp?: string }) | undefined;
+    if (
+      e?.type === "message" &&
+      e.message?.role === "assistant" &&
+      e.message.usage &&
+      (e.timestamp ?? "") > since
+    ) {
+      addSpent(u, e.message.usage);
+      calls += 1;
+    }
+  }
+  return calls > 0 ? u : undefined;
+}
+
 /** A line pi printed, read as JSON; none when it is not. */
 const parseLine = (text: string): PiLine | undefined => {
   try {

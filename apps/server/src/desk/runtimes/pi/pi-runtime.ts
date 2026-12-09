@@ -43,7 +43,7 @@ import {
 import { providerPause } from "../provider-pause";
 import { LAUNCH_WITHIN_MS, sessionRuntime } from "../session-runtime";
 import type { ClaudeHookGroup } from "./claude-hooks";
-import { type PiRow, piOpenOf } from "./pi-connection";
+import { type PiRow, piOpenOf, spentSinceOf } from "./pi-connection";
 import { PI_EXTENSION_ENV, PI_PROVIDER, type PiProvider } from "./pi-extension";
 import { closeDanglingCalls } from "./pi-session-repair";
 import type { PiTerminalLaunch } from "./pi-terminal";
@@ -460,6 +460,10 @@ export function piRowOf(
         return "running";
       }
       return piSessionFileOf(sessions, ref) ? "idle" : "gone";
+    },
+    readSpentSince(ref, since) {
+      const file = piSessionFileOf(sessions, ref);
+      return file ? spentSinceOf(linesOf(file), since) : undefined;
     },
     async spawn(a, ref, isNew, isAsk) {
       const run = runOfMode(a, ref, isNew, true, isAsk);

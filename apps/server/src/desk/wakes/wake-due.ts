@@ -1,12 +1,14 @@
 import { clock, HOUR } from "../../core/clock";
 import { log } from "../../core/log";
 import { isOwnLife } from "../../core/platform";
+import { lastEndOnSession } from "../../desk-store/agent-reads";
 import {
   type AgentRow,
   type AssignmentRow,
   agentOf,
   anchorsOf,
   assignmentOf,
+  CONTINUED_ON_MAC,
   type EventRow,
   lastTurns,
   modelOf,
@@ -19,7 +21,10 @@ import { monthBudgetOf } from "../../host/spending";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
-import { sessionAgentFor } from "../agent-turns/settle-agent-turn";
+import {
+  recordSpendTurn,
+  sessionAgentFor,
+} from "../agent-turns/settle-agent-turn";
 import { readPacket } from "../assignments/agent-packet";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { spendingStopNow } from "../decisions/spending-stop";
@@ -95,6 +100,20 @@ function dueOf(
 }
 
 /**
+ * What his own run of `a`'s session on his Mac spent, once it let go (`readSpentSince`: pi in Terminal, on Life's key):
+ * a spend-only turn of what its file holds after the session's last row, a desk turn's or an earlier spend's, so nothing
+ * counts twice. ponytail: an opening and its end both while the helper was down are never seen, so never counted.
+ */
+function recordSpentOnMac(desk: Desk, a: AgentRow) {
+  const read = desk.runtimes[a.runtime]?.readSpentSince;
+  if (!(a.session && read)) {
+    return;
+  }
+  const since = lastEndOnSession(desk.db, a.id, a.session) ?? "";
+  recordSpendTurn(desk.db, a, CONTINUED_ON_MAC, read(a.session, since));
+}
+
+/**
  * Starts a turn of `a` on its assignment `s`, or leaves a session running a turn of his alone (false: the wake comes
  * after it). Claim, frozen event selection/revalidation, dispatch, fresh-session recording, and settlement all go
  * through `runAgentTurn`.
@@ -117,7 +136,9 @@ async function wake(desk: Desk, a: AgentRow, s: AssignmentRow) {
     await takeBackIfLeft(a);
     return false;
   }
-  openSessions.delete(`${a.id} ${a.session}`);
+  if (openSessions.delete(`${a.id} ${a.session}`)) {
+    recordSpentOnMac(desk, a);
+  }
   // Read again right before claiming: since the tick listed it, the agent may have finished, set a later wait or been
   // woken (a runtime's start can take 30 s); its session takes one turn at a time.
   const found = dueOf(db, a.id, s.id);
