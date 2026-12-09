@@ -257,6 +257,17 @@ test("only the payments backend imports money, and only money.ts runs the money 
 // `recordHisCorrection`; `correct_memory`, the connector's and the door's one definition, through `correctByHisWord`;
 // both check a next step's context), his answer to a check (`answer-decision.ts`) and a start's goal
 // (`change-registered-agent.ts`) record one.
+// Every write to the voice server goes through writeVoiceServer (logged, refused in a copy, VOICE_SERVER_WRITES):
+// a new caller is a new write path and must be named here.
+test("writeVoiceServer has only its known importers", () => {
+  expect(importers(["writeVoiceServer"], "voice-server-call")).toEqual([
+    "apps/server/src/host/voice.ts",
+    "apps/server/src/sources/voice-server/voice-corrections.ts",
+    "apps/server/src/sources/voice-server/voice-server-push.ts",
+    "apps/server/src/sources/voice-server/voice-speakers.ts",
+  ]);
+});
+
 test("forward and recordCorrection have only their known importers", () => {
   expect(importers(["forward"], "voice-corrections")).toEqual([
     "apps/server/src/host/http/tools/his-word-tools.ts",
