@@ -35,7 +35,12 @@ const ask = (over = {}) => ({
   title: "Fix the boiler",
   ...over,
 });
-const draft = { channel: "whatsapp", text: "Can you come Friday?", to: "Kit" };
+const draft = {
+  channel: "whatsapp",
+  styleDigest: "none",
+  text: "Can you come Friday?",
+  to: "Kit",
+};
 /** Life's reading of a draft's chat, made up: Kit's one WhatsApp chat. */
 const readChat = () =>
   Promise.resolve({
@@ -141,6 +146,7 @@ test("a request is one card: one-line title and question, a draft only with its 
   expect(agentQuestionsNow(NOW)[0]?.draft).toEqual({
     channel: "whatsapp",
     chat: "155@s.whatsapp.net",
+    styleDigest: "none",
     text: draft.text,
     to: "Kit Moreau",
   });

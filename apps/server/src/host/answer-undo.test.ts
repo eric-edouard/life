@@ -31,7 +31,12 @@ const card = () =>
       agent: "agt_0123456789ab",
       context: "A made-up reason to ask.",
       deadline: new Date(Date.now() + 2 * DAY).toISOString(),
-      draft: { channel: "whatsapp", text: "Can you come Friday?", to: "Kit" },
+      draft: {
+        channel: "whatsapp",
+        styleDigest: "none",
+        text: "Can you come Friday?",
+        to: "Kit",
+      },
       onSilence: "wait",
       options: OPTIONS,
       question: "Send Kit the message?",
@@ -42,6 +47,7 @@ const card = () =>
       Promise.resolve({
         channel: "whatsapp",
         chat: "155@s.whatsapp.net",
+        styleDigest: "none",
         text: "Can you come Friday?",
         to: "Kit Moreau",
       })

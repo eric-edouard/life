@@ -55,7 +55,9 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 
 Code rewrites only `units/`, `episodes/<day>.jsonl`, `situations/`, `project-situations/`, `matter-situations/`,
 `personas/`, `communication-styles/`, `histories/` (a month or story only by its re-read), `appointments.json` (whole),
-and a migration's backfill. The three situation folders and `personas/` prune stale files; `communication-styles/`
+and a migration's backfill (`communication-styles/` also holds chat styles and mail styles: written only by `memory/communication-styles.ts` under
+`locked`, from the night and from `host/style-refresh.ts`, the one maker of a style want; a read never writes a style, it appends
+a want to `LIFE_STATE_DIR/style-wants.jsonl` under `oneAtATimeAcross`, which the maker's rewrite takes too). The three situation folders and `personas/` prune stale files; `communication-styles/`
 and `histories/` never remove a file.
 
 ## What he deletes is one correction, applied at read

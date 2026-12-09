@@ -118,7 +118,7 @@ const draftCard = (to: string, text: string) => ({
   ...decisionFields("send"),
   context: "A made-up dispute over a flat's deposit.",
   deadline: new Date(clock().getTime() + DAY).toISOString(),
-  draft: { channel: "whatsapp", text, to },
+  draft: { channel: "whatsapp", styleDigest: "none", text, to },
   options: [
     { id: "send", label: "Send it", outgoing: true },
     { id: "wait", label: "Wait" },
@@ -217,6 +217,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     deadline: new Date(clock().getTime() + 60 * MIN).toISOString(),
     draft: {
       channel: "whatsapp",
+      styleDigest: "none",
       text: "สวัสดีครับ",
       to: CHATS.Ana,
       translation: "Hello",

@@ -3,6 +3,7 @@ import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
+import { draftStyleRefusalOf } from "../communication-style-read";
 import { type Cursor, isNewMessageDraft } from "../draft";
 import {
   contestOf,
@@ -384,16 +385,25 @@ type Claim = (
   write: (stamps: Pick<Asked, "assignment" | "sourceVersions">) => void
 ) => void;
 
-/** A card's draft with its chat resolved now (`readChat`); refused when its options don't fit what Life can send (`outgoingProblemOf`). */
+/** A card's draft with its chat resolved now (`readChat`); refused when its options don't fit what Life can send (`outgoingProblemOf`), or, anyone's but his typed card, without its chat's style (`draftStyleRefusalOf`). */
 async function resolveAskDraft(
   ask: z.infer<typeof Ask>,
   readChat: typeof resolveDraft,
-  now: Date
+  now: Date,
+  typed: true | undefined
 ) {
-  const draft = ask.draft && (await readChat(ask.draft, now));
+  // `styleDigest` is the ask's proof it read the style (`draftStyleRefusalOf`), never stored.
+  const { styleDigest, ...asked } = ask.draft ?? { to: "" };
+  const draft = ask.draft && (await readChat(asked, now));
   const outgoingProblem = outgoingProblemOf(ask.options, draft);
   if (outgoingProblem) {
     throw new Error(`Not done: ${outgoingProblem}.`);
+  }
+  // Every draft but his typed card is written in the chat's communication style, named by its digest (D39).
+  const styleRefusal =
+    !typed && draft && (await draftStyleRefusalOf(draft, styleDigest, now));
+  if (styleRefusal) {
+    throw new Error(styleRefusal);
   }
   return draft;
 }
@@ -473,7 +483,7 @@ async function askCard(
     : matter?.steps.at(-1);
   const subject =
     matter && matter.id === ask.subject ? newest?.ref : ask.subject;
-  const draft = await resolveAskDraft(ask, readChat, now);
+  const draft = await resolveAskDraft(ask, readChat, now, typed);
   const shown = previewOrShown(ask, draft, seen, now);
   const { at, claims, contests, merged, replacing, revised } = askContestOf(
     ask,

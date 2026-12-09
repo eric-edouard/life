@@ -26,6 +26,7 @@ import {
 
 // The prompts with add-on parts: with every part on, each keeps its own name, so its cached outputs stay.
 const WITH_PARTS = [
+  "memory-chat-style.v1",
   "memory-communication-style.v3",
   "memory-conversation-summary.v2",
   "memory-episodes.v11",

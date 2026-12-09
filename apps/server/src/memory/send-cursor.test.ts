@@ -125,7 +125,10 @@ const typedCard = (
   return requestDecision(
     OWNER_ASKER,
     typedRequestOf(
-      { draft: { channel: name, to: CHATS[name], ...part }, name: "Mai Tran" },
+      {
+        draft: { channel: name, styleDigest: "none", to: CHATS[name], ...part },
+        name: "Mai Tran",
+      },
       now
     ),
     now,
@@ -145,7 +148,7 @@ const agentCard = (
     {
       context: "A made-up reason to ask.",
       deadline: new Date(asked.getTime() + DAY).toISOString(),
-      draft: { channel: name, to: CHATS[name], ...part },
+      draft: { channel: name, styleDigest: "none", to: CHATS[name], ...part },
       options: [
         { id: "send", label: "Send it", outgoing: true },
         { id: "wait", label: "Wait" },
@@ -186,7 +189,11 @@ test("wroteSince: without `ownIds` (an arrival's read) his own sent message coun
   const { source, write } = useChat("imessage");
   write(1000, "imessage:mine", { fromMe: true });
   write(2000, "imessage:like", { fromMe: true, isReaction: true });
-  const draft = { channel: "imessage", chat: CHATS.imessage };
+  const draft = {
+    channel: "imessage",
+    chat: CHATS.imessage,
+    styleDigest: "none",
+  };
   const since = cursorAt(at(0));
   expect(wroteSince([{ draft, since }], [source])[0]?.map((e) => e.id)).toEqual(
     ["imessage:mine"]
