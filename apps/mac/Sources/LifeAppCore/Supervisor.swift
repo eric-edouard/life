@@ -25,6 +25,7 @@ public final class Supervisor {
   private var recovery: Task<Void, Never>?
   private var retrySeconds = 1
   private var isReading = false
+  private var hasPendingRefresh = false
   private var isStopped = false
   private var generation = 0
   /// Launch settings and setup are decided once, only after a real answer.
@@ -45,16 +46,24 @@ public final class Supervisor {
   }
 
   public func refresh() async {
-    guard !isStopped, !isReading else { return }
+    guard !isStopped else { return }
+    if isReading {
+      hasPendingRefresh = true
+      return
+    }
     isReading = true
     let current = generation
     let loaded = await readInfo()
     isReading = false
     guard !isStopped, generation == current else { return }
+    if hasPendingRefresh {
+      hasPendingRefresh = false
+      await refresh()
+      return
+    }
     if let loaded {
       let first = info == nil
       info = loaded
-      retrySeconds = 1
       startHelpers()
       if first {
         let hook = onFirstInfo
@@ -62,8 +71,10 @@ public final class Supervisor {
         hook?(loaded)
       }
     }
-    scheduleRecovery(after: loaded == nil || (info?.started == true && services.isEmpty) ? retrySeconds : 60)
-    if loaded == nil { retrySeconds = min(retrySeconds * 2, 60) }
+    let needsRetry = loaded == nil || (info?.started == true && info?.supervised.isEmpty == false && services.isEmpty)
+    if !needsRetry { retrySeconds = 1 }
+    scheduleRecovery(after: needsRetry ? retrySeconds : 60)
+    if needsRetry { retrySeconds = min(retrySeconds * 2, 60) }
     Task { await refreshIntegrations() }
   }
 
@@ -113,6 +124,7 @@ public final class Supervisor {
   /// The app ends: every process of Life's with it.
   public func stop() {
     isStopped = true
+    hasPendingRefresh = false
     generation += 1
     recovery?.cancel()
     recovery = nil

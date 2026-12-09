@@ -136,6 +136,61 @@ private func answer(started: Bool = true, paired: Bool = true) throws -> Info {
     #expect(reads == stoppedAt)
   }
 
+  // Regression case: restart-during-refresh-rereads.
+  @Test("restart-during-refresh-rereads") func restartDuringRefreshRereads() async throws {
+    let stale = try answer()
+    let fresh = try answer(started: false)
+    let (stream, gate) = AsyncStream<Info>.makeStream()
+    var reads = 0
+    var launch: [Info] = []
+    let supervisor = Supervisor(
+      readInfo: {
+        reads += 1
+        if reads > 1 { return fresh }
+        for await info in stream { return info }
+        return nil
+      },
+      process: { _ in
+        Issue.record("stale info must not start helpers"); return Process()
+      },
+      refreshVoice: {}, delay: { _ in try await Task.sleep(for: .seconds(60)) }, readIntegrations: { _ in [] })
+    defer { supervisor.stop(); gate.finish() }
+    supervisor.onFirstInfo = { launch.append($0) }
+    let poll = Task { await supervisor.refresh() }
+    try await eventually { reads == 1 }
+    await supervisor.restart()
+    #expect(reads == 1)
+    gate.yield(stale)
+    await poll.value
+    #expect(reads == 2 && supervisor.info?.started == false)
+    #expect(launch.count == 1 && launch.first?.started == false)
+  }
+
+  // Regression case: helper-launch-failure-backs-off.
+  @Test("helper-launch-failure-backs-off") func helperLaunchFailureBacksOff() async throws {
+    let delays = Delays()
+    let ready = try answer()
+    var reads = 0
+    let supervisor = Supervisor(
+      readInfo: {
+        reads += 1; return ready
+      },
+      process: { _ in
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/made-up/missing-helper")
+        return p
+      }, refreshVoice: {}, delay: delays.wait, readIntegrations: { _ in [] })
+    defer { supervisor.stop() }
+    await supervisor.start()
+    for expected in [1, 2, 4, 8, 16, 32, 60, 60] {
+      try await eventually { delays.seconds.count == reads }
+      #expect(delays.seconds.last == expected)
+      delays.advance()
+      let before = reads
+      try await eventually { reads > before }
+    }
+  }
+
   @Test func macHelperStartupRecoversReportsAnUnpairedLifeToTheLaunchHook() async throws {
     let unpaired = try answer(paired: false)
     var first: Info?
@@ -160,7 +215,7 @@ private func answer(started: Bool = true, paired: Bool = true) throws -> Info {
     var hooks = 0
     let supervisor = Supervisor(
       readInfo: {
-        reads += 1; for await info in stream { return info }; return nil
+        reads += 1; if reads > 1 { return ready }; for await info in stream { return info }; return nil
       },
       process: { _ in
         Issue.record("unconfigured Life cannot start helpers"); return Process()
@@ -176,6 +231,6 @@ private func answer(started: Bool = true, paired: Bool = true) throws -> Info {
     #expect(reads == 1)
     gate.yield(ready)
     await first.value
-    #expect(hooks == 1)
+    #expect(hooks == 1 && reads == 2)
   }
 }

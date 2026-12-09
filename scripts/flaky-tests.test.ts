@@ -187,12 +187,15 @@ test("changed-tests-repeat-by-kind: a test file the push adds runs 10 times, one
   ]);
 });
 
-const parallelOutput =
-  "bun test v1.4.2 6x PARALLEL\nscripts/a.test.ts:\nscripts/b.test.ts:\n(fail) first worker\n 1 fail";
+// Compound: copied verbatim from the real Bun 1.4.2 binary (bun test --parallel=6).
+const parallelHeader = "bun test v1.4.2 (744846f84) 6x PARALLEL";
+const parallelOutput = `${parallelHeader}\nscripts/a.test.ts:\nscripts/b.test.ts:\n(fail) first worker\n 1 fail`;
 const report =
   '<testsuites failures="1"><testsuite><testcase file="scripts/a.test.ts" name="first &amp; worker"><failure message="bad&#10;value">bad</failure></testcase></testsuite></testsuites>';
 test("parallel-flaky-failure-file-identity: the report owns attribution, never the last header", async () => {
   expect(failedTestsOf(parallelOutput)).toBeNull();
+  // Bun also uses the Unicode multiplication sign on other output surfaces.
+  expect(failedTestsOf(parallelOutput.replace("6x", "6×"))).toBeNull();
   expect(reportedFailuresOf(parallelOutput, report)).toEqual([
     {
       assertion: "bad\nvalue",

@@ -21,7 +21,7 @@ const SUMMARY_FAIL = /^\s*(\d+) fail$/m;
 const SUMMARY_ERROR = /^\s*(\d+) errors?$/m;
 // A crashed `--parallel` worker prints only this, no `(fail)` line: `✗ <file> (worker crashed: exit code 1)`.
 const CRASHED = /^✗ /m;
-const PARALLEL = /\b\d+x PARALLEL\b/;
+const PARALLEL = /\b\d+[x×] PARALLEL\b/;
 const TESTCASE = /<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
 const FAILURE = /<failure\b([^>]*)(?:\/>|>[\s\S]*?<\/failure>)/;
 const FAILURE_START = /<failure\b/g;
