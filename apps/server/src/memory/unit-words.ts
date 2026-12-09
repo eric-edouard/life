@@ -24,9 +24,9 @@ import {
   isFrozen,
   lineOf,
   MARKED,
-  oneLineOf,
   oneToOne,
   type Resolve,
+  reactionQuoteOf,
   speakerOf,
   UNKNOWN,
   voiceNames,
@@ -195,15 +195,16 @@ export function chatLines(b: Built, resolve: Resolve): SourceLine[] {
     );
     // An agent's line keeps no handle, so it is never resolved to a person when read (`aboutNow`).
     const from = m.fromMe || kind === "agent" ? {} : { from: m.sender };
+    const quoteText = reactionQuoteOf(m.reaction?.onText);
     return {
       at: m.at,
       ...from,
       ref: m.id,
-      ...(m.reaction?.onText
+      ...(quoteText && m.reaction
         ? {
             quoted: {
               ref: m.reaction.onId,
-              text: redact(oneLineOf(m.reaction.onText, 120)),
+              text: redact(quoteText),
               ...(m.reaction.onSender
                 ? {
                     speaker: speakerOf(

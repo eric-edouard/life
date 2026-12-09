@@ -162,6 +162,10 @@ export const clip = (s: string, max = SUMMARY_MAX) =>
 export const oneLineOf = (s: string, max: number) =>
   clip(s.replace(/\s+/g, " ").trim(), max);
 
+/** A reaction target quote, absent after every word was cut. */
+export const reactionQuoteOf = (onText?: string) =>
+  onText ? oneLineOf(onText, 120) : "";
+
 /** Whether a sender is one of his agents mailing him a report: Life's own sender or the `reports` setting. */
 export const isAgentReport = (sender: string) =>
   sender === LIFE_MAIL.from || settings().agentReportSenders.includes(sender);
@@ -432,9 +436,8 @@ export function textOf(
           resolve
         ).replace(PERSON, "")
       : "unknown sender";
-    const quote = e.reaction.onText
-      ? ` to ${who}: “${oneLineOf(e.reaction.onText, 120)}”`
-      : "";
+    const quoteText = reactionQuoteOf(e.reaction.onText);
+    const quote = quoteText ? ` to ${who}: “${quoteText}”` : "";
     return `Reacted ${e.reaction.key}${quote}`;
   }
   return e.phoneCall ? callLine(e, showCallWindow) : e.text;

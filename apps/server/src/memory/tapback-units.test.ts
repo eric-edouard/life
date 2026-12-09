@@ -18,6 +18,7 @@ import {
 } from "../test-data/store-fixtures";
 import { styleSampleOf } from "./communication-style-read";
 import { cutOf, deletedEventsOf, NO_DELETIONS } from "./deletions";
+import { chatLines } from "./unit-words";
 import { messageUnits } from "./units";
 
 const reactionOf = (events: SourceEvent[]) =>
@@ -179,5 +180,22 @@ test("reaction-units-all-sources: a deleted target loses its quote and cut targe
     });
     expect(messageUnits(shown, () => null)[0]?.text).not.toContain("secret");
     expect(messageUnits(shown, () => null)[0]?.text).toContain("lunch");
+    const allCut = cutOf(
+      `msg:${source}|parent`,
+      "secret lunch",
+      0,
+      "secret lunch".length
+    );
+    const empty = deletedEventsOf(source, [event], {
+      ...NO_DELETIONS,
+      cuts: new Map([[`msg:${source}|parent`, [allCut]]]),
+    });
+    const [built] = messageUnits(empty, () => null);
+    if (!built) {
+      throw new Error("missing reaction unit");
+    }
+    expect(built.messages[0]?.text).toBe("Reacted 👍");
+    expect(built.text).not.toContain("“”");
+    expect(chatLines(built, () => null)[0]?.quoted).toBeUndefined();
   }
 });
