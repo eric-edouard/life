@@ -32,7 +32,6 @@ export const READ_SETTINGS = connectorTool({
   surfaces: ["connector", "reads"],
 });
 
-/** The settings' keys by section, for `change_setting`'s page; their words, values and defaults are `read_settings`'. */
 /**
  * His settings changed through the gate (`changeSetting`): his tap in his app (no `said`; `confirmed` after its "Are you
  * sure?") or his words, the connector's; the main session's on his words of this ask, plus one setting of his phone

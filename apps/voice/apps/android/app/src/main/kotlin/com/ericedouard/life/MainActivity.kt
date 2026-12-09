@@ -53,10 +53,13 @@ class MainActivity : ComponentActivity() {
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         // Notifications are optional: the service runs without its notification showing.
-        if (it[Manifest.permission.BLUETOOTH_SCAN] == true && it[Manifest.permission.BLUETOOTH_CONNECT] == true) {
+        val isGranted = it[Manifest.permission.BLUETOOTH_SCAN] == true && it[Manifest.permission.BLUETOOTH_CONNECT] == true
+        if (isGranted) {
             store.isSyncOn = true
             startForegroundService(Intent(this, SyncService::class.java))
         }
+        // Life hears sync on only once it runs; Nearby devices refused, it is off there too, so no open asks again.
+        tellLife(isGranted)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -146,34 +149,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Life's `phone.androidSyncOn`, his switch kept on the Mac: the phone's own goes up the first time, then Life's is
-     * followed. Unreachable, the phone keeps its own. */
+    /** Life's `phone.androidSyncOn`, his switch kept on the Mac, followed on open. The first time, a phone already syncing
+     * tells Life so; a new or reinstalled one takes Life's. Unreachable, the phone keeps its own. */
     private suspend fun followSyncSetting() {
         val api = store.load()?.let { LifeAPI(client, it.pairingId) } ?: return
         try {
-            if (!store.isSyncOnKept) {
-                api.changeSetting(SYNC_ON, JsonPrimitive(store.isSyncOn))
-                store.isSyncOnKept = true
-                return
+            val on = (api.readSetting(SYNC_ON) as? JsonPrimitive)?.booleanOrNull
+            if (!store.isSyncOnKept && store.isSyncOn && on != true) {
+                api.changeSetting(SYNC_ON, JsonPrimitive(true))
+            } else if (on != null && on != store.isSyncOn) {
+                sync(on)
             }
-            val on = (api.readSetting(SYNC_ON) as? JsonPrimitive)?.booleanOrNull ?: return
-            if (on != store.isSyncOn) sync(on, isKept = true)
+            store.isSyncOnKept = true
         } catch (_: LifeError) {
         }
     }
 
-    /** His switch: the service on or off here, and Life told (`isKept`: Life already has it). */
-    private fun sync(on: Boolean, isKept: Boolean = false) {
-        if (!isKept) {
-            lifecycleScope.launch {
-                store.load()?.let { LifeAPI(client, it.pairingId) }?.let { api ->
-                    try {
-                        api.changeSetting(SYNC_ON, JsonPrimitive(on))
-                    } catch (_: LifeError) {
-                    }
+    /** Life told his switch now stands at `on`; unreachable, the next open follows Life's. */
+    private fun tellLife(on: Boolean) {
+        lifecycleScope.launch {
+            store.load()?.let { LifeAPI(client, it.pairingId) }?.let { api ->
+                try {
+                    api.changeSetting(SYNC_ON, JsonPrimitive(on))
+                } catch (_: LifeError) {
                 }
             }
         }
+    }
+
+    /** His switch: the service on (once Nearby devices is granted, then Life told) or off here, and Life told. */
+    private fun sync(on: Boolean) {
         if (on) {
             permissions.launch(
                 arrayOf(
@@ -184,6 +189,7 @@ class MainActivity : ComponentActivity() {
         } else {
             store.isSyncOn = false
             stopService(Intent(this, SyncService::class.java))
+            tellLife(false)
         }
     }
 

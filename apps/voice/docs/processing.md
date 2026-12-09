@@ -143,8 +143,8 @@ below), `macAway` (its summary waits for the Mac).
 
 ### Pausing transcription and AI
 
-Two switches, Life's settings `voice.transcription` and `voice.ai`, changed only through Life's settings gate (his
-Settings screen, Ask Life, or `bun life settings set voice.transcription false --said "<his words>"` on the Mac):
+Two switches, Life's settings `transcription` and `voice.ai`, changed only through Life's settings gate (his
+Settings screen, Ask Life, or `bun life settings set transcription false --said "<his words>"` on the Mac):
 
 - **Transcription** covers audio to ElevenLabs and voices to `apps/identity`. Off, blocks still go up and wait on the
   server (`waiting.reason` `transcriptionOff`). Jobs already with ElevenLabs still finish and come back.

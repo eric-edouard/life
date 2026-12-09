@@ -143,8 +143,18 @@ test("the settings read gives every setting with its words, value and default, b
     value: "English",
   });
   await expect(readSettingsView({ key: "aura" })).rejects.toThrow("no setting");
-  // The whole read, as his phone decodes it (Kit's tests read this fixture).
-  expectWire("read_settings", await readSettingsView());
+  // The whole read, as his phone decodes it (Kit's tests read this fixture); no voice server here, so voice's settings
+  // are unknown, never changed.
+  const whole = await readSettingsView();
+  expect(
+    whole.settings.filter(
+      (s) => s.key === "transcription" || s.key === "vocabulary"
+    )
+  ).toMatchObject([
+    { isChanged: false, value: null },
+    { isChanged: false, value: null },
+  ]);
+  expectWire("read_settings", whole);
 });
 
 test("settings-union-value-takes-each-shape: a setting whose value is one of several shapes takes each (the to-do list's Google account); a url or a date is drawn as text or a date", async () => {

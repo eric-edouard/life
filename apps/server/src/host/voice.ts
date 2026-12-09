@@ -715,7 +715,7 @@ export async function voiceCommand(args: string[]) {
   if (verb === "backup-password") {
     const target = await readBackupTarget();
     if (!target) {
-      console.error("no backup set: bun life settings set '{\"backup\": …}'");
+      console.error("no backup set: bun life backup start <folder>");
       return 1;
     }
     console.log(target.password);

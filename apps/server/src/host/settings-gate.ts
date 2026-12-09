@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { clock } from "../core/clock";
 import { off } from "../core/outputs";
 import { type OwnerChangeFrom, recordOwnerChange } from "../core/owner-changes";
 import {
@@ -14,7 +13,7 @@ import {
 } from "../core/setting-definitions";
 import { readSettings, rereadSettings, setSettings } from "../core/settings";
 import { readLedger } from "../memory/memory-files";
-import { localDate } from "../memory/zones";
+import { dayNow } from "../memory/zones";
 import {
   call,
   voiceServerMissing,
@@ -182,7 +181,7 @@ function withPhotosStartOf(changes: readonly SettingChange[]) {
         ...changes,
         {
           key: "describePhotos.from",
-          value: localDate(clock().toISOString()),
+          value: dayNow(),
         },
       ]
     : changes;
@@ -301,7 +300,10 @@ export async function readSettingsView(q: z.infer<typeof SettingsQuery> = {}) {
       control: controlOf(d),
       default: d.default,
       info: d.info,
-      isChanged: JSON.stringify(value) !== JSON.stringify(d.default),
+      // A voice setting the voice server didn't answer is unknown, not changed.
+      isChanged:
+        !(d.store === "voice" && value === null) &&
+        JSON.stringify(value) !== JSON.stringify(d.default),
       key: d.key,
       label: d.label,
       rules: d.rules,

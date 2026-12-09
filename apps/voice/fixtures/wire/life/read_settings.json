@@ -194,7 +194,7 @@
         "title": "Open Life reminder",
         "what": "Reminds you to open Life if pendant audio has been waiting to upload."
       },
-      "isChanged": true,
+      "isChanged": false,
       "key": "openAppAfterMinutes",
       "label": "Open Life reminder",
       "rules": [],
@@ -632,7 +632,7 @@
         "title": "Transcribe audio",
         "what": "Sends recorded pendant audio to be turned into searchable text."
       },
-      "isChanged": true,
+      "isChanged": false,
       "key": "transcription",
       "label": "Transcribe audio",
       "rules": ["leaves"],
@@ -661,7 +661,7 @@
         "title": "Dictation",
         "what": "Chooses how Life transcribes when you dictate into the Ask Life field."
       },
-      "isChanged": true,
+      "isChanged": false,
       "key": "dictationHeard",
       "label": "Dictation",
       "rules": ["leaves"],
@@ -679,7 +679,7 @@
         "title": "Vocabulary",
         "what": "Up to 100 custom words, acronyms, or names you want the transcriber to spell accurately."
       },
-      "isChanged": true,
+      "isChanged": false,
       "key": "vocabulary",
       "label": "Vocabulary",
       "rules": [],
@@ -1506,7 +1506,7 @@
         "title": "Voice summaries",
         "what": "Enables the voice server's own built-in titles and summaries for recordings."
       },
-      "isChanged": true,
+      "isChanged": false,
       "key": "voice.ai",
       "label": "Voice summaries",
       "rules": ["developer", "leaves"],
