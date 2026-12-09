@@ -75,7 +75,11 @@ export type Poll = Awaited<ReturnType<typeof pollEvents>>;
  * `HOLD_REPOLL_MS` and counts a change its watch missed), or every `HOLD_REPOLL_MS` for an event with no file; once at
  * once either way. Returns its stop. A held poll's and a push stream's one watch.
  */
-export function watchEventSignal(name: string, run: () => void) {
+export function watchEventSignal(
+  name: string,
+  run: () => void,
+  job = "events/poll"
+) {
   const folders = foldersOf(signalOf(name));
   if (folders.length === 0) {
     run();
@@ -86,7 +90,7 @@ export function watchEventSignal(name: string, run: () => void) {
     onFileChange({
       debounceMs: 20,
       fallbackMs: HOLD_REPOLL_MS,
-      job: "events/poll",
+      job,
       ...f,
       run,
     })
