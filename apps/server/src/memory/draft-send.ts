@@ -29,6 +29,7 @@ import {
   refuseNotHisMessage,
   type StoredDraft,
   secondOf,
+  shownRecipientOf,
 } from "./draft";
 import {
   type Freshen,
@@ -628,9 +629,10 @@ async function refuseIfWroteSince(
   { isTyped, ownIds, since }: Omit<SendSteps, "onStep">
 ) {
   const [read] = wroteSince([{ draft, ownIds, since }], [s]);
+  const to = shownRecipientOf(draft);
   if (!read) {
     throw new Error(
-      `not sent: ${s.label} can't be read now to check no one wrote in ${draft.to} since ${isTyped ? "you started typing" : "this card was asked"}`
+      `not sent: ${s.label} can't be read now to check no one wrote in ${to} since ${isTyped ? "you started typing" : "this card was asked"}`
     );
   }
   const wrote = read.at(-1);
@@ -638,13 +640,13 @@ async function refuseIfWroteSince(
     throw Object.assign(
       new Error(
         isTyped
-          ? `not sent: ${wrote.fromMe ? "you" : draft.to} wrote since you started typing`
-          : `not sent: someone wrote in ${draft.to} since this card was asked`
+          ? `not sent: ${wrote.fromMe ? "you" : to} wrote since you started typing`
+          : `not sent: someone wrote in ${to} since this card was asked`
       ),
       {
         wrote: {
           at: wrote.at,
-          by: wrote.fromMe ? (await readPeople()).nameOf(OWNER) : draft.to,
+          by: wrote.fromMe ? (await readPeople()).nameOf(OWNER) : to,
           id: wrote.id,
           // Every message read in its second is seen with it: none blocks his next Send again (`sinceOf`).
           sameSecond: read
