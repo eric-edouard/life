@@ -586,7 +586,7 @@ export const macHello = (
   { lastSeq = 0, running = [] as string[] } = {}
 ) =>
   JSON.stringify({
-    at: new Date().toISOString(),
+    at: clock().toISOString(),
     engines,
     lastSeq,
     running,
