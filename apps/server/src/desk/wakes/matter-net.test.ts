@@ -551,6 +551,44 @@ test("merged-aliases-keep-one-assignment: two direct assignments are never dupli
   expect(hasLiveMatterLease(desk.db, MERGE_TARGET)).toBe(true);
 });
 
+test("merged-aliases-keep-one-assignment: owner-started alias beats a direct desk hand-out without clearing the target watch", async () => {
+  const { desk, first, second } = mergedAssignments();
+  const worker = register(desk, { brief: "b", folder: "/", runtime: "fake" });
+  const handedOut = openAssignment(desk, worker, {
+    matter: MERGE_TARGET,
+    openedBy: "desk",
+  });
+  const watch = {
+    ends: false,
+    expects: "payment arrives",
+    triggers: [{ channels: ["payments" as const] }],
+  };
+  appendMatterEvent({
+    at: new Date(T0 + 2 * MIN).toISOString(),
+    by: "code",
+    kind: "watch",
+    matterId: MERGE_TARGET,
+    watch,
+  });
+  expect(leasedAssignmentOf(desk.db, MERGE_TARGET, readMergedInto())?.id).toBe(
+    first
+  );
+  await endAgentsOnOverMatters(desk);
+  expect(assignmentOf(desk.db, first)?.closed_at).toBeNull();
+  for (const id of [second, handedOut]) {
+    expect(assignmentOf(desk.db, id)?.outcome).toBe(
+      MATTER_MERGED_DUPLICATE_OUTCOME
+    );
+  }
+  expect(readMatterByIdIndexed(MERGE_TARGET)?.watch).toMatchObject(watch);
+  expect(hasLiveMatterLease(desk.db, MATTER_A)).toBe(true);
+  expect(leasedAssignmentOf(desk.db, MERGE_TARGET, readMergedInto())?.id).toBe(
+    first
+  );
+  await endAgentsOnOverMatters(desk);
+  expect(assignmentOf(desk.db, first)?.closed_at).toBeNull();
+});
+
 test("merged-aliases-keep-one-assignment: null after a proposed duplicate discards every closure", async () => {
   const { desk, first, second } = mergedAssignments();
   register(desk, {

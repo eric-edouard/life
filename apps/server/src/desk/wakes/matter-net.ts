@@ -1,4 +1,7 @@
-import { openAssignments } from "../../desk-store/desk-read";
+import {
+  type AssignmentRow,
+  openAssignments,
+} from "../../desk-store/desk-read";
 import { canonicalAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import {
@@ -16,8 +19,8 @@ import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import type { Desk } from "../store/desk-writes";
 
 // Retired as a waker (#2443, C2): embedding wide-net (`matter.related`) wakes are removed (candidate lookup by meaning
-// lives in `memory/matters/matter-candidates.ts`; open watches live in `host/matter-waits.ts`). Only the over-matter
-// assignment closer remains here so the tick (`desk-tick.ts`) releases leases once their matter closes or goes missing.
+// lives in `memory/matters/matter-candidates.ts`; open watches live in `host/matter-waits.ts`). Only the matter
+// assignment closer remains here: the tick (`desk-tick.ts`) releases leases for over or missing matters and merged duplicates.
 
 /** An assignment the desk closes on its matter, and the outcome it closes with (`matterEndOutcomeOf`). */
 interface MatterEnd {
@@ -31,9 +34,9 @@ export const MATTER_DONE_OUTCOME = "its matter is done";
 /** The outcome of an agent ended because its matter is no longer in the log (deleted or missing). */
 export const MATTER_MISSING_OUTCOME = "its matter is missing";
 
-/** An alias whose open canonical matter has another selected assignment. */
+/** An assignment displaced by another carrying assignment after a matter merge. */
 export const MATTER_MERGED_DUPLICATE_OUTCOME =
-  "its matter merged into another assignment";
+  "its matter merged into one another assignment carries";
 
 /**
  * Why the desk closes an assignment on its matter, as the outcome it closes with, or null: a missing matter closes
@@ -59,8 +62,8 @@ export const matterEndOutcomeOf = (
 /**
  * The open matter assignments to close on their matter, each with its outcome (`matterEndOutcomeOf`). Nothing closes
  * when the log is unavailable or the index holds no matters. Resolves merged ids through `readMergedInto` and reads
- * each matter from the index (`readMatterByIdIndexed`). Open targets keep their selected assignment; only other
- * merged aliases close as duplicates. The selector is shared with lease routing.
+ * each matter from the index (`readMatterByIdIndexed`). Open targets keep their carrying assignment;
+ * other assignments close as duplicates only when a merge separates their original matter ids. The selector is shared with lease routing.
  */
 export function matterEndsOf(desk: Desk): MatterEnd[] {
   const onMatters = openAssignments(desk.db).filter(
@@ -72,7 +75,7 @@ export function matterEndsOf(desk: Desk): MatterEnd[] {
   const d = deletionsNow();
   const matterNow = readMergedInto(d);
   const ends: MatterEnd[] = [];
-  const winners = new Map<string, ReturnType<typeof canonicalAssignmentOf>>();
+  const winners = new Map<string, AssignmentRow | undefined>();
   for (const a of onMatters) {
     const canonical = matterNow(a.matter_id);
     const m = readMatterByIdIndexed(canonical, d);
@@ -82,7 +85,7 @@ export function matterEndsOf(desk: Desk): MatterEnd[] {
     const outcome = matterEndOutcomeOf(a.opened_by, m);
     if (outcome) {
       ends.push({ assignment: a.id, outcome });
-    } else if (m && isOpenMatter(m) && a.matter_id !== canonical) {
+    } else if (m && isOpenMatter(m)) {
       if (!winners.has(canonical)) {
         winners.set(
           canonical,
@@ -90,7 +93,11 @@ export function matterEndsOf(desk: Desk): MatterEnd[] {
         );
       }
       const winner = winners.get(canonical);
-      if (winner && a.id !== winner.id) {
+      if (
+        winner &&
+        a.id !== winner.id &&
+        (a.matter_id !== canonical || winner.matter_id !== canonical)
+      ) {
         ends.push({
           assignment: a.id,
           outcome: MATTER_MERGED_DUPLICATE_OUTCOME,
@@ -101,7 +108,7 @@ export function matterEndsOf(desk: Desk): MatterEnd[] {
   return ends;
 }
 
-/** Closes each open assignment whose matter is over or missing (`matterEndsOf`), releasing its lease. */
+/** Closes assignments on over or missing matters and merged duplicates (`matterEndsOf`), releasing their leases. */
 export async function endAgentsOnOverMatters(desk: Desk) {
   if (openAssignments(desk.db).length === 0) {
     return;

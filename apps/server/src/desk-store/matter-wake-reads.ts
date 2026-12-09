@@ -37,17 +37,24 @@ export function leasedAssignmentOf(
   return canonicalAssignmentOf(db, canonical, matterNow);
 }
 
-/** The direct canonical assignment, else its first open alias; undefined when its agent is inactive. */
+/** The carrying assignment: owner-started before desk, direct before alias; undefined when its agent is inactive. */
 export function canonicalAssignmentOf(
   db: Database,
   canonical: string,
   matterNow: (id: string) => string
 ): AssignmentRow | undefined {
+  const onMatter = openAssignments(db).filter(
+    (s) => s.matter_id && matterNow(s.matter_id) === canonical
+  );
+  const onTarget = openAssignmentOfMatter(db, canonical);
+  const byOwner = onMatter.filter((s) => s.opened_by === "owner");
   const direct =
-    openAssignmentOfMatter(db, canonical) ??
-    openAssignments(db).find(
-      (s) => s.matter_id && matterNow(s.matter_id) === canonical
-    );
+    (onTarget?.opened_by === "owner"
+      ? onTarget
+      : byOwner.find((s) => s.matter_id === canonical)) ??
+    byOwner[0] ??
+    onTarget ??
+    onMatter[0];
   if (!direct) {
     return;
   }
