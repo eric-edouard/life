@@ -48,7 +48,7 @@ Shape 2 wins. Shape 1 keeps the certificate power on the relay plus a fork to ma
 - `mac-link.ts` lets the pinned relay id in on `life/web/1` only, and only to that TLS port. Paired phones stay the only ids allowed on `life/1`.
 - With a web address, `connector.origin` is set to it, as `tailscale.ts:58-61` does today.
 
-**Sign-up and proof of install.** It runs right after the iPhone pairs, which is setup's last step. Nothing to tap.
+**Sign-up and proof of install.** The phone proves the install right after it pairs; the Mac keeps the proof and signs up once setup's web address step picks a name (his own, or the random one shown), or with the random name an hour after the proof when setup never shows the step. Nothing else to tap.
 1. The Mac fetches a challenge from the relay over iroh.
 2. The phone, over the Mac link, gets the challenge and the Mac's id. It runs App Attest with `clientDataHash = sha256(challenge ‖ macId ‖ accountUri)` and hands the result back. The genuine app does this once per pairing.
 3. The Mac sends it to the relay, which checks it:

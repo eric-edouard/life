@@ -40,6 +40,9 @@ const CERT = join(DIR, "cert.pem");
 const STATE = join(DIR, "state.json");
 const SIGNUP_ALPN = [...Buffer.from("life/signup/1")];
 const DAY_MS = 86_400_000;
+/** How long a proof waits for setup's pick before the sign-up takes the random name (a setup that never shows it). */
+const PICK_WAIT_MS = 3_600_000;
+const HOUR_MS = 3_600_000;
 /** Within this of its end, the certificate is a warning in the status. */
 const WARN_MS = 10 * DAY_MS;
 const ANSWER_BYTES = 16 * 1024;
@@ -62,10 +65,14 @@ const State = z.object({
   domain: z.string().optional(),
   /** When his own domain was added: older certificates for it (a tunnel's, a host's) aren't strangers. */
   domainSince: z.string().optional(),
+  /** Setup's pick was made (his name, or the random one shown): the sign-up may run. */
+  isPicked: z.boolean().optional(),
   /** The name asked for at sign-up: his pick at setup, else a random one made once (`nameToAsk`). */
   isRandomPick: z.boolean().optional(),
   pick: z.string().optional(),
   proof: Proof.optional(),
+  /** When the phone's proof came: without setup's pick, the sign-up takes the random name `PICK_WAIT_MS` after it. */
+  proofAt: z.string().optional(),
   /** The relay's last refusal of a sign-up, for the status. */
   refused: z.string().optional(),
   /** The last certificate request's failure, for the status; cleared by the next success. */
@@ -147,8 +154,10 @@ export async function proofRequest() {
 
 /** The phone's proof, kept, then the sign-up tried. */
 async function receiveProof(proof: Proof) {
-  writeState({ ...readState(), proof });
-  return await signUp();
+  writeState({ ...readState(), proof, proofAt: clock().toISOString() });
+  return readState().isPicked
+    ? await signUp()
+    : { waiting: "setup's pick of a name" };
 }
 
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
@@ -182,7 +191,10 @@ async function pickName(name: string | undefined, onStage: OnStage) {
   } else {
     nameToAsk();
   }
-  return state.proof ? await signUp(onStage) : { waiting: "the phone's proof" };
+  writeState({ ...readState(), isPicked: true });
+  return readState().proof
+    ? await signUp(onStage)
+    : { waiting: "the phone's proof" };
 }
 
 /** A stage of the sign-up as it passes, for setup's ticks: the name kept, the certificate, the address answering. */
@@ -419,8 +431,27 @@ async function watchTransparency() {
   writeState({ ...readState(), strangers });
 }
 
-/** Once a day: a certificate when there is none yet or it is due, then the transparency watch. */
-async function daily() {
+/** Whether a proof has waited past `PICK_WAIT_MS` for a pick that never came: the random name is taken then. */
+export const isPickOverdueOf = (
+  { isPicked, proof, proofAt }: Pick<State, "isPicked" | "proof" | "proofAt">,
+  now = clock()
+) =>
+  !!proof &&
+  !isPicked &&
+  now.getTime() - (Date.parse(proofAt ?? "") || 0) >= PICK_WAIT_MS;
+
+let watchedAt = 0;
+
+/**
+ * Every hour: a proof whose pick never came signs up with the random name; a certificate when there is none yet or it
+ * is due; once a day, the transparency watch.
+ */
+async function hourly() {
+  if (isPickOverdueOf(readState())) {
+    nameToAsk();
+    writeState({ ...readState(), isPicked: true });
+    await signUp();
+  }
   const { address } = readState();
   if (!address) {
     return;
@@ -434,7 +465,10 @@ async function daily() {
     await renew();
     takeAsOrigin(`https://${address}`);
   }
-  await watchTransparency();
+  if (clock().getTime() - watchedAt >= DAY_MS) {
+    watchedAt = clock().getTime();
+    await watchTransparency();
+  }
 }
 
 let served: ((tls: { cert: string; key: string }) => void) | undefined;
@@ -471,11 +505,11 @@ export function startWebAddress(
     serveSafely();
   }
   const tick = () =>
-    daily().catch((e: Error) =>
-      console.error(`Life: the web address's daily check failed: ${e.message}`)
+    hourly().catch((e: Error) =>
+      console.error(`Life: the web address's check failed: ${e.message}`)
     );
   tick();
-  setInterval(tick, DAY_MS).unref();
+  setInterval(tick, HOUR_MS).unref();
 }
 
 /** What `bun life web-address status` prints. */
@@ -489,6 +523,7 @@ export function webAddressStatus() {
     domain: state.domain ?? null,
     expires: info?.notAfter.toISOString() ?? null,
     isEnding: info ? certificateStateOf(info).isEnding : false,
+    isPicked: state.isPicked ?? false,
     /** The name the sign-up asks for: his pick, else the random one setup shows. */
     name: state.address ? null : `${nameToAsk()}.hostedbyme.app`,
     proof: state.proof ? "waiting" : null,

@@ -4,6 +4,7 @@ import type { Verify } from "./auth";
 import { createStatusReads, setupLines } from "./status-reads";
 import {
   certificateStateOf,
+  isPickOverdueOf,
   originToWriteOf,
   publicKeyShaOf,
   randomNameOf,
@@ -121,4 +122,17 @@ test("a random name has the relay's shape: 10 of a-z and 2-7", () => {
     "az27a7hijk"
   );
   expect(randomNameOf()).toHaveLength(10);
+});
+
+test("a proof waits for setup's pick; with no pick an hour on, the random name is taken", () => {
+  const proof = { attestation: "a", challenge: "c", keyId: "k" };
+  const at = new Date("2026-12-09T10:00:00Z");
+  const later = (minutes: number) => new Date(at.getTime() + minutes * 60_000);
+  const state = { proof, proofAt: at.toISOString() };
+  expect(isPickOverdueOf(state, later(59))).toBe(false);
+  expect(isPickOverdueOf(state, later(60))).toBe(true);
+  expect(isPickOverdueOf({ ...state, isPicked: true }, later(120))).toBe(false);
+  expect(isPickOverdueOf({ proofAt: at.toISOString() }, later(120))).toBe(
+    false
+  );
 });
