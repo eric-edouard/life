@@ -92,6 +92,7 @@ create table if not exists turn (
 create index if not exists turn_by_agent on turn (agent_id, id);
 create index if not exists turn_by_assignment on turn (assignment_id, id);
 create index if not exists turn_by_ended on turn (ended_at);
+create index if not exists turn_by_session on turn (session, started_at, cause, id);
 -- What each turn was handed, one row a thing (the turn-input ledger): an \`event\` (\`ref\` its \`event_id@received_at\`) or a
 -- matter \`step\` its packet showed; \`applied_at\` when the turn took it in (\`handEventsTo\`, \`applyRefusal\`, \`matterRecordOf\`).
 create table if not exists turn_input (

@@ -108,17 +108,69 @@ export interface ActTurn {
   said: string | null;
 }
 
-/** For each act, the turn of its session that began last at or before its instant, as `ActTurn`; null when none. */
+/** For each act, the turn of its session that began last at or before its instant, as `ActTurn`; null when none. One batched join over `turn_by_session`. */
 export function actTurnsOf(
   db: Database,
   acts: readonly { at: string; session: string }[]
-) {
-  const turnAt = db.query<ActTurn, [string, string]>(
-    `select t.agent_id as agent, t.assignment_id as assignment, s.matter_id as matter, g.name, s.said
-       from turn t join assignment s on s.id = t.assignment_id join agent g on g.id = t.agent_id
-       where t.session = ? and t.started_at <= ? and ${DESK_RUN} order by t.id desc limit 1`
+): (ActTurn | null)[] {
+  if (acts.length === 0) {
+    return [];
+  }
+  const rows = db
+    .query<ActTurn & { idx: number }, [string]>(
+      `with input(idx, session, at) as (
+         select key, json_extract(value, '$.session'), json_extract(value, '$.at')
+         from json_each(?)
+       ),
+       matched as (
+         select i.idx, max(t.id) as turn_id
+         from input i
+         join turn t on t.session = i.session and t.started_at <= i.at and ${DESK_RUN}
+         group by i.idx
+       )
+       select m.idx, t.agent_id as agent, t.assignment_id as assignment, s.matter_id as matter, g.name, s.said
+       from matched m
+       join turn t on t.id = m.turn_id
+       join assignment s on s.id = t.assignment_id
+       join agent g on g.id = t.agent_id`
+    )
+    .all(JSON.stringify(acts.map(({ at, session }) => ({ at, session }))));
+  const out: (ActTurn | null)[] = Array.from(
+    { length: acts.length },
+    () => null
   );
-  return acts.map((a) => turnAt.get(a.session, a.at));
+  for (const { idx, ...turn } of rows) {
+    out[idx] = turn;
+  }
+  return out;
+}
+
+/** What the desk did with each of `asks` (`agent_change`), by ask id, in one query. */
+export function agentChangesOf(db: Database, asks: readonly string[]) {
+  const out = new Map<
+    string,
+    { agent_id: string | null; applied_at: string; error: string | null }
+  >();
+  if (asks.length === 0) {
+    return out;
+  }
+  const rows = db
+    .query<
+      {
+        agent_id: string | null;
+        applied_at: string;
+        ask: string;
+        error: string | null;
+      },
+      [string]
+    >(
+      "select ask, agent_id, applied_at, error from agent_change where ask in (select value from json_each(?))"
+    )
+    .all(JSON.stringify(asks));
+  for (const { ask, ...row } of rows) {
+    out.set(ask, row);
+  }
+  return out;
 }
 
 /** Whether the queued event `eventId` was handed to a turn: settled (only a turn it was handed to settles it), or handed to one still open. */
