@@ -270,7 +270,7 @@ function notHisBubblesOf(
       return [];
     }
     const suggested = new Set(d.fromSuggestion.digest.split(" "));
-    return bubbles.filter((b) => suggested.has(bubbleDigestsOf([b])));
+    return bubbles.filter((b) => suggested.has(bubbleDigestsOf([b.trim()])));
   }
   if (d.changed?.includes("edit:hand")) {
     const kept = new Set(
