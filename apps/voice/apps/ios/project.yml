@@ -168,6 +168,9 @@ targets:
         # Life's pushes at the level urgent (`levelOf`, decision-push.ts): without it iOS lowers them to active.
         com.apple.developer.usernotifications.time-sensitive: true
         com.apple.developer.healthkit: true
+        # App Attest proves the install for the web address (`LifeStore.proveWebAddress`). TestFlight and the App
+        # Store ignore it and use production; the relay takes both.
+        com.apple.developer.devicecheck.appattest-environment: development
   # Slim side-by-side dev variant (`scripts/install-phone-ota.ts --dev`): phone app only (no Watch or extensions), isolated
   # bundle id and URL scheme (`life-dev://`), Pendant Bluetooth off so it never competes with the daily-driver app.
   LifeDev:
