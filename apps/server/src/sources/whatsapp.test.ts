@@ -91,6 +91,19 @@ test("an edit reverted (A -> B -> A) reads as A, and a repeat pass adds nothing 
   expect(copyWhatsapp(source, dir, now + 35_000).messages).toBe(0);
 });
 
+test("whatsapp-null-chat-copied-once: a row with no chat is copied once, pass after pass, alone or sharing its id", () => {
+  const { add, dir, now, source, wa } = whatsappFixture();
+  add(1, "N1", 12, "no chat");
+  wa.run("update ZWAMESSAGE set ZCHATSESSION = null");
+  expect(copyWhatsapp(source, dir, now).messages).toBe(1);
+  expect(copyWhatsapp(source, dir, now + 5000).messages).toBe(0);
+  // A second store row under its id and type (the `shared` path) is one more version, then none.
+  add(2, "N1", 12, "no chat again");
+  wa.run("update ZWAMESSAGE set ZCHATSESSION = null");
+  expect(copyWhatsapp(source, dir, now + 10_000).messages).toBe(1);
+  expect(copyWhatsapp(source, dir, now + 15_000).messages).toBe(0);
+});
+
 test("a call is a message of its chat: its details copied as they change, read as its length and kind", () => {
   const { add, dir, now, source, wa } = whatsappFixture();
   const details = (seconds: number, video: number) =>
