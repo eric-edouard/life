@@ -207,12 +207,13 @@ test("his card shows the chat's last 3 messages within 90 days before it was ask
     [net]
   );
   expect(recent?.map(({ sender, ...m }) => m)).toEqual([
-    { at: "2026-11-12T12:00:00.000Z", text: "two" },
+    { at: "2026-11-12T12:00:00.000Z", id: "2026-11-12", text: "two" },
     {
       at: "2026-11-13T12:00:00.000Z",
       file: { kind: "pdf", name: "menu.pdf" },
+      id: "2026-11-13",
     },
-    { at: "2026-11-14T12:00:00.000Z", text: "four" },
+    { at: "2026-11-14T12:00:00.000Z", id: "2026-11-14", text: "four" },
   ]);
   const people = await readPeople();
   expect(recent?.[0]?.sender).toEqual(people.partyOf(`person:${ME}`));

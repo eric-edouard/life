@@ -84,6 +84,7 @@ export type Verdict = z.infer<typeof Verdict>;
 export const FileEntry = z
   .object({
     description: z.string().optional(),
+    durationMs: z.number().nonnegative().optional(),
     hash: ContentHash,
     madeBy: MadeBy.optional(),
     ref: z.string(),

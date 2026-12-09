@@ -57,6 +57,7 @@ test("voice-note-words-timed: read_voice_note_words gives the voice server's wor
     text: "",
   });
   const heard = {
+    durationMs: 1000,
     text: "Bonjour Ben",
     words: [
       [0, 420, 7],
@@ -149,6 +150,7 @@ test("read_voice_note_words resolves an iMessage voice note's chat from its guid
     name: "imessage",
   });
   const heard = {
+    durationMs: 1000,
     text: "Salut",
     words: [[0, 380, 5]],
   };

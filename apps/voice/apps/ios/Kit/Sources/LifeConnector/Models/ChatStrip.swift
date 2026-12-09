@@ -28,7 +28,10 @@ extension Decision.Draft {
             public let name: String
             /// Absent when the file is not on the Mac.
             public let size: Int?
+            /// Sealed chat attachment token, minted when the card is read.
+            public var token: String?
         }
+        public var id: String?
         public let at: Date
         public var timeZone: String?
         public let sender: Party

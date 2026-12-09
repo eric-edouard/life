@@ -1362,6 +1362,10 @@
       "VoiceNoteWords": {
         "type": "object",
         "properties": {
+          "durationMs": {
+            "type": "number",
+            "minimum": 0
+          },
           "text": {
             "type": "string"
           },
@@ -1369,7 +1373,7 @@
             "$ref": "#/components/schemas/TimedWords"
           }
         },
-        "required": ["text", "words"]
+        "required": ["durationMs", "text", "words"]
       },
       "DictationWords": {
         "type": "object",

@@ -96,6 +96,7 @@ function recentOf(
         const file = !mail && e.files?.[0];
         return {
           at: e.at,
+          ...(mail ? {} : { id: e.id }),
           ...(file ? { file: await recentFileOf(file) } : {}),
           sender: people.partyOf(speakerOf(e.source, e, people.resolve)),
           ...(text ? { text } : {}),

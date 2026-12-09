@@ -81,7 +81,8 @@ const deps: ChatReadDeps = {
   chatPictures: () => ({}),
   decisionsStamp: () => "d",
   deletions: () => deletions,
-  fileTexts: () => new Map([["f-voice", { text: "meet at Joe's bar" }]]),
+  fileTexts: () =>
+    new Map([["f-voice", { durationMs: 12_345, text: "meet at Joe's bar" }]]),
   now: () => new Date(NOW),
   people: () =>
     Promise.resolve(
@@ -266,7 +267,7 @@ test("chat-read-applies-deletions (page): gone messages leave, cuts blank, a rep
   expect(third.isStart).toBe(true);
 });
 
-test("chat-read-applies-deletions (voice): a voice note shows its transcript until he cuts its message, then none", async () => {
+test("voice-note-duration-before-play, chat-read-applies-deletions (voice): a voice note shows its transcript until he cuts its message, then none", async () => {
   for (const n of [1, 2]) {
     wa.add(WA, {
       at: at(n),
@@ -291,6 +292,7 @@ test("chat-read-applies-deletions (voice): a voice note shows its transcript unt
     cuts: new Map([[cut, [cutOf(cut, "meet at Joe's bar", 8, 17)]]]),
   };
   const { messages } = await read()({ chat: `chat:whatsapp|${WA}` });
+  expect(messages.map((m) => m.voice?.durationMs)).toEqual([12_345, null]);
   expect(messages.map((m) => [m.id, m.voice?.transcript])).toEqual([
     [`msg:whatsapp|${waId(2)}`, "meet at Joe's bar"],
     [cut, null],

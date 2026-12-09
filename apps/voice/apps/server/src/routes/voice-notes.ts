@@ -229,7 +229,11 @@ export function voiceNoteRoutes({
       responses: {
         200: json(
           z
-            .object({ text: z.string(), words: TimedWords })
+            .object({
+              durationMs: z.number().nonnegative(),
+              text: z.string(),
+              words: TimedWords,
+            })
             .openapi("VoiceNoteWords"),
           "Its words; empty when nothing was heard"
         ),
@@ -266,7 +270,14 @@ export function voiceNoteRoutes({
           signal: c.req.raw.signal,
         }));
       if ("text" in said) {
-        return c.json({ text: said.text, words: said.words }, 200);
+        return c.json(
+          {
+            durationMs: Math.round(seconds * 1000),
+            text: said.text,
+            words: said.words,
+          },
+          200
+        );
       }
       return said.invalid
         ? c.json(

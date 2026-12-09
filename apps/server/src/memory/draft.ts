@@ -96,6 +96,8 @@ export const RecentMessage = z
       })
       .strict()
       .optional(),
+    /** The source message id, for minting a chat file token when the card is read. */
+    id: z.string().optional(),
     sender: Party,
     text: z.string().optional(),
   })

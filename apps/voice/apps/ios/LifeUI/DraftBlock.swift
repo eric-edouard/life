@@ -200,7 +200,7 @@ public struct DraftBlock: View {
         MessageBubble(tone: line.isMine ? .washed : .theirs, look: look) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 if let file = line.file {
-                    fileRow(file.name, size: file.size, glyph: file.kind.glyph)
+                    receivedFile(file)
                 }
                 // Its words, its time at their last line's foot (the prototype's `.tm`).
                 HStack(alignment: .lastTextBaseline, spacing: Metrics.Spacing.s) {
@@ -220,6 +220,19 @@ public struct DraftBlock: View {
         ForEach(Array(zip(files.indices, files)), id: \.0) { index, file in
             opens(index, file) { drafted(fileRow(file.name, size: file.size, glyph: file.glyph)) }
                 .messageSide(isMine: true)
+        }
+    }
+
+    @ViewBuilder private func receivedFile(_ file: Decision.Draft.Recent.File) -> some View {
+        if let token = file.token, let opening = opening, let open = opening.openChat {
+            let id = "\(zoomScope)/\(token)"
+            Button {
+                open(token, file.name, id)
+            } label: {
+                fileRow(file.name, size: file.size, glyph: file.kind.glyph)
+            }.buttonStyle(.plain).matchedTransitionSource(id: id, in: opening.namespace)
+        } else {
+            fileRow(file.name, size: file.size, glyph: file.kind.glyph)
         }
     }
 
@@ -259,7 +272,7 @@ public struct DraftBlock: View {
         let accent = onSent ? look.bar : look.accent
         return VStack(alignment: .leading, spacing: 1) {
             Text(quoted.sender).font(.heading).foregroundStyle(accent)
-            if let file = quoted.file { fileRow(file.name, size: file.size, glyph: file.kind.glyph).font(.line) }
+            if let file = quoted.file { receivedFile(file).font(.line) }
             if !quoted.text.isEmpty {
                 Text(quoted.text).font(.line).fixedSize(horizontal: false, vertical: true).opacity(0.9)
             }
@@ -375,11 +388,13 @@ public struct DraftBlock: View {
 public struct DraftFileOpening {
     public let open: (_ card: String, _ index: Int, _ name: String, _ zoomFrom: String) -> Void
     public let namespace: Namespace.ID
+    public let openChat: ((_ token: String, _ name: String, _ zoomFrom: String) -> Void)?
 
     public init(
         open: @escaping (_ card: String, _ index: Int, _ name: String, _ zoomFrom: String) -> Void,
-        namespace: Namespace.ID
-    ) { (self.open, self.namespace) = (open, namespace) }
+        namespace: Namespace.ID,
+        openChat: ((_ token: String, _ name: String, _ zoomFrom: String) -> Void)? = nil
+    ) { (self.open, self.namespace, self.openChat) = (open, namespace, openChat) }
 }
 
 extension EnvironmentValues {

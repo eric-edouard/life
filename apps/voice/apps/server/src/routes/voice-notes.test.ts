@@ -66,7 +66,7 @@ const LOCAL = "Hello Salut";
 const sends = () =>
   scribe.calls.filter((c) => c.path.endsWith("/speech-to-text"));
 
-test("an English note is heard on the Mac alone", async () => {
+test("voice-note-duration-before-play: an English note is heard on the Mac alone", async () => {
   speech.heard = {
     durationSeconds: 10,
     models: {},
@@ -80,6 +80,7 @@ test("an English note is heard on the Mac alone", async () => {
   const res = await ask(app(), pendantOgg(10), sha256Hex(randomUUID()));
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({
+    durationMs: 10_000,
     text: "See you tonight",
     words: [
       [1000, 1300, 3],
@@ -109,6 +110,7 @@ test("Scribe failing after it may have billed: the local words stand, never sent
   const a = app();
   const key = sha256Hex(randomUUID());
   const localWords = {
+    durationMs: 60_000,
     text: LOCAL,
     words: [
       [1000, 1300, 5],
@@ -162,6 +164,7 @@ test("a send cut off (a crash, a lost answer) is never sent again: past 5 minute
   setSystemTime(Date.now() + 6 * 60 * 1000);
   try {
     expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual({
+      durationMs: 60_000,
       text: LOCAL,
       words: [],
     });
@@ -253,6 +256,7 @@ test("with no speech service, all of the note goes to Scribe once", async () => 
   const res = await ask(withoutSpeechService(), pendantOgg(60), key);
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({
+    durationMs: 60_000,
     text: "สวัสดี",
     words: [[500, 800, 6]],
   });
@@ -271,10 +275,12 @@ test("with no speech service, Scribe failing after it may have billed: no words,
   const a = withoutSpeechService();
   const key = sha256Hex(randomUUID());
   expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual({
+    durationMs: 60_000,
     text: "",
     words: [],
   });
   expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual({
+    durationMs: 60_000,
     text: "",
     words: [],
   });

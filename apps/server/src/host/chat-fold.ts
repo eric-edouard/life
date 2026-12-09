@@ -92,7 +92,7 @@ export interface ChatReadDeps {
   decisionsStamp: () => string;
   deletions: () => Deletions;
   /** What Life read off each file (`readFiles`): a voice note's transcript. */
-  fileTexts: () => ReadonlyMap<string, { text?: string }>;
+  fileTexts: () => ReadonlyMap<string, { durationMs?: number; text?: string }>;
   now: () => Date;
   people: () => Promise<ChatPeople>;
   peopleStamp: () => string;

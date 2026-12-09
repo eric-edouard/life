@@ -356,12 +356,12 @@ function senderOf(fold: ChatFoldNow, m: ChatMessage, source: string) {
  * A voice message's note as its page shows it: its transcript (what Life heard, `memory/files.jsonl`), `pending` until
  * heard, `unavailable` when the note is not on this Mac; no transcript once he cut the message (`isCut`'s rule); none
  * for any other message. Its word times come on play
- * (`read_voice_note_words`). ponytail: no `durationMs` yet (null): the phone reads it off the note it plays.
+ * (`read_voice_note_words`). Its duration was kept when heard; older notes have none.
  */
 function voiceOf(
   shown: ChatMessage,
   isCut: boolean,
-  texts: ReadonlyMap<string, { text?: string }>
+  texts: ReadonlyMap<string, { durationMs?: number; text?: string }>
 ) {
   const note = voiceNoteOf(shown);
   if (!note) {
@@ -370,14 +370,15 @@ function voiceOf(
   if (isCut) {
     return { durationMs: null, state: "ready" as const, transcript: null };
   }
-  const transcript = texts.get(note.ref)?.text ?? null;
+  const entry = texts.get(note.ref);
+  const transcript = entry?.text ?? null;
   let state: "pending" | "ready" | "unavailable" = "pending";
   if (transcript) {
     state = "ready";
   } else if (!note.present) {
     state = "unavailable";
   }
-  return { durationMs: null, state, transcript };
+  return { durationMs: entry?.durationMs ?? null, state, transcript };
 }
 
 /**
@@ -388,7 +389,7 @@ function shownOf(
   fold: ChatFoldNow,
   taken: Read[],
   pageChat: string,
-  texts: ReadonlyMap<string, { text?: string }>
+  texts: ReadonlyMap<string, { durationMs?: number; text?: string }>
 ) {
   const nameOf = (source: string) => (handle: string) => {
     const person = fold.people.resolve(handle, source as Descriptor["name"]);
