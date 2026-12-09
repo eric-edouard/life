@@ -206,3 +206,50 @@ test("episodes-corrections-read-at-write: an episode he hides during the model c
     }
   );
 });
+
+// Regression case: episodes-earlier-sees-fresh-corrections: `earlier` was built from his corrections read once before
+// the run, so an episode he hid while day 1 was read was still shown to day 2's call as standing.
+test("episodes-earlier-sees-fresh-corrections: an episode he hides while one day is read is not shown to the next day's call", async () => {
+  const day2 = "2026-10-24";
+  const b = unit({
+    date: day2,
+    end: `${day2}T09:00:00.000Z`,
+    id: "unit_0000000000b2",
+    source: "notes",
+    start: `${day2}T09:00:00.000Z`,
+  });
+  const calls: unknown[][] = [];
+  await oneDay(
+    EPISODES_PROMPT,
+    async (...args: unknown[]) => {
+      calls.push(args);
+      if (calls.length === 1) {
+        await recordCorrection({
+          kind: "not-important",
+          observations: ["ep_0000000000b1"],
+        });
+        return { ...judged, episodes: [] };
+      }
+      return {
+        episodes: [],
+        verdicts: [{ id: b.id, importance: 2, reason: "r", type: "news" }],
+      };
+    },
+    async ({ evidence }) => {
+      const both = {
+        ...evidence,
+        built: [
+          ...evidence.built,
+          { messages: [], text: "Watered the roses.", unit: b },
+        ],
+      };
+      try {
+        expect(await episodes(both)).toMatchObject({ read: 2 });
+        expect(calls).toHaveLength(2);
+        expect(JSON.stringify(calls[1])).not.toContain("ep_0000000000b1");
+      } finally {
+        rmSync(join(EPISODES, `${day2}.jsonl`), { force: true });
+      }
+    }
+  );
+});
