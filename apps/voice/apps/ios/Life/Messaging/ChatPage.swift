@@ -414,6 +414,10 @@ private struct MessageRow: View {
     }
 
     private var message: ChatMessage { item.message }
+    /// His edit of it on its way (`ChatSends.edits`): its new words drawn here, pending until it went.
+    private var hisEdit: ChatSends.Edit? { life.messaging.sends(page.target).edits[message.id] }
+    /// Its words as shown: his edit's while one stands in for them.
+    private var shownText: String { hisEdit?.words ?? message.text }
     /// "21:04".
     private var time: String { chatTimeOf(message.at, calendar: .autoupdatingCurrent) }
     private var look: ChatLook { .of(message.chat.source) }
@@ -503,24 +507,26 @@ private struct MessageRow: View {
                 } else if let captioned {
                     // Its words caption it: one bubble, as the network draws it.
                     TextBubble(
-                        text: message.text, look: look, isMine: isMine, isLastOfRun: item.place.closesRun,
+                        text: shownText, look: look, isMine: isMine, isLastOfRun: item.place.closesRun,
                         quote: quote, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
-                        delivery: page.delivery(of: message), isEdited: item.look.isEdited,
+                        delivery: page.delivery(of: message), isEdited: item.look.isEdited || hisEdit != nil,
                         openVersions: { door.open(.messageVersions(message.id)) }
                     ) {
                         file(captioned, isCaptioned: true)
                     }
+                    .opacity(hisEdit?.isSent == false ? Metrics.Opacity.pending : 1)
                 } else {
                     ForEach(message.files, id: \.token) { file($0) }
                 }
-                if !message.text.isEmpty, captioned == nil {
+                if !shownText.isEmpty, captioned == nil {
                     TextBubble(
-                        text: message.text, look: look, isMine: isMine, isLastOfRun: item.place.closesRun,
+                        text: shownText, look: look, isMine: isMine, isLastOfRun: item.place.closesRun,
                         quote: quote, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
-                        delivery: page.delivery(of: message), isEdited: item.look.isEdited
+                        delivery: page.delivery(of: message), isEdited: item.look.isEdited || hisEdit != nil
                     ) {
                         door.open(.messageVersions(message.id))
                     }
+                    .opacity(hisEdit?.isSent == false ? Metrics.Opacity.pending : 1)
                 }
                 if let link = message.link, let url = link.url.flatMap(URL.init(string:)) {
                     LinkCard(
@@ -552,7 +558,7 @@ private struct MessageRow: View {
                 Text(translation).font(.line).foregroundStyle(Palette.muted).textSelection(.enabled)
             } else if let missing = translationMissing {
                 HStack(spacing: Metrics.Spacing.s) {
-                    Text("\(Self.languageName(missing.from)) isn't downloaded on this iPhone").font(.meta)
+                    Text("\(Self.languageName(missing.from)) isn’t downloaded on this iPhone").font(.meta)
                         .foregroundStyle(Palette.muted)
                     QuietChip("Download") { download = .init(source: missing.from, target: missing.to) }.fixedSize()
                 }
@@ -874,7 +880,7 @@ private struct MessageRow: View {
         case .done: nil
         case .notDone(let why): why
         case .unsure(let why): "May not have worked: \(why)"
-        case .outOfReach: "Life or the chat's app is out of reach"
+        case .outOfReach: "Life or the chat’s app is out of reach"
         }
     }
 

@@ -528,6 +528,18 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public let notSent: String?
         /// The card whose stopped bubbles this one holds.
         public let remainderOf: String?
+        /// Its answers, drawn under it with no `read_thread` (a cold launch, a remainder card no thread shows); nil
+        /// from an older Life.
+        public let options: [Decision.Option]?
+        /// The matter his words on it go to while he changes it (its worker hears them); nil off a matter.
+        public let matter: String?
+        /// Its one emoji when it is a reaction, which has no words to change.
+        public let reaction: String?
+
+        /// Whether he can write its words himself: any draft with words, never a reaction.
+        public var canHandEdit: Bool { reaction == nil && !bubbles.isEmpty }
+        /// The id of the answer that sends it, as drafted or as he changed it.
+        public var sendOption: String? { options?.first { $0.outgoing == true }?.id }
     }
 
     public let chat: ChatPageChat
