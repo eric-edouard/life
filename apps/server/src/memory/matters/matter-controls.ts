@@ -181,7 +181,7 @@ const stepIdOf = (m: MatterNow, ref: string) =>
   m.steps.find((s) => (s.refs[0]?.ref ?? s.id) === ref)?.id;
 
 /** A record that ended (a to-do item's key, an observation), when, and whether it was dropped (won't be done). */
-export interface RecordEnded {
+interface RecordEnded {
   at: string;
   dropped: boolean;
   ref: string;

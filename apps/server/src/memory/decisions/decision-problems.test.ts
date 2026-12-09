@@ -9,7 +9,8 @@ const OPTIONS = [
   { id: "go", label: "Go" },
   { id: "drop", label: "Drop" },
 ];
-const ask = (changed?: string[]) => ({
+type Changed = Parameters<typeof agentDecisionOf>[0]["changed"];
+const ask = (changed?: Changed) => ({
   ask: "Decide it",
   options: OPTIONS,
   recommended: "go",
@@ -26,11 +27,11 @@ const card = (answer: string) =>
   }) as unknown as Parameters<typeof agentDecisionOf>[1][number];
 
 test("drop-answer-refuses-reask: after his Drop the same subject is refused, his edit no way past it; a real change is accepted", () => {
-  const problemOf = (changed: string[] | undefined, answer = "drop") =>
+  const problemOf = (changed: Changed, answer = "drop") =>
     agentDecisionOf(ask(changed), [card(answer)], {}).problem;
   expect(problemOf(undefined)).toContain("he dropped a card on this subject");
-  expect(problemOf(["edit:shorter"])).toContain("he dropped a card");
-  expect(problemOf(["the deadline moved to Friday"])).toBe(false);
+  expect(problemOf(["edit:words"])).toContain("he dropped a card");
+  expect(problemOf(["deadline"])).toBe(false);
   // His Go is an answer, not a Drop: asking again is the agent's call.
   expect(problemOf(undefined, "go")).toBe(false);
 });
