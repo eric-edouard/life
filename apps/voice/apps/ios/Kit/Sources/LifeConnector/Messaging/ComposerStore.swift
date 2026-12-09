@@ -21,10 +21,14 @@ public final class ComposerStore<Attachment: Equatable> {
         public var target: Target?
         /// The newest message on the page when he started, so a send after the thread moved is stopped (D16).
         public var seenUpTo: MessageRef?
+        /// The quick suggestion (`sug_…`) its bubbles started from: his Send's typed card names it (`TypedCard`), so
+        /// the bubbles he sends unchanged never teach his style.
+        public var fromSuggestion: String?
 
         public init() {}
 
-        /// Nothing of his: no words, bubbles, attachments or target (`seenUpTo` alone keeps nothing).
+        /// Nothing of his: no words, bubbles, attachments or target (`seenUpTo` or `fromSuggestion` alone keeps
+        /// nothing).
         public var isEmpty: Bool { text.isEmpty && bubbles.isEmpty && attachments.isEmpty && target == nil }
 
         /// What each bubble sends, in order, with `isTranslated` whether the chat's language is translated for him;

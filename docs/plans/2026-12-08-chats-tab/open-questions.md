@@ -387,7 +387,7 @@ Sources:
 - [MSC4095 bundled URL previews](https://github.meowingcats01.workers.dev/matrix-org/matrix-spec-proposals/pull/4095/files)
 - [mautrix-imessage urlpreview.go](https://www.github.com/mautrix/imessage/blob/master/urlpreview.go)
 
-The scratch copies are in `/private/tmp/claude-501/-Users-ericedouard--t3-worktrees-life-t3-77bf0194-eeca78f8bbfb6357/13521d38-c70c-4945-9202-d8170e121b7d/scratchpad/db/`.
+The scratch copies were kept outside the repo.
 
 ## bridge-grid
 Capability grid for the six bridged networks (read-only; nothing personal is included)
@@ -446,7 +446,7 @@ Support levels come from mautrix-go `event/capabilities.go:227-231`: -2 rejected
 5. **Telegram can't be checked live.** It has no logged-in rooms, so its column is from source only.
 6. **Typing can't be seen in the database.** It isn't stored there, so the "shows theirs" row comes only from the presence of `simplevent.Typing` in each connector (WhatsApp, LinkedIn, Meta, Telegram; none in LINE).
 
-Telegram's and LINE's local sources are in `/Users/ericedouard/Library/Application Support/Life/bridges/<network>/src`. WhatsApp and LinkedIn were read from v0.2611.0 clones in `/private/tmp/claude-501/-Users-ericedouard--t3-worktrees-life-t3-77bf0194-eeca78f8bbfb6357/13521d38-c70c-4945-9202-d8170e121b7d/scratchpad/wa` and `/private/tmp/claude-501/-Users-ericedouard--t3-worktrees-life-t3-77bf0194-eeca78f8bbfb6357/13521d38-c70c-4945-9202-d8170e121b7d/scratchpad/li` (the WhatsApp tree has no local source). The script that grouped the feature events is `/private/tmp/claude-501/-Users-ericedouard--t3-worktrees-life-t3-77bf0194-eeca78f8bbfb6357/13521d38-c70c-4945-9202-d8170e121b7d/scratchpad/rf.py`.
+Telegram's and LINE's local sources are in Life's bridges folder (`Life/bridges/<network>/src` under Application Support). WhatsApp and LinkedIn were read from v0.2611.0 clones kept outside the repo (the WhatsApp tree has no local source), as was the script that grouped the feature events.
 
 ## group-pictures-typing
 

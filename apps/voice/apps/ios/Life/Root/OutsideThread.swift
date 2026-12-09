@@ -104,6 +104,8 @@ extension OutsideThread: TabbedPage {
     }
 
     var shown: [Shown] { pages.shown }
+    /// A draft-ready tap's ending words, on the Messaging screen it ended on (`DraftLandingNotice`).
+    var draftLandingLine: DraftLandingLine?
     var modals: [Shown] { pages.modals }
     var selectedTab: AppTab {
         get { pages.selectedTab }

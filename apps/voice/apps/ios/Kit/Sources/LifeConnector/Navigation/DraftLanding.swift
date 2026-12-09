@@ -3,8 +3,8 @@ import Observation
 
 /// Where a draft-ready tap lands (spec §9.1): neither kind keeps its chat on disk, so one read resolves it before the
 /// page draws. It always ends: the read's answer lands (nil: the draft is gone); Life out of reach (the reach seam says
-/// so, or the read's own error does) shows the notice and reads again once when reach returns; a read that fails in
-/// reach, or 15 s with no answer in reach, ends with the reason.
+/// so, or the read's own error does) shows the notice and reads again once when reach returns, or 15 s on when the seam
+/// never said so; a read that fails in reach, or 15 s with no answer in reach, ends with the reason.
 @MainActor @Observable
 public final class DraftLanding<Landing: Sendable> {
     public enum State {
@@ -47,6 +47,7 @@ public final class DraftLanding<Landing: Sendable> {
     }
 
     private func start() {
+        timer?.cancel()
         attempt += 1
         if let why = whyOutOfReach() { return state = outOfReach(why) }
         let mine = attempt
@@ -59,6 +60,8 @@ public final class DraftLanding<Landing: Sendable> {
         }
         timer = Task { [sleep] in
             guard (try? await sleep(Self.timeout)) != nil else { return }
+            // Out of reach by the read's own error alone: no change of the seam will come, so its timer reads again.
+            if case .outOfReach = state, mine == attempt { return noteReach() }
             settle(mine, whyOutOfReach().map(outOfReach) ?? Self.ended("Life did not answer in time."))
         }
     }
@@ -66,7 +69,7 @@ public final class DraftLanding<Landing: Sendable> {
     private func settle(_ attempt: Int, _ next: State) {
         guard attempt == self.attempt, case .resolving = state else { return }
         reading?.cancel()
-        timer?.cancel()
+        if case .outOfReach = next {} else { timer?.cancel() }
         state = next
     }
 

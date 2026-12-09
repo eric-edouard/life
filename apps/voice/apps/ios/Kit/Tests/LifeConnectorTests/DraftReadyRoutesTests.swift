@@ -63,17 +63,26 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
 
 @Test func aSuggestionLandsOnItsChatWithItsBubblesInTheComposer() throws {
     let landing = NotifiedDraft.of(try suggestions("read_quick_suggestions_ready"), kept: shown)
-    guard case .chat(let target, let name, let composer?) = landing else {
+    guard case .chat(let target, let name, let composer?, nil) = landing else {
         Issue.record("\(String(describing: landing))")
         return
     }
     #expect(target == .chat(ben) && name == "Ben" && composer.suggestion.bubbles == ["Parfait", "à 8h alors"])
     #expect(composer.seenUpTo?.description == "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3")
-    // Changed since it was shown, or none made: the chat, an empty composer. Gone: "That draft was already handled".
+    // Changed since it was shown, or none made: the chat, an empty composer. Gone: its chat, if the read still names
+    // it, with "That draft was already handled"; else nothing (Messaging's list says it).
     let changed = DraftReadyNotification.Kept(suggestion: shown.suggestion, digest: "other")
     #expect(NotifiedDraft.of(try suggestions("read_quick_suggestions_ready"), kept: changed) == .chat(.chat(ben), name: "Ben", composer: nil))
     #expect(NotifiedDraft.of(try suggestions("read_quick_suggestions_none"), kept: shown) == .chat(.chat(ben), name: "Ben", composer: nil))
     #expect(NotifiedDraft.of(try suggestions("read_quick_suggestions_gone"), kept: shown) == nil)
+    let goneInBen = try JSONDecoder.wire.decode(
+        QuickSuggestions.self,
+        from: Data(
+            (#"{"state":"gone","chat":{"ref":"chat:whatsapp|33600000001@s.whatsapp.net","#
+                + #""name":"Ben","source":"whatsapp"}}"#).utf8))
+    #expect(
+        NotifiedDraft.of(goneInBen, kept: shown)
+            == .chat(.chat(ben), name: "Ben", composer: nil, notice: "That draft was already handled"))
 }
 
 @Test func aChatDraftCardLandsOnItsChatPageAndAnOrdinaryCardOnItself() throws {

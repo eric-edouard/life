@@ -86,6 +86,7 @@ struct ChatListScreen: View {
     /// Life out of reach, then each network that can't send, at the top of the content column.
     @ViewBuilder private var notices: some View {
         if life.isOutOfReach { MessagingOutOfReach().padding(.vertical, Metrics.Spacing.s) }
+        DraftLandingNotice(chat: nil)
         ForEach(held?.networkReach.filter { $0.notice != nil } ?? [], id: \.source) { network in
             NoticeBlock(title: network.notice ?? "", message: "Pin, mute and archive still work here", mark: .alert)
                 .padding(.vertical, Metrics.Spacing.s)

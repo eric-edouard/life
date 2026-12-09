@@ -376,6 +376,19 @@ final class LifeStore {
         }
     }
 
+    /// A read made outside the store's own (a draft-ready tap's): its answer still says whether Life could be reached.
+    func readNotingReach<T: Sendable>(_ read: @Sendable () async throws -> T) async throws -> T {
+        let asked = now()
+        do {
+            let value = try await read()
+            recordConnection(ReadState<Bool>.Event.succeeded(true, asked), asked: asked)
+            return value
+        } catch {
+            recordConnection(ReadState<Bool>.Event.failed(MCPError.of(error)), asked: asked)
+            throw error
+        }
+    }
+
     private func recordConnection<V: Sendable>(_ event: ReadState<V>.Event, asked: Date) {
         connection.note(event, asked: asked)
         if lost != connection.lost {

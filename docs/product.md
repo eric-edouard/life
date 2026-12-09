@@ -145,11 +145,14 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   "Draft for Mai is ready", every bubble whole in its body and its expanded view, never a chat strip or picture. Its
   actions are Send, Edit… (opens the chat) and, on an agent's card, Later. Send reads the draft again first and sends
   nothing if it changed ("That draft changed. Open the chat"); a quick suggestion goes as his own message, never
-  queued, and "Mai wrote since" stops it as Life words it. A tap reads the draft, then opens its chat page (a
-  suggestion's bubbles in the composer); a card with no chat draft opens the card; a draft already answered says "That
-  draft was already handled".
+  queued, and "Mai wrote since" stops it as Life words it. A tap reads the draft under a loading skeleton (never the
+  last screen, no keyboard), then opens its chat page (a suggestion's bubbles in the composer); a card with no chat
+  draft opens the card. A draft already answered says "That draft was already handled" atop its chat page, or
+  Messaging's list when the read names no chat. Out of reach, the skeleton shows the out-of-reach notice and reads
+  again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
+  that draft: <reason>". Messages themselves never notify: the real apps do.
 - Out of reach, every Messaging screen shows the same inline notice as the thread at the top of its content
-  (its title, then "Since 5:00 PM. Marks wait until your computer answers", or "until you're online"), never a toast, and its marks are off: rows
+  (its title, then "Since 5:00 PM. Nothing is sent until your computer answers", or "until you're online"), never a toast, and its marks are off: rows
   don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read
   and open; a network signed out on his Mac keeps its Life-only marks.
 - When his Mac stops answering the phone's syncs for 2 minutes while the phone has a network, one notification says

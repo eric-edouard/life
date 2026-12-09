@@ -106,6 +106,18 @@ const checks: Record<string, () => void> = {
     expect(place).toContain("MapsApp.offered");
     expect(place).toContain("openURL(url)");
   },
+  "draft-ready-notification": () => {
+    // "Draft for X is ready" with every bubble whole; the tap reads first under the skeleton, then its chat page.
+    const words = phone(
+      "Kit/Sources/LifeConnector/Models/DraftReadyNotification.swift"
+    );
+    expect(words).toContain('"Draft for \\(name) is ready"');
+    expect(words).toContain('bubbles.joined(separator: "\\n")');
+    const landing = app("Messaging/DraftLandingPage");
+    expect(landing).toContain("PageLoadingSkeleton(kind: .chatList)");
+    expect(landing).toContain("door.replace(with: .chatPage(");
+    expect(app("Root/RootView")).toContain(".draftLanding(");
+  },
   "faces-stay": () => {
     const which = app("Thread/BlockViews")
       .split("case .whichPerson(let people):")[1]

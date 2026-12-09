@@ -75,10 +75,11 @@ import Testing
     let (read, clock, reach) = (Held<String?>(), FakeClock(), FakeReach())
     let resolver = landing(read, clock, reach)
     await settle()
-    read.give(.failure(MCPError.unreachable))  // earlier reads were good: the seam still says nil
+    read.give(.failure(MCPError.unreachable))  // earlier reads were good: the seam still says nil, and never changes
     await settle()
     guard case .outOfReach(why: MCPError.unreachable.reason) = resolver.state else { Issue.record("\(String(describing: resolver.state))"); return }
-    resolver.noteReach()
+    #expect(read.calls == 1)
+    clock.advance()  // no change of the seam comes: 15 s on, it reads again
     await settle()
     #expect(read.calls == 2)
     read.give(.success("chat:whatsapp|mai"))
@@ -117,4 +118,27 @@ import Testing
         Issue.record("\(String(describing: resolver.state))"); return
     }
     #expect(read.waiting == 0)  // the read was let go
+}
+
+@MainActor @Test func aCardOutOfReachWaitsForReachThenOpensItsChat() async {
+    let (read, clock, reach) = (Held<NotifiedDraft?>(), FakeClock(), FakeReach())
+    let mai = NotifiedDraft.chat(.chat(ChatRef(source: "whatsapp", key: "mai")), name: "Mai", composer: nil)
+    let resolver = DraftLanding(read: { try await read.wait() }, whyOutOfReach: { reach.why }, sleep: clock.sleep)
+    await settle()
+    reach.why = "Your Mac isn't answering"
+    read.give(.failure(MCPError.unreachable))
+    await settle()
+    #expect(resolver.end(isCard: true) == nil)  // never the card page while out of reach
+    reach.why = nil
+    resolver.noteReach()
+    await settle()
+    read.give(.success(mai))
+    await settle()
+    #expect(resolver.end(isCard: true) == .to(mai))
+
+    let gone = DraftLanding(read: { try await read.wait() }, whyOutOfReach: { reach.why }, sleep: clock.sleep)
+    await settle()
+    read.give(.success(nil))
+    await settle()
+    #expect(gone.end(isCard: true) == .to(.card) && gone.end(isCard: false) == .list(line: DraftReadyNotification.handled))
 }
