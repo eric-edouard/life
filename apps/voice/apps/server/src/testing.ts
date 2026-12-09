@@ -36,8 +36,8 @@ export const WEBHOOK_SECRET = "whsec-test";
 // service built once per file never points past the newest change.
 /**
  * Undoes the newest migrations' schema on a disposable DB, for a test that runs the migrations after an earlier one
- * again: `spending`'s indexes and the voice note hearings' seconds (`isTableKept` false: the test drops that table
- * itself), and `dictation_heard`'s switch.
+ * again: `spending`'s indexes and the voice note hearings' seconds and words (`isTableKept` false: the test drops that
+ * table itself), and `dictation_heard`'s switch.
  */
 export function undoNewestMigrations(db: Db, isTableKept = true) {
   db.run(
@@ -47,7 +47,7 @@ export function undoNewestMigrations(db: Db, isTableKept = true) {
   db.run(sql.raw("drop index if exists transcription_jobs_admitted"));
   if (isTableKept) {
     db.run(sql.raw("drop index if exists voice_note_hearings_done"));
-    for (const column of ["billable_seconds", "route", "seconds"]) {
+    for (const column of ["billable_seconds", "route", "seconds", "words"]) {
       db.run(sql.raw(`alter table voice_note_hearings drop column ${column}`));
     }
   }
