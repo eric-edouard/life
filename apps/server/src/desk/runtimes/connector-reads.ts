@@ -1,5 +1,5 @@
 // The connector's reads for the desk's sessions (`READS_SERVER`): served by the door at `/reads/<agt_…>` (`desk-door.ts`),
-// given by every runtime the same way (`readsOf`), and to whom.
+// given by every runtime the same way (`connectorReadsOf`), and to whom.
 
 import { isMeasuredCopy } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
@@ -16,15 +16,17 @@ export const isSecondLifeReading = () => isMeasuredCopy();
 export const isReadingThisLife = () => isOwnLife() || isSecondLifeReading();
 
 /** Where agent `a`'s session reads the connector, with its door's key: beside its door, at `/reads/`. */
-export const readsOf = (a: Agent) => ({
+export const connectorReadsOf = (a: Agent) => ({
   key: a.door.key,
   url: a.door.url.replace("/mcp/", "/reads/"),
 });
 
 /**
- * Whether agent `a`'s session on Claude or Codex reads the connector beside its door (`readsOf`): his main session (his
+ * Whether agent `a`'s session on Claude or Codex reads the connector beside its door (`connectorReadsOf`): his main session (his
  * other agents there carry his own connector), and a frozen copy's agents (`isSecondLifeReading`). On pi, every agent
  * of his own Life reads it too (`pi-runtime.ts`).
  */
 export const hostReadsOf = (a: Agent, isOwn: boolean) =>
-  a.isMainSession || (!isOwn && isSecondLifeReading()) ? readsOf(a) : undefined;
+  a.isMainSession || (!isOwn && isSecondLifeReading())
+    ? connectorReadsOf(a)
+    : undefined;

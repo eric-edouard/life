@@ -56,7 +56,7 @@ export const PI_EXTENSION_ENV = {
   /** `1` for an agent of his own Life: his hooks and the web tools; a second Life's agent gets neither. */
   own: "LIFE_PI_OWN",
   provider: "LIFE_PI_PROVIDER",
-  /** The connector's reads' address beside the door (`readsOf`), where its agents read; its key is the door's. */
+  /** The connector's reads' address beside the door (`connectorReadsOf`), where its agents read; its key is the door's. */
   reads: "LIFE_CONNECTOR_READS",
   /** The agent's rules (`Agent.rules`): a section of every run's system prompt. */
   rules: "LIFE_PI_RULES",
@@ -95,7 +95,7 @@ export interface LifeDeskConfig {
   /** An agent of his own Life: his hooks, `web_fetch`, the connector's reads and subagents. */
   isOwn: boolean;
   provider: PiProvider;
-  /** The connector's reads beside the door (`readsOf`), by the door's key; none in a subagent. */
+  /** The connector's reads beside the door (`connectorReadsOf`), by the door's key; none in a subagent. */
   reads?: { key: string; url: string };
   /** Where long tool results are kept (`tool-results.ts`). */
   results: string;

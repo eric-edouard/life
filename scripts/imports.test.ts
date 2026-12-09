@@ -35,8 +35,6 @@ const UTC_DAY = /toISOString\(\)\.slice\(0, ?10\)/;
 const LINE_BREAK = /\r?\n/;
 const DESK_IMPORT = /from "[^"]*\/desk\//;
 // `export function x` or `export const x = (…) =>`, async or generic included.
-// The one name still exported twice, renamed in its own strict-path PR (#2555); it leaves this list then.
-const SHARED_EXPORT_NAMES = ["readsOf"];
 const EXPORTED_FUNCTION =
   /^export (?:async )?function (\w+)|^export const (\w+)\s*=\s*(?:async\s*)?(?:<[^>]*>\s*)?\(/gm;
 // A type-only import of the Claude SDK starts nothing; every other mention of it counts.
@@ -484,9 +482,7 @@ test("no two of the server's files export a function of the same name", () => {
   const names = [...texts()].flatMap(([, text]) => [
     ...new Set([...text.matchAll(EXPORTED_FUNCTION)].map((m) => m[1] ?? m[2])),
   ]);
-  expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual(
-    SHARED_EXPORT_NAMES
-  );
+  expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
 });
 
 // 19 Nov 2026: a night's spend missed two of its steps, and no call said what it read. Each memory call goes through
