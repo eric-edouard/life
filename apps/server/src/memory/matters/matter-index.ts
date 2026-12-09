@@ -8,11 +8,17 @@ import {
   readSync,
   rmSync,
 } from "node:fs";
+
 import { dirname, join } from "node:path";
 import { parseLineAt, readFileStamp } from "../../core/files";
 import { digest } from "../../core/hash";
+import { withSyncLock } from "../../core/lock";
 import { openWritable } from "../../core/sqlite";
-import { MatterEvent, type MatterNow } from "../../records/matter-event";
+import {
+  MatterEvent,
+  type MatterNow,
+  sourcesOfMatter,
+} from "../../records/matter-event";
 import { type Deletions, isCut, refKeyOf } from "../deletions";
 import { deletionsNow, MATTER_LOG, OUT } from "../memory-files";
 import {
@@ -27,20 +33,22 @@ import {
   recordInstantsNow,
 } from "./matter-events";
 
-// The matter index (#2443, A2; #2881, PR 2): one rebuildable derived SQLite store (`derived/memory/matter-index.sqlite`,
-// WAL) holding the log's folded state, so every read (open matters, due watches, by-id including closed, by-key, merge
-// map, accepted event ids and revision) reads indexed rows and folds only the lines appended since, never the whole log.
+// One disposable SQLite projection of the matter log for open, due, by-id, merge and extraction-window reads.
 // Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction, re-reading `meta` inside it so concurrent
-// processes never interleave. `log_refs` tracks every ref cited by the log so unrelated deletions never force a rebuild.
+// processes never interleave. `log_refs` scopes deletion rebuilds to refs cited by the log.
 
 export const MATTER_INDEX = join(OUT, "matter-index.sqlite");
+
+const indexFileOf = (file: string) =>
+  file === MATTER_LOG ? MATTER_INDEX : `${file}.sqlite`;
 
 /** Bump on any change to the index schema or to the fold it caches (`foldMatterEvents`, `isEventDeleted`). */
 // 2: `MatterNow` holds its reading, its sources and his hold's instant (#2443, E2b-1). 3: a closure's instruction is no
 // record a deletion takes (`citedOf`). 4: the fold reads records' own instants (`recordInstantsNow`), so a re-tick ends a
 // step past his Undo (#2751). 5: one derived SQLite store (`matter-index.sqlite`) holding closed matters, holds,
 // accepted event ids, and `log_refs` for matter-scoped deletions (#2881, PR 2).
-const INDEX_VERSION = 5;
+// 6: nullable latest source instant bounds extraction; redundant SQL revision removed.
+const INDEX_VERSION = 6;
 
 const SCHEMA = `
 create table if not exists meta (
@@ -56,13 +64,14 @@ create table if not exists matters (
   status text not null,
   merged_into text,
   primary_ref text not null,
+  latest_ref_at integer,
   matter_json text not null,
   holds_json text not null,
-  accepted_json text not null,
-  revision integer not null
+  accepted_json text not null
 );
 create index if not exists matters_by_status on matters (status, position);
 create index if not exists matters_by_primary_ref on matters (primary_ref, status);
+create index if not exists matters_by_latest_ref on matters (latest_ref_at) where latest_ref_at is not null;
 create table if not exists log_refs (
   ref text primary key
 ) without rowid;
@@ -255,6 +264,17 @@ function holdsByMatterOf(holds: MatterFold["holds"]) {
   return byMatter;
 }
 
+/** The newest record extraction can confirm, or null for a merged/dropped matter. */
+const latestRefAtOf = (m: MatterNow): number | null =>
+  m.mergedInto || m.closed?.ending === "dropped"
+    ? null
+    : Math.max(
+        ...sourcesOfMatter(m).map((r) => Date.parse(r.at)),
+        ...m.steps.flatMap((step) =>
+          step.refs[0] ? [Date.parse(step.refs[0].at)] : []
+        )
+      );
+
 /** Writes every matter in `fold.byId` into `matters` inside the caller's open transaction. */
 function upsertFoldMatters(
   db: Database,
@@ -265,7 +285,7 @@ function upsertFoldMatters(
   const holdsByMatter = holdsByMatterOf(fold.holds);
   const upsert = db.query(
     `insert or replace into matters
-      (id, position, status, merged_into, primary_ref, matter_json, holds_json, accepted_json, revision)
+      (id, position, status, merged_into, primary_ref, latest_ref_at, matter_json, holds_json, accepted_json)
      values (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   for (const m of fold.byId.values()) {
@@ -276,10 +296,10 @@ function upsertFoldMatters(
       statusOf(m),
       m.mergedInto ?? null,
       m.primary.ref,
+      latestRefAtOf(m),
       JSON.stringify(m),
       JSON.stringify(holdsByMatter.get(m.id) ?? []),
-      JSON.stringify(accepted),
-      accepted.length
+      JSON.stringify(accepted)
     );
   }
 }
@@ -503,25 +523,16 @@ function readFromIndex<T>(
   return warm === CACHE_MISS ? syncAndReadInWriteTx(db, d, file, read) : warm;
 }
 
-/**
- * Ensures the SQLite index at `index` matches `file` and `d`, then runs `read(db)` and closes `db`.
- * Warm reads take one deferred snapshot; grows and rebuilds run inside one `BEGIN IMMEDIATE` transaction that reads
- * before committing. A missing, unreadable or empty log, or an index with no matters, returns null, distinct from
- * a successful lookup with no match (undefined). Schema errors rebuild in place under `BEGIN IMMEDIATE`;
- * `NOTADB`/`CORRUPT` removes the db files and retries once. `SQLITE_BUSY` or a `user_version` mismatch answers straight from a full log fold.
- */
-function syncAndRead<T>(
+/** Opens, reads and repairs the index while the caller holds its sibling lock. */
+function readIndexWithRecovery<T>(
   d: Deletions,
   file: string,
   index: string,
+  log: LogStamp,
   read: (db: Database) => T,
   fallback: (fold: MatterFold) => T,
-  busyMs = DEFAULT_BUSY_MS
+  busyMs: number
 ): T | null {
-  const log = readLogStamp(file);
-  if (!log) {
-    return null;
-  }
   let forceSchema = false;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let db: Database | undefined;
@@ -537,9 +548,6 @@ function syncAndRead<T>(
       }
       return readLogStamp(file) ? out : null;
     } catch (e) {
-      if (matchesSqlite(BUSY_SQLITE, e)) {
-        return fallbackRead(d, file, fallback);
-      }
       if (attempt === 0 && matchesSqlite(SCHEMA_SQLITE, e)) {
         forceSchema = true;
         continue;
@@ -556,6 +564,52 @@ function syncAndRead<T>(
     }
   }
   return null;
+}
+
+/**
+ * Reads and recovers under one cross-process lock, held until every connection closes.
+ * Null means the log is unavailable/empty or the index has no matters; undefined means a lookup found no match.
+ * Lock timeout, SQLite busy and a newer schema fall back to the log; corruption retries once under the same lock.
+ */
+function syncAndRead<T>(
+  d: Deletions,
+  file: string,
+  index: string,
+  read: (db: Database) => T,
+  fallback: (fold: MatterFold) => T,
+  busyMs = DEFAULT_BUSY_MS
+): T | null {
+  try {
+    return withSyncLock(
+      `${index}.lock`,
+      () => {
+        const currentLog = readLogStamp(file);
+        if (!currentLog) {
+          return null;
+        }
+        return readIndexWithRecovery(
+          d,
+          file,
+          index,
+          currentLog,
+          read,
+          fallback,
+          busyMs
+        );
+      },
+      10,
+      busyMs
+    );
+  } catch (e) {
+    if (
+      matchesSqlite(BUSY_SQLITE, e) ||
+      (e instanceof Error &&
+        e.message === `lock held for ${busyMs} ms: ${index}.lock`)
+    ) {
+      return fallbackRead(d, file, fallback);
+    }
+    throw e;
+  }
 }
 
 const readMattersWhere = (
@@ -585,7 +639,7 @@ const readMattersWhere = (
 export const readOpenMattersIndexed = (
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
-  index = MATTER_INDEX,
+  index = indexFileOf(file),
   busyMs = DEFAULT_BUSY_MS
 ): MatterNow[] =>
   readMattersWhere(
@@ -597,28 +651,39 @@ export const readOpenMattersIndexed = (
     busyMs
   );
 
-/** The log's non-merged matters (open, closing, and closed), ordered by position, through the matter index. Without a log, none. */
-export const readUnmergedMattersIndexed = (
+/** Matters citing records at or after `from`, so extraction decodes only those that can confirm its input window. */
+export const readMattersSinceIndexed = (
+  from: number,
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
-  index = MATTER_INDEX,
+  index = indexFileOf(file),
   busyMs = DEFAULT_BUSY_MS
 ): MatterNow[] =>
-  readMattersWhere(
-    "status != 'merged'",
-    (m) => !m.mergedInto,
+  syncAndRead(
     d,
     file,
     index,
+    (db) =>
+      db
+        .query<{ matter_json: string }, [number]>(
+          "select matter_json from matters where latest_ref_at >= ? order by position"
+        )
+        .all(from)
+        .map((r) => JSON.parse(r.matter_json) as MatterNow),
+    (fold) =>
+      [...fold.byId.values()].filter((m) => {
+        const at = latestRefAtOf(m);
+        return at !== null && at >= from;
+      }),
     busyMs
-  );
+  ) ?? [];
 
 /** The open and closing matters whose watch's `until` passed at `now`: what the watch loop looks at. */
 export const readDueWatchesIndexed = (
   now: Date,
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
-  index = MATTER_INDEX
+  index = indexFileOf(file)
 ) =>
   readOpenMattersIndexed(d, file, index).filter(
     (m) =>
@@ -630,7 +695,7 @@ export function readMatterByIdIndexed(
   id: string,
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
-  index = MATTER_INDEX
+  index = indexFileOf(file)
 ): MatterNow | null | undefined {
   return syncAndRead(
     d,
@@ -653,7 +718,7 @@ export function readMatterByKeyIndexed(
   key: string,
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
-  index = MATTER_INDEX
+  index = indexFileOf(file)
 ): MatterNow | null | undefined {
   return syncAndRead(
     d,
@@ -685,7 +750,7 @@ export function readMatterByKeyIndexed(
 export function readMergedInto(
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
-  index = MATTER_INDEX
+  index = indexFileOf(file)
 ) {
   const rows =
     syncAndRead(
@@ -719,37 +784,4 @@ export function readMergedInto(
     return now;
   }
   return resolve;
-}
-
-/** Matter `id`'s accepted event ids (in log order) and current revision, read by primary key from the matter index. */
-export function readMatterEventsIndexed(
-  id: string,
-  d: Deletions = deletionsNow(),
-  file = MATTER_LOG,
-  index = MATTER_INDEX
-): { eventIds: readonly string[]; revision: number } {
-  return (
-    syncAndRead(
-      d,
-      file,
-      index,
-      (db) => {
-        const row = db
-          .query<{ accepted_json: string; revision: number }, [string]>(
-            "select accepted_json, revision from matters where id = ?"
-          )
-          .get(id);
-        return row
-          ? {
-              eventIds: JSON.parse(row.accepted_json) as string[],
-              revision: row.revision,
-            }
-          : { eventIds: [], revision: 0 };
-      },
-      (fold) => {
-        const eventIds = fold.accepted.get(id) ?? [];
-        return { eventIds, revision: eventIds.length };
-      }
-    ) ?? { eventIds: [], revision: 0 }
-  );
 }

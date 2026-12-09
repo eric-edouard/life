@@ -838,15 +838,18 @@ One rebuildable derived SQLite store in `derived/memory/matter-index.sqlite` (WA
 - `meta`: one row (`singleton = 1`) stamped with the byte the fold stopped at (`end_offset`), the log file's inode and
   birth time, and `deletions`, a digest of only the deleted and cut refs that touch `log_refs`.
 - `matters`: one row per matter (`id`, `position` = first log offset, `status` `open`/`closing`/`closed`/`merged`,
-  `merged_into`, `primary_ref`, folded `MatterNow` JSON, his holds on it, its accepted event ids, and `revision`),
-  indexed on `(status, position)` and `(primary_ref, status)`. Answers `readOpenMattersIndexed`, `readDueWatchesIndexed`,
-  `readMatterByIdIndexed`, `readMatterByKeyIndexed`, `readMergedInto`, and `readMatterEventsIndexed` without folding the
-  log.
+  `merged_into`, `primary_ref`, nullable integer `latest_ref_at`, folded `MatterNow` JSON including its revision, his holds on it,
+  and its accepted event ids), indexed on `(status, position)`, `(primary_ref, status)` and `latest_ref_at` where not null. The latter is null
+  for merged or dropped matters; otherwise the newest source or first step-ref instant (`Date.parse`). Answers
+  `readOpenMattersIndexed`, `readDueWatchesIndexed`, `readMatterByIdIndexed`, `readMergedInto`, `readMatterByKeyIndexed`, and
+  `readMattersSinceIndexed` without folding the log. Extraction reads only rows citing records since its input window.
 - `log_refs`: every ref cited by the log (normalized via `refKeyOf`), so deletions that do not touch the matter log
   leave the deletions stamp unchanged and never trigger a rebuild.
 
 Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction, re-reading `meta` inside it so concurrent processes
-never interleave. Delete `matter-index.sqlite` any time: the next read folds the whole log again in one transaction.
+never interleave. Every connection and corrupt-file recovery holds the sibling `.lock` through close; a lock timeout
+or SQLite busy falls back to the log. The next read rebuilds a missing or corrupt index. Each custom log defaults to
+its own `<log>.sqlite`; an explicit cache path wins.
 
 ## The Mac's access statuses (not in memory/)
 

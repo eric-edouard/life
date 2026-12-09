@@ -1,5 +1,9 @@
 import { type Embedder, embedAll, similarityOf } from "../../core/embedder";
-import { type MatterNow, titleOfMatter } from "../../records/matter-event";
+import {
+  type MatterNow,
+  matterKeyOf,
+  titleOfMatter,
+} from "../../records/matter-event";
 import type { Matter } from "../../records/matter-version";
 import { sourceRefOf } from "../deletions";
 import { embedderNow } from "../vectors";
@@ -115,7 +119,7 @@ export const openIndexOfMatters = (matters: readonly MatterNow[]) =>
     .slice(0, CANDIDATE_LIMIT)
     .map((m) => ({
       id: m.id,
-      matterKey: m.matterKey ?? `matter:${m.id}`,
+      matterKey: matterKeyOf(m),
       title: titleOfMatter(m),
     }));
 

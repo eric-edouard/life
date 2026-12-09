@@ -17,7 +17,7 @@ import type { VoiceConversation } from "../sources/voice-server/voice-turns";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
 import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
-import { readUnmergedMattersIndexed } from "./matters/matter-index";
+import { readMattersSinceIndexed } from "./matters/matter-index";
 import {
   EXTRACTED,
   episodesNow,
@@ -496,6 +496,14 @@ export async function extract(evidence: Evidence) {
   // The readings that stand, as the facts shown were judged by (`isCurrent`): the cache and continuation read them too.
   const { standing } = statusInputs;
   const rereads = rereadAt(corrections, written);
+  const from = inWindow.reduce(
+    (earliest, b) =>
+      b.messages.reduce(
+        (earliestMessage, m) => Math.min(earliestMessage, Date.parse(m.at)),
+        Math.min(earliest, Date.parse(b.unit.start))
+      ),
+    Number.POSITIVE_INFINITY
+  );
   const { demoted, isRead, kept, pending, stale } = toExtract(
     inWindow,
     verdicts,
@@ -506,7 +514,10 @@ export async function extract(evidence: Evidence) {
       ...readConfirmedArrivals(
         inWindow.map((b) => b.unit.start).sort()[0] ?? clock().toISOString()
       ).map((a) => a.unit),
-      ...matterConfirmedUnitIds(inWindow, readUnmergedMattersIndexed()),
+      ...matterConfirmedUnitIds(
+        inWindow,
+        inWindow.length ? readMattersSinceIndexed(from) : []
+      ),
     ])
   );
   const unitOf = new Map(known.map((o) => [o.id, o.unit]));

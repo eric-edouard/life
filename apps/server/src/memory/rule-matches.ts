@@ -11,7 +11,7 @@ import { instructionsOn, type OwnerInstruction } from "./instructions";
 import { recordMatterControl } from "./matters/matter-controls";
 import { isOpenMatter } from "./matters/matter-events";
 import { matterSubjectOf } from "./matters/matter-filter";
-import { MATTER_INDEX, readOpenMattersIndexed } from "./matters/matter-index";
+import { readOpenMattersIndexed } from "./matters/matter-index";
 import { deletionsNow, MATTER_LOG } from "./memory-files";
 import { begin, readsOf } from "./run";
 import { clip } from "./units";
@@ -124,9 +124,7 @@ export async function applyRuleToOpenMatters(
     return [];
   }
   const fold = refOf ?? (await readPeople()).refOf;
-  const index =
-    indexFile ?? (file === MATTER_LOG ? MATTER_INDEX : `${file}.sqlite`);
-  const live = readOpenMattersIndexed(deletionsNow(), file, index)
+  const live = readOpenMattersIndexed(deletionsNow(), file, indexFile)
     .map((m) => ({ ...m, people: [...new Set(m.people.map((p) => fold(p)))] }))
     .filter(
       (m) =>

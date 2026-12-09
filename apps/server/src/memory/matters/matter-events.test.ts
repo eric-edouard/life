@@ -6,6 +6,7 @@ import { MatterEvent } from "../../records/matter-event";
 import { Matter } from "../../records/matter-version";
 import { seedMatters } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../deletions";
+import { openIndexOfMatters } from "./matter-candidates";
 import { recordMatterControl } from "./matter-controls";
 import {
   appendMatterEvent,
@@ -13,7 +14,6 @@ import {
   isOpenMatter,
   projectMatterEvents,
   projectMatterLog,
-  stepOfRef,
   uncarriedOpenMattersOf,
 } from "./matter-events";
 import { matterNowOfLegacy } from "./matter-legacy";
@@ -664,7 +664,7 @@ test("matter-event-raising-line-plus-reading: Life's close citing the raising li
   expect(fold([opened(), proved]).m?.lifecycle).toBe("closed");
 });
 
-test("isOpenMatter, isClosingMatter, and stepOfRef: one lifecycle rule and any-ref step lookup", () => {
+test("isOpenMatter and isClosingMatter: one lifecycle rule", () => {
   const open = fold([opened()]).m;
   const closing = fold([
     opened(),
@@ -703,24 +703,17 @@ test("isOpenMatter, isClosingMatter, and stepOfRef: one lifecycle rule and any-r
   expect(isClosingMatter(closing)).toBe(true);
   expect(isClosingMatter(closed)).toBe(false);
   expect(isClosingMatter(merged)).toBe(false);
+});
 
-  const step = ev({
-    at: "2026-12-02T09:00:00Z",
-    by: "owner",
-    kind: "step",
-    owes: "owner",
-    refs: [
-      { at: "2026-12-01T08:00:00Z", ref: RAW },
-      { at: "2026-12-02T08:00:00Z", ref: RAW_MID },
-    ],
-    text: "Send the landlord the inventory",
-  });
-  const withStep = fold([opened(), step]).m;
-  if (!withStep) {
-    throw new Error("expected matter with step");
+// Regression case: matter-key-shared-fallback
+test("matter-key-shared-fallback: candidates use the shared identity for explicit and absent keys", () => {
+  const { m } = fold([opened()]);
+  if (!m) {
+    throw new Error("expected opened matter");
   }
-  expect(stepOfRef(withStep, step.id)?.id).toBe(step.id);
-  expect(stepOfRef(withStep, RAW)?.id).toBe(step.id);
-  expect(stepOfRef(withStep, RAW_MID)?.id).toBe(step.id);
-  expect(stepOfRef(withStep, RAW_LATER)).toBeUndefined();
+  for (const matterKey of [undefined, "refund"]) {
+    const reading = { ...m, matterKey };
+    const key = matterKey ?? `matter:${m.id}`;
+    expect(openIndexOfMatters([reading])[0]?.matterKey).toBe(key);
+  }
 });

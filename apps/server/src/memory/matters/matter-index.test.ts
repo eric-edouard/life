@@ -1,7 +1,8 @@
 import { Database } from "bun:sqlite";
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import {
   appendFileSync,
+  existsSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -10,19 +11,20 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeWhole } from "../../core/files";
+import { releasePath, takeOwned } from "../../core/lock";
 import { NO_DELETIONS } from "../deletions";
 import { appendMatterEvent, projectMatterLog } from "./matter-events";
 import {
   readDueWatchesIndexed,
   readMatterByIdIndexed,
   readMatterByKeyIndexed,
-  readMatterEventsIndexed,
+  readMattersSinceIndexed,
   readMergedInto,
   readOpenMattersIndexed,
 } from "./matter-index";
 
 // The matter index (`matter-index.sqlite`, WAL): folds only new lines inside `BEGIN IMMEDIATE`, holds one row per
-// matter with status/primary_ref indexes, scopes deletions via `log_refs`, and rebuilds whole when untrusted.
+// matter with status/latest_ref_at indexes, scopes deletions via `log_refs`, and rebuilds whole when untrusted.
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -105,7 +107,7 @@ function setup() {
             merged_into: string | null;
             position: number;
             primary_ref: string;
-            revision: number;
+            latest_ref_at: number | null;
             status: string;
           },
           [string]
@@ -173,7 +175,7 @@ test("matter-index-open-only: closed matters stay indexed by status; a reopen fo
   expect(
     JSON.parse(s.storedRow(A)?.accepted_json ?? "[]") as string[]
   ).toHaveLength(2);
-  expect(s.storedRow(A)?.revision).toBe(2);
+  expect(JSON.parse(s.storedRow(A)?.matter_json ?? "{}").revision).toBe(2);
 
   s.owner({ ending: "done", kind: "closed", matterId: C, refs: [] });
   expect(s.read().map((m) => m.id)).toEqual([B]);
@@ -275,7 +277,7 @@ test("matter-index-by-key: readMatterByKeyIndexed matches primary.ref only on op
   ).toBeUndefined();
 });
 
-test("matter-index-accepted-events: readMatterEventsIndexed returns accepted event ids in order and revision, excluding refused", () => {
+test("matter-index-accepted-events: incremental folding retains accepted event ids and revision, excluding refused", () => {
   const s = setup();
   const opened = s.open(A);
   const pinned = s.owner({
@@ -300,15 +302,13 @@ test("matter-index-accepted-events: readMatterEventsIndexed returns accepted eve
       pin: { field: "goal", value: "Refused model goal" },
     })}\n`
   );
-  const res = readMatterEventsIndexed(A, NO_DELETIONS, s.file, s.index);
-  expect(res).toEqual({
-    eventIds: [opened.event.id, pinned.event.id],
-    revision: 2,
-  });
+  s.read();
+  const res = JSON.parse(s.storedRow(A)?.accepted_json ?? "[]");
+  expect(res).toEqual([opened.event.id, pinned.event.id]);
   expect(
     readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)?.revision
-  ).toBe(res.revision);
-  // Closing A keeps its accepted event ids and revision indexed; readMatterEventsIndexed still finds them.
+  ).toBe(2);
+  // Closing A keeps its accepted event ids and folded revision for later incremental reads.
   const closed = s.owner({
     ending: "done",
     kind: "closed",
@@ -318,14 +318,17 @@ test("matter-index-accepted-events: readMatterEventsIndexed returns accepted eve
   if (!("event" in closed && closed.event)) {
     throw new Error("expected closed event");
   }
-  expect(readMatterEventsIndexed(A, NO_DELETIONS, s.file, s.index)).toEqual({
-    eventIds: [opened.event.id, pinned.event.id, closed.event.id],
-    revision: 3,
-  });
-  expect(readMatterEventsIndexed(C, NO_DELETIONS, s.file, s.index)).toEqual({
-    eventIds: [],
-    revision: 0,
-  });
+  expect(
+    readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)?.revision
+  ).toBe(3);
+  expect(JSON.parse(s.storedRow(A)?.accepted_json ?? "[]")).toEqual([
+    opened.event.id,
+    pinned.event.id,
+    closed.event.id,
+  ]);
+  expect(
+    readMatterByIdIndexed(C, NO_DELETIONS, s.file, s.index)
+  ).toBeUndefined();
 });
 
 test("matter-index-deletions: a matter-touching deletion rebuilds; an unrelated deletion does not", () => {
@@ -388,14 +391,14 @@ test("matter-index-recovers: a missing, corrupt or other-version index, or repla
     { id: B, lifecycle: "open" }
   );
 
-  // Version bump with a new column (older schema missing `revision` and lower user_version): drops, recreates, rebuilds.
+  // Version bump with a new column (older schema missing `latest_ref_at` and lower user_version): drops, recreates, rebuilds.
   const oldSchema = new Database(s.index);
   oldSchema.run("drop table matters");
   oldSchema.run("create table matters (id text primary key, status text)");
   oldSchema.run("pragma user_version = 4");
   oldSchema.close();
   expect(
-    readMatterEventsIndexed(B, NO_DELETIONS, s.file, s.index).revision
+    readMatterByIdIndexed(B, NO_DELETIONS, s.file, s.index)?.revision
   ).toBe(1);
 
   // Schema error even when user_version matches (e.g. missing table): rebuilds in place under BEGIN IMMEDIATE.
@@ -403,7 +406,7 @@ test("matter-index-recovers: a missing, corrupt or other-version index, or repla
   missingTable.run("drop table matters");
   missingTable.close();
   expect(
-    readMatterEventsIndexed(B, NO_DELETIONS, s.file, s.index).revision
+    readMatterByIdIndexed(B, NO_DELETIONS, s.file, s.index)?.revision
   ).toBe(1);
 
   // Newer build's user_version (> INDEX_VERSION): leaves tables untouched and answers from a full fold.
@@ -421,7 +424,7 @@ test("matter-index-recovers: a missing, corrupt or other-version index, or repla
     )
   ).toBe(99);
   const restoreVersion = new Database(s.index);
-  restoreVersion.run("pragma user_version = 5");
+  restoreVersion.run("pragma user_version = 6");
   restoreVersion.close();
 
   // SQLITE_BUSY past timeout on grow: falls back to a full fold without throwing.
@@ -553,4 +556,201 @@ test("matter-index-due-watches: an open matter whose watch's until passed", () =
       s.index
     ).map((m) => m.id)
   ).toEqual([A]);
+});
+
+test("matter-index-corrupt-recovery-lock: a competing process protects corrupt db files until recovery owns the lock", async () => {
+  const s = setup();
+  s.open(A);
+  s.read();
+  const corrupt = "not a sqlite database";
+  writeFileSync(s.index, corrupt);
+  const script = `
+    const { withSyncLock } = await import(${JSON.stringify(join(import.meta.dir, "../../core/lock.ts"))});
+    const { readFileSync, readSync } = await import("node:fs");
+    withSyncLock(${JSON.stringify(`${s.index}.lock`)}, () => {
+      console.log("locked");
+      if (readSync(0, Buffer.alloc(1), 0, 1, null) !== 1) {
+        throw new Error("release never arrived");
+      }
+      if (readFileSync(${JSON.stringify(s.index)}, "utf8") !== ${JSON.stringify(corrupt)}) {
+        throw new Error("another process removed the locked database");
+      }
+    });
+  `;
+  const holder = Bun.spawn([process.execPath, "-e", script], {
+    stderr: "pipe",
+    stdin: "pipe",
+    stdout: "pipe",
+  });
+  const ready = holder.stdout.getReader();
+  try {
+    expect(new TextDecoder().decode((await ready.read()).value)).toContain(
+      "locked"
+    );
+    expect(
+      readOpenMattersIndexed(NO_DELETIONS, s.file, s.index, 25).map((m) => m.id)
+    ).toEqual([A]);
+    expect(readFileSync(s.index, "utf8")).toBe(corrupt);
+  } finally {
+    holder.stdin.write("x");
+    holder.stdin.end();
+    ready.releaseLock();
+  }
+  expect(await holder.exited).toBe(0);
+  expect(await new Response(holder.stderr).text()).toBe("");
+  expect(s.read().map((m) => m.id)).toEqual([A]);
+  expect(existsSync(`${s.index}.lock`)).toBe(false);
+
+  // An unexpected read failure also releases the lock for the next caller.
+  const db = new Database(s.index);
+  db.run("update matters set matter_json = 'bad json'");
+  db.close();
+  expect(() => s.read()).toThrow();
+  expect(existsSync(`${s.index}.lock`)).toBe(false);
+});
+
+test("matter-index-custom-log-default: custom logs own distinct caches, including fresh parent folders and explicit overrides", () => {
+  const a = setup();
+  const b = setup();
+  a.open(A);
+  b.open(B);
+  expect(readOpenMattersIndexed(NO_DELETIONS, a.file).map((m) => m.id)).toEqual(
+    [A]
+  );
+  expect(readMatterByIdIndexed(B, NO_DELETIONS, b.file)?.id).toBe(B);
+  expect(readOpenMattersIndexed(NO_DELETIONS, a.file).map((m) => m.id)).toEqual(
+    [A]
+  );
+  expect(readMergedInto(NO_DELETIONS, b.file)(B)).toBe(B);
+  expect(
+    readDueWatchesIndexed(
+      new Date("2026-12-01T00:00:00Z"),
+      NO_DELETIONS,
+      a.file
+    )
+  ).toEqual([]);
+  expect(
+    readMattersSinceIndexed(0, NO_DELETIONS, a.file).map((m) => m.id)
+  ).toEqual([A]);
+  expect(existsSync(`${a.file}.sqlite`)).toBe(true);
+  expect(existsSync(`${b.file}.sqlite`)).toBe(true);
+  const nested = join(a.dir, "fresh", "nested", "override.sqlite");
+  expect(
+    readOpenMattersIndexed(NO_DELETIONS, a.file, nested).map((m) => m.id)
+  ).toEqual([A]);
+  expect(existsSync(nested)).toBe(true);
+});
+
+test("matter-index-extract-window: numeric source bounds exclude old, dropped and merged rows before decoding, on grow, rebuild and fallback", () => {
+  const s = setup();
+  const at = "2026-12-01T09:00:00Z";
+  s.open(A, "2020-01-01T00:00:00Z");
+  s.open(B, at);
+  s.open(C, "2026-12-01T15:00:00+07:00"); // 08:00 UTC, earlier despite its larger text.
+  s.owner({ ending: "done", kind: "closed", matterId: B, refs: [] });
+  const read = () =>
+    readMattersSinceIndexed(Date.parse(at), NO_DELETIONS, s.file, s.index);
+  expect(read().map((m) => m.id)).toEqual([B]);
+  expect(s.storedRow(B)?.latest_ref_at).toBe(Date.parse(at));
+  s.owner({
+    kind: "step",
+    matterId: C,
+    owes: "owner",
+    refs: [
+      { at, ref: "msg:whatsapp|new" },
+      { at: "2030-01-01T00:00:00Z", ref: "msg:whatsapp|second" },
+    ],
+    text: "Confirm booking",
+  });
+  expect(read().map((m) => m.id)).toEqual([B, C]);
+  expect(s.storedRow(C)?.latest_ref_at).toBe(Date.parse(at));
+  // A recent event citing an old record must not make old matter A relevant.
+  s.owner({
+    kind: "revised",
+    matterId: A,
+    refs: [{ at: "2020-02-01T00:00:00Z", ref: "msg:whatsapp|old" }],
+  });
+  expect(read().map((m) => m.id)).toEqual([B, C]);
+  s.owner({ ending: "dropped", kind: "closed", matterId: C, refs: [] });
+  expect(read().map((m) => m.id)).toEqual([B]);
+  expect(s.storedRow(C)?.latest_ref_at).toBeNull();
+  s.owner({ into: B, kind: "merged_into", matterId: A });
+  expect(read().map((m) => m.id)).toEqual([B]);
+  expect(s.storedRow(A)?.latest_ref_at).toBeNull();
+  const plan = s.queryDb((q) =>
+    q
+      .query<{ detail: string }, [number]>(
+        "explain query plan select matter_json from matters where latest_ref_at >= ? order by position"
+      )
+      .all(Date.parse(at))
+  );
+  expect(
+    plan.some((row) =>
+      row.detail.includes("SEARCH matters USING INDEX matters_by_latest_ref")
+    )
+  ).toBe(true);
+
+  const db = new Database(s.index);
+  // Ten years of synthetic closed history: no unrelated JSON may be decoded.
+  db.run(`with recursive history(n) as (
+    select 1 union all select n + 1 from history where n < 100000
+  ) insert into matters
+    (id, position, status, merged_into, primary_ref, latest_ref_at, matter_json, holds_json, accepted_json)
+    select 'old-' || n, n, 'closed', null, 'old-ref', 0, 'bad json', '[]', '[]' from history`);
+  // If filtering happened after decoding, these unrelated rows would break the read.
+  db.run("update matters set matter_json = 'bad json' where id != ?", [B]);
+  db.close();
+  expect(read().map((m) => m.id)).toEqual([B]);
+  rmSync(s.index);
+  expect(read().map((m) => m.id)).toEqual([B]);
+  const deleted = { ...NO_DELETIONS, refs: new Set([`msg:whatsapp|${B}`]) };
+  expect(
+    readMattersSinceIndexed(Date.parse(at), deleted, s.file, s.index)
+  ).toEqual([]);
+  expect(read().map((m) => m.id)).toEqual([B]);
+
+  const owner = takeOwned(`${s.index}.lock`);
+  expect(owner).not.toBeNull();
+  try {
+    expect(
+      readMattersSinceIndexed(
+        Date.parse(at),
+        NO_DELETIONS,
+        s.file,
+        s.index,
+        0
+      ).map((m) => m.id)
+    ).toEqual([B]);
+  } finally {
+    releasePath(`${s.index}.lock`, owner ?? undefined);
+  }
+});
+
+// Regression case: matter-index-log-vanished-under-lock
+test("matter-index-log-vanished-under-lock: a log lost while acquiring the lock never permits a stale indexed lookup", async () => {
+  const fileLocks = await import("../../core/lock");
+  const s = setup();
+  s.open(A);
+  s.read();
+  const db = new Database(s.index);
+  db.run("update matters set matter_json = 'bad json'");
+  db.close();
+  const original = fileLocks.withSyncLock;
+  const lock = spyOn(fileLocks, "withSyncLock").mockImplementation(
+    <T>(path: string, run: () => T, every?: number, timeout?: number) =>
+      original(
+        path,
+        () => {
+          rmSync(s.file);
+          return run();
+        },
+        every,
+        timeout
+      )
+  );
+  try {
+    expect(readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)).toBeNull();
+  } finally {
+    lock.mockRestore();
+  }
 });

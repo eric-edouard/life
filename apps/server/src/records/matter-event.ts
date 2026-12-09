@@ -404,6 +404,10 @@ export interface MatterNow {
 export const titleOfMatter = (m: Pick<MatterNow, "goal" | "title">): string =>
   m.title ?? m.goal.slice(0, 160);
 
+/** `m`'s identity key, with the same fallback for readers and writers. Pure. */
+export const matterKeyOf = (m: Pick<MatterNow, "id" | "matterKey">): string =>
+  m.matterKey ?? `matter:${m.id}`;
+
 /** `m`'s raw sources: its latest reading's, its primary first when they lack it. Pure. */
 export const sourcesOfMatter = (
   m: Pick<MatterNow, "primary" | "sources">
