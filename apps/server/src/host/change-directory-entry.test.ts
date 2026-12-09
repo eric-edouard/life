@@ -461,17 +461,7 @@ test("an edit of one handle keeps his comments and the rest of the file as writt
   ).toBe(id);
 });
 
-test("person-languages-list: his languages are written as the list, any old `language` dropped; `language` is never written", async () => {
-  writeFileSync(
-    join(TRUTH, "people.yaml"),
-    file("people.yaml").replace(
-      "  - id: test-ana\n",
-      "  - id: test-ana\n    language: th\n"
-    )
-  );
-  expect(
-    (await loadTruth()).people.find((p) => p.id === "test-ana")?.languages
-  ).toEqual(["th"]);
+test("person-languages-list: his languages are written as the list; `language` is never written", async () => {
   await changeDirectoryEntry({
     action: "edit",
     id: "test-ana",

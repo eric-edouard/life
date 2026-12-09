@@ -9,18 +9,13 @@ import {
 } from "./languages";
 import { personHold } from "./pages";
 
-test("person-languages-list: an old `language` reads as a one-language list; the list wins when both are there", () => {
+test("person-languages-list: an old `language` key fails validation; a language is a BCP 47 code", () => {
   expect(
-    Person.parse({ id: "mai", language: "th", name: "Mai" })
-  ).toMatchObject({ languages: ["th"] });
-  const both = Person.parse({
-    id: "ben",
-    language: "fr",
-    languages: ["en", "fr"],
-    name: "Ben",
-  });
-  expect(both.languages).toEqual(["en", "fr"]);
-  expect("language" in both).toBe(false);
+    Person.safeParse({ id: "mai", language: "th", name: "Mai" }).success
+  ).toBe(false);
+  expect(
+    Person.parse({ id: "mai", languages: ["th"], name: "Mai" }).languages
+  ).toEqual(["th"]);
   expect(() =>
     Person.parse({ id: "x", languages: ["not a code"], name: "X" })
   ).toThrow();

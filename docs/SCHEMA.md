@@ -40,7 +40,7 @@ whole transcripts or message bodies (but an ask's words, `ledger.jsonl`).
   their name's first word (`readOwnerName`); no one else's is read.
 - **Languages**: a person may carry `languages`, the BCP 47 codes of what they read, in order (`["en", "fr"]`),
   written only through `changeDirectoryEntry`. On the owner's entry, what is never translated for him; absent, nothing
-  is translated. An old `language: x` is read as `languages: [x]` until PR D deletes that fold.
+  is translated. An old `language:` key fails validation.
 
 ## units/YYYY-MM-DD.jsonl (layer L1)
 
