@@ -91,18 +91,29 @@ test("an edit reverted (A -> B -> A) reads as A, and a repeat pass adds nothing 
   expect(copyWhatsapp(source, dir, now + 35_000).messages).toBe(0);
 });
 
-// Pins the null-safe dedupe #2671 ruled out; not its regression case, as the 13,059 copies' cause is still unfound.
-test("a row with no chat is copied once, pass after pass, alone or sharing its id", () => {
+// #2671: until 10 Nov the copier deduped by the archive's unique key alone, and SQLite's unique key treats every null as
+// distinct, so a null-chat row came back on each 5 s pass while it stayed in the 7-day window (13,059 copies).
+test("whatsapp-null-chat-copied-once: a row with no chat is copied once, pass after pass, routine or full, alone or sharing its id", () => {
   const { add, dir, now, source, wa } = whatsappFixture();
   add(1, "N1", 12, "no chat");
   wa.run("update ZWAMESSAGE set ZCHATSESSION = null");
-  expect(copyWhatsapp(source, dir, now).messages).toBe(1);
+  add(2, "C1", 0, "in a chat");
+  expect(copyWhatsapp(source, dir, now).messages).toBe(2);
   expect(copyWhatsapp(source, dir, now + 5000).messages).toBe(0);
+  expect(copyWhatsapp(source, dir, now + 10_000).messages).toBe(0);
+  expect(copyWhatsapp(source, dir, now + 15_000, true).messages).toBe(0);
   // A second store row under its id and type (the `shared` path) is one more version, then none.
-  add(2, "N1", 12, "no chat again");
-  wa.run("update ZWAMESSAGE set ZCHATSESSION = null");
-  expect(copyWhatsapp(source, dir, now + 10_000).messages).toBe(1);
-  expect(copyWhatsapp(source, dir, now + 15_000).messages).toBe(0);
+  add(3, "N1", 12, "no chat again");
+  wa.run("update ZWAMESSAGE set ZCHATSESSION = null where Z_PK = 3");
+  expect(copyWhatsapp(source, dir, now + 20_000).messages).toBe(1);
+  expect(copyWhatsapp(source, dir, now + 25_000).messages).toBe(0);
+  const archive = new Database(join(dir, "whatsapp.sqlite"), {
+    readonly: true,
+  });
+  expect(
+    archive.query("select count(*) as n from messages where chat is null").get()
+  ).toEqual({ n: 2 });
+  archive.close();
 });
 
 test("a call is a message of its chat: its details copied as they change, read as its length and kind", () => {
