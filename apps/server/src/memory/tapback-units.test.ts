@@ -145,6 +145,7 @@ test("reaction-units-all-sources: all three readers emit structured reactions, n
     expect(units).toHaveLength(1);
     expect(units[0]?.text).toContain("Reacted 👍 to ");
     expect(units[0]?.text).toContain(": “Lunch”");
+    expect(units[0]?.messages[0]?.text).not.toContain("unknown:");
     expect(events[0]?.reaction?.onSender).toBeTruthy();
     expect(
       styleSampleOf(events.map((e) => ({ ...e, text: "Liked Lunch" }))).chat

@@ -429,13 +429,12 @@ export function textOf(
 ) {
   if (e.reaction) {
     const sender = e.reaction.onSender;
-    const who = sender
-      ? speakerOf(
-          e.source,
-          { fromMe: sender === "me", sender },
-          resolve
-        ).replace(PERSON, "")
+    const speaker = sender
+      ? speakerOf(e.source, { fromMe: sender === "me", sender }, resolve)
       : "unknown sender";
+    const who = speaker.startsWith(UNKNOWN)
+      ? sender
+      : speaker.replace(PERSON, "");
     const quoteText = reactionQuoteOf(e.reaction.onText);
     const quote = quoteText ? ` to ${who}: “${quoteText}”` : "";
     return `Reacted ${e.reaction.key}${quote}`;
