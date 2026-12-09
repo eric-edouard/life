@@ -189,7 +189,7 @@ test("ask-told-store-step: a stored ask.spoken event is old-shape until the step
   for (const [id, name] of [
     ["ask_t1", "ask.spoken"],
     ["ask_t2", "message.received"],
-  ]) {
+  ] as const) {
     db.run(
       "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_t', ?, ?, '{\"ask\":\"ask_t1\"}', '2026-12-01T09:00:00.000Z')",
       [id, name]
