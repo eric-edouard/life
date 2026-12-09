@@ -2,6 +2,7 @@ import process from "node:process";
 import { closureEvidenceOf, evidenceReaderOf } from "./closure-evidence";
 import {
   findUntickedCheckboxes,
+  readRepository,
   reportDoorResult,
   runOrExit,
 } from "./door-helpers";
@@ -80,16 +81,19 @@ function main() {
   const { body = "", url } = JSON.parse(
     runOrExit(["gh", "issue", "view", issue, "--json", "body,url"])
   ) as { body?: string; url?: string };
-  const retiringEntries = parseRetiringList(readRetiringAt("origin/main"));
-  const repository = runOrExit([
-    "gh",
-    "repo",
-    "view",
-    "--json",
-    "nameWithOwner",
-    "--jq",
-    ".nameWithOwner",
-  ]).trim();
+  let retiringEntries: RetiringEntry[];
+  try {
+    retiringEntries = parseRetiringList(readRetiringAt("origin/main"));
+  } catch (error) {
+    reportDoorResult(
+      "close",
+      url || `#${issue}`,
+      [error instanceof Error ? error.message : String(error)],
+      false
+    );
+    return;
+  }
+  const repository = readRepository();
   const evidence = closureEvidenceOf(body, evidenceReaderOf(repository, issue));
   const errors = [
     ...evidence.errors,

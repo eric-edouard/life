@@ -1,20 +1,19 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
 import process from "node:process";
 import { isDesignOnly } from "./check-scope";
 import {
   findUntickedCheckboxes,
+  labelledListOf,
   PIPE,
+  readPrFiles,
+  readRepository,
   reportDoorResult,
   runOrExit,
   unfencedLines,
+  verdictSectionOf,
 } from "./door-helpers";
 import {
-  checkRetiring,
-  checkRetiringDiff,
-  checkRetiringDrops,
+  checkRetiringMerge,
   mergedTreeOf,
-  parseRetiringList,
   readRetiringAt,
   runGitGrep,
 } from "./retiring";
@@ -29,7 +28,6 @@ export interface PrMergeInput {
   headRefOid: string;
   isOpenIssue: (id: string) => boolean;
   issueBody?: (id: string) => string | null;
-  retiring?: { base: string | null; head: string | null };
   retiringIssues?: Set<number>;
   /** Becomes the squash subject on main, so its closing keywords count too. */
   title?: string;
@@ -39,8 +37,6 @@ const PREFIX = String.raw`^\s*(?:(?:[-*+]|\d+\.)\s+)?(?:#{2,6}\s+)?(?:\*\*)?`;
 const field = (name: string, val: string) =>
   new RegExp(`${PREFIX}${name}(?:\\*\\*)?:(?:\\*\\*)?[ \\t]*${val}`, "im");
 
-const VERDICT_H2 = /^##\s+Debt verdict\b/i;
-const NEXT_H2 = /^##\s+(?!(?:Fix now|Track as debt issue)\b)/i;
 const VERDICT_LINE = field("Verdict", "(debt reduced|debt added)\\b");
 const HEAD_LINE = field("Head", "([0-9a-f]{7,40})\\b");
 const FIXES_LISTED = field("Fixes after review", "(?!(?:none|n\\/a)\\b)\\S");
@@ -51,15 +47,7 @@ const VERDICT_FIELDS: [RegExp, string][] = [
   [field("Reviewed-by", "(\\S+/\\S+)"), "`Reviewed-by: <provider>/<model>`"],
   [field("Plan", "\\S"), "`Plan:`"],
 ];
-const TRACK_H = new RegExp(
-  `${PREFIX}Track as debt issue(?:\\*\\*)?:?\\s*(.*)$`,
-  "i"
-);
 const TRACKED = field("Tracked (?:debt )?issues", "");
-const TRACK_STOP = new RegExp(
-  `^\\s*#{2,6}\\s|${PREFIX}(?:Reviewed-by|Head|Epic|Plan|Net lines|Debt reduced|Debt added|Compound|Verdict|Tracked (?:debt )?issues|Fixes after review)(?:\\*\\*)?:`,
-  "i"
-);
 const HEADING = /^\s*#{2,6}\s/;
 const BULLET = /^\s*(?:[-*+]|\d+\.)\s+/;
 const NONE = /^(?:none|n\/a|\(none\))\.?$/i;
@@ -74,28 +62,6 @@ const DEFERRAL_LABEL = field(
 );
 const DEFERRAL_HEADING =
   /^\s*#{2,6}\s+(?:Follow[- ]?ups?|Leftovers?|Not done|Deferred|Out[- ]of[- ]scope|Later|Next steps?)\s*:?(.*)$/i;
-
-function hasTrackItems(lines: { text: string }[], heading = TRACK_H): boolean {
-  for (const [start, line] of lines.entries()) {
-    if (!heading.test(line.text)) {
-      continue;
-    }
-    const rest = (heading.exec(line.text)?.[1] ?? "").trim();
-    if (rest && !NONE.test(rest)) {
-      return true;
-    }
-    for (const { text } of lines.slice(start + 1)) {
-      if (TRACK_STOP.test(text)) {
-        break;
-      }
-      const item = text.replace(BULLET, "").trim();
-      if (item && !NONE.test(item)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
 
 function checkIssueRefs(
   { line, text }: { line: number; text: string },
@@ -159,13 +125,8 @@ function checkVerdict(
   }
   const needsTracked =
     VERDICT_LINE.exec(section)?.[1]?.toLowerCase() === "debt added" ||
-    hasTrackItems(unfencedLines(input.body));
-  if (
-    hasTrackItems(
-      verdict,
-      new RegExp(`${PREFIX}Fix now(?:\\*\\*)?:?\\s*(.*)$`, "i")
-    )
-  ) {
+    labelledListOf(unfencedLines(input.body), "Track as debt issue").length > 0;
+  if (labelledListOf(verdict, "Fix now").length > 0) {
     const answer = field("Fixes after review", "(.+)")
       .exec(section)?.[1]
       ?.trim();
@@ -266,33 +227,14 @@ export function checkPrForMerge(input: PrMergeInput): string[] {
     ...closingRefs,
     ...[...flat.matchAll(PARENT_EPIC)].map((m) => m[1] ?? ""),
   ]);
-  const vStart = lines.findIndex((l) => VERDICT_H2.test(l.text));
-  const vEnd =
-    vStart < 0
-      ? -1
-      : lines.findIndex((l, i) => i > vStart && NEXT_H2.test(l.text));
-  const verdict =
-    vStart < 0 ? [] : lines.slice(vStart + 1, vEnd < 0 ? undefined : vEnd);
-  const outside =
-    vStart < 0
-      ? lines
-      : [...lines.slice(0, vStart), ...(vEnd < 0 ? [] : lines.slice(vEnd))];
+  const { hasVerdict, verdict, outside } = verdictSectionOf(lines);
   const errors = [
     ...(isDesignOnly(input.files)
       ? []
-      : checkVerdict(vStart >= 0, verdict, parents, input)),
+      : checkVerdict(hasVerdict, verdict, parents, input)),
     ...checkClosingRefs(closingRefs, input),
   ];
   errors.push(...checkDeferrals(lines, outside, parents, input));
-  if (input.retiring) {
-    errors.push(
-      ...checkRetiringDiff(
-        input.retiring.base,
-        input.retiring.head,
-        input.isOpenIssue
-      )
-    );
-  }
   return errors;
 }
 
@@ -319,14 +261,6 @@ export const isOpenIssueJson = (raw: string) => parseIssueJson(raw).isOpen;
 
 const gh = (...args: string[]) => runOrExit(["gh", ...args]);
 
-function retiringIssuesOf(raw: string | null): Set<number> {
-  try {
-    return new Set(raw ? parseRetiringList(raw).map((e) => e.issue) : []);
-  } catch {
-    return new Set(); // checkRetiringDiff reports parse errors
-  }
-}
-
 function issueReaderOf() {
   const cache = new Map<string, { body: string | null; isOpen: boolean }>();
   return (id: string) => {
@@ -345,43 +279,6 @@ function issueReaderOf() {
     cache.set(id, entry);
     return entry;
   };
-}
-
-export function logMergeReview(
-  body: string,
-  pr: string,
-  logger = join(homedir(), ".agents/skills/golden-rule/log.ts")
-): string | undefined {
-  const lines = unfencedLines(body);
-  const start = lines.findIndex((l) => VERDICT_H2.test(l.text));
-  const end = lines.findIndex((l, i) => i > start && NEXT_H2.test(l.text));
-  const section = lines
-    .slice(start + 1, end < 0 ? undefined : end)
-    .map((l) => l.text)
-    .join("\n");
-  const reviewer =
-    field("Reviewed-by", "(\\S+/\\S+)").exec(section)?.[1] ?? "unknown";
-  const verdict = VERDICT_LINE.exec(section)?.[1] ?? "unknown";
-  const logged = Bun.spawnSync(
-    [
-      "bun",
-      logger,
-      "--event",
-      "pr",
-      "--pr",
-      pr,
-      "--reviewer",
-      reviewer,
-      "--verdict",
-      verdict,
-    ],
-    PIPE
-  );
-  if (logged.exitCode !== 0) {
-    const warning = `Merge succeeded; review telemetry was not written: ${logged.stderr.toString().trim()}`;
-    console.warn(warning);
-    return warning;
-  }
 }
 
 function main() {
@@ -417,16 +314,8 @@ function main() {
     console.error(`gh pr view ${pr} returned no PR number or headRefOid`);
     process.exit(1);
   }
-  const files = gh(
-    "api",
-    "--paginate",
-    `repos/{owner}/{repo}/pulls/${data.number}/files`,
-    "--jq",
-    ".[] | .filename, (.previous_filename // empty)"
-  )
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
+  const repository = readRepository();
+  const files = readPrFiles(data.number, repository);
   const body = data.body ?? "";
   runOrExit([
     "git",
@@ -442,56 +331,70 @@ function main() {
     "rev-parse",
     `origin/${data.baseRefName || "main"}`,
   ]).trim();
-  const tree = mergedTreeOf(baseOid, data.headRefOid);
-  const baseRaw = readRetiringAt(baseOid);
-  const mergedRaw = readRetiringAt(tree);
-  const retiring = { base: baseRaw, head: mergedRaw };
-  const mergedEntries = parseRetiringList(mergedRaw);
   const readIssue = issueReaderOf();
   const { headRefOid } = data;
-  const errors = checkPrForMerge({
-    body,
-    closingIssues,
-    commitsAfter: (head) => {
-      const res = Bun.spawnSync(
-        ["gh", "api", `repos/{owner}/{repo}/compare/${head}...${headRefOid}`],
-        PIPE
-      );
-      if (res.exitCode !== 0) {
-        return null;
-      }
-      const cmp = JSON.parse(res.stdout.toString()) as {
-        status?: string;
-        commits?: { commit: { message: string } }[];
-      };
-      return cmp.status === "ahead"
-        ? (cmp.commits ?? []).map((c) => c.commit.message)
-        : null;
-    },
-    files,
-    headRefOid: data.headRefOid,
-    isOpenIssue: (id) => readIssue(id).isOpen,
-    issueBody: (id) => readIssue(id).body,
-    retiring,
-    retiringIssues: retiringIssuesOf(baseRaw),
-    title: data.title,
-  });
-  errors.push(
-    ...checkRetiring(mergedEntries, (grepArgs) =>
-      runGitGrep(grepArgs, { ref: tree })
-    )
-  );
-  errors.push(
-    ...checkRetiringDrops(
-      parseRetiringList(baseRaw),
-      mergedEntries,
+  const errors: string[] = [];
+  let retiringIssues = new Set<number>();
+  try {
+    const tree = mergedTreeOf(baseOid, data.headRefOid);
+    const retiring = checkRetiringMerge(
+      (side) => readRetiringAt(side === "base" ? baseOid : tree),
       (grepArgs, side) =>
-        runGitGrep(grepArgs, { ref: side === "base" ? baseOid : tree })
-    )
+        runGitGrep(grepArgs, { ref: side === "base" ? baseOid : tree }),
+      (id) => readIssue(id).isOpen
+    );
+    errors.push(...retiring.errors);
+    retiringIssues = retiring.issues;
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : String(error));
+  }
+  errors.push(
+    ...checkPrForMerge({
+      body,
+      closingIssues,
+      commitsAfter: (head) => {
+        const res = Bun.spawnSync(
+          ["gh", "api", `repos/{owner}/{repo}/compare/${head}...${headRefOid}`],
+          PIPE
+        );
+        if (res.exitCode !== 0) {
+          return null;
+        }
+        const cmp = JSON.parse(res.stdout.toString()) as {
+          status?: string;
+          commits?: { commit: { message: string } }[];
+        };
+        return cmp.status === "ahead"
+          ? (cmp.commits ?? []).map((c) => c.commit.message)
+          : null;
+      },
+      files,
+      headRefOid: data.headRefOid,
+      isOpenIssue: (id) => readIssue(id).isOpen,
+      issueBody: (id) => readIssue(id).body,
+      retiringIssues,
+      title: data.title,
+    })
   );
   if (reportDoorResult("merge", data.url || pr, errors, checkOnly)) {
     return;
   }
+  const currentBase = gh(
+    "api",
+    `repos/${repository}/git/ref/heads/${data.baseRefName || "main"}`,
+    "--jq",
+    ".object.sha"
+  ).trim();
+  reportDoorResult(
+    "merge",
+    data.url || pr,
+    currentBase === baseOid
+      ? []
+      : [
+          "base moved after retirement checks; check the new merged tree before merging",
+        ],
+    false
+  );
   const merge = Bun.spawnSync(
     [
       "gh",
@@ -508,9 +411,6 @@ function main() {
     ],
     { stdio: ["inherit", "inherit", "inherit"] }
   );
-  if (merge.exitCode === 0 && !isDesignOnly(files)) {
-    logMergeReview(body, data.url || pr);
-  }
   process.exit(merge.exitCode);
 }
 

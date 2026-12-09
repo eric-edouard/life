@@ -45,7 +45,7 @@ until a file or state appears). Never end your turn just to wait: each wake re-r
 
 ## Review and merge
 
-- Put the independent `## Debt verdict` in the PR body, naming `Reviewed-by`, `Plan`, `Head`, `Verdict` and a substantive `Fixes after review:` for nonempty Fix now; merge only through `tools/merge-pr.sh`, which checks the merged tree and logs the reviewer.
+- Put the independent `## Debt verdict` in the PR body, naming `Reviewed-by`, `Plan`, `Head`, `Verdict` and a substantive `Fixes after review:` for nonempty Fix now; merge only through `tools/merge-pr.sh`, which checks the merged tree.
 - Close through `tools/close-epic.sh` with every box ticked and proved by a PR, closed issue or same-epic comment URL; no `--no-fetch` or unknown arguments.
 
 ## Report

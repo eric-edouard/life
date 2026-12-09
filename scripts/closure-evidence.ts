@@ -1,6 +1,5 @@
-import { PIPE, unfencedLines } from "./door-helpers";
+import { checkboxesOf, PIPE } from "./door-helpers";
 
-const TICKED = /^\s*(?:>\s*)*(?:[-*+]|\d+\.)\s+\[[xX]\]\s*(.*)$/;
 const REFERENCE = /https:\/\/github\.com\/[^\s)<>]+|#\d+\b/g;
 
 export function closureEvidenceOf(
@@ -8,9 +7,8 @@ export function closureEvidenceOf(
   resolve: (reference: string) => string | undefined
 ): { comment: string; errors: string[] } {
   const errors: string[] = [];
-  const proofs = unfencedLines(body).flatMap(({ line, text }) => {
-    const box = TICKED.exec(text)?.[1];
-    if (box === undefined) {
+  const proofs = checkboxesOf(body).flatMap(({ line, text: box, isTicked }) => {
+    if (!isTicked) {
       return [];
     }
     const references = box.match(REFERENCE) ?? [];

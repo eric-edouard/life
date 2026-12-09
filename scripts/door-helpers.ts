@@ -2,7 +2,7 @@ import process from "node:process";
 
 export const PIPE = { stderr: "pipe", stdout: "pipe" } as const;
 const FENCE = /^\s*(`{3,})([^`]*)$/;
-const UNTICKED_BOX = /^\s*(?:>\s*)*(?:[-*+]|\d+\.)\s+\[ \]\s*(.*)$/;
+const BOX = /^\s*(?:>\s*)*(?:[-*+]|\d+\.)\s+\[([ xX])\]\s*(.*)$/;
 
 export function runOrExit(cmd: string[]): string {
   const proc = Bun.spawnSync(cmd, PIPE);
@@ -34,11 +34,91 @@ export function unfencedLines(body: string): { line: number; text: string }[] {
   return out;
 }
 
-export const findUntickedCheckboxes = (body: string) =>
+export const checkboxesOf = (body: string) =>
   unfencedLines(body).flatMap(({ line, text }) => {
-    const m = UNTICKED_BOX.exec(text);
-    return m ? [{ line, text: (m[1] ?? "").trim() }] : [];
+    const match = BOX.exec(text);
+    return match
+      ? [{ isTicked: match[1] !== " ", line, text: (match[2] ?? "").trim() }]
+      : [];
   });
+
+export const findUntickedCheckboxes = (body: string) =>
+  checkboxesOf(body)
+    .filter((box) => !box.isTicked)
+    .map(({ line, text }) => ({ line, text }));
+
+const MARKDOWN_PREFIX = /^\s*(?:(?:[-*+]|\d+\.)\s+)?(?:#{2,6}\s+)?/;
+const NONE = /^(?:none|n\/a|\(none\))\.?$/i;
+const NEXT_LABEL =
+  /^(?:Fix now|Track(?: as debt issue)?|Reviewed-by|Head|Epic|Plan|Net lines|Debt reduced|Debt added|Compound|Verdict|Tracked (?:debt )?issues|Fixes after review)\s*:/i;
+const HEADING = /^\s*#{2,6}\s/;
+const VERDICT_H2 = /^##\s+Debt verdict\b/i;
+const NEXT_H2 = /^##\s+(?!(?:Fix now|Track as debt issue)\b)/i;
+
+export function labelledListOf(
+  lines: { text: string }[],
+  label: string
+): string[] {
+  const heading = new RegExp(`^${label}(?::[ \\t]*(.*)|[ \\t]*)$`, "i");
+  const items: string[] = [];
+  let reading = false;
+  for (const { text } of lines) {
+    const plain = text.replace(MARKDOWN_PREFIX, "").replaceAll("**", "").trim();
+    const match = heading.exec(plain);
+    if (match) {
+      const inline = match[1]?.trim();
+      reading = !inline;
+      if (inline && !NONE.test(inline)) {
+        items.push(inline);
+      }
+    } else if (HEADING.test(text) || NEXT_LABEL.test(plain)) {
+      reading = false;
+    } else if (reading && plain && !NONE.test(plain)) {
+      items.push(plain);
+    }
+  }
+  return items;
+}
+
+export function verdictSectionOf(lines: { line: number; text: string }[]) {
+  const start = lines.findIndex((line) => VERDICT_H2.test(line.text));
+  const end =
+    start < 0
+      ? -1
+      : lines.findIndex((line, i) => i > start && NEXT_H2.test(line.text));
+  return {
+    hasVerdict: start >= 0,
+    outside:
+      start < 0
+        ? lines
+        : [...lines.slice(0, start), ...(end < 0 ? [] : lines.slice(end))],
+    verdict: start < 0 ? [] : lines.slice(start + 1, end < 0 ? undefined : end),
+  };
+}
+
+export const readRepository = () =>
+  runOrExit([
+    "gh",
+    "repo",
+    "view",
+    "--json",
+    "nameWithOwner",
+    "--jq",
+    ".nameWithOwner",
+  ]).trim();
+
+export const readPrFiles = (pr: number, repository: string) =>
+  runOrExit([
+    "gh",
+    "api",
+    "--paginate",
+    `repos/${repository}/pulls/${pr}/files`,
+    "--jq",
+    ".[] | .filename, (.previous_filename // empty)",
+  ])
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
 
 export function reportDoorResult(
   verb: string,

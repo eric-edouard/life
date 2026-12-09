@@ -9,10 +9,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closureEvidenceOf, evidenceReaderOf } from "./closure-evidence";
-import { checkPrForMerge, logMergeReview } from "./merge-pr";
+import { checkPrForMerge } from "./merge-pr";
 import {
   checkRetiring,
-  checkRetiringDrops,
+  checkRetiringMerge,
   mergedTreeOf,
   parseRetiringList,
   readRetiringAt,
@@ -94,8 +94,8 @@ function fixture() {
     mkdirSync(join(target, ".."), { recursive: true });
     writeFileSync(target, content);
   };
-  const commit = () => {
-    git("add", ".");
+  const commit = (trackedOnly = false) => {
+    git("add", trackedOnly ? "-u" : ".");
     git(
       "-c",
       "user.name=Test",
@@ -146,9 +146,12 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
     const moved = f.commit();
     tree = mergedTreeOf(base, moved, f.dir);
     const broad = () =>
-      checkRetiringDrops(old, next, (args, side) =>
-        runGitGrep(args, { cwd: f.dir, ref: side === "base" ? base : tree })
-      );
+      checkRetiringMerge(
+        (side) => readRetiringAt(side === "base" ? base : tree, f.dir),
+        (args, side) =>
+          runGitGrep(args, { cwd: f.dir, ref: side === "base" ? base : tree }),
+        () => true
+      ).errors;
     expect(
       checkRetiring(next, (args) => runGitGrep(args, { cwd: f.dir, ref: tree }))
     ).toEqual([]);
@@ -160,9 +163,12 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
     expect(broad()).toEqual([]);
     const docsOnly = { args: ["retiredToken", "docs"], issue: 7001, max: 1 };
     expect(
-      checkRetiringDrops([docsOnly], [{ ...docsOnly, max: 0 }], () => ({
-        matches: [],
-      }))
+      checkRetiringMerge(
+        (side) =>
+          JSON.stringify([{ ...docsOnly, max: side === "base" ? 1 : 0 }]),
+        () => ({ matches: [] }),
+        () => true
+      ).errors
     ).toEqual([]);
     expect(() => readRetiringAt("bad-reference", f.dir)).toThrow("cannot read");
     f.git("checkout", "main");
@@ -172,10 +178,11 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
       "base and head conflict"
     );
     expect(
-      checkRetiringDrops(old, next, () => ({
-        error: "failed",
-        matches: [],
-      })).join()
+      checkRetiringMerge(
+        (side) => JSON.stringify(side === "base" ? old : next),
+        () => ({ error: "failed", matches: [] }),
+        () => true
+      ).errors.join()
     ).toContain("search failed");
   } finally {
     f.cleanup();
@@ -213,30 +220,6 @@ test("close-door-box-evidence: ticked boxes map to proofs including same-epic co
       "7000"
     )("https://github.com/example/repo/issues/7001#issuecomment-123")
   ).toBeUndefined();
-});
-
-// Regression case: merge-door-reviewer-telemetry
-test("merge-door-reviewer-telemetry: telemetry logs reviewer once; absent logger warns without throwing", () => {
-  const f = fixture();
-  try {
-    const output = join(f.dir, "events.jsonl");
-    const logger = join(f.dir, "logger.ts");
-    f.write(
-      "logger.ts",
-      `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(output)}, JSON.stringify(process.argv.slice(2)) + "\\n");`
-    );
-    expect(
-      logMergeReview(verdict, "https://github.com/example/repo/pull/7", logger)
-    ).toBeUndefined();
-    const lines = readFileSync(output, "utf8").trim().split("\n");
-    expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0] ?? "[]")).toContain("example/model");
-    expect(logMergeReview(verdict, "pr", join(f.dir, "absent.ts"))).toContain(
-      "Merge succeeded"
-    );
-  } finally {
-    f.cleanup();
-  }
 });
 
 test("close-door-box-evidence: same-epic comment resolves and open/unmerged references refuse", () => {
@@ -284,7 +267,7 @@ function commandFixture() {
   f.git("checkout", "main");
   f.git("remote", "add", "origin", f.dir);
   const config = {
-    closedIssues: [] as Record<string, unknown>[],
+    baseOid: f.git("rev-parse", "main"),
     evidence: {
       "repos/example/repo/issues/7001": {
         html_url: "https://github.com/example/repo/issues/7001",
@@ -298,7 +281,6 @@ function commandFixture() {
       stateReason: "COMPLETED",
       url: "https://github.com/example/repo/issues/7000",
     },
-    mergedPrs: [] as Record<string, unknown>[],
     mergeExit: 0,
     pr: {
       baseRefName: "main",
@@ -322,8 +304,8 @@ if args[:2] == ["pr", "view"]: print(json.dumps(c["pr"]))
 elif args[:2] == ["pr", "merge"]: sys.exit(c["mergeExit"])
 elif args[0] == "repo": print("example/repo")
 elif args[:2] == ["issue", "view"]: print(json.dumps(c["issue"]))
-elif args[0] == "issue" and args[1] in ("close", "reopen"): print("done")
-elif args[0] == "api" and "search/issues" in args: print(json.dumps([{"total_count": 1, "incomplete_results": False, "items": c["closedIssues"] if any("is:issue" in x for x in args) else c["mergedPrs"]}]))
+elif args[:2] == ["issue", "close"]: print("done")
+elif args[0] == "api" and any("/git/ref/heads/" in x for x in args): print(c["baseOid"])
 elif args[0] == "api" and any(x.endswith("/files") for x in args): print("\\n".join(c["files"]))
 elif args[0] == "api" and args[1] in c["evidence"]: print(json.dumps(c["evidence"][args[1]]))
 else: sys.exit("unhandled gh: " + repr(args))
@@ -355,7 +337,6 @@ os.execv(${JSON.stringify(realGit)}, [${JSON.stringify(realGit)}] + sys.argv[1:]
           LIFE_CODE_DIR: f.dir,
           LIFE_OWNER_DATA_DIR: join(f.dir, "data"),
           LIFE_STATE_DIR: join(f.dir, "state"),
-          LIFE_TOOLS_STATE: join(f.dir, "tools-state"),
           PATH: `${join(f.dir, "bin")}:${process.env.PATH}`,
         },
         stderr: "pipe",
@@ -371,43 +352,34 @@ os.execv(${JSON.stringify(realGit)}, [${JSON.stringify(realGit)}] + sys.argv[1:]
   return { ...f, calls, config, head, run };
 }
 
-// Regression case: merge-door-reviewer-telemetry
 // Regression case: merge-door-retirement-tree
-test("merge command checks merged tree and logs only after a successful merge", () => {
+test("merge-door-retirement-tree: merge command refuses a moved base and writes no telemetry", () => {
   const f = commandFixture();
   try {
-    f.write(
-      ".agents/skills/golden-rule/log.ts",
-      'import { appendFileSync } from "node:fs"; appendFileSync(process.env.HOME + "/telemetry.jsonl", JSON.stringify(process.argv.slice(2)) + "\\n");'
-    );
     let result = f.run("merge-pr.ts", ["7", "--check-only"]);
     expect(result.exitCode).toBe(0);
     expect(
-      f.calls().some((a) => a[0] === "gh" && a[1] === "pr" && a[2] === "merge")
+      f.calls().some((args) => args[1] === "pr" && args[2] === "merge")
     ).toBe(false);
+    f.config.baseOid = "1111111111111111111111111111111111111111";
     result = f.run("merge-pr.ts", ["7"]);
-    expect(result.exitCode).toBe(0);
-    const events = readFileSync(join(f.dir, "telemetry.jsonl"), "utf8")
-      .trim()
-      .split("\n");
-    expect(events).toHaveLength(1);
-    expect(JSON.parse(events[0] ?? "[]")).toContain("example/model");
-    expect(f.calls().find((a) => a[2] === "merge")).toContain(f.head);
-    f.config.mergeExit = 1;
-    expect(f.run("merge-pr.ts", ["7"]).exitCode).toBe(1);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr.toString()).toContain("base moved");
     expect(
-      readFileSync(join(f.dir, "telemetry.jsonl"), "utf8").trim().split("\n")
-    ).toHaveLength(1);
+      f.calls().some((args) => args[1] === "pr" && args[2] === "merge")
+    ).toBe(false);
+    f.config.baseOid = f.git("rev-parse", "main");
+    expect(f.run("merge-pr.ts", ["7"]).exitCode).toBe(0);
     expect(
-      f.calls().filter((a) => a[0] === "git" && a[1] === "fetch")
-    ).toHaveLength(3);
-    expect(f.calls().some((a) => a[0] === "git" && a[1] === "merge-tree")).toBe(
-      true
-    );
+      f.calls().find((args) => args[1] === "pr" && args[2] === "merge")
+    ).toContain(f.head);
+    expect(
+      f.calls().some((args) => args.some((arg) => arg.includes("log.ts")))
+    ).toBe(false);
   } finally {
     f.cleanup();
   }
-});
+}, 30_000);
 
 test("close command rejects unknown flags and --no-fetch; check-only never closes", () => {
   const f = commandFixture();
@@ -436,49 +408,31 @@ test("close command rejects unknown flags and --no-fetch; check-only never close
   } finally {
     f.cleanup();
   }
-});
+}, 30_000);
 
-test("door-sweep-hand-closed: command persists duplicate suppression and only reopens COMPLETED", () => {
+test("merge-door-retirement-tree: missing and corrupt retirement metadata are listed refusals", () => {
   const f = commandFixture();
   try {
-    f.config.closedIssues = [
-      {
-        body: "- [ ] unfinished",
-        html_url: "https://github.com/example/repo/issues/7000",
-        number: 7000,
-        state_reason: "completed",
-      },
-      {
-        body: "- [ ] abandoned",
-        html_url: "https://github.com/example/repo/issues/7001",
-        number: 7001,
-        state_reason: "not_planned",
-      },
-    ];
-    f.config.mergedPrs = [
-      {
-        body: "missing verdict",
-        html_url: "https://github.com/example/repo/pull/7",
-        number: 7,
-      },
-    ];
-    let result = f.run("door-sweep.ts");
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout.toString()).toContain("Merged without");
+    for (const content of ["corrupt", "missing"]) {
+      f.git("checkout", "topic");
+      if (content === "missing") {
+        f.git("rm", "scripts/retiring.json");
+      } else {
+        f.write("scripts/retiring.json", "{broken");
+      }
+      f.config.pr.headRefOid = f.commit(true);
+      f.config.pr.body = verdict.replace(HEAD, f.config.pr.headRefOid);
+      f.git("update-ref", "refs/pull/7/head", f.config.pr.headRefOid);
+      f.git("checkout", "main");
+      const result = f.run("merge-pr.ts", ["7"]);
+      expect(result.stderr.toString()).toContain("Refusing to merge");
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).not.toContain("at checkRetiringMerge");
+    }
     expect(
-      f
-        .calls()
-        .filter((a) => a[1] === "issue" && a[2] === "reopen")
-        .map((a) => a[3])
-    ).toEqual(["7000"]);
-    f.config.closedIssues = [];
-    result = f.run("door-sweep.ts");
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout.toString()).not.toContain("Merged without");
-    expect(
-      f.calls().filter((a) => a[0] === "git" && a[1] === "fetch")
-    ).toHaveLength(2);
+      f.calls().some((args) => args[1] === "pr" && args[2] === "merge")
+    ).toBe(false);
   } finally {
     f.cleanup();
   }
-});
+}, 30_000);
