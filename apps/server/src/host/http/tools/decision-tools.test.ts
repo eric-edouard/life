@@ -24,6 +24,8 @@ import {
 } from "../../../memory/decisions/decision-request";
 import { cursorAt, type MessageDraft } from "../../../memory/draft";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat and its send
+import * as draftAsk from "../../../memory/draft-ask";
+// biome-ignore lint/performance/noNamespaceImport: a test stands in for the send
 import * as draftSend from "../../../memory/draft-send";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for WhatsApp's archive opening a message by its id
 import * as messageById from "../../../memory/message-by-id";
@@ -71,7 +73,7 @@ let sends: ReturnType<typeof spyOn>;
 let seen: ReturnType<typeof spyOn>;
 beforeEach(() => {
   rmSync(DECISIONS, { force: true });
-  resolved = spyOn(draftSend, "resolveDraft").mockImplementation(readChat);
+  resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(readChat);
   sends = spyOn(draftSend, "sendDraft").mockResolvedValue(["$ev1"]);
   // The messages his page showed, as WhatsApp's archive keeps them: `166/…` in Mai's chat, `177/…` in another one.
   seen = spyOn(messageById, "findMessageIn").mockImplementation((_, id) => ({

@@ -90,7 +90,6 @@ const CAPS: Record<string, number> = {
   "apps/server/src/memory/decisions/agent-questions.test.ts": 1,
   "apps/server/src/memory/decisions/answer-decision.test.ts": 3,
   "apps/server/src/memory/decisions/fix-decisions.test.ts": 1,
-  "apps/server/src/memory/draft-send.test.ts": 1,
   "apps/server/src/memory/historical-collection-search.test.ts": 7,
   "apps/server/src/memory/index-writer.test.ts": 1,
   "apps/server/src/memory/matters/matter-eval.test.ts": 1,

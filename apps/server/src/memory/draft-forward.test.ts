@@ -11,7 +11,7 @@ import type { Descriptor, SendPath } from "../sources/contract";
 import { DECISIONS } from "./decisions/agent-question-lines";
 import { requestDecision } from "./decisions/agent-questions";
 import { forwardDigestOf, type MessageDraft } from "./draft";
-import { resolveDraft } from "./draft-send";
+import { resolveDraft } from "./draft-ask";
 import { CORRECTIONS } from "./memory-files";
 
 // A forward (D11): a typed card into the target chat whose words and files Life copies from the message it names when the

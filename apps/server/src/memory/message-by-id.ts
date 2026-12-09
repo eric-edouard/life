@@ -9,7 +9,7 @@ import { deletedReadOf, enabledSources } from "./sources";
 import { isLifeOutput, speakerOf } from "./units";
 
 // One message opened by its id from its source's store, as `fetch` opens it (`find-refs.ts`), a forward copies it
-// (`resolveDraft`, `draft-send.ts`) and a matter's ref names its sender (`messageSenderOf`): what he deleted applied,
+// (`resolveDraft`, `draft-ask.ts`) and a matter's ref names its sender (`messageSenderOf`): what he deleted applied,
 // never Life's own.
 
 /** The source a message is opened from: one he turned on, with a reader of chat or mail. */

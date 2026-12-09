@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { clock } from "../core/clock";
 import { SourceName } from "../core/names";
 import {
   ANA,
@@ -20,7 +21,7 @@ import {
   readBridged,
 } from "./bridged";
 import { localpartOf, OWNER, SYNAPSE } from "./matrix-homeserver";
-import { NETWORKS, type Network } from "./networks";
+import { NETWORKS, type Network, networkNamed } from "./networks";
 
 test("a bridged chat keeps every version: the message, its edit, its deletion with the text, his own, a file", () => {
   const { event, synapse } = stores();
@@ -148,6 +149,31 @@ test("a network's call notices are phone calls: a start takes its length from it
   });
   expect(line.callOf("Missed video call")).toEqual({ seconds: 0, video: true });
   expect(line.callOf("Voice call")).toBeUndefined();
+});
+
+// Regression case telegram-call-notices-are-calls: Telegram's call notices reached memory as words, not calls.
+test("telegram-call-notices-are-calls: the Telegram bridge's call notices are phone calls, read as units read them", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-"));
+  const notice = (body: string) =>
+    event("m.room.message", ANA, { body, msgtype: "m.notice" });
+  notice("Call ended (1 minute and 5 seconds)");
+  notice("Video call missed");
+  event("m.room.message", ANA, { body: "Call missed", msgtype: "m.text" });
+  copyBridged("line", archive, clock().getTime(), synapse);
+  const telegram = networkNamed("telegram");
+  // This made-up homeserver bridges LINE; the notices read through Telegram's own `callOf`.
+  const read = readBridged(
+    { ...NETWORKS[0], callOf: telegram.callOf },
+    new Date(0),
+    undefined,
+    { archive }
+  );
+  expect(read.map((e) => [e.text, e.phoneCall])).toEqual([
+    ["Call ended (1 minute and 5 seconds)", { seconds: 65, video: false }],
+    ["Video call missed", { seconds: 0, video: true }],
+    ["Call missed", undefined],
+  ]);
 });
 
 test("a trailing notice can finish a bounded call without bringing other events across the read edge", () => {

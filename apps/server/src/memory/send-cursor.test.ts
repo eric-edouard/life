@@ -23,6 +23,7 @@ import {
   type MessageDraft,
   type StoredDraft,
 } from "./draft";
+import { resolveDraft } from "./draft-ask";
 import { wroteSince } from "./draft-send";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "./sources";
@@ -330,4 +331,46 @@ test("agent-reaction-keeps-agent-draft: his Send of an agent's 👍 card withdra
   expect(
     isSendingOf({ ...sent, send: undefined } as NonNullable<typeof sent>)
   ).toBe(false);
+});
+
+test("agent-card-ask-second: messages already seen when asking do not block; a later unseen message in the same second does", async () => {
+  const { write } = useChat("imessage");
+  write(100, "imessage:seen");
+  const result = await requestDecision(
+    "planner",
+    {
+      context: "Test",
+      deadline: new Date(T0 + DAY).toISOString(),
+      draft: {
+        channel: "imessage",
+        styleDigest: "none",
+        text: "Yes",
+        to: CHATS.imessage,
+      },
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Send?",
+      title: "Reply",
+    },
+    new Date(at(500)),
+    resolveDraft
+  );
+  const { id } = result;
+  const since = of(id)?.since;
+  if (!since) {
+    throw new Error("Missing stamped cursor");
+  }
+  expect(since.sameSecond).toEqual(["imessage:seen"]);
+  expect(
+    wroteSince([
+      {
+        draft: { channel: "imessage", chat: CHATS.imessage },
+        since,
+      },
+    ])[0]
+  ).toEqual([]);
+  write(600, "imessage:unseen");
+  expect(await send(id)).toMatchObject({ kind: "send-failed" });
 });

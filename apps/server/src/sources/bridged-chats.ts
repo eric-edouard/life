@@ -711,7 +711,7 @@ export function bridgedMessaging(
 ): MessagingReads {
   const ctx: Ctx = {
     archive,
-    callOf: network.callOf ?? network.chatCallOf,
+    callOf: network.callOf,
     source: network.name,
     synapse,
   };

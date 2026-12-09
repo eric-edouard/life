@@ -134,22 +134,15 @@ export const chatHeadOf = (
   source: c.source,
 });
 
+// Arrival calls stay cheap; on chat open the model judges any language, with no punctuation gate.
+const QUESTION = /[?？؟;]|ไหม|มั้ย|หรือเปล่า|ใช่ไหม|est-ce|qu['’]est-ce/i;
 const words = (s: string) => s.toLowerCase().normalize("NFC");
-// ponytail: a question is its "?" (any script's question mark); Thai and Japanese particles would need a word list.
-const QUESTION = /[?？؟]/;
-
-/** Whether a group's newest message is for him: it names him, replies to one of his, or asks a question. Pure. */
-function isForHim(c: SuggestionChat, m: ChatMessage) {
-  const text = words(m.text);
-  const reply = c.messages.find((x) => m.replyTo && x.id === m.replyTo);
-  return (
-    c.ownerNames.some(
-      (n) => n.length > 1 && wholeWordOf(words(n)).test(text)
-    ) ||
-    Boolean(reply?.fromMe) ||
-    QUESTION.test(m.text)
-  );
-}
+const isForHim = (c: SuggestionChat, m: ChatMessage) =>
+  c.ownerNames.some(
+    (n) => n.length > 1 && wholeWordOf(words(n)).test(words(m.text))
+  ) ||
+  Boolean(c.messages.find((x) => m.replyTo && x.id === m.replyTo)?.fromMe) ||
+  QUESTION.test(m.text);
 
 /** A card sending now: his answer taken, its send's outcome not written yet. */
 const isSending = (d: AgentQuestion) =>
@@ -185,14 +178,15 @@ function isHolding(
 
 /**
  * Why no suggestion is made for chat `c` now (the pre-check, before any model call), or undefined when one may be: his
- * own message is the newest, it is muted or archived in Life or its notifications are off, a group's newest is not for him, the newest is older than
+ * own message is the newest, it is muted or archived in Life or its notifications are off, the newest is older than
  * `SUGGESTION_DAYS`, or a card holds the chat (`isHolding`; `key`, its `chatKeyOf`). Pure.
  */
 export function suggestionNeedOf(
   c: SuggestionChat,
   cards: readonly AgentQuestion[],
   key: string,
-  now: Date
+  now: Date,
+  onArrival = false
 ): string | undefined {
   const [newest] = c.messages;
   if (!newest || newest.fromMe) {
@@ -201,11 +195,11 @@ export function suggestionNeedOf(
   if (c.marks?.mutedUntil || c.marks?.archived) {
     return "Muted or archived in Life";
   }
+  if (onArrival && c.isGroup && !isForHim(c, newest)) {
+    return "Not for you";
+  }
   if (c.notify === "off") {
     return "Notifications off";
-  }
-  if (c.isGroup && !isForHim(c, newest)) {
-    return "Not for you";
   }
   if (now.getTime() - Date.parse(newest.at) >= SUGGESTION_DAYS * DAY) {
     return "Too old to answer";
@@ -252,6 +246,7 @@ export function suggestionInputOf(
     languages: { chat: c.languages[0] ?? null, owner: owner.languages ?? null },
     matter: c.matter,
     messages: lines,
+    ownerNames: c.ownerNames,
     style: { lines: style.lines },
     translateInto: owner.translateInto,
   };
@@ -348,7 +343,8 @@ const making = new Map<string, Promise<StoredSuggestions>>();
  */
 export async function suggestionsFor(
   ref: string,
-  deps: SuggestionDeps
+  deps: SuggestionDeps,
+  onArrival = false
 ): Promise<SuggestionsAnswer & { file?: string }> {
   const found = await deps.chat(ref);
   if (!found) {
@@ -356,7 +352,7 @@ export async function suggestionsFor(
   }
   const { chat, key } = found;
   const head = chatHeadOf(chat);
-  const why = suggestionNeedOf(chat, deps.cards(), key, deps.now());
+  const why = suggestionNeedOf(chat, deps.cards(), key, deps.now(), onArrival);
   const [newest] = chat.messages;
   if (why || !newest) {
     return { chat: head, state: "none", why: why ?? "You answered last" };

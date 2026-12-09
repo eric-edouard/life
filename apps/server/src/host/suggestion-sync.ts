@@ -117,7 +117,7 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
       : undefined;
   };
   const suggest = async (ref: string) => {
-    const a = await suggestionsFor(ref, deps);
+    const a = await suggestionsFor(ref, deps, true);
     // The style wait and the model call take a while: a message landing meanwhile (its arrival found nothing to take
     // back yet) makes this one stale before it is recorded, so the chat is read again first.
     const notify =

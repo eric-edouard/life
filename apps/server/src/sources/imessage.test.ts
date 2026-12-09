@@ -139,3 +139,15 @@ test("a group's photo is its properties' groupPhotoGuid attachment, by its chat 
   expect(readImessageChatPictures(path)).toEqual([]);
   rmSync(dir, { force: true, recursive: true });
 });
+
+test("imessage-tapbacks-as-reactions: a tapback stays readable for the send guard but never arrives as a message", () => {
+  const path = imessageFixture("Liked “Lunch”");
+  const db = new Database(path);
+  db.run("update message set associated_message_type = 2001");
+  db.close();
+  expect(
+    readImessage(new Date(0), undefined, { names: new Map(), path })[0]
+      ?.isReaction
+  ).toBe(true);
+  expect(incomingImessage(1, path)).toEqual({ end: 2, rows: [] });
+});

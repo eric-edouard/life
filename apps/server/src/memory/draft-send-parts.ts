@@ -1,4 +1,6 @@
+import { readEndOf } from "../core/clock";
 import { digest } from "../core/hash";
+import type { SourceEvent } from "../records/source";
 import {
   type Descriptor,
   laterPartFailed,
@@ -271,3 +273,20 @@ export async function pathRefusalOf(
     }
   }
 }
+
+/** A source whose messages a draft goes into: chat or mail, with its reader. */
+export type Sending = Descriptor & {
+  kind: "chat" | "mail";
+  read: (since: Date, before?: Date) => SourceEvent[];
+};
+export const isSending = (s: Descriptor): s is Sending =>
+  (s.kind === "chat" || s.kind === "mail") && Boolean(s.read);
+
+export interface ChatSource {
+  name: string;
+  read: (since: Date, before?: Date) => SourceEvent[];
+}
+
+/** A send path's raw read of `s` (no deletions applied: it sends exactly what he approved), never past a replayed copy's clock. */
+export const readRaw = (s: ChatSource, since: Date) =>
+  s.read(since, readEndOf());

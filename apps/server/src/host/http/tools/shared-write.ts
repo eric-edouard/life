@@ -13,8 +13,8 @@ import {
   typedRequestOf,
 } from "../../../memory/decisions/decision-request";
 import type { Cursor, MessageDraft, StoredDraft } from "../../../memory/draft";
+import { resolveDraft } from "../../../memory/draft-ask";
 import { chatKeyOf } from "../../../memory/draft-contest";
-import { resolveDraft } from "../../../memory/draft-send";
 import { findMessageIn } from "../../../memory/message-by-id";
 import { askDeepLinkOf, parseRef } from "../../../memory/refs";
 import { enabledSources } from "../../../memory/sources";

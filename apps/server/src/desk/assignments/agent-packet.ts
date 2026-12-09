@@ -11,8 +11,6 @@ import {
   queuedEvents,
   readNotes,
 } from "../../desk-store/desk-read";
-import { chatStylesOf } from "../../memory/communication-style-read";
-import { sentDraftsNow } from "../../memory/decisions/agent-questions";
 import { RECIPIENT_RULE } from "../../memory/decisions/decision-request";
 import { lifeVoice } from "../../memory/instructions";
 import { readPacketMatter } from "../../memory/matters/matter-list";
@@ -22,7 +20,6 @@ import {
   projectHeaderOf,
   type Truth,
 } from "../../memory/read-truth";
-import { chatRefOf } from "../../memory/refs";
 import { clip } from "../../memory/units";
 import { briefText } from "../../models/prompt-parts";
 import { pendingDecisionsOf } from "../decisions/decision-asks";
@@ -123,30 +120,6 @@ const saidLineOf = (
     : [];
 
 /**
- * The chats its waiting events name (a message's, an arrival's: `source` and `chat` in the payload), as chat refs: the
- * packet gives each one's communication style, a desk read of memory that only appends a style want (never the lock).
- */
-function eventChatsOf(events: readonly Pick<EventRow, "payload">[]) {
-  return [
-    ...new Set(
-      events.flatMap((e) => {
-        try {
-          const p = JSON.parse(e.payload) as {
-            chat?: unknown;
-            source?: unknown;
-          };
-          return typeof p.chat === "string" && typeof p.source === "string"
-            ? [chatRefOf(p.source, p.chat)]
-            : [];
-        } catch {
-          return [];
-        }
-      })
-    ),
-  ];
-}
-
-/**
  * `read_packet`: what a fresh session starts from: its one matter as read now (`oneMatter`: where it stands, its goal and
  * next step, its steps so far); then each of its projects' context (`projectContextOf`), the brief, the
  * contract, its notes, its agent wait, its queued events (facts only) and its open decision. When it starts turn `turn`'s
@@ -207,7 +180,6 @@ export async function readPacket(
         ]
       : []),
     `Events waiting:\n${events.join("\n") || "(none)"}`,
-    ...(await chatStylesOf(eventChatsOf(queued), sentDraftsNow)),
     `Your open decisions: ${
       pendingDecisionsOf(db, s)
         .map((d) => d.id)

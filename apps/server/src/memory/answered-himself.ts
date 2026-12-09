@@ -6,8 +6,9 @@ import {
 } from "./decisions/agent-questions";
 import { sinceOf } from "./decisions/decision-send";
 import type { StoredDraft } from "./draft";
+import { type HisMail, readHisMailTo } from "./draft-ask";
 import { ownIdsOf } from "./draft-contest";
-import { type HisMail, readHisMailTo, wroteSince } from "./draft-send";
+import { wroteSince } from "./draft-send";
 import { recordMatterControl } from "./matters/matter-controls";
 import { OWNER } from "./read-truth";
 import { enabledSources } from "./sources";

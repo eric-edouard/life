@@ -1,0 +1,419 @@
+import { expect, test } from "bun:test";
+import {
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { digest } from "../core/hash";
+import { OWNER_DATA_DIR } from "../core/paths";
+import type { SourceEvent } from "../records/source";
+import { ME } from "../records/truth";
+import type { Descriptor, Outgoing, SendPath } from "../sources/contract";
+import {
+  ana,
+  fileWith,
+  hi,
+  line,
+  NOW,
+  SINCE,
+  source,
+  useSendnetBridge,
+} from "../test-data/draft-sources";
+import { TAKES_ALL } from "../test-data/messaging-fake";
+import { StoredDraft } from "./draft";
+import { chatTakesLinesOf, resolveDraft } from "./draft-ask";
+import { sendDraft } from "./draft-send";
+import { readPeople } from "./who";
+
+useSendnetBridge();
+
+test("a draft names one chat its bridge holds: a chat key, or a person with one such 1:1 chat; its name and a group's people are what his card shows", async () => {
+  const sendnet = source("sendnet", [
+    line("!ana:life.local", "Test Ana"),
+    line("ana-export-id", "Test Ana"),
+    line("!crew:life.local", "Boat crew"),
+    { ...line("!kit:life.local", "Test Kit"), chatName: undefined },
+    { ...line("!crewless:life.local", "Test Kit"), chatName: undefined },
+  ]);
+  const read = (to: string) =>
+    resolveDraft({ channel: "sendnet", text: hi, to }, NOW, [sendnet]);
+  expect((await read("!kit:life.local")).to).toBe("Test Kit"); // Regression case recipient-unnamed-chat: a 1:1 chat with no stored name reads as the one person writing there; a group's stays its key.
+  expect((await read("!crewless:life.local")).to).toBe("!crewless:life.local");
+  expect(await read("!crew:life.local")).toMatchObject({
+    channel: "sendnet",
+    chat: "!crew:life.local",
+    people: 5,
+    text: hi,
+    to: "Boat crew",
+  });
+  const toAna = await read("Test Ana");
+  expect(toAna).toMatchObject({ chat: "!ana:life.local" });
+  expect(toAna.people).toBeUndefined();
+  await expect(read("ana-export-id")).rejects.toThrow("no chat");
+  await expect(read("Nobody Known")).rejects.toThrow("no chat");
+});
+
+test("a draft is refused when asked: two chats for one person, or a source that doesn't send", async () => {
+  const two = source("sendnet", [
+    line("!ana:life.local", "Test Ana"),
+    line("!ana2:life.local", "Test Ana"),
+  ]);
+  const ask = (channel: string, sources: Descriptor[]) =>
+    resolveDraft({ channel, text: hi, to: "Test Ana" }, NOW, sources);
+  await expect(ask("sendnet", [two])).rejects.toThrow(
+    "Test Ana has 2 chats on sendnet"
+  );
+  const mail = { ...two, kind: "mail", name: "mail", send: undefined };
+  await expect(ask("mail", [mail as Descriptor, two])).rejects.toThrow(
+    "one of sendnet"
+  );
+  await expect(
+    resolveDraft({ channel: "sendnet", to: "Test Ana" }, NOW, [two])
+  ).rejects.toThrow("needs `text`");
+});
+
+// Regression case draft-1-bridge-off-copy-card.
+test("with its bridge off, a text draft is still stored, its chat read from the archive alone, his to copy; anything but text is refused", async () => {
+  const elsewhere = source("elsewhere", [
+    line("ana-export-id", "Test Ana"),
+    line("!ana:life.local", "Test Ana"),
+  ]);
+  const ask = (over: object) =>
+    resolveDraft(
+      { channel: "elsewhere", text: hi, to: "Test Ana", ...over },
+      NOW,
+      [elsewhere]
+    );
+  expect(await ask({})).toMatchObject({
+    chat: "!ana:life.local",
+    sendBlocked: "elsewhere's bridge isn't on this Mac",
+    text: hi,
+    to: "Test Ana",
+  });
+  await expect(ask({ to: "Nobody Known" })).rejects.toThrow("no chat");
+  await expect(ask({ onMessage: "!ana:life.local:1" })).rejects.toThrow(
+    "his to copy and send himself: text only"
+  );
+});
+
+test("a chat that doesn't exist yet opens by its id when the source can open it; a group it never saw, or a name, doesn't", async () => {
+  const wa = source("whatsapp", [line("!ana:life.local", "Test Ana")], true);
+  const read = (to: string) =>
+    resolveDraft({ channel: "whatsapp", text: hi, to }, NOW, [wa]);
+  expect(await read("66123456@s.whatsapp.net")).toEqual({
+    channel: "whatsapp",
+    chat: "66123456@s.whatsapp.net",
+    recent: [],
+    text: hi,
+    to: "Test Kit",
+  });
+  await expect(read("120@g.us")).rejects.toThrow(
+    "a group it never saw can't be opened"
+  );
+  await expect(read("Nobody Known")).rejects.toThrow("no chat");
+  // A chat Life has no messages of can't be replied in or mention anyone.
+  await expect(
+    resolveDraft(
+      {
+        channel: "whatsapp",
+        onMessage: "x",
+        text: hi,
+        to: "66123456@s.whatsapp.net",
+      },
+      NOW,
+      [wa]
+    )
+  ).rejects.toThrow("isn't a message of");
+});
+
+test("the message replied or reacted to is stamped as its sender and first 300 characters; one the chat doesn't hold is refused", async () => {
+  const net = source("sendnet", [
+    ana(),
+    ana({ fromMe: true, id: "m2", sender: "me" }),
+  ]);
+  const base = { channel: "sendnet", to: "Test Ana" };
+  const reply = await resolveDraft(
+    { ...base, onMessage: ana().id, text: hi },
+    NOW,
+    [net]
+  );
+  expect(reply.quoted).toEqual({ sender: "ana-handle", text: "x".repeat(300) });
+  // A known person's handle is stamped as the name his card shows, never the raw phone (#2511).
+  const file = join(OWNER_DATA_DIR, "truth", "people.yaml");
+  const was = readFileSync(file, "utf8");
+  writeFileSync(
+    file,
+    `${was}  - id: test-kit\n    name: Kit Moreau\n    handles: { phone: ["+15550000077"] }\n`
+  );
+  try {
+    const known = await resolveDraft(
+      { channel: "sendnet", onMessage: "m3", text: hi, to: "!ana:life.local" },
+      NOW,
+      [source("sendnet", [ana({ id: "m3", sender: "+15550000077" })])]
+    );
+    expect(known.quoted?.sender).toBe("Kit Moreau");
+  } finally {
+    writeFileSync(file, was);
+  }
+  const react = (onMessage: string, events = net) =>
+    resolveDraft({ ...base, onMessage, reaction: "👍" }, NOW, [events]);
+  expect((await react("m2")).quoted?.sender).toBe("me");
+  // reaction-target-file-and-gone: a reaction's message is all he sees of it, stamped whole, its file too (#807).
+  expect((await react(ana().id)).quoted?.text).toHaveLength(400);
+  const files = [{ mime: "image/jpeg", name: "boat.jpg", ref: "x:9" }];
+  const old = ana({ at: "2026-01-02T08:00:00Z", files, text: "\uFFFC" });
+  expect((await react(ana().id, source("sendnet", [old]))).quoted).toEqual({
+    file: { kind: "photo", name: "boat.jpg" },
+    sender: "ana-handle",
+    text: "",
+  });
+  // One deleted for everyone, or dated after the card, is refused (#807).
+  const gone = (over: Partial<SourceEvent>) =>
+    react(ana().id, source("sendnet", [ana(over)]));
+  await expect(gone({ deleted: true })).rejects.toThrow("deleted for");
+  await expect(gone({ at: "2026-11-19T08:00:00Z" })).rejects.toThrow("after");
+  await expect(react("sendnet:!other/$e9")).rejects.toThrow(
+    "isn't a message of Test Ana"
+  );
+});
+
+test("his card shows the chat's last 3 messages within 90 days before it was asked, oldest first: sender, words, first file; no calls", async () => {
+  const at = (day: string, over: Partial<SourceEvent>): SourceEvent => ({
+    ...ana(),
+    at: `${day}T12:00:00.000Z`,
+    id: day,
+    ...over,
+  });
+  const net = source("sendnet", [
+    at("2026-08-01", { text: "too old" }),
+    at("2026-11-11", { text: "one" }),
+    at("2026-11-12", { fromMe: true, sender: "me", text: "two" }),
+    at("2026-11-13", {
+      files: [{ mime: "application/pdf", name: "menu.pdf", ref: "x:1" }],
+      text: "\uFFFC",
+    }),
+    at("2026-11-14", { text: "four" }),
+    at("2026-11-15", { phoneCall: { video: false }, text: "" }),
+    // Deleted for everyone, or after the card was asked: not what he saw.
+    at("2026-11-16", { deleted: true, text: "gone" }),
+    at("2026-11-19", { text: "later" }),
+  ]);
+  const { recent } = await resolveDraft(
+    { channel: "sendnet", text: hi, to: "!ana:life.local" },
+    NOW,
+    [net]
+  );
+  expect(recent?.map(({ sender, ...m }) => m)).toEqual([
+    { at: "2026-11-12T12:00:00.000Z", text: "two" },
+    {
+      at: "2026-11-13T12:00:00.000Z",
+      file: { kind: "pdf", name: "menu.pdf" },
+    },
+    { at: "2026-11-14T12:00:00.000Z", text: "four" },
+  ]);
+  const people = await readPeople();
+  expect(recent?.[0]?.sender).toEqual(people.partyOf(`person:${ME}`));
+  expect(recent?.[2]?.sender).toEqual(people.partyOf("unknown:ana-handle"));
+  // A file's name is redacted like its words.
+  const secret = await resolveDraft(
+    { channel: "sendnet", text: hi, to: "!ana:life.local" },
+    NOW,
+    [
+      source("sendnet", [
+        at("2026-11-14", {
+          files: [
+            { mime: "application/pdf", name: "OTP 123456.pdf", ref: "x" },
+          ],
+          text: "",
+        }),
+      ]),
+    ]
+  );
+  expect(JSON.stringify(secret.recent)).not.toContain("123456");
+  // What a draft into a chat takes is read from the send paths that hold it, with no message of it read.
+  expect(chatTakesLinesOf("!quiet:life.local", [net])).toEqual([
+    "(sendnet: a draft into this chat takes text, files, a reply (`onMessage`), a reaction (an emoji on `onMessage`), mentions; nothing else)",
+  ]);
+  expect(chatTakesLinesOf("not-held", [net])).toEqual([]);
+  // A card asked before Life read the chat's last messages has none, and reads as it was.
+  const { recent: _, ...old } = await resolveDraft(
+    { channel: "sendnet", text: hi, to: "!ana:life.local" },
+    NOW,
+    [net]
+  );
+  expect(StoredDraft.parse(old)).toEqual(old);
+});
+
+test("a mention names a sender who wrote in the chat, never him", async () => {
+  const net = source("sendnet", [
+    ana(),
+    ana({ fromMe: true, id: "m2", sender: "me" }),
+  ]);
+  const base = { channel: "sendnet", text: "Hi @Ana", to: "Test Ana" };
+  const ok = await resolveDraft(
+    { ...base, mentions: [{ name: "Ana", sender: "ana-handle" }] },
+    NOW,
+    [net]
+  );
+  expect(ok.mentions).toEqual([{ name: "Ana", sender: "ana-handle" }]);
+  await Promise.all(
+    ["someone-else", "me"].map((sender) =>
+      expect(
+        resolveDraft({ ...base, mentions: [{ name: "Ana", sender }] }, NOW, [
+          net,
+        ])
+      ).rejects.toThrow("never wrote in Test Ana")
+    )
+  );
+});
+
+// Regression case (5 Dec 2026 review): a link named link.txt was stamped "link.txt" while its target's bytes went:
+// the card named one file and sent another. The name is the real file's now.
+test("a file is stamped by its real path, its real name, size, type and digest; one that isn't a file, or that the chat refuses, is refused", async () => {
+  const seen: Parameters<SendPath["refusal"]>[0][] = [];
+  const net = source("sendnet", [ana()], false, (d) => {
+    seen.push(d);
+    return Promise.resolve(
+      d.files?.some((f) => f.mime === "image/png")
+        ? "this chat takes no image/png files"
+        : undefined
+    );
+  });
+  const { dir, path } = fileWith("lunch menu");
+  const link = join(dir, "link.txt");
+  symlinkSync(path, link);
+  const ask = (...files: string[]) =>
+    resolveDraft({ channel: "sendnet", files, to: "Test Ana" }, NOW, [net]);
+  const stored = await ask(link);
+  expect(stored.files).toEqual([
+    {
+      mime: "text/plain",
+      name: "menu.txt",
+      path: realpathSync(path),
+      sha256: digest("sha256", Buffer.from("lunch menu"), 64),
+      size: 10,
+    },
+  ]);
+  expect(new TextDecoder().decode(seen[0]?.files?.[0]?.bytes)).toBe(
+    "lunch menu"
+  );
+  // A second file of a kind the chat refuses refuses the whole draft.
+  await expect(ask(dir)).rejects.toThrow("isn't a file Life can send");
+  await expect(ask(join(dir, "none.txt"))).rejects.toThrow("no file at");
+  const png = fileWith("not really", "photo.png");
+  await expect(ask(path, png.path)).rejects.toThrow(
+    "can't send this: this chat takes no image/png files"
+  );
+  rmSync(dir, { force: true, recursive: true });
+  rmSync(png.dir, { force: true, recursive: true });
+});
+
+test("a mail draft has no chat: its addresses as given, and a reply quotes the mail it answers with its subject", async () => {
+  const sent: Outgoing[] = [];
+  const mail: Descriptor = {
+    ...source("mail", [
+      {
+        ...line("thread-1", "Friday?"),
+        id: "mail:abc@mail.example.com",
+        sender: "ana@example.com",
+        text: `Friday?\n${"y".repeat(400)}`,
+      },
+      {
+        ...line("thread-1", "Friday?"),
+        at: "2026-11-11T12:00:00.000Z",
+        id: "mail:other@mail.example.com",
+        sender: "bo@example.com",
+        text: `Friday?\nCode 424242 ${"z".repeat(300)} is your OTP`,
+      },
+      {
+        ...line("thread-1", "Friday?"),
+        fromMe: true,
+        id: "mail:mine@mail.example.com",
+        sender: "me@example.com",
+        text: "Friday?\nHow about Friday?",
+      },
+      {
+        ...line("thread-2", "OTP 123456"),
+        id: "mail:code@mail.example.com",
+        sender: "bo@example.com",
+        text: "OTP 123456\nHere it is",
+      },
+    ]),
+    kind: "mail",
+    send: {
+      block: async () => undefined,
+      holds: () => [],
+      limitMs: () => 1000,
+      refusal: (d) => {
+        sent.push(d);
+        return Promise.resolve(undefined);
+      },
+      send: async () => ["g1"],
+      takes: () => TAKES_ALL,
+    },
+  } as Descriptor;
+  const draft = {
+    channel: "mail",
+    from: "me@example.com",
+    subject: "Re: Friday?",
+    text: "Yes",
+    to: "ana@example.com",
+  };
+  // A new mail shows no thread.
+  expect(await resolveDraft(draft, NOW, [mail])).toEqual({
+    ...draft,
+    recent: [],
+  });
+  const reply = await resolveDraft(
+    { ...draft, onMessage: "mail:abc@mail.example.com" },
+    NOW,
+    [mail]
+  );
+  expect(reply.chat).toBeUndefined();
+  expect(reply.quoted).toMatchObject({
+    sender: "ana@example.com",
+    subject: "Friday?",
+  });
+  expect(reply.quoted?.text).toHaveLength(300);
+  // His own sent mail is quoted as `me`, never his address (a mail's `sender` stays raw when `fromMe`).
+  const mine = await resolveDraft(
+    { ...draft, onMessage: "mail:mine@mail.example.com" },
+    NOW,
+    [mail]
+  );
+  expect(mine.quoted?.sender).toBe("me");
+  // A reply shows its thread's last message: its sender and first line, the subject left out.
+  expect(reply.recent).toHaveLength(1);
+  expect(reply.recent?.[0]).toMatchObject({
+    at: "2026-11-10T12:00:00.000Z",
+    sender: { kind: "person" },
+  });
+  expect(reply.recent?.[0]?.text).toStartWith("yyyy");
+  // A secret line is removed whole, before any cut.
+  const other = await resolveDraft(
+    { ...draft, onMessage: "mail:other@mail.example.com" },
+    NOW,
+    [mail]
+  );
+  expect(other.recent?.[0]?.text).not.toContain("424242");
+  expect(other.quoted?.text).not.toContain("424242");
+  // A quoted subject is redacted too; the subject he approves goes as written.
+  const coded = await resolveDraft(
+    { ...draft, onMessage: "mail:code@mail.example.com" },
+    NOW,
+    [mail]
+  );
+  expect(coded.quoted?.subject).not.toContain("123456");
+  expect(coded.subject).toBe(draft.subject);
+  expect(sent.at(-1)).toMatchObject({
+    from: "me@example.com",
+    to: "ana@example.com",
+  });
+  await expect(
+    resolveDraft({ ...draft, onMessage: "mail:none@x" }, NOW, [mail])
+  ).rejects.toThrow("give the id `search` cites for that mail, after `msg:");
+  expect(await sendDraft(reply, "t", { since: SINCE }, [mail])).toEqual(["g1"]);
+});

@@ -365,7 +365,9 @@ function cut(list: SourceEvent[], resolve: Resolve) {
 export const messageUnits = (events: SourceEvent[], resolve: Resolve) => {
   const { testRows } = readImessageAutomation();
   return byDay(
-    screenDayStints(events.filter((e) => !testRows.includes(e.id)))
+    screenDayStints(
+      events.filter((e) => !(e.isReaction || testRows.includes(e.id)))
+    )
   ).map((list) => cut(list, resolve));
 };
 

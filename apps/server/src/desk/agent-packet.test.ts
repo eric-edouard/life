@@ -240,7 +240,7 @@ test("solocal-parity-2026-12-09: readPacket includes assignment.said when it dif
   expect(start).toContain("Keep the test portal account active");
 });
 
-test("the packet gives the style of each chat its events name, never a mail thread's: a mail's draft takes its recipient's", async () => {
+test("agent-packet-pulls-styles: the packet keeps events as facts; styles are read through read_chats", async () => {
   const messaging = {
     chatList: () => [],
     page: () => [],
@@ -271,9 +271,7 @@ test("the packet gives the style of each chat its events name, never a mail thre
         { name: "message.received", payload: payload("gmail", "thread-ana") },
       ]
     );
-    expect(text).toContain(
-      "The communication style of chat:whatsapp|166@s.whatsapp.net (styleDigest: none"
-    );
+    expect(text).not.toContain("The communication style of");
     expect(text).not.toContain("chat:gmail");
   } finally {
     sources.mockRestore();

@@ -7,7 +7,7 @@ import {
   type StoredDraft,
   sizeWords,
 } from "../draft";
-import { type HisMail, readHisMailTo } from "../draft-send";
+import { type HisMail, readHisMailTo } from "../draft-ask";
 import { needsShownOf } from "../needs";
 import { doneSeenByOf } from "./agent-question-lines";
 import { planRoleOf } from "./decision-problems";

@@ -2,8 +2,8 @@ import { beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import type { StoredDraft } from "../draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its reader
-import * as draftSend from "../draft-send";
-import { readHisMailTo } from "../draft-send";
+import * as draftAsk from "../draft-ask";
+import { readHisMailTo } from "../draft-ask";
 import { DECISIONS } from "./agent-question-lines";
 import { agentQuestionsNow, requestDecision } from "./agent-questions";
 import { type DecisionPreview, decisionShownOf } from "./decision-preview";
@@ -79,7 +79,7 @@ test("a mail draft's preview lists his own mail to its recipients first, and cha
     source: "mail",
     subject: "Sales figures",
   };
-  const read = spyOn(draftSend, "readHisMailTo").mockReturnValue([mail]);
+  const read = spyOn(draftAsk, "readHisMailTo").mockReturnValue([mail]);
   try {
     const shown = await previewOf("Friday works?", null);
     expect(shown?.preview.split("\n")[0]).toContain(
