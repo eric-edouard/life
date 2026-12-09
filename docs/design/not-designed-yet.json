@@ -67,6 +67,7 @@
   "ReactionMark": "DesignSystem/ThreadComponents.swift",
   "ReactionPills": "DesignSystem/MessagingComponents.swift",
   "ReadAlong": "DesignSystem/ReadAlong.swift",
+  "ReadAlongWords": "DesignSystem/ReadAlong.swift",
   "ReplaceSheet": "Pendant/ReplaceSheet.swift",
   "RootView": "Root/RootView.swift",
   "Row": "DesignSystem/Pieces.swift",
@@ -99,5 +100,6 @@
   "TintPill": "DesignSystem/Pieces.swift",
   "TypingDots": "DesignSystem/MessagingComponents.swift",
   "UnreadDivider": "DesignSystem/MessagingComponents.swift",
+  "VoiceNoteBubble": "DesignSystem/VoiceNoteBubble.swift",
   "VoicesRow": "Items/VoicesRow.swift"
 }

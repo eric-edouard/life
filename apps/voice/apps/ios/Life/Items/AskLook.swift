@@ -150,7 +150,7 @@ private struct AskBody: View {
     }
 
     @ViewBuilder private var parts: some View {
-        ForEach(Array(decision.clips.enumerated()), id: \.offset) { _, clip in ReadAlong(clip: clip) }
+        ForEach(Array(decision.clips.enumerated()), id: \.offset) { _, clip in ReadAlong(source: .init(clip)) }
         groupPart
         needsPart
         if decision.isPlan == true, !decision.planSteps.isEmpty { PlanSentence(steps: decision.planSteps) }

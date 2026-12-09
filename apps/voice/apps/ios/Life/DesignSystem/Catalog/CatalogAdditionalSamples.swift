@@ -1,4 +1,5 @@
 #if DEBUG
+    import AVFoundation
     import ImageIO
     import Incidents
     import LifeConnector
@@ -536,6 +537,18 @@
                     }
                 },
                 Sample("UnreadDivider", route: ("messaging", 13)) { UnreadDivider() },
+                Sample("VoiceNoteBubble", route: ("messaging", 17)) {
+                    let words: [[Int64]] = [[0, 400, 4], [500, 900, 3], [1000, 1300, 3], [1400, 1800, 5], [2000, 2600, 6]]
+                    VoiceNoteBubble(
+                        token: "sample-voice-1", durationMs: 8000, transcript: "I'll be late, start without me",
+                        look: whatsapp, read: { _ in Self.sampleVoiceNote }, loadWords: { words })
+                    VoiceNoteBubble(
+                        token: "sample-voice-2", durationMs: 14000, transcript: nil, look: whatsapp, isMine: true,
+                        read: { _ in Self.sampleVoiceNote }, loadWords: { nil })
+                    VoiceNoteBubble(
+                        token: "sample-voice-3", durationMs: 5000, transcript: "Call me when you land",
+                        look: .of("telegram"), read: { _ in throw CancellationError() }, loadWords: { nil })
+                },
                 Sample("ChatListEmpty", route: ("messaging", 16)) {
                     ChatListEmpty(
                         title: "Connect your chats on your Mac",
@@ -600,6 +613,20 @@
             wav.append(Data(repeating: 128, count: samples))
             let url = URL.temporaryDirectory.appending(path: "catalog-voice.wav")
             return (try? wav.write(to: url)) == nil ? nil : url
+        }()
+
+        /// The made-up voice note as `form=playable` gives one: eight silent seconds of AAC m4a, read back as bytes.
+        static let sampleVoiceNote: Data = {
+            let url = URL.temporaryDirectory.appending(path: "catalog-voice.m4a")
+            let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 8000, AVNumberOfChannelsKey: 1]
+            if let format = AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1),
+                let silence = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8 * 8000),
+                let file = try? AVAudioFile(forWriting: url, settings: settings)
+            {
+                silence.frameLength = silence.frameCapacity
+                try? file.write(from: silence)
+            }
+            return (try? Data(contentsOf: url)) ?? Data()
         }()
 
         /// A made-up animated GIF: a heart that beats, for ImageIO's frames.

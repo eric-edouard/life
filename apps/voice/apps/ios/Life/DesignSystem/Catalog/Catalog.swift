@@ -514,11 +514,12 @@ import Wire
                         ))
                 },
                 Sample("ReadAlong") {
-                    ReadAlong(clip: Self.fixture(#"{"text":"Sunday at ten, if that still works."}"#))
+                    ReadAlong(source: .init(Self.fixture(#"{"text":"Sunday at ten, if that still works."}"#) as Decision.Clip))
                     ReadAlong(
-                        clip: Self.fixture(
-                            #"{"text":"Say hi to Kit","words":[[0,300,3],[400,600,3],[700,800,3],[900,1200,4]],"audio":{"jobId":"00000000-0000-4000-8000-000000000001","start":0,"end":1.2}}"#
-                        )
+                        source: .init(
+                            Self.fixture(
+                                #"{"text":"Say hi to Kit","words":[[0,300,3],[400,600,3],[700,800,3],[900,1200,4]],"audio":{"jobId":"00000000-0000-4000-8000-000000000001","start":0,"end":1.2}}"#
+                            ) as Decision.Clip)
                     ).allowsHitTesting(false).disabled(true)
                 },
             ]

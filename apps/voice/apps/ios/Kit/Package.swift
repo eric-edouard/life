@@ -115,7 +115,7 @@ let package = Package(
             swiftSettings: settings),
         .testTarget(
             name: "LifeConnectorTests", dependencies: ["LifeConnector", "MacLink", "ServerAPI", "Wire"],
-            swiftSettings: settings),
+            resources: [.copy("Fixtures")], swiftSettings: settings),
         .target(
             name: "ContextMarkdown", dependencies: [.product(name: "Markdown", package: "swift-markdown")],
             swiftSettings: settings),
