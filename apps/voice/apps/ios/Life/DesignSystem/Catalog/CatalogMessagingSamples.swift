@@ -314,8 +314,8 @@
                                         title: "Delete for me", subtitle: "Only in Life", mark: .close,
                                         isDestructive: true),
                                 ],
-                                later: [.init(title: "Reply", mark: .undo, isEnabled: false)],
-                                laterReason: "Comes when Messaging sends (next update)",
+                                later: [.init(title: "Open in WhatsApp", mark: .open, isEnabled: false)],
+                                laterReason: "Comes with the next update",
                                 bubble: AnyView(
                                     MessageBubble(tone: .theirs, look: whatsapp) { Text("We start at 10") }.font(.line)
                                         .frame(maxWidth: .infinity, alignment: .leading))

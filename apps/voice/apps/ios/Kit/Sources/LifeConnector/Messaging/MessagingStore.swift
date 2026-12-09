@@ -161,6 +161,12 @@ public final class MessagingStore {
         }
     }
 
+    /// Messaging's path changed: every open chat page whose target no page on it shows closes. Two pages of one chat
+    /// share its store, so one of them leaving never closes the other's.
+    public func closePages(notIn shown: Set<ChatPageTarget>) {
+        for (target, page) in pages where page.isOpen && !shown.contains(target) { page.close() }
+    }
+
     /// The app came forward or went away, or the tab changed. Active with Messaging selected: the held poll, and no
     /// badge reads (the list is live). Active with Life selected: the badge read now and every `badgeEvery`, no poll.
     /// In the background: neither.

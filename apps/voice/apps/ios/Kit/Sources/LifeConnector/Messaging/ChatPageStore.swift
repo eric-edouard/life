@@ -57,7 +57,8 @@ public final class ChatPageStore {
     /// What comes after the newest page held; nil: it holds the chat's newest.
     private var later: String?
     private var isStart = false
-    private var isOpen = false
+    /// Between `open` and `close`: arrivals apply, read on open runs and earlier pages are read.
+    public private(set) var isOpen = false
     /// Each open's number: an answer to an earlier open applies nothing.
     private var opening = 0
     /// What this open was asked around (nil: the newest): the "Unread" divider waits for the newest, and an open that
