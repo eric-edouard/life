@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { eachField, fieldsOf } from "../core/protobuf";
 import { withReadOnlyDb } from "./chat-reads";
+import { toAppleS } from "./imessage";
 
 // Pinned by a read-only SQLite backup probe (10 Dec 2026): ZWAMESSAGEINFO.ZRECEIPTINFO field 7 holds reactions.
 // Its repeated field 1: stanza (1), sender JID (2), emoji (3), epoch ms (4); its field 2 is his own reaction,
@@ -61,11 +62,20 @@ export function whatsappReactionsOf(
   return [...active.values()];
 }
 
-/** The app's active reactions with their target, read-only; absent stores and older stores give none. */
+/** Active reactions for explicit target ids or a target-date window; no unbounded receipt read. Absent stores give none. */
 export function readWhatsappReactions(
   whatsapp: string,
-  wanted?: readonly { chat: string; id: string }[]
+  scope:
+    | { since: Date; before?: Date }
+    | { wanted: readonly { chat: string; id: string }[] }
 ) {
+  const wanted = "wanted" in scope ? scope.wanted : undefined;
+  const since = "since" in scope ? toAppleS(scope.since.getTime()) : null;
+  const before =
+    "since" in scope && scope.before ? toAppleS(scope.before.getTime()) : null;
+  const params: [string] | [number | null, number | null] = wanted
+    ? [JSON.stringify(wanted)]
+    : [since, before];
   return withReadOnlyDb(
     join(whatsapp, "ChatStorage.sqlite"),
     (db) => {
@@ -86,17 +96,22 @@ export function readWhatsappReactions(
             sender: string | null;
             fromMe: number;
           },
-          [string | null]
+          typeof params
         >(
           `select s.ZCONTACTJID as chat, m.ZSTANZAID as id, m.ZTEXT as text, m.ZISFROMME as fromMe, coalesce(g.ZMEMBERJID, m.ZFROMJID) as sender, i.ZRECEIPTINFO as receipt
          from ZWAMESSAGEINFO i join ZWAMESSAGE m on m.Z_PK = i.ZMESSAGE
          join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION
          left join ZWAGROUPMEMBER g on g.Z_PK = m.ZGROUPMEMBER
-         where i.ZRECEIPTINFO is not null and m.ZSTANZAID is not null and s.ZCONTACTJID is not null
-           and (?1 is null or exists (select 1 from json_each(?1) w
-             where json_extract(w.value, '$.chat') = s.ZCONTACTJID and json_extract(w.value, '$.id') = m.ZSTANZAID))`
+         where ${
+           wanted
+             ? `exists (select 1 from json_each(?1) w
+             where json_extract(w.value, '$.chat') = s.ZCONTACTJID and json_extract(w.value, '$.id') = m.ZSTANZAID)`
+             : "m.ZMESSAGEDATE >= ?1 and (?2 is null or m.ZMESSAGEDATE < ?2)"
+         }
+           and m.ZSTANZAID is not null and s.ZCONTACTJID is not null`
         )
-        .all(wanted ? JSON.stringify(wanted) : null)
+        .all(...params)
+        .filter((m) => m.receipt !== null)
         .map((m) => ({
           chat: m.chat,
           onId: m.id,

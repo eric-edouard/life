@@ -212,10 +212,9 @@ function messagesOf(
     return [];
   }
   const reactions = Map.groupBy(
-    readWhatsappReactions(
-      ctx.whatsapp,
-      rows.map((r) => ({ chat: r.chat, id: String(r.id) }))
-    ),
+    readWhatsappReactions(ctx.whatsapp, {
+      wanted: rows.map((r) => ({ chat: r.chat, id: String(r.id) })),
+    }),
     (r) => JSON.stringify([r.chat, r.onId])
   );
   const wanted = JSON.stringify(
@@ -535,8 +534,9 @@ function readInPlace(ctx: Ctx, now: number) {
         .all(toAppleS(now - IN_PLACE_MS)),
     []
   );
-  const reactions = Map.groupBy(readWhatsappReactions(ctx.whatsapp), (r) =>
-    canonical(r.chat)
+  const reactions = Map.groupBy(
+    readWhatsappReactions(ctx.whatsapp, { since: new Date(now - IN_PLACE_MS) }),
+    (r) => canonical(r.chat)
   );
   const prints = new Map<string, string>();
   for (const [chat, sessions] of Map.groupBy(rows, (r) => canonical(r.jid))) {

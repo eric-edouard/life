@@ -60,7 +60,7 @@ test("reaction-units-all-sources: all three readers emit structured reactions, n
   });
 
   const f = whatsappFixture();
-  f.add(1, "PARENT", 0, "Lunch", (2 * DAY) / 1000);
+  f.add(1, "PARENT", 0, "Lunch", 60);
   f.wa.run("update ZWAMESSAGE set ZISFROMME = 1 where Z_PK = 1");
   f.wa.run("create table ZWAMESSAGEINFO (ZMESSAGE integer, ZRECEIPTINFO blob)");
   f.wa.run("insert into ZWAMESSAGEINFO values (1, ?)", [
