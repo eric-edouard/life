@@ -50,26 +50,20 @@
     },
     {
       "kind": "draft field: mentions",
-      "lacks": ["view"],
-      "reason": "awaiting the owner's design approval (design lab, PR #1410)",
+      "lacks": ["fixture", "view"],
+      "reason": "no server test writes a card's draft with it yet; awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
       "kind": "draft field: onMessage",
-      "lacks": ["decode", "view"],
-      "reason": "the Kit does not name it yet; awaiting the owner's design approval (design lab, PR #1410)",
+      "lacks": ["fixture", "view"],
+      "reason": "the Kit decodes it (a reply's target); no server test writes a card's draft with it yet, and no view names the replied message on a card yet",
       "issue": 1411
     },
     {
       "kind": "decision line: send-started",
       "lacks": ["fixture", "decode", "view"],
       "reason": "server-only line of one send per chat: the phone sees its card's queued progress, never the line",
-      "issue": 1411
-    },
-    {
-      "kind": "draft field: bubbles",
-      "lacks": ["decode", "view"],
-      "reason": "the Messaging tab's phone side (PR D) decodes and shows it",
       "issue": 1411
     },
     {
@@ -88,12 +82,6 @@
       "kind": "draft field: replacesMessage",
       "lacks": ["fixture", "decode", "view"],
       "reason": "the Messaging tab's phone side (PR D) decodes and shows it; no server test writes a fixture with it yet",
-      "issue": 1411
-    },
-    {
-      "kind": "draft field: translations",
-      "lacks": ["decode", "view"],
-      "reason": "the Messaging tab's phone side (PR D) decodes and shows it",
       "issue": 1411
     },
     {

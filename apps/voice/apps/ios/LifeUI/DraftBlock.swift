@@ -395,10 +395,22 @@ private struct ChatHead: View {
             if let openChat {
                 // The whole chat in Life, or the network's own app, one tap away (P5).
                 Menu {
-                    Button("See full chat", systemImage: "bubble.left.and.bubble.right", action: openChat)
+                    Button(action: openChat) {
+                        Label {
+                            Text("See full chat")
+                        } icon: {
+                            Glyph.image(.bubble)
+                        }
+                    }
                     if let url {
-                        Button(UICopy.openChat(Channel.app(network)), systemImage: "arrow.up.forward.app") {
+                        Button {
                             open(url)
+                        } label: {
+                            Label {
+                                Text(UICopy.openChat(Channel.app(network)))
+                            } icon: {
+                                Glyph.image(.open)
+                            }
                         }
                     }
                 } label: {

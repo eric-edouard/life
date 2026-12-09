@@ -94,7 +94,7 @@ struct CompactTabs: View {
                 {
                     door.closeOverlays()
                 }
-                .appears(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.1))))
+                .appears(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.yields)))
             }
         }
         .ignoresSafeArea(.keyboard)
