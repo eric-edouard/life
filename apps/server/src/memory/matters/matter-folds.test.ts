@@ -3,9 +3,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MatterUpsert } from "../../records/matter-version";
+import { unit } from "../../test-data/record-fixtures";
 import { seedMatters } from "../../test-data/test-matters";
 import { deletionsOf, NO_DELETIONS } from "../deletions";
+import { matterConfirmedUnitIds } from "../extract";
 import { CORRECTIONS, MATTER_LOG, recordCorrection } from "../memory-files";
+import type { Built } from "../units";
 import {
   appendMatterEvent,
   isClosingMatter,
@@ -16,6 +19,7 @@ import {
   readMatterByIdIndexed,
   readMergedInto,
   readOpenMattersIndexed,
+  readUnmergedMattersIndexed,
 } from "./matter-index";
 import { applyUpsert } from "./matter-state";
 import { readMattersNow } from "./matter-store";
@@ -222,4 +226,118 @@ test("one-open-rule-everywhere: open, closing, closed and merged matters agree a
   expect(isHolding(mergedM.id)).toBe(true);
   expect(isHolding(closingM.id)).toBe(false);
   expect(isHolding(closedM.id)).toBe(false);
+});
+
+test("done-matter-still-confirms-units: open, closing, and closed-done matters confirm their units through readUnmergedMattersIndexed; dropped and merged do not", () => {
+  const file = tempFile();
+  const index = `${file}.sqlite`;
+  const M_OPEN = "matter_0000000000b1";
+  const M_CLOSING = "matter_0000000000b2";
+  const M_DONE = "matter_0000000000b3";
+  const M_DROPPED = "matter_0000000000b4";
+  const M_MERGED = "matter_0000000000b5";
+  const openAt = "2026-10-15T10:00:00.000Z";
+  const closeAt = "2026-10-15T11:00:00.000Z";
+  const open = (matterId: string, msgId: string) =>
+    appendMatterEvent(
+      {
+        at: openAt,
+        by: "code",
+        goal: `Handle ${msgId}`,
+        kind: "opened",
+        matterId,
+        origin: "inferred",
+        people: [],
+        primary: {
+          at: openAt,
+          channel: "whatsapp",
+          ref: `msg:whatsapp|${msgId}`,
+        },
+        projects: [],
+      },
+      { d: NO_DELETIONS, file }
+    );
+  open(M_OPEN, "m-open");
+  open(M_CLOSING, "m-closing");
+  open(M_DONE, "m-done");
+  open(M_DROPPED, "m-dropped");
+  open(M_MERGED, "m-merged");
+  appendMatterEvent(
+    {
+      at: closeAt,
+      by: "code",
+      kind: "closing",
+      matterId: M_CLOSING,
+      refs: [{ at: closeAt, ref: "msg:whatsapp|m-closing-end" }],
+    },
+    { d: NO_DELETIONS, file }
+  );
+  appendMatterEvent(
+    {
+      at: closeAt,
+      by: "owner",
+      ending: "done",
+      kind: "closed",
+      matterId: M_DONE,
+      refs: [],
+    },
+    { d: NO_DELETIONS, file }
+  );
+  appendMatterEvent(
+    {
+      at: closeAt,
+      by: "owner",
+      ending: "dropped",
+      kind: "closed",
+      matterId: M_DROPPED,
+      refs: [],
+    },
+    { d: NO_DELETIONS, file }
+  );
+  appendMatterEvent(
+    {
+      at: closeAt,
+      by: "code",
+      into: M_OPEN,
+      kind: "merged_into",
+      matterId: M_MERGED,
+    },
+    { d: NO_DELETIONS, file }
+  );
+  const unmerged = readUnmergedMattersIndexed(NO_DELETIONS, file, index);
+  expect(unmerged.map((m) => m.id)).toEqual([
+    M_OPEN,
+    M_CLOSING,
+    M_DONE,
+    M_DROPPED,
+  ]);
+  const builtOf = (id: string, msgId: string): Built => ({
+    messages: [
+      {
+        at: openAt,
+        fromMe: false,
+        id: msgId,
+        sender: "person:sam",
+        text: msgId,
+      },
+    ],
+    text: "",
+    unit: unit({ date: "2026-10-15", id, source: "whatsapp" }),
+  });
+  const U_OPEN = "unit_000000000011";
+  const U_CLOSING = "unit_000000000012";
+  const U_DONE = "unit_000000000013";
+  const U_DROPPED = "unit_000000000014";
+  const U_MERGED = "unit_000000000015";
+  const confirmed = matterConfirmedUnitIds(
+    [
+      builtOf(U_OPEN, "m-open"),
+      builtOf(U_CLOSING, "m-closing"),
+      builtOf(U_DONE, "m-done"),
+      builtOf(U_DROPPED, "m-dropped"),
+      builtOf(U_MERGED, "m-merged"),
+    ],
+    unmerged
+  );
+  expect([...confirmed].sort()).toEqual([U_OPEN, U_CLOSING, U_DONE]);
 });

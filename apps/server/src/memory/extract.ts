@@ -4,7 +4,7 @@ import { appendJsonl } from "../core/files";
 import { packed } from "../core/lists";
 import { isPromptVersion } from "../models/prompt-parts";
 import type { Episode } from "../records/episode";
-import type { MatterNow } from "../records/matter-event";
+import { type MatterNow, sourcesOfMatter } from "../records/matter-event";
 import {
   Extracted,
   Observation,
@@ -17,8 +17,7 @@ import type { VoiceConversation } from "../sources/voice-server/voice-turns";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
 import { sourceRefOf } from "./deletions";
 import type { Evidence } from "./gather";
-import { isClosingMatter, isOpenMatter } from "./matters/matter-events";
-import { readOpenMattersIndexed } from "./matters/matter-index";
+import { readUnmergedMattersIndexed } from "./matters/matter-index";
 import {
   EXTRACTED,
   episodesNow,
@@ -396,11 +395,7 @@ function addMatterRefs(
   refs: Set<string>,
   voiceInstants: string[]
 ) {
-  const raw = m.sources ?? [];
-  const sources = raw.some((s) => s.ref === m.primary.ref)
-    ? raw
-    : [m.primary, ...raw];
-  for (const s of sources) {
+  for (const s of sourcesOfMatter(m)) {
     refs.add(s.ref);
     const qualified = sourceRefOf(s.channel, s.ref);
     if (qualified) {
@@ -424,7 +419,7 @@ function collectMatterRefs(matters: readonly MatterNow[]) {
   const refs = new Set<string>();
   const voiceInstants: string[] = [];
   for (const m of matters) {
-    if (isOpenMatter(m) || isClosingMatter(m)) {
+    if (!m.mergedInto && m.closed?.ending !== "dropped") {
       addMatterRefs(m, refs, voiceInstants);
     }
   }
@@ -456,9 +451,9 @@ function unitMatchesMatter(
 }
 
 /**
- * Unit ids among `built` whose messages, voice turns, or unit id are cited by a live (non-dismissed)
- * matter, so real-time attention arrivals bypass `extract`'s importance gate even when
- * `episodes` scored them below `KEEP_AT`.
+ * Unit ids among `built` whose messages, voice turns, or unit id are cited by a non-merged,
+ * non-dropped matter (open, closing, or closed as `done`), so real-time attention arrivals
+ * bypass `extract`'s importance gate even when `episodes` scored them below `KEEP_AT`.
  */
 export function matterConfirmedUnitIds(
   built: readonly Built[],
@@ -515,7 +510,7 @@ export async function extract(evidence: Evidence) {
       ...readConfirmedArrivals(
         inWindow.map((b) => b.unit.start).sort()[0] ?? clock().toISOString()
       ).map((a) => a.unit),
-      ...matterConfirmedUnitIds(inWindow, readOpenMattersIndexed()),
+      ...matterConfirmedUnitIds(inWindow, readUnmergedMattersIndexed()),
     ])
   );
   const unitOf = new Map(known.map((o) => [o.id, o.unit]));

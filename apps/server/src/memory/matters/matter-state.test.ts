@@ -652,31 +652,30 @@ test("matterConfirmedUnitIds lets low-importance real-time attention arrivals by
     steps: [],
     ...over,
   });
+  const t1 = "2026-10-15T10:00:00Z";
+  const dropped: MatterNow["closed"] = {
+    at: "2026-10-15T11:05:00Z",
+    ending: "dropped",
+    proof: "owner",
+    refs: [],
+  };
   const matters: MatterNow[] = [
-    nowMatter(
-      "matter_0000000000a1",
-      "2026-10-15T10:00:00Z",
-      "whatsapp",
-      "msg:whatsapp|m-prom-1",
-      {
-        steps: [
-          {
-            id: "step_1",
-            kind: "to_do",
-            owes: "owner",
-            refs: [
-              { at: "2026-10-15T10:00:00Z", ref: "msg:whatsapp|m-prom-1" },
-            ],
-          },
-        ],
-      }
-    ),
+    nowMatter("matter_0000000000a1", t1, "whatsapp", "msg:whatsapp|m-prom-1", {
+      steps: [
+        {
+          id: "step_1",
+          kind: "to_do",
+          owes: "owner",
+          refs: [{ at: t1, ref: "msg:whatsapp|m-prom-1" }],
+        },
+      ],
+    }),
     nowMatter(
       "matter_0000000000a2",
       "2026-10-15T11:00:00Z",
       "whatsapp",
       "msg:whatsapp|m-dismissed",
-      { lifecycle: "closed" }
+      { closed: dropped, lifecycle: "closed" }
     ),
     nowMatter(
       "matter_0000000000a3",

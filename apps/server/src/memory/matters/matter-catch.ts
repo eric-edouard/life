@@ -20,7 +20,7 @@ import { chatLines, spokenLines } from "../words";
 import { dayNow } from "../zones";
 import {
   chatItemOf,
-  chunkCharsOf,
+  chunkCharsOfMatters,
   chunksOf,
   forgetWrittenBeforeStale,
   MAX_REJECTED_TRIES,
@@ -28,7 +28,7 @@ import {
   screenChunks,
 } from "./matter-arrival";
 import type { FilterAsk, MatterBatchItem } from "./matter-filter";
-import { readOpenMattersIndexed } from "./matter-index";
+import { MATTER_INDEX, readOpenMattersIndexed } from "./matter-index";
 import type { ObserverAsk } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 
@@ -63,6 +63,7 @@ export async function catchUpOnRule(
   opts: {
     file?: string;
     filterAsk?: FilterAsk;
+    indexFile?: string;
     now?: Date;
     observerAsk?: ObserverAsk;
     readers?: ObserverReaders;
@@ -72,6 +73,8 @@ export async function catchUpOnRule(
 ) {
   const now = opts.now ?? clock();
   const file = opts.file ?? MATTER_LOG;
+  const indexFile =
+    opts.indexFile ?? (file === MATTER_LOG ? MATTER_INDEX : `${file}.sqlite`);
   const built = UNIT_BLIND.test(line.scope)
     ? evidence.built
     : evidence.built.filter(
@@ -107,8 +110,8 @@ export async function catchUpOnRule(
   const voiceItems = voice.flatMap((b) =>
     (spoken.get(b.unit.id) ?? []).map((l) => chatItemOf(b, l, people, l.ref))
   );
-  const chars = chunkCharsOf(
-    readOpenMattersIndexed(deletionsNow(), file),
+  const chars = chunkCharsOfMatters(
+    readOpenMattersIndexed(deletionsNow(), file, indexFile),
     matterRulesNow(now)
   );
   const all = chunksOf(

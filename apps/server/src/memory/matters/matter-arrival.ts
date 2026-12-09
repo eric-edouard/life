@@ -8,6 +8,7 @@ import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isOnline } from "../../models/llm";
+import type { MatterNow } from "../../records/matter-event";
 import { ARRIVAL_APPOINTMENT_READ } from "../../records/read-reply";
 import { eventKey } from "../../records/source";
 import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
@@ -30,7 +31,7 @@ import { begin, readsOf } from "../run";
 import type { Built, Resolve } from "../units";
 import { chatLines, messageLine, turnLines } from "../words";
 import { dayNow, localDate, time, zoneNow } from "../zones";
-import { openIndexOf } from "./matter-candidates";
+import { openIndexOf, openIndexOfMatters } from "./matter-candidates";
 import {
   type FilterAsk,
   filterMatterBatch,
@@ -320,6 +321,17 @@ export interface AppointmentReads {
 /** The least a chunk's words get, however big the index and rules beside them grow. */
 const MIN_CHUNK_CHARS = 8000;
 
+const chunkCharsFor = (
+  openIndex: readonly { id: string; matterKey: string; title: string }[],
+  rules: ReturnType<typeof matterRulesNow>
+) =>
+  Math.max(
+    MIN_CHUNK_CHARS,
+    MAX_CHUNK_CHARS -
+      JSON.stringify(openIndex).length -
+      JSON.stringify(rules.map((r) => [r.effect, r.scope, r.text])).length
+  );
+
 /**
  * The characters a chunk's words may take: `MAX_CHUNK_CHARS` less what every call carries beside them, the open
  * matters' index (`openIndexOf`) and his rules, never under `MIN_CHUNK_CHARS`.
@@ -327,13 +339,13 @@ const MIN_CHUNK_CHARS = 8000;
 export const chunkCharsOf = (
   all: Parameters<typeof openIndexOf>[0],
   rules: ReturnType<typeof matterRulesNow>
-) =>
-  Math.max(
-    MIN_CHUNK_CHARS,
-    MAX_CHUNK_CHARS -
-      JSON.stringify(openIndexOf(all)).length -
-      JSON.stringify(rules.map((r) => [r.effect, r.scope, r.text])).length
-  );
+) => chunkCharsFor(openIndexOf(all), rules);
+
+/** `chunkCharsOf` for indexed `MatterNow` rows (`openIndexOfMatters`). */
+export const chunkCharsOfMatters = (
+  all: readonly MatterNow[],
+  rules: ReturnType<typeof matterRulesNow>
+) => chunkCharsFor(openIndexOfMatters(all), rules);
 
 /** Cuts `items` in order into chunks of at most `MAX_CHUNK_ITEMS` items and `chars` characters of words. */
 export function chunksOf(

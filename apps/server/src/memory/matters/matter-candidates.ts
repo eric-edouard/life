@@ -1,5 +1,5 @@
 import { type Embedder, embedAll, similarityOf } from "../../core/embedder";
-import type { MatterNow } from "../../records/matter-event";
+import { type MatterNow, titleOfMatter } from "../../records/matter-event";
 import type { Matter } from "../../records/matter-version";
 import { sourceRefOf } from "../deletions";
 import { embedderNow } from "../vectors";
@@ -98,16 +98,25 @@ export async function readMatterCandidates(
 }
 
 /** A compact view of the ranked candidates beside the batch. */
-export const openIndexOf = (matters: readonly (Matter | MatterNow)[]) =>
+export const openIndexOf = (matters: readonly Matter[]) =>
   matters
-    .filter((m) =>
-      "lifecycle" in m ? isOpenMatter(m) || isClosingMatter(m) : isWatched(m)
-    )
+    .filter(isWatched)
+    .slice(0, CANDIDATE_LIMIT)
+    .map((m) => ({
+      id: m.id,
+      matterKey: m.matterKey,
+      title: m.title,
+    }));
+
+/** A compact view of indexed open/closing matters beside a batch (`MatterNow`). */
+export const openIndexOfMatters = (matters: readonly MatterNow[]) =>
+  matters
+    .filter((m) => isOpenMatter(m) || isClosingMatter(m))
     .slice(0, CANDIDATE_LIMIT)
     .map((m) => ({
       id: m.id,
       matterKey: m.matterKey ?? `matter:${m.id}`,
-      title: m.title ?? m.goal.slice(0, 160),
+      title: titleOfMatter(m),
     }));
 
 export function candidatesForLook(

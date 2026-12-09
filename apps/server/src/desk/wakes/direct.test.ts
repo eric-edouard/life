@@ -11,10 +11,11 @@ import {
   recordInstruction,
 } from "../../memory/instructions";
 import { withOverridesOf } from "../../memory/matters/matter-delivery";
-import {
-  readIsDirect,
-  subjectOfMatterNow,
-} from "../../memory/matters/matter-direct";
+import { readIsDirect } from "../../memory/matters/matter-direct";
+import { appendMatterEvent } from "../../memory/matters/matter-events";
+import { matterSubjectOf } from "../../memory/matters/matter-filter";
+import { MATTER_INDEX } from "../../memory/matters/matter-index";
+import { MATTER_LOG } from "../../memory/memory-files";
 import { readPeople } from "../../memory/who";
 import type { MatterNow } from "../../records/matter-event";
 import { queue } from "../store/desk-writes";
@@ -28,6 +29,8 @@ import { assignmentWakeOf, DEFAULT_SETTLE_MS, nextWakeOf } from "./wake-rule";
 afterEach(() => {
   setSystemTime();
   rmSync(INSTRUCTIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
+  rmSync(MATTER_INDEX, { force: true });
 });
 
 const at = "2026-12-07T10:00:00.000Z";
@@ -282,17 +285,49 @@ test("direct-channel: a direct chat or app holds on a matter in it, through the 
   } as unknown as MatterNow;
   expect(
     isDirectOn(
-      instructionsOn(
-        [line("direct", "channel:whatsapp")],
-        subjectOfMatterNow(m)
-      )
+      instructionsOn([line("direct", "channel:whatsapp")], matterSubjectOf(m))
     )
   ).toBe(true);
   expect(
     isDirectOn(
-      instructionsOn([line("direct", "channel:mail")], subjectOfMatterNow(m))
+      instructionsOn([line("direct", "channel:mail")], matterSubjectOf(m))
     )
   ).toBe(false);
+});
+
+test("direct-primary-channel: readIsDirect includes the primary source's channel even when revised sources omit it", () => {
+  const id = "matter_000000000007";
+  appendMatterEvent({
+    at,
+    by: "code",
+    goal: "Reply to Test Kit",
+    kind: "opened",
+    matterId: id,
+    origin: "inferred",
+    people: [],
+    primary: { at, channel: "whatsapp", ref: "msg:whatsapp|p1" },
+    projects: [],
+  });
+  appendMatterEvent({
+    at: iso(Date.parse(at) + MIN),
+    by: "code",
+    kind: "revised",
+    matterId: id,
+    refs: [
+      {
+        at: iso(Date.parse(at) + MIN),
+        channel: "mail",
+        ref: "msg:mail|m2",
+      },
+    ],
+  });
+  recordInstruction({
+    effect: "direct",
+    said: "handle whatsapp directly",
+    scope: "channel:whatsapp",
+    text: "Handle WhatsApp messages directly.",
+  });
+  expect(readIsDirect()(id, "{}")).toBe(true);
 });
 
 test("direct-wakes-at-once: his answer still outranks an earlier direct event; an expired direct line costs no read", () => {

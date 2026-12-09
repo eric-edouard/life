@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
 import { type Engine, SourceName } from "../../core/names";
-import type { MatterNow } from "../../records/matter-event";
+import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
 import type { Matter, MatterUpsert } from "../../records/matter-version";
 import type { Unit } from "../../records/unit";
 import { type InstructionSubject, matterRulesNow } from "../instructions";
@@ -26,76 +26,64 @@ export const POLICY_LOOKBACK_DAYS = 14;
 
 export type { MatterBatchItem } from "./matter-candidates";
 
-/** `m`'s raw sources: its latest reading's, its primary first when they lack it. Pure. */
-const matterSourcesOf = (m: Pick<MatterNow, "primary" | "sources">) => {
-  const sources = m.sources ?? [];
-  return sources.some((s) => s.ref === m.primary.ref)
-    ? sources
-    : [m.primary, ...sources];
-};
-
-type SubjectMatter =
-  | (Pick<MatterUpsert, "sources" | "wait" | "people" | "projects"> & {
-      id: string;
-    })
-  | Pick<
-      MatterNow,
-      "id" | "people" | "primary" | "projects" | "sources" | "watch"
-    >;
+const buildSubject = (
+  m: { id: string; people: string[]; projects: string[] },
+  sources: readonly { channel?: string }[],
+  triggers: readonly { chat?: string; from_me?: boolean }[] | undefined
+): InstructionSubject => ({
+  channels: [
+    ...new Set([
+      ...sources.flatMap((s) => (s.channel ? [s.channel] : [])),
+      ...(triggers?.flatMap((e) => (e.from_me && e.chat ? [e.chat] : [])) ??
+        []),
+    ]),
+  ],
+  matter: m.id,
+  people: m.people,
+  projects: m.projects,
+});
 
 /** Shared subject builder for per-matter scoped policy hashing (`instructionsOn`). */
-export const subjectOfMatter = (m: SubjectMatter): InstructionSubject => {
-  const sources = "primary" in m ? matterSourcesOf(m) : m.sources;
-  const triggers = "primary" in m ? m.watch?.triggers : m.wait?.events;
-  return {
-    channels: [
-      ...new Set([
-        ...sources.flatMap((s) => (s.channel ? [s.channel] : [])),
-        ...(triggers?.flatMap((e) => (e.from_me && e.chat ? [e.chat] : [])) ??
-          []),
-      ]),
-    ],
-    matter: m.id,
-    people: m.people,
-    projects: m.projects,
-  };
-};
+export const subjectOfMatter = (
+  m: Pick<MatterUpsert, "sources" | "wait" | "people" | "projects"> & {
+    id: string;
+  }
+): InstructionSubject => buildSubject(m, m.sources, m.wait?.events);
 
-type ChatMatter =
-  | Pick<Matter, "people" | "sources">
-  | Pick<MatterNow, "people" | "primary" | "sources">;
+/** Shared subject builder for `MatterNow` (`instructionsOn`): id, people, projects, and channels from sources and watch. */
+export const matterSubjectOf = (
+  m: Pick<
+    MatterNow,
+    "id" | "people" | "primary" | "projects" | "sources" | "watch"
+  >
+): InstructionSubject => buildSubject(m, sourcesOfMatter(m), m.watch?.triggers);
 
-const sourceRefValueOf = (s: { ref?: string; sourceRef?: string }) =>
-  s.ref ?? s.sourceRef ?? "";
+interface SourceWithRef {
+  at: string;
+  channel?: string;
+  ref: string;
+}
 
-/**
- * Matter `m`'s newest source and the chat it came in: its unit among `units` (by its message id, else a unit of its
- * source with one of its people, `refOf` folding them), `chat` that unit's key, `""` for none. Pure.
- */
-export function matterChatOf(
-  m: ChatMatter,
+function chatOfSources(
+  matterPeople: readonly string[],
+  sources: readonly SourceWithRef[],
   units: readonly Unit[],
   refOf: (ref: string) => string
 ) {
-  const sources = "primary" in m ? matterSourcesOf(m) : m.sources;
   // The newest by time, never by list order: a re-offer's new source may sit anywhere in the list.
-  const newest = sources.reduce<
-    | { at: string; channel?: string; ref?: string; sourceRef?: string }
-    | undefined
-  >(
+  const newest = sources.reduce<SourceWithRef | undefined>(
     (best, s) => (!best || Date.parse(s.at) > Date.parse(best.at) ? s : best),
     undefined
   );
   if (!newest) {
     return;
   }
-  const ref = sourceRefValueOf(newest);
-  const raw = ref.startsWith("msg:") ? ref.slice(4) : ref;
+  const raw = newest.ref.startsWith("msg:") ? newest.ref.slice(4) : newest.ref;
   const bar = raw.indexOf("|");
   const id = bar >= 0 ? raw.slice(bar + 1) : raw;
   const channel = newest.channel ?? (bar >= 0 ? raw.slice(0, bar) : undefined);
   const source = channel ? SourceName.safeParse(channel).data : undefined;
-  const people = new Set(m.people.map((p) => refOf(p)));
+  const people = new Set(matterPeople.map((p) => refOf(p)));
   const unit = source
     ? (units.find(
         (u) =>
@@ -109,30 +97,87 @@ export function matterChatOf(
   return { chat: unit?.key ?? "", id, people, source };
 }
 
-/** Each of `matters`' chat keys (`matterChatOf`), from the units of its newest source's day: none when no unit holds it. */
-export function readMatterChatsOf(
-  matters: readonly (ChatMatter & { id: string })[],
-  refOf: (ref: string) => string = (r) => r
+function readChatsOfSources(
+  items: readonly {
+    id: string;
+    people: readonly string[];
+    sources: readonly SourceWithRef[];
+  }[],
+  refOf: (ref: string) => string
 ) {
-  const days = matters.flatMap((m) => {
-    const sources = "primary" in m ? matterSourcesOf(m) : m.sources;
-    return sources.length > 0
+  const days = items.flatMap((m) =>
+    m.sources.length > 0
       ? [
           localDate(
-            sources
+            m.sources
               .map((s) => s.at)
               .toSorted()
               .at(-1) ?? ""
           ),
         ]
-      : [];
-  });
+      : []
+  );
   const units = readUnitsOf([...new Set(days)]);
   return new Map(
-    matters.flatMap((m) => {
-      const chat = matterChatOf(m, units, refOf)?.chat;
+    items.flatMap((m) => {
+      const chat = chatOfSources(m.people, m.sources, units, refOf)?.chat;
       return chat ? [[m.id, [chat]] as const] : [];
     })
+  );
+}
+
+/**
+ * Matter `m`'s newest source and the chat it came in: its unit among `units` (by its message id, else a unit of its
+ * source with one of its people, `refOf` folding them), `chat` that unit's key, `""` for none. Pure.
+ */
+export function matterChatOf(
+  m: Pick<Matter, "people" | "sources">,
+  units: readonly Unit[],
+  refOf: (ref: string) => string
+) {
+  return chatOfSources(
+    m.people,
+    m.sources.map((s) => ({
+      at: s.at,
+      channel: s.channel,
+      ref: s.sourceRef,
+    })),
+    units,
+    refOf
+  );
+}
+
+/** Each of `matters`' chat keys (`matterChatOf`), from the units of its newest source's day: none when no unit holds it. */
+export function readMatterChatsOf(
+  matters: readonly Pick<Matter, "id" | "people" | "sources">[],
+  refOf: (ref: string) => string = (r) => r
+) {
+  return readChatsOfSources(
+    matters.map((m) => ({
+      id: m.id,
+      people: m.people,
+      sources: m.sources.map((s) => ({
+        at: s.at,
+        channel: s.channel,
+        ref: s.sourceRef,
+      })),
+    })),
+    refOf
+  );
+}
+
+/** Each of `matters`' chat keys for `MatterNow` rows, from the units of each matter's newest source's day. */
+export function readChatsOfMatters(
+  matters: readonly Pick<MatterNow, "id" | "people" | "primary" | "sources">[],
+  refOf: (ref: string) => string = (r) => r
+) {
+  return readChatsOfSources(
+    matters.map((m) => ({
+      id: m.id,
+      people: m.people,
+      sources: sourcesOfMatter(m),
+    })),
+    refOf
   );
 }
 

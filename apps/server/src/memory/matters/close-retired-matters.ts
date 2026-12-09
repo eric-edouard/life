@@ -8,7 +8,7 @@ import {
   isClosingMatter,
   isOpenMatter,
 } from "./matter-events";
-import { readOpenMattersIndexed } from "./matter-index";
+import { MATTER_INDEX, readOpenMattersIndexed } from "./matter-index";
 import { isActionable, type MatterStepNow } from "./matter-steps";
 import type { MatterView } from "./matters";
 
@@ -30,6 +30,9 @@ function proofRefOf(
   return (replacedBy && unitOf(replacedBy)) ?? unitOf(s.ref) ?? s.ref;
 }
 
+const indexFor = (file: string, indexFile?: string) =>
+  indexFile ?? (file === MATTER_LOG ? MATTER_INDEX : `${file}.sqlite`);
+
 /**
  * Appends to the matter log (`file`) the end of each open matter whose every to-do, promise, wait and to-do item has
  * ended in `book`: `closed` by code (`dropped` when every ending was a Drop) when each ended on a record, else
@@ -40,12 +43,12 @@ function proofRefOf(
 export function closeRetiredMatters(
   book: readonly MatterView[],
   records: { observations: readonly { id: string; unit?: string }[] },
-  opts: { at: string; d?: Deletions; file?: string }
+  opts: { at: string; d?: Deletions; file?: string; indexFile?: string }
 ) {
   const { file = MATTER_LOG } = opts;
   const d = opts.d ?? deletionsNow();
   const isOpenInLog = new Set(
-    readOpenMattersIndexed(d, file)
+    readOpenMattersIndexed(d, file, indexFor(file, opts.indexFile))
       .filter(isOpenMatter)
       .map((m) => m.id)
   );

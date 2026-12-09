@@ -11,7 +11,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 77
+    "max": 73
   },
   {
     "args": [
@@ -25,7 +25,7 @@
   {
     "args": ["\\b(isOpen|isWatched)\\(", "apps/server/src", "scripts"],
     "issue": 2881,
-    "max": 14
+    "max": 13
   },
   {
     "args": [

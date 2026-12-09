@@ -1,4 +1,5 @@
 import { clock } from "../core/clock";
+import { titleOfMatter } from "../records/matter-event";
 import type { Unit } from "../records/unit";
 import { agentQuestionsNow } from "./decisions/agent-questions";
 import { isDeleted } from "./deletions";
@@ -247,13 +248,13 @@ export async function resolvedTargetOf(
   }
 }
 
-/** Matter `id`'s title as the log reads it (`readMatterByIdIndexed`), else its goal. */
+/** Matter `id`'s title as its readers read it (`titleOfMatter`), else its full goal when merged. */
 function matterTitleOf(id: string) {
   const m = readMatterByIdIndexed(id);
   if (!m) {
     throw new Error(`Not done: no matter ${id}.`);
   }
-  return m.title ?? m.goal.slice(0, 160);
+  return m.mergedInto ? m.goal : titleOfMatter(m);
 }
 
 /** A line's own words, for the cuts on it: a message's text, a turn's words, as the reads give them. */

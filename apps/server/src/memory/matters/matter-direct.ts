@@ -1,7 +1,5 @@
 import { clock } from "../../core/clock";
-import type { MatterNow } from "../../records/matter-event";
 import {
-  type InstructionSubject,
   instructionsNow,
   instructionsOn,
   isDirectOn,
@@ -9,20 +7,16 @@ import {
   readInstructions,
 } from "../instructions";
 import { deletionsNow } from "../memory-files";
-import { subjectOfMatter } from "./matter-filter";
+import { matterSubjectOf } from "./matter-filter";
 import { readMergedInto, readOpenMattersIndexed } from "./matter-index";
 
 // Where his `direct` holds (his word of 7 Dec 2026, "answer this person's messages directly"): on a desk event, by its
 // assignment's matter and its own facts. Read once a tick; its wake skips the settle (`nextWakeOf`) and its matter's
 // watch hears each message of its people (`openWatchesOf`).
 
-/** An open matter as his instructions hold on it (`subjectOfMatter`): its id, people, projects and channels. Pure. */
-export const subjectOfMatterNow = (m: MatterNow): InstructionSubject =>
-  subjectOfMatter(m);
-
 /**
  * Whether his `direct` holds on a desk event, read once (a tick's): on its assignment's matter (merged ids followed;
- * `subjectOfMatter`) or the event's own person, people, chat, source or matter. With no `direct` line in force,
+ * `matterSubjectOf`) or the event's own person, people, chat, source or matter. With no `direct` line in force,
  * false at the cost of reading the instruction file.
  */
 export function readIsDirect(now = clock()) {
@@ -38,7 +32,7 @@ export function readIsDirect(now = clock()) {
   const open = new Map(readOpenMattersIndexed().map((m) => [m.id, m]));
   return (matter: string | null | undefined, payload = "{}") => {
     const m = matter ? open.get(matterNow(matter)) : undefined;
-    const of = m ? subjectOfMatter(m) : {};
+    const of = m ? matterSubjectOf(m) : {};
     const e = payloadSubjectOf(payload);
     return isDirectOn(
       instructionsOn(lines, {

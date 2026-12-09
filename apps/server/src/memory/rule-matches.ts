@@ -2,12 +2,16 @@ import { join } from "node:path";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { callCharsOf } from "../models/llm";
-import type { MatterNow } from "../records/matter-event";
+import {
+  type MatterNow,
+  sourcesOfMatter,
+  titleOfMatter,
+} from "../records/matter-event";
 import { instructionsOn, type OwnerInstruction } from "./instructions";
 import { recordMatterControl } from "./matters/matter-controls";
 import { isOpenMatter } from "./matters/matter-events";
-import { subjectOfMatter } from "./matters/matter-filter";
-import { readOpenMattersIndexed } from "./matters/matter-index";
+import { matterSubjectOf } from "./matters/matter-filter";
+import { MATTER_INDEX, readOpenMattersIndexed } from "./matters/matter-index";
 import { deletionsNow, MATTER_LOG } from "./memory-files";
 import { begin, readsOf } from "./run";
 import { clip } from "./units";
@@ -27,15 +31,13 @@ const QUOTE_CHARS = 160;
 
 /** What a call is shown of one matter: words, people and places it belongs, never its sources' ids. Pure. */
 const shownOf = (m: MatterNow, i: number) => {
-  const sources = m.sources ?? [m.primary];
+  const sources = sourcesOfMatter(m);
   const quote =
-    sources.find((s) => s.ref === m.primary.ref)?.quote ??
-    m.primary.quote ??
-    sources[0]?.quote;
+    sources.find((s) => s.ref === m.primary.ref)?.quote ?? sources[0]?.quote;
   return {
     goal: m.goal,
     id: `m${i + 1}`,
-    title: m.title ?? m.goal.slice(0, 160),
+    title: titleOfMatter(m),
     ...(m.nextStep ? { next: m.nextStep.text } : {}),
     ...(quote ? { quote: clip(quote, QUOTE_CHARS) } : {}),
     ...(m.people.length ? { people: m.people } : {}),
@@ -107,10 +109,12 @@ export async function applyRuleToOpenMatters(
   line: OwnerInstruction,
   {
     file = MATTER_LOG,
+    indexFile,
     match = matchesOfRule,
     refOf,
   }: {
     file?: string;
+    indexFile?: string;
     match?: typeof matchesOfRule;
     /** People as folded now (`readPeople`), so a rule on a person reaches a matter that names an older ref of them. */
     refOf?: (ref: string) => string;
@@ -120,13 +124,15 @@ export async function applyRuleToOpenMatters(
     return [];
   }
   const fold = refOf ?? (await readPeople()).refOf;
-  const live = readOpenMattersIndexed(deletionsNow(), file)
+  const index =
+    indexFile ?? (file === MATTER_LOG ? MATTER_INDEX : `${file}.sqlite`);
+  const live = readOpenMattersIndexed(deletionsNow(), file, index)
     .map((m) => ({ ...m, people: [...new Set(m.people.map((p) => fold(p)))] }))
     .filter(
       (m) =>
         isOpenMatter(m) &&
         !m.rejectedClosures?.includes(line.id) &&
-        instructionsOn([line], subjectOfMatter(m)).length > 0
+        instructionsOn([line], matterSubjectOf(m)).length > 0
     );
   let matched: readonly MatterNow[] = [];
   try {

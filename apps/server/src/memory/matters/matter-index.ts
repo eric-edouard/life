@@ -526,12 +526,13 @@ function syncAndRead<T>(
   return undefined;
 }
 
-/** The log's open and closing matters, through the matter index. Without a log, none. */
-export const readOpenMattersIndexed = (
-  d: Deletions = deletionsNow(),
-  file = MATTER_LOG,
-  index = MATTER_INDEX,
-  busyMs = DEFAULT_BUSY_MS
+const readMattersWhere = (
+  where: string,
+  keep: (m: MatterNow) => boolean,
+  d: Deletions,
+  file: string,
+  index: string,
+  busyMs: number
 ): MatterNow[] =>
   syncAndRead(
     d,
@@ -540,16 +541,45 @@ export const readOpenMattersIndexed = (
     (db) =>
       db
         .query<{ matter_json: string }, []>(
-          "select matter_json from matters where status in ('open', 'closing') order by position"
+          `select matter_json from matters where ${where} order by position`
         )
         .all()
         .map((r) => JSON.parse(r.matter_json) as MatterNow),
-    (fold) =>
-      [...fold.byId.values()].filter(
-        (m) => isOpenMatter(m) || isClosingMatter(m)
-      ),
+    (fold) => [...fold.byId.values()].filter(keep),
     busyMs
   ) ?? [];
+
+/** The log's open and closing matters, through the matter index. Without a log, none. */
+export const readOpenMattersIndexed = (
+  d: Deletions = deletionsNow(),
+  file = MATTER_LOG,
+  index = MATTER_INDEX,
+  busyMs = DEFAULT_BUSY_MS
+): MatterNow[] =>
+  readMattersWhere(
+    "status in ('open', 'closing')",
+    (m) => isOpenMatter(m) || isClosingMatter(m),
+    d,
+    file,
+    index,
+    busyMs
+  );
+
+/** The log's non-merged matters (open, closing, and closed), ordered by position, through the matter index. Without a log, none. */
+export const readUnmergedMattersIndexed = (
+  d: Deletions = deletionsNow(),
+  file = MATTER_LOG,
+  index = MATTER_INDEX,
+  busyMs = DEFAULT_BUSY_MS
+): MatterNow[] =>
+  readMattersWhere(
+    "status != 'merged'",
+    (m) => !m.mergedInto,
+    d,
+    file,
+    index,
+    busyMs
+  );
 
 /** The open and closing matters whose watch's `until` passed at `now`: what the watch loop looks at. */
 export const readDueWatchesIndexed = (
