@@ -285,16 +285,24 @@ struct BadgedIcon: View {
         Image(systemName: symbol)
             .offset(x: -2, y: 3)
             .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-            .overlay(alignment: .topTrailing) {
-                Text(count > 99 ? "99+" : "\(count)").font(.metaStrong).monospacedDigit().foregroundStyle(Palette.on)
-                    .padding(.horizontal, Metrics.Spacing.xs + 1).frame(
-                        minWidth: Metrics.countBadge, minHeight: Metrics.countBadge
-                    )
-                    .background(color, in: .capsule).fixedSize()
-                    .offset(x: 4, y: -2)
-            }
+            .overlay(alignment: .topTrailing) { CountBadge(count: count, color: color).offset(x: 4, y: -2) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(title), \(count)")
+    }
+}
+
+/// A count in a small capsule of `color` (99 at most, then "99+"), on an icon's corner: the Duo's side bar, the compact
+/// tabs. Its owner says the count to VoiceOver.
+struct CountBadge: View {
+    let count: Int
+    let color: Color
+
+    var body: some View {
+        Text(count > 99 ? "99+" : "\(count)").font(.metaStrong).monospacedDigit().foregroundStyle(Palette.on)
+            .padding(.horizontal, Metrics.Spacing.xs + 1)
+            .frame(minWidth: Metrics.countBadge, minHeight: Metrics.countBadge)
+            .background(color, in: .capsule).fixedSize()
+            .accessibilityHidden(true)
     }
 }
 

@@ -540,7 +540,7 @@ Newest first. The notes merged into this page, at their last commit: [current sp
 
 His rulings of 8 Dec 2026 (`docs/plans/2026-12-08-chats-tab/decisions.md`), worded and approved by the plan review he delegated it to.
 
-- **Two tabs:** Life (the one thread, unchanged) and Messaging, every chat of his but mail, in the system's Liquid Glass tab bar, shown once Life is paired and set up. The edge, the field, the count and the pendant are always there on the Life tab; Messaging has its own list and chat pages, with no field until the chat's own composer. <!-- picks: messaging-tab -->
+- **Two tabs:** Life (the one thread, unchanged) and Messaging, every chat of his but mail, in the system's Liquid Glass tab bar (its look in compact width superseded by the compact tabs below), shown once Life is paired and set up. The edge, the field, the count and the pendant are always there on the Life tab; Messaging has its own list and chat pages, with no field until the chat's own composer. <!-- picks: messaging-tab -->
 - **Full history in Messaging:** a chat page scrolls its whole history, paged, opening on the newest. The chat strip stays bounded. <!-- picks: messaging-full-history -->
 - **The network's reactions in Messaging:** reactions are the network's, any emoji the chat takes, in colour. <!-- picks: messaging-network-reactions -->
 - **Out of reach in Messaging:** bridge down or Mac asleep is one mark, the app's own out-of-reach notice with Messaging's line (and the network's), inline at the top of every Messaging screen; it reads his "global toast" as that mark, never a toast over a chat, named for his veto. Mac asleep mutes every act, a network down only what touches that network; nothing is queued. <!-- picks: messaging-offline-muted -->
@@ -551,6 +551,7 @@ His rulings of 8 Dec 2026 (`docs/plans/2026-12-08-chats-tab/decisions.md`), word
 - **No Face ID before Send:** the setting, its switch and the Face ID prompt are gone; a card's Send (app, phone or Watch notification) sends its draft with the device unlocked, and the settings block's box of switches is now "Look" (appearance) ("nuke that Face ID check before sending, nuke it out of the code base", owner, 9 Dec 2026) <!-- open: nothing to pick: a removal by his ruling -->
 - **Out of reach once, in words:** on the Life tab, the thread's notice ("You're offline", "Your computer isn't answering") alone says Life is out of reach; the top bar has no '!' button ("Thread notice only: the notice in the thread explains it in words; the top bar stays clean", owner, 9 Dec 2026). Supersedes the coral mark of 26 Nov. <!-- picks: out-of-reach-notice-only -->
 - **One close, the system's glass:** every sheet closes with the system's glass close button (`Button(role: .close)`), in its bar (`CloseItem`) or its head (`SheetHeader`); no flat tile close ("Native glass everywhere: the system's glass close button on every sheet, as Settings in the Pendant already uses", owner, 9 Dec 2026). <!-- picks: glass-close-everywhere -->
+- **Compact tabs** (9 Dec, 14:50, his ChatGPT screenshots): the system's tab bar is much too large. On a compact-width iPhone the tabs are small icon-only glass buttons under the field, the chosen one in a glass pill that morphs on a tap, no labels (accessibility labels kept), Messaging's unread count kept; while he types (keyboard up) they hide and the field takes the room, with the keyboard's spring; a chat page hides them as it hid the system's. On the iPhone Duo, foldables and other regular-width layouts the system's own tabs stay, as its side tabs (`sidebarAdaptable`). <!-- picks: compact-tabs -->
 
 ### 8 Dec 2026
 
@@ -636,7 +637,8 @@ The scene illustrates the behavior named here. Other choices in that scene keep 
 
 | Decision ID | Status | Picked behavior | Scene |
 |---|---|---|---|
-| `messaging-tab` | approved | Two tabs once paired, Life and Messaging, in the system's tab bar; the field and the pendant on Life only; Messaging its own stack | [MessagingTab](../../apps/voice/apps/ios/Life/Messaging/MessagingTab.swift) |
+| `compact-tabs` | approved | Compact width: the two tabs as small icon-only glass buttons under the field, the chosen one in a morphing glass pill, hidden while the keyboard is up or under a chat page; regular width and the Duo keep the system's side tabs | [CompactTabBar](../../apps/voice/apps/ios/Life/DesignSystem/CompactTabBar.swift) |
+| `messaging-tab` | approved | Two tabs once paired, Life and Messaging, in the system's tab bar (compact width: `compact-tabs`); the field and the pendant on Life only; Messaging its own stack | [MessagingTab](../../apps/voice/apps/ios/Life/Messaging/MessagingTab.swift) |
 | `messaging-full-history` | approved | A chat page scrolls its whole history, paged, opening on the newest; the chat strip stays bounded | [ChatPage](../../apps/voice/apps/ios/Life/Messaging/ChatPage.swift) |
 | `messaging-network-reactions` | approved | A chat page shows the network's reactions, any emoji, in colour | [ReactionPills](../../apps/voice/apps/ios/Life/DesignSystem/MessagingComponents.swift) |
 | `messaging-offline-muted` | approved | Out of reach, every Messaging screen shows the one out-of-reach mark inline at its top with Messaging's line, never a toast | [MessagingTab](../../apps/voice/apps/ios/Life/Messaging/MessagingTab.swift) |
