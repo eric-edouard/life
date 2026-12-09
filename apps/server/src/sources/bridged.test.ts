@@ -18,8 +18,8 @@ import {
   copyBridged,
   insertVersions,
   openBridged,
-  readBridged,
 } from "./bridged";
+import { readBridged } from "./bridged-reads";
 import { localpartOf, OWNER, SYNAPSE } from "./matrix-homeserver";
 import {
   NETWORKS,

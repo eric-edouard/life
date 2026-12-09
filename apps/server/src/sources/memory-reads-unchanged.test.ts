@@ -10,7 +10,8 @@ import {
 } from "../test-data/matrix-homeserver-fixture";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { archiveCheckpointPath, incomingArchived } from "./archived";
-import { copyBridged, readBridged } from "./bridged";
+import { copyBridged } from "./bridged";
+import { readBridged } from "./bridged-reads";
 import { OWNER } from "./matrix-homeserver";
 import { NETWORKS } from "./networks";
 import { copyWhatsapp, readWhatsapp } from "./whatsapp";

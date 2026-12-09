@@ -21,8 +21,9 @@ import {
   matrixArchive,
   readArchivedMessageAt,
 } from "../sources/archived";
-import { copyBridged, readBridged } from "../sources/bridged";
+import { copyBridged } from "../sources/bridged";
 import { bridgedMessaging } from "../sources/bridged-chats";
+import { readBridged } from "../sources/bridged-reads";
 import type { Descriptor } from "../sources/contract";
 import { readGithub } from "../sources/github";
 import { networkNamed } from "../sources/networks";

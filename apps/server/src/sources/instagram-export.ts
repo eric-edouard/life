@@ -13,13 +13,8 @@ import { z } from "zod";
 import { clock } from "../core/clock";
 import { openReadOnly } from "../core/sqlite";
 import { ARCHIVE, archiveDb } from "./archived";
-import {
-  asReadOf,
-  insertVersions,
-  openBridged,
-  portalsOf,
-  readBridged,
-} from "./bridged";
+import { insertVersions, openBridged, portalsOf } from "./bridged";
+import { asReadOf, readBridged } from "./bridged-reads";
 import type { ExportDoor } from "./contract";
 import { BRIDGES, readHomeserverRooms } from "./matrix-homeserver";
 import { networkNamed } from "./networks";

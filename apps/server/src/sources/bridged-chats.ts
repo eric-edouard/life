@@ -18,8 +18,9 @@ import {
   shownChatNameOf,
 } from "./archived";
 import { CALL_CONTEXT, withCalls } from "./bridge-calls";
-import { asReadOf, bridgeContextOf } from "./bridged";
+import { bridgeContextOf } from "./bridged";
 import { readBridgedThrough, readRoomMembers } from "./bridged-read-through";
+import { asReadOf } from "./bridged-reads";
 import {
   changedMessagesOf,
   chatFileKindOf,

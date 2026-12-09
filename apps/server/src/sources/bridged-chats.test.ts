@@ -11,8 +11,9 @@ import {
   ROOM,
 } from "../test-data/matrix-homeserver-fixture";
 import { archivedMessageId } from "./archived";
-import { copyBridged, openBridged, readBridged } from "./bridged";
+import { copyBridged, openBridged } from "./bridged";
 import { bridgedMessaging } from "./bridged-chats";
+import { readBridged } from "./bridged-reads";
 import { networkNamed } from "./networks";
 
 // Bridged chats as Messaging reads them (sources/bridged-chats.ts), on a made-up homeserver copied into a made-up archive.

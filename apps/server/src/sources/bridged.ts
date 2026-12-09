@@ -1,30 +1,21 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { clock, DAY, HOUR, SECOND } from "../core/clock";
+import { clock, HOUR } from "../core/clock";
 import { log } from "../core/log";
 import { openReadOnly } from "../core/sqlite";
-import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
   archiveCheckpointPath,
-  archiveDb,
-  archivedMessageId,
   BRIDGED_CHAT_TABLES,
   backfilledTo,
   backfillRangeOf,
-  EXPORT_ROW,
   incomingArchived,
-  LATEST_VERSIONS,
   matrixArchive,
   messageDetailsOf,
   newestArchived,
   openArchive,
-  type Row,
-  readArchived,
   readArchivedMessageAt,
 } from "./archived";
-
-import { CALL_CONTEXT, earlierCallNotices, withCalls } from "./bridge-calls";
 import {
   addChatRowOf,
   bridgedHandleOf,
@@ -36,7 +27,8 @@ import {
   storedSenderOf,
   versionDetailsOf,
 } from "./bridged-details";
-import { type Copied, type Descriptor, isWithin, sourceFile } from "./contract";
+import { readBridged, readEndedBridgedCalls } from "./bridged-reads";
+import type { Copied, Descriptor } from "./contract";
 import {
   BRIDGES,
   chatPicturesOf,
@@ -45,9 +37,7 @@ import {
   ghostPicturesOf,
   homeserverRoomOf,
   localpartOf,
-  mediaOf,
   OWNER,
-  readHomeserverRooms,
   SERVER,
   SYNAPSE,
   userOn,
@@ -55,7 +45,7 @@ import {
 } from "./matrix-homeserver";
 import { isBridgeAdded, loginIdsOf } from "./matrix-login";
 import { matrixSend } from "./matrix-send";
-import type { CallNotice, ChatOpenFacts, Network } from "./networks";
+import type { ChatOpenFacts, Network } from "./networks";
 
 // A network bridged on his local homeserver (LINE, Instagram, Messenger: docs/use/bridges.md), read from Life's own archive. The
 // homeserver keeps every event, a deleted message's text included (`redaction_retention_period: null`): the buffer the
@@ -505,237 +495,6 @@ export function versionOf(
     return original ? { content, deleted: false, original } : undefined;
   }
   return { content, deleted: false, original: e };
-}
-
-/**
- * A version the readers take (alias `m`), given the homeserver's rooms: not what the bridge backfilled from before a
- * cutover (a version of its own room written after it, about a time before it: that time belongs to an earlier import),
- * except an export row, whose import chose it (`EXPORT_ROW`).
- */
-export const asReadOf = (rooms: readonly string[]) =>
-  `(${EXPORT_ROW} or not (m.chat in (select value from json_each('${JSON.stringify(rooms).replaceAll("'", "''")}'))
-      and exists (select 1 from cutover c where m.at < c.at and m.seenAt >= c.at)))`;
-
-const collectNotice =
-  (
-    bridge: Network["name"],
-    callOf: Network["callOf"],
-    notices: Map<string, CallNotice>,
-    withFiles: boolean
-  ) =>
-  (r: Row & { files?: string | null; type: string }) => {
-    const call = r.type.toLowerCase().includes("notice")
-      ? callOf?.(r.text)
-      : undefined;
-    if (call) {
-      notices.set(archivedMessageId(bridge, r.chat, r.id), call);
-    }
-    return {
-      files: withFiles ? bridgeFiles(r.files ?? null, bridge) : [],
-    };
-  };
-
-/** The network's messages since `since`, from its archive, oldest first (the latest versions `asReadOf` takes), its calls as phone calls. */
-export function readBridged(
-  { callOf, name: bridge }: Network,
-  since: Date,
-  before?: Date,
-  { archive = ARCHIVE, synapse = SYNAPSE } = {}
-): SourceEvent[] {
-  const notices = new Map<string, CallNotice>();
-  const within = isWithin(since, before);
-  const context = callOf ? CALL_CONTEXT : 0;
-  const edge = since.getTime() - context;
-  const history = asReadOf(readHomeserverRooms(synapse));
-  const isNotice = "instr(lower(m.type), 'notice') > 0";
-  const db = openReadOnly(archiveDb(bridge, archive));
-  const read = (
-    from: Date,
-    to: Date | undefined,
-    condition: string,
-    withFiles: boolean
-  ) =>
-    readArchived<Row & { files: string | null; type: string }>(
-      bridge,
-      `${LATEST_VERSIONS} and ${history} ${condition}`,
-      from,
-      {
-        archive: db,
-        before: to,
-        more: collectNotice(bridge, callOf, notices, withFiles),
-        sender: (s) => s,
-      }
-    );
-  try {
-    return db.transaction(() => {
-      const bounds = `m.at >= '${since.toISOString()}' ${before ? `and m.at < '${before.toISOString()}'` : ""}`;
-      const events = read(
-        new Date(edge),
-        before && new Date(before.getTime() + context),
-        callOf ? `and (${isNotice} or (${bounds}))` : "",
-        true
-      );
-      if (!notices.size) {
-        return events.filter(within);
-      }
-      const earlier = earlierCallNotices(
-        events,
-        notices,
-        within,
-        edge,
-        (from, to, chats) =>
-          read(
-            from,
-            to,
-            `and ${isNotice} and m.chat in (select value from json_each('${JSON.stringify(chats).replaceAll("'", "''")}'))`,
-            false
-          )
-      );
-      return withCalls([...earlier, ...events], notices).filter(within);
-    })();
-  } finally {
-    db.close();
-  }
-}
-
-function bridgeFiles(files: string | null, bridge: string) {
-  return (
-    JSON.parse(files ?? "[]") as {
-      fileName?: string;
-      id: string;
-      mimeType?: string;
-      path?: string;
-    }[]
-  ).map((f) =>
-    sourceFile({
-      mime: f.mimeType,
-      name: f.fileName,
-      // An imported file has its copy's path; the bridge's are in the homeserver's media.
-      path: f.path ?? mediaOf(f.id),
-      ref: `${bridge}:${f.id}`,
-    })
-  );
-}
-
-const NOTICE = "type like '%notice%'";
-/** Upper bound on a call's length, so a poll never scans unbounded history. */
-const MAX_CALL = 2 * DAY;
-
-/** When the call a notice says ended: an end notice at its own time, a whole call (LINE) its length after. */
-const callEndOf = (call: CallNotice | undefined, at: number) => {
-  if (call?.ends) {
-    return at;
-  }
-  return call?.seconds ? at + call.seconds * SECOND : undefined;
-};
-
-/**
- * Bridged calls ending inside `[since, through]` (a long call's start before `since` included), with their notices and a
- * day of context in those chats. The notices that end a call are scanned from `MAX_CALL` back; the latest-version and
- * cutover rules apply to them as to their context.
- */
-export function readEndedBridgedCalls(
-  { callOf, name: bridge }: Network,
-  since: Date,
-  through: Date,
-  archive = ARCHIVE,
-  synapse = SYNAPSE
-): SourceEvent[] {
-  if (!callOf) {
-    return [];
-  }
-  const file = archiveDb(bridge, archive);
-  if (!existsSync(file)) {
-    return [];
-  }
-  const contextStart = since.getTime() - DAY;
-  const sinceIso = since.toISOString();
-  const throughIso = through.toISOString();
-  let earliest = contextStart;
-  const chats = new Set<string>();
-  const versions: number[] = [];
-  const db = openReadOnly(file);
-  try {
-    return db.transaction(() => {
-      const candidates = db.query<
-        { at: string; chat: string; text: string; version: number },
-        [string, string]
-      >(
-        `select rowid as version, at, chat, text from messages where ${NOTICE} and at between ?1 and ?2`
-      );
-      const scanFrom = new Date(since.getTime() - MAX_CALL).toISOString();
-      for (const row of candidates.iterate(scanFrom, throughIso)) {
-        const start = Date.parse(row.at);
-        const end = callEndOf(callOf(row.text), start);
-        if (
-          end !== undefined &&
-          end >= since.getTime() &&
-          end <= through.getTime()
-        ) {
-          earliest = Math.min(earliest, start);
-          chats.add(row.chat);
-          versions.push(row.version);
-        }
-      }
-      if (!versions.length) {
-        return [];
-      }
-      const notices = new Map<string, CallNotice>();
-      const history = asReadOf(readHomeserverRooms(synapse));
-      const read = (
-        from: Date,
-        to: Date | undefined,
-        condition: string,
-        bindings: string[]
-      ) =>
-        readArchived<Row & { type: string }>(
-          bridge,
-          `select id, chat, chatName, sender, fromMe, at, type, deleted,
-             case when ${NOTICE} then text else '' end as text
-           from (${LATEST_VERSIONS} ${condition} and ${history})`,
-          from,
-          {
-            archive: db,
-            before: to,
-            bindings,
-            more: collectNotice(bridge, callOf, notices, false),
-            sender: (s) => s,
-          }
-        );
-      const events = read(
-        new Date(earliest),
-        undefined,
-        `and m.rowid in (select value from json_each(?2)
-          union all select rowid from messages where chat in (select value from json_each(?3))
-            and at between ?4 and ?5)`,
-        [
-          JSON.stringify(versions),
-          JSON.stringify([...chats]),
-          new Date(contextStart).toISOString(),
-          throughIso,
-        ]
-      );
-      if (!notices.size) {
-        return [];
-      }
-      const earlier = earlierCallNotices(
-        events,
-        notices,
-        (e) => e.at >= sinceIso && e.at <= throughIso,
-        contextStart,
-        (from, to, chatList) =>
-          read(
-            from,
-            to,
-            `and m.${NOTICE} and m.chat in (select value from json_each(?2)) and m.at <= ?3`,
-            [JSON.stringify(chatList), throughIso]
-          )
-      );
-      return withCalls([...earlier, ...events], notices);
-    })();
-  } finally {
-    db.close();
-  }
 }
 
 /** A bridged network as a source: its archive's copy, its reading and newest. */
