@@ -24,7 +24,7 @@ public struct PhoneChange: Codable, Sendable, Equatable {
     public enum Key: String, Codable, Sendable {
         case location = "location", notifications = "notifications", microphone = "microphone"
         case bluetooth = "bluetooth", appleHealth = "apple_health"
-        case appearance = "appearance", dictation = "dictation", faceIDBeforeSend = "face_id_before_send"
+        case appearance = "appearance", dictation = "dictation"
         case halo = "halo", openAppReminder = "open_app_reminder", pendantBatteryWarning = "pendant_battery_warning"
         case pendantStorageWarning = "pendant_storage_warning"
         case transcription = "transcription", threadLayout = "thread_layout"

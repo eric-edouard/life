@@ -33,9 +33,9 @@ struct LiveSettingsBlock: View {
     @Environment(\.scenePhase) private var scenePhase
     @Bindable private var settings = Settings.shared
 
-    private static let all: [SettingsKey] = [.needs, .faceid, .appear, .dictation, .pendant, .allows, .help]
-    /// The switches and values that share one box ("Sending", and the halo's).
-    private static let boxed: [SettingsKey] = [.faceid, .appear, .aura]
+    private static let all: [SettingsKey] = [.needs, .appear, .dictation, .pendant, .allows, .help]
+    /// The switches and values that share one box ("Look": the appearance and the halo's).
+    private static let boxed: [SettingsKey] = [.appear, .aura]
 
     private var shown: [SettingsKey] { keys ?? Self.all }
 
@@ -69,7 +69,7 @@ struct LiveSettingsBlock: View {
     @ViewBuilder private func group(_ group: Part) -> some View {
         switch group {
         case .box:
-            section("Sending") {
+            section("Look") {
                 SettingsBlock {
                     ForEach(shown.filter(Self.boxed.contains), id: \.self) { key in boxRow(key) }
                     if let offer {
@@ -95,7 +95,7 @@ struct LiveSettingsBlock: View {
         case .key(.diagnostics): DiagnosticsView()
         case .key(.backup): BackupView()
         case .key(.pair): PairingCard()
-        case .key(.faceid), .key(.appear), .key(.aura): EmptyView()  // boxed: drawn in `.box`
+        case .key(.appear), .key(.aura): EmptyView()  // boxed: drawn in `.box`
         }
     }
 
@@ -119,7 +119,6 @@ struct LiveSettingsBlock: View {
 
     @ViewBuilder private func boxRow(_ key: SettingsKey) -> some View {
         switch key {
-        case .faceid: FaceIDRow()
         case .appear: AppearanceRow()
         default: AuraBlock()
         }

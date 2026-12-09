@@ -110,10 +110,9 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   them on Drop, unticks them on `matter-reopened`
 - `change_appointment` (his token: Remove, Undo); `change_setting` (his monthly amount and the edge's look; his token
   or the main session; and, the main session only, his phone settings (`PHONE_SETTINGS`): thread
-  layout, appearance, Face ID before send, the halo, dictation, transcription and the pendant's reminder and warnings, on
-  his words, carried by Ask Life's answer and set by his phone on receipt, never on spoken words). A
-  security setting (Face ID before send) is turned down only with his Face ID on the phone, as a send asks it; turned up,
-  at once
+  layout, appearance, the halo, dictation, transcription and the pendant's reminder and warnings, on
+  his words, carried by Ask Life's answer and set by his phone on receipt, never on spoken words). No
+  phone setting gates a send
 - `ask_main_session` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
   that matter's worker); his complaint reaches the caretaker only this way
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session at the door on his words; preview,

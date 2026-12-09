@@ -291,9 +291,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         defer { awake.end() }
         let result: (word: String, line: String)
         if let found, let decision, let answer,
-            let answering = DecisionNotification.answer(
-                response.actionIdentifier, typed: typed, to: decision, in: request.content.categoryIdentifier,
-                asksFaceID: AppGroup.asksFaceIDToSend)
+            let answering = DecisionNotification.answer(response.actionIdentifier, typed: typed, to: decision)
         {
             result = await answer(decision, answering, found.life)
         } else {

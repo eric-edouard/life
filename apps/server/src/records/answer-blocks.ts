@@ -132,9 +132,9 @@ export const BLOCKS = {
           .optional(),
       })
       .strict(),
-    example: { keys: ["faceid"] },
+    example: { keys: ["appear"] },
     guide:
-      'Life\'s settings: optional `keys`: `faceid`, `pair`, or `aura`, the halo settings, every value of the edge as sliders he saves, when he asks for the halo or aura settings; optional `offer`, `{key, label}`: one setting offered as a switch, only at the moment it helps, like after his third Later for one person "Keep Sam quiet until Monday?"; each setting is offered once',
+      'Life\'s settings: optional `keys`: `appear`, `pair`, or `aura`, the halo settings, every value of the edge as sliders he saves, when he asks for the halo or aura settings; optional `offer`, `{key, label}`: one setting offered as a switch, only at the moment it helps, like after his third Later for one person "Keep Sam quiet until Monday?"; each setting is offered once',
     since: 1,
   },
   /** Values in rows, each checked against `from`; `total`, the sum of the last column. */

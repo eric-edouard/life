@@ -13,8 +13,6 @@ nonisolated enum AppGroup {
     /// UserDefaults is thread-safe; the SDK just doesn't mark it Sendable.
     nonisolated(unsafe) static let defaults = UserDefaults(suiteName: id) ?? .standard
 
-    static var asksFaceIDToSend: Bool { defaults.bool(forKey: Key.asksFaceIDToSend) }
-
     /// An event another process of the app recorded (the notification extension's: ids, states and counts only), as it
     /// happened; the app sends it on at its next start in the foreground (`takeKeptEvents`, in `LifeApp`).
     struct KeptEvent: Codable {
@@ -52,8 +50,6 @@ nonisolated enum AppGroup {
         static let recordingGlance = "recordingGlance"
         /// The Watch face's note (`FaceNote`).
         static let faceNote = "faceNote"
-        /// His setting: Send from a notification waits for Face ID (off: the phone or Watch unlocked is enough).
-        static let asksFaceIDToSend = "asksFaceIDToSend"
         /// Events the notification extension recorded, waiting for the app (`keep`).
         static let keptEvents = "keptEvents"
     }

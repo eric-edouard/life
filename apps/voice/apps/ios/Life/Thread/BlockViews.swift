@@ -35,10 +35,12 @@ struct BlockView: View {
             PhraseBlock(text: phrase.text, mine: phrase.mine, lang: phrase.lang)
                 .contextMenu { copy([phrase.text]) }
         case .place(let place):
-            let opens = MapsApp.offered { (UIApplication.shared as any InstalledAppProbe).canOpenURL($0.probe) }
-                .compactMap { app in
-                    app.url(for: place).map { url in PlaceBlock.Open(name: app.name) { openURL(url) } }
-                }
+            let opens = MapsApp.offered { app in
+                app.probe.map { (UIApplication.shared as any InstalledAppProbe).canOpenURL($0) } ?? false
+            }
+            .compactMap { app in
+                app.url(for: place).map { url in PlaceBlock.Open(name: app.name) { openURL(url) } }
+            }
             PlaceBlock(name: place.name, address: place.address, opens: opens)
                 .contextMenu {
                     ForEach(opens) { open in Button("Open in \(open.name)", action: open.run) }
