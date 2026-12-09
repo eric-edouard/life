@@ -547,7 +547,10 @@ function readFile(ctx: Ctx, id: string, part: FilePart) {
       const isPart =
         (part === "preview" && row?.type === 7) ||
         (part === "sticker" && row?.type === STICKER) ||
-        (typeof part === "object" && part.file === 0 && row?.type !== 7);
+        (typeof part === "object" &&
+          part.file === 0 &&
+          row?.type !== 7 &&
+          row?.type !== STICKER);
       return row && isPart ? fileOfRow(ctx, row) : undefined;
     },
     undefined
