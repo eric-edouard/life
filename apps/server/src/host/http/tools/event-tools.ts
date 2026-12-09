@@ -1,3 +1,4 @@
+import { SUBSCRIPTION_ID_META_KEY } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { log } from "../../../core/log";
 import {
@@ -8,6 +9,7 @@ import {
 } from "../../../events/events";
 import { MAX_PAGE } from "../../../memory/changes";
 import { listEvents, pollEvents, pollEventsHeld } from "../../event-poll";
+import { StreamParams, streamEvents } from "../../event-stream";
 import {
   agentIn,
   argNamesOf,
@@ -17,8 +19,8 @@ import {
   readerOf,
 } from "../mcp-tool";
 
-// What an agent can wait for, and what happened past its cursor: MCP's Events extension (`events.ts`), by poll, and
-// the same poll as a tool for a client that can't send `events/poll` (a Claude app's mod, ChatGPT).
+// What an agent can wait for, and what happened past its cursor: MCP's Events extension (`events.ts`), by poll or push
+// (`events/stream`), and the same poll as a tool for a client that can't send `events/poll` (a Claude app's mod, ChatGPT).
 
 export const EVENT_TOOLS = [
   connectorTool({
@@ -60,7 +62,7 @@ export const EVENT_TOOLS = [
   }),
 ];
 
-/** Registers the Events extension's `events/list` and `events/poll` on `server`, each poll logged as a call. */
+/** Registers the Events extension's `events/list`, `events/poll` and `events/stream` (push) on `server`, each poll or stream logged as a call. */
 export function registerEvents({ mcp }: LifeServer) {
   mcp.server.registerCapabilities({ extensions: { [EVENTS]: {} } });
   mcp.server.setRequestHandler(
@@ -89,6 +91,34 @@ export function registerEvents({ mcp }: LifeServer) {
         tool: "events/poll",
       });
       return result;
+    }
+  );
+  mcp.server.setRequestHandler(
+    "events/stream",
+    { params: StreamParams.loose() },
+    async (params, ctx) => {
+      const started = performance.now();
+      const auth = ctx.http?.authInfo;
+      const reader = readerOf(auth);
+      const meta = { [SUBSCRIPTION_ID_META_KEY]: ctx.mcpReq.id };
+      const count = await streamEvents(
+        params,
+        agentIn(auth),
+        reader,
+        ctx.mcpReq.signal,
+        auth?.expiresAt === undefined ? undefined : auth.expiresAt * 1000,
+        (method, p) =>
+          ctx.mcpReq.notify({ method, params: { ...p, _meta: meta } })
+      );
+      log("mcp.call", {
+        ...callerOf(auth, reader),
+        args: argNamesOf(params),
+        events: count,
+        ms: Math.round(performance.now() - started),
+        tool: "events/stream",
+      });
+      // The final frame when Life ends the stream (its token's end); a client that went hears nothing.
+      return { _meta: meta, resultType: "complete" };
     }
   );
 }

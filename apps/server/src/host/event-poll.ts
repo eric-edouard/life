@@ -21,7 +21,8 @@ import { MESSAGES_ARRIVED } from "../sources/archived";
 import { CHAT_CHANGED, pollChatChanges } from "./chat-changes";
 import { CHAT_MARKS } from "./chat-marks";
 
-// `events/poll`'s one dispatcher (`pollEvents`), and its held form (`pollEventsHeld`).
+// `events/poll`'s one dispatcher (`pollEvents`), its held form (`pollEventsHeld`) and the signal both it and a push
+// stream (`event-stream.ts`) wait on (`watchEventSignal`).
 
 /** `events/list`: messages and decisions (`eventTypes`), calls, payments and arrivals (`channelEventTypes`). */
 export const listEvents = () => {
@@ -67,7 +68,35 @@ const signalOf = (name: string): string[] => {
   return [];
 };
 
-type Poll = Awaited<ReturnType<typeof pollEvents>>;
+export type Poll = Awaited<ReturnType<typeof pollEvents>>;
+
+/**
+ * Runs `run` each time `name`'s file changes (`signalOf`, `onFileChange`, whose fallback runs it every
+ * `HOLD_REPOLL_MS` and counts a change its watch missed), or every `HOLD_REPOLL_MS` for an event with no file; once at
+ * once either way. Returns its stop. A held poll's and a push stream's one watch.
+ */
+export function watchEventSignal(name: string, run: () => void) {
+  const folders = foldersOf(signalOf(name));
+  if (folders.length === 0) {
+    run();
+    const every = setInterval(run, HOLD_REPOLL_MS);
+    return () => clearInterval(every);
+  }
+  const stops = folders.map((f) =>
+    onFileChange({
+      debounceMs: 20,
+      fallbackMs: HOLD_REPOLL_MS,
+      job: "events/poll",
+      ...f,
+      run,
+    })
+  );
+  return () => {
+    for (const s of stops) {
+      s();
+    }
+  };
+}
 
 /** Whether a poll has news for its caller: any event. */
 const isNewsOf = (r: Poll) => r.hasMore || r.events.length > 0;
@@ -136,31 +165,8 @@ export async function pollEventsHeld(
     const atEnd = () => end(() => reading ?? read());
     const deadline = setTimeout(atEnd, abort.aborted ? 0 : wait);
     abort.addEventListener("abort", atEnd);
-    const folders = foldersOf(signalOf(p.name));
     // Armed before the first read (`onFileChange` arms, then runs), so no change falls between them.
-    const stop =
-      folders.length > 0
-        ? (() => {
-            const stops = folders.map((f) =>
-              onFileChange({
-                debounceMs: 20,
-                fallbackMs: HOLD_REPOLL_MS,
-                job: "events/poll",
-                ...f,
-                run,
-              })
-            );
-            return () => {
-              for (const s of stops) {
-                s();
-              }
-            };
-          })()
-        : (() => {
-            run();
-            const every = setInterval(run, HOLD_REPOLL_MS);
-            return () => clearInterval(every);
-          })();
+    const stop = watchEventSignal(p.name, run);
   });
 }
 

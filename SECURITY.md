@@ -177,7 +177,7 @@ The one list; nothing else leaves. The voice server (`apps/voice`), its own proc
 - With `desk.lifeWork` set (`desk/t3/life-work.ts`, 5 Dec 2026): the main session's brief for a bug he reported or a
   feature he asked of Life (his words, the Ask Life refs, what it knows), the same way to one of his own T3 threads
   and the provider it runs on. Off: unset `desk.lifeWork`.
-- To a paired agent that polls the connector's `call.ended`, `payment.booked`, `stay.arrived` or
+- To a paired agent that polls or streams (`events/stream`, ended with its token) the connector's `call.ended`, `payment.booked`, `stay.arrived` or
   `conversation.recorded` (his yes of 4 Dec 2026; `events/channel-events-poll.ts`, `voiceChannelOf`, `events/event-channels.ts`): the facts
   a desk wake hands, which its reads already give (`fetch`, `read_payments`, `read_places_visited`, `read_day`): a
   call's chat, who was on it, its span and turn refs; a payment's amount, currency, EUR, category and day; an

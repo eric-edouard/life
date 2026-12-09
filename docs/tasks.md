@@ -272,12 +272,17 @@ permission. Each tool's description says what it is for, within 600 characters (
   mark one action-log line naming the app).
 - `correct_memory`, `answer_decision` (a `same-person` merges two people) and `delete_from_memory` are annotated destructive so clients ask first. `change_todo_item` is not (a remove goes to
   Recently Deleted, nothing is lost), so the agent uses it unattended.
-- **Events:** MCP's Events extension (`io.modelcontextprotocol/events`, a draft), by poll: `events/list` names
+- **Events:** MCP's Events extension (`io.modelcontextprotocol/events`, SEP-3415), by poll and push, never webhook: `events/list` names
   `message.received` with the arguments an agent filters on (`person`, `channels`, `chat`, `from_me`, `account`, `is_group`, `text_matches`),
   `events/poll` returns what matched past the agent's cursor: who, where and when, never the text (`events.ts`).
   With `wait` (ms, at most 50 s) Life holds the poll until there is news, its deadline, or the client goes
   (`pollEventsHeld`): re-polled when its event's file changes (the decisions file, the archive's arrival stamp for
   messages, `chat-sync`'s stamp for `chat.changed`), and every 10 s whatever (the only look for channels).
+  Push (`events/stream`, `streamEvents`, his pick of 9 Dec 2026): one long request per subscription, the same reads
+  from the cursor it reached; `notifications/events/active` first (and again on a gap), each event as its signal
+  brings it with a cursor safe to keep, a heartbeat with the cursor every `heartbeatMs` (asked, clamped to 5–50 s;
+  30 s by default) with nothing else sent. It ends when the client goes or its token expires (an hour at most, so an
+  unpaired app hears nothing more); at most 32 streams at once.
   On his Mac, `bun life events wait <event> ['<arguments json>'] [--cursor c]` holds it as the owner, hold after hold,
   until there is news (`waitForEvents`), and prints it: how a session of his outside the desk (a T3 thread's watcher)
   is woken. A read with its own cursor: the desk's agents waiting on the same events wake as before.
