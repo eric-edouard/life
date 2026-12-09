@@ -4,7 +4,7 @@ import { keptReader, readJson, writeJson } from "./files";
 import { LIFE_STATE_DIR } from "./paths";
 import { IMESSAGE_CLI_VERSION } from "./pinned";
 
-// iMessage automation (glossary): what its live test proved on this Mac (`proveAutomation`, `sources/messages-app.ts`,
+// iMessage automation (glossary): what its live test proved on this Mac (`proveAutomation`, `sources/imessage-automation-proof.ts`,
 // on his tap only), and the rows the test made, read here so memory leaves them out by id (`isLifeOutput`). Life's
 // state, not memory: only the test writes it, and his off (`life imessage-automation off`), which keeps `testRows`.
 
