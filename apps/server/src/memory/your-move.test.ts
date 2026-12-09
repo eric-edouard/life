@@ -285,6 +285,30 @@ test("a to-do item open in his list is his move, like his own task", () => {
   expect(card?.lifeLinks).toEqual([{ kind: "matter", ref: item.ref }]);
 });
 
+test("quote-todo-unlinked: a to-do item no matter holds (an owner step) quotes its day unlinked: its key opens nothing", () => {
+  const item = {
+    ...OWN,
+    kind: "todo_item" as const,
+    ref: "entry_000000000002",
+    text: "Return the library books",
+  };
+  const [card] = moves({
+    matters: [],
+    ownerSteps: [
+      {
+        ...MATTER,
+        id: item.ref,
+        name: item.text,
+        openSteps: [item],
+        steps: [item],
+      },
+    ],
+  });
+  expect(card).toMatchObject({ question: item.text, subject: item.ref });
+  expect(card?.context).toEndWith("\n\n*20 Oct*");
+  expect(card?.lifeLinks).toEqual([]);
+});
+
 test("your-move-message-quote-unlinked: a step standing on a message, with no kept line, quotes its source and day, linked to the message", () => {
   const mail = {
     ...OWN,

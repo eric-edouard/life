@@ -393,6 +393,10 @@ export function yourMoveDecisionsOf(
       title: step.text,
     };
     const quote = stepQuoteOf(step, c.people, line);
+    // A to-do item's key opens only the matter holding it (`findRef`): an owner step's, held by none, is not linked.
+    if (matterIds.length === 0 && step.kind === "todo_item") {
+      quote.ref = undefined;
+    }
     return [
       {
         check,
