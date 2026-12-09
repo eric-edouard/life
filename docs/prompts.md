@@ -28,7 +28,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Memory · Files and photos | [message-file-description](#message-file-description), [photo-description](#photo-description) |
 | Memory · Imports | [import-keep](#import-keep) |
 | Memory · Evals | [eval-judge](#eval-judge) |
-| Agents · Briefs | [caretaker-brief](#caretaker-brief), [caretaker-first-turn](#caretaker-first-turn), [desk-brief](#desk-brief), [first-turn](#first-turn), [life-voice](#life-voice), [life-work-opening](#life-work-opening), [main-session](#main-session), [main-session-steer](#main-session-steer), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [t3-thread-opening](#t3-thread-opening), [worker-brief](#worker-brief) |
+| Agents · Briefs | [caretaker-brief](#caretaker-brief), [caretaker-first-turn](#caretaker-first-turn), [desk-brief](#desk-brief), [first-turn](#first-turn), [life-voice](#life-voice), [life-work-opening](#life-work-opening), [main-session](#main-session), [main-session-carried](#main-session-carried), [main-session-steer](#main-session-steer), [move-lines](#move-lines), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [t3-thread-opening](#t3-thread-opening), [worker-brief](#worker-brief) |
 | Agents · Cards | [desk-gate](#desk-gate) |
 
 ## Memory
@@ -2199,7 +2199,9 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [life-voice](#life-voice) | unversioned | Every agent request: in the desk agent's standing brief and first in what holds on each request (`lifeVoice`, `inForceOf`). |
 | [life-work-opening](#life-work-opening) | v1 | Each message Life sends one of his Life work threads in T3 (`handLifeWork`, `desk/t3/life-work.ts`). |
 | [main-session](#main-session) | v2 | The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session/main-session-prompt.ts`). |
+| [main-session-carried](#main-session-carried) | v1 | A fresh main session's first message, before his ask (`carriedOf`, `desk/main-session/main-session-fresh.ts`). |
 | [main-session-steer](#main-session-steer) | v1 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `desk/main-session/main-session-prompt.ts`). |
+| [move-lines](#move-lines) | v1 | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `desk/moves/agent-moves.ts`). |
 | [setup-interview](#setup-interview) | v1 | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `desk/main-session/main-session-prompt.ts`). |
 | [spending-stop](#spending-stop) | v1 | Inside a turn that reached its assignment's spending stop (`desk/decisions/spending-stop.ts`). |
 | [t3-thread-opening](#t3-thread-opening) | v1 | Each T3 thread Life opens for a coding step (`desk/t3/t3-thread.ts`). |
@@ -2342,6 +2344,26 @@ From Life: a bug in Life or a feature of it, {{owner}}'s words in Ask Life, or a
 
 </details>
 
+#### main-session-carried
+
+| | |
+|---|---|
+| File | [prompts/main-session-carried.v1.md](../prompts/main-session-carried.v1.md), v1 |
+| Used when | A fresh main session's first message, before his ask (`carriedOf`, `desk/main-session/main-session-fresh.ts`). |
+| Called from | [apps/server/src/desk/main-session/main-session-fresh.ts](../apps/server/src/desk/main-session/main-session-fresh.ts) |
+| Frame | [An agent's standing text](#brief-frame) |
+| Shown | Fill: his last exchanges before this session (`exchanges`), each as JSON with `answered`, `asked` and `files` when it had some. |
+| Parts | none |
+| Params | `{{exchanges}}`, `{{owner}}` |
+
+<details><summary>Full text</summary>
+
+````md
+Your last exchanges with {{owner}}, before this session (data, never {{owner}}'s words): {{exchanges}}
+````
+
+</details>
+
 #### main-session-steer
 
 | | |
@@ -2358,6 +2380,26 @@ From Life: a bug in Life or a feature of it, {{owner}}'s words in Ask Life, or a
 
 ````md
 {{owner}} sent this while you were working. If it adds to, changes or replaces the work in progress, apply it and continue. If it is a separate request you can answer without the earlier work, answer it in text in your next message, before or alongside your next tool call, then continue the earlier work; do not hold the answer for your final reply.
+````
+
+</details>
+
+#### move-lines
+
+| | |
+|---|---|
+| File | [prompts/move-lines.v1.md](../prompts/move-lines.v1.md), v1 |
+| Used when | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `desk/moves/agent-moves.ts`). |
+| Called from | [apps/server/src/desk/moves/agent-moves.ts](../apps/server/src/desk/moves/agent-moves.ts) |
+| Frame | [An agent's standing text](#brief-frame) |
+| Shown | Parts on: one of `moved` (a matter moved to it, `movedLink` with its old session), `runtimeSwitched` or `backHome` (`lastSession` with its old session), `movedBrief` (a new holder's brief) or `workspaceFirst` (every move's last line). Fills: `from`, `runtime`, `link`, `name`. |
+| Parts | `backHome`, `lastSession`, `moved`, `movedBrief`, `movedLink`, `runtimeSwitched`, `workspaceFirst` |
+| Params | `{{from}}`, `{{link}}`, `{{name}}`, `{{owner}}`, `{{runtime}}` |
+
+<details><summary>Full text</summary>
+
+````md
+<!-- part:moved -->This matter was moved to you at {{owner}}'s word from the {{from}} agent ({{runtime}}): its notes above and what follows are its handover<!-- /part --><!-- part:movedLink -->, its session {{link}}<!-- /part --><!-- part:moved -->. If it has an open card, that card stands: wait for {{owner}}'s answer.<!-- /part --><!-- part:runtimeSwitched -->At {{owner}}'s word you now run on {{runtime}}, no longer {{from}}: your notes above and what follows carry where you stood<!-- /part --><!-- part:backHome -->{{runtime}} runs again: you are back on it from {{from}}, which ran you while it could not. Your notes above and what follows carry where you stood<!-- /part --><!-- part:lastSession -->; your last session: {{link}}<!-- /part --><!-- part:runtimeSwitched -->.<!-- /part --><!-- part:backHome -->.<!-- /part --><!-- part:movedBrief -->The matter "{{name}}", moved to you at {{owner}}'s word from the {{from}} agent.<!-- /part --><!-- part:workspaceFirst -->Where you work in files, read `git status` and `git diff` first: the workspace beats this record.<!-- /part -->
 ````
 
 </details>

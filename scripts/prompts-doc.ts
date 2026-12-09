@@ -143,6 +143,13 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session/main-session-prompt.ts`).",
   },
+  "main-session-carried": {
+    frame: "brief",
+    input:
+      "Fill: his last exchanges before this session (`exchanges`), each as JSON with `answered`, `asked` and `files` when it had some.",
+    subgroup: "Briefs",
+    when: "A fresh main session's first message, before his ask (`carriedOf`, `desk/main-session/main-session-fresh.ts`).",
+  },
   "main-session-steer": {
     frame: "brief",
     input: "After it, his new message.",
@@ -274,6 +281,13 @@ export const CATALOG: Record<string, Entry> = {
       "Input: the `day`, `lines` of unnamed voices, `calls`, `messages`, candidate `people`, the `place`, the `voices`.",
     subgroup: "Night reading",
     when: "While `voiceNaming` is on: by day by the watcher (`nameVoicesOnArrival`), and at night inside `conversation summaries`.",
+  },
+  "move-lines": {
+    frame: "brief",
+    input:
+      "Parts on: one of `moved` (a matter moved to it, `movedLink` with its old session), `runtimeSwitched` or `backHome` (`lastSession` with its old session), `movedBrief` (a new holder's brief) or `workspaceFirst` (every move's last line). Fills: `from`, `runtime`, `link`, `name`.",
+    subgroup: "Briefs",
+    when: "An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `desk/moves/agent-moves.ts`).",
   },
   "message-file-description": {
     input:

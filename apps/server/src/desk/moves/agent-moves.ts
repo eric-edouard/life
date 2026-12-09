@@ -36,6 +36,7 @@ import { isAwaitingHisWord } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/who";
 import { dayNow } from "../../memory/zones";
+import { briefText } from "../../models/prompt-parts";
 import {
   type AgentChange,
   hasFixedSubject,
@@ -237,7 +238,7 @@ function commitMatterMove(
     const to =
       m.to_agent ??
       insertAgent(db, {
-        brief: `The matter "${name}", moved to you at his word from the ${shortNameOf(from)} agent.`,
+        brief: moveLineOf("movedBrief", { from: shortNameOf(from), name }),
         folder: from.folder,
         name,
         runtime: m.to_runtime ?? "",
@@ -712,9 +713,21 @@ function moveDeltaOf(desk: Desk, m: MoveRow, s: AssignmentRow, to: AgentRow) {
     : Promise.resolve([]);
 }
 
-/** Every move's and return's last line: where it works in files, what is there beats what it was told (Cindy's handoff). */
-const WORKSPACE_FIRST =
-  "Where you work in files, read `git status` and `git diff` first: the workspace beats this record.";
+/**
+ * One line an agent is told of a move (`prompts/move-lines.v1.md`): its part, `link` (a session's) joined when there is
+ * one through `linkPart`. Every move's and return's last line is `workspaceFirst`: where it works in files, what is there
+ * beats what it was told (Cindy's handoff).
+ */
+const moveLineOf = (
+  part: string,
+  fills: Record<string, string>,
+  link?: string | null,
+  linkPart = "lastSession"
+) =>
+  briefText("move-lines.v1", link ? [part, linkPart] : [part], {
+    ...fills,
+    ...(link ? { link } : {}),
+  });
 
 /**
  * What agent `to`'s first turn back on its home runtime after the fallback is told (`returnFromFallbacks`): which
@@ -731,7 +744,14 @@ async function returnedLinesOf(desk: Desk, s: AssignmentRow, to: AgentRow) {
     ...(parked.runtime === to.runtime
       ? []
       : [
-          `${runtimeWordOf(to.runtime)} runs again: you are back on it from ${runtimeWordOf(parked.runtime)}, which ran you while it could not. Your notes above and what follows carry where you stood${parked.link ? `; your last session: ${parked.link}` : ""}.`,
+          moveLineOf(
+            "backHome",
+            {
+              from: runtimeWordOf(parked.runtime),
+              runtime: runtimeWordOf(to.runtime),
+            },
+            parked.link
+          ),
         ]),
     ...(await deltaOf(
       desk,
@@ -744,7 +764,7 @@ async function returnedLinesOf(desk: Desk, s: AssignmentRow, to: AgentRow) {
       s,
       to
     )),
-    WORKSPACE_FIRST,
+    moveLineOf("workspaceFirst", {}),
   ];
 }
 
@@ -765,7 +785,23 @@ export async function movedLinesOf(
     return [];
   }
   const line = m.assignment_id
-    ? `This matter was moved to you at his word from the ${shortNameOf(from)} agent (${runtimeWordOf(from.runtime)}): its notes above and what follows are its handover${from.link ? `, its session ${from.link}` : ""}. If it has an open card, that card stands: wait for his answer. Else ask your plan first.`
-    : `At his word you now run on ${runtimeWordOf(m.to_runtime ?? "")}, no longer ${runtimeWordOf(m.from_runtime ?? "")}: your notes above and what follows carry where you stood${m.from_link ? `; your last session: ${m.from_link}` : ""}.`;
-  return [line, ...(await moveDeltaOf(desk, m, s, to)), WORKSPACE_FIRST];
+    ? moveLineOf(
+        "moved",
+        { from: shortNameOf(from), runtime: runtimeWordOf(from.runtime) },
+        from.link,
+        "movedLink"
+      )
+    : moveLineOf(
+        "runtimeSwitched",
+        {
+          from: runtimeWordOf(m.from_runtime ?? ""),
+          runtime: runtimeWordOf(m.to_runtime ?? ""),
+        },
+        m.from_link
+      );
+  return [
+    line,
+    ...(await moveDeltaOf(desk, m, s, to)),
+    moveLineOf("workspaceFirst", {}),
+  ];
 }
