@@ -59,7 +59,8 @@ extension ActionState where Proof == ActionProof {
             break
         }
         let delivery = DraftDelivery(self)
-        let failed: String? = if case .failed(let failure, _) = self { failure.line(sends: true, checking: channel) } else { nil }
+        let failed: String? =
+            if case .failed(let failure, _) = self { failure.line(sends: true, checking: channel) } else { nil }
         switch delivery {
         case .sent: return (delivery.word, sentLine)
         case .mayHaveGone: return (delivery.word, failed ?? "Open Life to check \(title) before trying again.")

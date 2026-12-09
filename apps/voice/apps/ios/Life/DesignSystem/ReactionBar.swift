@@ -104,8 +104,9 @@ struct EmojiKeyboard: UIViewRepresentable {
         func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString text: String)
             -> Bool
         {
-            if let emoji = text.first, emoji.unicodeScalars.first?.properties.isEmojiPresentation == true
-                || emoji.unicodeScalars.count > 1
+            if let emoji = text.first,
+                emoji.unicodeScalars.first?.properties.isEmojiPresentation == true
+                    || emoji.unicodeScalars.count > 1
             {
                 picked(String(emoji))
                 resignFirstResponder()

@@ -100,7 +100,11 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
 
 @Test func aPageDecodesWhatItsChatTakesAndItsOpenCard() throws {
     let page = try read(ChatPage.self, "read_chat_page_draft")
-    #expect(page.chat.takes == ChatTakes(file: true, mentions: false, reaction: .only(["👍", "❤️"]), reply: true, typing: false, readReceipts: false))
+    #expect(
+        page.chat.takes
+            == ChatTakes(
+                file: true, mentions: false, reaction: .only(["👍", "❤️"]), reply: true, typing: false,
+                readReceipts: false))
     #expect(page.draft?.bubbles == ["Perfect, see you there"] && page.draft?.by == .agent)
     #expect(page.draft?.onMessage == "whatsapp:33600000001@s.whatsapp.net/2")
     // Its answers and matter come with it: drawn with no `read_thread` (a cold launch, a remainder card).

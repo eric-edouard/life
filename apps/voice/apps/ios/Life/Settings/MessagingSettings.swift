@@ -46,8 +46,12 @@ struct MessagingSettings: View {
             ForEach(held, id: \.source) { network($0) }
         } else if life.isOutOfReach {
             // Nothing read yet: the notice above says why, this what waits on it.
-            Text(life.isOffline ? "Each network’s choices show when you’re online" : "Each network’s choices show when your computer answers")
-                .font(.line).foregroundStyle(Palette.muted).padding(.horizontal, Metrics.Spacing.l)
+            Text(
+                life.isOffline
+                    ? "Each network’s choices show when you’re online"
+                    : "Each network’s choices show when your computer answers"
+            )
+            .font(.line).foregroundStyle(Palette.muted).padding(.horizontal, Metrics.Spacing.l)
         } else if case .failed(let why) = list.read.phase {
             Text("Life couldn’t read your networks: \(why)").font(.line).foregroundStyle(Palette.muted)
                 .padding(.horizontal, Metrics.Spacing.l)

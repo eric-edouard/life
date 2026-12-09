@@ -22,7 +22,9 @@ public struct DecisionNotification: Sendable, Equatable {
 
     /// What the notification's `userInfo` keeps beside the pairing stamp: the card, or a chat-draft card's ids alone.
     public var kept: [String: String] {
-        draftReady.map { [DraftReadyNotification.keptKey: DraftReadyNotification.keptText($0)] } ?? [Self.userInfoKey: card]
+        draftReady.map { [DraftReadyNotification.keptKey: DraftReadyNotification.keptText($0)] } ?? [
+            Self.userInfoKey: card
+        ]
     }
 
     static let titleLimit = 40
@@ -70,7 +72,8 @@ public struct DecisionNotification: Sendable, Equatable {
         let thread = decision.matter?.id ?? "life-decisions"
         if let draft = decision.draft, case let words = DraftReadyNotification.words(of: draft), !words.isEmpty {
             return DecisionNotification(
-                title: DraftReadyNotification.title(to: draft.to), subtitle: "", body: DraftReadyNotification.body(words),
+                title: DraftReadyNotification.title(to: draft.to), subtitle: "",
+                body: DraftReadyNotification.body(words),
                 thread: thread, card: card, category: category,
                 draftReady: .init(digest: DraftReadyNotification.digest(of: words)))
         }

@@ -39,7 +39,8 @@ private func inboxCard(_ ref: String) throws -> Decision {
 @MainActor @Test func editAsIsChangesBubblesInOneCall() {
     let asks = ThreadAsks(cache: nil)
     asks.beginDraftEdit(
-        .init(ref: "dec_1", title: "Reply", matter: nil, kind: .byHand(original: ["Hi Mai", "On my way", "5 min", "ok"])))
+        .init(
+            ref: "dec_1", title: "Reply", matter: nil, kind: .byHand(original: ["Hi Mai", "On my way", "5 min", "ok"])))
     #expect(asks.draftEditRows() == ["Hi Mai", "On my way", "5 min"])
     #expect(asks.draftEditWords() == "ok")
     asks.setDraftEditRow(0, "Hi Mai!")
@@ -88,6 +89,7 @@ private func inboxCard(_ ref: String) throws -> Decision {
     old["request"] = ["ref": "z", "options": [String](), "edit": "See you at 9"]
     entries.insert(old, at: 1)
     object["entries"] = entries
-    cache.store(String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self), key: "queued_answers")
+    cache.store(
+        String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self), key: "queued_answers")
     #expect(ThreadAsks(cache: cache).queued.entries.map(\.request.ref) == ["a", "b"])
 }

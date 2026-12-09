@@ -375,7 +375,9 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     await store.list.refresh()
     let row = try #require(store.list.rows.first)
     #expect(await store.list.mark(row, .read))
-    #expect(life.chatActs.withLock { $0.last } == ChatAct(chat: ben, act: .read, message: try #require(row.lastIncoming?.id)))
+    #expect(
+        life.chatActs.withLock { $0.last }
+            == ChatAct(chat: ben, act: .read, message: try #require(row.lastIncoming?.id)))
 
     // A merged page: Telegram's chat takes no receipt, so WhatsApp's alone goes.
     life.chatActs.withLock { $0 = [] }

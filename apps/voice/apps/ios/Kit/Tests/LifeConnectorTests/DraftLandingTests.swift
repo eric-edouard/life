@@ -21,7 +21,9 @@ import Testing
     guard case .resolving = found.state else { Issue.record("not resolving first"); return }
     read.give(.success("chat:whatsapp|mai"))
     await settle()
-    guard case .landed("chat:whatsapp|mai") = found.state else { Issue.record("\(String(describing: found.state))"); return }
+    guard case .landed("chat:whatsapp|mai") = found.state else {
+        Issue.record("\(String(describing: found.state))"); return
+    }
     #expect(clock.slept.withLock { $0 } == [.seconds(15)])
 
     let gone = landing(read, clock, reach)
@@ -37,7 +39,9 @@ import Testing
     reach.why = "Your Mac isn't answering"
     let resolver = landing(read, clock, reach)
     await settle()
-    guard case .outOfReach(why: "Your Mac isn't answering") = resolver.state else { Issue.record("\(String(describing: resolver.state))"); return }
+    guard case .outOfReach(why: "Your Mac isn't answering") = resolver.state else {
+        Issue.record("\(String(describing: resolver.state))"); return
+    }
     #expect(read.calls == 0)
     resolver.noteReach()  // still out of reach: nothing
     #expect(read.calls == 0)
@@ -57,7 +61,9 @@ import Testing
     reach.why = "You're offline"
     read.give(.failure(MCPError.offline))
     await settle()
-    guard case .outOfReach(why: "You're offline") = resolver.state else { Issue.record("\(String(describing: resolver.state))"); return }
+    guard case .outOfReach(why: "You're offline") = resolver.state else {
+        Issue.record("\(String(describing: resolver.state))"); return
+    }
     reach.why = nil
     resolver.noteReach()
     await settle()
@@ -77,7 +83,9 @@ import Testing
     await settle()
     read.give(.failure(MCPError.unreachable))  // earlier reads were good: the seam still says nil, and never changes
     await settle()
-    guard case .outOfReach(why: MCPError.unreachable.reason) = resolver.state else { Issue.record("\(String(describing: resolver.state))"); return }
+    guard case .outOfReach(why: MCPError.unreachable.reason) = resolver.state else {
+        Issue.record("\(String(describing: resolver.state))"); return
+    }
     #expect(read.calls == 1)
     clock.advance()  // no change of the seam comes: 15 s on, it reads again
     await settle()
@@ -94,7 +102,9 @@ import Testing
     reach.why = "Your Mac isn't answering"
     clock.advance()
     await settle()
-    guard case .outOfReach(why: "Your Mac isn't answering") = resolver.state else { Issue.record("\(String(describing: resolver.state))"); return }
+    guard case .outOfReach(why: "Your Mac isn't answering") = resolver.state else {
+        Issue.record("\(String(describing: resolver.state))"); return
+    }
 }
 
 @MainActor @Test func aFailedReadInReachEndsWithItsReason() async {
@@ -140,5 +150,6 @@ import Testing
     await settle()
     read.give(.success(nil))
     await settle()
-    #expect(gone.end(isCard: true) == .to(.card) && gone.end(isCard: false) == .list(line: DraftReadyNotification.handled))
+    #expect(
+        gone.end(isCard: true) == .to(.card) && gone.end(isCard: false) == .list(line: DraftReadyNotification.handled))
 }

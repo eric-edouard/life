@@ -48,7 +48,9 @@ struct ChatPage: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
             .chatPageHead(head, pictures: headPictures)
-            .safeAreaBar(edge: .bottom, spacing: 0) { ChatComposer(target: presentation.target, isMenuOpen: focus != nil) }
+            .safeAreaBar(edge: .bottom, spacing: 0) {
+                ChatComposer(target: presentation.target, isMenuOpen: focus != nil)
+            }
             .task {
                 // Back from Life, or back from another page of this chat: the store is still open.
                 guard !didOpen || !page.isOpen else { return }
@@ -586,7 +588,8 @@ private struct MessageRow: View {
     }
 
     private static func languageName(_ language: Locale.Language) -> String {
-        language.languageCode.flatMap { Locale.current.localizedString(forLanguageCode: $0.identifier) } ?? "This language"
+        language.languageCode.flatMap { Locale.current.localizedString(forLanguageCode: $0.identifier) }
+            ?? "This language"
     }
 
     private var isSentAdding: Bool { if case .adding(_, isSent: true) = reacting { true } else { false } }

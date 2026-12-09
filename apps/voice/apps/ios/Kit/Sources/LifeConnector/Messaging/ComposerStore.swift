@@ -47,7 +47,11 @@ public final class ComposerStore<Attachment: Equatable> {
         public var text: String {
             get { bubbles.last?.words ?? "" }
             set {
-                if bubbles.isEmpty { bubbles = [ComposerBubble(words: newValue)] } else { bubbles[bubbles.count - 1].words = newValue }
+                if bubbles.isEmpty {
+                    bubbles = [ComposerBubble(words: newValue)]
+                } else {
+                    bubbles[bubbles.count - 1].words = newValue
+                }
             }
         }
 

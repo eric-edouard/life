@@ -357,13 +357,17 @@
             }
             let answer: Any
             if let messaging {
-                answer = messaging.keys.map { ["default": [String: Bool](), "key": "messaging.\($0)", "value": signals[$0] ?? [:]] }
+                answer = messaging.keys.map {
+                    ["default": [String: Bool](), "key": "messaging.\($0)", "value": signals[$0] ?? [:]]
+                }
             } else {
                 var marks = Self.object(fixture("wire/life/change_chat_marks_source.json", in: held)) ?? [:]
                 marks["marks"] = (scopes ?? []).map { ["scope": $0, "notify": level.map { $0 as Any } ?? NSNull()] }
                 answer = marks
             }
-            return (String(decoding: (try? JSONSerialization.data(withJSONObject: answer)) ?? Data(), as: UTF8.self), false)
+            return (
+                String(decoding: (try? JSONSerialization.data(withJSONObject: answer)) ?? Data(), as: UTF8.self), false
+            )
         }
 
         /// A `change_chat_marks`' scopes as its answer names them: its network, its person, or each of its chats.
@@ -374,7 +378,8 @@
 
         /// A `change_setting`'s `messaging.<signal>` changes, by signal then source; nil when it names none.
         private static func signalChanges(_ arguments: [String: Any]) -> [String: [String: Bool]]? {
-            let changes = (arguments["changes"] as? [[String: Any]] ?? []).compactMap { change -> (String, [String: Bool])? in
+            let changes = (arguments["changes"] as? [[String: Any]] ?? []).compactMap {
+                change -> (String, [String: Bool])? in
                 guard let key = change["key"] as? String, key.hasPrefix("messaging."),
                     let value = change["value"] as? [String: Bool]
                 else { return nil }

@@ -646,7 +646,8 @@ private func cache() -> ReadCache {
     asks.setDraftEditWords("Hi Ben")
     let submission = try #require(asks.captureDraftEditSubmission())
     asks.beginDraftEdit(edit, in: chat)
-    #expect(await asks.waitForHandBackAndCommit(submission) == .editing("dec_1", bubbles: [.init(i: 0, text: "Hi Ben")]))
+    #expect(
+        await asks.waitForHandBackAndCommit(submission) == .editing("dec_1", bubbles: [.init(i: 0, text: "Hi Ben")]))
     #expect(asks.draftEdits.isEmpty)
 }
 

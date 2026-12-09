@@ -91,7 +91,8 @@ public final class ChatSends {
     public static let lapse: TimeInterval = 3600
 
     /// One answer through `MessagingStore.answerSend`, told the typed card's ref as soon as it is asked.
-    typealias AnswerSend = @MainActor (ChatAnswer, _ asked: @escaping @MainActor (String) -> Void) async -> ChatAnswerEnd
+    typealias AnswerSend =
+        @MainActor (ChatAnswer, _ asked: @escaping @MainActor (String) -> Void) async -> ChatAnswerEnd
 
     private let answerSend: AnswerSend
     private let now: @Sendable () -> Date

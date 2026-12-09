@@ -44,7 +44,8 @@ private final class Box<T>: @unchecked Sendable {
     let now = mine.at.addingTimeInterval(60)
     #expect(mine.acts(takes: window, isTranslated: false, now: now) == [.reply, .edit, .unsend(window: 120), .forward])
     // Past Unsend's two minutes, inside Edit's fifteen.
-    #expect(mine.acts(takes: window, isTranslated: false, now: now.addingTimeInterval(120)) == [.reply, .edit, .forward])
+    #expect(
+        mine.acts(takes: window, isTranslated: false, now: now.addingTimeInterval(120)) == [.reply, .edit, .forward])
     // Past both; a chat that takes no replies; a merged page (no takes).
     #expect(mine.acts(takes: takes(reply: false), isTranslated: false, now: now) == [.forward])
     #expect(mine.acts(takes: nil, isTranslated: true, now: now) == [.forward])
@@ -52,7 +53,9 @@ private final class Box<T>: @unchecked Sendable {
     #expect(theirs.acts(takes: window, isTranslated: true, now: now) == [.reply, .forward, .translate])
     #expect(theirs.acts(takes: window, isTranslated: false, now: now) == [.reply, .forward])
     // Unsend with no limit.
-    #expect(mine.acts(takes: takes(unsend: .init(maxAgeS: nil)), isTranslated: false, now: .distantFuture).contains(.unsend(window: nil)))
+    #expect(
+        mine.acts(takes: takes(unsend: .init(maxAgeS: nil)), isTranslated: false, now: .distantFuture).contains(
+            .unsend(window: nil)))
 }
 
 /// Regression case `reaction-card-silent-two-calls`: a pick asks one typed card (a `reaction` on the message, in the
@@ -117,13 +120,17 @@ private final class Box<T>: @unchecked Sendable {
     slot.text = "Dinner on Saturday?"
     let card = try #require(slot.typedCard(into: ben, isTranslated: false, files: [], newest: nil))
     #expect(card.draft.replacesMessage == "telegram:4400000002/7")
-    #expect(String(decoding: try JSONEncoder().encode(card), as: UTF8.self).contains(#""replacesMessage":"telegram:4400000002\/7""#))
+    #expect(
+        String(decoding: try JSONEncoder().encode(card), as: UTF8.self).contains(
+            #""replacesMessage":"telegram:4400000002\/7""#))
     #expect(card.draft.text == "Dinner on Saturday?")
     #expect(card.chat == cleo)
     #expect(card.draft.onMessage == nil && card.draft.bubbles == nil && card.draft.files == nil)
     #expect(card.returned.target == slot.target)
     #expect(card.returned.bubbles.map(\.words) == ["Dinner on Saturday?"])
-    #expect(slot.typedCard(into: ben, isTranslated: false, files: [ThreadFile(id: "up_1", name: "a", type: "b")], newest: nil) == nil)
+    #expect(
+        slot.typedCard(
+            into: ben, isTranslated: false, files: [ThreadFile(id: "up_1", name: "a", type: "b")], newest: nil) == nil)
     slot.bubbles.insert(ComposerBubble(words: "Hi"), at: 0)
     #expect(slot.typedCard(into: ben, isTranslated: false, files: [], newest: nil) == nil)
 }
@@ -137,7 +144,9 @@ private final class Box<T>: @unchecked Sendable {
     #expect(
         ForwardDigest.of(text: "Boat \"leaves\" at 7\n/ à bientôt 🙂\u{01}", files: [Data("photo bytes".utf8)])
             == "fd2d66433354b7a3ea85aaa4b238e41de7b2b0bd408e729862335be6d9f822e6")
-    #expect(ForwardDigest.of(text: "\u{FFFC} ", files: []) == "055539df4a0b804c58caf46c0cd2941af10d64c1395ddd8e50b5f55d945841e6")
+    #expect(
+        ForwardDigest.of(text: "\u{FFFC} ", files: [])
+            == "055539df4a0b804c58caf46c0cd2941af10d64c1395ddd8e50b5f55d945841e6")
 
     let life = FakeLife()
     let outOfReach = Box(false)
@@ -152,7 +161,9 @@ private final class Box<T>: @unchecked Sendable {
     let newest = try #require(try read.get().first)
     let end = await store.forward(photo, into: ben, seen: [newest])
     let card = try #require(life.typedAsks.withLock { $0 }.only)
-    #expect(card.draft.forwards == .init(message: photo.id.description, digest: ForwardDigest.of(text: photo.text, files: [Data()])))
+    #expect(
+        card.draft.forwards
+            == .init(message: photo.id.description, digest: ForwardDigest.of(text: photo.text, files: [Data()])))
     #expect(card.chat == ben && card.seenUpTo == newest.id && card.sameSecond == nil)
     #expect(card.draft.text == nil && card.draft.files == nil)
     #expect(answered.value.map(\.ref) == ["dec_000000000001"])
@@ -199,7 +210,8 @@ private final class Box<T>: @unchecked Sendable {
 @Test @MainActor func nothingGoesToAChatWhoseNetworkIsDown() async throws {
     let life = FakeLife()
     life.paged = { _ in
-        try wireText("life/read_chat_page.json").replacingOccurrences(of: "\"state\": \"ok\"", with: "\"state\": \"down\"")
+        try wireText("life/read_chat_page.json").replacingOccurrences(
+            of: "\"state\": \"ok\"", with: "\"state\": \"down\"")
     }
     let store = await messaging(life)
     let mine = try message(1)

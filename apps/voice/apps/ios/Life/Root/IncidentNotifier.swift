@@ -40,9 +40,11 @@ final class IncidentNotifier: NSObject {
     /// Sends a quick suggestion from its notification (`SuggestionNotificationAnswer`): its push id, the ids it kept
     /// and its pairing stamp `(life, client)`; says how it went. Set by the app delegate.
     var answerSuggestion:
-        ((_ pushId: String, _ kept: DraftReadyNotification.Kept?, _ life: String?, _ client: String?) async -> (
-            word: String, line: String
-        ))?
+        (
+            (_ pushId: String, _ kept: DraftReadyNotification.Kept?, _ life: String?, _ client: String?) async -> (
+                word: String, line: String
+            )
+        )?
     /// His Remove of an appointment Life added, from its notification, by its id and issuing pairing `(life, client)`:
     /// whether Life removed it. Set by the app delegate.
     var removeAppointment: ((String, String?, String?) async -> Bool)?
@@ -295,7 +297,9 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
     /// the notification is replaced by how it went, in the result screen's words.
     private func answer(_ response: UNNotificationResponse) async {
         let request = response.notification.request
-        if case .suggestion(let pushId, _, let life, let client)? = NotificationRoute(userInfo: request.content.userInfo) {
+        if case .suggestion(let pushId, _, let life, let client)? = NotificationRoute(
+            userInfo: request.content.userInfo)
+        {
             return await answerSuggestion(response, pushId: pushId, life: life, client: client)
         }
         // Never the kept card as it is: it may be another pairing's (`DecisionNotification.card`).

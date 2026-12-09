@@ -127,7 +127,8 @@ public final class MessagingStore {
         switch answer {
         case .typed(var card):
             card.sameSecond =
-                card.sameSecond ?? card.seenUpTo.flatMap { pages[target]?.sameSecond(as: $0) }.flatMap { $0.isEmpty ? nil : $0 }
+                card.sameSecond
+                ?? card.seenUpTo.flatMap { pages[target]?.sameSecond(as: $0) }.flatMap { $0.isEmpty ? nil : $0 }
             do {
                 let text = try await api.requestTypedDecision(card)
                 let ref = try JSONDecoder.wire.decode(TypedCardAsked.self, from: Data(text.utf8)).ref
@@ -215,7 +216,8 @@ public final class MessagingStore {
     }
 
     /// "Better wording" (§6.3): his `text` in `language` as he writes in `chat`, from his provider; the reason when not.
-    public func betterWording(_ text: String, into language: String, in chat: ChatRef) async -> Result<String, MCPError> {
+    public func betterWording(_ text: String, into language: String, in chat: ChatRef) async -> Result<String, MCPError>
+    {
         guard !isOutOfReach() else { return .failure(.unreachable) }
         do {
             let answer = try await api.translateText(text, into: language, chat: chat)

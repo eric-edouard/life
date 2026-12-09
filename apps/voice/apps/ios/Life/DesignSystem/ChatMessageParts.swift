@@ -89,7 +89,9 @@ struct TextBubble<Media: View>: View {
             .padding(.leading, Metrics.Spacing.xs - 1)
             .frame(maxWidth: .infinity, alignment: .leading)
             // One quiet quote (the card rule): a neutral shade of the bubble's ink, a muted bar at its left.
-            .background(look.ink(tone).opacity(Metrics.Opacity.wash / 2), in: .rect(cornerRadius: Metrics.Radius.control))
+            .background(
+                look.ink(tone).opacity(Metrics.Opacity.wash / 2), in: .rect(cornerRadius: Metrics.Radius.control)
+            )
             .overlay(alignment: .leading) {
                 look.ink(tone).opacity(Metrics.Opacity.dim).frame(width: Metrics.Spacing.xs - 1)
             }
@@ -207,7 +209,8 @@ private struct SwipeToReply: ViewModifier {
                 } ended: {
                     if isArmed { reply?() }
                     Motion.animate(Motion.thumbHome) { pull = 0 }
-                })
+                }
+            )
             .sensoryFeedback(.impact(weight: .light), trigger: isArmed) { _, armed in armed }
     }
 

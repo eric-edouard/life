@@ -10,7 +10,8 @@ public final class MemoryAudioAsset: AVURLAsset, @unchecked Sendable {
         loader = MemoryLoader(data: data, type: type.rawValue)
         // The scheme is never fetched: an unknown one sends every read to the loader.
         super.init(
-            url: URL(string: "life-memory://note")!, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+            url: URL(string: "life-memory://note") ?? URL(filePath: "/"),
+            options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         resourceLoader.setDelegate(loader, queue: MemoryLoader.queue)
     }
 }

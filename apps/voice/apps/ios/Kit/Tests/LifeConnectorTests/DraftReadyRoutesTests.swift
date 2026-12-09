@@ -11,7 +11,8 @@ private func suggestions(_ name: String) throws -> QuickSuggestions {
 }
 /// What the service keeps for the ready fixture's first suggestion.
 private let shown = DraftReadyNotification.Kept(
-    suggestion: "sug_5e45601a72f3a0dbaabff5dad7065295_0", digest: DraftReadyNotification.digest(of: ["Parfait", "à 8h alors"]))
+    suggestion: "sug_5e45601a72f3a0dbaabff5dad7065295_0",
+    digest: DraftReadyNotification.digest(of: ["Parfait", "à 8h alors"]))
 
 /// An agent's card to Mai, Send, Don't send and Later, into her WhatsApp chat.
 private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text":"On my way"}"#) throws -> Decision {
@@ -36,17 +37,22 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
     ]
     let route = NotificationRoute(userInfo: info)
     #expect(
-        route == .suggestion("push_9", kept: DraftReadyNotification.keptText(shown), life: origin.absoluteString, client: "c1"))
+        route
+            == .suggestion(
+                "push_9", kept: DraftReadyNotification.keptText(shown), life: origin.absoluteString, client: "c1"))
     #expect(route?.pushId == "push_9" && route?.cardPushId == nil)
     #expect(DraftReadyNotification.kept(in: info) == shown)
 }
 
 @Test func aChatDraftCardKeepsOnlyItsDigest() throws {
     let note = DecisionNotification.of(try card(), card: "{}")
-    #expect(note.title == "Draft for Mai Tran is ready" && note.body == "On my way" && note.category == DecisionNotification.sendCategory)
+    #expect(
+        note.title == "Draft for Mai Tran is ready" && note.body == "On my way"
+            && note.category == DecisionNotification.sendCategory)
     #expect(Set(note.kept.keys) == [DraftReadyNotification.keptKey])
     #expect(note.kept.values.allSatisfy { !$0.contains("chat:") && !$0.contains("166@") && !$0.contains("Mai") })
-    #expect(DraftReadyNotification.kept(in: note.kept) == .init(digest: DraftReadyNotification.digest(of: ["On my way"])))
+    #expect(
+        DraftReadyNotification.kept(in: note.kept) == .init(digest: DraftReadyNotification.digest(of: ["On my way"])))
     // A mail, or a draft with files, is an ordinary card: kept whole, its draft drawn from it.
     let mail = try card(draft: #"{"to":"Mai Tran","channel":"mail","from":"me@example.test","text":"Signed."}"#)
     #expect(Set(DecisionNotification.of(mail, card: "{}").kept.keys) == [DecisionNotification.userInfoKey])
@@ -72,8 +78,12 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
     // Changed since it was shown, or none made: the chat, an empty composer. Gone: its chat, if the read still names
     // it, with "That draft was already handled"; else nothing (Messaging's list says it).
     let changed = DraftReadyNotification.Kept(suggestion: shown.suggestion, digest: "other")
-    #expect(NotifiedDraft.of(try suggestions("read_quick_suggestions_ready"), kept: changed) == .chat(.chat(ben), name: "Ben", composer: nil))
-    #expect(NotifiedDraft.of(try suggestions("read_quick_suggestions_none"), kept: shown) == .chat(.chat(ben), name: "Ben", composer: nil))
+    #expect(
+        NotifiedDraft.of(try suggestions("read_quick_suggestions_ready"), kept: changed)
+            == .chat(.chat(ben), name: "Ben", composer: nil))
+    #expect(
+        NotifiedDraft.of(try suggestions("read_quick_suggestions_none"), kept: shown)
+            == .chat(.chat(ben), name: "Ben", composer: nil))
     #expect(NotifiedDraft.of(try suggestions("read_quick_suggestions_gone"), kept: shown) == nil)
     let goneInBen = try JSONDecoder.wire.decode(
         QuickSuggestions.self,
@@ -123,7 +133,8 @@ private func ask(_ life: FakeLife, kept: DraftReadyNotification.Kept? = shown, c
     let typed = try #require(life.typedCards.withLock { $0.first })
     #expect(typed.draft.channel == "whatsapp" && typed.draft.to == ben.key)
     #expect(typed.draft.bubbles == ["Parfait", "à 8h alors"] && typed.draft.translations == ["Perfect", "8 then"])
-    #expect(typed.draft.text == nil && typed.seenUpTo?.description == "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3")
+    #expect(
+        typed.draft.text == nil && typed.seenUpTo?.description == "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3")
     #expect(typed.fromSuggestion == shown.suggestion)
     let json = String(decoding: try JSONEncoder().encode(typed), as: UTF8.self)
     #expect(!json.contains("\"text\"") && json.contains("\"fromSuggestion\":\"sug_"))
@@ -137,7 +148,9 @@ private func ask(_ life: FakeLife, kept: DraftReadyNotification.Kept? = shown, c
 
 @Test func sendAsksNothingWhenTheDraftChangedWentOrIsAnotherPairings() async {
     let life = FakeLife()
-    #expect(await ask(life, kept: .init(suggestion: shown.suggestion, digest: "other")) == .refused("That draft changed. Open the chat"))
+    #expect(
+        await ask(life, kept: .init(suggestion: shown.suggestion, digest: "other"))
+            == .refused("That draft changed. Open the chat"))
     #expect(await ask(life, client: "c2") == .refused(SuggestionNotificationAnswer.openIt))
     #expect(await ask(life, kept: nil) == .refused(SuggestionNotificationAnswer.openIt))
     life.suggested = { try wireText("life/read_quick_suggestions_gone.json") }

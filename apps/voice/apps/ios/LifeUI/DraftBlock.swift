@@ -49,7 +49,8 @@ public struct DraftBlock: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            ChatHead(decision: decision, draft: draft, look: look, openChat: openChat).padding(.bottom, Metrics.Spacing.s)
+            ChatHead(decision: decision, draft: draft, look: look, openChat: openChat).padding(
+                .bottom, Metrics.Spacing.s)
             if decision.replaces != nil {
                 // ponytail: the plain muted line until the final design pass draws it.
                 Text("Replaces an older draft").font(.line).foregroundStyle(Palette.muted)
