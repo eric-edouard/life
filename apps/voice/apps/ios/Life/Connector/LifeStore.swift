@@ -24,7 +24,7 @@ final class LifeStore {
     private(set) var matters: [String: ReadState<Matter>] = [:]
     /// A `life:` link's fetched page, by ref: cached across opens so evidence deep links render immediately.
     private(set) var links: [String: ReadState<LifeLinkRead>] = [:]
-    /// The most pages `matters` and `links` each keep: past it, the one read longest ago goes.
+    /// The most pages `person`, `matters` and `links` each keep: past it, the one read longest ago goes.
     private static let pagesKept = 40
     /// His directory (`PeopleList`), for the person picker.
     private(set) var people = ReadState<PeopleList>()
@@ -267,7 +267,10 @@ final class LifeStore {
         let targetOrigin = origin ?? pairedOrigin
         let targetClient = clientID ?? pairedClientID
         await load(
-            { self.person[ref, default: ReadState()].apply($0) }, key: "person-\(ref)",
+            {
+                self.person[ref, default: ReadState()].apply($0)
+                ReadState.trim(&self.person, to: Self.pagesKept, keeping: ref)
+            }, key: "person-\(ref)",
             origin: targetOrigin, clientID: targetClient
         ) {
             try await $0.fetch("\(ref)/now", at: targetOrigin, clientID: targetClient)

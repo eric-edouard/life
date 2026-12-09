@@ -293,15 +293,26 @@ public actor MacLinkDialer {
     }
 
     /// Proves this Mac's pairing code (`life/pair/1`), naming this phone's ids, before either of Life's halves is asked
-    /// anything: the Mac then pipes this phone's streams. False when the Mac refused the code.
+    /// anything: the Mac then pipes this phone's streams. False when the Mac refused the code. It runs before the new
+    /// pairing is taken, so it never rebinds the shared endpoint: on another relay it binds its own, closed after, and a
+    /// failed pairing leaves the old one's connections working.
     public func prove(code: String, to address: MacLinkAddress) async throws -> Bool {
-        let endpoint = try await bound(relay: address.relay).value
-        let connection = try await Self.dial(address, alpn: Self.proveAlpn, from: endpoint)
+        if let endpoint, boundRelay == address.relay, let live = try? await endpoint.value {
+            return try await Self.prove(code: code, to: address, from: live)
+        }
+        guard let keys = Self.keys() else { throw URLError(.cannotConnectToHost) }
+        let own = try await Self.bind(relay: address.relay, key: keys.own)
+        defer { Task { try? await own.close() } }
+        return try await Self.prove(code: code, to: address, from: own)
+    }
+
+    private static func prove(code: String, to address: MacLinkAddress, from endpoint: Endpoint) async throws -> Bool {
+        let connection = try await dial(address, alpn: proveAlpn, from: endpoint)
         defer { try? connection.close(errorCode: 0, reason: Data()) }
         // A Mac that took the dial but never answers must not hold the pairing: the stream calls are bounded too.
-        return try await Self.within(Self.dialFor) {
+        return try await within(dialFor) {
             let stream = try await connection.openBi()
-            let proof = ([code] + Self.ids).joined(separator: "\n")
+            let proof = ([code] + ids).joined(separator: "\n")
             try await stream.send().writeAll(buf: Data(proof.utf8))
             try await stream.send().finish()
             let answer = try await stream.recv().readToEnd(sizeLimit: 16)
@@ -370,20 +381,24 @@ public actor MacLinkDialer {
         "\(connection.closeReason() ?? "") \(error)".contains("not paired")
     }
 
-    /// The endpoint is bound to one relay: a Mac on another relay (a new pairing) gets a new endpoint.
-    private func bound(relay: String) throws -> Task<Endpoint, any Error> {
+    /// The endpoint is bound to one relay: a Mac on another relay (a new pairing) gets a new endpoint, and the old one
+    /// is closed, its sockets and relay connection with it.
+    func bound(relay: String) throws -> Task<Endpoint, any Error> {
         guard let keys = Self.keys() else { throw URLError(.cannotConnectToHost) }
         if let endpoint, boundRelay == relay { return endpoint }
+        if let old = endpoint { Task { try? await old.value.close() } }
         boundRelay = relay
-        let bind = Task {
-            let builder = EndpointBuilder()
-            builder.applyMinimal()
-            builder.relayMode(mode: try RelayMode.customFromUrls(urls: [relay]))
-            try builder.secretKey(bytes: keys.own)
-            return try await builder.bind()
-        }
+        let bind = Task { try await Self.bind(relay: relay, key: keys.own) }
         endpoint = bind
         return bind
+    }
+
+    private static func bind(relay: String, key: Data) async throws -> Endpoint {
+        let builder = EndpointBuilder()
+        builder.applyMinimal()
+        builder.relayMode(mode: try RelayMode.customFromUrls(urls: [relay]))
+        try builder.secretKey(bytes: key)
+        return try await builder.bind()
     }
 
     private static func dial(_ address: MacLinkAddress, alpn: Data, from endpoint: Endpoint) async throws -> Connection

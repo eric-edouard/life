@@ -157,11 +157,17 @@ import XCTest
         let stop = app.buttons["Stop"]
         appears(stop, "Stop, while Life answers")
         field.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
         field.typeText("Skip Friday")
         vanishes(stop, "Stop, once he wrote")
         app.buttons["Send"].tap()
         poll("his words reached Life while it answered") { asks().count == 2 }
         XCTAssertEqual(asks(), ["Plan my week", "Skip Friday"])
+        // His second words reached Life before its first answer ended (about 18 s at `pace: 1`).
+        let order = calls().compactMap { call -> String? in
+            call["note"] as? String == "paced answer ended" ? "ended" : call["words"] as? String
+        }
+        XCTAssertEqual(Array(order.prefix(2)), ["Plan my week", "Skip Friday"])
     }
 
     private func asks() -> [String] {

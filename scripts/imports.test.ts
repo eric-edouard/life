@@ -32,6 +32,10 @@ const BARE_IMPORTANCE = /importance\s*(?:[<>=!]=?=?)\s*\d|importance,\s*\d\)/;
 const DIRECT_CLOCK = /Date\.now\(\)|new Date\(\)/;
 const SECRET_COMPARE = /timingSafeEqual/;
 const UTC_DAY = /toISOString\(\)\.slice\(0, ?10\)/;
+// An ISO 8601 parser or formatter in Swift, unless it is a date-only one (`.year().month().day()` on its line).
+const SWIFT_ISO_INSTANT =
+  /ISO8601(?:FormatStyle|DateFormatter)\b(?!.*\.day\(\))/;
+const KIT_SOURCES = "apps/voice/apps/ios/Kit/Sources";
 const LINE_BREAK = /\r?\n/;
 const DESK_IMPORT = /from "[^"]*\/desk\//;
 // `export function x` or `export const x = (…) =>`, async or generic included.
@@ -319,6 +323,24 @@ test("no calendar day is cut from a UTC instant", () => {
       // A birthday's date, not a day of his.
       "apps/server/src/memory/details.ts",
     ])
+  ).toEqual([]);
+});
+
+// #2616: Appointment kept its own instant parser beside `Date(wire:)`; every wire instant goes through Wire/WireDates.
+test("the phone's Kit reads and writes wire instants only through Wire/WireDates.swift", () => {
+  const kit = new Map(
+    repoFiles(LIFE_CODE_DIR, [KIT_SOURCES], [".swift"]).map(
+      (f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const
+    )
+  );
+  expect(kit.size).toBeGreaterThan(0);
+  expect(
+    linesMatching(
+      SWIFT_ISO_INSTANT,
+      [`${KIT_SOURCES}/Wire/WireDates.swift`],
+      false,
+      kit
+    )
   ).toEqual([]);
 });
 

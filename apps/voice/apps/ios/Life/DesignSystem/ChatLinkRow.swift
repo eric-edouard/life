@@ -29,7 +29,7 @@ struct ChatLinkRow: View {
             onOpen()
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
-                leadingMarker.frame(width: Metrics.Spacing.l)
+                leadingMarker.frame(width: Metrics.Spacing.l).accessibilityHidden(true)
                 Text("\(Text(title).strikethrough(isSettled, color: Palette.muted)) \(chevron)")
                     .font(.threadBody)
                     .foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)
@@ -42,6 +42,8 @@ struct ChatLinkRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        // What its mark shows, said: the end-to-end flows read it too.
+        .accessibilityValue(spokenMarker)
         .identified(accessibilityID)
         .opacity(isFaded ? Metrics.Opacity.faded : 1)
     }
@@ -51,6 +53,16 @@ struct ChatLinkRow: View {
         Circle().fill(color).frame(width: dotSize, height: dotSize)
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] + dotLift }
             .accessibilityHidden(true)
+    }
+
+    private var spokenMarker: String {
+        switch marker {
+        case .settled: UICopy.settled
+        case .later: UICopy.later
+        case .underWay: UICopy.underWay
+        case .queued: UICopy.queued
+        case .muted, .bullet: ""
+        }
     }
 
     @ViewBuilder private var leadingMarker: some View {
@@ -63,7 +75,7 @@ struct ChatLinkRow: View {
                 .foregroundStyle(Palette.muted)
         case .underWay:
             StillRing(progress: 0.2, size: Metrics.pieSmall)
-        case .muted: dot(Palette.muted)
+        case .muted, .queued: dot(Palette.muted)
         case .bullet: dot(Palette.fg)
         }
     }

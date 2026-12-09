@@ -205,7 +205,7 @@ struct StillRing: View {
             )
             .rotationEffect(.degrees(-90))
         }
-        .padding(size * 0.08).frame(width: size, height: size).accessibilityLabel("Under way").accessibilityValue(
+        .padding(size * 0.08).frame(width: size, height: size).accessibilityLabel(UICopy.underWay).accessibilityValue(
             Text(progress, format: .percent.precision(.fractionLength(0))))
     }
 }
@@ -326,7 +326,7 @@ struct ThreadItemRow<Detail: View>: View {
         case .underWay(let progress, let estimate):
             HStack(spacing: Metrics.Spacing.s) {
                 StillRing(progress: progress, size: Metrics.pieSmall)
-                Text(estimate ?? "Under way").font(.line).foregroundStyle(Palette.muted)
+                Text(estimate ?? UICopy.underWay).font(.line).foregroundStyle(Palette.muted)
             }
         case .undone(let outcome):
             HStack(spacing: Metrics.Spacing.xs) {
@@ -347,7 +347,7 @@ struct ThreadItemRow<Detail: View>: View {
         case .settled:
             HStack(spacing: Metrics.Spacing.xs) {
                 Glyph(.tick, size: 13).foregroundStyle(Palette.ok)
-                    .accessibilityLabel("Settled")
+                    .accessibilityLabel(UICopy.settled)
                 if let line { Text(line).font(.line).foregroundStyle(Palette.muted) }
             }
         default: if let line { Self.coral(line).font(.line).foregroundStyle(Palette.muted).contentTransition(.opacity) }
