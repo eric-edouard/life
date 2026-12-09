@@ -109,7 +109,7 @@ private final class NoRequestProtocol: URLProtocol, @unchecked Sendable {
     let fix = PlaceObservation(at: CaptureInstant(millis: 2000), latitude: 1.0, longitude: 2.0, accuracyMeters: 10)
     try await library.record(fix)
     try await library.markSent(fixes: [fix], visits: [])
-    try await library.enqueue(.vocabulary(["Alpha"]))
+    try await library.enqueue(.playbackQuiet(from: Date(timeIntervalSince1970: 1), to: Date(timeIntervalSince1970: 2)))
     _ = try await library.apply(
         feed: Data(
             #"{"cursor":"42","more":false,"conversations":[],"turns":[],"chapters":[],"people":[],"quietRanges":[],"edits":[],"removed":[]}"#

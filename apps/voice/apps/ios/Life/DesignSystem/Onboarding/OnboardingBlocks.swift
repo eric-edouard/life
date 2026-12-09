@@ -99,7 +99,7 @@ struct SpringPressStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? pressedScale : 1)
             .opacity(configuration.isPressed ? 0.86 : 1)
-            .animation(Motion.pillPress, value: configuration.isPressed)
+            .motion(Motion.pillPress, value: configuration.isPressed)
     }
 }
 

@@ -2,7 +2,7 @@ import { expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { realTime } from "../../core/clock";
 import { writeJson } from "../../core/files";
-import { changeSetting, setSettings } from "../../core/settings";
+import { setSettings } from "../../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voices from "../../sources/voice-server/voice-server-speakers";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -66,7 +66,7 @@ test("preferences-inbox-rereads: the checks' key moves when he changes a prefere
   const locked = spyOn(lock, "isLocked").mockReturnValue(false);
   try {
     const { key } = await decisionsAndKeyNow(null);
-    changeSetting({ preferences: { askWithinDays: 7 } }, "test");
+    setSettings({ preferences: { askWithinDays: 7 } });
     expect((await decisionsAndKeyNow(null)).key).not.toBe(key);
   } finally {
     setSettings({ preferences: null });

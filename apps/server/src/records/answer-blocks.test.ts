@@ -1,10 +1,15 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   type AnswerBlock,
   blockSplitter,
+  PHONE_PAGES,
   parseBlock,
   valueProblemOf,
 } from "./answer-blocks";
+
+const PHONE_PAGE_CASES = /enum PhonePage[^{]*\{\s*case ([^\n]+)/;
 
 // The answer's blocks: a written value must be in its source whole, and no `life:` fence reaches his phone as words.
 // Made-up receipts.
@@ -101,13 +106,31 @@ test("a reply that ends on its closing fence, with no newline, is one closed blo
   expect(got).toEqual([{ closed: true, kind: "question" }]);
 });
 
-test("the settings block names its keys; an unknown field is not drawn", () => {
+test("the settings block names settings' keys or his phone's pages, as the phone lists them; anything else is not drawn", () => {
   expect(
-    parseBlock({ json: '{"keys":["appear"]}', kind: "settings" }, 1)
-  ).toEqual({ body: { keys: ["appear"] }, kind: "settings" });
-  expect(parseBlock({ json: '{"aura":{}}', kind: "settings" }, 1)).toEqual({
-    error: "shape",
+    parseBlock(
+      { json: '{"keys":["phone.appearance","connection"]}', kind: "settings" },
+      1
+    )
+  ).toEqual({
+    body: { keys: ["phone.appearance", "connection"] },
+    kind: "settings",
   });
+  for (const json of ['{"keys":["appear"]}', '{"aura":{}}']) {
+    expect(parseBlock({ json, kind: "settings" }, 1)).toEqual({
+      error: "shape",
+    });
+  }
+  // The phone's own pages are these (`PhonePage`).
+  const swift = readFileSync(
+    join(
+      import.meta.dir,
+      "../../../voice/apps/ios/Life/Settings/PhonePages.swift"
+    ),
+    "utf8"
+  );
+  const cases = swift.match(PHONE_PAGE_CASES)?.[1];
+  expect(cases?.split(",").map((c) => c.trim())).toEqual([...PHONE_PAGES]);
 });
 
 test("an items block of bare refs, as read_inbox gives them, is drawn as life: refs (the 26 Nov block.miss shape)", () => {

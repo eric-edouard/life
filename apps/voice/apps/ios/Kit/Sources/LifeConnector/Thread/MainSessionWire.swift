@@ -17,49 +17,20 @@ public struct MainSessionScreen: Codable, Sendable, Equatable {
 }
 
 /// What changed on his phone since his last ask, from the server's closed lists (`PHONE_CHANGE_KEYS`,
-/// `PHONE_CHANGE_VALUES`, `records/main-session-wire.ts`): a permission's state, a phone setting (`PHONE_SETTINGS`), a
-/// screen he opened. The thread keeps one per key, the latest (`LifeThread.note`); it goes with his next words, as data for Life's
-/// prompt, never his words.
+/// `PHONE_CHANGE_VALUES`, `records/main-session-wire.ts`): a permission's state or a screen he opened. (His settings are
+/// Life's own, `read_settings`.) The thread keeps one per key, the latest (`LifeThread.note`); it goes with his next
+/// words, as data for Life's prompt, never his words.
 public struct PhoneChange: Codable, Sendable, Equatable {
     public enum Key: String, Codable, Sendable {
         case location = "location", notifications = "notifications", microphone = "microphone"
         case bluetooth = "bluetooth", appleHealth = "apple_health"
-        case appearance = "appearance", dictation = "dictation"
-        case openAppReminder = "open_app_reminder", pendantBatteryWarning = "pendant_battery_warning"
-        case pendantStorageWarning = "pendant_storage_warning"
-        case transcription = "transcription"
         case opened = "opened"
-
-        /// A setting's numbers as its row offers them, 0 for off (`Value.minutes`, `Value.percent`): none for the rest.
-        public var numbers: [Int] {
-            switch self {
-            case .openAppReminder: [0, 10, 15, 30, 60]
-            case .pendantBatteryWarning: [0, 10, 20, 30]
-            case .pendantStorageWarning: [0, 70, 80, 90]
-            default: []
-            }
-        }
     }
     public enum Value: String, Codable, Sendable {
         case allowed = "allowed", asked = "asked", notAsked = "not asked", half = "half", quiet = "quiet"
-        case whileOpen = "while open", approximate = "approximate", auto = "auto", dark = "dark", light = "light"
-        case mac = "mac", instant = "instant", off = "off"
-        case minutes10 = "10 min", minutes15 = "15 min", minutes30 = "30 min", minutes60 = "60 min"
-        case percent10 = "10%", percent20 = "20%", percent30 = "30%", percent70 = "70%", percent80 = "80%"
-        case percent90 = "90%", on = "on"
+        case whileOpen = "while open", approximate = "approximate", off = "off"
         case settings = "settings", connection = "connection", diagnostics = "diagnostics", profile = "profile"
         case pendant = "pendant"
-
-        /// A switch's value.
-        public static func of(_ isOn: Bool) -> Self { isOn ? .on : .off }
-        /// Minutes, `off` for 0.
-        public static func minutes(_ n: Int) -> Self? { n == 0 ? .off : Self(rawValue: "\(n) min") }
-        /// A percent, `off` for 0.
-        public static func percent(_ n: Int) -> Self? { n == 0 ? .off : Self(rawValue: "\(n)%") }
-        /// The number a minutes or percent value names, 0 for `off`.
-        public var number: Int? {
-            self == .off ? 0 : Int(rawValue.prefix { $0.isNumber })
-        }
     }
     /// When, as an ISO instant.
     public let at: String
@@ -127,8 +98,8 @@ public enum MainSessionAct: Equatable, Sendable {
     case decision(String)
     /// His complaint, received by the caretaker.
     case fix
-    /// A phone setting Life changed on his words: the phone applies it on receipt (`PhoneSettings.apply`).
-    case setting(PhoneChange.Key, PhoneChange.Value)
+    /// A setting Life changed on his words: the phone reads `read_settings` again on receipt.
+    case setting
 
     init?(_ o: [String: Any]) {
         switch o["kind"] as? String {
@@ -138,11 +109,7 @@ public enum MainSessionAct: Equatable, Sendable {
             self = .agent(name: name, told: told)
         case "decision": guard let decision = o["decision"] as? String else { return nil }; self = .decision(decision)
         case "fix": self = .fix
-        case "setting":
-            guard let key = (o["key"] as? String).flatMap(PhoneChange.Key.init),
-                let value = (o["value"] as? String).flatMap(PhoneChange.Value.init)
-            else { return nil }
-            self = .setting(key, value)
+        case "setting": self = .setting
         default: return nil
         }
     }

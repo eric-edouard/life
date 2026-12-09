@@ -51,6 +51,7 @@ func appAnswerDecodes() throws {
   #expect(info.status.url.hasPrefix("http://127.0.0.1:"))
   #expect(info.status.key == "local-key")
   #expect(info.updateChecks)
+  #expect(info.openAtLogin)
 }
 
 @Test("the helper's `life computer` answer decodes")

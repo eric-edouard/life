@@ -1,0 +1,530 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import LifeConnector
+
+/// Calls a test answers one at a time, oldest first: each waits until `give`, or throws once its task is cancelled.
+final class Held<Value: Sendable>: Sendable {
+    private struct State {
+        var calls = 0
+        var waiting: [(id: Int, go: CheckedContinuation<Value, any Error>)] = []
+        var cancelled: Set<Int> = []
+    }
+    private let state = Mutex(State())
+
+    var calls: Int { state.withLock { $0.calls } }
+    var waiting: Int { state.withLock { $0.waiting.count } }
+
+    func wait() async throws -> Value {
+        let id = state.withLock {
+            $0.calls += 1
+            return $0.calls
+        }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { go in
+                let isCancelled = state.withLock {
+                    if $0.cancelled.contains(id) { return true }
+                    $0.waiting.append((id, go))
+                    return false
+                }
+                if isCancelled { go.resume(throwing: CancellationError()) }
+            }
+        } onCancel: {
+            let go = state.withLock { s -> CheckedContinuation<Value, any Error>? in
+                s.cancelled.insert(id)
+                guard let i = s.waiting.firstIndex(where: { $0.id == id }) else { return nil }
+                return s.waiting.remove(at: i).go
+            }
+            go?.resume(throwing: CancellationError())
+        }
+    }
+
+    /// Answers the oldest waiting call.
+    func give(_ answer: Result<Value, any Error>) {
+        let go = state.withLock { $0.waiting.isEmpty ? nil : $0.waiting.removeFirst().go }
+        go?.resume(with: answer)
+    }
+}
+
+/// A clock whose sleeps end when the test says.
+final class FakeClock: Sendable {
+    let held = Held<Void>()
+    let slept = Mutex<[Duration]>([])
+
+    var sleep: @Sendable (Duration) async throws -> Void {
+        { [self] duration in
+            slept.withLock { $0.append(duration) }
+            try await held.wait()
+        }
+    }
+
+    /// Ends the oldest sleep.
+    func advance() { held.give(.success(())) }
+}
+
+/// Lets every task that can run, run.
+@MainActor func settle() async {
+    for _ in 0..<200 { await Task.yield() }
+}
+
+/// `read_chat_list`'s fixture with one row per key (its row under `chat:whatsapp|<key>`), and these counts.
+func listText(
+    _ keys: [String], earlier: String? = nil, version: String = "v1", unreadChats: Int = 0, archivedCount: Int = 0,
+    isArchived: Bool = false
+) throws -> String {
+    let fixture = isArchived ? "life/read_chat_list_archived.json" : "life/read_chat_list.json"
+    var list = try #require(
+        try JSONSerialization.jsonObject(with: Data(wireText(fixture).utf8)) as? [String: Any])
+    let row = try #require((list["chats"] as? [[String: Any]])?.first)
+    list["chats"] = keys.map { key in
+        var chat = row
+        chat["ref"] = "chat:whatsapp|\(key)"
+        chat["name"] = "Chat \(key)"
+        return chat
+    }
+    list["earlier"] = earlier ?? NSNull()
+    (list["version"], list["unreadChats"], list["archivedCount"]) = (version, unreadChats, archivedCount)
+    return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
+}
+
+/// The merged fixture with its first row's member chats holding `unread` each.
+func mergedText(unread: [Int]) throws -> String {
+    var list = try #require(
+        try JSONSerialization.jsonObject(with: Data(wireText("life/read_chat_list_merged.json").utf8))
+            as? [String: Any])
+    var chats = try #require(list["chats"] as? [[String: Any]])
+    var members = try #require(chats[0]["merged"] as? [[String: Any]])
+    for (i, n) in unread.enumerated() { members[i]["unread"] = n }
+    chats[0]["merged"] = members
+    list["chats"] = chats
+    return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
+}
+
+let quietPoll = #"{"cursor":"c1","events":[],"hasMore":false,"nextPollMs":0}"#
+
+func facts(_ json: String) throws -> [ChatChanged] {
+    try JSONDecoder.wire.decode([ChatChanged].self, from: Data(json.utf8))
+}
+
+@MainActor
+func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: PairingGeneration = PairingGeneration())
+    -> MessagingStore
+{
+    MessagingStore(api: life, generation: generation, now: { epoch }, sleep: clock.sleep)
+}
+
+// MARK: Pages
+
+@Test @MainActor func pagesMergeDedupeAndAskTheNextOncePerCursor() async throws {
+    let life = FakeLife()
+    let page2 = Held<String>()
+    let (one, two) = (try listText((0..<30).map { "\($0)" }, earlier: "c1"), try listText((28..<50).map { "\($0)" }))
+    life.listed = { ask in ask.before == nil ? one : try await page2.wait() }
+    let list = messaging(life).list
+
+    await list.refresh()
+    #expect(list.rows.count == 30)
+    await list.appeared(list.rows[14])  // 16 from the end: not yet
+    #expect(life.listAsks.withLock { $0.count } == 1)
+
+    let next = Task { await list.appeared(list.rows[15]) }
+    try await until { page2.waiting == 1 }
+    #expect(list.isReadingEarlier)
+    await list.appeared(list.rows[29])  // the same cursor: never asked twice
+    #expect(life.listAsks.withLock { $0.map(\.before) } == [nil, "c1"])
+
+    page2.give(.success(two))
+    await next.value
+    #expect(list.rows.map(\.name) == (0..<50).map { "Chat \($0)" })
+    #expect(!list.isReadingEarlier)
+    await list.appeared(list.rows[49])  // `earlier` null: the end
+    #expect(life.listAsks.withLock { $0.count } == 2)
+}
+
+@Test @MainActor func aFailedNextPageIsAskedAgainWhenARowNextAppears() async throws {
+    let life = FakeLife()
+    let one = try listText((0..<20).map { "\($0)" }, earlier: "c1")
+    let failing = Mutex(true)
+    life.listed = { ask in
+        guard ask.before != nil, failing.withLock({ $0 }) else { return ask.before == nil ? one : try listText(["x"]) }
+        throw MCPError.unreachable
+    }
+    let list = messaging(life).list
+    await list.refresh()
+    await list.appeared(list.rows[19])
+    #expect(list.rows.count == 20)
+    failing.withLock { $0 = false }
+    await list.appeared(list.rows[19])
+    #expect(list.rows.count == 21)
+}
+
+/// Regression: a `reread` whose page one ends where it did (the same `earlier`) still lets the next page be asked.
+@Test @MainActor func aRereadAsksTheNextPageAgain() async throws {
+    let life = FakeLife()
+    let (one, two) = (try listText((0..<30).map { "\($0)" }, earlier: "c1"), try listText((30..<50).map { "\($0)" }))
+    life.listed = { ask in ask.before == nil ? one : two }
+    let store = messaging(life)
+    await store.list.refresh()
+    await store.list.appeared(store.list.rows[29])
+    #expect(store.list.rows.count == 50)
+    await store.apply(try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":["reread"],"chat":null}]"#))
+    #expect(store.list.rows.count == 30)
+    await store.list.appeared(store.list.rows[29])
+    #expect(store.list.rows.count == 50)
+}
+
+/// Regression: page one re-read with its tail moved drops the later pages, so no chat falls between two pages.
+@Test @MainActor func pageOneEndingElsewhereDropsTheLaterPages() async throws {
+    let life = FakeLife()
+    let pageOne = Mutex(try listText((0..<30).map { "\($0)" }, earlier: "c29", version: "v1"))
+    life.listed = { ask in
+        switch ask.before {
+        case nil: pageOne.withLock { $0 }
+        case "c29": try listText((30..<60).map { "\($0)" }, earlier: "c59")
+        default: try listText((29..<60).map { "\($0)" })  // after "c28"
+        }
+    }
+    let list = messaging(life).list
+    await list.refresh()
+    await list.appeared(list.rows[29])
+    #expect(list.rows.count == 60)
+    // A message lands in chat 40: page one is now 40, 0...28, ending at 28.
+    pageOne.withLock { $0 = try! listText(["40"] + (0..<29).map { "\($0)" }, earlier: "c28", version: "v2") }
+    await list.refresh()
+    #expect(list.rows.count == 30)
+    await list.appeared(list.rows[29])
+    #expect(life.listAsks.withLock { $0.last?.before } == "c28")
+    #expect(Set(list.rows.map(\.name)) == Set((0..<60).map { "Chat \($0)" }))
+}
+
+@Test @MainActor func pageOneIsAskedIfNotTheVersionHeldAndUnchangedKeepsTheList() async throws {
+    let life = FakeLife()
+    let first = try listText(["a", "b"], version: "v1", unreadChats: 3, archivedCount: 12)
+    life.listed = { ask in ask.ifNot == nil ? first : #"{"version":"v1","unchanged":true}"# }
+    let list = messaging(life).list
+    await list.refresh()
+    await list.refresh()
+    #expect(life.listAsks.withLock { $0.map(\.ifNot) } == [nil, "v1"])
+    #expect(list.rows.count == 2)
+    // The badge and "Archived (N)" are the server's counts, never the rows loaded.
+    #expect(list.unreadChats == 3)
+    #expect(list.archivedCount == 12)
+}
+
+@Test @MainActor func theFilterReadsOnlyThoseNetworksAndTheArchivedListReadsArchived() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.list.refresh()
+    await store.list.filter(["telegram"])
+    await store.archived.refresh()
+    #expect(store.list.sources == ["telegram"])
+    #expect(
+        life.listAsks.withLock { $0 } == [
+            ChatListAsk(ifNot: nil),
+            // a new shape: no version held
+            ChatListAsk(ifNot: nil, sources: ["telegram"]),
+            ChatListAsk(archived: true),
+        ])
+    #expect(store.archived.rows.first?.name == "Dinner club")
+}
+
+/// A list (or the archived one) opened out of reach is read once Life answers: never left on its skeleton.
+@Test @MainActor func aListOpenedOutOfReachIsReadOnceLifeAnswers() async throws {
+    let life = FakeLife()
+    let polls = Held<String>()
+    life.polled = { try await polls.wait() }
+    let isOut = Mutex(true)
+    let (rows, archivedRows) = (try listText(["a"]), try listText(["x"], isArchived: true))
+    life.listed = { ask in
+        if isOut.withLock({ $0 }) { throw MCPError.unreachable }
+        return ask.archived ? archivedRows : rows
+    }
+    let store = messaging(life)
+    await store.list.refresh()
+    await store.archived.refresh()
+    #expect(store.list.read.isUnreachable && store.archived.read.isUnreachable)
+    store.follow(isActive: true, tab: .messaging)
+    isOut.withLock { $0 = false }
+    try await until { polls.waiting == 1 }
+    polls.give(.success(quietPoll))
+    try await until { !store.list.rows.isEmpty && !store.archived.rows.isEmpty }
+    #expect(store.list.rows.map(\.name) == ["Chat a"])
+    #expect(store.archived.rows.map(\.name) == ["Chat x"])
+}
+
+/// The archived page read again each time it opens: a chat archived since it last showed is on it.
+@Test @MainActor func theArchivedPageOpenedAgainShowsAChatArchivedSince() async throws {
+    let life = FakeLife()
+    let (before, after) = (
+        try listText(["a"], version: "v1", isArchived: true), try listText(["a", "x"], version: "v2", isArchived: true)
+    )
+    life.listed = { ask in ask.ifNot == nil ? before : after }
+    let archived = messaging(life).archived
+    await archived.refresh()  // first open
+    await archived.refresh()  // opened again, after he archived x
+    #expect(life.listAsks.withLock { $0.map(\.ifNot) } == [nil, "v1"])
+    #expect(archived.rows.map(\.name) == ["Chat a", "Chat x"])
+}
+
+@Test @MainActor func noMessagingSourceIsAnEmptyNetworkReach() async throws {
+    let life = FakeLife()
+    life.listed = { _ in try wireText("life/read_chat_list_no_source.json") }
+    let list = messaging(life).list
+    #expect(!list.hasNoSource)
+    await list.refresh()
+    #expect(list.hasNoSource)
+}
+
+@Test @MainActor func theTabBadgeShowsNothingWithNoListOrNoSource() async throws {
+    let life = FakeLife()
+    life.listed = { _ in
+        try wireText("life/read_chat_list_no_source.json").replacingOccurrences(
+            of: "\"unreadChats\": 0", with: "\"unreadChats\": 5")
+    }
+    let list = messaging(life).list
+    #expect(list.unreadChats == nil)
+    await list.refresh()
+    #expect(list.read.value?.unreadChats == 5)
+    #expect(list.unreadChats == nil)
+}
+
+// MARK: Rows by chat or person
+
+/// Case `merged-rows-setting`.
+@Test @MainActor func mergedRowsSetting() async throws {
+    let life = FakeLife()
+    let merged = try mergedText(unread: [2, 1])
+    life.listed = { ask in ask.merged ? merged : try wireText("life/read_chat_list.json") }
+    let list = messaging(life).list
+    await list.refresh()
+    #expect(list.rows.first?.ref != nil)
+
+    await list.show(by: .person)
+    #expect(list.rowsBy == .person)
+    #expect(life.listAsks.withLock { $0.last } == ChatListAsk(ifNot: nil, merged: true))
+    let row = try #require(list.rows.first)
+    #expect(row.target == .person("person:ben"))  // its tap reads `read_chat_page {person}`
+    #expect(list.unread(of: row) == 3)
+    list.readHere(try #require(ChatRef("chat:telegram|4400000001")))
+    #expect(list.unread(of: row) == 1)  // only that chat's count
+
+    await list.show(by: .chat)
+    #expect(life.listAsks.withLock { $0.last } == ChatListAsk(ifNot: nil, merged: false))
+    #expect(list.rows.first?.ref != nil)
+
+    // The setting kept on the phone is the shape the app starts in, the archived list's too.
+    let defaults = try #require(UserDefaults(suiteName: "merged-rows-setting"))
+    defer { defaults.removePersistentDomain(forName: "merged-rows-setting") }
+    #expect(MessagingRows.kept(in: defaults) == .chat)
+    defaults.set(MessagingRows.person.rawValue, forKey: MessagingRows.key)
+    let kept = MessagingStore(
+        api: life, generation: PairingGeneration(), rows: .kept(in: defaults), now: { epoch })
+    await kept.list.refresh()
+    await kept.archived.refresh()
+    #expect(life.listAsks.withLock { $0.suffix(2).map(\.merged) } == [true, true])
+}
+
+// MARK: Latest reads
+
+/// Case `late-read-dropped-after-repair`: a list answer of the old row shape, or of the old pairing, applies nothing.
+@Test @MainActor func lateReadDroppedAfterRepair() async throws {
+    let life = FakeLife()
+    let slow = Held<String>()
+    let merged = try mergedText(unread: [0, 1])
+    life.listed = { ask in ask.merged ? merged : try await slow.wait() }
+    let generation = PairingGeneration()
+    let store = messaging(life, generation: generation)
+
+    let old = Task { await store.list.refresh() }
+    try await until { slow.waiting == 1 }
+    await store.list.show(by: .person)
+    slow.give(.success(try listText(["a", "b", "c"])))
+    await old.value
+    #expect(store.list.rows.first?.target == .person("person:ben"))
+
+    let inFlight = Task { await store.list.show(by: .chat) }
+    try await until { slow.waiting == 1 }
+    generation.next()
+    store.startOver()
+    slow.give(.success(try listText(["a"])))
+    await inFlight.value
+    #expect(store.list.rows.isEmpty)
+    #expect(store.list.read.value == nil)
+}
+
+// MARK: The held poll and the reach seam
+
+/// The app's one `LifeConnection`, as `LifeStore` holds it behind the two closures.
+@MainActor final class Reach {
+    var connection = LifeConnection()
+    var noted = 0
+
+    func wire(_ store: MessagingStore) {
+        store.noteRead = { [self] result, asked in
+            noted += 1
+            let event: ReadState<Bool>.Event =
+                switch result {
+                case .success: .succeeded(true, asked)
+                case .failure(let error): .failed(error)
+                }
+            connection.note(event, asked: asked)
+        }
+        store.isOutOfReach = { [self] in connection.whyNot(hasPath: true) != nil }
+    }
+}
+
+/// Case `held-poll-reach`.
+@Test @MainActor func heldPollReach() async throws {
+    let life = FakeLife()
+    let polls = Held<String>()
+    life.polled = { try await polls.wait() }
+    let clock = FakeClock()
+    let store = messaging(life, clock: clock)
+    let reach = Reach()
+    reach.wire(store)
+
+    store.follow(isActive: true, tab: .messaging)
+    try await until { polls.waiting == 1 }
+    #expect(life.polls.withLock { $0.map(\.wait) } == [.seconds(50)])
+
+    // A quiet poll answered at its deadline: Life is in reach, and the next goes on from its cursor.
+    polls.give(.success(quietPoll))
+    try await until { polls.waiting == 1 && polls.calls == 2 }
+    #expect(life.polls.withLock { $0.last?.cursor } == "c1")
+    #expect(!store.isOutOfReach())
+
+    // A slow file is never noted.
+    let noted = reach.noted
+    _ = try await store.readChatFile(token: "t", form: .playable)
+    #expect(life.chatFileReads.withLock { $0 } == 1)
+    #expect(reach.noted == noted)
+
+    // A poll that cannot connect, the only read running: out of reach, the next poll 5 s later.
+    polls.give(.failure(URLError(.cannotConnectToHost)))
+    try await until { clock.slept.withLock { $0 } == [.seconds(5)] }
+    #expect(store.isOutOfReach())
+    clock.advance()
+    try await until { polls.waiting == 1 && polls.calls == 3 }
+    polls.give(.success(quietPoll))
+    try await until { !store.isOutOfReach() }
+
+    // A list read failing unreachable reaches the seam too.
+    life.listed = { _ in throw MCPError.unreachable }
+    await store.list.refresh()
+    #expect(store.isOutOfReach())
+
+    // In the background: no poll.
+    store.follow(isActive: false, tab: .messaging)
+    await settle()
+    #expect(polls.waiting == 0)
+    #expect(polls.calls == 4)
+}
+
+/// A cursor the Mac refuses (a Life.app update changed its shape) is dropped: the list read whole, then polled from now.
+@Test @MainActor func aRefusedCursorIsDroppedAndTheListReadWhole() async throws {
+    let life = FakeLife()
+    life.polled = { [life] in
+        let cursor = life.polls.withLock { $0.last?.cursor }
+        if cursor == "c1" { throw MCPError.refused("bad cursor: start again without one") }
+        return cursor == nil ? quietPoll : #"{"cursor":"c2","events":[],"hasMore":false,"nextPollMs":0}"#
+    }
+    let clock = FakeClock()
+    let store = messaging(life, clock: clock)
+
+    store.follow(isActive: true, tab: .messaging)  // nil → c1 → refused
+    try await until { clock.slept.withLock { $0 } == [.seconds(5)] }
+    #expect(life.listAsks.withLock { $0.map(\.ifNot) } == [nil])
+    clock.advance()
+    try await until { life.polls.withLock { $0.count } >= 4 }
+    #expect(life.polls.withLock { $0.prefix(4).map(\.cursor) } == [nil, "c1", nil, "c1"])
+    store.follow(isActive: false, tab: .messaging)
+}
+
+/// Case `tab-badge-reads-outside-messaging`: with Life selected, page one is read at launch and on foreground, on a
+/// card push, and every 60 s while active; none in the background, none by the badge while Messaging is in front.
+@Test @MainActor func tabBadgeReadsOutsideMessaging() async throws {
+    let life = FakeLife()
+    life.listed = { _ in try listText(["a"], unreadChats: 4) }
+    life.polled = { try await Held<String>().wait() }
+    let clock = FakeClock()
+    let store = messaging(life, clock: clock)
+    let reads = { life.listAsks.withLock { $0.count } }
+
+    store.follow(isActive: true, tab: .life)  // launch
+    try await until { reads() == 1 && clock.held.waiting == 1 }
+    #expect(store.list.unreadChats == 4)
+    #expect(clock.slept.withLock { $0 } == [.seconds(60)])
+    clock.advance()
+    try await until { reads() == 2 && clock.held.waiting == 1 }
+    await store.cardPushed()
+    #expect(reads() == 3)
+
+    store.follow(isActive: false, tab: .life)  // background
+    await settle()
+    await store.cardPushed()
+    #expect(reads() == 3)
+    #expect(clock.held.waiting == 0)
+
+    store.follow(isActive: true, tab: .life)  // foreground
+    try await until { reads() == 4 }
+    // Messaging in front: the poll keeps the list live, the badge loop stops.
+    store.follow(isActive: true, tab: .messaging)
+    await settle()
+    clock.advance()
+    await store.cardPushed()
+    await settle()
+    #expect(reads() == 4)
+    #expect(life.listAsks.withLock { $0.map(\.ifNot) } == [nil, "v1", "v1", "v1"])
+}
+
+// MARK: chat.changed
+
+@Test @MainActor func chatChangedReReadsTheListAndRedrawsTyping() async throws {
+    let life = FakeLife()
+    let clock = FakeClock()
+    let store = messaging(life, clock: clock)
+    await store.list.refresh()
+    let row = try #require(store.list.rows.first)
+    let ben = "chat:whatsapp|33600000001@s.whatsapp.net"
+
+    await store.apply(
+        try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":["typing"],"chat":"\#(ben)","typing":["Ben"]}]"#))
+    #expect(store.list.typing(in: row) == ["Ben"])
+    #expect(life.listAsks.withLock { $0.count } == 1)  // typing reads nothing
+    try await until { clock.held.waiting == 1 }
+    clock.advance()  // 15 s without a fact
+    try await until { store.list.typing(in: row).isEmpty }
+    #expect(clock.slept.withLock { $0 } == [.seconds(15)])
+
+    await store.apply(try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":["message"],"chat":"\#(ben)"}]"#))
+    #expect(life.listAsks.withLock { $0.last?.ifNot } == "v_2144d3cf0ee9")
+
+    // He read the chat elsewhere: a receipt alone moves its unread count and the badge.
+    await store.apply(try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":["receipt"],"chat":"\#(ben)"}]"#))
+    #expect(life.listAsks.withLock { $0.count } == 3)
+    #expect(life.listAsks.withLock { $0.last?.ifNot } == "v_2144d3cf0ee9")
+
+    await store.apply(try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":["reread"],"chat":null}]"#))
+    #expect(life.listAsks.withLock { $0.last?.ifNot } == nil)
+    #expect(life.listAsks.withLock { $0.count } == 4)
+}
+
+/// In `person` mode a fact for one chat moves the merged row holding it.
+@Test @MainActor func typingInOneChatShowsOnItsMergedRow() async throws {
+    let life = FakeLife()
+    life.listed = { _ in try wireText("life/read_chat_list_merged.json") }
+    let store = messaging(life)
+    await store.list.show(by: .person)
+    let row = try #require(store.list.rows.first)
+    await store.apply(
+        try facts(
+            #"[{"at":"2026-12-09T10:00:00Z","changes":["typing"],"chat":"chat:whatsapp|33600000001@s.whatsapp.net","typing":["Ben"]}]"#
+        ))
+    #expect(store.list.typing(in: row) == ["Ben"])
+    await store.apply(
+        try facts(
+            #"[{"at":"2026-12-09T10:00:01Z","changes":["typing"],"chat":"chat:whatsapp|33600000001@s.whatsapp.net","typing":[]}]"#
+        ))
+    #expect(store.list.typing(in: row).isEmpty)
+}

@@ -5,13 +5,18 @@ import LifeUI
 /// A link looks like where it goes (owner, 26 Nov 2026: link B v2): the site's mark in its colour, its plain name, the
 /// key fact large and what is there under it, so he knows where the tap lands before he taps. A site Life does not know
 /// shows its host under its initial, no brand. The key fact is the server's to send (it sends none yet); without it the
-/// card is the name and its line.
+/// card is the name and its line. A chat's link preview (§10.4) adds only what the network sent: its image over the
+/// card, its title, and its description as the line.
 struct LinkCard: View {
     let url: URL
-    /// What is there ("Rue des Lilas 14").
+    /// What is there ("Rue des Lilas 14"), or a preview's description.
     var line: String?
     /// The one fact he came for ("Thu 9:30"); nil until the server sends it.
     var keyFact: String?
+    /// A preview's title, as the network sent it.
+    var title: String?
+    /// A preview's image bytes, as the network sent them.
+    var image: Data?
 
     /// One row of the table: the hosts it answers to, its name, and its mark's colours and letter.
     private struct Kind {
@@ -109,22 +114,40 @@ struct LinkCard: View {
     var body: some View {
         let kind = kind
         Link(destination: url) {
-            HStack(spacing: Metrics.Spacing.m) {
-                mark(of: kind).frame(width: Metrics.disc, height: Metrics.disc).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(kind.name).font(.meta).foregroundStyle(Palette.muted)
-                    if let keyFact { Text(keyFact).font(.header) }
-                    if let line { Text(line).font(.line).foregroundStyle(Palette.muted) }
+            VStack(alignment: .leading, spacing: 0) {
+                if let picture = image.flatMap(UIImage.init(data:)) {
+                    Image(uiImage: picture).resizable().scaledToFill()
+                        .frame(maxWidth: .infinity, maxHeight: Metrics.Chat.thumb * 0.6).clipped()
+                        .accessibilityHidden(true)
                 }
-                Spacer(minLength: 0)
-                Glyph(.open, size: 16).foregroundStyle(Palette.muted)
-                    .accessibilityHidden(true)
+                HStack(spacing: Metrics.Spacing.m) {
+                    // Its tile edge to edge on a quiet fill of the same shape, so a white mark (Apple Maps) still
+                    // stands off a light card and no rim shows round it (the no-borders rule).
+                    mark(of: kind).frame(width: Metrics.disc, height: Metrics.disc)
+                        .background(Palette.tint, in: .rect(cornerRadius: Metrics.disc / 4))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(kind.name).font(.meta).foregroundStyle(Palette.muted)
+                        Group {
+                            if let title { Text(title).font(.rowTitle).lineLimit(2) }
+                            if let keyFact { Text(keyFact).font(.header) }
+                            if let line { Text(line).font(.line).lineLimit(3) }
+                        }
+                        .foregroundStyle(Palette.fg)
+                    }
+                    Spacer(minLength: 0)
+                    Glyph(.open, size: 18).foregroundStyle(Palette.fg)
+                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                        .accessibilityHidden(true)
+                }
+                .padding(Metrics.Spacing.m)
             }
-            .padding(Metrics.Spacing.m).frame(maxWidth: .infinity, alignment: .leading)
-            .cardGlass()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.paper)
+            .clipShape(.rect(cornerRadius: Metrics.Radius.block))
             .contentShape(.rect)
         }
-        .buttonStyle(.plain).accessibilityLabel("Open \(kind.name)")
+        .buttonStyle(.plain).accessibilityLabel(title.map { "Open \($0), \(kind.name)" } ?? "Open \(kind.name)")
     }
 }
 

@@ -2,8 +2,6 @@ import { z } from "zod";
 import { HANDED_KINDS } from "../../desk-store/desk-turn-reads";
 import { RegisteredAgentChange } from "../../host/change-registered-agent";
 import { complainThroughAskLife } from "../../host/complaints";
-import { designCatalogAt } from "../../host/design-catalog-store";
-import { DesignChange } from "../../records/design-basics";
 import { complaintWordsIn } from "../caretaker/complaint-intake";
 import { followLifeWork, LIFE_WORK_ID } from "../main-session/life-work-live";
 import {
@@ -21,7 +19,7 @@ import { handLifeWork, readLifeWork } from "../t3/life-work";
 import { type DoorTool, doorTool } from "./door-tool";
 
 // The main session's own tools at its door, beside the shared writes, on a turn of his words: his words to an agent,
-// a design basic, a complaint, his Life work (the caretaker's too) and its reads of an assignment.
+// a complaint, his Life work (the caretaker's too) and its reads of an assignment.
 
 /** The main session's tools of the door. */
 export function mainSessionToolsOf(desk: Desk): DoorTool<z.ZodObject>[] {
@@ -56,22 +54,6 @@ export function mainSessionToolsOf(desk: Desk): DoorTool<z.ZodObject>[] {
         "The main session only: his words (`said`, his own words of this ask, verbatim, never your summary) to one registered agent (`agent`, active), which works on them in a turn of its own (an `ask.told` event it reads with `read_told_ask`), `kind` the work it is (`redraft`, `reply`, `research`, `booking`, `lookup` or `other`: he sees it under way, with how long that kind takes), or `question`: his question about its work, its reply returned as data within a minute (else none:",
         "answer from `read_assignment`; its reply then follows in his thread): on `to` when given (one of its open assignments, as `read_matter`'s agents give it: the matter he means, when it holds several), else its own assignment, else the one it works on now. The same words to the same place twice in one ask are told once. Returns where they went.",
       ].join(" "),
-    }),
-    doorTool({
-      access: "write",
-      doorRoles: ["main"],
-      input: z.object({
-        change: DesignChange,
-        said: z.string().min(1).max(2000),
-      }),
-      name: "change_design",
-      run: async ({ change, said }, _, _turn, caller) => {
-        caller.hisWords(said);
-        const catalog = await designCatalogAt().change(change);
-        caller.acted({ kind: "done" });
-        return catalog;
-      },
-      says: "The main session only, on his words (`said`, verbatim): set a named thread design basic or undo the last change. Returns the catalog as kept.",
     }),
     doorTool({
       access: "write",

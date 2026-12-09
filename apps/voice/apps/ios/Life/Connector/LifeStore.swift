@@ -30,8 +30,18 @@ final class LifeStore {
     private(set) var people = ReadState<PeopleList>()
     /// What Life reads and what it can connect (`read_integrations`): the onboarding asks its steps from it.
     private(set) var integrations = ReadState<IntegrationList>()
+    /// His settings (`read_settings`): the Settings screen and Ask Life's settings block draw only from it. Kept, so the
+    /// screen's first frame shows the last read.
+    private(set) var settings = ReadState<SettingsView>()
+    /// Each new read of his settings, for the phone to carry out its own (`PhoneSettings`). Not the one kept from the
+    /// last launch: what it said is already where the phone keeps it.
+    @ObservationIgnored var appliesSettings: (SettingsView) -> Void = { _ in }
+    /// His instructions (`read_instructions`, with History), for the Instructions page.
+    private(set) var instructions = ReadState<InstructionsView>()
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
+    /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
+    let messaging: MessagingStore
 
     /// What an action acts on: the store makes every key itself, so a screen asks for the state of what it shows.
     nonisolated enum ActionKey: Hashable, Sendable {
@@ -62,8 +72,10 @@ final class LifeStore {
     private(set) var pairedOrigin: URL?
     /// Nonsecret identifier of the active pairing (`endpoint.clientID`), distinguishing Mac Link Macs on loopback.
     private(set) var pairedClientID: String?
-    /// Since when Life cannot be reached, for the notice that says so.
+    /// Since when the newest reads have found Life out of reach.
     private(set) var lostSince: Date?
+    /// When this phone first saw Life out of reach (`noteReach`): a path that is gone makes no read to date it.
+    private(set) var seenOutOfReachAt: Date?
 
     /// Registers with Life and has the pairing code approve it (`LifeOAuth`); a test or a fixture gives its own.
     typealias Approve = @Sendable (LifePairing) async throws -> LifeCredentials
@@ -104,6 +116,7 @@ final class LifeStore {
         self.api = api
         parties = PartyBook(pictures: PictureCache(directory: pictures, api: api), generation: PairingGeneration())
         flights = ReadFlights(generation: parties.generation)
+        messaging = MessagingStore(api: api, generation: parties.generation, rows: .kept(), now: now)
         runner = LifeActions(api: api, now: now)
         runs = ActionRuns(now: now) { key, tap, ended, began, finished, limit in
             traceAction(key, tap: tap, ended, began: began, finished: finished, limit: limit)
@@ -126,11 +139,23 @@ final class LifeStore {
         {
             designRead.apply(.succeeded(value, kept.at))
         }
+        if let kept = cache.load(Self.settingsKey), let value = try? SettingsView.parsed(kept.text) {
+            settings.apply(.succeeded(value, kept.at))
+        }
         if let kept = thread.keptRead, let value = try? ThreadRead.parsed(kept.text) {
             parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
             asks.items.apply(.succeeded(value, kept.at))
         }
         asks.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
+        messaging.noteRead = { [weak self] result, asked in
+            let event: ReadState<Bool>.Event =
+                switch result {
+                case .success: .succeeded(true, asked)
+                case .failure(let error): .failed(error)
+                }
+            self?.recordConnection(event, asked: asked)
+        }
+        messaging.isOutOfReach = { [weak self] in self?.isOutOfReach ?? true }
     }
 
     var isPaired: Bool { pairedOrigin != nil }
@@ -142,6 +167,10 @@ final class LifeStore {
         return connection.whyNot(hasPath: hasPath)
     }
     var isOutOfReach: Bool { whyOutOfReach != nil }
+    /// Since when Life cannot be reached, the same on every screen that says so (`OutOfReachNotice.title(since:)`).
+    var outOfReachSince: Date? { isOutOfReach ? lostSince ?? seenOutOfReachAt : nil }
+    /// Dates the first sight of Life out of reach, for a path that is gone; clears it once Life is back.
+    func noteReach() { seenOutOfReachAt = isOutOfReach ? seenOutOfReachAt ?? now() : nil }
     /// Out of reach because the phone has no way out (not because the Mac does not answer).
     var isOffline: Bool { !hasPath || lost == .offline }
     /// Whether Life answers: its thread read, the one every screen starts from.
@@ -158,6 +187,8 @@ final class LifeStore {
     /// design catalog is read beside it, never ahead: a slow catalog read never holds the thread or a queued answer.
     func refreshOnForeground() async {
         Task { await refreshDesignCatalog() }
+        // His settings may have changed on the Mac or by his words: the phone carries out its own.
+        Task { await refreshSettings() }
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.
         if hasReadSinceLaunch, let read = asks.items.loadedAt, now().timeIntervalSince(read) < Self.foregroundReadsAfter
         {
@@ -302,6 +333,26 @@ final class LifeStore {
         }
     }
 
+    private static let settingsKey = "read_settings"
+
+    /// His settings, read when Settings or a settings block opens and after each change.
+    func refreshSettings() async {
+        await load(
+            { event in
+                self.settings.apply(event)
+                if case .succeeded(let view, _) = event { self.appliesSettings(view) }
+            }, key: Self.settingsKey,
+            keep: { self.cache.store($0, key: Self.settingsKey, asked: $1) }, held: { nil }
+        ) { api, _ in try await api.readSettings() }
+    }
+
+    /// His instructions with History, read when the Instructions page opens and after each change.
+    func refreshInstructions() async {
+        await load({ self.instructions.apply($0) }, key: "read_instructions") {
+            try await $0.readInstructions(history: true)
+        }
+    }
+
     /// A `life:` link's page (`fetch`), kept in `links[ref]`, bound to `(origin, clientID)`.
     func fetch(_ ref: String, at origin: URL? = nil, clientID: String? = nil) async {
         let targetOrigin = origin ?? pairedOrigin
@@ -400,9 +451,9 @@ final class LifeStore {
                 apply(.failed(error))
                 return ReadOutcome.of(error)
             } catch {
-                let message = "Life's answer was not what this app reads."
-                apply(.failed(.failed(message)))
-                return .failed(message)
+                guard pairing == parties.generation.current else { return .stalePairing }
+                apply(.failed(.unreadable))
+                return .failed(MCPError.unreadable.reason)
             }
         }
     }
@@ -435,8 +486,10 @@ final class LifeStore {
         (designRead, person, matters, links, people, integrations) = (
             ReadState(), [:], [:], [:], ReadState(), ReadState()
         )
+        (settings, instructions) = (ReadState(), ReadState())
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()
+        messaging.startOver()
         runs.startOver(pairing: parties.generation.current)
     }
 
@@ -453,6 +506,7 @@ final class LifeStore {
         onStep(.reading)
         await refresh()
         await refreshDesignCatalog()
+        Task { await proveWebAddress() }
     }
 
     #if DEBUG

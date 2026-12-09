@@ -177,7 +177,7 @@ test("applyGoogleConnectDefaults enables gmail, primary appointmentsCalendar and
       sources: [],
       todoList: undefined,
     });
-    applyGoogleConnectDefaults(ANA);
+    await applyGoogleConnectDefaults(ANA);
     expect(settings().sources).toContain("gmail");
     expect(settings().appointmentsCalendar).toEqual({
       account: ANA,
@@ -189,7 +189,7 @@ test("applyGoogleConnectDefaults enables gmail, primary appointmentsCalendar and
     });
 
     // Existing calendar and to-do backend are not overwritten on a second account.
-    applyGoogleConnectDefaults("other@example.com");
+    await applyGoogleConnectDefaults("other@example.com");
     expect(settings().appointmentsCalendar?.account).toBe(ANA);
     expect(settings().todoList).toEqual({ account: ANA, backend: "google" });
   } finally {

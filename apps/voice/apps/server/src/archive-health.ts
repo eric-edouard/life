@@ -60,6 +60,10 @@ export function overlappingPairs(
   return pairs;
 }
 
+/** Counts owner speaker assignments whose job is held by no live conversation, using a non-correlated list subquery. */
+export const STRANDED_NAMES_SQL = sql`select count(*) from speaker_assignments a where a.source = 'owner'
+  and a.job_id not in (select job_id from conversation_jobs)`;
+
 export function archiveHealth(db: Db) {
   // `get` on raw SQL gives the values alone; `all` names them.
   const [counts] = db.all<{
@@ -77,9 +81,7 @@ export function archiveHealth(db: Db) {
         where kind = 1 and (held_until is null or held_until <= at)) as "strayTurns",
       (select count(*) from search_passages s where not exists (
         select 1 from live where live.id = s.conversation_id)) as "deadPassages",
-      (select count(*) from speaker_assignments a where a.source = 'owner'
-        and not exists (select 1 from conversation_jobs v where v.job_id = a.job_id))
-        as "strandedNames",
+      (${STRANDED_NAMES_SQL}) as "strandedNames",
       ${twice(sql`select source_id, pages from transcription_jobs
         where state <> 'failed' and pages is not null`)}
         + ${twice(sql`select source_id, pages from speech_fragments`)} as "pagesTwice"`);

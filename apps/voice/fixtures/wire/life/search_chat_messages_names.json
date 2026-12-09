@@ -1,0 +1,49 @@
+{
+  "chats": [
+    {
+      "name": "Dinner club",
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "ref": "chat:whatsapp|120360000000000001@g.us",
+      "source": "whatsapp"
+    }
+  ],
+  "earlier": null,
+  "hits": [
+    {
+      "chat": {
+        "name": "Ben",
+        "picture": {
+          "id": "p_ben"
+        },
+        "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+        "source": "whatsapp"
+      },
+      "message": {
+        "at": "2026-12-09T09:12:00.000Z",
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/2",
+        "senderName": "Ben",
+        "snippet": "See you at \u0002dinner\u0003 at 8"
+      }
+    },
+    {
+      "chat": {
+        "name": "Ben",
+        "picture": {
+          "id": "p_ben"
+        },
+        "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+        "source": "whatsapp"
+      },
+      "message": {
+        "at": "2026-12-09T09:10:00.000Z",
+        "fromMe": true,
+        "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/1",
+        "senderName": "You",
+        "snippet": "\u0002Dinner\u0003 on friday?"
+      }
+    }
+  ]
+}

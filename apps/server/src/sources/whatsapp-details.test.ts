@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { archiveCheckpointPath } from "./archived";
 import { toAppleS } from "./imessage";
-import { copyWhatsapp } from "./whatsapp";
+import { copyWhatsapp, phoneCallOf } from "./whatsapp";
 
 // WhatsApp's message details (sources/whatsapp-details.ts) on a made-up ChatStorage.
 
@@ -110,7 +110,13 @@ test("a reply names the stanza it quotes; metadata naming no message of its chat
   add(3, "3EB0FFFF00002222", 0, "no quote", 30);
   item(3, { metadata: proto([5, proto([1, "3EB0NOTHERE00000"])]) });
   withItem(wa, 3);
-  expect(copy()).toEqual({ chatRows: 1, messages: 3 });
+  // Regression (`whatsapp-details-truncated-protobuf`): non-protobuf nested bytes ending in wire=1 (< 8 bytes left) never crash the pass.
+  add(4, "3EB0FFFF00003333", 0, "binary metadata", 20);
+  item(4, {
+    metadata: proto([2, new Uint8Array([0x09, 1, 2, 3])]),
+  });
+  withItem(wa, 4);
+  expect(copy()).toEqual({ chatRows: 1, messages: 4 });
   expect(details().map((d) => [d.id, d.replyTo, d.stream])).toEqual([
     ["3EB0FFFF00001111", PARENT, 2],
   ]);
@@ -148,4 +154,12 @@ test("one-time fill: details of messages older than the copy's window, on its ow
   rmSync(archiveCheckpointPath("whatsapp-details", dir), { force: true });
   expect(copy(15_000)).toEqual({ chatRows: 0, messages: 0 });
   expect([count("messages"), count("message_details")]).toEqual([2, 1]);
+});
+
+test("phoneCallOf reads 87.1 call records and leaves blobs without 87.1 without a duration", () => {
+  expect(phoneCallOf(proto([87, proto([1, new Uint8Array()])]))).toEqual({
+    seconds: 0,
+    video: false,
+  });
+  expect(phoneCallOf(proto([1, 1]))).toEqual({ video: false });
 });

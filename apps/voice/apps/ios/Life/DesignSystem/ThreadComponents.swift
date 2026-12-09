@@ -465,6 +465,39 @@ struct RatingRow: View {
     }
 }
 
+/// What the one out-of-reach mark says, the same `NoticeBlock` in the thread (`Notices`) and on every Messaging screen:
+/// the title and mark by why Life can't be reached, with since when beside the title (so the line under it stays
+/// short at any text size), and Messaging's own words, where nothing waits to go (P6).
+struct OutOfReachNotice: Equatable {
+    let title: String
+    let mark: Glyph.Mark
+    /// Under the title in Messaging; the thread says what waits instead (`Notices`).
+    let messagingWords: String
+
+    static func of(isOffline: Bool) -> OutOfReachNotice {
+        isOffline
+            ? OutOfReachNotice(
+                title: "You're offline", mark: .offline, messagingWords: "Marks wait until you're online")
+            : OutOfReachNotice(
+                title: "Your computer isn't answering", mark: .mac,
+                messagingWords: "Marks wait until your computer answers")
+    }
+
+    /// The title on every screen, then since when, on the chat rows' clock (the phone's locale; past today, their day):
+    /// "You're offline · since 5:00 PM", "… · since Mon".
+    func title(since: Date?, now: Date = Date()) -> String {
+        since.map { "\(title) · \(unbroken("since \(chatRowTimeOf($0, now: now, calendar: .autoupdatingCurrent))"))" }
+            ?? title
+    }
+
+    /// Messaging's line under the bare title (UI review, 9 Dec: nothing dangles after it): since when, then what waits.
+    /// "Since 5:00 PM. Marks wait until your computer answers".
+    func messagingLine(since: Date?, now: Date = Date()) -> String {
+        since.map { "Since \(chatRowTimeOf($0, now: now, calendar: .autoupdatingCurrent)). \(messagingWords)" }
+            ?? messagingWords
+    }
+}
+
 /// A notice Life starts, an ask's header only: a round icon, the title, one muted line; no tap, no answers (the design
 /// "into the chat", 30 Nov 2026).
 struct NoticeBlock: View {
@@ -487,7 +520,7 @@ struct NoticeBlock: View {
             .frame(width: disc, height: disc).background(Palette.tint, in: .circle)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                Text(title).font(.rowTitle).multilineTextAlignment(.leading)
+                Text(title).font(.rowTitle).foregroundStyle(Palette.fg).multilineTextAlignment(.leading)
                 if let message {
                     HStack(spacing: Metrics.Spacing.xs) {
                         if isSettled { Glyph(.tick, size: 13).foregroundStyle(Palette.ok) }

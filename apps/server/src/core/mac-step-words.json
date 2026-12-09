@@ -1,0 +1,64 @@
+{
+  "steps": {
+    "ai": {
+      "label": "AI sign-in",
+      "caption": "Lets Life build your memory and answer you"
+    },
+    "elevenlabs": {
+      "label": "ElevenLabs key",
+      "caption": "Hears your voice when your Mac can't"
+    },
+    "google": {
+      "label": "Google sign-in",
+      "caption": "Connects your Gmail, Calendar, and Drive"
+    },
+    "backup": {
+      "label": "Backup setup",
+      "caption": "Keeps an encrypted copy of your memory"
+    },
+    "pair": {
+      "label": "Pair an app",
+      "caption": "Shows a code to connect another phone or app"
+    },
+    "reach": {
+      "label": "Web address",
+      "caption": "Lets you reach Life from anywhere"
+    },
+    "permission:full_disk_access": {
+      "label": "Full Disk Access",
+      "caption": "Reads your Messages, Notes, Mail, and WhatsApp"
+    },
+    "permission:accessibility": {
+      "label": "Accessibility",
+      "caption": "Lets Life react, reply, and edit in Messages"
+    },
+    "permission:calendars": {
+      "label": "Calendars",
+      "caption": "Reads your schedule and saves appointments"
+    },
+    "permission:contacts": {
+      "label": "Contacts",
+      "caption": "Matches phone numbers and emails to people"
+    },
+    "permission:photos": {
+      "label": "Photos",
+      "caption": "Lets Life describe photos for your memory"
+    }
+  },
+  "network": {
+    "label": "{network} sign-in",
+    "caption": "Lets Life read chats and send approved drafts"
+  },
+  "statuses": {
+    "done": "Done",
+    "needed": "Not set up",
+    "waiting": "Waiting for your Mac",
+    "broken": "Stopped working"
+  },
+  "button": "On your Mac",
+  "buttonCaption": "Opens on your Mac",
+  "notification": {
+    "title": "Finish on your Mac",
+    "body": "Opened from your phone: {step}."
+  }
+}

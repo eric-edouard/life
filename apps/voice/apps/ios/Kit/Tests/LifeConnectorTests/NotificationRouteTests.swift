@@ -71,7 +71,7 @@ import Testing
             "aps": ["alert": ["title": "Life answered you", "body": "Tap to read the answer."]],
             "kind": kind, "pushId": "0123456789abcdef",
         ]
-        #expect(NotificationRoute(userInfo: reply) == .inbox, "\(kind)")
+        #expect(NotificationRoute(userInfo: reply) == .thread, "\(kind)")
     }
 }
 

@@ -101,9 +101,58 @@ export function newestArchived(
   }
 }
 
-/** A chat's name as shown: its stored name without direction marks (U+202A..U+202E), none when that leaves nothing. */
+/** A bridge's own tag after a name ("(WA)"), and an account id in parentheses ("(123@s.whatsapp.net)"): never shown. */
+const NAME_NOISE =
+  /\s*\((?:WA|WhatsApp|Signal|Telegram|LINE|Instagram|Messenger|LinkedIn|[^()\s]+@[^()\s]+)\)/g;
+
+/** ITU codes of one digit (1, 7) and of two; every other country code has three. */
+const TWO_DIGIT_CODES =
+  /^(?:2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58])/;
+const ONE_DIGIT_CODE = /^[17]/;
+const PHONE = /^\+(\d{8,15})$/;
+const PHONE_MARKS = /[\s().-]/g;
+
+/** How many digits a number's country code takes (`TWO_DIGIT_CODES`). */
+const codeLengthOf = (digits: string) => {
+  if (ONE_DIGIT_CODE.test(digits)) {
+    return 1;
+  }
+  return TWO_DIGIT_CODES.test(digits) ? 2 : 3;
+};
+
+/**
+ * A bare phone number grouped to read ("+66878021106" gives "+66 87 802 1106"); any other name as it is.
+ * ponytail: country code by ITU length and the rest as (n-7) 3 4, not each country's own grouping; a phone library
+ * when a number reads wrong.
+ */
+export const shownPhoneOf = (name: string) => {
+  const digits = PHONE.exec(name.replace(PHONE_MARKS, ""))?.[1];
+  if (!digits) {
+    return name;
+  }
+  const code = codeLengthOf(digits);
+  const rest = digits.slice(code);
+  const head = rest.length - 7;
+  return [
+    `+${digits.slice(0, code)}`,
+    ...(head > 0 ? [rest.slice(0, head)] : []),
+    rest.slice(Math.max(head, 0), -4),
+    rest.slice(-4),
+  ].join(" ");
+};
+
+/** A chat's name as stored, without direction marks (U+202A..U+202E); none when that leaves nothing. */
 export const chatNameOf = (name: string | null | undefined) =>
   name?.replace(/[\u202A-\u202E]/g, "").trim() || null;
+
+/**
+ * A chat's name as he reads it (`chatNameOf`), without a bridge's tag or an account id, a bare "+" number grouped;
+ * none when that leaves nothing. Only for chat names: a title or a subject keeps its own words.
+ */
+export const shownChatNameOf = (name: string | null | undefined) => {
+  const clean = chatNameOf(name)?.replace(NAME_NOISE, "").trim();
+  return clean ? shownPhoneOf(clean) : null;
+};
 
 /** `key` -> `+<digits>` from the `key` and `phone` columns of `sql`, read from an app's store. {} if it is not there. */
 export function phoneMap(path: string, sql: string) {

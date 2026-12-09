@@ -673,7 +673,7 @@
     "push kind: decisions.removed": {},
     "push kind: voice.ready": {},
     "setting change: backfillFrom": {},
-    "setting change: monthlyUsd": {
+    "setting change: budget.monthlyUsd": {
       "states": [
         {
           "name": "What it may spend",
@@ -683,7 +683,7 @@
         }
       ]
     },
-    "setting change: payWith": {},
+    "setting change: payments.payWith": {},
     "main-session act: setting": {},
     "phone change: dictation": {},
     "phone change: open_app_reminder": {},

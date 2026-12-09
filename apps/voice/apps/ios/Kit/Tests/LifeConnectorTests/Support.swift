@@ -1,6 +1,7 @@
 import Foundation
 import MacLink
 import Synchronization
+import Testing
 
 @testable import LifeConnector
 
@@ -153,4 +154,11 @@ func designText(_ name: String) throws -> String {
 /// `read_matters`' rows: the app reads none of the list's other keys.
 struct MatterRows: Decodable {
     let matters: [MatterRow]
+}
+
+/// Waits for the state an async reply produces, failing before a test reads one that never arrived.
+@MainActor func until(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+    let deadline = ContinuousClock.now + .seconds(10)
+    while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
+    try #require(condition(), sourceLocation: sourceLocation)
 }

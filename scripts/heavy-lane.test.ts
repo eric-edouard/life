@@ -225,7 +225,7 @@ test("waiting on a held lane prints holder metadata to stderr and a stale pid-le
   }
 });
 
-test("tsc and 1-3 file bun test auto-route to light; folder/parallel/4+ files and sim swift test route to default", () => {
+test("tsc, git push, and 1-10 explicit test files auto-route off default; folder/11+ files and sim swift test route to default", () => {
   using state = testWorkspace();
   const runCmd = (args: string[], lane = "") => {
     const out = Bun.spawnSync(["bash", "tools/heavy.sh", ...args], {
@@ -246,25 +246,36 @@ test("tsc and 1-3 file bun test auto-route to light; folder/parallel/4+ files an
     return JSON.parse(lines.at(-1) as string) as { lane: string; slot: string };
   };
   mkdirSync(join(state.path, "bin"));
-  for (const name of ["bun", "bunx", "tsc", "swift"]) {
+  for (const name of ["bun", "bunx", "tsc", "swift", "git"]) {
     writeFileSync(join(state.path, "bin", name), "#!/bin/sh\nexit 0\n", {
       mode: 0o755,
     });
   }
 
+  expect(runCmd(["git", "push", "--force-with-lease"]).lane).toBe("push");
   expect(runCmd(["bunx", "tsc", "--noEmit"]).lane).toBe("light");
   expect(runCmd(["bun", "x", "--bun", "tsc", "--noEmit"]).lane).toBe("light");
   expect(runCmd(["bun", "test", "--isolate", "a.test.ts"]).lane).toBe("light");
   expect(
     runCmd(["bun", "test", "--timeout", "30000", "a.test.ts", "b.test.ts"]).lane
   ).toBe("light");
-  expect(runCmd(["bun", "test", "apps/server/src/"]).lane).toBe("default");
-  expect(runCmd(["bun", "test", "--parallel=8", "a.test.ts"]).lane).toBe(
-    "default"
-  );
   expect(
     runCmd(["bun", "test", "a.test.ts", "b.test.ts", "c.test.ts", "d.test.ts"])
       .lane
+  ).toBe("light");
+  expect(runCmd(["bun", "test", "apps/server/src/"]).lane).toBe("default");
+  expect(runCmd(["bun", "test", "--parallel=8", "a.test.ts"]).lane).toBe(
+    "light"
+  );
+  expect(runCmd(["bun", "test", "--parallel=8", "apps/server/src/"]).lane).toBe(
+    "default"
+  );
+  expect(
+    runCmd([
+      "bun",
+      "test",
+      ...Array.from({ length: 11 }, (_, i) => `t${i}.test.ts`),
+    ]).lane
   ).toBe("default");
   expect(runCmd(["swift", "test", "--package-path", "Kit"], "sim").lane).toBe(
     "default"

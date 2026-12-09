@@ -1,6 +1,8 @@
 import { INTERNAL_ERROR, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { clock } from "../core/clock";
+import { log } from "../core/log";
+import { errorOf } from "../core/log-line";
 import { MAX_POLL_WAIT_MS, PollParams } from "../events/events";
 import type { Reader } from "../memory/visibility";
 import { type Poll, pollEvents, watchEventSignal } from "./event-poll";
@@ -56,23 +58,36 @@ export async function streamEvents(
     Math.max(p.heartbeatMs ?? HEARTBEAT_MS, MIN_HEARTBEAT_MS),
     MAX_POLL_WAIT_MS
   );
+  const now = () => clock().getTime();
+  const isEnded = () =>
+    abort.aborted || (endsAt !== undefined && now() >= endsAt);
   const read = (from: string | null) =>
     pollEvents({ ...p, cursor: from }, agent, reader);
-  const first = await read(p.cursor);
-  openStreams += 1;
+  /** A signal heard and not yet read; `wake` ends the pause under way. */
+  let isSignalled = false;
+  let wake: ((why: "signal") => void) | undefined;
+  // Armed before the first read so no change falls between them; its arming run (synchronous) is that read's, not news.
+  const stop = watchEventSignal(
+    p.name,
+    () => {
+      isSignalled = true;
+      wake?.("signal");
+    },
+    "events/stream"
+  );
+  isSignalled = false;
   let { cursor } = p;
-  let sentAt = performance.now();
+  let sentAt = now();
   let count = 0;
   const frame = async (method: string, params: Record<string, unknown>) => {
     await send(method, params);
-    sentAt = performance.now();
+    sentAt = now();
   };
   /** Sends a page: a gap first (a fresh `active`), then each event with a cursor safe to keep (the page's own on its last). */
   const deliver = async (r: Poll, isFirst: boolean) => {
     if (isFirst || r.truncated) {
-      const isAhead = r.events.length > 0;
       await frame("notifications/events/active", {
-        cursor: isAhead ? cursor : r.cursor,
+        cursor: r.events.length > 0 ? cursor : r.cursor,
         heartbeatMs,
         truncated: r.truncated,
       });
@@ -87,18 +102,10 @@ export async function streamEvents(
     count += r.events.length;
     cursor = r.cursor ?? cursor;
   };
-  /** A signal heard and not yet read; `wake` ends the pause under way. */
-  let isSignalled = false;
-  let wake: ((why: "signal") => void) | undefined;
-  const stop = watchEventSignal(p.name, () => {
-    isSignalled = true;
-    wake?.("signal");
-  });
-  /** Waits up to `ms`: for a signal (unless `isDeaf`), the client going or the token's end ("end"). */
+  /** Waits up to `ms` for a signal (unless `isDeaf`); "end" once the client went or the token ended. */
   const pause = (ms: number, isDeaf = false) =>
     new Promise<"beat" | "end" | "signal">((resolve) => {
-      const left = endsAt === undefined ? ms : endsAt - clock().getTime();
-      if (abort.aborted || left <= 0) {
+      if (isEnded()) {
         resolve("end");
         return;
       }
@@ -119,21 +126,28 @@ export async function streamEvents(
       };
       const atEnd = () => done("end");
       const beat = setTimeout(() => done("beat"), ms);
-      const expiry = setTimeout(atEnd, left);
+      const expiry =
+        endsAt === undefined ? undefined : setTimeout(atEnd, endsAt - now());
       abort.addEventListener("abort", atEnd);
       if (!isDeaf) {
         wake = done;
       }
     });
+  /** What is left of the heartbeat since the last frame. */
+  const beatLeft = () => Math.max(0, heartbeatMs - (now() - sentAt));
+  // Counted before the first await, so streams opened together never pass the cap together.
+  openStreams += 1;
   try {
+    const first = await read(p.cursor);
     await deliver(first, true);
-    let woke = first.hasMore ? "signal" : await pause(heartbeatMs);
-    while (woke !== "end") {
+    let woke = first.hasMore ? "signal" : await pause(beatLeft());
+    while (woke !== "end" && !isEnded()) {
       let r: Poll;
       try {
         // biome-ignore lint/performance/noAwaitInLoops: each read starts from the cursor the last one reached
         r = await read(cursor);
-      } catch {
+      } catch (e) {
+        log("source.read", { ...errorOf(e), ok: false, what: "events/stream" });
         await frame("notifications/events/error", {
           error: {
             code: INTERNAL_ERROR,
@@ -143,14 +157,14 @@ export async function streamEvents(
         woke = await pause(heartbeatMs, true);
         continue;
       }
+      if (isEnded()) {
+        break;
+      }
       await deliver(r, false);
-      // A beat is a full heartbeat since the last frame (`pause` waits what is left of it).
-      if (woke === "beat" && r.events.length === 0 && !r.truncated) {
+      if (r.events.length === 0 && !r.truncated && beatLeft() === 0) {
         await frame("notifications/events/heartbeat", { cursor });
       }
-      woke = r.hasMore
-        ? "signal"
-        : await pause(Math.max(0, heartbeatMs - (performance.now() - sentAt)));
+      woke = r.hasMore ? "signal" : await pause(beatLeft());
     }
   } finally {
     stop();

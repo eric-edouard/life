@@ -54,6 +54,8 @@ export interface StandingAgent {
 
 /** What a matter step needs when selecting a registered agent runtime profile. */
 export interface WorkerNeed {
+  /** The most recent active worker that already worked on this matter (`agt_…`), if any: preferred within the matching capability pool. */
+  lastWorker?: string;
   /** True when the step requires coding in a repo worktree. */
   needsCoding?: boolean;
   /** The owner's explicit per-matter registered agent pick (`agt_…`), if any: always wins while active. */
@@ -67,8 +69,8 @@ const isWorkerProfile = (a: Pick<StandingAgent, "role">) =>
 /**
  * Capability-based worker selection over active registered agents (`standing`, oldest first):
  * 1. Owner's per-matter pick (`ownerPick`), if active.
- * 2. Coding step (`needsCoding`): first coding-capable registered agent (`canCode !== false`).
- * 3. Default registered agent: first active worker profile (including reply-owed matters).
+ * 2. Matching capability pool (`needsCoding`: `canCode !== false`; else all workers): `lastWorker` if active in that pool.
+ * 3. First worker in that pool (fallback: first active worker).
  * Pure.
  */
 export const selectWorkerOf =
@@ -81,11 +83,14 @@ export const selectWorkerOf =
         return picked;
       }
     }
-    if (need.needsCoding) {
-      const coder = workers.find((a) => a.canCode !== false);
-      if (coder) {
-        return coder;
+    const pool = need.needsCoding
+      ? workers.filter((a) => a.canCode !== false)
+      : workers;
+    if (need.lastWorker) {
+      const prev = pool.find((a) => a.id === need.lastWorker);
+      if (prev) {
+        return prev;
       }
     }
-    return workers[0];
+    return pool[0] ?? workers[0];
   };

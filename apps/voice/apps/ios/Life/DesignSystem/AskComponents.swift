@@ -265,18 +265,25 @@ struct PillRow<Pills: View>: View {
     }
 }
 
-/// A value pill row: the title and its choices as pills, the chosen one filled.
+/// A value pill row: the title and its choices as pills, the chosen one filled, and what the choice does in one muted
+/// line under them when it isn't plain from its name.
 struct SettingValueRow: View {
     let title: String
     let choices: [String]
     let selection: String
     var isTicked: Bool?
+    /// What the chosen value does ("One row per person, their chats merged").
+    var note: String?
     var set: (String) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             SettingTitle(title: title, value: selection, confirmed: isTicked)
             PillRow { pills }
+            if let note {
+                Text(note).font(.line).foregroundStyle(Palette.muted).contentTransition(.opacity)
+                    .motion(Motion.standard, value: note)
+            }
         }
         .padding(.vertical, Metrics.Spacing.m)
     }

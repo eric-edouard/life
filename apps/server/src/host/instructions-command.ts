@@ -3,6 +3,7 @@ import { clock } from "../core/clock";
 import { applyInstruction } from "../memory/apply-instruction";
 import { EFFECTS, readInstructions } from "../memory/instructions";
 import { readInstructionsView } from "../memory/instructions-view";
+import { printJson, refusingCommand } from "./cli-output";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 
 // `bun life instructions`: his instructions from a shell, run by his own sessions on his words (`--said`), never by a
@@ -27,11 +28,6 @@ const OPTIONS = {
   until: { type: "string" },
 } as const;
 
-const print = (v: unknown) => {
-  console.log(JSON.stringify(v, null, 2));
-  return 0;
-};
-
 /** The line `id` he gave, in force or not. */
 function lineOf(id: string | undefined) {
   const line = readInstructions().find((i) => i.id === id);
@@ -42,14 +38,8 @@ function lineOf(id: string | undefined) {
 }
 
 /** Runs `bun life instructions <verb> …`; a usage mistake prints the usage, a refusal its reason. */
-export async function instructionsCommand(args: string[]) {
-  try {
-    return await run(args);
-  } catch (e) {
-    console.error((e as Error).message);
-    return 2;
-  }
-}
+export const instructionsCommand = (args: string[]) =>
+  refusingCommand(() => run(args));
 
 async function run(args: string[]) {
   // The verb first, always: the desk's refusal and the send guard read it there (`OWNER_WRITES`, `host/cli.ts`).
@@ -62,7 +52,7 @@ async function run(args: string[]) {
   const [id] = positionals;
   const effect = v.effect as (typeof EFFECTS)[number] | undefined;
   if (verb === "list") {
-    return print(
+    return printJson(
       await readInstructionsView({ history: v["all-lines"], scope: v.scope })
     );
   }
@@ -72,7 +62,7 @@ async function run(args: string[]) {
   }
   switch (verb) {
     case "add":
-      return print(
+      return printJson(
         await applyInstruction(
           {
             effect,
@@ -87,7 +77,7 @@ async function run(args: string[]) {
       );
     case "replace": {
       const was = lineOf(id);
-      return print(
+      return printJson(
         await applyInstruction(
           {
             effect:
@@ -106,7 +96,7 @@ async function run(args: string[]) {
     case "end": {
       // End: a line replacing it that holds until now, so neither holds; History can turn it back on.
       const was = lineOf(id);
-      return print(
+      return printJson(
         await applyInstruction(
           {
             effect: was.effect === "what-to-ask" ? undefined : was.effect,
@@ -122,7 +112,7 @@ async function run(args: string[]) {
       );
     }
     case "delete":
-      return print(
+      return printJson(
         await deleteFromMemoryAndTodoItems({
           confirm: v.digest,
           refs: [lineOf(id).id],

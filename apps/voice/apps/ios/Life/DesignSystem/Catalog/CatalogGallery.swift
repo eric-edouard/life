@@ -67,7 +67,7 @@
                     }
                 }
             }
-            .preferredColorScheme(.dark)
+            .preferredColorScheme(CatalogView.scheme)
             .tint(Palette.fg)
         }
 

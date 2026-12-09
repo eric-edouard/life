@@ -1,0 +1,61 @@
+{
+  "archivedCount": 1,
+  "chats": [
+    {
+      "draft": null,
+      "isGroup": true,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120360000000000001@g.us/1",
+        "kind": "text",
+        "preview": "Who's in for dinner?",
+        "senderName": "Cleo"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120360000000000001@g.us/1"
+      },
+      "marks": {
+        "archived": true,
+        "markedUnread": false,
+        "mutedUntil": "2026-12-10T09:00:00.000Z",
+        "pinned": null
+      },
+      "members": 3,
+      "merged": null,
+      "name": "Dinner club",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "ref": "chat:whatsapp|120360000000000001@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network"
+    }
+  ],
+  "earlier": null,
+  "networkReach": [
+    {
+      "label": "WhatsApp",
+      "source": "whatsapp",
+      "state": "ok",
+      "unread": 1
+    },
+    {
+      "label": "Telegram",
+      "source": "telegram",
+      "state": "ok",
+      "unread": 0
+    }
+  ],
+  "unreadChats": 1,
+  "version": "v_8736db62effa"
+}

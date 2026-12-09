@@ -89,8 +89,8 @@ const incomingOf = (e: ChatEntry) =>
     id: messageRefOf(e.source, e.summary.lastIncoming.id),
   };
 
-/** Life's marks as a row shows them. */
-const marksOf = (m: ChatMarks | undefined) => ({
+/** Life's marks as a row or a chat page's head shows them. */
+export const marksOf = (m: ChatMarks | undefined) => ({
   archived: Boolean(m?.archived),
   markedUnread: Boolean(m?.markedUnread),
   mutedUntil: m?.mutedUntil ?? null,
@@ -329,7 +329,7 @@ export interface ChatListRequest {
 
 const LIMIT_MAX = 100;
 
-/** A source's network reach as the list shows it, with the unread messages its chats hold (the filter chips' number). */
+/** A source's network reach as the list shows it, with the unread messages its chats hold, neither muted nor archived in Life (the filter chips' number, counted as the tab's badge is). */
 export type ListedReach = NetworkReach & {
   label: string;
   source: string;
@@ -353,7 +353,12 @@ function networkReachOf(fold: ChatFoldNow): ListedReach[] {
   return fold.sources.map((s) => {
     const reach: NetworkReach = fold.reach.get(s.name) ?? { state: "ok" };
     const unread = [...fold.entries.values()]
-      .filter((e) => e.source === s.name)
+      .filter(
+        (e) =>
+          e.source === s.name &&
+          !fold.marks[e.ref]?.mutedUntil &&
+          !fold.marks[e.ref]?.archived
+      )
       .reduce((n, e) => n + e.unread, 0);
     return { label: s.label, source: s.name as string, ...reach, unread };
   });
@@ -362,7 +367,8 @@ function networkReachOf(fold: ChatFoldNow): ListedReach[] {
 /**
  * The chat list (`read_chat_list`): a page of rows in list order, `earlier` the cursor past its last, the version its
  * inputs make (`unchanged` when it is `ifNot`). `unreadChats` (the tab's badge) counts every row, every source, with
- * unread or marked unread, neither muted nor archived in Life; `archivedCount` the rows archived in Life.
+ * unread or marked unread, neither muted nor archived in Life; `archivedCount` the rows archived in Life, of the sources
+ * asked (so "Archived (N)" under a filter counts that filter's).
  */
 export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
   return async (request: ChatListRequest): Promise<ChatListAnswer> => {
@@ -374,10 +380,10 @@ export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
     }
     const rows = chatRowsOf(fold, Boolean(request.merged));
     const live = rows.filter((r) => !r.marks.archived);
-    const listed = (
-      request.archived ? rows.filter((r) => r.marks.archived) : live
-    )
-      .filter((r) => !request.sources || request.sources.includes(r.source))
+    const isAsked = (r: ChatRow) =>
+      !request.sources || request.sources.includes(r.source);
+    const archived = rows.filter((r) => r.marks.archived && isAsked(r));
+    const listed = (request.archived ? archived : live.filter(isAsked))
       .map((r) => ({ key: keyOf(r), row: r }))
       .sort((a, b) => compareKeys(a.key, b.key));
     const after = request.before ? keyOfCursor(request.before) : undefined;
@@ -388,7 +394,7 @@ export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
     const page = from.slice(0, limit);
     const lastKey = page.at(-1)?.key;
     return {
-      archivedCount: rows.length - live.length,
+      archivedCount: archived.length,
       chats: page.map((r) => r.row),
       earlier: from.length > limit && lastKey ? cursorOf(lastKey) : null,
       networkReach: networkReachOf(fold),

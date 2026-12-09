@@ -31,15 +31,9 @@ public enum Outbox {
     }
 }
 
-/// Something the owner did that the server must apply: the switches, the vocabulary, a quiet range of this phone.
+/// Something the owner did that the server must apply: a quiet range of this phone. (His settings go through Life's
+/// `change_setting`.)
 public enum OwnerIntent: Sendable, Equatable, Codable {
-    /// The owner turns transcription on or off, sets when the server asks him to open the app, or where his dictation
-    /// is heard; `nil` leaves one as it is. (`ai` and `engine` are the server's own: no screen writes them.)
-    case switches(
-        transcription: Bool? = nil, openAppAfterMinutes: Int? = nil,
-        dictationHeard: ServerClient.Switches.DictationHeard? = nil)
-    /// The owner's whole word list (people's names are the server's own).
-    case vocabulary([String])
     /// A stretch this app played a recording out loud, padded: never transcription. Its id is the edit's.
     case playbackQuiet(from: Date, to: Date)
     /// A stretch the owner dictated to this phone, padded, in capture time: the phone drops the Pendant's audio of it
@@ -49,33 +43,18 @@ public enum OwnerIntent: Sendable, Equatable, Codable {
     /// The request it becomes. `id` is the edit's uuid (a playback range's id); `at`, when the
     /// owner made it.
     func request(id: UUID, at: Date) throws -> (method: String, path: String, body: Data?) {
-        var method = "PUT"
-        let path: String
-        let body: (any Encodable)?
-        switch self {
-        case .switches(let transcription, let openAppAfterMinutes, let dictationHeard):
-            path = "switches"
-            body = SwitchesBody(
-                transcription: transcription, openAppAfterMinutes: openAppAfterMinutes, dictationHeard: dictationHeard)
-        case .vocabulary(let terms):
-            path = "vocabulary"
-            body = ["terms": terms]
-        case .playbackQuiet(let from, let to):
-            (method, path) = ("POST", "quiet-ranges")
-            body = QuietBody(id: lower(id), startedAt: from, endedAt: to, source: "playback")
-        case .dictationQuiet(let from, let to):
-            (method, path) = ("POST", "quiet-ranges")
-            body = QuietBody(id: lower(id), startedAt: from, endedAt: to, source: "dictation")
-        }
-        return (method, path, try body.map { try ServerClient.encode($0) })
+        let source =
+            switch self {
+            case .playbackQuiet: "playback"
+            case .dictationQuiet: "dictation"
+            }
+        let (from, to) =
+            switch self {
+            case .playbackQuiet(let from, let to), .dictationQuiet(let from, let to): (from, to)
+            }
+        let body = QuietBody(id: lower(id), startedAt: from, endedAt: to, source: source)
+        return ("POST", "quiet-ranges", try ServerClient.encode(body))
     }
-
-    private struct SwitchesBody: Encodable {
-        var transcription: Bool?
-        var openAppAfterMinutes: Int?
-        var dictationHeard: ServerClient.Switches.DictationHeard?
-    }
-
     private struct QuietBody: Encodable {
         var id: String
         var startedAt: Date
@@ -170,8 +149,7 @@ extension LibraryStore {
     public func pendingEdits() throws -> PendingEdits { PendingEdits(try outbox()) }
 }
 
-/// The owner's edits the server hasn't accepted yet, as screens show them at once: a switch or the word list waits with a "waiting to sync" mark. A refused one is shown with the server's message and
-/// is no longer applied: the screen rolls back to what the feed says.
+/// The owner's edits the server hasn't accepted yet, waiting, or refused with the server's message.
 public struct PendingEdits: Sendable, Equatable {
     /// Every edit, refused ones included, in the order made.
     public let entries: [OutboxEntry]
@@ -182,81 +160,4 @@ public struct PendingEdits: Sendable, Equatable {
     public var waiting: [OutboxEntry] { entries.filter { $0.refused == nil } }
     /// Refused by the server, with its message, until the owner dismisses them.
     public var refused: [OutboxEntry] { entries.filter { $0.refused != nil } }
-
-    private var intents: [OwnerIntent] { waiting.map(\.intent) }
-
-    /// The word list waiting for the server, the latest whole; `nil` when none waits.
-    public var vocabulary: [String]? {
-        intents.reversed().lazy.compactMap { if case .vocabulary(let terms) = $0 { terms } else { nil } }.first
-    }
-
-    /// The feed's switches with the waiting changes applied, in order; `nil` until the feed said.
-    public func switches(over feed: ServerClient.Switches?) -> ServerClient.Switches? {
-        intents.reduce(feed) { shown, intent in
-            guard var shown, case .switches(let transcription, let openAppAfter, let heard) = intent else {
-                return shown
-            }
-            shown.transcription = transcription ?? shown.transcription
-            shown.openAppAfterMinutes = openAppAfter ?? shown.openAppAfterMinutes
-            shown.dictationHeard = heard ?? shown.dictationHeard
-            return shown
-        }
-    }
-}
-
-/// A value the server holds, as a screen says it: never shown as known before the server said.
-public enum ServerValue<T: Sendable & Equatable>: Sendable, Equatable {
-    /// The feed never said: a spinner, never a default.
-    case asking
-    case known(T)
-    /// His change shows at once, waiting for the server.
-    case saving(T)
-    /// The server refused his newest change: the value is the one shown (rolled back).
-    case refused(T, message: String)
-
-    /// What to draw: the value, or nil while asking.
-    public var shown: T? {
-        switch self {
-        case .asking: nil
-        case .known(let value), .saving(let value), .refused(let value, _): value
-        }
-    }
-}
-
-/// A switch the phone writes: where it lives in the server's `Switches`, and whether an intent writes it.
-public struct SwitchField<T: Sendable & Equatable>: Sendable {
-    let read: @Sendable (ServerClient.Switches) -> T
-    let isWrittenBy: @Sendable (OwnerIntent) -> Bool
-
-    public static var transcription: SwitchField<Bool> {
-        .init(read: { $0.transcription }, isWrittenBy: { if case .switches(.some, _, _) = $0 { true } else { false } })
-    }
-    public static var openAppAfterMinutes: SwitchField<Int> {
-        .init(
-            read: { $0.openAppAfterMinutes },
-            isWrittenBy: { if case .switches(_, .some, _) = $0 { true } else { false } })
-    }
-    public static var dictationHeard: SwitchField<ServerClient.Switches.DictationHeard> {
-        .init(read: { $0.dictationHeard }, isWrittenBy: { if case .switches(_, _, .some) = $0 { true } else { false } })
-    }
-}
-
-/// A switch's state: the value `switches(over:)` shows, and where it stands. The newest edit touching the field decides.
-public func serverValue<T>(_ field: SwitchField<T>, feed: ServerClient.Switches?, pending: PendingEdits) -> ServerValue<
-    T
-> {
-    guard let shown = pending.switches(over: feed) else { return .asking }
-    return state(of: field.read(shown), newest: pending.entries.last { field.isWrittenBy($0.intent) })
-}
-
-/// The word list's state, the same way.
-public func serverVocabulary(feed: [String]?, pending: PendingEdits) -> ServerValue<[String]> {
-    guard let shown = pending.vocabulary ?? feed else { return .asking }
-    return state(of: shown, newest: pending.entries.last { if case .vocabulary = $0.intent { true } else { false } })
-}
-
-private func state<T>(of value: T, newest: OutboxEntry?) -> ServerValue<T> {
-    guard let newest else { return .known(value) }
-    guard let message = newest.refused else { return .saving(value) }
-    return .refused(value, message: message)
 }

@@ -5,12 +5,17 @@ import { dirname, join } from "node:path";
 import { DESK_STORE } from "../core/paths";
 import { untilAnswers } from "../core/proc";
 import { setSettings } from "../core/settings";
-import { openTurn } from "../desk-store/desk-read";
+import { openAssignmentOfMatter, openTurn } from "../desk-store/desk-read";
+import { ASK_TOLD } from "../events/events";
 import { changeRegisteredAgent } from "../host/change-registered-agent";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
 import { register } from "./assignments/assignment-writes";
+import {
+  readToldAsk,
+  receiveSpokenAndToldAsks,
+} from "./main-session/spoken-and-told-ask-intake";
 import { type Desk, openDesk } from "./store/desk-writes";
 import { fakeRuntime } from "./test-support/fake-runtime";
 import { ticking } from "./test-support/test-ticker";
@@ -186,6 +191,15 @@ test("a start whose words are already his goal writes no second one (the phone's
   expect(goalsSaved()).toHaveLength(before);
 });
 
+// Regression (solocal-parity-2026-12-09): a tactical follow-up start on a matter that already has a goal must not
+// overwrite the matter's existing goal with the short ask words.
+test("solocal-parity-2026-12-09: a start with different words on a matter that already has a goal leaves that goal untouched", async () => {
+  const before = goalsSaved().length;
+  const { result } = await start(5, "Use the browser tool");
+  expect(result).toMatchObject({ state: "started" });
+  expect(goalsSaved()).toHaveLength(before);
+});
+
 test("a matter start whose words cannot be a goal is refused before the desk is asked", async () => {
   const before = goalsSaved().length;
   await expect(
@@ -270,13 +284,25 @@ test("a desk that does not act within the limit is unconfirmed, at the stage rea
   });
 });
 
-test("a start on a matter already held answers with the agent that holds it", async () => {
+test("a start on a matter already held answers with the agent that holds it and hands its new words through the told-ask intake", async () => {
   const { result } = await start(1, "Test: other words on matter 1");
   expect(result).toMatchObject({
     agent: worker,
     failed: null,
     runtime: "claude",
     state: "started",
+  });
+  await receiveSpokenAndToldAsks(desk);
+  const open = openAssignmentOfMatter(desk.db, "matter_00000000c001");
+  expect(open?.agent_id).toBe(worker);
+  const row = desk.db
+    .query<{ event_id: string }, [string, string]>(
+      "select event_id from event where name = ? and assignment_id = ? order by rowid desc limit 1"
+    )
+    .get(ASK_TOLD, open?.id ?? "");
+  expect(row?.event_id).toBeTruthy();
+  expect(readToldAsk(desk, open as never, row?.event_id ?? "")).toMatchObject({
+    words: "Test: other words on matter 1",
   });
 });
 

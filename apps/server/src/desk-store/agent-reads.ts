@@ -82,13 +82,17 @@ export const agentsEndedSince = (db: Database, since: string, limit: number) =>
     )
     .all(since, limit);
 
-/** The agents ever on matter `matter` (`assignment.matter_id`; not those handed over), each with its assignment on it (`on_assignment`), active first, newest first, an open assignment first. */
+/** The agents ever on matter `matter` (`assignment.matter_id`; not those handed over), each with its assignment on it (`on_assignment`), active first, an open assignment first, newest assignment first. */
 export const agentRowsOnMatter = (db: Database, matter: string) =>
   db
     .query<AgentRow & { on_assignment: string }, [string]>(
-      "select s.id as on_assignment, a.* from assignment s join agent a on a.id = s.agent_id where a.status <> 'handed_over' and s.matter_id = ? order by a.status = 'active' desc, a.created_at desc, s.closed_at is null desc, s.opened_at desc"
+      "select s.id as on_assignment, a.* from assignment s join agent a on a.id = s.agent_id where a.status <> 'handed_over' and s.matter_id = ? order by a.status = 'active' desc, s.closed_at is null desc, s.opened_at desc, a.created_at desc"
     )
     .all(matter);
+
+/** The most recent active worker that already worked on `matter`, or undefined when none. */
+export const lastActiveWorkerOnMatter = (db: Database, matter: string) =>
+  agentRowsOnMatter(db, matter).find((a) => a.status === "active")?.id;
 
 /** The assignment an act's session was working on at its instant: its agent, and his words or its matter. */
 export interface ActTurn {

@@ -23,7 +23,7 @@ import {
 // nothing to set up. The Mac signs up with the web relay (`apps/web-relay`) over the Mac link, once the paired phone
 // proved the install (`POST /web-address/proof`, App Attest); it then holds its own Let's Encrypt certificate, so TLS
 // ends here: the relay only passes bytes it cannot read. The address becomes the connector's origin only when none is
-// set (his own `life.ericedouard.com` or a tunnel stays).
+// set (an origin he set, or a tunnel's, stays).
 //
 // Privacy:
 // - The web relay (`relay.hostedbyme.app`, over iroh): this Mac's id, its ACME account URL, its name, and the phone's
@@ -315,12 +315,36 @@ async function addOwnDomain(domain: string) {
   return answer.domain;
 }
 
-/** A new certificate for his names, its failure kept for the status (and thrown); the daily check tries again. */
+/** How long a first certificate that failed waits before its `tries`-th retry: minutes, doubling; then the hourly check. */
+export const certificateRetryMsOf = (tries: number) =>
+  tries < 5 ? 2 ** tries * 60_000 : null;
+
+let certificateTries = 0;
+let certificateRetry: ReturnType<typeof setTimeout> | undefined;
+
+/** A new certificate for his names, its failure kept for the status (and thrown). With none yet, the next try comes
+ * within minutes (`certificateRetryMsOf`), so setup's "it finishes by itself" means minutes; else the hourly check. */
 async function renew() {
   try {
     await renewOnce();
+    certificateTries = 0;
   } catch (e) {
     writeState({ ...readWebAddressState(), renewFailed: (e as Error).message });
+    const wait = existsSync(CERT)
+      ? null
+      : certificateRetryMsOf(certificateTries);
+    if (wait !== null && !certificateRetry) {
+      certificateTries += 1;
+      certificateRetry = setTimeout(() => {
+        certificateRetry = undefined;
+        hourly().catch((retried: Error) =>
+          console.error(
+            `Life: the web address's certificate: ${retried.message}`
+          )
+        );
+      }, wait);
+      certificateRetry.unref();
+    }
     throw e;
   }
 }
@@ -362,7 +386,7 @@ const tlsOf = () => ({
 
 /**
  * The origin to write, given the connector's setting now: the address only when none is set. Never his own origin
- * (`life.ericedouard.com`: a new one changes the issuer and signs everything out) nor a tunnel's, nor when it is off.
+ * (a new one changes the issuer and signs everything out) nor a tunnel's, nor when it is off.
  */
 export const originToWriteOf = (
   connector: false | { origin: string } | undefined,

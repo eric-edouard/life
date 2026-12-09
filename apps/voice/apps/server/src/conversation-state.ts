@@ -35,8 +35,6 @@ type Reason = (typeof waitingReasons)[number];
 // Heard-through this far behind, and before a conversation's end, while the Pendant records: the
 // phone isn't sending its audio. A conversation with every word heard waits for nothing of it.
 const STALLED_MS = 10 * 60_000;
-// Keeps `in (…)` valid with nothing touched.
-const NO_ID = "00000000-0000-0000-0000-000000000000";
 
 export interface Facts {
   // Some of its audio: out (queued or sent, or a speech fragment whose block is still open), sent,
@@ -137,6 +135,23 @@ export function conversationStates(db: Db, inputs: Inputs) {
     const macAble = inputs.macAble();
     const key = JSON.stringify([on, recording, stuck, creditsOut, macAble]);
     const touched = touchedSince(db, all(key) ? null : cursor);
+    const scopedIds = touched.ids
+      ? [
+          ...new Set([
+            ...db
+              .all<{ id: string }>(
+                sql`select c.id from conversations c where c.retired_at is null and not ${settled()}`
+              )
+              .map((r) => r.id),
+            ...touched.ids,
+          ]),
+        ]
+      : null;
+    if (scopedIds && scopedIds.length === 0) {
+      cursor = touched.through;
+      lastInputs = key;
+      return;
+    }
     // The jobs of its source over it, in some state.
     const jobIn = (...states: string[]) =>
       sql`exists (select 1 from transcription_jobs j where j.source_id = c.source_id
@@ -159,13 +174,13 @@ export function conversationStates(db: Db, inputs: Inputs) {
         exists (select 1 from turns t where ${holdsTurn()}) as words,
         exists (select 1 from intelligence_runs r
           where r.conversation_id = c.id and r.state = 'valid') as summarized,
-        ${runDue(db)} as due
+        ${runDue(db, scopedIds)} as due
       from conversations c
       left join sources s on s.id = c.source_id
       where c.retired_at is null and (${
-        touched.ids
-          ? sql`not ${settled()} or c.id in (${sql.join(
-              [...touched.ids, NO_ID].map((id) => sql`${id}`),
+        scopedIds
+          ? sql`c.id in (${sql.join(
+              scopedIds.map((id) => sql`${id}`),
               sql`, `
             )})`
           : sql`1`

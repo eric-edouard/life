@@ -1,6 +1,6 @@
 // One step of `bun run check`, under a wall-clock limit: a step that never ends (a test spinning in a synchronous loop,
 // which bun's `--timeout` cannot stop) would hold the machine-wide check lock and every push behind it (28 Nov).
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import process from "node:process";
 
@@ -8,6 +8,7 @@ import process from "node:process";
 export const TIMED_OUT = 124;
 // pid, parent, group, CPU share and executable, as the `ps` below prints them.
 const PROCESS = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+(.*)/;
+const PID_FILE = /^\d+$/;
 
 /**
  * Every process, by executable name only: an argument can hold his data (scrub's pattern of names), and the report is
@@ -75,16 +76,59 @@ function readTestFile(dir: string, pid: number) {
   }
 }
 
+/** Whether `pid` is still alive. */
+function isAlive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Finds a live test worker whose `note-test-file.ts` timestamp has been stuck on one file for at least `maxMs`. */
+function findStalledWorker(dir: string, maxMs: number) {
+  let entries: string[];
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return;
+  }
+  const now = Date.now();
+  for (const name of entries) {
+    if (!PID_FILE.test(name)) {
+      continue;
+    }
+    try {
+      const ageMs = now - statSync(`${dir}/${name}`).mtimeMs;
+      if (ageMs < maxMs) {
+        continue;
+      }
+      const pid = Number(name);
+      if (isAlive(pid)) {
+        return {
+          ageSec: Math.round(ageMs / 1000),
+          file: readTestFile(dir, pid),
+          pid,
+        };
+      }
+    } catch {
+      // Disappeared between readdir and stat.
+    }
+  }
+}
+
 /**
- * Starts `cmd` in its own process group. `result` is its exit code and output once it ends; past `limitMs` it is killed
- * and `result` is `TIMED_OUT`, the output ending with what was still running. `testFiles` is the folder its test
- * processes note their file in.
+ * Starts `cmd` in its own process group. `result` is its exit code and output once it ends; past `limitMs` (or when a
+ * single live test worker stalls past `workerStall.maxMs`) it is killed and `result` is `TIMED_OUT`, the output ending
+ * with what was still running. `testFiles` is the folder its test processes note their file in.
  */
 export function startStep(
   cmd: string[],
   limitMs: number,
   testFiles: string,
-  schedule: (fire: () => void, ms: number) => Timer = setTimeout
+  schedule: (fire: () => void, ms: number) => Timer = setTimeout,
+  workerStall?: { maxMs: number; pollMs?: number }
 ) {
   const proc = Bun.spawn(cmd, {
     detached: true,
@@ -109,17 +153,38 @@ export function startStep(
   const kill = (signal: NodeJS.Signals = "SIGTERM") =>
     isOver ? [] : killTree(proc.pid, signal);
   let timer: Timer | undefined;
+  let stallPoll: Timer | undefined;
   const stuck = new Promise<{ code: number; output: string }>((resolve) => {
-    timer = schedule(() => {
+    const failStuck = (header: string) => {
+      if (isOver) {
+        return;
+      }
+      clearTimeout(timer);
+      clearInterval(stallPoll);
       const running = kill("SIGKILL").map(
         (r) =>
           `  ${r.pid} ${r.cpu}% CPU${readTestFile(testFiles, r.pid)}: ${r.name}`
       );
       resolve({
         code: TIMED_OUT,
-        output: `${output()}\nstuck: killed after ${limitMs / 1000} s, still running:\n${running.slice(0, 12).join("\n")}`,
+        output: `${output()}\n${header}\n${running.slice(0, 12).join("\n")}`,
       });
-    }, limitMs);
+    };
+    timer = schedule(
+      () =>
+        failStuck(`stuck: killed after ${limitMs / 1000} s, still running:`),
+      limitMs
+    );
+    if (workerStall && workerStall.maxMs > 0) {
+      stallPoll = setInterval(() => {
+        const stalled = findStalledWorker(testFiles, workerStall.maxMs);
+        if (stalled) {
+          failStuck(
+            `stuck: worker ${stalled.pid} stalled ${stalled.ageSec} s${stalled.file} (limit ${workerStall.maxMs / 1000} s), still running:`
+          );
+        }
+      }, workerStall.pollMs ?? 10_000);
+    }
   });
   // The output's end is under the limit too: a process the step left behind can hold its pipe open for good.
   const ended = Promise.all([proc.exited, ...parts.map((p) => p.drained)]).then(
@@ -128,6 +193,7 @@ export function startStep(
   const result = Promise.race([ended, stuck]).finally(() => {
     isOver = true;
     clearTimeout(timer);
+    clearInterval(stallPoll);
   });
   return { kill, result };
 }

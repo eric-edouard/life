@@ -123,7 +123,8 @@ doc named.
   Life serves no page and signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the owner's ruling).
 - **He is the center, not one more person:** his page and situation are projections like anyone's; his goals live only
   in `truth/me.md`; no separate record about him.
-- **Nothing draws over the thread except `OutsideThread`'s cases; the check enforces it.** `.claude/rules/surfaces.md`.
+- **Nothing draws over the thread except `OutsideThread`'s cases and the system tab bar (`TabView`, the Life and
+  Messaging tabs); the check enforces it.** Each tab has its own path on the one door. `.claude/rules/surfaces.md`.
 - **Prompts name the owner (`{{owner}}`), never a pronoun.** Model calls go only through the provider he chose.
   `models-and-prompts.md`.
 - **Dependencies point one way** between the server's layers (`docs/architecture.md`, "The code"); fallow and
