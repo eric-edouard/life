@@ -258,9 +258,10 @@ test("only the payments backend imports money, and only money.ts runs the money 
 // both check a next step's context), his answer to a check (`answer-decision.ts`) and a start's goal
 // (`change-registered-agent.ts`) record one.
 // Every write to the voice server goes through writeVoiceServer (logged, refused in a copy, VOICE_SERVER_WRITES):
-// a new caller is a new write path and must be named here.
+// a new caller is a new write path and must be named here; the settings gate writes voice's settings.
 test("writeVoiceServer has only its known importers", () => {
   expect(importers(["writeVoiceServer"], "voice-server-call")).toEqual([
+    "apps/server/src/host/settings-gate.ts",
     "apps/server/src/host/voice.ts",
     "apps/server/src/sources/voice-server/voice-server-corrections.ts",
     "apps/server/src/sources/voice-server/voice-server-push.ts",
@@ -299,7 +300,7 @@ test("case instruction-out-reaches-open-matters-from-every-door: recordInstructi
 });
 
 // His settings change one way (`changeSetting`, `host/settings-gate.ts`): it alone of his doors writes settings.json; the
-// rest that do are seeds, setup's whole-part write until setup calls the verbs, and Life's own state.
+// rest that do are Life's own state (a backup's place, a bridge's source, the tunnel's address).
 test("his settings have one writer: setSettings is imported by the gate and the known seeds and state writers only", () => {
   expect(
     importers(["setSettings"], "settings")
@@ -308,17 +309,16 @@ test("his settings have one writer: setSettings is imported by the gate and the 
   ).toEqual([
     "apps/server/src/host/backup.ts",
     "apps/server/src/host/bridges.ts",
-    "apps/server/src/host/cli.ts",
-    "apps/server/src/host/connect-google.ts",
     "apps/server/src/host/http/tailscale.ts",
     "apps/server/src/host/http/web-address.ts",
-    "apps/server/src/host/settings-command.ts",
     "apps/server/src/host/settings-gate.ts",
     "apps/server/src/host/watch.ts",
   ]);
   expect(importers(["changeSetting"], "settings-gate").toSorted()).toEqual([
     "apps/server/src/host/answer-result.ts",
+    "apps/server/src/host/cli.ts",
     "apps/server/src/host/command.ts",
+    "apps/server/src/host/connect-google.ts",
     "apps/server/src/host/http/tools/setting-tools.ts",
     "apps/server/src/host/settings-command.ts",
   ]);

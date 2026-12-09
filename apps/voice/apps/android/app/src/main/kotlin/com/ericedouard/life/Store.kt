@@ -57,10 +57,16 @@ class Store(context: Context) : TokenStore, AnswerKeys {
         prefs.edit(commit = true) { remove("$ANSWER_KEY$pairingId/$ref/$option") }
     }
 
-    /** Whether the owner turned sync on: a reboot starts it again only then (`BootReceiver`). */
+    /** Whether the owner turned sync on: a reboot starts it again only then (`BootReceiver`). Life keeps it too
+     * (`phone.androidSyncOn`); this is its copy for a reboot, with no network yet. */
     var isSyncOn: Boolean
         get() = prefs.getBoolean("syncOn", false)
         set(value) = prefs.edit(commit = true) { putBoolean("syncOn", value) }
+
+    /** Whether Life has this phone's sync switch: until then the phone's own goes up once, then Life's wins. */
+    var isSyncOnKept: Boolean
+        get() = prefs.getBoolean("syncOnKept", false)
+        set(value) = prefs.edit(commit = true) { putBoolean("syncOnKept", value) }
 
     /** The Omi's Bluetooth address, set by the first drain: later drains connect to it only. */
     var recorder: String?
