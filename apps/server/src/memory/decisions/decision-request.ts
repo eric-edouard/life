@@ -182,9 +182,9 @@ export function askPageOf(id: string) {
   return Object.hasOwn(PAGES, name) ? PAGES[name] : needPageOf(name);
 }
 
-/** Why an ask page opens nothing: the pages there are. */
-export const noAskPageOf = (id: string) =>
-  `no page ${id}: ${["ask/decision", ...ASK_DETAIL_PAGES].join(", ")}`;
+/** Why an ask page opens nothing: the pages there are, the calling server's tool pages (`tools`, by name) among them. */
+export const noAskPageOf = (id: string, tools: readonly string[] = []) =>
+  `no page ${id}: ${["ask/decision", ...ASK_DETAIL_PAGES, ...tools.map((t) => `ask/${t}`)].join(", ")}`;
 
 /**
  * What an agent gives `request_decision` (the connector's, the door's): an `Ask` less the desk's stamp, published loose

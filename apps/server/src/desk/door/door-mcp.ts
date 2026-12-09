@@ -8,7 +8,8 @@ import {
   openAssignmentsOf,
   openTurn,
 } from "../../desk-store/desk-read";
-import { lifeServerOf, tool } from "../../host/http/mcp-tool";
+import { buildServer } from "../../host/http/mcp";
+import { lifeServerOf, saysOf, tool } from "../../host/http/mcp-tool";
 import { CHANGE_REGISTERED_AGENT } from "../../host/http/tools/agent-tools";
 import { CHANGE_APPOINTMENT } from "../../host/http/tools/appointment-tools";
 import { REQUEST_DECISION } from "../../host/http/tools/decision-tools";
@@ -25,13 +26,10 @@ import {
   REVOKE_PAIRED_APP,
 } from "../../host/http/tools/mac-and-app-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
-import {
-  inputAt,
-  type SharedWrite,
-  wholeTextOf,
-} from "../../host/http/tools/shared-write";
+import { inputAt, type SharedWrite } from "../../host/http/tools/shared-write";
 import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
 import { pendingDecisionsOf } from "../decisions/decision-asks";
+import { isReadingAtDoor } from "../runtimes/connector-reads";
 import type { Desk } from "../store/desk-writes";
 import { doorCallerOf } from "./door-caller";
 import { type DoorTool, doorRoleOf } from "./door-tool";
@@ -41,10 +39,10 @@ import { refuseAtDoor } from "./turn-refusal";
 import { workToolsOf } from "./work-tools";
 
 // The door's MCP tool surface (`desk-door.ts` serves it on `/mcp/<agt_…>`): an agent's own work (`work-tools.ts`), the
-// main session's (`main-session-tools.ts`), outside work (`outside-work-tools.ts`), and the thirteen writes the connector
-// shares, each shown as its role line then its whole text (`sharedAtDoor`, `host/http/tools/shared-write.ts`). Each
-// agent's door lists only the tools of its role (`doorRoles`, `doorRoleOf`); each tool's run gets its caller
-// (`doorCallerOf`).
+// main session's (`main-session-tools.ts`), outside work (`outside-work-tools.ts`), and the writes the connector shares
+// (`SHARED_AT_DOOR`), each shown as its role line then the connector's line, its tool page served beside the door
+// (`readsServerOf`), or then its whole text to an agent with no reads there (`sharedAtDoor`). Each agent's door lists
+// only the tools of its role (`doorRoles`, `doorRoleOf`); each tool's run gets its caller (`doorCallerOf`).
 
 /** His words, as the door finds them in his ask: the main session's `said`. */
 const HIS_WORDS = "on his words (`said`, his own words of this ask, verbatim)";
@@ -57,6 +55,42 @@ const ROLE_LINES: Record<string, string> = {
   "caretaker,main": `The main session, ${HIS_WORDS}, or the caretaker, on his complaint's (\`said\`, the words of a complaint it is fixing, verbatim): `,
   main: `The main session only, ${HIS_WORDS}: `,
 };
+
+/** The writes the connector shares at the door (`SharedWrite`), in the order a door lists them. */
+export const SHARED_AT_DOOR = [
+  REQUEST_DECISION,
+  CHANGE_REGISTERED_AGENT,
+  CORRECT_MEMORY,
+  DELETE_FROM_MEMORY,
+  CHANGE_TODO_ITEM,
+  CHANGE_APPOINTMENT,
+  TELL_LIFE,
+  CHANGE_SETTING,
+  CHANGE_DIRECTORY_ENTRY,
+  RECORD_INSTRUCTION,
+  CHANGE_DESIGN,
+  OPEN_MAC_STEP,
+  REVOKE_PAIRED_APP,
+];
+
+/**
+ * The connector's reads agent `id` gets beside its door (`/reads/<agt_…>`): `buildServer("reads")`, with the tool
+ * pages of the shared writes its role holds, which its door points to (`sharedAtDoor`).
+ */
+export function readsServerOf(desk: Desk, id: string) {
+  const server = buildServer("reads");
+  const role = doorRoleOf(agentOf(desk.db, id));
+  for (const w of SHARED_AT_DOOR) {
+    if (!w.doorRoles.includes(role) || w.isOffered?.() === false) {
+      continue;
+    }
+    const [, page] = saysOf(w.says);
+    if (page) {
+      server.pages.set(w.name, page);
+    }
+  }
+  return server;
+}
 
 const NO_TURN =
   "No desk turn of yours is running: he wrote in your session himself (the Life plugin serves your door there, its tools named `mcp__life__<tool>`). Your tools act on the assignment you name with `assignment`, or on your one open assignment.";
@@ -147,17 +181,28 @@ export function doorServer(desk: Desk, id: string) {
           : done;
       },
     });
-  /** A write the connector shares (`SharedWrite`): its role line and its whole text, a `write` as every tool here but a read. */
-  const sharedAtDoor = (w: SharedWrite<z.ZodObject>) =>
-    door({
+  const hasReads = isReadingAtDoor(role === "main");
+  /**
+   * A write the connector shares (`SharedWrite`), a `write` as every tool here but a read: its role line, then the
+   * connector's line and its tool page (opened from the reads beside the door, `readsServerOf`), or, to an agent
+   * with no reads there, its whole text.
+   */
+  const sharedAtDoor = (w: SharedWrite<z.ZodObject>) => {
+    const roleLine = ROLE_LINES[[...w.doorRoles].sort().join()] ?? "";
+    const [line, page] = saysOf(w.says);
+    return door({
       access: "write",
       doorRoles: w.doorRoles,
       input: inputAt(w.input, w.door),
       isOffered: w.isOffered,
       name: w.name,
       run: (args, _s, _turn, caller) => w.run(args, caller),
-      says: `${ROLE_LINES[[...w.doorRoles].sort().join()] ?? ""}${wholeTextOf(w)}`,
+      says:
+        hasReads && page
+          ? [`${roleLine}${line}`, page]
+          : `${roleLine}${page ?? line}`,
     });
+  };
   for (const t of [
     ...workToolsOf(desk, id),
     ...mainSessionToolsOf(desk),
@@ -165,21 +210,7 @@ export function doorServer(desk: Desk, id: string) {
   ]) {
     door(t);
   }
-  for (const w of [
-    REQUEST_DECISION,
-    CHANGE_REGISTERED_AGENT,
-    CORRECT_MEMORY,
-    DELETE_FROM_MEMORY,
-    CHANGE_TODO_ITEM,
-    CHANGE_APPOINTMENT,
-    TELL_LIFE,
-    CHANGE_SETTING,
-    CHANGE_DIRECTORY_ENTRY,
-    RECORD_INSTRUCTION,
-    CHANGE_DESIGN,
-    OPEN_MAC_STEP,
-    REVOKE_PAIRED_APP,
-  ]) {
+  for (const w of SHARED_AT_DOOR) {
     sharedAtDoor(w);
   }
   return server;

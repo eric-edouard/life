@@ -1,69 +1,57 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "../../core/hash";
-import { CHANGE_REGISTERED_AGENT } from "../../host/http/tools/agent-tools";
-import { CHANGE_APPOINTMENT } from "../../host/http/tools/appointment-tools";
-import { REQUEST_DECISION } from "../../host/http/tools/decision-tools";
-import { CHANGE_DESIGN } from "../../host/http/tools/design-tools";
-import {
-  CHANGE_DIRECTORY_ENTRY,
-  CORRECT_MEMORY,
-  DELETE_FROM_MEMORY,
-  TELL_LIFE,
-} from "../../host/http/tools/his-word-tools";
-import { RECORD_INSTRUCTION } from "../../host/http/tools/instruction-tools";
-import {
-  OPEN_MAC_STEP,
-  REVOKE_PAIRED_APP,
-} from "../../host/http/tools/mac-and-app-tools";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as platform from "../../core/platform";
+import { descriptionOf, saysOf } from "../../host/http/mcp-tool";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
-import { wholeTextOf } from "../../host/http/tools/shared-write";
-import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { register } from "../assignments/assignment-writes";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { doorToolsOf } from "../test-support/test-desk";
+import { doorToolsOf, fetchAtReadsOf } from "../test-support/test-desk";
+import { SHARED_AT_DOOR } from "./door-mcp";
 
 // The thirteen writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
 // surface lists for them, name, description, schema and annotations, pinned as a digest of its `tools/list` entry. A
 // digest changes only with a deliberate change of what a client reads: update it in that change's PR. Each has one text
-// (`says`): the connector's line, and at the door its role line then its whole text.
+// (`says`): the connector's line, and at the door its role line then that line, or its whole text to an agent with no
+// reads beside its door.
 
 const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
   change_appointment: {
-    connector: "f2c466855ae7af4a",
+    connector: "2e85b8a9f4f31bcc",
     door: "595b3d331838b52f",
   },
-  change_design: { connector: "11e3fa80267ce1f1", door: "451b6a343e3b9368" },
+  change_design: { connector: "3f95035c34adaf1e", door: "8d6321f4b4078a66" },
   change_directory_entry: {
-    connector: "bd52a08fde7389e4",
-    door: "b9b2bd4f97360820",
+    connector: "af3b217e758d5441",
+    door: "90f0b362abb35d79",
   },
   change_registered_agent: {
-    connector: "578461b992ea90e9",
-    door: "6f87f2f980f28f53",
+    connector: "83b9e875aef86895",
+    door: "aac24b042493d90d",
   },
-  change_setting: { connector: "132d9ff282b83933", door: "4afb790acb76cbdd" },
+  change_setting: { connector: "50d56331985d807f", door: "51fe90ade2953e2c" },
   change_todo_item: { connector: "2288cfbbbba46acf", door: "268cecdd2a8f186a" },
-  correct_memory: { connector: "5b3d70c7bc2fa59b", door: "e5a11272f086b93a" },
+  correct_memory: { connector: "2e976e6623dc21f0", door: "e59cb46b043adb23" },
   delete_from_memory: {
-    connector: "29b2af3700d38aa7",
-    door: "62eea15d35112484",
+    connector: "f5c3224766a79d7c",
+    door: "4e098fa1bc100a33",
   },
-  open_mac_step: { connector: "b2a0a51e745d7b2b", door: "a2b14d25b7c19cce" },
+  open_mac_step: { connector: "a43ab3eca5239560", door: "ca9b47336d3c2724" },
   record_instruction: {
-    connector: "bc70ce9a6889a959",
-    door: "2435cee1394211ab",
+    connector: "3b17a9e2c27c1b3c",
+    door: "ce621bdf968ebc16",
   },
-  request_decision: { connector: "973adf4a25b0338a", door: "026ffd69b44b06a8" },
+  request_decision: { connector: "07ff1dc1f3f85d41", door: "b49db2d97bc7ccad" },
   revoke_paired_app: {
-    connector: "3f7f5cfe043806e6",
-    door: "4d1c98db381f2333",
+    connector: "fbdbc07f47faf2bb",
+    door: "299b0377b8792838",
   },
-  tell_life: { connector: "8c1d8aa5ce2f9953", door: "3c34af3fbe1b025e" },
+  tell_life: { connector: "b36c060eca4a3e53", door: "34c069023f6c1598" },
 };
 
 const dir = mkdtempSync(join(tmpdir(), "life-shared-writes-"));
@@ -93,7 +81,10 @@ const digestsOf = (tools: Listed) =>
 test("each shared write lists exactly as before on the connector and at the door", async () => {
   const { json } = await rpc(await token(), "tools/list");
   const connector = digestsOf(json.result.tools);
+  // His own Life's main session: the reads beside its door (`isReadingAtDoor`).
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
   const door = digestsOf(await mainDoorTools());
+  own.mockRestore();
   expect(
     Object.fromEntries(
       Object.keys(SHARED_WRITES).map((name) => [
@@ -104,39 +95,63 @@ test("each shared write lists exactly as before on the connector and at the door
   ).toEqual(SHARED_WRITES);
 });
 
-test("each shared write has one text: the connector shows its line, the door its role line then its whole text", async () => {
+test("each shared write has one text: the connector shows its line, the door its role line then the same, or its whole text with no reads beside it", async () => {
   const { json } = await rpc(await token(), "tools/list");
   const connector: Listed = json.result.tools;
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
   const door: Listed = await mainDoorTools();
+  own.mockReturnValue(false);
+  const noReads: Listed = await mainDoorTools();
+  own.mockRestore();
   const said = (tools: Listed, name: string) =>
     tools.find((t) => t.name === name)?.description;
   const mainOnly =
     "The main session only, on his words (`said`, his own words of this ask, verbatim): ";
   const mainOrCaretaker =
     "The main session, on his words (`said`, his own words of this ask, verbatim), or the caretaker, on his complaint's (`said`, the words of a complaint it is fixing, verbatim): ";
-  for (const w of [
-    REQUEST_DECISION,
-    CHANGE_REGISTERED_AGENT,
-    CORRECT_MEMORY,
-    DELETE_FROM_MEMORY,
-    CHANGE_TODO_ITEM,
-    CHANGE_APPOINTMENT,
-    TELL_LIFE,
-    CHANGE_SETTING,
-    CHANGE_DIRECTORY_ENTRY,
-    RECORD_INSTRUCTION,
-    CHANGE_DESIGN,
-    OPEN_MAC_STEP,
-    REVOKE_PAIRED_APP,
-  ]) {
-    const line = typeof w.says === "string" ? w.says : w.says[0];
-    const role = { "caretaker,main": mainOrCaretaker, main: mainOnly }[
-      [...w.doorRoles].sort().join()
-    ];
-    expect([w.name, said(connector, w.name)]).toEqual([w.name, line]);
+  for (const w of SHARED_AT_DOOR) {
+    const [line, page] = saysOf(w.says);
+    const role =
+      { "caretaker,main": mainOrCaretaker, main: mainOnly }[
+        [...w.doorRoles].sort().join()
+      ] ?? "";
+    expect([w.name, said(connector, w.name)]).toEqual([
+      w.name,
+      descriptionOf(w.name, line, page !== undefined, w.isHisOnly),
+    ]);
     expect([w.name, said(door, w.name)]).toEqual([
       w.name,
-      `${role ?? ""}${wholeTextOf(w)}`,
+      descriptionOf(w.name, `${role}${line}`, page !== undefined),
+    ]);
+    expect([w.name, said(noReads, w.name)]).toEqual([
+      w.name,
+      `${role}${page ?? line}`,
     ]);
   }
+});
+
+/** What `fetch(ref)` answers on agent `id`'s reads beside its door, in his own Life. */
+async function fetchAtReads(id: string, ref: string) {
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  try {
+    return await fetchAtReadsOf(desk, id, ref);
+  } finally {
+    own.mockRestore();
+  }
+}
+
+test("the reads beside a door open the tool pages of the shared writes its role holds, and name them on a miss", async () => {
+  const page = saysOf(CHANGE_SETTING.says)[1] ?? "";
+  expect(await fetchAtReads(main, "ask/change_setting")).toContain(
+    page.slice(0, 80)
+  );
+  const worker = register(desk, {
+    brief: "Test brief: a made-up worker",
+    folder: dir,
+    runtime: "fake",
+  });
+  const missed = await fetchAtReads(worker, "ask/change_setting");
+  expect(missed).toContain("no page ask/change_setting");
+  expect(missed).toContain("ask/request_decision");
+  expect(missed).not.toContain("ask/correct_memory");
 });

@@ -1,4 +1,5 @@
 import { redact } from "../core/redact";
+import { noAskPageOf } from "./decisions/decision-request";
 import { findRef, type Hit, readsOnce } from "./find-refs";
 import { episodeLine } from "./index-rows";
 import { readMatterThread } from "./matters/matter-thread";
@@ -12,7 +13,7 @@ import { asData, fetchOf } from "./words";
 /**
  * `fetch`'s one entry, over the one ref grammar (`parseRef`): a malformed ref says why; a person's read part opens by
  * its reader (someone only heard has evidence and no part); any other ref is looked for first (`findRef`), a miss says
- * why, and a hit is shown: an ask page (how to ask a card's part, or the calling server's tool page, `toolPage`), a matter, an episode, an observation, a message or a file's
+ * why, and a hit is shown: an ask page (how to ask a card's part, or the calling server's tool page, `toolPages`; a miss names them all), a matter, an episode, an observation, a message or a file's
  * reading; his payments of some days are `paymentsOf`'s, a paid card's slip `readPaymentSlip`'s, a matter's thread `readMatterThread`'s, a conversation, unit or
  * turn `fetchOf`'s. `fromTurn` and `limit` page a conversation only, and `within` (`at`, `until`) cuts a recording only.
  */
@@ -26,7 +27,7 @@ export async function openById(
   ) => Promise<string | Record<string, unknown>>,
   reads = readsOnce(),
   within: Within = {},
-  toolPage: (id: string) => string | undefined = () => undefined
+  toolPages: ReadonlyMap<string, string> = new Map()
 ): Promise<string | Record<string, unknown>> {
   const ref = parseRef(id);
   if ("error" in ref) {
@@ -34,14 +35,9 @@ export async function openById(
   }
   const isRecording =
     ref.kind === "conversation" || ref.kind === "unit" || ref.kind === "turn";
-  if ((within.at || within.until) && !isRecording) {
-    return asData([`(${WITHIN_REFUSED})`]);
-  }
-  const isPart = ref.kind === "person" || (ref.kind === "matter" && ref.thread);
-  if (isPart && (from !== undefined || limit !== undefined)) {
-    return asData([
-      "(a read part takes no fromTurn and no limit: it is one bounded piece; its next reads are at its end)",
-    ]);
+  const refused = refusalOf(ref, isRecording, within, from, limit);
+  if (refused) {
+    return asData([`(${refused})`]);
   }
   if (ref.kind === "person" && ref.read.subject.startsWith("person:")) {
     const { subject, ...o } = ref.read;
@@ -54,15 +50,34 @@ export async function openById(
   if (isRecording) {
     return fetchOf(id, from, limit, undefined, within);
   }
-  const page = ref.kind === "ask" ? toolPage(id) : undefined;
+  const page = ref.kind === "ask" ? toolPages.get(id.slice(4)) : undefined;
   if (page) {
     return asData([page]);
   }
   const found = await findRef(ref, reads);
   if (!found.found) {
-    return asData([`(${found.why})`]);
+    const why =
+      ref.kind === "ask" ? noAskPageOf(id, [...toolPages.keys()]) : found.why;
+    return asData([`(${why})`]);
   }
   return shownOf(found, () => fetchOf(id, from, limit));
+}
+
+/** Why `fetch` refuses ref `ref` with these options: `within` cuts a recording only, and a read part takes no paging. */
+function refusalOf(
+  ref: Exclude<ReturnType<typeof parseRef>, { error: string }>,
+  isRecording: boolean,
+  within: Within,
+  from: number | undefined,
+  limit: number | undefined
+): string | undefined {
+  if ((within.at || within.until) && !isRecording) {
+    return WITHIN_REFUSED;
+  }
+  const isPart = ref.kind === "person" || (ref.kind === "matter" && ref.thread);
+  if (isPart && (from !== undefined || limit !== undefined)) {
+    return "a read part takes no fromTurn and no limit: it is one bounded piece; its next reads are at its end";
+  }
 }
 
 /** A hit as `fetch` shows it: a person's, a conversation's, a unit's or a turn's opened before, by its reader. */
