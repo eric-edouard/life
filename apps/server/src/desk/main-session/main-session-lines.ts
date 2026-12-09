@@ -127,11 +127,11 @@ async function checkOf(
     keys.add(offer.key);
   }
   const all = blockRefsOf(b);
-  // An `items` ref is an ask his phone draws (`readDrawnAsks`), by the ref `read_inbox` gives it, or a matter. The
-  // thread is read only when a ref is no matter.
+  // An `items` ref is an ask his phone draws (`readDrawnAsks`), by the ref `read_inbox` gives it, or a matter (never
+  // its thread: his phone draws no row for one). The thread is read only when a ref is no matter.
   const isOther = (r: string) => {
     const ref = parseRef(r);
-    return "error" in ref || ref.kind !== "matter";
+    return "error" in ref || ref.kind !== "matter" || Boolean(ref.thread);
   };
   const asks =
     b.kind === "items" && all.some(isOther)

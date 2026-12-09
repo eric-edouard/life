@@ -241,7 +241,7 @@ test("an items block with one ref that opens nothing among open ones is drawn wi
 });
 
 // items-asks-the-phone-holds (#2750): the server drew refs his phone holds no row for (a check off his thread, a step by
-// its observation), so the block came up short on his screen.
+// its observation, a matter's thread), so the block came up short on his screen.
 test("items-asks-the-phone-holds: an items block keeps the asks his thread holds and its matters, drops the rest", async () => {
   const book = spyOn(matters, "readMatterBook").mockResolvedValue([
     lawyer,
@@ -262,6 +262,7 @@ test("items-asks-the-phone-holds: an items block keeps the asks his thread holds
           "life:fix:signed-out/line",
           `life:move:${lawyer.id}/obs_000000000002`,
           `life:${lawyer.id}`,
+          `life:${lawyer.id}/thread`,
           "life:fix:signed-out/telegram",
           "life:fix:signed-out/mail",
           "life:dec_0a0a0a0a0a0a",
