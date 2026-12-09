@@ -199,3 +199,36 @@ test("reaction-units-all-sources: a deleted target loses its quote and cut targe
     expect(chatLines(built, () => null)[0]?.quoted).toBeUndefined();
   }
 });
+
+// Regression: whatsapp-reaction-lid-unit. Stored ids stay raw; the unit key is canonical for prose and reactions.
+test("whatsapp-reaction-lid-unit: an @lid-only chat puts ordinary messages and reactions in one unit", () => {
+  const f = whatsappFixture();
+  const now = clock().getTime();
+  f.wa.run("update ZWACHATSESSION set ZCONTACTJID = '777@lid'");
+  f.add(1, "PARENT", 0, "The workshop opens tomorrow");
+  f.wa.run("create table ZWAMESSAGEINFO (ZMESSAGE integer, ZRECEIPTINFO blob)");
+  f.wa.run("insert into ZWAMESSAGEINFO values (1, ?)", [
+    proto([
+      7,
+      proto([1, proto([1, "REACTION"], [2, "777@lid"], [3, "👍"], [4, now])]),
+    ]),
+  ]);
+  copyWhatsapp(f.source, f.dir, now);
+  const events = readWhatsapp(new Date(now - DAY), undefined, {
+    archive: f.dir,
+    bridges: f.source,
+    whatsapp: f.source,
+  });
+  expect(events).toHaveLength(2);
+  expect(events.map((e) => e.chat)).toEqual([
+    "66600000001@s.whatsapp.net",
+    "66600000001@s.whatsapp.net",
+  ]);
+  expect(events.map((e) => e.id)).toEqual([
+    "whatsapp:777@lid/PARENT",
+    "whatsapp:777@lid/REACTION",
+  ]);
+  const built = messageUnits(events, () => null);
+  expect(built).toHaveLength(1);
+  expect(built[0]?.unit.stats.items).toBe(2);
+});

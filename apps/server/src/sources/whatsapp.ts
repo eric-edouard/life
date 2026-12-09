@@ -23,6 +23,7 @@ import {
   type Row,
   readArchived,
 } from "./archived";
+import { idPartsOf } from "./chat-reads";
 import { PHONE_WRITTEN } from "./contacts";
 import { type Copied, type Picture, sourceFile } from "./contract";
 import { fromAppleS, toAppleS } from "./imessage";
@@ -289,7 +290,10 @@ function readWhatsappMessages(
           : [],
     }),
     sender: senderOf(phones),
-  });
+  }).map((event) => ({
+    ...event,
+    chat: whatsappChatKeyOf(event.chat, phones),
+  }));
 }
 
 /** SQL selecting call ids that appear in exactly one non-null chat across type-59 messages and `phone_calls`. */
@@ -334,15 +338,12 @@ export function readWhatsapp(
   before?: Date,
   { archive = ARCHIVE, bridges = BRIDGES, whatsapp = WHATSAPP } = {}
 ): SourceEvent[] {
-  const events = readWhatsappMessages(
-    since,
-    before,
-    archive,
-    readWhatsappLidPhones(bridges, whatsapp)
-  );
+  const phones = readWhatsappLidPhones(bridges, whatsapp);
+  const events = readWhatsappMessages(since, before, archive, phones);
   const calls = Map.groupBy(
     events.flatMap((e) => {
-      if (!e.phoneCall) {
+      const id = idPartsOf("whatsapp", e.id)?.key;
+      if (!(e.phoneCall && id)) {
         return [];
       }
       e.phoneCall.history = null;
@@ -350,7 +351,7 @@ export function readWhatsapp(
         {
           call: e.phoneCall,
           chat: e.chat,
-          id: e.id.slice(`whatsapp:${e.chat}/`.length),
+          id,
         },
       ];
     }),
@@ -364,13 +365,12 @@ export function readWhatsapp(
       if (
         entries?.length === 1 &&
         entries[0] &&
-        uniqueChats.get(id) === entries[0].chat
+        whatsappChatKeyOf(uniqueChats.get(id) ?? "", phones) === entries[0].chat
       ) {
         entries[0].call.history = history;
       }
     }
   }
-  const phones = readWhatsappLidPhones(bridges, whatsapp);
   const sender = senderOf(phones);
   const reactions: SourceEvent[] = readWhatsappReactions(whatsapp, {
     before,
