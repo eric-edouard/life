@@ -24,7 +24,7 @@ struct AskLook {
                 return guess.isOwner ? "Is this you?" : "Is this \(guess.name)?"
             }
             return decision.question.isEmpty ? fallback : decision.question
-        case .samePerson: return "Same person?"
+        case .samePerson: return decision.question.isEmpty ? "Same person?" : decision.question
         case .guessedPerson: return decision.question.isEmpty ? fallback : decision.question
         case .contactsCard, .atOrganization:
             return decision.question.isEmpty ? fallback : decision.question

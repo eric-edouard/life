@@ -23,6 +23,17 @@ const askScreen = () =>
 // Scope each assertion to the path that actually handles the interaction. A comment about the pick is not evidence.
 const library = await import(join(root, "docs/design/system/index.js"));
 const checks: Record<string, () => void> = {
+  "ask-row-marks": () => {
+    const linkRow = app("DesignSystem/ChatLinkRow");
+    expect(linkRow).toContain("Glyph(.open, size: openSize)");
+    expect(linkRow).toContain(".lineLimit(1).truncationMode(.tail)");
+    expect(linkRow).toContain("ItemDisc(face: face, bare: faceSize)");
+    expect(linkRow).not.toContain("Circle()");
+    expect(app("Items/ItemRow")).toContain("face: face");
+    expect(read("apps/server/src/host/life-thread.ts")).toContain(
+      'greeting: parts.length ? "Hi"'
+    );
+  },
   "brief-authority": () => {
     const brief = read(".claude/skills/life-design/SKILL.md");
     expect(brief).toContain("Newest explicit pick wins within scope");
@@ -164,20 +175,6 @@ const checks: Record<string, () => void> = {
     );
     expect(words).toContain("Text(c.styled(bodyFaces).forText)");
   },
-  "inline-chevron-rows": () => {
-    const linkRow = app("DesignSystem/ChatLinkRow");
-    expect(linkRow).toContain(
-      'private var chevron: Text { Text(verbatim: "›") }'
-    );
-    expect(linkRow).toContain(".font(.threadBody)");
-    expect(linkRow).not.toContain("isExpanded");
-    expect(app("Items/AskList")).toContain(
-      'TintPill(title: "Show \\(more) more")'
-    );
-    expect(read("apps/server/src/host/life-thread.ts")).toContain(
-      'greeting: parts.length ? "Hi"'
-    );
-  },
   "inline-qr-pairing": () => {
     const primitives = app("DesignSystem/Onboarding/OnboardingFlowPrimitives");
     expect(primitives).toContain("struct OnboardingPairStage");
@@ -300,6 +297,14 @@ const checks: Record<string, () => void> = {
   },
   "plain-bullets": () => {
     expect(app("DesignSystem/ChatLinkRow")).not.toContain("Palette.flag");
+  },
+  "quiet-show-more": () => {
+    expect(app("Items/AskList")).toContain(
+      'TintPill(title: "Show \\(more) more")'
+    );
+    expect(app("DesignSystem/Pieces")).toContain(
+      ".background(Palette.wash, in: .capsule)"
+    );
   },
   "sage-brand-green": () => {
     expect(read("assets/brand/tokens.css")).toContain(
