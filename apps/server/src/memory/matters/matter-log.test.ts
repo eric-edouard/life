@@ -1,9 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { appendJsonl } from "../../core/files";
+import { LedgerEntry } from "../../records/ledger-entry";
 import { Matter } from "../../records/matter-version";
+import { action } from "../../test-data/record-fixtures";
 import { type HoldsDeleted, NO_DELETIONS } from "../deletions";
+import { LEDGER } from "../memory-files";
 import { appendMatterAsEvents } from "./matter-carry";
 import { endStepsOnRecords, recordMatterControl } from "./matter-controls";
 import {
@@ -12,6 +16,7 @@ import {
   projectMatterLog,
   readMatterLog,
 } from "./matter-events";
+import { readOpenMattersIndexed } from "./matter-index";
 import type { FreshRead } from "./matter-support";
 
 // The matter log (`memory/matter-log.jsonl`): its writer, its incremental read, deletions per event, and the legacy
@@ -41,6 +46,7 @@ const evidence = new Map<string, FreshRead>([
 
 const dirs: string[] = [];
 afterEach(() => {
+  rmSync(LEDGER, { force: true });
   for (const d of dirs.splice(0)) {
     rmSync(d, { force: true, recursive: true });
   }
@@ -335,4 +341,69 @@ test("step-ending-written-same-minute: an item's ending writes code's step_ended
   expect(
     endStepsOnRecords(ended, { by: "code", file: opts.file, index })
   ).toEqual([]);
+});
+
+// Regression case undo-then-retick-ends-step (#2751): his Undo of a step's ending (`step_reopened`) held that step against
+// every later ending by code, so ticking the item again in his list app left the step owed in the log and the index.
+test("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an ending resting on the close before his Undo stays refused", () => {
+  const { dir, opts } = openedLog();
+  const index = join(dir, "matter-index.json");
+  const ITEM = "entry_000000000c01";
+  /** His list app's line on the item at `at`: ticked or not. */
+  const tick = (at: string, completed: boolean) =>
+    appendJsonl(LEDGER, LedgerEntry, [
+      action({
+        after: { completed },
+        at,
+        id: `entry_00000000c${at.slice(11, 13)}${at.slice(14, 15)}`,
+        kind: "edit",
+        target: "reminder:c01",
+      }),
+    ]);
+  mkdirSync(dirname(LEDGER), { recursive: true });
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({ at: "2026-12-02T09:00:00Z", id: ITEM, target: "reminder:c01" }),
+  ]);
+  const added = "2026-12-02T09:00:00Z";
+  appendMatterEvent(
+    { ...step(added, ITEM), by: "code", refs: [{ at: added, ref: ITEM }] },
+    opts
+  );
+  const stepOf = () =>
+    projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0]?.steps[0];
+  const indexed = () =>
+    readOpenMattersIndexed(NO_DELETIONS, opts.file, index)[0]?.steps[0];
+  const id = stepOf()?.id as string;
+  // His tick, his Mark as done, then his Undo of it.
+  tick("2026-12-02T10:00:00Z", true);
+  const his = { by: "owner" as const, matterId: ID, step: id };
+  appendMatterEvent(
+    {
+      ...his,
+      at: "2026-12-02T10:01:00Z",
+      ending: "done",
+      kind: "step_ended",
+      refs: [],
+    },
+    opts
+  );
+  appendMatterEvent(
+    { ...his, at: "2026-12-02T11:00:00Z", kind: "step_reopened" },
+    opts
+  );
+  const ended = (closedAt: string) =>
+    endStepsOnRecords([{ at: closedAt, dropped: false, ref: ITEM }], {
+      by: "code",
+      file: opts.file,
+      index,
+    });
+  // Code citing the close before his Undo: still his hold.
+  expect(ended("2026-12-02T10:00:00Z")).toEqual([]);
+  expect(stepOf()?.ending).toBeUndefined();
+  // His Undo unticks it; he ticks it again in his list app.
+  tick("2026-12-02T11:30:00Z", false);
+  tick("2026-12-02T12:00:00Z", true);
+  expect(ended("2026-12-02T12:00:00Z")).toEqual([ID]);
+  expect(stepOf()).toMatchObject({ endedBy: "code", ending: "done" });
+  expect(indexed()).toMatchObject({ endedBy: "code", ending: "done" });
 });

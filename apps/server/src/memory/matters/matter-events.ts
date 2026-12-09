@@ -6,8 +6,9 @@ import {
   type MatterNow,
   type MatterNowStep,
 } from "../../records/matter-event";
+import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { type Deletions, type HoldsDeleted, isCut, isGone } from "../deletions";
-import { deletionsNow, MATTER_LOG } from "../memory-files";
+import { deletionsNow, MATTER_LOG, readLedger } from "../memory-files";
 import { unsupportedNumbersOf } from "../quote-check";
 import { isDerivedRefOf } from "../refs";
 import { type FreshRead, isRawReadOf } from "./matter-support";
@@ -232,12 +233,30 @@ const hasRawRef = (e: MatterEvent) => {
 export type InstantOf = (ref: string) => string | undefined;
 
 /**
+ * The records' own instants Life knows: a to-do item key's latest close in the ledger (`lastClosedAt`, which only moves
+ * forward, so a fold decides the same on every read); other records none yet. The ledger is read once, at the first ask.
+ */
+export const recordInstantsNow = (): InstantOf => {
+  let closes: Map<string, string> | undefined;
+  return (ref) => {
+    closes ??= new Map(
+      [...todoItemsOf(readLedger()).values()].flatMap((it) =>
+        it.lastClosedAt ? [[it.key, it.lastClosedAt]] : []
+      )
+    );
+    return closes.get(ref);
+  };
+};
+
+/**
  * Whether Life's event `e` passes his hold on its field (`hold`, his last event on it): never, but a close or closing
- * after his reopen citing a raw record whose own instant (`instantOf`) is newer than the reopen (the safe reopen).
+ * after his reopen, or a step's ending after his reopen of that step (his Undo, then a re-tick), citing a raw record
+ * whose own instant (`instantOf`) is newer than his word (the safe reopen).
  */
 const isPastHold = (e: MatterEvent, hold: MatterEvent, instantOf: InstantOf) =>
-  hold.kind === "reopened" &&
-  (e.kind === "closed" || e.kind === "closing") &&
+  ((hold.kind === "reopened" &&
+    (e.kind === "closed" || e.kind === "closing")) ||
+    (hold.kind === "step_reopened" && e.kind === "step_ended")) &&
   e.refs.some((r) => {
     const at = isDerivedRefOf(r.ref) ? undefined : instantOf(r.ref);
     return at !== undefined && Date.parse(at) > Date.parse(hold.at);
@@ -416,18 +435,16 @@ export const isEventDeleted = (e: MatterEvent, d: Deletions) =>
   isGone(e.matterId, d) ||
   citedOf(e).some((r) => isGone(r, d) || isCut(r, d));
 
-const NO_INSTANTS: InstantOf = () => undefined;
-
 /**
  * The log's matters as they read now: its events less the ones a deletion takes (`isEventDeleted`), folded
- * (`projectMatterEvents`), with each record's own instant from `instantOf` (none known: Life never closes past his
- * reopen). The writer checks against this same read.
+ * (`projectMatterEvents`), with each record's own instant from `instantOf` (`recordInstantsNow`: unknown, Life never
+ * ends past his reopen). The writer checks against this same read.
  */
 // ponytail: folds the whole log per read (parsed once per process); reads of open matters go through the open-matter
 // index (`matter-index.ts`), which folds only new lines.
 export const projectMatterLog = (
   d: Deletions = deletionsNow(),
-  instantOf: InstantOf = NO_INSTANTS,
+  instantOf: InstantOf = recordInstantsNow(),
   file = MATTER_LOG
 ) =>
   projectMatterEvents(
@@ -525,7 +542,7 @@ export function appendMatterEvent(
   const { file = MATTER_LOG } = opts;
   const d = opts.d ?? deletionsNow();
   const event = MatterEvent.parse({ ...draft, id: newId("mev") });
-  const instantOf = opts.instantOf ?? NO_INSTANTS;
+  const instantOf = opts.instantOf ?? recordInstantsNow();
   const kept = readMatterLog(file).filter((e) => !isEventDeleted(e, d));
   const before = projectMatterEvents(kept, instantOf).matters.find(
     (m) => m.id === event.matterId
@@ -559,9 +576,10 @@ export function appendCarriedEvents(
   events: readonly MatterEvent[],
   file = MATTER_LOG
 ) {
-  const fold = foldMatterEvents(emptyMatterFold(), existing, NO_INSTANTS);
+  const instantOf = recordInstantsNow();
+  const fold = foldMatterEvents(emptyMatterFold(), existing, instantOf);
   const accepted = events.filter((e) => {
-    foldMatterEvents(fold, [e], NO_INSTANTS);
+    foldMatterEvents(fold, [e], instantOf);
     return !fold.refused.includes(e.id);
   });
   if (accepted.length > 0) {
