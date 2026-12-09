@@ -137,6 +137,9 @@ const checks: Record<string, () => void> = {
       "ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: close) }"
     );
     expect(sheets).not.toContain("Palette.tile");
+    expect(app("DesignSystem/Onboarding/OnboardingFlowPrimitives")).toContain(
+      'SheetHeader(title: "Other ways to pair"'
+    );
   },
   "home-done-or-still-on": () => {
     expect(read("apps/server/src/host/life-thread.ts")).toContain(

@@ -133,7 +133,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
   and Life say (owner, 23 Nov 2026).
 - The thread is continuous: nothing draws over it but the Pendant sheet (with its Pair and Replace sheets), "Are you
   sure?", the edge glow, a network's own sign-in page, and what only iOS draws (share sheet, Files picker, camera); Life
-  out of reach and back online are turns in it in every layout, only the coral "!" stays fixed (owner, 30 Nov 2026).
+  out of reach and back online are turns in it in every layout, only the coral "!" stays fixed (owner, 30 Nov 2026; superseded on 9 Dec 2026: the thread's notice alone).
   In code, those are `OutsideThread`'s cases, the one door; the check fails on any other.
 - What Life says comes in progressively: text word by word, blocks one after another, each from blurred to sharp; his
   own words appear at once; under Reduce Motion everything appears whole (owner, 23 Nov 2026; the answer now lands

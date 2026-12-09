@@ -460,13 +460,7 @@ struct PairOtherOptionsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            HStack {
-                Text("Other ways to pair")
-                    .font(.header)
-                    .foregroundStyle(Palette.fg)
-                Spacer(minLength: 0)
-                SetupDismissButton(label: "Close", action: onClose)
-            }
+            SheetHeader(title: "Other ways to pair", font: .header, close: onClose)
 
             VStack(spacing: Metrics.Spacing.m) {
                 OnboardingNoteCard(
