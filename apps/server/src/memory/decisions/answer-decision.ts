@@ -73,7 +73,7 @@ export interface DecisionAnswer {
   until?: string;
 }
 
-/** Asks the desk to start an agent on the new matter `c` with the goal he saw, saved as his goal and its brief (host: `changeRegisteredAgent`); gives the ask's ledger line id. */
+/** Asks the desk to start an agent on the new matter `c` with the goal he saw as its brief (host: `changeRegisteredAgent`); gives the ask's ledger line id. */
 export type StartAgent = (
   c: Decision,
   goal: string
