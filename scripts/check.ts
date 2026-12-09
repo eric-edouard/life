@@ -383,10 +383,13 @@ const start = ([name, cmd]: [string, string[]]) => ({
     `${process.cwd()}/derived/check/running/${name}`
   ),
 });
-// The attention eval starts once the rest passed: beside the test suite its model calls all timed out (9 Dec).
+// Swift builds/xcodebuild start after TS/Python checks pass: beside 26 bun test workers + tsc + fallow, Swift Testing's
+// 60 s per-test limit timed out healthy Kit tests (e.g. UploadDriverTests, 3 retries / 11 min lost on 9 Dec), and
+// failing fast on TS/lint saves the whole Swift compile. Attention eval still goes last.
+const AFTER_TS = new Set(["swift builds", "xcodebuild"]);
 const LAST = "attention eval";
 const procs = Object.entries(steps)
-  .filter(([name]) => name !== LAST)
+  .filter(([name]) => !AFTER_TS.has(name) && name !== LAST)
   .map(start);
 
 // The test step's reruns of its failing files (flaky-tests.ts), stopped with the steps.
@@ -448,6 +451,11 @@ process.on("SIGINT", () => {
 });
 
 await Promise.all(procs.map(judge));
+const swiftProcs = Object.entries(steps)
+  .filter(([name]) => AFTER_TS.has(name))
+  .map(start);
+procs.push(...swiftProcs);
+await Promise.all(swiftProcs.map(judge));
 const last = steps[LAST];
 if (last) {
   const proc = start([LAST, last]);
