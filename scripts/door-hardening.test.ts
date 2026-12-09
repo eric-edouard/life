@@ -94,6 +94,19 @@ test("merge-door-markdown-hardening: tracking anywhere, aliases, labelled deferr
   ).toEqual([]);
 });
 
+// Regression case: merge-door-bold-bullet-items
+test("merge-door-bold-bullet-items: bold title bullets cannot bypass the merge gate", () => {
+  for (const marker of ["-", "1."]) {
+    const item = `${marker} **Title**: description. Other label: detail`;
+    expect(check(`${verdict}### Fix now\n${item}`).join()).toContain(
+      "Fixes after review:"
+    );
+    expect(
+      check(`${verdict}### Track as debt issue\n${item}`).join()
+    ).toContain("Tracked issues:");
+  }
+});
+
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "life-door-test-"));
   const git = (...args: string[]) => {

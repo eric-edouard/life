@@ -1,6 +1,7 @@
 import process from "node:process";
 import { isDesignOnly } from "./check-scope";
 import {
+  BULLET,
   DEFERRAL_WORDS,
   findUntickedCheckboxes,
   HEADING,
@@ -51,7 +52,6 @@ const VERDICT_FIELDS: [RegExp, string][] = [
   [field("Plan", "\\S"), "`Plan:`"],
 ];
 const TRACKED = field("Tracked (?:debt )?issues", "");
-const BULLET = /^\s*(?:[-*+]|\d+\.)\s+/;
 const INLINE_CODE = /`[^`]*`/g;
 const ISSUE_REF = /#(\d+)\b/g;
 const PARENT_EPIC = /\b(?:Part of|Epic):?\s+#(\d+)\b/gi;

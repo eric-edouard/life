@@ -85,3 +85,19 @@ test("merge-door-markdown-hardening: merge-pr imports its NONE, HEADING and PREF
   );
   expect(source).not.toMatch(LOCAL_GRAMMAR);
 });
+
+// Regression case: merge-door-bold-bullet-items
+test("merge-door-bold-bullet-items: raw bullets are items even when their text contains labels", () => {
+  for (const label of ["Fix now", "Track as debt issue"]) {
+    for (const marker of ["-", "1."]) {
+      expect(
+        labelledListOf(
+          unfencedLines(
+            `## ${label}\n${marker} **Title**: description. Other label: detail`
+          ),
+          label
+        )
+      ).toEqual(["Title: description. Other label: detail"]);
+    }
+  }
+});

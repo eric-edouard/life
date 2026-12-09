@@ -49,6 +49,7 @@ export const findUntickedCheckboxes = (body: string) =>
 
 export const PREFIX = String.raw`^\s*(?:(?:[-*+]|\d+\.)\s+)?(?:#{2,6}\s+)?(?:\*\*)?`;
 const MARKDOWN_PREFIX = new RegExp(PREFIX);
+export const BULLET = /^\s*(?:[-*+]|\d+\.)\s+/;
 export const NONE = /^(?:none|n\/a|\(none\))\.?$/i;
 const LABEL = "[A-Za-z][A-Za-z -]*:";
 const NEXT_LABEL = new RegExp(`^${LABEL}`);
@@ -65,9 +66,18 @@ export function labelledListOf(
 ): string[] {
   const heading = new RegExp(`^${label}(?::[ \\t]*(.*)|[ \\t]*)$`, "i");
   const items: string[] = [];
+  const appendItem = (text: string) => {
+    if (text && !NONE.test(text)) {
+      items.push(text);
+    }
+  };
   let reading = false;
   for (const { text } of lines) {
     const plain = text.replace(MARKDOWN_PREFIX, "").replaceAll("**", "").trim();
+    if (reading && BULLET.test(text)) {
+      items.push(plain);
+      continue;
+    }
     if (HEADING.test(text)) {
       reading = false;
     }
@@ -76,13 +86,11 @@ export function labelledListOf(
       if (match) {
         const inline = match[1]?.trim();
         reading = !inline;
-        if (inline && !NONE.test(inline)) {
-          items.push(inline);
-        }
+        appendItem(inline ?? "");
       } else if (NEXT_LABEL.test(part)) {
         reading = false;
-      } else if (reading && part && !NONE.test(part)) {
-        items.push(part);
+      } else if (reading) {
+        appendItem(part);
       }
     }
   }
