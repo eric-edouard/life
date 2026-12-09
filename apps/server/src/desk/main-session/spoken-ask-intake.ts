@@ -39,17 +39,13 @@ import {
 // always reply" of that day): its thread entry, opened with one push that Life heard him, then its
 // answer or its error (`askMainSession`). Its receipt is that entry (`ask_key`: the ask's id), so an ask is asked once;
 // it waits in the cursor until its entry is answered. One cut by a restart (its turn begun, held by no process) ends
-// with a line saying so, never asked again: its acts would run twice. His words the main session handed to one agent
+// with a line saying so, never asked again (`storedAnswerOf`): its acts would run twice. His words the main session handed to one agent
 // (`after.to`, `tell_agent`) go to that assignment, else its agent's open one, else (its agent ended) to the default
 // worker's, registered on the worker brief when none is active (`workerAssignmentOf`); these are the told asks, their receipt their `ask.told` event row, looked for across every agent. An assignment
 // that closes gives back what it never handed (`giveBack`). From its own cursor, at most `ROWS_PER_TICK` new lines a
 // tick, plus the asks that wait; never dropped, no age limit.
 
 const ROWS_PER_TICK = 1000;
-
-/** What he sees when a restart cut the main session's turn on his spoken ask. */
-export const CUT_BY_RESTART =
-  "Life restarted before it finished this: say it again.";
 
 /** Where told ask `ask` was received (its `ask.told` event row, for any agent), or null before. */
 const receiptOf = (db: Desk["db"], ask: string) =>
@@ -115,8 +111,8 @@ export const NOT_SURE =
 /**
  * Spoken ask `a`, asked of the main session unless this process waits on it: one push that Life heard him, which its
  * outcome replaces (the same `pushId`, a kind of `core/push.ts`; never a word of his or Life's through Apple). Words
- * heard with low confidence run no turn, and one a restart cut (its turn begun) is not asked again: its acts would run
- * twice. Each ends with a line.
+ * heard with low confidence run no turn; one a restart cut ends in `askMainSession` (`storedAnswerOf`). Each ends with
+ * a line.
  */
 function askSpoken(desk: Desk, a: LedgerEntry) {
   const { db } = desk;
@@ -132,7 +128,6 @@ function askSpoken(desk: Desk, a: LedgerEntry) {
   const before = askEntryOf(db, a.id);
   const said = Date.parse(a.instruction?.at ?? a.at);
   const why =
-    (before?.turn_id && CUT_BY_RESTART) ||
     (!(clock().getTime() - said < SPOKEN_ASK_FRESH) && TOO_OLD) ||
     (a.after.confidence === "low" && NOT_SURE);
   if (why) {

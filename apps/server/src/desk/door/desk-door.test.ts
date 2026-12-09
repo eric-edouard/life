@@ -62,16 +62,15 @@ const agent = (brief = "Test brief: a made-up bakery's order") => {
   turnOn(id, on(desk, id).id);
   return id;
 };
-let spokenCount = 0;
-/** His spoken ask of the desk, recorded: its id. */
+let toldCount = 0;
 /** His words the main session told one agent (`tell_agent`). */
 const toldAsk = () => {
-  spokenCount += 1;
+  toldCount += 1;
   return recordAsk(
     {
       at: clock().toISOString(),
       quote: "order the test cake",
-      ref: `tell-life:door-${spokenCount}`,
+      ref: `tell-life:door-${toldCount}`,
     },
     { agent: DESK_AGENT, to: "asg_test" },
     "connector",
