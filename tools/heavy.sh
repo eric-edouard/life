@@ -1,10 +1,10 @@
 #!/bin/bash
 # heavy.sh <cmd...>: run heavy local jobs (check, tests, tsc, xcodebuild, simulator) across the Mac: strictly one job
 # per lane (default, land, sim, light, release) so full checks never time each other out.
-# First come, first served in the default queue: a job takes the slot only when no older job is still waiting.
+# First come, first served in the default queue (HEAVY_PRIORITY=1 jumps ahead, backwards-compatible with sort -n).
 # The default slot starts whenever memory/swap are safe and no release build is running (never gated on vm.loadavg,
 # which a booted iOS Simulator inflates to 300+).
-# Fast commands (tsc, or bun test on 1-3 explicit test files without --parallel) auto-route to light when HEAVY_LANE is unset.
+# Fast commands (tsc, or bun test on 1-10 explicit test files without --parallel) auto-route to light when HEAVY_LANE is unset.
 # HEAVY_LANE=land: a landing run; its own lane, one at a time.
 # HEAVY_LANE=release: an owner-facing build (Life.app, the phone install); starts at once and pauses queued default jobs.
 # HEAVY_LANE=sim: iOS Simulator jobs (e2e:phone, e2e:demo, mock screenshots); serializes e2e-1 without blocking checks.
@@ -31,7 +31,7 @@ if [ -z "${HEAVY_LANE:-}" ]; then
           *) ok=0; break ;;
         esac
       done
-      [ "$ok" -eq 1 ] && [ "$files" -ge 1 ] && [ "$files" -le 3 ] && HEAVY_LANE="light" ;;
+      [ "$ok" -eq 1 ] && [ "$files" -ge 1 ] && [ "$files" -le 10 ] && HEAVY_LANE="light" ;;
   esac
 fi
 # Swift and Xcode compile on every core, so they are never light; non-simulator swift test/build never uses sim.
@@ -87,7 +87,12 @@ if [ -n "${HEAVY_LANE:-}" ]; then
   done
   L="$D/check.lock.${HEAVY_LANE}"
 else
-  me="$Q/$(date +%s).$$"; : >"$me"
+  if [ "${HEAVY_PRIORITY:-0}" = "1" ]; then
+    me="$Q/0.$(date +%s).$$"
+  else
+    me="$Q/$(date +%s).$$"
+  fi
+  : >"$me"
   trap 'rm -f "$me"' EXIT
   until [ -n "$L" ]; do
     first=""
