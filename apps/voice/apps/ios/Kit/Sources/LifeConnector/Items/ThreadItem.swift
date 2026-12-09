@@ -52,6 +52,9 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
         public let sent: Sent?
         public let undo: Undo?
         public let withdrawn: Withdrawn?
+        /// What his answer's `adds` and `runs` options made, kept on the closed card so a reopened page still says it.
+        public let added: AnswerResult.Outcome?
+        public let ran: AnswerResult.Outcome?
     }
 
     public let ref: String
@@ -122,7 +125,7 @@ public struct ThreadAsk: Decodable, Sendable, Equatable, Identifiable {
                 rate: nil,
                 sent: decision?.options.contains { $0.outgoing == true && request.options.contains($0.id) } == true
                     ? Closed.Sent(at: at) : nil,
-                undo: nil, withdrawn: nil)
+                undo: nil, withdrawn: nil, added: nil, ran: nil)
         return ask
     }
     /// The newest card standing in for `ref`: each hand-edit's or redraft's `replacedBy`, followed while `ask` knows it.

@@ -318,6 +318,17 @@ export type AgentQuestion = Asked & {
   withdrawn?: Withdrawn;
 };
 
+/** An act's outcome line as the proof and a closed card show it: when, and its error or what it made, without its line's bookkeeping. */
+export const shownOutcomeOf = <L extends { at: string; error?: string }>(
+  line: L | undefined,
+  made: "eventId" | "runId" | null
+) =>
+  line && {
+    at: line.at,
+    ...(line.error ? { error: line.error } : {}),
+    ...(made && made in line ? { [made]: line[made as keyof L] } : {}),
+  };
+
 /** Life's outcome as his card and app show it: its state and Life's words for it; when seen, `paid` (the card's amount, which the look matched exactly, and `seenAt`, when Life saw it); null when Life looked for nothing. */
 export function doneSeenShownOf(l?: DoneSeen, needs?: readonly Need[]) {
   if (!l) {

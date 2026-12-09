@@ -18,15 +18,28 @@ public struct AnswerOutcome: Sendable, Equatable {
             return Self(state: .looking, line: line)
         }
         guard case .succeeded(.answered(let result), _) = action else { return nil }
+        return of(added: result.changed?.added, ran: result.changed?.ran, doneSeen: result.doneSeen, needs: needs)
+    }
+
+    /// A closed card's outcome as Life's read keeps it (`ThreadAsk.closed`, the card as asked): what a reopened page
+    /// says once the live answer is gone.
+    public static func of(closed: ThreadAsk.Closed?, asked: Decision?) -> Self? {
+        of(added: closed?.added, ran: closed?.ran, doneSeen: asked?.doneSeen, needs: asked?.needs)
+    }
+
+    private static func of(
+        added: AnswerResult.Outcome?, ran: AnswerResult.Outcome?, doneSeen: Decision.DoneSeen?,
+        needs: [Decision.Need]?
+    ) -> Self? {
         let need = { (kind: Decision.Need.Kind) in needs?.first { $0.kind == kind }?.line }
-        if let added = result.changed?.added, added.error == nil {
+        if let added, added.error == nil {
             let line = ["In your calendar", need(.event)].compactMap(\.self).joined(separator: " · ")
             return Self(state: .settled, line: line)
         }
-        if let ran = result.changed?.ran, ran.error == nil {
+        if let ran, ran.error == nil {
             return Self(state: .running, line: need(.apify).map { "Running · \($0)" } ?? "Running")
         }
-        guard let seen = result.doneSeen else { return nil }
+        guard let seen = doneSeen else { return nil }
         return switch seen.state {
         case .looking: Self(state: .looking, line: seen.line ?? "Looking…")
         case .seen: Self(state: .settled, line: seen.line ?? "Seen")

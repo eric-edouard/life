@@ -143,3 +143,14 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     #expect(ask.asked?.draft?.text == "Can you come Friday?")
     #expect(ask.asked?.head?.name == "Kit Moreau")
 }
+
+/// Regression closed-card-keeps-outcome: a closed card's calendar add and paid run were drawn only from the live answer,
+/// so a reopened page lost them; Life's read now keeps them on the closed card.
+@Test func closedCardKeepsOutcome() throws {
+    let ask = try #require(decoded(ThreadRead.self, "read_thread_closed_outcomes").asks.first)
+    #expect(ask.closed?.added?.eventId == "ev-made-up")
+    #expect(ask.closed?.ran?.runId == "run-made-up")
+    #expect(AnswerOutcome.of(closed: ask.closed, asked: ask.asked)?.state == .settled)
+    let outdated = try #require(decoded(ThreadRead.self, "read_thread_outdated").asks.first)
+    #expect(outdated.closed?.added == nil && AnswerOutcome.of(closed: outdated.closed, asked: outdated.asked) == nil)
+}

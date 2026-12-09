@@ -13,6 +13,7 @@ import {
   doneSeenShownOf,
   eventIdsOf,
   sentIdsOf,
+  shownOutcomeOf,
 } from "../memory/decisions/agent-question-lines";
 import {
   actDueOf,
@@ -176,17 +177,6 @@ function draftSentOf(draft: StoredDraft, line?: AgentQuestion["send"]) {
     state: "may_have_gone",
   };
 }
-
-/** An act's outcome line as the proof shows it: when, and its error or what it made, without its line's bookkeeping. */
-const shownOutcomeOf = <L extends { at: string; error?: string }>(
-  line: L | undefined,
-  made: "eventId" | "runId" | null
-) =>
-  line && {
-    at: line.at,
-    ...(line.error ? { error: line.error } : {}),
-    ...(made && made in line ? { [made]: line[made as keyof L] } : {}),
-  };
 
 /** The answer's proof for a decision, composed from what is stored. */
 async function decisionResult(ref: string, key?: string) {

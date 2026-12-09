@@ -589,10 +589,12 @@ struct AskFullScreenView: View {
         }
     }
 
+    /// The live answer's outcome while there is one, else what Life's read keeps on the closed card.
     private func outcome(of ask: ThreadAsk) -> AnswerOutcome? {
         AnswerOutcome.of(
             life.state(of: .answer(ref: ask.ref)), option: keptDecision?.options.first { $0.id == tapped },
             needs: keptDecision?.needs, doneSeenBy: keptDecision?.doneSeenBy)
+            ?? AnswerOutcome.of(closed: ask.closed, asked: ask.asked)
     }
 
     private func itemState(of ask: ThreadAsk, outcome: AnswerOutcome?) -> ItemState {
