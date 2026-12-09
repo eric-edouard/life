@@ -9,6 +9,7 @@ import { firstNameOf } from "../../records/truth";
 import { readsOf } from "../run";
 import {
   isEngineUnusableOf,
+  isFixtureUnderBarOf,
   MatterEvalFixture,
   matterEvalFailuresOf,
   readMatterFixture,
@@ -625,4 +626,12 @@ test("matter-eval-call-timeout: a hung call is terminated and retried once", asy
     spawn.mockRestore();
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+test("matter-eval-reruns-a-miss: a fixture under its bar is any critical miss, false closure or rejected change", () => {
+  const clean = { criticalMissed: 0, falseCloses: 0, rejected: 0 };
+  expect(isFixtureUnderBarOf(clean)).toBe(false);
+  expect(isFixtureUnderBarOf({ ...clean, criticalMissed: 1 })).toBe(true);
+  expect(isFixtureUnderBarOf({ ...clean, falseCloses: 1 })).toBe(true);
+  expect(isFixtureUnderBarOf({ ...clean, rejected: 2 })).toBe(true);
 });

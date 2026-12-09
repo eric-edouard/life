@@ -402,7 +402,7 @@ first.
   real filter and observer on his provider and scores recall, precision, closures, nudges and wording (`mustNotSay`; a fixture's `{{owner}}` and `{{ownerFirst}}` are his name as the prompts give it). It is a gate: `--check`
   exits non-zero under `MATTER_EVAL_BAR` (`memory/matters/matter-eval.ts`), and `bun run check` runs it only for a diff
   touching the observer, its filter or their prompts (about a minute of model calls; skipped, passing, when the provider
-  can't be reached or its engine can't run, out of credits or signed out). A skip scores nothing: its PR says what it
+  can't be reached or its engine can't run, out of credits or signed out). A fixture under its bar runs once more and the second run decides: the model's reading varies run to run, a real regression misses both. A skip scores nothing: its PR says what it
   scored, or that it scored nothing. `bun test` runs the fixtures with scripted replies.
 - **Fact checks:** `bun scripts/eval.ts --fact-check-answers` scores the memory against the owner's fact-check answers (`memory/scores.jsonl`).
   From 29 Oct 2026 the fact checks he answers are the doubtful ones, not a random spread: don't compare a score across that day. From 14 Nov 2026 nothing is drawn: his answers on people are corrections, so the stored facts stay and are graded, but new ones come only from a line with a doubt of its own.

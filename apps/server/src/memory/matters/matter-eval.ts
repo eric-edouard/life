@@ -622,6 +622,18 @@ const ENGINE_UNUSABLE = new Set([
 ]);
 
 /**
+ * Whether one fixture's run is under the gate's bar: a critical miss, a false closure or a rejected change. The gate runs
+ * such a fixture once more and the second run decides: the model reads one way and then another (2 of 5 runs of the
+ * same tree missed one case, 9 Dec), while a real regression misses both times. Pure.
+ */
+export const isFixtureUnderBarOf = (
+  m: Pick<
+    MatterPopulationMetrics,
+    "criticalMissed" | "falseCloses" | "rejected"
+  >
+) => m.criticalMissed > 0 || m.falseCloses > 0 || m.rejected > 0;
+
+/**
  * Whether the engine couldn't run at all: nothing judged and every fixture failed one of `ENGINE_UNUSABLE`. Like an
  * unreachable provider, the gate then skips, scoring nothing; a refusal, `not_json` or a timeout still counts against
  * the bar. Pure.
