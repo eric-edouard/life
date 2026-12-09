@@ -25,6 +25,7 @@ const KEEPERS: Record<string, string> = {
     "the contest, the Send withdrawal, a deletion's withdrawals, the sent drafts no style learns from (his typed words do)",
   "memory/decisions/answer-agent-question.ts": "his answer and its send",
   "memory/delete-from-memory.ts": "a deleted message reaches every card",
+  "memory/deletion-targets.ts": "his deletion names any card by its id",
   "memory/hand-edit.ts": "his hand edit of a card",
 };
 
