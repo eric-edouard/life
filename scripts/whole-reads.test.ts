@@ -225,6 +225,7 @@ const EPOCH_BASELINE: Record<string, number> = {
   "apps/server/src/memory/historical-zones.ts": 1,
   "apps/server/src/memory/who.ts": 1,
   "apps/server/src/personal/personas.ts": 1,
+  "apps/server/src/sources/phone.ts": 1,
   "apps/voice/apps/server/src/job-bench.ts": 2,
   "apps/voice/apps/server/src/mac-socket.ts": 1,
   "apps/voice/apps/server/src/testing.ts": 2,
