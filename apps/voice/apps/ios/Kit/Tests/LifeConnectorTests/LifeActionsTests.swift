@@ -99,8 +99,14 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readMessageVersions(message: MessageRef) async throws -> String {
         try wireText("life/read_message_versions.json")
     }
-    func changeChatMarks(_ change: ChatMarksChange) async throws -> String {
+    /// Each `change_chat_marks` asked, and what it answers (the fixture by default).
+    let markChanges = Mutex<[ChatMarksChange]>([])
+    var marksChanged: @Sendable (ChatMarksChange) async throws -> String = { _ in
         try wireText("life/change_chat_marks.json")
+    }
+    func changeChatMarks(_ change: ChatMarksChange) async throws -> String {
+        markChanges.withLock { $0.append(change) }
+        return try await marksChanged(change)
     }
     /// Each held poll asked: its cursor and wait; and what it answers (the fixture by default).
     let polls = Mutex<[(cursor: String?, wait: Duration)]>([])

@@ -16,7 +16,10 @@ public final class MessagingStore {
         set { reads.noteRead = newValue }
     }
     /// Whether Life is out of reach now (`LifeStore.isOutOfReach`): every write asks it before any call.
-    @ObservationIgnored public var isOutOfReach: () -> Bool = { false }
+    @ObservationIgnored public var isOutOfReach: () -> Bool {
+        get { list.isOutOfReach }
+        set { (list.isOutOfReach, archived.isOutOfReach) = (newValue, newValue) }
+    }
 
     @ObservationIgnored private let api: any LifeAPI
     @ObservationIgnored private let reads: LatestRead
@@ -37,12 +40,13 @@ public final class MessagingStore {
 
     public init(
         api: any LifeAPI, generation: PairingGeneration, now: @escaping @Sendable () -> Date = { Date() },
+        calendar: Calendar = .autoupdatingCurrent,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         let reads = LatestRead(generation: generation, now: now)
         (self.api, self.reads, self.sleep) = (api, reads, sleep)
-        list = ChatListStore(isArchived: false, api: api, reads: reads, sleep: sleep)
-        archived = ChatListStore(isArchived: true, api: api, reads: reads, sleep: sleep)
+        list = ChatListStore(isArchived: false, api: api, reads: reads, calendar: calendar, sleep: sleep)
+        archived = ChatListStore(isArchived: true, api: api, reads: reads, calendar: calendar, sleep: sleep)
     }
 
     /// The app came forward or went away, or the tab changed. Active with Messaging selected: the held poll, and no
@@ -82,8 +86,10 @@ public final class MessagingStore {
         poll?.cancel()
         badge?.cancel()
         (poll, badge, cursor) = (nil, nil, nil)
-        list.empty()
-        archived.empty()
+        for store in [list, archived] {
+            store.empty()
+            store.markRuns.startOver(pairing: reads.generation.current)
+        }
         follow(isActive: front.isActive, tab: front.tab)
     }
 

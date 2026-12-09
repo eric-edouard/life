@@ -103,10 +103,10 @@ public struct ListedReach: Decodable, Sendable, Equatable {
 /// Life-only chat marks as a row shows them (glossary "chat marks"): never the network's.
 public struct ChatMarks: Decodable, Sendable, Equatable {
     /// Its order among his pinned chats (1 the top), nil when not pinned.
-    public let pinned: Int?
-    public let mutedUntil: ChatMute?
-    public let archived: Bool
-    public let markedUnread: Bool
+    public internal(set) var pinned: Int?
+    public internal(set) var mutedUntil: ChatMute?
+    public internal(set) var archived: Bool
+    public internal(set) var markedUnread: Bool
 }
 
 /// The network's own marks on a chat; nil where its reader can't see one, never false as a fact.

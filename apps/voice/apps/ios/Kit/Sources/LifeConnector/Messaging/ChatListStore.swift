@@ -44,7 +44,16 @@ public final class ChatListStore {
     private var chatsReadHere: Set<ChatRef> = []
     private var typing: [ChatRef: (names: [String], stamp: Int)] = [:]
     private var typingStamps = 0
-    @ObservationIgnored private let api: any LifeAPI
+    /// His marks' taps on this list, each with its `ActionState` (`ChatMarking.swift`).
+    public let markRuns: ActionRuns<ChatMarkKey>
+    /// Marks he tapped, shown before Life's next list read: what each row shows until it lands, or until Life refuses.
+    var marked: [ChatPageTarget: ChatMarks] = [:]
+    /// Whether Life is out of reach now (`MessagingStore.isOutOfReach`): every mark asks it before any call.
+    @ObservationIgnored var isOutOfReach: () -> Bool = { false }
+    @ObservationIgnored let api: any LifeAPI
+    @ObservationIgnored let actions: LifeActions
+    /// His calendar, in his zone: a week's mute ends at this hour 7 days on.
+    @ObservationIgnored let calendar: Calendar
     @ObservationIgnored private let reads: LatestRead
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
 
@@ -54,10 +63,15 @@ public final class ChatListStore {
     static let typingLasts: Duration = .seconds(15)
 
     init(
-        isArchived: Bool, api: any LifeAPI, reads: LatestRead, sleep: @escaping @Sendable (Duration) async throws -> Void
+        isArchived: Bool, api: any LifeAPI, reads: LatestRead, calendar: Calendar,
+        sleep: @escaping @Sendable (Duration) async throws -> Void
     ) {
-        (self.isArchived, self.api, self.reads, self.sleep) = (isArchived, api, reads, sleep)
+        (self.isArchived, self.api, self.reads, self.calendar, self.sleep) = (isArchived, api, reads, calendar, sleep)
+        actions = LifeActions(api: api, now: reads.now)
+        markRuns = ActionRuns(now: reads.now)
     }
+
+    var now: Date { reads.now() }
 
     // MARK: Counts
 
@@ -118,6 +132,7 @@ public final class ChatListStore {
                 pages[0] = page
             }
             chatsReadHere = []
+            marked = marked.filter { markRuns[.row($0.key)]?.isRunning == true }
             settle()
         }
     }
@@ -170,6 +185,11 @@ public final class ChatListStore {
     /// He read `chat` here (read on open): its count is 0 until the next list read, a merged row's other chats unchanged.
     public func readHere(_ chat: ChatRef) { chatsReadHere.insert(chat) }
 
+    /// Puts back what `readHere` changed, for a read Life refused.
+    func unreadHere(_ chats: Set<ChatRef>) { chatsReadHere.subtract(chats) }
+
+    func isReadHere(_ chat: ChatRef) -> Bool { chatsReadHere.contains(chat) }
+
     /// Who is typing in `chat` now (empty: no one), from a `chat.changed` fact; it clears `typingLasts` after the last.
     func noteTyping(_ names: [String], in chat: ChatRef) {
         typingStamps += 1
@@ -184,15 +204,22 @@ public final class ChatListStore {
 
     /// Nothing of this list stays (a pairing change, a new shape).
     func empty() {
-        (read, rows, pages, cursorsAsked, chatsReadHere, typing, isReadingEarlier) = (
-            ReadState(), [], [], [], [], [:], false
+        (read, rows, pages, cursorsAsked, chatsReadHere, typing, isReadingEarlier, marked) = (
+            ReadState(), [], [], [], [], [:], false, [:]
         )
     }
 
     private var slot: String { isArchived ? "archived chats" : "chats" }
 
-    private func settle() {
+    /// The pages' rows, each once, as his marks show them before Life's next read: a row he archived (or, here, brought
+    /// back) leaves, and one he pinned goes on top.
+    /// ponytail: an unpinned row keeps its place until the read after the mark, which comes at once.
+    func settle() {
         var seen = Set<ChatPageTarget>()
-        rows = pages.flatMap(\.rows).filter { seen.insert($0.target).inserted }
+        let shown = pages.flatMap(\.rows).filter {
+            seen.insert($0.target).inserted && marks(of: $0).archived == isArchived
+        }
+        let pinnedHere = shown.filter { $0.marks.pinned == nil && marks(of: $0).pinned != nil }
+        rows = pinnedHere + shown.filter { !($0.marks.pinned == nil && marks(of: $0).pinned != nil) }
     }
 }
