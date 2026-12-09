@@ -396,7 +396,7 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
   }
 });
 
-test("a matter's cap is its latest budget: at it the line offers one more step; his answer gives it; a budget recorded after a stop is its own number", async () => {
+test("a matter's cap is its latest budget: at it the line offers one more step from what was spent; his answer gives it (spending-step-spent-before-start); a budget recorded after a stop is its own number", async () => {
   const { recordInstruction } = await import("../../memory/instructions");
   const { answerAgentQuestion } = await import(
     "../../memory/decisions/agent-questions"
@@ -445,7 +445,7 @@ test("a matter's cap is its latest budget: at it the line offers one more step; 
         // Its cap, not 2% of the month's 100 dollars.
         expect(await spent(4)).toBeNull();
         expect(await spent(6)).toContain(
-          'past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options, labelled in Test\'s language: id `keep_going`, keep going up to 10.00 dollars, and id `stop_here`, stop here'
+          'past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money ("Finding a clinic is taking longer than usual. Keep going?"), with two options, labelled in Test\'s language: id `keep_going`, keep going up to 11.00 dollars, and id `stop_here`, stop here'
         );
         // spending-card-option-by-id (#2167): his "keep going" is known by its id, whatever the labels' language or order.
         const card = (
@@ -454,7 +454,7 @@ test("a matter's cap is its latest budget: at it the line offers one more step; 
         ) =>
           askDecision(desk, s, {
             ask: "Continuer le site de la boulangerie ?",
-            context: "Spent 6.00 of 5.00; next stop 10.00.",
+            context: "Spent 6.00 of 5.00; next stop 11.00.",
             deadline: new Date(Date.now() + 86_400_000).toISOString(),
             options,
             question: "Continuer le site de la boulangerie ?",
@@ -481,10 +481,11 @@ test("a matter's cap is its latest budget: at it the line offers one more step; 
         recordDelivered(asked.id, { rules: ["test"], verdict: "deliver" });
         end(first, 6);
         await answerAgentQuestion(asked.id, ["keep_going"]);
-        // His approval gives one more step: 6 + 3 is under 10.
+        // spending-step-spent-before-start: the first turn overshot its 5 to 6, so his approval gives a whole step from
+        // there (11), never a stop already used up (10): 6 + 4.5 is under it.
         const answer = turn("answer");
-        expect(await spent(3)).toBeNull();
-        expect(await spent(5)).toContain("past its spending stop of 10.00");
+        expect(await spent(4.5)).toBeNull();
+        expect(await spent(5)).toContain("past its spending stop of 11.00");
         end(answer, 5);
         await Bun.sleep(5);
         // He says the matter may go to 50: its own number, not 50 times the stops before it (11 spent).

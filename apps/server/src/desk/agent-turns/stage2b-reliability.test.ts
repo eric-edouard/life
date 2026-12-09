@@ -454,7 +454,8 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
     "past its spending stop of 2.00"
   );
 
-  // 5. Approving a real spending-stop card's `approve_option` for this assignment DOES raise the stop to 4.00!
+  // 5. Approving a real spending-stop card's `approve_option` for this assignment DOES raise the stop one step past the
+  // 2.50 spent by then: 4.50.
   const approvedCard = await askDecision(
     desk,
     s,
@@ -467,11 +468,11 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
     "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
     [agent, s.id, clock().toISOString()]
   );
-  // 2.50 + 1.00 = 3.50 < 4.00 → allowed!
-  expect(await spendingStopInTurn(desk, agent, 1)).toBeNull();
-  // 2.50 + 2.00 = 4.50 >= 4.00 → stops at 4.00!
+  // 2.50 + 1.50 = 4.00 < 4.50 → allowed!
+  expect(await spendingStopInTurn(desk, agent, 1.5)).toBeNull();
+  // 2.50 + 2.00 = 4.50 >= 4.50 → stops at 4.50!
   expect(await spendingStopInTurn(desk, agent, 2)).toContain(
-    "past its spending stop of 4.00"
+    "past its spending stop of 4.50"
   );
 });
 
