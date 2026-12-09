@@ -32,7 +32,7 @@ export type SettingSection = (typeof SETTING_SECTIONS)[number]["id"];
  * How a change is let through (`changeSetting`): `typed`, never on words spoken to Life; `confirm`, only with his "Are
  * you sure?" (the screen's tap, a card's answer, `--yes`); `leaves`, `typed`, and `confirm` when it widens what leaves
  * the Mac or changes a path Life runs (`isWideningOf`); `developer`, shown under For the developer; `phone`, only from his
- * phone's own app (Face ID asked there before it turns on), never another door.
+ * phone's own app, never another door.
  */
 export type SettingRule =
   | "confirm"

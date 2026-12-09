@@ -354,7 +354,7 @@
       "info": {
         "default": "Off for every network, so you can open and read chats in Life privately without marking them read.",
         "effect": "While a network is off, opening a chat in Life never marks it read on that network, and nothing else changes. Turning a network on sends read receipts there whenever you open a chat in Life.",
-        "note": "Only applies where the network supports read receipts. Turning a network on asks for Face ID on your iPhone, while turning it off does not.",
+        "note": "Only applies where the network supports read receipts.",
         "title": "Read receipts",
         "what": "Whether Life sends read receipts when you open a chat, letting the other person see you read their messages."
       },
@@ -374,7 +374,6 @@
       "info": {
         "default": "Off for every network, so you can draft replies in Life privately without showing when you are typing.",
         "effect": "While a network is off, writing a reply in Life never shows a typing indicator on that network, and nothing else changes. Turning a network on shows \"typing…\" to the other person while you write.",
-        "note": "Turning a network on asks for Face ID on your iPhone.",
         "title": "Typing indicators",
         "what": "Whether Life shows \"typing…\" to the other person while you write a reply in Life."
       },
