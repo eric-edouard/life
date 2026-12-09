@@ -166,9 +166,37 @@ started_at=$(date +%s)
 # A push inside this slot (`tools/heavy.sh git push`, a landing) runs its pre-push check here, never queued again.
 export HEAVY_HELD=1
 # Cap manual xcodebuild / swift builds to 8 jobs (leaving headroom on 12-core Macs) unless the caller set -jobs/--jobs/-j.
+# Also rewrite compile-only `xcodebuild ... build` simulator UDID destinations to generic/platform=iOS Simulator so a build
+# in `default` never boots a duplicate 300-process iOS Simulator beside `sim` (load 845 on 9 Dec).
 if [ "${1:-}" = "xcodebuild" ]; then
-  has_jobs=0; for a in "$@"; do [ "$a" = "-jobs" ] && has_jobs=1; done
-  if [ "$has_jobs" -eq 0 ]; then shift 1; set -- xcodebuild -jobs 8 "$@"; fi
+  has_jobs=0; is_build=0; is_test=0
+  for a in "$@"; do
+    case "$a" in
+      -jobs) has_jobs=1 ;;
+      build) is_build=1 ;;
+      test|test-without-building|build-for-testing) is_test=1 ;;
+    esac
+  done
+  new_args=("xcodebuild")
+  [ "$has_jobs" -eq 0 ] && new_args+=("-jobs" "8")
+  shift 1
+  rewrite_next=0
+  for a in "$@"; do
+    if [ "$rewrite_next" -eq 1 ]; then
+      rewrite_next=0
+      case "$a" in
+        id=*|"platform=iOS Simulator,id="*|"platform=iOS Simulator,name="*)
+          new_args+=("generic/platform=iOS Simulator") ;;
+        *) new_args+=("$a") ;;
+      esac
+    elif [ "$is_build" -eq 1 ] && [ "$is_test" -eq 0 ] && [ "$a" = "-destination" ]; then
+      new_args+=("$a")
+      rewrite_next=1
+    else
+      new_args+=("$a")
+    fi
+  done
+  set -- "${new_args[@]}"
 elif [ "${1:-}" = "swift" ] && { [ "${2:-}" = "build" ] || [ "${2:-}" = "test" ]; }; then
   has_jobs=0; for a in "$@"; do case "$a" in -j|-j*|--jobs|--jobs=*) has_jobs=1 ;; esac; done
   if [ "$has_jobs" -eq 0 ]; then c2="$2"; shift 2; set -- swift "$c2" --jobs 8 "$@"; fi
