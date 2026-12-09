@@ -705,46 +705,6 @@ test("matterConfirmedUnitIds lets low-importance real-time attention arrivals by
   expect(plan.kept.map((k) => k.b.unit.id).sort()).toEqual([U1, U3]);
 });
 
-test("step-second-ref-confirms-nothing: a unit cited only by a step's second ref is not confirmed, as before the index", () => {
-  const at = "2026-10-15T10:00:00Z";
-  const chat: Built = {
-    messages: [
-      { at, fromMe: false, id: "m-second", sender: "person:sam", text: "Ok" },
-    ],
-    text: "",
-    unit: unit({
-      date: "2026-10-15",
-      id: "unit_000000000009",
-      source: "whatsapp",
-    }),
-  };
-  const matter: MatterNow = {
-    control: "life",
-    goal: "Follow up",
-    id: "matter_0000000000c1",
-    lastEventAt: at,
-    lifecycle: "open",
-    origin: "inferred",
-    people: [],
-    primary: { at, channel: "whatsapp", ref: "msg:whatsapp|m-elsewhere" },
-    projects: [],
-    revision: 1,
-    splitInto: [],
-    steps: [
-      {
-        id: "step_1",
-        kind: "to_do",
-        owes: "owner",
-        refs: [
-          { at, ref: "obs_000000000001" },
-          { at, ref: "msg:whatsapp|m-second" },
-        ],
-      },
-    ],
-  };
-  expect([...matterConfirmedUnitIds([chat], [matter])]).toEqual([]);
-});
-
 test("an update keeps every source, person and area the matter holds and adds the new ones (#2052: an arrival joining a folded matter)", () => {
   const cited = Array.from({ length: 8 }, (_, i) => ({
     at: `2026-11-2${i}T09:00:00Z`,

@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { MatterNow } from "../../records/matter-event";
 import { MatterUpsert } from "../../records/matter-version";
 import { unit } from "../../test-data/record-fixtures";
 import { seedMatters } from "../../test-data/test-matters";
@@ -340,4 +341,44 @@ test("done-matter-still-confirms-units: open, closing, and closed-done matters c
     unmerged
   );
   expect([...confirmed].sort()).toEqual([U_OPEN, U_CLOSING, U_DONE]);
+});
+
+test("step-second-ref-confirms-nothing: a unit cited only by a step's second ref is not confirmed, as before the index", () => {
+  const at = "2026-10-15T10:00:00Z";
+  const chat: Built = {
+    messages: [
+      { at, fromMe: false, id: "m-second", sender: "person:sam", text: "Ok" },
+    ],
+    text: "",
+    unit: unit({
+      date: "2026-10-15",
+      id: "unit_000000000009",
+      source: "whatsapp",
+    }),
+  };
+  const matter: MatterNow = {
+    control: "life",
+    goal: "Follow up",
+    id: "matter_0000000000c1",
+    lastEventAt: at,
+    lifecycle: "open",
+    origin: "inferred",
+    people: [],
+    primary: { at, channel: "whatsapp", ref: "msg:whatsapp|m-elsewhere" },
+    projects: [],
+    revision: 1,
+    splitInto: [],
+    steps: [
+      {
+        id: "step_1",
+        kind: "to_do",
+        owes: "owner",
+        refs: [
+          { at, ref: "obs_000000000001" },
+          { at, ref: "msg:whatsapp|m-second" },
+        ],
+      },
+    ],
+  };
+  expect([...matterConfirmedUnitIds([chat], [matter])]).toEqual([]);
 });
