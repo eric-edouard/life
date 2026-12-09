@@ -366,6 +366,7 @@ const assistantExportDoor = (name: Assistant): ExportDoor => ({
     writeWhole(join(dir, file), copy);
     return {};
   },
+  paused: (dirs) => unreadableCopiesOf(name, exportsDir(name, dirs.data)),
 });
 
 export interface Copy {

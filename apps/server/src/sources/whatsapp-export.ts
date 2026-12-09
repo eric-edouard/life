@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import {
   existsSync,
   mkdirSync,
@@ -11,7 +12,8 @@ import { writeWhole } from "../core/files";
 import { digest } from "../core/hash";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { ShapeReport, shapeOf } from "../core/shape-report";
-import { ARCHIVE, insertAll } from "./archived";
+import { openReadOnly } from "../core/sqlite";
+import { ARCHIVE, archiveDb, insertAll } from "./archived";
 import type { ExportContext, ExportDoor } from "./contract";
 import { isInstagramExport, SAME_WITHIN } from "./instagram-export";
 import { openWhatsapp } from "./whatsapp";
@@ -268,6 +270,57 @@ function readOrShapeOf(path: string, ctx: ExportContext) {
   }
 }
 
+/** Whether the archive holds export rows for a copy: one with none is a copy the import has not read. */
+const hasExportRows = (db: Database | undefined, id: string): boolean => {
+  if (!db) {
+    return false;
+  }
+  try {
+    return Boolean(
+      db.query("select 1 from messages where chat = ?").get(`export:${id}`)
+    );
+  } catch {
+    // A store being written or not yet shaped: read the copy as one without rows.
+    return false;
+  }
+};
+
+/** The copies with no export rows in the archive (read-only) whose parse throws a shape report, each with when it was copied. */
+function pausedCopies(data?: string, archive = ARCHIVE) {
+  const dir = whatsappCopiesDir(data);
+  if (!existsSync(dir)) {
+    return [];
+  }
+  const path = archiveDb("whatsapp", archive);
+  const db = existsSync(path) ? openReadOnly(path) : undefined;
+  try {
+    return readdirSync(dir).flatMap((file) => {
+      const copy = whatsappCopyOf(file);
+      if (!(copy && !hasExportRows(db, copy.id))) {
+        return [];
+      }
+      const at = join(dir, file);
+      try {
+        // The owner names and zone are not needed to fail on a shape.
+        parseWhatsappExport(readFileSync(at, "utf8"), {
+          atWall: (day, hm) => `${day}T${hm}:00.000Z`,
+          ownerNames: [],
+        });
+        return [];
+      } catch (error) {
+        return error instanceof ShapeReport
+          ? [{ at: statSync(at).mtime.toISOString(), report: error }]
+          : [];
+      }
+    });
+  } catch {
+    // A folder this read cannot list (a permission, a race): no copy is reported as paused.
+    return [];
+  } finally {
+    db?.close();
+  }
+}
+
 const WRONG_FILE =
   "That is no WhatsApp chat export: in WhatsApp choose Export chat, then import its .txt (or the folder holding it). Nothing was kept.";
 
@@ -304,6 +357,7 @@ export const whatsappExportDoor: ExportDoor = {
         : `WhatsApp: ${parsed.messages.length} messages ${kept}; the archiver reads them on its next pass.`,
     };
   },
+  paused: (dirs) => pausedCopies(dirs.data, dirs.archive),
 };
 
 /**
