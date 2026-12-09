@@ -13,7 +13,7 @@ import type { MatterMode, MatterNow } from "../records/matter-event";
 
 // What a matter's conversation adds to `read_matter` (plan step 6, "The matter and its seat"): his words told to its
 // workers, read from the desk by the matter's id, never a scan of the ledger; and the matter as `MatterNow` reads it
-// (#2443, wire v2), read from the open-matter index.
+// (#2443, wire v2), read from the matter index.
 
 /**
  * Matter `id`'s conversation and matter state: the matter as its events read (`matterWireOf`), his words told to its

@@ -294,8 +294,10 @@ function isAcceptedOf(
   );
 }
 
-/** A fold of the log so far: each matter as it stands, his holds by matter and field (`fieldsOf`), the events refused. */
+/** A fold of the log so far: each matter as it stands, his holds by matter and field (`fieldsOf`), accepted event ids per matter, and the events refused. */
 export interface MatterFold {
+  /** Accepted event ids per matter, in log order (`revision` equals the list's length). */
+  accepted: Map<string, string[]>;
   byId: Map<string, MatterNow>;
   /** His last event on a field, keyed `<matter id> <field>`. */
   holds: Map<string, MatterEvent>;
@@ -303,6 +305,7 @@ export interface MatterFold {
 }
 
 export const emptyMatterFold = (): MatterFold => ({
+  accepted: new Map(),
   byId: new Map(),
   holds: new Map(),
   refused: [],
@@ -314,14 +317,14 @@ export const emptyMatterFold = (): MatterFold => ({
  * on it (his hand-back gives control back), and his ending corrects Life's; Life's events rest on raw evidence (an
  * opening's primary too), a close or closing on another line than the one that raised it; after his reopen, a close of
  * Life's needs a record newer than it by `instants`, the record's own instant; a merged matter is never reopened; an
- * event that changes nothing valid is refused. Resumable: the open-matter index (`matter-index.ts`) folds only new lines.
+ * event that changes nothing valid is refused. Resumable: the matter index (`matter-index.ts`) folds only new lines.
  */
 export function foldMatterEvents(
   fold: MatterFold,
   events: readonly MatterEvent[],
   instants: InstantOf
 ) {
-  const { byId, holds, refused } = fold;
+  const { accepted, byId, holds, refused } = fold;
   for (const e of events) {
     const m = byId.get(e.matterId);
     const keys = fieldsOf(e).map((f) => `${e.matterId} ${f}`);
@@ -340,6 +343,12 @@ export function foldMatterEvents(
         ? { ...apply(m, e), lastEventAt: e.at, revision: m.revision + 1 }
         : openedOf(e as EventOf<"opened">)
     );
+    const list = accepted.get(e.matterId);
+    if (list) {
+      list.push(e.id);
+    } else {
+      accepted.set(e.matterId, [e.id]);
+    }
     const isHandBack = e.kind === "control" && e.action === "hand_back";
     for (const k of e.by === "owner" ? keys : []) {
       if (isHandBack) {
@@ -365,6 +374,22 @@ export function projectMatterEvents(
   return { matters: [...byId.values()], refused };
 }
 
+/** Whether `m` is open (not closing, closed, or merged). The one "is open" predicate. Pure. */
+export const isOpenMatter = (m: Pick<MatterNow, "lifecycle" | "mergedInto">) =>
+  m.lifecycle === "open" && !m.mergedInto;
+
+/** Whether `m` is closing (an indirect ending clue awaiting confirmation, not merged). Pure. */
+export const isClosingMatter = (
+  m: Pick<MatterNow, "lifecycle" | "mergedInto">
+) => m.lifecycle === "closing" && !m.mergedInto;
+
+/** The step of `m` identified by `ref` (matching its own id or any of its `refs`). Pure. */
+export const stepOfRef = (
+  m: Pick<MatterNow, "steps">,
+  ref: string
+): MatterNowStep | undefined =>
+  m.steps.find((s) => s.id === ref || s.refs.some((r) => r.ref === ref));
+
 /** A step still owed: not ended, nor ended on an unconfirmed clue. */
 const isOwed = (s: MatterNowStep) => !(s.ending || s.isClosing);
 
@@ -378,7 +403,7 @@ export const uncarriedOpenMattersOf = (
 ) =>
   matters.filter(
     (m) =>
-      m.lifecycle === "open" &&
+      isOpenMatter(m) &&
       !m.watch &&
       !m.steps.some((s) => s.owes === "owner" && isOwed(s)) &&
       !hasLiveLease(m.id)
@@ -437,6 +462,13 @@ function wordsOf(e: MatterEvent): string[] {
   return [expects, who ?? "", ...triggers.flatMap((t) => t.text_matches ?? [])];
 }
 
+/** Every ref `isEventDeleted` inspects on `e`: its own id, its matter id, and its cited evidence refs. */
+export const eventRefsOf = (e: MatterEvent) => [
+  e.id,
+  e.matterId,
+  ...citedOf(e),
+];
+
 /**
  * Whether a deletion takes event `e`: its id (`matterEventsReachedOf`) or its matter deleted, or a record it cites
  * deleted or cut. Only that event goes: a matter whose opening goes goes whole, as nothing after it applies.
@@ -451,7 +483,7 @@ export const isEventDeleted = (e: MatterEvent, d: Deletions) =>
  * (`projectMatterEvents`), with each record's own instant from `instants` (`recordInstantsNow`: unknown, Life never
  * ends past his reopen). The writer checks against this same read.
  */
-// ponytail: folds the whole log per read (parsed once per process); reads of open matters go through the open-matter
+// ponytail: folds the whole log per read (parsed once per process); reads of open matters go through the matter
 // index (`matter-index.ts`), which folds only new lines.
 export const projectMatterLog = (
   d: Deletions = deletionsNow(),

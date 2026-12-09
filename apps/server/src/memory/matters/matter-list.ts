@@ -489,14 +489,14 @@ const readOutChatsOf = (
 
 /**
  * Whether he holds a matter now (`isOwnerHoldingOf`) and whether his `out` mode holds on an open one (`isOutOf`), from
- * one read of the open-matter index and of `readMatterNow` (a merged id answers for the matter it went into), never the
+ * one read of the matter index and of `readMatterNow` (a merged id answers for the matter it went into), never the
  * whole log twice. A closed or unknown matter is neither; with no `out` line in force, `isOut` is false at the cost of
  * reading the instruction file (as `readIsDirect`).
  */
 export function readMatterHolds(file = MATTER_LOG, indexFile = MATTER_INDEX) {
   const d = deletionsNow();
   const indexed = readOpenMattersIndexed(d, file, indexFile);
-  const matterNow = readMatterNow(d, file);
+  const matterNow = readMatterNow(d, file, indexFile);
   return {
     isOut: isOutMatterOf(indexed, matterNow),
     isOwnerHolding: isOwnerHoldingOf(indexed, matterNow),

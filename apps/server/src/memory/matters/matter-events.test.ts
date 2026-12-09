@@ -9,8 +9,11 @@ import { NO_DELETIONS } from "../deletions";
 import { recordMatterControl } from "./matter-controls";
 import {
   appendMatterEvent,
+  isClosingMatter,
+  isOpenMatter,
   projectMatterEvents,
   projectMatterLog,
+  stepOfRef,
   uncarriedOpenMattersOf,
 } from "./matter-events";
 import { matterNowOfLegacy } from "./matter-legacy";
@@ -659,4 +662,65 @@ test("matter-event-raising-line-plus-reading: Life's close citing the raising li
     ],
   });
   expect(fold([opened(), proved]).m?.lifecycle).toBe("closed");
+});
+
+test("isOpenMatter, isClosingMatter, and stepOfRef: one lifecycle rule and any-ref step lookup", () => {
+  const open = fold([opened()]).m;
+  const closing = fold([
+    opened(),
+    ev({
+      at: "2026-12-03T10:00:00Z",
+      kind: "closing",
+      refs: [{ at: "2026-12-02T08:00:00Z", ref: RAW_MID }],
+    }),
+  ]).m;
+  const closed = fold([
+    opened(),
+    ev({
+      at: "2026-12-03T10:00:00Z",
+      by: "owner",
+      ending: "done",
+      kind: "closed",
+    }),
+  ]).m;
+  const merged = fold([
+    opened(),
+    ev({
+      at: "2026-12-03T10:00:00Z",
+      by: "owner",
+      into: "matter_00000000000b",
+      kind: "merged_into",
+    }),
+  ]).m;
+  if (!(open && closing && closed && merged)) {
+    throw new Error("expected four matters");
+  }
+  expect(isOpenMatter(open)).toBe(true);
+  expect(isOpenMatter(closing)).toBe(false);
+  expect(isOpenMatter(closed)).toBe(false);
+  expect(isOpenMatter(merged)).toBe(false);
+  expect(isClosingMatter(open)).toBe(false);
+  expect(isClosingMatter(closing)).toBe(true);
+  expect(isClosingMatter(closed)).toBe(false);
+  expect(isClosingMatter(merged)).toBe(false);
+
+  const step = ev({
+    at: "2026-12-02T09:00:00Z",
+    by: "owner",
+    kind: "step",
+    owes: "owner",
+    refs: [
+      { at: "2026-12-01T08:00:00Z", ref: RAW },
+      { at: "2026-12-02T08:00:00Z", ref: RAW_MID },
+    ],
+    text: "Send the landlord the inventory",
+  });
+  const withStep = fold([opened(), step]).m;
+  if (!withStep) {
+    throw new Error("expected matter with step");
+  }
+  expect(stepOfRef(withStep, step.id)?.id).toBe(step.id);
+  expect(stepOfRef(withStep, RAW)?.id).toBe(step.id);
+  expect(stepOfRef(withStep, RAW_MID)?.id).toBe(step.id);
+  expect(stepOfRef(withStep, RAW_LATER)).toBeUndefined();
 });

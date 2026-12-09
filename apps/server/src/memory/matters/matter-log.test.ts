@@ -302,10 +302,10 @@ test("matter-log-carry: a version of a matter the log holds carries in as narrow
 });
 
 // Regression step-ending-written-same-minute (audit 9 Dec 2026, Matters 3): a ticked to-do item or his `outdated` ended
-// its matter's step in the log only at night, so the open-matter index read the step owed for up to a day.
+// its matter's step in the log only at night, so the matter index read the step owed for up to a day.
 test("step-ending-written-same-minute: an item's ending writes code's step_ended citing it; his ending is left alone; no close", () => {
   const { dir, opts } = openedLog();
-  const index = join(dir, "matter-index.json");
+  const index = join(dir, "matter-index.sqlite");
   const ITEM = "entry_000000000b01";
   const OTHER = "entry_000000000b02";
   const at = "2026-12-02T10:00:00Z";
@@ -356,7 +356,7 @@ test("step-ending-written-same-minute: an item's ending writes code's step_ended
 // every later ending by code, so ticking the item again in his list app left the step owed in the log and the index.
 test("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an ending resting on the close before his Undo stays refused", () => {
   const { dir, opts } = openedLog();
-  const index = join(dir, "matter-index.json");
+  const index = join(dir, "matter-index.sqlite");
   const ITEM = "entry_000000000c01";
   /** His list app's line on the item at `at`: ticked or not. */
   const tick = (at: string, completed: boolean) =>
@@ -434,7 +434,7 @@ test("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an end
 // later tap's Undo was refused.
 test("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, the first tap's Undo is spent and a later tap's Undo works", () => {
   const { dir, opts } = openedLog();
-  const index = join(dir, "matter-index.json");
+  const index = join(dir, "matter-index.sqlite");
   const ITEM = "entry_000000000d01";
   const tick = (at: string, completed: boolean) =>
     appendJsonl(LEDGER, LedgerEntry, [
