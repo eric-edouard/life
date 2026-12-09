@@ -6,9 +6,9 @@ import { T3_THREAD_CHANGED } from "../../events/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import {
   readIsOwnerHolding,
-  readMatterNow,
   readOpenMatterHolders,
 } from "../../memory/matters/matter-folds";
+import { readMergedInto } from "../../memory/matters/matter-index";
 import { briefText } from "../../models/prompt-parts";
 import { type Desk, queue } from "../store/desk-writes";
 import { codingRepoOf } from "./coding-worktree";
@@ -165,7 +165,7 @@ function takeIfHeTyped(
   r: T3ThreadRow,
   th: T3Thread,
   holders: ReadonlyMap<string, string | null> = readOpenMatterHolders(),
-  matterNow: (id: string) => string = readMatterNow()
+  matterNow: (id: string) => string = readMergedInto()
 ) {
   if (!hasTypedSince(r, th)) {
     return;
@@ -224,7 +224,7 @@ export async function pollT3Threads(
   { db }: Desk,
   t3: T3 = t3Of(),
   holders: ReadonlyMap<string, string | null> = readOpenMatterHolders(),
-  matterNow: (id: string) => string = readMatterNow()
+  matterNow: (id: string) => string = readMergedInto()
 ) {
   const rows = db
     .query<T3ThreadRow, []>(

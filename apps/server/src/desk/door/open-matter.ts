@@ -7,10 +7,8 @@ import {
   type TurnRow,
 } from "../../desk-store/desk-read";
 import { shownEntryOf } from "../../host/life-thread";
-import {
-  appendMatterEvent,
-  projectMatterLog,
-} from "../../memory/matters/matter-events";
+import { appendMatterEvent } from "../../memory/matters/matter-events";
+import { readMatterByKeyIndexed } from "../../memory/matters/matter-index";
 import { loadTruth } from "../../memory/read-truth";
 import { GoalText } from "../../records/matter";
 import {
@@ -110,9 +108,7 @@ export async function openMatter(
   const { at, origin, sourceRef, words } = verified;
   const trimmed = words.trim();
   const goal = GoalText.parse(trimmed.slice(0, 200));
-  const existing = projectMatterLog().matters.find(
-    (m) => m.primary.ref === sourceRef && m.lifecycle !== "closed"
-  );
+  const existing = readMatterByKeyIndexed(sourceRef);
   if (existing) {
     return { id: existing.id, state: "already_open" as const };
   }

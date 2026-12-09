@@ -1,9 +1,7 @@
 import { openAssignments, readCursor } from "../../desk-store/desk-read";
 import { MATTER_HANDED_BACK } from "../../events/events";
-import {
-  readMatterNow,
-  readOpenMatterHolders,
-} from "../../memory/matters/matter-folds";
+import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
+import { readMergedInto } from "../../memory/matters/matter-index";
 import { type Desk, queue, saveCursor } from "../store/desk-writes";
 
 // His hand-back wakes the matter's agent at once (plan step 6, #2065, #2443): only his hand-back returns a matter he
@@ -20,7 +18,7 @@ const CURSOR = "held_matters";
 export function pollHandBacks(
   { db }: Desk,
   holders: ReadonlyMap<string, string | null> = readOpenMatterHolders(),
-  matterNow: (id: string) => string = readMatterNow()
+  matterNow: (id: string) => string = readMergedInto()
 ) {
   const last = readCursor(db, CURSOR);
   const was: Record<string, string> = last ? JSON.parse(last) : {};

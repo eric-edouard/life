@@ -204,3 +204,31 @@ test("desk-agents-now-hears-matter-watch: what wakes an agent and its unread cha
     expect.stringMatching(OFF_LINE),
   ]);
 });
+
+// Regression case: merged-matter-wake-filter-heard
+test("merged-matter-wake-filter-heard: an assignment on a merged matter hears the target matter's watch via desk polls (#2773)", async () => {
+  const t = setup();
+  const source = "matter_00000000277a";
+  const target = "matter_00000000277b";
+  openMatter(source, []);
+  openMatter(target, [], [{ chat: "Test Ana" }]);
+  const { id, onMatter } = workerOn(t, source, []);
+  appendMatterEvent({
+    at: new Date(clock().getTime() + MIN).toISOString(),
+    by: "code",
+    into: target,
+    kind: "merged_into",
+    matterId: source,
+  });
+  await pollMessages(t.desk, readPeopleOnce());
+  advance(2 * MIN);
+  const m = t.write("Test Ana");
+  await pollMessages(t.desk, readPeopleOnce());
+  routeMatterWakes(t.desk, [watchWake(target, m)], {
+    isOwnerHolding: () => false,
+  });
+  expect(agentEvents(t, id)).toEqual([
+    { event_id: m, name: "message.received" },
+  ]);
+  expect(queuedEvents(t.desk.db, onMatter).map((e) => e.event_id)).toEqual([m]);
+});

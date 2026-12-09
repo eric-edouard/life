@@ -1,9 +1,8 @@
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, MIN } from "../../core/clock";
-import { writeWhole } from "../../core/files";
 import { DESK_AGENT } from "../../core/names";
 import {
   agentOf,
@@ -15,11 +14,9 @@ import type { ListenedSource } from "../../events/events";
 import { asksFor } from "../../host/asks";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
-import {
-  CORRECTIONS,
-  MATTER_LOG,
-  recordCorrection,
-} from "../../memory/memory-files";
+import { readMatterByIdIndexed } from "../../memory/matters/matter-index";
+import { MATTER_LOG } from "../../memory/memory-files";
+import type { MatterNow } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
 import {
   openAssignment,
@@ -33,47 +30,32 @@ import { asgOf, type on } from "../test-support/test-desk";
 import { pollMessages, readPeopleOnce } from "./desk-polls";
 import {
   endAgentsOnOverMatters,
-  endOutcomeOf,
   MATTER_DONE_OUTCOME,
+  MATTER_MISSING_OUTCOME,
+  matterEndOutcomeOf,
 } from "./matter-net";
 
 // `matter-net.ts` is retired as a waker (#2443, C2): no more embedding `matter.related` wakes.
-// Only `endAgentsOnOverMatters` remains to release worker leases once their matter closes (log or legacy).
+// Only `endAgentsOnOverMatters` remains to release worker leases once their matter closes or goes missing.
 
 const T0 = Date.UTC(2026, 10, 18, 9, 0);
-const STEP = "obs_00000000e001";
+const MATTER_A = "matter_00000000e001";
 
-const matter = {
-  areas: [],
-  goal: {
-    at: "2026-11-17T02:00:00.000Z",
-    by: "life",
-    text: "Ana has her beads",
-  },
-  id: "matter_00000000e001",
-  name: "Bead order",
-  nextStep: {
-    at: "2026-11-17T02:00:00.000Z",
-    by: "life",
-    kind: "do",
-    text: "Ask the shop for the pickup day of the beads",
-  },
-  owedTo: ["person:ana"],
-  projects: [],
-  steps: [
-    {
-      day: "2026-11-16",
-      kind: "to_do",
-      quote: "",
-      ref: STEP,
-      text: "Order the beads",
-    },
-  ],
-  waitingOn: ["person:shop"],
-  with: [],
-};
+function openLoggedMatter(matterId: string, at = clock().toISOString()) {
+  appendMatterEvent({
+    at,
+    by: "owner",
+    goal: "Ana has her beads",
+    kind: "opened",
+    matterId,
+    origin: "ask",
+    people: ["person:ana"],
+    primary: { at, ref: `msg:whatsapp|open-${matterId}` },
+    projects: [],
+  });
+}
 
-function setup() {
+function setup(matterId = MATTER_A) {
   setSystemTime(new Date(T0));
   const messages: SourceEvent[] = [];
   const desk: Desk = {
@@ -103,7 +85,7 @@ function setup() {
   const agent = register(desk, {
     brief: "b",
     folder: "/",
-    matter: STEP,
+    matter: matterId,
     runtime: "fake",
   });
   const write = (chat: string, text: string, fromMe = false) => {
@@ -131,26 +113,10 @@ afterEach(() => {
   }
 });
 
-async function mocked(status = "moving") {
-  const matters = await import("../../memory/matters/matters");
+async function mockPeople() {
   const who = await import("../../memory/who");
   const basePeople = await who.readPeople();
   spies.push(
-    spyOn(matters, "readMatterBookAndRecords").mockResolvedValue({
-      book: [
-        {
-          ...matter,
-          open: !["done", "probably_done"].includes(status),
-          status,
-        },
-      ],
-      records: {
-        corrections: [],
-        directions: [],
-        observations: [],
-        refOf: (s: string) => s,
-      },
-    } as never),
     spyOn(who, "readPeople").mockResolvedValue({
       ...basePeople,
       refOf: (s: string) =>
@@ -167,8 +133,9 @@ async function mocked(status = "moving") {
 
 // Regression case: one-watch-retire-matter-net-wakes
 test("one-watch-retire-matter-net-wakes: pollMessages queues only explicit wait matches and never emits matter.related wide-net wakes", async () => {
-  await mocked();
+  await mockPeople();
   const { agent, desk, write } = setup();
+  openLoggedMatter(MATTER_A);
   desk.db.run("update assignment set wait_events = ? where agent_id = ?", [
     JSON.stringify([{ chat: "Test Ana", from_me: false }]),
     agent,
@@ -185,21 +152,10 @@ test("one-watch-retire-matter-net-wakes: pollMessages queues only explicit wait 
 });
 
 test("set_wait on a matter assignment writes the matter's watch event in matter-log.jsonl, and closing it by code releases the lease", async () => {
-  await mocked();
   const { agent, desk } = setup();
   const matterId = "matter_00000000c299";
   const now = clock().toISOString();
-  appendMatterEvent({
-    at: now,
-    by: "owner",
-    goal: "Confirm delivery date",
-    kind: "opened",
-    matterId,
-    origin: "ask",
-    people: [],
-    primary: { at: now, ref: "msg:whatsapp|open1" },
-    projects: [],
-  });
+  openLoggedMatter(matterId, now);
   const asgId = openAssignment(desk, agent, {
     matter: matterId,
     openedBy: "desk",
@@ -217,10 +173,7 @@ test("set_wait on a matter assignment writes the matter's watch event in matter-
   });
   expect("wait" in set && set.wait).toBeTruthy();
 
-  const { projectMatterLog } = await import(
-    "../../memory/matters/matter-events"
-  );
-  const afterWatch = projectMatterLog().matters.find((m) => m.id === matterId);
+  const afterWatch = readMatterByIdIndexed(matterId);
   expect(afterWatch?.watch).toEqual({
     ends: false,
     expects: "Waiting for shop delivery confirmation",
@@ -239,7 +192,7 @@ test("set_wait on a matter assignment writes the matter's watch event in matter-
     matterId,
     refs: [{ at: new Date(T0 + MIN).toISOString(), ref: "msg:whatsapp|done1" }],
   });
-  await endAgentsOnOverMatters(desk, readPeopleOnce());
+  await endAgentsOnOverMatters(desk);
   expect(hasLiveMatterLease(desk.db, matterId)).toBe(false);
   const closedAsg = desk.db
     .query<{ outcome: string | null }, [string]>(
@@ -249,48 +202,13 @@ test("set_wait on a matter assignment writes the matter's watch event in matter-
   expect(closedAsg?.outcome).toBe(MATTER_DONE_OUTCOME);
 });
 
-test("an agent whose matter is done is ended; one only probably done (a link's) keeps going", async () => {
-  await mocked("probably_done");
+test("a closing matter ends a handed-out agent as over while his own keeps going; closing the matter ends both", async () => {
   const { agent, desk } = setup();
-  desk.db.run("update assignment set wait_until = ? where agent_id = ?", [
-    new Date(T0 + DAY).toISOString(),
-    agent,
-  ]);
-  await tick(desk);
-  expect(agentOf(desk.db, agent)?.status).toBe("active");
-  for (const s of spies.splice(0)) {
-    s.mockRestore();
-  }
-  await mocked("done");
-  setSystemTime(new Date(T0 + MIN));
-  const before = existsSync(CORRECTIONS) ? readFileSync(CORRECTIONS) : null;
-  try {
-    await recordCorrection({
-      kind: "outdated",
-      note: "done",
-      observations: [STEP],
-    });
-    await tick(desk);
-  } finally {
-    if (before) {
-      writeWhole(CORRECTIONS, before);
-    } else {
-      rmSync(CORRECTIONS, { force: true });
-    }
-  }
-  expect(agentOf(desk.db, agent)?.status).toBe("ended");
-  expect(currentAssignmentOf(desk.db, agent)?.outcome).toBe(
-    "its matter is done"
-  );
-});
-
-test("a handed-out agent whose matter is no longer running is ended as over; his own keeps going", async () => {
-  await mocked("probably_done");
-  const { agent, desk } = setup();
+  openLoggedMatter(MATTER_A);
   const handed = register(desk, {
     brief: "b",
     folder: "/",
-    matter: STEP,
+    matter: MATTER_A,
     runtime: "fake",
   });
   desk.db.run("update assignment set opened_by = 'desk' where agent_id = ?", [
@@ -302,37 +220,97 @@ test("a handed-out agent whose matter is no longer running is ended as over; his
       id,
     ]);
   }
+  appendMatterEvent({
+    at: new Date(T0 + MIN).toISOString(),
+    by: "code",
+    kind: "closing",
+    matterId: MATTER_A,
+    refs: [
+      { at: new Date(T0 + MIN).toISOString(), ref: "msg:whatsapp|closing1" },
+    ],
+  });
   await tick(desk);
   expect(agentOf(desk.db, agent)?.status).toBe("active");
   expect(agentOf(desk.db, handed)?.status).toBe("ended");
   expect(currentAssignmentOf(desk.db, handed)?.outcome).toBe(
     MATTER_OVER_OUTCOME
   );
+
+  appendMatterEvent({
+    at: new Date(T0 + 2 * MIN).toISOString(),
+    by: "owner",
+    ending: "done",
+    kind: "closed",
+    matterId: MATTER_A,
+    refs: [],
+  });
+  await tick(desk);
+  expect(agentOf(desk.db, agent)?.status).toBe("ended");
+  expect(currentAssignmentOf(desk.db, agent)?.outcome).toBe(
+    MATTER_DONE_OUTCOME
+  );
 });
 
-test("which matters end which agents: done ends any; not running (probably done, dormant, closed) only a handed-out one", () => {
-  const of = (status: string, open: boolean) =>
+// Regression case: assignment-on-missing-matter-closes
+test("assignment-on-missing-matter-closes: an open assignment whose matter is absent from the log closes with an explicit outcome", async () => {
+  const missing = "matter_00000000dead";
+  const { agent, desk } = setup(missing);
+  const asgId = asgOf(desk, agent);
+  expect(hasLiveMatterLease(desk.db, missing)).toBe(true);
+  await endAgentsOnOverMatters(desk);
+  expect(hasLiveMatterLease(desk.db, missing)).toBe(false);
+  expect(agentOf(desk.db, agent)?.status).toBe("ended");
+  const closedAsg = desk.db
+    .query<{ outcome: string | null }, [string]>(
+      "select outcome from assignment where id = ?"
+    )
+    .get(asgId);
+  expect(closedAsg?.outcome).toBe(MATTER_MISSING_OUTCOME);
+});
+
+test("an open assignment on a merged matter follows the merge map: stays open while target is open, closes once target closes", async () => {
+  const target = "matter_00000000e002";
+  const { agent, desk } = setup(MATTER_A);
+  openLoggedMatter(MATTER_A);
+  openLoggedMatter(target);
+  appendMatterEvent({
+    at: new Date(T0 + MIN).toISOString(),
+    by: "code",
+    into: target,
+    kind: "merged_into",
+    matterId: MATTER_A,
+  });
+  await endAgentsOnOverMatters(desk);
+  expect(agentOf(desk.db, agent)?.status).toBe("active");
+
+  appendMatterEvent({
+    at: new Date(T0 + 2 * MIN).toISOString(),
+    by: "owner",
+    ending: "done",
+    kind: "closed",
+    matterId: target,
+    refs: [],
+  });
+  await endAgentsOnOverMatters(desk);
+  expect(agentOf(desk.db, agent)?.status).toBe("ended");
+  expect(currentAssignmentOf(desk.db, agent)?.outcome).toBe(
+    MATTER_DONE_OUTCOME
+  );
+});
+
+test("matterEndOutcomeOf: closed ends any, closing only desk-opened, open neither, missing closes with explicit outcome", () => {
+  const of = (m: Pick<MatterNow, "lifecycle" | "mergedInto"> | undefined) =>
     (["owner", "desk"] as const).map((openedBy) =>
-      endOutcomeOf(openedBy, { open, status } as never)
+      matterEndOutcomeOf(openedBy, m as MatterNow | undefined)
     );
-  expect(of("done", false)).toEqual([MATTER_DONE_OUTCOME, MATTER_DONE_OUTCOME]);
-  expect(of("probably_done", false)).toEqual([null, MATTER_OVER_OUTCOME]);
-  expect(of("dormant", true)).toEqual([null, MATTER_OVER_OUTCOME]);
-  expect(of("moving", true)).toEqual([null, null]);
-  expect(of("stuck", true)).toEqual([null, null]);
-});
-
-test("a poll with nothing changed does not read the matter book again", async () => {
-  await mocked();
-  const { agent, desk } = setup();
-  desk.db.run("update assignment set wait_until = ? where agent_id = ?", [
-    new Date(T0 + DAY).toISOString(),
-    agent,
+  expect(of({ lifecycle: "closed" })).toEqual([
+    MATTER_DONE_OUTCOME,
+    MATTER_DONE_OUTCOME,
   ]);
-  saveCursor(desk.db, "hand_out", new Date(T0).toISOString());
-  const [book] = spies;
-  await tick(desk);
-  setSystemTime(new Date(T0 + MIN));
-  await tick(desk);
-  expect(book).toHaveBeenCalledTimes(1);
+  expect(of({ lifecycle: "closing" })).toEqual([null, MATTER_OVER_OUTCOME]);
+  expect(of({ lifecycle: "open" })).toEqual([null, null]);
+  expect(of(undefined)).toEqual([
+    MATTER_MISSING_OUTCOME,
+    MATTER_MISSING_OUTCOME,
+  ]);
 });
