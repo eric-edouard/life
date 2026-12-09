@@ -231,7 +231,6 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
     "apps/server/src/sources/matrix-homeserver.ts",
   ]);
   expect(importers(["joinRoom"], "matrix-homeserver")).toEqual([
-    "apps/server/src/host/chat-sync-command.ts",
     "apps/server/src/host/chat-sync.ts",
     "apps/server/src/sources/matrix-send.ts",
   ]);

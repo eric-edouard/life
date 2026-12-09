@@ -1,8 +1,7 @@
 import { clock } from "../core/clock";
 import { SourceName } from "../core/names";
-import { joinRoom } from "../sources/matrix-homeserver";
 import { healBridges } from "./bridges";
-import { account, startChatSync } from "./chat-sync";
+import { account, chatSyncDepsNow, startChatSync } from "./chat-sync";
 import { type PortalJoinChange, recordPortalJoinProof } from "./portal-joins";
 
 const USAGE =
@@ -53,7 +52,7 @@ export async function chatSyncCommand(args: string[]) {
         console.error("No homeserver account: set up the bridges first.");
         return 1;
       }
-      await joinRoom(room, at);
+      await chatSyncDepsNow().join(room);
       console.log(
         JSON.stringify(recordPortalJoinProof({ kind: "proof-room", room }))
       );
