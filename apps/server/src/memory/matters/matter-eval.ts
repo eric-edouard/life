@@ -600,23 +600,42 @@ export const MATTER_EVAL_MOST = {
   unwanted: 1,
 } as const;
 
-/** The share of fixtures that must be judged (a refused one is skipped) for the gate to mean anything. */
+/** The share of fixtures that must be judged (one whose run throws is skipped) for the gate to mean anything. */
 export const MATTER_EVAL_MIN_JUDGED = 0.75;
+
+/** A fixture whose run threw: its id and its failure's kind (the error's name, `failureOf`). */
+export interface SkippedMatterFixture {
+  readonly failure: string;
+  readonly id: string;
+}
+
+/**
+ * Whether the engine couldn't run at all: nothing judged and every fixture failed `cli_error` (the CLI exited
+ * non-zero, or claude's `is_error`: out of credits, signed out). Like an unreachable provider, the gate then skips,
+ * scoring nothing; a refusal, `not_json` or a timeout still counts against the bar. Pure.
+ */
+export const isEngineUnusableOf = (
+  judged: number,
+  skipped: readonly SkippedMatterFixture[]
+) =>
+  judged === 0 &&
+  skipped.length > 0 &&
+  skipped.every((s) => s.failure === "cli_error");
 
 /**
  * Why the engine arm of `summary` falls under `MATTER_EVAL_BAR` or past `MATTER_EVAL_MOST`, one line each, and
- * whether too few of `fixtures` were judged (`skipped`, refused); none when it passes. Pure.
+ * whether too few of `fixtures` were judged (`skipped`); none when it passes. Pure.
  */
 export function matterEvalFailuresOf(
   summary: ReturnType<typeof summarizeMatterPopulation>,
   fixtures = summary.rows.length,
-  skipped: readonly string[] = []
+  skipped: readonly SkippedMatterFixture[] = []
 ): string[] {
   const judged = fixtures - skipped.length;
   const tooFew =
     judged < fixtures * MATTER_EVAL_MIN_JUDGED
       ? [
-          `only ${judged} of ${fixtures} fixtures judged (${skipped.join(", ")} refused)`,
+          `only ${judged} of ${fixtures} fixtures judged (${skipped.map((s) => `${s.id} ${s.failure}`).join(", ")})`,
         ]
       : [];
   const engine = summary.arms.find((a) => a.arm === "engine");

@@ -1,16 +1,19 @@
 // Population Precision/Recall eval harness for matters.
 // Usage: bun scripts/eval-matters.ts [fixture.json|dir] [--engine <engine>] [--json] [--check]
 // `--check` (the gate `bun run check` runs for a diff touching the observer, its filter or their prompts): exits 1 under
-// `MATTER_EVAL_BAR` or past `MATTER_EVAL_MOST`, and skips, passing, when the model provider can't be reached. A
-// fixture the provider refuses (its run throws) is skipped and named; too few judged fails the gate.
+// `MATTER_EVAL_BAR` or past `MATTER_EVAL_MOST`, and skips, passing, when the model provider can't be reached or its
+// engine can't run (`isEngineUnusableOf`: out of credits, signed out); a skip scores nothing. A fixture whose run
+// throws otherwise (refused, not JSON, timed out) is skipped and named by its failure; too few judged fails the gate.
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { Engine } from "@life/server/src/core/names";
 import {
+  isEngineUnusableOf,
   type MatterPopulationMetrics,
   matterEvalFailuresOf,
   readMatterFixture,
   runMatterFixture,
+  type SkippedMatterFixture,
   summarizeMatterPopulation,
 } from "@life/server/src/memory/matters/matter-eval";
 import { isOnline } from "@life/server/src/models/llm";
@@ -82,7 +85,8 @@ if (import.meta.main) {
 
   const files = fixtureFilesOf(opts.target);
   const rows: MatterPopulationMetrics[] = [];
-  const skipped: string[] = [];
+  const skipped: SkippedMatterFixture[] = [];
+  let lastMessage = "";
   for (const file of files) {
     const fixture = readMatterFixture(file);
     try {
@@ -100,9 +104,19 @@ if (import.meta.main) {
         );
       }
     } catch (e) {
-      skipped.push(fixture.id);
-      console.error(`matter eval skipped ${fixture.id}: ${(e as Error).name}`);
+      const { message, name } = e as Error;
+      skipped.push({ failure: name, id: fixture.id });
+      lastMessage = message;
+      // Its kind only: the CLI's words can echo the prompt, which carries his name.
+      console.error(`matter eval skipped ${fixture.id}: ${name}`);
     }
+  }
+  if (opts.check && isEngineUnusableOf(rows.length, skipped)) {
+    // The tail once, so "out of credits" shows: it goes to this terminal, never a log.
+    console.log(
+      `matter eval skipped: ${opts.engine ?? "his engine"} can't run, nothing scored: ${lastMessage.slice(-200)}`
+    );
+    process.exit(0);
   }
   const summary = summarizeMatterPopulation(rows);
   if (opts.json) {
