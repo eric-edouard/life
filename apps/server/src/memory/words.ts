@@ -118,20 +118,15 @@ export async function readEach<T>(
 
 /**
  * The transcripts of every recording these turns are in, each turn's words as a deletion leaves them (`deletedWordsOf`,
- * a turn known by its recording and index): a turn he deleted keeps no words, a cut's words are blanked, and its place in
- * the recording holds. A recording the voice server no longer has (404) has no words (unless `isMissingAnError`, which the
- * hearing wants); any other failure throws, so a fetch that failed never reads as silence. `withTiming`: each word's times.
+ * by recording and index): a deleted turn keeps its place but no words, a cut's are blanked. A recording the voice server
+ * lost (404) has none, or throws if `isMissingAnError` (the hearing hears it again); any other failure throws.
  */
 export async function transcripts(
   turns: { jobId: string }[],
   {
     isMissingAnError = false,
     withTiming = false,
-  }: {
-    /** A recording the voice server no longer has (404) throws instead of reading as no words: the hearing hears it again. */
-    isMissingAnError?: boolean;
-    withTiming?: boolean;
-  } = {}
+  }: { isMissingAnError?: boolean; withTiming?: boolean } = {}
 ) {
   const deletions = deletionsNow();
   const jobs = await readEach(
