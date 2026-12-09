@@ -23,8 +23,8 @@ public enum ChatAnswerEnd: Sendable, Equatable {
 /// A chat page's Sends (§5.1 "Several in a row", §10.5): the one going, then the ones he sent meanwhile, held (drawn at
 /// 60%, never asked) until the one going is `sent` (its last bubble confirmed). Any other end of it (not sent, may have
 /// gone, refused, out of reach), reach lost, or leaving the page gives every held Send back to the composer, in order,
-/// as his words; nothing is ever asked on its own when reach returns. A Send stopped because someone wrote is his
-/// `blocked` card: its words back in the composer, and Send with them unchanged answers it again (from the block).
+/// as he composed it; nothing is ever asked on its own when reach returns. A Send stopped because someone wrote is his
+/// `blocked` card: back in the composer, and Send with its draft unchanged answers it again (from the block).
 @MainActor @Observable
 public final class ChatSends {
     public struct Outgoing: Identifiable, Equatable, Sendable {
@@ -69,24 +69,29 @@ public final class ChatSends {
     private let now: @Sendable () -> Date
     /// The newest message of the chat a send goes into, as the page draws it now.
     private let newest: @MainActor (ChatRef) -> MessageRef?
-    /// Puts Sends' words back in the composer, in order.
-    @ObservationIgnored public var giveBack: @MainActor ([TypedCard]) -> Void = { _ in }
+    /// Hands a matter back to Life (`ThreadAsks.handBackMatter`).
+    private let handBackMatter: @MainActor (String) async -> Void
+    /// The cards whose message the page shows now (`sentByCard`).
+    private var shownByCards: Set<String> = []
+    /// Puts Sends back in the composer, in order.
+    @ObservationIgnored public var giveBack: @MainActor ([ReturnedSend]) -> Void = { _ in }
 
     init(
         now: @escaping @Sendable () -> Date, newest: @escaping @MainActor (ChatRef) -> MessageRef?,
-        answerSend: @escaping AnswerSend
+        handBackMatter: @escaping @MainActor (String) async -> Void = { _ in }, answerSend: @escaping AnswerSend
     ) {
-        (self.now, self.newest, self.answerSend) = (now, newest, answerSend)
+        (self.now, self.newest, self.handBackMatter, self.answerSend) = (now, newest, handBackMatter, answerSend)
     }
 
     private var isGoing: Bool { outgoing.contains { $0.phase == .going } }
 
-    /// His Send of `card`: asked now, or held behind the one going. The blocked card's words sent unchanged answer that
-    /// same card again: it counts from the block, so the message that stopped it never stops it again.
+    /// His Send of `card`: asked now, or held behind the one going. The blocked card's draft sent unchanged (words,
+    /// translations, files, reply) answers that same card again: it counts from the block, so the message that stopped
+    /// it never stops it again.
     public func send(_ card: TypedCard, id: UUID = UUID()) async {
         (refusal, movedBy, redrafting) = (nil, nil, nil)
         var one = Outgoing(id: id, card: card, phase: .held)
-        if let blocked, blocked.card.words == card.words { one = blocked }
+        if let blocked, blocked.card.draft == card.draft { (one.ref, one.askedAt) = (blocked.ref, blocked.askedAt) }
         blocked = nil
         outgoing.append(one)
         guard !isGoing else { return }
@@ -103,13 +108,19 @@ public final class ChatSends {
     }
 
     /// His answer on an agent's draft card from the page (`ref`): sent as drafted, or as he changed it. Someone wrote
-    /// since: the banner names them, and Life is redrafting until `redrafted()`.
+    /// since: the banner names them, and Life is redrafting until `redrafted()`; a changed one's words become his own
+    /// draft in the composer (Send asks them as a new typed card, never on the edit's copy) and its matter goes back to
+    /// Life, which his sent edit had kept his (§10.5 "Thread moved").
     public func answerDraft(_ answer: ChatAnswer, ref: String) async -> ChatAnswerEnd {
         (refusal, movedBy, redrafting) = (nil, nil, nil)
         let end = await answerSend(answer) { _ in }
         switch end {
-        case .answered(_, .failed(let failure, _)) where failure.wrote != nil && failure.stopped == nil:
+        case .answered(_, .failed(let failure, _)) where failure.isWroteSince:
             (movedBy, redrafting) = (failure.wrote?.by, ref)
+            if case .editThenSend(let submission, _) = answer {
+                giveBack([ReturnedSend(bubbles: submission.words.map { ComposerBubble(words: $0) })])
+                if let matter = submission.edit.matter { await handBackMatter(matter) }
+            }
         case .notAsked(let why): refusal = why
         default: break
         }
@@ -124,12 +135,18 @@ public final class ChatSends {
         let held = outgoing.filter { $0.phase == .held }
         guard !held.isEmpty else { return }
         outgoing.removeAll { $0.phase == .held }
-        giveBack(held.map(\.card))
+        giveBack(held.map(\.card.returned))
     }
 
-    /// Sent ones whose message the page now shows, by the card that sent it (`sentByCard`).
+    /// The cards whose message the page now shows (`sentByCard`): their sent Sends stand in for them no more, now or
+    /// once sent (the message may land before the answer ends).
     public func shown(byCards refs: Set<String>) {
-        outgoing.removeAll { $0.phase == .sent && $0.ref.map(refs.contains) == true }
+        shownByCards = refs
+        dropShown()
+    }
+
+    private func dropShown() {
+        outgoing.removeAll { $0.phase == .sent && $0.ref.map(shownByCards.contains) == true }
     }
 
     private func isLapsed(_ one: Outgoing) -> Bool {
@@ -167,8 +184,9 @@ public final class ChatSends {
             outgoing[at].ref = ref
             if DraftDelivery(state) == .sent {
                 outgoing[at].phase = .sent
+                dropShown()
                 if let next = outgoing.first(where: { $0.phase == .held }) { await go(next.id) }
-            } else if case .failed(let failure, _) = state, let wrote = failure.wrote, failure.stopped == nil {
+            } else if case .failed(let failure, _) = state, failure.isWroteSince, let wrote = failure.wrote {
                 // Someone wrote while he typed: his words back in the field, this card his to answer again.
                 blocked = outgoing[at]
                 blocked?.phase = .ended(failure)
@@ -186,8 +204,13 @@ public final class ChatSends {
         let back = [outgoing[at]] + outgoing.filter { $0.phase == .held && $0.id != outgoing[at].id }
         let ids = Set(back.map(\.id))
         outgoing.removeAll { ids.contains($0.id) }
-        giveBack(back.map(\.card))
+        giveBack(back.map(\.card.returned))
     }
+}
+
+extension ActionFailure {
+    /// Someone wrote in the chat since and nothing went (not a run stopped partway).
+    fileprivate var isWroteSince: Bool { wrote != nil && stopped == nil }
 }
 
 extension TypedCard {

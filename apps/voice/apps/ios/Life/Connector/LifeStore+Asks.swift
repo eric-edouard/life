@@ -6,7 +6,7 @@ extension LifeStore {
 
     /// Where the photos and files of his asks are kept on the phone: a folder per Life id, the file under its name, so
     /// Quick Look reads its type. A cache: the system may clear it, and a file then comes from Life again.
-    static func keptFile(_ file: ThreadFile) -> URL {
+    nonisolated static func keptFile(_ file: ThreadFile) -> URL {
         let name = (file.name as NSString).lastPathComponent
         return URL.cachesDirectory.appending(path: "life-files").appending(path: file.id)
             .appending(path: name.isEmpty ? "file" : name)

@@ -45,11 +45,16 @@ public final class ComposerStore<Attachment: Equatable> {
         /// Nothing of his: no words, attachments or target (`seenUpTo` alone keeps nothing).
         public var isEmpty: Bool { bubbles.allSatisfy(\.words.isEmpty) && attachments.isEmpty && target == nil }
 
+        /// The bubbles that go: those with words.
+        private var withWords: [ComposerBubble] {
+            bubbles.filter { !$0.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        }
+
         /// What each bubble sends, in order, with `isTranslated` whether the chat's language is translated for him;
         /// nil while any bubble may not go yet (Send muted). Bubbles with no words are skipped.
         public func outgoing(isTranslated: Bool) -> [ComposerBubble.Outgoing]? {
             var going: [ComposerBubble.Outgoing] = []
-            for bubble in bubbles where !bubble.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            for bubble in withWords {
                 guard let one = bubble.outgoing(isTranslated: isTranslated) else { return nil }
                 going.append(one)
             }
@@ -67,15 +72,18 @@ public final class ComposerStore<Attachment: Equatable> {
             else { return nil }
             let replyTo: MessageRef? = if case .reply(let message) = target { message } else { nil }
             return TypedCard(
-                chat: chat, bubbles: going.isEmpty ? [.init(text: "", translation: nil)] : going, files: files,
-                replyTo: replyTo, seenUpTo: seenUpTo ?? newest, fromSuggestion: fromSuggestion)
+                chat: chat, bubbles: going.isEmpty ? [.init(text: "", translation: nil)] : going, composed: withWords,
+                files: files, replyTo: replyTo, seenUpTo: seenUpTo ?? newest, fromSuggestion: fromSuggestion)
         }
 
-        /// Sends given back (did not go, or held when the chain broke): their words before his own, in order, as
-        /// bubble rows; nothing else of them (Send asks them anew, seen up to the newest then).
-        public mutating func giveBack(_ cards: [TypedCard]) {
-            let back = cards.flatMap(\.hisWords).map { ComposerBubble(words: $0) }
-            bubbles = back + bubbles.filter { !$0.words.isEmpty }
+        /// Sends given back, in order, before what he has here: their bubbles as he composed them (translations kept),
+        /// their files (`file` makes each a tray attachment again) and, when he replies to nothing, the first one's
+        /// reply; never their `seenUpTo` or suggestion (Send asks them anew, seen up to the newest then, unless the
+        /// card a "wrote since" stopped goes again unchanged).
+        public mutating func giveBack(_ sends: [ReturnedSend], file: (ThreadFile) -> Attachment) {
+            bubbles = sends.flatMap(\.bubbles) + bubbles.filter { !$0.words.isEmpty }
+            attachments = sends.flatMap(\.files).map(file) + attachments
+            if target == nil { target = sends.lazy.compactMap(\.replyTo).first.map(Target.reply) }
             (seenUpTo, fromSuggestion) = (nil, nil)
         }
     }
@@ -97,6 +105,19 @@ public final class ComposerStore<Attachment: Equatable> {
 
     /// Another Life, or none: nothing of the last one's composers stays.
     public func startOver() { slots = [:] }
+}
+
+/// A Send back in his composer: one that did not go, was held when the chain broke, or an agent draft he changed that
+/// a new message stopped (§10.5 "his words stay in the field"). Its bubbles as he composed them, its files (already on
+/// Life's Mac) and the message it replied to.
+public struct ReturnedSend: Equatable, Sendable {
+    public var bubbles: [ComposerBubble]
+    public var files: [ThreadFile] = []
+    public var replyTo: MessageRef?
+
+    public init(bubbles: [ComposerBubble], files: [ThreadFile] = [], replyTo: MessageRef? = nil) {
+        (self.bubbles, self.files, self.replyTo) = (bubbles, files, replyTo)
+    }
 }
 
 /// One bubble he is sending: his words and, in a translated chat, what goes in its language.

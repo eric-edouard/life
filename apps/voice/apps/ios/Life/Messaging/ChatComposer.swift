@@ -62,7 +62,9 @@ struct ChatComposer: View {
         .motion(Motion.standard, value: slot.isEmpty)
         .task(id: translationKey) { await translate() }
         .onAppear {
-            sends.giveBack = { [life, target] cards in life.composers[target].giveBack(cards) }
+            sends.giveBack = { [life, target] back in
+                life.composers[target].giveBack(back, file: AskAttachment.init(returned:))
+            }
             if typing == nil {
                 let typing = ComposerTyping { isOn in Task { await act(typing: isOn) } }
                 typing.isAllowed = isTypingShown
@@ -198,7 +200,7 @@ struct ChatComposer: View {
     }
 
     /// An agent's draft he opened here: as drafted, its card answered; changed, one edit then Send on the copy it
-    /// returned. Blocked by a new message, what he changed stays here as his own draft, which Send asks anew.
+    /// returned (blocked by a new message, `ChatSends.answerDraft` gives what he changed back as his own draft).
     private func sendDraft(_ submission: ThreadAsks.DraftEditSubmission) {
         guard submission.isComplete else { return }
         let ref = submission.edit.ref
@@ -209,9 +211,7 @@ struct ChatComposer: View {
             let end = await sends.answerDraft(
                 isChanged ? .editThenSend(submission, option: option) : .card(AnswerRequest(ref: ref, options: [option])),
                 ref: ref)
-            if isChanged, sends.redrafting == ref {
-                life.composers[target].bubbles = submission.words.map { ComposerBubble(words: $0) }
-            } else if end == .outOfReach, !isChanged {
+            if end == .outOfReach, !isChanged {
                 // Nothing went: his draft opens here again, as it was.
                 life.asks.beginDraftEdit(submission.edit, in: target)
             }

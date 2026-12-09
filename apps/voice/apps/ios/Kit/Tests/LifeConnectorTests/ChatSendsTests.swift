@@ -12,8 +12,12 @@ private let page = ChatPageTarget.chat(ben)
 
 private func msg(_ n: Int) -> MessageRef { MessageRef("msg:whatsapp|whatsapp:\(ben.key)/\(n)")! }
 
-private func card(_ words: String..., seenUpTo: MessageRef? = msg(3)) -> TypedCard {
-    TypedCard(chat: ben, bubbles: words.map { .init(text: $0, translation: nil) }, seenUpTo: seenUpTo)
+private let photo = ThreadFile(id: "up_1", name: "Photo.jpg", type: "image/jpeg")
+
+private func card(_ words: String..., files: [ThreadFile] = [], seenUpTo: MessageRef? = msg(3)) -> TypedCard {
+    TypedCard(
+        chat: ben, bubbles: words.map { .init(text: $0, translation: nil) }, composed: words.map { .init(words: $0) },
+        files: files, seenUpTo: seenUpTo)
 }
 
 private func result(_ fixture: String) throws -> AnswerResult {
@@ -33,8 +37,10 @@ private func notSent(_ why: String = "Not sent: WhatsApp is down", wrote: String
 /// What each answer through the fake entry asked, and the ends a test hands back one by one.
 @MainActor private final class Entry {
     var asked: [ChatAnswer] = []
+    /// Each give-back, in order.
+    var returned: [[ReturnedSend]] = []
     /// Each give-back's words, in order.
-    var back: [[String]] = []
+    var back: [[String]] { returned.map { $0.flatMap(\.bubbles).map(\.words) } }
     private var waiting: [CheckedContinuation<ChatAnswerEnd, Never>] = []
     private var refs = 0
 
@@ -66,11 +72,12 @@ private final class Box<T>: @unchecked Sendable {
 
 private typealias Flag = Box<Bool>
 
-@MainActor private func sends(_ entry: Entry, now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 0) })
-    -> ChatSends
-{
-    let sends = ChatSends(now: now, newest: { _ in msg(9) }) { await entry.answer($0, $1) }
-    sends.giveBack = { cards in entry.back.append(cards.flatMap(\.hisWords)) }
+@MainActor private func sends(
+    _ entry: Entry, now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 0) },
+    handBack: @escaping @MainActor (String) async -> Void = { _ in }
+) -> ChatSends {
+    let sends = ChatSends(now: now, newest: { _ in msg(9) }, handBackMatter: handBack) { await entry.answer($0, $1) }
+    sends.giveBack = { entry.returned.append($0) }
     return sends
 }
 
@@ -165,6 +172,63 @@ private typealias Flag = Box<Bool>
     #expect(entry.typed.count == 1)
 }
 
+/// Case `try-again-after-block-sends`: the blocked card's words sent unchanged while another Send goes are held behind
+/// it like any Send, then answered on the blocked card once it is sent.
+@Test @MainActor func theBlockedCardSentAgainWhileAnotherGoesIsHeldThenAnswered() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let first = Task { await sends.send(card("One")) }
+    while entry.asked.isEmpty { await Task.yield() }
+    await entry.end(.answered(ref: "dec_1", notSent()))
+    await first.value
+    let second = Task { await sends.send(card("Two")) }
+    while entry.asked.count < 2 { await Task.yield() }
+    await entry.end(.answered(ref: "dec_2", notSent("Not sent: Mai wrote since", wrote: "Mai")))
+    await second.value
+    let retry = Task { await sends.tryAgain(try #require(sends.outgoing.first?.id)) }
+    while entry.asked.count < 3 { await Task.yield() }
+    await sends.send(card("Two", seenUpTo: msg(9)))
+    #expect(sends.outgoing.map(\.phase) == [.going, .held])
+    await entry.end(.answered(ref: "dec_1", try sent()))
+    while entry.asked.count < 4 { await Task.yield() }
+    #expect(entry.cards.map(\.ref) == ["dec_1", "dec_2"])
+    #expect(entry.typed.count == 2)
+    await entry.end(.answered(ref: "dec_2", try sent()))
+    try await retry.value
+}
+
+/// Case `try-again-after-block-sends` (a card with files): a stopped Send comes back with its photo, and only its
+/// whole draft unchanged answers the blocked card; another photo (or none) asks a new card with exactly what is shown.
+@Test @MainActor func onlyTheWholeDraftUnchangedAnswersTheBlockedCard() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let first = Task { await sends.send(card("Here", files: [photo])) }
+    while entry.asked.isEmpty { await Task.yield() }
+    await entry.end(.answered(ref: "dec_1", notSent("Not sent: Mai wrote since", wrote: "Mai")))
+    await first.value
+    #expect(entry.returned == [[ReturnedSend(bubbles: [.init(words: "Here")], files: [photo])]])
+    let other = ThreadFile(id: "up_2", name: "Photo.jpg", type: "image/jpeg")
+    let again = Task { await sends.send(card("Here", files: [photo, other], seenUpTo: msg(9))) }
+    while entry.asked.count < 2 { await Task.yield() }
+    #expect(entry.cards.isEmpty)
+    #expect(entry.typed.last?.draft.files?.map(\.upload) == ["up_1", "up_2"])
+    await entry.end(.answered(ref: "dec_2", try sent()))
+    await again.value
+}
+
+/// A sent Send whose message the page showed before its answer ended stands in for it no more once sent.
+@Test @MainActor func aMessageShownBeforeItsAnswerEndsDropsItsSendOnceSent() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let first = Task { await sends.send(card("One")) }
+    while entry.asked.isEmpty { await Task.yield() }
+    sends.shown(byCards: ["dec_1"])  // the bridge's echo, before `answer` returns
+    #expect(sends.outgoing.count == 1)
+    await entry.end(.answered(ref: "dec_1", try sent()))
+    await first.value
+    #expect(sends.outgoing.isEmpty)
+}
+
 @Test @MainActor func afterABlockEditedWordsAskANewCard() async throws {
     let entry = Entry()
     let sends = sends(entry)
@@ -208,8 +272,41 @@ private typealias Flag = Box<Bool>
     await entry.end(.answered(ref: "dec_a", notSent("Not sent: Mai wrote since", wrote: "Mai")))
     _ = await answer.value
     #expect(sends.movedBy == "Mai" && sends.redrafting == "dec_a")
+    #expect(entry.returned.isEmpty)
     sends.redrafted()
     #expect(sends.redrafting == nil)
+}
+
+/// Case `try-again-after-block-sends` (an agent draft he changed): blocked, his changed words become his own draft
+/// before what he had typed, the matter goes back to Life once, and Send asks a new typed card seen up to the newest,
+/// never an answer on the edit's copy.
+@Test @MainActor func aChangedAgentDraftBlockedBecomesHisDraftAndReleasesItsMatter() async throws {
+    let entry = Entry()
+    let handedBack = Box<[String]>([])
+    let sends = sends(entry, handBack: { handedBack.value.append($0) })
+    let slot = Box(ComposerStore<String>.Slot())
+    slot.value.text = "hey"
+    (slot.value.seenUpTo, slot.value.fromSuggestion) = (msg(3), "sug_1")
+    sends.giveBack = { slot.value.giveBack($0, file: \.id) }
+    let submission = ThreadAsks.DraftEditSubmission(
+        session: UUID(), edit: .init(ref: "dec_a", title: "To Ben", matter: "mat_1", kind: .byHand(original: ["Hi"])),
+        words: ["Hello Ben"])
+    let answer = Task { await sends.answerDraft(.editThenSend(submission, option: "send"), ref: "dec_a") }
+    while entry.asked.isEmpty { await Task.yield() }
+    await entry.end(.answered(ref: "dec_b", notSent("Not sent: Mai wrote since", wrote: "Mai")))
+    _ = await answer.value
+    #expect(sends.redrafting == "dec_a")
+    #expect(handedBack.value == ["mat_1"])
+    #expect(slot.value.bubbles.map(\.words) == ["Hello Ben", "hey"])
+    let mine = try #require(slot.value.typedCard(into: ben, isTranslated: false, files: [], newest: msg(9)))
+    #expect(mine.seenUpTo == msg(9))
+    #expect(mine.fromSuggestion == nil)
+    let again = Task { await sends.send(mine) }
+    while entry.asked.count < 2 { await Task.yield() }
+    #expect(entry.typed.map(\.words) == [["Hello Ben", "hey"]])
+    #expect(entry.cards.isEmpty)
+    await entry.end(.answered(ref: "dec_1", try sent()))
+    await again.value
 }
 
 /// Case `bubble-run-stop-retries-remainder` (the Sends' half): Try again on a run that stopped answers its remainder.
@@ -350,8 +447,37 @@ private typealias Flag = Box<Bool>
 
     var later = ComposerStore<String>.Slot()
     later.text = "Also"
-    later.giveBack([one, two])
+    later.giveBack([one.returned, two.returned], file: \.id)
     #expect(later.bubbles.map(\.words) == ["On my way", "Parfait", "à 8h alors", "Also"])
+}
+
+/// Regression case `outgoing-translation-exact` (a Send given back): his own words come back with the translation he
+/// reworded and its back-translation, his photo and his reply, so the same Send makes the same draft; a photo alone
+/// brings back no empty row.
+@Test @MainActor func aGivenBackSendComesBackAsComposed() throws {
+    var slot = ComposerStore<String>.Slot()
+    slot.bubbles = [
+        ComposerBubble(words: "On my way", translated: "ไปแล้วนะ", translatedFrom: "On my way", backTranslation: "Going now")
+    ]
+    slot.bubbles[0].isReworded = true
+    slot.target = .reply(msg(2))
+    let sent = try #require(slot.typedCard(into: ben, isTranslated: true, files: [photo], newest: msg(3)))
+    #expect(sent.draft.translation == "Going now")
+    var back = ComposerStore<String>.Slot()
+    back.giveBack([sent.returned], file: \.id)
+    #expect(back.bubbles == slot.bubbles)
+    #expect(back.attachments == ["up_1"])
+    #expect(back.target == .reply(msg(2)))
+    let again = try #require(back.typedCard(into: ben, isTranslated: true, files: [photo], newest: msg(9)))
+    #expect(again.draft == sent.draft)
+
+    var photoOnly = ComposerStore<String>.Slot()
+    photoOnly.attachments = ["up_1"]
+    let alone = try #require(photoOnly.typedCard(into: ben, isTranslated: false, files: [photo], newest: msg(3)))
+    var given = ComposerStore<String>.Slot()
+    given.giveBack([alone.returned], file: \.id)
+    #expect(given.bubbles.isEmpty)
+    #expect(given.attachments == ["up_1"])
 }
 
 // MARK: His typing

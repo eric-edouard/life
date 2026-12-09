@@ -610,18 +610,26 @@ public final class ThreadAsks {
             if !self.isHolding(matter), self.pendingMatterTakes[matter]?.token == take.token {
                 self.pendingMatterTakes[matter] = nil
             }
-            guard acquired, !Task.isCancelled, take.pairing == self.pairing, !self.isHolding(matter) else { return }
-            let handBackToken = UUID()
-            self.inFlightHandBacks[matter] = (handBackToken, [])
-            defer {
-                if let entry = self.inFlightHandBacks[matter], entry.token == handBackToken {
-                    self.inFlightHandBacks[matter] = nil
-                    for waiter in entry.waiters { waiter.resume() }
-                }
-            }
-            _ = await self.holdMatter(matter, false)
+            guard acquired, !Task.isCancelled, take.pairing == self.pairing else { return }
+            await self.handBackMatter(matter)
         }
         pendingRelease[matter] = (releaseToken, release)
+    }
+
+    /// Hands `matter` back to Life (`holdMatter(matter, false)`) unless an open hand edit names it again or a hand-back
+    /// is already on its way; a hold taken meanwhile waits for it. Also a changed draft's matter once a new message
+    /// stopped its send: his sent edit had kept the matter his (`commitDraftEdit`), and Life redrafts it now.
+    public func handBackMatter(_ matter: String) async {
+        guard !isHolding(matter), inFlightHandBacks[matter] == nil else { return }
+        let token = UUID()
+        inFlightHandBacks[matter] = (token, [])
+        defer {
+            if let entry = inFlightHandBacks[matter], entry.token == token {
+                inFlightHandBacks[matter] = nil
+                for waiter in entry.waiters { waiter.resume() }
+            }
+        }
+        _ = await holdMatter(matter, false)
     }
 
     /// His words sent from a field (`chat`, nil for Life's; `text`, the field's own text when given): by hand, one

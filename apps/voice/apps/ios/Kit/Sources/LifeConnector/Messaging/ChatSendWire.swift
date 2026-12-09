@@ -36,12 +36,17 @@ public struct TypedCard: Encodable, Sendable, Equatable {
     public var sameSecond: [String]?
     /// The `sug_…` id of the quick suggestion he picked, when he sends it.
     public let fromSuggestion: String?
+    /// The composer's bubbles it was made from (his words with their translation as shown): never sent, what goes back
+    /// in his composer if it does not go.
+    public let composed: [ComposerBubble]
 
-    /// A send of `bubbles` (each its words and, translated, his own beside) into `chat`: one bubble as `text`, 2 to 6
-    /// as `bubbles`, translations only when any bubble has one.
+    private enum CodingKeys: String, CodingKey { case draft, seenUpTo, sameSecond, fromSuggestion }
+
+    /// A send of `bubbles` (each its words and, translated, his own beside) into `chat`, made from the composer's
+    /// `composed`: one bubble as `text`, 2 to 6 as `bubbles`, translations only when any bubble has one.
     public init(
-        chat: ChatRef, bubbles: [ComposerBubble.Outgoing], files: [ThreadFile] = [], replyTo: MessageRef? = nil,
-        seenUpTo: MessageRef?, fromSuggestion: String? = nil
+        chat: ChatRef, bubbles: [ComposerBubble.Outgoing], composed: [ComposerBubble], files: [ThreadFile] = [],
+        replyTo: MessageRef? = nil, seenUpTo: MessageRef?, fromSuggestion: String? = nil
     ) {
         let texts = bubbles.map(\.text)
         let translations = bubbles.contains { $0.translation != nil } ? bubbles.map { $0.translation ?? $0.text } : nil
@@ -51,7 +56,7 @@ public struct TypedCard: Encodable, Sendable, Equatable {
             translation: isOne ? translations?[0] : nil, bubbles: isOne ? nil : texts,
             translations: isOne ? nil : translations, onMessage: replyTo?.description,
             files: files.isEmpty ? nil : files.map { File(upload: $0.id, name: $0.name, type: $0.type) })
-        (self.seenUpTo, self.fromSuggestion) = (seenUpTo, fromSuggestion)
+        (self.seenUpTo, self.fromSuggestion, self.composed) = (seenUpTo, fromSuggestion, composed)
     }
 
     /// The words it sends, one per bubble.
@@ -63,8 +68,13 @@ public struct TypedCard: Encodable, Sendable, Equatable {
     /// The chat it goes into.
     public var chat: ChatRef { ChatRef(source: draft.channel, key: draft.to) }
 
-    /// His own words, one per bubble: what goes back in his composer (in a translated chat, his language).
-    public var hisWords: [String] { draft.translations ?? draft.translation.map { [$0] } ?? words }
+    /// What goes back in his composer if it does not go: his bubbles as composed, his files, the message it replied to.
+    public var returned: ReturnedSend {
+        ReturnedSend(
+            bubbles: composed,
+            files: (draft.files ?? []).map { ThreadFile(id: $0.upload, name: $0.name, type: $0.type) },
+            replyTo: draft.onMessage.flatMap(MessageRef.init))
+    }
 }
 
 /// `request_decision`'s answer to a typed card: its ref (`shown`, the stored draft, is not read).

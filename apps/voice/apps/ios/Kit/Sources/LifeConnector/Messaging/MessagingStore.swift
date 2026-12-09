@@ -31,6 +31,8 @@ public final class MessagingStore {
     @ObservationIgnored public var commitDraftEdit: @MainActor (ThreadAsks.DraftEditSubmission) async -> String? = {
         _ in nil
     }
+    /// Hands a matter back to Life (`ThreadAsks.handBackMatter`): a changed draft a new message stopped.
+    @ObservationIgnored public var handBackMatter: @MainActor (String) async -> Void = { _ in }
 
     @ObservationIgnored private let api: any LifeAPI
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -80,8 +82,10 @@ public final class MessagingStore {
     /// The Sends of `target`'s page, the same each time.
     public func sends(_ target: ChatPageTarget) -> ChatSends {
         if let sends = chatSends[target] { return sends }
-        let sends = ChatSends(now: now, newest: { [weak self] in self?.pages[target]?.newest(in: $0) }) {
-            [weak self] answer, asked in
+        let sends = ChatSends(
+            now: now, newest: { [weak self] in self?.pages[target]?.newest(in: $0) },
+            handBackMatter: { [weak self] in await self?.handBackMatter($0) }
+        ) { [weak self] answer, asked in
             await self?.answerSend(answer, in: target, asked: asked) ?? .outOfReach
         }
         chatSends[target] = sends
