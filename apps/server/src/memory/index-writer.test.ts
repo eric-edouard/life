@@ -10,9 +10,9 @@ import { setSettings, settings } from "../core/settings";
 import type { Episode } from "../records/episode";
 import { madeBy, unit, verdict } from "../test-data/record-fixtures";
 import { DECISIONS } from "./decisions/agent-question-lines";
+import { ICON_PICKS } from "./icon-picks";
 import { episodeTextNow, UNIT_TEXT } from "./index-rows";
 import { buildIndex, readSearchedTexts, readStaleness } from "./index-writer";
-import { ICON_PICKS } from "./icon-picks";
 import {
   APPOINTMENTS,
   CORRECTIONS,

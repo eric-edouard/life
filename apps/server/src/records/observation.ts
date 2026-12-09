@@ -13,8 +13,8 @@ import {
   slug,
   UnitId,
 } from "./fields";
-import { GoalText, NextStep, PINNED } from "./matter";
 import { LifeIconKey } from "./life-icon";
+import { GoalText, NextStep, PINNED } from "./matter";
 import { MemoryType } from "./unit";
 
 // Memory's observations (memory/observations/, docs/SCHEMA.md) and what reads or corrects them: extractions,

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isoDate, isoDateTime, PersonRef, slug } from "./fields";
-import { GoalText, MatterId, NextStep } from "./matter";
 import { LifeIconKey } from "./life-icon";
+import { GoalText, MatterId, NextStep } from "./matter";
 import {
   LIFE_LINK,
   MaterialChange,

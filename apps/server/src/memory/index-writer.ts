@@ -15,6 +15,7 @@ import {
   summaryTextOf,
 } from "./conversation-summaries";
 import { DECISIONS } from "./decisions/agent-question-lines";
+import { ICON_PICKS } from "./icon-picks";
 import {
   CURRENT,
   episodeTextNow,
@@ -22,7 +23,6 @@ import {
   UNIT_TEXT,
 } from "./index-rows";
 import { INSTRUCTIONS } from "./instructions";
-import { ICON_PICKS } from "./icon-picks";
 import {
   APPOINTMENT_EVENTS,
   APPOINTMENTS,
