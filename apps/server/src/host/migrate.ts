@@ -1,25 +1,20 @@
 import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { clock } from "../core/clock";
-import { linesAndTailOf, linesOf, writeWhole } from "../core/files";
+import { linesAndTailOf, writeWhole } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { isAppState, isOwnLife } from "../core/platform";
 import { Settings, writeSettings } from "../core/settings";
-import {
-  appendMatterEvent,
-  withSendersOf,
-} from "../memory/matters/matter-events";
-import { readMatters } from "../memory/matters/matter-store";
-import { commitMemory, deletionsNow } from "../memory/memory-files";
+import { withSendersOf } from "../memory/matters/matter-events";
+import { commitMemory } from "../memory/memory-files";
 import { LOCK } from "../memory/memory-lock";
 import { messageSenderOf } from "../memory/message-by-id";
-import { isDerivedRefOf } from "../memory/refs";
 import { nameKey } from "../memory/units";
-import { MatterEvent, type RawRef } from "../records/matter-event";
 import type { GoogleCalendar } from "./google-calendar";
+import { repairFix3aInDir } from "./repair-fix3a-closes";
 
 // This release's steps (.claude/rules/memory.md, "A rename or a new field backfills"). `migrateSettingsFile` drops
 // retired settings keys before a command reads `settings.json` (`cli.ts`, skipped on the app's state from a checkout);
@@ -490,212 +485,10 @@ async function onMemoryOnce<T>(
   }
 }
 
-type MatterPin = Extract<MatterEvent, { kind: "pin" }>["pin"];
-
-type LegacyMatter = ReturnType<typeof readMatters>[number];
-type EmitEvent = (
-  draft: Parameters<typeof appendMatterEvent>[0]
-) => MatterEvent | undefined;
-
-const FIX_3A_DAY = "2026-12-06";
-
-function pinFromCorrectionOf(c: Record<string, unknown>) {
-  switch (c.kind) {
-    case "matter-direction":
-      return c.goal ? { field: "goal", value: c.goal } : undefined;
-    case "matter-icon":
-      return { field: "icon", value: c.icon };
-    case "matter-important":
-      return { field: "important", value: c.important };
-    case "matter-project":
-      return { field: "projects", value: [c.project] };
-    default:
-      return;
-  }
-}
-
-const jsonObjectsOf = (file: string): Record<string, unknown>[] =>
-  existsSync(file)
-    ? linesOf(file).flatMap((l) => {
-        try {
-          return [JSON.parse(l) as Record<string, unknown>];
-        } catch {
-          return [];
-        }
-      })
-    : [];
-
-const correctionMatchesMatter = (c: Record<string, unknown>, m: LegacyMatter) =>
-  c.matter === m.id ||
-  (c.matter === undefined &&
-    Array.isArray(c.steps) &&
-    c.steps.some((r) => m.steps.some((s) => s.ref === r)));
-
-function pinsOfClosedMatter(
-  m: LegacyMatter,
-  corrections: readonly Record<string, unknown>[]
-): MatterPin[] {
-  const pins = new Map<string, MatterPin>();
-  if (m.feedback) {
-    pins.set("feedback", { field: "feedback", value: m.feedback });
-  }
-  if (m.rejectedClosures?.length) {
-    pins.set("rejectedClosures", {
-      field: "rejectedClosures",
-      value: m.rejectedClosures,
-    });
-  }
-  for (const c of corrections) {
-    if (!correctionMatchesMatter(c, m)) {
-      continue;
-    }
-    const parsed = MatterEvent.safeParse({
-      at: m.at,
-      by: "owner",
-      id: "mev_000000000000",
-      kind: "pin",
-      matterId: m.id,
-      pin: pinFromCorrectionOf(c),
-    });
-    if (parsed.success && parsed.data.kind === "pin") {
-      pins.set(parsed.data.pin.field, parsed.data.pin);
-    }
-  }
-  return [...pins.values()];
-}
-
-const rawByOf = (refs: readonly RawRef[]) =>
-  refs.some((r) => !isDerivedRefOf(r.ref)) ? "code" : "owner";
-
-function emitStepsOfClosedMatter(
-  m: LegacyMatter,
-  primary: RawRef,
-  refAt: (ref: string, at: string) => RawRef,
-  emit: EmitEvent
-) {
-  for (const s of m.steps) {
-    const stepRefs = [
-      refAt(s.ref, m.at),
-      ...(!isDerivedRefOf(primary.ref) && primary.ref !== s.ref
-        ? [primary]
-        : []),
-    ].slice(0, 6);
-    const by = rawByOf(stepRefs);
-    const step = emit({
-      at: m.at,
-      by,
-      ...(s.due ? { due: s.due } : {}),
-      kind: "step",
-      matterId: m.id,
-      owes: "owner",
-      refs: stepRefs,
-      ...(s.kind ? { stepKind: s.kind } : {}),
-      text: s.ref.slice(0, 200),
-    });
-    if (step && (s.ending === "done" || s.ending === "dismissed")) {
-      emit({
-        at: m.closedAt ?? m.at,
-        by,
-        ending: s.ending === "done" ? "done" : "dropped",
-        kind: "step_ended",
-        matterId: m.id,
-        refs: stepRefs,
-        step: step.id,
-      });
-    }
-  }
-}
-
-function recloseMatterInLog(
-  m: LegacyMatter,
-  corrections: readonly Record<string, unknown>[],
-  emit: EmitEvent
-) {
-  const sourceRefs: RawRef[] = m.sources.map((s) => ({
-    at: s.at,
-    ref: s.sourceRef,
-    ...(s.channel ? { channel: s.channel } : {}),
-    ...(s.quote ? { quote: s.quote } : {}),
-  }));
-  const byRef = new Map(sourceRefs.map((r) => [r.ref, r]));
-  const refAt = (ref: string, at: string): RawRef =>
-    byRef.get(ref) ?? { at, ref };
-  const sorted = sourceRefs.toSorted(
-    (a, b) => Date.parse(a.at) - Date.parse(b.at)
-  );
-  const primary = sorted.find((r) => !isDerivedRefOf(r.ref)) ??
-    (m.primarySource ? refAt(m.primarySource, m.at) : undefined) ??
-    sorted[0] ?? { at: m.at, ref: m.id };
-  const orderedSources = [
-    ...sourceRefs.filter((r) => !isDerivedRefOf(r.ref)),
-    ...sourceRefs.filter((r) => isDerivedRefOf(r.ref)),
-  ].slice(0, 6);
-  const opened = emit({
-    at: m.at,
-    by: isDerivedRefOf(primary.ref) ? "owner" : "code",
-    deadline: m.deadline,
-    delivery: m.delivery,
-    evidence: m.evidence,
-    goal: m.goal,
-    impact: m.impact,
-    kind: "opened",
-    materialChange: m.materialChange,
-    matterId: m.id,
-    matterKey: m.matterKey,
-    nextLook: m.nextLook,
-    origin: "inferred",
-    people: m.people,
-    policyHash: m.policyHash,
-    primary,
-    projects: m.projects,
-    title: m.title,
-  });
-  if (!opened) {
-    return false;
-  }
-  if (orderedSources.length > 0) {
-    emit({
-      areas: m.areas,
-      at: m.at,
-      by: rawByOf(orderedSources),
-      deadline: m.deadline,
-      delivery: m.delivery,
-      evidence: m.evidence,
-      impact: m.impact,
-      kind: "revised",
-      materialChange: m.materialChange,
-      matterId: m.id,
-      matterKey: m.matterKey,
-      nextLook: m.nextLook,
-      nextStep: m.nextStep,
-      policyHash: m.policyHash,
-      refs: orderedSources,
-      title: m.title,
-      unknowns: m.unknowns,
-    });
-  }
-  emitStepsOfClosedMatter(m, primary, refAt, emit);
-  for (const pin of pinsOfClosedMatter(m, corrections)) {
-    emit({ at: m.at, by: "owner", kind: "pin", matterId: m.id, pin });
-  }
-  return Boolean(
-    emit({
-      at: m.closedAt ?? m.at,
-      by: "owner",
-      ending: m.state === "done" ? "done" : "dropped",
-      kind: "closed",
-      matterId: m.id,
-      refs: (m.closingRefs ?? [])
-        .slice(0, 6)
-        .map((ref) => refAt(ref, m.closedAt ?? m.at)),
-    })
-  );
-}
-
 /**
  * Fix 3A data repair (#2881, PR 4a): re-closes the matters closed on 6 Dec 2026 in the legacy versions file that the
- * 6 Dec migration left out of `matter-log.jsonl`, appending the narrow events that bring each in as a closed matter
- * with its last version's state, steps, and his marks. Runs once per install behind its done marker in `state`.
+ * 6 Dec migration left out of `matter-log.jsonl`, appending each matter's narrow events as one batch with its last
+ * version's state, steps, and his marks. Runs once per install behind its done marker in `state`.
  */
 export function repairFix3aCloses(dir: string, state = LIFE_STATE_DIR) {
   return onMemoryOnce(
@@ -707,50 +500,7 @@ export function repairFix3aCloses(dir: string, state = LIFE_STATE_DIR) {
       name: "fix-3a-closes",
       why: "his 6 Dec closed matters move into the matter log",
     },
-    () => {
-      const memory = join(dir, "memory");
-      const logFile = join(memory, "matter-log.jsonl");
-      const versionsFile = join(memory, "matter-versions.jsonl");
-      const byKind: Record<string, number> = {};
-      if (!(existsSync(logFile) && existsSync(versionsFile))) {
-        return { appended: 0, byKind, matters: 0 };
-      }
-      const inLog = new Set(
-        jsonObjectsOf(logFile).flatMap((o) =>
-          typeof o.matterId === "string" ? [o.matterId] : []
-        )
-      );
-      const corrFile = join(memory, "corrections.jsonl");
-      const d = deletionsNow(corrFile);
-      const missing = readMatters(d, undefined, versionsFile).filter(
-        (m) =>
-          (m.state === "done" || m.state === "dismissed") &&
-          m.at.startsWith(FIX_3A_DAY) &&
-          !inLog.has(m.id)
-      );
-      if (missing.length === 0) {
-        return { appended: 0, byKind, matters: 0 };
-      }
-      const corrections = jsonObjectsOf(corrFile);
-      let appended = 0;
-      let matters = 0;
-      const emit: EmitEvent = (draft) => {
-        const res = appendMatterEvent(draft, { d, file: logFile });
-        if ("event" in res && res.event) {
-          appended += 1;
-          byKind[res.event.kind] = (byKind[res.event.kind] ?? 0) + 1;
-          return res.event;
-        }
-      };
-      for (const m of missing) {
-        if (recloseMatterInLog(m, corrections, emit)) {
-          matters += 1;
-        }
-      }
-      const done = { appended, byKind, matters };
-      log("run.end", { step: "memory.repair.fix_3a_closes", ...done });
-      return done;
-    }
+    () => repairFix3aInDir(dir)
   );
 }
 

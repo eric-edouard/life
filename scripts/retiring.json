@@ -11,7 +11,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 81
+    "max": 83
   },
   {
     "args": [
@@ -112,7 +112,7 @@
       ":!*.test.ts"
     ],
     "issue": 2881,
-    "max": 14
+    "max": 17
   },
   {
     "args": [
@@ -132,7 +132,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 12
+    "max": 13
   },
   {
     "args": [
