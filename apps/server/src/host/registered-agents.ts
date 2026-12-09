@@ -413,7 +413,7 @@ export function readAgentsOnMatter(matter: string, people: People) {
   );
   // The matter is the one read, found: an agent on it has its wide net. The chosen matter stays the desk's.
   return read.state === "ok" && read.value
-    ? withWakesOn(read.value, people, (s) => s.length > 0, decisions).map(
+    ? withWakesOn(read.value, people, (id) => id !== null, decisions).map(
         ({ matterId: _, ...a }) => a
       )
     : [];
