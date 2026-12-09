@@ -110,7 +110,13 @@ test("a reply names the stanza it quotes; metadata naming no message of its chat
   add(3, "3EB0FFFF00002222", 0, "no quote", 30);
   item(3, { metadata: proto([5, proto([1, "3EB0NOTHERE00000"])]) });
   withItem(wa, 3);
-  expect(copy()).toEqual({ chatRows: 1, messages: 3 });
+  // Regression (`whatsapp-details-truncated-protobuf`): non-protobuf nested bytes ending in wire=1 (< 8 bytes left) never crash the pass.
+  add(4, "3EB0FFFF00003333", 0, "binary metadata", 20);
+  item(4, {
+    metadata: proto([2, new Uint8Array([0x09, 1, 2, 3])]),
+  });
+  withItem(wa, 4);
+  expect(copy()).toEqual({ chatRows: 1, messages: 4 });
   expect(details().map((d) => [d.id, d.replyTo, d.stream])).toEqual([
     ["3EB0FFFF00001111", PARENT, 2],
   ]);
