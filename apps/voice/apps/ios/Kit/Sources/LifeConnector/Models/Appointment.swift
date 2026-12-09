@@ -122,7 +122,7 @@ public enum CalendarNotification {
 
     public static let added = "Added to your calendar"
     public static let removed = "Removed from your calendar"
-    public static let notRemoved = (title: "Not removed", body: "Your Mac did not answer. Open Life to try again.")
+    public static let notRemoved = (title: "Not removed", body: "Your computer did not answer. Open Life to try again.")
 
     public static var actions: [UNNotificationAction] {
         [

@@ -122,7 +122,7 @@ public enum ActionState<Proof: Sendable & Equatable>: Sendable, Equatable {
 public enum MacSilence {
     public static let stillWorkingAfter: TimeInterval = 8
     public static let noAnswerAfter: TimeInterval = 20
-    public static let noAnswer = "No answer from your Mac"
+    public static let noAnswer = "No answer from your computer"
 }
 
 extension ActionState.Event {

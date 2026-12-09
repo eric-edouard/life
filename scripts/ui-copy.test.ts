@@ -97,3 +97,20 @@ test("queued, thinking, open-chat and Later render from the real state", () => {
   );
   expect(AskCard({ state: "later" })).not.toContain("tomorrow");
 });
+
+// Life runs on a Mac or a Windows computer: the phone's words name "your computer", never "your Mac".
+const namesTheMac = /your Mac|on the Mac\b/i;
+const yamlComments = /^\s*#.*$/gm;
+test("the phone's words never name the Mac", () => {
+  const ios = "apps/voice/apps/ios";
+  const naming = repoFiles(
+    LIFE_CODE_DIR,
+    [app, lifeUI, `${ios}/Kit/Sources`, `${ios}/project.yml`],
+    [".swift", ".yml"]
+  ).filter((file) =>
+    namesTheMac.test(
+      source(file).replace(comments, "").replace(yamlComments, "")
+    )
+  );
+  expect(naming).toEqual([]);
+});

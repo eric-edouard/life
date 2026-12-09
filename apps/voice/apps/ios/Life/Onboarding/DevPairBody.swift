@@ -11,7 +11,7 @@ struct DevPairBody: View {
             OnboardingNoteCard(
                 icon: .shield,
                 title: "macbook-pro.local",
-                message: "End-to-end encrypted.\nYour data stays on your Mac."
+                message: "End-to-end encrypted.\nYour data stays on your computer."
             )
         } else {
             CheckLines(

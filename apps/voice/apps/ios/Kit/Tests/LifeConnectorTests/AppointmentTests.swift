@@ -76,6 +76,6 @@ private func dinner(swapping swap: (String, String)? = nil) throws -> Appointmen
     #expect(throws: MCPError.self) { try AppointmentChange.checked(removed, isOn: true) }
     #expect(
         CalendarNotification.afterRemove(isRemoved: false, line: line)
-            == ("Not removed", "Your Mac did not answer. Open Life to try again."))
+            == ("Not removed", "Your computer did not answer. Open Life to try again."))
     #expect(CalendarNotification.actions.map(\.identifier) == ["remove", "openInCalendar"])
 }

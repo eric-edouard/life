@@ -15,7 +15,7 @@ struct Notices: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if life.isOutOfReach {
-                let title = life.isOffline ? "You're offline" : "Your Mac isn't answering"
+                let title = life.isOffline ? "You're offline" : "Your computer isn't answering"
                 let mark: Glyph.Mark = life.isOffline ? .offline : .mac
                 NoticeBlock(title: title, message: line, mark: mark, id: AID.noticeOutOfReach)
                     .transition(Motion.appears)

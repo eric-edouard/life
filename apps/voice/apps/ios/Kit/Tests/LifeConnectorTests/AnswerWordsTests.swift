@@ -144,5 +144,5 @@ import Testing
     let runningAccess = ActionState<ActionProof>.running(steps: [], limit: nil)
         .notificationOutcome(for: accessDecision, request: AnswerRequest(ref: "dec_access", options: ["at-mac"]))
     #expect(runningAccess.word == "Under way")
-    #expect(runningAccess.line == "Checking your Mac…")
+    #expect(runningAccess.line == "Checking your computer…")
 }
