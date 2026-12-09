@@ -88,13 +88,19 @@ const PROJECT_KEPT_OUT = /(^|\/)(node_modules|\.git|\.cache|\.env[^/]*)(\/|$)/;
 const KEPT_OUT_END = [".bak", ".lock", ".tmp"];
 /** A store's files beside it: its copy (`copyDb`) is one whole file, and a rollback journal left beside it would be rolled onto that copy at its first open. */
 const DB_SIDE_FILES = ["-wal", "-shm", "-journal"];
-/** Whether the file `from` is a store's side file: named like one, with a file of its store's name beside it (else it is a project's own, and kept). */
-const isDbSideFile = (from: string) =>
-  DB_SIDE_FILES.some(
-    (e) =>
+/**
+ * Whether the file `from` is a store's side file: named like one, with a file of its store's name beside it; in a
+ * project, that file must be a readable SQLite store (else `notes-journal` beside `notes` is the project's own, and kept).
+ */
+const isDbSideFile = (from: string, inProject: boolean) =>
+  DB_SIDE_FILES.some((e) => {
+    const base = from.slice(0, -e.length);
+    return (
       from.endsWith(e) &&
-      lstatSync(from.slice(0, -e.length), { throwIfNoEntry: false })?.isFile()
-  );
+      lstatSync(base, { throwIfNoEntry: false })?.isFile() === true &&
+      (!inProject || (isReadable(base) && isDb(base)))
+    );
+  });
 
 /** Whether `file` is a SQLite database, by its header: a live store (WAL) is copied by SQLite, whatever its name. */
 const isDb = (file: string) => {
@@ -140,7 +146,7 @@ function readStaging(p: string, from: string) {
     !f ||
     f.isSymbolicLink() ||
     (f.isFile() &&
-      (isDbSideFile(from) ||
+      (isDbSideFile(from, inProject) ||
         (!inProject && KEPT_OUT_END.some((e) => p.endsWith(e)))))
   ) {
     return "skip";

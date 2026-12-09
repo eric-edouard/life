@@ -45,14 +45,14 @@ export interface WhatsappExport {
 }
 
 /** Where a WhatsApp export's copies are kept: `imports/whatsapp/`, beside the assistants' copies. */
-export const whatsappCopiesDir = (data = OWNER_DATA_DIR) =>
+const whatsappCopiesDir = (data = OWNER_DATA_DIR) =>
   join(data, "imports", "whatsapp");
 
 /** A copy's file name: the first 12 hex of its sha256 (the same bytes are kept once), then the chat's name if known. */
 const COPY = /^([0-9a-f]{12})(?: (.+))?\.txt$/;
 
 /** A copy's file name as `copyWhatsappExport` writes it: its hex and the chat's name, or none for another file. */
-export const whatsappCopyOf = (file: string) => {
+const whatsappCopyOf = (file: string) => {
   const [, id, name] = COPY.exec(file) ?? [];
   return id ? { id, name } : undefined;
 };

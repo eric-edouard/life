@@ -280,6 +280,9 @@ test("a project's store mid-write comes whole, without its rollback journal; a f
   quoted.close();
   // Named like a side file with no store beside it: the project's own file, kept.
   writeFileSync(join(project, "notes-journal"), "x");
+  // Beside a plain file of its base name (not a store): still the project's own, kept.
+  writeFileSync(join(project, "draft"), "plain text");
+  writeFileSync(join(project, "draft-journal"), "plain text");
   const server = createServer().listen(join(project, "app.sock"));
   await once(server, "listening");
   try {
@@ -289,6 +292,7 @@ test("a project's store mid-write comes whole, without its rollback journal; a f
     expect(paths).toContain("state/projects/bakery-page/shop.sqlite");
     expect(paths).toContain("state/projects/travel-journal/PLAN.md");
     expect(paths).toContain("state/projects/bakery-page/notes-journal");
+    expect(paths).toContain("state/projects/bakery-page/draft-journal");
     expect(m.counts.rows["state/projects/bakery-page/quoted.sqlite"]).toEqual({
       'say "hi"': 0,
     });

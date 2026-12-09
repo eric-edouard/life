@@ -416,10 +416,7 @@ function reportUnknownCopy(
 }
 
 /** The shape reports of an assistant's copies Life cannot read now, each with when it was copied (`exportCopiesOf` finds them as it reads). */
-export function unreadableCopiesOf(
-  source: Assistant,
-  dir = exportsDir(source)
-) {
+function unreadableCopiesOf(source: Assistant, dir = exportsDir(source)) {
   exportCopiesOf(source, dir);
   return [...unreadable]
     .filter(([path]) => path.startsWith(join(dir, "/")))
