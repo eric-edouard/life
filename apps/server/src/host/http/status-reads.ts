@@ -2,10 +2,13 @@ import { Hono } from "hono";
 import { integrationsNow } from "../integrations";
 import { NetworkSignIn, signInToNetwork } from "../network-sign-in";
 import { HEADERS, LOCAL_PORT, text } from "./http";
+import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
 // The Mac app's local port (`LOCAL_PORT`, loopback only, never exposed to any tunnel or MacLink):
 // - `GET /status/integrations`: the integrations (`host/integrations.ts`), as JSON for Life.app's setup window and menu.
 // - `POST /network/sign-in`: one local bridge sign-in step (`host/network-sign-in.ts`), never on `/mcp`.
+// - `GET /web-address`, `POST /web-address`: the web address's status and setup's asks (`web-address.ts`): only the
+//   gateway holds the Mac link the relay is asked through.
 // Every route checks the loopback `Host` (blocks DNS rebinding), rejects any browser `Origin` (blocks CSRF), and
 // requires the local key (`keyRefusal`). Sign-in answers are never echoed in errors or logged.
 
@@ -32,6 +35,16 @@ export function createStatusReads(
     .get("/status/integrations", async () =>
       Response.json(await integrationsNow(), { headers: HEADERS })
     )
+    .get("/web-address", () =>
+      Response.json(webAddressStatus(), { headers: HEADERS })
+    )
+    .post("/web-address", async (c) => {
+      const ask = SetupAsk.safeParse(await c.req.json().catch(() => null));
+      if (!ask.success) {
+        return text("not a web address ask", 400);
+      }
+      return setupLines(ask.data);
+    })
     .post("/network/sign-in", async (c) => {
       let body: unknown;
       try {
@@ -64,4 +77,21 @@ export function createStatusReads(
         );
       }
     });
+}
+
+/**
+ * A setup ask's answer as JSON lines: one per stage as it passes, then the answer's (or `{"error":…}`). A caller that
+ * hangs up only stops the lines: the ask runs on, and no write to the closed stream throws.
+ */
+export function setupLines(ask: SetupAsk) {
+  const lines = new TransformStream<string, string>();
+  const writer = lines.writable.getWriter();
+  const line = (value: unknown) =>
+    writer.write(`${JSON.stringify(value)}\n`).catch(() => undefined);
+  answerSetupAsk(ask, (stage) => line({ stage }))
+    .then(line, (e: Error) => line({ error: e.message }))
+    .finally(() => writer.close().catch(() => undefined));
+  return new Response(lines.readable.pipeThrough(new TextEncoderStream()), {
+    headers: { ...HEADERS, "content-type": "application/x-ndjson" },
+  });
 }
