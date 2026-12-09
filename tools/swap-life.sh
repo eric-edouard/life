@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Gated swap: keep the previous app, roll back if the helpers don't come up or crash-loop in the first 90 s.
+# Gated swap: keep the previous app, roll back if the helpers don't come up in 10 min or crash-loop in their first 90 s.
 NEW=$1
 LOG="$HOME/Library/Application Support/Life/state/log/$(date -u +%Y-%m-%d).jsonl"
 rollback() {
@@ -14,7 +14,8 @@ rm -rf /Applications/Life-previous.app && mv /Applications/Life.app /Application
 START=$(date -u +%Y-%m-%dT%H:%M:%S)
 ditto "$NEW" /Applications/Life.app && open /Applications/Life.app
 up=0
-for i in {1..24}; do
+# Up to 10 min: the app runs this release's memory migrations (each committed in his data repo) before any helper starts.
+for i in {1..120}; do
   sleep 5; ok=0
   for h in archive watch desk; do pgrep -f "Life.app/Contents/Helpers/life $h" >/dev/null && ok=$((ok+1)); done
   [ $ok = 3 ] && { up=$((i*5)); break; }
