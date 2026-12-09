@@ -4,7 +4,13 @@ import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { isPhoneFile, isSwiftFile, scopedSteps, scopeOf } from "./check-scope";
+import {
+  isPhoneFile,
+  isSwiftFile,
+  isSwiftWire,
+  scopedSteps,
+  scopeOf,
+} from "./check-scope";
 import {
   hasPassed,
   readCleanTree,
@@ -50,12 +56,12 @@ END { exit failed }`;
 
 // Notes each test file as it starts, for the stuck report (`run-step.ts`).
 const noteTestFile = ["--preload", "./scripts/note-test-file.ts"];
-// 8 workers: 34 s instead of 84 s one file at a time (21 Nov); more would only load the Mac further. 30 s a test:
+// 6 workers: keeps Mac in the ~85-90% sweet spot instead of saturating 100% under concurrent builds. 30 s a test:
 // bun's 5 s default timed out healthy tests whenever the Mac was loaded, failing whole pushes and trains (21 Nov).
 const testStep = (paths: string[]) => [
   "bun",
   "test",
-  "--parallel=8",
+  "--parallel=6",
   "--timeout",
   "30000",
   ...noteTestFile,
@@ -123,7 +129,7 @@ let steps: Record<string, string[]> = {
 const xcodebuild = [
   "sh",
   "-c",
-  `cd '${ios}' && xcodegen generate --quiet && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${process.cwd()}/.build/DerivedData' -skipPackagePluginValidation -quiet build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO`,
+  `cd '${ios}' && xcodegen generate --quiet && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${process.cwd()}/.build/DerivedData' -jobs 8 -skipPackagePluginValidation -quiet build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO`,
 ];
 // The phone, the Mac helper and Life.app build on a Mac only, and only when a branch touches them or what they
 // read; otherwise the gate says it skipped them. The Android app is parked: its own gradle build, outside the gate.
@@ -284,28 +290,56 @@ if (passed) {
   }
 } else if (swift) {
   // The Swift builds and tests and xcodebuild each take every core: one after another, so they and the server tests are not
-  // all starved at once (load 188 with 0% idle at a landing, 21 Nov).
-  const SERIAL = [
+  // all starved at once (load 188 with 0% idle at a landing, 21 Nov). On a diff-aware landing (not --full), run only the
+  // Swift packages touched by the diff (wire/contract changes still run all 5).
+  const ALL_SERIAL = [
     "swift test",
     "swift test mac",
     "swift build life",
     "swift test life",
     "xcodebuild",
   ];
+  const touchAllSwift =
+    fullFlag ||
+    !changed ||
+    files.some(
+      (f) => isSwiftWire(f) || [...testReads].some((r) => f.endsWith(`/${r}`))
+    );
+  const touchIos = touchAllSwift || files.some(isPhoneFile);
+  const touchMacQuiet =
+    touchAllSwift || files.some((f) => f.startsWith(`${mac}/`));
+  const touchLifeMac =
+    touchAllSwift || files.some((f) => f.startsWith(`${lifeMac}/`));
+  const SERIAL = ALL_SERIAL.filter((name) => {
+    if (name === "swift test" || name === "xcodebuild") {
+      return touchIos;
+    }
+    if (name === "swift test mac") {
+      return touchMacQuiet;
+    }
+    return touchLifeMac;
+  });
   const quoted = (cmd: string[]) =>
     cmd.map((a) => `'${a.replaceAll("'", "'\\''")}'`).join(" ");
   for (const [name, cmd] of Object.entries(macSteps)) {
-    if (!SERIAL.includes(name)) {
+    if (!ALL_SERIAL.includes(name)) {
       steps[name] = cmd;
     }
   }
-  steps["swift builds"] = [
-    "sh",
-    "-c",
-    SERIAL.map((n) => `echo '== ${n}' && ${quoted(macSteps[n] ?? [])}`).join(
-      " && "
-    ),
-  ];
+  if (SERIAL.length > 0) {
+    steps["swift builds"] = [
+      "sh",
+      "-c",
+      SERIAL.map((n) => `echo '== ${n}' && ${quoted(macSteps[n] ?? [])}`).join(
+        " && "
+      ),
+    ];
+  }
+  for (const name of ALL_SERIAL) {
+    if (!SERIAL.includes(name)) {
+      console.log(`- ${name}: skipped, untouched Swift target`);
+    }
+  }
 } else {
   // A push touching the phone compiles it once, landing or not: a Swift error otherwise reaches main's next OTA.
   if (process.platform === "darwin" && files.some(isPhoneFile)) {
