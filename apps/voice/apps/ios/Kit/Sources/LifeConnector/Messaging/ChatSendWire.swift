@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Wire
 
@@ -19,6 +20,19 @@ public struct TypedCard: Encodable, Sendable, Equatable {
         public let onMessage: String?
         /// His photos and files, each already up on Life's Mac (`POST /files`), going with the first bubble.
         public let files: [File]?
+        /// His reaction (one emoji) on `onMessage`, and nothing else.
+        public var reaction: String?
+        /// His own sent message whose words `text` replaces (an edit).
+        public var replacesMessage: String?
+        /// A message Life copies into this chat, as his preview showed it.
+        public var forwards: Forward?
+    }
+
+    /// What a forward copies: the message, and the digest of its words and files as previewed (`forwardDigestOf` on
+    /// the Mac): if either changed since, Life refuses it.
+    public struct Forward: Encodable, Sendable, Equatable {
+        public let message: String
+        public let digest: String
     }
 
     /// One of his files on Life's Mac, named for the chat.
@@ -59,6 +73,43 @@ public struct TypedCard: Encodable, Sendable, Equatable {
         (self.seenUpTo, self.fromSuggestion, self.composed) = (seenUpTo, fromSuggestion, composed)
     }
 
+    /// One act as a typed card; `composed`, what goes back in his composer if it does not go (an edit's words).
+    private init(act draft: Draft, seenUpTo: MessageRef? = nil, composed: [ComposerBubble] = []) {
+        (self.draft, self.seenUpTo, fromSuggestion, self.composed) = (draft, seenUpTo, nil, composed)
+    }
+
+    /// His reaction `key` on `message`, in the message's own chat (on a merged page too): one emoji, nothing else; it
+    /// never waits on the chat's other cards (§5.5).
+    public static func reaction(_ key: String, on message: ChatMessage) -> TypedCard {
+        var draft = Draft(
+            channel: message.chat.source, to: message.chat.key, text: nil, translation: nil, bubbles: nil,
+            translations: nil, onMessage: message.id.description, files: nil)
+        draft.reaction = key
+        return TypedCard(act: draft)
+    }
+
+    /// His sent `message` in `chat`, its words replaced with `text` (`translation`: his own words beside, in a
+    /// translated chat), made from his composer's `composed`.
+    public static func edit(
+        _ message: MessageRef, in chat: ChatRef, to text: String, translation: String?, composed: [ComposerBubble]
+    ) -> TypedCard {
+        var draft = Draft(
+            channel: chat.source, to: chat.key, text: text, translation: translation, bubbles: nil, translations: nil,
+            onMessage: nil, files: nil)
+        draft.replacesMessage = message.description
+        return TypedCard(act: draft, composed: composed)
+    }
+
+    /// `message` copied into `chat` exactly as previewed (`digest`, `ForwardDigest`), seen up to the newest message
+    /// the preview read there.
+    public static func forward(_ message: MessageRef, digest: String, into chat: ChatRef, seenUpTo: MessageRef?)
+        -> TypedCard
+    {
+        var draft = Draft.empty(in: chat)
+        draft.forwards = Forward(message: message.description, digest: digest)
+        return TypedCard(act: draft, seenUpTo: seenUpTo)
+    }
+
     /// The words it sends, one per bubble.
     public var words: [String] { draft.bubbles ?? draft.text.map { [$0] } ?? [] }
 
@@ -68,12 +119,56 @@ public struct TypedCard: Encodable, Sendable, Equatable {
     /// The chat it goes into.
     public var chat: ChatRef { ChatRef(source: draft.channel, key: draft.to) }
 
-    /// What goes back in his composer if it does not go: his bubbles as composed, his files, the message it replied to.
+    /// What goes back in his composer if it does not go: his bubbles as composed, his files, the message it replied to
+    /// or edited.
     public var returned: ReturnedSend {
-        ReturnedSend(
+        let edited = draft.replacesMessage.flatMap(MessageRef.init).map { ComposerTarget.editMessage($0, chat) }
+        return ReturnedSend(
             bubbles: composed,
             files: (draft.files ?? []).map { ThreadFile(id: $0.upload, name: $0.name, type: $0.type) },
-            replyTo: draft.onMessage.flatMap(MessageRef.init))
+            target: edited ?? draft.onMessage.flatMap(MessageRef.init).map(ComposerTarget.reply))
+    }
+}
+
+extension TypedCard.Draft {
+    /// A draft into `chat` with nothing in it yet: an act fills its one part.
+    fileprivate static func empty(in chat: ChatRef) -> Self {
+        Self(
+            channel: chat.source, to: chat.key, text: nil, translation: nil, bubbles: nil, translations: nil,
+            onMessage: nil, files: nil)
+    }
+}
+
+/// The digest a forward names (`forwards.digest`), as the Mac's `forwardDigestOf` makes it: sha256 of the JSON array of
+/// the message's words (its file placeholders out, trimmed, as Life copies them) and each file's sha256, in hex.
+public enum ForwardDigest {
+    public static func of(text: String, files: [Data]) -> String {
+        let words = text.replacingOccurrences(of: "\u{FFFC}", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = [words] + files.map { hex(SHA256.hash(data: $0)) }
+        let json = "[" + parts.map(jsonString).joined(separator: ",") + "]"
+        return hex(SHA256.hash(data: Data(json.utf8)))
+    }
+
+    private static func hex(_ digest: SHA256.Digest) -> String { digest.map { String(format: "%02x", $0) }.joined() }
+
+    /// A string as JavaScript's `JSON.stringify` writes it: quotes, backslashes and control characters escaped, the rest
+    /// (slashes, every other character) as is.
+    static func jsonString(_ s: String) -> String {
+        var out = "\""
+        for unit in s.unicodeScalars {
+            switch unit {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            case "\u{08}": out += "\\b"
+            case "\u{0C}": out += "\\f"
+            case let c where c.value < 0x20: out += String(format: "\\u%04x", c.value)
+            default: out.unicodeScalars.append(unit)
+            }
+        }
+        return out + "\""
     }
 }
 
@@ -96,6 +191,16 @@ public struct ChatAct: Encodable, Sendable, Equatable {
     public static func typing(_ isTyping: Bool, in chat: ChatRef) -> Self {
         Self(chat: chat, act: .typing, typing: isTyping)
     }
+
+    /// His reaction `key` taken back from `message`.
+    public static func unreact(_ key: String, on message: ChatMessage) -> Self {
+        Self(chat: message.chat, act: .unreact, message: message.id, key: key)
+    }
+
+    /// His `message` deleted for everyone: asked only once he confirmed it, so `confirmed` is always true.
+    public static func unsend(_ message: ChatMessage) -> Self {
+        Self(chat: message.chat, act: .unsend, message: message.id, confirmed: true)
+    }
 }
 
 /// What a chat act did: done, skipped (nothing went out), unsure, or refused with why.
@@ -104,6 +209,21 @@ public struct ChatActAnswer: Decodable, Sendable, Equatable {
     public let skipped: String?
     public let unsure: String?
     public let refused: String?
+}
+
+/// How one of his chat acts ended, as his phone says it: done (or skipped: nothing to do), not done with Life's words
+/// ("Not deleted: …"), maybe done ("May not have worked: check WhatsApp"), or not called: Life out of reach.
+public enum ChatActEnd: Equatable, Sendable {
+    case done
+    case notDone(String)
+    case unsure(String)
+    case outOfReach
+}
+
+/// `read_voice_note_words`: a chat voice note's words with their times (contract `TimedWords`).
+public struct VoiceNoteWords: Decodable, Sendable, Equatable {
+    public let text: String
+    public let words: [[Int64]]
 }
 
 /// `translate_text`'s answer: his words in the chat's language, as he writes there.

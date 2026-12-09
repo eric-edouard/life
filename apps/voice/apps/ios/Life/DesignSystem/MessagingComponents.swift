@@ -422,13 +422,16 @@ struct PlatformFilterBar: View {
 
 /// A message's reactions (§10.4), as capsules on its bubble's foot (mirrored on his side): the emoji and how many, on
 /// the received bubble's fill, his own on the quiet `tint` with `fg` ink. A bubble takes them with `reactions(_:isOnMine:)`,
-/// on its bottom edge as the networks draw them. A tap lists who reacted, read-only; adding and removing are D's.
+/// on its bottom edge as the networks draw them. A tap lists who reacted, read-only; his own on its way shows at half
+/// strength until it went (the long press's `ReactionBar` adds and takes back).
 struct ReactionPills: View {
     struct Reaction: Identifiable, Equatable {
         let emoji: String
         /// Who reacted with it, as the chat names them.
         let who: [String]
         let isMine: Bool
+        /// His, asked and not yet gone (added or taken back).
+        var isPending = false
         var id: String { emoji }
     }
 
@@ -453,6 +456,7 @@ struct ReactionPills: View {
                     // Opaque under its fill: the bubble's edge never shows through.
                     .background(reaction.isMine ? Palette.tint : Palette.glass, in: .capsule)
                     .background(Palette.bg, in: .capsule)
+                    .opacity(reaction.isPending ? 0.5 : 1)
                     // The pill stays small on the bubble's foot; its tap reaches a full target round it.
                     .contentShape(.rect.inset(by: -Metrics.Spacing.s))
                 }
@@ -637,7 +641,7 @@ struct ChatOpenLink: View {
     private var missing: String { "\(open.appName) isn't on this phone" }
 
     /// Opens the link, else its app's root; false when neither opens.
-    private static func opens(_ open: ChatOpen) async -> Bool {
+    static func opens(_ open: ChatOpen) async -> Bool {
         let app = UIApplication.shared
         if await app.open(open.url, options: open.isUniversal ? [.universalLinksOnly: true] : [:]) { return true }
         guard let fallback = open.fallback else { return false }

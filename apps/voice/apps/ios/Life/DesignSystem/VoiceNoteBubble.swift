@@ -9,6 +9,7 @@ import SwiftUI
 struct VoiceNoteBubble: View {
     /// The note's file token (`form=playable` gives its m4a).
     let token: String
+    /// Its length; 0 when the Mac sent none, then read off the note once it plays (`PlaybackStore.duration`).
     let durationMs: Int64
     /// `nil` until the Mac has transcribed it.
     let transcript: String?
@@ -30,7 +31,9 @@ struct VoiceNoteBubble: View {
     private var source: ReadAlongSource { .init(audio: .chatFile(token), text: transcript ?? "", words: words) }
     private var isCurrent: Bool { playback.playingID == source.playbackID }
     private var isPlaying: Bool { isCurrent && playback.isPlaying }
-    private var seconds: Double { Double(durationMs) / 1000 }
+    private var seconds: Double {
+        durationMs > 0 ? Double(durationMs) / 1000 : isCurrent ? playback.duration ?? 0 : 0
+    }
     private var heard: Double { isCurrent ? min(max(playback.heardPosition, 0), seconds) : 0 }
 
     var body: some View {

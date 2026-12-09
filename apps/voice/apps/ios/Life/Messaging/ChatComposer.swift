@@ -152,10 +152,34 @@ struct ChatComposer: View {
                     }
                 }),
             send: send, stop: {}, cancelDraftEdit: { life.asks.cancelDraftEdit(in: target) },
+            messageTarget: messageTarget, cancelMessageTarget: cancelMessageTarget,
             isSendReady: canSend && (draftEdit != nil || card != nil)
         )
         .sendFlightSource(flight ?? SendFlight())
         .accessibilityIdentifier(AID.chatComposer)
+    }
+
+    /// The message his Send replies to or edits, over the field.
+    private var messageTarget: FieldBar.Kind? {
+        switch slot.target {
+        case .reply(let id)?:
+            let message = page.messages.first { $0.id == id }
+            let words = message.map { $0.text.isEmpty ? $0.files.first.map { ChatPage.word(of: $0.kind) } ?? "" : $0.text }
+            let who = message.map { $0.fromMe ? "You" : $0.sender?.name ?? chat?.name ?? "" }
+            return .replying(to: who ?? "", quote: words ?? "")
+        case .editMessage(let id, _)?:
+            return .editingMessage(original: page.messages.first { $0.id == id }?.text ?? "")
+        case nil:
+            return nil
+        }
+    }
+
+    /// No longer replying; no longer editing, its words gone with it.
+    private func cancelMessageTarget() {
+        var slot = slot
+        if case .editMessage? = slot.target { slot.bubbles = [] }
+        slot.target = nil
+        life.composers[target] = slot
     }
 
     /// The field's own words: a draft edit's while one is open here, else the chat's slot, where his first keystroke

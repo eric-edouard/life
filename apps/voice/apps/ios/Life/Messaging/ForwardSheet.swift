@@ -1,0 +1,130 @@
+import LifeConnector
+import LifeUI
+import SwiftUI
+
+/// What Forward… forwards: one message, as its page holds it.
+struct ForwardPresentation {
+    let message: ChatMessage
+}
+
+/// Forward… (§10.5), a sheet from a long-pressed message: his chats, searchable by name, then the one he picks as its
+/// `ForwardPreview`. The preview reads that chat's newest message as it opens; Send asks the forward card seen up to it
+/// (`MessagingStore.forward`), and a refusal (someone wrote since) reads the newest again for him to check and send.
+struct ForwardSheet: View {
+    let presentation: ForwardPresentation
+    /// Closes the sheet once it went.
+    let close: () -> Void
+    @Environment(LifeStore.self) private var life
+    @State private var query = ""
+
+    /// His chats by name; a person's merged chats forward into the one he wrote in last.
+    private var chats: [(row: ChatRow, into: ChatRef)] {
+        life.messaging.list.rows.compactMap { row in
+            guard query.isEmpty || row.name.localizedStandardContains(query),
+                let into = row.ref ?? row.merged?.max(by: { $0.last.at < $1.last.at })?.ref
+            else { return nil }
+            return (row, into)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(chats, id: \.into) { chat in
+                    NavigationLink(value: chat.into) {
+                        ChatSearchRow(
+                            faces: ChatFace.of(chat.row.picture, name: chat.row.name).faces, network: chat.into.source,
+                            name: chat.row.name)
+                    }
+                    .listRowBackground(Palette.bg)
+                }
+            }
+            .listStyle(.plain)
+            .overlay { if chats.isEmpty { empty } }
+            .navigationTitle("Forward")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search chats")
+            .navigationDestination(for: ChatRef.self) { into in
+                ForwardStep(
+                    message: presentation.message,
+                    into: into,
+                    name: chats.first { $0.into == into }?.row.name ?? Channel.name(into.source), close: close)
+            }
+        }
+        .presentationDragIndicator(.visible)
+    }
+
+    @ViewBuilder private var empty: some View {
+        if life.isOutOfReach, life.messaging.list.rows.isEmpty {
+            MessagingOutOfReach().padding(Metrics.gutter)
+        } else if life.messaging.list.rows.isEmpty {
+            Spinner()
+        } else {
+            ChatListEmpty(title: "No chat named “\(query)”", message: "Try another name", mark: .search)
+        }
+    }
+}
+
+/// The picked chat's preview: its newest message read again, then Send.
+private struct ForwardStep: View {
+    let message: ChatMessage
+    let into: ChatRef
+    let name: String
+    let close: () -> Void
+    @Environment(LifeStore.self) private var life
+    /// The chat's newest, read as the preview opens: nil while it is read, `.some(nil)` for a chat with none.
+    @State private var newest: ChatMessage??
+    @State private var refusal: String?
+    @State private var isSending = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                MessagingOutOfReach()
+                ForwardPreview(
+                    chatName: name, network: into.source, lastLine: lastLine,
+                    words: message.text.isEmpty ? nil : message.text,
+                    files: message.files.map { $0.name ?? ChatPage.word(of: $0.kind) }, look: .of(into.source),
+                    refusal: refusal, isSending: isSending,
+                    canSend: life.messaging.canSend(in: .chat(into), through: into.source), send: send)
+            }
+            .padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.m)
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: life.isOutOfReach) { if newest == nil { await readNewest() } }
+    }
+
+    /// "Ben: see you then"; "Nothing here yet" for a chat with none, nil while read.
+    private var lastLine: String? {
+        guard let newest else { return nil }
+        guard let last = newest else { return "Nothing here yet" }
+        let words = last.text.isEmpty ? last.files.first.map { ChatPage.word(of: $0.kind) } ?? "" : last.text
+        let who = last.fromMe ? "You" : last.sender?.name
+        return who.map { "\($0): \(words)" } ?? words
+    }
+
+    private func readNewest() async {
+        newest = nil
+        switch await life.messaging.newestMessage(in: into) {
+        case .success(let last): newest = .some(last)
+        case .failure(let error): refusal = error.reason
+        case nil: break
+        }
+    }
+
+    private func send() {
+        guard let newest else { return }
+        isSending = true
+        refusal = nil
+        Task {
+            defer { isSending = false }
+            let end = await life.messaging.forward(message, into: into, seenUpTo: newest?.id)
+            if let why = end.whyNotSent {
+                refusal = why
+                await readNewest()
+            } else {
+                close()
+            }
+        }
+    }
+}

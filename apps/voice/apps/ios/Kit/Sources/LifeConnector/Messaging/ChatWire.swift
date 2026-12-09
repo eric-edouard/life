@@ -232,12 +232,53 @@ public struct ChatTakes: Decodable, Sendable, Equatable {
         }
     }
 
+    /// How long after its send (and how many times) one of his messages may still change: Edit's and Unsend's window.
+    /// The wire's `false` (never) decodes as nil.
+    public struct Window: Decodable, Sendable, Equatable {
+        /// Seconds after its send; nil: no limit.
+        public let maxAgeS: Int?
+        /// Edits a message takes; nil: no limit.
+        public let maxCount: Int?
+
+        public init(maxAgeS: Int?, maxCount: Int? = nil) { (self.maxAgeS, self.maxCount) = (maxAgeS, maxCount) }
+
+        /// Whether a message sent at `sent` is still inside it at `now`.
+        public func isOpen(sentAt sent: Date, now: Date) -> Bool {
+            maxAgeS.map { now.timeIntervalSince(sent) <= Double($0) } ?? true
+        }
+    }
+
     public let file: Bool
     public let mentions: Bool
     public let reaction: Reactions
     public let reply: Bool
     /// Its network shows his typing (`act_in_chat typing`); nil: an older Life's, never.
     public let typing: Bool?
+    /// Edit of his own message; nil: never.
+    public let edit: Window?
+    /// Unsend of his own message; nil: never.
+    public let unsend: Window?
+
+    public init(
+        file: Bool, mentions: Bool, reaction: Reactions, reply: Bool, typing: Bool?, edit: Window? = nil,
+        unsend: Window? = nil
+    ) {
+        (self.file, self.mentions, self.reaction, self.reply, self.typing, self.edit, self.unsend) =
+            (file, mentions, reaction, reply, typing, edit, unsend)
+    }
+
+    private enum Keys: String, CodingKey { case file, mentions, reaction, reply, typing, edit, unsend }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        file = try c.decode(Bool.self, forKey: .file)
+        mentions = try c.decode(Bool.self, forKey: .mentions)
+        reaction = try c.decode(Reactions.self, forKey: .reaction)
+        reply = try c.decode(Bool.self, forKey: .reply)
+        typing = try c.decodeIfPresent(Bool.self, forKey: .typing)
+        edit = try? c.decodeIfPresent(Window.self, forKey: .edit)
+        unsend = try? c.decodeIfPresent(Window.self, forKey: .unsend)
+    }
 }
 
 /// What his phone sends to a chat's network beside his messages, by his per-network switches (§5.6): both off by
@@ -390,6 +431,20 @@ public struct ChatMessage: Decodable, Sendable, Equatable {
         public let at: Date
     }
 
+    /// A voice note's transcript: `pending` until Life heard it, `unavailable` when the note isn't on the Mac. Its word
+    /// times come on play (`read_voice_note_words`).
+    public struct Voice: Decodable, Sendable, Equatable {
+        public enum State: String, UnknownTolerant, Sendable {
+            case pending, ready, unavailable
+            case unknown
+        }
+
+        public let state: State
+        public let transcript: String?
+        /// Nil until Life measures it: the player reads it off the note.
+        public let durationMs: Int64?
+    }
+
     public let id: MessageRef
     /// Its own chat (on a merged page, one of the person's chats).
     public let chat: ChatRef
@@ -409,6 +464,8 @@ public struct ChatMessage: Decodable, Sendable, Equatable {
     public let delivery: Delivery?
     /// The card whose send this message is: his composer's bubble for it stands in for it until it shows here.
     public let sentByCard: String?
+    /// A voice note's words as Life heard them; nil for any other message.
+    public let voice: Voice?
     /// His delete for me: shown only when "Show hidden messages" is on.
     public internal(set) var hidden: Bool
 }

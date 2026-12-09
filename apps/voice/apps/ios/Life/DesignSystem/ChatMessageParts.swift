@@ -166,6 +166,54 @@ extension View {
     }
 }
 
+extension View {
+    /// A bubble that swipes right to reply (§10.5): it follows the thumb, the reply mark fills in behind it, and at 60 pt
+    /// a light tap says letting go replies. Where the chat takes no replies (`reply` nil) it only gives, 12 pt at most,
+    /// and springs home.
+    func swipeToReply(_ reply: (() -> Void)?) -> some View { modifier(SwipeToReply(reply: reply)) }
+}
+
+private struct SwipeToReply: ViewModifier {
+    let reply: (() -> Void)?
+    @State private var pull: CGFloat = 0
+
+    private static let armsAt: CGFloat = 60
+    private static let givesAt: CGFloat = 12
+    private var isArmed: Bool { reply != nil && pull >= Self.armsAt }
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: pull)
+            .background(alignment: .leading) {
+                if reply != nil, pull > 0 {
+                    Glyph(.reply, size: Metrics.Chat.badge).foregroundStyle(Palette.muted)
+                        .opacity(pull / Self.armsAt).scaleEffect(isArmed ? 1 : 0.7)
+                        .accessibilityHidden(true)
+                }
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: Metrics.Spacing.l)
+                    .onChanged { drag in
+                        let x = drag.translation.width
+                        guard x > 0, abs(x) > abs(drag.translation.height) else { return }
+                        Motion.animate(Motion.thumbFollows) {
+                            pull = reply == nil ? Self.rubberBand(x, limit: Self.givesAt) : min(x, Self.armsAt * 1.3)
+                        }
+                    }
+                    .onEnded { _ in
+                        if isArmed { reply?() }
+                        Motion.animate(Motion.thumbHome) { pull = 0 }
+                    }
+            )
+            .sensoryFeedback(.impact(weight: .light), trigger: isArmed) { _, armed in armed }
+    }
+
+    /// UIScrollView's rubber band: the further pulled, the less it gives, never past `limit`.
+    private static func rubberBand(_ x: CGFloat, limit: CGFloat) -> CGFloat {
+        limit * (1 - 1 / (x * 0.55 / limit + 1))
+    }
+}
+
 /// "3 new" on a chat page while he reads above its newest messages (23 Nov pick): a glass capsule over the page's foot,
 /// its tap going down to the newest. The page's one overlay.
 struct NewMessagesPill: View {
@@ -216,6 +264,8 @@ struct FocusedMessage {
     var later: [MessageFocusAct] = []
     var laterReason = ""
     let bubble: AnyView
+    /// Over the bubble: the reaction bar, where its chat takes reactions.
+    var bar = AnyView(EmptyView())
 }
 
 /// A long-pressed message (owner's ruling, 9 Dec): the page dims and blurs, the bubble lifts in place, the reaction bar's

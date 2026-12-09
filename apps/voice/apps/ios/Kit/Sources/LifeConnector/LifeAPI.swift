@@ -144,6 +144,8 @@ public protocol LifeAPI: Sendable {
     func requestTypedDecision(_ typed: TypedCard) async throws -> String
     /// One of his content-free chat acts (`act_in_chat`), as `ChatActAnswer`.
     func actInChat(_ act: ChatAct) async throws -> String
+    /// A chat voice note's words with their times (`read_voice_note_words`), as `VoiceNoteWords`.
+    func readVoiceNoteWords(message: MessageRef) async throws -> String
     /// His `text` in `into` (BCP 47) as he writes in `chat` (`translate_text`, his provider), as `TranslatedText`.
     func translateText(_ text: String, into: String, chat: ChatRef) async throws -> String
     /// Life's quick suggestions for `chat` (`read_quick_suggestions`), as `QuickSuggestions`.
@@ -313,6 +315,10 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func actInChat(_ act: ChatAct) async throws -> String {
         try await client.call("act_in_chat", act)
+    }
+
+    public func readVoiceNoteWords(message: MessageRef) async throws -> String {
+        try await client.call("read_voice_note_words", ["message": message])
     }
 
     public func translateText(_ text: String, into: String, chat: ChatRef) async throws -> String {

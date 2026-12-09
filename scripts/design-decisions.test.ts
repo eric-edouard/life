@@ -211,6 +211,12 @@ const checks: Record<string, () => void> = {
       "follow-ups only under latest answer; no rotating empty-field suggestions"
     );
   },
+  "full-conversation-both": () => {
+    // The card's head opens the chat page; the page's open link and a message's menu open the real app.
+    expect(phone("LifeUI/DraftBlock.swift")).toContain('Button("See full chat"');
+    expect(app("DesignSystem/MessagingComponents")).toContain("ChatOpenLink(open: open)");
+    expect(app("Messaging/ChatPage")).toContain("ChatOpenLink.opens(open)");
+  },
   "messaging-full-history": () => {
     // The chat page: its whole history, paged, opening on the newest; the chat strip stays bounded.
     const page = app("Messaging/ChatPage");
@@ -218,6 +224,14 @@ const checks: Record<string, () => void> = {
       ".defaultScrollAnchor(.bottom, for: .initialOffset)"
     );
     expect(page).toContain("await page.readEarlier()");
+  },
+  "messaging-message-menu": () => {
+    // The lifted message's acts by what its chat takes, the reaction bar over it, Forward's sheet, and swipe to reply.
+    const page = app("Messaging/ChatPage");
+    expect(page).toContain("message.acts(takes: chat.takes");
+    expect(page).toContain("ReactionBar(");
+    expect(page).toContain("door.open(.forward(");
+    expect(page).toContain(".swipeToReply(");
   },
   "messaging-network-reactions": () => {
     // The chat page draws each message's reactions as the network gives them, through ReactionPills.

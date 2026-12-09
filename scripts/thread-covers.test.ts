@@ -101,7 +101,7 @@ test("a chat page layers exactly its field (§10.5), its '3 new' pill (23 Nov pi
   ).toEqual([
     ".safeAreaBar(edge: .bottom, spacing: 0) { ChatComposer(target: presentation.target) }",
     ".overlay(alignment: .bottom) { newPill }",
-    ".overlay { if let focus { MessageFocus(focus) { lift(nil) }.transition(.opacity) } }",
+    ".overlay { lifted }",
   ]);
 });
 

@@ -62,14 +62,20 @@ public final class ComposerStore<Attachment: Equatable> {
         }
 
         /// His typed card for `chat` (§4.6): every bubble as shown, his `files` (each already on Life's Mac) and the
-        /// message he replies to, seen up to `newest` when no entry set it. Nil while Send is muted: nothing to send, a
-        /// bubble still translating, or more bubbles than a card takes.
+        /// message he replies to, seen up to `newest` when no entry set it; editing his message, its new words alone, in
+        /// its own chat. Nil while Send is muted: nothing to send, a bubble still translating, more bubbles than a card
+        /// takes, or an edit of more than one bubble or with files.
         public func typedCard(
             into chat: ChatRef, isTranslated: Bool, files: [ThreadFile], newest: MessageRef?
         ) -> TypedCard? {
             guard let going = outgoing(isTranslated: isTranslated), going.count <= TypedCard.mostBubbles,
                 !going.isEmpty || !files.isEmpty
             else { return nil }
+            if case .editMessage(let message, let own) = target {
+                guard going.count == 1, files.isEmpty else { return nil }
+                return .edit(
+                    message, in: own, to: going[0].text, translation: going[0].translation, composed: withWords)
+            }
             let replyTo: MessageRef? = if case .reply(let message) = target { message } else { nil }
             return TypedCard(
                 chat: chat, bubbles: going.isEmpty ? [.init(text: "", translation: nil)] : going, composed: withWords,
@@ -83,16 +89,12 @@ public final class ComposerStore<Attachment: Equatable> {
         public mutating func giveBack(_ sends: [ReturnedSend], file: (ThreadFile) -> Attachment) {
             bubbles = sends.flatMap(\.bubbles) + bubbles.filter { !$0.words.isEmpty }
             attachments = sends.flatMap(\.files).map(file) + attachments
-            if target == nil { target = sends.lazy.compactMap(\.replyTo).first.map(Target.reply) }
+            if target == nil { target = sends.lazy.compactMap(\.target).first }
             (seenUpTo, fromSuggestion) = (nil, nil)
         }
     }
 
-    /// The message a send answers or changes.
-    public enum Target: Equatable, Sendable {
-        case reply(MessageRef)
-        case editMessage(MessageRef)
-    }
+    public typealias Target = ComposerTarget
 
     /// The chat's slot; setting an empty one drops it.
     public subscript(chat: ChatPageTarget) -> Slot {
@@ -107,16 +109,22 @@ public final class ComposerStore<Attachment: Equatable> {
     public func startOver() { slots = [:] }
 }
 
+/// The message a chat's next send answers or changes: one he replies to, or one of his he edits (in its own chat).
+public enum ComposerTarget: Equatable, Sendable {
+    case reply(MessageRef)
+    case editMessage(MessageRef, ChatRef)
+}
+
 /// A Send back in his composer: one that did not go, was held when the chain broke, or an agent draft he changed that
 /// a new message stopped (§10.5 "his words stay in the field"). Its bubbles as he composed them, its files (already on
-/// Life's Mac) and the message it replied to.
+/// Life's Mac) and the message it replied to or edited.
 public struct ReturnedSend: Equatable, Sendable {
     public var bubbles: [ComposerBubble]
     public var files: [ThreadFile] = []
-    public var replyTo: MessageRef?
+    public var target: ComposerTarget?
 
-    public init(bubbles: [ComposerBubble], files: [ThreadFile] = [], replyTo: MessageRef? = nil) {
-        (self.bubbles, self.files, self.replyTo) = (bubbles, files, replyTo)
+    public init(bubbles: [ComposerBubble], files: [ThreadFile] = [], target: ComposerTarget? = nil) {
+        (self.bubbles, self.files, self.target) = (bubbles, files, target)
     }
 }
 

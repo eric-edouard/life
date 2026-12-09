@@ -137,11 +137,15 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         typedAsks.withLock { $0.append(typed) }
         return try await typedAnswer(typed)
     }
-    /// Each chat act asked.
+    /// Each chat act asked, and what it answers (done by default).
     let chatActs = Mutex<[ChatAct]>([])
+    var actAnswer: @Sendable (ChatAct) throws -> String = { _ in try wireText("life/act_in_chat_done.json") }
     func actInChat(_ act: ChatAct) async throws -> String {
         chatActs.withLock { $0.append(act) }
-        return try wireText("life/act_in_chat_done.json")
+        return try actAnswer(act)
+    }
+    func readVoiceNoteWords(message: MessageRef) async throws -> String {
+        try wireText("life/read_voice_note_words.json")
     }
     let translations = Mutex<[(text: String, into: String)]>([])
     func translateText(_ text: String, into: String, chat: ChatRef) async throws -> String {

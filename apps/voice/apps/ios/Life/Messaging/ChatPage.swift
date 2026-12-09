@@ -1,5 +1,6 @@
 import LifeConnector
 import LifeUI
+import NaturalLanguage
 import SwiftUI
 import UIKit
 
@@ -196,8 +197,19 @@ struct ChatPage: View {
         }
         .scrollDisabled(focus != nil)
         .overlay(alignment: .bottom) { newPill }
-        .overlay { if let focus { MessageFocus(focus) { lift(nil) }.transition(.opacity) } }
+        .overlay { lifted }
         .coordinateSpace(.named(Self.space))
+    }
+
+    /// The message his long press lifted, with its reaction bar and menu.
+    @ViewBuilder private var lifted: some View {
+        if let focus {
+            MessageFocus(focus) {
+                lift(nil)
+            } bar: {
+                focus.bar
+            }.transition(.opacity)
+        }
     }
 
     /// The page's own space: where a message is measured and lifted.
@@ -303,7 +315,9 @@ struct ChatPage: View {
         var days: [Day] = []
         for (i, (message, look)) in shown.enumerated() {
             let item = Item(message: message, look: look, place: places[i], index: i)
-            if let day = places[i].newDay ?? (days.isEmpty ? Calendar.autoupdatingCurrent.startOfDay(for: message.at) : nil) {
+            if let day = places[i].newDay
+                ?? (days.isEmpty ? Calendar.autoupdatingCurrent.startOfDay(for: message.at) : nil)
+            {
                 days.append(Day(day: day, items: [item]))
             } else {
                 days[days.count - 1].items.append(item)
@@ -328,7 +342,7 @@ struct ChatPage: View {
 }
 
 /// One message on a chat page: a group sender's face and name on a run's first, then its kind's view, its reactions on
-/// its foot, and his long press.
+/// its foot, his swipe to reply and his long press: the reaction bar over it, its menu's acts under it.
 private struct MessageRow: View {
     let page: ChatPageStore
     let item: ChatPage.Item
@@ -336,19 +350,33 @@ private struct MessageRow: View {
     let isGroup: Bool
     let jump: (MessageRef, ChatRef) -> Void
     let openFile: (ChatFile) -> Void
-    /// Lifts this message into the page's `MessageFocus`.
-    let focus: (FocusedMessage) -> Void
+    /// Lifts this message into the page's `MessageFocus`; nil puts it back.
+    let focus: (FocusedMessage?) -> Void
     /// Lifted now: drawn by the focus, so not here.
     var isFocused = false
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.pageID) private var pageID
+    @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     /// Where it is drawn in the page, for the focus to lift it in place.
     @State private var frame = CGRect.zero
     /// Each photo, video and preview image's thumb, by token; a token that failed holds empty bytes.
     @State private var thumbs: [String: Data] = [:]
-    /// A voice note's or a GIF's file on the phone, by token.
+    /// A GIF's loop on the phone, by token.
     @State private var files: [String: URL] = [:]
+    /// His reaction on its way: drawn at half strength until it went, then solid until the page reads it.
+    @State private var reacting: ReactionChange?
+    /// Why his last act on it didn't go ("Reaction not sent: …"), under it until his next.
+    @State private var actFailure: String?
+    /// Translate on: its words or transcript in his language under it.
+    @State private var isTranslationShown = false
+    /// "+" on the reaction bar: the emoji keyboard, for any emoji.
+    @State private var isPickingEmoji = false
+
+    private enum ReactionChange: Equatable {
+        case adding(String, isSent: Bool)
+        case removing(isSent: Bool)
+    }
 
     private var message: ChatMessage { item.message }
     private var look: ChatLook { .of(message.chat.source) }
@@ -386,8 +414,13 @@ private struct MessageRow: View {
     /// The message as drawn, its long press lifting it into the page's `MessageFocus`; hidden in place while lifted.
     private var shown: some View {
         drawn
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ChatPage.space)) } action: { frame = $0 }
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .named(ChatPage.space))
+            } action: {
+                frame = $0
+            }
             .opacity(isFocused ? 0 : 1)
+            .swipeToReply(canReply ? { reply() } : nil)
             .onLongPressGesture(minimumDuration: 0.35) { focus(focused) }
             .accessibilityAction(named: "Actions") { focus(focused) }
     }
@@ -446,9 +479,60 @@ private struct MessageRow: View {
                     .messageSide(isMine: isMine)
                 }
             }
-            .reactions(
-                message.reactions.map { .init(emoji: $0.key, who: $0.names, isMine: $0.mine) }, isOnMine: isMine)
+            .reactions(reactions, isOnMine: isMine)
+            .background { if isPickingEmoji { EmojiKeyboard(picked: react, ended: { isPickingEmoji = false }) } }
+            .onChange(of: message.reactions) {
+                if reacting == .removing(isSent: true) || isSentAdding { reacting = nil }
+            }
+            if isTranslationShown, let words = translatable {
+                LineTranslation(text: words).padding(.horizontal, Metrics.Spacing.s).messageSide(isMine: isMine)
+                    .transition(.opacity)
+            }
+            if let actFailure {
+                Text(actFailure).font(.meta).foregroundStyle(Palette.flag).padding(.horizontal, Metrics.Spacing.s)
+                    .messageSide(isMine: isMine).transition(.opacity)
+            }
         }
+    }
+
+    private var isSentAdding: Bool { if case .adding(_, isSent: true) = reacting { true } else { false } }
+
+    /// Its reactions as the page read them, his own as he just changed it.
+    private var reactions: [ReactionPills.Reaction] {
+        var shown = message.reactions.compactMap { reaction -> ReactionPills.Reaction? in
+            guard reaction.mine, let reacting else {
+                return .init(emoji: reaction.key, who: reaction.names, isMine: reaction.mine)
+            }
+            if case .removing(isSent: false) = reacting {
+                return .init(emoji: reaction.key, who: reaction.names, isMine: true, isPending: true)
+            }
+            // ponytail: his name taken as the last of its names; only their count shows.
+            let others = Array(reaction.names.dropLast())
+            return others.isEmpty ? nil : .init(emoji: reaction.key, who: others, isMine: false)
+        }
+        if case .adding(let key, let isSent) = reacting {
+            if let i = shown.firstIndex(where: { $0.emoji == key }) {
+                shown[i] = .init(emoji: key, who: shown[i].who + ["You"], isMine: true, isPending: !isSent)
+            } else {
+                shown.append(.init(emoji: key, who: ["You"], isMine: true, isPending: !isSent))
+            }
+        }
+        return shown
+    }
+
+    /// His reaction on it now, as he just changed it.
+    private var mine: String? {
+        switch reacting {
+        case .adding(let key, _): key
+        case .removing: nil
+        case nil: message.reactions.first(where: \.mine)?.key
+        }
+    }
+
+    /// Its words to translate: its text, else a voice note's transcript.
+    private var translatable: String? {
+        let words = message.text.isEmpty ? message.voice?.transcript ?? "" : message.text
+        return words.isEmpty ? nil : words
     }
 
     /// The one photo or video its words caption, drawn inside their bubble; nil where the network sends the words apart
@@ -476,12 +560,12 @@ private struct MessageRow: View {
             .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
             .accessibilityLabel("GIF")
             .task(id: file.token) { await keep(file, form: .playable, named: "loop.mp4") }
-        } else if file.kind == .voice {
-            FileBubble(
-                kind: .audio, name: file.name ?? "Voice message", look: look, isMine: isMine, isPresent: file.present,
-                voice: (nil, files[file.token], 0)
-            )
-            .task(id: file.token) { await keep(file, form: .playable, named: "voice.m4a") }
+        } else if file.kind == .voice, file.present {
+            VoiceNoteBubble(
+                token: file.token, durationMs: message.voice?.durationMs ?? 0, transcript: message.voice?.transcript,
+                look: look, isMine: isMine,
+                read: { try await life.messaging.readChatFile(token: $0, form: .playable) },
+                loadWords: { await life.messaging.voiceNoteWords(of: message.id) })
         } else {
             let thumb = thumbs[file.token]
             Button {
@@ -517,7 +601,7 @@ private struct MessageRow: View {
         }
     }
 
-    /// A file that needs a URL (a voice note, a GIF's loop), into its page's own temp files.
+    /// A file that needs a URL (a GIF's loop), into its page's own temp files.
     private func keep(_ file: ChatFile, form: ChatFileForm, named name: String) async {
         guard file.present, files[file.token] == nil, let pageID else { return }
         files[file.token] = try? await PageTempFiles.shared.file("\(file.token)-\(form)", named: name, page: pageID) {
@@ -527,35 +611,172 @@ private struct MessageRow: View {
 
     // MARK: Long press
 
-    /// The message lifted (owner's ruling, 9 Dec): Copy, Copy image, Delete for me ("Only in Life") or, on a hidden one
-    /// shown, Unhide, off out of reach; then Open in <app>, off until the chat's open link comes (PR B), with when it
-    /// comes. The reaction bar's slot, Reply, Forward, Edit and Unsend are D's (§10.4).
+    /// The message lifted (owner's ruling, 9 Dec; pick `messaging-message-menu`): the reaction bar over it where the chat
+    /// takes reactions, then Reply, Edit, Unsend, Forward…, Translate as its chat takes them now (`ChatMessage.acts`),
+    /// Copy, Copy image, Delete for me ("Only in Life") or Unhide, and Open in <app> where the phone has it. Out of reach,
+    /// every act that asks Life is off.
     private var focused: FocusedMessage {
         let photos = message.files.filter { $0.kind == .photo && $0.present }.map(\.token)
-        var acts: [MessageFocusAct] = []
+        let isOff = life.isOutOfReach
+        var acts = message.acts(takes: chat.takes, isTranslated: isTranslated, now: life.now()).map {
+            entry($0, isOff: isOff)
+        }
         if !message.text.isEmpty {
             acts.append(.init(title: "Copy", mark: .copy) { UIPasteboard.general.string = message.text })
         }
         if !photos.isEmpty {
             acts.append(.init(title: photos.count > 1 ? "Copy images" : "Copy image", mark: .photo) { copy(photos) })
         }
-        let isHidden = item.look.body == .hidden
         acts.append(
-            isHidden
-                ? .init(title: "Unhide", isEnabled: !life.isOutOfReach) { hide(false) }
+            item.look.body == .hidden
+                ? .init(title: "Unhide", isEnabled: !isOff) { hide(false) }
                 : .init(
                     title: "Delete for me", subtitle: "Only in Life", mark: .close, isDestructive: true,
-                    isEnabled: !life.isOutOfReach
+                    isEnabled: !isOff
                 ) { hide(true) })
-        // PR B: the page's `open` (`ChatOpen`) turns this into `ChatOpenLink`'s open, gated on the app being there.
-        let later = [
-            MessageFocusAct(title: "Open in \(Channel.name(message.chat.source))", mark: .open, isEnabled: false)
-        ]
+        if let open = chat.open,
+            open.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) })
+        {
+            acts.append(.init(title: open.label, mark: .open) { Task { _ = await ChatOpenLink.opens(open) } })
+        }
         let day = chatDayOf(message.at, now: life.now(), calendar: .autoupdatingCurrent)
         return FocusedMessage(
             id: message.id, frame: frame, isMine: isMine,
-            time: "\(day) \(chatTimeOf(message.at, calendar: .autoupdatingCurrent))", acts: acts, later: later,
-            laterReason: "Comes with the next update", bubble: AnyView(drawn))
+            time: "\(day) \(chatTimeOf(message.at, calendar: .autoupdatingCurrent))", acts: acts,
+            bubble: AnyView(drawn), bar: AnyView(bar))
+    }
+
+    /// One of its message acts as its menu's entry.
+    private func entry(_ act: MessageAct, isOff: Bool) -> MessageFocusAct {
+        switch act {
+        case .reply:
+            return MessageFocusAct(title: "Reply", mark: .reply, isEnabled: !isOff, run: reply)
+        case .edit:
+            return MessageFocusAct(title: "Edit", mark: .paintbrush, isEnabled: !isOff, run: edit)
+        case .unsend(let window):
+            return MessageFocusAct(
+                title: "Unsend", subtitle: "For everyone", mark: .undo, isDestructive: true, isEnabled: !isOff,
+                run: { confirmUnsend(window: window) })
+        case .forward:
+            return MessageFocusAct(
+                title: "Forward…", mark: .forward, isEnabled: !isOff,
+                run: { door.open(.forward(ForwardPresentation(message: message))) })
+        case .translate:
+            return MessageFocusAct(
+                title: isTranslationShown ? "Show original" : "Translate",
+                run: { Motion.animate(Motion.standard) { isTranslationShown.toggle() } })
+        }
+    }
+
+    /// The reaction bar over it, where its chat takes reactions now and it is a message one reacts to.
+    @ViewBuilder private var bar: some View {
+        if !life.isOutOfReach, item.look.body == .bubble, !isLine,
+            let quick = chat.takes?.reaction.quick(mostUsed: mostUsed, mine: mine)
+        {
+            ReactionBar(
+                quick: quick, mine: mine,
+                pick: { key in
+                    focus(nil)
+                    react(key)
+                },
+                unreact: {
+                    focus(nil)
+                    unreact()
+                },
+                more: {
+                    focus(nil)
+                    isPickingEmoji = true
+                })
+        }
+    }
+
+    /// His reactions on this page, most used first.
+    private var mostUsed: [String] {
+        let counts = Dictionary(
+            page.messages.flatMap(\.reactions).filter(\.mine).map { ($0.key, 1) }, uniquingKeysWith: +)
+        return counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
+    }
+
+    /// Whether its words are in a language he reads translated.
+    private var isTranslated: Bool {
+        guard let words = translatable else { return false }
+        return ChatLanguage.isTranslated(
+            NLLanguageRecognizer.dominantLanguage(for: words)?.rawValue,
+            owner: life.messaging.list.read.value?.owner?.languages)
+    }
+
+    private var canReply: Bool { chat.takes?.reply == true && !life.isOutOfReach && !isLine && message.deleted == nil }
+
+    /// Reply: his field quotes it.
+    private func reply() {
+        life.composers[page.target].target = .reply(message.id)
+    }
+
+    /// Edit: his field holds its words, Send replacing it (`replacesMessage`).
+    private func edit() {
+        var slot = life.composers[page.target]
+        slot.target = .editMessage(message.id, message.chat)
+        slot.bubbles = [ComposerBubble(words: message.text)]
+        life.composers[page.target] = slot
+    }
+
+    /// His reaction `key`: a typed card in its own chat, at half strength until it went; Life's refusal under it.
+    private func react(_ key: String) {
+        actFailure = nil
+        reacting = .adding(key, isSent: false)
+        Task {
+            let why = await life.messaging.react(key, on: message, in: page.target).whyNotSent
+            Motion.animate(Motion.react) {
+                reacting = why == nil ? .adding(key, isSent: true) : nil
+                actFailure = why.map { "Reaction not sent: \($0)" }
+            }
+        }
+    }
+
+    /// His reaction taken back (`act_in_chat` unreact).
+    private func unreact() {
+        guard let key = mine else { return }
+        actFailure = nil
+        reacting = .removing(isSent: false)
+        Task {
+            let why = Self.why(await life.messaging.act(.unreact(key, on: message)))
+            Motion.animate(Motion.react) {
+                reacting = why == nil ? .removing(isSent: true) : nil
+                actFailure = why.map { "Reaction not removed: \($0)" }
+            }
+        }
+    }
+
+    /// Unsend asks first, naming how long the chat allows it; only his yes asks Life, `confirmed`.
+    private func confirmUnsend(window: Int?) {
+        let app = Channel.name(message.chat.source)
+        let allowed = window.map { seconds in
+            let span = Duration.seconds(seconds).formatted(
+                .units(allowed: [.days, .hours, .minutes], width: .wide, maximumUnitCount: 1))
+            return " \(app) allows it up to \(span) after sending."
+        }
+        door.open(
+            .confirm(
+                .init(
+                    title: "Unsend for everyone?",
+                    message: "It disappears from \(app) for everyone in this chat.\(allowed ?? "")", action: "Unsend"
+                ) {
+                    actFailure = nil
+                    Task {
+                        let why = Self.why(await life.messaging.act(.unsend(message)))
+                        Motion.animate(Motion.standard) { actFailure = why }
+                    }
+                }))
+    }
+
+    /// Why a chat act didn't go, in Life's words; nil once done.
+    private static func why(_ end: ChatActEnd) -> String? {
+        switch end {
+        case .done: nil
+        case .notDone(let why): why
+        case .unsure(let why): "May not have worked: \(why)"
+        case .outOfReach: "Life is out of reach"
+        }
     }
 
     /// The photos themselves (`form=full`), not their 512 px thumbs.
@@ -565,7 +786,9 @@ private struct MessageRow: View {
             for token in photos {
                 if let data = try? await life.messaging.readChatFile(token: token, form: .full),
                     let image = UIImage(data: data)
-                { images.append(image) }
+                {
+                    images.append(image)
+                }
             }
             if !images.isEmpty { UIPasteboard.general.images = images }
         }

@@ -45,6 +45,8 @@ enum OutsideThread {
     case chatInfo(ChatPageTarget)
     /// An edited message's versions, oldest first: a small sheet from its "Edited" (`MessageVersionsSheet`).
     case messageVersions(MessageRef)
+    /// Forward…: his chats, then the picked one's preview and Send, a sheet over a chat page (`ForwardSheet`).
+    case forward(ForwardPresentation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions(onPreviewFlow: (() -> Void)?)
     #if DEBUG
@@ -308,6 +310,8 @@ private struct ModalLevel: ViewModifier {
             ChatInfoSheet(target: target).fittedSheet()
         case .messageVersions(let message):
             MessageVersionsSheet(message: message).fittedSheet()
+        case .forward(let presentation):
+            ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
         case .ask, .matter, .profile, .file, .archivedChats, .chatPage, .confirm, .filesPicker, .photos: EmptyView()
         #if DEBUG
             case .gallery: CatalogView { door.closeModal(from: level) }

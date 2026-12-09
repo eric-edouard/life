@@ -18,6 +18,22 @@ public enum ChatAnswerEnd: Sendable, Equatable {
     case notAsked(String)
     /// Answered on `ref` (the copy an edit returned, the typed card asked): how it went.
     case answered(ref: String, ActionState<ActionProof>)
+
+    /// Why a one-tap send (a reaction, a forward) didn't go, in Life's words; nil once it went.
+    public var whyNotSent: String? {
+        switch self {
+        case .outOfReach: "Life is out of reach"
+        case .notAsked(let why): why
+        case .answered(_, let state):
+            if DraftDelivery(state) == .sent {
+                nil
+            } else if case .failed(let failure, _) = state {
+                failure.reason
+            } else {
+                "It wasn't confirmed"
+            }
+        }
+    }
 }
 
 /// A chat page's Sends (§5.1 "Several in a row", §10.5): the one going, then the ones he sent meanwhile, held (drawn at
