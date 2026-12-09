@@ -49,13 +49,6 @@ export function canonicalAssignmentOf(
   return carrier;
 }
 
-/** Whether the canonical matter has the live carrying assignment that wake routing selects. */
-export const hasLiveMatterLease = (
-  db: Database,
-  matterId: string,
-  matterNow: (id: string) => string = readMergedInto()
-) => leasedAssignmentOf(db, matterId, matterNow) !== undefined;
-
 /** Each matter assignment's wake filters beyond its wait (`readMatterWakeFilters`), by assignment id. */
 export type MatterWakeFilters = ReadonlyMap<string, EventFilter[]>;
 

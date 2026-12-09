@@ -7,10 +7,7 @@ import {
   readCursor,
   standingAgents,
 } from "../../desk-store/desk-read";
-import {
-  canonicalAssignmentOf,
-  hasLiveMatterLease,
-} from "../../desk-store/matter-wake-reads";
+import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { monthBudgetOf } from "../../host/spending";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { intentionsNow } from "../../memory/instructions";
@@ -129,11 +126,7 @@ export async function handOutNext(
     room: WORKING_AT_ONCE - working,
   }).flatMap((matter) => {
     const agent = agentFor(matter);
-    if (
-      !agent ||
-      hasLiveMatterLease(db, matter.id, matterNow) ||
-      canonicalAssignmentOf(db, matter.id, matterNow)
-    ) {
+    if (!agent || leasedAssignmentOf(db, matter.id, matterNow)) {
       return [];
     }
     const assignment = openAssignment(desk, agent, {
