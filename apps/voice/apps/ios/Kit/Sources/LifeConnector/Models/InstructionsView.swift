@@ -167,6 +167,9 @@ public struct InstructionRequest: Encodable, Sendable {
     public let replaces: String?
     public let via = "tap"
 
+    /// These effects close matching open matters as soon as the rule is recorded. Ending a rule closes nothing.
+    public var closesOpenMatters: Bool { until != "now" && (effect == "out" || effect == "suppress") }
+
     /// When a line ends: at a day he picked, or now by Life's clock.
     public enum End: Sendable, Equatable {
         case at(Date)

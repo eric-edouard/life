@@ -2,7 +2,26 @@ import LifeConnector
 import LifeUI
 import SwiftUI
 
+enum InstructionConfirmation { case defaultMode, mode, save }
+
 extension OutsideThreadDoor? {
+    /// Every rule write confirms effects that close matching open matters before any optimistic state changes.
+    @MainActor func record(
+        _ request: InstructionRequest,
+        context: InstructionConfirmation = .save, write: @escaping () -> Void
+    ) {
+        guard request.closesOpenMatters else { return write() }
+        let title = context == .defaultMode ? "Stop acting on open matters?" : "Close matching open matters?"
+        let message: String
+        switch context {
+        case .defaultMode: message = "Life will close matching open matters and stay quiet on new ones."
+        case .mode: message = "Life will close open matters that match this rule and stay quiet on new ones."
+        case .save: message = "Saving this rule closes open matters that match it and keeps Life quiet on new ones."
+        }
+        let action = context == .save ? "Save rule" : request.text
+        self?.open(.confirm(.init(title: title, message: message, action: action, isDestructive: true, act: write)))
+    }
+
     /// His change of `setting` to `value` (null: its reset), the one confirm-and-write of a row and its value page:
     /// "Are you sure?" first when its rules ask, then `write` with whether he confirmed.
     @MainActor func change(_ setting: Setting, to value: SettingValue, write: @escaping (Bool) -> Void) {
@@ -48,8 +67,8 @@ extension OutsideThreadDoor? {
 struct LiveSettingRow: View {
     let setting: Setting
     var open: () -> Void = {}
-    /// Where his change goes instead of `change_setting` (his defaults: `record_instruction`); Life's refusal, or nil.
-    var writes: ((SettingValue, Bool) async -> String?)?
+    /// His defaults write one instruction after the shared confirmation, before showing the optimistic pick.
+    var instruction: ((SettingValue) -> InstructionRequest?)?
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var pending: SettingValue?
@@ -67,15 +86,22 @@ struct LiveSettingRow: View {
     private func change(_ value: SettingValue) {
         let shown = value == .null ? setting.default : value
         guard shown != (pending ?? setting.value) else { return }
-        door.change(setting, to: value) { confirmed in
-            (pending, failure) = (shown, nil)
-            Task {
-                if let writes {
-                    failure = await writes(value, confirmed)
-                } else {
-                    failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
+        if let instruction {
+            guard let request = instruction(value) else { return }
+            door.record(request, context: .defaultMode) {
+                (pending, failure) = (shown, nil)
+                Task {
+                    failure = await life.recordInstruction(request)
+                    pending = nil
                 }
-                pending = nil
+            }
+        } else {
+            door.change(setting, to: value) { confirmed in
+                (pending, failure) = (shown, nil)
+                Task {
+                    failure = await life.changeSetting(setting, to: value, confirmed: confirmed)
+                    pending = nil
+                }
             }
         }
     }

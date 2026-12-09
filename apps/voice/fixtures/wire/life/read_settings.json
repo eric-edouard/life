@@ -1882,7 +1882,7 @@
         "id": "reach",
         "status": "needed"
       },
-      "rules": ["leaves"],
+      "rules": ["leaves", "disable"],
       "section": "devicesAndPairing",
       "value": "https://life.example.test"
     },

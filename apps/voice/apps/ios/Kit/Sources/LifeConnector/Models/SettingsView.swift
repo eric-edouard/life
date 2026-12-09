@@ -220,7 +220,11 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
             default: break
             }
         }
-        if case .list = control, case .list(let afterList) = next {
+        if control == .page {
+            let lost = Self.lostValues(from: value, to: next)
+            if !lost.isEmpty { return Self.words(next) == nil ? .reset : .remove(lost.joined(separator: ", ")) }
+        }
+        if control == .list, case .list(let afterList) = next {
             let removed = value.items.filter { !afterList.contains($0) }
             if !removed.isEmpty {
                 let items = removed.compactMap(words).joined(separator: ", ")
@@ -229,6 +233,28 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         }
         if next == .string(""), hasValue, control == .text || control == .date { return .reset }
         return nil
+    }
+
+    /// Page editors change values in place; only missing keys and shorter collections lose information.
+    private static func lostValues(from before: SettingValue, to after: SettingValue) -> [String] {
+        switch (before, after) {
+        case (.record(let old), .record(let new)):
+            return old.keys.sorted().flatMap { key -> [String] in
+                guard let next = new[key] else { return [key] }
+                return lostValues(from: old[key] ?? .null, to: next).map { "\(key).\($0)" }
+            }
+        case (.list(let old), .list(let new)):
+            // Match unchanged entries first so reordering never looks like removal of their optional fields.
+            var remaining = new
+            let changed = old.filter { item in
+                guard let index = remaining.firstIndex(of: item) else { return true }
+                remaining.remove(at: index)
+                return false
+            }
+            let removed = changed.suffix(max(0, old.count - new.count)).compactMap(Self.words)
+            return removed + zip(changed, remaining).flatMap { lostValues(from: $0, to: $1) }
+        default: return []
+        }
     }
 
     public func differs(_ shown: SettingValue) -> Bool {

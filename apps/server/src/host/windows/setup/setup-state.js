@@ -22,6 +22,7 @@ export const LANGS = [
   "Thai",
   "Italian",
   "Portuguese",
+  "Other",
 ];
 /** What each PC language is called in English: Life writes his memory in it. */
 const LANGUAGE_NAMES = {

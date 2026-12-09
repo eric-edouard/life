@@ -413,7 +413,7 @@ async function startVoice() {
     JSON.stringify(Object.keys(S.langs).filter((name) => S.langs[name])),
   ]);
   if (saved.code !== 0) {
-    S.saveWhy = saved.err || "Life could not save that.";
+    S.saveWhy = saved.error || "Life could not save that.";
     draw();
     return;
   }

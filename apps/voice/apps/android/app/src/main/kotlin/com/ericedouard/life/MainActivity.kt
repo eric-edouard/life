@@ -51,6 +51,8 @@ class MainActivity : ComponentActivity() {
         ThreadModel({ store.load()?.let { LifeAPI(client, it.pairingId) } }, store, lifecycleScope)
     }
 
+    private var notifyLifeOnPermission = true
+
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         // Notifications are optional: the service runs without its notification showing.
         val isGranted = it[Manifest.permission.BLUETOOTH_SCAN] == true && it[Manifest.permission.BLUETOOTH_CONNECT] == true
@@ -59,7 +61,8 @@ class MainActivity : ComponentActivity() {
             startForegroundService(Intent(this, SyncService::class.java))
         }
         // Life hears sync on only once it runs; Nearby devices refused, it is off there too, so no open asks again.
-        tellLife(isGranted)
+        if (SyncSetting.shouldNotifyLife(notifyLifeOnPermission, permissionRefused = !isGranted)) tellLife(isGranted)
+        notifyLifeOnPermission = true
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,8 +74,8 @@ class MainActivity : ComponentActivity() {
             val brand = Brand.current
             val owner = LocalLifecycleOwner.current
             LaunchedEffect(owner, status.life) {
-                followSyncSetting()
                 owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    followSyncSetting()
                     while (true) {
                         thread.refresh()
                         delay(REFRESH_MILLIS)
@@ -88,7 +91,7 @@ class MainActivity : ComponentActivity() {
                     BackHandler { sheet.value = null }
                     OutsideThread(close = { sheet.value = null }) {
                         when (open) {
-                            Sheet.Recorder -> RecorderSheet(status, sync = ::sync)
+                            Sheet.Recorder -> RecorderSheet(status, sync = { sync(it) })
                             Sheet.Pairing -> PairingSheet(
                                 status, offered.value, pairNote.value,
                                 scan = ::scan, paste = ::paste, confirm = ::pair, dismiss = { offered.value = null },
@@ -149,7 +152,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Life's `phone.androidSyncOn`, his switch kept on the Mac, followed on open. The first time, a phone already syncing
+    /** Life's `phone.androidSyncOn`, his switch kept on the Mac, followed whenever the app comes forward. The first time, a phone already syncing
      * tells Life so; a new or reinstalled one takes Life's. Unreachable, the phone keeps its own. */
     private suspend fun followSyncSetting() {
         val api = store.load()?.let { LifeAPI(client, it.pairingId) } ?: return
@@ -157,7 +160,7 @@ class MainActivity : ComponentActivity() {
             val on = (api.readSetting(SYNC_ON) as? JsonPrimitive)?.booleanOrNull
             val decision = SyncSetting.of(store.isSyncOnKept, store.isSyncOn, on)
             decision.tellLife?.let { api.changeSetting(SYNC_ON, JsonPrimitive(it)) }
-            decision.syncHere?.let { sync(it) }
+            decision.syncHere?.let { sync(it, notifyLife = false) }
             store.isSyncOnKept = true
         } catch (_: LifeError) {
         }
@@ -176,8 +179,9 @@ class MainActivity : ComponentActivity() {
     }
 
     /** His switch: the service on (once Nearby devices is granted, then Life told) or off here, and Life told. */
-    private fun sync(on: Boolean) {
+    private fun sync(on: Boolean, notifyLife: Boolean = true) {
         if (on) {
+            notifyLifeOnPermission = notifyLife
             permissions.launch(
                 arrayOf(
                     Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
@@ -187,7 +191,7 @@ class MainActivity : ComponentActivity() {
         } else {
             store.isSyncOn = false
             stopService(Intent(this, SyncService::class.java))
-            tellLife(false)
+            if (SyncSetting.shouldNotifyLife(notifyLife)) tellLife(false)
         }
     }
 

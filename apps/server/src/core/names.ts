@@ -38,15 +38,20 @@ export const AGENT_POST_SIGNATURE =
  */
 export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   agents: ["change"],
+  ai: true,
   ask: true,
   "change-directory-entry": true,
   "chat-marks": true,
+  "connect-google": true,
   design: ["set", "reset-all", "undo", "save", "publish"],
+  init: true,
   instructions: ["add", "replace", "end", "delete"],
-  pair: ["revoke"],
+  // Pairing, including listing grants, belongs to the owner; desk agents use their existing door.
+  pair: true,
   "send-guard": ["repos"],
   settings: ["set", "reset", "mac-step"],
   "setup-languages": true,
+  "web-address": ["pick", "own-domain"],
 };
 
 /**

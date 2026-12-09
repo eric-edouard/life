@@ -269,12 +269,7 @@ struct SettingsSectionPage: View {
             SettingsSectionParts(id: id, isBefore: true, path: $path)
             // His defaults on Everything lead their section, written as his instructions.
             ForEach(life.instructions.value?.defaults?.filter { $0.section == id } ?? []) { row in
-                LiveSettingRow(
-                    setting: row.setting,
-                    writes: { value, _ in
-                        guard let pick = row.pick(value) else { return nil }
-                        return await life.recordInstruction(pick)
-                    })
+                LiveSettingRow(setting: row.setting, instruction: row.pick)
             }
             ForEach(
                 view?.settings(in: id).filter {

@@ -490,6 +490,7 @@ const commands: Record<string, () => number | Promise<number>> = {
    * A code to approve an app's connection to Life's own sign-in (`oauth.ts`), good for 5 minutes: `pair <agent>` pairs it
    * as that agent (any name but a role's, `ROLE_ASKERS`, `list` or `revoke`); `pair` alone, a plain app. `--link` prints
    * the link the phone opens instead of the code (`pairLinkOf`). `pair list` and `pair revoke` are his paired apps'.
+   * All pairing verbs, including list, are owner-only (`OWNER_WRITES`); desk agents already have their door.
    */
   async pair() {
     const args = process.argv.slice(3);

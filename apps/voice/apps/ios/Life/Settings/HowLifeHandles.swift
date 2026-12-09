@@ -59,10 +59,14 @@ struct HowLifeHandles: View {
                         guard picked != chosen || current == nil,
                             let request = modes.pick(picked, on: "matter:\(matter)", replacing: current)
                         else { return }
-                        failure = nil
-                        Task {
-                            failure = await life.recordInstruction(request)
-                            if failure == nil { await modeChanged() }
+                        door.record(
+                            request, context: .mode
+                        ) {
+                            failure = nil
+                            Task {
+                                failure = await life.recordInstruction(request)
+                                if failure == nil { await modeChanged() }
+                            }
                         }
                     })
             )
