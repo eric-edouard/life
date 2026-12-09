@@ -122,8 +122,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   doesn't know opens "Tell the agent…". A multi-select card's options are rows he ticks (the recommended one comes
   ticked), sent together by one full-width Done; its Drop and Later stay single taps (8 Dec 2026). Its context is one link that opens a sheet (a `life:` link inside it opens
   there, with Back; a web link opens in Safari's view). Its needs are rows; a link shows its full host and opens only on
-  his tap. A QR is the card's hero with its text, a transfer's bank adds its app's card, and its amount has a copy
-  button. These cards are clear Liquid Glass; a copy button is a round glass button whose tap shows "Copied" just above
+  his tap. A QR is the card's hero with its text, a transfer's bank adds its app's card, its amount has a copy
+  button, and every `text` need carries a copy button by default (`copy: false` only to hide it; 9 Dec 2026). These cards are clear Liquid Glass; a copy button is a round glass button whose tap shows "Copied" just above
   it (his ask of 6 Dec 2026). Life's "seen it done" is one line above the answers. While Life is looking, one busy answer stands in their
   place.
 - A phrase shown to someone fills the screen while the field and the top controls fade.
