@@ -138,8 +138,11 @@ export function linkOf(payload: Uint8Array | null) {
   }
 }
 
-/** The earlier texts of an edited message (`message_summary_info`'s `ec`), oldest first, each with its edit's instant. */
-function earlierVersionsOf(summary: Uint8Array | null) {
+/**
+ * An edited message's text versions (`message_summary_info`'s `ec`), oldest first, each with its edit's instant:
+ * Apple keeps every version there, its first text through its current one.
+ */
+function summaryVersionsOf(summary: Uint8Array | null) {
   if (!summary) {
     return [];
   }
@@ -156,26 +159,16 @@ function earlierVersionsOf(summary: Uint8Array | null) {
   }
 }
 
-/** How many times a message was edited: its `ec` parts hold the first text and each edit's. */
+/** How many times a message was edited: its versions but the first. */
 export const imessageEditCountOf = (summary: Uint8Array | null) =>
-  Math.max(0, earlierVersionsOf(summary).length - 1);
+  Math.max(0, summaryVersionsOf(summary).length - 1);
 
-/** A message's text versions, oldest first: its `ec` parts, then its current text; none when it was never edited. */
+/** A message's text versions, oldest first; none when it was never edited. */
 function versionsOf(r: Row) {
   if (!isSet(r.edited)) {
     return [];
   }
-  const texts = textVersionsOf([
-    ...earlierVersionsOf(r.summary),
-    ...(isSet(r.retracted)
-      ? []
-      : [
-          {
-            at: fromAppleNs(r.edited as number).toISOString(),
-            text: imessageTextOf(r),
-          },
-        ]),
-  ]);
+  const texts = textVersionsOf(summaryVersionsOf(r.summary));
   return texts.length < 2 ? [] : texts;
 }
 

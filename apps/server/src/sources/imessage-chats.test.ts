@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fromAppleS, readImessage, toAppleNs } from "./imessage";
-import { imessageMessaging } from "./imessage-chats";
+import { imessageEditCountOf, imessageMessaging } from "./imessage-chats";
 
 // iMessage and SMS chats as Messaging reads them (sources/imessage-chats.ts), on a made-up Messages database.
 
@@ -23,9 +23,9 @@ const attributed = (text: string) => {
     body,
   ]);
 };
-// Made up with `plutil -convert binary1`: `ec` holding two earlier texts ("See you at 8", "See you at 9").
+// Made up with `plutil -convert binary1`: `ec` holding every version, the first through the current ("See you at 8", "See you at 9", "See you at 9:30").
 const SUMMARY = Buffer.from(
-  "YnBsaXN0MDDRAQJSZWPRAwRRMKIFCtIGBwgJUWRRdCNByHAagAAAAE8QGk5TU3RyaW5nAZSEASsMU2VlIHlvdSBhdCA40gYHCwwjQchwGp4AAABPEBpOU1N0cmluZwGUhAErDFNlZSB5b3UgYXQgOQgLDhETFhsdHyhFSlMAAAAAAAABAQAAAAAAAAANAAAAAAAAAAAAAAAAAAAAcA==",
+  "YnBsaXN0MDDRAQJSZWPRAwRRMKMFCg3SBgcICVFkUXQjQchwGoAAAABPEBpOU1N0cmluZwGUhAErDFNlZSB5b3UgYXQgONIGBwsMI0HIcBqeAAAATxAaTlNTdHJpbmcBlIQBKwxTZWUgeW91IGF0IDnSBgcODyNByHAavAAAAE8QHU5TU3RyaW5nAZSEASsPU2VlIHlvdSBhdCA5OjMwCAsOERMXHB4gKUZLVHF2fwAAAAAAAAEBAAAAAAAAABAAAAAAAAAAAAAAAAAAAACf",
   "base64"
 );
 // An `LPLinkMetadata` archive: title "Example", summary "A page", URL https://example.com/a.
@@ -223,7 +223,7 @@ test("a sticker, a voice note, a link and a reply; the page's text is `read`'s, 
   expect(plain?.text).toBe("Ça marche");
 });
 
-test("versions: an edited message gives its earlier texts then its own; an unsend is deleted with empty text and only its edits", () => {
+test("versions: an edited message gives every text Apple kept, first to current; an unsend is deleted with empty text and only its edits", () => {
   const { add, reads } = setUp();
   add("e1", 1, "See you at 9:30", {
     date_edited: ns(5),
@@ -238,8 +238,9 @@ test("versions: an edited message gives its earlier texts then its own; an unsen
   expect(reads.versions(BEN, id("e1"))).toEqual([
     { at: fromAppleS(820_000_000).toISOString(), text: "See you at 8" },
     { at: fromAppleS(820_000_060).toISOString(), text: "See you at 9" },
-    { at: at(5), text: "See you at 9:30" },
+    { at: fromAppleS(820_000_120).toISOString(), text: "See you at 9:30" },
   ]);
+  expect(imessageEditCountOf(SUMMARY)).toBe(2);
   const [edited2, unsent, edited] = reads.page(BEN, {}, 3);
   expect(edited2).toMatchObject({ deleted: { at: at(8) }, text: "" });
   expect(unsent).toMatchObject({
@@ -256,6 +257,7 @@ test("versions: an edited message gives its earlier texts then its own; an unsen
   expect(reads.versions(BEN, id("u2")).map((v) => v.text)).toEqual([
     "See you at 8",
     "See you at 9",
+    "See you at 9:30",
   ]);
 });
 
