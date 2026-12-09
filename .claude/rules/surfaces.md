@@ -26,6 +26,9 @@ When designing, animating, or refining iOS/macOS SwiftUI interfaces (Liquid Glas
 - Every answer block is its own SwiftUI view drawn with Life's tokens (owner's pick); the app has no A2UI renderer. Swift token discipline is enforced by `scripts/design-system.test.ts`. The legacy `docs/design/system/` HTML mirror is archived for history only.
 - The overlay boundary in the brief is enforced by `scripts/thread-covers.test.ts`, at
   `apps/voice/apps/ios/Life/Root/OutsideThread.swift`.
+- Every copy-pasteable text block on a card (every `text` need unless `copy: false`, and any draft he has to paste
+  himself) gets the native `CopyButton` UI (`NeedRow.Action.copy`, round glass button + 2 s "Copied" capsule) by
+  default — never a plain uncopyable box (owner's ruling, 9 Dec 2026).
 - Use the existing live-proof procedure in the brief for implemented changes; the PR records the actual request,
   log and screenshot comparison, never personal data in the repo.
 
