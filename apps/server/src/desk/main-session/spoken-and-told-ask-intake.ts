@@ -7,7 +7,6 @@ import {
   type AssignmentRow,
   assignmentOf,
   currentAssignmentOf,
-  handedCountOf,
 } from "../../desk-store/desk-read";
 import { ASK_TOLD } from "../../events/events";
 import { askOf, LEDGER, parseLedgerEntry } from "../../memory/memory-files";
@@ -84,8 +83,7 @@ const payloadOf = (a: LedgerEntry, to: string) => ({
 
 /** Whether ask `a` needs nothing more here: told and received, or spoken and its entry answered or deleted. */
 function isSettled(db: Desk["db"], a: LedgerEntry) {
-  // A spoken ask an agent was handed before the main session took them is settled too: never asked again.
-  if (receiptOf(db, a.id) || toldToOf(a)) {
+  if (toldToOf(a)) {
     return Boolean(receiptOf(db, a.id));
   }
   const e = askEntryOf(db, a.id);
@@ -101,7 +99,7 @@ const spokenOf = (a: LedgerEntry) => {
     : {};
 };
 
-/** What he sees on a spoken ask older than `SPOKEN_ASK_FRESH`: never run late, never twice (one from before the main session took them). */
+/** What he sees on a spoken ask older than `SPOKEN_ASK_FRESH`: never run late, never twice. */
 export const TOO_OLD =
   "This was from earlier: say it again if you still want it.";
 /** How old a spoken ask may be, from when he said it, and still start a turn. */
@@ -176,16 +174,7 @@ export async function receiveSpokenAndToldAsks(desk: Desk) {
   const all = [
     ...cursor.waiting.flatMap((id) => askOf(id) ?? []),
     ...rows.flatMap((a) => (a && isSpokenOrToldAsk(a) ? [a] : [])),
-  ].filter((a) => {
-    // A spoken ask queued for an agent before the main session took them, and never handed: taken back, asked here.
-    if (!toldToOf(a)) {
-      db.run(
-        `delete from event where name = ? and event_id = ? and ${handedCountOf("event")} = 0 and consumed_at is null and dropped_at is null`,
-        [ASK_TOLD, a.id]
-      );
-    }
-    return !isSettled(db, a);
-  });
+  ].filter((a) => !isSettled(db, a));
   for (const a of all) {
     if (!toldToOf(a)) {
       askSpoken(desk, a);
