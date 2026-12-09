@@ -86,7 +86,13 @@ const chatNow = (ref: string) =>
         }
       : undefined
   );
-const style = () => Promise.resolve({ digest: "s1", lines: ["short"] });
+const SHORT = {
+  kind: "chat" as const,
+  quotes: [],
+  text: "Short.",
+  writer: "owner" as const,
+};
+const style = () => Promise.resolve({ digest: "s1", lines: [SHORT] });
 const suggestions = (): SuggestionDeps => ({
   ask: () => Promise.resolve(reply),
   cards: () => [],
@@ -562,7 +568,7 @@ test("translate_text writes his words in the chat's language from its style and 
   expect(translated).toHaveLength(1);
   expect(translated[0]).toMatchObject({
     into: "th",
-    style: { lines: ["short"] },
+    style: { lines: [SHORT] },
     text: "I sent it",
   });
   expectWire("translate_text", answer);

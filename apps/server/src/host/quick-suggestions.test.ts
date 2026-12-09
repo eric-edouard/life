@@ -24,6 +24,7 @@ import {
   messagePayloadOf,
 } from "../events/events";
 import {
+  type ChatStyleRead,
   canonicalChatRefOf,
   communicationStylePath,
   STYLE_WANTS,
@@ -202,7 +203,13 @@ test("suggestions-only-when-needed: the pre-check holds before any model call", 
 
 let dir: string;
 let asked: unknown[];
-let style: { digest: string; lines: string[] } | undefined;
+let style: ChatStyleRead | undefined;
+const WARM = {
+  kind: "chat" as const,
+  quotes: [],
+  text: "Short, warm.",
+  writer: "owner" as const,
+};
 let reply: unknown;
 let chat: SuggestionChat;
 
@@ -222,7 +229,7 @@ const deps = (): SuggestionDeps => ({
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "sug-"));
   asked = [];
-  style = { digest: "s1", lines: ["short, warm"] };
+  style = { digest: "s1", lines: [WARM] };
   reply = {
     needed: true,
     suggestions: [
@@ -642,14 +649,7 @@ test("suggestions-only-when-needed: an agent woken for the chat since its first 
 
 test("drafts-always-styled: suggestions and translate_text read the chat's stored style, and wait while it is made", async () => {
   const ref = canonicalChatRefOf(REF);
-  const lines = [
-    {
-      kind: "chat" as const,
-      quotes: [],
-      text: "Short, lowercase.",
-      writer: "owner" as const,
-    },
-  ];
+  const lines = [WARM];
   await Bun.write(
     communicationStylePath(ref),
     JSON.stringify({
