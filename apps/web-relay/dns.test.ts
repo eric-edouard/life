@@ -6,41 +6,64 @@ afterEach(() => {
   globalThis.fetch = real;
 });
 
-/** Porkbun as a list of the calls made, answering each path with `answers[path prefix]`. */
+/** Porkbun as a list of the calls made, answering each path with `answers[its longest matching prefix]`. */
 function fakePorkbun(answers: Record<string, object>) {
   const calls: string[] = [];
   globalThis.fetch = ((url: string) => {
     const path = url.split("/dns/")[1] ?? "";
     calls.push(path);
-    const answer = Object.entries(answers).find(([p]) =>
-      path.startsWith(p)
-    )?.[1];
-    return Promise.resolve(Response.json(answer ?? { status: "ERROR" }));
+    const prefix = Object.keys(answers)
+      .filter((p) => path.startsWith(p))
+      .sort((a, b) => b.length - a.length)[0];
+    return Promise.resolve(
+      Response.json((prefix && answers[prefix]) ?? { status: "ERROR" })
+    );
   }) as typeof fetch;
   return calls;
 }
 
+/** The zone's wildcard addresses, and a name that already has them. */
+const ADDRESSES = {
+  "retrieveByNameType/hostedbyme.app/A/": {
+    records: [{ content: "203.0.113.7", id: 21 }],
+    status: "SUCCESS",
+  },
+  "retrieveByNameType/hostedbyme.app/AAAA/": {
+    records: [{ content: "2001:db8::7", id: 22 }],
+    status: "SUCCESS",
+  },
+};
+const ADDRESS_READS = [
+  "retrieveByNameType/hostedbyme.app/A/*",
+  "retrieveByNameType/hostedbyme.app/A/sam",
+  "retrieveByNameType/hostedbyme.app/AAAA/*",
+  "retrieveByNameType/hostedbyme.app/AAAA/sam",
+];
+
 test("a name's new CAA record is written before its old one goes, so it never has none", async () => {
   const calls = fakePorkbun({
+    ...ADDRESSES,
     create: { id: 9, status: "SUCCESS" },
     delete: { status: "SUCCESS" },
-    retrieveByNameType: {
+    "retrieveByNameType/hostedbyme.app/CAA/": {
       records: [{ content: "old", id: 3 }],
       status: "SUCCESS",
     },
   });
-  await porkbunDns("k", "s").setCaa("sam", CAA_NONE);
+  await porkbunDns("k", "s").setNameRecords("sam", CAA_NONE);
   expect(calls).toEqual([
     "retrieveByNameType/hostedbyme.app/CAA/sam",
     "create/hostedbyme.app",
     "delete/hostedbyme.app/3",
+    ...ADDRESS_READS,
   ]);
 });
 
 test("a retry finds its record already written: no second create, only the old one goes", async () => {
   const calls = fakePorkbun({
+    ...ADDRESSES,
     delete: { status: "SUCCESS" },
-    retrieveByNameType: {
+    "retrieveByNameType/hostedbyme.app/CAA/": {
       records: [
         { content: "old", id: 3 },
         { content: CAA_NONE, id: "9" },
@@ -48,26 +71,83 @@ test("a retry finds its record already written: no second create, only the old o
       status: "SUCCESS",
     },
   });
-  await porkbunDns("k", "s").setCaa("sam", CAA_NONE);
+  await porkbunDns("k", "s").setNameRecords("sam", CAA_NONE);
   expect(calls).toEqual([
     "retrieveByNameType/hostedbyme.app/CAA/sam",
     "delete/hostedbyme.app/3",
+    ...ADDRESS_READS,
   ]);
 });
 
 test("a failed create touches nothing else", async () => {
   const calls = fakePorkbun({
     create: { status: "ERROR" },
-    retrieveByNameType: {
+    "retrieveByNameType/hostedbyme.app/CAA/": {
       records: [{ content: "old", id: 3 }],
       status: "SUCCESS",
     },
   });
-  await expect(porkbunDns("k", "s").setCaa("sam", CAA_NONE)).rejects.toThrow(
-    "Porkbun create"
-  );
+  await expect(
+    porkbunDns("k", "s").setNameRecords("sam", CAA_NONE)
+  ).rejects.toThrow("Porkbun create");
   expect(calls).toEqual([
     "retrieveByNameType/hostedbyme.app/CAA/sam",
     "create/hostedbyme.app",
   ]);
+});
+
+// Regression case: relay-name-addresses (a name with its own CAA record no longer matched the wildcard's A and AAAA,
+// so Let's Encrypt found no address for it).
+test("a name gets the wildcard's addresses beside its CAA record, and loses any other", async () => {
+  const bodies: Record<string, string>[] = [];
+  const calls = fakePorkbun({
+    create: { id: 40, status: "SUCCESS" },
+    delete: { status: "SUCCESS" },
+    "retrieveByNameType/hostedbyme.app/A/*":
+      ADDRESSES["retrieveByNameType/hostedbyme.app/A/"],
+    "retrieveByNameType/hostedbyme.app/A/sam": {
+      records: [{ content: "198.51.100.1", id: 31 }],
+      status: "SUCCESS",
+    },
+    "retrieveByNameType/hostedbyme.app/AAAA/*":
+      ADDRESSES["retrieveByNameType/hostedbyme.app/AAAA/"],
+    "retrieveByNameType/hostedbyme.app/AAAA/sam": { status: "SUCCESS" },
+    "retrieveByNameType/hostedbyme.app/CAA/": {
+      records: [{ content: CAA_NONE, id: 9 }],
+      status: "SUCCESS",
+    },
+  });
+  const fake = globalThis.fetch;
+  globalThis.fetch = ((url: string, init?: RequestInit) => {
+    bodies.push(JSON.parse(`${init?.body ?? "{}"}`));
+    return fake(url, init);
+  }) as typeof fetch;
+  await porkbunDns("k", "s").setNameRecords("sam", CAA_NONE);
+  expect(calls.filter((c) => !c.startsWith("retrieve"))).toEqual([
+    "create/hostedbyme.app",
+    "delete/hostedbyme.app/31",
+    "create/hostedbyme.app",
+  ]);
+  expect(
+    bodies
+      .filter((b) => b.type)
+      .map(({ content, name, type }) => ({ content, name, type }))
+  ).toEqual([
+    { content: "203.0.113.7", name: "sam", type: "A" },
+    { content: "2001:db8::7", name: "sam", type: "AAAA" },
+  ]);
+});
+
+test("with no wildcard address in the zone, nothing of the name's is deleted", async () => {
+  const calls = fakePorkbun({
+    "retrieveByNameType/hostedbyme.app/A/*": { status: "SUCCESS" },
+    "retrieveByNameType/hostedbyme.app/CAA/": {
+      records: [{ content: CAA_NONE, id: 9 }],
+      status: "SUCCESS",
+    },
+  });
+  await expect(
+    porkbunDns("k", "s").setNameRecords("sam", CAA_NONE)
+  ).rejects.toThrow("no wildcard A record");
+  expect(calls.some((c) => c.startsWith("delete"))).toBe(false);
 });

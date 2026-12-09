@@ -2,12 +2,13 @@ import { resolveTxt } from "node:dns/promises";
 import { DOMAIN } from "./names";
 
 // The relay's DNS: one CAA record per name, so only the Mac's own ACME account can get a certificate for it, over
-// HTTP-01 (RFC 8657); and the TXT record that proves a user's own domain. The Porkbun key lives on the relay's machine
+// HTTP-01 (RFC 8657), beside a copy of the wildcard's A and AAAA records (a name with a record of its own no longer
+// matches the wildcard, RFC 4592); and the TXT record that proves a user's own domain. The Porkbun key lives on the relay's machine
 // only (a Fly secret), never on a Mac.
 
 export interface Dns {
-  /** Writes `name`'s one CAA record: `caaOf` an account, or `CAA_NONE` for a retired name. */
-  setCaa: (name: string, record: string) => Promise<void>;
+  /** Writes `name`'s one CAA record (`caaOf` an account, or `CAA_NONE` for a retired name), then its address records. */
+  setNameRecords: (name: string, record: string) => Promise<void>;
   txt: (host: string) => Promise<string[]>;
 }
 
@@ -47,9 +48,9 @@ export function porkbunDns(apikey: string, secretapikey: string): Dns {
   return {
     // The new record first, then the name's others: never a moment with no record of its own, when the zone's
     // (Let's Encrypt, any account) would apply. A failed create leaves the old record as it was.
-    async setCaa(name, record) {
-      const named = `retrieveByNameType/${DOMAIN}/CAA/${name}`;
-      const before = (await call(named)).records ?? [];
+    async setNameRecords(name, record) {
+      const before =
+        (await call(`retrieveByNameType/${DOMAIN}/CAA/${name}`)).records ?? [];
       // A retry after a failed delete finds its record already there: no second create.
       const kept = before.find((r) => r.content === record)?.id;
       const id =
@@ -65,6 +66,34 @@ export function porkbunDns(apikey: string, secretapikey: string): Dns {
       for (const old of before.filter((r) => String(r.id) !== String(id))) {
         // biome-ignore lint/performance/noAwaitInLoops: one name holds one or two records
         await call(`delete/${DOMAIN}/${old.id}`);
+      }
+      // The wildcard's addresses, copied: the relay's IPs live in one place, the zone's `*` records.
+      for (const type of ["A", "AAAA"]) {
+        // biome-ignore lint/performance/noAwaitInLoops: two types, in order
+        const zone = (await call(`retrieveByNameType/${DOMAIN}/${type}/*`))
+          .records;
+        if (!zone?.length) {
+          throw new Error(`Porkbun: no wildcard ${type} record to copy`);
+        }
+        const own =
+          (await call(`retrieveByNameType/${DOMAIN}/${type}/${name}`))
+            .records ?? [];
+        const wanted = zone.map((r) => r.content);
+        for (const content of wanted.filter(
+          (c) => !own.some((r) => r.content === c)
+        )) {
+          // biome-ignore lint/performance/noAwaitInLoops: one address per type
+          await call(`create/${DOMAIN}`, {
+            content: `${content}`,
+            name,
+            ttl: "600",
+            type,
+          });
+        }
+        for (const old of own.filter((r) => !wanted.includes(r.content))) {
+          // biome-ignore lint/performance/noAwaitInLoops: one address per type
+          await call(`delete/${DOMAIN}/${old.id}`);
+        }
       }
     },
     txt: async (host) =>

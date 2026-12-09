@@ -18,5 +18,5 @@ store.retire(name);
 await porkbunDns(
   process.env.PORKBUN_API_KEY ?? "",
   process.env.PORKBUN_SECRET_API_KEY ?? ""
-).setCaa(name, CAA_NONE);
+).setNameRecords(name, CAA_NONE);
 console.log(`retired ${name}`);
