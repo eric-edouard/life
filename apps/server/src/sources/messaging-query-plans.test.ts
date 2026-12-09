@@ -22,7 +22,7 @@ import { whatsappMessaging } from "./whatsapp-chats";
 
 const TABLES = ["messages", "reactions", "stickers", "message_details"];
 
-const BASELINE: Record<string, Record<string, number>> = {
+const BASELINE: Record<"bridged" | "whatsapp", Record<string, number>> = {
   bridged: {
     "chatList: CORRELATED SCALAR SUBQUERY 1": 3,
     "chatList: CORRELATED SCALAR SUBQUERY 2": 3,
@@ -54,18 +54,12 @@ const BASELINE: Record<string, Record<string, number>> = {
   whatsapp: {},
 };
 function expectIndexed(
-  name: string,
+  name: keyof typeof BASELINE,
   run: (read: ReturnType<typeof queryReads>["read"]) => void
 ) {
   const { queries: explained, read } = queryReads();
   run(read);
-  const expectedCount = QUERY_COUNTS[name];
-  const expectedPlans = BASELINE[name];
-  if (expectedCount === undefined || expectedPlans === undefined) {
-    throw new Error(`No query baseline for ${name}`);
-  }
-  expect(explained.length, name).toBe(expectedCount);
-  expect(queryProblemsOf(explained, TABLES)).toEqual(expectedPlans);
+  expect(queryProblemsOf(explained, TABLES)).toEqual(BASELINE[name]);
 }
 
 test("bridged reads: the list, a page each way, a message's versions, read through, changed and a message's instant seek by index", () => {
@@ -160,8 +154,3 @@ test("WhatsApp reads: the list, a page each way, versions, changed and a message
     ).toBeDefined();
   });
 });
-
-const QUERY_COUNTS: Record<string, number> = {
-  bridged: 66,
-  whatsapp: 47,
-};

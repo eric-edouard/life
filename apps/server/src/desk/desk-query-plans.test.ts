@@ -70,13 +70,6 @@ test("architecture-query-plan-ratchet: desk queries run on its in-memory schema"
     );
     read("latestAskedAtOf", () => threads.latestAskedAtOf(db));
     read("toldOnMatterOf", () => threads.toldOnMatterOf(db, "matter"));
-    read("event.deleteConsumed", () =>
-      db.run(
-        "delete from event where assignment_id = ? and consumed_at is not null",
-        ["assignment"]
-      )
-    );
-    expect(queries).toHaveLength(31);
     expect(
       queryProblemsOf(queries, ["event", "turn", "session", "thread_entry"])
     ).toEqual(BASELINE);

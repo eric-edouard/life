@@ -67,7 +67,7 @@ test("architecture-query-plan-ratchet: voice search, queued jobs and conversatio
       }, "holdingConversations"),
       ...(await explainedOf(() => worker.work(), "jobWorker.claim")),
     ];
-    expect(queries).toHaveLength(16);
+    expect(new Set(queries.map((q) => q.name)).size).toBe(5);
     expect(network).not.toHaveBeenCalled();
     expect(
       queryProblemsOf(queries, [

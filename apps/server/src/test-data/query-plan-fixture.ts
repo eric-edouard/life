@@ -110,18 +110,20 @@ const CORRELATED = /CORRELATED (?:SCALAR|LIST) SUBQUERY/i;
 const SCAN = /^SCAN (?:TABLE )?["`[]?(\w+)/i;
 const INDEXED = /USING (?:COVERING )?INDEX|VIRTUAL TABLE INDEX/i;
 
-/** Name each parameterized reader while retaining its result (for a page's cursor, for example). */
+/** Name each parameterized reader while retaining its result (for a page's cursor, for example). A read that explains nothing throws. */
 export function queryReads() {
   const queries: ExplainedQuery[] = [];
   return {
     queries,
     read<T>(name: string, run: () => T): T {
       let result: T | undefined;
-      queries.push(
-        ...explainedOf(() => {
-          result = run();
-        }, name)
-      );
+      const explained = explainedOf(() => {
+        result = run();
+      }, name);
+      if (explained.length === 0) {
+        throw new Error(`${name} explained no statement`);
+      }
+      queries.push(...explained);
       return result as T;
     },
   };

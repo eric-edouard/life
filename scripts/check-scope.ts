@@ -43,7 +43,7 @@ export const DESIGN_TESTS = [
   "./scripts/retiring.test.ts",
 ];
 
-/** Fast whole-repo static scanners (read files from disk rather than importing them). */
+/** Gates every code push runs: fast whole-repo static scanners and the query-plan fixtures. */
 export const STATIC_TESTS = [
   "./scripts/setup-pages.test.ts",
   "./scripts/settings-complete.test.ts",
