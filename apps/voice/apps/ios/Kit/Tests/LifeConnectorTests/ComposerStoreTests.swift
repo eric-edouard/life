@@ -60,3 +60,33 @@ private typealias Store = ComposerStore<String>
             .init(text: "À tout à l'heure", translation: "See you in a bit"),
         ])
 }
+
+/// `AskField` clears his words and attachments on an owner change unless it is a loading overlay resolving on the same
+/// presentation, and drops a late upload on the same rule; Send stays muted until the overlay resolves.
+@Test func aLoadingOverlayOwnerKeepsWordsOnlyWhenItResolves() {
+    let one = UUID()
+    let two = UUID()
+    // A loading .ask clears on change to another presentation, keeps words when resolving on its own.
+    #expect(ComposerOwner.ask(one, ref: nil).resolvedInto(.ask(one, ref: "obs_1")))
+    #expect(!ComposerOwner.ask(one, ref: nil).resolvedInto(.ask(two, ref: "obs_1")))
+    #expect(!ComposerOwner.ask(one, ref: "obs_1").resolvedInto(.ask(one, ref: "obs_2")))
+    #expect(!ComposerOwner.ask(one, ref: nil).resolvedInto(.thread))
+    #expect(ComposerOwner.matter(one, resolved: false).resolvedInto(.matter(one, resolved: true)))
+    #expect(!ComposerOwner.matter(one, resolved: true).resolvedInto(.matter(one, resolved: false)))
+    #expect(ComposerOwner.profile(one, resolved: false).resolvedInto(.profile(one, resolved: true)))
+    #expect(!ComposerOwner.profile(one, resolved: false).resolvedInto(.profile(two, resolved: true)))
+    #expect(!ComposerOwner.matter(one, resolved: false).resolvedInto(.profile(one, resolved: true)))
+    // A chat never resolves into or out of anything.
+    #expect(!ComposerOwner.chat(mira).resolvedInto(.chat(mira)))
+    #expect(!ComposerOwner.chat(mira).resolvedInto(.chat(ben)))
+    #expect(!ComposerOwner.ask(one, ref: nil).resolvedInto(.chat(mira)))
+    #expect(!ComposerOwner.chat(mira).resolvedInto(.ask(one, ref: "obs_1")))
+
+    // Send: muted while an overlay loads; a chat can always send.
+    #expect(!ComposerOwner.ask(one, ref: nil).canSend)
+    #expect(!ComposerOwner.matter(one, resolved: false).canSend)
+    #expect(!ComposerOwner.profile(one, resolved: false).canSend)
+    #expect(ComposerOwner.ask(one, ref: "obs_1").canSend)
+    #expect(ComposerOwner.matter(one, resolved: true).canSend && ComposerOwner.profile(one, resolved: true).canSend)
+    #expect(ComposerOwner.chat(mira).canSend && ComposerOwner.chat(ben).canSend && ComposerOwner.thread.canSend)
+}
