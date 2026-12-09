@@ -9,7 +9,6 @@ import { NO_DELETIONS } from "../deletions";
 import { recordMatterControl } from "./matter-controls";
 import {
   appendMatterEvent,
-  displayStatusOf,
   projectMatterEvents,
   projectMatterLog,
   uncarriedOpenMattersOf,
@@ -401,8 +400,7 @@ test("matter-event-ending-watch-needs-ending-filter: Life cites a ref, only his 
   }
 });
 
-test("display status and the open-matter invariant come from the matter's own events", () => {
-  const now = new Date("2026-12-10T00:00:00Z");
+test("the open-matter invariant comes from the matter's own events", () => {
   const bare = fold([opened()]).m;
   const waiting = fold([
     opened(),
@@ -423,40 +421,10 @@ test("display status and the open-matter invariant come from the matter's own ev
   if (!(bare && waiting && stuck && closing)) {
     throw new Error("expected four matters");
   }
-  const today = "2026-12-10";
-  expect(displayStatusOf(bare, now, today)).toBe("moving");
-  expect(
-    displayStatusOf(bare, new Date("2026-12-30T00:00:00Z"), "2026-12-30")
-  ).toBe("dormant");
-  expect(displayStatusOf(waiting, now, today)).toBe("waiting");
-  expect(displayStatusOf(stuck, now, today)).toBe("stuck");
-  expect(displayStatusOf(closing, now, today)).toBe("closing");
-
   expect(uncarriedOpenMattersOf([bare, waiting, closing], () => false)).toEqual(
     [bare]
   );
   expect(uncarriedOpenMattersOf([bare], (id) => id === ID)).toEqual([]);
-});
-
-test("matter-event-due-on-local-day: a step he owes is late from his local day after its due, not UTC's", () => {
-  const owed = fold([
-    opened(),
-    ev({
-      at: "2026-12-01T10:00:00Z",
-      by: "owner",
-      due: "2026-12-09",
-      kind: "step",
-      owes: "owner",
-      text: "Send the landlord the inventory",
-    }),
-  ]).m;
-  if (!owed) {
-    throw new Error("expected a matter");
-  }
-  // 00:30 on 10 Dec in UTC+7 (his day, `dayNow`) is still 9 Dec in UTC: late by his day.
-  const now = new Date("2026-12-09T17:30:00Z");
-  expect(displayStatusOf(owed, now, "2026-12-10")).toBe("stuck");
-  expect(displayStatusOf(owed, now, "2026-12-09")).toBe("moving");
 });
 
 const dirs: string[] = [];

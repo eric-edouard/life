@@ -3,6 +3,7 @@ import type { Episode } from "../records/episode";
 import type { Correction } from "../records/observation";
 import type { MemoryLabel, Unit, Verdict } from "../records/unit";
 import { ledger, madeBy, unit, verdict } from "../test-data/record-fixtures";
+import { parseDay } from "./episode-reply";
 import {
   agreement,
   chatAreas,
@@ -12,7 +13,6 @@ import {
   earlierFor,
   fresh,
   heldDaysOf,
-  parseDay,
   unread,
 } from "./episodes";
 import { daysOf, episodesNow, isRereadSince, rereadAt } from "./memory-files";
@@ -119,14 +119,17 @@ test("a day's reply is checked: verdicts and episodes for its own units only, pe
   const marked = unit({ id: U3, marked: ["j:1@a"] });
   const weighed = (importance: number) =>
     parseDay(
-      { verdicts: [{ ...v, id: U3, importance }] },
+      { episodes: [], verdicts: [{ ...v, id: U3, importance }] },
       { ...ctx, units: new Map([[U3, marked]]) }
     ).verdicts.map((x) => x.importance);
   expect(weighed(0)).toEqual([2]);
   expect(weighed(3)).toEqual([3]);
   // Case nothing-is-zero: a verdict of nothing weighs 0, whatever the model said.
   expect(
-    parseDay({ verdicts: [{ ...v, id: U1, type: "nothing" }] }, ctx).verdicts
+    parseDay(
+      { episodes: [], verdicts: [{ ...v, id: U1, type: "nothing" }] },
+      ctx
+    ).verdicts
   ).toEqual([expect.objectContaining({ importance: 0, type: "nothing" })]);
   expect(day.invalid).toBe(3);
   expect(day.episodes).toHaveLength(3);
@@ -213,6 +216,7 @@ test("a day's reply is checked: verdicts and episodes for its own units only, pe
   // 29 Oct: the model put the recording kind in `type` for 198 of a day's 370 units; each is kept, read as nothing.
   const kindAsType = parseDay(
     {
+      episodes: [],
       verdicts: [
         {
           ...v,

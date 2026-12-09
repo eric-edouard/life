@@ -12,7 +12,7 @@ import { unsupportedNumbersOf } from "../quote-check";
 import { isDerivedRefOf } from "../refs";
 import { type FreshRead, isRawReadOf } from "./matter-support";
 
-// A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen, the display status and the
+// A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen and the
 // open-matter invariant, all pure; the matter log (`memory/matter-log.jsonl`), its writers and its read. The log is the
 // matters' one live store (#2443, E2b-2); `matter-versions.jsonl` is read-only history, read by the migration alone.
 
@@ -342,49 +342,8 @@ export function projectMatterEvents(
   return { matters: [...byId.values()], refused };
 }
 
-/** What a matter shows, worked out from its own events: never stored. */
-export type MatterDisplayStatus =
-  | "moving"
-  | "stuck"
-  | "waiting"
-  | "dormant"
-  | "closing"
-  | "closed";
-
-/** How long an open matter with no event of its own reads `dormant`. */
-const DORMANT_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
-
 /** A step still owed: not ended, nor ended on an unconfirmed clue. */
 const isOwed = (s: MatterNowStep) => !(s.ending || s.isClosing);
-
-/**
- * `m`'s display status at `now`, `today` his local calendar day (`dayNow`): `closing` or `closed` by its lifecycle;
- * `stuck` once its watch's `until` passed (an instant) or a step he owes is due before today (a day); `waiting` on its
- * watch while Life owes no step; `dormant` after `DORMANT_AFTER_MS` with no event; else `moving`. Pure.
- */
-export function displayStatusOf(
-  m: MatterNow,
-  now: Date,
-  today: string
-): MatterDisplayStatus {
-  if (m.lifecycle !== "open") {
-    return m.lifecycle;
-  }
-  const owed = m.steps.filter(isOwed);
-  if (
-    (m.watch?.until !== undefined &&
-      Date.parse(m.watch.until) <= now.getTime()) ||
-    owed.some((s) => s.owes === "owner" && s.due !== undefined && s.due < today)
-  ) {
-    return "stuck";
-  }
-  if (m.watch && !owed.some((s) => s.owes === "life")) {
-    return "waiting";
-  }
-  return now.getTime() - Date.parse(m.lastEventAt) > DORMANT_AFTER_MS
-    ? "dormant"
-    : "moving";
-}
 
 /**
  * The open matters breaking the invariant: each must carry a watch, a step he owes, or a live worker lease

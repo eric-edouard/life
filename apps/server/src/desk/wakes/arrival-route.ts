@@ -280,8 +280,10 @@ function loadArrivalNews(
   const out: Matter[] = [];
   const items: { facts: ArrivalFacts; matter: Matter }[] = [];
   for (const m of offerable) {
+    const facts = matterArrivalFactsOf(m, unitList, refOf);
     if (
       isOut({
+        chats: facts?.chat ? [facts.chat] : [],
         id: m.id,
         owedTo: [],
         projects: m.projects,
@@ -292,7 +294,6 @@ function loadArrivalNews(
       out.push(m);
       continue;
     }
-    const facts = matterArrivalFactsOf(m, unitList, refOf);
     if (facts) {
       items.push({ facts, matter: m });
     }

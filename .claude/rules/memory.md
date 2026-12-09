@@ -28,7 +28,8 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   retired; only the replay's past step reads the first three, `scripts/replay-matters-migrate.ts`, deleted once the
   replay window starts after 4 Dec 2026.)
 - `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvent` (`memory/matters/matter-events.ts`), his
-  controls (`recordMatterControl`), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
+  controls (`recordMatterControl`), the step endings of ended records (`endStepsOnRecords`, from the to-do ledger's
+  writers and `recordHisCorrection`; never a close: that is the night's `closeRetiredMatters`), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
   sweep, an offer mark), which write a version as the narrow events that bring the log's matter to it
   (`appendMatterAsEvents`, `matter-carry.ts`) and drop a stale one (its `rev`, the log's revision, moved since it was
   read) so his controls always win; single-line synchronous appends of narrow `MatterEvent`s, read by

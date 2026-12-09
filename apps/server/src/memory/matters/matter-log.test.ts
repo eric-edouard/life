@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Matter } from "../../records/matter-version";
 import { type HoldsDeleted, NO_DELETIONS } from "../deletions";
 import { appendMatterAsEvents } from "./matter-carry";
-import { recordMatterControl } from "./matter-controls";
+import { endStepsOnRecords, recordMatterControl } from "./matter-controls";
 import {
   appendMatterEvent,
   matterEventsReachedOf,
@@ -284,4 +284,55 @@ test("matter-log-carry: a version of a matter the log holds carries in as narrow
   const lines = readFileSync(opts.file, "utf8").split("\n").length;
   carry({ ...legacy, rev: 3 });
   expect(readFileSync(opts.file, "utf8").split("\n").length).toBe(lines);
+});
+
+// Regression step-ending-written-same-minute (audit 9 Dec 2026, Matters 3): a ticked to-do item or his `outdated` ended
+// its matter's step in the log only at night, so the open-matter index read the step owed for up to a day.
+test("step-ending-written-same-minute: an item's ending writes code's step_ended citing it; his ending is left alone; no close", () => {
+  const { dir, opts } = openedLog();
+  const index = join(dir, "matter-index.json");
+  const ITEM = "entry_000000000b01";
+  const OTHER = "entry_000000000b02";
+  const at = "2026-12-02T10:00:00Z";
+  for (const ref of [ITEM, OTHER]) {
+    appendMatterEvent(
+      { ...step(at, ref, `Item ${ref}`), by: "code", refs: [{ at, ref }] },
+      opts
+    );
+  }
+  const stepOf = (ref: string) =>
+    projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0]?.steps.find(
+      (s) => s.refs[0]?.ref === ref
+    );
+  const other = stepOf(OTHER)?.id as string;
+  appendMatterEvent(
+    {
+      at,
+      by: "owner",
+      ending: "dropped",
+      kind: "step_ended",
+      matterId: ID,
+      refs: [],
+      step: other,
+    },
+    opts
+  );
+  const ended = [ITEM, OTHER].map((ref) => ({ at, dropped: false, ref }));
+  expect(
+    endStepsOnRecords(ended, { by: "code", file: opts.file, index })
+  ).toEqual([ID]);
+  expect(stepOf(ITEM)).toMatchObject({ endedBy: "code", ending: "done" });
+  expect(stepOf(OTHER)).toMatchObject({ endedBy: "owner", ending: "dropped" });
+  expect(readMatterLog(opts.file).at(-1)).toMatchObject({
+    by: "code",
+    kind: "step_ended",
+    refs: [{ at, ref: ITEM }],
+  });
+  // Every step ended, still open: the close is the night's (`closeRetiredMatters`).
+  expect(
+    projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0]?.lifecycle
+  ).toBe("open");
+  expect(
+    endStepsOnRecords(ended, { by: "code", file: opts.file, index })
+  ).toEqual([]);
 });

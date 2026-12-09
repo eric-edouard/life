@@ -418,6 +418,34 @@ test("an arrival about someone under his out mode wakes no worker and is marked 
   ).toEqual(["offered"]);
 });
 
+// Regression case: out-mode-arrival-chat-key (#2303): his out mode on a chat (`channel:<chat key>`, as `matter-catch.ts`
+// scopes one) was checked without the arrival's chat key, so a matter arriving in that chat still woke its worker.
+test("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes no worker and is marked offered", async () => {
+  const s = setup();
+  const worker = await s.waiting();
+  const id = "matter_00000000c402";
+  const asg = openAssignment(s.desk, worker, { matter: id, openedBy: "desk" });
+  advance(5 * MIN);
+  recordInstruction({
+    effect: "out",
+    said: "Leave the chat with Ana to my other assistant",
+    scope: "channel:ana-chat",
+    text: "Life does nothing unasked in the chat with Ana.",
+  });
+  const arrivals = arrivalsOf(
+    [["whatsapp|whatsapp:12", ["person:ana"], clock().toISOString(), id]],
+    [{ ...unitOf(), key: "ana-chat" }]
+  );
+  await pollMatterWakes(s.desk, readPeopleOnce(), {
+    ...arrivals,
+    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE),
+  });
+  expect(queuedEvents(s.desk.db, asg)).toEqual([]);
+  expect(
+    readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state)
+  ).toEqual(["offered"]);
+});
+
 // Regression case: out-mode-pauses-handed-out-wakes
 test("out-mode-pauses-handed-out-wakes: under his out mode a handed-out assignment wakes only on his words; one he started still wakes (#2302)", () => {
   const s = setup();
