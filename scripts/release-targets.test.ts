@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 // tools/release-targets.zsh, release-main.sh's pure parts. One zsh call per group, each with a time limit (#1790).
+// The relay group loops every image file through zsh: pure CPU, no race, but past 15 s at load 120 (9 Dec).
+const ZSH_LIMIT_MS = 60_000;
 const zsh = (script: string, stdin: string, ...args: string[]) =>
   Bun.spawnSync(
     [
@@ -11,7 +13,7 @@ const zsh = (script: string, stdin: string, ...args: string[]) =>
       "zsh",
       ...args,
     ],
-    { stdin: Buffer.from(stdin), timeout: 15_000 }
+    { stdin: Buffer.from(stdin), timeout: ZSH_LIMIT_MS }
   ).stdout.toString();
 
 /** Each path's targets, "path: mac relay", as release-main.sh decides them under `dockerignore`. */
@@ -33,31 +35,35 @@ const LEAVES = DOCKERIGNORE.split("\n")
 
 // Regression case: release-targets-follow-dockerignore (#2699). The relay's file list was a hand copy of .dockerignore:
 // a path it missed skipped the relay's release without a word.
-test("release-targets-follow-dockerignore: the relay releases on each file its image holds, and only those", () => {
-  expect(LEAVES.length).toBeGreaterThan(0);
-  const relay = (paths: string[], dockerignore = DOCKERIGNORE) =>
-    targetsOf(paths, dockerignore).map((l) => l.endsWith(" relay"));
-  expect(
-    relay([
-      ...LEAVES,
-      ".dockerignore",
-      "apps/voice/apps/server/push-relay/fly.toml",
-    ])
-  ).toEqual(Array.from({ length: LEAVES.length + 2 }, () => true));
-  expect(
-    relay([
-      "apps/voice/apps/server/src/made-up.ts",
-      "apps/server/src/core/clockx.ts",
-    ])
-  ).toEqual([false, false]);
-  // A leaf a PR adds releases the relay from that PR on.
-  expect(
-    relay(
-      ["apps/server/src/core/made-up.ts"],
-      `${DOCKERIGNORE}\n!apps/server/src/core/made-up.ts\n`
-    )
-  ).toEqual([true]);
-});
+test(
+  "release-targets-follow-dockerignore: the relay releases on each file its image holds, and only those",
+  () => {
+    expect(LEAVES.length).toBeGreaterThan(0);
+    const relay = (paths: string[], dockerignore = DOCKERIGNORE) =>
+      targetsOf(paths, dockerignore).map((l) => l.endsWith(" relay"));
+    expect(
+      relay([
+        ...LEAVES,
+        ".dockerignore",
+        "apps/voice/apps/server/push-relay/fly.toml",
+      ])
+    ).toEqual(Array.from({ length: LEAVES.length + 2 }, () => true));
+    expect(
+      relay([
+        "apps/voice/apps/server/src/made-up.ts",
+        "apps/server/src/core/clockx.ts",
+      ])
+    ).toEqual([false, false]);
+    // A leaf a PR adds releases the relay from that PR on.
+    expect(
+      relay(
+        ["apps/server/src/core/made-up.ts"],
+        `${DOCKERIGNORE}\n!apps/server/src/core/made-up.ts\n`
+      )
+    ).toEqual([true]);
+  },
+  ZSH_LIMIT_MS
+);
 
 test("each target releases on its own paths; docs and tools release nothing", () => {
   expect(
