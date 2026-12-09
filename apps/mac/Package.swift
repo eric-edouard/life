@@ -18,11 +18,11 @@ let package = Package(
       name: "LifeApp", dependencies: ["Sparkle", "LifeAppWire", "LifeAppCore"], path: "Sources/LifeApp",
       linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
     // What the app decodes from the helper and the gateway (Foundation only), tested against the fixtures the server's
-    // tests write (`apps/voice/fixtures/wire/life/`).
+    // tests write (`apps/voice/fixtures/wire/life/`). LifeAppCore builds on it.
     .target(name: "LifeAppWire", path: "Sources/LifeAppWire"),
     .testTarget(name: "LifeAppWireTests", dependencies: ["LifeAppWire"], path: "Tests/LifeAppWireTests"),
-    // The app's rules without its windows: setup's step order, language mode and phone check, the network sign-in's
-    // driver and its web view's policy, and the pills' wrapping (SwiftUI only for `Layout`). Tested without the app.
+    // The app's rules without its windows, pure rules plus the sign-in driver (SwiftUI only for `Layout`): setup's step
+    // order, language mode and phone check, the network sign-in and its web view's policy, the pills' wrapping.
     .target(name: "LifeAppCore", dependencies: ["LifeAppWire"], path: "Sources/LifeAppCore"),
     .testTarget(name: "LifeAppCoreTests", dependencies: ["LifeAppCore"], path: "Tests/LifeAppCoreTests"),
     // A one-shot command: its top-level state is single-threaded.
