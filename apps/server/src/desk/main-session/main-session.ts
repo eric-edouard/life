@@ -400,7 +400,8 @@ async function settleAnswerOf(
   end: RunEnd,
   heard: ReturnType<typeof hearAnswer>,
   state: TurnState,
-  entry: number
+  entry: number,
+  isOwnFailure = false
 ): Promise<{ answer: MainSessionAnswer; write: (txDb: Desk["db"]) => void }> {
   const failed = (why: string) => ({
     answer: { entry, kind: "error", what: why } as const,
@@ -408,9 +409,19 @@ async function settleAnswerOf(
   });
   if (!end.ok) {
     // A run his Stop cancelled ends with his Stop's line.
-    return failed(
-      end.why === "cancelled" ? STOPPED : (end.why ?? "the session failed")
-    );
+    if (end.why === "cancelled") {
+      return failed(STOPPED);
+    }
+    // Life's own failure (before the launch, or inside the desk) or one with no reason: he sees the plain line, the log the reason.
+    if (isOwnFailure || !end.why) {
+      log("desk.turn", {
+        ok: false,
+        what: "main.failed",
+        why: end.why ?? "no reason",
+      });
+      return failed(COULD_NOT_START);
+    }
+    return failed(end.why);
   }
   const text = await heard.text();
   if (!(text || heard.reaction)) {
@@ -550,8 +561,14 @@ async function answerNow(
           db.run("update agent set brief = ? where id = ?", [brief, a.id]);
         }
       },
-      prepareSettleInTx: async (end) => {
-        const settled = await settleAnswerOf(end, heard, state, entry);
+      prepareSettleInTx: async (end, _turn, isOwnFailure) => {
+        const settled = await settleAnswerOf(
+          end,
+          heard,
+          state,
+          entry,
+          isOwnFailure
+        );
         answerResult = settled.answer;
         return settled.write;
       },
@@ -568,7 +585,15 @@ async function answerNow(
             "Life's main session is busy or closed: send your words again."
           );
     }
-    return answerResult ?? failed("the session failed");
+    if (answerResult) {
+      return answerResult;
+    }
+    log("desk.turn", {
+      ok: false,
+      what: "main.failed",
+      why: `no answer settled (${result.kind})`,
+    });
+    return failed(COULD_NOT_START);
   } finally {
     if (claimedTurn !== undefined) {
       turnsIn(db).delete(claimedTurn);

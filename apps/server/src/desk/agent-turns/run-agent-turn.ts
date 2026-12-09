@@ -196,10 +196,14 @@ export interface RunAgentTurnOptions {
   move?: string | null;
   /** Called immediately after `dispatch` returns `{ kind: "launched" }`. */
   onDispatched?: (turn: number, ref?: string) => void;
-  /** Optional `settleInTx` builder for synchronous settlement (e.g. writing `thread_entry` answer/error atomically). */
+  /**
+   * Optional `settleInTx` builder for synchronous settlement (e.g. writing `thread_entry` answer/error atomically);
+   * `isOwnFailure` when the end is Life's own failure (dispatch or its follow-up threw), not the runtime's.
+   */
   prepareSettleInTx?: (
     end: RunEnd,
-    turn: number
+    turn: number,
+    isOwnFailure?: boolean
   ) => Promise<
     ((db: Desk["db"], t: TurnRow, outcome: TurnOutcome) => void) | undefined
   >;
@@ -384,7 +388,7 @@ export async function runAgentTurn(
       });
     }
     const end: RunEnd = { ok: false, why: errorOf(error).error };
-    const settleInTx = await options.prepareSettleInTx?.(end, turn);
+    const settleInTx = await options.prepareSettleInTx?.(end, turn, true);
     await settleAgentTurn(desk, turn, end, { settleInTx });
     return { end, kind: "settled", turn };
   } finally {

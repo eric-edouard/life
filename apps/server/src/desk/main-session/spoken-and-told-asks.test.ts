@@ -401,6 +401,36 @@ test("plain-failure-line: an ask Life fails on for a reason of its own ends with
   }
 });
 
+test("plain-failure-line: a launch that throws ends with the plain line; the raw reason goes only to the log", async () => {
+  const d = deskOf();
+  const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+  const talk = spyOn(d.s.fake.runtime, "talk").mockRejectedValue(
+    new Error("spawn pi ENOENT /made/up/path")
+  );
+  const logged = spyOn(lifeLog, "log");
+  try {
+    const id = spoken();
+    await d.receive();
+    await settle();
+    expect(d.entryOf(id)).toMatchObject({
+      answered_at: expect.any(String),
+      error: COULD_NOT_START,
+    });
+    expect(
+      logged.mock.calls.some(
+        ([kind, fields]) =>
+          kind === "desk.turn" &&
+          fields?.what === "main.failed" &&
+          String(fields.why).includes("ENOENT")
+      )
+    ).toBe(true);
+  } finally {
+    talk.mockRestore();
+    pushes.mockRestore();
+    logged.mockRestore();
+  }
+});
+
 test("deleted-while-running: a spoken ask he deletes while its turn runs leaves waiting, gets one outcome push and never a second turn", async () => {
   const d = deskOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
