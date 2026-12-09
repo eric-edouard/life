@@ -60,7 +60,7 @@ const BRIEFS = new Set([
   "caretaker-brief.v1",
   "caretaker-first-turn.v1",
   "desk-brief.v3",
-  "first-turn.v1",
+  "first-turn.v2",
   "life-work-opening.v1",
   "main-session-steer.v1",
   "main-session.v2",

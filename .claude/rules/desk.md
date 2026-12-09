@@ -70,8 +70,7 @@ matter is marked offered for the hand-out (`pollMatterWakes`).
 
 His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the only dispatcher.
 
-- It creates an agent only on his word (a one-off project's once: `openOneOffProject`). It wakes a session on its
-  events, his answer or its deadline.
+- It creates an agent only on his word. It wakes a session on its events, his answer or its deadline.
 - An agent's quiet line is written only by the door (`set_wait`, `write_notes`), never by the caretaker.
 - The main session and the caretaker stand from the desk's start (`standUp`), running no turn until his
   words or complaint.

@@ -115,7 +115,7 @@ export const CATALOG: Record<string, Entry> = {
   "first-turn": {
     frame: "brief",
     input:
-      "Parts on: who gave it (`desk` or `owner`) and his mode on the matter (`out`, `prepare`, `tell`); its one-off project parts are never on. Fills: the `goal` and the `notes` (both empty), the `playbook`'s path.",
+      "Parts on: who gave it (`desk` or `owner`) and his mode on the matter (`out`, `prepare`, `tell`).",
     subgroup: "Briefs",
     when: "An assignment's first turn, in its packet (`firstTurnOf`, `desk/assignments/first-turns.ts`).",
   },
