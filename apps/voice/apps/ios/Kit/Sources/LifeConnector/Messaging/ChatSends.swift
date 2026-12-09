@@ -22,7 +22,7 @@ public enum ChatAnswerEnd: Sendable, Equatable {
     /// Why a one-tap send (a reaction, a forward) didn't go, in Life's words; nil once it went.
     public var whyNotSent: String? {
         switch self {
-        case .outOfReach: "Life or the chat's app is out of reach"
+        case .outOfReach: "Life or the chat’s app is out of reach"
         case .notAsked(let why): why
         case .answered(_, let state):
             if DraftDelivery(state) == .sent {
@@ -30,7 +30,7 @@ public enum ChatAnswerEnd: Sendable, Equatable {
             } else if case .failed(let failure, _) = state {
                 failure.reason
             } else {
-                "It wasn't confirmed"
+                "It wasn’t confirmed"
             }
         }
     }

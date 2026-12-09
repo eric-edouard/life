@@ -199,7 +199,7 @@ struct ChatPageSends: View {
 
     /// Its progress in words while it goes: "Sending 2 of 3…", on Life's progress, never a timer.
     private static func sending(_ delivery: DraftDelivery, of count: Int) -> String {
-        guard count > 1 else { return "Sending…" }
+        guard count > 1 else { return UICopy.sending }
         let handed = if case .handed(let bubbles) = delivery { bubbles } else { 0 }
         return "Sending \(min(handed + 1, count)) of \(count)…"
     }

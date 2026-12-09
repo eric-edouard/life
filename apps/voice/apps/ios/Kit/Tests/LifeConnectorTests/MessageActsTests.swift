@@ -207,7 +207,7 @@ private final class Box<T>: @unchecked Sendable {
     #expect(await store.react("❤️", on: mine, in: .chat(ben)) == .outOfReach)
     #expect(await store.forward(mine, into: ben, seen: []) == .outOfReach)
     #expect(life.chatActs.withLock { $0 }.isEmpty && life.typedAsks.withLock { $0 }.isEmpty)
-    #expect(ChatAnswerEnd.outOfReach.whyNotSent == "Life or the chat's app is out of reach")
+    #expect(ChatAnswerEnd.outOfReach.whyNotSent == "Life or the chat’s app is out of reach")
 }
 
 /// Edit keeps what he was writing in that chat (§10.5 "his words stay in the field"): back when he leaves the edit,

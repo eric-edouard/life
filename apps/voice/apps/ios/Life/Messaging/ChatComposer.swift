@@ -355,7 +355,7 @@ struct ChatComposer: View {
                 }
             } catch {
                 let name = languageName(missing?.to.languageCode?.identifier)
-                translationFailure = "\(name) isn't downloaded on this iPhone. Send goes as you typed it."
+                translationFailure = "\(name) isn’t downloaded on this iPhone. Send goes as you typed it."
                 isTranslationLacking = true
                 return
             }

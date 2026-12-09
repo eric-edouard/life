@@ -541,7 +541,7 @@ private struct MessageRow: View {
                 Text(translation).font(.line).foregroundStyle(Palette.muted).textSelection(.enabled)
             } else if let missing = translationMissing {
                 HStack(spacing: Metrics.Spacing.s) {
-                    Text("\(Self.languageName(missing.from)) isn't downloaded on this iPhone").font(.meta)
+                    Text("\(Self.languageName(missing.from)) isn’t downloaded on this iPhone").font(.meta)
                         .foregroundStyle(Palette.muted)
                     QuietChip("Download") { download = .init(source: missing.from, target: missing.to) }.fixedSize()
                 }
@@ -863,7 +863,7 @@ private struct MessageRow: View {
         case .done: nil
         case .notDone(let why): why
         case .unsure(let why): "May not have worked: \(why)"
-        case .outOfReach: "Life or the chat's app is out of reach"
+        case .outOfReach: "Life or the chat’s app is out of reach"
         }
     }
 

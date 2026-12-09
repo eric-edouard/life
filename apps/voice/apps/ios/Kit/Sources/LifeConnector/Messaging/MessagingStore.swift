@@ -136,7 +136,7 @@ public final class MessagingStore {
             request = card
         case .editThenSend(let submission, let option):
             guard let copy = await commitDraftEdit(submission) else {
-                return isReachable() ? .notAsked("Your change wasn't kept. Nothing was sent.") : .outOfReach
+                return isReachable() ? .notAsked("Your change wasn’t kept. Nothing was sent.") : .outOfReach
             }
             request = AnswerRequest(ref: copy, options: [option])
         }
@@ -193,7 +193,7 @@ public final class MessagingStore {
         var bytes: [Data] = []
         for file in message.files {
             do { bytes.append(try await api.readChatFile(token: file.token, form: .full)) } catch {
-                return isOutOfReach() ? .outOfReach : .notAsked("Couldn't read the file to forward. Nothing was sent.")
+                return isOutOfReach() ? .outOfReach : .notAsked("Couldn’t read the file to forward. Nothing was sent.")
             }
         }
         let digest = ForwardDigest.of(text: message.text, files: bytes)
