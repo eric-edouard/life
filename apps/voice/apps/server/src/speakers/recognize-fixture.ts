@@ -179,12 +179,12 @@ interface Evidence {
   turnIndex: number;
 }
 
-export function recognize(jobId: string) {
+export function recognizeSpeakers(jobId: string) {
   expect(recognizeJob(env.db, jobId)).not.toBeNull();
   return speakersOf(jobId);
 }
 
-export async function assign(
+export async function assignSpeaker(
   jobId: string,
   label: string,
   body: Record<string, unknown>
@@ -224,7 +224,7 @@ export const speaker = (rows: Row[], label: string) =>
 // The owner names speaker_0 of a fresh conversation: 2 turns of evidence.
 export async function enroll(name: string, voice: number[]) {
   const jobId = conversation(voice, stranger());
-  const rows = await assign(jobId, "speaker_0", {
+  const rows = await assignSpeaker(jobId, "speaker_0", {
     target: { id: randomUUID(), kind: "new", name },
   });
   return { jobId, personId: speaker(rows, "speaker_0")?.personId ?? "" };

@@ -13,13 +13,13 @@ import { strangerRows } from "./profiles";
 import { nearbyVoices, recognize as recognizeJob } from "./recognize";
 import {
   app,
-  assign,
+  assignSpeaker,
   auth,
   conversation,
   enroll,
   env,
   people,
-  recognize,
+  recognizeSpeakers,
   recording,
   setUpRecognizeDb,
   speaker,
@@ -39,7 +39,7 @@ test("recognition matches a known voice and never enrols anything", async () => 
   const jobId = conversation(v([0, 1], [5, 0.2]), stranger());
   const jobsBefore = countRows(env.db, transcriptionJobs);
 
-  const rows = recognize(jobId);
+  const rows = recognizeSpeakers(jobId);
   expect(speaker(rows, "speaker_0")).toMatchObject({
     personId: clara.personId,
     personName: "Clara",
@@ -60,7 +60,7 @@ test("a match needs both the threshold and a margin over the runner-up", async (
   await enroll("Dana", v([2, 1], [3, 0.5])); // cosine 0.89 to Carol
   const jobId = conversation(v([2, 1], [3, 0.25]), v([9, 1]));
 
-  const rows = recognize(jobId);
+  const rows = recognizeSpeakers(jobId);
   const between = speaker(rows, "speaker_0");
   expect(between?.status).toBe("unknown");
   expect(between?.score).toBeGreaterThan(0.9); // close to both, so ambiguous
@@ -77,7 +77,7 @@ test("the owner split in two less alike voices keeps both halves", async () => {
   await enroll("Avery", v([80, 1]));
   // Both match him (0.67 and 0.64) but are only 0.43 alike: Scribe split him, not two people.
   const jobId = conversation(v([0, 1], [5, 1.1]), v([0, 1], [6, 1.2]));
-  const rows = recognize(jobId);
+  const rows = recognizeSpeakers(jobId);
   expect(speaker(rows, "speaker_0")?.personId).toBe(me.personId);
   expect(speaker(rows, "speaker_1")?.personId).toBe(me.personId);
 });
@@ -86,7 +86,7 @@ test("a pass reads nearby voices again once their recording is recognized again"
   const carol = await enroll("Carol", v([2, 1]));
   const here = recording(stranger(), 0);
   const near = recording(v([2, 1]), 20);
-  recognize(recording(v([2, 1]), 300));
+  recognizeSpeakers(recording(v([2, 1]), 300));
   const nearby = nearbyVoices();
   expect(nearby.read(env.db, here)).toEqual([]);
   // Recognized in the same pass: read again.
@@ -104,7 +104,8 @@ test("a voice too close to two people is the one of them named nearby", async ()
   // Clear matches of Carol (0.70) and Dana (0.80) that sound unlike it (0.61, 0.65): presence only.
   const carolLike = v([2, 0.7], [3, -0.3], [9, 0.648]);
   const danaLike = v([2, 0.3], [3, 0.6]);
-  const named = (jobId: string) => speaker(recognize(jobId), "speaker_0");
+  const named = (jobId: string) =>
+    speaker(recognizeSpeakers(jobId), "speaker_0");
 
   const alone = recording(unsure, 0);
   expect(named(alone)?.personId).toBeNull();
@@ -130,31 +131,36 @@ test("a voice that misses its profile takes a name from its conversation, never 
   const third = recording(v([40, 0.2], [41, 0.5], [42, 0.6]), 60);
   const later = recording(v([40, 0.5], [41, 0.6], [42, 0.3]), 300);
 
-  expect(speaker(recognize(first), "speaker_0")?.personId).toBe(dave.personId);
-  const named = speaker(recognize(second), "speaker_0");
+  expect(speaker(recognizeSpeakers(first), "speaker_0")?.personId).toBe(
+    dave.personId
+  );
+  const named = speaker(recognizeSpeakers(second), "speaker_0");
   expect(named).toMatchObject({
     personId: dave.personId,
     source: "recognized",
   });
   expect(named?.score).toBeLessThan(0.6);
   // Only the second voice is near the third, and a name given this way names nobody else.
-  expect(speaker(recognize(third), "speaker_0")?.personId).toBeNull();
+  expect(speaker(recognizeSpeakers(third), "speaker_0")?.personId).toBeNull();
   // Hours later the same voice is just a stranger again.
-  expect(speaker(recognize(later), "speaker_0")?.personId).toBeNull();
+  expect(speaker(recognizeSpeakers(later), "speaker_0")?.personId).toBeNull();
   // A just-matching 0.62 passes nothing on (a guest matched a thin profile at 0.60 on Oct 11).
   const borderline = recording(v([40, 0.62], [43, 0.785]), 150);
   const guest = recording(v([40, 0.45], [43, 0.8], [44, 0.3]), 160);
-  expect(speaker(recognize(borderline), "speaker_0")?.personId).toBeNull();
-  expect(speaker(recognize(guest), "speaker_0")?.personId).toBeNull();
+  expect(
+    speaker(recognizeSpeakers(borderline), "speaker_0")?.personId
+  ).toBeNull();
+  expect(speaker(recognizeSpeakers(guest), "speaker_0")?.personId).toBeNull();
 });
 
 test('a voice like one he answered "Not anyone I know" for is a stranger, nearby too', async () => {
   const clara = await enroll("Clara", v([50, 1]));
-  const named = (jobId: string) => speaker(recognize(jobId), "speaker_0");
+  const named = (jobId: string) =>
+    speaker(recognizeSpeakers(jobId), "speaker_0");
   // 0.71 to Clara: recognized as her, until he says it isn't anyone he knows.
   const unknown = recording(v([50, 1], [51, 1]), 0);
   expect(named(unknown)?.personId).toBe(clara.personId);
-  await assign(unknown, "speaker_0", { target: { kind: "unknown" } });
+  await assignSpeaker(unknown, "speaker_0", { target: { kind: "unknown" } });
   expect(named(recording(v([50, 1]), 10))?.personId).toBe(clara.personId);
   // 0.67 to Clara but 1.00 to that voice: a stranger, though Clara is named minutes away.
   expect(named(recording(v([50, 1], [51, 1.1]), 20))).toMatchObject({
@@ -173,9 +179,11 @@ test('a voice like one he answered "Not anyone I know" for is a stranger, nearby
 test("a stranger stays one: not regrouped, nothing rewritten, and after its voice data goes", async () => {
   await enroll("Clara", v([50, 1]));
   const unknown = recording(v([50, 1], [51, 1]), 0);
-  await assign(unknown, "speaker_0", { target: { kind: "unknown" } });
+  await assignSpeaker(unknown, "speaker_0", { target: { kind: "unknown" } });
   const voice = recording(v([50, 1], [51, 1.1]), 20);
-  expect(speaker(recognize(voice), "speaker_0")?.status).toBe("stranger");
+  expect(speaker(recognizeSpeakers(voice), "speaker_0")?.status).toBe(
+    "stranger"
+  );
   expect(await regroup(env.db)).toBe(0);
   expect(recognizeJob(env.db, voice)).toBe(false);
   env.db.delete(voiceSamples).where(eq(voiceSamples.jobId, voice)).run();
@@ -187,11 +195,11 @@ test("a voice that missed its match and sounds like a stranger isn't named from 
   await enroll("Carol", v([60, 1]));
   await enroll("Dana", v([60, 1], [61, 0.5])); // too close to Carol for a margin
   const unknown = recording(v([60, 1], [61, 0.25], [62, 1]), 0);
-  await assign(unknown, "speaker_0", { target: { kind: "unknown" } });
+  await assignSpeaker(unknown, "speaker_0", { target: { kind: "unknown" } });
   // Carol named minutes away; this voice is between Carol and Dana, and like the stranger.
   recording(v([60, 1]), 5);
   const voice = recording(v([60, 1], [61, 0.25], [62, 1.1]), 10);
-  expect(speaker(recognize(voice), "speaker_0")).toMatchObject({
+  expect(speaker(recognizeSpeakers(voice), "speaker_0")).toMatchObject({
     personId: null,
     status: "stranger",
   });
@@ -208,22 +216,22 @@ test("a stranger's clips: the turns he said aren't anyone he knows, never severa
     turn("speaker_1", 15, 20),
   ]);
   [71, 72, 73, 74].map((at, i) => upload(jobId, i, clip(at)));
-  await assign(jobId, "speaker_0", {
+  await assignSpeaker(jobId, "speaker_0", {
     target: { kind: "person", personId: ana.personId },
   });
-  await assign(jobId, "speaker_0", {
+  await assignSpeaker(jobId, "speaker_0", {
     target: { kind: "unknown" },
     turnIndex: 2,
   });
-  await assign(jobId, "speaker_1", { target: { kind: "unknown" } });
-  await assign(jobId, "speaker_1", {
+  await assignSpeaker(jobId, "speaker_1", { target: { kind: "unknown" } });
+  await assignSpeaker(jobId, "speaker_1", {
     target: { kind: "person", personId: ana.personId },
     turnIndex: 3,
   });
   // Media and several people say nobody he doesn't know.
   const other = conversation(clip(75), clip(76));
-  await assign(other, "speaker_0", { target: { kind: "media" } });
-  await assign(other, "speaker_1", {
+  await assignSpeaker(other, "speaker_0", { target: { kind: "media" } });
+  await assignSpeaker(other, "speaker_1", {
     target: { kind: "several", people: [ana.personId], unknown: true },
   });
   // Each clip's voice is its own axis: turns 1 and 2.
@@ -237,13 +245,13 @@ test("a stranger's clips: the turns he said aren't anyone he knows, never severa
 test("owner assignments survive re-recognition", async () => {
   await enroll("Clara", v([0, 1]));
   const jobId = conversation(v([0, 1]), stranger());
-  expect(speaker(recognize(jobId), "speaker_0")?.status).toBe("person");
+  expect(speaker(recognizeSpeakers(jobId), "speaker_0")?.status).toBe("person");
 
-  await assign(jobId, "speaker_0", { target: { kind: "unknown" } });
-  await assign(jobId, "speaker_1", {
+  await assignSpeaker(jobId, "speaker_0", { target: { kind: "unknown" } });
+  await assignSpeaker(jobId, "speaker_1", {
     target: { id: randomUUID(), kind: "new", name: "Bob" },
   });
-  const rows = recognize(jobId);
+  const rows = recognizeSpeakers(jobId);
   expect(speaker(rows, "speaker_0")).toMatchObject({
     source: "owner",
     status: "unknown",
@@ -262,7 +270,7 @@ test("a single-turn correction moves exactly that turn's evidence", async () => 
       ?.evidence.map((e) => e.turnIndex);
 
   // Turn 2 was really Bob.
-  await assign(clara.jobId, "speaker_0", {
+  await assignSpeaker(clara.jobId, "speaker_0", {
     target: { id: randomUUID(), kind: "new", name: "Bob" },
     turnIndex: 2,
   });
@@ -270,14 +278,16 @@ test("a single-turn correction moves exactly that turn's evidence", async () => 
   expect(evidenceOf("Bob")).toEqual([2]);
 
   // Several people speak in turn 0: nobody's evidence.
-  await assign(clara.jobId, "speaker_0", {
+  await assignSpeaker(clara.jobId, "speaker_0", {
     target: { kind: "several", people: [], unknown: true },
     turnIndex: 0,
   });
   expect(evidenceOf("Clara")).toEqual([]);
 
   // Later the whole speaker is set to unknown: Bob keeps the corrected turn.
-  await assign(clara.jobId, "speaker_0", { target: { kind: "unknown" } });
+  await assignSpeaker(clara.jobId, "speaker_0", {
+    target: { kind: "unknown" },
+  });
   expect(evidenceOf("Clara")).toEqual([]);
   expect(evidenceOf("Bob")).toEqual([2]);
 });
@@ -291,7 +301,7 @@ test("media is never a voice: it drops the scope's evidence and survives recogni
   expect(evidence()).toEqual([0, 2]);
 
   // Turn 2 was the TV.
-  let rows = await assign(clara.jobId, "speaker_0", {
+  let rows = await assignSpeaker(clara.jobId, "speaker_0", {
     target: { kind: "media" },
     turnIndex: 2,
   });
@@ -303,8 +313,10 @@ test("media is never a voice: it drops the scope's evidence and survives recogni
   expect(evidence()).toEqual([0]);
 
   // Then all of speaker_0 and all of speaker_1 are media: no voice evidence is left.
-  await assign(clara.jobId, "speaker_1", { target: { kind: "media" } });
-  rows = await assign(clara.jobId, "speaker_0", { target: { kind: "media" } });
+  await assignSpeaker(clara.jobId, "speaker_1", { target: { kind: "media" } });
+  rows = await assignSpeaker(clara.jobId, "speaker_0", {
+    target: { kind: "media" },
+  });
   expect(speaker(rows, "speaker_0")).toMatchObject({
     personId: null,
     source: "owner",
@@ -313,7 +325,7 @@ test("media is never a voice: it drops the scope's evidence and survives recogni
   expect(evidence()).toEqual([]);
   expect(countRows(env.db, voiceProfiles)).toBe(0);
 
-  rows = recognize(clara.jobId);
+  rows = recognizeSpeakers(clara.jobId);
   expect(speaker(rows, "speaker_0")?.status).toBe("media");
   expect(speaker(rows, "speaker_1")?.status).toBe("media");
   expect(countRows(env.db, voiceProfiles)).toBe(0);
@@ -374,6 +386,6 @@ test("unclean turns are refused and a short speaker is named at the short bar", 
   );
   expect(upload(stretched, 0, v([0, 1])).status).toBe(422);
 
-  const rows = recognize(messy); // 5 s of clean speech < 8 s: the short bar, a person only
+  const rows = recognizeSpeakers(messy); // 5 s of clean speech < 8 s: the short bar, a person only
   expect(speaker(rows, "speaker_0")).toMatchObject({ status: "person" });
 });

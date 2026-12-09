@@ -16,7 +16,7 @@ import { assign as answerSpeaker, merge } from "./owner-actions";
 import { weighProfiles } from "./profiles";
 import {
   app,
-  assign,
+  assignSpeaker,
   auth,
   conversation,
   enroll,
@@ -24,7 +24,7 @@ import {
   type Person,
   people,
   type Row,
-  recognize,
+  recognizeSpeakers,
   setUpRecognizeDb,
   speaker,
   speakersOf,
@@ -42,10 +42,12 @@ setUpRecognizeDb();
 test("a recurring unnamed voice becomes a candidate at night, not a person", async () => {
   const voice = v([11, 1]);
   const first = conversation(voice, stranger());
-  recognize(first);
+  recognizeSpeakers(first);
   const second = conversation(voice, stranger());
   // Grouped only by the nightly regroup.
-  expect(speaker(recognize(second), "speaker_0")?.status).toBe("unknown");
+  expect(speaker(recognizeSpeakers(second), "speaker_0")?.status).toBe(
+    "unknown"
+  );
   await regroup(env.db);
   const candidate = speaker(speakersOf(second), "speaker_0");
   expect(candidate).toMatchObject({ personId: null, status: "candidate" });
@@ -88,7 +90,7 @@ test("renaming keeps the evidence and refuses blank names and strangers", async 
 test("the sweep names old conversations once the owner names the voice", async () => {
   const voice = v([20, 1]);
   const old = conversation(voice, stranger());
-  expect(speaker(recognize(old), "speaker_0")?.status).toBe("unknown");
+  expect(speaker(recognizeSpeakers(old), "speaker_0")?.status).toBe("unknown");
   const { jobId: enrolled } = await enroll("Hervé", voice);
   // Settled before the sweep, so only the old conversation can change.
   await sweep(env.db);
@@ -110,7 +112,7 @@ test("the sweep names old conversations once the owner names the voice", async (
   const result = await sweep(env.db);
   expect(result.changed).toBe(1);
   expect(enrolled).not.toBe(old);
-  const rows = recognize(old);
+  const rows = recognizeSpeakers(old);
   expect(speaker(rows, "speaker_0")).toMatchObject({
     personName: "Hervé",
     source: "recognized",
@@ -161,7 +163,7 @@ test("regrouping splits a group that drifted", async () => {
     conversation(a, stranger()),
     conversation(b, stranger()),
   ];
-  jobs.map(recognize);
+  jobs.map(recognizeSpeakers);
   // Force one group over all three, as the old chaining could.
   env.db
     .update(speakerAssignments)
@@ -188,7 +190,9 @@ test("unnamed samples survive beyond 30 days and old voices can still be named",
   const voice = v([50, 1]);
   const { jobId: enrolled } = await enroll("Mira", voice);
   const later = conversation(voice, stranger());
-  expect(speaker(recognize(later), "speaker_0")?.personName).toBe("Mira");
+  expect(speaker(recognizeSpeakers(later), "speaker_0")?.personName).toBe(
+    "Mira"
+  );
 
   env.db
     .update(voiceSamples)
@@ -202,7 +206,7 @@ test("unnamed samples survive beyond 30 days and old voices can still be named",
   expect(countRows(env.db, voiceProfiles)).toBe(2);
   // The later conversation keeps its name through a sweep.
   await sweep(env.db);
-  const rows = recognize(later);
+  const rows = recognizeSpeakers(later);
   expect(speaker(rows, "speaker_0")?.personName).toBe("Mira");
   expect(enrolled).toBeTruthy();
 });
@@ -240,7 +244,7 @@ test("the owner's own turns inside another speaker become his, with a turn sampl
   const voices = [guest, v([60, 1]), guest, guest, v([60, 1]), guest];
   voices.map((voice, i) => upload(jobId, i, voice));
 
-  const rows = recognize(jobId);
+  const rows = recognizeSpeakers(jobId);
   const turns = (r: Row[]) =>
     r.filter((x) => x.turnIndex !== null).map((x) => [x.turnIndex, x.personId]);
   expect(turns(rows)).toEqual([
@@ -251,18 +255,18 @@ test("the owner's own turns inside another speaker become his, with a turn sampl
   expect(speaker(rows, "speaker_1")).toMatchObject({ personId: null });
   // The last turn, sampled later: his too.
   upload(jobId, 6, v([60, 1]));
-  expect(turns(recognize(jobId))).toEqual([
+  expect(turns(recognizeSpeakers(jobId))).toEqual([
     [1, me.personId],
     [4, me.personId],
     [6, me.personId],
   ]);
 
   // The owner's correction of one moved turn wins, through every later run.
-  await assign(jobId, "speaker_1", {
+  await assignSpeaker(jobId, "speaker_1", {
     target: { id: randomUUID(), kind: "new", name: "Guest" },
     turnIndex: 6,
   });
-  const corrected = recognize(jobId);
+  const corrected = recognizeSpeakers(jobId);
   expect(corrected.find((r) => r.turnIndex === 6)?.source).toBe("owner");
   // Without voice data, the moved turn stays his.
   env.db
@@ -272,7 +276,7 @@ test("the owner's own turns inside another speaker become his, with a turn sampl
     .run();
   expire(env.db);
   await sweep(env.db);
-  expect(turns(recognize(jobId))).toContainEqual([1, me.personId]);
+  expect(turns(recognizeSpeakers(jobId))).toContainEqual([1, me.personId]);
 });
 
 // Oct 13: the owner's "Several people" marked voices mixed, and the sweep 60 s later recomputed the
@@ -280,7 +284,7 @@ test("the owner's own turns inside another speaker become his, with a turn sampl
 // which let summaries start before recognition.
 test("a sweep keeps a mixed mark, and writes nothing for a transcript without samples", async () => {
   const mixed = conversation(v([30, 1]), stranger());
-  recognize(mixed);
+  recognizeSpeakers(mixed);
   env.db
     .update(speakerAssignments)
     .set({ mixed: true })
@@ -334,7 +338,7 @@ test("a voice of several people: each sampled turn among the owner's candidates,
   // With someone unknown too, the usual thresholds: the weak turn stays undecided, and nobody is
   // the voice as a whole.
   several(true);
-  let rows = recognize(jobId);
+  let rows = recognizeSpeakers(jobId);
   expect(turns(rows)).toEqual([
     [0, me.personId],
     [1, clara.personId],
@@ -347,7 +351,7 @@ test("a voice of several people: each sampled turn among the owner's candidates,
   // A closed set takes the weak match; the undecided turn falls back on Clara, the one besides
   // the owner. Turns decided before stay as they were.
   several(false);
-  rows = recognize(jobId);
+  rows = recognizeSpeakers(jobId);
   expect(turns(rows)).toEqual([
     [0, me.personId],
     [1, clara.personId],

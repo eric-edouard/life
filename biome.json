@@ -64,9 +64,7 @@
       }
     },
     {
-      "includes": [
-        "apps/server/src/memory/units.test.ts"
-      ],
+      "includes": ["apps/server/src/memory/units.test.ts"],
       "linter": {
         "rules": {
           "style": {
