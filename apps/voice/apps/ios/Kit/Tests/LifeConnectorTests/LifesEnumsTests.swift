@@ -44,7 +44,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(try quoted("core/names.ts", /DecisionGroup = z\.enum\(\[([^\]]*)\]/) == client(DecisionGroup.self))
     // A setting's rules, and every control kind `controlOf` draws, read by the phone (never `unknown`).
     #expect(
-        try quoted("core/setting-definitions.ts", /export type SettingRule = ([^;]*);/) == client(Setting.Rule.self))
+        try quoted("core/setting-definitions.ts", /export type SettingRule =\s*([^;]*);/) == client(Setting.Rule.self))
     let controlOf = try #require(
         try source("core/setting-definitions.ts").firstMatch(of: /(?s)export function controlOf(.*?)\n}\n/)
     )
