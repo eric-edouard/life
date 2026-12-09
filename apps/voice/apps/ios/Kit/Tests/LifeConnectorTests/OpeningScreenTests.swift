@@ -165,14 +165,18 @@ private extension OpeningScreen {
     let wire = try JSONSerialization.jsonObject(with: Data(try wireText("life/ask_blocks.json").utf8)) as? [String: Any]
     let body = try #require((wire?["items"] as? [String: Any])?["body"] as? [String])
     let json = try JSONSerialization.data(
-        withJSONObject: body + ["life:matter_0a1b2c3d4e5f", "life:matter_aaaaaaaaaaaa"])
+        withJSONObject: body + [
+            "life:matter_0a1b2c3d4e5f", "life:matter_aaaaaaaaaaaa", "life:entry_0a1b2c3d4e5f",
+            "life:matter_0a1b2c3d4e5f/thread",
+        ])
     guard case .items(let refs) = LifeBlock(kind: "items", json: json) else { throw CancellationError() }
-    // An ending check's ref is its matter's id: one the read holds stays its ask.
+    // An ending check's ref is its matter's id: one the read holds stays its ask. A to-do item's key opens its
+    // matter; a matter's thread is no matter.
     let held = try read([("matter_aaaaaaaaaaaa", "ending")], opening: ["matter_aaaaaaaaaaaa"])
     #expect(
         AskRow.itemsRows(of: refs, ask: held.ask) == [
             .ask("move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"), .matter("matter_0a1b2c3d4e5f"),
-            .ask("matter_aaaaaaaaaaaa"),
+            .ask("matter_aaaaaaaaaaaa"), .matter("entry_0a1b2c3d4e5f"), .ask("matter_0a1b2c3d4e5f/thread"),
         ])
     // Elsewhere a list is of asks only.
     #expect(AskRow.rows(of: ["matter_0a1b2c3d4e5f"], ask: held.ask) == [.ask("matter_0a1b2c3d4e5f")])

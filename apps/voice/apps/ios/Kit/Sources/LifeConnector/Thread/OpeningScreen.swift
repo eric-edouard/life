@@ -186,11 +186,15 @@ public enum AskRow: Codable, Hashable, Sendable {
         }
     }
 
-    /// An `items` block's refs as rows (`rows(of:)`), a `matter_` ref no ask of the read has as a matter: an ending
-    /// check's ref is its matter's id, so one the read holds stays an ask.
+    /// An `items` block's refs as rows (`rows(of:)`), a ref that opens a whole matter (`LifeRefPage`) as a matter: an
+    /// ending check's ref is its matter's id, so one the read holds stays an ask.
     public static func itemsRows(of refs: [String], ask: (String) -> ThreadAsk?) -> [AskRow] {
         rows(of: refs, ask: ask).map { row in
-            if case .ask(let ref) = row, ref.hasPrefix("matter_"), ask(ref) == nil { .matter(ref) } else { row }
+            if case .ask(let ref) = row, LifeRefPage(ref, hasHeldAsk: ask(ref) != nil) == .matter {
+                .matter(ref)
+            } else {
+                row
+            }
         }
     }
 }
