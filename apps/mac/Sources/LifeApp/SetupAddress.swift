@@ -266,7 +266,9 @@ struct AddressStep: View {
     case .later:
       Part(at: 1) { Question("It finishes by itself") }
       Part(at: 2) {
-        Lead("Your address isn’t ready yet, and it’ll show up in Life on its own. Nothing to do; you can close this window.")
+        Lead(
+          "Your address isn’t ready yet, and it’ll show up in Life on its own. Nothing to do; you can close this window."
+        )
       }
     case .making, .picking:
       Part(at: 1) { Question("Making it yours") }
