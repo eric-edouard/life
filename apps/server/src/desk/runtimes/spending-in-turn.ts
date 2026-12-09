@@ -30,8 +30,11 @@ async function askSpendingStop(
   return answer?.stop ?? undefined;
 }
 
-/** One turn's spending stop at a time, on the door `door`; `begin` at each turn. */
-export function inTurnSpendingStop(door: { key: string; url: string }) {
+/** One turn's spending stop at a time, on the door `door`; `begin` at each turn. `ask` is the desk's answer (a test's stub). */
+export function inTurnSpendingStop(
+  door: { key: string; url: string },
+  ask: typeof askSpendingStop = askSpendingStop
+) {
   let stop: string | undefined;
   let refused = 0;
   /** The ask in flight: parallel calls wait on it rather than ask again (the desk answers a stop once). */
@@ -59,7 +62,7 @@ export function inTurnSpendingStop(door: { key: string; url: string }) {
         return Promise.resolve(stop);
       }
       const asked = turn;
-      asking ??= askSpendingStop(door, usd).then((line) => {
+      asking ??= ask(door, usd).then((line) => {
         if (asked === turn) {
           stop ??= line;
           asking = undefined;
