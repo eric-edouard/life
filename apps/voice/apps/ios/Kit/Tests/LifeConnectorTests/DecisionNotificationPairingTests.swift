@@ -535,7 +535,7 @@ import Testing
     editAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(5), scroll: &scroll)
     editAsks.changeOpenedAsk(id: editOverlayID, .open("dec_live"))
     editAsks.beginDraftEdit(
-        .init(ref: "dec_live", title: "Live card", matter: "m_edit", kind: .byHand(originalText: "Original")))
+        .init(ref: "dec_live", title: "Live card", matter: "m_edit", kind: .byHand(original: ["Original"])))
     #expect(editAsks.draftEdit()?.ref == "dec_live")
     editAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(6)))
     editAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(6), scroll: &scroll)
@@ -561,7 +561,7 @@ import Testing
     closedAsks.changeOpenedAsk(id: closedOverlayID, .open("dec_live"))
     #expect(closedAsks.openedAsk(for: closedOverlayID) == "dec_live")
     closedAsks.beginDraftEdit(
-        .init(ref: "dec_live", title: "Live card", matter: "m_closed", kind: .byHand(originalText: "Original")))
+        .init(ref: "dec_live", title: "Live card", matter: "m_closed", kind: .byHand(original: ["Original"])))
     let closedRead = try ThreadRead.parsed(
         #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"done","isOpen":false,"decision":\#(liveCard)}]}"#
     )
@@ -587,7 +587,7 @@ import Testing
         return true
     }
     repairAsks.beginDraftEdit(
-        .init(ref: "dec_live", title: "Live card", matter: "m_repair", kind: .byHand(originalText: "Orig")))
+        .init(ref: "dec_live", title: "Live card", matter: "m_repair", kind: .byHand(original: ["Orig"])))
     for _ in 0..<50 where repairHoldCalls.withLock({ $0.isEmpty }) {
         try await Task.sleep(for: .milliseconds(10))
     }
@@ -608,7 +608,7 @@ import Testing
         return true
     }
     let reopenEdit = ThreadAsks.DraftEdit(
-        ref: "dec_live", title: "Live card", matter: "m_reopen", kind: .byHand(originalText: "Orig"))
+        ref: "dec_live", title: "Live card", matter: "m_reopen", kind: .byHand(original: ["Orig"]))
     reopenAsks.beginDraftEdit(reopenEdit)
     for _ in 0..<50 where reopenCalls.withLock({ $0.isEmpty }) {
         try await Task.sleep(for: .milliseconds(10))
@@ -650,7 +650,7 @@ import Testing
     #expect(tappedDraft?.ref == "dec_live")
     olderReadAsks.changeOpenedAsk(id: olderOverlayID, .open("dec_live"))
     olderReadAsks.beginDraftEdit(
-        .init(ref: "dec_live", title: "Live card", matter: nil, kind: .byHand(originalText: "Original")))
+        .init(ref: "dec_live", title: "Live card", matter: nil, kind: .byHand(original: ["Original"])))
     olderReadAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(5)))
     olderReadAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(5), scroll: &scroll)
     #expect(olderReadAsks.draftEdit()?.ref == "dec_live")
@@ -666,7 +666,7 @@ import Testing
         return true
     }
     preStartAsks.beginDraftEdit(
-        .init(ref: "dec_live", title: "Live card", matter: "m_pre", kind: .byHand(originalText: "Orig")))
+        .init(ref: "dec_live", title: "Live card", matter: "m_pre", kind: .byHand(original: ["Orig"])))
     preStartAsks.startOver()
     try await Task.sleep(for: .milliseconds(50))
     #expect(preStartCalls.withLock { $0 }.isEmpty)

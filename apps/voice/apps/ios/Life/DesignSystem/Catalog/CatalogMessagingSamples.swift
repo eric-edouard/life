@@ -136,9 +136,6 @@
                         open: Self.whatsApp)
                     FileBubble(kind: .pdf, name: "Lease.pdf", size: 482_000, look: whatsapp, isMine: true)
                     FileBubble(
-                        kind: .audio, name: "voice.ogg", look: whatsapp,
-                        voice: ("I'll be a bit late, start without me", Self.sampleVoice, 8))
-                    FileBubble(
                         kind: .photo, name: "IMG_2044.jpg", look: whatsapp, isPresent: false,
                         open: Self.whatsApp)
                 },
@@ -202,14 +199,17 @@
                 },
                 Sample("TranslationRow", route: ("messaging", 19)) {
                     TranslationRow(
-                        from: "English", to: "Thai", going: "พรุ่งนี้เจอกันสิบโมงนะ", look: whatsapp, betterWording: {})
+                        from: "English", to: "Thai", isOn: .constant(true), going: .constant(["พรุ่งนี้เจอกันสิบโมงนะ"]), look: whatsapp,
+                        betterWording: {})
                     TranslationRow(
-                        from: "English", to: "Thai", going: "เจอกันพรุ่งนี้", backTranslation: "See you tomorrow",
-                        look: whatsapp, canBetterWord: false, betterWording: {})
-                    TranslationRow(from: "English", to: "Thai", going: nil, isTranslating: true, look: whatsapp) {}
+                        from: "English", to: "Thai", isOn: .constant(true), going: .constant(["เจอกันพรุ่งนี้"]),
+                        backTranslations: ["See you tomorrow"], look: whatsapp, canBetterWord: false, betterWording: {})
                     TranslationRow(
-                        from: "English", to: "Thai", going: nil,
-                        failure: "Couldn't translate: Thai isn't downloaded on this iPhone", betterWording: {})
+                        from: "English", to: "Thai", isOn: .constant(true), going: .constant([]), isTranslating: true, look: whatsapp) {}
+                    TranslationRow(
+                        from: "English", to: "Thai", isOn: .constant(true), going: .constant([]),
+                        failure: "Thai isn't downloaded on this iPhone. Send goes as you typed it.",
+                        fixes: [("Download Thai", {})], betterWording: {})
                 },
                 Sample("SuggestionChips", route: ("messaging", 20)) {
                     SuggestionChips(
@@ -407,24 +407,6 @@
                 hill.fill()
             }
         }.jpegData(compressionQuality: 0.8)
-
-        /// A made-up voice note: eight seconds of silence (8 kHz, 8-bit mono WAV), so the disc plays and the words
-        /// light.
-        static let sampleVoice: URL? = {
-            let samples = 8 * 8000
-            var wav = Data("RIFF".utf8)
-            func put(_ value: UInt32, _ bytes: Int) {
-                withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0.prefix(bytes)) }
-            }
-            put(UInt32(36 + samples), 4)
-            wav.append(contentsOf: Data("WAVEfmt ".utf8))
-            put(16, 4); put(1, 2); put(1, 2); put(8000, 4); put(8000, 4); put(1, 2); put(8, 2)
-            wav.append(contentsOf: Data("data".utf8))
-            put(UInt32(samples), 4)
-            wav.append(Data(repeating: 128, count: samples))
-            let url = URL.temporaryDirectory.appending(path: "catalog-voice.wav")
-            return (try? wav.write(to: url)) == nil ? nil : url
-        }()
 
         /// The made-up voice note as `form=playable` gives one: eight silent seconds of AAC m4a, read back as bytes.
         static let sampleVoiceNote: Data = {

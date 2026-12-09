@@ -90,7 +90,7 @@ function editedDraftOf(draft: StoredDraft, edits: readonly BubbleEdit[]) {
 }
 
 /**
- * His edit of card `id`'s draft (`edit`: his text for a one-message draft, or each bubble he changed), in one call: the
+ * His edit of card `id`'s draft (`edit`: each bubble he changed, bubble 0 for a one-message draft), in one call: the
  * open card is withdrawn (`replacedBy`) and its copy asked with his words (`changed: ["edit:hand"]`, which no asker can
  * claim), its files and reply kept, in one append. The copy keeps the card's ask time and gains its send cursor
  * (`since: sinceOf`), so a message that already blocked it never blocks the copy. His edit makes the card's matter his
@@ -98,20 +98,17 @@ function editedDraftOf(draft: StoredDraft, edits: readonly BubbleEdit[]) {
  */
 export function editDraftByHand(
   id: string,
-  edit: string | { bubbles: readonly BubbleEdit[] },
+  edit: { bubbles: readonly BubbleEdit[] },
   now = clock()
 ) {
   const d = openAgentQuestionOf(id, now);
   const { draft } = d;
-  if (!draft || (typeof edit === "string" && bubblesOf(draft).length > 1)) {
+  if (!draft) {
     throw new Error(
       "Not done: only a draft's words can be edited by hand, each changed bubble once, into words."
     );
   }
-  const edited = editedDraftOf(
-    draft,
-    typeof edit === "string" ? [{ i: 0, text: edit }] : edit.bubbles
-  );
+  const edited = editedDraftOf(draft, edit.bubbles);
   const stored = readAll().get(id);
   if (!stored) {
     throw new Error(`Not done: no decision ${id}.`);

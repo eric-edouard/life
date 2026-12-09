@@ -430,13 +430,16 @@ struct PlatformFilterBar: View {
 
 /// A message's reactions (§10.4), as capsules on its bubble's foot (mirrored on his side): the emoji and how many, on
 /// the received bubble's fill, his own on the quiet `tint` with `fg` ink. A bubble takes them with `reactions(_:isOnMine:)`,
-/// on its bottom edge as the networks draw them. A tap lists who reacted, read-only; adding and removing are D's.
+/// on its bottom edge as the networks draw them. A tap lists who reacted, read-only; his own on its way shows at half
+/// strength until it went (the long press's `ReactionBar` adds and takes back).
 struct ReactionPills: View {
     struct Reaction: Identifiable, Equatable {
         let emoji: String
         /// Who reacted with it, as the chat names them.
         let who: [String]
         let isMine: Bool
+        /// His, asked and not yet gone (added or taken back).
+        var isPending = false
         var id: String { emoji }
     }
 
@@ -461,15 +464,17 @@ struct ReactionPills: View {
                     // Opaque under its fill: the bubble's edge never shows through.
                     .background(reaction.isMine ? Palette.tint : Palette.glass, in: .capsule)
                     .background(Palette.bg, in: .capsule)
-                    // The pill stays small on the bubble's foot; its tap reaches a full target round it.
-                    .contentShape(.rect.inset(by: -Metrics.Spacing.s))
+                    .opacity(reaction.isPending ? 0.5 : 1)
+                    // The pill stays small on the bubble's foot; its tap reaches a 44 pt target round it.
+                    .contentShape(.rect.inset(by: -Metrics.Spacing.m))
                 }
                 .menuStyle(.button).buttonStyle(.plain)
                 .accessibilityLabel("\(reaction.emoji), \(StackedFaces.label(names: reaction.who, rest: 0))")
                 .appears(.scale.combined(with: .opacity))
             }
         }
-        .padding(.horizontal, Metrics.Spacing.s)
+        // Inset onto the bubble's corner, never on its rounded edge.
+        .padding(.horizontal, Metrics.Spacing.m)
         .frame(maxWidth: .infinity, alignment: isOnMine ? .trailing : .leading)
         .motion(Motion.react, value: reactions)
     }
@@ -530,13 +535,15 @@ struct CallLine: View {
 }
 
 /// A message its sender deleted (D12): a bubble like any on its side, its words kept, muted and italic, and "Deleted"
-/// beside its time at its foot.
+/// beside its time at its foot. His own Unsend draws the same way, its words saying so and no mark.
 struct DeletedLine: View {
     let text: String
     var isMine = false
     let look: ChatLook
     /// "21:04".
     let time: String
+    /// Beside the time; nil: the time alone.
+    var mark: String? = "Deleted"
 
     var body: some View {
         MessageBubble(tone: isMine ? .washed : .theirs, look: look) {
@@ -551,8 +558,9 @@ struct DeletedLine: View {
             }
         }
         .font(.body15)
-        // A step back from a live bubble: gone from the chat, kept by Life.
-        .opacity(Metrics.Opacity.dim * 1.4)
+        // A step back from a live bubble: gone from the chat, kept by Life. His own sits on the washed fill already, so
+        // a second fade would take its words under readable contrast in dark.
+        .opacity(isMine ? 1 : Metrics.Opacity.dim * 1.4)
         .messageSide(isMine: isMine)
         .accessibilityElement(children: .combine)
     }
@@ -560,7 +568,7 @@ struct DeletedLine: View {
     private var words: some View { Text(text).italic().foregroundStyle(Palette.muted) }
 
     private var foot: some View {
-        Text("Deleted · \(time)").font(.meta).monospacedDigit().foregroundStyle(Palette.muted).fixedSize()
+        Text(mark.map { "\($0) · \(time)" } ?? time).font(.meta).monospacedDigit().foregroundStyle(Palette.muted).fixedSize()
     }
 }
 
@@ -652,7 +660,7 @@ struct ChatOpenLink: View {
     private var missing: String { "\(open.appName) isn't on this phone" }
 
     /// Opens the link, else its app's root; false when neither opens.
-    private static func opens(_ open: ChatOpen) async -> Bool {
+    static func opens(_ open: ChatOpen) async -> Bool {
         let app = UIApplication.shared
         if await app.open(open.url, options: open.isUniversal ? [.universalLinksOnly: true] : [:]) { return true }
         guard let fallback = open.fallback else { return false }

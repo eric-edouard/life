@@ -325,6 +325,19 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
 
     public init() {}
 
+    /// Entry by entry: one kept by an older build in a shape this one no longer sends (a string `edit`) is dropped
+    /// alone, its card still in his inbox, never every answer he queued.
+    public init(from decoder: any Decoder) throws {
+        struct Kept: Decodable {
+            let entry: Entry?
+            init(from decoder: any Decoder) throws { entry = try? Entry(from: decoder) }
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        entries = try c.decode([Kept].self, forKey: .entries).compactMap(\.entry)
+    }
+
+    private enum CodingKeys: String, CodingKey { case entries }
+
     public func holds(_ ref: String) -> Bool { entries.contains { $0.request.ref == ref } }
 
     /// A queued answer folds its card immediately, even before the row observes the change.
@@ -344,12 +357,12 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
     public mutating func clear() { entries = [] }
 }
 
-/// The full-screen page a `life:` ref opens: its card while one is held, or when the caller says `decision` (every
-/// card's deep link) or the ref is a fix's or a your move card's (`fix:`, `move:`, which the grammar doesn't name); else
-/// by its kind, the caller's when given (an inbox `obs_` link is labeled `matter`), else the server's grammar
-/// (`LifeRef`): a whole matter `.matter`, a person whole or `/now` `.profile`, and anything else `.evidence`, read by
-/// `fetch` (a thread, a person's other parts, a project's or an area's read, an `ask/` page). A `chat:` ref opens its chat
-/// page (`.chat`), whatever its `kind` or a held ask.
+/// The full-screen page a `life:` ref opens: a `chat:` ref its chat page (`.chat`), whatever its `kind` or a held ask;
+/// its card while one is held, or when the caller says `decision` (every card's deep link) or the ref is a fix's or a
+/// your move card's (`fix:`, `move:`, which the grammar doesn't name); else by its kind, the caller's when given (an
+/// inbox `obs_` link is labeled `matter`), else the server's grammar (`LifeRef`): a whole matter `.matter`, a person
+/// whole or `/now` `.profile`, and anything else `.evidence`, read by `fetch` (a thread, a person's other parts, a
+/// project's or an area's read, an `ask/` page).
 public enum LifeRefPage: Sendable, Equatable {
     case matter, profile, ask, evidence, chat
 

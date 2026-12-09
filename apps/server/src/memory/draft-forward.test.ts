@@ -238,7 +238,7 @@ test("an edit names his own message still in the chat: anyone else's, or one gon
   await expect(edit("gone")).rejects.toThrow("isn't a message of his");
 });
 
-test("agent card with bubbles refused, and forwards or replacesMessage on a card that is not typed", async () => {
+test("forwards or replacesMessage on a card that is not typed is refused", async () => {
   rmSync(DECISIONS, { force: true });
   const ask = (draft: object) =>
     requestDecision(
@@ -258,9 +258,6 @@ test("agent card with bubbles refused, and forwards or replacesMessage on a card
       },
       NOW
     );
-  await expect(ask({ bubbles: ["Boat at 7", "See you"] })).rejects.toThrow(
-    "Not asked: this draft kind needs the phone update"
-  );
   await expect(ask({ forwards: forward(shown).forwards })).rejects.toThrow(
     "Not asked: a typed card is asked only from his phone's Life app"
   );

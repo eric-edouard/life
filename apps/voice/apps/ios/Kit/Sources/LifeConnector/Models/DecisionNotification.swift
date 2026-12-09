@@ -356,8 +356,11 @@ public struct DecisionNotification: Sendable, Equatable {
     private static func drafted(_ draft: Decision.Draft) -> String {
         let to = "To \(draft.to)" + (draft.channel.map { " on \(Channel.name($0))" } ?? "")
         let reacts = draft.reaction.map { "Reaction \($0)" }
+        // Each bubble whole on its own line, the first after who it goes to: never clipped, never "To Mai" alone.
+        let words = draft.bubbleWords.map { "\"\($0)\"" }
+        let head: [String?] = [to + (words.first.map { ": \($0)" } ?? "")] + words.dropFirst().map { $0 }
         return
-            ([to + (draft.text.map { ": \"\($0)\"" } ?? "")]
+            (head
             + (draft.files ?? []).map { "File \($0.name) (\($0.size.formatted(.byteCount(style: .file))))" }
             + [
                 draft.quoted.map {

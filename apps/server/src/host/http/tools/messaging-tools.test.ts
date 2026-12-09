@@ -45,6 +45,19 @@ let wa: ReturnType<typeof fakeMessaging>;
 let sources: MessagingSource[];
 let deletions: Deletions;
 let cards: ReturnType<ChatReadDeps["cards"]>;
+/** One answered card his phone sent into Ben's chat: the page names the message it sent (`sentByCard`). */
+const SENT_CARDS = [
+  {
+    draft: { channel: "whatsapp", chat: BEN, text: "Dinner on friday?" },
+    id: "dec_00000000000c",
+    send: {
+      at: "2026-12-09T09:11:00.000Z",
+      eventId: id("1"),
+      kind: "sent",
+    },
+    state: "answered",
+  },
+] as unknown as ReturnType<ChatReadDeps["cards"]>;
 
 const deps: ChatReadDeps = {
   cards: () => cards,
@@ -133,6 +146,7 @@ const model = () => ({
 });
 
 beforeEach(() => {
+  cards = SENT_CARDS;
   modelDir = mkdtempSync(join(tmpdir(), "suggestions-"));
   reply = {
     needed: true,
@@ -144,18 +158,6 @@ beforeEach(() => {
     ],
   };
   translated = [];
-  cards = [
-    {
-      draft: { channel: "whatsapp", chat: BEN, text: "Dinner on friday?" },
-      id: "dec_00000000000c",
-      send: {
-        at: "2026-12-09T09:11:00.000Z",
-        eventId: id("1"),
-        kind: "sent",
-      },
-      state: "answered",
-    },
-  ] as unknown as ReturnType<ChatReadDeps["cards"]>;
   deletions = NO_DELETIONS;
   wa = fakeMessaging([{ chat: BEN, members: ["+33600000001"] }]);
   wa.add(BEN, {

@@ -51,12 +51,16 @@ struct AskField: View {
     var contextPrompt: String?
     /// Active hand-edit of a draft in the same persistent field.
     var draftEdit: ThreadAsks.DraftEdit?
+    /// A hand edit's bubbles before the field's own text (`ThreadAsks.draftEditRows`), one row each above it.
+    var draftRows: Binding<[String]> = .constant([])
     let send: () -> Void
     let stop: () -> Void
     var cancelDraftEdit: () -> Void = {}
     /// On a chat page: the message his Send replies to or edits (a draft edit takes the bar first).
     var messageTarget: FieldBar.Kind?
     var cancelMessageTarget: () -> Void = {}
+    /// False while what Send would send may not go yet (a chat's bubble still translating, too many bubbles): muted.
+    var isSendReady = true
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
@@ -86,6 +90,11 @@ struct AskField: View {
             } else if let messageTarget {
                 FieldBar(kind: messageTarget, cancel: cancelMessageTarget)
             }
+            if !draftRows.wrappedValue.isEmpty {
+                DraftBubbleRows(rows: draftRows, isBusy: isDraftEditBusy)
+                    .padding(.horizontal, Metrics.Spacing.xs)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
             if !attachments.isEmpty, isAttaching {
                 AttachmentTray(attachments: $attachments, retry: upload)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -95,7 +104,7 @@ struct AskField: View {
                 keys: Composer.keys(
                     isWorking: isWorking, isEditingDraft: draftEdit != nil && !isDraftEditBusy, text: text,
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
-                    canSend: owner.canSend && !isDraftEditBusy),
+                    canSend: owner.canSend && !isDraftEditBusy && isSendReady),
                 send: send, stop: stop, plus: isAttaching ? attachMenu : nil,
                 resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? ""):\(dictationResetToken)"
             )

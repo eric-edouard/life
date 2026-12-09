@@ -226,7 +226,7 @@ private let drafted = decisionJSON(
     }
     #expect(read?.life == origin && read?.card.title.isEmpty == false)
     // The badge a notification carries is the read's own count of what blocks, never a push's: the fixture's `now`.
-    #expect(read?.badge == 5)
+    #expect(read?.badge == 6)
     // Paired with B between the push and its read: the read refuses rather than reading B under A's name.
     store.save(credentials(host: b, access: "access-b"))
     let crossed = await DecisionNotification.read(pushId: "push-1", pairedWith: origin) {

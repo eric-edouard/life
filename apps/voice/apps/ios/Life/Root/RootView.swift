@@ -89,6 +89,7 @@ struct RootView: View {
                     } label: {
                         Label("Life", image: "tab.life")
                     }
+                    .accessibilityIdentifier(AID.lifeTab)
                     Tab(value: AppTab.messaging) {
                         MessagingTab().modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
                             .toolbarVisibility(systemTabBar, for: .tabBar)
@@ -433,6 +434,9 @@ struct RootView: View {
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
             draftEdit: life.asks.draftEdit(),
+            draftRows: Binding(
+                get: { life.asks.draftEditRows() },
+                set: { rows in rows.enumerated().forEach { life.asks.setDraftEditRow($0, $1) } }),
             send: isNaming
                 ? {
                     let target = life.pairedLife
@@ -529,7 +533,7 @@ struct RootView: View {
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the
         // session and exact visible words at Send tap time so nothing entered after the tap is ever consumed or cleared.
         if let submission = life.asks.captureDraftEditSubmission() {
-            guard !submission.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            guard submission.isComplete,
                 !life.state(of: .answer(ref: submission.edit.ref)).isRunning
             else { return }
             let target = life.pairedLife

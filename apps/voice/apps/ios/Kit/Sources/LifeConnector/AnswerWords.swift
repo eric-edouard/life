@@ -63,6 +63,9 @@ extension ActionState where Proof == ActionProof {
         switch delivery {
         case .sent: return (delivery.word, sentLine)
         case .mayHaveGone: return (delivery.word, failed ?? "Open Life to check \(title) before trying again.")
+        case .partlySent:
+            let why: String? = if case .failed(let failure, _) = self { failure.stopped?.why } else { nil }
+            return (delivery.word, "The rest did not go\(why.map { ": \($0)" } ?? ""). Open Life to send it.")
         case .notSent, .handed: return (delivery.word, failed ?? "Open Life to check \(title).")
         }
     }

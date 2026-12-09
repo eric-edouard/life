@@ -106,14 +106,15 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
   ]);
 });
 
-test("a chat page layers exactly its '3 new' pill (23 Nov pick) and a lifted message (9 Dec ruling)", () => {
+test("a chat page layers exactly its field (§10.5), its '3 new' pill (23 Nov pick) and a lifted message (9 Dec ruling)", () => {
   expect(
     code("Messaging/ChatPage.swift")
       .filter((line) => LAYERS.test(line))
       .map((line) => line.trim())
   ).toEqual([
+    ".safeAreaBar(edge: .bottom, spacing: 0) { ChatComposer(target: presentation.target, isMenuOpen: focus != nil) }",
     ".overlay(alignment: .bottom) { newPill }",
-    ".overlay { if let focus { MessageFocus(focus) { lift(nil) }.transition(.opacity) } }",
+    ".overlay { lifted }",
   ]);
 });
 

@@ -203,7 +203,7 @@ test("typed-card-only-from-his-app: his open typed card is answered from his pho
   const { ref } = JSON.parse((await askTyped(PHONE)).content[0]?.text ?? "{}");
   for (const args of [
     { options: ["send"], ref },
-    { edit: "On my way, 5 min", ref },
+    { edit: { bubbles: [{ i: 0, text: "On my way, 5 min" }] }, ref },
     { options: ["drop"], ref },
   ]) {
     // biome-ignore lint/performance/noAwaitInLoops: one answer at a time
@@ -370,6 +370,43 @@ test("hand-edit-one-call: his phone's `edit: {bubbles}` changing several bubbles
     "10 min",
   ]);
   expectWire("answer_decision_edited", answer, true);
+});
+
+test("bubbles-card-shown-whole: an agent's card with bubbles is asked, every bubble kept and no `text`", async () => {
+  const card = await requestDecision("planner", {
+    context: "A made-up reason to ask.",
+    deadline: new Date(Date.now() + DAY).toISOString(),
+    draft: { ...bubblesDraft, translations: ["Hi Mai", "On my way", "5 min"] },
+    options: [
+      { id: "send", label: "Send it", outgoing: true },
+      { id: "wait", label: "Wait" },
+    ],
+    question: "Tell Mai you are on your way?",
+    title: "Answer Mai",
+  });
+  const asked = agentQuestionsNow(new Date()).find((d) => d.id === card.id);
+  expect(asked?.state).toBe("open");
+  expect(asked?.draft?.bubbles).toEqual(bubblesDraft.bubbles);
+  expect(asked?.draft?.text).toBeUndefined();
+});
+
+test("edit-as-is-answers-returned-ref: `edit` takes only `{bubbles}`; a string edit is refused", async () => {
+  const { ref } = JSON.parse((await askTyped(PHONE)).content[0]?.text ?? "{}");
+  const plain = await call(
+    "answer_decision",
+    { edit: "On my way!", ref },
+    PHONE
+  );
+  expect(plain.isError).toBe(true);
+  const edited = await call(
+    "answer_decision",
+    { edit: { bubbles: [{ i: 0, text: "On my way!" }] }, ref },
+    PHONE
+  );
+  expect(edited.isError, edited.content[0]?.text).toBe(false);
+  const answer = JSON.parse(edited.content[0]?.text ?? "{}");
+  expect(answer.kind).toBe("edited");
+  expect(readAll().get(answer.ref)?.draft?.text).toBe("On my way!");
 });
 
 test("multi-bubble-remainder-never-resends: a bubble run stopped after 1 of 3 answers `stopped` with the remainder card's ref", async () => {

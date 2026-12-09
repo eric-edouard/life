@@ -132,6 +132,45 @@ import XCTest
         launch("MS3", open: "life://open?ref=\(ref)")
         landsOnTheChatPage()
     }
+
+    /// Regression case `swipe-to-reply-never-taps`: a swipe right on a photo replies to it, and never also opens the
+    /// photo (the tap under the swipe is cancelled once the swipe starts); a quote's jump is guarded the same way.
+    func testASwipeOnAPhotoRepliesAndNeverOpensIt() {
+        let ref = Self.ben.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        launch("MS3", open: "life://open?ref=\(ref)")
+        appears(element(AID.chatPage), "the chat page")
+        let photo = app.buttons["Photo"].firstMatch
+        appears(photo, "Ben's photo")
+        photo.swipeRight()
+        appears(app.staticTexts["Replying to Ben"], "the field replying to the photo")
+        XCTAssertTrue(element(AID.chatComposer).exists, "still on the chat page: the photo did not open")
+    }
+}
+
+/// Case `composer-words-per-owner` (the app half): Life's field and a chat page's field each keep their own words across
+/// a tab switch, and neither sends anything to the other's owner.
+@MainActor final class ComposerWordsPerOwnerTests: FlowTest {
+    func testEachFieldKeepsItsWords() {
+        launch("MS3")
+        appears(field, "the thread, on Life")
+        field.tap()
+        field.typeText("What about dinner")
+        tap(AID.messagingTab)
+        appears(element(AID.chatRow), "the chat list")
+        app.descendants(matching: .any).matching(identifier: AID.chatRow).firstMatch.tap()
+        let chatField = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Message "))
+            .firstMatch
+        appears(chatField, "the chat page's field")
+        chatField.tap()
+        chatField.typeText("See you at 8")
+        tap(AID.lifeTab)
+        poll("Life's words kept") { (self.field.value as? String) == "What about dinner" }
+        tap(AID.messagingTab)
+        poll("the chat's words kept") { (chatField.value as? String) == "See you at 8" }
+        XCTAssertFalse(
+            calls().contains { ["ask_main_session", "tell_life", "request_decision"].contains($0["tool"] as? String) },
+            "nothing sent")
+    }
 }
 
 /// SE1: Settings opens a section from Life's read, and a switch's flip is one `change_setting`; General's defaults

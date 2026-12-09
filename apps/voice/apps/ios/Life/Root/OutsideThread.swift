@@ -49,6 +49,8 @@ enum OutsideThread {
     case chatInfo(ChatPageTarget)
     /// An edited message's versions, oldest first: a small sheet from its "Edited" (`MessageVersionsSheet`).
     case messageVersions(MessageRef)
+    /// Forward…: his chats, then the picked one's preview and Send, a sheet over a chat page (`ForwardSheet`).
+    case forward(ForwardPresentation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions(onPreviewFlow: (() -> Void)?)
     #if DEBUG
@@ -61,6 +63,8 @@ enum OutsideThread {
         let message: String
         /// The act's button, and the act.
         let action: String
+        /// The act can't be taken back: its button in red.
+        var isDestructive = false
         let act: () -> Void
     }
 }
@@ -276,7 +280,8 @@ private struct ModalLevel: ViewModifier {
             .alert(confirmation?.title ?? "", isPresented: isShown(confirmation != nil), presenting: confirmation) {
                 c in
                 Button("Cancel", role: .cancel) {}.accessibilityIdentifier("confirm.cancel")
-                Button(c.action) { c.act() }.accessibilityIdentifier("confirm.act")
+                Button(c.action, role: c.isDestructive ? .destructive : nil) { c.act() }
+                    .accessibilityIdentifier("confirm.act")
             } message: { c in
                 Text(c.message)
             }
@@ -326,6 +331,8 @@ private struct ModalLevel: ViewModifier {
             ChatInfoSheet(target: target).fittedSheet()
         case .messageVersions(let message):
             MessageVersionsSheet(message: message).fittedSheet()
+        case .forward(let presentation):
+            ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
         case .ask, .matter, .profile, .file, .archivedChats, .chatPage, .draftLanding, .confirm, .filesPicker, .photos:
             EmptyView()
         #if DEBUG

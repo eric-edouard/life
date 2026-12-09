@@ -19,6 +19,8 @@ public struct DraftBlock: View {
     public var isBoxed = true
     /// The chat's own scroll, for a notification that cannot scroll; none on a page, which scrolls once, whole.
     public var maxChatHeight: CGFloat?
+    /// Opens the draft's chat page ("See full chat", the head): only the app hands it; the notification can push none.
+    public var openChat: (() -> Void)?
 
     @Environment(\.calendar) private var calendar
     @Environment(\.draftFileOpening) private var opening
@@ -26,22 +28,28 @@ public struct DraftBlock: View {
 
     public init?(
         decision: Decision, delivery: DraftDelivery = .notSent, isBoxed: Bool = true,
-        maxChatHeight: CGFloat? = nil
+        maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil
     ) {
         guard let draft = decision.draft else { return nil }
-        self.maxChatHeight = maxChatHeight
+        (self.maxChatHeight, self.openChat) = (maxChatHeight, openChat)
         (self.decision, self.draft, self.delivery, self.isBoxed) = (
             decision, draft, delivery, isBoxed
         )
     }
 
     private var look: ChatLook { ChatLook.of(draft.channel) }
-    /// Not yet handed to the app: dashed. Once it may have gone it is drawn solid, as the app may show it.
-    private var isDrafted: Bool { delivery == .notSent }
+    private func isDrafted(bubble i: Int) -> Bool { delivery.isDrafted(bubble: i) }
+    private var isDrafted: Bool { isDrafted(bubble: 0) }
+    /// The translations of its bubbles that have one, in order.
+    private var translations: [String] {
+        draft.bubbleTranslations.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter {
+            !$0.isEmpty
+        }
+    }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            ChatHead(decision: decision, draft: draft, look: look).padding(.bottom, Metrics.Spacing.s)
+            ChatHead(decision: decision, draft: draft, look: look, openChat: openChat).padding(.bottom, Metrics.Spacing.s)
             if decision.replaces != nil {
                 // ponytail: the plain muted line until the final design pass draws it.
                 Text("Replaces an older draft").font(.line).foregroundStyle(Palette.muted)
@@ -63,14 +71,13 @@ public struct DraftBlock: View {
                 chat
             }
             deliveryLine
-            if let translation = draft.translation?.trimmingCharacters(in: .whitespacesAndNewlines),
-                !translation.isEmpty
-            {
+            if !translations.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     Text("Translation")
                         .font(.metaStrong)
                         .foregroundStyle(Palette.muted)
-                    Text(translation)
+                    // One paragraph per bubble, as they go.
+                    Text(translations.joined(separator: "\n\n"))
                         .font(.body15)
                         .foregroundStyle(Palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -91,7 +98,15 @@ public struct DraftBlock: View {
     // MARK: A chat
 
     private var chat: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) { chatLines }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            if let openChat, !draft.isMail {
+                // The whole chat, above the last messages the card stamped (P5).
+                Button("See full chat", action: openChat)
+                    .font(.line).foregroundStyle(look.accent).frame(maxWidth: .infinity)
+                    .frame(minHeight: Metrics.tapTarget)
+            }
+            chatLines
+        }
     }
 
     @ViewBuilder private var chatLines: some View {
@@ -111,12 +126,16 @@ public struct DraftBlock: View {
             // As each path sends it: where a caption goes apart (iMessage), each file then the words; else the words
             // on the first file, then each next file alone.
             let files = draft.files ?? []
-            if look.isCaptionApart, !files.isEmpty, draft.text != nil {
+            if look.isCaptionApart, !files.isEmpty, !draft.bubbleWords.isEmpty {
                 fileBubbles(files[...])
                 drafted(words.textSelection(.enabled)).messageSide(isMine: true)
             } else {
                 drafted(draftContent).messageSide(isMine: true)
                 fileBubbles(files.dropFirst())
+            }
+            // Each next bubble whole, in order, as it goes.
+            ForEach(Array(draft.bubbleWords.enumerated().dropFirst()), id: \.offset) { i, bubble in
+                drafted(Text(bubble).textSelection(.enabled), bubble: i).messageSide(isMine: true)
             }
         }
     }
@@ -141,6 +160,14 @@ public struct DraftBlock: View {
             } icon: {
                 Glyph(.tick, size: 12)
             }.foregroundStyle(Palette.ok)
+                .modifier(DeliveryLineStyle())
+        case .partlySent(let sent, let of):
+            // The rest surely did not go: his Try again sends it.
+            Label {
+                Text("\(sent) of \(of) sent · The rest not sent")
+            } icon: {
+                Glyph(.alert, size: 12)
+            }.foregroundStyle(Palette.flag)
                 .modifier(DeliveryLineStyle())
         case .mayHaveGone:
             // Never sent again from here: he checks the chat itself.
@@ -221,7 +248,7 @@ public struct DraftBlock: View {
             if let file = draft.files?.first {
                 opens(0, file) { fileRow(file.name, size: file.size, glyph: file.glyph) }
             }
-            if draft.text != nil { words.textSelection(.enabled) }
+            if !draft.bubbleWords.isEmpty { words.textSelection(.enabled) }
         }
     }
 
@@ -242,7 +269,7 @@ public struct DraftBlock: View {
         .clipShape(.rect(cornerRadius: Metrics.Radius.control))
     }
 
-    /// His words, each mention the draft names drawn the platform's way; held, they copy (a draft Life can't send is his
+    /// His first bubble's words, each mention the draft names drawn the platform's way; held, they copy (a draft Life can't send is his
     /// to copy and send himself).
     private var words: Text {
         draft.textRuns.reduce(Text(verbatim: "")) { all, run in
@@ -251,9 +278,11 @@ public struct DraftBlock: View {
         }
     }
 
-    /// A drafted bubble: an outline in the platform's colour, dashed, over a wash of it, until it is handed; then solid.
-    private func drafted(_ content: some View) -> some View {
-        MessageBubble(tone: isDrafted ? .washed : .sent, look: look, isDashed: isDrafted) { content.font(.line) }
+    /// A drafted bubble (`bubble`, from 0): an outline in the platform's colour, dashed, over a wash of it, until it is
+    /// handed; then solid.
+    private func drafted(_ content: some View, bubble i: Int = 0) -> some View {
+        let isDrafted = isDrafted(bubble: i)
+        return MessageBubble(tone: isDrafted ? .washed : .sent, look: look, isDashed: isDrafted) { content.font(.line) }
             .animation(Motion.undrafted, value: isDrafted)
     }
 
@@ -281,7 +310,7 @@ public struct DraftBlock: View {
                 }
                 .font(.line)
             }
-            if draft.text != nil { words.font(.body15).padding(.top, 2).textSelection(.enabled) }
+            if !draft.bubbleWords.isEmpty { words.font(.body15).padding(.top, 2).textSelection(.enabled) }
             ForEach(Array((draft.files ?? []).enumerated()), id: \.offset) { index, file in
                 opens(index, file) {
                     Label("\(file.name) · \(file.size.formatted(.byteCount(style: .file)))", systemImage: file.glyph)
@@ -338,6 +367,8 @@ private struct ChatHead: View {
     let decision: Decision
     let draft: Decision.Draft
     let look: ChatLook
+    /// Opens its chat page (P5): the head's tap, and its menu beside Open in <app>; none where nothing can push a page.
+    let openChat: (() -> Void)?
 
     @Environment(\.openURL) private var openURL
     /// The system took no app for the chat's link: said under the head.
@@ -354,6 +385,39 @@ private struct ChatHead: View {
 
     private func head(_ url: URL?) -> some View {
         HStack(spacing: Metrics.Spacing.m) {
+            if let openChat {
+                Button(action: openChat) { who }.buttonStyle(.plain).accessibilityHint("Opens the chat")
+            } else {
+                who
+            }
+            Spacer(minLength: 0)
+            if let openChat {
+                // The whole chat in Life, or the network's own app, one tap away (P5).
+                Menu {
+                    Button("See full chat", systemImage: "bubble.left.and.bubble.right", action: openChat)
+                    if let url {
+                        Button(UICopy.openChat(Channel.app(network)), systemImage: "arrow.up.forward.app") {
+                            open(url)
+                        }
+                    }
+                } label: {
+                    arrow
+                }
+                .accessibilityLabel("Chat")
+            } else if let url {
+                Button {
+                    open(url)
+                } label: {
+                    arrow
+                }
+                .buttonStyle(.plain).accessibilityLabel(UICopy.openChat(Channel.app(network)))
+            }
+        }
+    }
+
+    /// The face and who it goes to, on which network.
+    private var who: some View {
+        HStack(spacing: Metrics.Spacing.m) {
             if !decision.isRecipientGuessed, let party = decision.networkIdentity?.party {
                 Face(party: party, size: Metrics.disc)
             } else {
@@ -369,19 +433,19 @@ private struct ChatHead: View {
                 }
                 .font(.line).foregroundStyle(Palette.muted)
             }
-            Spacer(minLength: 0)
-            if let url {
-                Button {
-                    isUnopened = false
-                    openURL(url) { isUnopened = !$0 }
-                } label: {
-                    Glyph(.open, size: 18).foregroundStyle(look.accent)
-                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                        .background(look.accent.opacity(Metrics.Opacity.wash), in: .circle)
-                }
-                .buttonStyle(.plain).accessibilityLabel(UICopy.openChat(Channel.app(network)))
-            }
         }
+        .contentShape(.rect)
+    }
+
+    private var arrow: some View {
+        Glyph(.open, size: 18).foregroundStyle(look.accent)
+            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+            .background(look.accent.opacity(Metrics.Opacity.wash), in: .circle)
+    }
+
+    private func open(_ url: URL) {
+        isUnopened = false
+        openURL(url) { isUnopened = !$0 }
     }
 
     private var network: String { decision.head?.network ?? Channel.name(draft.channel) }
@@ -430,8 +494,7 @@ public struct LineTranslation: View {
     /// Its English, from a language his phone already holds for Translation; none when it holds none.
     private static func translated(_ text: String) async -> String? {
         guard let source = foreignLanguage(of: text) else { return nil }
-        let session = TranslationSession(installedSource: source, target: english)
-        return try? await session.translate(text).targetText
+        return try? await OnDeviceTranslation.translate(text, from: source, to: english)
     }
 
     private static let english = Locale.Language(identifier: "en")
@@ -447,6 +510,30 @@ public struct LineTranslation: View {
         ])
         let found = Locale.Language(identifier: language.rawValue)
         return his.contains(found.languageCode) ? nil : found
+    }
+}
+
+/// Apple's on-device Translation, the app's one door to it, both ways: a message into his language (`LineTranslation`),
+/// his words into a chat's and back (the composer). The words never leave the phone. It translates only between
+/// languages the phone already holds; else it throws.
+public enum OnDeviceTranslation {
+    public static func translate(_ text: String, from source: Locale.Language, to target: Locale.Language) async throws
+        -> String
+    {
+        try await TranslationSession(installedSource: source, target: target).translate(text).targetText
+    }
+}
+
+extension View {
+    /// Once `pair` is set, the system's own prompt asks him to download its languages for Translation (nothing when
+    /// they are there); then `done`, downloaded or not. The one door to a download.
+    public func downloadsTranslation(
+        _ pair: TranslationSession.Configuration?, then done: @escaping @MainActor @Sendable () async -> Void
+    ) -> some View {
+        translationTask(pair) { @concurrent session in
+            try? await session.prepareTranslation()
+            await done()
+        }
     }
 }
 

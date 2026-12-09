@@ -177,8 +177,11 @@ struct AskFullScreenView: View {
                     open(latest)
                 }
                 // A new draft on the same card or on the card that replaced it: the one before stays above it.
-                .onChange(of: ask?.decision?.draft?.text ?? keptDecision?.draft?.text) { old, new in
-                    if let old, new != nil, old != new { Motion.animate { earlierDraft = old } }
+                .onChange(of: ask?.decision?.draft?.bubbleWords ?? keptDecision?.draft?.bubbleWords) { old, new in
+                    // Its words as he read them, each bubble its own paragraph.
+                    if let old, !old.isEmpty, new != nil, old != new {
+                        Motion.animate { earlierDraft = old.joined(separator: "\n\n") }
+                    }
                 }
                 .onChange(of: ask?.decision?.ref, initial: true) {
                     if let decision = ask?.decision { keptDecision = decision }

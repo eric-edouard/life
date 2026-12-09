@@ -406,6 +406,13 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       name: "Kit",
       network: "WhatsApp",
     });
+    // bubbles-card-shown-whole: every bubble, never a joined `text`.
+    const bubbled = shown.find((c) => c.ref === "dec_000000000004")?.draft;
+    expect(bubbled).toMatchObject({
+      bubbles: ["Bien reçu", "Je signe ce soir"],
+      translations: ["Got it", "I'll sign tonight"],
+    });
+    expect(bubbled).not.toHaveProperty("text");
     // "Wrong…" shows on Life's own cards alone, by their cause; a nested confirm's is its twin's at the top.
     const ownCards = shown.filter((c) => c.misread);
     expect(ownCards.length).toBeGreaterThan(0);

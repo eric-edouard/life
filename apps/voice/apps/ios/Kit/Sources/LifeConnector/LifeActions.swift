@@ -8,6 +8,19 @@ public enum ActionProof: Sendable, Equatable {
     case recorded
 }
 
+extension AnswerRequest {
+    /// This answer tapped again after `state`: on a bubble run that stopped with its remainder, the remainder card (the
+    /// unsent bubbles alone), never the card whose first bubbles went; any other answer as it is.
+    public func retried(after state: ActionState<ActionProof>) -> Self {
+        guard case .failed(let failure, _) = state, let remainder = failure.stopped?.remainder, !leavesOpen else {
+            return self
+        }
+        var again = self
+        again.ref = remainder
+        return again
+    }
+}
+
 /// His actions on Life, as one machine each: they run the calls, turn progress and results into `ActionState` events and
 /// decide what may be tried again. No state of its own: the store owns each action's state and applies the events in order.
 public struct LifeActions: Sendable {
@@ -80,6 +93,7 @@ public struct LifeActions: Sendable {
         retry: .no, mayHaveHappened: true)
 
     static func ending(of result: AnswerResult) -> ActionState<ActionProof>.Event {
+        if let stopped = result.stopped { return .failed(stoppedFailure(stopped)) }
         guard let send = result.send else { return .succeeded(.answered(result)) }
         switch send.state {
         case .notSent:
@@ -104,6 +118,18 @@ public struct LifeActions: Sendable {
                     reason: "Life answered in a way this app does not read. It may have gone.",
                     retry: .no, mayHaveHappened: true))
         }
+    }
+
+    /// A bubble run stopped after `sent` of `of`: with a `remainder`, the rest surely did not go and Try again answers
+    /// it; without, the next may have gone, so nothing is offered again (he reads the chat first).
+    static func stoppedFailure(_ stopped: AnswerResult.Stopped) -> ActionFailure {
+        let went = "\(stopped.sent) of \(stopped.of) sent."
+        let isSure = stopped.remainder != nil
+        var failure = ActionFailure(
+            reason: isSure ? "\(went) Not sent: \(stopped.why)" : "\(went) The next may have gone (\(stopped.why)).",
+            retry: isSure ? .allowed : .no, mayHaveHappened: !isSure)
+        failure.stopped = stopped
+        return failure
     }
 
     /// Life's `not sent:` reason (`host/answer-result.ts`) as the card says it: its detail, else that nothing went.

@@ -1,6 +1,7 @@
 import LifeConnector
 import LifeUI
 import SwiftUI
+import UIKit
 
 /// A long-pressed message's reaction bar (§10.5): one Liquid Glass capsule of the chat's quick emoji
 /// (`ChatTakes.Reactions.quick`), his current one on a lit disc, where a tap takes it back, and "+" for every emoji
@@ -64,5 +65,54 @@ extension View {
     fileprivate func popsIn(_ isIn: Bool, order: Int, reduceMotion: Bool) -> some View {
         scaleEffect(isIn || reduceMotion ? 1 : 0.3).opacity(isIn ? 1 : 0)
             .animation(reduceMotion ? nil : Motion.react.delay(Double(order) * 0.025), value: isIn)
+    }
+}
+
+/// "+" on the reaction bar: the phone's emoji keyboard, raised at once over the page; the first emoji typed is his pick,
+/// and the keyboard going down ends it. Draws nothing.
+struct EmojiKeyboard: UIViewRepresentable {
+    let picked: (String) -> Void
+    let ended: () -> Void
+
+    func makeUIView(context: Context) -> EmojiField {
+        let field = EmojiField()
+        field.picked = picked
+        field.ended = ended
+        DispatchQueue.main.async { field.becomeFirstResponder() }
+        return field
+    }
+
+    func updateUIView(_ field: EmojiField, context: Context) {}
+
+    final class EmojiField: UITextField, UITextFieldDelegate {
+        var picked: (String) -> Void = { _ in }
+        var ended: () -> Void = {}
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            delegate = self
+            tintColor = .clear
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        /// The emoji keyboard, where the phone has it.
+        override var textInputMode: UITextInputMode? {
+            UITextInputMode.activeInputModes.first { $0.primaryLanguage == "emoji" } ?? super.textInputMode
+        }
+
+        func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString text: String)
+            -> Bool
+        {
+            if let emoji = text.first, emoji.unicodeScalars.first?.properties.isEmojiPresentation == true
+                || emoji.unicodeScalars.count > 1
+            {
+                picked(String(emoji))
+                resignFirstResponder()
+            }
+            return false
+        }
+
+        func textFieldDidEndEditing(_ field: UITextField) { ended() }
     }
 }

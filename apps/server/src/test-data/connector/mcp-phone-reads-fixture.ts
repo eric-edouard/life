@@ -162,6 +162,32 @@ export const madeUpBase: Omit<DecisionInputs, "nameGroups"> = {
       subject: "obs_000000000005",
       title: "Kit is waiting for the quote.",
     },
+    // A draft in bubbles, each with its translation: the inbox gives every bubble and no `text`.
+    {
+      asker: "Orbit",
+      at: "2026-10-13T09:30:00.000Z",
+      context: "",
+      deadline: "2099-01-01T09:00:00.000Z",
+      draft: {
+        bubbles: ["Bien reçu", "Je signe ce soir"],
+        channel: "whatsapp",
+        chat: "33600000001@s.whatsapp.net",
+        to: "Kit",
+        translations: ["Got it", "I'll sign tonight"],
+      },
+      id: "dec_000000000004",
+      kind: "asked",
+      links: [],
+      onSilence: "no",
+      options: [
+        { id: "yes", label: "Send it", outgoing: true },
+        { id: "no", label: "Not now" },
+      ],
+      question: "Tell Kit you'll sign tonight?",
+      schemaVersion: 3,
+      state: "open",
+      title: "Kit asked when you'll sign.",
+    },
     // A transfer whose "I've paid" Life looked for and did not find yet: open again.
     {
       agent: "agt_000000000001",

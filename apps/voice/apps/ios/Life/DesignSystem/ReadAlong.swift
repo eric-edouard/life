@@ -101,7 +101,8 @@ struct ReadAlongWords: View {
             .accessibilityElement(children: .ignore).accessibilityLabel(text)
         } else {
             // No timings: dim until played, then whole.
-            Text(text).foregroundStyle(isCurrent ? lit : unlit).frame(maxWidth: .infinity, alignment: .leading)
+            // At its words' width, so a short note's bubble hugs it.
+            Text(text).foregroundStyle(isCurrent ? lit : unlit).multilineTextAlignment(.leading)
         }
     }
 }
