@@ -530,7 +530,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     }
     let remainder = try #require(failure.stopped?.remainder)
     #expect(DraftDelivery(state) == .partlySent(sent: 1, of: 3))
-    #expect(DraftDelivery(state).isSent(bubble: 0) && !DraftDelivery(state).isSent(bubble: 1))
+    #expect(!DraftDelivery(state).isDrafted(bubble: 0) && DraftDelivery(state).isDrafted(bubble: 1))
     #expect(failure.canTryAgain)
     #expect(request.retried(after: state) == AnswerRequest(ref: remainder, options: ["send"]))
     // An answer on another card, or after any other failure, stays as it is.
@@ -549,13 +549,19 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     #expect(request.retried(after: gone) == request)
 }
 
-/// A run's `confirmed` of a bubble before its last is never `sent`: only the last bubble's is.
+/// A run's `confirmed` of a bubble before its last is never `sent`: only the last bubble's is. Its bubbles go solid one
+/// by one, as each is handed (decisions.md: each bubble turns from draft to sent as it goes).
 @Test func aRunIsSentOnlyOnceItsLastBubbleIsConfirmed() {
     let at = Date(timeIntervalSince1970: 0)
     var state = ActionState<ActionProof>.running(steps: [], limit: nil)
     state.apply(.passed("handed", at: at, detail: [:]))
-    state.apply(.passed("confirmed", at: at, detail: ["part": "1", "of": "3"]))
-    #expect(DraftDelivery(state) == .handed)
-    state.apply(.passed("confirmed", at: at, detail: ["part": "3", "of": "3"]))
+    #expect(DraftDelivery(state) == .handed(bubbles: 1))
+    state.apply(.passed("confirmed", at: at.addingTimeInterval(1), detail: ["part": "1", "of": "3"]))
+    let first = DraftDelivery(state)
+    #expect(first == .handed(bubbles: 1))
+    #expect(!first.isDrafted(bubble: 0) && first.isDrafted(bubble: 1) && first.isDrafted(bubble: 2))
+    state.apply(.passed("handed", at: at.addingTimeInterval(2), detail: [:]))
+    #expect(DraftDelivery(state) == .handed(bubbles: 2) && DraftDelivery(state).isDrafted(bubble: 2))
+    state.apply(.passed("confirmed", at: at.addingTimeInterval(3), detail: ["part": "3", "of": "3"]))
     #expect(DraftDelivery(state) == .sent)
 }

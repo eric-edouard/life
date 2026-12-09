@@ -210,13 +210,16 @@ extension Decision.Draft.File {
 }
 
 /// Where a draft he sent stands, as its bubbles show it in place of "Not sent", from proof only: while it runs, the
-/// send's own steps (`sendStepsOf`), `handed` one tick and its last bubble `confirmed` (Life saw it in the chat) two;
+/// send's own steps (`sendStepsOf`), `handed` one tick and its last bubble `confirmed` (Life saw it in the chat) two,
+/// a run's bubbles going solid one by one as each is handed (each `confirmed` names its `part`);
 /// once it ended, Life's answer (`send.state`): sent, two; a run of bubbles that stopped partway, `partlySent` (its
 /// first `sent` went, the rest did not) or, when the next may have gone, may have gone; an answer that sent nothing
 /// (`send` absent), none; a call that never gave its answer, may have gone, unless the last bubble's `confirmed` had
 /// already come: then it is sent. Never "delivered": no source reports the other side's receipt.
 public enum DraftDelivery: Sendable, Equatable {
-    case notSent, handed, sent, mayHaveGone
+    case notSent, sent, mayHaveGone
+    /// The first `bubbles` were handed to the app (they may have gone), the rest not yet; none confirmed as a whole.
+    case handed(bubbles: Int)
     /// The first `sent` of `of` bubbles went; the rest surely did not (Try again sends them).
     case partlySent(sent: Int, of: Int)
 
@@ -225,7 +228,11 @@ public enum DraftDelivery: Sendable, Equatable {
             // Each bubble's `confirmed` names its `part` of `of`; a one-message send names none.
             step.id == "confirmed" && step.passedAt != nil && step.detail["part"] == step.detail["of"]
         }
-        let isHanded = state.steps.contains { $0.id == "handed" && $0.passedAt != nil }
+        // A run's `handed` and `confirmed` are each one step, holding their latest bubble's: bubbles up to the last
+        // confirmed `part`, and one more when `handed` passed since (the next bubble is on its way).
+        let confirmedStep = state.steps.first { $0.id == "confirmed" && $0.passedAt != nil }
+        let confirmed = confirmedStep.map { $0.detail["part"].flatMap(Int.init) ?? 1 } ?? 0
+        let handedAt = state.steps.first { $0.id == "handed" }?.passedAt
         switch state {
         case .succeeded(let proof, _): self = proof.isSent ? .sent : .notSent
         case .failed(let failure, _):
@@ -236,16 +243,19 @@ public enum DraftDelivery: Sendable, Equatable {
                     isAllConfirmed ? .sent : failure.mayHaveHappened || failure.isSameTap ? .mayHaveGone : .notSent
             }
         case .idle, .running:
-            self = isAllConfirmed ? .sent : isHanded ? .handed : .notSent
+            let bubbles = confirmed + (handedAt.map { $0 > confirmedStep?.passedAt ?? .distantPast } == true ? 1 : 0)
+            self = isAllConfirmed ? .sent : bubbles > 0 ? .handed(bubbles: bubbles) : .notSent
         }
     }
 
-    /// Whether bubble `i` (from 0) went: all of them once sent, the first `sent` of a run that stopped.
-    public func isSent(bubble i: Int) -> Bool {
+    /// Whether bubble `i` (from 0) is still a draft, dashed: not yet handed to the app. Once it may have gone it is
+    /// drawn solid, as the app may show it; of a run that stopped, only the bubbles that went.
+    public func isDrafted(bubble i: Int) -> Bool {
         switch self {
-        case .sent: true
-        case .partlySent(let sent, _): i < sent
-        case .notSent, .handed, .mayHaveGone: false
+        case .notSent: true
+        case .handed(let bubbles): i >= bubbles
+        case .partlySent(let sent, _): i >= sent
+        case .sent, .mayHaveGone: false
         }
     }
 }

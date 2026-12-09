@@ -410,7 +410,7 @@ import Wire
                     ForEach(["whatsapp", "imessage", "mail"], id: \.self) { channel in
                         let decision = Self.draft(channel, isMail: channel == "mail")
                         ForEach(
-                            Array([DraftDelivery.notSent, .handed, .sent, .mayHaveGone].enumerated()), id: \.offset
+                            Array([DraftDelivery.notSent, .handed(bubbles: 1), .sent, .mayHaveGone].enumerated()), id: \.offset
                         ) {
                             _, phase in
                             DraftBlock(decision: decision, delivery: phase)

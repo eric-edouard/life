@@ -90,7 +90,7 @@ private var utc: Calendar {
     let running = { (steps: [ActionStep]) in ActionState<ActionProof>.running(steps: steps, limit: nil) }
     #expect(DraftDelivery(.idle) == .notSent)
     #expect(DraftDelivery(running([step("chat_checked", true), step("handed", false)])) == .notSent)
-    #expect(DraftDelivery(running([step("handed", true), step("confirmed", false)])) == .handed)
+    #expect(DraftDelivery(running([step("handed", true), step("confirmed", false)])) == .handed(bubbles: 1))
     #expect(DraftDelivery(running([step("handed", true), step("confirmed", true)])) == .sent)
     let result = { (json: String) in
         ActionProof.answered(try JSONDecoder.wire.decode(AnswerResult.self, from: Data(json.utf8)))

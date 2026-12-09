@@ -38,12 +38,7 @@ public struct DraftBlock: View {
     }
 
     private var look: ChatLook { ChatLook.of(draft.channel) }
-    /// Not yet handed to the app: dashed. Once it may have gone it is drawn solid, as the app may show it; of a run that
-    /// stopped, only the bubbles that went.
-    private func isDrafted(bubble i: Int) -> Bool {
-        if case .partlySent = delivery { return !delivery.isSent(bubble: i) }
-        return delivery == .notSent
-    }
+    private func isDrafted(bubble i: Int) -> Bool { delivery.isDrafted(bubble: i) }
     private var isDrafted: Bool { isDrafted(bubble: 0) }
     /// The translations of its bubbles that have one, in order.
     private var translations: [String] {
