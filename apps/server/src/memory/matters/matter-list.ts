@@ -540,17 +540,21 @@ function isOutMatterOf(
 
 /**
  * Which worker takes matter `v`, by id, among `standing` (`selectWorkerOf`): a coding-capable one when the project it
- * shows under (`projectOf`) has a repo, since code work needs that folder and its rules; else the default worker, which
- * reads the project's context all the same. Pure.
+ * shows under (`projectOf`) has a repo, since code work needs that folder and its rules; preferring `lastWorker` (when
+ * given) within that pool so a matter stays with the worker that already worked on it. Pure.
  */
 export const agentForMatterOf = (
   standing: readonly StandingAgent[],
-  truth: Pick<People["truth"], "projects">
+  truth: Pick<People["truth"], "projects">,
+  lastWorker?: (matterId: string) => string | undefined
 ) => {
   const select = selectWorkerOf(standing);
   const shown = projectOf(truth);
-  return (v: Pick<MatterView, "projects">) =>
-    select({ needsCoding: Boolean(shown(v)?.repos.length) })?.id;
+  return (v: Pick<MatterView, "projects"> & { id?: string }) =>
+    select({
+      lastWorker: v.id ? lastWorker?.(v.id) : undefined,
+      needsCoding: Boolean(shown(v)?.repos.length),
+    })?.id;
 };
 
 /**

@@ -4,11 +4,13 @@ import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { type AgentRole, DESK_AGENT } from "../../core/names";
+import { lastActiveWorkerOnMatter } from "../../desk-store/agent-reads";
 import {
   agentChangeOf,
   agentOf,
   currentAssignmentOf,
   isFull,
+  openAssignmentOfMatter,
   readCursor,
   runtimeOf,
   standingAgents,
@@ -29,6 +31,7 @@ import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
   openAssignment,
   register,
+  tellAssignment,
   writeMatterWatch,
   writeSubject,
 } from "../assignments/assignment-writes";
@@ -100,11 +103,25 @@ export function startOnHisWords(
   desk: Desk,
   c: AgentChange,
   brief: string,
-  { blocked, taker }: { blocked?: string; taker?: string } = {}
+  {
+    askId,
+    blocked,
+    taker,
+  }: { askId?: string; blocked?: string; taker?: string } = {}
 ): { error: string } | { id: string } {
   if (c.matter) {
     const holder = holderOfMatter(desk.db, c.matter);
     if (holder) {
+      const open = openAssignmentOfMatter(desk.db, c.matter);
+      if (
+        open &&
+        open.agent_id === holder &&
+        askId &&
+        brief &&
+        brief !== open.said
+      ) {
+        tellAssignment(desk, open.id, brief, { ref: `start-held:${askId}` });
+      }
       return { id: holder };
     }
     if (!taker) {
@@ -210,7 +227,7 @@ function apply(
   let refused: string | null;
   switch (c.action) {
     case "start":
-      return startOnHisWords(desk, c, brief, facts);
+      return startOnHisWords(desk, c, brief, { ...facts, askId: ask });
     case "hand_over":
       return applyHandOver(desk, ask, c, facts);
     case "continue_on_mac":
@@ -266,6 +283,7 @@ async function readTakerOf(db: Desk["db"]) {
       return;
     }
     return select({
+      lastWorker: lastActiveWorkerOnMatter(db, v.id),
       needsCoding: Boolean(shown(v)?.repos.length),
       ownerPick,
     })?.id;
