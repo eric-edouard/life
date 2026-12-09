@@ -297,9 +297,10 @@ await Promise.all(
 );
 
 // Wall-clock limits, so no step holds the machine-wide lock for good: about four times the slowest run seen on the
-// loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov).
+// loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov). The 10 runs of each changed test file grow with the diff: a
+// landing of many batches changed 128 files (1,280 runs) and outlived 10 minutes (9 Dec).
 const limitMinutes = (name: string) =>
-  ["swift builds", "xcodebuild"].includes(name) ? 30 : 10;
+  ["swift builds", "xcodebuild", "changed tests 10x"].includes(name) ? 30 : 10;
 const started = performance.now();
 const procs = Object.entries(steps).map(([name, cmd]) => ({
   name,
