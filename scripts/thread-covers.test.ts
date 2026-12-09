@@ -113,9 +113,9 @@ test("a chat page layers exactly its field (§10.5), a sticker's time on it, its
       .map((line) => line.trim())
   ).toEqual([
     ".safeAreaBar(edge: .bottom, spacing: 0) { ChatComposer(target: presentation.target) }",
-    ".overlay(alignment: .bottomTrailing) { MediaTime(time: time).padding(-Metrics.Spacing.s) }",
     ".overlay(alignment: .bottom) { newPill }",
     ".overlay { lifted }",
+    ".overlay(alignment: .bottomTrailing) { MediaTime(time: time).padding(-Metrics.Spacing.s) }",
   ]);
 });
 
