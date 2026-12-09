@@ -20,7 +20,7 @@ public struct LifeRef: Sendable, Equatable {
     /// turns, and any other id a conversation's.
     private static func parsed(_ ref: String) -> (Kind, String?, Bool) {
         if ref.wholeMatch(of: /ask\/[a-z_]+/) != nil { return (.ask, nil, false) }
-        if ["person:", "project:", "area:"].contains(where: ref.hasPrefix) {
+        if ["person:", "project:", "area:"].contains(where: { ref.hasPrefix($0) }) {
             let part = ref.split(separator: "/", omittingEmptySubsequences: false).dropFirst().first
             return (.person, part.flatMap { $0.isEmpty ? nil : String($0) }, false)
         }

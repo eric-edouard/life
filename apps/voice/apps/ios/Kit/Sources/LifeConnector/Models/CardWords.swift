@@ -27,7 +27,7 @@ extension Decision {
     public var cardWords: [CardWord] {
         switch group {
         case .newMatter:
-            let goal = goal?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let goal = self.goal?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return goal.isEmpty ? [] : [.goal(goal)]
         case .ending:
             guard let since else { return [] }
@@ -46,7 +46,7 @@ extension Decision {
     /// The question under the title: never its repeat, never on an ending (its sentence asks it), and never where the
     /// surface draws the people the card picks from, whose prompt it is (the app does, the notification doesn't).
     public func leadQuestion(beside title: String, drawsPeople: Bool) -> String? {
-        let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let question = self.question.trimmingCharacters(in: .whitespacesAndNewlines)
         let picksPerson = drawsPeople && options.contains { $0.takes == .person }
         guard !question.isEmpty, question != title.trimmingCharacters(in: .whitespacesAndNewlines), group != .ending,
             !picksPerson
@@ -56,12 +56,12 @@ extension Decision {
 
     public var needParts: [NeedPart] {
         if let code = payCode { return [.payCode(code, rows: shownNeedRows)] }
-        let needs = needs ?? []
+        let needs = self.needs ?? []
         let specials: [NeedPart] = needs.compactMap {
             switch $0.kind {
-            case .link: .link($0)
-            case .event: .event($0.rows)
-            case .apify: .spend($0.line)
+            case .link: NeedPart.link($0)
+            case .event: NeedPart.event($0.rows)
+            case .apify: NeedPart.spend($0.line)
             default: nil
             }
         }
