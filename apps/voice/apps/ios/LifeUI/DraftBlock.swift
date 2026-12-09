@@ -284,7 +284,6 @@ public struct DraftBlock: View {
         _ bubble: some View, _ words: String?, beside edge: HorizontalEdge = .leading
     ) -> some View {
         if draft.sendBlocked != nil, let words {
-            // TODO-GEMINI: the copy mark's spoken label.
             let mark = CopyButton(text: words, label: "Copy the message")
             switch edge {
             case .leading:
@@ -292,7 +291,10 @@ public struct DraftBlock: View {
                 bubble.overlay(alignment: .leading) {
                     mark.offset(x: -(Metrics.tapTarget + Metrics.Spacing.xs))
                 }
-            case .trailing: HStack(alignment: .top, spacing: Metrics.Spacing.xs) { bubble; mark }
+            case .trailing:
+                HStack(alignment: .top, spacing: Metrics.Spacing.xs) {
+                    bubble; mark
+                }
             }
         } else {
             bubble
