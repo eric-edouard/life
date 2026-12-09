@@ -507,6 +507,23 @@ test("claudeSdkRuntime drives start, talk (kept session), cancel, stop, usage ac
   expect(captured.length).toBeGreaterThanOrEqual(4);
 });
 
+test("Claude: a steered turn's run-on counts both runs' tokens (#2031)", async () => {
+  const rt = claudeSdkRuntime(false, 5000, 5000, {
+    query: fakeQueryFactory([]),
+    readBlock: async () => undefined,
+    readProgram: () => "/usr/local/bin/claude",
+  });
+  const run = await rt.start(agent, "[steer-on]");
+  await run.begun;
+  expect(await rt.steer(run.ref, "News.")).toBe(true);
+  expect((await run.ended).usage).toMatchObject({
+    tokensCached: 2,
+    tokensIn: 30,
+    tokensOut: 4,
+  });
+  await rt.stop(run.ref);
+});
+
 test("Claude: five wrong calls of one tool interrupt the turn, which ends failed with why", async () => {
   const stats = { interrupts: 0 };
   const rt = claudeSdkRuntime(false, 5000, 5000, {

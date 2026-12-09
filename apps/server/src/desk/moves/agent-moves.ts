@@ -346,16 +346,14 @@ async function advanceCommit(desk: Desk, m: MoveRow) {
         : null;
     if (commitSwitch(desk, m, a, reusable) && a.session) {
       // The old runtime's kept process for that session would idle on for its keep-warm time: closed now.
-      await desk.runtimes[a.runtime]
-        ?.stop(a.session)
-        .catch((e) =>
-          log("desk.move", {
-            ask: m.ask,
-            ...errorOf(e),
-            ok: false,
-            what: "close",
-          })
-        );
+      await desk.runtimes[a.runtime]?.stop(a.session).catch((e) =>
+        log("desk.move", {
+          ask: m.ask,
+          ...errorOf(e),
+          ok: false,
+          what: "close",
+        })
+      );
     }
   }
 }

@@ -94,6 +94,8 @@ interface ActiveTurn extends ActiveTurnBase {
   apiError?: string;
   /** The main thread's tool calls so far (`IN_FORCE_EVERY`). */
   calls: number;
+  /** A steered turn's earlier runs' usage (its result held, then run on): added to its last run's. */
+  carried?: Usage;
   /** Its context size at its first and last model call. */
   first: number | null;
   /** Its end held while a steer may run on (`STEER_RUNS_ON_MS`). */
@@ -140,10 +142,29 @@ const CLAUDE_PROVIDER_ENDS = new Set([
   "rapid_refill_breaker",
 ]);
 
+/** A result's usage, its turn's earlier runs' (`carried`, a steer's run-on) added. */
+function resultUsageOf(
+  u: SDKResultMessage["usage"],
+  heard: { carried?: Usage; first: number | null; last: number | null }
+): Usage {
+  const c = heard.carried;
+  return {
+    contextFirst: heard.first,
+    contextLast: heard.last,
+    tokensCached: (u.cache_read_input_tokens ?? 0) + (c?.tokensCached ?? 0),
+    tokensIn:
+      (u.input_tokens ?? 0) +
+      (u.cache_creation_input_tokens ?? 0) +
+      (c?.tokensIn ?? 0),
+    tokensOut: (u.output_tokens ?? 0) + (c?.tokensOut ?? 0),
+  };
+}
+
 export function claudeTurnOutcomeOf(
   msg: SDKResultMessage,
   heard: {
     apiError?: string;
+    carried?: Usage;
     first: number | null;
     last: number | null;
     stopWhy?: string;
@@ -156,16 +177,7 @@ export function claudeTurnOutcomeOf(
       logged: { error: heard.stopWhy },
     };
   }
-  const u = msg.usage;
-  const usage: Usage | undefined = u
-    ? {
-        contextFirst: heard.first,
-        contextLast: heard.last,
-        tokensCached: u.cache_read_input_tokens ?? 0,
-        tokensIn: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
-        tokensOut: u.output_tokens ?? 0,
-      }
-    : undefined;
+  const usage = msg.usage && resultUsageOf(msg.usage, heard);
   if (msg.subtype === "success" && !msg.is_error) {
     return { end: { ok: true, usage }, isProviderError: false, logged: {} };
   }
@@ -341,6 +353,7 @@ function handleSdkMessage(msg: SDKMessage, turn: ActiveTurn) {
       return;
     }
     turn.steered = 0;
+    turn.carried = outcome.end.usage;
     turn.held = setTimeout(() => turn.resolve(outcome), STEER_RUNS_ON_MS);
   } else if (msg.type === "system") {
     handleSystemMessage(msg, turn);
