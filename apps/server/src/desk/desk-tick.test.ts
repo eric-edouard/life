@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { appendFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { MIN } from "../core/clock";
+import { clock, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
 import { crashCard, TICK_STEP } from "../host/status/crash-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
@@ -80,7 +80,7 @@ test("the messages' poll is due by time since the last poll, whatever woke the t
 test("desk-tick-step-throws: a step that throws is logged once and the rest still run; a failing guard runs nothing after it", async () => {
   const errors = () =>
     logEvents<{ at: string; kind: string; step: string }>(
-      logFileOf(new Date().toISOString()),
+      logFileOf(clock().toISOString()),
       "run.error"
     ).filter((e) => e.step === `${TICK_STEP}test_boom`);
   const store: { isBusy: boolean } = { isBusy: true };
@@ -101,12 +101,12 @@ test("desk-tick-step-throws: a step that throws is logged once and the rest stil
   // Once per failure, not every 5 s; the crash card shows it.
   expect(ran).toEqual(["last", "last"]);
   expect(errors()).toHaveLength(1);
-  expect(crashCard(errors(), Date.now()).tone).toBe("warn");
+  expect(crashCard(errors(), clock().getTime()).tone).toBe("warn");
   store.isBusy = false;
   await runSteps(steps);
   expect(
     logEvents<{ step: string }>(
-      logFileOf(new Date().toISOString()),
+      logFileOf(clock().toISOString()),
       "desk.step_recovered"
     ).map((e) => e.step)
   ).toContain(`${TICK_STEP}test_boom`);
