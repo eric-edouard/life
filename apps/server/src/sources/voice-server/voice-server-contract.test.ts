@@ -170,7 +170,7 @@ test("Life reads lifelog's API with the contract's nullability: a field lifelog 
       defs,
       "apple-health"
     ),
-    // Not /status: its contract leaves pendant and phoneHeartbeat untyped, so VoiceServerStatus takes each field as
+    // Not /status/live: its contract leaves pendant and phoneHeartbeat untyped, so VoiceServerStatus takes each field as
     // optional and nullable (tested below) and there is nothing to compare.
   ]).toEqual([]);
 });

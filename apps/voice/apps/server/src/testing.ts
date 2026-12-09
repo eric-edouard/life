@@ -40,6 +40,7 @@ export const WEBHOOK_SECRET = "whsec-test";
  * itself), and `dictation_heard`'s switch.
  */
 export function undoNewestMigrations(db: Db, isTableKept = true) {
+  db.run(sql.raw("drop index if exists intelligence_runs_valid_updated"));
   db.run(
     sql.raw("alter table processing_switches drop column dictation_heard")
   );

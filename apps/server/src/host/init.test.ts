@@ -74,7 +74,7 @@ test("a failure leaves data as it was, and nothing built beside it", () => {
 test("init seeds where he is by the phone's zone first", async () => {
   const data = join(mkdtempSync(join(tmpdir(), "life-init-zone-")), "data");
   const server = voiceServer({
-    "/status": () => ({ phoneHeartbeat: { timeZone: "Asia/Jakarta" } }),
+    "/status/live": () => ({ phoneHeartbeat: { timeZone: "Asia/Jakarta" } }),
   });
   try {
     await init({ email: [], name: "Sam Doe", phone: [] }, data);

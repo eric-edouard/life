@@ -9,6 +9,7 @@ import {
   speechFragments,
   transcriptionJobs,
 } from "@voice/db/schema";
+import { sql } from "drizzle-orm";
 import { createApp } from "./app";
 import { sha256Hex } from "./config";
 import {
@@ -269,4 +270,14 @@ test("the live status is the cheap part, for the device token only", async () =>
   const full = await (await get("/status", read)).json();
   expect(full.pipeline).toEqual(live.pipeline);
   expect(full.transcription.latency).toBeDefined();
+});
+
+test("voice-status-live-index: latest valid summary reads its partial index instead of scanning intelligence_runs", () => {
+  const plan = env.db
+    .all<{ detail: string }>(
+      sql`explain query plan select max(updated_at) as at from intelligence_runs where state = 'valid'`
+    )
+    .map((r) => r.detail)
+    .join(" | ");
+  expect(plan).toContain("intelligence_runs_valid_updated");
 });

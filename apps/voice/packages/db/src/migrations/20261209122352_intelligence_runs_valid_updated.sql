@@ -1,0 +1,1 @@
+CREATE INDEX `intelligence_runs_valid_updated` ON `intelligence_runs` (`updated_at`) WHERE state = 'valid';

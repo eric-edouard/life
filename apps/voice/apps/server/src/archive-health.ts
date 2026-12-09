@@ -11,7 +11,7 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { events } from "@voice/db/schema";
+import { events, holdsTurn } from "@voice/db/schema";
 import { desc, eq, type SQL, sql } from "drizzle-orm";
 import { emailOwner } from "./alert";
 import type { Config } from "./config";
@@ -78,7 +78,7 @@ export function archiveHealth(db: Db) {
       (select count(*) from search_passages s where not exists (
         select 1 from live where live.id = s.conversation_id)) as "deadPassages",
       (select count(*) from speaker_assignments a where a.source = 'owner'
-        and not exists (select 1 from conversation_jobs v where v.job_id = a.job_id))
+        and a.job_id not in (select t.job_id from live c join turns t on ${holdsTurn()}))
         as "strandedNames",
       ${twice(sql`select source_id, pages from transcription_jobs
         where state <> 'failed' and pages is not null`)}

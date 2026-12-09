@@ -5,6 +5,7 @@ import { EMBEDDER_DIMENSIONS } from "@life/server/src/core/embedder";
 import {
   conversations,
   events,
+  holdsTurn,
   people,
   searchPassages,
   speakerAssignments,
@@ -295,4 +296,17 @@ test("archiveHealth counts overlaps over 5,000 live conversations well within 50
   const elapsedMs = performance.now() - t0;
   expect(health.overlaps).toBe(5);
   expect(elapsedMs).toBeLessThan(500);
+});
+
+test("voice-archive-stranded-names-plan: strandedNames uses a non-correlated list subquery", () => {
+  const plan = env.db
+    .all<{ detail: string }>(
+      sql`explain query plan with live as (select * from conversations where retired_at is null)
+        select count(*) from speaker_assignments a where a.source = 'owner'
+          and a.job_id not in (select t.job_id from live c join turns t on ${holdsTurn()})`
+    )
+    .map((r) => r.detail)
+    .join(" | ");
+  expect(plan).toContain("LIST SUBQUERY");
+  expect(plan).not.toContain("CORRELATED SCALAR SUBQUERY");
 });
