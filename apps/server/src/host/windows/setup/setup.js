@@ -76,6 +76,8 @@ function go(by) {
   const all = live();
   const at = Math.max(0, Math.min(all.length - 1, stepAt() + by));
   S.current = all[at] ?? "phone";
+  S.explicitStep = "";
+  sessionStorage.removeItem("explicitStep");
   sessionStorage.setItem("step", S.current);
   if (S.current === "phone") {
     enterPhone();
@@ -727,6 +729,8 @@ function watchPhone() {
   if (S.app?.phonePaired === true) {
     S.paired = true;
     sessionStorage.removeItem("step");
+    sessionStorage.removeItem("explicitStep");
+    S.explicitStep = "";
     draw();
     setTimeout(() => {
       window.close();
@@ -773,9 +777,11 @@ function takeAddress() {
   const key = parts[0]?.includes("=") ? "" : (parts[0] ?? "");
   const step = parts.find((p) => p.startsWith("step="))?.slice(5) ?? "";
   if (key) {
+    sessionStorage.removeItem("explicitStep");
     sessionStorage.setItem("key", key);
   }
   if (step) {
+    sessionStorage.setItem("explicitStep", step);
     sessionStorage.setItem("step", step);
   }
   if (location.hash) {
@@ -786,5 +792,6 @@ function takeAddress() {
 takeAddress();
 S.key = sessionStorage.getItem("key") ?? "";
 S.current = sessionStorage.getItem("step") ?? "computer";
+S.explicitStep = sessionStorage.getItem("explicitStep") ?? "";
 S.langs[memoryLanguage()] = true;
 start();

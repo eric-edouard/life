@@ -276,3 +276,14 @@ private actor Gateway {
   #expect(laid([150, 20], 100) == ([CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 18)], CGSize(width: 100, height: 28)))
   #expect(laid([60, 50, 70], .infinity).0.map(\.x) == [0, 68, 126])
 }
+
+@Test("setup-explicit-known-step: configured steps reopen exactly where requested") func setupExplicitKnownStep() {
+  // setup-explicit-known-step: done and broken previously configured steps can be reopened.
+  for target in [SetupStep.ai, .backup, .address] {
+    let live = SetupStep.live(explicit: target, isKnown: { _ in true })
+    #expect(live == [target])
+    #expect(SetupStep.shown(reached: target, live: live) == target)
+  }
+  #expect(SetupStep.live(explicit: nil, isKnown: { _ in true }).isEmpty)
+  #expect(SetupStep.live(explicit: .ai, isKnown: { _ in false }) == SetupStep.allCases)
+}

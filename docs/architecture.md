@@ -325,6 +325,8 @@ no tunnel ever points there): `docs/status-reads.md`.
 
 The app shows no agents list or role names; agent health lives only in Settings' diagnostics (`docs/product.md`).
 
+Setup retains an explicitly opened page even when configured, until navigation or close. The server page catalog is pinned against Swift and Windows setup; Windows links share `setupPageUrlOf`.
+
 ## The Windows host
 
 `life.exe` (`apps/server/src/host/windows/`, built by `scripts/windows.ts`, packed by Velopack's `vpk` as the app `LifeApp`)

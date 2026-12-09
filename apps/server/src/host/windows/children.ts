@@ -153,3 +153,7 @@ export function stopChild(child: Pick<Child, "pid">) {
     windowsHide: true,
   });
 }
+
+/** Setup's address, optionally targeting one page; the local key stays in its fragment. */
+export const setupPageUrlOf = (url: string, step?: string) =>
+  step ? `${url}&step=${encodeURIComponent(step)}` : url;

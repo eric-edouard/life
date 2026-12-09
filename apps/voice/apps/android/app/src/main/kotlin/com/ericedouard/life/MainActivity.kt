@@ -155,11 +155,9 @@ class MainActivity : ComponentActivity() {
         val api = store.load()?.let { LifeAPI(client, it.pairingId) } ?: return
         try {
             val on = (api.readSetting(SYNC_ON) as? JsonPrimitive)?.booleanOrNull
-            if (!store.isSyncOnKept && store.isSyncOn && on != true) {
-                api.changeSetting(SYNC_ON, JsonPrimitive(true))
-            } else if (on != null && on != store.isSyncOn) {
-                sync(on)
-            }
+            val decision = SyncSetting.of(store.isSyncOnKept, store.isSyncOn, on)
+            decision.tellLife?.let { api.changeSetting(SYNC_ON, JsonPrimitive(it)) }
+            decision.syncHere?.let { sync(it) }
             store.isSyncOnKept = true
         } catch (_: LifeError) {
         }

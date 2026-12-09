@@ -13,7 +13,12 @@ import { appAnswer } from "../app-answer";
 import { connectorOrigin, phonePairProblemOf, text } from "../http/http";
 import { keyRefusal, localKey } from "../http/local-key";
 import { integrationsNow } from "../integrations";
-import { openInBrowser, runHelper, type SetupRunner } from "./children";
+import {
+  openInBrowser,
+  runHelper,
+  type SetupRunner,
+  setupPageUrlOf,
+} from "./children";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
@@ -320,7 +325,7 @@ export function serveSetup(
   const url = `http://127.0.0.1:${port}/#${localKey()}`;
   return {
     close: () => server.stop(true),
-    open: (step) => openInBrowser(step ? `${url}&step=${step}` : url),
+    open: (step) => openInBrowser(setupPageUrlOf(url, step)),
     url,
   };
 }

@@ -17,7 +17,7 @@ enum SetupWindow {
   @MainActor
   static func show(supervisor: Supervisor, step: String? = nil) {
     if let window, let setup {
-      if let to = step.flatMap(SetupStep.init(rawValue:)) { setup.jump(to: to) }
+      setup.jump(to: step.flatMap(SetupStep.init(rawValue:)))
       NSApp.activate()
       window.makeKeyAndOrderFront(nil)
       Task { await setup.start() }
@@ -160,11 +160,13 @@ final class Setup {
   var automation: AutomationCheck = .unread
   // The helper's settings: what step 7 skips on, and the sources step 5 adds to.
   private(set) var sources: [String] = []
+  private var explicit: SetupStep?
   private var current: SetupStep
   private var polling: Task<Void, Never>?
 
   init(supervisor: Supervisor, step: SetupStep? = nil) {
     self.supervisor = supervisor
+    explicit = step
     address = WebAddressPicker(supervisor: supervisor)
     current =
       step ?? UserDefaults.standard.string(forKey: Self.keptStep).flatMap(SetupStep.init(rawValue:)) ?? .computer
@@ -190,6 +192,7 @@ final class Setup {
 
   /// The window closed: nothing is read for it any more.
   func pause() {
+    explicit = nil
     polling?.cancel()
     polling = nil
     address.stop()
@@ -330,7 +333,7 @@ final class Setup {
   // MARK: - The steps
 
   /// The steps whose answer he still has to give, in order: one whose answer is known is skipped.
-  var live: [SetupStep] { SetupStep.allCases.filter { !isKnown($0) } }
+  var live: [SetupStep] { SetupStep.live(explicit: explicit, isKnown: isKnown) }
 
   /// The step shown: the one he reached, or, once its answer is known, the next one still unanswered.
   var step: SetupStep { SetupStep.shown(reached: current, live: live) }
@@ -343,9 +346,9 @@ final class Setup {
   }
 
   /// The window opened at a step by id (the menu's phone step): Back and the dots follow from there.
-  func jump(to step: SetupStep) {
-    guard live.contains(step) else { return }
-    keep(step)
+  func jump(to step: SetupStep?) {
+    explicit = step
+    if let step { keep(step) }
   }
 
   /// The answer's tap: the next step, kept, so a Quit & Reopen comes back to it.
@@ -354,7 +357,10 @@ final class Setup {
   func back() { move(-1) }
 
   private func move(_ by: Int) {
-    if let next = SetupStep.moved(from: step, by: by, live: live) { keep(next) }
+    if let next = SetupStep.moved(from: step, by: by, live: live) {
+      explicit = nil
+      keep(next)
+    }
   }
 
   private func keep(_ step: SetupStep) {
@@ -511,6 +517,7 @@ final class Setup {
 
   /// Setup's end: its kept place cleared, the window closed.
   func finish() {
+    explicit = nil
     UserDefaults.standard.removeObject(forKey: Self.keptStep)
     SetupWindow.close()
   }

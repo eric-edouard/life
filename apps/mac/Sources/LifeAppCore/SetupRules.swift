@@ -14,6 +14,11 @@ public enum SetupStep: String, CaseIterable, Sendable {
   case phone
   case address
 
+  /// Unanswered steps plus the explicitly opened one, in setup order.
+  public static func live(explicit: SetupStep?, isKnown: (SetupStep) -> Bool) -> [SetupStep] {
+    allCases.filter { $0 == explicit || !isKnown($0) }
+  }
+
   /// The step shown: the one he reached, or, once its answer is known, the next one still unanswered (`live` holds the
   /// steps whose answer he still has to give, in order).
   public static func shown(reached: SetupStep, live: [SetupStep]) -> SetupStep {

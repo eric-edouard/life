@@ -32,6 +32,10 @@ declare module "*/setup-run.js" {
 }
 
 declare module "*/setup-state.js" {
+  export const STEPS: string[];
+  export const S: Record<string, unknown>;
+  export const live: () => string[];
+  export const stepNow: () => string;
   const path: string;
   export default path;
 }
