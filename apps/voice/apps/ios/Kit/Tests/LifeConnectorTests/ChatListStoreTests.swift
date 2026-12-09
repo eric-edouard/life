@@ -157,6 +157,45 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     #expect(list.rows.count == 21)
 }
 
+/// Regression: a `reread` whose page one ends where it did (the same `earlier`) still lets the next page be asked.
+@Test @MainActor func aRereadAsksTheNextPageAgain() async throws {
+    let life = FakeLife()
+    let (one, two) = (try listText((0..<30).map { "\($0)" }, earlier: "c1"), try listText((30..<50).map { "\($0)" }))
+    life.listed = { ask in ask.before == nil ? one : two }
+    let store = messaging(life)
+    await store.list.refresh()
+    await store.list.appeared(store.list.rows[29])
+    #expect(store.list.rows.count == 50)
+    await store.apply(try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":["reread"],"chat":null}]"#))
+    #expect(store.list.rows.count == 30)
+    await store.list.appeared(store.list.rows[29])
+    #expect(store.list.rows.count == 50)
+}
+
+/// Regression: page one re-read with its tail moved drops the later pages, so no chat falls between two pages.
+@Test @MainActor func pageOneEndingElsewhereDropsTheLaterPages() async throws {
+    let life = FakeLife()
+    let pageOne = Mutex(try listText((0..<30).map { "\($0)" }, earlier: "c29", version: "v1"))
+    life.listed = { ask in
+        switch ask.before {
+        case nil: pageOne.withLock { $0 }
+        case "c29": try listText((30..<60).map { "\($0)" }, earlier: "c59")
+        default: try listText((29..<60).map { "\($0)" })  // after "c28"
+        }
+    }
+    let list = messaging(life).list
+    await list.refresh()
+    await list.appeared(list.rows[29])
+    #expect(list.rows.count == 60)
+    // A message lands in chat 40: page one is now 40, 0...28, ending at 28.
+    pageOne.withLock { $0 = try! listText(["40"] + (0..<29).map { "\($0)" }, earlier: "c28", version: "v2") }
+    await list.refresh()
+    #expect(list.rows.count == 30)
+    await list.appeared(list.rows[29])
+    #expect(life.listAsks.withLock { $0.last?.before } == "c28")
+    #expect(Set(list.rows.map(\.name)) == Set((0..<60).map { "Chat \($0)" }))
+}
+
 @Test @MainActor func pageOneIsAskedIfNotTheVersionHeldAndUnchangedKeepsTheList() async throws {
     let life = FakeLife()
     let first = try listText(["a", "b"], version: "v1", unreadChats: 3, archivedCount: 12)

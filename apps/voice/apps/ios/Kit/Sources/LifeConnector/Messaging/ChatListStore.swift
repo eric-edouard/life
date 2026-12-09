@@ -85,7 +85,7 @@ public final class ChatListStore {
     // MARK: Reads
 
     /// Page one, asked `ifNot` the version held: while nothing changed, the list stays as it is. `isWhole` (a `reread`
-    /// fact): asked without it, and every later page dropped when it lands.
+    /// fact): asked without it. Every later page is dropped when it lands, unless page one ends where it did.
     public func refresh(isWhole: Bool = false) async {
         let shape = shape
         let ifNot = isWhole ? nil : read.value?.version
@@ -109,8 +109,14 @@ public final class ChatListStore {
                 return
             }
             read.apply(.succeeded(list, asked))
+            // A later page holds the rows after its previous page's `earlier`: it stays only while page one ends
+            // where it did. Else they and their cursors go, so the next page is asked again from the new end.
             let page = (rows: list.chats, earlier: list.earlier)
-            pages = isWhole || pages.isEmpty ? [page] : [page] + pages.dropFirst()
+            if isWhole || pages.isEmpty || pages[0].earlier != list.earlier {
+                (pages, cursorsAsked) = ([page], [])
+            } else {
+                pages[0] = page
+            }
             chatsReadHere = []
             settle()
         }
