@@ -6,6 +6,7 @@ import {
   certificateStateOf,
   originToWriteOf,
   publicKeyShaOf,
+  randomNameOf,
   strangersOf,
   webAddressRoutes,
 } from "./web-address";
@@ -44,10 +45,21 @@ test("the transparency watch names only the certificates whose key isn't this Ma
   expect(
     strangersOf(
       [
-        { id: "1", pubkey_sha256: ours },
-        { id: "2", pubkey_sha256: "0".repeat(64) },
+        { id: "1", not_before: "2026-12-02T00:00:00Z", pubkey_sha256: ours },
+        {
+          id: "2",
+          not_before: "2026-12-02T00:00:00Z",
+          pubkey_sha256: "0".repeat(64),
+        },
+        // His own domain's older certificate, from before he added it: not a stranger.
+        {
+          id: "3",
+          not_before: "2026-01-01T00:00:00Z",
+          pubkey_sha256: "0".repeat(64),
+        },
       ],
-      ours
+      ours,
+      Date.parse("2026-12-01T00:00:00Z")
     )
   ).toEqual(["2"]);
 });
@@ -74,4 +86,11 @@ test("setup's asks are read strictly: an unknown op is refused before the relay 
   await expect(
     answerSetupAsk({ name: "x".repeat(65), op: "check" })
   ).rejects.toThrow();
+});
+
+test("a random name has the relay's shape: 10 of a-z and 2-7", () => {
+  expect(randomNameOf(Buffer.from([0, 25, 26, 31, 32, 255, 7, 8, 9, 10]))).toBe(
+    "az27a7hijk"
+  );
+  expect(randomNameOf()).toHaveLength(10);
 });

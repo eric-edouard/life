@@ -223,6 +223,7 @@ test("the web relay's protocols let in its pinned id alone: a paired phone or a 
         id,
       });
       const { piped, pipeTo } = spy();
+      // biome-ignore lint/performance/noAwaitInLoops: one case at a time
       await handleConnection(connection, pipeTo);
       expect(closed).toEqual([401n]);
       expect(piped).toHaveLength(0);

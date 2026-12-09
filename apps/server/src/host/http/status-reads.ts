@@ -39,13 +39,18 @@ export function createStatusReads(
       Response.json(webAddressStatus(), { headers: HEADERS })
     )
     .post("/web-address", async (c) => {
-      try {
-        return Response.json(await answerSetupAsk(await c.req.json()), {
-          headers: HEADERS,
-        });
-      } catch (e) {
-        return text((e as Error).message, 400);
-      }
+      const raw: unknown = await c.req.json().catch(() => null);
+      // A JSON line per stage as it passes, then the answer's line (or `{"error":…}`).
+      const lines = new TransformStream<string, string>();
+      const writer = lines.writable.getWriter();
+      const line = (value: unknown) =>
+        writer.write(`${JSON.stringify(value)}\n`);
+      answerSetupAsk(raw, (stage) => line({ stage }))
+        .then(line, (e: Error) => line({ error: e.message }))
+        .finally(() => writer.close());
+      return new Response(lines.readable.pipeThrough(new TextEncoderStream()), {
+        headers: { ...HEADERS, "content-type": "application/x-ndjson" },
+      });
     })
     .post("/network/sign-in", async (c) => {
       let body: unknown;

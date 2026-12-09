@@ -1,4 +1,4 @@
-import { createHash, createPublicKey } from "node:crypto";
+import { createHash, createPublicKey, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { crypto as acmeCrypto, Client, directory } from "acme-client";
@@ -60,11 +60,15 @@ const State = z.object({
   address: z.string().optional(),
   /** His own domain, once the relay routes it (`own-domain`): on the same certificate. */
   domain: z.string().optional(),
-  /** The name he picked at setup; without one, the relay picks. */
+  /** When his own domain was added: older certificates for it (a tunnel's, a host's) aren't strangers. */
+  domainSince: z.string().optional(),
+  /** The name asked for at sign-up: his pick at setup, else a random one made once (`nameToAsk`). */
   pick: z.string().optional(),
   proof: Proof.optional(),
   /** The relay's last refusal of a sign-up, for the status. */
   refused: z.string().optional(),
+  /** The last certificate request's failure, for the status; cleared by the next success. */
+  renewFailed: z.string().optional(),
   /** Certificate Transparency entries for his names whose key isn't this Mac's (Cert Spotter ids). */
   strangers: z.array(z.string()).optional(),
 });
@@ -141,20 +145,40 @@ export async function proofRequest() {
 }
 
 /** The phone's proof, kept, then the sign-up tried. */
-export async function receiveProof(raw: unknown) {
-  writeState({ ...readState(), proof: Proof.parse(raw) });
+async function receiveProof(proof: Proof) {
+  writeState({ ...readState(), proof });
   return await signUp();
 }
 
-/** His pick at setup (none: the relay picks), kept, then the sign-up tried if the phone already proved the install. */
-async function pickName(name: string | undefined) {
+const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
+
+/** A random name in the relay's shape (`randomName`, `apps/web-relay/names.ts`): 10 base32 characters, about 50 bits. */
+export const randomNameOf = (bytes = randomBytes(10)) =>
+  [...bytes].map((b) => BASE32[b % BASE32.length]).join("");
+
+/** The name the sign-up will ask for: his pick, else a random one made now and kept, so setup can show it first. */
+function nameToAsk() {
+  const state = readState();
+  if (state.pick) {
+    return state.pick;
+  }
+  const pick = randomNameOf();
+  writeState({ ...state, pick });
+  return pick;
+}
+
+/** His pick at setup (none: the random one shown), kept, then the sign-up tried if the phone already proved the install. */
+async function pickName(name: string | undefined, onStage: OnStage) {
   const state = readState();
   if (state.address) {
     throw new Error(`this Mac already has ${state.address}`);
   }
-  writeState({ ...state, pick: name });
-  return state.proof ? await signUp() : { waiting: "the phone's proof" };
+  writeState({ ...state, pick: name ?? nameToAsk() });
+  return state.proof ? await signUp(onStage) : { waiting: "the phone's proof" };
 }
+
+/** A stage of the sign-up as it passes, for setup's ticks: the name kept, the certificate, the address answering. */
+type OnStage = (stage: "certificate" | "name" | "reachable") => void;
 
 /** Setup's asks (`bun life web-address …`, through the local port): a name's check, his pick, his own domain. */
 const SetupAsk = z.discriminatedUnion("op", [
@@ -163,21 +187,39 @@ const SetupAsk = z.discriminatedUnion("op", [
   z.object({ domain: z.string().max(253), op: z.literal("own-domain") }),
 ]);
 
-/** One setup ask: `check` answers as the relay does (`free`, `taken` with suggestions, `retired`, `blocked`, `malformed`). */
-export async function answerSetupAsk(raw: unknown) {
+/**
+ * One setup ask: `check` answers as the relay does (`free`, `taken` with suggestions, `retired`, `blocked`,
+ * `malformed`); `pick` tells each stage as it passes (`onStage`).
+ */
+export async function answerSetupAsk(
+  raw: unknown,
+  onStage: OnStage = () => undefined
+) {
   const ask = SetupAsk.parse(raw);
   switch (ask.op) {
     case "check":
       return await askRelay({ name: ask.name, op: "check" });
     case "pick":
-      return await pickName(ask.name);
+      return await pickName(ask.name, onStage);
     default:
       return { domain: await addOwnDomain(ask.domain) };
   }
 }
 
-/** The sign-up with the kept proof, then the certificate; a refused proof is dropped, so the phone's next open sends a fresh one. */
-async function signUp() {
+let signing: Promise<Record<string, string>> | undefined;
+
+/**
+ * The sign-up with the kept proof, then the certificate; a refused proof is dropped, so the phone's next open sends a
+ * fresh one. One at a time: a proof and a pick arriving together share the run.
+ */
+function signUp(onStage: OnStage = () => undefined) {
+  signing ??= signUpOnce(onStage).finally(() => {
+    signing = undefined;
+  });
+  return signing;
+}
+
+async function signUpOnce(onStage: OnStage): Promise<Record<string, string>> {
   const state = readState();
   if (!state.proof) {
     return { waiting: "the phone's proof" };
@@ -186,7 +228,7 @@ async function signUp() {
     accountUri: await accountUriOf(state),
     op: "signup",
     ...state.proof,
-    ...(state.pick ? { name: state.pick } : {}),
+    name: nameToAsk(),
   });
   if (typeof answer.address !== "string") {
     writeState({
@@ -202,8 +244,30 @@ async function signUp() {
     proof: undefined,
     refused: undefined,
   });
+  onStage("name");
   await renew();
-  return { done: `https://${answer.address}` };
+  onStage("certificate");
+  const origin = `https://${answer.address}`;
+  if (await isAnswering(origin)) {
+    onStage("reachable");
+  }
+  takeAsOrigin(origin);
+  return { done: origin };
+}
+
+/** Whether the address answers from outside, through the relay, with this Mac's certificate. */
+async function isAnswering(origin: string) {
+  try {
+    const res = await fetch(
+      `${origin}/.well-known/oauth-protected-resource/mcp`,
+      {
+        signal: AbortSignal.timeout(15_000),
+      }
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 /** His own domain on the relay (its CNAME and `_hostedbyme` TXT record already set), then on the certificate. */
@@ -212,13 +276,28 @@ async function addOwnDomain(domain: string) {
   if (typeof answer.domain !== "string") {
     throw new Error(String(answer.error));
   }
-  writeState({ ...readState(), domain: answer.domain });
+  writeState({
+    ...readState(),
+    domain: answer.domain,
+    domainSince: clock().toISOString(),
+  });
   await renew();
   return answer.domain;
 }
 
-/** A new certificate for his names over HTTP-01 (the relay asks the Mac link for each token), then served. */
+/** A new certificate for his names, its failure kept for the status (and thrown); the daily check tries again. */
 async function renew() {
+  try {
+    await renewOnce();
+    writeState({ ...readState(), renewFailed: undefined });
+  } catch (e) {
+    writeState({ ...readState(), renewFailed: (e as Error).message });
+    throw e;
+  }
+}
+
+/** A new certificate for his names over HTTP-01 (the relay asks the Mac link for each token), then served. */
+async function renewOnce() {
   const { address, domain } = readState();
   if (!address) {
     return;
@@ -243,8 +322,7 @@ async function renew() {
     termsOfServiceAgreed: true,
   });
   writePrivate(CERT, cert);
-  served?.(tlsOf());
-  takeAsOrigin(`https://${address}`);
+  serveSafely();
 }
 
 const tlsOf = () => ({
@@ -290,21 +368,36 @@ export const publicKeyShaOf = (keyPem: string) =>
     .update(createPublicKey(keyPem).export({ format: "der", type: "spki" }))
     .digest("hex");
 
-/** The Cert Spotter issuances whose key isn't this Mac's: someone else got a certificate for its names. */
+/** The Cert Spotter issuances since `since` whose key isn't this Mac's: someone else got a certificate for its names. */
 export const strangersOf = (
-  issuances: { id: string; pubkey_sha256: string }[],
-  ours: string
-) => issuances.filter((i) => i.pubkey_sha256 !== ours).map((i) => i.id);
+  issuances: { id: string; not_before: string; pubkey_sha256: string }[],
+  ours: string,
+  since = 0
+) =>
+  issuances
+    .filter(
+      (i) => i.pubkey_sha256 !== ours && Date.parse(i.not_before) >= since
+    )
+    .map((i) => i.id);
 
 async function watchTransparency() {
-  const { address, domain } = readState();
+  const { address, domain, domainSince } = readState();
   const ours = publicKeyShaOf(await keyIn(TLS_KEY));
   const strangers: string[] = [];
-  for (const name of [address, domain].filter(Boolean) as string[]) {
+  const names: [string | undefined, number][] = [
+    [address, 0],
+    [domain, Date.parse(domainSince ?? "") || 0],
+  ];
+  for (const [name, since] of names) {
+    if (!name) {
+      continue;
+    }
     // biome-ignore lint/performance/noAwaitInLoops: one or two names, once a day
-    const res = await fetch(`${CERT_SPOTTER}?domain=${name}`);
+    const res = await fetch(
+      `${CERT_SPOTTER}?domain=${encodeURIComponent(name)}`
+    );
     if (res.ok) {
-      strangers.push(...strangersOf(await res.json(), ours));
+      strangers.push(...strangersOf(await res.json(), ours, since));
     }
   }
   if (strangers.length > 0) {
@@ -315,19 +408,40 @@ async function watchTransparency() {
   writeState({ ...readState(), strangers });
 }
 
-/** Once a day: renew when due, then the transparency watch. */
+/** Once a day: a certificate when there is none yet or it is due, then the transparency watch. */
 async function daily() {
-  if (!(readState().address && existsSync(CERT))) {
+  const { address } = readState();
+  if (!address) {
     return;
   }
-  const info = acmeCrypto.readCertificateInfo(readFileSync(CERT, "utf8"));
-  if (certificateStateOf(info).isDue) {
+  if (
+    !existsSync(CERT) ||
+    certificateStateOf(
+      acmeCrypto.readCertificateInfo(readFileSync(CERT, "utf8"))
+    ).isDue
+  ) {
     await renew();
+    takeAsOrigin(`https://${address}`);
   }
   await watchTransparency();
 }
 
 let served: ((tls: { cert: string; key: string }) => void) | undefined;
+
+/** Listens with the certificate; a port taken or a broken key is logged and kept for the status, never the gateway's end. */
+function serveSafely() {
+  try {
+    served?.(tlsOf());
+  } catch (e) {
+    writeState({
+      ...readState(),
+      renewFailed: `the TLS port: ${(e as Error).message}`,
+    });
+    console.error(
+      `Life: the web address's TLS port is off: ${(e as Error).message}`
+    );
+  }
+}
 
 /**
  * The web address's TLS end on `WEB_PORT`: `serve` listens with a certificate (again after each renewal), and the daily
@@ -338,7 +452,7 @@ export function startWebAddress(
 ) {
   served = serve;
   if (existsSync(CERT)) {
-    serve(tlsOf());
+    serveSafely();
   }
   const tick = () =>
     daily().catch((e: Error) =>
@@ -359,9 +473,11 @@ export function webAddressStatus() {
     domain: state.domain ?? null,
     expires: info?.notAfter.toISOString() ?? null,
     isEnding: info ? certificateStateOf(info).isEnding : false,
-    pick: state.pick ?? null,
+    /** The name the sign-up asks for: his pick, else the random one setup shows. */
+    name: state.address ? null : `${nameToAsk()}.hostedbyme.app`,
     proof: state.proof ? "waiting" : null,
     refused: state.refused ?? null,
+    renewFailed: state.renewFailed ?? null,
     strangers: state.strangers ?? [],
   };
 }
@@ -381,10 +497,16 @@ export function webAddressRoutes(verify: Verify) {
         return refused;
       }
       const body = await c.req.text();
+      let proof: Proof | undefined;
+      if (body) {
+        try {
+          proof = Proof.parse(JSON.parse(body));
+        } catch {
+          return text("not a proof", 400);
+        }
+      }
       try {
-        return c.json(
-          body ? await receiveProof(JSON.parse(body)) : await proofRequest()
-        );
+        return c.json(proof ? await receiveProof(proof) : await proofRequest());
       } catch (e) {
         return text((e as Error).message, 502);
       }
@@ -395,7 +517,7 @@ export function webAddressRoutes(verify: Verify) {
 const USAGE =
   "usage: bun life web-address status | check <name> | pick [<name>] | own-domain <domain>";
 
-/** `bun life web-address …`: setup's helper verbs, asked of the running gateway on the local port; JSON out. */
+/** `bun life web-address …`: setup's helper verbs, asked of the running gateway on the local port; JSON lines out. */
 export async function webAddressCommand([verb, arg]: string[]) {
   const asks: Record<string, object | undefined> = {
     check: arg ? { name: arg, op: "check" } : undefined,
@@ -411,7 +533,15 @@ export async function webAddressCommand([verb, arg]: string[]) {
     headers: { authorization: `Bearer ${localKey()}` },
     ...(ask ? { body: JSON.stringify(ask), method: "POST" } : {}),
   });
-  const answer = await res.text();
-  (res.ok ? console.log : console.error)(answer);
-  return res.ok ? 0 : 1;
+  if (!(res.ok && res.body)) {
+    console.error(await res.text());
+    return 1;
+  }
+  // One JSON line per stage (`{"stage":…}`) on a pick, then the answer's line.
+  let last = "";
+  for await (const chunk of res.body) {
+    process.stdout.write(chunk);
+    last = Buffer.from(chunk).toString("utf8");
+  }
+  return last.startsWith('{"error"') ? 1 : 0;
 }
