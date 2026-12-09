@@ -9,9 +9,7 @@
       "eventId": "evt_made_up"
     },
     "decision": "dec_000000000001",
-    "options": [
-      "go"
-    ],
+    "options": ["go"],
     "state": "answered"
   },
   "done": [
@@ -20,9 +18,7 @@
       "at": "2026-11-18T10:00:00.000Z",
       "id": "dec_000000000001",
       "kind": "answered",
-      "options": [
-        "go"
-      ],
+      "options": ["go"],
       "schemaVersion": 3,
       "via": "connector"
     },
