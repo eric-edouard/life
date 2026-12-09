@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Wire
 
 /// The Messaging tab's reads: the chat list and the archived one, the chat pages and search, and the held poll that keeps
 /// them live while Messaging is in front. The one thing `LifeStore` builds and empties. It reaches the app's one `LifeConnection` only
@@ -24,12 +25,21 @@ public final class MessagingStore {
         set { (list.isOutOfReach, archived.isOutOfReach) = (newValue, newValue) }
     }
 
+    /// His answer on a card (`LifeStore.answer`, never queued): the one call every Messaging answer makes.
+    @ObservationIgnored public var answer: @MainActor (AnswerRequest) async -> ActionState<ActionProof> = { _ in .idle }
+    /// His hand edit of an agent's draft (`LifeStore.commitDraftEdit`, `mayQueue` false): the copy's ref, or nil.
+    @ObservationIgnored public var commitDraftEdit: @MainActor (ThreadAsks.DraftEditSubmission) async -> String? = {
+        _ in nil
+    }
+
     @ObservationIgnored private let api: any LifeAPI
+    @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let reads: LatestRead
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let calendar: Calendar
     /// Every chat page opened under this pairing, each keeping its newest page while closed.
     @ObservationIgnored private var pages: [ChatPageTarget: ChatPageStore] = [:]
+    @ObservationIgnored private var chatSends: [ChatPageTarget: ChatSends] = [:]
     @ObservationIgnored private var poll: Task<Void, Never>?
     @ObservationIgnored private var badge: Task<Void, Never>?
     /// Where the held poll goes on from; nil: from now.
@@ -50,7 +60,7 @@ public final class MessagingStore {
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         let reads = LatestRead(generation: generation, now: now)
-        (self.api, self.reads, self.sleep, self.calendar) = (api, reads, sleep, calendar)
+        (self.api, self.reads, self.sleep, self.calendar, self.now) = (api, reads, sleep, calendar, now)
         list = ChatListStore(isArchived: false, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep)
         archived = ChatListStore(isArchived: true, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep)
         chatPictures = PictureCache(directory: nil, api: api)
@@ -65,6 +75,86 @@ public final class MessagingStore {
             isInFront: { [weak self] in self.map { $0.front == (true, .messaging) } ?? false })
         pages[target] = page
         return page
+    }
+
+    /// The Sends of `target`'s page, the same each time.
+    public func sends(_ target: ChatPageTarget) -> ChatSends {
+        if let sends = chatSends[target] { return sends }
+        let sends = ChatSends(now: now, newest: { [weak self] in self?.pages[target]?.newest(in: $0) }) {
+            [weak self] answer, asked in
+            await self?.answerSend(answer, in: target, asked: asked) ?? .outOfReach
+        }
+        chatSends[target] = sends
+        return sends
+    }
+
+    /// Whether `target` may send through `source` now: Life in reach and that network `ok`, as its page (else the list)
+    /// last said. Unknown is not ok.
+    public func canSend(in target: ChatPageTarget, through source: String) -> Bool {
+        guard !isOutOfReach() else { return false }
+        let chat = pages[target]?.read.value?.chat
+        let state =
+            chat?.ref?.source == source
+            ? chat?.networkReach.state
+            : list.read.value?.networkReach.first { $0.source == source }?.reach.state
+        return state == .ok
+    }
+
+    /// The one Messaging answer entry (§10.3): Life's and the chat network's reach are asked before each call, and out
+    /// of reach nothing more is called (no queue, no repeat), so the words go back to the composer. A typed card is
+    /// asked seen up to the messages of its second the page shows (`sameSecond`), and `asked` told its ref at once.
+    public func answerSend(
+        _ answer: ChatAnswer, in target: ChatPageTarget, asked: @MainActor (String) -> Void = { _ in }
+    ) async -> ChatAnswerEnd {
+        let source: String? =
+            switch answer {
+            case .typed(let card): card.draft.channel
+            case .card, .editThenSend:
+                pages[target]?.read.value?.chat.ref?.source ?? target.chatRef?.source
+                    ?? pages[target]?.read.value?.chat.sendVia?.first?.source
+            }
+        let isReachable = { [self] in source.map { canSend(in: target, through: $0) } ?? false }
+        guard isReachable() else { return .outOfReach }
+        let request: AnswerRequest
+        switch answer {
+        case .typed(var card):
+            card.sameSecond = card.seenUpTo.flatMap { pages[target]?.sameSecond(as: $0) }.flatMap { $0.isEmpty ? nil : $0 }
+            do {
+                let text = try await api.requestTypedDecision(card)
+                let ref = try JSONDecoder.wire.decode(TypedCardAsked.self, from: Data(text.utf8)).ref
+                asked(ref)
+                request = AnswerRequest(ref: ref, options: [TypedCard.send])
+            } catch {
+                return isReachable() ? .notAsked(MCPError.of(error).reason) : .outOfReach
+            }
+        case .card(let card):
+            request = card
+        case .editThenSend(let submission, let option):
+            guard let copy = await commitDraftEdit(submission) else {
+                return isReachable() ? .notAsked("Your change wasn't kept. Nothing was sent.") : .outOfReach
+            }
+            request = AnswerRequest(ref: copy, options: [option])
+        }
+        guard isReachable() else { return .outOfReach }
+        return .answered(ref: request.ref, await self.answer(request))
+    }
+
+    /// One of his content-free acts (his typing), fire and forget: out of reach it is never called, and a failure is
+    /// silent (the network's own timeout clears his dots).
+    public func act(_ act: ChatAct) async {
+        guard !isOutOfReach() else { return }
+        _ = try? await api.actInChat(act)
+    }
+
+    /// "Better wording" (§6.3): his `text` in `language` as he writes in `chat`, from his provider; the reason when not.
+    public func betterWording(_ text: String, into language: String, in chat: ChatRef) async -> Result<String, MCPError> {
+        guard !isOutOfReach() else { return .failure(.unreachable) }
+        do {
+            let answer = try await api.translateText(text, into: language, chat: chat)
+            return .success(try JSONDecoder.wire.decode(TranslatedText.self, from: Data(answer.utf8)).text)
+        } catch {
+            return .failure(MCPError.of(error))
+        }
     }
 
     /// The app came forward or went away, or the tab changed. Active with Messaging selected: the held poll, and no
@@ -129,6 +219,7 @@ public final class MessagingStore {
         }
         pages.values.forEach { $0.empty() }
         pages = [:]
+        chatSends = [:]
         search.empty()
         chatPictures.forgetAsked()
         follow(isActive: front.isActive, tab: front.tab)

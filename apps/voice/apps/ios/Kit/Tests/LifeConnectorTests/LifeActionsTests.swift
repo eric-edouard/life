@@ -129,6 +129,30 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         return try await polled()
     }
 
+    /// Each typed card asked, and what it answers (the fixture by default).
+    let typedAsks = Mutex<[TypedCard]>([])
+    var typedAnswer: @Sendable (TypedCard) async throws -> String = { _ in
+        try wireText("life/request_decision_typed.json")
+    }
+    func requestTypedDecision(_ typed: TypedCard) async throws -> String {
+        typedAsks.withLock { $0.append(typed) }
+        return try await typedAnswer(typed)
+    }
+    /// Each chat act asked.
+    let chatActs = Mutex<[ChatAct]>([])
+    func actInChat(_ act: ChatAct) async throws -> String {
+        chatActs.withLock { $0.append(act) }
+        return try wireText("life/act_in_chat_done.json")
+    }
+    let translations = Mutex<[(text: String, into: String)]>([])
+    func translateText(_ text: String, into: String, chat: ChatRef) async throws -> String {
+        translations.withLock { $0.append((text, into)) }
+        return try wireText("life/translate_text.json")
+    }
+    func readQuickSuggestions(chat: ChatRef) async throws -> String {
+        try wireText("life/read_quick_suggestions_ready.json")
+    }
+
     func answerDecision(
         _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String?,
         onProgress: @escaping @Sendable (Data) -> Void

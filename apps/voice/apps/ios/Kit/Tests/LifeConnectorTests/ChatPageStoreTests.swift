@@ -306,13 +306,12 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
         ])
 }
 
-/// Case `read-receipt-only-when-switched-on` (C's half: the wire carries no `signals` yet, so no `act_in_chat` exists
-/// to call; B's rebase adds the switches and extends this case). Read on open, the Read swipe and "Mark read" record
-/// their `change_chat_marks` and nothing else.
+/// Case `read-receipt-only-when-switched-on`: with his switch off (`signals.readReceipts` false), read on open, the Read
+/// swipe and "Mark read" record their `change_chat_marks` and nothing else: no `act_in_chat`.
 @Test @MainActor func readReceiptOnlyWhenSwitchedOn() async throws {
     let page = try #require(
         try JSONSerialization.jsonObject(with: Data(wireText("life/read_chat_page.json").utf8)) as? [String: Any])
-    #expect((page["chat"] as? [String: Any])?["signals"] == nil)
+    #expect(((page["chat"] as? [String: Any])?["signals"] as? [String: Any])?["readReceipts"] as? Bool == false)
 
     let life = FakeLife()
     life.paged = { _ in try pageText([1, 2]) }
@@ -326,6 +325,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(await store.list.mark(row, .read))  // the Read swipe and "Mark read" are this one tap
     #expect(life.markChanges.withLock { $0.count } == 2)
     #expect(life.markChanges.withLock { $0.allSatisfy { $0.markedUnread == false } })
+    #expect(life.chatActs.withLock { $0 }.isEmpty)
 }
 
 // MARK: The held poll's facts

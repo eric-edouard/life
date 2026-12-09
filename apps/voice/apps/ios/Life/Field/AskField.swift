@@ -60,6 +60,8 @@ struct AskField: View {
     /// On a chat page: the message his Send replies to or edits (a draft edit takes the bar first).
     var messageTarget: FieldBar.Kind?
     var cancelMessageTarget: () -> Void = {}
+    /// False while what Send would send may not go yet (a chat's bubble still translating, too many bubbles): muted.
+    var isSendReady = true
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
@@ -103,7 +105,7 @@ struct AskField: View {
                 keys: Composer.keys(
                     isWorking: isWorking, isEditingDraft: draftEdit != nil && !isDraftEditBusy, text: text,
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
-                    canSend: owner.canSend && !isDraftEditBusy),
+                    canSend: owner.canSend && !isDraftEditBusy && isSendReady),
                 send: send, stop: stop, listening: $isSpeaking, plus: isAttaching ? attachMenu : nil,
                 resetKey: "\(life.asks.pairing):\(draftEdit?.ref ?? ""):\(dictationResetToken)"
             )

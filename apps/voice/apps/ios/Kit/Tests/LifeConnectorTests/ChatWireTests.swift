@@ -41,7 +41,7 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
 @Test func chatPagesDecodeOneChatAPersonAndAroundAMessage() throws {
     let page = try read(ChatPage.self, "read_chat_page")
     #expect(page.chat.ref == ben && page.chat.networkReach.state == .ok && page.isStart)
-    #expect(page.messages.map(\.kind) == [.sticker, .photo, .text])
+    #expect(page.messages.map(\.kind) == [.sticker, .photo, .text, .voice])
     let photo = page.messages[1]
     #expect(photo.link?.title == "Chez Made-up" && photo.link?.image == "cf_token")
     #expect(photo.files.map(\.kind) == [.photo] && photo.sender?.ref == "person:ben")
@@ -98,7 +98,7 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
 
 @Test func aPageDecodesWhatItsChatTakesAndItsOpenCard() throws {
     let page = try read(ChatPage.self, "read_chat_page_draft")
-    #expect(page.chat.takes == ChatTakes(file: true, mentions: false, reaction: .only(["👍", "❤️"]), reply: true))
+    #expect(page.chat.takes == ChatTakes(file: true, mentions: false, reaction: .only(["👍", "❤️"]), reply: true, typing: false))
     #expect(page.draft?.bubbles == ["Perfect, see you there"] && page.draft?.by == .agent)
     #expect(page.draft?.onMessage == "whatsapp:33600000001@s.whatsapp.net/2")
 }

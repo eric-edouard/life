@@ -14,7 +14,7 @@ struct ChatPagePresentation: Hashable {
 /// A chat page (§10.4), pushed on Messaging over `ChatPageStore`: its head in the bar, its whole history paged from the
 /// bottom, each day under its sticky pill, each message as its network draws it, and his long press. Read on open marks
 /// it read while its newest shows; scrolled above them, arrivals wait under the "3 new" pill, the page's one overlay.
-/// It sends nothing: what needs Messaging's sends (D) shows off, with when it comes.
+/// Its own field at the foot (`ChatComposer`) sends into it; his Sends and Life's draft stand last (`ChatPageSends`).
 struct ChatPage: View {
     let presentation: ChatPagePresentation
     @Environment(LifeStore.self) private var life
@@ -39,6 +39,7 @@ struct ChatPage: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
             .chatPageHead(head)
+            .safeAreaBar(edge: .bottom, spacing: 0) { ChatComposer(target: presentation.target) }
             .task {
                 guard !didOpen else { return }  // back from Life: the page is still open
                 didOpen = true
@@ -168,6 +169,7 @@ struct ChatPage: View {
                     Spinner(size: .small).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.m)
                 }
                 typing(in: chat)
+                ChatPageSends(target: presentation.target, chat: chat)
             }
             .scrollTargetLayout()
             .padding(.horizontal, Metrics.Spacing.l)

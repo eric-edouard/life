@@ -142,6 +142,14 @@ public protocol LifeAPI: Sendable {
     /// The held poll of `chat.changed` past `cursor` (nil: from now), as `ChatChangedPoll`: answered on news or after
     /// `wait`, its read bounded by `wait` + 15 s.
     func pollChatChanges(cursor: String?, wait: Duration) async throws -> String
+    /// His own message from a chat page asked as a typed card (`request_decision {typed}`), as `TypedCardAsked`.
+    func requestTypedDecision(_ typed: TypedCard) async throws -> String
+    /// One of his content-free chat acts (`act_in_chat`), as `ChatActAnswer`.
+    func actInChat(_ act: ChatAct) async throws -> String
+    /// His `text` in `into` (BCP 47) as he writes in `chat` (`translate_text`, his provider), as `TranslatedText`.
+    func translateText(_ text: String, into: String, chat: ChatRef) async throws -> String
+    /// Life's quick suggestions for `chat` (`read_quick_suggestions`), as `QuickSuggestions`.
+    func readQuickSuggestions(chat: ChatRef) async throws -> String
 }
 
 /// How `read_appointments` names one: by its push's id, or its own.
@@ -303,6 +311,22 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func pollChatChanges(cursor: String?, wait: Duration) async throws -> String {
         try await client.poll("chat.changed", cursor: cursor, wait: wait)
+    }
+
+    public func requestTypedDecision(_ typed: TypedCard) async throws -> String {
+        try await client.call("request_decision", ["typed": typed])
+    }
+
+    public func actInChat(_ act: ChatAct) async throws -> String {
+        try await client.call("act_in_chat", act)
+    }
+
+    public func translateText(_ text: String, into: String, chat: ChatRef) async throws -> String {
+        try await client.call("translate_text", ["chat": chat.description, "into": into, "text": text])
+    }
+
+    public func readQuickSuggestions(chat: ChatRef) async throws -> String {
+        try await client.call("read_quick_suggestions", ["chat": chat])
     }
 }
 

@@ -14,6 +14,7 @@ enum AID {
     static let messagingList = "messaging.list"
     static let chatRow = "messaging.chat"
     static let chatPage = "messaging.chatPage"
+    static let chatComposer = "messaging.chatComposer"
     /// Messaging's search answers, and each of them.
     static let chatSearch = "messaging.search"
     static let chatHit = "messaging.search.hit"

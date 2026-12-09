@@ -16,11 +16,12 @@ private typealias Store = ComposerStore<String>
     store[mira].text = "See you"
     store[mira].attachments = ["photo-1"]
     store[mira].target = .reply(reply)
-    store[ben].bubbles = [.init(words: "Running late")]
+    store[ben].bubbles = [.init(words: "Running late"), .init(words: "Sorry")]
     // Switching chats, popping and pushing a page, a sheet over it: each field reads its own slot again.
     #expect(store[mira].text == "See you" && store[mira].attachments == ["photo-1"])
-    #expect(store[mira].target == .reply(reply) && store[mira].bubbles.isEmpty)
-    #expect(store[ben].bubbles.map(\.words) == ["Running late"] && store[ben].text.isEmpty)
+    #expect(store[mira].target == .reply(reply) && store[mira].rows.isEmpty)
+    // The field's own words are the last bubble; the ones before it are rows above it.
+    #expect(store[ben].rows == ["Running late"] && store[ben].text == "Sorry")
     // A late upload ends after he left Mira's page: it lands in her slot only.
     store[mira].attachments.append("file-2")
     #expect(store[mira].attachments == ["photo-1", "file-2"] && store[ben].attachments.isEmpty)
@@ -36,7 +37,7 @@ private typealias Store = ComposerStore<String>
 /// bubble translates or after his words changed since its translation; an edited translation goes exactly, with its
 /// back-translation as `translation`; each bubble on its own.
 @Test func whatGoesIsExactlyWhatIsShown() {
-    typealias Row = Store.BubbleRow
+    typealias Row = ComposerBubble
     var slot = Store.Slot()
     slot.bubbles = [Row(words: "On my way"), Row(words: "  ")]
     #expect(slot.outgoing(isTranslated: false) == [.init(text: "On my way", translation: nil)])
@@ -49,7 +50,12 @@ private typealias Store = ComposerStore<String>
     slot.bubbles = [done, Row(words: "See you soon!", translated: "À bientôt", translatedFrom: "See you soon")]
     #expect(slot.outgoing(isTranslated: true) == nil)
 
-    // He edited a translation: it goes exactly, its back-translation as `translation`, the other bubble untouched.
+    // He edited a translation: muted until its back-translation is made; then it goes exactly, with it as
+    // `translation`, the other bubble untouched.
+    var reworded = Row(words: "See you soon", translated: "À tout à l'heure", translatedFrom: "See you soon")
+    reworded.isReworded = true
+    slot.bubbles = [done, reworded]
+    #expect(slot.outgoing(isTranslated: true) == nil)
     let edited = Row(
         words: "See you soon", translated: "À tout à l'heure", translatedFrom: "See you soon",
         backTranslation: "See you in a bit")

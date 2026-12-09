@@ -14,28 +14,69 @@ public final class ComposerStore<Attachment: Equatable> {
 
     /// One chat's composer.
     public struct Slot: Equatable {
-        public var text = ""
-        public var bubbles: [BubbleRow] = []
+        /// The bubbles he sends, in order: the rows above the field (a suggestion's, a draft's), then the field's own
+        /// words, the last.
+        public var bubbles: [ComposerBubble] = []
         /// Each carries its own upload's state (going, sent, failed).
         public var attachments: [Attachment] = []
         public var target: Target?
-        /// The newest message on the page when he started, so a send after the thread moved is stopped (D16).
+        /// The newest message on the page when the words entered the field (his first keystroke, a suggestion's
+        /// `forMessage`), so a send after the thread moved is stopped (D16). Nil: the newest at Send.
         public var seenUpTo: MessageRef?
+        /// The quick suggestion (`sug_…`) the words came from.
+        public var fromSuggestion: String?
 
         public init() {}
 
-        /// Nothing of his: no words, bubbles, attachments or target (`seenUpTo` alone keeps nothing).
-        public var isEmpty: Bool { text.isEmpty && bubbles.isEmpty && attachments.isEmpty && target == nil }
+        /// The field's own words: the last bubble's.
+        public var text: String {
+            get { bubbles.last?.words ?? "" }
+            set {
+                if bubbles.isEmpty { bubbles = [ComposerBubble(words: newValue)] } else { bubbles[bubbles.count - 1].words = newValue }
+            }
+        }
+
+        /// The bubbles' words above the field.
+        public var rows: [String] {
+            get { bubbles.dropLast().map(\.words) }
+            set { for (i, words) in newValue.enumerated() where i < bubbles.count - 1 { bubbles[i].words = words } }
+        }
+
+        /// Nothing of his: no words, attachments or target (`seenUpTo` alone keeps nothing).
+        public var isEmpty: Bool { bubbles.allSatisfy(\.words.isEmpty) && attachments.isEmpty && target == nil }
 
         /// What each bubble sends, in order, with `isTranslated` whether the chat's language is translated for him;
         /// nil while any bubble may not go yet (Send muted). Bubbles with no words are skipped.
-        public func outgoing(isTranslated: Bool) -> [BubbleRow.Outgoing]? {
-            var going: [BubbleRow.Outgoing] = []
+        public func outgoing(isTranslated: Bool) -> [ComposerBubble.Outgoing]? {
+            var going: [ComposerBubble.Outgoing] = []
             for bubble in bubbles where !bubble.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 guard let one = bubble.outgoing(isTranslated: isTranslated) else { return nil }
                 going.append(one)
             }
             return going
+        }
+
+        /// His typed card for `chat` (§4.6): every bubble as shown, his `files` (each already on Life's Mac) and the
+        /// message he replies to, seen up to `newest` when no entry set it. Nil while Send is muted: nothing to send, a
+        /// bubble still translating, or more bubbles than a card takes.
+        public func typedCard(
+            into chat: ChatRef, isTranslated: Bool, files: [ThreadFile], newest: MessageRef?
+        ) -> TypedCard? {
+            guard let going = outgoing(isTranslated: isTranslated), going.count <= TypedCard.mostBubbles,
+                !going.isEmpty || !files.isEmpty
+            else { return nil }
+            let replyTo: MessageRef? = if case .reply(let message) = target { message } else { nil }
+            return TypedCard(
+                chat: chat, bubbles: going.isEmpty ? [.init(text: "", translation: nil)] : going, files: files,
+                replyTo: replyTo, seenUpTo: seenUpTo ?? newest, fromSuggestion: fromSuggestion)
+        }
+
+        /// Sends given back (did not go, or held when the chain broke): their words before his own, in order, as
+        /// bubble rows; nothing else of them (Send asks them anew, seen up to the newest then).
+        public mutating func giveBack(_ cards: [TypedCard]) {
+            let back = cards.flatMap(\.hisWords).map { ComposerBubble(words: $0) }
+            bubbles = back + bubbles.filter { !$0.words.isEmpty }
+            (seenUpTo, fromSuggestion) = (nil, nil)
         }
     }
 
@@ -43,42 +84,6 @@ public final class ComposerStore<Attachment: Equatable> {
     public enum Target: Equatable, Sendable {
         case reply(MessageRef)
         case editMessage(MessageRef)
-    }
-
-    /// One bubble he is sending: his words and, in a translated chat, what goes in its language.
-    public struct BubbleRow: Equatable, Sendable {
-        /// His own words.
-        public var words: String
-        /// What goes in the chat's language, as shown (his edit of it kept exactly).
-        public var translated: String?
-        /// The words `translated` was made from: his words changed since means it must translate again.
-        public var translatedFrom: String?
-        /// The on-device hint under a translated bubble he edited himself: then the card's `translation`.
-        public var backTranslation: String?
-        public var isTranslating = false
-
-        public init(
-            words: String, translated: String? = nil, translatedFrom: String? = nil, backTranslation: String? = nil,
-            isTranslating: Bool = false
-        ) {
-            (self.words, self.translated, self.translatedFrom, self.backTranslation, self.isTranslating) =
-                (words, translated, translatedFrom, backTranslation, isTranslating)
-        }
-
-        /// A card bubble's `text` and `translation`.
-        public struct Outgoing: Equatable, Sendable {
-            public let text: String
-            public let translation: String?
-        }
-
-        /// Exactly what is shown is what goes (§6.3): untranslated, his words; translated, the translation with his
-        /// words as `translation`, or, once he edited the translation, it exactly with its back-translation. Nil while
-        /// translating or once his words changed since the translation.
-        public func outgoing(isTranslated: Bool) -> Outgoing? {
-            guard isTranslated else { return Outgoing(text: words, translation: nil) }
-            guard !isTranslating, let translated, translatedFrom == words else { return nil }
-            return Outgoing(text: translated, translation: backTranslation ?? words)
-        }
     }
 
     /// The chat's slot; setting an empty one drops it.
@@ -92,4 +97,45 @@ public final class ComposerStore<Attachment: Equatable> {
 
     /// Another Life, or none: nothing of the last one's composers stays.
     public func startOver() { slots = [:] }
+}
+
+/// One bubble he is sending: his words and, in a translated chat, what goes in its language.
+public struct ComposerBubble: Equatable, Sendable {
+    /// His own words.
+    public var words: String
+    /// What goes in the chat's language, as shown (his edit of it kept exactly).
+    public var translated: String?
+    /// The words `translated` was made from: his words changed since means it must translate again.
+    public var translatedFrom: String?
+    /// The on-device hint under a translated bubble he edited himself: then the card's `translation`.
+    public var backTranslation: String?
+    /// `translated` is no longer his words' own translation (he changed it, or Better wording did): it goes only once
+    /// its back-translation says what it means.
+    public var isReworded = false
+    public var isTranslating = false
+
+    public init(
+        words: String, translated: String? = nil, translatedFrom: String? = nil, backTranslation: String? = nil,
+        isTranslating: Bool = false
+    ) {
+        (self.words, self.translated, self.translatedFrom, self.backTranslation, self.isTranslating) =
+            (words, translated, translatedFrom, backTranslation, isTranslating)
+    }
+
+    /// A card bubble's `text` and `translation`.
+    public struct Outgoing: Equatable, Sendable {
+        public let text: String
+        public let translation: String?
+    }
+
+    /// Exactly what is shown is what goes (§6.3): untranslated, his words; translated, the translation with his
+    /// words as `translation`, or, once he edited the translation, it exactly with its back-translation. Nil while
+    /// translating, once his words changed since the translation, or while a reworded one has no back-translation yet.
+    public func outgoing(isTranslated: Bool) -> Outgoing? {
+        guard isTranslated else { return Outgoing(text: words, translation: nil) }
+        guard !isTranslating, let translated, translatedFrom == words, !isReworded || backTranslation != nil else {
+            return nil
+        }
+        return Outgoing(text: translated, translation: backTranslation ?? words)
+    }
 }

@@ -202,6 +202,15 @@ public struct ChatList: Decodable, Sendable, Equatable {
     public let earlier: String?
     public let unreadChats: Int
     public let archivedCount: Int
+    /// Who reads it; nil from an older Life.
+    public let owner: Owner?
+
+    /// The owner as the list's caller: his languages (nil: not known, nothing translated) and whether this sign-in may
+    /// send (a sign-in his phone proved over the Mac link).
+    public struct Owner: Decodable, Sendable, Equatable {
+        public let languages: [String]?
+        public let sendsFromHere: Bool
+    }
 }
 
 extension ChatList: ParsedRead, VersionedRead {}
@@ -227,6 +236,15 @@ public struct ChatTakes: Decodable, Sendable, Equatable {
     public let mentions: Bool
     public let reaction: Reactions
     public let reply: Bool
+    /// Its network shows his typing (`act_in_chat typing`); nil: an older Life's, never.
+    public let typing: Bool?
+}
+
+/// What his phone sends to a chat's network beside his messages, by his per-network switches (§5.6): both off by
+/// default, so nothing leaves until he turns one on.
+public struct ChatSignals: Decodable, Sendable, Equatable {
+    public let readReceipts: Bool
+    public let typing: Bool
 }
 
 /// A chat page's head: one chat, or (merged) one person with each of their chats.
@@ -248,6 +266,12 @@ public struct ChatPageChat: Decodable, Sendable, Equatable {
     public let merged: [ChatRow.Member]?
     /// A merged page's chats he can send through, newest first.
     public let sendVia: [ChatRef]?
+    /// The chat's languages as Life knows them (BCP 47; the person's, or a group's most common), most likely first.
+    public let languages: [String]?
+    /// What his phone sends beside his messages here; nil: nothing.
+    public let signals: ChatSignals?
+    /// The chat in its own app ("Open in WhatsApp"); nil where none opens.
+    public let open: ChatOpen?
 }
 
 /// A message's file as a chat page serves it, fetched by its sealed `token` from `/chat-files` (glossary "chat file
@@ -383,6 +407,8 @@ public struct ChatMessage: Decodable, Sendable, Equatable {
     public let sticker: Sticker?
     public let call: ChatCall?
     public let delivery: Delivery?
+    /// The card whose send this message is: his composer's bubble for it stands in for it until it shows here.
+    public let sentByCard: String?
     /// His delete for me: shown only when "Show hidden messages" is on.
     public internal(set) var hidden: Bool
 }
@@ -403,6 +429,12 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public let by: ChatDraftBy
         public let bubbles: [String]
         public let onMessage: String?
+        /// Each bubble in his language, when the chat's is translated for him.
+        public let translations: [String]?
+        /// Why his send of it stopped ("Ben wrote since"); nil: never tried, or going.
+        public let notSent: String?
+        /// The card whose stopped bubbles this one holds.
+        public let remainderOf: String?
     }
 
     public let chat: ChatPageChat

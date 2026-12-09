@@ -494,8 +494,7 @@ public struct LineTranslation: View {
     /// Its English, from a language his phone already holds for Translation; none when it holds none.
     private static func translated(_ text: String) async -> String? {
         guard let source = foreignLanguage(of: text) else { return nil }
-        let session = TranslationSession(installedSource: source, target: english)
-        return try? await session.translate(text).targetText
+        return try? await OnDeviceTranslation.translate(text, from: source, to: english)
     }
 
     private static let english = Locale.Language(identifier: "en")
@@ -511,6 +510,17 @@ public struct LineTranslation: View {
         ])
         let found = Locale.Language(identifier: language.rawValue)
         return his.contains(found.languageCode) ? nil : found
+    }
+}
+
+/// Apple's on-device Translation, the app's one door to it, both ways: a message into his language (`LineTranslation`),
+/// his words into a chat's and back (the composer). The words never leave the phone. It translates only between
+/// languages the phone already holds; else it throws.
+public enum OnDeviceTranslation {
+    public static func translate(_ text: String, from source: Locale.Language, to target: Locale.Language) async throws
+        -> String
+    {
+        try await TranslationSession(installedSource: source, target: target).translate(text).targetText
     }
 }
 
