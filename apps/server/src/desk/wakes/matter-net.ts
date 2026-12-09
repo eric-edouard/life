@@ -1,4 +1,5 @@
 import { openAssignments } from "../../desk-store/desk-read";
+import { canonicalAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import {
   isClosingMatter,
@@ -30,6 +31,10 @@ export const MATTER_DONE_OUTCOME = "its matter is done";
 /** The outcome of an agent ended because its matter is no longer in the log (deleted or missing). */
 export const MATTER_MISSING_OUTCOME = "its matter is missing";
 
+/** An alias whose open canonical matter has another selected assignment. */
+export const MATTER_MERGED_DUPLICATE_OUTCOME =
+  "its matter merged into another assignment";
+
 /**
  * Why the desk closes an assignment on its matter, as the outcome it closes with, or null: a missing matter closes
  * with `MATTER_MISSING_OUTCOME`; an open matter stays; a closing matter closes only one the desk opened
@@ -54,7 +59,8 @@ export const matterEndOutcomeOf = (
 /**
  * The open matter assignments to close on their matter, each with its outcome (`matterEndOutcomeOf`). Nothing closes
  * when the log is unavailable or the index holds no matters. Resolves merged ids through `readMergedInto` and reads
- * each matter from the index (`readMatterByIdIndexed`).
+ * each matter from the index (`readMatterByIdIndexed`). Open targets keep their selected assignment; only other
+ * merged aliases close as duplicates. The selector is shared with lease routing.
  */
 export function matterEndsOf(desk: Desk): MatterEnd[] {
   const onMatters = openAssignments(desk.db).filter(
@@ -66,14 +72,30 @@ export function matterEndsOf(desk: Desk): MatterEnd[] {
   const d = deletionsNow();
   const matterNow = readMergedInto(d);
   const ends: MatterEnd[] = [];
+  const winners = new Map<string, ReturnType<typeof canonicalAssignmentOf>>();
   for (const a of onMatters) {
-    const m = readMatterByIdIndexed(matterNow(a.matter_id), d);
+    const canonical = matterNow(a.matter_id);
+    const m = readMatterByIdIndexed(canonical, d);
     if (m === null) {
       return [];
     }
     const outcome = matterEndOutcomeOf(a.opened_by, m);
     if (outcome) {
       ends.push({ assignment: a.id, outcome });
+    } else if (m && isOpenMatter(m) && a.matter_id !== canonical) {
+      if (!winners.has(canonical)) {
+        winners.set(
+          canonical,
+          canonicalAssignmentOf(desk.db, canonical, matterNow)
+        );
+      }
+      const winner = winners.get(canonical);
+      if (winner && a.id !== winner.id) {
+        ends.push({
+          assignment: a.id,
+          outcome: MATTER_MERGED_DUPLICATE_OUTCOME,
+        });
+      }
     }
   }
   return ends;

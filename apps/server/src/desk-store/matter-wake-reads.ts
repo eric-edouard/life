@@ -34,6 +34,15 @@ export function leasedAssignmentOf(
   if (work?.lease === "parked") {
     return;
   }
+  return canonicalAssignmentOf(db, canonical, matterNow);
+}
+
+/** The direct canonical assignment, else its first open alias; undefined when its agent is inactive. */
+export function canonicalAssignmentOf(
+  db: Database,
+  canonical: string,
+  matterNow: (id: string) => string
+): AssignmentRow | undefined {
   const direct =
     openAssignmentOfMatter(db, canonical) ??
     openAssignments(db).find(
