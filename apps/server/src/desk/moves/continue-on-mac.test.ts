@@ -1,11 +1,21 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { DESK_AGENT } from "../../core/names";
+import { CLAUDE_HOME } from "../../core/platform";
 import { untilAnswers } from "../../core/proc";
 import {
+  type AgentRow,
   agentChangeOf,
   agentInRole,
   agentOf,
@@ -22,7 +32,7 @@ import { tick } from "../desk-tick";
 import { advance, setup } from "../test-support/test-desk";
 import { wakeDue } from "../wakes/wake-due";
 import { applyAgentChanges } from "./agent-changes";
-import { BUSY } from "./continue-on-mac";
+import { BUSY, takeBackIfLeft } from "./continue-on-mac";
 
 // His tap "Continue on your Mac" (22 Nov 2026): refused while a turn runs; while open there the desk holds its wakes;
 // once he closes it, they resume on their own. Made-up agents, sessions and Terminal record (this test's own).
@@ -149,7 +159,8 @@ test("a runtime that can't open on his Mac is refused by name", async () => {
  * catching that exec prints `(bash)`, the desk drops the record, and the holder sleeps out the test's time.
  */
 async function holder(session: string, quietFor: number, isOther = false) {
-  const argv0 = isOther ? "sleep" : "pi-terminal-test";
+  // The launcher's script as its command line names it (`isHolderOf`); another process merely naming it is not.
+  const argv0 = isOther ? "sleep pi-terminal" : "/made/up/pi-terminal.ts";
   const p = Bun.spawn(["sleep", "60"], { argv0 });
   // Recorded once `ps` reads its name: before its exec it still reads as this test's bun, and the desk drops the record.
   await untilAnswers(
@@ -234,4 +245,50 @@ test("the main session, sitting in his Claude app's sidebar: his app's hold is t
   await tick(desk, false);
   expect(await left.exited).not.toBe(0);
   rmSync(join(TERMINAL_SESSIONS, `${left.pid}.json`), { force: true });
+});
+
+test("claude-holder-substring: a Claude record's pid is signalled only while it runs Claude itself, never a process whose command merely says claude", async () => {
+  const dir = join(CLAUDE_HOME, "sessions");
+  mkdirSync(dir, { recursive: true });
+  const bin = join(mkdtempSync(join(tmpdir(), "life-holder-")), "claude");
+  copyFileSync("/bin/sleep", bin);
+  /** A process recorded by his Claude app on `session`, quiet 11 minutes: `argv` run until `ps` reads `comm` as `named`. */
+  const recorded = async (session: string, argv: string[], argv0: string) => {
+    const p = Bun.spawn(argv, { argv0 });
+    await untilAnswers(
+      async () =>
+        Bun.spawnSync(["ps", "-o", "command=", "-p", String(p.pid)])
+          .stdout.toString()
+          .startsWith(argv0) || undefined,
+      `${argv0} started`,
+      20_000,
+      10
+    );
+    writeFileSync(
+      join(dir, `${p.pid}.json`),
+      JSON.stringify({
+        entrypoint: "claude-desktop",
+        pid: p.pid,
+        sessionId: session,
+        startedAt: clock().getTime() - 11 * MIN,
+        status: "idle",
+        statusUpdatedAt: clock().getTime() - 11 * MIN,
+      })
+    );
+    return p;
+  };
+  const agent = (session: string) =>
+    ({ id: DESK_AGENT, runtime: "claude", session }) as AgentRow;
+  // A reused pid whose command line says "claude" but runs another program.
+  const other = await recorded("sess-holder-1", ["sleep", "60"], "claude");
+  await takeBackIfLeft(agent("sess-holder-1"));
+  expect(other.exitCode).toBeNull();
+  other.kill();
+  await other.exited;
+  rmSync(join(dir, `${other.pid}.json`), { force: true });
+  // Claude itself (its program named claude): taken back.
+  const own = await recorded("sess-holder-2", [bin, "60"], bin);
+  await takeBackIfLeft(agent("sess-holder-2"));
+  expect(await own.exited).not.toBe(0);
+  rmSync(join(dir, `${own.pid}.json`), { force: true });
 });

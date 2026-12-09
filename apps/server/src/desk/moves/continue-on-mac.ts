@@ -1,5 +1,5 @@
 import { rmSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -72,13 +72,36 @@ export async function continueOnMac(
   }
 }
 
+/** Life's Terminal launcher's script, as its command line names it (`pi-terminal.ts`, or `.js` bundled). */
+const TERMINAL_LAUNCHER = /\/pi-terminal\.[jt]s(?: |$)/;
+
+/**
+ * Whether record `r`'s pid still runs its holder, so a record outliving its process (its pid reused) never ends
+ * another: Life's launcher by its script in the command line, Claude by its program's own name (`comm`), never words
+ * anywhere in a command line. One `ps` read.
+ */
+async function isHolderOf(r: { entrypoint: string; pid: number }) {
+  const isTerminal = r.entrypoint === TERMINAL_ENTRYPOINT;
+  const { stdout } = await exec([
+    "ps",
+    "-o",
+    isTerminal ? "command=" : "comm=",
+    "-p",
+    String(r.pid),
+  ]);
+  const line = stdout.trim();
+  return isTerminal
+    ? TERMINAL_LAUNCHER.test(line)
+    : basename(line) === "claude";
+}
+
 /** The holders ended, each once: a holder still ending stays in its record a moment. ponytail: grows by one pid per take-back, for the helper's life. */
 const takenBack = new Set<number>();
 
 /**
  * Takes agent `a`'s session back from his Mac once he left it (`hasLeftOf`, his ruling of 22 Nov 2026: no button, Life
- * takes control back by itself): its holder (Life's Terminal launcher, or his Claude app's process for it, each checked by
- * its command line) is ended with SIGTERM, logged once, and the next tick wakes it. Never the desk's own runs (`sdk-*`).
+ * takes control back by itself): its holder (Life's Terminal launcher, or his Claude app's process for it, checked by
+ * `isHolderOf`) is ended with SIGTERM, logged once, and the next tick wakes it. Never the desk's own runs (`sdk-*`).
  */
 export async function takeBackIfLeft(a: AgentRow) {
   const r = a.session ? readOpenSessionRecords().get(a.session) : undefined;
@@ -88,11 +111,7 @@ export async function takeBackIfLeft(a: AgentRow) {
   ) {
     return;
   }
-  // The holder checked by its command line, a record outliving its process (its pid reused) never ends another.
-  const { stdout } = await exec(["ps", "-o", "command=", "-p", String(r.pid)]);
-  const holder =
-    r.entrypoint === TERMINAL_ENTRYPOINT ? "pi-terminal" : "claude";
-  if (!stdout.toLowerCase().includes(holder)) {
+  if (!(await isHolderOf(r))) {
     // Life's own record outlived its launcher: dropped, so its pid's new owner never holds the agent's wakes.
     if (r.entrypoint === TERMINAL_ENTRYPOINT) {
       rmSync(join(TERMINAL_SESSIONS, `${r.pid}.json`), { force: true });
