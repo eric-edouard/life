@@ -6,8 +6,8 @@ import SwiftUI
 /// - A small bare mark of what a tap opens (`ItemDisc`, bare: the app a draft goes through, a person, a voice, the matter's
 ///   icon), no tile behind it; settled, a muted tick and the title muted and struck through; later, a muted clock and the title
 ///   muted, not struck. Every mark takes the same width, so titles line up.
-/// - Regular-weight title in the link accent (`Palette.ai`) on one line, cut with "…" when long (the title leads with
-///   what matters), a ↗ always right after it: it opens something (his picks of 9 Dec 2026).
+/// - Regular-weight title in the link accent (`Palette.ai`), at most two lines (the title leads with what matters), a ↗
+///   after its last word that never wraps alone: it opens something (his picks of 9 Dec 2026).
 /// - A tap pushes its page.
 struct ChatLinkRow: View {
     let title: String
@@ -25,9 +25,19 @@ struct ChatLinkRow: View {
     private var isSettled: Bool { marker == .settled }
 
     @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
-    @ScaledMetric(relativeTo: .body) private var openSize: CGFloat = 22
-    /// How far under the baseline the ↗'s box reaches: its arrow sits on the baseline like a letter.
-    @ScaledMetric(relativeTo: .body) private var openDrop: CGFloat = 6.5
+    /// The ↗ as a word of the title, after a no-break space and a narrow one (about 7 pt of air), so it always wraps
+    /// with the last word and never stands alone on a line.
+    private var opens: Text { Text("\u{00A0}\u{202F}\(Text(Self.openImage).baselineOffset(-2.0 / 3))") }
+
+    /// The ↗ drawn tight: its path spans the middle third of `Glyph`'s 24 grid, so a 10 pt crop of a 22 pt mark holds it
+    /// whole and keeps the line its height (an image as tall as the full mark stretched every line).
+    @MainActor private static let openImage: Image = { @MainActor () -> Image in
+        let renderer = ImageRenderer(
+            content: Glyph(.open, size: 22).frame(width: 10, height: 10).foregroundStyle(.black))
+        renderer.scale = 3
+        return renderer.uiImage.map { Image(uiImage: $0.withRenderingMode(.alwaysTemplate)) }
+            ?? Image(uiImage: UIImage())
+    }()
 
     var body: some View {
         Button {
@@ -35,18 +45,13 @@ struct ChatLinkRow: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                 leadingMarker.frame(width: faceSize + 2).accessibilityHidden(true)
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    Text(title).strikethrough(isSettled, color: Palette.muted)
-                        .lineLimit(1).truncationMode(.tail)
-                    // The arrow fills the middle third of its box: laid out at a little over half its size, a gap of
-                    // about a word and a half (7 pt) after the last letter lets it breathe (his ask of 9 Dec 2026).
-                    Glyph(.open, size: openSize).frame(width: openSize * 0.6)
-                        .padding(.leading, Metrics.Spacing.xs)
-                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] - openDrop }
-                    Spacer(minLength: 0)
-                }
-                .font(.threadBody)
-                .foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)
+                Text("\(Text(title).strikethrough(isSettled, color: Palette.muted))\(opens)")
+                    .font(.threadBody)
+                    .foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, Metrics.Spacing.xs)
             .contentShape(.rect)
