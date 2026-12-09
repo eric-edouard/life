@@ -47,7 +47,7 @@ const LIFE = "life:";
 const THREAD = /^([^/]+)\/thread(?:\/before\/([^/]+))?$/;
 const MESSAGE = "msg:";
 /** His entry on the Life thread, as a deletion names it: `thread:<id>`. */
-const THREAD_ENTRY = /^thread:(\d+)$/;
+const THREAD_ENTRY = /^thread:([1-9]\d*)$/;
 /** A thread entry's ref, as a deletion names it. */
 export const threadEntryRefOf = (id: number) => `thread:${id}`;
 /** The thread entry a ref names (`threadEntryRefOf`), or none. Pure. */
