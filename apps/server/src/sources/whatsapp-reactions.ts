@@ -62,6 +62,23 @@ export function whatsappReactionsOf(
   return [...active.values()];
 }
 
+/** The receipt query: a page starts at its target list, never at the full receipt table. */
+export const whatsappReactionsSqlOf = (wanted: boolean) =>
+  `select s.ZCONTACTJID as chat, m.ZSTANZAID as id, m.ZTEXT as text, m.ZISFROMME as fromMe, coalesce(g.ZMEMBERJID, m.ZFROMJID) as sender, i.ZRECEIPTINFO as receipt
+         ${
+           wanted
+             ? `from json_each(?1) w
+         join ZWAMESSAGE m on m.ZSTANZAID = json_extract(w.value, '$.id')
+         join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION and s.ZCONTACTJID = json_extract(w.value, '$.chat')
+         join ZWAMESSAGEINFO i on i.ZMESSAGE = m.Z_PK`
+             : `from ZWAMESSAGE m
+         join ZWAMESSAGEINFO i on i.ZMESSAGE = m.Z_PK
+         join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION`
+         }
+         left join ZWAGROUPMEMBER g on g.Z_PK = m.ZGROUPMEMBER
+         where m.ZSTANZAID is not null and s.ZCONTACTJID is not null
+           ${wanted ? "" : "and m.ZMESSAGEDATE >= ?1 and (?2 is null or m.ZMESSAGEDATE < ?2)"}`;
+
 /** Active reactions for explicit target ids or a target-date window; no unbounded receipt read. Absent stores give none. */
 export function readWhatsappReactions(
   whatsapp: string,
@@ -97,19 +114,7 @@ export function readWhatsappReactions(
             fromMe: number;
           },
           typeof params
-        >(
-          `select s.ZCONTACTJID as chat, m.ZSTANZAID as id, m.ZTEXT as text, m.ZISFROMME as fromMe, coalesce(g.ZMEMBERJID, m.ZFROMJID) as sender, i.ZRECEIPTINFO as receipt
-         from ZWAMESSAGEINFO i join ZWAMESSAGE m on m.Z_PK = i.ZMESSAGE
-         join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION
-         left join ZWAGROUPMEMBER g on g.Z_PK = m.ZGROUPMEMBER
-         where ${
-           wanted
-             ? `exists (select 1 from json_each(?1) w
-             where json_extract(w.value, '$.chat') = s.ZCONTACTJID and json_extract(w.value, '$.id') = m.ZSTANZAID)`
-             : "m.ZMESSAGEDATE >= ?1 and (?2 is null or m.ZMESSAGEDATE < ?2)"
-         }
-           and m.ZSTANZAID is not null and s.ZCONTACTJID is not null`
-        )
+        >(whatsappReactionsSqlOf(Boolean(wanted)))
         .all(...params)
         .filter((m) => m.receipt !== null)
         .map((m) => ({

@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 import { clock, DAY } from "../core/clock";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
-import { readWhatsappReactions } from "./whatsapp-reactions";
+import {
+  readWhatsappReactions,
+  whatsappReactionsSqlOf,
+} from "./whatsapp-reactions";
+
+const SCAN_RECEIPTS = /\bSCAN i\b/;
+const SEARCH_RECEIPTS = /SEARCH i .*receipt_message/;
 
 // Regression: whatsapp-reaction-window. An excluded receipt must not even evaluate its payload expression.
 test("whatsapp-reaction-window: only target rows in the requested window have their receipts read", () => {
@@ -32,4 +38,19 @@ test("whatsapp-reaction-window: only target rows in the requested window have th
       wanted: [{ chat: "120@g.us", id: "OLD" }],
     })
   ).toThrow("malformed JSON");
+});
+
+test("whatsapp-reaction-page-index: a wanted-message read never scans the receipt table", () => {
+  const f = whatsappFixture();
+  f.wa.run("create table ZWAMESSAGEINFO (ZMESSAGE integer, ZRECEIPTINFO blob)");
+  f.wa.run("create index message_stanza on ZWAMESSAGE (ZSTANZAID)");
+  f.wa.run("create index receipt_message on ZWAMESSAGEINFO (ZMESSAGE)");
+  const plan = f.wa
+    .query<{ detail: string }, [string]>(
+      `explain query plan ${whatsappReactionsSqlOf(true)}`
+    )
+    .all(JSON.stringify([{ chat: "120@g.us", id: "RECENT" }]))
+    .map((r) => r.detail);
+  expect(plan.some((line) => SCAN_RECEIPTS.test(line))).toBe(false);
+  expect(plan.some((line) => SEARCH_RECEIPTS.test(line))).toBe(true);
 });
