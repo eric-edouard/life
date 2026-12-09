@@ -3,7 +3,7 @@ import LifeUI
 import SwiftUI
 import UIKit
 
-/// The whole app: once paired and past onboarding, two tabs (compact width: Life's glass tabs, `CompactTabsSlot`; regular
+/// The whole app: once paired and past onboarding, two tabs (compact width: Life's glass tabs, `CompactTabs`; regular
 /// width and the Duo's side rail: the system's): Life, a clean chat-first thread with a bottom input bar and a top-right Pendant dot, Asks,
 /// Matters, and Profiles pushed natively over it (`OutsideThread`); and Messaging, his chats (`MessagingTab`). Before
 /// that, onboarding alone, no tab bar.
@@ -30,6 +30,8 @@ struct RootView: View {
     @FocusState private var isAsking: Bool
     /// The software keyboard is up (the field's, the search's or a composer's): the compact tabs give it the room.
     @State private var isKeyboardUp = false
+    /// The field focused with no software keyboard come up for it (a hardware keyboard, dictation).
+    @State private var isFocusedWithoutKeyboard = false
     /// Whether the setup interview is asking for his words in the thread.
     @State private var isInterviewShown = false
 
@@ -114,18 +116,24 @@ struct RootView: View {
                 .defaultTabBarPlacement(.sidebar)
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
-                // Each tab's own bottom bar places them (`CompactTabsSlot`): a tab view passes no bar down to its tabs.
-                .environment(
-                    \.areCompactTabsShown,
-                    door.tabsShown(
-                        isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isAsking
-                    ) == .compact
-                )
+                // Drawn once over the tab view (one bar: its pill slides between tabs); each tab keeps their room.
+                .overlay(alignment: .bottom) { CompactTabs() }
+                .environment(\.areCompactTabsShown, areCompactTabsShown)
+                // The software keyboard hides them on its own notice, never on the field's focus a beat before it, so
+                // their room goes as the keyboard lifts the field (on its spring, `Motion.keyboard`) and the field only
+                // ever moves up; it gives it back as soon as the keyboard starts down (a pan dismissal's release).
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                     isKeyboardUp = true
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                     isKeyboardUp = false
+                }
+                // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
+                .task(id: isAsking) {
+                    isFocusedWithoutKeyboard = false
+                    // ponytail: a fixed wait for the keyboard's notice; read GCKeyboard if it misfires.
+                    guard isAsking, (try? await Task.sleep(for: .milliseconds(300))) != nil, !isKeyboardUp else { return }
+                    isFocusedWithoutKeyboard = true
                 }
                 // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.
                 .environment(\.hasTrailingSideBar, sideBar == .trailing)
@@ -563,6 +571,11 @@ struct RootView: View {
 
     /// Where the system would put its tab bar at the bottom (no tab side bar, no side rail): Life's compact tabs there.
     private var isTabBarAtBottom: Bool { !isTabSidebar && sideBar == nil }
+    private var areCompactTabsShown: Bool {
+        door.tabsShown(
+            isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFocusedWithoutKeyboard
+        ) == .compact
+    }
     /// Hidden where Life's compact tabs stand in for it (read on each tab's content, not on the tab view).
     private var systemTabBar: Visibility { isTabBarAtBottom ? .hidden : .automatic }
 

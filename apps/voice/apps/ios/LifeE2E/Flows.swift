@@ -621,6 +621,32 @@ import XCTest
         vanishes(keyboard, "interactive keyboard dismissal")
         poll("the composer, one row after the drag", isOneRow)
     }
+
+    /// Regression case `compact-tabs-hide-while-typing`: the compact tabs leave as the keyboard lifts the field and come
+    /// back as it lowers it; in no frame sampled across either does the field stand over them, and it only ever moves up
+    /// on the way in.
+    func testTheTabsNeverCoverTheField() {
+        launch("Keyboard")
+        appears(field, "the composer")
+        let tabs = element(AID.messagingTab)
+        appears(tabs, "the compact tabs")
+        XCTAssertLessThanOrEqual(field.frame.maxY, tabs.frame.minY, "the field above the tabs")
+        let keyboard = app.keyboards.firstMatch
+        var lowest = field.frame.minY
+        field.tap()
+        poll("the keyboard up and the tabs gone") {
+            let top = field.frame.minY
+            XCTAssertLessThanOrEqual(top, lowest + 1, "the field only moves up")
+            lowest = min(lowest, top)
+            if tabs.exists { XCTAssertFalse(field.frame.intersects(tabs.frame), "the field over the tabs") }
+            return keyboard.exists && !tabs.exists
+        }
+        app.scrollViews.firstMatch.swipeDown()
+        poll("the keyboard down and the tabs back under the field") {
+            if tabs.exists { XCTAssertFalse(field.frame.intersects(tabs.frame), "the field over the tabs") }
+            return !keyboard.exists && tabs.exists
+        }
+    }
 }
 
 /// V1: an answer on the voice card leaves it for the next voice at once; one Life refused says why on the card.

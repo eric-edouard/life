@@ -75,8 +75,10 @@ test("the views holding the thread layer only its fixed frame", () => {
       .filter((line) => LAYERS.test(line))
       .map((line) => `${file}: ${line.trim()}`)
   );
-  // The thread's Liquid Glass top bar, the ask field (on each pushed page, then on the thread), edge glow, and his sent words' flight.
+  // The compact tabs (drawn once, in each tab's kept room), the thread's Liquid Glass top bar, the ask field (on each
+  // pushed page, then on the thread), edge glow, and his sent words' flight.
   expect(layered).toEqual([
+    "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
     "Root/RootView.swift: .overlay { if aura.isOn { halo } }",
     "Root/RootView.swift: .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }",
     "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: 0) { topControls }",
@@ -90,7 +92,8 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
     code(file).some((line) => TAB_VIEW.test(line))
   );
   expect(holders).toEqual(["Root/RootView.swift"]);
-  // Life's compact tabs stand in for the system's bar, in each tab's own bottom bar (a tab view passes none down).
+  // Life's compact tabs stand in for the system's bar: their room in each tab's own bottom bar (a tab view passes none
+  // down), the bar itself drawn once over the tab view.
   expect(
     files.filter((file) => code(file).some((line) => COMPACT_TABS.test(line)))
   ).toEqual(["Messaging/MessagingTab.swift", "Root/RootView.swift"]);

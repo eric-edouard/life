@@ -62,11 +62,12 @@ const checks: Record<string, () => void> = {
     expect(chat).toContain("openURL(url)");
   },
   "compact-tabs": () => {
-    // Compact width: Life's glass tabs under the field in each tab's bottom bar, the system's bar hidden; hidden while he
-    // types (keyboard up or the field focused); the chosen one's pill slides.
+    // Compact width: Life's glass tabs drawn once over the tab view, in the room each tab keeps under its field, the
+    // system's bar hidden; hidden on the keyboard's own notice (or the field focused with none); the pill slides.
     const rootView = app("Root/RootView");
     expect(rootView).toContain("CompactTabsSlot()");
-    expect(rootView).toContain("isFieldFocused: isAsking");
+    expect(rootView).toContain(".overlay(alignment: .bottom) { CompactTabs() }");
+    expect(rootView).toContain("isFieldFocused: isFocusedWithoutKeyboard");
     expect(rootView).toContain("UIResponder.keyboardWillShowNotification");
     expect(rootView).toContain("!isTabSidebar && sideBar == nil");
     // Regular width and the iPhone Duo keep the system's side tabs (his ruling), read in each tab's content.
