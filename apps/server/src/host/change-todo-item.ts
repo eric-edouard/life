@@ -185,9 +185,6 @@ export function changeAskedTodoItem(
 /** The most one tick takes: both backends' commands are killed after a minute (`exec`'s default). */
 export const TICK_LIMIT_MS = MIN;
 
-/** Whether his list app puts a removed to-do item back (`restore`): Reminders yes, Google Tasks no. */
-export const canRestoreTodoItems = () => Boolean(backend().restore);
-
 /** What his word does to a matter's to-do items: the change it makes, and why (the ledger's line). */
 const MATTER_CHANGE = {
   deleted: { change: "remove", why: "he deleted them from memory" },

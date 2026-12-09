@@ -34,7 +34,7 @@ import type {
   DeletionCopy,
   ThreadEntriesHolding,
 } from "../memory/delete-from-memory";
-import { isStoreBack } from "../memory/matters/matter-controls";
+import { isMoveEndBack } from "../memory/matters/matter-controls";
 import {
   iconNow,
   MATTER_ICON_PICKS,
@@ -423,7 +423,7 @@ function endedMoveItemsOf(
   const lastDeleted = Date.parse(
     corrections.findLast((c) => c.kind === "deleted")?.at ?? ""
   );
-  return shownMoveEndsOf(corrections, now, isStoreBack, gone).map((e) =>
+  return shownMoveEndsOf(corrections, now, isMoveEndBack, gone).map((e) =>
     endedMoveItemOf(
       lastDeleted >= Date.parse(e.wordsReadAt ?? e.at)
         ? { ...e, context: null, said: null }
