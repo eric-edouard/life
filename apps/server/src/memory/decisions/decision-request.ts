@@ -31,7 +31,13 @@ export const Option = z
     ends: z.enum(["step", "matter"]).optional(),
     /** Its icon, the asker's pick (`answerIconOf` draws Life's own on the options Life acts on). */
     icon: AnswerIcon.optional(),
-    id: z.string().min(1).max(40),
+    /** Never under `life.`: the phone keeps those ids for its own pills (Skip, Done, a guess's Yes), so a tap on one of
+     * Life's options is never taken for them (`DecisionNotification.Pill`, Kit). */
+    id: z
+      .string()
+      .min(1)
+      .max(40)
+      .regex(/^(?!life\.)/, "an option's id never starts with life."),
     label: oneLine(120),
     /** His pick of it alone is his word that he did the card's step: Life looks for it done now (`doneSeenBy`). */
     looks: z.literal(true).optional(),
