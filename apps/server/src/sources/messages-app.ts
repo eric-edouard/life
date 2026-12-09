@@ -768,9 +768,23 @@ async function testAutomation(
 }
 
 export const imessageSource: Descriptor = {
+  appOpenUrl: "messages://",
   capturesOnItsOwn: true,
   chatDays: 7,
   chatLinkOf: imessageLinkOf,
+  // A 1:1 opens by its handle; a group by its members' handles.
+  chatOpenOf: ({ chat, handles, isGroup }) => {
+    const links = (isGroup ? handles : [handles[0] ?? chat]).map(
+      imessageLinkOf
+    );
+    if (links.length === 0 || !links.every(Boolean)) {
+      return;
+    }
+    const addresses = links.map((l) => l?.slice("sms:".length));
+    return isGroup
+      ? `sms:/open?addresses=${addresses.join(",")}`
+      : `sms:${addresses[0]}`;
+  },
   group: isImessageGroup,
   handleOf,
   hasPhoneHandles: true,

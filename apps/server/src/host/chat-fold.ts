@@ -1,11 +1,15 @@
 import { clock, DAY } from "../core/clock";
 import { readFileStamp } from "../core/files";
 import { chatMessagesShownOf } from "../memory/chat-deletions";
-import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import {
+  DECISIONS,
+  eventIdsOf,
+} from "../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import type { Deletions } from "../memory/deletions";
 import { openCardsByChat } from "../memory/draft-contest";
 import { deletionsNow } from "../memory/memory-files";
+import { readFiles } from "../memory/message-files";
 import { type Party, readChatPictureIndex } from "../memory/party";
 import { peopleStampOf } from "../memory/people-stamp";
 import { chatRefOf } from "../memory/refs";
@@ -47,7 +51,14 @@ const EPOCH = new Date(0);
 /** A source Messaging lists: one he turned on with messaging reads. */
 export type MessagingSource = Pick<
   Descriptor,
-  "group" | "handleOf" | "hasPhoneHandles" | "label" | "name" | "send"
+  | "appOpenUrl"
+  | "chatOpenOf"
+  | "group"
+  | "handleOf"
+  | "hasPhoneHandles"
+  | "label"
+  | "name"
+  | "send"
 > & { messaging: MessagingReads };
 
 /** Who people are and what they show, as the chat reads need it (`readPeople`'s). */
@@ -79,6 +90,8 @@ export interface ChatReadDeps {
   chatPictures: () => Record<string, string>;
   decisionsStamp: () => string;
   deletions: () => Deletions;
+  /** What Life read off each file (`readFiles`): a voice note's transcript. */
+  fileTexts: () => ReadonlyMap<string, { text?: string }>;
   now: () => Date;
   people: () => Promise<ChatPeople>;
   peopleStamp: () => string;
@@ -91,6 +104,7 @@ export const chatReadDepsNow: ChatReadDeps = {
   chatPictures: readChatPictureIndex,
   decisionsStamp: () => JSON.stringify(readFileStamp(DECISIONS) ?? null),
   deletions: () => deletionsNow(),
+  fileTexts: readFiles,
   now: clock,
   people: readPeople,
   peopleStamp: () => peopleStampOf(),
@@ -106,6 +120,32 @@ export type Card = ReturnType<typeof agentQuestionsNow>[number] & {
   stoppedWhy?: string;
 };
 
+/**
+ * Which card sent each of his messages, by `<source> <message id>` as `read` gives it: every part of every card's send
+ * line (`eventIdsOf`, a part's sent id read back as its message's id by its source's `messageIdOf`). A page's `sentByCard`.
+ */
+export function sentByCardOf(
+  cards: readonly Card[],
+  sources: readonly Pick<Descriptor, "name" | "send">[]
+) {
+  return new Map(
+    cards.flatMap((c) => {
+      const source = c.draft?.channel;
+      const path = sources.find((s) => s.name === source)?.send;
+      const chat = c.draft?.chat ?? "";
+      return c.send && source
+        ? eventIdsOf(c.send).map(
+            (id) =>
+              [
+                `${source} ${path?.messageIdOf?.(chat, id) ?? id}`,
+                c.id,
+              ] as const
+          )
+        : [];
+    })
+  );
+}
+
 /** The fold kept per process, with what it was folded at. */
 interface Fold {
   cards: Map<string, Card[]>;
@@ -117,6 +157,8 @@ interface Fold {
   marks: Record<string, ChatMarks>;
   people: ChatPeople;
   peopleStamp: string;
+  /** `sentByCardOf` every card, read with `cards`. */
+  sentBy: Map<string, string>;
   sources: string;
   syncSeq: number;
 }
@@ -175,11 +217,9 @@ export function unreadOf(
   if (through.unread !== null && through.unread < count) {
     return { mine, unread: through.unread, unreadFrom: "network" };
   }
-  let from: UnreadFrom = hasNetwork ? "network" : "his reply";
-  if (isAtBound) {
-    from = isLifeFurther ? "life" : "network";
-  }
-  return { mine, unread: count, unreadFrom: from };
+  const atBound: UnreadFrom = isLifeFurther ? "life" : "network";
+  const unreadFrom: UnreadFrom = hasNetwork ? "network" : "his reply";
+  return { mine, unread: count, unreadFrom: isAtBound ? atBound : unreadFrom };
 }
 
 /**
@@ -430,7 +470,9 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       refoldMoved(fold.entries, sources, moved, at);
       // A re-keyed chat's cards move with it: its source's chat key rule changed with the people stamp.
       if (decisionsStamp !== fold.decisionsStamp || isPeopleMoved) {
-        fold.cards = cardsByRef(deps.cards());
+        const all = deps.cards();
+        fold.cards = cardsByRef(all);
+        fold.sentBy = sentByCardOf(all, sources);
       }
       Object.assign(fold, {
         decisionsStamp,
@@ -441,19 +483,21 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         syncSeq: sync.seq,
       });
     } else {
+      const all = deps.cards();
       fold = {
         ...foldWhole(
           sources,
           [...Object.keys(marks), ...Object.keys(through.chats)],
           at
         ),
-        cards: cardsByRef(deps.cards()),
+        cards: cardsByRef(all),
         decisionsStamp,
         deletions: d,
         life: through.chats,
         marks,
         people: await deps.people(),
         peopleStamp,
+        sentBy: sentByCardOf(all, sources),
         sources: names,
         syncSeq: sync.seq,
       };
@@ -462,11 +506,13 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       cards: fold.cards,
       deletions: d,
       entries: fold.entries,
+      fileTexts: deps.fileTexts,
       marks,
       messagingOf,
       people: fold.people,
       pictures: deps.chatPictures(),
       reach: sync.reach,
+      sentBy: fold.sentBy,
       sources,
       /** What the version is keyed on: every input the rows are folded from, typing never among them. */
       stamp: JSON.stringify([

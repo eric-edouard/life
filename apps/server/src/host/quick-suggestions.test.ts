@@ -45,6 +45,7 @@ import { MATTER_LOG } from "../memory/memory-files";
 import { readPeople } from "../memory/who";
 import type { Matter } from "../records/matter-version";
 import type { SourceEvent } from "../records/source";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import { chatMessage, fakeMessaging } from "../test-data/messaging-fake";
 import { seedMatters } from "../test-data/test-matters";
 import {
@@ -510,6 +511,12 @@ test("stale-suggestion-push-removed: a newer message, or his own reply, takes th
     expect(s.pushed.slice(1)).toEqual([
       { kind: "decisions.removed", removed: [PUSH_M2] },
     ]);
+    // The phone decodes it as it does a card's removal: the same payload, a suggestion's pushId in it.
+    expectWire("push_decisions_removed_suggestion", {
+      ...s.pushed[1],
+      // A pushId is keyed per Mac: steady in the fixture.
+      removed: ["0123456789abcdef"],
+    });
     expect(readSuggestionPushes(s.d.pushes)).toEqual({});
     q.stop();
   }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { digest } from "../core/hash";
+import { readMessagingSignals } from "../core/settings";
 import { decode, encode } from "../memory/changes";
 import { chatMessagesShownOf } from "../memory/chat-deletions";
 import { messageRefOf } from "../memory/deletions";
@@ -32,12 +33,14 @@ const PREVIEW_MAX = 120;
 /** How many member pictures a group with no picture of its own stacks. */
 const STACK_MAX = 3;
 
+/** Words cut at 120 characters: a preview in the list. */
+const clippedOf = (words: string) =>
+  words.length > PREVIEW_MAX ? `${words.slice(0, PREVIEW_MAX - 1)}…` : words;
+
 /** A message's preview in the list: its shown text cut at 120 characters, or its kind's word. */
 function previewOf(m: ChatMessage) {
   if (m.text.trim()) {
-    return m.text.length > PREVIEW_MAX
-      ? `${m.text.slice(0, PREVIEW_MAX - 1)}…`
-      : m.text;
+    return clippedOf(m.text);
   }
   if (m.call) {
     return m.call.missed ? "Missed call" : "Call";
@@ -113,6 +116,25 @@ export const personOfChat = (
       )
     : null;
 
+/**
+ * A chat's open link (glossary "chat open link"): its exact thread in the app on his phone, "Open in <app>", else the
+ * app's root, "Open <app>", so he knows where the tap lands; none for a source with no app to open.
+ */
+export function chatOpenLinkOf(
+  d: Pick<Descriptor, "appOpenUrl" | "chatOpenOf" | "label">,
+  summary: Pick<ChatEntry["summary"], "chat" | "isGroup" | "members">
+) {
+  const exact = d.chatOpenOf?.({
+    chat: summary.chat,
+    handles: summary.members,
+    isGroup: summary.isGroup,
+  });
+  if (exact) {
+    return { label: `Open in ${d.label}`, url: exact };
+  }
+  return d.appOpenUrl ? { label: `Open ${d.label}`, url: d.appOpenUrl } : null;
+}
+
 /** A chat's picture: a 1:1's person's, a group's own, else its members' stacked; none when nothing shows one. */
 export function chatPictureOf(
   e: ChatEntry,
@@ -155,22 +177,30 @@ export const draftBubblesOf = (card: Card) => {
   return bubbles.length > 0 ? bubbles : [card.draft?.reaction ?? ""];
 };
 
+/** A row's draft: an agent's open card, or a suggestion Life made (no card). */
+interface RowDraft {
+  by: "agent" | "suggestion";
+  decision: string | null;
+  preview: string;
+}
+
 /** A chat's open card, newest first: the list's draft. */
-const rowDraftOf = (cards: Card[] | undefined) => {
+const rowDraftOf = (cards: Card[] | undefined): RowDraft | null => {
   const card = cards?.at(-1);
-  if (!card) {
-    return null;
-  }
-  const words = draftBubblesOf(card).join(" ");
-  return {
-    by: "agent" as const,
-    decision: card.id,
-    preview:
-      words.length > PREVIEW_MAX
-        ? `${words.slice(0, PREVIEW_MAX - 1)}…`
-        : words,
-  };
+  return card
+    ? {
+        by: "agent",
+        decision: card.id,
+        preview: clippedOf(draftBubblesOf(card).join(" ")),
+      }
+    : null;
 };
+
+/** The chats with a suggestion Life made (`readSuggestedChats`): its words, and the message it answers. */
+export type SuggestedChats = ReadonlyMap<
+  string,
+  { forMessage: string; preview: string }
+>;
 
 /** One member chat of a row, as the list and a merged page name it. */
 export interface RowMember {
@@ -347,7 +377,7 @@ export type ChatListAnswer =
   | { unchanged: true; version: string }
   | {
       archivedCount: number;
-      chats: ChatRow[];
+      chats: ReturnType<typeof listedRowOf>[];
       earlier: string | null;
       networkReach: ListedReach[];
       /**
@@ -363,6 +393,45 @@ export type ChatListAnswer =
       unreadChats: number;
       version: string;
     };
+
+/**
+ * A listed row with what only a page's rows carry: its open link (`chatOpenLinkOf`), and, on it and on each merged
+ * member, his receipts switch for its network (`signals`) and whether its chat takes his receipt now (`takes`), so a
+ * Read swipe decides from the row alone (spec §4.1, "Receipts from the list"). A merged row opens its newest chat.
+ */
+function listedRowOf(
+  fold: ChatFoldNow,
+  signals: Record<string, ReturnType<typeof readMessagingSignals>>,
+  suggested: SuggestedChats,
+  row: ChatRow
+) {
+  const receiptsOf = (ref: string) => {
+    const e = fold.entries.get(ref);
+    const d = fold.sources.find((s) => s.name === e?.source);
+    return {
+      signals: { readReceipts: Boolean(e && signals[e.source]?.readReceipts) },
+      takes: {
+        readReceipts: Boolean(e && d?.send?.takes(e.summary.chat).readReceipts),
+      },
+    };
+  };
+  const head = fold.entries.get(row.ref ?? row.merged?.[0]?.ref ?? "");
+  const d = fold.sources.find((s) => s.name === head?.source);
+  // No card holds it: Life's suggestion for its newest message, while that is still the newest.
+  const made = suggested.get(head?.ref ?? "");
+  const draft: RowDraft | null =
+    row.draft ??
+    (made && made.forMessage === row.last.id
+      ? { by: "suggestion", decision: null, preview: clippedOf(made.preview) }
+      : null);
+  return {
+    ...row,
+    draft,
+    ...receiptsOf(head?.ref ?? ""),
+    merged: row.merged?.map((m) => ({ ...m, ...receiptsOf(m.ref) })) ?? null,
+    open: head && d ? chatOpenLinkOf(d, head.summary) : null,
+  };
+}
 
 /** Each listed source's network reach. */
 function networkReachOf(fold: ChatFoldNow): ListedReach[] {
@@ -381,7 +450,10 @@ function networkReachOf(fold: ChatFoldNow): ListedReach[] {
  * unread or marked unread, neither muted nor archived in Life; `archivedCount` the rows archived in Life. Whether the
  * asking app is his phone is in the version too: pairing again turns sending on without any chat changing.
  */
-export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
+export function chatListReader(
+  readFold: () => Promise<ChatFoldNow>,
+  readSuggested: () => SuggestedChats = () => new Map()
+) {
   return async (
     request: ChatListRequest,
     isHisPhone: boolean
@@ -393,7 +465,13 @@ export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
       sendsFromHere: isHisPhone,
       translateInto: readTranslateInto(),
     };
-    const version = `v_${digest("sha256", JSON.stringify([fold.stamp, asked, owner]), 12)}`;
+    // His switches are in the version: turning receipts on changes every row of that network without a chat moving.
+    // ponytail: a chat's `takes` is not, so a room joined since shows its receipts at the list's next change.
+    const signals = Object.fromEntries(
+      fold.sources.map((d) => [d.name, readMessagingSignals(d.name)])
+    );
+    const suggested = readSuggested();
+    const version = `v_${digest("sha256", JSON.stringify([fold.stamp, asked, owner, signals, [...suggested]]), 12)}`;
     if (request.ifNot === version) {
       return { unchanged: true, version };
     }
@@ -414,7 +492,7 @@ export function chatListReader(readFold: () => Promise<ChatFoldNow>) {
     const lastKey = page.at(-1)?.key;
     return {
       archivedCount: rows.length - live.length,
-      chats: page.map((r) => r.row),
+      chats: page.map((r) => listedRowOf(fold, signals, suggested, r.row)),
       earlier: from.length > limit && lastKey ? cursorOf(lastKey) : null,
       networkReach: networkReachOf(fold),
       owner,

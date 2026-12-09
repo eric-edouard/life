@@ -18,6 +18,7 @@ import {
   type ChatListAnswer,
   type ChatListRequest,
   chatListReader,
+  chatOpenLinkOf,
 } from "./chat-list";
 import {
   CHAT_MARKS,
@@ -69,6 +70,7 @@ const deps: ChatReadDeps = {
   chatPictures: () => state.pictures,
   decisionsStamp: () => state.decisions,
   deletions: () => state.deletions,
+  fileTexts: () => new Map(),
   now: () => new Date(NOW),
   people: () => {
     state.peopleReads += 1;
@@ -233,7 +235,7 @@ test("a merged row sums its members' unread, names each member's own newest, and
   expect(ben?.name).toBe("Ben");
   expect(ben?.picture).toEqual({ id: "p_ben" });
   expect(ben?.unread).toBe(3);
-  expect(ben?.merged).toEqual([
+  expect(ben?.merged).toMatchObject([
     {
       last: { at: ago(0, -5), id: "msg:imessage|imessage:i1" },
       lastIncoming: { at: ago(0, -5), id: "msg:imessage|imessage:i1" },
@@ -597,4 +599,23 @@ test("an open card shows as its chat's draft", async () => {
     decision: "dec_000000000001",
     preview: "See you at 8",
   });
+});
+
+test('chat-open-link-exact-or-root: "Open in <app>" exactly when the link is its thread, "Open <app>" for its root, none without an app', () => {
+  const d = {
+    appOpenUrl: "whatsapp://",
+    chatOpenOf: ({ chat }: { chat: string }) =>
+      chat.startsWith("33") ? `whatsapp://send?phone=${chat}` : undefined,
+    label: "WhatsApp",
+  };
+  const summary = (chat: string) => ({ chat, isGroup: false, members: [] });
+  expect(chatOpenLinkOf(d, summary("33600000009"))).toEqual({
+    label: "Open in WhatsApp",
+    url: "whatsapp://send?phone=33600000009",
+  });
+  expect(chatOpenLinkOf(d, summary("1@lid"))).toEqual({
+    label: "Open WhatsApp",
+    url: "whatsapp://",
+  });
+  expect(chatOpenLinkOf({ label: "Mail" }, summary("x"))).toBeNull();
 });

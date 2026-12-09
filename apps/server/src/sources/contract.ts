@@ -280,7 +280,18 @@ export interface ExportDoor {
   writesArchive?: true;
 }
 
+/** What a chat open link is made from: the chat's key, whether it is a group, its other members' handles and, on a bridge, its portal. */
+export interface ChatOpenFacts {
+  chat: string;
+  handles: readonly string[];
+  isGroup: boolean;
+  /** The bridge's own ids for the chat (`portalOf`): its portal id, the other person's id and that ghost's identifiers. */
+  portal?: { id: string; identifiers: readonly string[]; other: string | null };
+}
+
 export type Descriptor = {
+  /** The app's root on his phone (`whatsapp://`), where a chat with no exact link lands (glossary "chat open link"). */
+  appOpenUrl?: string;
   /** The bridge network it sends or reads through (`NETWORKS`); none for a source on no bridge. */
   bridge?: Network;
   /** How many days back `chats --chat` reads it. */
@@ -296,6 +307,8 @@ export type Descriptor = {
   handleOf?: (key: string) => string | undefined;
   /** The network's own link that opens a 1:1 chat with a handle (WhatsApp's `wa.me`, Messages' `sms:`, Telegram's `t.me`, Mail's `mailto:`); none for a handle it can't open, or a network without one. */
   chatLinkOf?: (handle: string) => string | undefined;
+  /** The exact thread in the app on his phone (glossary "chat open link"); none when no link opens it, so `appOpenUrl` does. Not `chatLinkOf`. */
+  chatOpenOf?: (c: ChatOpenFacts) => string | undefined;
   /** The name the network itself shows for a sender who is in no one's contacts (WhatsApp's push name); none when it shows none. Read from the network's own store, never stored. */
   shownNameOf?: (handle: string) => string | undefined;
   /**

@@ -4,5 +4,6 @@
   "decision": "dec_00000000000b",
   "notSent": "Ben wrote since",
   "onMessage": null,
-  "remainderOf": "dec_00000000000a"
+  "remainderOf": "dec_00000000000a",
+  "translations": null
 }

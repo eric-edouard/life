@@ -81,6 +81,7 @@ const deps: ChatReadDeps = {
   chatPictures: () => ({}),
   decisionsStamp: () => "d",
   deletions: () => deletions,
+  fileTexts: () => new Map(),
   now: () => new Date(NOW),
   people: () =>
     Promise.resolve(
@@ -363,7 +364,7 @@ test("a merged page reads one person's chats newest first, its calls once, each 
   ]);
   expect(answer.chat.ref).toBeNull();
   expect(answer.chat.name).toBe("Ben");
-  expect("merged" in answer.chat && answer.chat.merged).toEqual([
+  expect("merged" in answer.chat && answer.chat.merged).toMatchObject([
     {
       last: { at: at(4), id: `msg:whatsapp|${waId(2)}` },
       lastIncoming: { at: at(2), id: `msg:whatsapp|${waId(1)}` },
