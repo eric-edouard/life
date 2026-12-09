@@ -317,6 +317,20 @@ public struct PhoneSettingValues: Equatable, Sendable {
         static let androidSyncOn = "phone.androidSyncOn"
     }
 
+    /// Every one's key in `read_settings`.
+    public static let keys = PhoneSettingValues().byKey.map(\.key)
+
+    /// Only the values under `keys`; the others nil.
+    public func only(_ keys: Set<String>) -> PhoneSettingValues {
+        func kept<T>(_ value: T?, _ key: String) -> T? { keys.contains(key) ? value : nil }
+        return PhoneSettingValues(
+            appearance: kept(appearance, Key.appearance), messagingRows: kept(messagingRows, Key.messagingRows),
+            pendantLight: kept(pendantLight, Key.pendantLight),
+            pendantBatteryWarning: kept(pendantBatteryWarning, Key.pendantBatteryWarning),
+            pendantStorageWarning: kept(pendantStorageWarning, Key.pendantStorageWarning),
+            hasNoPendant: kept(hasNoPendant, Key.noPendant))
+    }
+
     /// Each by its key, as Life stores it.
     fileprivate var byKey: [(key: String, value: SettingValue?)] {
         [

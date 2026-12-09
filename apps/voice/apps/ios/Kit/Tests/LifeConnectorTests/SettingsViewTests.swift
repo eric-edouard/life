@@ -143,3 +143,20 @@ import Testing
     let off = PhoneSettingValues(pendantLight: 0)
     #expect(view.phoneChanges(to: off, onlyUnset: false).isEmpty)
 }
+
+/// A phone that moved its older picks still sends up, once, its pick for a key Life holds later ("Show chats by"),
+/// while Life still has its default; the keys it moved already never go up again that way.
+@Test func aKeyLifeHoldsLaterTakesThePhonesPickOnce() throws {
+    let unset = try designText("read_settings")
+        .replacing(#""isChanged": true,\#n      "key": "phone.messagingRows""#, with: #""isChanged": false,\#n      "key": "phone.messagingRows""#)
+        .replacing(#""section": "messaging",\#n      "value": "person""#, with: #""section": "messaging",\#n      "value": "chat""#)
+    let view = try SettingsView.parsed(unset)
+    #expect(view.phone.messagingRows == .chat)
+    let local = PhoneSettingValues(
+        appearance: .light, messagingRows: .person, pendantLight: 100, pendantBatteryWarning: 30,
+        pendantStorageWarning: 80, hasNoPendant: true)
+    #expect(
+        view.phoneChanges(to: local.only(["phone.messagingRows"]), onlyUnset: true) == [
+            .init(key: "phone.messagingRows", value: .string("person"))
+        ])
+}

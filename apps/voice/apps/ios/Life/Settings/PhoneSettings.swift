@@ -7,8 +7,11 @@ import SwiftUI
 /// Messaging lists his chats, the Pendant's warnings and "no pendant" where the phone keeps them, the light sent to
 /// the Pendant. Life holds them; the phone writes one only through `change_setting`.
 @MainActor enum PhoneSettings {
-    /// Set once his picks made on the phone before Life held them went up.
-    private static let movedKey = "phoneSettingsMoved"
+    /// The keys whose picks made on the phone before Life held them went up, each once: a key Life holds later
+    /// goes up on its own.
+    private static let movedKeysKey = "phoneSettingsMovedKeys"
+    /// Set by the builds that moved every key but "Show chats by" at once.
+    private static let firstMoveKey = "phoneSettingsMoved"
     /// His "no pendant" pick Life hasn't taken yet (it was out of reach): it goes again, never overwritten by a read.
     private static let noPendantUnsentKey = "noPendantUnsent"
     /// His picks going up: the read their write makes is theirs to follow, never a second upload.
@@ -17,20 +20,27 @@ import SwiftUI
     static func apply(_ view: SettingsView, life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore) {
         // An older Life holds none: his picks stay the phone's until one does.
         guard view.holdsPhoneSettings, !isSending else { return }
-        if !UserDefaults.standard.bool(forKey: movedKey) {
-            let picks = local(onboarding: onboarding)
+        let unmoved = Set(PhoneSettingValues.keys).subtracting(moved)
+        if !unmoved.isEmpty {
+            let picks = local(onboarding: onboarding).only(unmoved)
             isSending = true
             Task {
                 let why = await life.changePhoneSettings(to: picks, onlyUnset: true)
                 isSending = false
                 // Out of reach, it tries again on the next read; refused, Life's values win.
                 guard why == nil || life.whyOutOfReach == nil else { return }
-                UserDefaults.standard.set(true, forKey: movedKey)
+                UserDefaults.standard.set(PhoneSettingValues.keys, forKey: movedKeysKey)
                 carryOut((life.settings.value ?? view).phone, life: life, capture: capture, onboarding: onboarding)
             }
             return
         }
         carryOut(view.phone, life: life, capture: capture, onboarding: onboarding)
+    }
+
+    private static var moved: Set<String> {
+        if let keys = UserDefaults.standard.stringArray(forKey: movedKeysKey) { return Set(keys) }
+        let first = Set(PhoneSettingValues.keys).subtracting(["phone.messagingRows"])
+        return UserDefaults.standard.bool(forKey: firstMoveKey) ? first : []
     }
 
     /// His tap on "no pendant" (or "I have one after all"), kept on the phone and written to Life.
