@@ -57,7 +57,7 @@ import XCTest
 }
 
 /// MS2: a `msg:` link in an answer still opens the message as evidence (one `fetch`), on Life: never Messaging's chat page
-/// (spec §9.1). The `chat:` links' flows come with the chat wire (piece C3b).
+/// (spec §9.1).
 @MainActor final class MS2MessageLinkKeepsEvidenceTests: FlowTest {
     func testAMessageLinkOpensEvidence() {
         launch("MS2")
@@ -68,6 +68,68 @@ import XCTest
         poll("the message read") { self.calls().contains { $0["tool"] as? String == "fetch" } }
         XCTAssertFalse(element(AID.messagingList).exists, "Messaging, not shown")
         XCTAssertTrue(answers().isEmpty)
+    }
+}
+
+/// MS3: Messaging over the chat wire, from the server tests' reads (`read_chat_list_merged`, `read_chat_page`): the list's
+/// rows and the tab's badge; a `chat:` link in an answer, in a card's quote (its `kind` a conversation) and in a deep link
+/// each land on the chat page in Messaging (spec §9.1, case `chat-ref-in-answer-opens-page`'s flows).
+@MainActor final class MS3ChatWireTests: FlowTest {
+    static let ben = "chat:whatsapp|33600000001@s.whatsapp.net"
+
+    /// The chat page is up in Messaging, read once, its photo asked of `/chat-files/`; the held poll runs quiet.
+    private func landsOnTheChatPage() {
+        appears(element(AID.chatPage), "the chat page")
+        poll("the chat read") { self.calls().contains { $0["tool"] as? String == "read_chat_page" } }
+        poll("its photo asked") { self.calls().contains { $0["chatFile"] != nil } }
+        poll("the held poll") { self.calls().contains { $0["poll"] != nil } }
+        XCTAssertFalse(calls().contains { $0["tool"] as? String == "fetch" }, "never read as evidence")
+        // The page hides the tab bar; Back shows it was Messaging's.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        appears(element(AID.messagingList), "the chat list, under the chat page")
+    }
+
+    func testTheListShowsItsRowsAndTheBadge() {
+        launch("MS3")
+        appears(field, "the thread, on Life")
+        poll("the badge counts the unread chat") {
+            let tab = self.element(AID.messagingTab)
+            return tab.exists && (tab.value as? String)?.contains("1") == true
+        }
+        tap(AID.messagingTab)
+        appears(element(AID.messagingList), "the chat list")
+        appears(app.staticTexts["Dinner club"], "the group's row")
+        let rows = app.descendants(matching: .any).matching(identifier: AID.chatRow)
+        XCTAssertEqual(rows.count, 2, "Ben, his chats merged, and the group")
+        rows.firstMatch.tap()
+        landsOnTheChatPage()
+    }
+
+    func testAChatLinkInAnAnswerOpensTheChat() {
+        launch("MS3")
+        askLife()
+        let link = app.links["in your chat"]
+        appears(link, "the chat's link")
+        link.tap()
+        landsOnTheChatPage()
+    }
+
+    func testAChatLinkInACardOpensTheChat() {
+        launch("MS3")
+        let more = app.buttons["Show 2 more"]
+        appears(more, "the opening list's more")
+        more.tap()
+        tap(AID.askRow("dec_000000000019"))
+        let source = app.buttons["Ben, WhatsApp, 9 Dec"]
+        appears(source, "the quote's source, a button that opens the chat")
+        source.tap()
+        landsOnTheChatPage()
+    }
+
+    func testAChatDeepLinkOpensTheChat() {
+        let ref = Self.ben.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        launch("MS3", open: "life://open?ref=\(ref)")
+        landsOnTheChatPage()
     }
 }
 

@@ -14,7 +14,8 @@
     ///   `-e2eOpenURL <link>`: opens a pairing link once the app is up; `-e2eClock <instant>`: the stores' `now` starts there.
     ///
     /// A `URLProtocol` answers every request to `life-<origin>.e2e.test`: the sign-in and `/mcp` (streamed progress,
-    /// scripted drops, unreachable steps, repeats of an answer served as Life's `answerWithResult` does).
+    /// scripted drops, unreachable steps, repeats of an answer served as Life's `answerWithResult` does, Messaging's held
+    /// poll quiet), and a card's or a chat's file.
     /// Nothing here is in a Release build.
     enum E2E {
         private nonisolated(unsafe) static let defaults = UserDefaults.standard
@@ -285,6 +286,13 @@
                 let pdf = try? Data(contentsOf: held.fixtures.appending(path: "e2e/files/sample.pdf"))
                 return pdf.map { Reply(headers: ["content-type": "application/pdf"], chunks: [$0]) }
                     ?? Self.json([:], status: 404)
+            case let path where path.hasPrefix("/chat-files/"):
+                // A chat's file, in any form: one made-up picture for all of them.
+                log(["chatFile": path])
+                let picture = try? Data(
+                    contentsOf: held.fixtures.appending(path: "design/pictures/04f62921efb80bf5e97b0bb91b04e881.jpg"))
+                return picture.map { Reply(headers: ["content-type": "image/jpeg"], chunks: [$0]) }
+                    ?? Self.json([:], status: 404)
             default: return Self.json([:], status: 404)
             }
         }
@@ -352,11 +360,25 @@
                 chunks: events.map { Data("data: \($0)\n\n".utf8) }, failure: failure, pace: pace)
         }
 
+        /// A held `events/poll`: no news after a short hold, never an error (a refused poll would read the list again
+        /// and poll on a loop). Its shape is the server test's (`events_poll_chat_changed.json`), with no events.
+        private static func heldPoll(held: Held, log: ([String: Any]) -> Void) -> Reply {
+            log(["poll": "chat.changed"])
+            let read = (try? Data(contentsOf: held.fixtures.appending(path: "wire/life/events_poll_chat_changed.json")))
+                .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+            let quiet = read.merging(["events": [Any](), "hasMore": false]) { $1 }
+            var reply = json(["jsonrpc": "2.0", "id": 1, "result": quiet])
+            reply.pace = 2
+            return reply
+        }
+
         /// One `tools/call`.
         private func tool(
             held: Held, name: String, step: Int, steps: [E2EScenario.Step], log: ([String: Any]) -> Void
         ) -> Reply {
-            let params = body["params"] as? [String: Any] ?? [:]
+            let message = body
+            let params = message["params"] as? [String: Any] ?? [:]
+            if message["method"] as? String == "events/poll" { return Self.heldPoll(held: held, log: log) }
             let tool = params["name"] as? String ?? ""
             let arguments = params["arguments"] as? [String: Any] ?? [:]
             let meta = params["_meta"] as? [String: Any] ?? [:]
