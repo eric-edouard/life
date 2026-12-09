@@ -191,9 +191,10 @@ reverse it, change its entry here in the same commit.
   onnxruntime-web 1.30.0's WASM runtime, single-threaded; Opus decodes with opus-decoder 0.7.12 (libopus in WASM). Both
   run in a Bun Worker (`vad-worker.ts`, a second entrypoint of the compiled server), so the runtime's Emscripten globals
   stay out of the server's thread, and so does about 0.6 s of CPU per minute of audio (M-series Mac). Both are reached
-  by their packages' own entry points; the compiled server embeds the runtime's WASM and glue (`build-host.ts`, by
-  ORT's documented file names) and finds them by name, so it reads nothing beside it. `build-host.test.ts` proves the
-  macOS binary labels pages and the Windows one compiles with them (nothing runs it on Windows yet). NOTICE, beside the
+  by their packages' own entry points; the compiled server embeds the runtime's WASM and glue as `type: "file"` imports
+  (`onnx-runtime.ts`), like the model, so it reads nothing beside it. The glue loads from its own file URL, never a
+  blob: Bun gives a blob module `import.meta.url = "file:///blob:…"`, which the glue's `fileURLToPath` refuses on
+  Windows. `build-server.test.ts` proves the binary labels pages and the Windows one compiles with them. NOTICE, beside the
   binary and in Host's Resources, carries their licenses. Rejected: onnxruntime-node, a native addon beside a shared
   library that `bun build --compile` can't carry or cross-compile; a hand-written Silero in TypeScript, model code
   nobody else checks. On the fixture its probabilities are within 0.05 of Kit's Core ML model and its labels identical,

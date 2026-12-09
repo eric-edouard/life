@@ -9,6 +9,7 @@ import * as opus from "opus-decoder";
 import modelFile from "../../models/silero-vad-v6.0-16k.onnx" with {
   type: "file",
 };
+import { onnxRuntime } from "./onnx-runtime";
 import type { LabelRequest } from "./page-audio";
 import { SILERO_FRAME as FRAME, PACKET_MS } from "./page-rules";
 
@@ -17,25 +18,13 @@ const SAMPLES_PER_MS = 16;
 const SAMPLES_PER_PACKET = 320;
 const CONTEXT = 64;
 
-// The runtime's WASM and glue: embedded in the compiled server (scripts/build-server.ts), else the
-// package's own files.
-const embedded = (name: string) =>
-  Bun.embeddedFiles.find((f) => (f as File).name === name);
 let session: Promise<InferenceSession> | undefined;
 function silero() {
   session ??= (async () => {
     env.logLevel = "error";
     env.wasm.numThreads = 1;
-    const wasm = embedded("ort-wasm-simd-threaded.wasm");
-    const glue = embedded("ort-wasm-simd-threaded.mjs");
-    if (wasm && glue) {
-      env.wasm.wasmBinary = await wasm.bytes();
-      env.wasm.wasmPaths = {
-        mjs: URL.createObjectURL(
-          new Blob([await glue.text()], { type: "text/javascript" })
-        ),
-      };
-    }
+    env.wasm.wasmBinary = await Bun.file(onnxRuntime.wasm).bytes();
+    env.wasm.wasmPaths = { mjs: onnxRuntime.glueUrl };
     return InferenceSession.create(await Bun.file(modelFile).bytes());
   })();
   return session;

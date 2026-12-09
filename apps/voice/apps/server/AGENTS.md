@@ -20,6 +20,8 @@ against. What the server owns and what the phone copies: `docs/sync.md`.
 
 - A Bun Worker's URL comes from `src/worker-urls.ts` and its file is an entrypoint in `scripts/build-server.ts`: the
   compiled server gives every module the root's URL.
+- A change to what only the compiled server loads (embedded files, worker URLs) runs `scripts/build-server.test.ts` on
+  Windows and macOS: it is the one test that runs the compiled binary.
 - One process writes the file: a server holds `<file>.lock` (`@voice/db` `holdArchive`) and a second one exits before it
   migrates; scripts open it read-only
   (`connect(file, { readonly: true })`). Queries run
