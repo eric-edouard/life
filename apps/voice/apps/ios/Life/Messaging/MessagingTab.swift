@@ -107,7 +107,7 @@ struct ChatListScreen: View {
                 .listRowInsets(EdgeInsets())
                 .padding(.bottom, Metrics.Spacing.xs)
             }
-            if held.networkReach.isEmpty {
+            if list.hasNoSource {
                 ChatListEmpty(
                     title: "Connect your chats on your computer",
                     message: "WhatsApp, iMessage, Instagram and more show here once Life reads them")
@@ -308,6 +308,6 @@ private struct ChatRowCell: View {
     /// The last mark he tapped here, when Life refused it.
     private var failure: String? {
         guard case .failed(let failure, _) = list.markRuns[.row(row.target)] else { return nil }
-        return "Not saved: \(failure.reason)"
+        return ChatListStore.notSaved(failure)
     }
 }

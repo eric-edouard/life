@@ -701,6 +701,7 @@ const CORE_USED_BY_VOICE = [
   "quiet",
   "restic",
   "sqlite",
+  "thrown-error",
   "time-zone",
 ];
 const SERVER_SPEC = /\bfrom\s+"@life\/server\/([^"]+)"/g;

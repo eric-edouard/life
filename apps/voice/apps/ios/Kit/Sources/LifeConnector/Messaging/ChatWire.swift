@@ -195,14 +195,12 @@ public struct ChatRow: Decodable, Sendable, Equatable {
         public let deleted: Bool
     }
 
-    /// One chat of a merged row (or of a merged page's `chat.merged`): its own unread, newest and newest incoming.
+    /// One chat of a merged row: its own unread, newest and newest incoming.
     public struct Member: Decodable, Sendable, Equatable {
         public let ref: ChatRef
         public let unread: Int
         public let last: ChatCursor
         public let lastIncoming: ChatCursor?
-        /// Where he read it through (a merged page only, `read_chat_page`), nil on the list.
-        public let mine: MessageRef?
         /// His read receipts switch for its network, and whether it takes one now; nil from an older Life.
         public let signals: ReadReceipts?
         public let takes: ReadReceipts?
