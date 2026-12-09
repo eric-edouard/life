@@ -3,12 +3,16 @@
 // commands `LifeIcon` draws (M L H V C Q A Z). `bun scripts/life-icons.ts` after adding a key; its test fails on a stale
 // file. An Android app reads the same names.
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import svgpath from "svgpath";
 import { LIFE_ICONS } from "../apps/server/src/records/life-icon";
 
 const root = join(import.meta.dir, "..");
-const ICONS = join(root, "node_modules/lucide-static/icons");
+const LUCIDE = dirname(
+  fileURLToPath(import.meta.resolve("lucide-static/package.json"))
+);
+const ICONS = join(LUCIDE, "icons");
 export const LIFE_ICONS_SWIFT = join(
   root,
   "apps/voice/apps/ios/LifeUI/LifeIcons.swift"
@@ -55,7 +59,7 @@ export const pathsOf = (svg: string) =>
 /** The Swift file for every key. */
 export const lifeIconsSwift = () => {
   const { version } = JSON.parse(
-    readFileSync(join(root, "node_modules/lucide-static/package.json"), "utf8")
+    readFileSync(join(LUCIDE, "package.json"), "utf8")
   );
   const rows = LIFE_ICONS.map(([key, name]) => [key, name] as const)
     .sort(([a], [b]) => a.localeCompare(b))

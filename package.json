@@ -44,9 +44,9 @@
     "@life/config": "workspace:*",
     "@types/bun": "catalog:",
     "fallow": "3.32.0",
-    "lucide-static": "^1.89.0",
+    "lucide-static": "1.89.0",
     "playwright": "1.63.0",
-    "svgpath": "^2.7.1",
+    "svgpath": "2.7.1",
     "typescript": "7.0.2",
     "ultracite": "7.12.4"
   },
