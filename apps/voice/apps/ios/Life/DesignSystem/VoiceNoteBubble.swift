@@ -81,13 +81,14 @@ struct VoiceNoteBubble: View {
                     ShimmerText(text: Text("Transcribing…")).font(.meta).foregroundStyle(.secondary)
                         .transition(.opacity)
                 }
+                // Its time inside the bubble, in its own slot at the foot (iMessage's), never a bubble of its own.
+                if let time {
+                    Text(time).font(.meta).monospacedDigit().opacity(Metrics.Opacity.dim * 1.4)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
             .motion(Motion.standard, value: transcript == nil)
             .motion(Motion.standard, value: failed)
-            if let time {
-                Text(time).font(.meta).monospacedDigit().opacity(Metrics.Opacity.dim * 1.4)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
         }
         .font(.line)
         .messageSide(isMine: isMine)
@@ -116,7 +117,8 @@ struct VoiceNoteBubble: View {
         }
         .buttonStyle(.plain).disabled(isFetching)
         .accessibilityLabel(
-            isFetching ? "Loading the voice message" : failed ? "Couldn’t play. Try again" : isPlaying ? "Pause" : "Play")
+            isFetching
+                ? "Loading the voice message" : failed ? "Couldn’t play. Try again" : isPlaying ? "Pause" : "Play")
     }
 
     private var speedButton: some View {

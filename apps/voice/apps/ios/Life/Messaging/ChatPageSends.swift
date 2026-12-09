@@ -50,7 +50,9 @@ struct ChatPageSends: View {
 
     /// Each bubble on his side: pending at 60% with a small clock; once it went, his sent bubble with its time and tick,
     /// as the page will show its message. The last lands the flight of a Send from the field.
-    private func bubbles(_ words: [String], look: ChatLook, landing one: ChatSends.Outgoing?, pending: [Bool]) -> some View {
+    private func bubbles(_ words: [String], look: ChatLook, landing one: ChatSends.Outgoing?, pending: [Bool])
+        -> some View
+    {
         let time = chatTimeOf(life.now(), calendar: .autoupdatingCurrent)
         return VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
             ForEach(words.indices, id: \.self) { i in
@@ -63,7 +65,8 @@ struct ChatPageSends: View {
                         MessageBubble(tone: .sent, look: look, isLastOfRun: isLast) { Text(words[i]) }
                             .font(.line).opacity(Metrics.Opacity.pending)
                     } else {
-                        TextBubble(text: words[i], look: look, isMine: true, isLastOfRun: isLast, time: time, delivery: .sent)
+                        TextBubble(
+                            text: words[i], look: look, isMine: true, isLastOfRun: isLast, time: time, delivery: .sent)
                     }
                 }
                 .modifier(Landing(one: isLast ? one : nil, words: words[i]))
@@ -132,64 +135,75 @@ struct ChatPageSends: View {
         let answer = life.state(of: .answer(ref: draft.decision))
         let delivery = DraftDelivery(answer)
         // Answering or answered on this phone: its words go at once (no second Send), before the page reads it again.
-        let isGoing = switch answer {
-        case .running, .succeeded: true
-        default: false
-        }
+        let isGoing =
+            switch answer {
+            case .running, .succeeded: true
+            default: false
+            }
         let canAnswer =
             !isRedrafting
             && (target.chatRef ?? chat.sendVia?.first).map {
                 life.messaging.canSend(in: target, through: $0.source)
             } == true
-        let failure: String? = if case .failed(let failure, _) = answer { failure.reason } else { draft.notSent }
+        // One "Not sent:" line: an answer's failure already says it; a remainder's stop (`notSent`) is its reason alone.
+        let failure: String? =
+            if case .failed(let failure, _) = answer { failure.reason } else { draft.notSent.map { "Not sent: \($0)" } }
         return VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
             if isGoing {
-                bubbles(
-                    draft.bubbles, look: look, landing: nil, pending: draft.bubbles.indices.map(delivery.isDrafted(bubble:)))
-                if answer.isRunning {
-                    Text(Self.sending(delivery, of: draft.bubbles.count)).font(.meta).foregroundStyle(Palette.muted)
-                        .contentTransition(.numericText())
-                } else if delivery == .sent {
-                    SentMark().transition(.opacity)
-                }
-            } else {
-                Text(isRedrafting ? "Life is redrafting…" : "Life drafted this").font(.meta)
-                    .foregroundStyle(Palette.muted)
-                Button {
-                    guard let decision, decision.canHandEdit else { return }
-                    life.asks.beginDraftEdit(
-                        .init(
-                            ref: draft.decision, title: AskLook(decision: decision).title(fallback: chat.name),
-                            matter: decision.conversationMatter, kind: .byHand(original: draft.bubbles)),
-                        in: target)
-                } label: {
-                    VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
-                        ForEach(draft.bubbles.indices, id: \.self) { i in
-                            MessageBubble(
-                                tone: .washed, look: look, isLastOfRun: i == draft.bubbles.count - 1, isDashed: true
-                            ) {
-                                VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                                    if isRedrafting {
-                                        ShimmerText(text: Text(draft.bubbles[i]))
-                                    } else {
-                                        Text(draft.bubbles[i])
-                                    }
-                                    if let his = draft.translations, his.indices.contains(i) {
-                                        Text(his[i]).font(.meta).foregroundStyle(Palette.muted)
-                                    }
-                                }
-                            }
-                            .font(.line)
-                        }
+                VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
+                    bubbles(
+                        draft.bubbles, look: look, landing: nil,
+                        pending: draft.bubbles.indices.map(delivery.isDrafted(bubble:)))
+                    if answer.isRunning {
+                        Text(Self.sending(delivery, of: draft.bubbles.count)).font(.meta).foregroundStyle(Palette.muted)
+                            .contentTransition(.numericText())
+                    } else if delivery == .sent {
+                        SentMark().transition(.opacity)
                     }
                 }
-                .buttonStyle(.plain)
-                .disabled(isRedrafting)
-                .accessibilityHint("Change it before it goes")
-                if let failure { Text("Not sent: \(failure)").font(.meta).foregroundStyle(Palette.flag) }
-                options(of: draft, decision: decision, canAnswer: canAnswer)
-                    .padding(.top, Metrics.Spacing.xs)
-                    .transition(.opacity)
+                .transition(.opacity)
+            } else {
+                // The card as one block: answered, it leaves at once as his bubbles fade in, never crossfading over them.
+                VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
+                    Text(isRedrafting ? "Life is redrafting…" : "Life drafted this").font(.meta)
+                        .foregroundStyle(Palette.muted)
+                    Button {
+                        guard let decision, decision.canHandEdit else { return }
+                        life.asks.beginDraftEdit(
+                            .init(
+                                ref: draft.decision, title: AskLook(decision: decision).title(fallback: chat.name),
+                                matter: decision.conversationMatter, kind: .byHand(original: draft.bubbles)),
+                            in: target)
+                    } label: {
+                        VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
+                            ForEach(draft.bubbles.indices, id: \.self) { i in
+                                MessageBubble(
+                                    tone: .washed, look: look, isLastOfRun: i == draft.bubbles.count - 1, isDashed: true
+                                ) {
+                                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                                        if isRedrafting {
+                                            ShimmerText(text: Text(draft.bubbles[i]))
+                                        } else {
+                                            Text(draft.bubbles[i])
+                                        }
+                                        if let his = draft.translations, his.indices.contains(i) {
+                                            Text(his[i]).font(.meta).foregroundStyle(Palette.muted)
+                                        }
+                                    }
+                                }
+                                .font(.line)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isRedrafting)
+                    .accessibilityHint("Change it before it goes")
+                    if let failure { Text(failure).font(.meta).foregroundStyle(Palette.flag) }
+                    options(of: draft, decision: decision, canAnswer: canAnswer)
+                        .padding(.top, Metrics.Spacing.xs)
+                        .transition(.opacity)
+                }
+                .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
