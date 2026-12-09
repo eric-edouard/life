@@ -1,6 +1,7 @@
 import process from "node:process";
 import { closureEvidenceOf, evidenceReaderOf } from "./closure-evidence";
 import {
+  baseFetchOf,
   findUntickedCheckboxes,
   readRepository,
   reportDoorResult,
@@ -77,7 +78,7 @@ function main() {
     );
     process.exit(2);
   }
-  runOrExit(["git", "fetch", "-q", "origin", "main:refs/remotes/origin/main"]);
+  runOrExit(baseFetchOf("main"));
   const { body = "", url } = JSON.parse(
     runOrExit(["gh", "issue", "view", issue, "--json", "body,url"])
   ) as { body?: string; url?: string };

@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closureEvidenceOf, evidenceReaderOf } from "./closure-evidence";
+import { baseFetchOf } from "./door-helpers";
 import { checkPrForMerge } from "./merge-pr";
 import {
   checkRetiring,
@@ -508,3 +509,37 @@ test("merge-door-retirement-tree: missing and corrupt retirement metadata are li
     f.cleanup();
   }
 }, 30_000);
+
+// Regression case: door-fetch-keeps-base
+test("door-fetch-keeps-base: the doors' base fetch keeps and updates origin/<base> when fetch.prune is on", () => {
+  const remote = fixture();
+  const dir = mkdtempSync(join(tmpdir(), "door-fetch-"));
+  const clone = join(dir, "clone");
+  try {
+    remote.write("a", "1\n");
+    const first = remote.commit();
+    remote.git("clone", "-q", remote.dir, clone);
+    remote.git("-C", clone, "config", "fetch.prune", "true");
+    const [, ...args] = baseFetchOf("main");
+    remote.git("-C", clone, ...args);
+    expect(
+      remote.git("-C", clone, "rev-parse", "--verify", "-q", "origin/main")
+    ).toBe(first);
+    remote.write("a", "2\n");
+    const second = remote.commit();
+    remote.git("-C", clone, ...args);
+    expect(
+      remote.git("-C", clone, "rev-parse", "--verify", "-q", "origin/main")
+    ).toBe(second);
+    remote.git("reset", "--hard", first);
+    remote.write("a", "3\n");
+    const rebased = remote.commit();
+    remote.git("-C", clone, ...args);
+    expect(
+      remote.git("-C", clone, "rev-parse", "--verify", "-q", "origin/main")
+    ).toBe(rebased);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+    remote.cleanup();
+  }
+});
