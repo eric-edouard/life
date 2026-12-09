@@ -3,9 +3,10 @@ import LifeUI
 import SwiftUI
 import UIKit
 
-/// The whole app: once paired and past onboarding, two tabs (the system's Liquid Glass tab bar): Life, a clean
-/// chat-first thread with a bottom input bar and a top-right Pendant dot, Asks, Matters, and Profiles pushed natively over
-/// it (`OutsideThread`); and Messaging, his chats (`MessagingTab`). Before that, onboarding alone, no tab bar.
+/// The whole app: once paired and past onboarding, two tabs (compact width: Life's glass tabs, `CompactTabs`; regular
+/// width and the Duo's side rail: the system's): Life, a clean chat-first thread with a bottom input bar and a top-right Pendant dot, Asks,
+/// Matters, and Profiles pushed natively over it (`OutsideThread`); and Messaging, his chats (`MessagingTab`). Before
+/// that, onboarding alone, no tab bar.
 struct RootView: View {
     @Environment(SyncStore.self) private var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
@@ -26,11 +27,17 @@ struct RootView: View {
     /// Photos and files picked for his next ask (sent with it once Life takes files).
     @State private var attachments: [AskAttachment] = []
     @FocusState private var isAsking: Bool
+    /// The software keyboard is up (the field's, the search's or a composer's): the compact tabs give it the room.
+    @State private var isKeyboardUp = false
+    /// The field focused with no software keyboard come up for it (a hardware keyboard, dictation).
+    @State private var isFocusedWithoutKeyboard = false
     /// Whether the setup interview is asking for his words in the thread.
     @State private var isInterviewShown = false
 
     /// The system bar stands on this side (the iPhone Duo folded, or unfolded on its side): the buttons go in it.
     @State private var sideBar: HorizontalEdge?
+    /// The system shows its tabs as a side bar (`isTabViewSidebarAvailable`): regular width, the iPhone Duo unfolded.
+    @State private var isTabSidebar = false
     /// Send-to-bubble launch motion shared between the input pill and the thread.
     @State private var sendFlight = SendFlight()
     #if DEV_VARIANT
@@ -77,12 +84,14 @@ struct RootView: View {
                     // bar's secondary tint when not chosen; the bubble is outlined until chosen, so the choice never
                     // rests on the lens alone.
                     Tab(value: AppTab.life) {
-                        lifeTab
+                        lifeTab.modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
+                            .toolbarVisibility(systemTabBar, for: .tabBar)
                     } label: {
                         Label("Life", image: "tab.life")
                     }
                     Tab(value: AppTab.messaging) {
-                        MessagingTab()
+                        MessagingTab().modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
+                            .toolbarVisibility(systemTabBar, for: .tabBar)
                     } label: {
                         let isOn = door.selectedTab == .messaging
                         Label("Messaging", image: isOn ? "tab.messaging" : "tab.messaging.outline")
@@ -90,8 +99,31 @@ struct RootView: View {
                     .badge(life.messaging.list.unreadChats ?? 0)
                     .accessibilityIdentifier(AID.messagingTab)
                 }
+                // The owner's ruling (9 Dec 2026): where there is room (the Duo unfolded, regular width) the system's own
+                // tabs, as a side bar; an iPhone shows one form only and takes the side bar only on this opt-in.
+                .tabViewStyle(.sidebarAdaptable)
+                .defaultTabBarPlacement(.sidebar)
                 // The chosen tab in cream (`fg`), never the system's white or blue.
                 .tint(Palette.fg)
+                // Drawn once over the tab view (one bar: its pill slides between tabs); each tab keeps their room.
+                .overlay(alignment: .bottom) { CompactTabs() }
+                .environment(\.areCompactTabsShown, areCompactTabsShown)
+                // The software keyboard hides them on its own notice, never on the field's focus a beat before it, so
+                // their room goes as the keyboard lifts the field (on its spring, `Motion.keyboard`) and the field only
+                // ever moves up; it gives it back as soon as the keyboard starts down (a pan dismissal's release).
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                    isKeyboardUp = true
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                    isKeyboardUp = false
+                }
+                // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
+                .task(id: isAsking) {
+                    isFocusedWithoutKeyboard = false
+                    // ponytail: a fixed wait for the keyboard's notice; read GCKeyboard if it misfires.
+                    guard isAsking, (try? await Task.sleep(for: .milliseconds(300))) != nil, !isKeyboardUp else { return }
+                    isFocusedWithoutKeyboard = true
+                }
                 // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.
                 .environment(\.hasTrailingSideBar, sideBar == .trailing)
                 .environment(\.pageZoom, pageZoom)
@@ -285,14 +317,12 @@ struct RootView: View {
                     .environment(\.isInThread, true)
             }
             .safeAreaBar(edge: .top, spacing: 0) { topControls }
-            .safeAreaBar(edge: .bottom, spacing: 0) { askField }
+            .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar() }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
                 OverlayPage(door: door, page: page)
-                    // A file fills its page: nothing to ask there.
-                    .safeAreaBar(edge: .bottom, spacing: 0) { if case .file = page.what {} else { askField } }
+                    .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar(under: page.what) }
             }
-            .modifier(SideBarReader(edge: $sideBar))
             .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
             .toolbar {
                 if hasControlsInSystemBar { rightControls.prefersVerticalRail() }
@@ -373,6 +403,15 @@ struct RootView: View {
     }
 
     private var isResolvingOverlay: Bool { !ComposerOwner.current(door: door, life: life).canSend }
+
+    /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it.
+    private func bottomBar(under page: OutsideThread? = nil) -> some View {
+        VStack(spacing: 0) {
+            // A file fills its page: nothing to ask there.
+            if case .file? = page {} else { askField }
+            CompactTabsSlot()
+        }
+    }
 
     private var askField: some View {
         // While naming or editing a draft, the field binds directly to `ThreadAsks`'s own state (`namingWords` /
@@ -528,6 +567,16 @@ struct RootView: View {
         }
     }
 
+    /// Where the system would put its tab bar at the bottom (no tab side bar, no side rail): Life's compact tabs there.
+    private var isTabBarAtBottom: Bool { !isTabSidebar && sideBar == nil }
+    private var areCompactTabsShown: Bool {
+        door.tabsShown(
+            isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFocusedWithoutKeyboard
+        ) == .compact
+    }
+    /// Hidden where Life's compact tabs stand in for it (read on each tab's content, not on the tab view).
+    private var systemTabBar: Visibility { isTabBarAtBottom ? .hidden : .automatic }
+
     /// The iPhone Duo: its system bar on the side (folded, or unfolded on its side), or unfolded upright.
     private var hasControlsInSystemBar: Bool { sideBar != nil || (sizeClass == .regular && heightClass == .regular) }
 
@@ -614,12 +663,17 @@ struct RootView: View {
     }
 }
 
-/// Which side the system bar stands on, nil when it is at the top (`toolbarVerticalEdge`, iOS 27.1).
-private struct SideBarReader: ViewModifier {
-    @Binding var edge: HorizontalEdge?
+/// Where the system's bars stand, read on each tab's content so whichever tab he opens first reads it (a chat push can
+/// launch on Messaging): whether its tabs are a side bar (`isTabViewSidebarAvailable`, only inside a tab's content), and
+/// which side its bar stands on, nil when it is at the top (`toolbarVerticalEdge`, iOS 27.1).
+private struct TabPlacementReader: ViewModifier {
+    @Environment(\.isTabViewSidebarAvailable) private var isSidebarAvailable
+    @Binding var sideBar: HorizontalEdge?
+    @Binding var isTabSidebar: Bool
 
     func body(content: Content) -> some View {
-        if #available(iOS 27.1, *) { content.modifier(Read(edge: $edge)) } else { content }
+        let read = content.onChange(of: isSidebarAvailable, initial: true) { isTabSidebar = isSidebarAvailable }
+        if #available(iOS 27.1, *) { read.modifier(Read(edge: $sideBar)) } else { read }
     }
 
     @available(iOS 27.1, *)

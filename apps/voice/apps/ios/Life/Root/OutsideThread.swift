@@ -89,6 +89,10 @@ extension OutsideThread: TabbedPage {
 
     /// An Ask page's id: `ThreadAsks` reads the top one's ask from them (`openRef(onTop:)`).
     var askID: UUID? { if case .ask(let page) = self { page.id } else { nil } }
+
+    /// A chat page: its composer at the bottom, the tabs hide (in regular width the page hides the system's itself,
+    /// `ChatPage`'s `.toolbar(.hidden, for: .tabBar)`).
+    var hidesTabs: Bool { if case .chatPage = self { true } else { false } }
 }
 
 /// What is open over each tab, kept by `TabbedPages` (Kit, where it is tested); the door adds only SwiftUI's animation.
@@ -131,6 +135,10 @@ extension OutsideThread: TabbedPage {
     var topField: OutsideThread? { pages.topField }
 
     func isTopLayer(_ page: UUID?, in tab: AppTab) -> Bool { pages.isTopLayer(page, in: tab) }
+    /// Which tabs show (`TabbedPages.tabsShown`).
+    func tabsShown(isTabBarAtBottom: Bool, isKeyboardUp: Bool, isFieldFocused: Bool) -> TabsShown {
+        pages.tabsShown(isTabBarAtBottom: isTabBarAtBottom, isKeyboardUp: isKeyboardUp, isFieldFocused: isFieldFocused)
+    }
 
     /// Opens `what` over whatever is open. Pass `animated: false` for instant notification launches.
     func open(_ what: OutsideThread, animated: Bool = true, zoomFrom: String? = nil, closed: (() -> Void)? = nil) {
