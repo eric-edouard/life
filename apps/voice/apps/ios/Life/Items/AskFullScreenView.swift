@@ -256,7 +256,7 @@ struct AskFullScreenView: View {
         case .ref, .evidence, .notification:
             if !isOriginAllowed {
                 resolution.phase = .notFound
-                life.asks.clearOpenedAsk(id: presentation.id)
+                life.asks.changeOpenedAsk(id: presentation.id, .clear)
             } else if let ref = cachedRef(clearNaming: true) {
                 open(ref)
             } else if case .notification = presentation.kind {
@@ -268,7 +268,7 @@ struct AskFullScreenView: View {
                 open(walk.ref)
             } else {
                 resolution.phase = .notFound
-                life.asks.clearOpenedAsk(id: presentation.id)
+                life.asks.changeOpenedAsk(id: presentation.id, .clear)
             }
         case .voices:
             break
@@ -320,21 +320,14 @@ struct AskFullScreenView: View {
     private func applyResolution(_ result: LifeLinkRead.Resolution) {
         let change = resolution.apply(
             result, link: linkRef, fetched: fetchedLink.value, latest: life.asks.latestRef(from:))
-        let id = presentation.id
-        switch change {
-        case .open(let ref): life.asks.setOpenedAsk(id: id, ref: ref)
-        case .evidence(let ref): life.asks.markOpenedAsEvidence(id: id, ref: ref)
-        case .clear: life.asks.clearOpenedAsk(id: id)
-        case .unresolve: life.asks.unresolveOpenedAsk(id: id)
-        case nil: break
-        }
+        if let change { life.asks.changeOpenedAsk(id: presentation.id, change) }
     }
 
     /// Shows `ref`, or the newest card that replaced it, and tells the field which ask is open.
     private func open(_ ref: String) {
         let latest = life.asks.latestRef(from: ref)
         resolution.phase = .ask(latest)
-        life.asks.setOpenedAsk(id: presentation.id, ref: latest)
+        life.asks.changeOpenedAsk(id: presentation.id, .open(latest))
     }
 
     private func resignKeyboard() {

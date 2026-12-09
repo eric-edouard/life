@@ -143,16 +143,16 @@ struct VoicesFullScreenContent: View {
         .onAppear {
             life.asks.registerOpenedAsk(id: presentationID)
             if let ref = current?.ref {
-                life.asks.setOpenedAsk(id: presentationID, ref: ref)
+                life.asks.changeOpenedAsk(id: presentationID, .open(ref))
             } else {
-                life.asks.clearOpenedAsk(id: presentationID)
+                life.asks.changeOpenedAsk(id: presentationID, .clear)
             }
         }
         .onChange(of: current?.ref) { _, ref in
             if let ref {
-                life.asks.setOpenedAsk(id: presentationID, ref: ref)
+                life.asks.changeOpenedAsk(id: presentationID, .open(ref))
             } else {
-                life.asks.clearOpenedAsk(id: presentationID)
+                life.asks.changeOpenedAsk(id: presentationID, .clear)
             }
         }
         .onDisappear { life.asks.closeOpenedAsk(id: presentationID) }

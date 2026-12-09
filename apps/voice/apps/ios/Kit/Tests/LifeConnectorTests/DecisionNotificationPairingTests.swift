@@ -9,7 +9,7 @@ import Testing
     let pushedCardID = UUID()
     let evidenceID = UUID()
     asks.registerOpenedAsk(id: pushedCardID)
-    asks.setOpenedAsk(id: pushedCardID, ref: "dec_original")
+    asks.changeOpenedAsk(id: pushedCardID, .open("dec_original"))
     #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
     #expect(asks.openRef(onTop: [pushedCardID]) == "dec_original")
 
@@ -21,7 +21,7 @@ import Testing
     #expect(asks.openRef(onTop: [pushedCardID, evidenceID]) == nil)
     #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
 
-    asks.setOpenedAsk(id: evidenceID, ref: "msg:chat#42")
+    asks.changeOpenedAsk(id: evidenceID, .open("msg:chat#42"))
     #expect(asks.openRef(onTop: [pushedCardID, evidenceID]) == "msg:chat#42")
     #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
 
@@ -38,7 +38,7 @@ import Testing
     asks.registerOpenedAsk(id: loadingID)
     let lateResolve = Task {
         await waitRead()
-        asks.setOpenedAsk(id: loadingID, ref: "dec_dismissed")
+        asks.changeOpenedAsk(id: loadingID, .open("dec_dismissed"))
     }
     asks.closeOpenedAsk(id: loadingID)
     releaseRead()
@@ -428,7 +428,7 @@ import Testing
         pushId: "live", kept: liveCard, origin: sharedOrigin.absoluteString, client: "client-b",
         pairedWith: sharedOrigin, clientID: "client-b", at: epoch)
     #expect(liveOpened?.ref == "dec_live")
-    liveAsks.setOpenedAsk(id: overlayID, ref: "dec_live")
+    liveAsks.changeOpenedAsk(id: overlayID, .open("dec_live"))
     let presentRead = try ThreadRead.parsed(
         #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"needs_you","isOpen":true,"decision":\#(liveCard)}]}"#
     )
@@ -488,16 +488,16 @@ import Testing
     liveAsks.registerOpenedAsk(id: settledOverlayID)
     liveAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(3)))
     liveAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(3), scroll: &scroll)
-    liveAsks.setOpenedAsk(id: settledOverlayID, ref: "dec_live")
+    liveAsks.changeOpenedAsk(id: settledOverlayID, .open("dec_live"))
     #expect(liveAsks.openedAsk(for: settledOverlayID) == "dec_live")
-    liveAsks.clearOpenedAsk(id: settledOverlayID)
+    liveAsks.changeOpenedAsk(id: settledOverlayID, .clear)
     #expect(liveAsks.openedAsk(for: settledOverlayID) == nil)
     #expect(liveAsks.openRef(onTop: [settledOverlayID]) == nil)
     #expect(liveAsks.isOpenedAskSettled(id: settledOverlayID))
 
     let evidenceOverlayID = UUID()
     liveAsks.registerOpenedAsk(id: evidenceOverlayID, isCard: false)
-    liveAsks.setOpenedAsk(id: evidenceOverlayID, ref: "msg:99")
+    liveAsks.changeOpenedAsk(id: evidenceOverlayID, .open("msg:99"))
     liveAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(4), scroll: &scroll)
     #expect(!liveAsks.isWithdrawn("msg:99"))
     #expect(liveAsks.openedAsk(for: evidenceOverlayID) == "msg:99")
@@ -531,7 +531,7 @@ import Testing
     editAsks.registerOpenedAsk(id: editOverlayID)
     editAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(5)))
     editAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(5), scroll: &scroll)
-    editAsks.setOpenedAsk(id: editOverlayID, ref: "dec_live")
+    editAsks.changeOpenedAsk(id: editOverlayID, .open("dec_live"))
     editAsks.beginDraftEdit(
         .init(ref: "dec_live", title: "Live card", matter: "m_edit", kind: .byHand(originalText: "Original")))
     #expect(editAsks.draftEdit?.ref == "dec_live")
@@ -556,7 +556,7 @@ import Testing
     }
     closedAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(7)))
     closedAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(7), scroll: &scroll)
-    closedAsks.setOpenedAsk(id: closedOverlayID, ref: "dec_live")
+    closedAsks.changeOpenedAsk(id: closedOverlayID, .open("dec_live"))
     #expect(closedAsks.openedAsk(for: closedOverlayID) == "dec_live")
     closedAsks.beginDraftEdit(
         .init(ref: "dec_live", title: "Live card", matter: "m_closed", kind: .byHand(originalText: "Original")))
@@ -646,7 +646,7 @@ import Testing
         pushId: "live", kept: liveCard, origin: sharedOrigin.absoluteString, client: "client-b",
         pairedWith: sharedOrigin, clientID: "client-b", at: tapAt)
     #expect(tappedDraft?.ref == "dec_live")
-    olderReadAsks.setOpenedAsk(id: olderOverlayID, ref: "dec_live")
+    olderReadAsks.changeOpenedAsk(id: olderOverlayID, .open("dec_live"))
     olderReadAsks.beginDraftEdit(
         .init(ref: "dec_live", title: "Live card", matter: nil, kind: .byHand(originalText: "Original")))
     olderReadAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(5)))
@@ -675,7 +675,7 @@ import Testing
     namingAsks.registerOpenedAsk(id: namingOverlayID)
     namingAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(12)))
     namingAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(12), scroll: &scroll)
-    namingAsks.setOpenedAsk(id: namingOverlayID, ref: "dec_live")
+    namingAsks.changeOpenedAsk(id: namingOverlayID, .open("dec_live"))
     namingAsks.startNaming(lateDecision)
     namingAsks.namingWords = "Al"
     #expect(namingAsks.naming == "dec_live" && namingAsks.namingWords == "Al")
@@ -687,12 +687,12 @@ import Testing
     // `.fetched` retains its composer target only after a successful fetch; a failed fetch leaves it cleared.
     let obsOverlayID = UUID()
     namingAsks.registerOpenedAsk(id: obsOverlayID, isCard: true)
-    namingAsks.setOpenedAsk(id: obsOverlayID, ref: "obs_1")
+    namingAsks.changeOpenedAsk(id: obsOverlayID, .open("obs_1"))
     namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(15), scroll: &scroll)
     #expect(namingAsks.openedAsk(for: obsOverlayID) == nil && namingAsks.isOpenedAskSettled(id: obsOverlayID))
-    namingAsks.unresolveOpenedAsk(id: obsOverlayID)
+    namingAsks.changeOpenedAsk(id: obsOverlayID, .unresolve)
     #expect(namingAsks.openedAsk(for: obsOverlayID) == nil && !namingAsks.isOpenedAskSettled(id: obsOverlayID))
-    namingAsks.markOpenedAsEvidence(id: obsOverlayID, ref: "obs_1")
+    namingAsks.changeOpenedAsk(id: obsOverlayID, .evidence("obs_1"))
     #expect(namingAsks.openedAsk(for: obsOverlayID) == "obs_1" && !namingAsks.isOpenedAskSettled(id: obsOverlayID))
 
     // Server `openById` missing-message reply (`(no message with id ...)`) is detected as `isMissing`, whereas a real
