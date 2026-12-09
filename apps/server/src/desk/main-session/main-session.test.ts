@@ -2,6 +2,8 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock } from "../../core/clock";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as lifeLog from "../../core/log";
 import { DESK_AGENT, OWNER_ASKER } from "../../core/names";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
@@ -54,7 +56,7 @@ import {
 import { wakeDue } from "../wakes/wake-due";
 import { askMainSession, keepMainSession } from "./main-session";
 import { readMainBrief, SETUP_INTERVIEW } from "./main-session-prompt";
-import { endWithinLimit } from "./main-turn-limit";
+import { COULD_NOT_FINISH, endWithinLimit } from "./main-turn-limit";
 import {
   readToldAsk,
   receiveSpokenAndToldAsks,
@@ -229,15 +231,25 @@ test("an ask its session would not take keeps no retry key: the retry asks again
   expect(a && s && agentWaitOf(a, s)).toBeNull();
 });
 
-test("a failed run answers an error and ends its turn failed; a run with no words answers that it gave none", async () => {
+test("a failed run answers a plain line, its raw reason only in the log, and ends its turn failed; a run with no words answers that it gave none", async () => {
   const { answer } = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "thinking" })
   );
   expect(answer).toMatchObject({ kind: "error", what: "Life gave no answer." });
   const failing = askMainSession(t.desk, { words: "Again" }, () => undefined);
   await Bun.sleep(5);
+  const logged = spyOn(lifeLog, "log");
   t.fake.exit(t.fake.said[1]?.ref ?? "", false, { why: "rate_limit" });
-  expect(await failing).toMatchObject({ kind: "error", what: "rate_limit" });
+  expect(await failing).toMatchObject({
+    kind: "error",
+    what: COULD_NOT_FINISH,
+  });
+  expect(logged).toHaveBeenCalledWith("desk.turn", {
+    ok: false,
+    what: "main.failed",
+    why: "rate_limit",
+  });
+  logged.mockRestore();
   await Bun.sleep(0);
   expect(turnsOf(main()?.id ?? "").map((x) => x.outcome)).toEqual([
     "replied",

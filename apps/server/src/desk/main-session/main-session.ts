@@ -54,7 +54,7 @@ import {
   type TurnState,
   turnsIn,
 } from "./main-session-turn-state";
-import { endWithinLimit } from "./main-turn-limit";
+import { COULD_NOT_FINISH, endWithinLimit } from "./main-turn-limit";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 import {
   answerEntry,
@@ -412,16 +412,17 @@ async function settleAnswerOf(
     if (end.why === "cancelled") {
       return failed(STOPPED);
     }
-    // Life's own failure (before the launch, or inside the desk) or one with no reason: he sees the plain line, the log the reason.
-    if (isOwnFailure || !end.why) {
-      log("desk.turn", {
-        ok: false,
-        what: "main.failed",
-        why: end.why ?? "no reason",
-      });
-      return failed(COULD_NOT_START);
+    // The turn limit's own line is already plain; any other reason (Life's own failure before the launch or inside the
+    // desk, a runtime that exited mid-turn, a provider error) goes to the log, and he sees a plain line.
+    if (end.why === COULD_NOT_FINISH) {
+      return failed(COULD_NOT_FINISH);
     }
-    return failed(end.why);
+    log("desk.turn", {
+      ok: false,
+      what: "main.failed",
+      why: end.why ?? "no reason",
+    });
+    return failed(isOwnFailure ? COULD_NOT_START : COULD_NOT_FINISH);
   }
   const text = await heard.text();
   if (!(text || heard.reaction)) {
