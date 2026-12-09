@@ -190,9 +190,9 @@ export function releasePath(path: string, owner?: string): boolean {
   return true;
 }
 
-type Service = "archive" | "gateway" | "watch" | "check" | "desk";
+type Service = "archive" | "gateway" | "watch" | "desk";
 /** A service's lock: one per Mac, so two installs never run the same service at once (two archivers, two gateways, two
- * watchers, two desks, two `bun run check`s, whose tests time out when several load the Mac). */
+ * watchers, two desks). */
 const serviceLock = (name: Service) => join(MACHINE_DIR, `${name}.lock`);
 const serviceOwners = new Map<Service, string>();
 

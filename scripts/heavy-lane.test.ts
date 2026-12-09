@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testWorkspace } from "./test-workspace";
 
@@ -109,3 +109,89 @@ test("a heavy script inside a held slot runs at once, even with every slot held"
   }
   expect(script(state.path, { HEAVY_HELD: "1" })).toBe("held=1 lane=");
 }, 30_000);
+
+test("sim lane runs beside the default slot and records metadata + history.jsonl", () => {
+  using state = testWorkspace();
+  // Hold the default slot with our live pid: a sim-lane job still starts immediately.
+  mkdirSync(join(state.path, "check.lock"));
+  writeFileSync(join(state.path, "check.lock", "pid"), `${process.pid}\n`);
+  const out = Bun.spawnSync(
+    [
+      "bash",
+      "tools/heavy.sh",
+      "sh",
+      "-c",
+      'cat "$LIFE_TOOLS_STATE/check.lock.sim/meta" && exit 7',
+    ],
+    {
+      env: {
+        ...process.env,
+        HEAVY_HELD: "",
+        HEAVY_LANE: "sim",
+        LIFE_TOOLS_STATE: state.path,
+      },
+      timeout: 15_000,
+    }
+  );
+  expect(out.exitCode).toBe(7);
+  expect(out.stdout.toString()).toContain("check.lock.sim/meta");
+  const lines = readFileSync(join(state.path, "history.jsonl"), "utf8")
+    .trim()
+    .split("\n");
+  expect(lines).toHaveLength(1);
+  const entry = JSON.parse(lines[0] as string) as {
+    lane: string;
+    rc: number;
+    slot: string;
+    wait_s: number;
+  };
+  expect(entry.lane).toBe("sim");
+  expect(entry.slot).toBe("check.lock.sim");
+  expect(entry.rc).toBe(7);
+  expect(entry.wait_s).toBeGreaterThanOrEqual(0);
+});
+
+test("waiting on a held lane prints holder metadata to stderr and a stale pid-less lock is reaped", () => {
+  using state = testWorkspace();
+  // A pid-less lock older than 10 s (holder crashed between mkdir and pid write) is reaped.
+  const stale = join(state.path, "check.lock.light");
+  mkdirSync(stale);
+  const old = new Date(Date.now() - 15_000);
+  utimesSync(stale, old, old);
+  expect(
+    Bun.spawnSync(["bash", "tools/heavy.sh", "true"], {
+      env: {
+        ...process.env,
+        HEAVY_HELD: "",
+        HEAVY_LANE: "light",
+        LIFE_TOOLS_STATE: state.path,
+      },
+      timeout: 15_000,
+    }).exitCode
+  ).toBe(0);
+
+  // When a live holder owns the lane, the waiter prints one status line naming it.
+  const holder = Bun.spawn(["bash", "tools/heavy.sh", "sleep", "2"], {
+    env: {
+      ...process.env,
+      HEAVY_HELD: "",
+      HEAVY_LANE: "light",
+      LIFE_TOOLS_STATE: state.path,
+    },
+  });
+  Bun.sleepSync(300);
+  const waiter = Bun.spawnSync(["bash", "tools/heavy.sh", "true"], {
+    env: {
+      ...process.env,
+      HEAVY_HELD: "",
+      HEAVY_LANE: "light",
+      LIFE_TOOLS_STATE: state.path,
+    },
+    timeout: 15_000,
+  });
+  holder.kill();
+  expect(waiter.exitCode).toBe(0);
+  expect(waiter.stderr.toString()).toContain(
+    "[heavy] waiting (lane=light, holder=sleep 2"
+  );
+});
