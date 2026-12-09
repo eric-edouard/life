@@ -439,9 +439,8 @@ final class LifeStore {
                 return ReadOutcome.of(error)
             } catch {
                 guard pairing == parties.generation.current else { return .stalePairing }
-                let message = "Life's answer was not what this app reads."
-                apply(.failed(.failed(message)))
-                return .failed(message)
+                apply(.failed(.unreadable))
+                return .failed(MCPError.unreadable.reason)
             }
         }
     }

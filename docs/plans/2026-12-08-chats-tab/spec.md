@@ -926,7 +926,9 @@ Full answer:
 
 - `unreadChats`: over every listed chat, not only this page, the chats (merged rows when `merged`) with `unread > 0`
   or `markedUnread`, not muted and not archived in Life; it is the Messaging tab's badge (§8.3). `archivedCount` is
-  the "Archived (N)" row's N. `networkReach[].unread` counts messages per source and is the filter chips' number only.
+  the "Archived (N)" row's N, over the `sources` asked (a filtered list counts its networks' archived chats).
+  `networkReach[].unread` counts messages per source in chats neither muted nor archived in Life, and is the filter
+  chips' number only.
 - `picture` for a group with no image: `{ "stack": ["p_1","p_2","p_3"], "more": 4 }`.
 - A merged row has `"ref": null`, `"person": "person:ben-carter"` and
   `"merged": [{ "ref": "chat:whatsapp|…", "unread": 1, "last": { "id": "msg:…", "at": "…" } }, { "ref":

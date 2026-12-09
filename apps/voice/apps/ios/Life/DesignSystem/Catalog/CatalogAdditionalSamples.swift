@@ -539,9 +539,8 @@
                 Sample("ChatListEmpty", route: ("messaging", 16)) {
                     ChatListEmpty(
                         title: "Connect your chats on your Mac",
-                        message: "WhatsApp, iMessage, Instagram and more show up here once Life reads them.",
-                        mark: .bubble)
-                    ChatListEmpty(title: "No chats on Instagram yet")
+                        message: "WhatsApp, iMessage, Instagram and more show here once Life reads them")
+                    ChatListEmpty(title: "No chats on Instagram yet", message: "Chats from Instagram show here")
                 },
                 Sample("OpenInAppLink", route: ("messaging", 14)) {
                     // Its one use besides `ChatOpenLink`: a draft that may have gone, checked in its chat.

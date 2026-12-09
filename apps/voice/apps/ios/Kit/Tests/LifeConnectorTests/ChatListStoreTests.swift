@@ -252,6 +252,19 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     #expect(list.hasNoSource)
 }
 
+@Test @MainActor func theTabBadgeShowsNothingWithNoListOrNoSource() async throws {
+    let life = FakeLife()
+    life.listed = { _ in
+        try wireText("life/read_chat_list_no_source.json").replacingOccurrences(
+            of: "\"unreadChats\": 0", with: "\"unreadChats\": 5")
+    }
+    let list = messaging(life).list
+    #expect(list.unreadChats == nil)
+    await list.refresh()
+    #expect(list.read.value?.unreadChats == 5)
+    #expect(list.unreadChats == nil)
+}
+
 // MARK: Rows by chat or person
 
 /// Case `merged-rows-setting`.

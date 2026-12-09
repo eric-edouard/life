@@ -93,7 +93,7 @@ public final class ChatSearchStore {
         case .failure(let error): read.apply(.failed(error))
         case .success(let text):
             guard let found = try? ChatSearch.parsed(text) else {
-                read.apply(.failed(.failed("Life's answer was not what this app reads.")))
+                read.apply(.failed(.unreadable))
                 return
             }
             read.apply(.succeeded(found, asked))

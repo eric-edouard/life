@@ -138,8 +138,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
   with Copy and "Open in <app>". Messaging sends nothing yet: replies and reactions come with its composer.
 - Out of reach, every Messaging screen shows the same inline notice as the thread at the top of its content
-  ("Nothing is sent until your Mac answers", or "until you're online"), never a toast, and its marks are off; a
-  network signed out on his Mac keeps its Life-only marks.
+  ("Nothing is sent until your Mac answers", or "until you're online"), never a toast, and its marks are off: rows
+  don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read
+  and open; a network signed out on his Mac keeps its Life-only marks.
 - When his Mac stops answering the phone's syncs for 2 minutes while the phone has a network, one notification says
   so ("Your Mac isn't answering"), and its next answer replaces it with "Your Mac is back" (his ask of 8 Dec 2026). The
   phone watches because a Mac that is down can't speak; it judges only when it runs, so without the Pendant waking it,

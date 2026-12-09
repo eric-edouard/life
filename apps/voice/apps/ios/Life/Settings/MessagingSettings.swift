@@ -10,7 +10,8 @@ struct MessagingSettings: View {
     var body: some View {
         SettingsBlock {
             SettingValueRow(
-                title: "Show chats by", choices: MessagingRows.allCases.map(\.title), selection: rows.title
+                title: "Show chats by", choices: MessagingRows.allCases.map(\.title), selection: rows.title,
+                note: rows.note
             ) { title in
                 guard let picked = MessagingRows.allCases.first(where: { $0.title == title }), picked != rows else {
                     return
@@ -28,6 +29,14 @@ extension MessagingRows {
         switch self {
         case .chat: "Chat"
         case .person: "Person"
+        }
+    }
+
+    /// What it does, under the choice.
+    var note: String {
+        switch self {
+        case .chat: "One row per chat"
+        case .person: "One row per person: their WhatsApp, Telegram and iMessage chats in one"
         }
     }
 }

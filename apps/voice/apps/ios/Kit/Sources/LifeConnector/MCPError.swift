@@ -23,6 +23,9 @@ public enum MCPError: Error, Equatable, Sendable {
     /// The task that asked was cancelled (its screen left): not a failure of Life's or of the connection.
     case cancelled
 
+    /// Life answered in a shape this app can't read (an older app, or a newer Life): what he can do about it.
+    public static let unreadable = MCPError.failed("Update the app or try again")
+
     /// In words, for a screen.
     public var reason: String {
         switch self {

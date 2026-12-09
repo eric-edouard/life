@@ -155,8 +155,8 @@ struct PageLoadNotice: View {
 
     static func unreachable(isDisabled: Bool = false, retry: @escaping () -> Void) -> Self {
         Self(
-            title: "Can’t reach your Mac",
-            message: "It’ll open once your Mac answers.",
+            title: "Can't reach your Mac",
+            message: "It'll open once your Mac answers.",
             isDisabled: isDisabled,
             retry: retry
         )
@@ -167,7 +167,7 @@ struct PageLoadNotice: View {
     )
         -> Self
     {
-        Self(title: "Couldn’t open", message: message, isDisabled: isDisabled, retry: retry)
+        Self(title: "Couldn't open", message: message, isDisabled: isDisabled, retry: retry)
     }
 }
 

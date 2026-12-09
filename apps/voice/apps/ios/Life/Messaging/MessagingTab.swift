@@ -11,6 +11,8 @@ struct MessagingTab: View {
         NavigationStack(path: Bindable(door).messagingPath) {
             ChatListScreen(list: life.messaging.list)
                 .navigationTitle("Messaging")
+                // Large in every state: the title never jumps as the list fills or empties.
+                .navigationBarTitleDisplayMode(.large)
                 .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                     OverlayPage(door: door, page: page)
                 }
@@ -21,8 +23,9 @@ struct MessagingTab: View {
 /// A chat list (§10.2): Messaging's, or the archived one (`ArchivedChats`). The chats in Life's order, pinned first; the
 /// networks' filter and "Archived (N)" on Messaging's alone. Out of reach, the app's own notice (`NoticeBlock`,
 /// Messaging's words from `OutOfReachNotice`) stands at the top of the content column, never over it (P6): the rows
-/// this session holds stay under it, muted, their swipes and menus off. A network that can't send says so in the same
-/// place; its chats keep every mark, each Life's own.
+/// this session holds stay under it at full contrast, still read and opened, only their swipes and menus off; with
+/// none held, the notice alone says it. A network that can't send says so in the same place; its chats keep every
+/// mark, each Life's own.
 struct ChatListScreen: View {
     let list: ChatListStore
     @Environment(OutsideThreadDoor.self) private var door
@@ -56,8 +59,9 @@ struct ChatListScreen: View {
             async let chats: Void = life.messaging.chatPictures.want(pictureIDs.chats)
             _ = await (people, chats)
         }
-        .onAppear { filter = Set(list.sources ?? []) }
+        .onAppear { if !list.isArchived { filter = Set(list.sources ?? []) } }
         .onChange(of: filter) { _, picked in
+            guard !list.isArchived else { return }
             let order = held?.networkReach.map(\.source) ?? []
             Task { await list.filter(picked.isEmpty ? nil : order.filter(picked.contains)) }
         }
@@ -97,10 +101,9 @@ struct ChatListScreen: View {
             if held.networkReach.isEmpty {
                 ChatListEmpty(
                     title: "Connect your chats on your Mac",
-                    message: "WhatsApp, iMessage, Instagram and more show up here once Life reads them.",
-                    mark: .bubble)
+                    message: "WhatsApp, iMessage, Instagram and more show here once Life reads them")
             } else if list.rows.isEmpty {
-                ChatListEmpty(title: emptyTitle)
+                ChatListEmpty(title: empty.title, message: empty.message)
             }
             ForEach(list.rows, id: \.target) { row in
                 ChatRowCell(list: list, row: row)
@@ -125,7 +128,7 @@ struct ChatListScreen: View {
                 .padding(.vertical, Metrics.Spacing.s)
             }
         } else if life.isOutOfReach {
-            ChatListEmpty(title: OutOfReachNotice.of(isOffline: life.isOffline).emptyList)
+            // Nothing held: the notice above says it once.
         } else if case .failed(let why) = list.read.phase {
             PageLoadNotice.failed(why) { Task { await list.refresh() } }
         } else {
@@ -133,12 +136,13 @@ struct ChatListScreen: View {
         }
     }
 
-    private var emptyTitle: String {
-        if list.isArchived { return "Nothing archived" }
+    /// What an empty list says: the archive, one network, or the networks picked.
+    private var empty: (title: String, message: String) {
+        if list.isArchived { return ("Nothing archived", "Swipe a chat to archive it") }
         if let only = list.sources, only.count == 1, let network = only.first {
-            return "No chats on \(Channel.name(network)) yet"
+            return ("No chats on \(Channel.name(network)) yet", "Chats from \(Channel.name(network)) show here")
         }
-        return "No chats here yet"
+        return ("No chats here yet", "Chats from these networks show here")
     }
 
     /// The pictures the rows show: people's, and groups' own (held in memory only).
@@ -153,73 +157,47 @@ struct ChatListScreen: View {
     }
 }
 
-/// One chat row of a list: the row as he sees it, its swipes and its menu, each a chat mark tap through
-/// `ChatListStore.mark` (one `change_chat_marks`, its `ActionState` in `markRuns`). Off while Life is out of reach.
+/// One chat row of a list: the row as he sees it, its swipes and its menu (`ChatListStore.acts`), each a chat mark tap
+/// through `ChatListStore.mark` (one `change_chat_marks`, its `ActionState` in `markRuns`). Out of reach the row reads
+/// as ever, at full contrast; it doesn't swipe and its menu's entries, Mute's menu included, are off.
 private struct ChatRowCell: View {
     let list: ChatListStore
     let row: ChatRow
     @Environment(LifeStore.self) private var life
 
     private var marks: ChatMarks { list.marks(of: row) }
-    private var isOff: Bool { life.isOutOfReach }
-    private var isUnread: Bool { list.unread(of: row) > 0 || marks.markedUnread }
+    private var acts: ChatRowActs { list.acts(of: row) }
 
     var body: some View {
         ChatListRow(
             faces: faces, networks: row.networks, name: row.name,
             time: chatRowTimeOf(row.last.at, now: list.now, calendar: .autoupdatingCurrent), preview: row.previewLine,
             previewMark: previewMark, unread: list.unread(of: row), isMarkedUnread: marks.markedUnread,
-            typing: typing, draft: row.draft?.preview, isPinned: marks.pinned != nil, isMuted: isMuted,
+            typing: typing, draft: row.draft?.preview, isPinned: marks.pinned != nil, isMuted: list.isMuted(row),
             failure: failure, more: more
         )
         // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
         .environment(isOwnPicture ? life.messaging.chatPictures : life.parties.pictures)
-        .opacity(isOff ? Metrics.Opacity.dim : 1)
         .accessibilityIdentifier(AID.chatRow)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button(isUnread ? "Read" : "Unread", systemImage: isUnread ? "message" : "message.badge") {
-                tap(isUnread ? .read : .unread)
-            }
-            .tint(Palette.ai)
-            .disabled(isOff)
+            ForEach(acts.leadingSwipe, id: \.self) { act($0).tint(Palette.muted) }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(marks.archived ? "Unarchive" : "Archive", systemImage: "archivebox") {
-                tap(marks.archived ? .unarchive : .archive)
-            }
-            .tint(Palette.ai)
-            .disabled(isOff)
-            muteMenu.tint(Palette.faint).disabled(isOff)
+            // Neutral fills: indigo (`ai`) is Life's guess, never a mark of his.
+            ForEach(acts.trailingSwipe, id: \.self) { act($0).tint($0 == .mute ? Palette.faint : Palette.muted) }
         }
         .contextMenu {
-            Group {
-                Button(isUnread ? "Mark read" : "Mark unread", systemImage: isUnread ? "message" : "message.badge") {
-                    tap(isUnread ? .read : .unread)
-                }
-                Button {
-                    tap(marks.pinned == nil ? .pin : .unpin)
-                } label: {
-                    Label(marks.pinned == nil ? "Pin" : "Unpin", systemImage: marks.pinned == nil ? "pin" : "pin.slash")
-                    Text("Only in Life")
-                }
-                muteMenu
-                Button {
-                    tap(marks.archived ? .unarchive : .archive)
-                } label: {
-                    Label(marks.archived ? "Unarchive" : "Archive", systemImage: "archivebox")
-                    Text("Only in Life")
-                }
-            }
-            .disabled(isOff)
+            ForEach(acts.menu, id: \.self) { act($0, isInMenu: true).disabled(!acts.isEnabled) }
         }
-        .accessibilityHint(isOff ? OutOfReachNotice.of(isOffline: life.isOffline).messagingWords : "")
+        .accessibilityHint(acts.isEnabled ? "" : OutOfReachNotice.of(isOffline: life.isOffline).messagingWords)
         .sensoryFeedback(.selection, trigger: marks)
     }
 
-    @ViewBuilder private var muteMenu: some View {
-        if isMuted {
-            Button("Unmute", systemImage: "bell") { tap(.unmute) }
-        } else {
+    /// One act as a button: in the menu each says it is Life's alone ("Only in Life"), but Read, which reaches no
+    /// network either way. Mute is its own menu of choices, or, off, a plain entry that opens nothing.
+    @ViewBuilder private func act(_ act: ChatRowActs.Act, isInMenu: Bool = false) -> some View {
+        switch act {
+        case .mute where acts.isEnabled:
             Menu {
                 Button("For 1 hour") { tap(.mute(.hour)) }
                 Button("For 8 hours") { tap(.mute(.eightHours)) }
@@ -227,20 +205,38 @@ private struct ChatRowCell: View {
                 Button("Always") { tap(.mute(.always)) }
             } label: {
                 Label("Mute", systemImage: "bell.slash")
+                if isInMenu { Text("Only in Life") }
+            }
+        case .mute:
+            Button {} label: {
+                Label("Mute", systemImage: "bell.slash")
                 Text("Only in Life")
+            }
+        case .tap(let mark):
+            let (title, image) = Self.words(of: mark, isInMenu: isInMenu)
+            Button {
+                tap(mark)
+            } label: {
+                Label(title, systemImage: image)
+                if isInMenu, mark != .read, mark != .unread { Text("Only in Life") }
             }
         }
     }
 
-    private func tap(_ mark: ChatMarkTap) { Task { await list.mark(row, mark) } }
-
-    private var isMuted: Bool {
-        switch marks.mutedUntil {
-        case .always: true
-        case .until(let end): end > list.now
-        case nil: false
+    private static func words(of mark: ChatMarkTap, isInMenu: Bool) -> (String, String) {
+        switch mark {
+        case .read: (isInMenu ? "Mark read" : "Read", "message")
+        case .unread: (isInMenu ? "Mark unread" : "Unread", "message.badge")
+        case .pin: ("Pin", "pin")
+        case .unpin: ("Unpin", "pin.slash")
+        case .mute: ("Mute", "bell.slash")
+        case .unmute: ("Unmute", "bell")
+        case .archive: ("Archive", "archivebox")
+        case .unarchive: ("Unarchive", "archivebox")
         }
     }
+
+    private func tap(_ mark: ChatMarkTap) { Task { await list.mark(row, mark) } }
 
     private var isOwnPicture: Bool { !row.pictureIDs.chat.isEmpty }
 

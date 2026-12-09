@@ -155,9 +155,13 @@ test("chats come newest first, a pinned chat in pin order first however old, arc
   expect(refsOf(await list({ archived: true }))).toEqual([
     chatRefOf("whatsapp", ANA),
   ]);
-  expect(refsOf(await list({ sources: ["imessage"] }))).toEqual([
-    chatRefOf("imessage", BEN_IM),
-  ]);
+  const imessage = await list({ sources: ["imessage"] });
+  expect(refsOf(imessage)).toEqual([chatRefOf("imessage", BEN_IM)]);
+  // "Archived (N)" under a filter counts that filter's archived chats only.
+  expect("archivedCount" in imessage && imessage.archivedCount).toBe(0);
+  expect(refsOf(await list({ archived: true, sources: ["imessage"] }))).toEqual(
+    []
+  );
 });
 
 test("`before` pages the fold with no gap or duplicate", async () => {
@@ -199,6 +203,12 @@ test("unreadChats counts every chat past page one, skipping muted and archived o
   const answer = await reader().list({ limit: 1 });
   // Ben (2 unread) and the group (marked unread); Ana archived, Cai muted.
   expect("unreadChats" in answer && answer.unreadChats).toBe(2);
+  // The filter chip's number leaves out the same muted and archived chats: Ben's 2 alone.
+  const whatsapp =
+    "networkReach" in answer
+      ? answer.networkReach.find((n) => n.source === "whatsapp")
+      : undefined;
+  expect(whatsapp?.unread).toBe(2);
 });
 
 test("a merged row sums its members' unread, names each member's own newest, and folds their marks", async () => {

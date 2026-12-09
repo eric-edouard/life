@@ -85,8 +85,12 @@ public final class ChatListStore {
 
     // MARK: Counts
 
-    /// The Messaging tab's badge: chats with unread, over every listed chat.
-    public var unreadChats: Int? { read.value?.unreadChats }
+    /// The Messaging tab's badge: chats with unread, over every listed chat, while a list is held (out of reach too).
+    /// No list read, or no messaging source: none, whatever the count says.
+    public var unreadChats: Int? {
+        guard let held = read.value, !held.networkReach.isEmpty else { return nil }
+        return held.unreadChats
+    }
     /// "Archived (N)"'s N.
     public var archivedCount: Int? { read.value?.archivedCount }
     /// No messaging source is on: "Connect your chats on your Mac".
@@ -131,7 +135,7 @@ public final class ChatListStore {
                 return
             }
             guard let list = try? ChatList.parsed(text) else {
-                read.apply(.failed(.failed("Life's answer was not what this app reads.")))
+                read.apply(.failed(.unreadable))
                 return
             }
             read.apply(.succeeded(list, asked))

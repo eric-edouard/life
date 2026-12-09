@@ -160,6 +160,29 @@ private func whatsappIs(_ state: String) throws -> String {
     #expect(life.markChanges.withLock { $0 } == [ChatMarksChange(.chats(through), markedUnread: false)])
 }
 
+/// Out of reach a row offers nothing that acts: one rule for its swipes, its menu and Mute's own menu.
+@Test @MainActor func outOfReachRowOffersNoAct() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    var isOut = false
+    store.isOutOfReach = { isOut }
+    await store.list.refresh()
+    let row = try #require(store.list.rows.first)
+
+    let inReach = store.list.acts(of: row)
+    #expect(inReach.isEnabled)
+    #expect(inReach.leadingSwipe.count == 1)
+    #expect(inReach.trailingSwipe == [.tap(.archive), .mute])
+    #expect(inReach.menu.contains(.mute))
+
+    isOut = true
+    let out = store.list.acts(of: row)
+    #expect(out.leadingSwipe.isEmpty)  // the leading swipe doesn't open
+    #expect(out.trailingSwipe.isEmpty)  // nor the trailing one: no Mute, no Archive
+    #expect(!out.isEnabled)  // every menu entry off, Mute's menu itself with them
+    #expect(out.menu == inReach.menu)
+}
+
 /// Case `signed-out-keeps-life-only-marks`.
 @Test @MainActor func signedOutKeepsLifeOnlyMarks() async throws {
     let life = FakeLife()

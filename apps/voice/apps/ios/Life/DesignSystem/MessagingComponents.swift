@@ -66,10 +66,12 @@ extension View {
 }
 
 /// One chat in the list (§10.2), read as Messages lays it out: the face with its network's mark (a merged row shows two),
-/// then the name over the newest message in at most two muted lines (or who is typing, or his draft). The trailing
-/// column holds the time over the unread count (or the marked-unread dot, or the pin), so the eye runs down one edge
-/// for what is new. Unread shows three ways, together: the name in semibold, the time and the count in `ai`. A muted
-/// chat's count is grey and its name carries the muted mark. A mark he tapped that Life refused takes the second line, in `flag`.
+/// then the name over the newest message in two muted lines, always two tall so every row keeps one rhythm (or who is
+/// typing, or his draft). The trailing column holds the pin and the time over the unread count (or the marked-unread
+/// dot), so the eye runs down one edge for what is new and a pinned row reads pinned whatever its unread. Unread shows
+/// three ways, together: the name in semibold, the time and the count in `unread` ink (never `ai`: on the list only his
+/// draft is indigo). A muted chat's count is grey and its name carries the muted mark. A mark he tapped that Life
+/// refused takes the second line, in `flag`.
 struct ChatListRow: View {
     /// One face: a person, or a group's own picture; more: a group's members.
     let faces: [ChatFace]
@@ -97,8 +99,8 @@ struct ChatListRow: View {
     var more = 0
 
     private var isUnread: Bool { unread > 0 || isMarkedUnread }
-    /// What new looks like here: `ai`, grey on a muted chat (it asks nothing of him).
-    private var newColour: Color { isMuted ? Palette.faint : Palette.ai }
+    /// What new looks like here: `unread` ink, grey on a muted chat (it asks nothing of him).
+    private var newColour: Color { isMuted ? Palette.faint : Palette.unread }
 
     var body: some View {
         HStack(alignment: .center, spacing: Metrics.Spacing.m) {
@@ -114,11 +116,18 @@ struct ChatListRow: View {
                     }
                     .layoutPriority(1)
                     Spacer(minLength: 0)
+                    if isPinned {
+                        Glyph(.pinned, size: Metrics.Chat.badge * 0.8).foregroundStyle(Palette.faint)
+                            .accessibilityHidden(true)
+                    }
                     Text(time).font(.line).monospacedDigit().lineLimit(1)
                         .foregroundStyle(isUnread ? newColour : Palette.muted)
                 }
                 HStack(alignment: .top, spacing: Metrics.Spacing.m) {
-                    second.frame(maxWidth: .infinity, alignment: .leading)
+                    // Two lines' room on every row, whatever fills it.
+                    Text(verbatim: " ").font(.body15).lineLimit(2, reservesSpace: true).hidden()
+                        .frame(maxWidth: .infinity)
+                        .overlay(alignment: .topLeading) { second }
                     marks
                 }
                 .motion(Motion.standard, value: typing)
@@ -183,7 +192,7 @@ struct ChatListRow: View {
         } else if let typing {
             HStack(spacing: Metrics.Spacing.s) {
                 TypingDots()
-                Text(typing).font(.body15).foregroundStyle(Palette.ai).lineLimit(1)
+                Text(typing).font(.body15).foregroundStyle(Palette.muted).lineLimit(1)
             }
             .appears(Motion.fade)
         } else if let draft {
@@ -204,7 +213,7 @@ struct ChatListRow: View {
         }
     }
 
-    /// The trailing column's foot, under the time: the count (or the dot), else the pin.
+    /// The trailing column's foot, under the time: the count, or the dot.
     private var marks: some View {
         Group {
             if unread > 0 {
@@ -218,9 +227,6 @@ struct ChatListRow: View {
                 Circle().fill(newColour).frame(width: Metrics.dot + Metrics.Spacing.xs / 2)
                     .frame(height: Metrics.countBadge)
                     .transition(.scale.combined(with: .opacity))
-            } else if isPinned {
-                Glyph(.pinned, size: Metrics.Chat.badge).foregroundStyle(Palette.faint)
-                    .frame(height: Metrics.countBadge)
             }
         }
         .padding(.top, Metrics.Spacing.xs / 2)
@@ -306,16 +312,16 @@ extension View {
 }
 
 /// The list's filter (§10.2): All, then each network with its unread count, in one row of quiet pills running to the
-/// screen's edges; the chosen ones inverted (`on` on `fg`). A tap keeps one network on or off; a long press, or the
-/// accessibility action, offers "Only this one". An empty selection is All. A pill picked or reached by VoiceOver
-/// scrolls to the row's middle, so a half-shown one is whole before it is pressed.
+/// screen's edges; the chosen ones inverted (`on` on `fg`). A tap keeps one network on or off; a long press on a pill
+/// (lifting that pill alone), or the accessibility action, offers "Only <network>". An empty selection is All. Whenever
+/// the pick or the pills change, the row scrolls back to the first one picked (or All) at its leading edge, so what is
+/// on always shows; a pill VoiceOver reaches scrolls to the middle, whole before it is pressed. The count is unread
+/// messages in chats neither muted nor archived.
 struct PlatformFilterBar: View {
     /// Each network the list reads, in Life's order (`networkReach`), with its unread count.
     let networks: [(network: String, unread: Int)]
     @Binding var selection: Set<String>
     @AccessibilityFocusState private var focused: String?
-    /// The pill last picked or focused, scrolled into view.
-    @State private var shown: String?
 
     private static let all = "all"
 
@@ -329,10 +335,9 @@ struct PlatformFilterBar: View {
                         selection = []
                     }
                     ForEach(networks, id: \.network) { item in
+                        let name = Channel.name(item.network)
                         chip(item.network, isOn: selection.contains(item.network)) {
-                            NetworkMark(network: item.network)
-                            Text(Channel.name(item.network)).font(.lineStrong)
-                            if item.unread > 0 { Text("\(item.unread)").font(.meta).monospacedDigit() }
+                            pill(item)
                         } tap: {
                             if selection.contains(item.network) {
                                 selection.remove(item.network)
@@ -340,33 +345,50 @@ struct PlatformFilterBar: View {
                                 selection.insert(item.network)
                             }
                         }
-                        .accessibilityLabel(Channel.name(item.network))
+                        .accessibilityLabel(name)
                         .accessibilityValue(item.unread > 0 ? "\(item.unread) unread" : "")
                         .contextMenu {
-                            Button("Only this one") { selection = [item.network] }
+                            Button("Only \(name)") { selection = [item.network] }
+                        } preview: {
+                            // The pressed pill alone, never the whole row.
+                            HStack(spacing: Metrics.Spacing.xs) { pill(item) }
+                                .foregroundStyle(Palette.fg)
+                                .padding(.horizontal, Metrics.Spacing.m)
+                                .frame(minHeight: Metrics.chip)
+                                .background(Palette.tint).background(Palette.bg)
                         }
-                        .accessibilityAction(named: "Only this one") { selection = [item.network] }
+                        .accessibilityAction(named: "Only \(name)") { selection = [item.network] }
                     }
                 }
             }
             .contentMargins(.horizontal, Metrics.Spacing.l, for: .scrollContent)
             .scrollIndicators(.hidden)
-            .onChange(of: focused) { _, network in if let network { shown = network } }
-            .onChange(of: shown) { _, network in
+            .onChange(of: focused) { _, network in
                 guard let network else { return }
                 Motion.animate(Motion.standard) { reader.scrollTo(network, anchor: .center) }
             }
+            .onChange(of: selection) { scrollToPick(reader) }
+            .onChange(of: networks.map(\.network)) { scrollToPick(reader) }
         }
         .motion(Motion.standard, value: selection)
+    }
+
+    /// Back to the first pill picked, in the row's order, or All.
+    private func scrollToPick(_ reader: ScrollViewProxy) {
+        let first = networks.first { selection.contains($0.network) }?.network ?? Self.all
+        Motion.animate(Motion.standard) { reader.scrollTo(first, anchor: .leading) }
+    }
+
+    @ViewBuilder private func pill(_ item: (network: String, unread: Int)) -> some View {
+        NetworkMark(network: item.network)
+        Text(Channel.name(item.network)).font(.lineStrong)
+        if item.unread > 0 { Text("\(item.unread)").font(.meta).monospacedDigit() }
     }
 
     private func chip(
         _ id: String, isOn: Bool, @ViewBuilder _ label: () -> some View, tap: @escaping () -> Void
     ) -> some View {
-        Button {
-            tap()
-            shown = id
-        } label: {
+        Button(action: tap) {
             HStack(spacing: Metrics.Spacing.xs) { label() }
                 .foregroundStyle(isOn ? Palette.on : Palette.fg)
                 .padding(.horizontal, Metrics.Spacing.m)
@@ -521,27 +543,26 @@ struct UnreadDivider: View {
     }
 }
 
-/// What a chat list says where its rows would be (§10.2): no messaging source yet, a filter with no chats, nothing
-/// archived. Its mark in a quiet disc, a title and one muted line, centred.
+/// What a chat list says where its rows would be (§10.2), one look for every Messaging empty state: no messaging source
+/// yet, a filter with no chats, nothing archived. Its mark in a quiet disc, a title (no full stop) and one muted line
+/// saying what fills it, centred a fixed step under what is above, so "Archived (N)" follows at the list's spacing.
 struct ChatListEmpty: View {
     let title: String
-    var message: String?
-    var mark: Glyph.Mark?
+    let message: String
+    var mark: Glyph.Mark = .bubble
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
-            if let mark {
-                Glyph(mark, size: Metrics.Chat.rowFace / 2).foregroundStyle(Palette.muted)
-                    .frame(width: Metrics.Chat.rowFace, height: Metrics.Chat.rowFace)
-                    .background(Palette.tint, in: .circle)
-                    .padding(.bottom, Metrics.Spacing.s)
-            }
+            Glyph(mark, size: Metrics.Chat.rowFace / 2).foregroundStyle(Palette.muted)
+                .frame(width: Metrics.Chat.rowFace, height: Metrics.Chat.rowFace)
+                .background(Palette.tint, in: .circle)
+                .padding(.bottom, Metrics.Spacing.xs)
             Text(title).font(.header).foregroundStyle(Palette.fg)
-            if let message { Text(message).font(.body15).foregroundStyle(Palette.muted) }
+            Text(message).font(.body15).foregroundStyle(Palette.muted)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, Metrics.Spacing.xl).padding(.vertical, Metrics.Spacing.xxl)
+        .padding(.horizontal, Metrics.Spacing.xl).padding(.top, Metrics.Spacing.xl).padding(.bottom, Metrics.Spacing.l)
         .accessibilityElement(children: .combine)
     }
 }

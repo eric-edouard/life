@@ -2,7 +2,7 @@ import Foundation
 
 /// A chat mark tap (glossary): what he taps on a chat row (§10.2), one `change_chat_marks`. Life-only, never the
 /// network's, so a network down or signed out still takes it.
-public enum ChatMarkTap: Sendable, Equatable {
+public enum ChatMarkTap: Sendable, Hashable {
     case pin, unpin
     case mute(Mute), unmute
     case archive, unarchive
@@ -13,7 +13,7 @@ public enum ChatMarkTap: Sendable, Equatable {
     case read
 
     /// Mute's choices: 1 h, 8 h and a week on from now in his zone, or until he unmutes.
-    public enum Mute: Sendable, CaseIterable {
+    public enum Mute: Sendable, Hashable, CaseIterable {
         case hour, eightHours, week, always
 
         /// The `mutedUntil` it writes, tapped at `now`.
@@ -25,6 +25,35 @@ public enum ChatMarkTap: Sendable, Equatable {
             case .always: .always
             }
         }
+    }
+}
+
+/// What a chat row offers him (§10.2), one rule for its swipes, its menu and the menu's Mute: each a chat mark tap, or
+/// `mute`, the menu of `ChatMarkTap.Mute`'s choices. Out of reach nothing on it acts: the row doesn't swipe and every
+/// menu entry, Mute itself included, is off (nothing is queued, P6).
+public struct ChatRowActs: Equatable, Sendable {
+    public enum Act: Hashable, Sendable {
+        case tap(ChatMarkTap)
+        /// Mute's choices, a menu of their own.
+        case mute
+    }
+
+    /// The swipe from the leading edge: Read or Unread. Empty: the row doesn't swipe that way.
+    public let leadingSwipe: [Act]
+    /// The swipe from the trailing edge: Archive or Unarchive, then Mute or Unmute.
+    public let trailingSwipe: [Act]
+    /// The long press: read, pin, mute, archive.
+    public let menu: [Act]
+    /// Whether the menu's entries act; off out of reach, Mute's menu with them.
+    public let isEnabled: Bool
+
+    public static func of(marks: ChatMarks, isUnread: Bool, isMuted: Bool, isActable: Bool) -> ChatRowActs {
+        let read: Act = .tap(isUnread ? .read : .unread)
+        let archive: Act = .tap(marks.archived ? .unarchive : .archive)
+        let mute: Act = isMuted ? .tap(.unmute) : .mute
+        return ChatRowActs(
+            leadingSwipe: isActable ? [read] : [], trailingSwipe: isActable ? [archive, mute] : [],
+            menu: [read, .tap(marks.pinned == nil ? .pin : .unpin), mute, archive], isEnabled: isActable)
     }
 }
 
@@ -48,6 +77,23 @@ extension ChatRow {
 extension ChatListStore {
     /// A row's Life-only marks as shown: his newest tap's until Life's next read lands.
     public func marks(of row: ChatRow) -> ChatMarks { marked[row.target] ?? row.marks }
+
+    /// Whether a row is muted now: always, or until a time still ahead.
+    public func isMuted(_ row: ChatRow) -> Bool {
+        switch marks(of: row).mutedUntil {
+        case .always: true
+        case .until(let end): end > now
+        case nil: false
+        }
+    }
+
+    /// What a row offers him now: its swipes and menu, none acting while Life is out of reach.
+    public func acts(of row: ChatRow) -> ChatRowActs {
+        let marks = marks(of: row)
+        return .of(
+            marks: marks, isUnread: unread(of: row) > 0 || marks.markedUnread, isMuted: isMuted(row),
+            isActable: !isOutOfReach())
+    }
 
     /// His tap of `mark` on `row`: true once Life recorded it.
     @discardableResult

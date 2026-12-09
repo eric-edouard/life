@@ -184,7 +184,7 @@ public struct ChatRow: Decodable, Sendable, Equatable {
 }
 
 /// `read_chat_list`: a page of chat rows in list order. `unreadChats` is the Messaging tab's badge and `archivedCount`
-/// the "Archived (N)" row's N, both over every listed chat, never this page's.
+/// the "Archived (N)" row's N (of the networks asked), both over every listed chat, never this page's.
 public struct ChatList: Decodable, Sendable, Equatable {
     public let version: String?
     public let networkReach: [ListedReach]

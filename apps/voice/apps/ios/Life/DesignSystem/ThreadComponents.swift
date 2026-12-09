@@ -461,22 +461,19 @@ struct OutOfReachNotice: Equatable {
     let mark: Glyph.Mark
     /// Under the title in Messaging; the thread says what waits instead (`Notices`).
     let messagingWords: String
-    /// The chat list's place with nothing loaded yet, worded by the same cause.
-    let emptyList: String
 
     static func of(isOffline: Bool) -> OutOfReachNotice {
         isOffline
             ? OutOfReachNotice(
-                title: "You're offline", mark: .offline, messagingWords: "Nothing is sent until you're online",
-                emptyList: "Your chats show here once you're back online.")
+                title: "You're offline", mark: .offline, messagingWords: "Nothing is sent until you're online")
             : OutOfReachNotice(
-                title: "Your Mac isn't answering", mark: .mac, messagingWords: "Nothing is sent until your Mac answers",
-                emptyList: "Your chats show here once your Mac answers.")
+                title: "Your Mac isn't answering", mark: .mac, messagingWords: "Nothing is sent until your Mac answers")
     }
 
-    /// The title on every screen, then since when: "You're offline · since 17:00".
-    func title(since: Date?) -> String {
-        since.map { "\(title) · since \($0.clock)" } ?? title
+    /// The title on every screen, then since when, on the chat rows' clock (the phone's locale; past today, their day):
+    /// "You're offline · since 5:00 PM", "… · since Mon".
+    func title(since: Date?, now: Date = Date()) -> String {
+        since.map { "\(title) · since \(chatRowTimeOf($0, now: now, calendar: .autoupdatingCurrent))" } ?? title
     }
 }
 

@@ -356,7 +356,7 @@ public final class ChatPageStore {
             return nil
         case .success(let text):
             guard let page = try? ChatPage.parsed(text) else {
-                read.apply(.failed(.failed("Life's answer was not what this app reads.")))
+                read.apply(.failed(.unreadable))
                 return nil
             }
             return page
