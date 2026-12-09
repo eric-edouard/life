@@ -133,6 +133,32 @@ import XCTest
     }
 }
 
+/// Case `composer-words-per-owner` (the app half): Life's field and a chat page's field each keep their own words across
+/// a tab switch, and neither sends anything to the other's owner.
+@MainActor final class ComposerWordsPerOwnerTests: FlowTest {
+    func testEachFieldKeepsItsWords() {
+        launch("MS3")
+        appears(field, "the thread, on Life")
+        field.tap()
+        field.typeText("What about dinner")
+        tap(AID.messagingTab)
+        appears(element(AID.chatRow), "the chat list")
+        app.descendants(matching: .any).matching(identifier: AID.chatRow).firstMatch.tap()
+        let chatField = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Message "))
+            .firstMatch
+        appears(chatField, "the chat page's field")
+        chatField.tap()
+        chatField.typeText("See you at 8")
+        tap(AID.lifeTab)
+        poll("Life's words kept") { (self.field.value as? String) == "What about dinner" }
+        tap(AID.messagingTab)
+        poll("the chat's words kept") { (chatField.value as? String) == "See you at 8" }
+        XCTAssertFalse(
+            calls().contains { ["ask_main_session", "tell_life", "request_decision"].contains($0["tool"] as? String) },
+            "nothing sent")
+    }
+}
+
 /// C1: Send on a draft: one call, one key, then the row is Settled.
 @MainActor final class C1SendADraftTests: FlowTest {
     func testSendADraft() {

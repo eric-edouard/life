@@ -92,6 +92,7 @@ struct RootView: View {
                     } label: {
                         Label("Life", image: "tab.life")
                     }
+                    .accessibilityIdentifier(AID.lifeTab)
                     Tab(value: AppTab.messaging) {
                         MessagingTab()
                     } label: {
