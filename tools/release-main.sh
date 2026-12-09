@@ -99,7 +99,8 @@ for t in $DUE; do
     [[ -n $ID ]] || { fail mac "no LIFE_SIGN_IDENTITY in .env" ""; continue }
     # Day-to-day builds never sign with the Developer ID: that one is for published releases only.
     security find-identity -v -p codesigning | grep -F $ID | grep -q "Developer ID" && { fail mac "LIFE_SIGN_IDENTITY in .env is the Developer ID" ""; continue }
-    for i in 1 2; do out=$(LIFE_SIGN_IDENTITY="$ID" zsh tools/build-and-swap.sh 2>&1); [[ $out == *BUILD_BAD* ]] || break; done
+    # A hung build (bun install, scripts/app.ts) would hold $ST/lock: bounded, and a timeout fails like any non-swap.
+    for i in 1 2; do out=$(LIFE_SIGN_IDENTITY="$ID" /usr/bin/timeout -k 30 45m zsh tools/build-and-swap.sh 2>&1); [[ $out == *BUILD_BAD* ]] || break; done
     if [[ $out == *SWAP_OK* ]]; then
       git rev-parse HEAD >$ST/mac.released; say "mac released ${HEAD:0:9}: $(print -r -- $out | grep SWAP_OK)"
     else fail mac "the Mac app did not swap ($(print -r -- $out | grep -E 'BAD|FAILED|rolling back' | tail -1))" "$(print -r -- $out | tail -8)" $(git rev-parse HEAD); fi ;;
