@@ -142,6 +142,13 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Off), then Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the
   open chat live. Messaging sends nothing yet: replies and reactions come with its composer.
+- A draft into a chat (an agent's chat-draft card, or a quick suggestion Life made when someone wrote) notifies as
+  "Draft for Mai is ready", every bubble whole in its body and its expanded view, never a chat strip or picture. Its
+  actions are Send, Edit… (opens the chat) and, on an agent's card, Later. Send reads the draft again first and sends
+  nothing if it changed ("That draft changed. Open the chat"); a quick suggestion goes as his own message, never
+  queued, and "Mai wrote since" stops it as Life words it. A tap reads the draft, then opens its chat page (a
+  suggestion's bubbles in the composer); a card with no chat draft opens the card; a draft already answered says "That
+  draft was already handled".
 - Out of reach, every Messaging screen shows the same inline notice as the thread at the top of its content
   ("Nothing is sent until your Mac answers", or "until you're online"), never a toast, and its marks are off: rows
   don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read

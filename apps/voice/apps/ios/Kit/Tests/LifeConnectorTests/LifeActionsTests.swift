@@ -135,6 +135,17 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         polls.withLock { $0.append((cursor, wait)) }
         return try await polled()
     }
+    /// What `read_quick_suggestions` answers (the ready fixture by default), and each typed card asked with its answer.
+    var suggested: @Sendable () async throws -> String = { try wireText("life/read_quick_suggestions_ready.json") }
+    let typedCards = Mutex<[TypedCard]>([])
+    var typedAsked: @Sendable () async throws -> String = { try wireText("life/request_decision_typed.json") }
+    func readQuickSuggestions(pushId: String, at origin: URL, clientID: String?) async throws -> String {
+        try await suggested()
+    }
+    func requestTypedCard(_ card: TypedCard, at origin: URL, clientID: String?) async throws -> String {
+        typedCards.withLock { $0.append(card) }
+        return try await typedAsked()
+    }
 
     func answerDecision(
         _ answer: AnswerRequest, answerKey: String, at origin: URL, clientID: String?,

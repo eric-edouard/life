@@ -41,6 +41,8 @@ enum OutsideThread {
     case archivedChats
     /// A chat page, pushed on Messaging from a chat row or a `chat:` link (`ChatPage`).
     case chatPage(ChatPagePresentation)
+    /// A draft-ready notification's tap while its read resolves (`DraftLandingPage`): then its chat page, or the card.
+    case draftLanding(DraftLandingPresentation)
     /// A chat's info, a sheet over its page from a tap on its head (`ChatInfoSheet`).
     case chatInfo(ChatPageTarget)
     /// An edited message's versions, oldest first: a small sheet from its "Edited" (`MessageVersionsSheet`).
@@ -67,6 +69,8 @@ extension OutsideThread: TabbedPage {
     var tab: AppTab? {
         switch self {
         case .archivedChats, .chatPage: .messaging
+        // A suggestion resolves on Messaging; a card on the tab it is tapped from (spec §9.1).
+        case .draftLanding(let landing): landing.kind == .card ? nil : .messaging
         default: nil
         }
     }
@@ -74,7 +78,7 @@ extension OutsideThread: TabbedPage {
     /// Pages pushed on a tab's `NavigationStack`, beneath the persistent `AskField`.
     var isPushed: Bool {
         switch self {
-        case .ask, .matter, .profile, .file, .archivedChats, .chatPage: true
+        case .ask, .matter, .profile, .file, .archivedChats, .chatPage, .draftLanding: true
         default: false
         }
     }
@@ -192,6 +196,7 @@ struct OverlayPage: View {
             case .file(let presentation): FilePage(presentation: presentation)
             case .archivedChats: ArchivedChats()
             case .chatPage(let presentation): ChatPage(presentation: presentation)
+            case .draftLanding(let presentation): DraftLandingPage(presentation: presentation)
             default: EmptyView()
             }
         }
@@ -308,7 +313,8 @@ private struct ModalLevel: ViewModifier {
             ChatInfoSheet(target: target).fittedSheet()
         case .messageVersions(let message):
             MessageVersionsSheet(message: message).fittedSheet()
-        case .ask, .matter, .profile, .file, .archivedChats, .chatPage, .confirm, .filesPicker, .photos: EmptyView()
+        case .ask, .matter, .profile, .file, .archivedChats, .chatPage, .draftLanding, .confirm, .filesPicker, .photos:
+            EmptyView()
         #if DEBUG
             case .gallery: CatalogView { door.closeModal(from: level) }
         #endif

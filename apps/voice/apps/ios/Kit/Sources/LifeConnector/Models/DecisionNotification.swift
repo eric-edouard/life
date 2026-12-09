@@ -17,6 +17,13 @@ public struct DecisionNotification: Sendable, Equatable {
     public let card: String
     /// `sendCategory` for a card it can send from (Send on the Watch too), else `category`.
     public let category: String
+    /// A chat-draft card's draft-ready ids (its bubbles' digest): then the card itself is not kept (spec §8.1).
+    public var draftReady: DraftReadyNotification.Kept? = nil
+
+    /// What the notification's `userInfo` keeps beside the pairing stamp: the card, or a chat-draft card's ids alone.
+    public var kept: [String: String] {
+        draftReady.map { [DraftReadyNotification.keptKey: DraftReadyNotification.keptText($0)] } ?? [Self.userInfoKey: card]
+    }
 
     static let titleLimit = 40
     static let subtitleLimit = 40
@@ -59,6 +66,14 @@ public struct DecisionNotification: Sendable, Equatable {
     }
 
     static func of(_ decision: Decision, card: String) -> DecisionNotification {
+        let category = mainButton(decision)?.id == send ? sendCategory : Self.category
+        let thread = decision.matter?.id ?? "life-decisions"
+        if let draft = decision.draft, case let words = DraftReadyNotification.words(of: draft), !words.isEmpty {
+            return DecisionNotification(
+                title: DraftReadyNotification.title(to: draft.to), subtitle: "", body: DraftReadyNotification.body(words),
+                thread: thread, card: card, category: category,
+                draftReady: .init(digest: DraftReadyNotification.digest(of: words)))
+        }
         let who = decision.agentName(runtime: nil) ?? "Life"
         let subtitle = [who, decision.matter?.name, decision.deadline.map { DeadlineWords.when($0) }].compactMap { $0 }
             .joined(separator: " · ")
@@ -66,9 +81,7 @@ public struct DecisionNotification: Sendable, Equatable {
             title: clipped(decision.title, to: titleLimit),
             subtitle: clipped(subtitle, to: subtitleLimit),
             body: decision.draft.map(drafted) ?? clipped(decision.question, to: bodyLimit),
-            thread: decision.matter?.id ?? "life-decisions",
-            card: card,
-            category: mainButton(decision)?.id == send ? sendCategory : category)
+            thread: thread, card: card, category: category)
     }
 
     // MARK: Answering from the notification

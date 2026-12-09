@@ -127,6 +127,11 @@ public protocol LifeAPI: Sendable {
     /// The held poll of `chat.changed` past `cursor` (nil: from now), as `ChatChangedPoll`: answered on news or after
     /// `wait`, its read bounded by `wait` + 15 s.
     func pollChatChanges(cursor: String?, wait: Duration) async throws -> String
+    /// A suggestion push's quick suggestions (`read_quick_suggestions {pushId}`), as `QuickSuggestions`, from the Life at
+    /// `(origin, clientID)` and no other.
+    func readQuickSuggestions(pushId: String, at origin: URL, clientID: String?) async throws -> String
+    /// His typed card asked (`request_decision {typed}`), at `(origin, clientID)`: `{ref, shown}`.
+    func requestTypedCard(_ card: TypedCard, at origin: URL, clientID: String?) async throws -> String
 }
 
 /// How `read_appointments` names one: by its push's id, or its own.
@@ -292,6 +297,14 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func pollChatChanges(cursor: String?, wait: Duration) async throws -> String {
         try await client.poll("chat.changed", cursor: cursor, wait: wait)
+    }
+
+    public func readQuickSuggestions(pushId: String, at origin: URL, clientID: String?) async throws -> String {
+        try await client.call("read_quick_suggestions", ["pushId": pushId], at: origin, clientID: clientID)
+    }
+
+    public func requestTypedCard(_ card: TypedCard, at origin: URL, clientID: String?) async throws -> String {
+        try await client.call("request_decision", ["typed": card], at: origin, clientID: clientID)
     }
 }
 
