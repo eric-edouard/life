@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { IMESSAGE_STORE_SCHEMA } from "../test-data/store-fixtures";
 import { fromAppleS, readImessage, toAppleNs } from "./imessage";
 import { imessageEditCountOf, imessageMessaging } from "./imessage-chats";
 
@@ -37,23 +38,8 @@ const LINK = Buffer.from(
 function setUp() {
   const path = join(mkdtempSync(join(tmpdir(), "imessage-chats-")), "chat.db");
   const db = new Database(path);
-  db.run(`create table message (ROWID integer primary key, guid text, date integer, is_from_me integer default 0,
-      text text, attributedBody blob, handle_id integer default 1, item_type integer default 0,
-      associated_message_type integer default 0, associated_message_guid text, associated_message_emoji text,
-      thread_originator_guid text, date_edited integer default 0, date_retracted integer default 0,
-      message_summary_info blob, is_audio_message integer default 0, balloon_bundle_id text, payload_data blob,
-      date_read integer default 0, date_delivered integer default 0, is_delivered integer default 0,
-      is_read integer default 1);
-    create table handle (ROWID integer primary key, id text);
-    create table chat (ROWID integer primary key, chat_identifier text, display_name text, is_archived integer default 0,
-      last_read_message_timestamp integer default 0);
-    create table chat_message_join (chat_id integer, message_id integer, message_date integer);
-    create table chat_handle_join (chat_id integer, handle_id integer);
-    create table attachment (ROWID integer primary key, guid text, filename text, mime_type text, transfer_name text,
-      total_bytes integer, is_sticker integer default 0, hide_attachment integer default 0,
-      ck_sync_state integer default 0);
-    create table message_attachment_join (message_id integer, attachment_id integer);
-    insert into handle values (1, '${BEN}');
+  db.run(IMESSAGE_STORE_SCHEMA);
+  db.run(`    insert into handle values (1, '${BEN}');
     insert into chat (ROWID, chat_identifier, display_name) values (1, '${BEN}', ''), (2, '${BEN}', '');
     insert into chat_handle_join values (1, 1), (2, 1)`);
   let row = 0;

@@ -341,3 +341,45 @@ export const claudeExport = [
     uuid: "c2",
   },
 ];
+
+/** Synthetic imessage-chats schema shared by reader and query-plan tests. */
+export const IMESSAGE_STORE_SCHEMA = `create table message (ROWID integer primary key, guid text, date integer, is_from_me integer default 0,
+      text text, attributedBody blob, handle_id integer default 1, item_type integer default 0,
+      associated_message_type integer default 0, associated_message_guid text, associated_message_emoji text,
+      thread_originator_guid text, date_edited integer default 0, date_retracted integer default 0,
+      message_summary_info blob, is_audio_message integer default 0, balloon_bundle_id text, payload_data blob,
+      date_read integer default 0, date_delivered integer default 0, is_delivered integer default 0,
+      is_read integer default 1);
+    create table handle (ROWID integer primary key, id text);
+    create table chat (ROWID integer primary key, chat_identifier text, display_name text, is_archived integer default 0,
+      last_read_message_timestamp integer default 0);
+    create table chat_message_join (chat_id integer, message_id integer, message_date integer);
+    create table chat_handle_join (chat_id integer, handle_id integer);
+    create table attachment (ROWID integer primary key, guid text, filename text, mime_type text, transfer_name text,
+      total_bytes integer, is_sticker integer default 0, hide_attachment integer default 0,
+      ck_sync_state integer default 0);
+    create table message_attachment_join (message_id integer, attachment_id integer);
+`;
+
+/** Synthetic mail schema shared by reader and query-plan tests. */
+export const MAIL_STORE_SCHEMA = `create table messages (ROWID integer primary key, global_message_id integer, sender integer,
+            subject_prefix text, subject integer, date_received integer, mailbox integer,
+            deleted integer default 0, conversation_id integer default 0,
+            list_id_hash integer default 0, unsubscribe_type integer);
+create table subjects (ROWID integer primary key, subject text);
+create table addresses (ROWID integer primary key, address text, comment text);
+create table mailboxes (ROWID integer primary key, url text);
+create table labels (message_id integer, mailbox_id integer);
+create table recipients (ROWID integer primary key, message integer, address integer, type integer, position integer);
+create table message_global_data (ROWID integer primary key, message_id_header text, model_category integer);`;
+
+/** Synthetic photos schema shared by reader and query-plan tests. */
+export const PHOTOS_STORE_SCHEMA = `create table ZASSET (Z_PK integer primary key, ZUUID text, ZDATECREATED real, ZKIND integer, ZFAVORITE integer,
+    ZLATITUDE real, ZLONGITUDE real, ZMOMENT integer, ZTRASHEDSTATE integer, ZHIDDEN integer,
+    ZISDETECTEDSCREENSHOT integer, ZVISIBILITYSTATE integer, ZDIRECTORY text, ZFILENAME text);
+create table ZADDITIONALASSETATTRIBUTES (Z_PK integer primary key, ZASSET integer, ZTIMEZONENAME text, ZTIMEZONEOFFSET integer, ZREVERSELOCATIONDATA blob, ZTITLE text, ZIMPORTEDBY integer, ZIMPORTEDBYBUNDLEIDENTIFIER text, ZIMPORTEDBYDISPLAYNAME text);
+create table ZASSETDESCRIPTION (ZASSETATTRIBUTES integer, ZLONGDESCRIPTION text);
+create table ZMOMENT (Z_PK integer primary key, ZTITLE text);
+create table ZDETECTEDFACE (ZASSETFORFACE integer, ZPERSONFORFACE integer);
+create table ZPERSON (Z_PK integer primary key, ZMERGETARGETPERSON integer, ZFULLNAME text,
+    ZDISPLAYNAME text, ZPERSONURI text, ZISMECONFIDENCE real);`;
