@@ -83,7 +83,7 @@ test("the menu the tray reads is one JSON line, and its clicks are the two it kn
   expect(trayMessageOf(menu)).toBe(
     '{"broken":false,"rows":[{"dot":"ok","text":"Google"}]}'
   );
-  expect(clickOf('{"click":"open-phone"}')).toBe("open-phone");
+  expect(clickOf('{"click":"pair-an-app"}')).toBe("pair-an-app");
   expect(clickOf('{"click":"quit"}')).toBe("quit");
   // A step `tray.ps1` never writes is not one of its clicks.
   expect(clickOf('{"click":"setup"}')).toBeUndefined();

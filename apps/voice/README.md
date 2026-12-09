@@ -117,7 +117,7 @@ bun run ios:project         # generates apps/voice/apps/ios/Life.xcodeproj
 
 Set `DEVELOPMENT_TEAM` and `PHONE_BUNDLE_ID` in `apps/ios/project.yml` to your own (every id derives from the bundle
 id), open the project in Xcode, pick your iPhone and run the `Life` scheme. Then point the iPhone's Camera at the QR
-code Life's setup shows (later, **Open Life on your phone** in Life's menu) to pair it, and pair your recorder from
+code Life's setup shows (later, **Pair an app…** in Life's menu) to pair it, and pair your recorder from
 the Pendant screen.
 
 ## Usage

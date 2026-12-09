@@ -12,15 +12,21 @@ import { isLifeOutput, speakerOf } from "./units";
 // (`resolveDraft`, `draft-send.ts`) and a matter's ref names its sender (`messageSenderOf`): what he deleted applied,
 // never Life's own.
 
+/** The source a message is opened from: one he turned on, with a reader of chat or mail. */
+export const messageSourceOf = (source: string) =>
+  enabledSources().find(
+    (x) => x.name === source && (x.kind === "chat" || x.kind === "mail")
+  );
+
+export const noMessagesIn = (source: string) =>
+  `${source} is off or holds no messages`;
+
 /** A message by its ref: only from a source he turned on, one with a reader of chat or mail. */
 export function findMessage(ref: { message: string; source: string }) {
-  const d = enabledSources().find((x) => x.name === ref.source);
-  return d && (d.kind === "chat" || d.kind === "mail")
+  const d = messageSourceOf(ref.source);
+  return d
     ? findMessageIn(d, ref.message)
-    : {
-        found: false as const,
-        why: `${ref.source} is off or holds no messages`,
-      };
+    : { found: false as const, why: noMessagesIn(ref.source) };
 }
 
 /**
@@ -36,6 +42,10 @@ export function messageSenderOf(ref: string) {
   const found = findMessage(r);
   return found.found ? speakerOf(r.source, found.event, () => null) : undefined;
 }
+
+/** Why a message of a source with no reader by id (`label`) can't be opened: its unit can. */
+export const cantOpenById = (label: string) =>
+  `Life can't open a ${label} message by its id: link its unit (unit_…) instead`;
 
 /**
  * A message by its id, from its source's store whatever its age (`messageAt`), as its reader gives it, else a sticker
@@ -55,7 +65,7 @@ export function findMessageIn(
   if (!(d.messageAt && d.read)) {
     return {
       found: false,
-      why: `Life can't open a ${d.label} message by its id: link its unit (unit_…) instead`,
+      why: cantOpenById(d.label),
     };
   }
   try {

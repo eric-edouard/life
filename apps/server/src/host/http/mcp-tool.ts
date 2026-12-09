@@ -53,8 +53,8 @@ export type Tool<S extends z.ZodObject> = (
 ) => Promise<string | Record<string, unknown> | readonly unknown[] | null>;
 
 /**
- * One tool: its `name`, `says` (its description whole, or what it is for then its page, `toolPageOf`, made when it is
- * registered when it reads live settings), its `input`, its `access` (never a default: a tool is never a write by
+ * One tool: its `name`, `says` (its description whole, or its short line then its tool page, made when it is
+ * registered when it reads live settings; `tool()` ends the line with how to open the page, `saysOf`), its `input`, its `access` (never a default: a tool is never a write by
  * omission), `isData` (its answers are data, wrapped as such where they are made, `asDataOf`; by default each read an
  * agent makes, his own app's staying plain JSON), `isHisOnly` (his own token alone: a paired agent's call is refused,
  * `NOT_HIS`), `isOffered` (false: not registered, as while its source or output is off) and its `run`.
@@ -237,8 +237,8 @@ const unchecked = (s: z.ZodObject) => ({
  * `isSecondLifeReading`): a tool that is not a `read` is never theirs, and a read stays within `READ_BUDGET`; `door`, a
  * desk agent's (`desk/door/door-mcp.ts`): in a replayed copy its writes are its agents' own state (a card, a wait, a
  * note), so they run there as well as being kept as intents; a write at the connector is only kept, never done.
- * `pages`: each tool's page, its full answer and argument rules, opened with `fetch("ask/<tool>")`: kept out of its
- * description, so a client loads it only for a tool it uses.
+ * `pages`: each tool's tool page, its full answer and argument rules, opened with `fetch("ask/<tool>")`: kept out of
+ * its description, so a client loads it only for a tool it uses.
  */
 export interface LifeServer {
   mcp: McpServer;
@@ -256,9 +256,26 @@ export const lifeServerOf = (
 export const isHisRead = (server: LifeServer, agent?: string) =>
   server.mode === "connector" && !agent;
 
-/** The page `fetch("ask/<tool>")` opens; none for another id. */
-export const toolPageOf = (server: LifeServer, id: string) =>
-  id.startsWith("ask/") ? server.pages.get(id.slice(4)) : undefined;
+/** A tool's `says` as its short line and its tool page (none for a tool whose line is whole), the page made now. */
+export const saysOf = (says: ToolDefinition<z.ZodObject>["says"]) => {
+  if (typeof says === "string") {
+    return [says, undefined] as const;
+  }
+  const [line, page] = says;
+  return [line, typeof page === "string" ? page : page()] as const;
+};
+
+/**
+ * Tool `name`'s description: `line`, opened by `His token only.` for a tool his own token alone may call (`isHisOnly`),
+ * ended by how to open its tool page when it has one: each tool's facts said once, in its definition.
+ */
+export const descriptionOf = (
+  name: string,
+  line: string,
+  hasPage: boolean,
+  isHisOnly?: true
+) =>
+  `${isHisOnly ? "His token only. " : ""}${line}${hasPage ? ` More: \`fetch("ask/${name}")\`.` : ""}`;
 
 /**
  * Registers one tool (`ToolDefinition`), unless it is not offered or not on this server's `mode` (a connector tool's
@@ -290,10 +307,9 @@ export function tool<S extends z.ZodObject>(
     return;
   }
   const annotations = ANNOTATIONS[access];
-  const [says, page] =
-    typeof description === "string" ? [description] : description;
+  const [line, page] = saysOf(description);
   if (page) {
-    server.pages.set(name, typeof page === "string" ? page : page());
+    server.pages.set(name, page);
   }
   // An agent's reads on the reads-only server stay within `READ_BUDGET`; his own app's are whole.
   const readsBudget =
@@ -302,7 +318,7 @@ export function tool<S extends z.ZodObject>(
     name,
     {
       annotations,
-      description: says,
+      description: descriptionOf(name, line, page !== undefined, isHisOnly),
       inputSchema: unchecked(inputSchema) as unknown as z.ZodObject,
     },
     async (args, ctx) => {

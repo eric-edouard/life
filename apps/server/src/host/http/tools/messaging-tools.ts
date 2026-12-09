@@ -140,7 +140,7 @@ const changeChatMarksOf = (
       return done;
     },
     says: [
-      'His token only. Life-only chat marks. Fields: `fetch("ask/change_chat_marks")`.',
+      "Life-only chat marks: pin, mute, archive, hide.",
       "On his tap, or (Ask Life only) on his words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default). Exactly one scope. Each mark is one line in his action log naming the app or his words.",
     ],
   });
@@ -191,7 +191,7 @@ export function messagingToolsOf(
       name: "read_chat_list",
       run: (a, { isHisPhone }) => readList(a, isHisPhone === true),
       says: [
-        'His token only. His chats as Messaging lists them. Fields: `fetch("ask/read_chat_list")`.',
+        "His chats on every app but mail, as Messaging lists them.",
         "His chats on every messaging app but mail, newest first (pinned first), as the Messaging tab lists them: each row's last message, unread, marks and open draft; `networkReach` per app. `merged`: one row per person. Paged by `earlier`. With no messaging source on: no chats.",
       ],
       surfaces: ["connector"],
@@ -222,7 +222,7 @@ export function messagingToolsOf(
         };
       },
       says: [
-        "His token only. One chat's messages, or one person's chats merged. Fields: `fetch(\"ask/read_chat_page\")`.",
+        "One chat's messages, or one person's chats merged.",
         "One chat's messages (`chat`), or one person's 1:1 chats merged (`person`), newest first, before or after a cursor or `around` a message: text, files (as tokens for `/chat-files`), reactions, replies, edits, deletions by their sender, calls, read points, the chat's Life-only marks (a merged page's folded) and its open draft. `watch: true`: the page is open (a 60 s lease, renewed while it stays open).",
       ],
       surfaces: ["connector"],
@@ -244,7 +244,7 @@ export function messagingToolsOf(
           versions: chatVersionsShownOf(source, id, versions, deps.deletions()),
         });
       },
-      says: "His token only. An edited chat message's texts, oldest first.",
+      says: "An edited chat message's texts, oldest first.",
       surfaces: ["connector"],
     }),
     connectorTool({
@@ -293,7 +293,7 @@ export function messagingToolsOf(
         };
       },
       says: [
-        'His token only. Life\'s quick suggestions for a chat. Fields: `fetch("ask/read_quick_suggestions")`.',
+        "Life's quick suggestions for a chat.",
         "Up to three replies Life drafted for a chat he has not answered (`chat`), in his style there, or the ones its notification named (`pushId`, with the chat's last three messages as `recent`). Made on his provider from the chat's last 30 messages and its style (off: mute or archive the chat, or set its notifications off). Answers `ready` with `suggestions` (each its `bubbles` and, when the chat's language is translated for him, `translations`), `none` with `why`, `being made` while the chat's style is, or `gone` once the chat moved on.",
       ],
       surfaces: ["connector"],
@@ -306,7 +306,7 @@ export function messagingToolsOf(
       name: "translate_text",
       run: (a) => translateText(a, model.translate),
       says: [
-        'His token only. His words in a chat\'s language, as he writes there. Fields: `fetch("ask/translate_text")`.',
+        "His words in a chat's language, as he writes there.",
         "On his tap of Better wording: his `text` written in `into` (a BCP 47 code) the way he writes in `chat`. His words, the target, the chat's last 10 messages and its style go to his provider (off: don't tap it). Answers `{text}`; nothing is stored.",
       ],
       surfaces: ["connector"],
@@ -354,7 +354,7 @@ export function messagingToolsOf(
         return heard;
       },
       says: [
-        'His token only. A voice note\'s words with their times. Fields: `fetch("ask/read_voice_note_words")`.',
+        "A voice note's words with their times.",
         "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. Heard by the voice server once; a note heard before times were kept is heard again once, by its transcription provider (ElevenLabs Scribe for Thai), off with the voice server's transcription switch. A note he deleted or cut words from, or not on this Mac: no words.",
       ],
       surfaces: ["connector"],
@@ -424,7 +424,7 @@ export function messagingToolsOf(
         };
       },
       says: [
-        'His token only. Searches his chat messages. Fields: `fetch("ask/search_chat_messages")`.',
+        "Searches his chat messages.",
         "His chat messages holding every word of `q`, newest first, each with its chat and a snippet (matches between \\u0002 and \\u0003), and up to 5 chats named like `q`. Narrow by `sources` or one `chat`; page by `earlier`.",
       ],
       surfaces: ["connector"],
@@ -442,7 +442,7 @@ export function messagingToolsOf(
           isHisPhone: caller.isHisPhone === true,
         }),
       says: [
-        'His phone\'s app only: his chat acts. Fields: `fetch("ask/act_in_chat")`.',
+        "His chat acts, from his phone's app only.",
         "His phone's Life app only, on his tap; no words leave. `act`: `unreact` (`message`, `key`: his own reaction removed), `unsend` (`message`, `confirmed: true`: his own message deleted for everyone, within the chat's window), `read` (`message`: read in Life through it at once, then his read receipt when he turned receipts on for that network), `typing` (`typing` true or false, when he turned typing on). Answers `{done: true}`, `{done: false, skipped}`, `{done: false, unsure}` or `{refused}`.",
       ],
       surfaces: ["connector"],

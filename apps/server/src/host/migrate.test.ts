@@ -28,15 +28,16 @@ import {
   migrateIconPicks,
   migrateMatterLog,
   migrateMatterNames,
-  migrateSettings,
+  migrateSettingsFile,
   migrateStepKinds,
   moveSeenDecisions,
+  runReleaseMigrations,
   senderLineOf,
   settingsOf,
   stepKindLineOf,
 } from "./migrate";
 
-test("the settings step drops `agents` and keeps the rest; a file without it is left as it is", async () => {
+test("the settings step drops `agents` and keeps the rest; a file without it is left as it is", () => {
   const without = { sources: ["git"] };
   expect(settingsOf(without)).toBe(without);
   const state = mkdtempSync(join(tmpdir(), "life-migrate-"));
@@ -45,20 +46,20 @@ test("the settings step drops `agents` and keeps the rest; a file without it is 
     path,
     JSON.stringify({ agents: { Comet: { wake: ["comet"] } }, ...without })
   );
-  await migrateSettings(state);
+  migrateSettingsFile(state);
   expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(without);
 });
 
-test("a helper starting after the step leaves a later change of the settings as it is", async () => {
+test("a helper starting after the step leaves a later change of the settings as it is", () => {
   const state = mkdtempSync(join(tmpdir(), "life-migrate-"));
   const path = join(state, "settings.json");
   writeFileSync(
     path,
     JSON.stringify({ agents: {}, memoryLanguage: "English" })
   );
-  await migrateSettings(state);
+  migrateSettingsFile(state);
   writeFileSync(path, JSON.stringify({ memoryLanguage: "French" }));
-  await migrateSettings(state);
+  migrateSettingsFile(state);
   expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({
     memoryLanguage: "French",
   });
@@ -94,7 +95,7 @@ test("the corrections step: his I don't care on a name becomes that name's quest
     schemaVersion: 1,
   });
   writeFileSync(path, `${other}\n${uncared}\n${other}\n`);
-  await migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
+  await runReleaseMigrations(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
   const lines = readFileSync(path, "utf8").split("\n");
   expect(lines).toHaveLength(4);
   expect(lines[0]).toBe(other);
@@ -107,7 +108,7 @@ test("the corrections step: his I don't care on a name becomes that name's quest
   });
   // Run again, nothing changes.
   const before = readFileSync(path, "utf8");
-  await migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
+  await runReleaseMigrations(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
   expect(readFileSync(path, "utf8")).toBe(before);
 });
 
@@ -301,7 +302,7 @@ test("the draft files step: a card's one stamped file becomes its files, a batch
     kind: "asked",
   });
   writeFileSync(path, `${textOnly}\n${one}\n${sent}\n`);
-  await migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
+  await runReleaseMigrations(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
   const lines = readFileSync(path, "utf8").split("\n");
   expect(lines).toHaveLength(4);
   expect([lines[0], lines[2]]).toEqual([textOnly, sent]);
@@ -312,7 +313,7 @@ test("the draft files step: a card's one stamped file becomes its files, a batch
   });
   // Run again, nothing changes.
   const before = readFileSync(path, "utf8");
-  await migrateSettings(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
+  await runReleaseMigrations(mkdtempSync(join(tmpdir(), "life-migrate-")), dir);
   expect(readFileSync(path, "utf8")).toBe(before);
 });
 
@@ -672,5 +673,62 @@ test("the senders step (#2532): each message a matter event cites takes its send
   const other = '{"kind":"pin","refs":[{"ref":"obs_000000000001"}]}';
   for (const l of [kept, gone, other]) {
     expect(senderLineOf(l, senderOf)).toBe(l);
+  }
+});
+
+// Regression cli-never-runs-memory-migrations (#2851): running any `bun life` CLI command from a checkout/worktree
+// drops retired settings keys for its own state (`migrateSettingsFile`) but never touches memory/ files.
+test("cli-never-runs-memory-migrations: bun life commands drop retired settings keys and leave unmigrated memory/ files untouched", () => {
+  const root = mkdtempSync(join(tmpdir(), "life-cli-no-migrate-"));
+  const dir = join(root, "data");
+  const memory = join(dir, "memory");
+  const state = join(root, "state");
+  mkdirSync(memory, { recursive: true });
+  mkdirSync(state, { recursive: true });
+  const fixtures: Record<string, string> = {
+    "attention-matters.jsonl": `${JSON.stringify({ id: "matter_000000000001", nextCheck: "2026-12-03T09:00:00.000Z", state: "open", steps: [{ kind: "fact" }] })}\n`,
+    "corrections.jsonl": `${JSON.stringify({ at: "2026-11-15T09:00:00.000Z", kind: "not-worth-naming", nameOrHandle: "Kit", schemaVersion: 1 })}\n${JSON.stringify({ at: "2026-11-15T09:00:00.000Z", kind: "check-dismissed", ref: "name:dre", schemaVersion: 1 })}\n`,
+    "decisions.jsonl": `${JSON.stringify({ draft: { file: { mime: "application/pdf", name: "a.pdf", path: "/tmp/a.pdf", sha256: "0".repeat(64), size: 10 }, text: "Hi", to: "Kit" }, id: "dec_000000000001", kind: "asked" })}\n`,
+    "matter-icons.jsonl":
+      '{"at":"2026-12-01T00:00:00.000Z","icon":"key","inputs":"0123456789abcdef","schemaVersion":1}\n',
+  };
+  for (const [name, content] of Object.entries(fixtures)) {
+    writeFileSync(join(memory, name), content);
+  }
+  writeFileSync(
+    join(state, "settings.json"),
+    JSON.stringify({ aura: { colour: 3 }, sources: ["git"] })
+  );
+  const entry = join(import.meta.dir, "../desk/life-entry.ts");
+  const env = {
+    ...process.env,
+    HOME: root,
+    LIFE_MACHINE_DIR: join(root, "machine"),
+    LIFE_OWNER_DATA_DIR: dir,
+    LIFE_STATE_DIR: state,
+    NODE_ENV: "",
+  };
+  try {
+    for (const args of [["settings"], ["app"]]) {
+      const run = Bun.spawnSync(["bun", entry, ...args], { env });
+      expect(run.exitCode).toBe(0);
+    }
+    expect(
+      JSON.parse(readFileSync(join(state, "settings.json"), "utf8"))
+    ).toEqual({
+      sources: ["git"],
+    });
+    for (const [name, content] of Object.entries(fixtures)) {
+      expect(readFileSync(join(memory, name), "utf8")).toBe(content);
+    }
+    for (const moved of [
+      "icon-picks.jsonl",
+      "matter-versions.jsonl",
+      "matter-log.jsonl",
+    ]) {
+      expect(existsSync(join(memory, moved))).toBe(false);
+    }
+  } finally {
+    rmSync(root, { force: true, recursive: true });
   }
 });

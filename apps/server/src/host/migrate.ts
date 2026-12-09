@@ -24,8 +24,11 @@ import { nameKey } from "../memory/units";
 import type { GoogleCalendar } from "./google-calendar";
 import { matterLogMoveOf, readDeskWork } from "./matter-log-move";
 
-// This release's steps (.claude/rules/memory.md, "A rename or a new field backfills"), run on every start before any command reads
-// the settings or the corrections (`cli.ts`): the settings lose `agents` (spoken asks PR 3, Direction's OK of 21 Nov
+// This release's steps (.claude/rules/memory.md, "A rename or a new field backfills"). `migrateSettingsFile` drops
+// retired settings keys before a command reads `settings.json` (`cli.ts`, skipped on the app's state from a checkout);
+// `runReleaseMigrations` runs the memory steps only from the installed app's start (`cli.ts` `app` on the Mac,
+// `windows/supervise.ts` on Windows, behind `IS_COMPILED_HELPER`), under memory's lock, before any helper starts. The
+// settings lose `agents` (spoken asks PR 3, Direction's OK of 21 Nov
 // 2026) and `notifications` (Life's own checks stop pushing, his yes of 25 Nov 2026, question 18) and `aura` (the halo removed, his yes of 9 Dec 2026); his "I don't care" on a name (`not-worth-naming`, by name) becomes his dismissal of that
 // name's question (`decision-dismissed`, by its ref, 6 Dec 2026); a held matter's stored `probably_done` (its state, a step's
 // ending) becomes `ending_unconfirmed`, apart from the read status "probably done" (his yes of 6 Dec 2026); Life's icon picks move to `icon-picks.jsonl` (#2763, `migrateIconPicks`); matters move into the matter log (#2443, E1, `migrateMatterLog`), and the ones moved
@@ -68,7 +71,7 @@ function waitFor(lock: string, what: string) {
 }
 
 /** Rewrites the settings file in `state` when it holds a key that went, under a lock beside it, reading it again inside, so a helper never writes back a copy another changed since. */
-function migrateSettingsFile(state: string) {
+export function migrateSettingsFile(state = LIFE_STATE_DIR) {
   const path = join(state, "settings.json");
   if (!existsSync(path) || isAppState(state)) {
     return;
@@ -666,8 +669,8 @@ export async function migrateDecisionEventTags(
   return rewritten;
 }
 
-/** Every step of this release, on every start (`cli.ts`), before any command reads the settings or his memory. */
-export async function migrateSettings(
+/** Every step of this release, run only by the installed app at its start (`cli.ts` `app`, `windows/supervise.ts`), before any helper starts. */
+export async function runReleaseMigrations(
   state = LIFE_STATE_DIR,
   dir = OWNER_DATA_DIR
 ) {

@@ -33,7 +33,7 @@ export const CHANGE_DESIGN = sharedWrite({
     return { ...catalog };
   },
   says: [
-    'His token only: set a thread design basic or undo the last; more: `fetch("ask/change_design")`.',
+    "Set a thread design basic or undo the last.",
     "Set one of his thread's design basics, or undo the last change: `change`, as `read_design_catalog`'s `basics` name them; on his tap in his app, or his words (`said`, verbatim). Returns the catalog as kept.",
   ],
 });

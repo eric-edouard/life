@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
+import { SourceName } from "../core/names";
 import { readSettings, setSettings } from "../core/settings";
 import { openWritable } from "../core/sqlite";
 import type { Episode } from "../records/episode";
@@ -42,7 +43,12 @@ import { DECISIONS } from "./decisions/agent-question-lines";
 import { requestDecision } from "./decisions/agent-questions";
 import { extraUnitRefsOf, resolvedTargetOf } from "./deletion-targets";
 import { messageRefOf, NO_DELETIONS } from "./deletions";
-import { findRef, readsOnce, type SharedReads } from "./find-refs";
+import {
+  findRef,
+  isOpenableRef,
+  readsOnce,
+  type SharedReads,
+} from "./find-refs";
 import { reindex } from "./index-writer";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryFiles from "./memory-files";
@@ -121,6 +127,50 @@ test("each kind: a live ref is found, a dead one says why", async () => {
   expect(await found("payments-days:2026-11-01/2026-11-30")).toBe(
     "payments are off"
   );
+});
+
+// What `findRef` refuses for a ref's kind or source, before reading any record (`refusalOf`, `NOT_FETCHED`).
+const REFUSED =
+  /not fetched|not to fetch|no page ask|no read parts|no part "|only a person's|is off or holds no messages|message by its id|payments are off/;
+
+test("openable-matches-fetchable: every ref a card's link may name (`isOpenableRef`) is one `findRef` reads, never refuses", async () => {
+  // Every source on, a message ref of each; one ref of every other kind.
+  spyOn(sources, "enabledSources").mockReturnValue(sources.SOURCES);
+  const ids = [
+    ...SourceName.options.map((s) => `msg:${s}|x1`),
+    "chat:whatsapp|120@g.us",
+    "ask/decision",
+    "ask/nope",
+    "person:test-ana/now",
+    "person:test-ana/persona",
+    "project:garden/now",
+    MATTER,
+    "entry_eeeeeeeeeeee",
+    `${MATTER}/thread`,
+    OBS,
+    "unit_000000000001",
+    "ep_000000000001",
+    "file:a.pdf",
+    "payments-days:2026-11-01/2026-11-30",
+    "job-1:0@2026-10-14T10:00:00.000Z",
+    "c1",
+    ...["dec_000000000001", "ins_000000000001", "apt_000000000001"],
+  ];
+  // Each unit read, each step's key held by a matter (`entry_eeeeeeeeeeee` is, in `reads`' book).
+  const accepted = ids.filter((id) => isOpenableRef(id, () => true, true));
+  // Each refusing kind and source is left out, and some of each are kept.
+  expect(accepted).toContain("msg:whatsapp|x1");
+  expect(accepted).not.toContain("msg:phone|x1");
+  expect(accepted).not.toContain("c1");
+  for (const id of accepted) {
+    // biome-ignore lint/performance/noAwaitInLoops: one at a time, to name the one that drifted
+    const why = await found(id);
+    expect([id, why === true || !REFUSED.test(why)]).toEqual([id, true]);
+  }
+  for (const id of ids.filter((x) => !accepted.includes(x) && x !== "c1")) {
+    // biome-ignore lint/performance/noAwaitInLoops: one at a time, to name the one that drifted
+    expect([id, await found(id)]).toEqual([id, expect.stringMatching(REFUSED)]);
+  }
 });
 
 test("an observation by its index row, a unit, a file's line", async () => {

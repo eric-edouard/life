@@ -605,8 +605,9 @@ test("the send guard lets every tool of the door through", async () => {
 
 // Each tool declares the roles whose door lists it (`doorRoles`): the main session its acts on his words, the caretaker
 // and workers their own work; the caretaker alone reads a complaint, and fixes his memory and Life's code on one. Pinned
-// here, with what each role's door costs its agent to read, capped at its size on 8 Dec 2026, once the shared writes show
-// their whole text there (lowered as texts shrink): its longest description and all of them, in characters.
+// here, with what each role's door costs its agent to read (lowered as texts shrink): its longest description and all
+// of them, in characters, as his own Life shows them (9 Dec 2026): the main session's shared writes as short lines, the
+// caretaker's and workers' as their whole text (no reads beside their door, `isReadingAtDoor`).
 const ROLE_DOORS = {
   caretaker: {
     longest: 4358,
@@ -630,10 +631,10 @@ const ROLE_DOORS = {
       "set_wait",
       "write_notes",
     ],
-    total: 15_338,
+    total: 15_334,
   },
   main: {
-    longest: 4358,
+    longest: 1013,
     tools: [
       "change_appointment",
       "change_chat_marks",
@@ -656,8 +657,8 @@ const ROLE_DOORS = {
       "tell_agent",
       "tell_life",
     ],
-    // Settings' writes at its door since 9 Dec 2026 (`open_mac_step`, `revoke_paired_app`, `change_design` shared).
-    total: 21_921,
+    // The shared writes as their short lines, their tool pages beside the door (`readsServerOf`, #2652).
+    total: 8752,
   },
   worker: {
     longest: 4358,
@@ -678,7 +679,7 @@ const ROLE_DOORS = {
       "set_wait",
       "write_notes",
     ],
-    total: 11_147,
+    total: 11_143,
   },
 };
 

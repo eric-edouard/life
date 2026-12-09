@@ -15,6 +15,14 @@ export const isSecondLifeReading = () => isMeasuredCopy();
 /** Whether the door serves the connector's reads at all: his own Life, or a frozen copy measured (`isSecondLifeReading`). */
 export const isReadingThisLife = () => isOwnLife() || isSecondLifeReading();
 
+/**
+ * Whether a door's agent has the connector's reads beside it on every runtime (`hostReadsOf`, `pi-runtime.ts`), so a
+ * tool page it is pointed to opens: his main session's (`isMain`), or a frozen copy's agents, on a Life whose door
+ * serves them (`isReadingThisLife`).
+ */
+export const isReadingAtDoor = (isMain: boolean, isOwn = isOwnLife()) =>
+  (isOwn && isMain) || (!isOwn && isSecondLifeReading());
+
 /** Where agent `a`'s session reads the connector, with its door's key: beside its door, at `/reads/`. */
 export const connectorReadsOf = (a: Agent) => ({
   key: a.door.key,
@@ -27,6 +35,6 @@ export const connectorReadsOf = (a: Agent) => ({
  * of his own Life reads it too (`pi-runtime.ts`).
  */
 export const hostReadsOf = (a: Agent, isOwn: boolean) =>
-  a.isMainSession || (!isOwn && isSecondLifeReading())
+  isReadingAtDoor(a.isMainSession === true, isOwn)
     ? connectorReadsOf(a)
     : undefined;

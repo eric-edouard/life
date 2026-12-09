@@ -1,16 +1,15 @@
-import type { SourceName } from "../../core/names";
+import { SourceName } from "../../core/names";
 import type { Unresolved } from "../../records/observation";
 import type { Unit } from "../../records/unit";
 import { readTurnClip } from "../../sources/voice-server/voice-server-speakers";
 import { parseTurnRef } from "../../sources/voice-server/voice-turns";
 import { isCut, isGone } from "../deletions";
 import { plain } from "../doubts";
-import type { MatterStepNow } from "../matters/matter-steps";
 import { offerEndOf } from "../matters/matters";
 import { deletionsNow, readUnitsFor } from "../memory-files";
 import { locate, type SourceLine } from "../quote-check";
 import { OWNER } from "../read-truth";
-import { isMessageRefOf } from "../refs";
+import { parseRef } from "../refs";
 import { kindOf, sourceOf } from "../sources";
 import { holdsName, isFrozen, nameKey } from "../units";
 import type { People } from "../who";
@@ -138,43 +137,58 @@ export const saidOfLine = (
   to: titles.get(l.unit) ?? null,
 });
 
-/** Who said a quote, where and when, in words ("Mia, whatsapp, 7 Sep"), a part not known left out. */
-const whereOf = (
-  by: string | undefined,
-  channel: string | undefined,
-  day: string
-) => [by, channel, plain(day)].filter(Boolean).join(", ");
-
-/** A kept line as a card quotes it (`Quote`): its words, who said them, where and when, opening its unit. Pure. */
+/** Words of a kept line as a card quotes them: who said them, on which source, on which day, linked to its unit. Pure. */
 export const lineQuoteOf = (
-  l: SaidLine,
-  people: Pick<People, "nameOf">
+  text: string,
+  people: Pick<People, "nameOf">,
+  line: SaidLine
 ): Quote => ({
-  ref: l.unit,
-  text: l.quote,
-  where: whereOf(byOf(people, l.speaker), l.source.channel, l.date),
+  ref: line.unit,
+  text,
+  where: `${byOf(people, line.speaker)}, ${sourceOf(line.source.channel).label}, ${plain(line.date)}`,
 });
 
 /**
- * The words a step rests on as its card quotes them: its line, when Life read one (`lineQuoteOf`); else its own words
- * with its message's sender (`by`), its channel and day, opening that message. Pure.
+ * The words a step stands on as its card quotes them: with its kept line, who said it, on which source, on which day
+ * ("Nora, WhatsApp, 7 Sep") and the line's unit; else a message's source (its ref's, else the step's `channel`) and day
+ * ("Mail, 7 Dec"), or the day alone, and the step's own ref; a message step names its sender first (`by`: "Kit, WhatsApp,
+ * 7 Dec"). Pure.
  */
-export const stepQuoteOf = (
-  step: Pick<MatterStepNow, "by" | "channel" | "day" | "quote" | "ref">,
-  line: SaidLine | undefined,
-  people: Pick<People, "nameOf">
-): Quote =>
-  line
-    ? lineQuoteOf(line, people)
-    : {
-        ...(isMessageRefOf(step.ref) && { ref: step.ref }),
-        text: step.quote,
-        where: whereOf(
-          step.by && byOf(people, step.by),
-          step.channel,
-          step.day
-        ),
-      };
+export function stepQuoteOf(
+  step: {
+    /** A message step's sender, as its matter keeps it (`RawRef.by`). */
+    by?: string;
+    channel?: string;
+    day: string;
+    /** Whether a matter holds the step (`Quote.isHeld`). */
+    isHeld: boolean;
+    quote: string;
+    ref: string;
+  },
+  people: Pick<People, "nameOf">,
+  line?: SaidLine
+): Quote {
+  if (line) {
+    return lineQuoteOf(step.quote, people, line);
+  }
+  const ref = parseRef(step.ref);
+  const source =
+    "error" in ref || ref.kind !== "message"
+      ? SourceName.safeParse(step.channel).data
+      : ref.source;
+  return {
+    isHeld: step.isHeld,
+    ref: step.ref,
+    text: step.quote,
+    where: [
+      step.by && byOf(people, step.by),
+      source && sourceOf(source).label,
+      plain(step.day),
+    ]
+      .filter(Boolean)
+      .join(", "),
+  };
+}
 
 /** Words with no line of ours behind them (a step that is an episode's or a to-do item's): their day, nobody known. */
 export const saidOfQuote = (text: string, at: string | null): Said => ({

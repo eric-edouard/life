@@ -22,7 +22,7 @@ import { SCOPE } from "./auth";
 import { HEADERS, TOKENS, text } from "./http";
 
 // Life's sign-in for one owner, the only issuer of its tokens: the endpoints ChatGPT and Claude look for, under
-// `<origin>/auth`. An app is approved by a pairing code shown on the Mac (Life's menu, "Open Life on your phone"):
+// `<origin>/auth`. An app is approved by a pairing code Life shows (Life's menu, "Pair an app"):
 // whoever holds the Mac approves. PKCE is required, an authorization code serves once, a refresh token is replaced each
 // time it is used (and works one more time within a minute, for an answer that never arrived), and every token is for this one resource and owner.
 // The state also holds the endpoint ids of the phones that proved a pairing code on the Mac link (`provePairing`): those
@@ -447,7 +447,7 @@ function approvalPage(
     .join("");
   const back = new URL(data.redirect_uri).host;
   return page(
-    `<h1>Connect ${escapeHtml(client.name)} to Life?</h1><p>It will read your memory, and it goes back to <span class="host">${escapeHtml(back)}</span>. Type the pairing code your Mac shows (Life's menu, Open Life on your phone), only if you started this.</p>${isRetry ? '<p class="bad">That code did not match, or it expired.</p>' : ""}<form method="post">${hidden}<input name="pairing" autocomplete="one-time-code" autofocus> <button>Connect</button></form>`
+    `<h1>Connect ${escapeHtml(client.name)} to Life?</h1><p>It will read your memory, and it goes back to <span class="host">${escapeHtml(back)}</span>. Type the pairing code Life shows (Pair an app, in Life's menu), only if you started this.</p>${isRetry ? '<p class="bad">That code did not match, or it expired.</p>' : ""}<form method="post">${hidden}<input name="pairing" autocomplete="one-time-code" autofocus> <button>Connect</button></form>`
   );
 }
 
@@ -563,12 +563,20 @@ export function createIssuer(
       redirect: a.data.redirect_uri,
     });
     const back = new URL(a.data.redirect_uri);
+    // Answer `http://localhost` on `127.0.0.1` (RFC 8252 §8.3): HSTS cached for `localhost` applies across ports and
+    // upgrades callbacks to `https://`, while `/token` still matches the stored `a.data.redirect_uri` verbatim.
+    if (back.protocol === "http:" && back.hostname === "localhost") {
+      back.hostname = "127.0.0.1";
+    }
     back.searchParams.set("code", code);
     back.searchParams.set("iss", issuer);
     if (a.data.state) {
       back.searchParams.set("state", a.data.state);
     }
-    return Response.redirect(back.toString(), 302);
+    return new Response(null, {
+      headers: { ...HEADERS, location: back.toString() },
+      status: 302,
+    });
   }
 
   async function token(req: Request) {

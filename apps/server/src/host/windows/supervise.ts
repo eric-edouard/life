@@ -1,10 +1,12 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "../../core/clock";
+import { IS_COMPILED_HELPER } from "../../core/paths";
 import { APP_MACHINE_DIR, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
 import { rereadSettings, settings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
 import { integrationsNow } from "../integrations";
+import { runReleaseMigrations } from "../migrate";
 import { NIGHTLY_EVERY_MINUTES, RESTART_AFTER_SECONDS } from "../supervised";
 import { readVoiceServerFingerprint } from "../voice";
 import {
@@ -337,6 +339,10 @@ export async function superviseCommand(): Promise<number> {
     return 0;
   }
   // Never before the check above: a second start would overwrite the files the running tray reads.
+  // In the installed Windows app, run this release's migrations under memory's lock before starting any helper.
+  if (IS_COMPILED_HELPER) {
+    await runReleaseMigrations();
+  }
   writeTrayFiles();
   mkdirSync(APP_MACHINE_DIR, { recursive: true });
   // Life starts at login unless his `openAtLogin` is off: its own path, rewritten every start (an update moves it).

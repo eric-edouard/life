@@ -555,8 +555,8 @@ function synthesizeStep(
   const at = source?.at ?? m.at;
   return {
     at,
-    ...(source?.by && { by: source.by }),
-    ...(source?.channel && { channel: source.channel }),
+    by: source?.by,
+    channel: source?.channel,
     day: localDate(at),
     ending: stepEndingFromMatter(m, step),
     kind,

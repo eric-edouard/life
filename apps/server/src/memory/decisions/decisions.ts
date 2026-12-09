@@ -48,7 +48,7 @@ import { needsShownOf } from "../needs";
 import { withNetworkIdentities } from "../network-identity";
 import { inboxOrderOf, type OpeningPart, openingPartOf } from "../opening-part";
 import { rankContextOf, rankedMattersOf } from "../read-open-items";
-import { isMessageRefOf, shownCardOf } from "../refs";
+import { shownCardOf } from "../refs";
 import {
   samePersonAsksOf,
   samePersonPairOf,
@@ -67,7 +67,7 @@ import {
   yourMoveDecisionsOf,
   yourMoveStepsOf,
 } from "../your-move";
-import { dayNow } from "../zones";
+import { dayNow, localDate } from "../zones";
 import { agentQuestionCheckOf } from "./agent-question-card";
 import { type AgentQuestion, DECISIONS } from "./agent-question-lines";
 import { isHiddenByDeletion } from "./agent-question-state";
@@ -182,7 +182,17 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
           },
           day: closingSource?.at ?? m.at,
           matter: m.id,
-          quote: { text: quote, where: closingSource?.channel },
+          quote: stepQuoteOf(
+            {
+              by: closingSource?.by,
+              channel: closingSource?.channel,
+              day: localDate(closingSource?.at ?? m.at),
+              isHeld: true,
+              quote,
+              ref: closingRef,
+            },
+            c.people
+          ),
         },
       ];
     }),
@@ -258,7 +268,11 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
                 title: `${LIFE_DECISIONS["new matter"].title}: ${v.name}`,
               },
               day: first.day,
-              quote: stepQuoteOf(first, firstLine, c.people),
+              quote: stepQuoteOf(
+                { ...first, isHeld: true },
+                c.people,
+                firstLine
+              ),
             },
           ]
         : [];
@@ -356,7 +370,7 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
           },
           lines,
           [],
-          held ? lineQuoteOf(held, c.people) : null
+          held ? lineQuoteOf(held.quote, people, held) : null
         );
       }
     );
@@ -396,7 +410,7 @@ export const decisionsOf = (inputs: DecisionInputs): Decision[] => {
       .map(({ basis, check, day, matter: pick, quote, matterRank }) => {
         const context = withQuoteOf(
           check.context,
-          (ref) => inputs.where.has(ref) || isMessageRefOf(ref),
+          (id) => inputs.where.has(id),
           quote
         );
         const card = {

@@ -3,8 +3,8 @@ import type { Tool } from "@modelcontextprotocol/server";
 import { setSettings, settings } from "../../core/settings";
 import { askPageOf } from "../../memory/decisions/decision-request";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
-import { buildServer } from "./mcp";
-import { toolPageOf } from "./mcp-tool";
+import { buildServer, CONNECTOR_TOOLS } from "./mcp";
+import { saysOf } from "./mcp-tool";
 import { peopleAndOrganizationsPage } from "./tools/memory-read-tools";
 
 test("read_people_and_organizations' page tells only of the parts whose add-on is on", () => {
@@ -32,33 +32,45 @@ test("read_people_and_organizations' page tells only of the parts whose add-on i
   }
 });
 
-test("each tool's description stays within 600 characters, all within 15,200, and `fetch` opens a tool's page exactly when its description names it", async () => {
+test("each tool's description stays within 600 characters, all within 15,400, and `fetch` opens the tool page of each tool that has one", async () => {
   const bearer = await token();
   const { json } = await rpc(bearer, "tools/list");
   const tools: Tool[] = json.result.tools;
   const said = tools.map((t) => t.description ?? "");
   expect(Math.max(...said.map((d) => d.length))).toBeLessThanOrEqual(600);
-  // 15,200 since Settings' three writes (`open_mac_step`, `revoke_paired_app`, `change_design`, 9 Dec 2026), each one line.
-  expect(said.join("").length).toBeLessThanOrEqual(15_200);
+  // 15,400 since Messaging's tools (`read_chat_list` to `act_in_chat`, 9 Dec 2026), each one short line.
+  expect(said.join("").length).toBeLessThanOrEqual(15_400);
   for (const id of new Set(said.join(" ").match(/ask\/(card|options)/g))) {
     expect(askPageOf(id), id).toBeTruthy();
   }
-  const opened = await Promise.all(
-    tools.map(async (t) => {
+  const paged = CONNECTOR_TOOLS.filter((t) => saysOf(t.says)[1]);
+  expect(paged.length).toBeGreaterThan(15);
+  const missed = await Promise.all(
+    paged.map(async (t) => {
       const { json: r } = await rpc(bearer, "tools/call", {
         arguments: { id: `ask/${t.name}` },
         name: "fetch",
       });
-      return !r.result.content[0].text.includes("no page ask/");
+      return r.result.content[0].text.includes("no page ask/") ? [t.name] : [];
     })
   );
-  const named = tools.map(
-    (t, i) => said[i]?.includes(`ask/${t.name}`) ?? false
-  );
-  expect(opened).toEqual(named);
-  expect(named.filter(Boolean).length).toBeGreaterThan(15);
+  expect(missed.flat()).toEqual([]);
   // A reads-only server holds only its reads' pages.
   const reads = buildServer("reads");
-  expect(toolPageOf(reads, "ask/read_inbox")).toBeTruthy();
-  expect(toolPageOf(reads, "ask/correct_memory")).toBeUndefined();
+  expect(reads.pages.get("read_inbox")).toBeTruthy();
+  expect(reads.pages.get("correct_memory")).toBeUndefined();
+});
+
+test("a tool's short line names no field its tool page leaves out: a field renamed in one fails here", () => {
+  const drift = CONNECTOR_TOOLS.flatMap((t) => {
+    const [line, page] = saysOf(t.says);
+    const fields = Object.keys(t.input.shape);
+    return page
+      ? [...line.matchAll(/`(\w+)`/g)]
+          .map((m) => m[1] ?? "")
+          .filter((w) => fields.includes(w) && !page.includes(w))
+          .map((w) => `${t.name}: ${w}`)
+      : [];
+  });
+  expect(drift).toEqual([]);
 });

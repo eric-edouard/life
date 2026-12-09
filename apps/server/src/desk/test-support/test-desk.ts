@@ -434,21 +434,16 @@ export async function askedOf(
   return { answer: await answer, lines, ref };
 }
 
-/** On desk `t`, agent `id` calls door tool `name` with `args`; the call's response text. */
-export async function callDoorOf(
-  t: ReturnType<typeof setup>,
+/** On `desk`, agent `id` sends one MCP request (`rpc`, its method and params) to its door's `path`; the response text. */
+async function doorRpcOf(
+  desk: Desk,
+  path: "mcp" | "reads",
   id: string,
-  name: string,
-  args: unknown
+  rpc: { method: string; params?: object }
 ) {
-  const res = await doorFetch(t.desk)(
-    new Request(`http://127.0.0.1/mcp/${id}`, {
-      body: JSON.stringify({
-        id: 1,
-        jsonrpc: "2.0",
-        method: "tools/call",
-        params: { arguments: args, name },
-      }),
+  const res = await doorFetch(desk)(
+    new Request(`http://127.0.0.1/${path}/${id}`, {
+      body: JSON.stringify({ id: 1, jsonrpc: "2.0", ...rpc }),
       headers: {
         accept: "application/json, text/event-stream",
         authorization: `Bearer ${doorOf(id).key}`,
@@ -460,28 +455,44 @@ export async function callDoorOf(
   return await res.text();
 }
 
-/** What agent `id`'s door lists (`tools/list`): the tools of its role, each as a client reads it. */
-export async function doorToolsOf(desk: Desk, id: string) {
-  const res = await doorFetch(desk)(
-    new Request(`http://127.0.0.1/mcp/${id}`, {
-      body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "tools/list" }),
-      headers: {
-        accept: "application/json, text/event-stream",
-        authorization: `Bearer ${doorOf(id).key}`,
-        "content-type": "application/json",
-      },
-      method: "POST",
+/** The result of an MCP response's `data:` line. */
+const resultOf = (text: string) =>
+  JSON.parse(
+    text
+      .split("\n")
+      .find((l) => l.startsWith("data:"))
+      ?.slice(5) ?? "{}"
+  ).result;
+
+/** On desk `t`, agent `id` calls door tool `name` with `args`; the call's response text. */
+export const callDoorOf = (
+  t: ReturnType<typeof setup>,
+  id: string,
+  name: string,
+  args: unknown
+) =>
+  doorRpcOf(t.desk, "mcp", id, {
+    method: "tools/call",
+    params: { arguments: args, name },
+  });
+
+/** What agent `id`'s `fetch(ref)` answers on the reads beside its door (`/reads/<agt_…>`). */
+export const fetchAtReadsOf = async (desk: Desk, id: string, ref: string) =>
+  resultOf(
+    await doorRpcOf(desk, "reads", id, {
+      method: "tools/call",
+      params: { arguments: { id: ref }, name: "fetch" },
     })
-  );
-  const data = (await res.text())
-    .split("\n")
-    .find((l) => l.startsWith("data:"));
-  return JSON.parse(data?.slice(5) ?? "{}").result.tools as {
+  ).content[0].text as string;
+
+/** What agent `id`'s door lists (`tools/list`): the tools of its role, each as a client reads it. */
+export const doorToolsOf = async (desk: Desk, id: string) =>
+  resultOf(await doorRpcOf(desk, "mcp", id, { method: "tools/list" }))
+    .tools as {
     annotations: { readOnlyHint: boolean };
     description: string;
     name: string;
   }[];
-}
 
 /** A reply as the phone gets it: its Markdown, no acts or refs unless given. */
 export const reply = (text: string, more: Record<string, unknown> = {}) => ({

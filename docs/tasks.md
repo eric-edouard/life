@@ -254,7 +254,7 @@ each once read, with the observations citing it ("Told Life").
 
 `apps/server/src/host/http/mcp.ts`, its tools one file per family in `host/http/tools/`, served at `/mcp` for Claude and ChatGPT. It reads, forwards the owner's explicit corrections and fact-check answers, appends his words (`tell_life`), changes his directory in `truth/` by his words (`change_directory_entry`), keeps his instructions (`record_instruction`), deletes what he says from his memory (`delete_from_memory`) and acts
 only on the owner's explicit request (in the chat, or through an agent's `change_todo_item`) or on the auto-add
-permission. Each tool's description says what it is for, within 600 characters (all within 15,000: `mcp-descriptions.test.ts`), and names its page (`fetch("ask/<tool>")`, `toolPageOf`) for its whole answer; the rules every tool shares are said once, in the server's instructions.
+permission. Each tool's description says what it is for, within 600 characters (all within 15,400: `mcp-descriptions.test.ts`); `tool()` opens it with "His token only." for a tool his token alone may call and ends it with its tool page (`fetch("ask/<tool>")`) when it has one, so each fact is written once; the rules every tool shares are said once, in the server's instructions.
 
 - **Tools:** read-only: `read_new_events` (Events, below); `read_open_todo_items`, read from Reminders; the status reads
   `read_life_status`, `read_processing_runs`, `read_memory_changes`, `read_observation`, see `docs/status-reads.md`; `read_inbox` (what waits on his word, from host's `openDecisionsNow`: every open ask in one shape (his agents' decisions, who a voice or a person is, whether a step is done), what blocks first, `limit` cards (default 50) from the first or `after` a card's ref (or, with a push's `pushId`, just that card, none once answered), with counts by group and `now` (those in the `now` part), each decision's `openingPart`, and its read version (`ifNot` it: only `{version, unchanged: true}` while nothing changed; `read_matters` too, which never waits on the embedder for icons); a voice that the voice server asks him to name is among them (`voice`, answered through `answer_decision` and forwarded to the voice server); a new matter's check is also on `read_matter`'s `decisions`) and the memory reads. Writes: `correct_memory` (a memory correction, the voice server
@@ -310,7 +310,7 @@ permission. Each tool's description says what it is for, within 600 characters (
   tool, for a client that can't send `events/poll` (a Claude app's mod, ChatGPT).
 - **Auth:** every request needs a JWT for this resource with `life:read`, from Life's own issuer, the only one
   (`apps/server/src/host/http/oauth.ts`, at `<origin>/auth`: an app is approved with a pairing code
-  from Life's menu, "Open Life on your phone"; PKCE, one-use codes, refresh tokens replaced on use and kept 90 days (a used one serves one more time within a minute, for an answer that never arrived), its key in
+  from Life's menu, "Pair an app"; PKCE, one-use codes, refresh tokens replaced on use and kept 90 days (a used one serves one more time within a minute, for an answer that never arrived), its key in
   `LIFE_STATE_DIR/oauth`), checked by `ownerTokens` (`apps/server/src/host/http/auth.ts`).
 - **Logging:** a refused token (not a missing one, never its body), the SDK's own rejections (`onerror`) and invalid
   arguments (`tool()` validates them itself) are logged as `mcp.call` with `error`. Nothing reads a response back.
