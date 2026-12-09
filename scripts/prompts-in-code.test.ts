@@ -47,6 +47,7 @@ const STILL_IN_CODE: Record<string, number> = {
   "apps/server/src/host/http/tools/life-status-tools.ts": 2,
   "apps/server/src/host/http/tools/matter-tools.ts": 2,
   "apps/server/src/host/http/tools/memory-read-tools.ts": 1,
+  "apps/server/src/host/http/tools/setting-tools.ts": 2,
   "apps/server/src/memory/decisions/decision-request.ts": 6,
   "apps/server/src/memory/needs.ts": 4,
   "apps/server/src/models/prompt-parts.ts": 1,

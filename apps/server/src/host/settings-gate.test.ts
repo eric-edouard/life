@@ -145,7 +145,7 @@ test("the settings read gives every setting with its words, value and default, b
   expectWire("read_settings", await readSettingsView());
 });
 
-test("a setting whose value is one of several shapes takes each (the to-do list's Google account); a url or a date is drawn as text or a date", async () => {
+test("settings-union-value-takes-each-shape: a setting whose value is one of several shapes takes each (the to-do list's Google account); a url or a date is drawn as text or a date", async () => {
   await set("todoList", { account: "ada@example.com", backend: "google" });
   expect(readSettings().todoList).toEqual({
     account: "ada@example.com",
