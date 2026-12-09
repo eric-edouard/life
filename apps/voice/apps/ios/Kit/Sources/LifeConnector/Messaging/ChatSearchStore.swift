@@ -51,6 +51,12 @@ public final class ChatSearchStore {
         await search(query)
     }
 
+    /// The words searched again once Life answers, when their search found it out of reach: never left blank.
+    func searchIfUnreached() async {
+        guard !query.isEmpty, read.isUnreachable else { return }
+        await again()
+    }
+
     /// The hits before the oldest shown, asked when the end comes near; once per cursor.
     public func readEarlier() async {
         guard !isReadingEarlier, let cursor = earlier else { return }
