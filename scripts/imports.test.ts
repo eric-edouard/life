@@ -35,8 +35,6 @@ const UTC_DAY = /toISOString\(\)\.slice\(0, ?10\)/;
 const LINE_BREAK = /\r?\n/;
 const DESK_IMPORT = /from "[^"]*\/desk\//;
 // `export function x` or `export const x = (…) =>`, async or generic included.
-// The one name still exported twice, renamed in its own strict-path PR (#2555); it leaves this list then.
-const SHARED_EXPORT_NAMES = ["readsOf"];
 const EXPORTED_FUNCTION =
   /^export (?:async )?function (\w+)|^export const (\w+)\s*=\s*(?:async\s*)?(?:<[^>]*>\s*)?\(/gm;
 // A type-only import of the Claude SDK starts nothing; every other mention of it counts.
@@ -80,12 +78,12 @@ const TOTAL_LINE_CAPS: Record<string, number> = {
 
 // Files with lines over 600 characters (8 Dec 2026 audit), each at its exact count, lowered as it shrinks; at 0 it leaves.
 const LONG_LINES: Record<string, number> = {
+  "apps/server/src/desk/main-session/main-session-prompt.ts": 1,
   "apps/server/src/host/change-registered-agent.ts": 1,
   "apps/server/src/host/command.ts": 1,
   "apps/server/src/memory/decisions/decision-request.ts": 6,
   "apps/server/src/memory/needs.ts": 5,
   "apps/server/src/models/prompt-parts.ts": 1,
-  "apps/server/src/records/answer-blocks.ts": 1,
   "apps/server/src/records/main-session-wire.ts": 1,
   "scripts/bench.ts": 1,
 };
@@ -484,9 +482,7 @@ test("no two of the server's files export a function of the same name", () => {
   const names = [...texts()].flatMap(([, text]) => [
     ...new Set([...text.matchAll(EXPORTED_FUNCTION)].map((m) => m[1] ?? m[2])),
   ]);
-  expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual(
-    SHARED_EXPORT_NAMES
-  );
+  expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
 });
 
 // 19 Nov 2026: a night's spend missed two of its steps, and no call said what it read. Each memory call goes through

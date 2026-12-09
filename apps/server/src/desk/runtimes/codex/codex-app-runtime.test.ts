@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RULES_HEADING } from "../../../core/names";
 import { CODEX_HOME } from "../../../models/providers/codex";
-import { readsOf } from "../connector-reads";
+import { connectorReadsOf } from "../connector-reads";
 import { type Agent, READS_SERVER, type Update } from "../contract";
 import { doorOf } from "../door-keys";
 import { CODEX_GUARD_KEY, readCodexBlock } from "../host-sessions";
@@ -244,7 +244,7 @@ test("the server's spec and a thread's params configure own Life vs second Life 
         .mcp_servers[READS_SERVER]
     ).toEqual({
       http_headers: { Authorization: `Bearer ${agent.door.key}` },
-      url: readsOf(agent).url,
+      url: connectorReadsOf(agent).url,
     });
   } finally {
     if (wasNow === undefined) {

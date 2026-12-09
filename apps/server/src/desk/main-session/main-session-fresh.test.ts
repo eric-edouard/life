@@ -1,6 +1,7 @@
-import { afterAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { setSettings } from "../../core/settings";
+import { KEEP_WARM_MS } from "../runtimes/session-runtime";
 import { askedOf, setup, type TestDesk } from "../test-support/test-desk";
 import {
   askMainSession,
@@ -100,6 +101,25 @@ test("a big main session quiet 10 minutes is compacted in the background, and hi
   const resumed = await next("Where were we?")();
   expect(resumed?.ref).toBe(first.ref);
   expect(resumed?.message).not.toContain("Your last exchanges with him");
+});
+
+test("main-session-compaction-closes-his-warm-session: his presence warms it, and no compaction closes it while it stays warm", async () => {
+  const first = await asked("Hello", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Hi." })
+  );
+  lastTurn(80_000, 11);
+  await keepMainSession(t.desk);
+  expect(t.fake.kept).toEqual([first.ref]);
+  compactMainSession(t.desk);
+  expect(t.fake.compacted).toEqual([]);
+  // Warm no longer: compacted as any big, quiet session.
+  try {
+    setSystemTime(clock().getTime() + KEEP_WARM_MS);
+    compactMainSession(t.desk);
+  } finally {
+    setSystemTime();
+  }
+  expect(t.fake.compacted).toEqual([first.ref]);
 });
 
 test("an ask during a compaction never waits on it: the compaction is stopped and a fresh session answers; a failed one falls back to the fresh rule", async () => {

@@ -72,13 +72,14 @@ export const EVERY = { poll: 30 * SECOND, settle: 250, tick: 5 * SECOND };
 /**
  * The desk's ticks (a trigger, `onFileChange`): one when a write to one of its inputs settles (his answer, an ask, a
  * correction…, by any process), one every 5 s anyway (the fallback, counting what the trigger missed), one at start;
- * never two at once. `isPollDue` once 30 s passed since the last poll tick, whatever woke it (monotonic time). Returns
- * its stop.
+ * never two at once. `isPollDue` once 30 s passed since the last poll tick, whatever woke it (monotonic time, `now`).
+ * Returns its stop.
  */
 export function tickOnWrites(
   tickOnce: (isPollDue: boolean) => Promise<void>,
   every = EVERY,
-  dir = MEMORY
+  dir = MEMORY,
+  now = () => performance.now()
 ) {
   let lastPoll = Number.NEGATIVE_INFINITY;
   return onFileChange({
@@ -88,10 +89,10 @@ export function tickOnWrites(
     job: "desk",
     named: (n) => DESK_INPUTS.has(n),
     run: () => {
-      const now = performance.now();
-      const isPollDue = now - lastPoll >= every.poll;
+      const at = now();
+      const isPollDue = at - lastPoll >= every.poll;
       if (isPollDue) {
-        lastPoll = now;
+        lastPoll = at;
       }
       return tickOnce(isPollDue);
     },
