@@ -172,7 +172,7 @@ struct MessageRow: View {
             .onChange(of: message.reactions) {
                 if reacting == .removing(isSent: true) || isSentAdding { reacting = nil }
             }
-            if let words = translatable, isTranslated {
+            if !isMine, let words = translatable, isTranslated {
                 MessageTranslation(
                     text: words, languages: life.messaging.list.read.value?.owner?.languages,
                     translateInto: life.messaging.list.read.value?.owner?.translateInto,
