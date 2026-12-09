@@ -1,3 +1,4 @@
+import { lastActiveWorkerOnMatter } from "../../desk-store/agent-reads";
 import {
   type AssignmentRow,
   assignmentOf,
@@ -60,7 +61,9 @@ function resolveGivenHome(
   const own = mine.find((m) => isOwnAssignmentOf(db, m.a))?.a;
   const isTakenBy = (w: MatterView) =>
     !isMovedAwayOf(db, s.agent_id, (a) => ofAssignment(a)?.id === w.id) &&
-    agentForMatterOf(standingAgents(db), truth)(w) === s.agent_id;
+    agentForMatterOf(standingAgents(db), truth, (id) =>
+      lastActiveWorkerOnMatter(db, id)
+    )(w) === s.agent_id;
   const home =
     held?.a ??
     (v && s === own && isTakenBy(v) ? own : undefined) ??

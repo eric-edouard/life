@@ -58,7 +58,7 @@ export const RegisteredAgentChange = AgentChange.omit({
     .min(1)
     .max(8000)
     .describe(
-      "His own words, verbatim: a start's are its brief, and on a matter its goal (at most 200 characters)"
+      "His own words, verbatim: a start's are its brief, and on a matter without an owner goal its goal (at most 200 characters)"
     ),
   step: z
     .string()
@@ -103,24 +103,25 @@ async function withSubject({
   return { change, matter };
 }
 
-/** A matter start's words become his goal for it (his `matter-direction`, pinned to its steps), unless they already are. */
+/** A matter start's words become his goal for it (his `matter-direction`, pinned to its steps) unless he already set one, so a later follow-up start never overwrites his existing goal. */
 async function saveGoal(
   matter: Awaited<ReturnType<typeof matterNamed>>,
   said: string
 ) {
+  if (matter.goal?.by === "owner") {
+    return;
+  }
   if (!GoalText.safeParse(said).success) {
     throw new Error(
       "Not done: on a matter, `said` is its goal too: at most 200 characters."
     );
   }
-  if (!(matter.goal?.by === "owner" && matter.goal.text === said)) {
-    await recordCorrection({
-      goal: said,
-      kind: "matter-direction",
-      matter: matter.id,
-      steps: matter.refs,
-    });
-  }
+  await recordCorrection({
+    goal: said,
+    kind: "matter-direction",
+    matter: matter.id,
+    steps: matter.refs,
+  });
 }
 
 /** What the connector reports for a start, in order: the desk's three facts (a matter start's `goal_saved` comes before them). */
@@ -279,8 +280,9 @@ async function waitForChange(
 /**
  * Records his word as an ask of the desk, then reports what the desk did with it (JSON): a start's stages, each as its
  * fact is written (`report`), then `started`, `not_started` or `unconfirmed`; another change `done`, `unconfirmed`, or
- * refused (a throw). A start on a matter first saves his words as its goal (`goal_saved`): the one place a start's goal
- * is written. Each call is a new ask: a repeated start for a matter its agent already holds answers with that agent.
+ * refused (a throw). A start on a matter with no owner goal yet saves his words as its goal (`goal_saved`, leaving an
+ * existing owner goal untouched): the one place a start's goal is written. Each call is a new ask: a repeated start for
+ * a matter its agent already holds answers with that agent.
  * `askLifeRef`: his words came through Ask Life (the main session's door), the ask's ref (`askLifeRefOf`).
  */
 export async function changeRegisteredAgent(

@@ -310,11 +310,14 @@ test("the contract: his own Life's agent is told the Mac is its own; a second Li
   expect(own).toContain("this Mac is yours");
   expect(own).toContain("1Password");
   expect(own).toContain("Reaching Test");
+  // Regression case quote-autonomy-parity-2026-12-09: full local autonomy is the default on his own Life only.
+  expect(own).toContain("never the chore");
   for (const text of [second]) {
     expect(text).toContain("You have your door's tools only.");
     expect(text).not.toContain("this Mac is yours");
     expect(text).not.toContain("1Password");
     expect(text).not.toContain("Reaching Test");
+    expect(text).not.toContain("never the chore");
   }
   process.env.LIFE_NOW = "2026-03-01T09:30:00.000Z";
   try {
