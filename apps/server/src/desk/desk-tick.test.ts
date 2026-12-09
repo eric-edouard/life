@@ -3,8 +3,10 @@ import { appendFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { MIN } from "../core/clock";
+import { logEvents, logFileOf } from "../core/log";
+import { crashCard, TICK_STEP } from "../host/status/crash-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import { tickOnWrites } from "./desk-tick";
+import { runSteps, tickOnWrites } from "./desk-tick";
 
 // Regression case: desk-ticks-on-his-answer. His answer started its turn only at the clock's next tick (p50 4 s).
 
@@ -73,4 +75,54 @@ test("the messages' poll is due by time since the last poll, whatever woke the t
   expect(ticks.slice(0, 2)).toEqual([true, false]);
   expect(ticks.slice(2, before)).not.toContain(true);
   expect(ticks.at(-1)).toBe(true);
+});
+
+test("desk-tick-step-throws: a step that throws is logged once and the rest still run; a failing guard runs nothing after it", async () => {
+  const errors = () =>
+    logEvents<{ at: string; kind: string; step: string }>(
+      logFileOf(new Date().toISOString()),
+      "run.error"
+    ).filter((e) => e.step === `${TICK_STEP}test_boom`);
+  const store: { isBusy: boolean } = { isBusy: true };
+  const ran: string[] = [];
+  const steps = [
+    [
+      "test_boom",
+      () => {
+        if (store.isBusy) {
+          throw new Error("the store is busy");
+        }
+      },
+    ],
+    ["test_last", () => ran.push("last")],
+  ] as const;
+  await runSteps(steps);
+  await runSteps(steps);
+  // Once per failure, not every 5 s; the crash card shows it.
+  expect(ran).toEqual(["last", "last"]);
+  expect(errors()).toHaveLength(1);
+  expect(crashCard(errors(), Date.now()).tone).toBe("warn");
+  store.isBusy = false;
+  await runSteps(steps);
+  expect(
+    logEvents<{ step: string }>(
+      logFileOf(new Date().toISOString()),
+      "desk.step_recovered"
+    ).map((e) => e.step)
+  ).toContain(`${TICK_STEP}test_boom`);
+  // His Stop (`applyAgentChanges`) failing wakes no agent he may have stopped: the tick ends there.
+  const woken: string[] = [];
+  await expect(
+    runSteps([
+      [
+        "test_agent_changes",
+        () => {
+          throw new Error("no store");
+        },
+        true,
+      ],
+      ["test_wake_due", () => woken.push("wake")],
+    ])
+  ).rejects.toThrow("no store");
+  expect(woken).toEqual([]);
 });
