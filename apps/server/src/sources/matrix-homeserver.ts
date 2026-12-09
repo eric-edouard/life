@@ -221,7 +221,7 @@ function featuresIn(hs: Database, room: string) {
 
 /**
  * What a room takes now (`chatTakesOf`) from one read of the homeserver: its features, and whether his account joined it
- * (`local_current_membership`), which his typing and read receipts need. Synchronous, one database open per call: a
+ * (`local_current_membership`), which his typing and read receipts need. Synchronous, over the kept-open store: a
  * send path's `takes` is read per chat row.
  */
 export function roomTakesOf(room: string, synapse = SYNAPSE) {
