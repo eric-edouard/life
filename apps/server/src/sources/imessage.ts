@@ -8,6 +8,7 @@ import type { SourceEvent } from "../records/source";
 import { handleKey, readContacts } from "./contacts";
 import type { Holding, MessageAt, Newest, NewRow, Picture } from "./contract";
 import { sourceFile } from "./contract";
+import type { ChatOpenFacts } from "./networks";
 
 // iMessage and SMS from the Mac's Messages database, opened read-only. Never written.
 
@@ -103,6 +104,21 @@ export const imessageLinkOf = (handle: string) => {
   // Only a number loses its spacing: an address keeps its dots.
   const h = handle.includes("@") ? handle : handle.replace(SPACING, "");
   return HANDLE.test(h) || NUMBER.test(h) ? `sms:${h}` : undefined;
+};
+
+/** A chat open link (glossary): a 1:1 by its handle, a group by its members' handles; none when one can't be linked. */
+export const imessageOpenOf = ({
+  chat,
+  handles,
+  isGroup,
+}: Pick<ChatOpenFacts, "chat" | "handles" | "isGroup">) => {
+  if (!isGroup) {
+    return imessageLinkOf(handles[0] ?? chat);
+  }
+  const links = handles.map(imessageLinkOf);
+  return links.length > 0 && links.every(Boolean)
+    ? `sms:/open?addresses=${links.map((l) => l?.slice("sms:".length)).join(",")}`
+    : undefined;
 };
 
 /** `names`: his Contacts, which name a 1:1 chat that has no name of its own (Messages keeps only the number). */

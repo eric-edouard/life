@@ -1,3 +1,4 @@
+import { clock } from "../core/clock";
 import { redact } from "../core/redact";
 import type { Descriptor } from "../sources/contract";
 import { findRef, type Hit, readsOnce } from "./find-refs";
@@ -44,15 +45,9 @@ export async function openById(
       "(a read part takes no fromTurn and no limit: it is one bounded piece; its next reads are at its end)",
     ]);
   }
-  if (ref.kind === "person" && ref.read.subject.startsWith("person:")) {
-    const { subject, ...o } = ref.read;
-    return readPerson(subject.slice("person:".length), { ...o, byId: true });
-  }
-  if (ref.kind === "chat") {
-    return await chatOpenedOf(ref);
-  }
-  if (ref.kind === "matter" && ref.thread) {
-    return readMatterThread(ref.thread.matter, ref.thread.before);
+  const own = ownReadOf(ref, readPerson);
+  if (own) {
+    return own;
   }
   // A conversation, unit or turn is looked up and shown by its own reader (`fetchOf`, over `findUnit` and `findTurn`).
   if (isRecording) {
@@ -67,6 +62,20 @@ export async function openById(
     return asData([`(${found.why})`]);
   }
   return shownOf(found, () => fetchOf(id, from, limit));
+}
+
+/** A ref its own reader opens with no lookup: a person's read part, a chat, a matter's thread. */
+function ownReadOf(ref: Ref, readPerson: Parameters<typeof openById>[3]) {
+  if (ref.kind === "person" && ref.read.subject.startsWith("person:")) {
+    const { subject, ...o } = ref.read;
+    return readPerson(subject.slice("person:".length), { ...o, byId: true });
+  }
+  if (ref.kind === "chat") {
+    return chatOpenedOf(ref);
+  }
+  if (ref.kind === "matter" && ref.thread) {
+    return readMatterThread(ref.thread.matter, ref.thread.before);
+  }
 }
 
 /** A hit as `fetch` shows it: a person's, a conversation's, a unit's or a turn's opened before, by its reader. */
@@ -140,7 +149,7 @@ export async function chatOpenedOf(
   const m = source?.messaging;
   const key = m?.readChatKeyOf()(ref.chat) ?? ref.chat;
   const summary = m
-    ?.chatList(new Date(), undefined, { chats: [key] })
+    ?.chatList(clock(), undefined, { chats: [key] })
     .find((c) => c.chat === key);
   if (!(source && table && summary)) {
     return asData([`(No such chat: ${ref.id})`]);

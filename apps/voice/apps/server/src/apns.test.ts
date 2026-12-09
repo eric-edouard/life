@@ -339,7 +339,11 @@ test("every kind's push: the words, the category, and no id or word of ours besi
   });
   // A quick suggestion: its own category, so the phone writes the draft's words.
   expect(
-    payload({ kind: "chat.suggestions_ready", level: "active", pushId: PUSH_ID })
+    payload({
+      kind: "chat.suggestions_ready",
+      level: "active",
+      pushId: PUSH_ID,
+    })
   ).toEqual({
     aps: {
       alert: { body: "A draft is ready", title: "Life" },

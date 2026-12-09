@@ -1,5 +1,3 @@
-import type { ChatOpenFacts } from "./contract";
-
 // Every network on a bridge, and how a bridge's notices say a call (`bun life bridge`, docs/use/bridges.md).
 
 /** What a bridge's notice says of a call: it started (its end comes later), it ended, or the whole call. */
@@ -77,6 +75,15 @@ export function telegramCallOf(text: string): CallNotice | undefined {
 }
 
 /** The one other person of a 1:1 chat: its one handle; none in a group. */
+/** What a chat open link is made from: the chat's key, whether it is a group, its other members' handles and, on a bridge, its portal. */
+export interface ChatOpenFacts {
+  chat: string;
+  handles: readonly string[];
+  isGroup: boolean;
+  /** The bridge's own ids for the chat (`portalOf`): its portal id, the other person's id and that ghost's identifiers. */
+  portal?: { id: string; identifiers: readonly string[]; other: string | null };
+}
+
 const oneHandleOf = (c: ChatOpenFacts) =>
   c.isGroup || c.handles.length !== 1 ? undefined : c.handles[0];
 

@@ -36,13 +36,7 @@ import {
   storedSenderOf,
   versionDetailsOf,
 } from "./bridged-details";
-import {
-  type ChatOpenFacts,
-  type Copied,
-  type Descriptor,
-  isWithin,
-  sourceFile,
-} from "./contract";
+import { type Copied, type Descriptor, isWithin, sourceFile } from "./contract";
 import {
   BRIDGES,
   chatPicturesOf,
@@ -60,7 +54,7 @@ import {
 } from "./matrix-homeserver";
 import { isBridgeAdded, loginIdsOf } from "./matrix-login";
 import { matrixSend } from "./matrix-send";
-import type { CallNotice, Network } from "./networks";
+import type { CallNotice, ChatOpenFacts, Network } from "./networks";
 
 // A network bridged on his local homeserver (LINE, Instagram, Messenger: docs/use/bridges.md), read from Life's own archive. The
 // homeserver keeps every event, a deleted message's text included (`redaction_retention_period: null`): the buffer the
@@ -153,7 +147,7 @@ const portalReads = new Map<
 export function portalOf(
   bridge: string,
   room: string,
-  now = Date.now(),
+  now = clock().getTime(),
   bridges = BRIDGES
 ) {
   const kept = portalReads.get(bridge);
