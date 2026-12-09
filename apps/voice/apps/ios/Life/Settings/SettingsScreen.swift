@@ -41,6 +41,7 @@ struct InstructionScope: Hashable {
 /// page draws its settings by control kind (`SettingRow`); then the Instructions and the pages this phone holds
 /// itself. Nothing here names a setting: a new one reaches this screen from Life alone.
 struct SettingsScreen: View {
+    @Environment(CaptureStore.self) private var capture
     var initial: SettingsPlace?
     @Environment(\.dismiss) private var dismiss
     @Environment(LifeStore.self) private var life
@@ -146,10 +147,21 @@ struct SettingsScreen: View {
                         .phone($0)
                     }
                 } else {
-                    let found = view?.settings.filter { $0.matches(search) } ?? []
-                    if found.isEmpty {
-                        Text("No matching settings").font(.rowTitle).foregroundStyle(Palette.fg)
-                        Text("Try another word or check a section below.").font(.line).foregroundStyle(Palette.muted)
+                    let found =
+                        view?.settings.filter {
+                            $0.matches(search)
+                                && isVisibleSetting(
+                                    $0, view: view,
+                                    isOmi: (capture.status.deviceKind ?? CaptureStore.pairedKind) == .omi)
+                        } ?? []
+                    if view == nil {
+                        ReadWait(state: life.settings).padding(.horizontal, Metrics.gutter)
+                    } else if found.isEmpty {
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                            Text("No matching settings").font(.rowTitle).foregroundStyle(Palette.fg)
+                            Text("Try another word or check a section below.").font(.line).foregroundStyle(
+                                Palette.muted)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.gutter)
                         group(view?.sections ?? []) { section in
                             Row(title: section.title, isInList: true) { RowValue() }
                         } open: {
@@ -267,10 +279,8 @@ struct SettingsSectionPage: View {
             ForEach(
                 view?.settings(in: id).filter {
                     !$0.rules.contains(.phone)
-                        && !($0.key == "phone.pendantLight"
-                            && ((capture.status.deviceKind ?? CaptureStore.pairedKind) == .omi
-                                || view?.phone.hasNoPendant == true))
-                        && !($0.key == "transcription" && view?.phone.hasNoPendant == true)
+                        && isVisibleSetting(
+                            $0, view: view, isOmi: (capture.status.deviceKind ?? CaptureStore.pairedKind) == .omi)
                 } ?? []
             ) { setting in
                 LiveSettingRow(setting: setting) { path.append(.value(setting.key)) }
@@ -281,4 +291,17 @@ struct SettingsSectionPage: View {
         .navigationTitle(view?.sections.first { $0.id == id }?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
     }
+}
+
+/// Pendant-only controls follow the same visibility in search and sections.
+private func isVisibleSetting(_ setting: Setting, view: SettingsView?, isOmi: Bool) -> Bool {
+    if view?.phone.hasNoPendant == true,
+        [
+            "phone.pendantLight", "phone.pendantBatteryWarning", "phone.pendantStorageWarning", "openAppAfterMinutes",
+            "transcription",
+        ].contains(setting.key)
+    {
+        return false
+    }
+    return !(isOmi && setting.key == "phone.pendantLight")
 }

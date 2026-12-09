@@ -19,6 +19,7 @@ import Testing
     let todo = try #require(view.setting("todoList")?.editor)
     guard case .union(let variants) = todo else { Issue.record("Expected backend variants"); return }
     #expect(variants.count == 2)
+    #expect(variants.map(\.variantLabel) == ["Reminders", "Google"])
     #expect(variants[0].acceptsVariant(.record(["backend": .string("reminders")])))
     #expect(
         !variants[0].acceptsVariant(.record(["backend": .string("google"), "account": .string("test@example.com")])))

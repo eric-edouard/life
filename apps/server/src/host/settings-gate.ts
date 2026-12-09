@@ -331,7 +331,7 @@ export async function readSettingsView(
     windows
       ? text
           .replaceAll("your Mac", "your computer")
-          .replaceAll("Mac alerts", "Computer alerts")
+          .replaceAll("Mac", "Computer")
       : text;
   const defs = SETTING_DEFINITIONS.filter(
     (d) =>

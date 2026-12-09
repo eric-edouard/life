@@ -251,6 +251,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   incidentReducer: "notification deduplication state",
   keptEvents: "bounded extension diagnostics queue",
   lastLibrarySwitch: "last library export/import result shown locally",
+  lastPairedVoiceServerID:
+    "last Voice server identity; preserves upload state when reconnecting",
   lifeEndpoint: "paired connector endpoint; device-local pairing state",
   lightBrightnessCheck:
     "device-local observation of whether the pendant light changed",
@@ -446,4 +448,14 @@ test("phone-storage-complete: literals, aliases and unresolved keys cannot bypas
     "optionalSetting",
     "forcedSetting",
   ]);
+});
+
+test("design settings fixture only names current setting definitions", () => {
+  const fixture = JSON.parse(
+    readFileSync("apps/voice/fixtures/design/read_settings.json", "utf8")
+  );
+  const keys = new Set(SETTING_DEFINITIONS.map((d) => d.key));
+  for (const setting of fixture.settings) {
+    expect(keys.has(setting.key), setting.key).toBe(true);
+  }
 });

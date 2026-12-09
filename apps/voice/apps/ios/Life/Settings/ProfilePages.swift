@@ -132,6 +132,7 @@ private struct GoalsEditor: View {
     private func move(_ index: Int, by step: Int, label: String) -> some View {
         let to = index + step
         return Button {
+            editing = nil
             var order = goals.map(\.number)
             order.swapAt(index, to)
             write(.reorderGoals(order, said: "\(label): \(goals[index].text)"))
@@ -152,7 +153,9 @@ private struct GoalsEditor: View {
                 .init(
                     title: "Remove this goal?", message: "Life stops steering toward this goal.", action: "Remove",
                     isDestructive: true
-                ) { write(.removeGoal(goal)) }))
+                ) {
+                    editing = nil; write(.removeGoal(goal))
+                }))
     }
 
     private func write(_ change: DirectoryEntryChange, kept: @escaping () -> Void = {}) {
@@ -171,8 +174,6 @@ private struct LanguagesEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var codes: [String] = []
     @State private var added = ""
-    @State private var editing: Int?
-    @State private var edited = ""
     @State private var failure: String?
     @State private var isSaving = false
 

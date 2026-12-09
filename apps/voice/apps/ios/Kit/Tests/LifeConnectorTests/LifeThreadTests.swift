@@ -538,15 +538,15 @@ private func wireEntry(
         #"{"kind":"reply","entry":4,"text":"Switched to dark.","refs":[],"acts":[{"kind":"setting","key":"appearance","value":"dark"},{"kind":"done"}]}"#
     }
     let thread = LifeThread(api: life)
-    var applied: [MainSessionAct] = []
-    thread.appliesOnReceipt = { applied.append($0) }
+    var completed = 0
+    thread.completedReply = { completed += 1 }
     thread.ask("Switch to dark appearance", screen: MainSessionScreen())
     try await until { thread.entries.last?.phase == .answered }
-    #expect(applied == [.setting, .done(matter: nil)])
+    #expect(completed == 1)
     life.asked = { _ in #"{"kind":"error","what":"Life gave no answer.","entry":5}"# }
     thread.ask("Dark mode please", screen: MainSessionScreen())
     try await until { thread.entries.last?.phase == .failed }
-    #expect(applied.count == 2)
+    #expect(completed == 1)
 }
 
 /// Regression case `ask-life-items-life-prefix` (30 Nov 2026): the main session's `items` block names asks
@@ -661,9 +661,9 @@ private func wireEntry(
             "acts":[{"kind":"setting","setting":"voice","on":false}]}
             """
     }
-    var appliedActs: [MainSessionAct] = []
+    var completed = 0
     let thread = LifeThread(api: life, cache: cache, generation: generation)
-    thread.appliesOnReceipt = { appliedActs.append($0) }
+    thread.completedReply = { completed += 1 }
 
     thread.ask("Question for Mac A", screen: MainSessionScreen())
     try await until { started.withLock { $0 } }
@@ -680,7 +680,7 @@ private func wireEntry(
     release.finish()
     try await Task.sleep(for: .milliseconds(30))
 
-    #expect(appliedActs.isEmpty, "stale pairing reply must never run appliesOnReceipt")
+    #expect(completed == 1, "only the current pairing reply completes")
     #expect(thread.live.isEmpty)
     #expect(thread.latestLandedAnswer == landedB)
     #expect(thread.entries.map(\.words) == ["Question for Mac B"])

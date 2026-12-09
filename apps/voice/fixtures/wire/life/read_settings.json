@@ -437,7 +437,7 @@
       "value": 90
     },
     {
-      "caption": "Mail requires both addresses below",
+      "caption": "Mail requires both addresses",
       "control": {
         "editor": {
           "fields": [
@@ -465,7 +465,7 @@
       "default": null,
       "info": {
         "default": "Mac, so nothing leaves your Mac unless you configure email delivery.",
-        "effect": "Choose Mail to receive them in your inbox when away from your desk, or Mac to keep them as local notifications.",
+        "effect": "Set both addresses to receive alerts in your inbox. Reset to keep them as local notifications.",
         "note": "Mail sends report summaries through your email provider.",
         "title": "Mac alerts",
         "what": "Chooses where Life sends nightly reports and system health alerts."

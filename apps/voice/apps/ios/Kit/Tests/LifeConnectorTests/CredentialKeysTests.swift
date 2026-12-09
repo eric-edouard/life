@@ -39,8 +39,10 @@ import Testing
     defaults.set(42, forKey: "recordingCursor")
     // No token is written to the Keychain. Clear removes a nonexistent item in this test-only service.
     let token = DeviceToken(defaults: defaults, keychain: Keychain(appID: "com.example.\(UUID().uuidString)"))
+    defaults.set("same-server", forKey: DeviceToken.lastServerIDKey)
     token.clear()
     #expect(defaults.object(forKey: DeviceToken.serverKey) == nil)
     #expect(token.macLink == nil && token.paired == nil)
+    #expect(token.lastServerID == "same-server")
     #expect(defaults.integer(forKey: "recordingCursor") == 42)
 }

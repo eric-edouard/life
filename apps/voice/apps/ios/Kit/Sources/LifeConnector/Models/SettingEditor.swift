@@ -49,6 +49,20 @@ public indirect enum SettingEditor: Decodable, Hashable, Sendable {
         }
     }
 
+    public var isLiteralChoice: Bool {
+        if case .choice(let choices) = self { choices.count == 1 } else { false }
+    }
+
+    public var variantLabel: String {
+        if case .object(let fields) = self,
+            let field = fields.first(where: { $0.editor.isLiteralChoice }),
+            case .choice(let choices) = field.editor
+        {
+            return choices[0].capitalized
+        }
+        return Setting.words(emptyValue) ?? ""
+    }
+
     public func acceptsVariant(_ value: SettingValue) -> Bool {
         guard case .object(let fields) = self, case .record(let parts) = value else { return false }
         return fields.allSatisfy { field in

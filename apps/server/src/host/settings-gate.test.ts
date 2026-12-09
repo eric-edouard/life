@@ -565,3 +565,30 @@ test("settings-host-words: Windows projects computer words while macOS keeps Mac
       .every((s) => !s.canOpen)
   ).toBe(true);
 });
+
+test("settings-spending-cap-removal-needs-confirmation", async () => {
+  await set("budget.monthlyUsd", 40);
+  await expect(
+    changeSetting(
+      [{ key: "budget.monthlyUsd", value: null }],
+      "remove cap",
+      "typed"
+    )
+  ).rejects.toThrow('"Are you sure?"');
+  await changeSetting(
+    [{ key: "budget.monthlyUsd", value: null }],
+    "remove cap",
+    "typed",
+    { by: "tap" }
+  );
+  expect(readSettings().budget?.monthlyUsd).toBeUndefined();
+});
+
+test("settings-unreachable-voice-is-unavailable-not-changed", async () => {
+  const view = await readSettingsView({}, async () => new Map());
+  const voice = view.settings.filter((s) => s.isUnavailable);
+  expect(voice.length).toBeGreaterThan(0);
+  expect(voice.every((s) => s.value === null && s.isChanged === false)).toBe(
+    true
+  );
+});

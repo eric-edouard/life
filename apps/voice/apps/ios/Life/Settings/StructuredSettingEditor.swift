@@ -33,7 +33,7 @@ struct StructuredSettingEditor: View {
                 value = .string($0)
             }
         case .object(let fields):
-            ForEach(fields, id: \.key) { field in
+            ForEach(fields.filter { !$0.editor.isLiteralChoice }, id: \.key) { field in
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     Text(field.label).font(.rowTitle).foregroundStyle(Palette.fg)
                     if field.required || parts[field.key] != nil {
@@ -81,6 +81,7 @@ struct StructuredSettingEditor: View {
                             }))
                     RowButton(title: "Remove") {
                         var items = value.items
+                        guard items.indices.contains(index) else { return }
                         items.remove(at: index)
                         value = .list(items)
                     }
@@ -89,7 +90,7 @@ struct StructuredSettingEditor: View {
             RowButton(title: "Add") { value = .list(value.items + [item.emptyValue]) }
         case .union(let variants):
             let index = variants.firstIndex { $0.acceptsVariant(value) } ?? 0
-            let labels = variants.map { Setting.words($0.emptyValue) ?? "" }
+            let labels = variants.map(\.variantLabel)
             ChoicePills(
                 choices: labels,
                 selection: Binding(
