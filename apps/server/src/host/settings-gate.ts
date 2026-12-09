@@ -190,14 +190,16 @@ function withPhotosStartOf(changes: readonly SettingChange[]) {
 /**
  * His change to one or more settings, from `from`, allowed by `allowedBy` (his words, his tap, his answer). Refused,
  * changing nothing, when a key is not a setting, a value does not fit, a `typed` setting comes on spoken words, or a
- * change that needs his confirm comes without it, or the voice server refuses its part. The voice server is written
- * first (`writeVoice`), then settings.json's changes at once, in one whole write; then one owner change per key. Returns each setting as it now stands, with its default.
+ * change that needs his confirm comes without it, a `phone` setting from any door but his phone's app (`isHisPhone`),
+ * or the voice server refuses its part. The voice server is written first (`writeVoice`), then settings.json's changes at
+ * once, in one whole write; then one owner change per key. Returns each setting as it now stands, with its default.
  */
 export async function changeSetting(
   changes: readonly SettingChange[],
   allowedBy: string,
   from: OwnerChangeFrom,
-  confirmed?: SettingConfirmed
+  confirmed?: SettingConfirmed,
+  isHisPhone = false
 ) {
   if (changes.length === 0) {
     throw new Error("Not done: name a setting to change.");
@@ -209,6 +211,11 @@ export async function changeSetting(
     if (rules.has("typed") && from === "spoken") {
       throw new Error(
         `Not done: \`${def.key}\` changes only on typed words or a tap; ask him to type it or change it in Settings.`
+      );
+    }
+    if (rules.has("phone") && !isHisPhone) {
+      throw new Error(
+        `Not done: \`${def.key}\` changes only on his phone: Settings → Messaging.`
       );
     }
     if (rules.has("confirm") && !confirmed) {

@@ -18,6 +18,7 @@ import { sha256Of } from "../core/hash";
 import {
   CHAT_CHANGES,
   CHAT_CHANGES_WRITTEN,
+  CHAT_LEASES,
   LIFE_STATE_DIR,
   PROJECT_WORK_FOLDERS,
 } from "../core/paths";
@@ -27,6 +28,7 @@ import { NO_DELETIONS } from "../memory/deletions";
 import { PASSAGES } from "../memory/memory-files";
 import { isLocked, LOCK } from "../memory/memory-lock";
 import { writePassages } from "../memory/passages";
+import { IMESSAGE_CLI_DIR } from "../sources/messages-app";
 import { DESCRIPTIONS } from "../sources/photo-descriptions";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "./chat-marks";
 import { openChatChanges } from "./chat-sync";
@@ -80,6 +82,9 @@ test("an export holds everything with its checksum and counts, and never a secre
     writeFileSync(join(CHAT_FILES, "made-up.jpg"), "jpeg");
     openChatChanges(CHAT_CHANGES).close();
     writeFileSync(CHAT_CHANGES_WRITTEN, "");
+    writeFileSync(CHAT_LEASES, "{}");
+    mkdirSync(IMESSAGE_CLI_DIR, { recursive: true });
+    writeFileSync(join(IMESSAGE_CLI_DIR, "imessage-cli"), "bin");
     // Messaging's state: kept.
     for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, PORTAL_JOINS]) {
       writeFileSync(f, "{}");
@@ -130,8 +135,10 @@ test("an export holds everything with its checksum and counts, and never a secre
       false
     );
     expect(paths.some((p) => p.startsWith("state/chat-files/"))).toBe(false);
-    // chat-sync's changes and their stamp are rebuilt: never exported.
+    // chat-sync's changes and their stamp, open-chat leases and imessage-cli are rebuilt: never exported.
     expect(paths.some((p) => p.startsWith("state/chat-changes."))).toBe(false);
+    expect(paths).not.toContain("state/chat-leases.json");
+    expect(paths.some((p) => p.startsWith("state/imessage-cli/"))).toBe(false);
     expect(paths).toEqual(
       expect.arrayContaining(
         [CHAT_MARKS, CHAT_READ_THROUGH, PORTAL_JOINS].map(
@@ -150,6 +157,8 @@ test("an export holds everything with its checksum and counts, and never a secre
   } finally {
     live?.close();
     rmSync(PROJECT_WORK_FOLDERS, { force: true, recursive: true });
+    rmSync(CHAT_LEASES, { force: true });
+    rmSync(IMESSAGE_CLI_DIR, { force: true, recursive: true });
     Object.values(SECRETS).forEach((p, i) => {
       const text = before[i];
       if (text === undefined) {
@@ -309,5 +318,7 @@ test("a project's store mid-write comes whole, without its rollback journal; a f
   } finally {
     server.close();
     rmSync(PROJECT_WORK_FOLDERS, { force: true, recursive: true });
+    rmSync(CHAT_LEASES, { force: true });
+    rmSync(IMESSAGE_CLI_DIR, { force: true, recursive: true });
   }
 });

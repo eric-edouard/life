@@ -46,12 +46,17 @@ export function ownerTokens({
       // The agent it was paired as (`bun life pair <agent>`), none for a plain app: tools read it on `extra.agent`.
       const agent =
         typeof payload.agent === "string" ? payload.agent : undefined;
+      // His phone (`oauth.ts`'s `phone` claim, a Mac-link-proved pairing), never with an agent: tools read `extra.phone`.
+      const extra = {
+        ...(agent ? { agent } : {}),
+        ...(payload.phone === true && !agent ? { phone: true } : {}),
+      };
       return {
         clientId: String(payload.client_id),
         // When the token ends (s): a push stream (`events/stream`) ends with it, so an unpaired app hears nothing more.
         ...(typeof payload.exp === "number" ? { expiresAt: payload.exp } : {}),
         scopes,
-        ...(agent ? { extra: { agent } } : {}),
+        ...(Object.keys(extra).length > 0 ? { extra } : {}),
       };
     } catch (e) {
       return refused("invalid", (e as Error).message);

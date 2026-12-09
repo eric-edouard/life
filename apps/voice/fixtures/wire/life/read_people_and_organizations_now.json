@@ -9,6 +9,9 @@
   "deepLink": "life://open?kind=person&ref=person%3Atest-ana",
   "needsYou": true,
   "communicationStyle": [],
+  "communicationStyleState": {
+    "digest": "none"
+  },
   "decisions": [
     {
       "about": [],

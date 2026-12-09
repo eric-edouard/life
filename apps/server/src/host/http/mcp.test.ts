@@ -123,11 +123,12 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
       )
       .sort()
   ).toEqual([
+    "act_in_chat(act,chat,confirmed,key,message,typing)",
     "answer_decision(edit,name,note,options,person,rate,ref,revise,undo,until)",
     "ask_main_session(catalog,files,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
     "change_appointment(action,appointment)",
     "change_chat_marks(archived,chats,hide,markedUnread,mutedUntil,notify,person,pinned,source,unhide)",
-    "change_directory_entry(action,aliases,area,called,domains,goal,handles,id,kind,language,name,number,order,people,pictureFrom,projects,relation,repos,said,status,text)",
+    "change_directory_entry(action,aliases,area,called,domains,goal,handles,id,kind,languages,name,number,order,people,pictureFrom,projects,relation,repos,said,status,text)",
     "change_registered_agent(action,agent,effort,folder,model,name,runtime,said,step)",
     "change_setting(changes,confirmed,said)",
     "change_todo_item(due,kind,list,notes,obs,priority,prompt,recurrence,said,section,subtasks,target,title,urgent)",
@@ -138,7 +139,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "read_appointments(appointment,pushId)",
     "read_area_page(name)",
     "read_chat_list(archived,before,ifNot,limit,merged,sources)",
-    "read_chat_page(after,around,before,chat,limit,person)",
+    "read_chat_page(after,around,before,chat,limit,person,watch)",
     "read_chats(before,chat,from,to,who)",
     "read_day(date)",
     "read_design_catalog(ifNot)",
@@ -157,16 +158,19 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
     "read_person_pictures(ids)",
     "read_places_visited(at,from,latitude,longitude,place,radiusM,to)",
     "read_processing_runs(cursor,limit,steps)",
+    "read_quick_suggestions(chat,pushId)",
     "read_registered_agents()",
     "read_resource_samples()",
     "read_settings(key,section)",
     "read_spending(month)",
     "read_thread(before,ifNot)",
+    "read_voice_note_words(message)",
     "record_instruction(effect,replaces,said,scope,text,until,via)",
-    "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,previewed,question,recommended,revises,subject,title,why,withdraw)",
+    "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,previewed,question,recommended,revises,subject,title,typed,why,withdraw)",
     "search(from,query,to)",
     "search_chat_messages(before,chat,limit,q,sources)",
     "tell_life(asked,said)",
+    "translate_text(chat,into,text)",
   ]);
   // Clients see each tool's real schema, though `tool()` validates the arguments itself.
   const byName = (n: string) =>
@@ -191,6 +195,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision` and `
   for (const name of CONNECTOR_WRITES) {
     expect(tools.find((t) => t.name === name)?.annotations).toMatchObject({
       destructiveHint: [
+        "act_in_chat",
         "correct_memory",
         "answer_decision",
         "change_registered_agent",

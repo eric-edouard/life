@@ -19,11 +19,11 @@ import {
   pollDecisions,
 } from "../../events/events";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import {
-  agentQuestionsNow,
   answerAgentQuestion,
   recordDoneSeen,
-} from "../../memory/decisions/agent-questions";
+} from "../../memory/decisions/answer-agent-question";
 import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
 import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { register, setWait } from "../assignments/assignment-writes";

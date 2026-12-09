@@ -6,8 +6,8 @@ import { readPaymentSlip } from "./payment-slip";
 import { paymentsOf } from "./payments-read";
 import { OWNER } from "./read-truth";
 import { WITHIN_REFUSED, type Within } from "./recording-cut";
-import { parseRef } from "./refs";
-import { asData, fetchOf } from "./words";
+import { parseRef, type Ref } from "./refs";
+import { asData, chatsOf, fetchOf } from "./words";
 
 /**
  * `fetch`'s one entry, over the one ref grammar (`parseRef`): a malformed ref says why; a person's read part opens by
@@ -43,12 +43,9 @@ export async function openById(
       "(a read part takes no fromTurn and no limit: it is one bounded piece; its next reads are at its end)",
     ]);
   }
-  if (ref.kind === "person" && ref.read.subject.startsWith("person:")) {
-    const { subject, ...o } = ref.read;
-    return readPerson(subject.slice("person:".length), { ...o, byId: true });
-  }
-  if (ref.kind === "matter" && ref.thread) {
-    return readMatterThread(ref.thread.matter, ref.thread.before);
+  const own = ownReadOf(ref, readPerson);
+  if (own) {
+    return own;
   }
   // A conversation, unit or turn is looked up and shown by its own reader (`fetchOf`, over `findUnit` and `findTurn`).
   if (isRecording) {
@@ -65,6 +62,17 @@ export async function openById(
   return shownOf(found, () => fetchOf(id, from, limit));
 }
 
+/** A ref its own reader opens with no lookup: a person's read part, a matter's thread. */
+function ownReadOf(ref: Ref, readPerson: Parameters<typeof openById>[3]) {
+  if (ref.kind === "person" && ref.read.subject.startsWith("person:")) {
+    const { subject, ...o } = ref.read;
+    return readPerson(subject.slice("person:".length), { ...o, byId: true });
+  }
+  if (ref.kind === "matter" && ref.thread) {
+    return readMatterThread(ref.thread.matter, ref.thread.before);
+  }
+}
+
 /** A hit as `fetch` shows it: a person's, a conversation's, a unit's or a turn's opened before, by its reader. */
 function shownOf(
   hit: Hit,
@@ -75,15 +83,10 @@ function shownOf(
       return hit.appointment;
     case "ask":
       return asData([hit.page]);
-    case "matter": {
-      const { matter } = hit;
-      return asData([
-        `Matter "${matter.name}" (${matter.id}): ${matter.status}`,
-        ...(matter.goal ? [`Goal: ${matter.goal.text}`] : []),
-        ...(matter.nextStep ? [`Next step: ${matter.nextStep.text}`] : []),
-        ...matter.steps.map((s) => `- ${s.day} ${s.text} (${s.ref})`),
-      ]);
-    }
+    case "chat":
+      return chatShownOf(hit);
+    case "matter":
+      return matterShownOf(hit);
     case "episode": {
       const { episode } = hit;
       return asData([
@@ -124,4 +127,30 @@ function shownOf(
     default:
       return hit satisfies never;
   }
+}
+
+/** A matter as `fetch` shows it: its status, goal, next step and steps. */
+function matterShownOf({ matter }: Extract<Hit, { kind: "matter" }>) {
+  return asData([
+    `Matter "${matter.name}" (${matter.id}): ${matter.status}`,
+    ...(matter.goal ? [`Goal: ${matter.goal.text}`] : []),
+    ...(matter.nextStep ? [`Next step: ${matter.nextStep.text}`] : []),
+    ...matter.steps.map((s) => `- ${s.day} ${s.text} (${s.ref})`),
+  ]);
+}
+
+/**
+ * A chat (`chat:<source>|<chat>`, a `life:` link in Life's own words) as agents read chats: its name and source, then
+ * `read_chats`' own answer for it (`chatsOf`: redacted, its newest page). Never a Messaging read (no reactions,
+ * receipts or file tokens): his app opens a chat with `read_chat_page`.
+ */
+export async function chatShownOf(hit: Extract<Hit, { kind: "chat" }>) {
+  // `read_chats`' own lines, under its heading's place: the chat's name first.
+  const read = String(
+    (await chatsOf({ chat: hit.chat }, { [hit.source]: hit.table })) ?? ""
+  );
+  return asData([
+    `Chat "${hit.name}" on ${hit.label} (${hit.ref})`,
+    ...read.split("\n").slice(2),
+  ]);
 }

@@ -3,6 +3,11 @@
   "chats": [],
   "earlier": null,
   "networkReach": [],
+  "owner": {
+    "languages": null,
+    "sendsFromHere": false,
+    "translateInto": "en"
+  },
   "unreadChats": 0,
-  "version": "v_e80daf360acd"
+  "version": "v_43dc7e69ada5"
 }

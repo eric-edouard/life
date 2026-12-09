@@ -33,10 +33,14 @@ agents that act for him. This page says what it protects and what it does not.
   `LIFE_STATE_DIR/sign-in-keys.json`, written by `life sign-in` alone. gog's keyring password is one of them: Life makes it at
   the first Connect Google (`bun life connect-google`), or keeps one from a shell with `bun life gog-keyring`. The app
   writes no Keychain item; one an older Life left there is still handed to the helper in its environment.
-- Messaging's Life-only state under `LIFE_STATE_DIR`: `chat-marks.json`, `chat-read-through.json`, `portal-joins.json`;
+- Messaging's Life-only state under `LIFE_STATE_DIR`: `chat-marks.json`, `chat-read-through.json`, `portal-joins.json`,
+  `imessage-automation.json` (what its live test proved, and the ids of the rows it made) and `imessage-cli/` (the pinned tool),
+  `suggestion-pushes.json` (each suggestion push's chat and message, 14 days), `style-wants.jsonl` (the styles a read
+  wanted made), `draft-files/` (a typed card's files, until no card names one);
   the chat file token's key, `chatFileKey`, beside `pushIdKey`; and the double-puppet registration, in `BRIDGES` (Life's
   machine folder). Derived and rebuildable, never in an export or backup: `chat-search.sqlite`, `chat-changes.sqlite`
-  and its stamp (`chat-changes.stamp`), `chat-files/` (a chat file's converted forms). None of it is memory.
+  and its stamp (`chat-changes.stamp`), `chat-leases.json` (the chats his phone has open), `chat-files/` (a chat file's
+  converted forms), `quick-suggestions/` (one file per chat state, 14 days). None of it is memory.
 - One Matrix `/sync` long-poll to his own homeserver (loopback), by `chat-sync`. His account joins a bridged room two
   ways only: a card's send joins its one room, as before; Life joins the other invited portals only after the one-room
   join proof passed (`portal-joins.json`).
@@ -64,7 +68,12 @@ the reads-only connector, complaints, the nightly, pushes, the CLI) never hold i
 with a model (his Claude or ChatGPT) passes it to that model's provider. Life never pays: he does, in his bank's app.
 One exception (his ask of 8 Dec 2026): Messaging reads show his messages as their app does, unredacted, to his token
 only, so also to the provider of a model app on his token (see "What leaves the Mac"). Model calls on them
-(suggestions, translation, chat styles) take the same path as every other model call.
+(suggestions, translation, chat styles) take the same path as every other model call: quick suggestions read a chat's
+last 30 messages and its style, when he opens a chat he hasn't answered or one gets a message no agent wakes for (off:
+mute or archive the chat, or set its notifications off); `translate_text`, his words, the chat's last 10 messages and its style,
+on his tap of Better wording only; each chat style (groups, and 1:1s and mail recipients with no page), a sample of
+that chat's messages, his and others', made on demand when a draft needs one, on events and at night (off: Life's model
+calls, Settings → AI, as person styles). Translation is otherwise on his phone; nothing leaves.
 
 ## Agents
 
@@ -75,7 +84,7 @@ per 10 minutes after its last turn. An
 agent on a matter is also woken by anything new related to it (the wide net, his word of 18 Nov 2026): a message from
 one of the matter's people, or a message or recording of his close to the matter in meaning, as the Mac's embedder
 reads it (`desk/wakes/matter-net.ts`: no model call, nothing leaves the Mac). His words through Ask Life, and his spoken ask ("hey Life", `desk/main-session/spoken-and-told-ask-intake.ts`: words heard with low confidence, a
-misheard wake or another voice, run no turn), go to the main session alone (`desk/main-session/main-session.ts`), as his own prompt, by the connector over the door's loopback with the local key; it acts with full power on his word (his yes of 21 Nov 2026), through its door alone: `answer` (why, sources or likely answers added to its words), `request_decision` (a card asked as his own), `change_registered_agent` (his word about his agents, `hand_over` included, never on itself), `tell_agent` (his words to one agent, read by it as data), `correct_memory` (a fact or a matter), `complain` (to the caretaker), and the connector's own writers for his to-do list (`change_todo_item`), his calendar's appointments (`change_appointment`), what he tells Life (`tell_life`), his yes to be told when Life work is live (`follow_life_work`: a "Live now" entry under it and the thread's ids-only push, once the running code and the phone's build carry it; the work's id in the code, on GitHub, is 10 hex of a hash, nothing of his; nothing new leaves the Mac), his settings and his phone settings (`change_setting`, his yes of 25 Nov 2026, over every setting since 9 Dec 2026 through the one gate: a `typed` setting never on spoken words, none needing his "Are you sure?"; the phone ones carried by its answer to his phone, never on spoken words) his directory (`change_directory_entry`, checked on a copy first) and his instructions (`record_instruction`, through `applyInstruction`, as the connector's) (his rulings of 22 Nov 2026: "Ask Life should have everything"), each only on a turn of his words and only with `said`, words the door finds in what he sent that turn: recorded text it reads can supply no `said`, though `said` proves only that the words are his, not that the act matches them. The guard still refuses its sends and his connector's writes, as any agent's, so anything outward in his name stays a card he taps; beyond that it is one of his own sessions like any agent. The wake hands it only the facts (which
+misheard wake or another voice, run no turn), go to the main session alone (`desk/main-session/main-session.ts`), as his own prompt, by the connector over the door's loopback with the local key; it acts with full power on his word (his yes of 21 Nov 2026), through its door alone: `answer` (why, sources or likely answers added to its words), `request_decision` (a card asked as his own), `change_registered_agent` (his word about his agents, `hand_over` included, never on itself), `tell_agent` (his words to one agent, read by it as data), `correct_memory` (a fact or a matter), `complain` (to the caretaker), and the connector's own writers for his to-do list (`change_todo_item`), his calendar's appointments (`change_appointment`), what he tells Life (`tell_life`), his yes to be told when Life work is live (`follow_life_work`: a "Live now" entry under it and the thread's ids-only push, once the running code and the phone's build carry it; the work's id in the code, on GitHub, is 10 hex of a hash, nothing of his; nothing new leaves the Mac), his settings and his phone settings (`change_setting`, his yes of 25 Nov 2026, over every setting since 9 Dec 2026 through the one gate: a `typed` setting never on spoken words, none needing his "Are you sure?"; the phone ones carried by its answer to his phone, never on spoken words) his directory (`change_directory_entry`, checked on a copy first), his Life-only chat marks (`change_chat_marks`, through `changeChatMarks`: nothing reaches a network) and his instructions (`record_instruction`, through `applyInstruction`, as the connector's) (his rulings of 22 Nov 2026: "Ask Life should have everything"), each only on a turn of his words and only with `said`, words the door finds in what he sent that turn: recorded text it reads can supply no `said`, though `said` proves only that the words are his, not that the act matches them. The guard still refuses its sends and his connector's writes, as any agent's, so anything outward in his name stays a card he taps; beyond that it is one of his own sessions like any agent. The wake hands it only the facts (which
 message or recording, or which payment, with its amount, in EUR too, its currency, whether it is spending and the money app's category, or which arrival, with its time and coordinates, when, why), never the text, a matched one included; it reads the words itself, as data. A wake on a matter also opens with Life's own record of it (its steps as Life derived them, its goal and next step, the assignment's notes; never a quote): Life's reading, never an event's text. On
 his Mac and the web an agent of his own Life is free (his decision of 19 Nov 2026): the desk runs it in the runtime's
 no-ask mode, approves every ask, and gives it his login environment. It can run any command, read, change or delete any
@@ -85,7 +94,7 @@ the exact thing. One part of that gate is enforced, sending (his word of 20 Nov 
 guard (`desk/runtimes/send-guard.ts`, its rules in `SEND_RULES`) runs before every tool call of an agent of his own Life —
 on Claude via the SDK's `hooks.PreToolUse` callback (never `canUseTool`, which `bypassPermissions` skips), on Codex via a startup `-c hooks=...` command hook trusted by hash (`readCodexHooksTrust`), and on pi inside its extension (nothing written into his `~/.claude` or `~/.codex`) — and refuses: a connector's send,
 reply or forward (mail, Beeper; no tool of the door, a test proves each passes), an answer to an invitation, an event with attendees other than him (a connector's or `gog calendar`'s), `gog gmail`'s
-send, reply or forward, `imsg send`, `osascript` telling Messages or Mail to send, `resend` to anyone but his own addresses, a browser or computer
+send, reply or forward, `imsg send`, `imessage-cli` (any of its commands) and `life imessage-automation check` (its live test), `osascript` telling Messages or Mail to send, `resend` to anyone but his own addresses, a browser or computer
 use on a messaging site or app, and a `gh` post (an issue, a comment, a review) except on the repos he listed
 (`desk.agentPostRepos`, his word of 20 Nov 2026) with the body ending with `AGENT_POST_SIGNATURE`: there an agent's
 words reach other people in his name without his yes on the text, and the agent is told to post only facts and
@@ -224,7 +233,8 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   minute while the integrations are read, to show whether his balance is above zero: nothing of his data.
 - A chat's voice note (a chat message's audio; mail's and Notes' audio stay tags) to the voice server's speech service on this Mac; the turns it hears as Thai or another
   language it routes, cut from the audio, to ElevenLabs Scribe (`api.elevenlabs.io`), as the pendant's (his yes of 20 Nov 2026;
-  [apps/voice/SECURITY.md](apps/voice/SECURITY.md)). Once per note: its file's sha256 is the claim. On a host with no
+  [apps/voice/SECURITY.md](apps/voice/SECURITY.md)). Once per note (its file's sha256 is the claim), twice at most: a note
+  heard before word times were kept is heard once more when its words are read (`read_voice_note_words`). On a host with no
   speech service (Windows; a Mac with speaker recognition off) the whole note goes to Scribe instead, with vocabulary hints
   that can name people, billed per use, past notes a backfill reads included (his pick of 30 Nov 2026, #1708); the
   transcription switch off stops it, and every other Scribe send.
@@ -256,7 +266,7 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   agents get. An agent of his own Life that finds a token elsewhere (a skill, an MCP server, 1Password) is held only
   by its brief.
 - His chats in Messaging (`read_chat_list`, `read_chat_page`, `read_message_versions`, `search_chat_messages`,
-  `/chat-files`, chat pictures, voice-note timings): to his apps on his token only, never a paired agent: his phone over
+  `read_quick_suggestions`, `translate_text`, `/chat-files`, chat pictures, voice-note timings: `read_voice_note_words`): to his apps on his token only, never a paired agent: his phone over
   the Mac link (end to end encrypted), and any app on his token that is a chat with a model (his Claude or ChatGPT
   connector), which passes what it reads, unredacted, to that model's provider, as for the IBAN above. Off: don't
   connect that app, or remove its sign-in. Nothing is kept on the phone's disk (his ask of 8 Dec 2026): text, images
@@ -273,8 +283,18 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   Messages app (iMessage, as he would send it himself: a file is written for a moment to `~/Pictures/Life sends`; the one
   macOS grant is Automation, Life → Messages, asked at the first send): a card's
   draft, its exact text and the files he approved (it leaves the Mac for the network, through its bridge), once, on
-  his answer to its outgoing option (his decision of 18 Nov 2026; .claude/rules/acts-and-sends.md). Asking a
+  his answer to its outgoing option (his decision of 18 Nov 2026; .claude/rules/acts-and-sends.md); a typed card from his
+  app's chat page; a draft's bubbles in order 1 s apart, each once, the rest stopped on a failure or a new message; an
+  edit of his own message's text where the chat allows it; a forward of a message into another chat of his. Each exactly
+  as shown, on his answer (typed cards, bubbles and forwards: his rulings of 8 Dec 2026; the edit of his own message:
+  approved by the plan review he delegated it to, D31, and named in the morning mail). Asking a
   card for a new WhatsApp chat sends the number to WhatsApp, through its bridge, to ask whether it has an account.
+- iMessage automation's live test (`proveAutomation`, `sources/messages-app.ts`), on his tap only (the Mac's setup step, or
+  the fix ask's "At my Mac" from his phone's Life app, never a model on his token; never on its own, also after a macOS update): one message `Life automation check` to
+  his own note-to-self chat, reacted to, replied to, edited and unsent; iMessage carries these through Apple. One test at a
+  time on this Mac. Every test message ends unsent, even one that lands within two minutes after its send timed out, and its rows never enter memory (`testRows`; approved by the plan review he delegated it to, D31).
+  Off: turn off "Let Life react, reply and edit in Messages" on the Mac (`life imessage-automation off`): no act runs
+  until he checks again.
 - By Gmail, through gog, as a mail from one of his accounts: a card's draft (from, to, cc, subject, text and the files he
   approved), once, on his answer to its outgoing option. It goes to Google's Gmail API, then to its recipients; a file is
   written for a moment to a private temporary folder for gog, and removed after. One such card is the caretaker's
@@ -286,7 +306,12 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   listed for it (`desk.agentPostRepos`), signed (his word of 20 Nov 2026). Life reads no repo there and sends no card's
   draft there.
 - On his Undo of a sent card (his yes of 25 Nov 2026): a delete for everyone of that one message, a redaction through
-  its bridge where the room's own features allow it then; never iMessage or mail.
+  its bridge where the room's own features allow it then; never mail.
+- On his tap in Messaging, with no card because no words leave (approved by the plan review he delegated it to, D31,
+  8 Dec 2026, and named in the morning mail): a delete for everyone of one of his own messages, after a confirmation
+  naming the chat's window, and the removal of his own reaction (`act_in_chat`). Never mail.
+- Only for networks he turned on (off by default, his choice of 8 Dec 2026): a read receipt when he reads a chat in
+  Messaging, and his typing while he types there, through its bridge or iMessage automation. Off: Settings → Messaging.
 - To Google, when he set it: the Past calendar (its episodes, and its screen blocks: a device, its time span and its top apps by name; his yes of 22 Nov 2026), the appointments (`appointmentsCalendar` setting, his request of 8 Nov 2026), an agent's event he said yes to on its card (its title, times, reminders and place, once, into the same calendar; his word of 21 Nov 2026),
   and the to-do items with Google Tasks as the backend. All through `gog`, to Google's APIs; unset, none.
   Every gog call runs under Life's own OAuth client (a desktop client; a user may store their own) with the owner's
@@ -300,10 +325,11 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   was asked; the answers are dropped (his issue life#1667). Nothing goes to Life's developer.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
   phone, ids only (his yes of 28 Nov 2026; `core/push.ts`): a push kind from a fixed list (a new card, an appointment
-  added to his calendar, a voice ask heard, answered or failed, cards gone from his inbox, the Pendant's audio waiting
-  or processed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
+  added to his calendar, a quick suggestion ready for a chat (`chat.suggestions_ready`, its id one-way from the chat
+  and its newest message), a voice ask heard, answered or failed, cards or suggestions gone from his inbox, the
+  Pendant's audio waiting or processed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
-  phone counts its inbox itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
+  phone counts its inbox itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "A draft is ready", "Life heard
   you"…), the same for everyone, written where it is sent (`apns-request.ts`); his phone then reads the card or the
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
   leave his inbox (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
@@ -325,7 +351,8 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   the font, nothing of his.
 - Downloads, which carry nothing of his but the Mac's IP address: the describer's model files from Hugging Face
   (`huggingface.co`, once, when `describePhotos` is on); RemCTL from its GitHub release (`github.com`, once, when
-  Reminders is his to-do list's backend); Life.app's update check, Sparkle reading the latest release's
+  Reminders is his to-do list's backend); `imessage-cli` from beeper/platform-imessage's GitHub release (`github.com`,
+  once, when he turns iMessage automation on); Life.app's update check, Sparkle reading the latest release's
   `appcast.xml` on `github.com`, while `updateChecks` is on (read at launch); and speaker recognition's model files from Hugging Face and its
   pinned code from GitHub, once, at the voice server's setup. Each pinned file is checked against its sha256.
   Building Life from source downloads its pinned tools from their GitHub releases and git's source from
@@ -354,6 +381,13 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   `answer_decision` once he approved the exact text in its chat, which sends it (his word of 19 Nov 2026). A page or
   message the client reads could steer it into both: the gate is the client's honesty about his yes, policy not
   enforcement, as for any answer his token records; the card stamps the chat and text, and the send is logged.
+- Typed cards (his own messages, silent: never pushed, never in his inbox), asked **and answered** (Send, edit), his
+  chat acts (removing a reaction, unsending his message for everyone, read receipts, typing) and turning receipts or
+  typing on are taken only from a sign-in his phone proved over the Mac link (the `phone` claim, kept on that sign-in
+  and re-read at every token), never from another app holding his token (claude.ai, ChatGPT), never from the main
+  session and never from `bun life answer-decision`. A sign-in made before this (his phone's, until he pairs again)
+  holds no claim. Another client on his token can still ask and answer an ordinary card, as today: that card pushes to
+  his phone and stays in his inbox.
 - The phone's notification extension reads the app's tokens (Life's and the voice server's: one Keychain group), to read a card
   for its notification (`NotificationService`). A draft sent from a notification, on the phone or the Watch, rests on
   that device being unlocked (`NotificationContent`). Life asks no Face ID before a send (his ruling of 9 Dec 2026).
@@ -370,7 +404,10 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
 - A grant he gives through an access card (Photos, Contacts, Calendars, Accessibility, Full Disk Access) is Life.app's, so
   every agent's: macOS can't tell Life's scripts apart (his decision of 28 Nov 2026, mini projects ticket 04). Accessibility
   lets a script drive any app's interface, past the send guard; an agent asks for it only on a card, and he turns it on
-  himself in System Settings.
+  himself in System Settings. Life asks Accessibility and Automation at iMessage setup for iMessage automation (his yes
+  of 8 Dec 2026): it drives Messages' own window on this Mac to do what his card or tap asked, never while Messages is
+  frontmost (each act is then refused before it starts, so it never lands in a chat he is typing in nor races his
+  clipboard, which it restores after). Off: turn off "Let Life react, reply and edit in Messages".
 - Models misread: an observation is a model's reading with a checked quote, not a fact.
 - His agents act with his access (above).
 

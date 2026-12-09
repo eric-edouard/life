@@ -26,7 +26,7 @@ export const READ_SETTINGS = connectorTool({
     'His settings as they stand, by section (JSON): each one\'s key, words, value, default and rules. Fields: `fetch("ask/read_settings")`.',
     [
       "His settings as they stand now (JSON): `sections`, in the screen's order (`id`, `title`); `settings`, each with `key`, `label`, `caption`, `section`, `choices` (each `{label, value}`), `control` (how his screen draws it: `kind` pills, switch, stepper or number with `min` and `max`, text, date, list, multi with `options`, or page), `unit` (a number's word, `word`, shown before it when `isBefore`), `default`, `value`, `isChanged` (it differs from its default),",
-      '`rules` (`typed`: never on spoken words; `confirm`: only after his "Are you sure?"; `leaves`: typed, and confirmed when it widens what leaves the Mac; `developer`) and `info` (`title`, `what`, `effect`, `default`, `note`: what to tell him about it). `section` or `key` narrows it. Change one with `change_setting`.',
+      '`rules` (`typed`: never on spoken words; `confirm`: only after his "Are you sure?"; `leaves`: typed, and confirmed when it widens what leaves the Mac; `phone`: only from the app on his phone; `developer`) and `info` (`title`, `what`, `effect`, `default`, `note`: what to tell him about it). `section` or `key` narrows it. Change one with `change_setting`.',
     ].join(" "),
   ],
   surfaces: ["connector", "reads"],
@@ -88,7 +88,8 @@ export const CHANGE_SETTING = sharedWrite({
             changes,
             said ?? "his tap in his app",
             from,
-            confirmed && said === undefined ? { by: "tap" } : undefined
+            confirmed && said === undefined ? { by: "tap" } : undefined,
+            caller.isHisPhone
           )
         : [];
     if (changes.length > 0) {

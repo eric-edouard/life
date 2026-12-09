@@ -1,17 +1,34 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { parseChatFileToken } from "../../../core/chat-file-token";
+import { digest } from "../../../core/hash";
 import { OWNER_CHANGES } from "../../../core/owner-changes";
+import { setSettings, settings } from "../../../core/settings";
 import { CHAT_SEARCH, indexChatsOnce } from "../../../memory/chat-search-index";
-import { type Deletions, NO_DELETIONS } from "../../../memory/deletions";
+import { cutOf, type Deletions, NO_DELETIONS } from "../../../memory/deletions";
 import { chatRefOf } from "../../../memory/refs";
+import { NO_MESSAGE_ACTS } from "../../../sources/chat-takes";
 import type { ChatTakes, SendPath } from "../../../sources/contract";
+import { toAppleNs } from "../../../sources/imessage";
+import { imessageMessaging } from "../../../sources/imessage-chats";
+import { whatsappSource } from "../../../sources/whatsapp-source";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { fakeMessaging, fakePeople } from "../../../test-data/messaging-fake";
 import type { ChatReadDeps, MessagingSource } from "../../chat-fold";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "../../chat-marks";
+import {
+  type SuggestionChat,
+  type SuggestionDeps,
+  suggestionPushIdOf,
+  suggestionsFor,
+} from "../../quick-suggestions";
+import { recordSuggestionPush } from "../../suggestion-sync";
+import type { TranslateDeps } from "../../translate-text";
 import { lifeServerOf, NOT_HIS, tool } from "../mcp-tool";
 import { messagingToolsOf } from "./messaging-tools";
 
@@ -34,6 +51,8 @@ const deps: ChatReadDeps = {
   chatPictures: () => ({}),
   decisionsStamp: () => "d0",
   deletions: () => deletions,
+  fileTexts: () =>
+    new Map([[`${id("0")}#1`, { text: "On arrive dans 10 minutes" }]]),
   now: () => new Date("2026-12-09T12:00:00.000Z"),
   people: () =>
     Promise.resolve(
@@ -44,7 +63,7 @@ const deps: ChatReadDeps = {
           "+33600000002": "person:cleo",
         },
         {
-          "person:ben": { name: "Ben", picture: "p_ben" },
+          "person:ben": { languages: ["fr"], name: "Ben", picture: "p_ben" },
           "person:cleo": { name: "Cleo", picture: "p_cleo" },
         }
       )
@@ -58,8 +77,85 @@ const deps: ChatReadDeps = {
   }),
 };
 
+const REF = chatRefOf("whatsapp", BEN);
+let modelDir: string;
+let reply: unknown;
+let translated: unknown[];
+const chatNow = (ref: string) =>
+  Promise.resolve(
+    ref === REF
+      ? {
+          chat: {
+            isGroup: false,
+            languages: ["fr"],
+            marks: undefined,
+            matter: null,
+            messages: wa.reads.page(BEN, {}, 30),
+            name: "Ben",
+            notify: "on",
+            ownerNames: ["Tom"],
+            person: "person:ben",
+            ref,
+            source: "whatsapp",
+          } satisfies SuggestionChat,
+          key: `whatsapp ${BEN}`,
+        }
+      : undefined
+  );
+const SHORT = {
+  kind: "chat" as const,
+  quotes: [],
+  text: "Short.",
+  writer: "owner" as const,
+};
+const style = () => Promise.resolve({ digest: "s1", lines: [SHORT] });
+const suggestions = (): SuggestionDeps => ({
+  ask: () => Promise.resolve(reply),
+  cards: () => [],
+  chat: chatNow,
+  dir: modelDir,
+  now: deps.now,
+  owner: () => ({ languages: ["en"], translateInto: "en" }),
+  style,
+});
+const translate: TranslateDeps = {
+  ask: (input) => {
+    translated.push(input);
+    return Promise.resolve({ text: "ส่งให้แล้วนะครับ" });
+  },
+  chat: chatNow,
+  style,
+};
+const model = () => ({
+  pushes: join(modelDir, "pushes.json"),
+  suggestions: suggestions(),
+  translate,
+});
+
 beforeEach(() => {
-  cards = [];
+  modelDir = mkdtempSync(join(tmpdir(), "suggestions-"));
+  reply = {
+    needed: true,
+    suggestions: [
+      {
+        bubbles: ["Parfait", "à 8h alors"],
+        translations: ["Perfect", "8 then"],
+      },
+    ],
+  };
+  translated = [];
+  cards = [
+    {
+      draft: { channel: "whatsapp", chat: BEN, text: "Dinner on friday?" },
+      id: "dec_00000000000c",
+      send: {
+        at: "2026-12-09T09:11:00.000Z",
+        eventId: id("1"),
+        kind: "sent",
+      },
+      state: "answered",
+    },
+  ] as unknown as ReturnType<ChatReadDeps["cards"]>;
   deletions = NO_DELETIONS;
   wa = fakeMessaging([{ chat: BEN, members: ["+33600000001"] }]);
   wa.add(BEN, {
@@ -102,8 +198,28 @@ beforeEach(() => {
     sticker: { alt: "😊", animated: true, format: "lottie" },
     text: "",
   });
+  // A voice note Life heard: the page's `voice` (his "Dinner on friday?" is the card's send, its `sentByCard`).
+  wa.add(BEN, {
+    at: "2026-12-09T09:05:00.000Z",
+    files: [
+      {
+        kind: "voice",
+        mime: "audio/ogg",
+        path: "/made/up/note.opus",
+        present: true,
+        ref: `${id("0")}#1`,
+      },
+    ],
+    id: id("0"),
+    kind: "voice",
+    sender: "+33600000001",
+    senderName: "Ben",
+    text: "",
+  });
   sources = [
     {
+      appOpenUrl: whatsappSource.appOpenUrl,
+      chatOpenOf: whatsappSource.chatOpenOf,
       label: "WhatsApp",
       messaging: {
         ...wa.reads,
@@ -119,9 +235,20 @@ beforeEach(() => {
             : [],
       },
       name: "whatsapp",
+      send: { takes: () => TAKES } as unknown as SendPath,
     },
   ];
 });
+const TAKES: ChatTakes = {
+  edit: { maxAgeS: 900 },
+  file: true,
+  mentions: false,
+  reaction: true,
+  readReceipts: true,
+  reply: true,
+  typing: true,
+  unsend: { maxAgeS: 172_800 },
+};
 afterEach(() => {
   for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, OWNER_CHANGES, CHAT_SEARCH]) {
     rmSync(f, { force: true });
@@ -151,7 +278,7 @@ async function call(
     "connector",
     new McpServer({ name: "test", version: "1" })
   );
-  for (const t of messagingToolsOf(deps, KEY)) {
+  for (const t of messagingToolsOf(deps, KEY, model())) {
     tool(server, t);
   }
   const res = await createMcpHandler(() => server.mcp).fetch(
@@ -203,7 +330,14 @@ const ARGS: Record<string, Record<string, unknown>> = {
   read_chat_list: {},
   read_chat_page: { chat: chatRefOf("whatsapp", BEN) },
   read_message_versions: { message: `msg:whatsapp|${id("2")}` },
+  read_quick_suggestions: { chat: chatRefOf("whatsapp", BEN) },
+  read_voice_note_words: { message: `msg:whatsapp|${id("1")}` },
   search_chat_messages: { q: "dinner" },
+  translate_text: {
+    chat: chatRefOf("whatsapp", BEN),
+    into: "th",
+    text: "I sent it",
+  },
 };
 
 test("messaging-his-only: every Messaging tool refuses an agent's token and serves any app on his token, a model's connector included", async () => {
@@ -215,6 +349,28 @@ test("messaging-his-only: every Messaging tool refuses an agent's token and serv
     const his = await call(name, args);
     expect(his.isError, name).toBe(false);
   }
+});
+
+// typed-card-only-from-his-app: his phone's sign-in alone sends from Messaging; any other app on his token reads only.
+test("read_chat_list says sendsFromHere only to his phone's token (the `phone` claim)", async () => {
+  const phone = { ...HIS_APP, extra: { phone: true } };
+  // His made-up entry has no languages: null, nothing translated.
+  expect((await answerOf("read_chat_list", {})).owner).toEqual({
+    languages: null,
+    sendsFromHere: false,
+    translateInto: "en",
+  });
+  const fromPhone = JSON.parse(
+    (await call("read_chat_list", {}, phone)).content[0].text
+  );
+  expect(fromPhone.owner.sendsFromHere).toBe(true);
+  // Paired again as his phone (same client), a cached version from before is no longer current.
+  const before = await answerOf("read_chat_list", {});
+  const again = JSON.parse(
+    (await call("read_chat_list", { ifNot: before.version }, phone)).content[0]
+      .text
+  );
+  expect(again.owner.sendsFromHere).toBe(true);
 });
 
 test("chat-list-offered-with-no-source: with no messaging source only read_chat_list is offered, and it answers no chats", async () => {
@@ -578,6 +734,7 @@ test("search's wire names the chats called like the words", async () => {
 
 test("the chat page's wire: what a chat takes from its send path, and its open card replying to a message", async () => {
   const takes: ChatTakes = {
+    ...NO_MESSAGE_ACTS,
     file: true,
     mentions: false,
     reaction: ["👍", "❤️"],
@@ -606,7 +763,249 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
     bubbles: ["Perfect, see you there"],
     by: "agent",
     decision: "dec_000000000001",
+    notSent: null,
     onMessage: id("2"),
+    remainderOf: null,
+    translations: null,
   });
   expectWire("read_chat_page_draft", steadyTokens(page));
+});
+
+test("multi-bubble-remainder-never-resends: the page's draft names a remainder card's original (`remainderOf`) and why its bubbles stopped (`notSent`), so a phone that lost the answer still draws its Not sent bubbles", async () => {
+  const draft = { channel: "whatsapp", chat: BEN, to: "Ben" };
+  const cards = [
+    {
+      draft: { ...draft, bubbles: ["Hi", "On my way", "5 min"] },
+      id: "dec_00000000000a",
+      send: {
+        error:
+          "may have gone: 1 of its 3 parts were sent, the next was not sent (Ben wrote since you started typing)",
+        kind: "send-failed",
+        stopped: { of: 3, sent: 1, why: "Ben wrote since" },
+      },
+      state: "answered",
+    },
+    {
+      draft: { ...draft, bubbles: ["On my way", "5 min"] },
+      id: "dec_00000000000b",
+      remainderOf: "dec_00000000000a",
+      state: "open",
+    },
+  ] as unknown as ReturnType<ChatReadDeps["cards"]>;
+  const was = { cards: deps.cards, stamp: deps.decisionsStamp };
+  deps.cards = () => cards;
+  deps.decisionsStamp = () => "d-remainder";
+  try {
+    const page = await answerOf("read_chat_page", ARGS.read_chat_page as never);
+    expect(page.draft).toMatchObject({
+      bubbles: ["On my way", "5 min"],
+      decision: "dec_00000000000b",
+      notSent: "Ben wrote since",
+      remainderOf: "dec_00000000000a",
+    });
+    expectWire("read_chat_page_remainder", page.draft);
+  } finally {
+    deps.cards = was.cards;
+    deps.decisionsStamp = was.stamp;
+  }
+});
+
+test("voice-note-words-timed: read_voice_note_words gives the voice server's words and times as they are, his token only; a note he deleted or cut calls nothing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "voice-note-"));
+  const path = join(dir, "note.ogg");
+  writeFileSync(path, "OggS made-up");
+  wa.add(BEN, {
+    at: "2026-12-09T09:20:00.000Z",
+    files: [
+      {
+        kind: "voice",
+        mime: "audio/ogg",
+        name: "note.ogg",
+        path,
+        present: true,
+        ref: `${id("5")}#1`,
+        size: 12,
+      },
+    ],
+    id: id("5"),
+    kind: "voice",
+    sender: "+33600000001",
+    senderName: "Ben",
+    text: "",
+  });
+  const heard = {
+    text: "Bonjour Ben",
+    words: [
+      [0, 420, 7],
+      [430, 910, 4],
+    ],
+  };
+  const asked: string[] = [];
+  const old = settings().voice;
+  const token = process.env.VOICE_TOKEN;
+  setSettings({ voice: { url: "https://voice.example" } });
+  process.env.VOICE_TOKEN = "made-up-token";
+  const fetch = spyOn(globalThis, "fetch").mockImplementation(((
+    input: string | URL | Request
+  ) => {
+    const url = new URL(String(input));
+    asked.push(url.searchParams.get("key") ?? "");
+    return Promise.resolve(Response.json(heard));
+  }) as typeof globalThis.fetch);
+  try {
+    const args = { message: `msg:whatsapp|${id("5")}` };
+    const agent = await call("read_voice_note_words", args, AGENT);
+    expect(agent.content[0].text).toBe(NOT_HIS);
+    const words = await answerOf("read_voice_note_words", args);
+    expect(words).toEqual(heard);
+    expect(asked).toEqual([digest("sha256", "OggS made-up", 64)]);
+    expectWire("read_voice_note_words", words);
+    const ref = `msg:whatsapp|${id("5")}`;
+    deletions = {
+      ...NO_DELETIONS,
+      cuts: new Map([[ref, [cutOf(ref, "Bonjour Ben", 8, 11)]]]),
+    };
+    expect(await answerOf("read_voice_note_words", args)).toEqual({
+      text: "",
+      words: [],
+    });
+    deletions = { ...NO_DELETIONS, refs: new Set([ref]) };
+    expect(await answerOf("read_voice_note_words", args)).toEqual({
+      text: "",
+      words: [],
+    });
+    expect(asked).toHaveLength(1);
+  } finally {
+    fetch.mockRestore();
+    setSettings({ voice: old });
+    process.env.VOICE_TOKEN = token;
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("read_voice_note_words resolves an iMessage voice note's chat from its guid", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "imessage-voice-note-"));
+  const notePath = join(dir, "note.ogg");
+  writeFileSync(notePath, "OggS imessage made-up");
+  const dbPath = join(dir, "chat.db");
+  const db = new Database(dbPath);
+  const atNs = toAppleNs(new Date("2026-12-09T09:20:00.000Z"));
+  db.run(`create table message (ROWID integer primary key, guid text, date integer, is_from_me integer default 0,
+      text text, attributedBody blob, handle_id integer default 1, item_type integer default 0,
+      associated_message_type integer default 0, associated_message_guid text, associated_message_emoji text,
+      thread_originator_guid text, date_edited integer default 0, date_retracted integer default 0,
+      message_summary_info blob, is_audio_message integer default 0, balloon_bundle_id text, payload_data blob,
+      date_read integer default 0, date_delivered integer default 0, is_delivered integer default 0,
+      is_read integer default 1);
+    create table handle (ROWID integer primary key, id text);
+    create table chat (ROWID integer primary key, chat_identifier text, display_name text, is_archived integer default 0,
+      last_read_message_timestamp integer default 0);
+    create table chat_message_join (chat_id integer, message_id integer, message_date integer);
+    create table chat_handle_join (chat_id integer, handle_id integer);
+    create table attachment (ROWID integer primary key, guid text, filename text, mime_type text, transfer_name text,
+      total_bytes integer, is_sticker integer default 0, hide_attachment integer default 0,
+      ck_sync_state integer default 0);
+    create table message_attachment_join (message_id integer, attachment_id integer);
+    insert into handle values (1, '+33600000001');
+    insert into chat (ROWID, chat_identifier, display_name) values (1, '+33600000001', '');
+    insert into chat_handle_join values (1, 1);`);
+  db.run(
+    "insert into message (ROWID, guid, date, is_audio_message) values (1, 'v1', ?, 1)",
+    [atNs]
+  );
+  db.run("insert into chat_message_join values (1, 1, ?)", [atNs]);
+  db.run(
+    "insert into attachment (ROWID, guid, filename, mime_type, transfer_name, total_bytes) values (1, 'att1', ?, 'audio/ogg', 'note.ogg', 21)",
+    [notePath]
+  );
+  db.run("insert into message_attachment_join values (1, 1)");
+  db.close();
+  sources.push({
+    label: "iMessage",
+    messaging: imessageMessaging({ path: dbPath }),
+    name: "imessage",
+  });
+  const heard = {
+    text: "Salut",
+    words: [[0, 380, 5]],
+  };
+  const old = settings().voice;
+  const token = process.env.VOICE_TOKEN;
+  setSettings({ voice: { url: "https://voice.example" } });
+  process.env.VOICE_TOKEN = "made-up-token";
+  const fetch = spyOn(globalThis, "fetch").mockImplementation((() =>
+    Promise.resolve(
+      Response.json(heard)
+    )) as unknown as typeof globalThis.fetch);
+  try {
+    expect(
+      await answerOf("read_voice_note_words", {
+        message: "msg:imessage|imessage:v1",
+      })
+    ).toEqual(heard);
+    expect(
+      await answerOf("read_voice_note_words", {
+        message: "msg:imessage|imessage:missing",
+      })
+    ).toEqual({ text: "", words: [] });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    fetch.mockRestore();
+    setSettings({ voice: old });
+    process.env.VOICE_TOKEN = token;
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("read_quick_suggestions answers a chat's suggestions, or its notification's by pushId with the last three messages; gone once the chat moved on", async () => {
+  const ready = await answerOf("read_quick_suggestions", { chat: REF });
+  expect(ready.state).toBe("ready");
+  const made = await suggestionsFor(REF, model().suggestions);
+  if (made.state !== "ready" || !made.file) {
+    throw new Error("not made");
+  }
+  await recordSuggestionPush(made, made.file, deps.now(), model().pushes);
+  const pushId = suggestionPushIdOf(REF, made.forMessage);
+  const pushed = await answerOf("read_quick_suggestions", { pushId });
+  expect(pushed.recent).toHaveLength(3);
+  expectWire("read_quick_suggestions_ready", steadyTokens(pushed));
+  // The list shows Life's suggestion as the chat's draft while no card holds it and its message is still the newest.
+  const listed = await answerOf("read_chat_list", {});
+  expect(listed.chats[0].draft).toEqual({
+    by: "suggestion",
+    decision: null,
+    preview: "Parfait à 8h alors",
+  });
+  expectWire("read_chat_list_suggestion", listed);
+  expectWire(
+    "read_quick_suggestions_gone",
+    await answerOf("read_quick_suggestions", { pushId: "p_unknown" })
+  );
+  wa.add(BEN, {
+    at: "2026-12-09T09:30:00.000Z",
+    id: id("9"),
+    sender: "+33600000001",
+    senderName: "Ben",
+    text: "Actually 9?",
+  });
+  expect((await answerOf("read_quick_suggestions", { pushId })).state).toBe(
+    "gone"
+  );
+  expect((await answerOf("read_chat_list", {})).chats[0].draft).toBeNull();
+  reply = { needed: false };
+  expectWire(
+    "read_quick_suggestions_none",
+    await answerOf("read_quick_suggestions", { chat: REF })
+  );
+});
+
+test("translate_text writes his words in the chat's language from its style and last messages, storing nothing", async () => {
+  const answer = await answerOf("translate_text", ARGS.translate_text as never);
+  expect(translated).toHaveLength(1);
+  expect(translated[0]).toMatchObject({
+    into: "th",
+    style: { lines: [SHORT] },
+    text: "I sent it",
+  });
+  expectWire("translate_text", answer);
 });

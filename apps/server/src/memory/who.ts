@@ -1,3 +1,4 @@
+import { wholeWordOf } from "../core/clip-words";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isSameBirthday } from "../records/fields";
@@ -389,17 +390,7 @@ export function renamed(text: string, names: string[], name: string) {
   return names
     .filter(Boolean)
     .toSorted((a, b) => b.length - a.length)
-    .reduce(
-      (t, n) =>
-        t.replace(
-          new RegExp(
-            `(?<![\\p{L}\\p{N}])${RegExp.escape(n)}(?![\\p{L}\\p{N}])`,
-            "giu"
-          ),
-          name
-        ),
-      text
-    );
+    .reduce((t, n) => t.replace(wholeWordOf(n, "giu"), name), text);
 }
 
 /**

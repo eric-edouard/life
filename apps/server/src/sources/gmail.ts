@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { MIN } from "../core/clock";
 import { gogCall } from "../core/gog";
 import { exec } from "../core/proc";
-import { takesProblemOf } from "./chat-takes";
+import { NO_MESSAGE_ACTS, takesProblemOf } from "./chat-takes";
 import type { ChatTakes, Outgoing, SendPath } from "./contract";
 import { readOwnMailAddressesNow } from "./mail";
 import { messageIdOfMail } from "./mail-lookup";
@@ -37,6 +37,7 @@ const MESSAGE_ID = /^\w[\w.#$%&'*+/=?^`~@-]*$/;
 const FILE_MAX = 25_000_000;
 /** What a mail takes besides text: files, a reply into the thread `onMessage` names; no reaction or mention. */
 const TAKES: ChatTakes = {
+  ...NO_MESSAGE_ACTS,
   file: true,
   mentions: false,
   reaction: false,

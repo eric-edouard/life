@@ -1,20 +1,30 @@
 import { z } from "zod";
 import type { FilePart } from "../core/chat-file-token";
 import { byInstant } from "../core/clock";
+import { readMessagingSignals } from "../core/settings";
 import { decode, encode } from "../memory/changes";
-import { chatMessagesShownOf, replyShownOf } from "../memory/chat-deletions";
+import {
+  chatMessagesShownOf,
+  isChatMessageCut,
+  replyShownOf,
+} from "../memory/chat-deletions";
 import { messageRefOf } from "../memory/deletions";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
-import { ChatCursor, type ChatMessage } from "../records/chat-message";
+import {
+  ChatCursor,
+  type ChatMessage,
+  voiceNoteOf,
+} from "../records/chat-message";
 import type { SourceEvent } from "../records/source";
 import { writtenContactKeyOf } from "../sources/contacts";
 import type { Descriptor, MessagingReads } from "../sources/contract";
 import type { ChatEntry, ChatFoldNow } from "./chat-fold";
 import {
+  chatOpenLinkOf,
   chatPictureOf,
   chatRowNameOf,
-  draftWordsOf,
+  draftBubblesOf,
   marksOf,
   personOfChat,
 } from "./chat-list";
@@ -342,8 +352,44 @@ function senderOf(fold: ChatFoldNow, m: ChatMessage, source: string) {
   };
 }
 
-/** Each message as its page shows it (newest first): deletions applied, quotes, reactions, senders, his hidden ones. */
-function shownOf(fold: ChatFoldNow, taken: Read[], pageChat: string) {
+/**
+ * A voice message's note as its page shows it: its transcript (what Life heard, `memory/files.jsonl`), `pending` until
+ * heard, `unavailable` when the note is not on this Mac; no transcript once he cut the message (`isCut`'s rule); none
+ * for any other message. Its word times come on play
+ * (`read_voice_note_words`). ponytail: no `durationMs` yet (null): the phone reads it off the note it plays.
+ */
+function voiceOf(
+  shown: ChatMessage,
+  isCut: boolean,
+  texts: ReadonlyMap<string, { text?: string }>
+) {
+  const note = voiceNoteOf(shown);
+  if (!note) {
+    return null;
+  }
+  if (isCut) {
+    return { durationMs: null, state: "ready" as const, transcript: null };
+  }
+  const transcript = texts.get(note.ref)?.text ?? null;
+  let state: "pending" | "ready" | "unavailable" = "pending";
+  if (transcript) {
+    state = "ready";
+  } else if (!note.present) {
+    state = "unavailable";
+  }
+  return { durationMs: null, state, transcript };
+}
+
+/**
+ * Each message as its page shows it (newest first): deletions applied, quotes, reactions, senders, his hidden ones, a
+ * voice note's transcript, and the card that sent one of his (`sentByCard`).
+ */
+function shownOf(
+  fold: ChatFoldNow,
+  taken: Read[],
+  pageChat: string,
+  texts: ReadonlyMap<string, { text?: string }>
+) {
   const nameOf = (source: string) => (handle: string) => {
     const person = fold.people.resolve(handle, source as Descriptor["name"]);
     return person ? fold.people.partyOf(person).name : handle;
@@ -375,8 +421,16 @@ function shownOf(fold: ChatFoldNow, taken: Read[], pageChat: string) {
           ? replyOf(fold, memberOf(fold, chat), taken, parentId)
           : null,
         sender: senderOf(fold, shown, stream.source),
+        sentByCard: shown.fromMe
+          ? (fold.sentBy.get(`${stream.source} ${shown.id}`) ?? null)
+          : null,
         sticker: shown.sticker,
         text: shown.text,
+        voice: voiceOf(
+          shown,
+          isChatMessageCut(stream.source, shown.id, fold.deletions),
+          texts
+        ),
       },
     ];
   });
@@ -399,9 +453,19 @@ const mergedOf = (member: Member) => {
       : null,
     mine: e?.mine ? messageRefOf(member.source.name, e.mine.id) : null,
     ref: member.ref,
+    signals: {
+      readReceipts: readMessagingSignals(member.source.name).readReceipts,
+    },
+    takes: {
+      readReceipts: Boolean(member.source.send?.takes(member.key).readReceipts),
+    },
     unread: e?.unread ?? 0,
   };
 };
+
+/** A member chat's open link (`chatOpenLinkOf`), from the summary its fold entry holds; none without one. */
+const openOf = (member: Member | undefined) =>
+  member?.entry ? chatOpenLinkOf(member.source, member.entry.summary) : null;
 
 /** The open card of the newest of `members` that has one, as a page shows it. */
 function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
@@ -410,10 +474,17 @@ function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
     .at(0);
   return card
     ? {
-        bubbles: [draftWordsOf(card)],
+        bubbles: draftBubblesOf(card),
         by: "agent" as const,
         decision: card.id,
+        // A remainder card: the answered card whose bubbles stopped, and why the rest was not sent.
+        notSent: card.stoppedWhy ?? null,
         onMessage: card.draft?.onMessage ?? null,
+        remainderOf: card.remainderOf ?? null,
+        // Its translation into his memory language, one per bubble; none when its words need none.
+        translations:
+          card.draft?.translations ??
+          (card.draft?.translation ? [card.draft.translation] : null),
       }
     : null;
 }
@@ -445,6 +516,28 @@ function aroundPage(
 }
 
 /**
+ * A chat's `languages`, from his directory: one person's own list, or for several each one's first, most common first
+ * (ties by code). Data, never a guess: none known, none listed. Pure.
+ */
+export function chatLanguagesOf(
+  people: ChatFoldNow["people"],
+  refs: readonly (string | null)[]
+) {
+  const listOf = (ref: string | null) =>
+    people.truth.people.find((p) => `person:${p.id}` === ref)?.languages ?? [];
+  if (refs.length === 1) {
+    return [...listOf(refs[0] ?? null)];
+  }
+  const counts = new Map<string, number>();
+  for (const first of refs.flatMap((r) => listOf(r).slice(0, 1))) {
+    counts.set(first, (counts.get(first) ?? 0) + 1);
+  }
+  return [...counts]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([code]) => code);
+}
+
+/**
  * The page's chat: one chat's name, picture, Life-only marks and what it takes, or a person's, with each member chat and
  * their marks folded as a merged row folds them (merged). The marks are what its info sheet shows and taps, whether or
  * not a list row of it is loaded.
@@ -468,11 +561,13 @@ function headerOf(
     const party = fold.people.partyOf(request.person);
     return {
       isGroup: false,
+      languages: chatLanguagesOf(fold.people, [request.person]),
       marks,
       members: 2,
       merged: members.map(mergedOf),
       name: party.name,
       networkReach,
+      open: openOf(head),
       person: request.person,
       picture: party.picture ?? null,
       ref: null,
@@ -481,12 +576,20 @@ function headerOf(
   }
   return {
     isGroup: Boolean(e?.summary.isGroup),
+    languages: chatLanguagesOf(
+      fold.people,
+      (e?.summary.members ?? []).map((h) =>
+        fold.people.resolve(h, e?.source as Descriptor["name"])
+      )
+    ),
     marks,
     members: (e?.summary.members.length ?? 0) + 1,
     name: e ? chatRowNameOf(e, fold.people) : (head?.key ?? ""),
     networkReach,
+    open: openOf(head),
     picture: e ? chatPictureOf(e, fold) : null,
     ref: head?.ref ?? null,
+    signals: readMessagingSignals(head?.source.name ?? ""),
     takes: head?.source.send?.takes(head.key) ?? null,
   };
 }
@@ -595,7 +698,7 @@ export function chatPageReader(
       chat: headerOf(fold, request, members),
       draft: pageDraftOf(fold, members),
       ...ends,
-      messages: shownOf(fold, page.taken, pageChat),
+      messages: shownOf(fold, page.taken, pageChat, fold.fileTexts()),
       readThrough: readThroughOf(single ? members[0] : undefined),
     };
   };

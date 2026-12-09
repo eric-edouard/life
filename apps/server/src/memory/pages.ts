@@ -102,10 +102,10 @@ const quote = (text: string) =>
     .map((l) => `> ${l}`.trimEnd())
     .join("\n");
 
-function personHold(p: Person) {
+export function personHold(p: Person) {
   const facts = [
     p.relation,
-    p.language && `speaks ${p.language}`,
+    p.languages && `speaks ${p.languages.join(", ")}`,
     p.aliases.length > 0 && `also ${p.aliases.join(", ")}`,
     p.projects.length > 0 && `projects: ${p.projects.join(", ")}`,
   ].filter(Boolean);

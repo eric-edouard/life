@@ -131,6 +131,10 @@ export const ChatMessage = z
   .strict();
 export type ChatMessage = z.infer<typeof ChatMessage>;
 
+/** A message's voice note: its file of kind voice, if any (one rule for the page and its words). */
+export const voiceNoteOf = (m: ChatMessage) =>
+  m.files.find((f) => f.kind === "voice");
+
 /** One chat for the chat list: its newest message, its newest from someone else (receipts from the list), who is in it. */
 export const ChatSummary = z
   .object({

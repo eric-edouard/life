@@ -16,6 +16,7 @@ import {
   holder,
   isOtherLife,
   oneAtATimeAcross,
+  oneAtATimePer,
   releasePath,
   take,
   takeOwned,
@@ -74,6 +75,29 @@ test("two chains on one lock file (as two processes would hold) never overlap, a
   ).toEqual(seen.filter((_, i) => i % 2 === 1).map((s) => s.split(" ")[0]));
   expect(seen).toHaveLength(6);
   rmSync(path, { force: true });
+});
+
+test("oneAtATimePer: calls under one key never overlap, a failure included; another key runs beside them", async () => {
+  const inTurn = oneAtATimePer();
+  const seen: string[] = [];
+  const step =
+    (name: string, fail = false) =>
+    async () => {
+      seen.push(`${name} in`);
+      // One turn: another key's call gets in, a same key's waits.
+      await Promise.resolve();
+      seen.push(`${name} out`);
+      if (fail) {
+        throw new Error(name);
+      }
+    };
+  await Promise.allSettled([
+    inTurn("a", step("a1", true)),
+    inTurn("b", step("b1")),
+    inTurn("a", step("a2")),
+  ]);
+  expect(seen.indexOf("a2 in")).toBeGreaterThan(seen.indexOf("a1 out"));
+  expect(seen.indexOf("b1 in")).toBeLessThan(seen.indexOf("a1 out"));
 });
 
 test("zero-byte and corrupt PID lock files are treated as stale and safely taken over", () => {

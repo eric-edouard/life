@@ -1,6 +1,7 @@
 {
   "chat": {
     "isGroup": false,
+    "languages": ["fr"],
     "marks": {
       "archived": false,
       "markedUnread": false,
@@ -12,11 +13,32 @@
     "networkReach": {
       "state": "ok"
     },
+    "open": {
+      "label": "Open in WhatsApp",
+      "url": "whatsapp://send?phone=33600000001"
+    },
     "picture": {
       "id": "p_ben"
     },
     "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
-    "takes": null
+    "signals": {
+      "readReceipts": false,
+      "typing": false
+    },
+    "takes": {
+      "edit": {
+        "maxAgeS": 900
+      },
+      "file": true,
+      "mentions": false,
+      "reaction": true,
+      "readReceipts": true,
+      "reply": true,
+      "typing": true,
+      "unsend": {
+        "maxAgeS": 172800
+      }
+    }
   },
   "draft": null,
   "earlier": null,
@@ -54,8 +76,14 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": null,
-      "text": ""
+      "text": "",
+      "voice": {
+        "durationMs": null,
+        "state": "pending",
+        "transcript": null
+      }
     },
     {
       "at": "2026-12-09T10:19:00.000Z",
@@ -79,8 +107,10 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": null,
-      "text": "Not for you to see"
+      "text": "Not for you to see",
+      "voice": null
     },
     {
       "at": "2026-12-09T10:17:00.000Z",
@@ -126,8 +156,10 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": null,
-      "text": "Friday works, see you at 8"
+      "text": "Friday works, see you at 8",
+      "voice": null
     },
     {
       "at": "2026-12-09T10:15:00.000Z",
@@ -153,8 +185,10 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": null,
-      "text": "Forget what I said"
+      "text": "Forget what I said",
+      "voice": null
     },
     {
       "at": "2026-12-09T10:14:00.000Z",
@@ -182,8 +216,10 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": null,
-      "text": ""
+      "text": "",
+      "voice": null
     },
     {
       "at": "2026-12-09T10:13:00.000Z",
@@ -215,13 +251,15 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": {
         "alt": "🎉",
         "animated": true,
         "format": "unknown",
         "token": "cf_token"
       },
-      "text": ""
+      "text": "",
+      "voice": null
     },
     {
       "at": "2026-12-09T10:12:00.000Z",
@@ -253,13 +291,15 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": {
         "alt": "🎉",
         "animated": true,
         "format": "lottie",
         "token": "cf_token"
       },
-      "text": ""
+      "text": "",
+      "voice": null
     },
     {
       "at": "2026-12-09T10:11:00.000Z",
@@ -291,13 +331,15 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": {
         "alt": "🎉",
         "animated": true,
         "format": "video",
         "token": "cf_token"
       },
-      "text": ""
+      "text": "",
+      "voice": null
     },
     {
       "at": "2026-12-09T10:10:00.000Z",
@@ -329,13 +371,15 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": {
         "alt": "🎉",
         "animated": false,
         "format": "image",
         "token": "cf_token"
       },
-      "text": ""
+      "text": "",
+      "voice": null
     },
     {
       "at": "2026-12-09T09:13:00.000Z",
@@ -359,13 +403,15 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": {
         "alt": "😊",
         "animated": true,
         "format": "lottie",
         "token": "cf_token"
       },
-      "text": ""
+      "text": "",
+      "voice": null
     },
     {
       "at": "2026-12-09T09:12:00.000Z",
@@ -403,8 +449,10 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": null,
-      "text": "See you at dinner at 8"
+      "text": "See you at dinner at 8",
+      "voice": null
     },
     {
       "at": "2026-12-09T09:10:00.000Z",
@@ -422,8 +470,48 @@
       "reactions": [],
       "replyTo": null,
       "sender": null,
+      "sentByCard": "dec_00000000000c",
       "sticker": null,
-      "text": "Dinner on friday?"
+      "text": "Dinner on friday?",
+      "voice": null
+    },
+    {
+      "at": "2026-12-09T09:05:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [
+        {
+          "kind": "voice",
+          "mime": "audio/ogg",
+          "present": true,
+          "token": "cf_token"
+        }
+      ],
+      "fromMe": false,
+      "hidden": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/0",
+      "kind": "voice",
+      "link": null,
+      "reactions": [],
+      "replyTo": null,
+      "sender": {
+        "name": "Ben",
+        "picture": {
+          "id": "p_ben"
+        },
+        "ref": "person:ben"
+      },
+      "sentByCard": null,
+      "sticker": null,
+      "text": "",
+      "voice": {
+        "durationMs": null,
+        "state": "ready",
+        "transcript": "On arrive dans 10 minutes"
+      }
     }
   ],
   "readThrough": {

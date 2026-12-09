@@ -7,7 +7,7 @@ import { conversationsWith } from "../sources/voice-server/voice-server-conversa
 import { withStore } from "../sources/voice-server/voice-store";
 import { speakers } from "../sources/voice-server/voice-turns";
 import { levelsWith, pagedNow } from "./closeness";
-import { readCommunicationStyle } from "./communication-styles";
+import { isBeingMade, styleForChat } from "./communication-style-read";
 import { conversationSummaryPart } from "./conversation-summaries";
 import { notCapturedOf, readCoverage } from "./coverage";
 import { noMatterDecisionsByPartyOf } from "./decisions/decisions";
@@ -410,7 +410,7 @@ function nowGathered(
     personNowOf(
       {
         ...more,
-        communicationStyle: readCommunicationStyle(ref),
+        ...personStyleOf(ref),
         decisions: asks,
         details,
         matters: theirs,
@@ -711,4 +711,15 @@ function noOne(
     ),
     noOne: name,
   };
+}
+
+/** A person's style as their page gives it: its lines, and the digest a draft to them carries (or that it is being made). */
+function personStyleOf(ref: string) {
+  const style = styleForChat(ref);
+  return isBeingMade(style)
+    ? { communicationStyle: [], communicationStyleState: style }
+    : {
+        communicationStyle: style.lines,
+        communicationStyleState: { digest: style.digest },
+      };
 }

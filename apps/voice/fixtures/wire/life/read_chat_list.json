@@ -38,7 +38,17 @@
       "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
       "source": "whatsapp",
       "unread": 0,
-      "unreadFrom": "network"
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": {
+        "label": "Open in WhatsApp",
+        "url": "whatsapp://send?phone=33600000001"
+      }
     }
   ],
   "earlier": null,
@@ -50,6 +60,11 @@
       "unread": 0
     }
   ],
+  "owner": {
+    "languages": null,
+    "sendsFromHere": false,
+    "translateInto": "en"
+  },
   "unreadChats": 0,
-  "version": "v_2144d3cf0ee9"
+  "version": "v_6362af2b775c"
 }

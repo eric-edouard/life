@@ -6,7 +6,7 @@ import { MACHINE_DIR } from "../core/platform";
 import { SECRETS } from "../core/secret";
 import { openReadOnly } from "../core/sqlite";
 import type { Picture } from "./contract";
-import type { RoomFeatures } from "./matrix-content";
+import { chatTakesOf, type RoomFeatures } from "./matrix-content";
 
 // The bridges' local Matrix homeserver (docs/use/bridges.md): its rooms and their features, each bridge's config and
 // database, the ghosts a bridge makes, and the one join of a room (`joinRoom`). A bridge's logins are
@@ -208,17 +208,77 @@ export function readInvitedRooms(user: string, synapse = SYNAPSE) {
  * sent one (a room not opened yet). Read from the homeserver, never from a table of ours.
  */
 export function roomFeaturesOf(room: string, synapse = SYNAPSE) {
-  return withHomeserver(synapse, (hs) => {
-    const row = hs
-      .query<{ json: string }, [string]>(
-        `select j.json from current_state_events c join event_json j on j.event_id = c.event_id
+  return withHomeserver(synapse, (hs) => featuresIn(hs, room));
+}
+
+/** A room's `com.beeper.room_features` content in an open homeserver database (`roomFeaturesOf`). */
+function featuresIn(hs: Database, room: string) {
+  const row = hs
+    .query<{ json: string }, [string]>(
+      `select j.json from current_state_events c join event_json j on j.event_id = c.event_id
           where c.room_id = ? and c.type = 'com.beeper.room_features' limit 1`
+    )
+    .get(room);
+  return row
+    ? (JSON.parse(row.json).content as RoomFeatures | undefined)
+    : undefined;
+}
+
+/**
+ * What a room takes now (`chatTakesOf`) from one read of the homeserver: its features, and whether his account joined it
+ * (`local_current_membership`), which his typing and read receipts need. Synchronous, one database open per call: a
+ * send path's `takes` is read per chat row.
+ */
+export function roomTakesOf(room: string, synapse = SYNAPSE) {
+  const read = withHomeserver(synapse, (hs) => ({
+    features: featuresIn(hs, room),
+    isJoined:
+      hs
+        .query<{ n: number }, [string, string]>(
+          "select count(*) as n from local_current_membership where room_id = ? and user_id = ? and membership = 'join'"
+        )
+        .get(room, OWNER)?.n === 1,
+  }));
+  return chatTakesOf(read?.features, read?.isJoined);
+}
+
+/** When the homeserver took event `event` (its `origin_server_ts`), as an ISO instant; none when it holds no such event. */
+export function eventAtOf(event: string, synapse = SYNAPSE) {
+  const ts = withHomeserver(
+    synapse,
+    (hs) =>
+      hs
+        .query<{ ts: number }, [string]>(
+          "select origin_server_ts as ts from events where event_id = ?"
+        )
+        .get(event)?.ts
+  );
+  return ts === undefined ? undefined : new Date(ts).toISOString();
+}
+
+/**
+ * His own chat reaction `key` on event `target` in `room` that no redaction took back, sent by one of `senders` (his
+ * account, or a ghost of one of his logins when he reacted in the network's own app): its event and sender, none when
+ * there is none.
+ */
+export function ownReactionOf(
+  room: string,
+  target: string,
+  key: string,
+  senders: string[],
+  synapse = SYNAPSE
+) {
+  return withHomeserver(synapse, (hs) =>
+    hs
+      .query<{ id: string; sender: string }, [string, string, string, string]>(
+        `select e.event_id as id, e.sender from event_relations r join events e on e.event_id = r.event_id
+            where r.relates_to_id = ? and r.relation_type = 'm.annotation' and r.aggregation_key = ?
+              and e.room_id = ? and e.sender in (select value from json_each(?)) and e.type = 'm.reaction'
+              and not exists (select 1 from redactions x where x.redacts = e.event_id)
+            order by e.stream_ordering desc limit 1`
       )
-      .get(room);
-    return row
-      ? (JSON.parse(row.json).content as RoomFeatures | undefined)
-      : undefined;
-  });
+      .get(target, key, room, JSON.stringify(senders))
+  );
 }
 
 /**

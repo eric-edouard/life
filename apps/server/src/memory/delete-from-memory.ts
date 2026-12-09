@@ -302,7 +302,7 @@ export async function planDeletion(
     matterDeletionLayers().map((m) => [m.id, m.steps])
   );
   const layers: DeletionLayers = {
-    cards: [...agentQuestionsNow()].map((d) => ({
+    cards: [...agentQuestionsNow(clock(), { withTyped: true })].map((d) => ({
       id: d.id,
       refs: lifeRefsOf(d.context ?? ""),
       ...(d.subject === undefined ? {} : { subject: d.subject }),

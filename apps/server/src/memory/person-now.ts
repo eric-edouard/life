@@ -196,6 +196,8 @@ export interface Member {
 /** What `personNowOf` is made from, read by `person()`. */
 export interface NowInputs {
   communicationStyle: CommunicationStyleLine[];
+  /** The style's digest a draft to them carries (`styleDigest`), or that it is being made; none read, none shown. */
+  communicationStyleState?: { digest: string } | { state: "being made" };
   /** His open checks about them on no matter (`noMatterDecisionsByPartyOf`), as `read_inbox` gives them, in its order. */
   decisions: InboxDecision[];
   details: DetailLine[];
@@ -261,6 +263,9 @@ export function personNowOf(i: NowInputs, chars = PART_CHARS) {
   const full = {
     ...i.row,
     communicationStyle: i.communicationStyle,
+    ...(i.communicationStyleState && {
+      communicationStyleState: i.communicationStyleState,
+    }),
     decisions: i.decisions,
     details,
     episodes: i.episodes,

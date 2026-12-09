@@ -20,6 +20,7 @@
       "steps": ["obs_000000000071", "unit_000000000072"]
     }
   ],
+  "doneSeen": null,
   "kind": "new matter",
   "ref": "matter_000000000007",
   "send": null,

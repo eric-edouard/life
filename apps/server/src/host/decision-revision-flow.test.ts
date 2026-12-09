@@ -13,9 +13,9 @@ import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { REVISION_WAIT } from "../memory/decisions/agent-question-state";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
   requestDecision,
 } from "../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { askRevision } from "../memory/decisions/decision-revision";
 
 // Regression case (4 Dec 2026, made-up names): a paired agent's card held a French draft to a supplier; he asked for
@@ -24,7 +24,12 @@ import { askRevision } from "../memory/decisions/decision-revision";
 
 const START = new Date("2026-12-04T09:55:00Z");
 const AGENT = "outcome-agent";
-const draft = { channel: "whatsapp", text: "Bonjour Niran, ...", to: "Niran" };
+const draft = {
+  channel: "whatsapp",
+  styleDigest: "none",
+  text: "Bonjour Niran, ...",
+  to: "Niran",
+};
 const read = () =>
   Promise.resolve({ ...draft, chat: "166@s.whatsapp.net", to: "Niran Stone" });
 const card = (asker: string, more: object = {}) =>

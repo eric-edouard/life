@@ -42,15 +42,11 @@ import { DECISIONS } from "./decisions/agent-question-lines";
 import { requestDecision } from "./decisions/agent-questions";
 import { extraUnitRefsOf, resolvedTargetOf } from "./deletion-targets";
 import { messageRefOf, NO_DELETIONS } from "./deletions";
-import {
-  findMessageIn,
-  findRef,
-  readsOnce,
-  type SharedReads,
-} from "./find-refs";
+import { findRef, readsOnce, type SharedReads } from "./find-refs";
 import { reindex } from "./index-writer";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryFiles from "./memory-files";
+import { findMessageIn } from "./message-by-id";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as messageFiles from "./message-files";
 import { openById } from "./open-by-id";

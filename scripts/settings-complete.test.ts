@@ -5,6 +5,7 @@ import {
   controlOf,
   SETTING_DEFINITIONS,
   storedSchemaAt,
+  unwrapOf,
   VOICE_VALUES,
 } from "@life/server/src/core/setting-definitions";
 import { Settings } from "@life/server/src/core/settings";
@@ -84,16 +85,9 @@ const MUST_LEAVE = [
 /** A safety value or a secret: never a setting. */
 const SAFETY = /agentPostRepos|sendGuard|password|secret|token|apiKey/i;
 
-const unwrap = (t: z.ZodType): z.ZodType =>
-  t instanceof z.ZodOptional ||
-  t instanceof z.ZodDefault ||
-  t instanceof z.ZodNullable
-    ? unwrap(t.unwrap() as z.ZodType)
-    : t;
-
 /** Every stored leaf's path: an object's fields, a union's object's fields beside the union itself. */
 function leavesOf(t: z.ZodType, path: string): string[] {
-  const bare = unwrap(t);
+  const bare = unwrapOf(t);
   if (bare instanceof z.ZodObject) {
     return Object.entries(bare.shape).flatMap(([k, v]) =>
       leavesOf(v as z.ZodType, path ? `${path}.${k}` : k)
@@ -106,7 +100,7 @@ function leavesOf(t: z.ZodType, path: string): string[] {
     return [
       path,
       ...(bare.options as z.ZodType[]).flatMap((o) =>
-        unwrap(o) instanceof z.ZodObject ? leavesOf(o, path) : []
+        unwrapOf(o) instanceof z.ZodObject ? leavesOf(o, path) : []
       ),
     ];
   }

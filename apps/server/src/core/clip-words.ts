@@ -3,6 +3,13 @@
 const WHITESPACE = /\s+/;
 const WORD = /[\p{L}\p{N}]/u;
 
+/** `word` as a pattern that matches it only whole: never inside a longer word ("Sam" in "Samples"). */
+export const wholeWordOf = (word: string, flags = "u") =>
+  new RegExp(
+    `(?<![\\p{L}\\p{N}])${RegExp.escape(word)}(?![\\p{L}\\p{N}])`,
+    flags
+  );
+
 /** Words a reader sees in `s`, the one count every word cap uses: bare punctuation does not count. */
 export const wordCountOf = (s: string) =>
   s.split(WHITESPACE).filter((w) => WORD.test(w)).length;

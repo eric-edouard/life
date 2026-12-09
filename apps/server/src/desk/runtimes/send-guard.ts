@@ -57,6 +57,10 @@ const SEND_COMMANDS = [
   /\bgog\b[^\n|;&]*\bgmail\b[^\n|;&]*\b(send|reply|reply-all|replyall|forward|fwd|post)\b/,
   /\bgog\b[^\n|;&]*\bcalendar\b[^\n|;&]*--attendees?\b/,
   /\bimsg\s+send\b/,
+  // Life's iMessage automation (`sources/messages-app.ts`): every command of it acts in Messages in his name, and its
+  // live test sends into his own chat: his tap only.
+  /\bimessage-cli\b/,
+  /\bimessage-automation\s+check\b/,
   /\bosascript\b.*application\s+\\?"(Messages|Mail)\\?".*\bsend\b/is,
 ];
 const RESEND = /\bresend\b[^\n|;&]*\bsend\b/;
@@ -64,7 +68,7 @@ const RESEND = /\bresend\b[^\n|;&]*\bsend\b/;
 const SENDER = /--(from|reply-to)[=\s]+("[^"]*"|'[^']*'|\S+)/g;
 /** The `bun life` commands that write as him (`OWNER_WRITES`, `host/cli.ts`), by the CLI's name or its entry file. */
 const LIFE_OWNER_WRITE =
-  /\blife(-entry\.ts)?\s+(ask|instructions\s+(add|replace|end|delete)|settings\s+(set|reset))\b/;
+  /\blife(-entry\.ts)?\s+(ask|chat-marks|instructions\s+(add|replace|end|delete)|settings\s+(set|reset))\b/;
 const GH_POST = /\bgh\s+(issue\s+(comment|create)|pr\s+(comment|review))\b/;
 const GH_REPO = /(?:--repo|-R)[=\s]+["']?([\w.-]+\/[\w.-]+)/g;
 /** The signature ends the body: a closing quote, a line end or the command's end follows it. */

@@ -2,6 +2,11 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { clock, MIN } from "../../core/clock";
 import { readJson } from "../../core/files";
+import {
+  automationBuildNow,
+  isAutomationStaleOf,
+  readImessageAutomation,
+} from "../../core/imessage-automation";
 import { writePrivate } from "../../core/secret";
 import { BRIDGES } from "../../sources/matrix-homeserver";
 import {
@@ -20,7 +25,8 @@ import type { Need } from "../needs";
 import { localDate } from "../zones";
 
 // The fix asks (the v4 plan, bundle E): what is broken and needs him, written by code from a fixed list, never by a
-// model: a network's bridge signed out or never linked, and the month's amount about to be passed. The caretaker takes what is not on
+// model: a network's bridge signed out or never linked, the month's amount about to be passed, and iMessage automation
+// proven on another macOS build or tool version. The caretaker takes what is not on
 // the list. A health read that fails is never a change: neither a new fix ask nor one gone; only what the bridge itself
 // says, or what was spent.
 
@@ -53,7 +59,7 @@ export interface Fix {
   /** What he needs in hand to do it: a sign-in's PIN, with its copy button. */
   needs?: readonly Need[];
   network?: string;
-  options: readonly ("keep" | "later" | "raise")[];
+  options: readonly ("keep" | "later" | "mac" | "raise")[];
   question: string;
   ref: string;
   title: string;
@@ -94,16 +100,31 @@ const signInFixOf = (n: SignIn): Fix => {
 };
 
 /**
- * The fix asks, the one list (pure): his phone getting no pushes (`phonePush`), each network he must sign in, and the month's amount when its pace
- * would pass it before the month ends and it is not passed yet (asked once: his answer is a Later to the next month).
+ * The fix asks, the one list (pure): his phone getting no pushes (`phonePush`), each network he must sign in, the month's amount when its pace
+ * would pass it before the month ends and it is not passed yet (asked once: his answer is a Later to the next month),
+ * and iMessage automation to check again on this build (`automationBuild`, given only when its proof is another's).
  */
 export function fixesOf(
   signIns: readonly SignIn[],
   budget: MonthBudget | undefined,
   month: string,
-  phonePush?: PhonePushFailing
+  phonePush?: PhonePushFailing,
+  automationBuild?: string
 ): Fix[] {
   return [
+    ...(automationBuild
+      ? [
+          {
+            // What he loses and what one tap does, no system named; the question is the title, so the card shows it once.
+            context:
+              "A macOS update stopped Life from reacting, replying and editing in Messages. Texts and files still go.\n\nThe check sends you one message to yourself, then unsends it.",
+            options: ["mac", "later"] as const,
+            question: "Let Life react and reply in Messages again?",
+            ref: `fix:messages-automation/${automationBuild}`,
+            title: "Let Life react and reply in Messages again?",
+          },
+        ]
+      : []),
     ...(phonePush
       ? [
           {
@@ -184,14 +205,26 @@ export async function recordSignIns() {
   writeSignIns(signInsOf(readStoredSignIns(), reads));
 }
 
-/** The fix asks now (`fixesOf`), read only: whether the last push reached his phone, the sign-ins the watcher stored, the month's spending host read (`budget`) and the PIN of a sign-in it started (`readPin`). */
+/** The fix asks now (`fixesOf`), read only: whether the last push reached his phone, the sign-ins the watcher stored, the month's spending host read (`budget`), the PIN of a sign-in it started (`readPin`) and iMessage automation's proof. */
 export const fixesNow = (budget: MonthBudget | undefined, today: string) =>
   fixesOf(
     withPins(readStoredSignIns()),
     budget,
     today.slice(0, 7),
-    readPhonePushFailing()
+    readPhonePushFailing(),
+    staleAutomationBuild()
   );
+
+/** This Mac's build when iMessage automation was proven on another one (macOS or the tool changed); nothing re-tests on its own. */
+function staleAutomationBuild() {
+  const proof = readImessageAutomation();
+  // Never proven: no build is read (`sw_vers`, macOS only).
+  if (proof.provenFor === "") {
+    return;
+  }
+  const now = automationBuildNow();
+  return isAutomationStaleOf(proof, now) ? now : undefined;
+}
 
 /**
  * Each signed-out network with the PIN the watcher got for it, read now: a PIN lasts 2 minutes, less than the bridges'

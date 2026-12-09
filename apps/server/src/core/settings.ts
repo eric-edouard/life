@@ -51,6 +51,20 @@ export const PayWith = z
   .max(20);
 export type PayWith = z.infer<typeof PayWith>;
 
+/**
+ * His chat signals per network (a source's name): whether his read receipts (`readReceipts`) and his typing (`typing`)
+ * go out from Messaging (chat acts, `host/chat-acts.ts`). Set from his phone alone
+ * (`change_setting`'s `messaging.readReceipts` and `messaging.typing`). Each key's default is
+ * here, never in a reader: no network, so a network left out is off.
+ */
+export const MessagingSignals = z
+  .object({
+    readReceipts: z.partialRecord(SourceName, z.boolean()).default({}),
+    typing: z.partialRecord(SourceName, z.boolean()).default({}),
+  })
+  .strict();
+export type MessagingSignals = z.infer<typeof MessagingSignals>;
+
 export const Settings = z
   .object({
     /** Who mails him his agents' reports: the night judges them; the arrival reader skips them, message by message. */
@@ -201,6 +215,8 @@ export const Settings = z
      * (`models/prompt-parts.ts`). Quotes stay as said; topic tags stay English. Absent: English, as before the key.
      */
     memoryLanguage: z.string().min(1).default("English"),
+    /** His chat signals per network (`MessagingSignals`): absent, every one off. */
+    messaging: MessagingSignals.prefault({}),
     /**
      * Life opens when he logs in to his Mac: Life.app registers itself (`SMAppService`, read through `appAnswer`), Windows
      * its run key (`host/windows/supervise.ts`). On unless `false`.
@@ -388,7 +404,10 @@ export const rereadSettings = () => {
   read = undefined;
 };
 
-type SettingsParts = { [K in keyof Settings]?: Settings[K] | null };
+type SettingsInput = z.input<typeof Settings>;
+type SettingsParts = {
+  [K in keyof SettingsInput]?: SettingsInput[K] | null;
+};
 
 /**
  * Writes some parts, keeping the rest (a part set to null is removed: off): the whole is checked before anything is
@@ -422,6 +441,13 @@ export const readPreferences = (): Required<Preferences> => ({
 
 /** His monthly amount as the file holds it now, read afresh: his `change_setting` reaches the desk without a restart. */
 export const readMonthlyUsd = () => readSettings().budget?.monthlyUsd;
+
+/** Whether his read receipts and his typing go out into `source`'s chats, read afresh: off unless he turned it on. */
+export const readMessagingSignals = (source: string) => {
+  const { readReceipts, typing } = readSettings().messaging;
+  const of = (by: Partial<Record<string, boolean>>) => by[source] === true;
+  return { readReceipts: of(readReceipts), typing: of(typing) };
+};
 
 /**
  * The model runner the backfill's steps use, read afresh: `backfillEngine`, else his `engine`. Two names for one runner:

@@ -402,7 +402,7 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
 test("a matter's cap is its latest budget: at it the line offers one more step from what was spent; his answer gives it (spending-step-spent-before-start); a budget recorded after a stop is its own number", async () => {
   const { recordInstruction } = await import("../../memory/instructions");
   const { answerAgentQuestion } = await import(
-    "../../memory/decisions/agent-questions"
+    "../../memory/decisions/answer-agent-question"
   );
   const { recordDelivered } = await import(
     "../../memory/decisions/decision-delivery"
@@ -636,6 +636,7 @@ const ROLE_DOORS = {
     longest: 4358,
     tools: [
       "change_appointment",
+      "change_chat_marks",
       "change_design",
       "change_directory_entry",
       "change_registered_agent",
@@ -653,7 +654,7 @@ const ROLE_DOORS = {
       "tell_agent",
       "tell_life",
     ],
-    total: 20_648,
+    total: 21_310,
   },
   worker: {
     longest: 4358,

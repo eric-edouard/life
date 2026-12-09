@@ -38,6 +38,7 @@ export const AGENT_POST_SIGNATURE =
  */
 export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   ask: true,
+  "chat-marks": true,
   instructions: ["add", "replace", "end", "delete"],
   settings: ["set", "reset"],
 };
@@ -48,6 +49,7 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
  * its desk door, so an agent never writes as him. A mirror, not an import: the guard is bundled alone (`send-guard-hook.ts`).
  */
 export const CONNECTOR_WRITES = [
+  "act_in_chat",
   "answer_decision",
   "ask_main_session",
   "change_appointment",

@@ -12,7 +12,7 @@ import type {
 } from "../records/chat-message";
 import type { IntegrationTerms } from "../records/integration";
 import type { SourceEvent, SourceFile } from "../records/source";
-import type { Network } from "./networks";
+import type { ChatOpenFacts, Network } from "./networks";
 
 // The source contract: what Life knows about each source, in one descriptor. Each reader exports its descriptor; the
 // registry (`memory/sources.ts`) lists them in cut order. Code asks a source's kind or what it can do, never its name.
@@ -78,42 +78,65 @@ export interface Outgoing {
 }
 
 /** A send error's outcome words, dropped when a later part's error is worded for the whole draft. */
-const OUTCOME = /^(not sent|may have gone): /;
+export const OUTCOME = /^(not sent|may have gone): /;
 
 /**
  * The one error of a draft whose part after the first failed with `e` (each send path's): the draft as a whole may
- * have gone, saying how far it got. `sentIds`, the parts that went, only when the next was surely not sent: then they
+ * have gone, saying how far it got (`sent` of `parts`: a draft's bubbles, each maybe several messages). `sentIds`, the parts that went, only when the next was surely not sent: then they
  * are all that reached the chat, and his Undo may delete them; else the failed part may be there too.
  */
-export const laterPartFailed = (e: Error, sentIds: string[], parts: number) => {
+export const laterPartFailed = (
+  e: Error,
+  sentIds: string[],
+  parts: number,
+  sent = sentIds.length
+) => {
   const isNextNotSent = e.message.startsWith("not sent:");
   return Object.assign(
     new Error(
-      `may have gone: ${sentIds.length} of its ${parts} parts were sent, the next ${isNextNotSent ? "was not sent" : "may have gone"} (${e.message.replace(OUTCOME, "")})`,
+      `may have gone: ${sent} of its ${parts} parts were sent, the next ${isNextNotSent ? "was not sent" : "may have gone"} (${e.message.replace(OUTCOME, "")})`,
       { cause: e }
     ),
     isNextNotSent ? { sentIds } : {}
   );
 };
 
-/** What a chat takes besides text (`chat-takes.ts`): `reaction` true, or only these emoji. */
+/**
+ * What a chat takes besides text (`chat-takes.ts`): `reaction` true, or only these emoji; `edit` of his own message and
+ * `unsend` of it for everyone, each within its window (seconds since it was sent; none: any age) and edits up to
+ * `maxCount`; `typing` and `readReceipts`, whether his typing and his read receipts can reach it now.
+ */
 export interface ChatTakes {
+  edit: false | { maxAgeS?: number; maxCount?: number };
   file: boolean;
   mentions: boolean;
   reaction: boolean | string[];
+  readReceipts: boolean;
   reply: boolean;
+  typing: boolean;
+  unsend: false | { maxAgeS?: number };
 }
 
 /** How one source sends a card's draft (.claude/rules/acts-and-sends.md, "Life sends only…"): asked when the card is, run on his answer. */
 export interface SendPath {
   /** Why it can't send now (a bridge not added, not linked, not answering); none when it can. */
   block: () => Promise<string | undefined>;
+  /**
+   * Replaces the text of his own message `id` with `text`: words leave, so only a card's send calls it
+   * (`draft-send-parts.ts`, for a draft with `replacesMessage`), within `takes(chat).edit`, checked again here. Throws
+   * `not sent: …` (nothing changed: refused, too old, no room) or `may have gone: …` (handed over, unconfirmed), like `send`.
+   */
+  edit?: (chat: string, id: string, text: string) => Promise<void>;
   /** Of these chats, the ones it can send into today. */
   holds: (chats: string[]) => string[];
   /** Every key the archive may read one chat under (a 1:1 chat opened by its phone is read under the `@lid` the network then gives it), the chat's own first; none when a chat has one key. */
   keysOf?: (chat: string) => string[];
   /** How long a send of this draft may take, at most (its own waits added up): the app draws it. */
   limitMs: (draft: Outgoing) => number;
+  /** Sends his read receipt up to message `id` (a chat act, `host/chat-acts.ts`). Throws `not done: …` or `may have happened: …`. */
+  markRead?: (chat: string, id: string) => Promise<void>;
+  /** The id `read` gives a message it sent into `chat`, from the id `send` returned (Matrix: a bare `$event` once the homeserver holds it); none where they are the same. */
+  messageIdOf?: (chat: string, id: string) => string;
   /** For a chat it can open (a new 1:1 chat, a new issue): its name there, none when it has no such chat. */
   opens?: (chat: string) => Promise<string | undefined>;
   /** How `to` names a chat it can open, for the agent asking (with `opens`). */
@@ -128,9 +151,17 @@ export interface SendPath {
     txn: string,
     onHanded?: () => void
   ) => Promise<string[]>;
-  /** What a chat takes besides text: the one source of `refusal`'s reply, reaction, mention and file rules, and what `read_chats` tells an agent. */
+  /** What a chat takes besides text: the one source of `refusal`'s reply, reaction, mention and file rules, and what `read_chats` tells an agent. Synchronous: one local read, never a network call. */
   takes: (chat: string) => ChatTakes;
-  /** His Undo of a send (`unsendDraft`): deletes message `id` for everyone, resolving once its network confirms; throws why not. With `unsendLine`; none where nothing can be unsent (iMessage, mail). */
+  /** Shows (`on`, lapsing after 15 s unless renewed) or clears his typing in `chat` (a chat act). Throws `not done: …`; never confirmed. */
+  typing?: (chat: string, on: boolean) => Promise<void>;
+  /** Removes his own chat reaction `key` from message `id` (a chat act). Throws `not done: …` or `may have happened: …`. */
+  unreact?: (chat: string, id: string, key: string) => Promise<void>;
+  /**
+   * Deletes his own message `id` for everyone, resolving once its network confirms: his Undo (`unsendDraft`) or his
+   * unsend (a chat act), each only once `unsendLine` says it may now. Throws `not deleted: …` or `may not be deleted: …`. None where nothing can be
+   * unsent (mail; iMessage only through iMessage automation).
+   */
   unsend?: (chat: string, id: string) => Promise<void>;
   /** What the other side will see once `unsend` deletes a message sent at `sentAt`; none when the chat allows no delete now (too old, or never). */
   unsendLine?: (chat: string, sentAt: string, now: Date) => string | undefined;
@@ -175,6 +206,11 @@ export interface MessagingReads {
     before?: Date,
     options?: { chats?: string[] }
   ) => ChatSummary[];
+  /**
+   * The chat a message belongs to, by its read id: for a source whose read id carries no chat key (iMessage's
+   * `imessage:<guid>`). None when the source's ids carry their chat (`idPartsOf`) or the message is not there.
+   */
+  chatOfMessage?: (id: string) => string | undefined;
   /**
    * The chat a homeserver room is (`/sync`): a bridged source answers for its portal rooms, WhatsApp for its bridge's.
    * None for a room it doesn't own.
@@ -258,6 +294,8 @@ export interface ExportDoor {
 }
 
 export type Descriptor = {
+  /** The app's root on his phone (`whatsapp://`), where a chat with no exact link lands (glossary "chat open link"). */
+  appOpenUrl?: string;
   /** The bridge network it sends or reads through (`NETWORKS`); none for a source on no bridge. */
   bridge?: Network;
   /** How many days back `chats --chat` reads it. */
@@ -273,6 +311,8 @@ export type Descriptor = {
   handleOf?: (key: string) => string | undefined;
   /** The network's own link that opens a 1:1 chat with a handle (WhatsApp's `wa.me`, Messages' `sms:`, Telegram's `t.me`, Mail's `mailto:`); none for a handle it can't open, or a network without one. */
   chatLinkOf?: (handle: string) => string | undefined;
+  /** The exact thread in the app on his phone (glossary "chat open link"); none when no link opens it, so `appOpenUrl` does. Not `chatLinkOf`. */
+  chatOpenOf?: (c: ChatOpenFacts) => string | undefined;
   /** The name the network itself shows for a sender who is in no one's contacts (WhatsApp's push name); none when it shows none. Read from the network's own store, never stored. */
   shownNameOf?: (handle: string) => string | undefined;
   /**

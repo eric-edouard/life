@@ -5,6 +5,7 @@ import { appendJsonl } from "../core/files";
 import { setSettings, settings } from "../core/settings";
 import { readChats } from "../memory/chat-events";
 import { deletionsOf, isDeleted } from "../memory/deletions";
+import { cursorAt } from "../memory/draft";
 import { wroteSince } from "../memory/draft-send";
 import { reindex } from "../memory/index-writer";
 import {
@@ -380,7 +381,7 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
         [
           {
             draft: { channel: "whatsapp", chat: "120@g.us" },
-            since: new Date(0),
+            since: cursorAt(new Date(0)),
           },
         ],
         sources

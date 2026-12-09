@@ -24,10 +24,14 @@ const GOG_AUTH = GOG_KIND("auth");
 const GOG_CONTACTS = GOG_KIND("contacts");
 const MONEY = /\["money",/;
 const MESSAGES_APP = /tell application "Messages"/;
+const IMESSAGE_CLI = /"--no-events"/;
 const MATRIX_SEND = /\/send\/|\/media\/v3\/upload/;
 const MATRIX_JOIN = /\/join\//;
 const MATRIX_SYNC = /\/client\/v3\/sync\?/;
 const STORE_COPY = /\.copy\(\)/;
+const PATH_EDIT = /\.edit\(/;
+const CHAT_ACT_CALLS = /\.(?:unreact|markRead|typing)\(/;
+const PATH_UNSEND = /\.unsend\(/;
 const BARE_IMPORTANCE = /importance\s*(?:[<>=!]=?=?)\s*\d|importance,\s*\d\)/;
 const DIRECT_CLOCK = /Date\.now\(\)|new Date\(\)/;
 const SECRET_COMPARE = /timingSafeEqual/;
@@ -74,8 +78,8 @@ const CAPS: Record<string, number> = {
  * Kotlin, Python, the designs app, the edge and Windows' setup page too), each with its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
-  "apps/server/src/memory/memory-files.ts": 825,
-  "apps/server/src/memory/words.ts": 852,
+  "apps/server/src/memory/memory-files.ts": 823,
+  "apps/server/src/memory/words.ts": 851,
 };
 
 // Files with lines over 600 characters (8 Dec 2026 audit), each at its exact count, lowered as it shrinks; at 0 it leaves.
@@ -203,7 +207,7 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
 // Life sends only a card's draft, on his answer to its outgoing option (.claude/rules/acts-and-sends.md): one path, from his answer to the bridge.
 test("only his answer to a decision sends: answerAgentQuestion alone calls sendDraft, which sends through a source's send path, and only matrixSend, the one Matrix send, is built by the sources", () => {
   expect(importers(["sendDraft"], "draft-send")).toEqual([
-    "apps/server/src/memory/decisions/agent-questions.ts",
+    "apps/server/src/memory/decisions/answer-agent-question.ts",
   ]);
   expect(importers(["matrixSend"], "matrix-send")).toEqual([
     "apps/server/src/sources/bridged.ts",
@@ -235,6 +239,30 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
   // The one iMessage send: only messages-app.ts tells Messages to send.
   expect(running(MESSAGES_APP)).toEqual([
     "apps/server/src/sources/messages-app.ts",
+  ]);
+  // iMessage automation: only messages-app.ts runs imessage-cli, and only it downloads it.
+  expect(running(IMESSAGE_CLI)).toEqual([
+    "apps/server/src/sources/messages-app.ts",
+  ]);
+  expect(importers(["IMESSAGE_CLI"], "pinned")).toEqual([
+    "apps/server/src/sources/messages-app.ts",
+  ]);
+});
+
+// His acts on a message in a chat (spec 2026-12-08 §5.5): words leave only as a card's send, so a send path's `edit` is
+// called by the card's send alone; removing his reaction, his receipt and his typing by his chat acts alone; an unsend
+// by his Undo or his chat act. The to-do list's backend has its own `edit`.
+test("a send path's edit, unreact, markRead, typing and unsend have only their known callers", () => {
+  expect(running(PATH_EDIT).toSorted()).toEqual([
+    "apps/server/src/memory/draft-send-parts.ts",
+    "apps/server/src/todo-list/backend.ts",
+  ]);
+  expect(running(CHAT_ACT_CALLS)).toEqual([
+    "apps/server/src/host/chat-acts.ts",
+  ]);
+  expect(running(PATH_UNSEND).toSorted()).toEqual([
+    "apps/server/src/host/chat-acts.ts",
+    "apps/server/src/memory/draft-unsend.ts",
   ]);
 });
 
@@ -312,7 +340,7 @@ test("his settings have one writer: setSettings is imported by the gate and the 
     "apps/server/src/host/http/tailscale.ts",
     "apps/server/src/host/http/web-address.ts",
     "apps/server/src/host/settings-gate.ts",
-    "apps/server/src/host/watch.ts",
+    "apps/server/src/host/watch-jobs.ts",
   ]);
   expect(importers(["changeSetting"], "settings-gate").toSorted()).toEqual([
     "apps/server/src/host/answer-result.ts",
@@ -702,6 +730,7 @@ test("the push relay's modules import only what its container carries", () => {
 // reader of what the night summarizes from its own output (situations, pages, personas, histories, day records). The
 // observer is shown his `truth/` project entries, never the project situation it feeds.
 const SUMMARY_READERS = [
+  "communication-style-read",
   "communication-styles",
   "conversation-summaries",
   "day-records",

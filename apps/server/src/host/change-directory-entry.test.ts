@@ -39,6 +39,7 @@ afterAll(() => {
 });
 
 const said = "Add it, please.";
+const OLD_LANGUAGE = /^\s+language:/m;
 
 test("an invalid change is refused and truth/ is left as it was", async () => {
   const before = file("people.yaml");
@@ -458,6 +459,50 @@ test("an edit of one handle keeps his comments and the rest of the file as writt
   expect(
     (await loadTruth()).people.find((p) => p.id === "test-bea")?.handles.voice
   ).toBe(id);
+});
+
+test("person-languages-list: his languages are written as the list, any old `language` dropped; `language` is never written", async () => {
+  writeFileSync(
+    join(TRUTH, "people.yaml"),
+    file("people.yaml").replace(
+      "  - id: test-ana\n",
+      "  - id: test-ana\n    language: th\n"
+    )
+  );
+  expect(
+    (await loadTruth()).people.find((p) => p.id === "test-ana")?.languages
+  ).toEqual(["th"]);
+  await changeDirectoryEntry({
+    action: "edit",
+    id: "test-ana",
+    kind: "person",
+    languages: ["th", "en"],
+    said,
+  });
+  await changeDirectoryEntry({
+    action: "edit",
+    id: "me",
+    kind: "person",
+    languages: ["en", "fr"],
+    said,
+  });
+  const people = file("people.yaml");
+  expect(people).not.toMatch(OLD_LANGUAGE);
+  expect(
+    (await loadTruth()).people.find((p) => p.id === "test-ana")?.languages
+  ).toEqual(["th", "en"]);
+  expect(
+    (await loadTruth()).people.find((p) => p.id === "me")?.languages
+  ).toEqual(["en", "fr"]);
+  expect(
+    DirectoryEntryChange.safeParse({
+      action: "edit",
+      id: "me",
+      kind: "person",
+      language: "fr",
+      said,
+    }).data
+  ).not.toHaveProperty("language");
 });
 
 // Settings' Goals and About you (his yes of 9 Dec 2026): a goal removed or his goals reordered, one change replacing

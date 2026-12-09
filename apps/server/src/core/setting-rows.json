@@ -223,6 +223,33 @@
     }
   },
   {
+    "key": "messaging.readReceipts",
+    "label": "Read receipts",
+    "caption": "Let people see when you read their messages in Life",
+    "info": {
+      "title": "Read receipts",
+      "what": "Whether Life sends read receipts when you open a chat, letting the other person see you read their messages.",
+      "effect": "While a network is off, opening a chat in Life never marks it read on that network, and nothing else changes. Turning a network on sends read receipts there whenever you open a chat in Life.",
+      "default": "Off for every network, so you can open and read chats in Life privately without marking them read.",
+      "note": "Only applies where the network supports read receipts."
+    },
+    "section": "messaging",
+    "rules": ["phone"]
+  },
+  {
+    "key": "messaging.typing",
+    "label": "Typing indicators",
+    "caption": "Let people see when you are typing a reply in Life",
+    "info": {
+      "title": "Typing indicators",
+      "what": "Whether Life shows \"typing…\" to the other person while you write a reply in Life.",
+      "effect": "While a network is off, writing a reply in Life never shows a typing indicator on that network, and nothing else changes. Turning a network on shows \"typing…\" to the other person while you write.",
+      "default": "Off for every network, so you can draft replies in Life privately without showing when you are typing."
+    },
+    "section": "messaging",
+    "rules": ["phone"]
+  },
+  {
     "key": "phone.appearance",
     "label": "Theme",
     "section": "appearance",
@@ -530,7 +557,6 @@
     "key": "sources",
     "label": "Enabled sources",
     "section": "sources",
-    "default": [],
     "rules": ["leaves"],
     "info": {
       "title": "Enabled sources",
@@ -669,7 +695,6 @@
     "key": "agentReportSenders",
     "label": "Agent report mail",
     "section": "sources",
-    "default": [],
     "info": {
       "title": "Agent report mail",
       "what": "Email addresses whose messages Life treats as reports from your external agents.",
@@ -769,7 +794,6 @@
     "key": "memoryLanguage",
     "label": "Memory language",
     "section": "ai",
-    "default": "English",
     "rules": ["confirm"],
     "info": {
       "title": "Memory language",
@@ -841,7 +865,6 @@
     "key": "desk.runtimes",
     "label": "Models and effort",
     "section": "agents",
-    "default": {},
     "rules": ["leaves"],
     "info": {
       "title": "Models and effort",

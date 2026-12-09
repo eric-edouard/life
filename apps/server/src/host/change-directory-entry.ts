@@ -35,7 +35,13 @@ import { recordToldLife } from "../memory/told-life";
 import { PERSON } from "../memory/units";
 import { slug } from "../records/fields";
 import { INFERRED_PREFIX } from "../records/observation";
-import { ME, OrganizationPerson, PictureFrom, Project } from "../records/truth";
+import {
+  Bcp47,
+  ME,
+  OrganizationPerson,
+  PictureFrom,
+  Project,
+} from "../records/truth";
 import { listRow } from "./init";
 
 // Changes his directory (docs/glossary.md: his people, organizations, projects, areas and goals, in truth/) by his own
@@ -83,7 +89,8 @@ export const DirectoryEntryChange = z.object({
     "may_keep",
     "me",
   ]),
-  language: z.enum(["en", "fr", "th"]).optional(),
+  /** A person's languages, in order (BCP 47): replaces the list there. */
+  languages: z.array(Bcp47).min(1).max(8).optional(),
   name: z.string().min(1).optional(),
   number: z.int().min(1).optional(),
   /** His goals' new order (`reorder`): every goal's number once, first his first. */
@@ -438,6 +445,24 @@ const organizationFieldsOf = (a: Change, was: Entry) => ({
   ...(a.projects && { projects: union(was.projects, a.projects) }),
 });
 
+/** An entry without the old `language`: his languages replace it, and `language` is never written. */
+const withoutOldLanguage = ({
+  language: _,
+  ...rest
+}: Entry & { language?: unknown }) => rest;
+
+/** A person's or an organization's own fields as they will read: handles and aliases added, his relation, picture and a person's languages. */
+function partyFieldsOf(a: Change, was: Entry) {
+  const handles = handlesWith(was.handles ?? {}, a.handles ?? {});
+  return {
+    ...(a.aliases && { aliases: union(was.aliases, a.aliases) }),
+    ...(Object.keys(handles).length > 0 && { handles }),
+    ...(a.relation && { relation: a.relation }),
+    ...(a.pictureFrom && { pictureFrom: a.pictureFrom }),
+    ...(a.kind === "person" && a.languages && { languages: a.languages }),
+  };
+}
+
 /** A person's, an organization's or an area's entry as it will read: what was there, with his changes (lists added to, never replaced). */
 function entryWrite(a: Change, read: Read) {
   const key = LISTS[a.kind as keyof typeof LISTS];
@@ -455,24 +480,12 @@ function entryWrite(a: Change, read: Read) {
           : `${a.kind} ${id} is not in his directory.`
       ));
   const entry: Record<string, unknown> = {
-    ...was,
+    ...(a.kind === "person" && a.languages ? withoutOldLanguage(was) : was),
     name: a.name ?? need(was.name, "`name`"),
+    ...((a.kind === "person" || a.kind === "organization") &&
+      partyFieldsOf(a, was)),
+    ...(a.kind === "organization" && organizationFieldsOf(a, was)),
   };
-  if (a.kind === "person" || a.kind === "organization") {
-    const handles = handlesWith(was.handles ?? {}, a.handles ?? {});
-    Object.assign(entry, {
-      ...(a.aliases && { aliases: union(was.aliases, a.aliases) }),
-      ...(Object.keys(handles).length > 0 && { handles }),
-      ...(a.relation && { relation: a.relation }),
-      ...(a.pictureFrom && { pictureFrom: a.pictureFrom }),
-    });
-  }
-  if (a.kind === "person" && a.language) {
-    entry.language = a.language;
-  }
-  if (a.kind === "organization") {
-    Object.assign(entry, organizationFieldsOf(a, was));
-  }
   return [
     file,
     withEntry(text, key, entry, isAdd ? undefined : { id, was: { ...was } }),

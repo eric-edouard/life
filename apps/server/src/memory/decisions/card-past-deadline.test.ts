@@ -5,10 +5,10 @@ import { type AgentQuestion, DECISIONS } from "./agent-question-lines";
 import { lapsedBetween, settledBetween } from "./agent-question-state";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
   requestDecision,
   withSupersededOf,
 } from "./agent-questions";
+import { answerAgentQuestion } from "./answer-agent-question";
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 const later = (ms: number) => new Date(NOW.getTime() + ms);
@@ -130,6 +130,7 @@ const draftCard = (agent: string, at: Date, over = {}, chat = "120363@g.us") =>
       deadline: new Date(at.getTime() + 2 * DAY).toISOString(),
       draft: {
         channel: "whatsapp",
+        styleDigest: "none",
         text: "See you at seven",
         to: "Climbing group",
       },
@@ -145,6 +146,7 @@ const draftCard = (agent: string, at: Date, over = {}, chat = "120363@g.us") =>
       Promise.resolve({
         channel: "whatsapp",
         chat,
+        styleDigest: "none",
         text: "See you at seven",
         to: "Climbing group",
       })

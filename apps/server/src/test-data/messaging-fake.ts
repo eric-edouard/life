@@ -6,11 +6,21 @@ import {
   type ReadThrough,
 } from "../records/chat-message";
 import { pageOf } from "../sources/chat-reads";
-import type { MessagingReads } from "../sources/contract";
+import { NO_MESSAGE_ACTS } from "../sources/chat-takes";
+import type { ChatTakes, MessagingReads } from "../sources/contract";
 
 // A made-up source's messaging reads, in memory, for the host's chat reads (chat list, chat page) and the chat search
 // index: every message added or edited is a new row `changed` sees (one removed is not: a row gone from the store), and
 // each `chatList` call names the chats it was asked, so a test counts what a miss reads.
+
+/** A made-up chat that takes every draft (files, mentions, a reaction, a reply) and no act on a sent message. */
+export const TAKES_ALL: ChatTakes = {
+  ...NO_MESSAGE_ACTS,
+  file: true,
+  mentions: true,
+  reaction: true,
+  reply: true,
+};
 
 /** A made-up chat message: text from someone else unless told otherwise. */
 export const chatMessage = (
@@ -194,7 +204,10 @@ export function fakeMessaging(
 /** Made-up people: who each handle is, and each person's name and picture. */
 export function fakePeople(
   handles: Record<string, string>,
-  people: Record<string, { name: string; picture?: string }>
+  people: Record<
+    string,
+    { languages?: string[]; name: string; picture?: string }
+  >
 ) {
   return {
     partyOf: (ref: string): Party => ({
@@ -204,5 +217,11 @@ export function fakePeople(
       ref,
     }),
     resolve: (handle: string) => handles[handle] ?? null,
+    truth: {
+      people: Object.entries(people).map(([ref, p]) => ({
+        id: ref.slice("person:".length),
+        ...(p.languages && { languages: p.languages }),
+      })),
+    },
   };
 }

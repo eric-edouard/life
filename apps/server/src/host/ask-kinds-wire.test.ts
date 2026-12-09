@@ -18,6 +18,7 @@ import {
   requestDecision,
 } from "../memory/decisions/agent-questions";
 import { askRevision } from "../memory/decisions/decision-revision";
+import type { MessageDraft, StoredDraft } from "../memory/draft";
 import { editDraftByHand } from "../memory/hand-edit";
 import { NEED_KINDS, type Need, needsShownOf } from "../memory/needs";
 import { BLOCKS, parseBlock } from "../records/answer-blocks";
@@ -107,9 +108,18 @@ test("every kind of answer block, its catalog example as the server checks it", 
 });
 
 const OPTION = { id: "do", label: "Do it" };
-const draft = { channel: "whatsapp", text: "Can you come Friday?", to: "Kit" };
-const read = () =>
-  Promise.resolve({ ...draft, chat: "155@s.whatsapp.net", to: "Kit Moreau" });
+const draft = {
+  channel: "whatsapp",
+  styleDigest: "none",
+  text: "Can you come Friday?",
+  to: "Kit",
+};
+const read = (asked: MessageDraft) =>
+  Promise.resolve({
+    ...asked,
+    chat: "155@s.whatsapp.net",
+    to: "Kit Moreau",
+  } as StoredDraft);
 // The wire fixtures' event is on a fixed day (shared with the phone's tests): the clock stays before it, so the card's
 // deadline, two days on, never passes the event's start.
 beforeAll(() => setSystemTime(new Date("2026-11-20T00:00:00Z")));
@@ -190,18 +200,18 @@ test("the card parts beyond its question: quick edits, what changed, and each op
           { id: "no", label: "No" },
         ],
       },
-      () =>
+      (asked: MessageDraft) =>
         Promise.resolve({
-          ...draft,
+          ...asked,
           chat: "156@s.whatsapp.net",
           to: "Ana Lopez",
-        })
+        } as StoredDraft)
     )
   ).id;
   const edited = editDraftByHand(handled, "Can you come Saturday?");
   // His "Change something…": one card being redone, and one its revision took the place of.
-  const toChat = (chat: string) => () =>
-    Promise.resolve({ ...draft, chat, to: "Kit Moreau" });
+  const toChat = (chat: string) => (asked: MessageDraft) =>
+    Promise.resolve({ ...asked, chat, to: "Kit Moreau" } as StoredDraft);
   const draftCard = {
     draft,
     options: [

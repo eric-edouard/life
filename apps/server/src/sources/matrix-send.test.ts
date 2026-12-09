@@ -279,10 +279,14 @@ test("a room takes what its features say, and text when they say nothing: a refu
   });
   // What it takes, as read_chats tells the agent drafting, is the same rule.
   expect(path.takes("!full")).toEqual({
+    edit: false,
     file: true,
     mentions: true,
     reaction: ["👍", "❤️"],
+    readReceipts: false,
     reply: true,
+    typing: false,
+    unsend: false,
   });
   expect(takesWordsOf(path.takes("!noreply"))).toBe(
     "a draft into this chat takes text, a reaction (an emoji on `onMessage`); nothing else"

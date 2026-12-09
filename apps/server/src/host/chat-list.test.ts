@@ -1,9 +1,12 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { DAY, MIN } from "../core/clock";
 import { OWNER_CHANGES } from "../core/owner-changes";
 import { type Deletions, NO_DELETIONS } from "../memory/deletions";
 import { chatRefOf } from "../memory/refs";
+// biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
+import * as sourcesModule from "../memory/sources";
+import type { Descriptor } from "../sources/contract";
 import { fakeMessaging, fakePeople } from "../test-data/messaging-fake";
 import {
   type ChatPeople,
@@ -11,7 +14,12 @@ import {
   chatFoldReader,
   type MessagingSource,
 } from "./chat-fold";
-import { type ChatListAnswer, chatListReader } from "./chat-list";
+import {
+  type ChatListAnswer,
+  type ChatListRequest,
+  chatListReader,
+  chatOpenLinkOf,
+} from "./chat-list";
 import {
   CHAT_MARKS,
   CHAT_READ_THROUGH,
@@ -62,6 +70,7 @@ const deps: ChatReadDeps = {
   chatPictures: () => state.pictures,
   decisionsStamp: () => state.decisions,
   deletions: () => state.deletions,
+  fileTexts: () => new Map(),
   now: () => new Date(NOW),
   people: () => {
     state.peopleReads += 1;
@@ -131,7 +140,8 @@ afterEach(() => {
 
 const reader = () => {
   const fold = chatFoldReader(deps);
-  return { fold, list: chatListReader(fold) };
+  const read = chatListReader(fold);
+  return { fold, list: (r: ChatListRequest) => read(r, false) };
 };
 const mark = (c: Parameters<typeof changeChatMarks>[0]) =>
   changeChatMarks(c, { clientId: "phone" }, messagingOf);
@@ -235,7 +245,7 @@ test("a merged row sums its members' unread, names each member's own newest, and
   expect(ben?.name).toBe("Ben");
   expect(ben?.picture).toEqual({ id: "p_ben" });
   expect(ben?.unread).toBe(3);
-  expect(ben?.merged).toEqual([
+  expect(ben?.merged).toMatchObject([
     {
       last: { at: ago(0, -5), id: "msg:imessage|imessage:i1" },
       lastIncoming: { at: ago(0, -5), id: "msg:imessage|imessage:i1" },
@@ -476,6 +486,10 @@ test("chat-fold-rekeys-drifted-chat: a draft to a `@lid` chat moves to its phone
       },
     },
   ];
+  // A card's chat is folded where it is keyed (`chatKeyOf`), through the sources Life reads.
+  using _sources = spyOn(sourcesModule, "enabledSources").mockReturnValue(
+    state.sources as Descriptor[]
+  );
   state.cards = [
     {
       draft: { channel: "whatsapp", chat: LID, text: "On my way", to: "Zoe" },
@@ -595,4 +609,23 @@ test("an open card shows as its chat's draft", async () => {
     decision: "dec_000000000001",
     preview: "See you at 8",
   });
+});
+
+test('chat-open-link-exact-or-root: "Open in <app>" exactly when the link is its thread, "Open <app>" for its root, none without an app', () => {
+  const d = {
+    appOpenUrl: "whatsapp://",
+    chatOpenOf: ({ chat }: { chat: string }) =>
+      chat.startsWith("33") ? `whatsapp://send?phone=${chat}` : undefined,
+    label: "WhatsApp",
+  };
+  const summary = (chat: string) => ({ chat, isGroup: false, members: [] });
+  expect(chatOpenLinkOf(d, summary("33600000009"))).toEqual({
+    label: "Open in WhatsApp",
+    url: "whatsapp://send?phone=33600000009",
+  });
+  expect(chatOpenLinkOf(d, summary("1@lid"))).toEqual({
+    label: "Open WhatsApp",
+    url: "whatsapp://",
+  });
+  expect(chatOpenLinkOf({ label: "Mail" }, summary("x"))).toBeNull();
 });

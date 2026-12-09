@@ -239,7 +239,10 @@ test("a code serves once and only with its verifier; an unpaired registration is
 /** Life's sign-in state as it is on disk: what the pairing's prover and the bound `phoneIds` are read from. */
 const stateNow = () =>
   JSON.parse(readFileSync(SECRETS.oauth, "utf8")) as {
-    clients: Record<string, { name?: string; redirects?: string[] }>;
+    clients: Record<
+      string,
+      { name?: string; phone?: true; redirects?: string[] }
+    >;
     pairing?: { prover?: string; tries: number };
     phoneIds?: string[];
   };
@@ -339,7 +342,7 @@ test("a new pairing code keeps the phones bound before it", () => {
   expect(isPairedPhone(second)).toBe(true);
 });
 
-test("signing in leaves the phone's ids bound, and gives the client none", async () => {
+test("signing in leaves the phone's ids bound, and gives the client none but the `phone` claim", async () => {
   const ids = [phoneId("signing-in"), phoneId("signing-in-notifications")];
   const reg = await call("/auth/oauth2/register", {
     body: JSON.stringify({ client_name: "Phone", redirect_uris: [CALLBACK] }),
@@ -360,8 +363,64 @@ test("signing in leaves the phone's ids bound, and gives the client none", async
   expect(stateNow().clients[DOC]).toBeUndefined();
   expect(stateNow().clients[client_id]).toEqual({
     name: "Phone",
+    phone: true,
     redirects: [CALLBACK],
   });
+});
+
+/** Registers a made-up app returning to `CALLBACK`; its client id. */
+const registered = async (name: string) => {
+  const reg = await call("/auth/oauth2/register", {
+    body: JSON.stringify({ client_name: name, redirect_uris: [CALLBACK] }),
+    method: "POST",
+  });
+  return ((await reg.json()) as { client_id: string }).client_id;
+};
+/** The `phone` claim of an access token, as /mcp reads it (`extra.phone`). */
+const phoneOf = async (access: string) => {
+  const auth = await verify(access);
+  return "extra" in auth ? auth.extra?.phone === true : false;
+};
+
+// typed-card-only-from-his-app: the claim comes from the pairing a Mac-link phone proved, and lives on its client alone.
+test("the `phone` claim: set by a Mac-link-proved pairing on a new or a stored client, kept through a refresh, never by a browser or agent pairing", async () => {
+  const id = phoneId("claim-phone");
+  // A client stored before B (no claim) gets it only by a proved re-pair; its browser sign-in gave none.
+  const old = await registered("Life for iPhone");
+  const browser = (await signIn(old, pair())) as { access_token: string };
+  expect(await phoneOf(browser.access_token)).toBe(false);
+  expect(stateNow().clients[old]).not.toHaveProperty("phone");
+  const code = pair();
+  expect(provePairing(code, [id])).toBe(true);
+  const proved = (await signIn(old, code)) as {
+    access_token: string;
+    refresh_token: string;
+  };
+  expect(await phoneOf(proved.access_token)).toBe(true);
+  expect(stateNow().clients[old]).toMatchObject({ phone: true });
+  // A refresh re-reads the stored client: the claim holds.
+  const refreshed = (await (
+    await call(
+      "/auth/oauth2/token",
+      form({
+        client_id: old,
+        grant_type: "refresh_token",
+        refresh_token: proved.refresh_token,
+      })
+    )
+  ).json()) as { access_token: string };
+  expect(await phoneOf(refreshed.access_token)).toBe(true);
+  // A browser re-pair of another client sets it on none; an agent's pairing neither.
+  const other = await registered("Claude");
+  const plain = (await signIn(other, pair())) as { access_token: string };
+  expect(await phoneOf(plain.access_token)).toBe(false);
+  expect(stateNow().clients[other]).not.toHaveProperty("phone");
+  const agentCode = pair("made-up-agent");
+  expect(provePairing(agentCode, [id])).toBe(false);
+  const agent = (await signIn(await registered("Agent"), agentCode)) as {
+    access_token: string;
+  };
+  expect(await phoneOf(agent.access_token)).toBe(false);
 });
 
 test("an expired pairing's id stays paired, and a late proof is refused", () => {

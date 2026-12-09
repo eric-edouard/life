@@ -39,7 +39,7 @@ export function hisOwnWordsOf(ask: Pick<MainSessionAsk, "screen" | "words">) {
 
 /**
  * The settings he changes from his phone's settings block, each with every value it takes: kept on the phone
- * (appearance, the pendant's warnings) or the voice server's switches the phone
+ * (appearance, the pendant's warnings, how Messaging lists his chats) or the voice server's switches the phone
  * sets (dictation, transcription, the reminder to open the app). One closed list: his phone reports a change to one
  * (`phoneChanges`), and the main session asks his phone to set one on his words (`change_setting`'s `phone`, carried
  * by its answer's `setting` act, which the phone applies on receipt).
@@ -47,6 +47,7 @@ export function hisOwnWordsOf(ask: Pick<MainSessionAsk, "screen" | "words">) {
 export const PHONE_SETTINGS = {
   appearance: ["auto", "dark", "light"],
   dictation: ["mac", "instant"],
+  messaging_rows: ["chat", "person"],
   open_app_reminder: ["off", "10 min", "15 min", "30 min", "60 min"],
   pendant_battery_warning: ["off", "10%", "20%", "30%"],
   pendant_storage_warning: ["off", "70%", "80%", "90%"],

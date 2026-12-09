@@ -1,12 +1,15 @@
 import { z } from "zod";
 import { call } from "./voice-server-call";
 
+/** The voice server's `TimedWords`: each word's [start, end] in ms and its UTF-16 length in the text, with the spacing before it. */
+export const TimedWords = z.array(z.tuple([z.int(), z.int(), z.int()]));
+
 const TranscriptTurn = z.object({
   captureTiming: z
     .object({
       at: z.string(),
       text: z.string(),
-      words: z.array(z.tuple([z.int(), z.int(), z.int()])),
+      words: TimedWords,
     })
     .nullish(),
   speakerId: z.string().nullable().default(null),

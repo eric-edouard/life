@@ -337,6 +337,24 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     kind: "calendar.added",
     pushId: PUSH_ID,
   });
+  // A quick suggestion: its own category, so the phone writes the draft's words.
+  expect(
+    payload({
+      kind: "chat.suggestions_ready",
+      level: "active",
+      pushId: PUSH_ID,
+    })
+  ).toEqual({
+    aps: {
+      alert: { body: "A draft is ready", title: "Life" },
+      category: "life.suggestion",
+      "interruption-level": "active",
+      "mutable-content": 1,
+      sound: "default",
+    },
+    kind: "chat.suggestions_ready",
+    pushId: PUSH_ID,
+  });
   // A spoken ask: heard, then answered or not, the same id replacing the one before.
   expect(payload({ kind: "thread.heard", pushId: PUSH_ID })).toEqual({
     aps: {

@@ -39,6 +39,12 @@ struct AskActionsSection: View {
     static let guess = DecisionNotification.Pill.guess
 
     private var isSend: Bool { decision?.options.first { $0.id == tapped }?.outgoing == true }
+    /// His tap acts once outside Life (sends, adds an event, starts a run): a failure that may have done it is never
+    /// tried again from here. Any other answer is safe to tap again.
+    private var isOnce: Bool {
+        decision?.options.first { $0.id == tapped }.map { $0.outgoing == true || $0.adds == true || $0.runs == true }
+            ?? false
+    }
     private var isConfirmed: Bool { tapped != nil && action.isConfirmed(isSend: isSend) }
     private var failure: ActionFailure? { if case .failed(let failure, _) = action { failure } else { nil } }
     /// What he picked on a card answered before this screen opened: its pill stays, ticked, the others off.
@@ -57,7 +63,7 @@ struct AskActionsSection: View {
 
     var body: some View {
         if !isConfirmed, let failure {
-            Text(failure.line(checking: decision?.draft?.channel))
+            Text(failure.line(sends: isSend, checking: decision?.draft?.channel))
                 .font(.line)
                 .foregroundStyle(Palette.flag)
                 .fixedSize(horizontal: false, vertical: true)
@@ -120,6 +126,7 @@ struct AskActionsSection: View {
     /// An option's words on its pill: once his tap on it failed, what became of it.
     private func label(_ option: Decision.Option, look: AskLook) -> String {
         guard !isConfirmed, let failure, option.id == tapped else { return look.label(option) }
+        guard isOnce else { return "Try again" }
         return failure.mayHaveHappened ? "May have gone" : "Not sent"
     }
 
@@ -131,11 +138,14 @@ struct AskActionsSection: View {
         let hasGuess = look.guess != nil
         let pick =
             decision.isMultiSelect
-            ? Self.donePicks : decision.recommended ?? (options.count > 1 ? options.first?.id : nil)
+            // With two or more answers Life recommends the first; its put-off option, drawn as Later, is one of them.
+            ? Self.donePicks
+            : decision.recommended
+                ?? (options.count + (decision.options.contains { $0.isPutOff } ? 1 : 0) > 1 ? options.first?.id : nil)
         let handedPassed = action.steps.contains { $0.id == "handed" && $0.passedAt != nil }
-        let blocked = !isConfirmed && failure?.canTryAgain == false ? tapped : nil
-        // Never a second send or a retry Life refuses (`mayHaveHappened` or `retry == .no`). A name's pill ("Someone
-        // else…") stays on: its tap opens the field for the name.
+        let blocked = !isConfirmed && isOnce && failure?.canTryAgain == false ? tapped : nil
+        // Never a second send, event or run Life refuses (`mayHaveHappened` or `retry == .no`); any other answer stays
+        // on as Try again. A name's pill ("Someone else…") stays on: its tap opens the field for the name.
         let disabled = Set(
             options.filter { option in
                 (option.takes == .note && words.isEmpty)

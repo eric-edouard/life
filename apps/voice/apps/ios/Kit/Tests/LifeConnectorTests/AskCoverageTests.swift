@@ -144,6 +144,27 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     #expect(ask.asked?.head?.name == "Kit Moreau")
 }
 
+/// Regression case fix-at-mac-answer-decodes: the Messages fix's At my Mac, as the server answered it, reads as the
+/// phone's `AnswerResult` (a plain sentence in `done` failed the whole answer): started, his tap is done and the card
+/// goes; Accessibility asked on his Mac, the card stays open with Life's words, as an access card's look.
+@Test func theMessagesFixAtMyMacAnswerReads() throws {
+    let started = try decoded(AnswerResult.self, "answer_decision_fix_checking")
+    #expect(started.done?.map(\.kind) == ["messages-check"] && !started.leavesOpen)
+    let option = try JSONDecoder.wire.decode(
+        Decision.Option.self, from: Data(#"{"id":"mac","label":"At my Mac","looks":true}"#.utf8))
+    let running = AnswerOutcome.of(.running(steps: [], limit: nil), option: option, needs: nil, doneSeenBy: .access)
+    #expect(running?.line == "Checking your Mac…")
+    #expect(
+        AnswerOutcome.of(.succeeded(.answered(started), steps: []), option: option, needs: nil, doneSeenBy: .access)
+            == nil)
+    let asked = try decoded(AnswerResult.self, "answer_decision_fix_asked_on_mac")
+    #expect(asked.leavesOpen)
+    let outcome = AnswerOutcome.of(
+        .succeeded(.answered(asked), steps: []), option: option, needs: nil, doneSeenBy: .access)
+    #expect(outcome?.state == AnswerOutcome.State.waitingOnSomeone)
+    #expect(outcome?.line == "Asked on your Mac: allow Life under Accessibility, then tap again")
+}
+
 /// Regression closed-card-keeps-outcome: a closed card's calendar add and paid run were drawn only from the live answer,
 /// so a reopened page lost them; Life's read now keeps them on the closed card.
 @Test func closedCardKeepsOutcome() throws {

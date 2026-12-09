@@ -80,6 +80,7 @@ export const LIFE_DECISIONS = {
     context: null,
     options: [
       { icon: "done", id: "raise", label: "Raise it", takes: null },
+      { id: "mac", label: "At my Mac", looks: true, takes: null },
       { icon: "no", id: "keep", label: "Keep it", takes: null },
       { icon: "later", id: "later", label: "Later", takes: null },
     ],

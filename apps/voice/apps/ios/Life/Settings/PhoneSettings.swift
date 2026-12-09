@@ -18,6 +18,7 @@ import SwiftUI
         case .appearance:
             guard let appearance = Appearance.allCases.first(where: { $0.change == value }) else { return }
             UserDefaults.standard.set(appearance.rawValue, forKey: Appearance.key)
+        case .messagingRows: UserDefaults.standard.set(value.rawValue, forKey: "messaging.rows")
         case .dictation:
             guard let heard = ServerClient.Switches.DictationHeard(rawValue: value.rawValue) else { return }
             await sync.perform(.switches(dictationHeard: heard))

@@ -6,9 +6,9 @@ import { DECISIONS } from "./decisions/agent-question-lines";
 import { settledBetween } from "./decisions/agent-question-state";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
   requestDecision,
 } from "./decisions/agent-questions";
+import { answerAgentQuestion } from "./decisions/answer-agent-question";
 import { deliveredAtOf } from "./decisions/decision-delivery";
 import { askRevision } from "./decisions/decision-revision";
 import { CONTEST_WAIT, openCardsByChat } from "./draft-contest";
@@ -23,6 +23,7 @@ const readChat = () =>
   Promise.resolve({
     channel: "whatsapp",
     chat: "120363@g.us",
+    styleDigest: "none",
     text: "See you at seven",
     to: "Climbing group",
   });
@@ -32,6 +33,7 @@ const card = (agent: string, over = {}) => ({
   deadline: later(2 * DAY).toISOString(),
   draft: {
     channel: "whatsapp",
+    styleDigest: "none",
     text: "See you at seven",
     to: "Climbing group",
   },
@@ -319,7 +321,11 @@ test("thread-card-above-ask: the revision of a card that went ungated past its w
 
 test("openCardsByChat keys each pending card with a chat draft by its channel and chat; settled cards and mail are left out", () => {
   const d = (id: string, state: string, chat?: string) =>
-    ({ draft: { channel: "whatsapp", chat }, id, state }) as never;
+    ({
+      draft: { channel: "whatsapp", chat, styleDigest: "none" },
+      id,
+      state,
+    }) as never;
   const byChat = openCardsByChat([
     d("dec_a", "open", "33600000001@s.whatsapp.net"),
     d("dec_b", "waiting", "33600000001@s.whatsapp.net"),

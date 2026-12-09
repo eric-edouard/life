@@ -11,9 +11,9 @@ import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,
-  answerAgentQuestion,
   requestDecision,
 } from "../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { withdrawAnswer } from "../memory/decisions/decision-after-answer";
 import { laterPartFailed } from "../sources/contract";
 import { undoAnswer, undoOf } from "./answer-undo";
@@ -32,7 +32,12 @@ const card = () =>
       agent: "agt_0123456789ab",
       context: "A made-up reason to ask.",
       deadline: inTwoDays(),
-      draft: { channel: "whatsapp", text: "Can you come Friday?", to: "Kit" },
+      draft: {
+        channel: "whatsapp",
+        styleDigest: "none",
+        text: "Can you come Friday?",
+        to: "Kit",
+      },
       onSilence: "wait",
       options: OPTIONS,
       question: "Send Kit the message?",
@@ -43,6 +48,7 @@ const card = () =>
       Promise.resolve({
         channel: "whatsapp",
         chat: "155@s.whatsapp.net",
+        styleDigest: "none",
         text: "Can you come Friday?",
         to: "Kit Moreau",
       })

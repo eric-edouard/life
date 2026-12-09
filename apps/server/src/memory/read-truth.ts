@@ -104,20 +104,32 @@ export function readMayKeep(data = OWNER_DATA_DIR) {
     : undefined;
 }
 
+/** The owner's entry in truth/people.yaml, read synchronously; undefined when absent. */
+export function readOwnerEntry(data = OWNER_DATA_DIR) {
+  const file = join(data, "truth", "people.yaml");
+  return existsSync(file)
+    ? ownerIn(PeopleFile.parse(parse(readFileSync(file, "utf8"))).people)
+    : undefined;
+}
+
 /** The owner's name, first email and first phone from truth/people.yaml, read synchronously; undefined when absent. */
 export function readOwner(data = OWNER_DATA_DIR) {
-  const file = join(data, "truth", "people.yaml");
-  if (!existsSync(file)) {
+  const me = readOwnerEntry(data);
+  if (!me) {
     return;
   }
-  const { people } = PeopleFile.parse(parse(readFileSync(file, "utf8")));
-  const me = ownerIn(people);
   return {
     ...(me.handles.email[0] ? { email: me.handles.email[0] } : {}),
     name: me.name,
     ...(me.handles.phone[0] ? { phone: me.handles.phone[0] } : {}),
   };
 }
+
+/** Every phone and email of the owner's own (truth/people.yaml): what his note-to-self chat is found by. */
+export const readOwnerHandles = (data = OWNER_DATA_DIR) => {
+  const me = readOwnerEntry(data);
+  return me ? [...me.handles.phone, ...me.handles.email] : [];
+};
 
 export async function loadTruth(data = OWNER_DATA_DIR): Promise<Truth> {
   const dir = join(data, "truth");

@@ -38,7 +38,17 @@
       "ref": "chat:whatsapp|120360000000000001@g.us",
       "source": "whatsapp",
       "unread": 0,
-      "unreadFrom": "network"
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": {
+        "label": "Open WhatsApp",
+        "url": "whatsapp://"
+      }
     }
   ],
   "earlier": null,
@@ -56,6 +66,11 @@
       "unread": 0
     }
   ],
+  "owner": {
+    "languages": null,
+    "sendsFromHere": false,
+    "translateInto": "en"
+  },
   "unreadChats": 1,
-  "version": "v_8736db62effa"
+  "version": "v_e008f5194547"
 }
