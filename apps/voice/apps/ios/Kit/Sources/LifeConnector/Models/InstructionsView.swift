@@ -97,11 +97,11 @@ public struct DefaultRow: Decodable, Hashable, Sendable, Identifiable {
     private func effectOn(_ choice: Choice) -> String? { choice.effect ?? (family == "mode" ? "handle" : nil) }
 
     /// His pick on a narrower scope (a matter's): the line holding it there, the newest with one of this row's effects,
-    /// and the pill that shows: that line's, else `effective` (what holds there now, a broader line's), else his pick on
-    /// Everything.
+    /// and the pill that shows: `effective` (Life's mode there now, which a later broader line can hold over his own),
+    /// else that line's, else his pick on Everything.
     public func pick(on own: [Instruction], effective: String? = nil) -> (line: Instruction?, label: String) {
         let line = own.last { line in choices.contains { effectOn($0) == line.effect } }
-        let shown = line?.effect ?? effective ?? self.effect
+        let shown = effective ?? line?.effect ?? self.effect
         let label = choices.first { $0.effect == shown || effectOn($0) == shown }?.label
         return (line, label ?? "")
     }
