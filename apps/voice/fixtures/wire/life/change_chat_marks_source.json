@@ -1,0 +1,8 @@
+{
+  "marks": [
+    {
+      "scope": "whatsapp",
+      "notify": "quiet"
+    }
+  ]
+}

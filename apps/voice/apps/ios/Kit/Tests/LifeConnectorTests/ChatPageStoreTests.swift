@@ -306,13 +306,12 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
         ])
 }
 
-/// Case `read-receipt-only-when-switched-on` (C's half: the wire carries no `signals` yet, so no `act_in_chat` exists
-/// to call; B's rebase adds the switches and extends this case). Read on open, the Read swipe and "Mark read" record
-/// their `change_chat_marks` and nothing else.
+/// Case `read-receipt-only-when-switched-on`: with his switches off (the page's `signals`, as B's wire carries them),
+/// read on open, the Read swipe and "Mark read" record their `change_chat_marks` and nothing else.
 @Test @MainActor func readReceiptOnlyWhenSwitchedOn() async throws {
     let page = try #require(
         try JSONSerialization.jsonObject(with: Data(wireText("life/read_chat_page.json").utf8)) as? [String: Any])
-    #expect((page["chat"] as? [String: Any])?["signals"] == nil)
+    #expect((page["chat"] as? [String: Any])?["signals"] as? [String: Bool] == ["readReceipts": false, "typing": false])
 
     let life = FakeLife()
     life.paged = { _ in try pageText([1, 2]) }

@@ -420,7 +420,7 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
             "readReceipts true whatsapp", "typing true whatsapp", "typing false whatsapp",
         ])
 
-    life.signalChanged = { throw MCPError.refused("No") }
+    life.signalChanged = { _, _, _ in throw MCPError.refused("No") }
     #expect(await store.list.changeSignal(.readReceipts, on: false, source: "whatsapp") == false)
     #expect(store.list.isOn(.readReceipts, in: read))
     guard case .failed(let failure, _) = store.list.markRuns[.signal("whatsapp", .readReceipts)] else {
@@ -459,4 +459,43 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
     await page.open()
     let reread = try #require(page.read.value?.chat.personNotify)
     #expect(store.list.notify(of: .person(person.person), read: reread.notify) == reread.notify)
+}
+
+/// Case `setting-saved-only-when-kept`: a setting's tick (`isSaved`) is Life's word that it kept his tap, never a value
+/// that merely changed. An answer without the value (`{}`) or with another one is "Not saved" and the row goes back; a
+/// saved tap the next read contradicts turns "Not saved" too, never a quiet revert under a tick.
+@Test @MainActor func settingSavedOnlyWhenKept() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.list.refresh()
+    let receipts = ChatMarkKey.signal("whatsapp", .readReceipts)
+    let reason = { (key: ChatMarkKey) -> String? in
+        if case .failed(let failure, _) = store.list.markRuns[key] { return failure.reason }
+        return nil
+    }
+
+    life.signalChanged = { _, _, _ in "{}" }
+    #expect(await store.list.changeSignal(.readReceipts, on: true, source: "whatsapp") == false)
+    #expect(!store.list.isSaved(receipts) && reason(receipts) == ChatListStore.unconfirmed)
+    let network = try #require(store.list.read.value?.networkReach.first)
+    #expect(!store.list.isOn(.readReceipts, in: network))
+
+    life.marksChanged = { _ in #"{"marks":[{"scope":"whatsapp","notify":"on"}]}"# }
+    #expect(await store.list.notify(.off, for: .source("whatsapp")) == false)
+    #expect(reason(.notify(.source("whatsapp"))) == ChatListStore.notKept)
+    #expect(store.list.notify(of: .source("whatsapp"), read: network.notify) == nil)
+
+    // Kept, and the read since says so: saved.
+    life.signalChanged = FakeLife().signalChanged
+    life.listed = { _ in try whatsappReads(notify: nil, readReceipts: true) }
+    #expect(await store.list.changeSignal(.readReceipts, on: true, source: "whatsapp"))
+    #expect(store.list.isSaved(receipts))
+
+    // Kept by the answer, then a read brings the old value back: "Not saved", showing what Life holds.
+    life.listed = { _ in try whatsappReads(notify: nil, readReceipts: true, typing: false) }
+    #expect(await store.list.changeSignal(.typing, on: true, source: "whatsapp"))
+    let typing = ChatMarkKey.signal("whatsapp", .typing)
+    #expect(!store.list.isSaved(typing) && reason(typing) == ChatListStore.notKept)
+    let read = try #require(store.list.read.value?.networkReach.first)
+    #expect(!store.list.isOn(.typing, in: read))
 }

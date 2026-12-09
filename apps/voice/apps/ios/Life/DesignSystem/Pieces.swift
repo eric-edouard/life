@@ -518,11 +518,12 @@ struct Row<Trailing: View>: View {
     var state = RowState.known
     /// His mark follows the name on its last line.
     var isMarked = false
-    /// A list's row takes its height from its list (`groupedRow`); a settings row keeps 56, or 64 with a second line.
+    /// A list's row takes its height from its list (`groupedRow`); a settings row keeps 52 at least, one line or two.
     var isInList = false
     @ViewBuilder var trailing: Trailing
 
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         let text = VStack(alignment: .leading, spacing: 2) {
@@ -531,11 +532,15 @@ struct Row<Trailing: View>: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Disabled (out of reach) only the words fade: its control shows its own state (`RowSwitch`, `RowValue`).
+        .opacity(isEnabled ? 1 : Metrics.Opacity.faded)
         let end = HStack(spacing: 8) {
             if state == .asking || state == .saving { StateGlyph.busy }
             if state != .asking { trailing }
         }
         .tint(Palette.fg)
+        // The title wraps before its value is squeezed.
+        .fixedSize(horizontal: true, vertical: false)
         // At the accessibility sizes the trailing control goes under the text, so no word is squeezed.
         let stacked = size.isAccessibilitySize
         return Group {
@@ -554,7 +559,7 @@ struct Row<Trailing: View>: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .frame(minHeight: isInList ? nil : (state == .known && detail == nil ? 56 : 64))
+        .frame(minHeight: isInList ? nil : 52)
         .contentShape(.rect)
     }
 
@@ -584,6 +589,7 @@ extension Row where Trailing == EmptyView {
 /// A row's value in `note` and a chevron: for a row that opens a page or a menu.
 struct RowValue: View {
     var text: String?
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         HStack(spacing: 8) {
@@ -591,6 +597,7 @@ struct RowValue: View {
             Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Palette.muted).accessibilityHidden(true)
         }
+        .opacity(isEnabled ? 1 : Metrics.Opacity.faded)
         .frame(minHeight: 44)
     }
 }
@@ -615,12 +622,17 @@ struct RowMenu<Choice: Hashable>: View {
 }
 
 /// A row's switch: a cream track with a black knob when on (cream marks a chosen value, owner 26 Nov), a `glass` track
-/// with a `muted` knob when off, so off never reads as on (UI review, 9 Dec). Never the system's green: green means it
-/// worked (`ok`), and only the tick says so.
+/// when off with a quiet knob: white in light mode, as iOS draws it, `muted` in dark, so off never reads as on (UI review,
+/// 9 Dec). Never the system's green: green means it worked (`ok`), and only the tick says so. Disabled (out of reach) it
+/// keeps its track at 60%, so on and off stay apart when it can't be changed; its row fades only its words.
 struct RowSwitch: View {
     let title: String
     let isOn: Bool
     let set: (Bool) -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// The off knob: white on the pale light track, `muted` on the dark one.
+    private static let offKnob = Palette.token(dark: 0x8a867e, light: 0xffffff)
 
     var body: some View {
         let gap = (Metrics.switchTrack.height - Metrics.switchKnob) / 2
@@ -630,11 +642,12 @@ struct RowSwitch: View {
             Capsule().fill(isOn ? Palette.fg : Palette.glass)
                 .frame(width: Metrics.switchTrack.width, height: Metrics.switchTrack.height)
                 .overlay(alignment: isOn ? .trailing : .leading) {
-                    Circle().fill(isOn ? Palette.on : Palette.muted).frame(
-                        width: Metrics.switchKnob, height: Metrics.switchKnob
-                    )
-                    .padding(gap)
+                    Circle().fill(isOn ? Palette.on : Self.offKnob)
+                        .shadow(color: .black.opacity(isOn ? 0 : 0.12), radius: 1.5, y: 1)
+                        .frame(width: Metrics.switchKnob, height: Metrics.switchKnob)
+                        .padding(gap)
                 }
+                .opacity(isEnabled ? 1 : 0.6)
                 .motion(Motion.standard, value: isOn)
                 .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
         }

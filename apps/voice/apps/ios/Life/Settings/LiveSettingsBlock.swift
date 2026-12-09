@@ -287,7 +287,8 @@ struct LiveSettingsBlock: View {
         rows {
             ServerRow(
                 title: "Transcribe what it hears", icon: "text.alignleft",
-                value: serverValue(.transcription, feed: sync.feed.switches, pending: sync.pending)
+                value: serverValue(.transcription, feed: sync.feed.switches, pending: sync.pending),
+                outOfReach: life.isOutOfReach ? OutOfReachNotice.of(isOffline: life.isOffline).title : nil
             ) {
                 RowSwitch(title: "Transcribe what it hears", isOn: $0) { on in
                     Task { await sync.perform(.switches(transcription: on)) }

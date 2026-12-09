@@ -112,21 +112,36 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readMessageVersions(message: MessageRef) async throws -> String {
         try wireText("life/read_message_versions.json")
     }
-    /// Each `change_chat_marks` asked, and what it answers (the fixture by default).
+    /// Each `change_chat_marks` asked, and what it answers: by default as Life does, a chat's the fixture, a person's or
+    /// a network's its scope's notify as now kept (`change_chat_marks_source`'s shape).
     let markChanges = Mutex<[ChatMarksChange]>([])
-    var marksChanged: @Sendable (ChatMarksChange) async throws -> String = { _ in
-        try wireText("life/change_chat_marks.json")
+    var marksChanged: @Sendable (ChatMarksChange) async throws -> String = { change in
+        let scope: String
+        switch change.scope {
+        case .chats: return try wireText("life/change_chat_marks.json")
+        case .person(let person): scope = person
+        case .source(let source): scope = source
+        }
+        var kept: [String: Any] = ["scope": scope]
+        if case .set(let notify) = change.notify { kept["notify"] = notify.rawValue }
+        return String(decoding: try JSONSerialization.data(withJSONObject: ["marks": [kept]]), as: UTF8.self)
     }
     func changeChatMarks(_ change: ChatMarksChange) async throws -> String {
         markChanges.withLock { $0.append(change) }
         return try await marksChanged(change)
     }
-    /// Each signals switch recorded (`change_setting {messaging}`), and what it answers.
+    /// Each signals switch recorded (`change_setting {messaging}`), and what it answers: by default as Life does, the
+    /// switch as now kept (`change_setting`'s shape).
     let signalChanges = Mutex<[(ChatSignal, Bool, String)]>([])
-    var signalChanged: @Sendable () async throws -> String = { "{}" }
+    var signalChanged: @Sendable (ChatSignal, Bool, String) async throws -> String = { signal, isOn, source in
+        let messaging = ["readReceipts": [String: Bool](), "typing": [:]].merging([signal.rawValue: [source: isOn]]) {
+            $1
+        }
+        return String(decoding: try JSONSerialization.data(withJSONObject: ["messaging": messaging]), as: UTF8.self)
+    }
     func changeSetting(_ signal: ChatSignal, isOn: Bool, source: String) async throws -> String {
         signalChanges.withLock { $0.append((signal, isOn, source)) }
-        return try await signalChanged()
+        return try await signalChanged(signal, isOn, source)
     }
     /// Each held poll asked: its cursor and wait; and what it answers (the fixture by default).
     let polls = Mutex<[(cursor: String?, wait: Duration)]>([])

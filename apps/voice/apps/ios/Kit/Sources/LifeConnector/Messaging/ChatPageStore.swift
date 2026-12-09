@@ -184,7 +184,7 @@ public final class ChatPageStore {
         else { return }
         guard let page = parsed(answer) else { return }
         read.apply(.succeeded(page, asked))
-        if let person = page.chat.personNotify?.person { list.settlePick(.person(person)) }
+        if let person = page.chat.personNotify { await list.settlePick(.person(person.person), read: person.notify) }
         pages = [(page.messages.reversed(), page.earlier)]
         (later, isStart, theirs, delivered) = (page.later, page.isStart, [:], [:])
         receive(page.readThrough.theirs, page.readThrough.delivered, in: chats.first)

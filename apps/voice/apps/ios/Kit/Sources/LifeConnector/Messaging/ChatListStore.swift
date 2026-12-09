@@ -60,7 +60,8 @@ public final class ChatListStore {
     /// the read that carries the scope lands once its run settled: a network's the list's, a person's a page's
     /// (`settlePick`).
     var notified: [NotifyScope: ChatNotify?] = [:]
-    /// His signals switches here (`ChatMarkKey.signal`), shown until the list's next read once each run settled.
+    /// His signals switches here (`ChatMarkKey.signal`), shown until the list's next read once each run settled
+    /// (`settleSettings`).
     var signalled: [ChatMarkKey: Bool] = [:]
     /// Whether Life is out of reach now (`MessagingStore.isOutOfReach`): every mark asks it before any call.
     @ObservationIgnored var isOutOfReach: () -> Bool = { false }
@@ -155,8 +156,7 @@ public final class ChatListStore {
             }
             chatsReadHere = []
             marked = marked.filter { markRuns[.row($0.key)]?.isRunning == true }
-            signalled = signalled.filter { markRuns[$0.key]?.isRunning == true }
-            for scope in notified.keys { if case .source = scope { settlePick(scope) } }
+            await settleSettings(list)
             settle()
         }
     }

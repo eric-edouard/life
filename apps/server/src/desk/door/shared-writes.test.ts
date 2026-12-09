@@ -23,6 +23,7 @@ import { wholeTextOf } from "../../host/http/tools/shared-write";
 import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
 import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import { register } from "../assignments/assignment-writes";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
@@ -181,6 +182,8 @@ test("messaging-switches-off-the-door: change_setting's `messaging` is refused a
       readReceipts: { whatsapp: true },
       typing: {},
     });
+    // The phone reads its switch's proof from this answer (`ChatSignalsResult`).
+    expectWire("change_setting", now);
     expect(readMessagingSignals("whatsapp")).toEqual({
       readReceipts: true,
       typing: false,

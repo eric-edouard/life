@@ -12,6 +12,8 @@ struct ChatInfoSheet: View {
     let target: ChatPageTarget
     @Environment(LifeStore.self) private var life
     @Environment(\.dismiss) private var dismiss
+    /// The row of his newest chat mark tap here, so a refusal shows under it.
+    @State private var tapped: ChatInfoContent.Failure.Row?
 
     private var page: ChatPageStore { life.messaging.page(target) }
 
@@ -36,13 +38,19 @@ struct ChatInfoSheet: View {
     private func content(_ chat: ChatPageChat) -> some View {
         let (faces, more) = ChatFace.of(chat.picture, name: chat.name)
         let isOwnPicture = chat.isGroup && { if case .one = chat.picture { true } else { false } }()
+        let personDefault = networkNotify(chat.networks.first)
+        let person = person(of: chat)
         return ChatInfoContent(
             faces: faces, more: more, name: chat.name, subline: chat.subline, networks: chat.networks,
             networkTrouble: chat.networkReach.notice(Channel.name(chat.networks.first)),
-            marks: page.marks.map(shown), person: person(of: chat), isMarkable: !life.isOutOfReach,
-            offWhy: OutOfReachNotice.of(isOffline: life.isOffline).messagingWords,
+            marks: page.marks.map(shown), person: person,
+            chatDefault: person.map { $0.notify ?? personDefault } ?? personDefault, personDefault: personDefault,
+            isMarkable: !life.isOutOfReach, offWhy: OutOfReachNotice.of(isOffline: life.isOffline).messagingWords,
             failure: failure, showsHidden: page.showsHidden,
-            tap: { mark in Task { await page.mark(mark) } },
+            tap: { mark in
+                tapped = Self.row(of: mark)
+                Task { await page.mark(mark) }
+            },
             notifyPerson: { notify in
                 guard let person = chat.personNotify?.person else { return }
                 Task { await life.messaging.list.notify(notify, for: .person(person)) }
@@ -70,11 +78,29 @@ struct ChatInfoSheet: View {
         }
     }
 
-    private var failure: String? {
+    /// How network `source`'s drafts notify, as Settings → Messaging shows it (On when nothing is picked).
+    private func networkNotify(_ source: String?) -> ChatNotify {
+        let list = life.messaging.list
+        let read = list.read.value?.networkReach.first { $0.source == source }?.notify
+        return source.flatMap { list.notify(of: .source($0), read: read) } ?? .on
+    }
+
+    private var failure: ChatInfoContent.Failure? {
         let person = page.read.value?.chat.personNotify.flatMap { life.messaging.list.markRuns[.notify(.person($0.person))] }
-        for run in [page.markRun, person] {
-            if case .failed(let failure, _) = run { return "Not saved: \(failure.reason)" }
+        if case .failed(let failure, _) = person { return .init(row: .person, text: "Not saved: \(failure.reason)") }
+        if case .failed(let failure, _) = page.markRun, let tapped {
+            return .init(row: tapped, text: "Not saved: \(failure.reason)")
         }
         return nil
+    }
+
+    private static func row(of tap: ChatMarkTap) -> ChatInfoContent.Failure.Row {
+        switch tap {
+        case .pin, .unpin: .pin
+        case .mute, .unmute: .mute
+        case .archive, .unarchive: .archive
+        case .unread, .read: .unread
+        case .notify: .notify
+        }
     }
 }

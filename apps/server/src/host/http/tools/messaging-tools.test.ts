@@ -590,6 +590,11 @@ test("a chat page's head carries its Life-only marks, whether or not a list row 
     notify: "quiet",
   });
   await answerOf("change_chat_marks", { notify: "off", person: "person:ben" });
+  // A network's pick answers its scope's marks as they now stand: the phone's proof it was kept.
+  expectWire(
+    "change_chat_marks_source",
+    await answerOf("change_chat_marks", { notify: "quiet", source: "whatsapp" })
+  );
   const chat = await answerOf("read_chat_page", {
     chat: chatRefOf("whatsapp", BEN),
   });

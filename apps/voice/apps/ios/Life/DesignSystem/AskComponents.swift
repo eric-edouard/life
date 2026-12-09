@@ -213,28 +213,42 @@ struct SettingsBlock<Rows: View>: View {
     }
 }
 
-/// A stored setting changed. Restart the tick on another change and clear it when this row disappears.
+/// A setting's title, its green tick right after the words for 1.5 s once the change shows saved: `confirmed` when the
+/// row's write says so (Life recorded the value on screen, never a value going back), else any change of `value`.
+/// Out of reach (disabled) only the words fade, so the control beside keeps its state readable.
 private struct SettingTitle<Value: Equatable>: View {
     let title: String
     let value: Value
     var confirmed: Bool?
     @State private var previous: Value?
-    @State private var saved = false
+    @State private var isTickShown = false
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        HStack {
-            Text(title).font(.rowTitle)
-            Spacer(minLength: 0)
-            if confirmed ?? saved { Glyph(.tick, size: 13).foregroundStyle(Palette.ok).accessibilityLabel("Changed") }
-        }
-        .task(id: value) {
-            saved = previous != nil && previous != value
-            previous = value
-            if saved {
-                try? await Task.sleep(for: .milliseconds(1400))
-                if !Task.isCancelled { saved = false }
+        HStack(spacing: Metrics.Spacing.xs) {
+            Text(title).font(.rowTitle).opacity(isEnabled ? 1 : Metrics.Opacity.faded)
+            if isTickShown {
+                Glyph(.tick, size: 13).foregroundStyle(Palette.ok).accessibilityLabel("Saved").transition(Motion.fade)
             }
+            Spacer(minLength: 0)
         }
+        .motion(Motion.standard, value: isTickShown)
+        .task(id: value) {
+            guard confirmed == nil else { return }
+            let isChanged = previous != nil && previous != value
+            previous = value
+            if isChanged { await showTick() }
+        }
+        .task(id: confirmed) {
+            guard let confirmed else { return }
+            if confirmed { await showTick() } else { isTickShown = false }
+        }
+    }
+
+    private func showTick() async {
+        isTickShown = true
+        try? await Task.sleep(for: .milliseconds(1500))
+        if !Task.isCancelled { isTickShown = false }
     }
 }
 

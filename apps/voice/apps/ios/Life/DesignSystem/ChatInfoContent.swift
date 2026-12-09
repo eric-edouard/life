@@ -5,7 +5,7 @@ import SwiftUI
 /// A chat's info (`.chatInfo`, §8.3 "The chat info sheet"), opened from its page's head: its faces and name over its
 /// network and who is in it, its network's trouble when it can't send (silence while it can), then everything Life
 /// alone keeps about it, under "Only in Life": how a draft ready here notifies, for this chat and, on a 1:1, for its
-/// person (Default, On, Quiet, Off), Pin, Mute (until when), Archive, Mark as unread (once its marks are read) and
+/// person (Default with what it comes to, On, Quiet, Off), Pin, Mute (until when), Archive, Mark as unread (once its marks are read) and
 /// "Show hidden messages". The marks act at once; while Life is out of reach they show at 40%, off, with why in their
 /// hint. "Show hidden messages" only redraws the page, so it never goes off.
 struct ChatInfoContent: View {
@@ -26,6 +26,13 @@ struct ChatInfoContent: View {
         var notify: ChatNotify?
     }
 
+    /// The row whose newest write Life refused, and why ("Not saved: …"), shown as that row's second line.
+    struct Failure: Equatable {
+        enum Row: Equatable { case notify, person, pin, mute, archive, unread }
+        let row: Row
+        let text: String
+    }
+
     let faces: [ChatFace]
     var more = 0
     let name: String
@@ -39,11 +46,14 @@ struct ChatInfoContent: View {
     var marks: Marks?
     /// Nil: a group, or no one known.
     var person: Person?
+    /// What "Default" comes to: the chat's (its person's, else its network's level) and the person's (the network's).
+    var chatDefault = ChatNotify.on
+    var personDefault = ChatNotify.on
     /// Whether the marks act: off out of reach, `offWhy` saying why.
     var isMarkable = true
     var offWhy = ""
     /// The last mark he tapped here, when Life refused it.
-    var failure: String?
+    var failure: Failure?
     let showsHidden: Bool
     var tap: (ChatMarkTap) -> Void = { _ in }
     /// His notify pick for the person (nil: back to the default).
@@ -58,16 +68,10 @@ struct ChatInfoContent: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .transition(Motion.appears)
             }
-            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                RowGroup(label: "Only in Life", surface: .sheet) {
-                    if let marks { markRows(marks) }
-                    Row(title: "Show hidden messages", detail: "What you deleted for yourself, dimmed in place") {
-                        RowSwitch(title: "Show hidden messages", isOn: showsHidden, set: showHidden)
-                    }
-                }
-                if let failure {
-                    Text(failure).font(.line).foregroundStyle(Palette.flag).padding(.horizontal, Metrics.Spacing.l)
-                        .transition(Motion.appears)
+            RowGroup(label: "Only in Life", surface: .sheet) {
+                if let marks { markRows(marks) }
+                Row(title: "Show hidden messages", detail: "What you deleted for yourself, dimmed in place") {
+                    RowSwitch(title: "Show hidden messages", isOn: showsHidden, set: showHidden)
                 }
             }
         }
@@ -97,22 +101,24 @@ struct ChatInfoContent: View {
 
     @ViewBuilder private func markRows(_ marks: Marks) -> some View {
         Group {
-            Row(title: "Notifications for this chat", detail: "When a draft is ready") {
+            Row(title: "Notifications for this chat", detail: "When a draft is ready", state: state(.notify)) {
                 RowMenu(
-                    title: "Notifications for this chat", choices: Self.notifyChoices, selection: marks.notify,
-                    set: { tap(.notify($0)) })
+                    title: "Notifications for this chat", choices: Self.notifyChoices(chatDefault),
+                    selection: marks.notify, set: { tap(.notify($0)) })
             }
             if let person {
-                Row(title: "Notifications for \(person.name)", detail: "In every chat with them") {
+                Row(title: "Notifications for \(person.name)", detail: "In every chat with them", state: state(.person)) {
                     RowMenu(
-                        title: "Notifications for \(person.name)", choices: Self.notifyChoices,
+                        title: "Notifications for \(person.name)", choices: Self.notifyChoices(personDefault),
                         selection: person.notify, set: notifyPerson)
                 }
             }
-            Row(title: "Pin") {
+            Row(title: "Pin", state: state(.pin)) {
                 RowSwitch(title: "Pin", isOn: marks.isPinned) { tap($0 ? .pin : .unpin) }
             }
-            Row(title: "Mute") {
+            // Not "Notifications Off" (drafts still made, no alert): a muted chat gets no suggested replies and its
+            // unread leaves Messaging's count (`quick-suggestions.ts`, `chat-list.ts`).
+            Row(title: "Mute", detail: "No suggested replies, unread not counted", state: state(.mute)) {
                 Menu {
                     ForEach(ChatMarkTap.Mute.allCases, id: \.self) { mute in
                         Button(Self.words(of: mute)) { tap(.mute(mute)) }
@@ -124,21 +130,26 @@ struct ChatInfoContent: View {
                 .accessibilityLabel("Mute")
                 .accessibilityValue(marks.mute ?? "Off")
             }
-            Row(title: "Archive") {
+            Row(title: "Archive", state: state(.archive)) {
                 RowSwitch(title: "Archive", isOn: marks.isArchived) { tap($0 ? .archive : .unarchive) }
             }
-            Row(title: "Mark as unread") {
+            Row(title: "Mark as unread", state: state(.unread)) {
                 RowSwitch(title: "Mark as unread", isOn: marks.isUnread) { tap($0 ? .unread : .read) }
             }
         }
         .disabled(!isMarkable)
-        .opacity(isMarkable ? 1 : Metrics.Opacity.faded)
         .accessibilityHint(isMarkable ? "" : offWhy)
     }
 
-    /// A notify pick's choices: Default (what it follows), then each level.
-    private static let notifyChoices: [(choice: ChatNotify?, name: String)] =
-        [(nil, "Default")] + ChatNotify.levels.map { ($0, $0.title) }
+    /// `row`'s second line: why Life refused its newest write, else its own words.
+    private func state(_ row: Failure.Row) -> RowState {
+        failure.flatMap { $0.row == row ? .refused($0.text) : nil } ?? .known
+    }
+
+    /// A notify pick's choices: Default with what it comes to ("Default (Quiet)"), then each level.
+    private static func notifyChoices(_ fallback: ChatNotify) -> [(choice: ChatNotify?, name: String)] {
+        [(nil, "Default (\(fallback.title))")] + ChatNotify.levels.map { ($0, $0.title) }
+    }
 
     private static func words(of mute: ChatMarkTap.Mute) -> String {
         switch mute {

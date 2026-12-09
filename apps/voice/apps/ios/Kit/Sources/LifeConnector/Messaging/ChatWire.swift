@@ -633,6 +633,14 @@ public struct ChatMarksResult: Decodable, Sendable, Equatable {
     public let marks: [Scope]
 }
 
+/// `change_setting {messaging}`'s answer as the phone reads it: his chat signals as Life now keeps them, by signal then
+/// source (absent: off). An answer without them (`{}`) says nothing was kept.
+public struct ChatSignalsResult: Decodable, Sendable, Equatable {
+    public let messaging: [String: [String: Bool]]
+
+    public func isOn(_ signal: ChatSignal, source: String) -> Bool { messaging[signal.rawValue]?[source] ?? false }
+}
+
 /// One `chat.changed` fact of the held poll (`events/poll`): a chat moved. Facts only; the phone re-reads what it shows.
 public struct ChatChanged: Decodable, Sendable, Equatable {
     public enum Change: String, UnknownTolerant, Sendable {

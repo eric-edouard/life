@@ -70,6 +70,8 @@ import Wire
                         .frame(maxWidth: Metrics.phoneWidth).frame(maxWidth: .infinity)
                     }
                     .scrollPosition($position)
+                    // The sample above the one captured stays out of the status bar's band.
+                    .scrollEdgeEffectStyle(.hard, for: .top)
                     if page == "aura" { EdgeView(state: state, aura: aura) }
                 }
                 .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(Self.scheme)
@@ -334,8 +336,8 @@ import Wire
                 Sample("NoticeBlock", route: ("thread", 8)) {
                     section("Notice, and back") {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                            NoticeBlock(title: "Your computer isn't answering · since 10:42", mark: .mac)
-                            NoticeBlock(title: "You're offline · since 15:40", mark: .offline)
+                            NoticeBlock(title: "Your computer isn’t answering · since 10:42", mark: .mac)
+                            NoticeBlock(title: "You’re offline · since 15:40", mark: .offline)
                             Text("Back · 2 sent").font(.line).foregroundStyle(Palette.muted)
                         }
                     }

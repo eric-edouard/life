@@ -16,8 +16,10 @@ struct SheetHeader: View {
         HStack {
             if let title { Text(title).font(font).foregroundStyle(color) }
             Spacer(minLength: 0)
-            // The system's close (`CloseItem`'s), drawn in glass here since no bar draws it (owner, 9 Dec 2026).
-            Button(role: .close, action: close).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+            // The system's close (`CloseItem`'s), drawn in glass here since no bar draws it (owner, 9 Dec 2026). Outside a
+            // bar the role alone draws its word, so its label is the X alone.
+            Button(role: .close, action: close) { Label("Close", systemImage: "xmark").labelStyle(.iconOnly) }
+                .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
         }
         .toolbar(.hidden, for: .navigationBar)
     }
