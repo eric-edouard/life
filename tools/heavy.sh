@@ -17,9 +17,10 @@
 [ -n "${HEAVY_HELD:-}" ] && exec "$@"
 # Delegate to the main checkout's heavy.sh when running from a worktree (skipped in isolated test states) so worktrees inherit fixes.
 if [ -z "${HEAVY_DELEGATED:-}" ] && [ -z "${LIFE_TOOLS_STATE:-}" ]; then
-  main_git=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+  self_dir=$(cd "$(dirname "$0")" && pwd)
+  main_git=$(git -C "$self_dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
   main_heavy="${main_git%/.git}/tools/heavy.sh"
-  self_heavy=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+  self_heavy="$self_dir/$(basename "$0")"
   if [ -n "$main_git" ] && [ -x "$main_heavy" ] && [ "$main_heavy" != "$self_heavy" ]; then
     export HEAVY_DELEGATED=1
     exec bash "$main_heavy" "$@"

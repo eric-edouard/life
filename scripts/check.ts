@@ -128,6 +128,48 @@ let steps: Record<string, string[]> = {
   "voice test": voiceTestStep(),
 };
 
+// Before queueing: lint and types on the diff (about 10 s, outside the lane), so a trivial error fails at once instead
+// of after minutes in the queue (10 Dec: 24 of 50 failed landings died within 30 s, after queueing). Not for an
+// already-passed tree, which takes the light lane.
+if (!process.env.HEAVY_HELD) {
+  const lane = checkLaneOf(".", {
+    full: fullFlag,
+    landing,
+    unlessPassed: process.argv.includes("--unless-passed"),
+  });
+  if (lane !== "light") {
+    const { baseRef, changed } = readCheckChanges(".");
+    if (changed) {
+      // A diff too broad to scope (a dependency, a config) lints and types everything.
+      const quickScope = scopeOf(changed);
+      const quick = quickScope
+        ? scopedSteps(steps, changed, quickScope, {
+            baseRef,
+            isPresent: existsSync,
+            live: [],
+            testRoots: TEST_ROOTS,
+            testStep,
+            voiceTestStep,
+          })
+        : steps;
+      for (const name of ["biome", "types", "design types"]) {
+        const cmd = quick[name];
+        if (
+          cmd &&
+          Bun.spawnSync(cmd, { stdio: ["ignore", "inherit", "inherit"] })
+            .exitCode !== 0
+        ) {
+          console.error(`✗ preflight ${name} failed: fix it before queueing.`);
+          process.exit(1);
+        }
+      }
+    }
+  }
+  // Keep landing coverage when an already-passed tree queues in light, even if it changes while waiting.
+  process.env.LIFE_CHECK_LANDING = landing ? "1" : "";
+  await inHeavyLane(lane);
+}
+
 const xcodebuild = [
   "sh",
   "-c",
@@ -214,44 +256,6 @@ const { baseRef, changed } = readCheckChanges(".");
 // A scoped run: affected TS tests via `bun test --changed`, non-import edge tests, lint and types on what changed, and live steps (check-scope.ts).
 const files = (changed ?? []).filter(Boolean);
 const scope = full || !changed ? null : scopeOf(files);
-// Before queueing: lint and types on the diff (about 10 s, outside the lane), so a trivial error fails at once instead
-// of after minutes in the queue (10 Dec: 24 of 50 failed landings died within 30 s, after queueing). Not for an
-// already-passed tree, which takes the light lane.
-if (!process.env.HEAVY_HELD) {
-  const lane = checkLaneOf(".", {
-    full: fullFlag,
-    landing,
-    unlessPassed: process.argv.includes("--unless-passed"),
-  });
-  if (changed && lane !== "light") {
-    // A diff too broad to scope (a dependency, a config) lints and types everything.
-    const quickScope = scopeOf(files);
-    const quick = quickScope
-      ? scopedSteps(steps, files, quickScope, {
-          baseRef,
-          isPresent: existsSync,
-          live: [],
-          testRoots: TEST_ROOTS,
-          testStep,
-          voiceTestStep,
-        })
-      : steps;
-    for (const name of ["biome", "types", "design types"]) {
-      const cmd = quick[name];
-      if (
-        cmd &&
-        Bun.spawnSync(cmd, { stdio: ["ignore", "inherit", "inherit"] })
-          .exitCode !== 0
-      ) {
-        console.error(`✗ preflight ${name} failed: fix it before queueing.`);
-        process.exit(1);
-      }
-    }
-  }
-  // Keep landing coverage when an already-passed tree queues in light, even if it changes while waiting.
-  process.env.LIFE_CHECK_LANDING = landing ? "1" : "";
-  await inHeavyLane(lane);
-}
 if (scope) {
   steps = scopedSteps(steps, files, scope, {
     baseRef,
