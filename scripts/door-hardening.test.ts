@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closureEvidenceOf, evidenceReaderOf } from "./closure-evidence";
+import { baseFetchOf } from "./door-helpers";
 import { checkPrForMerge } from "./merge-pr";
 import {
   checkRetiring,
@@ -508,3 +509,43 @@ test("merge-door-retirement-tree: missing and corrupt retirement metadata are li
     f.cleanup();
   }
 }, 30_000);
+
+// Regression case: door-fetch-keeps-base
+test("door-fetch-keeps-base: the doors' base fetch leaves origin/<base> in place when fetch.prune is on", () => {
+  const dir = mkdtempSync(join(tmpdir(), "door-fetch-"));
+  const git = (cwd: string, ...args: string[]) => {
+    const r = Bun.spawnSync(["git", ...args], {
+      cwd,
+      stderr: "pipe",
+      stdout: "pipe",
+    });
+    return { ok: r.exitCode === 0, out: r.stdout.toString().trim() };
+  };
+  try {
+    const remote = join(dir, "remote");
+    const clone = join(dir, "clone");
+    mkdirSync(remote);
+    git(remote, "init", "-q", "-b", "main");
+    git(
+      remote,
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.com",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "a"
+    );
+    git(dir, "clone", "-q", remote, clone);
+    git(clone, "config", "fetch.prune", "true");
+    const [, ...args] = baseFetchOf("main");
+    expect(git(clone, ...args).ok).toBe(true);
+    expect(git(clone, "rev-parse", "--verify", "-q", "origin/main").ok).toBe(
+      true
+    );
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});

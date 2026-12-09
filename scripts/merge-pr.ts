@@ -2,6 +2,7 @@ import process from "node:process";
 import { isDesignOnly } from "./check-scope";
 import {
   BULLET,
+  baseFetchOf,
   DEFERRAL_WORDS,
   findUntickedCheckboxes,
   HEADING,
@@ -313,14 +314,7 @@ function main() {
   const files = readPrFiles(data.number, repository);
   const body = data.body ?? "";
   const baseRefName = data.baseRefName || "main";
-  runOrExit([
-    "git",
-    "fetch",
-    "-q",
-    "origin",
-    `${baseRefName}:refs/remotes/origin/${baseRefName}`,
-    `refs/pull/${data.number}/head`,
-  ]);
+  runOrExit(baseFetchOf(baseRefName, `refs/pull/${data.number}/head`));
   // FETCH_HEAD has one line per fetch: resolve the base explicitly, never depend on its order.
   const baseOid = runOrExit([
     "git",

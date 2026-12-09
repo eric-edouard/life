@@ -4,6 +4,17 @@ export const PIPE = { stderr: "pipe", stdout: "pipe" } as const;
 const FENCE = /^\s*(`{3,})([^`]*)$/;
 const BOX = /^\s*(?:>\s*)*(?:[-*+]|\d+\.)\s+\[([ xX])\]\s*(.*)$/;
 
+// --no-prune: with fetch.prune set, git deletes a ref named by an explicit refspec right after updating it.
+export const baseFetchOf = (base: string, ...extra: string[]) => [
+  "git",
+  "fetch",
+  "-q",
+  "--no-prune",
+  "origin",
+  `${base}:refs/remotes/origin/${base}`,
+  ...extra,
+];
+
 export function runOrExit(cmd: string[]): string {
   const proc = Bun.spawnSync(cmd, PIPE);
   if (proc.exitCode !== 0) {
