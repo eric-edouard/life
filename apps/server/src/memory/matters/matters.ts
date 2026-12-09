@@ -15,7 +15,7 @@ import type {
 } from "../../records/matter-version";
 import { Correction } from "../../records/observation";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
-import { readHomeArrival } from "../home-arrival";
+import { readHomeArrival } from "../arrival-home";
 import { matterOverridesNow } from "../instructions";
 import {
   CONTACT_PEOPLE,

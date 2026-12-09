@@ -1,16 +1,20 @@
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
-import { clock, HOUR, iso } from "../core/clock";
-import { writeWhole } from "../core/files";
+import { clock, HOUR, iso } from "../../core/clock";
+import { writeWhole } from "../../core/files";
+import { HOME_ARRIVAL, isHomeLaterOf } from "../../memory/arrival-home";
+import { laterUntilOf } from "../../memory/matters/matters";
+import {
+  CORRECTIONS,
+  recordCorrection,
+  ZONES,
+} from "../../memory/memory-files";
+import { noteZones } from "../../memory/zones";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as voiceServerPlaces from "../sources/voice-server/voice-places";
+import * as voiceServerPlaces from "../../sources/voice-server/voice-places";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as voiceServerCall from "../sources/voice-server/voice-server-call";
-import { isHomeLaterOf, recordArrivalHome } from "./arrival-home";
-import { HOME_ARRIVAL } from "./home-arrival";
-import { laterUntilOf } from "./matters/matters";
-import { CORRECTIONS, recordCorrection, ZONES } from "./memory-files";
-import { noteZones } from "./zones";
+import * as voiceServerCall from "../../sources/voice-server/voice-server-call";
+import { recordArrivalHome } from "./later-home";
 
 // Made-up places throughout.
 const home = { latitude: 48.85, longitude: 2.35 };
