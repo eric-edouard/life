@@ -316,4 +316,14 @@ import Testing
     #expect(
         coord.onRead(holdsPhoneSettings: true, phone: updatedPhone)
             == .carryOut(.init(phone: updatedPhone, shouldSendNoPendant: true)))
+
+    // If `setNoPendant` starts before the first read lands while keys are still unmoved, finishing it runs
+    // `uploadFirstMove` before `carryOut` so local settings are never overwritten before first-move uploads.
+    var onboarding = PhoneSettingsCoordinator(movedKeys: [], noPendantUnsent: false)
+    #expect(onboarding.beginNoPendant(true) == true)
+    #expect(onboarding.onRead(holdsPhoneSettings: true, phone: initialPhone) == .none)
+    #expect(onboarding.finishNoPendant(accepted: true) == .uploadFirstMove(Set(PhoneSettingValues.keys)))
+    #expect(
+        onboarding.finishFirstMove(accepted: true)
+            == .carryOut(.init(phone: initialPhone, shouldSendNoPendant: false)))
 }

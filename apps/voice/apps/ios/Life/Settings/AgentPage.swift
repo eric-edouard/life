@@ -21,14 +21,22 @@ struct AgentPage: View {
 
     private var agent: RegisteredAgent? { life.agents.value?.agents.first { $0.id == id } }
 
+    /// Whether the desk store is readable and its helper is running (a stopped helper cannot advance a switch).
+    private var isDeskRunning: Bool {
+        guard let read = life.agents.value else { return true }
+        return read.desk == .ok && read.helper != .notRunning
+    }
+
     /// The switch ask id this page should refresh while moving (accepted receipt or an already-starting desk switch).
     private var watchAsk: String? {
-        pendingSwitchAsk ?? (agent?.runtimeSwitch?.phase == .starting ? agent?.runtimeSwitch?.ask : nil)
+        guard isDeskRunning else { return nil }
+        return pendingSwitchAsk ?? (agent?.runtimeSwitch?.phase == .starting ? agent?.runtimeSwitch?.ask : nil)
     }
 
     var body: some View {
         let current = agent
-        let isSwitching = current?.switchStatus(pendingAsk: pendingSwitchAsk).status == .moving
+        let isSwitching =
+            current?.switchStatus(pendingAsk: pendingSwitchAsk, isDeskRunning: isDeskRunning).status == .moving
         SettingsScroll {
             if let current {
                 part("Status") {
@@ -85,6 +93,7 @@ struct AgentPage: View {
         .navigationTitle(current.map { $0.name ?? $0.title } ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: current?.runtimeSwitch) { reconcileSwitch(current) }
+        .onChange(of: isDeskRunning) { reconcileSwitch(current) }
         .task(id: watchAsk) {
             guard let ask = watchAsk else { return }
             if pendingSwitchAsk == nil { pendingSwitchAsk = ask }
@@ -94,15 +103,9 @@ struct AgentPage: View {
                 try? await Task.sleep(for: .seconds(1.5))
                 guard !Task.isCancelled, pendingSwitchAsk == ask else { break }
                 await life.refreshRegisteredAgents()
-                let read = life.agents.value
-                let latest = read?.agents.first { $0.id == id }
+                let latest = agent
                 reconcileSwitch(latest)
                 guard pendingSwitchAsk == ask else { break }
-                if read?.desk != .ok || read?.helper == .notRunning {
-                    pendingSwitchAsk = nil
-                    failure = "Life's desk isn't running."
-                    break
-                }
                 if latest?.runtimeSwitch?.ask != ask {
                     unrecordedPolls += 1
                     if unrecordedPolls >= 20 {
@@ -153,10 +156,10 @@ struct AgentPage: View {
 
     private func reconcileSwitch(_ current: RegisteredAgent?) {
         guard let current else { return }
-        if pendingSwitchAsk == nil, let sw = current.runtimeSwitch, sw.phase == .starting {
+        if isDeskRunning, pendingSwitchAsk == nil, let sw = current.runtimeSwitch, sw.phase == .starting {
             pendingSwitchAsk = sw.ask
         }
-        let resolved = current.switchStatus(pendingAsk: pendingSwitchAsk)
+        let resolved = current.switchStatus(pendingAsk: pendingSwitchAsk, isDeskRunning: isDeskRunning)
         if resolved.clearPending { pendingSwitchAsk = nil }
         if case .failed(let why) = resolved.status { failure = why }
     }

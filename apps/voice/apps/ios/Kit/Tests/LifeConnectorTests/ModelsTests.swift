@@ -730,4 +730,12 @@ private func asks(
         "at": "2026-11-18T10:00:00.000Z",
     ])
     #expect(failed.switchStatus(pendingAsk: "ask_new") == (.failed("Codex can't run on your Mac right now."), true))
+
+    // Stopped desk helper never leaves a `starting` or pending switch spinning forever.
+    #expect(
+        starting.switchStatus(pendingAsk: nil, isDeskRunning: false) == (.failed("Life's desk isn't running."), false))
+    #expect(
+        starting.switchStatus(pendingAsk: "ask_new", isDeskRunning: false)
+            == (.failed("Life's desk isn't running."), true))
+    #expect(noSwitch.switchStatus(pendingAsk: nil, isDeskRunning: false) == (.idle, false))
 }

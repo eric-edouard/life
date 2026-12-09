@@ -174,9 +174,10 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         hasLiveDefault = try c.decodeIfPresent(Bool.self, forKey: .hasLiveDefault) ?? false
     }
 
-    /// Whether changing it to `next` (`.null`: its reset) needs his "Are you sure?" first, as Life's gate decides
-    /// (`changeRulesOf`): `confirm`; or `leaves` when it widens what leaves the Mac (anything but off or a narrower list,
-    /// a reset read as its default), or resets a set one whose default is live.
+    /// Whether changing it to `next` (`.null`: its reset) needs his "Are you sure?" first: any destructive change
+    /// (`destructiveChange(to:)`, including `disable` shutdowns, structured resets, and list removals); `confirm`; or
+    /// `leaves` when it widens what leaves the Mac (anything but off or a narrower list, a reset read as its default),
+    /// or resets a set one whose default is live.
     public func needsConfirm(to next: SettingValue) -> Bool {
         if destructiveChange(to: next) != nil { return true }
         if rules.contains(.confirm) { return true }

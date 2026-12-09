@@ -151,8 +151,15 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     public static let efforts = ["low", "medium", "high"]
 
     /// Derives runtime switch progress or failure from the desk's read and the page's accepted ask receipt (`pendingAsk`).
-    /// Never copies a requested runtime locally; ignores stale moves whose `ask` differs from `pendingAsk`.
-    public func switchStatus(pendingAsk: String?) -> (status: RuntimeSwitchStatus, clearPending: Bool) {
+    /// Never copies a requested runtime locally; ignores stale moves whose `ask` differs from `pendingAsk`; fails cleanly
+    /// if the desk helper stops while a switch is pending or starting.
+    public func switchStatus(pendingAsk: String?, isDeskRunning: Bool = true)
+        -> (status: RuntimeSwitchStatus, clearPending: Bool)
+    {
+        if !isDeskRunning {
+            let wasMoving = pendingAsk != nil || runtimeSwitch?.phase == .starting
+            return (wasMoving ? .failed("Life's desk isn't running.") : .idle, pendingAsk != nil)
+        }
         if let pendingAsk {
             guard let sw = runtimeSwitch, sw.ask == pendingAsk else { return (.moving, false) }
             switch sw.phase {

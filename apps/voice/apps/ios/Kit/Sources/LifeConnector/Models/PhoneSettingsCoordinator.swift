@@ -49,14 +49,7 @@ public struct PhoneSettingsCoordinator: Sendable, Equatable {
             needsCarryOut = true
             return .none
         }
-        let unmoved = Set(PhoneSettingValues.keys).subtracting(movedKeys)
-        if !unmoved.isEmpty {
-            isUploadingFirstMove = true
-            needsCarryOut = true
-            return .uploadFirstMove(unmoved)
-        }
-        needsCarryOut = false
-        return .carryOut(.init(phone: phone, shouldSendNoPendant: noPendantUnsent))
+        return nextReadAction(for: phone)
     }
 
     /// His tap on "no pendant" (or "I have one after all"): starts an upload now if none is in flight, otherwise
@@ -95,6 +88,16 @@ public struct PhoneSettingsCoordinator: Sendable, Equatable {
 
     private mutating func deferredCarryOut(accepted: Bool) -> Action {
         guard !isUploading, accepted, needsCarryOut, let phone = latestRead else { return .none }
+        return nextReadAction(for: phone)
+    }
+
+    private mutating func nextReadAction(for phone: PhoneSettingValues) -> Action {
+        let unmoved = Set(PhoneSettingValues.keys).subtracting(movedKeys)
+        if !unmoved.isEmpty {
+            isUploadingFirstMove = true
+            needsCarryOut = true
+            return .uploadFirstMove(unmoved)
+        }
         needsCarryOut = false
         return .carryOut(.init(phone: phone, shouldSendNoPendant: noPendantUnsent))
     }
