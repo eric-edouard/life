@@ -200,7 +200,7 @@ test("reaction-units-all-sources: a deleted target loses its quote and cut targe
   }
 });
 
-// Regression: whatsapp-reaction-lid-unit. Stored ids stay raw; the unit key is canonical for prose and reactions.
+// Regression: whatsapp-reaction-lid-unit. Stored ids stay raw; the stored @lid unit key stays raw for prose and reactions.
 test("whatsapp-reaction-lid-unit: an @lid-only chat puts ordinary messages and reactions in one unit", () => {
   const f = whatsappFixture();
   const now = clock().getTime();
@@ -220,10 +220,7 @@ test("whatsapp-reaction-lid-unit: an @lid-only chat puts ordinary messages and r
     whatsapp: f.source,
   });
   expect(events).toHaveLength(2);
-  expect(events.map((e) => e.chat)).toEqual([
-    "66600000001@s.whatsapp.net",
-    "66600000001@s.whatsapp.net",
-  ]);
+  expect(events.map((e) => e.chat)).toEqual(["777@lid", "777@lid"]);
   expect(events.map((e) => e.id)).toEqual([
     "whatsapp:777@lid/PARENT",
     "whatsapp:777@lid/REACTION",

@@ -135,7 +135,7 @@ test("a call is a message of its chat: its details copied as they change, read a
 
   const [call] = readIn(dir, source, new Date(now - HOUR));
   expect(call?.phoneCall).toEqual({ history: null, seconds: 412, video: true });
-  expect(call?.chat).toBe("66600000001@s.whatsapp.net");
+  expect(call?.chat).toBe("777@lid");
   expect(call?.id).toBe("whatsapp:777@lid/C1");
   const history = new Database(join(source, "CallHistory.sqlite"));
   history.run(

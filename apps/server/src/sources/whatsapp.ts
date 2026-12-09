@@ -40,7 +40,6 @@ import {
   readWhatsappLidPhones,
   senderOf,
   WHATSAPP,
-  whatsappChatKeyOf,
   whatsappJidOf,
 } from "./whatsapp-lids";
 import { readWhatsappReactions } from "./whatsapp-reactions";
@@ -290,10 +289,7 @@ function readWhatsappMessages(
           : [],
     }),
     sender: senderOf(phones),
-  }).map((event) => ({
-    ...event,
-    chat: whatsappChatKeyOf(event.chat, phones),
-  }));
+  });
 }
 
 /** SQL selecting call ids that appear in exactly one non-null chat across type-59 messages and `phone_calls`. */
@@ -365,7 +361,7 @@ export function readWhatsapp(
       if (
         entries?.length === 1 &&
         entries[0] &&
-        whatsappChatKeyOf(uniqueChats.get(id) ?? "", phones) === entries[0].chat
+        uniqueChats.get(id) === entries[0].chat
       ) {
         entries[0].call.history = history;
       }
@@ -384,7 +380,7 @@ export function readWhatsapp(
       )
       .map((r) => ({
         at: r.at,
-        chat: whatsappChatKeyOf(target.chat, phones),
+        chat: target.chat,
         fromMe: r.fromMe,
         id: `whatsapp:${target.chat}/${r.id}`,
         isReaction: true,
