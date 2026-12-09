@@ -36,15 +36,7 @@ public struct Appointment: Decodable, Sendable, Equatable, Identifiable, ParsedR
 
     /// When it starts: an instant (`Z` or an offset), or the start of its first day at UTC when `allDay`.
     public var start: Date? {
-        allDay ? Self.day.date(from: startsAt) : Self.instant(startsAt)
-    }
-
-    private static func instant(_ text: String) -> Date? {
-        // `Z` and offsets (`+01:00`) alike, with or without fractions; the other styles read an offset as UTC.
-        let styles = [true, false].map {
-            Date.ISO8601FormatStyle(timeZoneSeparator: .colon, includingFractionalSeconds: $0)
-        }
-        return styles.lazy.compactMap { try? Date(text, strategy: $0) }.first
+        allDay ? Self.day.date(from: startsAt) : Date(wire: startsAt)
     }
 
     private static let day: DateFormatter = {
