@@ -54,6 +54,7 @@ test("direct-matter-interrupts: direct reads as offer, high impact and interrupt
     id: "matter_000000000001",
     impact: "low",
     people: ["person:test-kit"],
+    primary: { at, channel: "gmail", ref: "msg:gmail|direct-fixture" },
     projects: [],
     sources: [],
   } as never;

@@ -126,46 +126,6 @@ function readChatsOfSources(
   );
 }
 
-/**
- * Matter `m`'s newest source and the chat it came in: its unit among `units` (by its message id, else a unit of its
- * source with one of its people, `refOf` folding them), `chat` that unit's key, `""` for none. Pure.
- */
-export function matterChatOf(
-  m: Pick<Matter, "people" | "sources">,
-  units: readonly Unit[],
-  refOf: (ref: string) => string
-) {
-  return chatOfSources(
-    m.people,
-    m.sources.map((s) => ({
-      at: s.at,
-      channel: s.channel,
-      ref: s.sourceRef,
-    })),
-    units,
-    refOf
-  );
-}
-
-/** Each of `matters`' chat keys (`matterChatOf`), from the units of its newest source's day: none when no unit holds it. */
-export function readMatterChatsOf(
-  matters: readonly Pick<Matter, "id" | "people" | "sources">[],
-  refOf: (ref: string) => string = (r) => r
-) {
-  return readChatsOfSources(
-    matters.map((m) => ({
-      id: m.id,
-      people: m.people,
-      sources: m.sources.map((s) => ({
-        at: s.at,
-        channel: s.channel,
-        ref: s.sourceRef,
-      })),
-    })),
-    refOf
-  );
-}
-
 /** Current matter's newest source placed among an arrival's already-read units. */
 export const matterChatOfNow = (
   m: Pick<MatterNow, "people" | "primary" | "sources">,

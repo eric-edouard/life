@@ -2,7 +2,7 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { readPreferences } from "../../core/settings";
 import type { Matter } from "../../records/matter-version";
-import { type Deletions } from "../deletions";
+import type { Deletions } from "../deletions";
 import { matterOverridesNow } from "../instructions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { appendMatterAsEvents, type CarriedBy } from "./matter-carry";

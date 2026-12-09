@@ -17,13 +17,10 @@ import {
   readGateMatters,
   shouldInterrupt,
 } from "../../memory/matters/matter-delivery";
-import {
-  matterChatOfNow,
-  matterSubjectOf,
-} from "../../memory/matters/matter-filter";
+import { matterChatOfNow } from "../../memory/matters/matter-filter";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
-import { isOutWith } from "../../memory/matters/matter-list";
+import { isOutOf } from "../../memory/matters/matter-list";
 import {
   deletionsNow,
   MATTER_LOG,
@@ -196,10 +193,9 @@ function loadArrivalNews(
   const offerable = (
     o.storedMatters ?? readGateMatters(deletionsNow(), refOf, file)
   ).filter((m) => shouldInterrupt(m, now, minInterruptImpact, overrides));
-  const isOut = isOutWith(
+  const isOut = isOutOf(
     instructionsNow(now),
-    new Map(offerable.map((m) => [m.id, m])),
-    matterSubjectOf
+    new Map(offerable.map((m) => [m.id, m]))
   );
   const out: MatterNow[] = [];
   const items: { facts: ArrivalFacts; matter: MatterNow }[] = [];

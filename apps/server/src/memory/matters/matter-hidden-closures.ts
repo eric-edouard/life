@@ -1,5 +1,5 @@
 import { type MatterEvent, sourcesOfMatter } from "../../records/matter-event";
-import { type Deletions, isGone } from "../deletions";
+import { type Deletions, isGone, NO_DELETIONS } from "../deletions";
 import {
   emptyMatterFold,
   foldMatterEvents,
@@ -20,7 +20,7 @@ export interface HiddenClosure {
 export function hiddenClosuresOf(
   events: readonly MatterEvent[],
   d: Deletions,
-  instants: InstantOf = () => undefined,
+  instants: InstantOf,
   filtered?: MatterFold
 ): HiddenClosure[] {
   if (d.refs.size === 0 && d.cuts.size === 0) {
@@ -31,9 +31,15 @@ export function hiddenClosuresOf(
     foldMatterEvents(
       emptyMatterFold(),
       events.filter((e) => !isEventDeleted(e, d)),
-      instants
+      instants,
+      d
     );
-  const all = foldMatterEvents(emptyMatterFold(), events, instants);
+  const all = foldMatterEvents(
+    emptyMatterFold(),
+    events,
+    instants,
+    NO_DELETIONS
+  );
   return [...all.byId.values()]
     .filter(
       (m) =>

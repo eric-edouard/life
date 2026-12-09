@@ -15,8 +15,7 @@ import {
   matterGateOf,
   shouldInterrupt,
 } from "./matter-delivery";
-import { matterSubjectOf } from "./matter-filter";
-import { isOutWith } from "./matter-list";
+import { isOutOf } from "./matter-list";
 
 const NOW = new Date("2026-12-07T10:00:00.000Z");
 const matter = (impact: "high" | "low" | "medium", evidence = "strong") =>
@@ -138,11 +137,7 @@ test("matter-override-out-wins: his out mode and his hold still block a matter h
     text: "Nothing on Kit",
   });
   const m = live();
-  const isOut = isOutWith(
-    instructionsNow(),
-    new Map([[m.id, m]]),
-    matterSubjectOf
-  );
+  const isOut = isOutOf(instructionsNow(), new Map([[m.id, m]]));
   expect(
     isOut({ id: m.id, owedTo: [], projects: [], waitingOn: [], with: [] })
   ).toBe(true);

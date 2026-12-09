@@ -280,12 +280,8 @@ test("matter-gate-index-cost: ten years of closed matters leave one warm gate ca
   }
   s.open(B, { at: NOW });
   const d = { ...NO_DELETIONS, refs: new Set([`msg:gmail|${A}`]) };
-  const start = performance.now();
   expect(readGateMatters(d, undefined, s.file).map((m) => m.id)).toEqual([B]);
-  const rebuildMs = performance.now() - start;
-  const warm = performance.now();
   expect(readGateMatters(d, undefined, s.file).map((m) => m.id)).toEqual([B]);
-  const warmMs = performance.now() - warm;
   const db = new Database(`${s.file}.sqlite`, { readonly: true });
   try {
     const counts = db
@@ -297,7 +293,7 @@ test("matter-gate-index-cost: ten years of closed matters leave one warm gate ca
     expect(counts?.closures).toBe(1);
     console.info(
       "matter-gate-index-cost",
-      JSON.stringify({ ...counts, events: 7303, rebuildMs, warmMs })
+      JSON.stringify({ ...counts, events: 7303 })
     );
   } finally {
     db.close();

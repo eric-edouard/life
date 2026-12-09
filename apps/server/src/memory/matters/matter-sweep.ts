@@ -22,6 +22,7 @@ import {
 } from "./matter-delivery";
 import { isOpenMatter } from "./matter-events";
 import { isPolicyStale, subjectOfMatter } from "./matter-filter";
+import { readMatterByIdIndexed } from "./matter-index";
 import {
   type ObserveResult,
   type ObserverAsk,
@@ -341,20 +342,24 @@ export async function writeWaitChecks(
   const now = clock();
   const live = readGateMatters();
   const open = live.filter(isOpenMatter);
+  const byId = new Map(live.map((m) => [m.id, m]));
+  const selected = only.flatMap((id) => {
+    const m = byId.get(id) ?? readMatterByIdIndexed(id);
+    return m ? [m] : [];
+  });
   writeJson(out, {
-    matters: live
-      .filter((m) => only.includes(m.id))
-      .map((m) => ({
-        closingRefs: m.closingRefs ?? [],
-        deferredAt: m.deferredAt ?? null,
-        id: m.id,
-        interrupts: shouldInterrupt(m, now),
-        nextLook: m.nextLook,
-        state: m.lifecycle,
-        wait: m.watch ?? null,
-      })),
+    matters: selected.map((m) => ({
+      closingRefs: m.closingRefs ?? [],
+      deferredAt: m.deferredAt ?? null,
+      id: m.id,
+      interrupts: shouldInterrupt(m, now),
+      nextLook: m.nextLook ?? m.watch?.until ?? null,
+      state: m.lifecycle,
+      wait: m.watch ?? null,
+    })),
     open: open.length,
-    openWithoutNextLook: open.filter((m) => m.nextLook === null).length,
+    openWithoutNextLook: open.filter((m) => !(m.nextLook ?? m.watch?.until))
+      .length,
   });
   return { failed: res.failed.length };
 }

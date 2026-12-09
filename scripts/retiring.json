@@ -24,7 +24,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 225
+    "max": 201
   },
   {
     "args": [
@@ -42,7 +42,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 132
+    "max": 130
   },
   {
     "args": [
@@ -124,7 +124,7 @@
       "apps/server/src"
     ],
     "issue": 2881,
-    "max": 234
+    "max": 222
   },
   {
     "args": [
@@ -137,7 +137,7 @@
       ":!**/memory/matters/matter-hidden-closures.ts"
     ],
     "issue": 2881,
-    "max": 6
+    "max": 5
   },
   {
     "args": [
