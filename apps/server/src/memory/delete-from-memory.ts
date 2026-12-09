@@ -55,7 +55,7 @@ import {
 import { locked } from "./memory-lock";
 import { locate } from "./quote-check";
 import { lifeRefsOf, parseRef } from "./refs";
-import { search } from "./search";
+import { searchInWorker } from "./search-in-worker";
 import { readShownSituations } from "./situation-parts";
 import { publishUnits } from "./unit-writer";
 import { isFrozen } from "./units";
@@ -184,9 +184,12 @@ const DELETABLE = new Set([
   "unit",
 ]);
 
-/** The refs a search for `about` names, from its own lines' ids (each line opens with one): the preview's only answer to it. */
+/**
+ * The refs a search for `about` names, from its own lines' ids (each line opens with one): the preview's only answer to
+ * it. Searched off the gateway's event loop (`searchInWorker`), as his own search.
+ */
 export async function refsAbout(about: string) {
-  const found = await search(about);
+  const found = await searchInWorker(about, {}, { kind: "owner" });
   return found.split("\n").flatMap((line) => {
     const id = LINE_ID.exec(line)?.[1];
     const ref = id === undefined ? { error: "" } : parseRef(id);

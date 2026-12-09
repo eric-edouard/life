@@ -233,24 +233,26 @@ test("one scan ranks each section independently, including shared hashes", async
       vectors.map((_, i) => ({ at: `2026-01-0${3 - i}`, text: String(i) }))
     )
   );
-  const groups = [
-    [
+  const groups = {
+    episodes: [
       { id: "episode", text: "0" },
       { id: "unit", text: "1" },
     ],
-    [
+    none: [],
+    passages: [
       { id: "chat", text: "1" },
       { id: "mail", text: "0" },
       { id: "opposite", text: "2" },
     ],
-    [],
-  ];
-  expect(readNearestGroups([1, 0], groups)).toEqual(
-    groups.map((group) => readNearest([1, 0], () => group))
-  );
-  expect(readNearestGroups([1, 0], groups)).toEqual([
-    ["episode", "unit"],
-    ["mail", "chat"],
-    [],
-  ]);
+  };
+  expect(readNearestGroups([1, 0], groups)).toEqual({
+    episodes: readNearest([1, 0], () => groups.episodes),
+    none: [],
+    passages: readNearest([1, 0], () => groups.passages),
+  });
+  expect(readNearestGroups([1, 0], groups)).toEqual({
+    episodes: ["episode", "unit"],
+    none: [],
+    passages: ["mail", "chat"],
+  });
 });

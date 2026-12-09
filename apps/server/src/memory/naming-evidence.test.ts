@@ -4,11 +4,13 @@ import type { DetailLine } from "./details";
 import {
   checkedVoices,
   corroboratedSoundOf,
+  evidenceOf,
   isPlaceMatch,
   type Known,
   mediaAppsDuringOf,
   type NamingInput,
 } from "./naming-evidence";
+import type { SpokenPart } from "./spoken-conversations";
 
 const NOTHING_KNOWN: Known = {
   evidence: new Map(),
@@ -339,4 +341,30 @@ describe("checkedVoices with excerpted lines and non-person classifications", ()
       entry({ confidence: "weak", lines: [2], voice: "V2" }),
     ]);
   });
+});
+
+test("one meeting seen as a calendar guest and a plan for the day is one signal, never enough for sure", () => {
+  const part = {
+    day: "2026-10-10",
+    keys: ["job-1@2026-10-10T10:00:00.000Z"],
+    voices: [{ text: "hello" }],
+  } as unknown as SpokenPart;
+  const { evidence } = evidenceOf(
+    part,
+    { lineTokens: ["V1"], members: new Map([["V1", new Map([["v", [0]]])]]) },
+    {
+      calendar: new Map([["person:ana", "Lunch"]]),
+      chats: new Map(),
+      company: new Map(),
+      detailsFor: () => [],
+      names: new Map(),
+      onCall: [],
+      people: { nameOf: () => "Ana", resolve: () => null } as never,
+      possible: ["person:ana"],
+      queue: new Map(),
+      rows: new Map(),
+      scheduled: new Map([["2026-10-10", new Map([["person:ana", "lunch"]])]]),
+    }
+  );
+  expect(evidence.get("V1 person:ana")?.signals).toBe(1);
 });

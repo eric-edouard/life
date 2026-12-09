@@ -336,10 +336,9 @@ function personEvidenceOf(
     ctx.ownerDetails
   );
   const sounds = ctx.item ? ctx.likely === person : ctx.strong.has(person);
+  // A planned meeting seen in chats, his calendar and a plan is one meeting: one signal, so one invitation never makes a guess sure.
   const nonSoundSignals = [
-    planned,
-    calendar,
-    plan,
+    planned || calendar || plan,
     named,
     onCall,
     placeMatch,
@@ -364,8 +363,8 @@ function personEvidenceOf(
 }
 
 /**
- * What code counts for a voice group and each person offered: independent signals (planned before, calendar guest,
- * scheduled plan for the day, name said, on a call, specific recording place match, strong sound match, or bounded
+ * What code counts for a voice group and each person offered: independent signals (a meeting: planned before, a calendar
+ * guest or a scheduled plan for the day, counted once; name said, on a call, specific recording place match, strong sound match, or bounded
  * moderate acoustic corroboration paired with >= 1 non-sound signal), plus `strongSound` group tokens that veto
  * `sure` on `media`/`stranger`.
  */

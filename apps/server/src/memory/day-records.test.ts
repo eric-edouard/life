@@ -9,7 +9,7 @@ import {
   DayRecord,
   type ReadReply,
 } from "../records/read-reply";
-import { dayRecordInputOf } from "./day-records";
+import { askedDaysOf, dayRecordInputOf, dayRecords } from "./day-records";
 import { type DayParts, dayRecordsOf, readDayRecord } from "./read-day";
 import { makeReplies, readReplies, storeReply } from "./read-replies";
 import { readsOf, type Step } from "./run";
@@ -166,6 +166,35 @@ test("a day record's digest ignores person display-name renames, and detects rev
   expect(before.input).not.toHaveProperty("earlier");
 });
 
+test("a matter whose ending on the day is judged later changes the digest, so the day is asked again", () => {
+  const truth = { projects: [] };
+  const matter = (ending?: { at: string; by: "todo_item" }) =>
+    ({
+      id: "mat_000000000001",
+      name: "Book the dinner",
+      open: !ending,
+      steps: [
+        {
+          at: `${DAY}T09:00:00.000Z`,
+          day: "2026-10-10",
+          ending,
+          kind: "todo_item",
+          quote: "book the dinner",
+          ref: "todo_1",
+          text: "Book the dinner",
+        },
+      ],
+    }) as never;
+  const before = dayRecordInputOf(DAY, partsOf("Alma"), [matter()], truth);
+  const ended = dayRecordInputOf(
+    DAY,
+    partsOf("Alma"),
+    [matter({ at: `${DAY}T12:00:00.000Z`, by: "todo_item" })],
+    truth
+  );
+  expect(ended.digest).not.toBe(before.digest);
+});
+
 test("a reply without its summary is refused and nothing is stored", async () => {
   const where = join(dir, "trial");
   const step = {
@@ -201,4 +230,26 @@ test("a reply without its summary is refused and nothing is stored", async () =>
   );
   expect(made.stored).toBe(0);
   expect(readReplies(where).flat()).toEqual([]);
+});
+
+test("a night with no closed day asks nothing and does not throw", async () => {
+  const step = { end: (counts: unknown) => counts } as unknown as Step;
+  const { calls, stored } = await dayRecords([], step, join(dir, "none"));
+  expect([calls, stored]).toEqual([0, 0]);
+});
+
+test("of more than a week of closed days, only the newest seven are asked, oldest first", () => {
+  const days = Array.from(
+    { length: 10 },
+    (_, i) => `2026-10-${String(10 - i).padStart(2, "0")}`
+  );
+  expect(askedDaysOf(days)).toEqual([
+    "2026-10-04",
+    "2026-10-05",
+    "2026-10-06",
+    "2026-10-07",
+    "2026-10-08",
+    "2026-10-09",
+    "2026-10-10",
+  ]);
 });

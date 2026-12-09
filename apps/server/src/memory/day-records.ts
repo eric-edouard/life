@@ -1,6 +1,7 @@
 import { daysBefore } from "../core/clock";
 import type { Episode } from "../records/episode";
 import { DAY_RECORD_READ, DayRecord } from "../records/read-reply";
+import { DAYS } from "./gather";
 import { type MatterView, readMatterBook } from "./matters/matters";
 import { episodesWhere, READ_REPLIES, readLedger } from "./memory-files";
 import {
@@ -9,11 +10,12 @@ import {
   readDayParts,
   readDayRecord,
 } from "./read-day";
+import { doneOnOf } from "./read-open-items";
 import { makeReplies, READS } from "./read-replies";
 import { begin, inputsOf, readsOf, type Step } from "./run";
 import { projectOf } from "./situation-parts";
 import { type People, readPeople } from "./who";
-import { dayStart } from "./zones";
+import { dayStart, inDays, localDate } from "./zones";
 
 // The day records (docs/glossary.md): one model call per closed day, the night after it, writing what the day was —
 // its headline, its summary, who took part and in what role, the projects it moved, where he was and what continued
@@ -50,8 +52,9 @@ const episodeRevisionOf = (e: Episode) => ({
  * What one day's record call is shown and the digest of what it rests on: the day's lines (its episodes, its
  * conversation summaries, the facts in no episode and its payments), the matters the day moved grouped by their
  * project's name, and `earlier` (the records of the days before, added by the caller). The digest holds each episode's
- * stored revision (never resolved display names), the fact, summary and payment ids, and each moved matter with its
- * day's step refs — so a rename re-reads nothing, while a revised episode under the same id does.
+ * stored revision (never resolved display names), the fact, summary and payment ids, each moved matter with its
+ * day's step refs, and each matter that ended that day with its last step and ending — so a rename re-reads nothing,
+ * while a revised episode under the same id, or a matter's ending judged later, does.
  */
 export function dayRecordInputOf(
   day: string,
@@ -78,6 +81,11 @@ export function dayRecordInputOf(
   }
   return {
     digest: inputsOf(PROMPT, {
+      done: doneOnOf(book, day, localDate).map(({ last, matter }) => ({
+        ending: last.ending ?? null,
+        id: matter.id,
+        step: last.ref,
+      })),
       episodes: parts.episodes.map(({ episode }) => episodeRevisionOf(episode)),
       facts: parts.refs.facts,
       matters: moved.map(({ matter, steps }) => ({
@@ -102,8 +110,12 @@ export function dayRecordInputOf(
   };
 }
 
+/** The days a night asks of `days`: its newest `DAYS`, oldest first. */
+export const askedDaysOf = (days: string[]) => days.toSorted().slice(-DAYS);
+
 /**
- * The night's day records: each closed day of `days`, oldest first, read once and asked when its digest changed. A day
+ * The night's day records: each of the newest `DAYS` closed days of `days` (a night's window; an older day of a long
+ * hand run is a backfill, which needs his yes), oldest first, read once and asked when its digest changed. A day
  * with no episode is skipped, and so is one whose stored record holds the same digest. Each day is one call, stored
  * before the next reads its record as `earlier`, so a failed day is simply absent from the days after it. A failure
  * costs that day only.
@@ -115,12 +127,20 @@ export async function dayRecords(
 ) {
   const run =
     step ?? (await begin("day-records", "main", { prompts: [PROMPT] }));
+  const asked = askedDaysOf(days);
+  const [first, last] = [asked[0], asked.at(-1)];
+  if (!(first && last)) {
+    return run.end({ calls: 0, stored: 0 });
+  }
   const people = await readPeople();
-  const all = await episodesWhere(() => true);
+  // The days around the asked ones, as far as `readEpisodeSpans` looks: no night reads every episode's span.
+  const all = await episodesWhere(
+    inDays({ from: daysBefore(first, 2), to: daysBefore(last, -2) })
+  );
   const ledger = readLedger();
-  const book = await readMatterBook(people, days.at(-1) ?? "");
+  const book = await readMatterBook(people, last);
   let [calls, stored] = [0, 0];
-  for (const day of days.toSorted()) {
+  for (const day of asked) {
     // biome-ignore lint/performance/noAwaitInLoops: one day per call, so the next day reads this one's record as `earlier`
     const parts = await readDayParts(day, { all, ledger, people });
     // The index is built earlier in the night; a run without it records nothing and says so.
