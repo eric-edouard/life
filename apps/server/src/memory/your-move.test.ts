@@ -309,6 +309,16 @@ test("quote-todo-unlinked: a to-do item no matter holds (an owner step) quotes i
   expect(card?.lifeLinks).toEqual([]);
 });
 
+test("quote-channel-fallback: a step on no message quotes the source it was stored with", () => {
+  const spoken = { ...OWN, channel: "voice" };
+  const [card] = moves({
+    matters: [{ ...MATTER, openSteps: [spoken], steps: [spoken] }],
+  });
+  expect(card?.context).toEndWith(
+    `> I need to buy paint for the fence\n\n*[Pendant, 20 Oct](life:${OWN.ref})*`
+  );
+});
+
 test("your-move-message-quote-unlinked: a step standing on a message, with no kept line, quotes its source and day, linked to the message", () => {
   const mail = {
     ...OWN,
