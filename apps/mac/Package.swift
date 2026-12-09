@@ -22,7 +22,8 @@ let package = Package(
     .target(name: "LifeAppWire", path: "Sources/LifeAppWire"),
     .testTarget(name: "LifeAppWireTests", dependencies: ["LifeAppWire"], path: "Tests/LifeAppWireTests"),
     // The app's rules without its windows, pure rules plus the sign-in driver (SwiftUI only for `Layout`): setup's step
-    // order, language mode and phone check, the network sign-in and its web view's policy, the pills' wrapping.
+    // order, language mode and phone check, the network sign-in and its web view's policy, the pills' wrapping,
+    // and the supervisor lifecycle with host effects supplied by LifeApp.
     .target(name: "LifeAppCore", dependencies: ["LifeAppWire"], path: "Sources/LifeAppCore"),
     .testTarget(name: "LifeAppCoreTests", dependencies: ["LifeAppCore"], path: "Tests/LifeAppCoreTests"),
     // A one-shot command: its top-level state is single-threaded.

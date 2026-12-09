@@ -1,4 +1,6 @@
 import AppKit
+import LifeAppCore
+import LifeAppWire
 import ServiceManagement
 import Sparkle
 import SwiftUI
@@ -15,28 +17,38 @@ import SwiftUI
 /// opens setup by itself while Life isn't set up or no phone is paired.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-  let supervisor = Supervisor()
+  let supervisor = Supervisor(
+    readInfo: { await Helper.info() }, process: Helper.supervisedProcess,
+    refreshVoice: { _ = await Helper.run(["voice", "start", "--refresh"]) })
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    // Unknown status never opens setup. Apply launch settings after the first successful read, including a retry.
+    supervisor.onFirstInfo = { [weak self] info in
+      guard let self else { return }
+      self.applyLaunchSettings(info)
+    }
+    Task { await supervisor.start() }
+  }
+
+  private func applyLaunchSettings(_ info: LifeAppWire.Info) {
     Task {
-      await supervisor.start()
       // His setting, read at launch; it overwrites a "no" Sparkle stored before. No answer from the helper: no checks.
-      if let updateChecks = supervisor.info?.updateChecks {
-        updates?.updater.automaticallyChecksForUpdates = updateChecks
-        updates?.startUpdater()
+      updates?.updater.automaticallyChecksForUpdates = info.updateChecks
+      updates?.startUpdater()
+      // His login setting is applied once, after status becomes known.
+      if info.openAtLogin {
+        try? SMAppService.mainApp.register()
+      } else {
+        try? await SMAppService.mainApp.unregister()
       }
-      // His `openAtLogin`, applied at launch: Life opens at login while it is on.
-      if let openAtLogin = supervisor.info?.openAtLogin {
-        if openAtLogin {
-          try? SMAppService.mainApp.register()
-        } else {
-          try? await SMAppService.mainApp.unregister()
-        }
-      }
-      if supervisor.info?.started != true || supervisor.info?.phonePaired != true {
+      if !info.started || !info.phonePaired {
         SetupWindow.show(supervisor: supervisor)
       }
     }
+  }
+
+  func applicationWillTerminate(_ notification: Notification) {
+    supervisor.stop()
   }
 
   /// A Mac step opened from his phone, Ask Life or the terminal (`openMacStep`, `host/mac-steps.ts`):

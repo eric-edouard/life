@@ -4,6 +4,7 @@
 // every failing file passes alone twice is a flake, not the push's fault: reported, filed, and let through.
 import { appendFileSync, mkdirSync } from "node:fs";
 import { homedir, loadavg } from "node:os";
+import { relative } from "node:path";
 import process from "node:process";
 import { iso, realTime } from "@life/server/src/core/clock";
 import { startStep } from "./run-step";
@@ -20,6 +21,12 @@ const SUMMARY_FAIL = /^\s*(\d+) fail$/m;
 const SUMMARY_ERROR = /^\s*(\d+) errors?$/m;
 // A crashed `--parallel` worker prints only this, no `(fail)` line: `✗ <file> (worker crashed: exit code 1)`.
 const CRASHED = /^✗ /m;
+const PARALLEL = /\b\d+x PARALLEL\b/;
+const TESTCASE = /<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
+const FAILURE = /<failure\b([^>]*)(?:\/>|>[\s\S]*?<\/failure>)/;
+const FAILURE_START = /<failure\b/g;
+const RELATIVE_PREFIX = /^\.\//;
+const XML_ENTITY = /&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi;
 
 /** A failed test in `bun test`'s output: its file, its name and the error it last printed. */
 interface FailedTest {
@@ -68,6 +75,7 @@ export function failedTestsOf(output: string): FailedTest[] | null {
     (f) => f.test === "unhandled error"
   ).length;
   if (
+    PARALLEL.test(output) ||
     CRASHED.test(output) ||
     fails === undefined ||
     Number(fails) > failed.length ||
@@ -76,6 +84,82 @@ export function failedTestsOf(output: string): FailedTest[] | null {
     return null;
   }
   return failed;
+}
+
+const decodeXml = (value: string) =>
+  value.replace(XML_ENTITY, (_, entity: string) => {
+    if (entity.startsWith("#")) {
+      return String.fromCodePoint(
+        Number.parseInt(
+          entity.slice(entity[1] === "x" ? 2 : 1),
+          entity[1] === "x" ? 16 : 10
+        )
+      );
+    }
+    return (
+      (
+        { amp: "&", apos: "'", gt: ">", lt: "<", quot: '"' } as Record<
+          string,
+          string
+        >
+      )[entity] ?? ""
+    );
+  });
+const xmlAttributeOf = (text: string | undefined, key: string) => {
+  const value = new RegExp(`(?:^|\\s)${key}="([^"<>]*)"`).exec(text ?? "")?.[1];
+  return value === undefined ? undefined : decodeXml(value);
+};
+
+/** Bun's own per-test file identity; console totals also cover errors its XML omits. */
+export function reportedFailuresOf(
+  output: string,
+  report: string
+): FailedTest[] | null {
+  const count = SUMMARY_FAIL.exec(output)?.[1];
+  if (
+    CRASHED.test(output) ||
+    Number(SUMMARY_ERROR.exec(output)?.[1] ?? 0) > 0 ||
+    count === undefined ||
+    !report.trimEnd().endsWith("</testsuites>")
+  ) {
+    return null;
+  }
+  const failed: FailedTest[] = [];
+  try {
+    for (const match of report.matchAll(TESTCASE)) {
+      const body = match[2] ?? "";
+      const failure = FAILURE.exec(body);
+      if (!failure) {
+        continue;
+      }
+      const file = xmlAttributeOf(match[1], "file");
+      const test = xmlAttributeOf(match[1], "name");
+      if (
+        !(file && test) ||
+        [
+          "(worker crashed)",
+          "(aborted)",
+          "(interrupted)",
+          "(unhandled error)",
+        ].includes(test)
+      ) {
+        return null;
+      }
+      failed.push({
+        assertion: xmlAttributeOf(failure[1], "message") ?? "",
+        file: file.startsWith("/")
+          ? relative(process.cwd(), file)
+          : file.replace(RELATIVE_PREFIX, ""),
+        test,
+      });
+    }
+  } catch {
+    return null;
+  }
+  return Number(count) === failed.length &&
+    failed.length === [...report.matchAll(FAILURE_START)].length
+    ? failed
+    : null;
 }
 
 /**
@@ -206,9 +290,13 @@ export async function excuseFlaky(
   output: string,
   changed: Set<string>,
   onRerun: (kill: () => unknown) => void,
-  othersDone: Promise<unknown>
+  othersDone: Promise<unknown>,
+  report?: string
 ) {
-  const found = failedTestsOf(output);
+  const found =
+    report === undefined
+      ? failedTestsOf(output)
+      : reportedFailuresOf(output, report);
   if (!found) {
     return false;
   }

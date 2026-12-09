@@ -5,6 +5,7 @@ import {
   flakyIssuesOf,
   isOnlyFlaky,
   repeatsOf,
+  reportedFailuresOf,
 } from "./flaky-tests";
 
 // Regression case: flaky-test-never-stalls-a-push. A test failing only at load 40+ blocked his pushes (Dec 2026).
@@ -39,7 +40,7 @@ test("a failure is flaky only when every failing file passed alone twice and the
 
 test("the failed tests are read from bun test's output, each under its file", () => {
   const output = [
-    "bun test v1.4.2 (744846f84) 8x PARALLEL",
+    "bun test v1.4.2 (744846f84)",
     "",
     "scripts/a.test.ts:",
     "3 | test(…)",
@@ -106,7 +107,7 @@ test("output with a failure no file names is never read as flaky", () => {
   expect(
     failedTestsOf(
       [
-        "bun test v1.4.2 (744846f84) 8x PARALLEL",
+        "bun test v1.4.2 (744846f84)",
         "",
         "# Unhandled error between tests",
         "error: at preload",
@@ -184,4 +185,42 @@ test("changed-tests-repeat-by-kind: a test file the push adds runs 10 times, one
   expect(repeatsOf(["--new", "b.test.ts"])).toEqual([
     { file: "b.test.ts", runs: 10 },
   ]);
+});
+
+const parallelOutput =
+  "bun test v1.4.2 6x PARALLEL\nscripts/a.test.ts:\nscripts/b.test.ts:\n(fail) first worker\n 1 fail";
+const report =
+  '<testsuites failures="1"><testsuite><testcase file="scripts/a.test.ts" name="first &amp; worker"><failure message="bad&#10;value">bad</failure></testcase></testsuite></testsuites>';
+test("parallel-flaky-failure-file-identity: the report owns attribution, never the last header", async () => {
+  expect(failedTestsOf(parallelOutput)).toBeNull();
+  expect(reportedFailuresOf(parallelOutput, report)).toEqual([
+    {
+      assertion: "bad\nvalue",
+      file: "scripts/a.test.ts",
+      test: "first & worker",
+    },
+  ]);
+  expect(
+    await excuseFlaky(
+      parallelOutput,
+      new Set(["scripts/a.test.ts"]),
+      () => {
+        throw new Error("must not rerun B");
+      },
+      Promise.resolve(),
+      report
+    )
+  ).toBe(false);
+  for (const output of [
+    `${parallelOutput}\n 1 error`,
+    `${parallelOutput}\n✗ scripts/c.test.ts (worker crashed)`,
+    parallelOutput.replace("1 fail", "2 fail"),
+    "no summary",
+  ]) {
+    expect(reportedFailuresOf(output, report)).toBeNull();
+  }
+  expect(reportedFailuresOf(parallelOutput, "")).toBeNull();
+  expect(
+    reportedFailuresOf(parallelOutput, report.replace("</testcase>", ""))
+  ).toBeNull();
 });
