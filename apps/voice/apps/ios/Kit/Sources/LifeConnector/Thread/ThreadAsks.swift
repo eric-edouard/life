@@ -484,7 +484,7 @@ public final class ThreadAsks {
         let startPairing = pairing
         committingDraftSessions.insert(submission.session)
         if case .byHand = submission.edit.kind {
-            await lease.waitForHandBack(submission.edit.matter)
+            await waitForMatterHandBack(submission.edit.matter)
         }
         committingDraftSessions.remove(submission.session)
         guard startPairing == pairing else { return nil }
@@ -502,6 +502,10 @@ public final class ThreadAsks {
         }
         return nil
     }
+
+    /// Waits for any in-flight matter hand-back to finish before a sent draft edit goes, so the Mac never applies the
+    /// hand-back after the edit.
+    public func waitForMatterHandBack(_ matter: String?) async { await lease.waitForHandBack(matter) }
 
     /// His words on what to change in the card `ref`, while on their way.
     public func sentChange(_ ref: String) -> String? { sentChange?.ref == ref ? sentChange?.words : nil }

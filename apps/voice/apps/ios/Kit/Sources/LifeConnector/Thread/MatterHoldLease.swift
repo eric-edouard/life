@@ -35,7 +35,7 @@ import Foundation
         let task = Task { [weak self] in
             if hasInFlightHandBack {
                 await self?.waitForHandBack(matter)
-                guard let self, isStillWanted(token) else {
+                guard isStillWanted(token) else {
                     if let self, self.takes[matter]?.token == token { self.takes[matter] = nil }
                     return false
                 }

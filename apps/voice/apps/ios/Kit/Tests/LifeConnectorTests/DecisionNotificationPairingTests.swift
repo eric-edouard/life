@@ -458,8 +458,9 @@ import Testing
         LifeLinkRead.finalizeNotificationMiss(targeted: .unreachable, thread: .unreachable, threadRef: "dec_stale")
             == .unreachable)
     #expect(
-        LifeLinkRead.finalizeNotificationMiss(targeted: .unreachable, thread: .failed("Thread failed"), threadRef: nil)
-            == .failed("Thread failed"))
+        LifeLinkRead.finalizeNotificationMiss(
+            targeted: .failed("Card failed"), thread: .failed("Thread failed"), threadRef: "dec_stale")
+            == .failed("Card failed"))
 
     // Both completion orders for a withdrawn notification card: when the newer whole-thread read finishes FIRST and
     // confirms absence, a late targeted lookup started earlier (`at <= lastReconciled`) must NOT reopen the card.
