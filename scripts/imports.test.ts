@@ -50,9 +50,19 @@ const SDK_TYPES =
   /^(?:import|export)\s+type\s+(?:\{[^{};]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s+"@anthropic-ai\/claude-agent-sdk";?/gm;
 const withoutSdkTypes = (among: Map<string, string>) =>
   new Map([...among].map(([f, t]) => [f, t.replaceAll(SDK_TYPES, "")]));
-// Bun also starts non-model helpers; its model child is the named pi terminal.
 const MODEL_SPAWN =
-  /"claude",\s*"-p"|"codex",\s*"exec"|CODEX_BIN,\s*"exec"|"app-server"|@anthropic-ai\/claude-agent-sdk|\[\s*process\.execPath,\s*PI_TERMINAL|\/chat\/completions|process\.env\.LIFE_FOUNDATION_MODEL/;
+  /"claude",\s*"-p"|"codex",\s*"exec"|CODEX_BIN,\s*"exec"|"app-server"|@anthropic-ai\/claude-agent-sdk|\[\s*process\.execPath|\/chat\/completions|process\.env\.LIFE_FOUNDATION_MODEL/;
+// Only OTA's exact launchd program arguments are a known non-model Bun child; other Bun children stay guarded.
+const OTA_PROGRAM = /\[\s*process\.execPath,\s*"run",\s*scriptPath\s*\]/g;
+const withoutOtaProgram = (among: Map<string, string>) =>
+  new Map(
+    [...among].map(([file, text]) => [
+      file,
+      file === "scripts/install-phone-ota.ts"
+        ? text.replaceAll(OTA_PROGRAM, "[]")
+        : text,
+    ])
+  );
 // A call's reads written by hand: a literal keyed by a source or `memory`.
 const READS_LITERAL = new RegExp(
   `\\breads:\\s*\\{\\s*"?(${[...SourceName.options, "memory"].join("|")})"?\\s*:`
@@ -661,7 +671,10 @@ test("every model call is made in a known file, and every memory call goes throu
     "apps/server/src/host/describe-photos.ts",
   ]);
   expect(
-    running(MODEL_SPAWN, withoutSdkTypes(withScripts())).toSorted()
+    running(
+      MODEL_SPAWN,
+      withoutOtaProgram(withoutSdkTypes(withScripts()))
+    ).toSorted()
   ).toEqual(MODEL_CALL_FILES);
   expect(
     linesMatching(

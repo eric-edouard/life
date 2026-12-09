@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { withSyncLock } from "@life/server/src/core/lock";
 import { gitOut } from "@life/server/src/core/proc";
-import { checkInputsOf, readSwiftTestReads } from "./check-inputs";
+import { readSwiftTestReads, swiftTargetsOf } from "./check-swift-targets";
 
 const KEPT = 50;
 
@@ -207,6 +207,29 @@ export function recordPassed(
   });
 }
 
+/** The branch diff and untracked files the check and its queue coverage both use; null without a comparison base. */
+export function readCheckChanges(cwd: string) {
+  const base = Bun.spawnSync(["git", "merge-base", "origin/main", "HEAD"], {
+    cwd,
+  });
+  const baseRef = base.exitCode === 0 ? base.stdout.toString().trim() : "";
+  const changed = baseRef
+    ? [
+        ...new Set(
+          [
+            ...gitOut(cwd, ["diff", "--name-only", baseRef]).split("\n"),
+            ...gitOut(cwd, [
+              "ls-files",
+              "--others",
+              "--exclude-standard",
+            ]).split("\n"),
+          ].filter(Boolean)
+        ),
+      ]
+    : null;
+  return { baseRef, changed };
+}
+
 /** Queue only after asking for the exact coverage this invocation needs. Detailed scoped setup runs inside the lane. */
 export function checkLaneOf(
   cwd: string,
@@ -221,16 +244,10 @@ export function checkLaneOf(
   const tree = opts.unlessPassed ? readCleanTree(cwd) : null;
   let changed: string[] | null = null;
   if (tree && platform === "darwin" && opts.landing && !opts.full) {
-    const result = Bun.spawnSync(["git", "merge-base", "origin/main", "HEAD"], {
-      cwd,
-    });
-    const base = result.exitCode === 0 ? result.stdout.toString().trim() : "";
-    changed = base
-      ? gitOut(cwd, ["diff", "--name-only", base]).split("\n")
-      : null;
+    ({ changed } = readCheckChanges(cwd));
   }
   const isSwiftRead = changed
-    ? checkInputsOf(readSwiftTestReads()).isSwiftRead
+    ? swiftTargetsOf(readSwiftTestReads()).isSwiftRead
     : () => false;
   const swift =
     swiftSkipReason({

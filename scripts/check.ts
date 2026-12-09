@@ -4,11 +4,16 @@ import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { checkInputsOf, readSwiftTestReads } from "./check-inputs";
 import { isPhoneFile, scopedSteps, scopeOf } from "./check-scope";
+import {
+  readSwiftTestReads,
+  SWIFT_SERIAL,
+  swiftTargetsOf,
+} from "./check-swift-targets";
 import {
   checkLaneOf,
   hasPassed,
+  readCheckChanges,
   readCleanTree,
   recordPassed,
   swiftSkipReason,
@@ -45,13 +50,7 @@ const lifeMac = "apps/mac";
 // What the attention eval measures: the observer, its filter and their prompts.
 const MATTER_EVAL_READS =
   /^(apps\/server\/src\/memory\/matters\/matter-(observer|filter)\.ts|prompts\/memory-matter-)/;
-const SWIFT_SERIAL = [
-  "swift test",
-  "swift test mac",
-  "swift build life",
-  "swift test life",
-  "xcodebuild",
-];
+const AFTER_TS: ReadonlySet<string> = new Set(SWIFT_SERIAL);
 
 // The gate builds Debug only, and install:phone builds Release, so a preview using a DEBUG-only
 // helper (`.previewProcessing()`, `.preview()`) breaks the phone install. Every #Preview sits
@@ -147,7 +146,10 @@ const xcodebuild = [
 ];
 // The phone, the Mac helper and Life.app build on a Mac only, and only when a branch touches them or what they
 // read; otherwise the gate says it skipped them. The Android app is parked: its own gradle build, outside the gate.
-const macSteps: Record<string, string[]> = {
+const macSteps: Record<
+  (typeof SWIFT_SERIAL)[number] | "debug previews" | "swift format",
+  string[]
+> = {
   "debug previews": [
     "awk",
     debugOnlyPreviews,
@@ -214,19 +216,12 @@ const macSteps: Record<string, string[]> = {
   xcodebuild,
 };
 // And every server file the phone's tests read by path (ContractTests' mirrored enums): a change there can break them.
-const inputs = checkInputsOf(readSwiftTestReads());
-const { isSwiftRead } = inputs;
+const { targets, isSwiftRead } = swiftTargetsOf(readSwiftTestReads());
 // The steps that read his data outside the tree: a clean tree that passed (as fully as this run would) runs only these
 // again (`--unless-passed`, below).
 const LIVE = ["cases", "scrub", "voice eval"];
 // Without main to compare with (a clone with no origin), every step runs.
-const base = await Bun.$`git merge-base origin/main HEAD`.nothrow().quiet();
-const baseRef = base.exitCode === 0 ? base.text().trim() : "";
-const changed = baseRef
-  ? (
-      await Bun.$`git diff --name-only ${baseRef}; git ls-files --others --exclude-standard`.text()
-    ).split("\n")
-  : null;
+const { baseRef, changed } = readCheckChanges(".");
 // A scoped run: affected TS tests via `bun test --changed`, non-import edge tests, lint and types on what changed, and live steps (check-scope.ts).
 const files = (changed ?? []).filter(Boolean);
 const scope = full || !changed ? null : scopeOf(files);
@@ -245,13 +240,13 @@ const isTestFile = (f: string) =>
   (f.endsWith(".test.ts") || f.endsWith(".test.tsx")) && existsSync(f);
 const changedTests = files.filter(isTestFile);
 const addedTests = new Set(
-  base.exitCode === 0
-    ? (
-        await Bun.$`git diff --name-only --diff-filter=A ${base.text().trim()}; git ls-files --others --exclude-standard`.text()
+  baseRef === ""
+    ? []
+    : (
+        await Bun.$`git diff --name-only --diff-filter=A ${baseRef}; git ls-files --others --exclude-standard`.text()
       )
         .split("\n")
         .filter(isTestFile)
-    : []
 );
 if (full && changedTests.length > 0) {
   steps["changed tests repeated"] = [
@@ -297,16 +292,15 @@ if (passed) {
   // all starved at once (load 188 with 0% idle at a landing, 21 Nov). On a diff-aware landing (not --full), run only the
   // Swift packages touched by the diff (wire/contract changes still run all 5).
   const SERIAL = SWIFT_SERIAL.filter(
-    (name) =>
-      fullFlag || !changed || files.some(inputs[name as keyof typeof inputs])
+    (name) => fullFlag || !changed || files.some(targets[name])
   );
   for (const [name, cmd] of Object.entries(macSteps)) {
-    if (!SWIFT_SERIAL.includes(name)) {
+    if (!AFTER_TS.has(name)) {
       steps[name] = cmd;
     }
   }
   for (const name of SERIAL) {
-    steps[name] = macSteps[name] as string[];
+    steps[name] = macSteps[name];
   }
   for (const name of SWIFT_SERIAL) {
     if (!SERIAL.includes(name)) {
@@ -339,7 +333,7 @@ await Promise.all(
 // diff: a landing of many batches changed 128 files and outlived 10 minutes (9 Dec).
 const limitMinutes = (name: string) => {
   if (
-    SWIFT_SERIAL.includes(name) ||
+    AFTER_TS.has(name) ||
     ["changed tests repeated", "attention eval"].includes(name)
   ) {
     return 30;
@@ -377,7 +371,6 @@ const start = ([name, cmd]: [string, string[]]) => ({
 // Swift builds/xcodebuild start after TS/Python checks pass: beside 26 bun test workers + tsc + fallow, Swift Testing's
 // 60 s per-test limit timed out healthy Kit tests (e.g. UploadDriverTests, 3 retries / 11 min lost on 9 Dec), and
 // failing fast on TS/lint saves the whole Swift compile. Attention eval still goes last.
-const AFTER_TS = new Set(SWIFT_SERIAL);
 const LAST = "attention eval";
 const procs = Object.entries(steps)
   .filter(([name]) => !AFTER_TS.has(name) && name !== LAST)

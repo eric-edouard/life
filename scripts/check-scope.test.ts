@@ -6,6 +6,7 @@ import {
   scopedSteps,
   scopeOf,
 } from "./check-scope";
+import { SWIFT_SERIAL, swiftTargetsOf } from "./check-swift-targets";
 
 test("a push touching the phone app or its Kit compiles the phone (#2539)", () => {
   expect(
@@ -146,4 +147,19 @@ test("a scoped run keeps what the diff needs; designs alone keep scrub and their
   const voice = run(["apps/voice/apps/server/src/a.ts"]);
   expect(voice["voice test"]).toEqual(["voice", "--changed=abc123"]);
   expect(voice.openapi).toEqual(["openapi"]);
+});
+
+test("Swift target names stay complete and contract reads reach every serial target", () => {
+  const { targets, isSwiftRead } = swiftTargetsOf(["records/wire.ts"]);
+  expect(Object.keys(targets).sort()).toEqual([...SWIFT_SERIAL].sort());
+  for (const matches of Object.values(targets)) {
+    expect(matches("apps/server/src/records/wire.ts")).toBe(true);
+    expect(matches("apps/voice/fixtures/wire.json")).toBe(true);
+    expect(matches("docs/unrelated.md")).toBe(false);
+  }
+  expect(isSwiftRead("apps/server/src/records/wire.ts")).toBe(true);
+  expect(targets["swift test"]("apps/voice/apps/ios/Main.swift")).toBe(true);
+  expect(targets["swift test mac"]("apps/voice/apps/ios/Main.swift")).toBe(
+    false
+  );
 });
