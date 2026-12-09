@@ -397,8 +397,12 @@ test("QR refresh preserves fallbackFlow on display_and_wait steps", async () => 
 
 test("a cookies step reaches the Mac app with its page, fields and their sources", async () => {
   startWithCookies = true;
-  const step = await signInToNetwork({ network: "line" });
-  startWithCookies = false;
+  let step: Awaited<ReturnType<typeof signInToNetwork>>;
+  try {
+    step = await signInToNetwork({ network: "line" });
+  } finally {
+    startWithCookies = false;
+  }
   expect(step).toMatchObject({
     status: "step",
     step: { loginId: "C1", stepId: "c1", type: "cookies" },
