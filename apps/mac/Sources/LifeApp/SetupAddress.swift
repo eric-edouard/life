@@ -24,7 +24,7 @@ final class WebAddressPicker {
     case ready(address: String)
     /// The address comes once the phone proves the install: the gateway signs up by itself.
     case waiting
-    /// Not reached now (offline, the gateway not answering): Life gets it by itself later.
+    /// Not finished now, whatever the cause (offline, no answer, no certificate yet): Life finishes it by itself.
     case later
   }
 
@@ -265,7 +265,9 @@ struct AddressStep: View {
       }
     case .later:
       Part(at: 1) { Question("It finishes by itself") }
-      Part(at: 2) { Lead("This Mac is offline. Life gets the address the moment it’s back; nothing to do.") }
+      Part(at: 2) {
+        Lead("Your address isn’t ready yet, and it’ll show up in Life on its own. Nothing to do; you can close this window.")
+      }
     case .making, .picking:
       Part(at: 1) { Question("Making it yours") }
       Part(at: 2) { Lead("Under a minute. The window can stay open.") }
