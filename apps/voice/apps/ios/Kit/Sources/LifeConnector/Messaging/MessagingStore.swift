@@ -106,6 +106,16 @@ public final class MessagingStore {
         try await api.readChatFile(token: token, form: form)
     }
 
+    /// An edited message's versions (`read_message_versions`), oldest first; nil when another pairing began meanwhile.
+    public func versions(of message: MessageRef) async -> Result<MessageVersions, MCPError>? {
+        guard
+            let (answer, _) = await reads.answer("versions \(message)", { [api] in
+                try await api.readMessageVersions(message: message)
+            })
+        else { return nil }
+        return answer.flatMap { text in Result { try MessageVersions.parsed(text) }.mapError { _ in .unreadable } }
+    }
+
     /// Another pairing, or none: every list empties, and the loops start again under the new one.
     public func startOver() {
         poll?.cancel()

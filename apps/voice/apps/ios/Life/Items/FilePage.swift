@@ -3,13 +3,15 @@ import LifeUI
 import QuickLook
 import SwiftUI
 
-/// A file opened from where it shows (his ask's tile, a draft card's chip): which file, and where its bytes come from.
+/// A file opened from where it shows (his ask's tile, a draft card's chip, a chat page's bubble): which file, and where its bytes come from.
 struct FilePresentation: Identifiable {
     enum Source {
         /// A photo or file of his ask (`GET /files/<id>`).
         case ask(ThreadFile)
         /// The `index`th file of card `card`'s draft (`GET /files/<card>/<index>`).
         case card(String, index: Int)
+        /// A chat message's file by its token (`GET /chat-files/<token>?form=full`).
+        case chat(String)
     }
 
     let id = UUID()

@@ -4,7 +4,7 @@ import Testing
 @testable import LifeConnector
 
 /// Regression case `chat-files-temp-deleted`: a page's file is read once, survives a tab switch, and is gone once its
-/// page closes, by every close path; launch sweeps every page's files and the old card files.
+/// page closes, by every close path (a chat page's video sticker and a chat file opened over it included); launch sweeps every page's files and the old card files.
 @MainActor @Test func aPagesFileLivesExactlyAsLongAsItsPage() async throws {
     let root = URL.temporaryDirectory.appending(path: "page-temp-files-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
@@ -44,7 +44,29 @@ import Testing
         #expect(!exists(url))
     }
 
+    // On Messaging: a chat page's video sticker, and a chat file opened full page over it. Closing the file keeps the
+    // sticker; every close of the chat page deletes both.
+    let messagingCloses: [(TabbedPages<FakePage>) -> Void] = [
+        { $0.messagingPath = [] }, { $0.closeOverlays() }, { $0.closeAll(in: .messaging) }, { $0.closeAll() },
+    ]
+    for close in messagingCloses {
+        pages.closeAll()
+        pages.open(.chat)
+        let sticker = try await files.file("s", named: "sticker.mp4", page: pages.messagingPath[0].id, read: read)
+        pages.open(.file)
+        let file = try await files.file("f", named: "photo.jpg", page: pages.messagingPath[1].id, read: read)
+        pages.messagingPath.removeLast()
+        #expect(!exists(file))
+        #expect(exists(sticker))
+        pages.open(.file)
+        let again = try await files.file("f", named: "photo.jpg", page: pages.messagingPath[1].id, read: read)
+        close(pages)
+        #expect(!exists(sticker))
+        #expect(!exists(again))
+    }
+
     // Launch sweeps both folders.
+    pages.open(.file)
     _ = try await files.file("t", named: "x", page: pages.shown[0].id, read: read)
     let cardFiles = root.appending(path: "card-files/old")
     try FileManager.default.createDirectory(at: cardFiles, withIntermediateDirectories: true)

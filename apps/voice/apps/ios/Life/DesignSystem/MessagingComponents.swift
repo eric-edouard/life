@@ -286,6 +286,9 @@ struct ChatPageHead: View {
                     }
                     .motion(Motion.standard, value: isTyping)
                 }
+                // The bar proposes the item next to no width: it takes its words' own, up to a cap.
+                .frame(maxWidth: Metrics.Chat.headWords, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
             }
         }
         .buttonStyle(.plain)
@@ -459,6 +462,8 @@ extension View {
             self
             if !reactions.isEmpty { ReactionPills(reactions: reactions, isOnMine: isOnMine) }
         }
+        // Clear of the message under it.
+        .padding(.bottom, reactions.isEmpty ? 0 : Metrics.Spacing.xs)
     }
 }
 
@@ -488,7 +493,7 @@ struct TypingDots: View {
 }
 
 /// A call in the chat (§10.4): one centred line, muted, a missed one in `flag` ("Missed video call · 21:04",
-/// "Call · 12 min").
+/// "Call · 12 min"). The chat's own lines take it too: a system line, the start of his history.
 struct CallLine: View {
     let text: String
     var isMissed = false

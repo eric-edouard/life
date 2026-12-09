@@ -549,6 +549,68 @@
                         OpenInAppLink("Check in Telegram", url: Self.telegram.url)
                     }
                 },
+                Sample("TextBubble", route: ("messaging", 17)) {
+                    // A run of theirs, then his: a quote, a link, "Edited", the ticks; then one hidden in Life, shown.
+                    VStack(spacing: Metrics.Spacing.xs / 2) {
+                        TextBubble(text: "Are we still on for Sunday?", look: whatsapp, isLastOfRun: false, time: "20:58")
+                        TextBubble(
+                            text: "The route is on example.com/routes/north-face", look: whatsapp, time: "20:59",
+                            isEdited: true)
+                    }
+                    VStack(spacing: Metrics.Spacing.xs / 2) {
+                        TextBubble(
+                            text: "Yes, 10 at the gym", look: whatsapp, isMine: true, isLastOfRun: false,
+                            quote: MessageQuote(sender: "Lena Moreau", preview: "Are we still on for Sunday?"),
+                            time: "21:02")
+                        TextBubble(text: "Bring the rope", look: whatsapp, isMine: true, time: "21:02", delivery: .read)
+                    }
+                    TextBubble(text: "Sent", look: .of("telegram"), isMine: true, time: "21:03", delivery: .sent)
+                    TextBubble(text: "Wrong chat", look: whatsapp, time: "21:04").hiddenInLife(isMine: false)
+                },
+                Sample("SenderName", route: ("messaging", 18)) {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                        ForEach(Array(["Lena Moreau", "Sara Okafor", "Tom Ruiz"].enumerated()), id: \.offset) { tone, name in
+                            SenderName(name: name, tone: tone)
+                        }
+                    }
+                },
+                Sample("NewMessagesPill", route: ("messaging", 19)) {
+                    HStack(spacing: Metrics.Spacing.m) {
+                        NewMessagesPill(count: 1) {}
+                        NewMessagesPill(count: 3) {}
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, Metrics.Spacing.m)
+                    .background(Self.samplePhoto.flatMap(UIImage.init(data:)).map { Image(uiImage: $0).resizable() })
+                },
+                Sample("MessageFocus", route: ("messaging", 20)) {
+                    // A long-pressed message, lifted over its page: the menu under it, sends' acts off until D.
+                    ZStack {
+                        Self.samplePhoto.flatMap(UIImage.init(data:)).map { Image(uiImage: $0).resizable() }
+                        if let id = MessageRef("msg:whatsapp|whatsapp:sample/1") {
+                        MessageFocus(
+                            FocusedMessage(
+                                id: id,
+                                frame: CGRect(x: Metrics.Spacing.l, y: Metrics.Spacing.l, width: 200, height: 40),
+                                isMine: false, time: "Today 21:04",
+                                acts: [
+                                    .init(title: "Copy", mark: .copy),
+                                    .init(
+                                        title: "Delete for me", subtitle: "Only in Life", mark: .close,
+                                        isDestructive: true),
+                                ],
+                                later: [.init(title: "Reply", mark: .undo, isEnabled: false)],
+                                laterReason: "Comes when Messaging sends (next update)",
+                                bubble: AnyView(
+                                    MessageBubble(tone: .theirs, look: whatsapp) { Text("We start at 10") }.font(.line)
+                                        .frame(maxWidth: .infinity, alignment: .leading))
+                            )
+                        ) {}
+                        }
+                    }
+                    .frame(height: Metrics.listRow * 6)
+                    .clipShape(.rect(cornerRadius: Metrics.Radius.block))
+                },
                 Sample("ChatOpenLink", route: ("messaging", 15)) {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
                         Text("The gallery counts every app as on this phone; a tap shows what this one has.")

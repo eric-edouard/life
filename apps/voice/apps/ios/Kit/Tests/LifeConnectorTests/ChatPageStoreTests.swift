@@ -458,3 +458,15 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     await page.open()
     #expect(page.places.map(\.senderTone) == [0, nil, 0])
 }
+
+@Test @MainActor func theNewPillCountsWhatIsDrawnAfterWhereHeLeft() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2, 3, 4, 5]) { n, m in m["hidden"] = n == 4 } }
+    let page = quietMessaging(life).page(.chat(ben))
+    await page.open()
+    // He left the bottom at 2: 3 and 5 came after it, 4 is hidden.
+    #expect(page.shownCount(after: msg(2)) == 2)
+    #expect(page.shownCount(after: msg(5)) == 0)
+    // A message no longer drawn counts nothing.
+    #expect(page.shownCount(after: msg(4)) == 0)
+}

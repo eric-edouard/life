@@ -62,6 +62,10 @@ public enum Metrics {
         public static let badge: CGFloat = 16
         public static let stackedFace: CGFloat = 20
         public static let headFace: CGFloat = 28
+        /// The widest a chat head's name and subline run in the bar before they truncate.
+        public static let headWords: CGFloat = 220
+        /// A lifted message's menu.
+        public static let focusMenu: CGFloat = 250
         public static let sticker: CGFloat = 120
         public static let thumb: CGFloat = 260
         /// A video thumb's play disc.

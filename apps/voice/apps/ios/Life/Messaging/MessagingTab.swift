@@ -157,28 +157,30 @@ struct ChatListScreen: View {
     }
 }
 
-/// One chat row of a list: the row as he sees it, its swipes and its menu (`ChatListStore.acts`), each a chat mark tap
-/// through `ChatListStore.mark` (one `change_chat_marks`, its `ActionState` in `markRuns`). Out of reach the row reads
-/// as ever, at full contrast; it doesn't swipe and its menu's entries, Mute's menu included, are off.
+/// One chat row of a list: the row as he sees it, a tap opening its chat page out of it, its swipes and its menu
+/// (`ChatListStore.acts`), each a chat mark tap through `ChatListStore.mark` (one `change_chat_marks`, its `ActionState`
+/// in `markRuns`). Out of reach the row reads as ever, at full contrast, and still opens; it doesn't swipe and its
+/// menu's entries, Mute's menu included, are off.
 private struct ChatRowCell: View {
     let list: ChatListStore
     let row: ChatRow
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door
 
     private var marks: ChatMarks { list.marks(of: row) }
     private var acts: ChatRowActs { list.acts(of: row) }
 
     var body: some View {
-        ChatListRow(
-            faces: faces, networks: row.networks, name: row.name,
-            time: chatRowTimeOf(row.last.at, now: list.now, calendar: .autoupdatingCurrent), preview: row.previewLine,
-            previewMark: previewMark, unread: list.unread(of: row), isMarkedUnread: marks.markedUnread,
-            typing: typing, draft: row.draft?.preview, isPinned: marks.pinned != nil, isMuted: list.isMuted(row),
-            failure: failure, more: more
-        )
-        // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
-        .environment(isOwnPicture ? life.messaging.chatPictures : life.parties.pictures)
+        Button {
+            door.open(
+                .chatPage(ChatPagePresentation(target: row.target, name: row.name)), zoomFrom: zoomID)
+        } label: {
+            label
+        }
+        .buttonStyle(.plain)
+        .pageZoomSource(zoomID)
         .accessibilityIdentifier(AID.chatRow)
+        .accessibilityHint(acts.isEnabled ? "" : OutOfReachNotice.of(isOffline: life.isOffline).messagingWords)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             ForEach(acts.leadingSwipe, id: \.self) { act($0).tint(Palette.muted) }
         }
@@ -189,8 +191,22 @@ private struct ChatRowCell: View {
         .contextMenu {
             ForEach(acts.menu, id: \.self) { act($0, isInMenu: true).disabled(!acts.isEnabled) }
         }
-        .accessibilityHint(acts.isEnabled ? "" : OutOfReachNotice.of(isOffline: life.isOffline).messagingWords)
         .sensoryFeedback(.selection, trigger: marks)
+    }
+
+    /// The page grows out of its row and shrinks back into it.
+    private var zoomID: String { "chat \(row.target)" }
+
+    private var label: some View {
+        ChatListRow(
+            faces: faces, networks: row.networks, name: row.name,
+            time: chatRowTimeOf(row.last.at, now: list.now, calendar: .autoupdatingCurrent), preview: row.previewLine,
+            previewMark: previewMark, unread: list.unread(of: row), isMarkedUnread: marks.markedUnread,
+            typing: typing, draft: row.draft?.preview, isPinned: marks.pinned != nil, isMuted: list.isMuted(row),
+            failure: failure, more: more
+        )
+        // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
+        .environment(isOwnPicture ? life.messaging.chatPictures : life.parties.pictures)
     }
 
     /// One act as a button: in the menu each says it is Life's alone ("Only in Life"), but Read, which reaches no

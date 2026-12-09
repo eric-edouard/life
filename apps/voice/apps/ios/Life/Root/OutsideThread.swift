@@ -39,6 +39,10 @@ enum OutsideThread {
     case file(FilePresentation)
     /// His archived chats, pushed on Messaging from "Archived (N)" (`ArchivedChats`).
     case archivedChats
+    /// A chat page, pushed on Messaging from a chat row or a `chat:` link (`ChatPage`).
+    case chatPage(ChatPagePresentation)
+    /// An edited message's versions, oldest first: a small sheet from its "Edited" (`MessageVersionsSheet`).
+    case messageVersions(MessageRef)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions(onPreviewFlow: (() -> Void)?)
     #if DEBUG
@@ -58,12 +62,17 @@ enum OutsideThread {
 /// How the door's bookkeeping sees each case: the one place `OutsideThread` meets `TabbedPages`.
 extension OutsideThread: TabbedPage {
     /// Messaging's own pages open on it; every other page on the tab it is opened from.
-    var tab: AppTab? { if case .archivedChats = self { .messaging } else { nil } }
+    var tab: AppTab? {
+        switch self {
+        case .archivedChats, .chatPage: .messaging
+        default: nil
+        }
+    }
 
     /// Pages pushed on a tab's `NavigationStack`, beneath the persistent `AskField`.
     var isPushed: Bool {
         switch self {
-        case .ask, .matter, .profile, .file, .archivedChats: true
+        case .ask, .matter, .profile, .file, .archivedChats, .chatPage: true
         default: false
         }
     }
@@ -180,6 +189,7 @@ struct OverlayPage: View {
             case .profile(let presentation): ProfileFullScreenView(presentation: presentation)
             case .file(let presentation): FilePage(presentation: presentation)
             case .archivedChats: ArchivedChats()
+            case .chatPage(let presentation): ChatPage(presentation: presentation)
             default: EmptyView()
             }
         }
@@ -292,7 +302,12 @@ private struct ModalLevel: ViewModifier {
                 if let image { picked(image) }
             }
             .ignoresSafeArea()
-        case .ask, .matter, .profile, .file, .archivedChats, .confirm, .filesPicker, .photos: EmptyView()
+        case .messageVersions(let message):
+            MessageVersionsSheet(message: message)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Palette.sheet)
+        case .ask, .matter, .profile, .file, .archivedChats, .chatPage, .confirm, .filesPicker, .photos: EmptyView()
         #if DEBUG
             case .gallery: CatalogView { door.closeModal(from: level) }
         #endif

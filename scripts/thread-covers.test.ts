@@ -94,6 +94,17 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers nothi
   ).toEqual([]);
 });
 
+test("a chat page layers exactly its '3 new' pill (23 Nov pick) and a lifted message (9 Dec ruling)", () => {
+  expect(
+    code("Messaging/ChatPage.swift")
+      .filter((line) => LAYERS.test(line))
+      .map((line) => line.trim())
+  ).toEqual([
+    ".overlay(alignment: .bottom) { newPill }",
+    ".overlay { if let focus { MessageFocus(focus) { lift(nil) }.transition(.opacity) } }",
+  ]);
+});
+
 test("Life out of reach and back online are drawn only in the thread (flow L6 sees both)", () => {
   const users = files.filter((file) =>
     code(file).some((line) => NOTICES.test(line))

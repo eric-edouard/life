@@ -102,6 +102,13 @@ public final class ChatPageStore {
             shown.map(\.message), gap: Self.runGap, showsNames: read.value?.chat.isGroup == true, calendar: calendar)
     }
 
+    /// How many messages are drawn after `id`: the "3 new" pill's count while he reads above them. 0 once `id` is not
+    /// drawn (hidden since, or another open).
+    public func shownCount(after id: MessageRef) -> Int {
+        let ids = shown.map(\.message.id)
+        return ids.firstIndex(of: id).map { ids.count - $0 - 1 } ?? 0
+    }
+
     /// The archive's first message is held: "Start of your history".
     public var holdsStart: Bool { isStart }
     public var hasEarlier: Bool { pages.first?.earlier != nil }
