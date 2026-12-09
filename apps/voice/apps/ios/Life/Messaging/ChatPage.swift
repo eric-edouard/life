@@ -632,13 +632,13 @@ private struct MessageRow: View {
 
     /// The message lifted (owner's ruling, 9 Dec; pick `messaging-message-menu`): the reaction bar over it where the chat
     /// takes reactions, then Reply, Edit, Unsend, Forward…, Translate as its chat takes them now (`ChatMessage.acts`),
-    /// Copy, Copy image, Delete for me ("Only in Life") or Unhide, and Open in <app> where the phone has it. Out of reach,
-    /// every act that asks Life is off.
+    /// Copy, Copy image, Delete for me ("Only in Life") or Unhide, and Open in <app> where the phone has it. Life out of
+    /// reach, every act that asks Life is off; the message's network not `ok` too, every act that goes to the chat (D18).
     private var focused: FocusedMessage {
         let photos = message.files.filter { $0.kind == .photo && $0.present }.map(\.token)
         let isOff = life.isOutOfReach
         var acts = message.acts(takes: chat.takes, isTranslated: isTranslated, now: life.now()).map {
-            entry($0, isOff: isOff)
+            entry($0, isOff: !canAct)
         }
         if !message.text.isEmpty {
             acts.append(.init(title: "Copy", mark: .copy) { UIPasteboard.general.string = message.text })
@@ -689,7 +689,7 @@ private struct MessageRow: View {
 
     /// The reaction bar over it, where its chat takes reactions now and it is a message one reacts to.
     @ViewBuilder private var bar: some View {
-        if !life.isOutOfReach, item.look.body == .bubble, !isLine,
+        if canAct, item.look.body == .bubble, !isLine,
             let quick = chat.takes?.reaction.quick(mostUsed: mostUsed, mine: mine)
         {
             ReactionBar(
@@ -724,19 +724,19 @@ private struct MessageRow: View {
             owner: life.messaging.list.read.value?.owner?.languages)
     }
 
-    private var canReply: Bool { chat.takes?.reply == true && !life.isOutOfReach && !isLine && message.deleted == nil }
+    private var canReply: Bool { chat.takes?.reply == true && canAct && !isLine && message.deleted == nil }
+
+    /// Whether an act going to its chat may go now: Life in reach and the message's network `ok`.
+    private var canAct: Bool { life.messaging.canSend(in: page.target, through: message.chat.source) }
 
     /// Reply: his field quotes it.
     private func reply() {
         life.composers[page.target].target = .reply(message.id)
     }
 
-    /// Edit: his field holds its words, Send replacing it (`replacesMessage`).
+    /// Edit: his field holds its words, Send replacing it (`replacesMessage`); what he was writing comes back after.
     private func edit() {
-        var slot = life.composers[page.target]
-        slot.target = .editMessage(message.id, message.chat)
-        slot.bubbles = [ComposerBubble(words: message.text)]
-        life.composers[page.target] = slot
+        life.composers[page.target].edit(message.id, in: message.chat, words: message.text)
     }
 
     /// His reaction `key`: a typed card in its own chat, at half strength until it went; Life's refusal under it.
@@ -794,7 +794,7 @@ private struct MessageRow: View {
         case .done: nil
         case .notDone(let why): why
         case .unsure(let why): "May not have worked: \(why)"
-        case .outOfReach: "Life is out of reach"
+        case .outOfReach: "Life or the chat's app is out of reach"
         }
     }
 

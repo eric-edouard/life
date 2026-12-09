@@ -25,8 +25,22 @@ public final class ComposerStore<Attachment: Equatable> {
         public var seenUpTo: MessageRef?
         /// The quick suggestion (`sug_…`) the words came from.
         public var fromSuggestion: String?
+        /// While he edits one of his messages, what he had here before (at most one): back once the edit goes or he
+        /// leaves it (§10.5 "his words stay in the field").
+        private var beforeEdit: [Slot] = []
 
         public init() {}
+
+        /// A quick suggestion picked (on the page, or landed from its notification): its bubbles, his reading
+        /// language's words as each bubble's own when translated, seen up to the message it answers.
+        public init(suggestion: QuickSuggestions.Suggestion, seenUpTo: MessageRef?) {
+            bubbles = suggestion.bubbles.enumerated().map { i, bubble in
+                let his = suggestion.translations.flatMap { $0.indices.contains(i) ? $0[i] : nil }
+                return his.map { ComposerBubble(words: $0, translated: bubble, translatedFrom: $0) }
+                    ?? ComposerBubble(words: bubble)
+            }
+            (self.seenUpTo, fromSuggestion) = (seenUpTo, suggestion.id)
+        }
 
         /// The field's own words: the last bubble's.
         public var text: String {
@@ -81,6 +95,16 @@ public final class ComposerStore<Attachment: Equatable> {
                 chat: chat, bubbles: going.isEmpty ? [.init(text: "", translation: nil)] : going, composed: withWords,
                 files: files, replyTo: replyTo, seenUpTo: seenUpTo ?? newest, fromSuggestion: fromSuggestion)
         }
+
+        /// Edit his `message` in `chat`: its `words` alone in the field, what he had here kept until the edit ends.
+        public mutating func edit(_ message: MessageRef, in chat: ChatRef, words: String) {
+            let before = beforeEdit.first ?? self
+            self = Slot()
+            (target, bubbles, beforeEdit) = (.editMessage(message, chat), [ComposerBubble(words: words)], [before])
+        }
+
+        /// Its words went, or he left an edit: the field empties, or holds again what he had before the edit.
+        public mutating func clear() { self = beforeEdit.first ?? Slot() }
 
         /// Sends given back, in order, before what he has here: their bubbles as he composed them (translations kept),
         /// their files (`file` makes each a tray attachment again) and, when he replies to nothing, the first one's

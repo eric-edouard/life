@@ -45,8 +45,8 @@ public struct TypedCard: Encodable, Sendable, Equatable {
     public let draft: Draft
     /// A lapsed card's Try again asks the same words again seen up to the newest (§5.1 "Outcomes").
     public var seenUpTo: MessageRef?
-    /// The other messages the page showed stamped in `seenUpTo`'s second, as their read ids (`MessagingStore` fills it
-    /// at each ask from the page): one he saw never stops the send.
+    /// The other messages stamped in `seenUpTo`'s second, as their read ids (`MessagingStore` fills it at each ask from
+    /// the page, a forward from its preview's read): one he saw never stops the send.
     public var sameSecond: [String]?
     /// The `sug_…` id of the quick suggestion he picked, when he sends it.
     public let fromSuggestion: String?
@@ -212,7 +212,8 @@ public struct ChatActAnswer: Decodable, Sendable, Equatable {
 }
 
 /// How one of his chat acts ended, as his phone says it: done (or skipped: nothing to do), not done with Life's words
-/// ("Not deleted: …"), maybe done ("May not have worked: check WhatsApp"), or not called: Life out of reach.
+/// ("Not deleted: …"), maybe done ("May not have worked: check WhatsApp"), or not called: Life or the chat's
+/// network out of reach.
 public enum ChatActEnd: Equatable, Sendable {
     case done
     case notDone(String)
@@ -231,8 +232,9 @@ public struct TranslatedText: Decodable, Sendable, Equatable {
     public let text: String
 }
 
-/// `read_quick_suggestions` (§7.2): Life's replies for a chat he has not answered, each its bubbles and (translated)
-/// his language beside them; none, with why; being made; or gone once the chat moved on.
+/// `read_quick_suggestions` (§7.2, `host/quick-suggestions.ts`), for a chat or a suggestion push: Life's replies for a
+/// chat he has not answered, each its bubbles and (translated) his language beside them; none, with why; being made;
+/// or gone once answered, replaced, or the chat moved on. The phone leaves `recent` unread.
 public struct QuickSuggestions: Decodable, Sendable, Equatable {
     public enum State: String, UnknownTolerant, Sendable {
         case ready, none, gone
@@ -247,19 +249,36 @@ public struct QuickSuggestions: Decodable, Sendable, Equatable {
         public let translations: [String]?
     }
 
+    /// The chat they answer, as a push's read names it.
+    public struct Chat: Decodable, Sendable, Equatable {
+        public let ref: ChatRef
+        public let name: String
+        public let source: String
+    }
+
     public let state: State
+    public let chat: Chat?
     /// The message they answer: a send from one is seen up to it.
     public let forMessage: MessageRef?
     public let suggestions: [Suggestion]
     public let why: String?
 
-    private enum Keys: String, CodingKey { case state, forMessage, suggestions, why }
+    private enum Keys: String, CodingKey { case state, chat, forMessage, suggestions, why }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         state = try c.decode(State.self, forKey: .state)
+        chat = try c.decodeIfPresent(Chat.self, forKey: .chat)
         forMessage = try c.decodeIfPresent(MessageRef.self, forKey: .forMessage)
         suggestions = try c.decodeIfPresent([Suggestion].self, forKey: .suggestions) ?? []
         why = try c.decodeIfPresent(String.self, forKey: .why)
     }
+
+    /// `read_quick_suggestions`' answer, if this build reads it.
+    public static func parsed(_ text: String) -> QuickSuggestions? {
+        try? JSONDecoder.wire.decode(Self.self, from: Data(text.utf8))
+    }
+
+    /// The suggestion a notification kept (its id), as Life holds it now.
+    public func suggestion(_ id: String?) -> Suggestion? { suggestions.first { $0.id == id } }
 }

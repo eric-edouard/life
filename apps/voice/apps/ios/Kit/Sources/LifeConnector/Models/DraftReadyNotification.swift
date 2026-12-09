@@ -47,7 +47,7 @@ public enum DraftReadyNotification {
     /// A suggestion push's words and ids from its read: the suggestion Life made first, into its chat; nil when the
     /// read holds none (the push keeps its fixed words, no Send).
     public static func written(_ read: QuickSuggestions) -> (title: String, body: String, kept: Kept)? {
-        guard read.state == .ready, let chat = read.chat, let first = read.suggestions?.first, !first.bubbles.isEmpty
+        guard read.state == .ready, let chat = read.chat, let first = read.suggestions.first, !first.bubbles.isEmpty
         else { return nil }
         return (title(to: chat.name), body(first.bubbles), Kept(suggestion: first.id, digest: digest(of: first.bubbles)))
     }

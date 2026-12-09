@@ -146,12 +146,12 @@ private final class Box<T>: @unchecked Sendable {
         return .idle
     }
     let photo = try message(2)
-    let read = try #require(await store.newestMessage(in: ben))
-    let newest = try #require(try read.get())
-    let end = await store.forward(photo, into: ben, seenUpTo: newest.id)
+    let read = try #require(await store.newestSecond(in: ben))
+    let newest = try #require(try read.get().first)
+    let end = await store.forward(photo, into: ben, seen: [newest])
     let card = try #require(life.typedAsks.withLock { $0 }.only)
     #expect(card.draft.forwards == .init(message: photo.id.description, digest: ForwardDigest.of(text: photo.text, files: [Data()])))
-    #expect(card.chat == ben && card.seenUpTo == newest.id)
+    #expect(card.chat == ben && card.seenUpTo == newest.id && card.sameSecond == nil)
     #expect(card.draft.text == nil && card.draft.files == nil)
     #expect(answered.value.map(\.ref) == ["dec_000000000001"])
     guard case .answered = end else {
@@ -161,15 +161,72 @@ private final class Box<T>: @unchecked Sendable {
 
     life.typedAnswer = { _ in throw MCPError.refused("Not asked: that message changed since you previewed it.") }
     #expect(
-        await store.forward(photo, into: ben, seenUpTo: newest.id)
+        await store.forward(photo, into: ben, seen: [newest])
             == .notAsked("Not asked: that message changed since you previewed it."))
     #expect(answered.value.count == 1)
 
     outOfReach.value = true
     let reads = life.chatFileReads.withLock { $0 }
-    #expect(await store.forward(photo, into: ben, seenUpTo: newest.id) == .outOfReach)
+    #expect(await store.forward(photo, into: ben, seen: [newest]) == .outOfReach)
     #expect(life.chatFileReads.withLock { $0 } == reads)
     #expect(life.typedAsks.withLock { $0 }.count == 2)
+}
+
+/// A forward into a chat whose newest second holds two messages (an album, a burst) is seen up to the newest and names
+/// the other in `sameSecond`, from the preview's own read: else the Mac counts it as written since, and refuses it.
+@Test @MainActor func aForwardNamesTheNewestSecondItSaw() async throws {
+    let life = FakeLife()
+    // Ben's photo (2) stamped in the same second as his sticker (3), the newest.
+    life.paged = { _ in
+        try wireText("life/read_chat_page.json").replacingOccurrences(of: "09:12:00.000Z", with: "09:13:00.400Z")
+    }
+    // Ben's page never opened: only the list says WhatsApp is ok.
+    let store = MessagingStore(api: life, generation: PairingGeneration(), now: { Date(timeIntervalSince1970: 0) })
+    store.isOutOfReach = { false }
+    store.answer = { _ in .idle }
+    await store.list.refresh()
+    let seen = try #require(await store.newestSecond(in: ben)).get()
+    #expect(seen.map { String($0.id.description.suffix(2)) } == ["/3", "/2"])
+    _ = await store.forward(try message(1), into: ben, seen: seen)
+    let card = try #require(life.typedAsks.withLock { $0 }.only)
+    #expect(card.seenUpTo == seen[0].id && card.sameSecond == [seen[1].id.description])
+}
+
+/// Regression case `offline-send-never-queued` (Kit's half, the chat's network down with Life in reach): no unsend,
+/// unreact, reaction or forward is called, and a reaction says so.
+@Test @MainActor func nothingGoesToAChatWhoseNetworkIsDown() async throws {
+    let life = FakeLife()
+    life.paged = { _ in
+        try wireText("life/read_chat_page.json").replacingOccurrences(of: "\"state\": \"ok\"", with: "\"state\": \"down\"")
+    }
+    let store = await messaging(life)
+    let mine = try message(1)
+    #expect(store.canSend(in: .chat(ben), through: "whatsapp") == false)
+    #expect(await store.act(.unsend(mine)) == .outOfReach)
+    #expect(await store.act(.unreact("❤️", on: mine)) == .outOfReach)
+    #expect(await store.react("❤️", on: mine, in: .chat(ben)) == .outOfReach)
+    #expect(await store.forward(mine, into: ben, seen: []) == .outOfReach)
+    #expect(life.chatActs.withLock { $0 }.isEmpty && life.typedAsks.withLock { $0 }.isEmpty)
+    #expect(ChatAnswerEnd.outOfReach.whyNotSent == "Life or the chat's app is out of reach")
+}
+
+/// Edit keeps what he was writing in that chat (§10.5 "his words stay in the field"): back when he leaves the edit,
+/// and once it went; a second Edit meanwhile keeps the first words, not the edit's.
+@Test func anEditGivesBackWhatHeWasWriting() {
+    var slot = ComposerStore<String>.Slot()
+    slot.target = .reply(MessageRef("msg:telegram|telegram:4400000002/5")!)
+    slot.text = "See you at 8, bring the keys"
+    let before = slot
+    slot.edit(MessageRef("msg:telegram|telegram:4400000002/7")!, in: cleo, words: "Dinner on friday?")
+    #expect(slot.text == "Dinner on friday?" && slot.bubbles.count == 1)
+    slot.edit(MessageRef("msg:telegram|telegram:4400000002/8")!, in: cleo, words: "Lunch?")
+    slot.clear()
+    #expect(slot == before)
+    slot.edit(MessageRef("msg:telegram|telegram:4400000002/7")!, in: cleo, words: "Dinner on Saturday?")
+    slot.clear()
+    #expect(slot.text == "See you at 8, bring the keys")
+    slot.clear()
+    #expect(slot.isEmpty)
 }
 
 /// A voice note's timings come from `read_voice_note_words`; none out of reach.

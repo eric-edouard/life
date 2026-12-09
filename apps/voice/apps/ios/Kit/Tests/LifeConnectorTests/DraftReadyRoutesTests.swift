@@ -114,14 +114,15 @@ private func ask(_ life: FakeLife, kept: DraftReadyNotification.Kept? = shown, c
     let typed = try #require(life.typedCards.withLock { $0.first })
     #expect(typed.draft.channel == "whatsapp" && typed.draft.to == ben.key)
     #expect(typed.draft.bubbles == ["Parfait", "à 8h alors"] && typed.draft.translations == ["Perfect", "8 then"])
-    #expect(typed.draft.text == nil && typed.seenUpTo == "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3")
+    #expect(typed.draft.text == nil && typed.seenUpTo?.description == "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3")
     #expect(typed.fromSuggestion == shown.suggestion)
     let json = String(decoding: try JSONEncoder().encode(typed), as: UTF8.self)
     #expect(!json.contains("\"text\"") && json.contains("\"fromSuggestion\":\"sug_"))
 }
 
 @Test func oneBubbleGoesAsTextWithItsTranslation() {
-    let one = TypedCard(chat: ben, bubbles: ["Parfait"], translations: ["Perfect"], seenUpTo: nil, fromSuggestion: "sug_1")
+    let suggestion = QuickSuggestions.Suggestion(id: "sug_1", bubbles: ["Parfait"], translations: ["Perfect"])
+    let one = TypedCard(suggestion, in: ben, forMessage: nil)
     #expect(one.draft.text == "Parfait" && one.draft.translation == "Perfect" && one.draft.bubbles == nil)
 }
 

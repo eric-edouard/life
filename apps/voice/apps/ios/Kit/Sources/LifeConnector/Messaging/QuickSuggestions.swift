@@ -1,72 +1,16 @@
 import Foundation
 import Wire
 
-/// A suggestion push's quick suggestions as Life holds them now (`read_quick_suggestions {pushId}`, `host/quick-suggestions.ts`):
-/// `ready` with up to three, `none` with Life's why, or `gone` (answered, replaced, or the chat moved on). The phone
-/// leaves `recent` unread: a draft-ready notification draws no strip.
-public struct QuickSuggestions: Decodable, Sendable, Equatable {
-    public enum State: String, UnknownTolerant, Sendable {
-        case ready, none, gone
-        case unknown
-    }
-    public struct Chat: Decodable, Sendable, Equatable {
-        public let ref: ChatRef
-        public let name: String
-        public let source: String
-    }
-    public struct Suggestion: Decodable, Sendable, Equatable {
-        /// `sug_…`: what his typed card names (`fromSuggestion`).
-        public let id: String
-        public let bubbles: [String]
-        /// One per bubble, in his reading language, when the bubbles are in another; never sent.
-        public let translations: [String]?
-    }
-    public let state: State
-    public let chat: Chat?
-    /// The newest message the suggestions answer (a `msg:` ref): his card's `seenUpTo`.
-    public let forMessage: String?
-    public let suggestions: [Suggestion]?
-    public let why: String?
-
-    /// `read_quick_suggestions`' answer, if this build reads it.
-    public static func parsed(_ text: String) -> QuickSuggestions? {
-        try? JSONDecoder.wire.decode(Self.self, from: Data(text.utf8))
-    }
-
-    /// The suggestion a notification kept (its id), as Life holds it now.
-    public func suggestion(_ id: String?) -> Suggestion? { suggestions?.first { $0.id == id } }
-}
-
-/// His typed card (`request_decision`'s `typed` part, glossary "typed card"): a new message into one chat, from the
-/// words he saw. One bubble goes as `text`, two to six as `bubbles`.
-public struct TypedCard: Encodable, Sendable, Equatable {
-    public struct Draft: Encodable, Sendable, Equatable {
-        /// The chat's network (`ChatRef.source`).
-        public let channel: String
-        /// The chat's key (`ChatRef.key`).
-        public let to: String
-        public let text: String?
-        public let translation: String?
-        public let bubbles: [String]?
-        public let translations: [String]?
-    }
-    public let draft: Draft
-    public let seenUpTo: String?
-    public let fromSuggestion: String?
-
-    public init(chat: ChatRef, bubbles: [String], translations: [String]?, seenUpTo: String?, fromSuggestion: String?) {
-        let one = bubbles.count == 1
-        draft = Draft(
-            channel: chat.source, to: chat.key, text: one ? bubbles[0] : nil, translation: one ? translations?.first : nil,
-            bubbles: one ? nil : bubbles, translations: one ? nil : translations)
-        (self.seenUpTo, self.fromSuggestion) = (seenUpTo, fromSuggestion)
-    }
-
-    /// The card a suggestion asks: its bubbles, into its chat, seen up to the message it answers.
-    public init(_ suggestion: QuickSuggestions.Suggestion, in chat: ChatRef, forMessage: String?) {
+extension TypedCard {
+    /// The card a suggestion asks: its bubbles (his reading language beside, when translated), into its chat, seen up
+    /// to the message it answers.
+    public init(_ suggestion: QuickSuggestions.Suggestion, in chat: ChatRef, forMessage: MessageRef?) {
+        let translations = suggestion.translations ?? []
+        let bubbles = suggestion.bubbles.enumerated().map {
+            ComposerBubble.Outgoing(text: $1, translation: translations.indices.contains($0) ? translations[$0] : nil)
+        }
         self.init(
-            chat: chat, bubbles: suggestion.bubbles, translations: suggestion.translations, seenUpTo: forMessage,
-            fromSuggestion: suggestion.id)
+            chat: chat, bubbles: bubbles, composed: [], seenUpTo: forMessage, fromSuggestion: suggestion.id)
     }
 }
 

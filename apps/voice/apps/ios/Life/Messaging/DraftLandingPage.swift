@@ -82,18 +82,7 @@ struct DraftLandingPage: View {
         switch to {
         case .chat(let target, let name, let composer):
             if let composer {
-                // ponytail: no `fromSuggestion` on the slot until lane 1's composer adds it; his Send there asks the
-                // card without it.
-                var slot = life.composers[target]
-                slot.bubbles = composer.suggestion.bubbles.indices.map { i in
-                    let translation = composer.suggestion.translations.flatMap { i < $0.count ? $0[i] : nil }
-                    return translation.map {
-                        ComposerStore<AskAttachment>.BubbleRow(
-                            words: $0, translated: composer.suggestion.bubbles[i], translatedFrom: $0)
-                    } ?? .init(words: composer.suggestion.bubbles[i])
-                }
-                slot.seenUpTo = composer.seenUpTo
-                life.composers[target] = slot
+                life.composers[target] = .init(suggestion: composer.suggestion, seenUpTo: composer.seenUpTo)
             }
             door.replace(with: .chatPage(ChatPagePresentation(target: target, name: name)))
         case .card:

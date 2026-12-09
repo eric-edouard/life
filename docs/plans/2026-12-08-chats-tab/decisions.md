@@ -75,3 +75,5 @@
 - Release train (9 Dec 17:30): HEAVY_PRIORITY=1 is for messaging-c only until C lands; never set it here.
 - Main red (9 Dec 17:42): clock.test.ts fails on scripts/run-step.ts (Date.now()). Do NOT fix it here: Settings B1b (#2821) fixes it; merge origin/main before the gate.
 - 9 Dec 17:50: Settings B1b (#2821) merged: main is green again (Kit LifeLink instruction kind, CardWordsTests, clock.test). Merge origin/main before the gate.
+- Compact tabs (9 Dec 17:30): the tabs run is stopped (code built and committed on feat/messaging-compact-tabs). Lane 1's UI review covers it: its first UI-review agent also runs `git merge --no-edit feat/messaging-compact-tabs` with lane 2, and reviews the compact tabs screens too.
+- Lane 3 (9 Dec 18:50): D9 (draft-ready notifications) is built in messaging-d3, branch feat/messaging-phone-rest-d9. Lane 2 stops after D10's UI review. Lane 1's first UI-review agent merges feat/messaging-phone-rest-notify AND feat/messaging-phone-rest-d9 (and feat/messaging-compact-tabs).

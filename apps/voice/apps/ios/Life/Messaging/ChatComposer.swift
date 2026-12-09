@@ -174,12 +174,9 @@ struct ChatComposer: View {
         }
     }
 
-    /// No longer replying; no longer editing, its words gone with it.
+    /// No longer replying; no longer editing, its words gone with it and his own back.
     private func cancelMessageTarget() {
-        var slot = slot
-        if case .editMessage? = slot.target { slot.bubbles = [] }
-        slot.target = nil
-        life.composers[target] = slot
+        if case .editMessage? = slot.target { life.composers[target].clear() } else { life.composers[target].target = nil }
     }
 
     /// The field's own words: a draft edit's while one is open here, else the chat's slot, where his first keystroke
@@ -218,7 +215,7 @@ struct ChatComposer: View {
         guard let card else { return }
         let id = UUID()
         flight?.launch(entryID: id)
-        life.composers[target] = .init()
+        life.composers[target].clear()
         Task { await sends.send(card, id: id) }
     }
 
@@ -243,14 +240,8 @@ struct ChatComposer: View {
 
     /// A suggestion into the field as editable bubbles, seen up to the message it answers; not his typing.
     private func pick(_ suggestions: QuickSuggestions, _ i: Int) {
-        let suggestion = suggestions.suggestions[i]
-        var slot = ComposerStore<AskAttachment>.Slot()
-        slot.bubbles = suggestion.bubbles.enumerated().map { j, bubble in
-            let his = suggestion.translations.flatMap { $0.indices.contains(j) ? $0[j] : nil }
-            return his.map { ComposerBubble(words: $0, translated: bubble, translatedFrom: $0) }
-                ?? ComposerBubble(words: bubble)
-        }
-        (slot.seenUpTo, slot.fromSuggestion) = (suggestions.forMessage, suggestion.id)
+        let slot = ComposerStore<AskAttachment>.Slot(
+            suggestion: suggestions.suggestions[i], seenUpTo: suggestions.forMessage)
         typing?.load(slot.text)
         life.composers[target] = slot
         isFocused = true

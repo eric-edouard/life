@@ -122,7 +122,8 @@ public final class MessagingStore {
         let request: AnswerRequest
         switch answer {
         case .typed(var card):
-            card.sameSecond = card.seenUpTo.flatMap { pages[target]?.sameSecond(as: $0) }.flatMap { $0.isEmpty ? nil : $0 }
+            card.sameSecond =
+                card.sameSecond ?? card.seenUpTo.flatMap { pages[target]?.sameSecond(as: $0) }.flatMap { $0.isEmpty ? nil : $0 }
             do {
                 let text = try await api.requestTypedDecision(card)
                 let ref = try JSONDecoder.wire.decode(TypedCardAsked.self, from: Data(text.utf8)).ref
@@ -143,10 +144,11 @@ public final class MessagingStore {
         return .answered(ref: request.ref, await self.answer(request))
     }
 
-    /// One of his content-free acts (`act_in_chat`: his typing, an unreact, an unsend): out of reach it is never
-    /// called. His typing ignores the end (the network's own timeout clears his dots); the others show it.
+    /// One of his content-free acts (`act_in_chat`: his typing, an unreact, an unsend): with Life out of reach or the
+    /// chat's network not `ok` it is never called. His typing ignores the end (the network's own timeout clears his
+    /// dots); the others show it.
     @discardableResult public func act(_ act: ChatAct) async -> ChatActEnd {
-        guard !isOutOfReach() else { return .outOfReach }
+        guard canSend(in: .chat(act.chat), through: act.chat.source) else { return .outOfReach }
         do {
             let answer = try JSONDecoder.wire.decode(ChatActAnswer.self, from: Data(try await api.actInChat(act).utf8))
             if let refused = answer.refused { return .notDone(refused) }
@@ -163,25 +165,31 @@ public final class MessagingStore {
         await answerSend(.typed(.reaction(key, on: message)), in: target)
     }
 
-    /// The newest message of `chat` now (`read_chat_page {limit: 1}`): a forward's preview's last line and its
-    /// `seenUpTo`; nil when the chat has none, or another pairing began.
-    public func newestMessage(in chat: ChatRef) async -> Result<ChatMessage?, MCPError>? {
+    /// The messages of `chat`'s newest second now, newest first (`read_chat_page`): a forward's preview's last line,
+    /// and what it is seen up to; empty when the chat has none, nil when another pairing began.
+    public func newestSecond(in chat: ChatRef) async -> Result<[ChatMessage], MCPError>? {
         guard
             let (answer, _) = await reads.answer(
                 "newest \(chat)",
                 { [api] in
-                    try await api.readChatPage(.chat(chat), before: nil, after: nil, around: nil, limit: 1)
+                    // ponytail: a burst of more than 30 in one second is still refused "wrote since"; read more then.
+                    try await api.readChatPage(.chat(chat), before: nil, after: nil, around: nil, limit: 30)
                 })
         else { return nil }
         return answer.flatMap { text in
-            Result { try ChatPage.parsed(text).messages.first }.mapError { _ in .unreadable }
+            Result {
+                let messages = try ChatPage.parsed(text).messages
+                let second = messages.first.map { $0.at.timeIntervalSince1970.rounded(.down) }
+                return messages.prefix { $0.at.timeIntervalSince1970.rounded(.down) == second }
+            }.mapError { _ in .unreadable }
         }
     }
 
     /// `message` forwarded into `chat` exactly as previewed (§10.5 "Forward…"): its digest over its words and its
-    /// files' bytes as read now, seen up to `seenUpTo` (the newest the preview read there), asked and answered at once.
-    public func forward(_ message: ChatMessage, into chat: ChatRef, seenUpTo: MessageRef?) async -> ChatAnswerEnd {
-        guard !isOutOfReach() else { return .outOfReach }
+    /// files' bytes as read now, seen up to `seen` (the newest second the preview read there), asked and answered at
+    /// once.
+    public func forward(_ message: ChatMessage, into chat: ChatRef, seen: [ChatMessage]) async -> ChatAnswerEnd {
+        guard canSend(in: .chat(chat), through: chat.source) else { return .outOfReach }
         var bytes: [Data] = []
         for file in message.files {
             do { bytes.append(try await api.readChatFile(token: file.token, form: .full)) } catch {
@@ -189,8 +197,9 @@ public final class MessagingStore {
             }
         }
         let digest = ForwardDigest.of(text: message.text, files: bytes)
-        return await answerSend(
-            .typed(.forward(message.id, digest: digest, into: chat, seenUpTo: seenUpTo)), in: .chat(chat))
+        var card = TypedCard.forward(message.id, digest: digest, into: chat, seenUpTo: seen.first?.id)
+        card.sameSecond = seen.count > 1 ? seen.dropFirst().map(\.id.description) : nil
+        return await answerSend(.typed(card), in: .chat(chat))
     }
 
     /// A voice note's word timings (`read_voice_note_words`), nil when it has none or can't be heard now.

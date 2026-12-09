@@ -72,8 +72,9 @@ private struct ForwardStep: View {
     let name: String
     let close: () -> Void
     @Environment(LifeStore.self) private var life
-    /// The chat's newest, read as the preview opens: nil while it is read, `.some(nil)` for a chat with none.
-    @State private var newest: ChatMessage??
+    /// The chat's newest second, newest first, read as the preview opens: nil while it is read, empty for a chat with
+    /// none.
+    @State private var newest: [ChatMessage]?
     @State private var refusal: String?
     @State private var isSending = false
 
@@ -97,7 +98,7 @@ private struct ForwardStep: View {
     /// "Ben: see you then"; "Nothing here yet" for a chat with none, nil while read.
     private var lastLine: String? {
         guard let newest else { return nil }
-        guard let last = newest else { return "Nothing here yet" }
+        guard let last = newest.first else { return "Nothing here yet" }
         let words = last.text.isEmpty ? last.files.first.map { ChatPage.word(of: $0.kind) } ?? "" : last.text
         let who = last.fromMe ? "You" : last.sender?.name
         return who.map { "\($0): \(words)" } ?? words
@@ -105,8 +106,8 @@ private struct ForwardStep: View {
 
     private func readNewest() async {
         newest = nil
-        switch await life.messaging.newestMessage(in: into) {
-        case .success(let last): newest = .some(last)
+        switch await life.messaging.newestSecond(in: into) {
+        case .success(let second): newest = second
         case .failure(let error): refusal = error.reason
         case nil: break
         }
@@ -118,7 +119,7 @@ private struct ForwardStep: View {
         refusal = nil
         Task {
             defer { isSending = false }
-            let end = await life.messaging.forward(message, into: into, seenUpTo: newest?.id)
+            let end = await life.messaging.forward(message, into: into, seen: newest)
             if let why = end.whyNotSent {
                 refusal = why
                 await readNewest()

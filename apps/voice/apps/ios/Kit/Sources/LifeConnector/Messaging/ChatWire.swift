@@ -316,13 +316,6 @@ public struct ChatTakes: Decodable, Sendable, Equatable {
     }
 }
 
-/// What his phone sends to a chat's network beside his messages, by his per-network switches (§5.6): both off by
-/// default, so nothing leaves until he turns one on.
-public struct ChatSignals: Decodable, Sendable, Equatable {
-    public let readReceipts: Bool
-    public let typing: Bool
-}
-
 /// A chat page's head: one chat, or (merged) one person with each of their chats.
 public struct ChatPageChat: Decodable, Sendable, Equatable {
     /// Nil on a merged page, which names its `person`.
