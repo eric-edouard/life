@@ -477,10 +477,10 @@ struct OutOfReachNotice: Equatable {
     static func of(isOffline: Bool) -> OutOfReachNotice {
         isOffline
             ? OutOfReachNotice(
-                title: "You're offline", mark: .offline, messagingWords: "Nothing is sent until you're online")
+                title: "You're offline", mark: .offline, messagingWords: "Marks wait until you're online")
             : OutOfReachNotice(
                 title: "Your computer isn't answering", mark: .mac,
-                messagingWords: "Nothing is sent until your computer answers")
+                messagingWords: "Marks wait until your computer answers")
     }
 
     /// The title on every screen, then since when, on the chat rows' clock (the phone's locale; past today, their day):
@@ -488,6 +488,13 @@ struct OutOfReachNotice: Equatable {
     func title(since: Date?, now: Date = Date()) -> String {
         since.map { "\(title) · \(unbroken("since \(chatRowTimeOf($0, now: now, calendar: .autoupdatingCurrent))"))" }
             ?? title
+    }
+
+    /// Messaging's line under the bare title (UI review, 9 Dec: nothing dangles after it): since when, then what waits.
+    /// "Since 5:00 PM. Marks wait until your computer answers".
+    func messagingLine(since: Date?, now: Date = Date()) -> String {
+        since.map { "Since \(chatRowTimeOf($0, now: now, calendar: .autoupdatingCurrent)). \(messagingWords)" }
+            ?? messagingWords
     }
 }
 

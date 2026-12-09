@@ -614,32 +614,16 @@ struct RowMenu<Choice: Hashable>: View {
     }
 }
 
-/// A row's switch: a cream track with a black knob when on (cream marks a chosen value, owner 26 Nov), a `glass` track
-/// with a `muted` knob when off, so off never reads as on (UI review, 9 Dec). Never the system's green: green means it
-/// worked (`ok`), and only the tick says so.
+/// A row's switch: the system's, tinted `fg` (a cream track when on in dark: cream marks a chosen value, owner 26 Nov),
+/// its white knob on the system's grey when off, so off reads as off and still tappable (UI review, 9 Dec). Never the
+/// system's green: green means it worked (`ok`), and only the tick says so.
 struct RowSwitch: View {
     let title: String
     let isOn: Bool
     let set: (Bool) -> Void
 
     var body: some View {
-        let gap = (Metrics.switchTrack.height - Metrics.switchKnob) / 2
-        Button {
-            set(!isOn)
-        } label: {
-            Capsule().fill(isOn ? Palette.fg : Palette.glass)
-                .frame(width: Metrics.switchTrack.width, height: Metrics.switchTrack.height)
-                .overlay(alignment: isOn ? .trailing : .leading) {
-                    Circle().fill(isOn ? Palette.on : Palette.muted).frame(
-                        width: Metrics.switchKnob, height: Metrics.switchKnob
-                    )
-                    .padding(gap)
-                }
-                .motion(Motion.standard, value: isOn)
-                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
-        }
-        .buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(isOn ? "On" : "Off")
-        .accessibilityAddTraits(.isToggle)
+        Toggle(title, isOn: Binding(get: { isOn }, set: set)).labelsHidden().tint(Palette.fg)
     }
 }
 

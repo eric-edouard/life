@@ -333,7 +333,7 @@
                     ChatInfoContent(
                         faces: group, more: 3, name: "Climbing Sundays", subline: "Telegram · 7 people",
                         networks: ["telegram"], marks: .init(isArchived: true, isUnread: true), isMarkable: false,
-                        offWhy: "Nothing is sent until your computer answers", showsHidden: true)
+                        offWhy: "Marks wait until your computer answers", showsHidden: true)
                 },
                 Sample("ChatSearchRow", route: ("messaging", 22)) {
                     // A chat named like the words, then messages holding them: a 1:1's, his own, a group's.

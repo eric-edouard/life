@@ -8,7 +8,7 @@ public struct Glyph: View {
             person, undo, back,
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
             shield, copy, mail,
-            settings, pinned, muted, pause, alert, archive, unarchive, reply, forward
+            settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, trash
 
         fileprivate var path: (d: String, weight: CGFloat) {
             switch self {
@@ -88,6 +88,7 @@ public struct Glyph: View {
                 ("M3.5 4.5h17v4h-17zM5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V8.5M12 17v-5.5M9.5 14l2.5-2.5 2.5 2.5", 1.8)
             case .reply: ("M9 4 4 9l5 5M4 9h10a6 6 0 0 1 6 6v5", 2)
             case .forward: ("M15 4l5 5-5 5M20 9H10a6 6 0 0 0-6 6v5", 2)
+            case .trash: ("M4 6.5h16M9.5 6.5V4h5v2.5M6 6.5l1 12.5A1.5 1.5 0 0 0 8.5 20.5h7A1.5 1.5 0 0 0 17 19l1-12.5M10 10.5v6M14 10.5v6", 1.8)
             case .shield: ("M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z", 1.8)
             case .settings:
                 (

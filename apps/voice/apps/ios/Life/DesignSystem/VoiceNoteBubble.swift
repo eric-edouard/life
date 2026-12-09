@@ -42,8 +42,11 @@ struct VoiceNoteBubble: View {
                 HStack(spacing: Metrics.Spacing.s) {
                     playButton
                     NoteWaveform(seconds: seconds, heard: seconds > 0 ? heard / seconds : 0)
-                    Text(Duration.seconds(isCurrent ? heard : seconds).formatted(.time(pattern: .minuteSecond)))
-                        .font(.meta).monospacedDigit().contentTransition(.numericText())
+                    // Its length while still, the time heard while it plays; nothing until the length is known.
+                    if seconds > 0 {
+                        Text(Duration.seconds(isCurrent ? heard : seconds).formatted(.time(pattern: .minuteSecond)))
+                            .font(.meta).monospacedDigit().contentTransition(.numericText())
+                    }
                     speedButton
                 }
                 .accessibilityElement(children: .contain)
@@ -82,7 +85,7 @@ struct VoiceNoteBubble: View {
                         .foregroundStyle(isMine ? look.sent : AnyShapeStyle(Palette.on))
                 }
             }
-            .frame(width: Metrics.disc, height: Metrics.disc)
+            .frame(width: Self.disc, height: Self.disc)
             .background(failed ? Palette.flag : look.ink(isMine ? .sent : .theirs), in: .circle)
             .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
         }
@@ -105,6 +108,9 @@ struct VoiceNoteBubble: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Speed \(speed.formatted()) times")
     }
+
+    /// The play disc: lighter than a file's, next to the waveform (UI review, 9 Dec).
+    private static let disc: CGFloat = 36
 
     /// Plays from `at` seconds in (a seek when it already plays), and loads the word timings once, beside it.
     private func begin(at seconds: Double) {

@@ -121,10 +121,10 @@ struct LinkCard: View {
                         .accessibilityHidden(true)
                 }
                 HStack(spacing: Metrics.Spacing.m) {
-                    // On a quiet backing, so a white mark (Apple Maps) still stands off a light card.
-                    mark(of: kind).frame(width: Metrics.disc - 4, height: Metrics.disc - 4)
-                        .frame(width: Metrics.disc, height: Metrics.disc)
-                        .background(Palette.tint, in: .rect(cornerRadius: Metrics.disc / 4 + 2))
+                    // Its tile edge to edge on a quiet fill of the same shape, so a white mark (Apple Maps) still
+                    // stands off a light card and no rim shows round it (the no-borders rule).
+                    mark(of: kind).frame(width: Metrics.disc, height: Metrics.disc)
+                        .background(Palette.tint, in: .rect(cornerRadius: Metrics.disc / 4))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(kind.name).font(.meta).foregroundStyle(Palette.muted)
