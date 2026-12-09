@@ -149,6 +149,9 @@ test("the desk-anchors step binds a mapped assignment, closes an unmapped one, k
   db.run("create table project_handoff (project text primary key)");
   db.run("create table answerer_event (id integer primary key)");
   db.run("alter table thread_entry drop column told");
+  db.run("alter table assignment add column plan_done integer");
+  db.run("alter table assignment add column plan_total integer");
+  db.run("alter table assignment add column plan_now text");
   db.run(
     "insert into agent (id, brief, runtime, folder, status, role, created_at) values ('agt_a', 'b', 'fake', '/', 'active', 'personal', ?1), ('agt_b', 'b', 'fake', '/', 'active', null, ?1), ('agt_c', 'b', 'fake', '/', 'stopped', null, ?1), ('agt_d', 'b', 'fake', '/', 'stopped', null, ?1), ('agt_e', 'b', 'fake', '/', 'active', null, ?1)",
     [at]
@@ -206,6 +209,13 @@ test("the desk-anchors step binds a mapped assignment, closes an unmapped one, k
     { id: "agt_d", role: null, status: "stopped" },
     { id: "agt_e", role: null, status: "active" },
   ]);
+  expect(
+    after
+      .query(
+        "select name from pragma_table_info('assignment') where name like 'plan\\_%' escape '\\'"
+      )
+      .all()
+  ).toEqual([]);
   for (const table of ["project_handoff", "answerer_event"]) {
     expect(
       after.query("select 1 from sqlite_master where name = ?").get(table)

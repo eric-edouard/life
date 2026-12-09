@@ -112,8 +112,8 @@ function closeUnmapped(db: Database) {
  * The desk-anchors step (#2655, #2707, #2385, #2425; his yes of 9 Dec 2026), with the runtime-profiles change it took in
  * (#2443, his OK of 8 Dec 2026): each assignment a matter held only by its steps' anchors takes that matter
  * (`bindMappedAnchors`); one whose steps map to no matter is closed (`closeUnmapped`); every anchor but an intention's
- * goes. The retired `personal` role becomes none; `agent.project`, its index, the empty `project_handoff` table and the
- * unread `answerer_event` table go. A thread entry gains `told`. The turn-input rows of settled events go.
+ * goes. The retired `personal` role becomes none; `agent.project`, its index, the empty `project_handoff` table, the
+ * unread `answerer_event` table and the unused `assignment.plan_done`, `plan_total` and `plan_now` go. A thread entry gains `told`. The turn-input rows of settled events go.
  */
 export const deskAnchorsStep = (matterLog?: string): StoreStep => ({
   change: (db) => {
@@ -130,6 +130,15 @@ export const deskAnchorsStep = (matterLog?: string): StoreStep => ({
         .get()
     ) {
       db.run("alter table agent drop column project");
+    }
+    for (const column of ["plan_done", "plan_total", "plan_now"]) {
+      if (
+        db
+          .query("select 1 from pragma_table_info('assignment') where name = ?")
+          .get(column)
+      ) {
+        db.run(`alter table assignment drop column ${column}`);
+      }
     }
     db.run("drop table if exists project_handoff");
     db.run("drop table if exists answerer_event");

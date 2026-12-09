@@ -66,8 +66,6 @@ export interface AssignmentRow {
   opened_by: OpenedBy;
   /** How it closed, in the agent's words (`finish`) or the desk's ("its matter is done"); null for one never started. */
   outcome: string | null;
-  plan_done: number | null;
-  plan_total: number | null;
   /** His words when he gave it, when he did. */
   said: string | null;
   wait_events: string;

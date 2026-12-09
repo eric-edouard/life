@@ -14,7 +14,8 @@ export const hasTable = (db: Database, table: string) =>
 
 /**
  * Whether the store is before the desk-anchors step (`desk/store/store-step.ts`): a thread entry without `told`, an agent
- * still with a `project` column or the retired `personal` role, or the empty `project_handoff` table still there.
+ * still with a `project` column or the retired `personal` role, an assignment with the unused `plan_done`, or the empty
+ * `project_handoff` table still there.
  */
 export const isBeforeDeskAnchors = (db: Database) =>
   hasTable(db, "project_handoff") ||
@@ -24,6 +25,12 @@ export const isBeforeDeskAnchors = (db: Database) =>
         "select 1 from pragma_table_info('thread_entry') where name = 'told'"
       )
       .get() === null) ||
+  (hasTable(db, "assignment") &&
+    db
+      .query(
+        "select 1 from pragma_table_info('assignment') where name = 'plan_done'"
+      )
+      .get() !== null) ||
   (hasTable(db, "agent") &&
     db
       .query(
