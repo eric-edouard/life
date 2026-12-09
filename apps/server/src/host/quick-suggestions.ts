@@ -40,6 +40,7 @@ import { isoDateTime } from "../records/fields";
 import { firstNameOf } from "../records/truth";
 import { idPartsOf } from "../sources/chat-reads";
 import { type ChatReadDeps, chatReadDepsNow } from "./chat-fold";
+import { personOfChat } from "./chat-list";
 import { chatNotifyOf, chatOf, readChatMarks } from "./chat-marks";
 import { chatLanguagesOf } from "./chat-page";
 import { mattersWatchingOf } from "./matter-waits";
@@ -345,7 +346,7 @@ const making = new Map<string, Promise<StoredSuggestions>>();
 export async function suggestionsFor(
   ref: string,
   deps: SuggestionDeps
-): Promise<SuggestionsAnswer & { file?: string }> {
+): Promise<SuggestionsAnswer & { file?: string; notify?: ChatNotify }> {
   const found = await deps.chat(ref);
   if (!found) {
     throw new Error(`Not done: ${ref} is no chat Life reads.`);
@@ -371,7 +372,7 @@ export async function suggestionsFor(
       owner.languages
     );
   });
-  return { ...answerOf(head, stored), file };
+  return { ...answerOf(head, stored), file, notify: chat.notify };
 }
 
 /** A stored state as a read answers it: `none` when no reply was needed. */
@@ -430,6 +431,8 @@ export const SuggestionPush = z
     chat: z.string(),
     file: z.string(),
     forMessage: z.string(),
+    /** Not pushed yet: made in a bad moment (`ownerMomentNow`), pushed once it ends if its chat has not moved. */
+    held: z.literal(true).optional(),
   })
   .strict();
 
@@ -439,6 +442,30 @@ export const readSuggestionPushes = (path = SUGGESTION_PUSHES) =>
     .record(z.string(), SuggestionPush)
     .catch({})
     .parse(readJson(path) ?? {});
+
+/**
+ * The chats with a suggestion made on arrival or after a block (`SUGGESTION_PUSHES`), each its first suggestion's
+ * words and the message it answers: what the chat list shows as a chat's draft when no card holds one.
+ */
+export function readSuggestedChats(
+  pushes = SUGGESTION_PUSHES,
+  dir = QUICK_SUGGESTIONS
+) {
+  return new Map(
+    Object.values(readSuggestionPushes(pushes)).flatMap((p) => {
+      const s = StoredSuggestions.safeParse(readJson(join(dir, p.file)));
+      const [first] = s.success ? s.data.suggestions : [];
+      return first
+        ? [
+            [
+              p.chat,
+              { forMessage: p.forMessage, preview: first.bubbles.join(" ") },
+            ] as const,
+          ]
+        : [];
+    })
+  );
+}
 
 /** A suggestion push's id: one-way from its chat and the newest message it answers. */
 export const suggestionPushIdOf = (chat: string, forMessage: string) =>
@@ -489,8 +516,7 @@ export async function readSuggestionChat(
     .find((c) => c.chat === key);
   const people = await readPeople();
   const refs = (summary?.members ?? []).map((h) => people.resolve(h, s.name));
-  const person =
-    summary && !summary.isGroup && refs.length === 1 ? (refs[0] ?? null) : null;
+  const person = summary ? personOfChat({ source, summary }, people) : null;
   const me = readOwnerEntry();
   const marks = readChatMarks(now);
   const folded = chatRefOf(source, key);

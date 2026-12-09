@@ -36,7 +36,13 @@
             "id": "msg:telegram|telegram:4400000001/7"
           },
           "ref": "chat:telegram|4400000001",
-          "unread": 0
+          "unread": 0,
+          "signals": {
+            "readReceipts": false
+          },
+          "takes": {
+            "readReceipts": false
+          }
         },
         {
           "last": {
@@ -48,7 +54,13 @@
             "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3"
           },
           "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
-          "unread": 1
+          "unread": 1,
+          "signals": {
+            "readReceipts": false
+          },
+          "takes": {
+            "readReceipts": true
+          }
         }
       ],
       "name": "Ben",
@@ -65,7 +77,14 @@
       "ref": null,
       "source": "telegram",
       "unread": 1,
-      "unreadFrom": "network"
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": false
+      },
+      "open": null
     },
     {
       "draft": null,
@@ -105,7 +124,17 @@
       "ref": "chat:whatsapp|120360000000000001@g.us",
       "source": "whatsapp",
       "unread": 0,
-      "unreadFrom": "network"
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": {
+        "label": "Open WhatsApp",
+        "url": "whatsapp://"
+      }
     }
   ],
   "earlier": null,
@@ -147,5 +176,5 @@
     "translateInto": "en"
   },
   "unreadChats": 1,
-  "version": "v_ebed22fffadb"
+  "version": "v_6cd07903ed4c"
 }

@@ -28,10 +28,16 @@ import { whatsappExportDoor } from "./whatsapp-export";
 const network = networkNamed("whatsapp");
 
 export const whatsappSource: Descriptor = {
+  appOpenUrl: network.appOpenUrl,
   bridge: network,
   capturesOnItsOwn: true,
   chatDays: 7,
   chatLinkOf: whatsappLinkOf,
+  // A 1:1 on a phone JID opens its thread; an `@lid` or a group, the app (a group's link is an invite).
+  chatOpenOf: ({ chat }) => {
+    const phone = phoneOf(chat);
+    return phone ? `whatsapp://send?phone=${phone.slice(1)}` : undefined;
+  },
   exports: whatsappExportDoor,
   group: isWhatsappGroup,
   // A 1:1 chat's handle: its phone, else its `@lid` (read as its phone where the bridge knows it).

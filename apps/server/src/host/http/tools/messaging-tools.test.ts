@@ -12,6 +12,7 @@ import { CHAT_SEARCH, indexChatsOnce } from "../../../memory/chat-search-index";
 import { type Deletions, NO_DELETIONS } from "../../../memory/deletions";
 import { chatRefOf } from "../../../memory/refs";
 import type { ChatTakes, SendPath } from "../../../sources/contract";
+import { whatsappSource } from "../../../sources/whatsapp-source";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { fakeMessaging, fakePeople } from "../../../test-data/messaging-fake";
 import type { ChatReadDeps, MessagingSource } from "../../chat-fold";
@@ -42,10 +43,25 @@ let deletions: Deletions;
 let cards: ReturnType<ChatReadDeps["cards"]>;
 
 const deps: ChatReadDeps = {
-  cards: () => cards,
+  cards: () =>
+    [
+      {
+        draft: { channel: "whatsapp", chat: BEN, text: "Dinner on friday?" },
+        id: "dec_00000000000c",
+        send: {
+          at: "2026-12-09T09:11:00.000Z",
+          eventId: id("1"),
+          kind: "sent",
+        },
+        state: "answered",
+      },
+      ...cards,
+    ] as unknown as ReturnType<ChatReadDeps["cards"]>,
   chatPictures: () => ({}),
   decisionsStamp: () => "d0",
   deletions: () => deletions,
+  fileTexts: () =>
+    new Map([[`${id("0")}#1`, { text: "On arrive dans 10 minutes" }]]),
   now: () => new Date("2026-12-09T12:00:00.000Z"),
   people: () =>
     Promise.resolve(
@@ -180,8 +196,28 @@ beforeEach(() => {
     sticker: { alt: "😊", animated: true, format: "lottie" },
     text: "",
   });
+  // A voice note Life heard: the page's `voice` (his "Dinner on friday?" is the card's send, its `sentByCard`).
+  wa.add(BEN, {
+    at: "2026-12-09T09:05:00.000Z",
+    files: [
+      {
+        kind: "voice",
+        mime: "audio/ogg",
+        path: "/made/up/note.opus",
+        present: true,
+        ref: `${id("0")}#1`,
+      },
+    ],
+    id: id("0"),
+    kind: "voice",
+    sender: "+33600000001",
+    senderName: "Ben",
+    text: "",
+  });
   sources = [
     {
+      appOpenUrl: whatsappSource.appOpenUrl,
+      chatOpenOf: whatsappSource.chatOpenOf,
       label: "WhatsApp",
       messaging: {
         ...wa.reads,
@@ -197,9 +233,20 @@ beforeEach(() => {
             : [],
       },
       name: "whatsapp",
+      send: { takes: () => TAKES } as unknown as SendPath,
     },
   ];
 });
+const TAKES: ChatTakes = {
+  edit: { maxAgeS: 900 },
+  file: true,
+  mentions: false,
+  reaction: true,
+  readReceipts: true,
+  reply: true,
+  typing: true,
+  unsend: { maxAgeS: 172_800 },
+};
 afterEach(() => {
   for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, OWNER_CHANGES, CHAT_SEARCH]) {
     rmSync(f, { force: true });
@@ -736,6 +783,7 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
     notSent: null,
     onMessage: id("2"),
     remainderOf: null,
+    translations: null,
   });
   expectWire("read_chat_page_draft", steadyTokens(page));
 });
@@ -853,6 +901,14 @@ test("read_quick_suggestions answers a chat's suggestions, or its notification's
   const pushed = await answerOf("read_quick_suggestions", { pushId });
   expect(pushed.recent).toHaveLength(3);
   expectWire("read_quick_suggestions_ready", steadyTokens(pushed));
+  // The list shows Life's suggestion as the chat's draft while no card holds it and its message is still the newest.
+  const listed = await answerOf("read_chat_list", {});
+  expect(listed.chats[0].draft).toEqual({
+    by: "suggestion",
+    decision: null,
+    preview: "Parfait à 8h alors",
+  });
+  expectWire("read_chat_list_suggestion", listed);
   expectWire(
     "read_quick_suggestions_gone",
     await answerOf("read_quick_suggestions", { pushId: "p_unknown" })
@@ -867,6 +923,7 @@ test("read_quick_suggestions answers a chat's suggestions, or its notification's
   expect((await answerOf("read_quick_suggestions", { pushId })).state).toBe(
     "gone"
   );
+  expect((await answerOf("read_chat_list", {})).chats[0].draft).toBeNull();
   reply = { needed: false };
   expectWire(
     "read_quick_suggestions_none",

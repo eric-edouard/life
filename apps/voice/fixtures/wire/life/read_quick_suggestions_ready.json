@@ -30,8 +30,10 @@
       "reactions": [],
       "replyTo": null,
       "sender": null,
+      "sentByCard": "dec_00000000000c",
       "sticker": null,
-      "text": "Dinner on friday?"
+      "text": "Dinner on friday?",
+      "voice": null
     },
     {
       "at": "2026-12-09T09:12:00.000Z",
@@ -69,8 +71,10 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": null,
-      "text": "See you at dinner at 8"
+      "text": "See you at dinner at 8",
+      "voice": null
     },
     {
       "at": "2026-12-09T09:13:00.000Z",
@@ -94,13 +98,15 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": {
         "alt": "😊",
         "animated": true,
         "format": "lottie",
         "token": "cf_token"
       },
-      "text": ""
+      "text": "",
+      "voice": null
     }
   ]
 }

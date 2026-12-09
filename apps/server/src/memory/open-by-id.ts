@@ -1,4 +1,5 @@
 import { redact } from "../core/redact";
+import type { Descriptor } from "../sources/contract";
 import { findRef, type Hit, readsOnce } from "./find-refs";
 import { episodeLine } from "./index-rows";
 import { readMatterThread } from "./matters/matter-thread";
@@ -6,8 +7,9 @@ import { readPaymentSlip } from "./payment-slip";
 import { paymentsOf } from "./payments-read";
 import { OWNER } from "./read-truth";
 import { WITHIN_REFUSED, type Within } from "./recording-cut";
-import { parseRef } from "./refs";
-import { asData, fetchOf } from "./words";
+import { parseRef, type Ref } from "./refs";
+import { readySources, type Tables, tables } from "./sources";
+import { asData, chatsOf, fetchOf } from "./words";
 
 /**
  * `fetch`'s one entry, over the one ref grammar (`parseRef`): a malformed ref says why; a person's read part opens by
@@ -46,6 +48,9 @@ export async function openById(
   if (ref.kind === "person" && ref.read.subject.startsWith("person:")) {
     const { subject, ...o } = ref.read;
     return readPerson(subject.slice("person:".length), { ...o, byId: true });
+  }
+  if (ref.kind === "chat") {
+    return await chatOpenedOf(ref);
   }
   if (ref.kind === "matter" && ref.thread) {
     return readMatterThread(ref.thread.matter, ref.thread.before);
@@ -124,4 +129,38 @@ function shownOf(
     default:
       return hit satisfies never;
   }
+}
+
+/**
+ * A chat ref (`chat:<source>|<chat>`, a `life:` link in Life's own words) as agents read chats: its name and source,
+ * then `read_chats`' own answer for it (`chatsOf`: redacted, its newest page). Never a Messaging read (no reactions,
+ * receipts or file tokens): his app opens a chat with `read_chat_page`. "No such chat" when no source on holds it.
+ */
+export async function chatOpenedOf(
+  ref: Extract<Ref, { kind: "chat" }>,
+  sources: () => Pick<
+    Descriptor,
+    "label" | "messaging" | "name"
+  >[] = readySources,
+  chats: () => Partial<Tables["CHATS"]> = () => tables().CHATS
+) {
+  const source = sources().find((s) => s.name === ref.source);
+  const table = chats()[ref.source as keyof Tables["CHATS"]];
+  const m = source?.messaging;
+  const key = m?.readChatKeyOf()(ref.chat) ?? ref.chat;
+  const summary = m
+    ?.chatList(new Date(), undefined, { chats: [key] })
+    .find((c) => c.chat === key);
+  if (!(source && table && summary)) {
+    return asData([`(No such chat: ${ref.id})`]);
+  }
+  // `read_chats`' own lines, under its heading's place: the chat's name first.
+  const read = String(
+    (await chatsOf({ chat: key }, { [ref.source]: table })) ?? ""
+  );
+  const name = summary.name ?? (summary.members.join(", ") || key);
+  return asData([
+    `Chat "${name}" on ${source.label} (${ref.id})`,
+    ...read.split("\n").slice(2),
+  ]);
 }

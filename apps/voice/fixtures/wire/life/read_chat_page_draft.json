@@ -18,10 +18,18 @@
       "notify": null,
       "person": "person:ben"
     },
+    "open": {
+      "label": "Open in WhatsApp",
+      "url": "whatsapp://send?phone=33600000001"
+    },
     "picture": {
       "id": "p_ben"
     },
     "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+    "signals": {
+      "readReceipts": false,
+      "typing": false
+    },
     "takes": {
       "edit": false,
       "file": true,
@@ -39,7 +47,8 @@
     "decision": "dec_000000000001",
     "notSent": null,
     "onMessage": "whatsapp:33600000001@s.whatsapp.net/2",
-    "remainderOf": null
+    "remainderOf": null,
+    "translations": null
   },
   "earlier": null,
   "isStart": true,
@@ -67,13 +76,15 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": {
         "alt": "😊",
         "animated": true,
         "format": "lottie",
         "token": "cf_token"
       },
-      "text": ""
+      "text": "",
+      "voice": null
     },
     {
       "at": "2026-12-09T09:12:00.000Z",
@@ -111,8 +122,10 @@
         },
         "ref": "person:ben"
       },
+      "sentByCard": null,
       "sticker": null,
-      "text": "See you at dinner at 8"
+      "text": "See you at dinner at 8",
+      "voice": null
     },
     {
       "at": "2026-12-09T09:10:00.000Z",
@@ -130,8 +143,48 @@
       "reactions": [],
       "replyTo": null,
       "sender": null,
+      "sentByCard": "dec_00000000000c",
       "sticker": null,
-      "text": "Dinner on friday?"
+      "text": "Dinner on friday?",
+      "voice": null
+    },
+    {
+      "at": "2026-12-09T09:05:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [
+        {
+          "kind": "voice",
+          "mime": "audio/ogg",
+          "present": true,
+          "token": "cf_token"
+        }
+      ],
+      "fromMe": false,
+      "hidden": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/0",
+      "kind": "voice",
+      "link": null,
+      "reactions": [],
+      "replyTo": null,
+      "sender": {
+        "name": "Ben",
+        "picture": {
+          "id": "p_ben"
+        },
+        "ref": "person:ben"
+      },
+      "sentByCard": null,
+      "sticker": null,
+      "text": "",
+      "voice": {
+        "durationMs": null,
+        "state": "ready",
+        "transcript": "On arrive dans 10 minutes"
+      }
     }
   ],
   "readThrough": {

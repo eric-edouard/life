@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, HOUR, MIN, SECOND } from "../core/clock";
+import type { Push } from "../core/push";
 import { register, setWait } from "../desk/assignments/assignment-writes";
 import { queue } from "../desk/store/desk-writes";
 import { ahead, on, setup } from "../desk/test-support/test-desk";
@@ -30,7 +31,12 @@ import {
   styleDigestOf,
 } from "../memory/communication-style-read";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
-import { cutOf, type Deletions, NO_DELETIONS } from "../memory/deletions";
+import {
+  cutOf,
+  type Deletions,
+  messageRefOf,
+  NO_DELETIONS,
+} from "../memory/deletions";
 import { chatKeyOf } from "../memory/draft-contest";
 import { appendMatterEvent } from "../memory/matters/matter-events";
 import { MATTER_INDEX } from "../memory/matters/matter-index";
@@ -38,6 +44,7 @@ import { MATTER_LOG } from "../memory/memory-files";
 import { readPeople } from "../memory/who";
 import type { Matter } from "../records/matter-version";
 import type { SourceEvent } from "../records/source";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import { chatMessage, fakeMessaging } from "../test-data/messaging-fake";
 import { seedMatters } from "../test-data/test-matters";
 import {
@@ -54,6 +61,7 @@ import {
   type SuggestionDeps,
   suggestionDepsNow,
   suggestionNeedOf,
+  suggestionPushIdOf,
   suggestionsFor,
 } from "./quick-suggestions";
 import {
@@ -311,12 +319,15 @@ interface Timer {
 /** Lets the promise chains a fired timer starts settle. */
 const flush = () => Bun.sleep(5);
 
+let pushFiles = 0;
 const syncDeps = (more: Partial<SuggestionSyncDeps> = {}) => {
+  pushFiles += 1;
   const timers: Timer[] = [];
-  const made: string[] = [];
+  const pushed: Push[] = [];
   let onDecisions: () => void = () => undefined;
   const d: SuggestionSyncDeps = {
     ...deps(),
+    isBadMoment: () => Promise.resolve(false),
     later: (ms, fn) => {
       const t = { fn, ms, stopped: false };
       timers.push(t);
@@ -324,15 +335,15 @@ const syncDeps = (more: Partial<SuggestionSyncDeps> = {}) => {
         t.stopped = true;
       };
     },
-    made: (a) => {
-      made.push(a.chat.ref);
-      return Promise.resolve();
-    },
     onDecisions: (fn) => {
       onDecisions = fn;
       return () => undefined;
     },
-    pushes: join(dir, "pushes.json"),
+    push: (p) => {
+      pushed.push(p);
+      return Promise.resolve(true);
+    },
+    pushes: join(dir, `pushes-${pushFiles}.json`),
     settleMs: () => 60 * SECOND,
     watched: () => Promise.resolve(false),
     wokenSince: () => false,
@@ -345,7 +356,10 @@ const syncDeps = (more: Partial<SuggestionSyncDeps> = {}) => {
     }
     await flush();
   };
-  return { d, decisions: () => onDecisions(), fire, made, timers };
+  /** The chats a suggestion push was recorded for. */
+  const made = () =>
+    Object.values(readSuggestionPushes(d.pushes)).map((p) => p.chat);
+  return { d, decisions: () => onDecisions(), fire, made, pushed, timers };
 };
 
 test("suggestions-only-when-needed: an arrival waits past any agent's wake, once per burst, never for a watched or woken chat", async () => {
@@ -361,7 +375,7 @@ test("suggestions-only-when-needed: an arrival waits past any agent's wake, once
     s.timers.filter((t) => t.ms === 75 * SECOND && !t.stopped)
   ).toHaveLength(1);
   await s.fire(75 * SECOND);
-  expect(s.made).toEqual([REF]);
+  expect(s.made()).toEqual([REF]);
   q.stop();
 
   const watched = syncDeps({ watched: () => Promise.resolve(true) });
@@ -373,7 +387,7 @@ test("suggestions-only-when-needed: an arrival waits past any agent's wake, once
   startQuickSuggestions(woken.d).arrived([REF]);
   await flush();
   await woken.fire(75 * SECOND);
-  expect(woken.made).toEqual([]);
+  expect(woken.made()).toEqual([]);
 });
 
 test("fresh-draft-after-block: his typed card's block suggests at once, an agent's after its redraft time", async () => {
@@ -384,7 +398,9 @@ test("fresh-draft-after-block: his typed card's block suggests at once, an agent
   const s = syncDeps({ cards: () => cards });
   startQuickSuggestions(s.d);
   s.decisions();
-  expect(s.timers.filter((t) => t.ms !== 60 * 60 * 1000)).toHaveLength(0);
+  expect(
+    s.timers.filter((t) => t.ms !== 60 * 60 * 1000 && t.ms !== 5 * MIN)
+  ).toHaveLength(0);
 
   cards.push(
     card({
@@ -395,12 +411,114 @@ test("fresh-draft-after-block: his typed card's block suggests at once, an agent
   );
   s.decisions();
   await s.fire(0);
-  expect(s.made).toEqual([REF]);
+  expect(s.made()).toEqual([REF]);
 
   cards.push(card({ id: "q_agent", notSent: blockedAt(ago(0)) as never }));
   s.decisions();
   s.decisions();
   expect(s.timers.filter((t) => t.ms === 2 * MIN)).toHaveLength(1);
+});
+
+const PUSH_M2 = suggestionPushIdOf(REF, messageRefOf("whatsapp", "m2"));
+const readyPush = (level: "active" | "passive") => ({
+  kind: "chat.suggestions_ready" as const,
+  level,
+  pushId: PUSH_M2,
+});
+const newer = (fromMe: boolean) =>
+  chatWith({
+    messages: [
+      chatMessage({ at: ago(0), fromMe, id: "m3", text: "Still on?" }),
+      ...chatWith().messages,
+    ],
+  });
+
+test("suggestions-only-when-needed: an arrival's suggestion pushes once, passive for a quiet chat; none when no reply is needed", async () => {
+  const s = syncDeps();
+  startQuickSuggestions(s.d).arrived([REF]);
+  await flush();
+  await s.fire(75 * SECOND);
+  expect(s.pushed).toEqual([readyPush("active")]);
+
+  chat = chatWith({ notify: "quiet" });
+  const quiet = syncDeps({ dir: join(dir, "sug-q-") });
+  startQuickSuggestions(quiet.d).arrived([REF]);
+  await flush();
+  await quiet.fire(75 * SECOND);
+  expect(quiet.pushed).toEqual([readyPush("passive")]);
+
+  reply = { needed: false, suggestions: [] };
+  const none = syncDeps({ dir: join(dir, "sug-n-") });
+  startQuickSuggestions(none.d).arrived([REF]);
+  await flush();
+  await none.fire(75 * SECOND);
+  expect(none.pushed).toEqual([]);
+});
+
+test("suggestions-only-when-needed: made in a bad moment it pushes nothing, then once when the moment ends; one whose chat moved never", async () => {
+  let isBad = true;
+  const s = syncDeps({ isBadMoment: () => Promise.resolve(isBad) });
+  startQuickSuggestions(s.d).arrived([REF]);
+  await flush();
+  await s.fire(75 * SECOND);
+  expect(s.pushed).toEqual([]);
+  expect(readSuggestionPushes(s.d.pushes)[PUSH_M2]?.held).toBe(true);
+  await s.fire(5 * MIN);
+  expect(s.pushed).toEqual([]);
+  isBad = false;
+  await s.fire(5 * MIN);
+  expect(s.pushed).toEqual([readyPush("active")]);
+  expect(readSuggestionPushes(s.d.pushes)[PUSH_M2]?.held).toBeUndefined();
+  await s.fire(5 * MIN);
+  expect(s.pushed).toHaveLength(1);
+
+  isBad = true;
+  const moved = syncDeps({
+    dir: join(dir, "sug-m-"),
+    isBadMoment: () => Promise.resolve(isBad),
+  });
+  startQuickSuggestions(moved.d).arrived([REF]);
+  await flush();
+  await moved.fire(75 * SECOND);
+  chat = newer(true);
+  isBad = false;
+  await moved.fire(5 * MIN);
+  expect(moved.pushed).toEqual([]);
+  expect(readSuggestionPushes(moved.d.pushes)).toEqual({});
+});
+
+// stale-suggestion-push-removed: "Draft for Mai is ready" leaves his lock screen once the chat moves past it.
+test("stale-suggestion-push-removed: a newer message, or his own reply, takes the shown push back once; no newer message, nothing", async () => {
+  for (const fromMe of [false, true]) {
+    chat = chatWith();
+    const s = syncDeps({
+      dir: join(dir, "sug-r-"),
+    });
+    const q = startQuickSuggestions(s.d);
+    q.arrived([REF]);
+    // biome-ignore lint/performance/noAwaitInLoops: his reply and theirs, one after the other
+    await flush();
+    await s.fire(75 * SECOND);
+    q.arrived([REF]);
+    await flush();
+    expect(s.pushed).toEqual([readyPush("active")]);
+    chat = newer(fromMe);
+    q.arrived([REF]);
+    await flush();
+    q.arrived([REF]);
+    await flush();
+    expect(s.pushed.slice(1)).toEqual([
+      { kind: "decisions.removed", removed: [PUSH_M2] },
+    ]);
+    // The phone decodes it as it does a card's removal: the same payload, a suggestion's pushId in it.
+    expectWire("push_decisions_removed_suggestion", {
+      ...s.pushed[1],
+      // A pushId is keyed per Mac: steady in the fixture.
+      removed: ["0123456789abcdef"],
+    });
+    expect(readSuggestionPushes(s.d.pushes)).toEqual({});
+    q.stop();
+  }
 });
 
 test("suggestions-only-when-needed: the sweep drops what is past 14 days; two pushes written at once both land", async () => {
