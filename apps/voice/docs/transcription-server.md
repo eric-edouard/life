@@ -34,8 +34,9 @@ runs.
   instant of speech. A map never moves after admission; a span placed again more than 1 s off under a job's pages is
   logged (`job.span_moved`). An older part's map was copied once from the conversations that cited it (migration
   `rebuild`).
-- `GET /sources/{sourceId}/blocks` answers the pages the server holds (every job's, any state, and every open
-  fragment's), so the phone sends around them, and `handedOver`, whether the cutover happened.
+- `GET /sources/{sourceId}/blocks?from=<page>` answers the pages the server holds (every job's, any state, and every
+  open fragment's) whose last page is at or after `from` (omitted: all), so the phone sends around them, and
+  `handedOver`, whether the cutover happened.
 - The provider's raw result and a parsed transcript (words with times on the uploaded audio's timeline, speaker
   labels, confidence, and turns split on speaker change). The raw result stays so transcripts can be re-parsed later.
 - `turns`: one row per transcript turn in capture time (`start_at`, `end_at`, speaker label, text, language, its words

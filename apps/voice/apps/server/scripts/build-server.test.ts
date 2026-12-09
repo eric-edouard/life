@@ -108,6 +108,7 @@ test("the host binary compiles for Windows, its VAD worker and runtime inside", 
     for (const name of [
       "vad-worker",
       "voice-map-worker",
+      "archive-copy-worker",
       "ort-wasm-simd-threaded.wasm",
       "silero-vad-v6.0-16k",
     ]) {
