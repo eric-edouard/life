@@ -478,7 +478,8 @@ export function createIssuer(
     const { key, pub } = await signingKey();
     const at = Math.floor(now() / 1000);
     // Re-read at every exchange and refresh: the stored client alone holds the claim, so its removal ends it.
-    const isPhone = !agent && (read().clients[client]?.phoneIds?.length ?? 0) > 0;
+    const isPhone =
+      !agent && (read().clients[client]?.phoneIds?.length ?? 0) > 0;
     const access = await new SignJWT({
       ...(agent ? { agent } : {}),
       ...(isPhone ? { phone: true } : {}),

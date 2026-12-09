@@ -80,7 +80,9 @@ const checks: Record<string, () => void> = {
     // system's bar hidden; hidden on the keyboard's own notice (or the field focused with none); the pill slides.
     const rootView = app("Root/RootView");
     expect(rootView).toContain("CompactTabsSlot()");
-    expect(rootView).toContain(".overlay(alignment: .bottom) { CompactTabs() }");
+    expect(rootView).toContain(
+      ".overlay(alignment: .bottom) { CompactTabs() }"
+    );
     expect(rootView).toContain("isFieldFocused: isFocusedWithoutKeyboard");
     expect(rootView).toContain("UIResponder.keyboardWillShowNotification");
     expect(rootView).toContain("!isTabSidebar && sideBar == nil");
@@ -167,6 +169,16 @@ const checks: Record<string, () => void> = {
     expect(components).toContain("function specimen(item)");
     expect(components).not.toContain("variants.map");
   },
+  "full-conversation-both": () => {
+    // The card's head opens the chat page; the page's open link and a message's menu open the real app.
+    expect(phone("LifeUI/DraftBlock.swift")).toContain(
+      'Button("See full chat"'
+    );
+    expect(app("DesignSystem/MessagingComponents")).toContain(
+      "ChatOpenLink(open: open)"
+    );
+    expect(app("Messaging/ChatPage")).toContain("ChatOpenLink.opens(open)");
+  },
   "full-screen-matter-and-ask": () => {
     const ask = askScreen();
     expect(ask).toContain("MatterBreadcrumbLink(");
@@ -250,12 +262,6 @@ const checks: Record<string, () => void> = {
     expect(read(".claude/skills/life-design/SKILL.md")).toContain(
       "follow-ups only under latest answer; no rotating empty-field suggestions"
     );
-  },
-  "full-conversation-both": () => {
-    // The card's head opens the chat page; the page's open link and a message's menu open the real app.
-    expect(phone("LifeUI/DraftBlock.swift")).toContain('Button("See full chat"');
-    expect(app("DesignSystem/MessagingComponents")).toContain("ChatOpenLink(open: open)");
-    expect(app("Messaging/ChatPage")).toContain("ChatOpenLink.opens(open)");
   },
   "messaging-full-history": () => {
     // The chat page: its whole history, paged, opening on the newest; the chat strip stays bounded.
