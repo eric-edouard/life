@@ -7,8 +7,8 @@ public struct Integration: Decodable, Identifiable, Sendable {
   public let backfill: String?
   /// On a messaging integration: whether its bridge holds an active linked session (for WhatsApp, optional sending).
   public let bridgeLinked: Bool?
-  /// "ai", "voice", "sources", "messaging" or "phone": the group setup's steps walk.
-  public let group: String
+  /// The group setup's steps walk.
+  public let group: Group
   /// What it holds, as one line: "48,000 messages since 2014".
   public let holds: String?
   /// The ranges it offers to read his history from, when it offers any.
@@ -51,6 +51,16 @@ public struct Integration: Decodable, Identifiable, Sendable {
   /// Whether its Full Disk Access requirement is still missing.
   public var isMissingFullDiskAccess: Bool { fullDiskAccessRequirement?.done == false }
 
+  /// What it is for, as the gateway groups it (`Integration["group"]` in `integrations.ts`). No unknown case: the app
+  /// and the server ship in one bundle. A group it doesn't know would empty the whole list (`Status.read` answers nil),
+  /// so the shared fixture carries every group of the server's union and LifeAppWireTests decode each one.
+  public enum Group: String, Decodable, Sendable {
+    case ai
+    case voice
+    case sources
+    case messaging
+  }
+
   /// Where an integration stands, as the gateway names it: off, waiting on him, connecting, working or broken.
   public enum State: String, Decodable, Sendable {
     case off
@@ -64,6 +74,12 @@ public struct Integration: Decodable, Identifiable, Sendable {
   public struct HowFarBack: Decodable, Sendable {
     public let choices: [Choice]
     public let picked: String?
+
+    /// The range "How far back" shows chosen: the one he tapped (`far`), else Life's pick, else the first; nil when
+    /// there is none.
+    public func choice(for far: String?) -> Choice? {
+      choices.first { $0.from == far } ?? choices.first { $0.pick == true } ?? choices.first
+    }
 
     /// One range: its day, what it would cost in time and tokens, whether it is Life's pick, and its own words.
     public struct Choice: Decodable, Identifiable, Sendable {

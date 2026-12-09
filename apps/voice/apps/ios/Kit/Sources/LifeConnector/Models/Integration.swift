@@ -6,7 +6,7 @@ import Wire
 public struct Integration: Decodable, Sendable, Equatable, Identifiable {
     /// What it is for, as Life groups it.
     public enum Group: String, UnknownTolerant, Sendable {
-        case ai, voice, sources, messaging, phone
+        case ai, voice, sources, messaging
         case unknown
     }
 

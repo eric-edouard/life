@@ -153,7 +153,8 @@ const macSteps: Record<string, string[]> = {
     ".build/kit",
     "--quiet",
   ],
-  // What Life.app decodes (`LifeAppWire`), against the fixtures the server's tests write; after the build, so Sparkle is there.
+  // Every test target of Life.app: what it decodes (`LifeAppWire`, against the fixtures the server's tests write) and its
+  // rules (`LifeAppCore`); after the build, so Sparkle is there.
   "swift test life": [
     "swift",
     "test",
