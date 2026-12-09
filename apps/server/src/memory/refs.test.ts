@@ -255,4 +255,9 @@ test("shownCardOf: a chat draft's recipient reads as a name or a grouped number;
     card({ chat: "!stable:life.local", to: "Riverside Stables (WA)" })
   ).toBe("Riverside Stables");
   expect(card({ to: "ana@example.org" })).toBe("ana@example.org");
+  // A local number has no country code to guess, and a real name keeps its own parentheses.
+  expect(card({ chat: "!a:life.local", to: "0812345678" })).toBe("0812345678");
+  expect(card({ chat: "!b:life.local", to: "Book club (line)" })).toBe(
+    "Book club (line)"
+  );
 });
