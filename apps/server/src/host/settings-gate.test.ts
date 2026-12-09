@@ -14,6 +14,7 @@ import { voiceServer } from "../test-data/store-fixtures";
 import { changeSetting, readSettingsView } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 afterEach(() => {
   writeSettings(SETTINGS, BEFORE);
   rereadSettings();
@@ -257,7 +258,7 @@ test("photos-source-sets-describe-photos-in-verb: adding Photos starts its descr
     { by: "tap" }
   );
   const from = readSettings().describePhotos?.from;
-  expect(from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(from).toMatch(DAY);
   expect(lastChange()?.ref).toBe("describePhotos.from");
   // Taken off and on again: the day already set stays.
   await set("sources", before);
