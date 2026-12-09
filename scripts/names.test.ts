@@ -80,9 +80,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/desk/t3/t3-thread.ts": {
     "async:readT3ThreadOf": 1,
   },
-  "apps/server/src/desk/wakes/matter-net.ts": {
-    "async:matterEndsOf": 1,
-  },
   "apps/server/src/events/ended-calls.ts": {
     "async:heardCallsOf": 1,
   },

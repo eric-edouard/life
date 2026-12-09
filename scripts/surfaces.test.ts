@@ -73,9 +73,9 @@ const CAPS: Record<string, number> = {
   "apps/server/src/memory/decisions/fix-decisions.ts -> apps/server/src/sources/matrix-login": 1,
   "apps/server/src/memory/decisions/fix-decisions.ts -> apps/server/src/sources/remembered-sign-in": 1,
   "apps/server/src/memory/details.ts -> apps/server/src/sources/contacts": 1,
-  "apps/server/src/memory/draft-send.ts -> apps/server/src/sources/chat-takes": 1,
-  "apps/server/src/memory/draft-send.ts -> apps/server/src/sources/gmail": 1,
-  "apps/server/src/memory/draft-send.ts -> apps/server/src/sources/mail-lookup": 1,
+  "apps/server/src/memory/draft-ask.ts -> apps/server/src/sources/chat-takes": 1,
+  "apps/server/src/memory/draft-ask.ts -> apps/server/src/sources/gmail": 1,
+  "apps/server/src/memory/draft-ask.ts -> apps/server/src/sources/mail-lookup": 1,
   "apps/server/src/memory/draft.ts -> apps/server/src/sources/matrix-content": 1,
   "apps/server/src/memory/find-refs.ts -> apps/server/src/sources/assistants": 1,
   "apps/server/src/memory/hand-edit.ts -> apps/server/src/sources/matrix-content": 1,
@@ -99,7 +99,7 @@ const CAPS: Record<string, number> = {
   "apps/server/src/memory/screen-blocks.ts -> apps/server/src/sources/screen": 1,
   "apps/server/src/memory/units.ts -> apps/server/src/sources/mail-lookup": 1,
   "apps/server/src/memory/who.ts -> apps/server/src/sources/contacts": 1,
-  "apps/server/src/memory/who.ts -> apps/server/src/sources/whatsapp": 1,
+  "apps/server/src/memory/who.ts -> apps/server/src/sources/whatsapp-lids": 1,
   "apps/server/src/memory/words.ts -> apps/server/src/sources/assistants": 1,
   "apps/voice/apps/ios/Life/DesignSystem/CompactTabBar.swift:LifeStore": 1,
   "apps/voice/apps/ios/Life/DesignSystem/DictationField.swift:import ServerAPI": 1,
@@ -129,6 +129,11 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
     layer: "desk",
     reason:
       "Runtime transcript parsing currently serves the desk; ownership move belongs to the host/core seam batch.",
+  },
+  "apps/server/src/core/setting-editor": {
+    layer: "core",
+    reason:
+      "The setting editor's value rules are read only by core setting definitions, which every layer uses.",
   },
   "apps/server/src/core/web-fetch": {
     layer: "desk",

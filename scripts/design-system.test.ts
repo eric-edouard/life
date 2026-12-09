@@ -110,6 +110,9 @@ const CAPS: Record<string, Record<string, number>> = {
   "Messaging/ChatPage.swift": {
     sleep: 2,
   },
+  "NotificationService/NotificationService.swift": {
+    sleep: 1,
+  },
   "Onboarding/DevPairBody.swift": {
     blockRadius: 1,
   },
