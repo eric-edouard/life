@@ -25,7 +25,7 @@ final class PlaybackStore {
     /// of a second behind the player's clock), so words lit along the audio light as they are heard.
     var heardPosition: Double { max(position - AVAudioSession.sharedInstance().outputLatency, seekStart) }
 
-    /// How fast it plays (1, 1.5 or 2), kept across pause, resume and seek; back to 1 once stopped.
+    /// How fast it plays (1, 1.5 or 2), kept across pause, resume and seek; back to 1 once stopped or another plays.
     private(set) var rate: Float = 1
 
     /// Where a seek begins: the player reports its time before the seek lands, and the position never shows less.
@@ -158,6 +158,8 @@ final class PlaybackStore {
         itemEnd = NotificationCenter.default.addObserver(
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.end() } }
+        // Another recording starts at 1: a note's speed (`setRate`) holds for that note only, while a seek in it keeps it.
+        if id == nil || id != playingID { setRate(1) }
         player.replaceCurrentItem(with: item)
         playingID = id
         if start > 0 { seek(to: start) } else { (position, seekStart) = (0, 0) }
@@ -174,7 +176,7 @@ final class PlaybackStore {
             to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
-    /// Plays at `rate` now and on every resume or seek after, until stopped.
+    /// Plays at `rate` now and on every resume or seek after, until stopped or another recording plays.
     func setRate(_ rate: Float) {
         self.rate = rate
         player.defaultRate = rate
