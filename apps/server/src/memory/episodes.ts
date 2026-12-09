@@ -350,8 +350,9 @@ export async function episodes(evidence: Evidence) {
     let heard: Built[] | undefined;
     let before = lines.filter((m) => m.day === day);
     while (unread(units, verdicts, rereads)) {
-      // Who they are today, as the units and the directory show them.
-      const earlier = earlierFor(day, lines, corrections).map((m) =>
+      // Who they are today, as the units and the directory show them; his corrections as they stand now, so a hide or
+      // deletion recorded while an earlier day or part was read is not shown standing (cached: `readCorrections`).
+      const earlier = earlierFor(day, lines, readCorrections()).map((m) =>
         episodeNow(m, refOf)
       );
       // New: not judged on its current content by this prompt (or reread since); the rest go as stubs.

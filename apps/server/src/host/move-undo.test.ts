@@ -11,7 +11,10 @@ import {
   isStoreBack,
   recordMatterControl,
 } from "../memory/matters/matter-controls";
-import { projectMatterLog } from "../memory/matters/matter-events";
+import {
+  projectMatterLog,
+  readMatterLog,
+} from "../memory/matters/matter-events";
 import { oneMatter } from "../memory/matters/matter-list";
 import { findMatter } from "../memory/matters/matter-store";
 import { moveEndToUndoOf } from "../memory/matters/move-ended";
@@ -34,7 +37,7 @@ import * as backend from "../todo-list/backend";
 import { undoAnswer } from "./answer-undo";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as todo from "./change-todo-item";
-import { endByHisWord } from "./correct-matter";
+import { endByHisWord, recordHisCorrection } from "./correct-matter";
 import { readThread } from "./life-thread";
 
 // Regression undo-step-done (7 Dec 2026): he marked a step done on its your move card and asked for an Undo; `undo` on a
@@ -506,4 +509,24 @@ test("undo-step-done: a deletion while his tap ran, after its words were read, h
       ref: REF,
     })
   );
+});
+
+// Regression step-ending-written-same-minute: his `outdated` said in words (no tap) ends its step in the log at once, as his.
+test("step-ending-written-same-minute: his outdated on an open matter's observation writes the owner's step_ended to the log", async () => {
+  await recordHisCorrection({
+    kind: "outdated",
+    observations: [OBS],
+    outcome: "dropped",
+  });
+  expect(readMatterLog(MATTER_LOG).at(-1)).toMatchObject({
+    by: "owner",
+    ending: "dropped",
+    kind: "step_ended",
+    matterId: M,
+  });
+  expect(
+    projectMatterLog(NO_DELETIONS, undefined, MATTER_LOG)
+      .matters.find((m) => m.id === M)
+      ?.steps.find((s) => s.refs[0]?.ref === OBS)
+  ).toMatchObject({ endedBy: "owner", ending: "dropped" });
 });
