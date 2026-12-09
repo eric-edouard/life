@@ -5,6 +5,7 @@
 # says "phone-urgent"), the push relay (fly). Each target keeps the last sha it released and the last that failed: a
 # failed sha is never retried and mails him once. Skipped on battery under 20 %, under heavy load, or beside a release.
 source ~/.zshrc >/dev/null 2>&1; unset GITHUB_TOKEN GH_TOKEN
+source ${0:A:h}/release-targets.zsh
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p $ST
 LOG=$ST/release.log; LABEL=com.ericedouard.life-release
@@ -50,18 +51,13 @@ wait_for() { print -r -- "$(date '+%F %T') $*" >$ST/waiting; exit 0 }
 cd $REPO && git fetch -q origin || wait_for "fetch failed"
 HEAD=$(git rev-parse origin/main)
 
-# The targets whose files changed since their last release; a target with nothing to do moves to HEAD silently.
-files() { git diff --name-only $1 $HEAD }
-touches() { case $1 in
-  phone) files $2 | grep -q '^apps/voice/apps/ios/' ;;
-  # What the relay's image holds: the root .dockerignore's allowlist.
-  relay) files $2 | grep -qE '^apps/voice/apps/server/(push-relay/|src/(push-relay|apns-request)\.ts)|^apps/server/src/core/(clock|push)\.ts|^apps/voice/apps/ios/project\.yml' ;;
-  mac) files $2 | grep -qvE '^(docs/|tools/|\.github/|\.claude/|apps/design/|apps/voice/apps/(ios|android)/|apps/voice/apps/server/push-relay/)|\.md$' ;;
-esac }
+# The targets whose files changed since their last release (release-targets.zsh); one with nothing to do moves to HEAD
+# silently.
+dockerignore=$(git show $HEAD:.dockerignore)
 DUE=()
 for t in mac phone relay; do
   from=$(cat $ST/$t.released 2>/dev/null); [[ -n $from ]] || { print "run install first" >&2; exit 1 }; [[ $from == $HEAD ]] && continue
-  if touches $t $from; then [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] || DUE+=($t); else print $HEAD >$ST/$t.released; fi
+  if git diff --name-only $from $HEAD | touches $t "$dockerignore"; then [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] || DUE+=($t); else print $HEAD >$ST/$t.released; fi
 done
 (( ${#DUE} )) || { rm -f $ST/waiting; exit 0 }
 
@@ -76,9 +72,9 @@ if ! git merge -q --ff-only origin/main; then
   exit 1
 fi
 
-# The PRs merged since a sha: "#n title", most recent first; their bodies too with -b. A squash ends its subject with
-# "(#n)", a merge starts it with "Merge pull request #n"; a train's PR lists the PRs it landed.
-prs() { git log --first-parent --format='%s' $1..$HEAD | grep -oE '\(#[0-9]+\)$|^Merge pull request #[0-9]+' | grep -oE '[0-9]+' | head -30 |
+# The PRs merged since a sha: "#n title", most recent first; their bodies too with -b. A train's PR lists the PRs it
+# landed. Each long step below has a time limit (`timeout` signals its whole tree); a timeout fails like any error.
+prs() { git log --first-parent --format='%s' $1..$HEAD | pr_numbers |
   while read n; do gh pr view $n --json title,body,state -q "select(.state==\"MERGED\") | \"#$n \" + .title${2:+ + \" \" + .body}" 2>/dev/null; done | grep -v '^#[0-9]* Land train' }
 fail() { # target, what failed, its last output lines, the sha that failed (default HEAD)
   local sha=${4:-$HEAD}; print $sha >$ST/$1.failed; say "$1 FAILED at ${sha:0:9}: $2"
@@ -108,11 +104,11 @@ for t in $DUE; do
       print -r -- "$(date '+%F %T') phone waits for 3 h since the last phone build" >$ST/waiting; continue
     fi
     titles=$(prs $from)
-    news=$(cd /tmp && claude -p --model haiku "Rewrite these merged pull request titles as a short list of what's new in an iPhone app, for someone who isn't technical: plain words, no jargon, no numbers, one line each starting with '- ', only the changes a user could notice (or '- Fixes and polish' if none). Output only the list.
+    news=$(cd /tmp && /usr/bin/timeout -k 30 120 claude -p --model haiku "Rewrite these merged pull request titles as a short list of what's new in an iPhone app, for someone who isn't technical: plain words, no jargon, no numbers, one line each starting with '- ', only the changes a user could notice (or '- Fixes and polish' if none). Output only the list.
 
 $titles" </dev/null 2>/dev/null | grep '^- ')
     [[ -n $news ]] || news=$titles
-    out=$(bun run install:phone:ota --notes "$news" 2>&1)
+    out=$(/usr/bin/timeout -k 30 2700 bun run install:phone:ota --notes "$news" 2>&1)
     link=$(print -r -- $out | sed -n 's/^Install page: //p')
     if [[ -n $link ]]; then
       git rev-parse HEAD >$ST/phone.released; date +%s >$ST/phone.at
@@ -126,7 +122,7 @@ $news
 Install it from your iPhone: $link"
     else fail phone "the phone build failed" "$(print -r -- $out | tail -8)"; fi ;;
   relay)
-    if out=$(fly deploy -a life-push --remote-only --config apps/voice/apps/server/push-relay/fly.toml . 2>&1); then
+    if out=$(/usr/bin/timeout -k 30 1200 fly deploy -a life-push --remote-only --config apps/voice/apps/server/push-relay/fly.toml . 2>&1); then
       print $HEAD >$ST/relay.released; say "relay released ${HEAD:0:9}"
     else fail relay "the push relay deploy failed" "$(print -r -- $out | tail -8)"; fi ;;
   esac

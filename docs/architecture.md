@@ -289,7 +289,7 @@ The repo around it is a Bun workspace:
 | `apps/voice` | Voice, the pendant pipeline: the phone app, the voice server, the Mac helper ([its AGENTS.md](../apps/voice/AGENTS.md)) |
 | `apps/edge` | The Cloudflare Worker in front of the owner's public address, a bridge until #137 (deploy steps in `wrangler.jsonc`) |
 | `packages/config` | The shared TypeScript base (`tsconfig.base.json`), which the root `tsconfig.json` extends |
-| `tools/` | The builders' shell tools on his Mac (`heavy.sh`, one heavy job at a time; `build-and-swap.sh` and `swap-life.sh`, Life.app rebuilt from main and swapped with rollback; `release-main.sh`, the LaunchAgent that releases main's merges to his Mac app, phone and push relay; `sweep.sh`) |
+| `tools/` | The builders' shell tools on his Mac (`heavy.sh`, one heavy job at a time; `build-and-swap.sh` and `swap-life.sh`, Life.app rebuilt from main and swapped with rollback; `release-main.sh`, the LaunchAgent that releases main's merges to his Mac app, phone and push relay, its pure parts in `release-targets.zsh`; `sweep.sh`) |
 | `scripts/` | The helper, the app build, releases, the check, the benches and evals. Outside the zones; they import the server as the workspace package `@life/server/src/…` |
 | `prompts/`, `assets/` | The model prompts and what the pages, the app and the email show (Life's type, DM Sans, in `assets/fonts` for every app) (`LIFE_CODE_DIR`, `docs/operations.md`) |
 | `derived/` | Generated, gitignored: a checkout's state |
