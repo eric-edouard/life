@@ -62,7 +62,6 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
     sessionOpenSince: null,
     status: "running" as const,
     statusSince: "2026-10-13T09:00:00.000Z",
-    steps: ["obs_000000000005"],
     title: "Get Gran's watch mended",
     wait: null,
     wakesOn: [],
@@ -82,7 +81,6 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
     role: null,
     status: "waiting" as const,
     statusSince: "2026-10-14T09:00:00.000Z",
-    steps: [],
     wait: {
       isDefault: false,
       reason: "his answer",
