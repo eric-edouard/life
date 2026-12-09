@@ -365,7 +365,7 @@ struct PairMenuBarInstruction: View {
                 .accessibilityLabel("Life")
                 Text("in your computer’s menu bar,")
             }
-            Text("then Pair iPhone.")
+            Text("then Pair an app.")
         }
         .font(.onboardingLead)
         .foregroundStyle(Palette.muted)

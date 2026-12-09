@@ -225,8 +225,8 @@ loopback `Host`, no `Origin`, and `local.key`), and act through the helper's com
   requirement not met (a permission, its keys, signing in), then `missing()` (set up?), then its real read, `newest()` (its own
   store read now), and its bridge's check; a failed read is red with its error.
 - **The menu.** One row per integration that is on, a dot each, broken first; Life's L carries a red dot while any is
-  broken. A Voice submenu (export and import recordings), Open Life on your phone (setup's last step: the pairing QR
-  and the code an assistant asks for), Quit Life.
+  broken. A Voice submenu (export and import recordings), Set up Life…, Pair an app… (the pairing QR
+  and the pairing code for any app), Quit Life.
 - **Setup.** Opens while Life is not started or no phone is paired; each step is skipped when its answer is known
   (`docs/design/2026-11-28-onboarding/`). Once the phone pairs, the last step shows the web address: the random name kept,
   or his own checked by the relay, then each stage of its making (`docs/design/2026-12-09-web-address/`); its Done closes
