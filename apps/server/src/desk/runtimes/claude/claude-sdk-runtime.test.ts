@@ -162,6 +162,14 @@ test("a failed claude --version is asked again, never kept (a timeout after wake
   expect(await readClaudeBlock(flaky)).toBeUndefined();
 });
 
+// Regression case desk-claude-version-ignores-timeout (#2726's sibling): a `claude --version` slower than its probe read as blocked.
+test("a claude --version that times out is no block", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-slow-claude-"));
+  const slow = join(dir, "claude");
+  writeFileSync(slow, "#!/bin/sh\nexec sleep 1\n", { mode: 0o755 });
+  expect(await readClaudeBlock(slow, 100)).toBeUndefined();
+});
+
 test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpServersDelivery, snapshot: false only on isAsk, and LIFE_DESK_AGENT", async () => {
   const bg = await claudeQueryOptionsOf(agent, {
     isAsk: false,

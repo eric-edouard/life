@@ -582,6 +582,15 @@ test("Codex's sign-in check runs in the home its sessions run on: his, or Life's
   expect(await readCodexBlock(probe, true)).toBe("codex login status: home=");
 });
 
+// Regression case desk-codex-block-ignores-timeout (#2726): under load a signed-in Codex's `login status` outlasted the
+// probe's 5 s and read as blocked.
+test("a Codex sign-in check that times out is no block", async () => {
+  const slow = join(fakeDir, "slow-login-probe");
+  writeFileSync(slow, "#!/bin/sh\nexec sleep 1\n");
+  chmodSync(slow, 0o755);
+  expect(await readCodexBlock(slow, true, 100)).toBeUndefined();
+});
+
 test("the main session's Codex on his own Life is slim: his MCP servers off (never Life's door or reads), no plugins, apps, project docs or skills; hooks, shell and the web stay; a worker's and a second Life's threads are untouched", () => {
   const home = join(fakeDir, "codex-home");
   mkdirSync(home, { recursive: true });
