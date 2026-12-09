@@ -1,10 +1,18 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { appendJsonl } from "../core/files";
 import { readSettings, setSettings } from "../core/settings";
 import { openWritable } from "../core/sqlite";
 import type { Episode } from "../records/episode";
+import { Correction } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import {
   archiveDb,
@@ -29,11 +37,13 @@ import {
   readsOnce,
   type SharedReads,
 } from "./find-refs";
+import { reindex } from "./index-writer";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryFiles from "./memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as messageFiles from "./message-files";
 import { openById } from "./open-by-id";
+import { readEpisode } from "./person-episodes";
 import { parseRef, type Ref } from "./refs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "./sources";
@@ -329,5 +339,76 @@ test("a stored GitHub comment is found by its id at its instant, which its archi
   } finally {
     setSettings({ githubRepos: githubRepos ?? null });
     rmSync(archive, { force: true, recursive: true });
+  }
+});
+
+test("fetch-episode-reads-its-days: an episode is read from the day files the index names and those written since, merged over its days, never every day", async () => {
+  const line = (day: string, title: string, units: string[]) =>
+    `${JSON.stringify({
+      copies: [],
+      day,
+      end: "2031-03-06",
+      id: "ep_0000000000f1",
+      importance: 2,
+      madeBy,
+      people: [],
+      place: null,
+      schemaVersion: 1,
+      start: "2031-03-05 22:00",
+      title,
+      units,
+      what: "Sailed overnight.",
+      within: null,
+    } satisfies Episode)}\n`;
+  const file = (day: string) => join(memoryFiles.EPISODES, `${day}.jsonl`);
+  mkdirSync(memoryFiles.EPISODES, { recursive: true });
+  writeFileSync(
+    file("2031-03-05"),
+    line("2031-03-05", "Night sail", ["unit_0000000000f1"])
+  );
+  writeFileSync(
+    file("2031-03-06"),
+    line("2031-03-06", "Night sail", ["unit_0000000000f2"])
+  );
+  mkdirSync(dirname(memoryFiles.INDEX), { recursive: true });
+  try {
+    await reindex();
+    const everyDay = spyOn(memoryFiles, "episodesWhere");
+    const read = await readEpisode("ep_0000000000f1");
+    expect(read?.units).toEqual(["unit_0000000000f1", "unit_0000000000f2"]);
+    expect(await readEpisode("ep_0000000000f9")).toBeUndefined();
+    // Revised into a new day after the last reindex: its newest version, never the indexed one.
+    writeFileSync(
+      file("2031-03-07"),
+      line("2031-03-07", "Night sail, then the harbour", ["unit_0000000000f3"])
+    );
+    // Revised a minute after the reindex began, into a day the index never saw.
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(file("2031-03-07"), later, later);
+    expect((await readEpisode("ep_0000000000f1"))?.title).toBe(
+      "Night sail, then the harbour"
+    );
+    // Deleted: a miss, before and after the reindex.
+    appendJsonl(memoryFiles.CORRECTIONS, Correction, [
+      {
+        at: new Date().toISOString(),
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["ep_0000000000f1"],
+        said: "that goes",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    expect(await readEpisode("ep_0000000000f1")).toBeUndefined();
+    expect(everyDay).not.toHaveBeenCalled();
+    await reindex();
+    expect(await readEpisode("ep_0000000000f1")).toBeUndefined();
+  } finally {
+    for (const day of ["2031-03-05", "2031-03-06", "2031-03-07"]) {
+      rmSync(file(day), { force: true });
+    }
   }
 });

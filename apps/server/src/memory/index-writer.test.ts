@@ -11,11 +11,17 @@ import type { Episode } from "../records/episode";
 import { madeBy, unit, verdict } from "../test-data/record-fixtures";
 import { DECISIONS } from "./decisions/agent-question-lines";
 import { episodeTextNow, UNIT_TEXT } from "./index-rows";
-import { buildIndex, readSearchedTexts, readStaleness } from "./index-writer";
+import {
+  buildIndex,
+  readSearchedTexts,
+  readStaleness,
+  reindex,
+} from "./index-writer";
 import { MATTER_ICON_PICKS } from "./matters/matter-icons";
 import {
   APPOINTMENTS,
   CORRECTIONS,
+  EPISODES,
   FACT_CHECK_ANSWERS,
   FILES,
   INDEX,
@@ -181,6 +187,38 @@ test("embedding reads indexed episode text and unit hashes through read-only sto
   }
 });
 
+test("embed-written-units: after a reindex of units, the embed reads only those units' texts and is never whole (nothing pruned)", () => {
+  mkdirSync(dirname(INDEX), { recursive: true });
+  const [a, b] = [
+    unit({ id: "unit_0000000000b1", title: "Ferry times" }),
+    unit({ id: "unit_0000000000b2", title: "Bakery order" }),
+  ];
+  buildIndex(
+    [],
+    INDEX,
+    {
+      corrections: [],
+      live: new Set(),
+      retired: new Map(),
+      standing: new Map(),
+    },
+    [{ unit: a }, { unit: b }],
+    new Date("2099-01-01")
+  );
+  const db = new Database(":memory:");
+  try {
+    expect(readSearchedTexts(db, [b.id])).toBe(false);
+    const texts = db
+      .query<{ text: string }, []>("select text from searched")
+      .all()
+      .map((r) => r.text);
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toStartWith("Bakery order");
+  } finally {
+    db.close();
+  }
+});
+
 test("a conversation summary is indexed under its first turn's ref, with its day, its text and its hash", async () => {
   const path = join(await mkdtemp(join(tmpdir(), "life-summary-")), "i.sqlite");
   const summary = {
@@ -251,4 +289,55 @@ test("the units hold their items, a window by date reads the date index, and an 
   db.run("alter table units drop column items");
   expect(readStaleness(path)).toBe("index");
   db.close();
+});
+
+test("episode-days-rows: where each standing episode lives is one row per day file, an episode with no people included; who it is with is one row per person", async () => {
+  const line = (day: string, id: string, people: string[]) =>
+    `${JSON.stringify({
+      copies: [],
+      day,
+      end: null,
+      id,
+      importance: 2,
+      madeBy,
+      people: people.map((ref) => ({ ref, role: "with" })),
+      place: null,
+      schemaVersion: 1,
+      start: day,
+      title: "A walk",
+      units: [`unit_${id.slice(3)}`],
+      what: "Walked.",
+      within: null,
+    })}\n`;
+  const file = (day: string) => join(EPISODES, `${day}.jsonl`);
+  mkdirSync(EPISODES, { recursive: true });
+  writeFileSync(file("2031-05-01"), line("2031-05-01", "ep_0000000000a1", []));
+  writeFileSync(
+    file("2031-05-02"),
+    line("2031-05-02", "ep_0000000000a1", []) +
+      line("2031-05-02", "ep_0000000000a2", ["person:test-ana"])
+  );
+  try {
+    await reindex();
+    const db = new Database(INDEX, { readonly: true });
+    try {
+      expect(
+        db
+          .query("select episode, day from episode_days order by episode, day")
+          .all()
+      ).toEqual([
+        { day: "2031-05-01", episode: "ep_0000000000a1" },
+        { day: "2031-05-02", episode: "ep_0000000000a1" },
+        { day: "2031-05-02", episode: "ep_0000000000a2" },
+      ]);
+      expect(
+        db.query("select episode, person from episode_people").all()
+      ).toEqual([{ episode: "ep_0000000000a2", person: "person:test-ana" }]);
+    } finally {
+      db.close();
+    }
+  } finally {
+    rmSync(file("2031-05-01"), { force: true });
+    rmSync(file("2031-05-02"), { force: true });
+  }
 });

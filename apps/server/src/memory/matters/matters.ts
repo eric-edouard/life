@@ -1,5 +1,5 @@
 import { clock, daysBefore } from "../../core/clock";
-import { readAppended } from "../../core/files";
+import { readAppended, readChangeStamp } from "../../core/files";
 import type {
   DirectionPin,
   IconPin,
@@ -126,16 +126,9 @@ const pinOf = (c: { at: string; matter?: string; steps: string[] }) => ({
   ...(c.matter ? { matter: c.matter } : {}),
 });
 
-/** What is pinned to matters' steps (`pinnedOf` finds each one's matter): directions, important marks, icons, projects, deferred. */
-export function readMatterPins(
-  successors: ReadonlyMap<string, readonly string[]> = new Map()
-) {
-  const pinned = <P extends { steps: readonly string[] }>(list: readonly P[]) =>
-    list.map((p) => ({
-      ...p,
-      steps: p.steps.flatMap((r) => [r, ...(successors.get(r) ?? [])]),
-    }));
-  const his = readAppended(
+/** His pins as folded from his corrections; cached by `readAppended`, so his Later and the matter pins share one fold. */
+const readHisPins = () =>
+  readAppended(
     CORRECTIONS,
     Correction,
     (last?: HisPins) => ({
@@ -168,8 +161,30 @@ export function readMatterPins(
       }
     }
   );
-  // Read outside the cached fold above, which sees only the corrections file: a fold since moves his Later along.
-  const matterNow = readMatterNow();
+
+/** What is pinned to matters' steps (`pinnedOf` finds each one's matter): directions, important marks, icons, projects. Reads no matter log. */
+export function readMatterPins(
+  successors: ReadonlyMap<string, readonly string[]> = new Map()
+) {
+  const pinned = <P extends { steps: readonly string[] }>(list: readonly P[]) =>
+    list.map((p) => ({
+      ...p,
+      steps: p.steps.flatMap((r) => [r, ...(successors.get(r) ?? [])]),
+    }));
+  const { directions, icons, important, projects, reopened } = readHisPins();
+  return {
+    directions: pinned(directions),
+    icons: pinned(icons),
+    important: pinned(important),
+    projects: pinned(projects),
+    reopened,
+  };
+}
+
+/** His Later by the key it holds on now (`laterKeyOf`): until when (`deferred`), and since when it waits for home (`deferredHome`). */
+export function readLaterPins(matterNow = readMatterNow()) {
+  // Keyed outside the cached fold, which sees only the corrections file: a fold since moves his Later along.
+  const his = readHisPins();
   const now = <V>(
     m: ReadonlyMap<string, V>,
     isNewer: (a: V, b: V) => boolean
@@ -185,13 +200,8 @@ export function readMatterPins(
     return out;
   };
   return {
-    ...his,
     deferred: now(his.deferred, (a, b) => a > b),
     deferredHome: now(his.deferredHome, (a, b) => a > b),
-    directions: pinned(his.directions),
-    icons: pinned(his.icons),
-    important: pinned(his.important),
-    projects: pinned(his.projects),
   };
 }
 
@@ -214,8 +224,8 @@ export const laterUntilOf = (ref: string, now = clock()) =>
  * many checks (his thread asks hundreds).
  */
 export function readLaterUntil(now = clock()) {
-  const pins = readMatterPins();
   const matterNow = readMatterNow();
+  const pins = readLaterPins(matterNow);
   const arrived = readHomeArrival() ?? "";
   return (ref: string) => {
     const key = laterKeyOf(ref, matterNow);
@@ -230,6 +240,8 @@ export function readLaterUntil(now = clock()) {
 
 /** The records every matter's steps are read from, as they stand today: episodes, observations, ledger, pins. */
 export async function readMatterRecords(people: People) {
+  // Taken before the reads: a write during them moves it, so a later `isMatterRecordsCurrent` never trusts a mixed read.
+  const stamp = readChangeStamp(MATTER_RECORD_READS);
   const [episodes, now] = await Promise.all([
     episodesWhere(() => true),
     observationsNow(people),
@@ -277,9 +289,14 @@ export async function readMatterRecords(people: People) {
     observations,
     refOf: people.refOf,
     retired,
+    stamp,
     todoItems: [...todoItemsOf(ledger).values()],
   };
 }
+
+/** Whether no file `readMatterRecords` reads changed since `records` were read (their `stamp`): a correction, ledger line, pin or episode written since means a read again. */
+export const isMatterRecordsCurrent = (records: { stamp: string }) =>
+  records.stamp === readChangeStamp(MATTER_RECORD_READS);
 
 /** Every matter on `today`, with the records it was read from and his owner steps (`ownerStepsOf`). */
 export const readMatterBookAndRecords = async (people: People, today: string) =>
@@ -448,9 +465,8 @@ export const dismissedIdsOf = (
 
 const uniq = <T>(list: readonly T[]) => [...new Set(list)];
 
-/** Every file the matter book is read from, units aside (for change-stamp invalidation). */
-export const MATTER_BOOK_READS = [
-  MATTER_LOG,
+/** Every file the matter records (`readMatterRecords`) are read from, units aside: the book's reads but the matter log. */
+const MATTER_RECORD_READS = [
   CONTACT_PEOPLE,
   CORRECTIONS,
   EPISODES,
@@ -464,6 +480,9 @@ export const MATTER_BOOK_READS = [
   TRUTH,
   UNRESOLVED,
 ];
+
+/** Every file the matter book is read from, units aside (for change-stamp invalidation). */
+export const MATTER_BOOK_READS = [MATTER_LOG, ...MATTER_RECORD_READS];
 
 /** The live matter book: the matter log (`readMattersNow`) projected with his pins and the records. */
 export const liveMatterBook = (records: MatterRecords, today: string) =>

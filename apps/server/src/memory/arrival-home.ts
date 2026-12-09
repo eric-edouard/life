@@ -6,7 +6,7 @@ import { errorOf } from "../core/log-line";
 import { visits, whereAt } from "../sources/voice-server/voice-places";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { HOME_ARRIVAL, readHomeArrival } from "./home-arrival";
-import { readMatterPins } from "./matters/matters";
+import { readLaterPins } from "./matters/matters";
 import { dayStart, wall, zoneNow } from "./zones";
 
 // His Later "when I'm home" (v4.1, bundle H): a `later` instruction naming home holds a check 24 hours (`laterOf`), and
@@ -43,7 +43,7 @@ async function homeOf(now: Date) {
  * (`HOME_ARRIVAL`), never his data; nothing of his is written. Never throws: the voice server unreadable leaves them to their 24 hours.
  */
 export async function recordArrivalHome(now: Date) {
-  const pins = readMatterPins();
+  const pins = readLaterPins();
   const arrived = readHomeArrival() ?? "";
   // Only the ones still waiting: in force, and written after his last arrival home.
   const [since] = [...pins.deferredHome]

@@ -141,6 +141,18 @@ test("case reply-owed-2-nudge-too-short: a short nudge in a direct chat is due; 
   expect(gate([msg({ fromMe: true, text: "ok" })])).toEqual(["dropped"]);
 });
 
+test("nudge-closing-line: an emoji or a closing word alone is no nudge; a closing word then a real nudge is", () => {
+  for (const text of ["ok", "Thanks!", "👍", "👍 🙏", "555", "hahaha", "ครับ"]) {
+    expect(gate([msg({ text })])).toEqual(["dropped"]);
+  }
+  for (const text of ["Hey?", "??", "Ozren?"]) {
+    expect(gate([msg({ text })])).toEqual(["due"]);
+  }
+  expect(
+    gate([msg({ at: ago(6), text: "ok" }), msg({ at: ago(5), text: "Hey?" })])
+  ).toEqual(["due"]);
+});
+
 /** The texts the gate lets a read show, for the one unit of `events`. */
 const freshTexts = (events: SourceEvent[]) =>
   arrivalsDue(
