@@ -96,7 +96,7 @@ Ranked by how surely each would have caught #2443, then by cost. Mechanical firs
 ### Mechanical checks
 
 1. **Epic-close gate** (would have caught it outright; small). `tools/epic-close.ts <n>` becomes the only way to close
-   an issue that has a task list. It refuses while any box is `- [ ]`, unless that line links an open issue (`→ #N`).
+   an issue that has a task list. It refuses while any box is `- [ ]`, including a line linking an open issue (`→ #N`): the shipped door deliberately keeps the stronger all-boxes-ticked rule.
    For each ticked box naming a deletion, it greps main for the named symbol or file and refuses if it is still there.
    It posts a closing comment that maps every box to its PR or issue. `tools/sweep.sh` lists issues closed by hand in
    the last 14 days with unticked, unlinked boxes, and reopens them.

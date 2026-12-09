@@ -1,5 +1,5 @@
 #!/bin/bash
-# sweep.sh: one screen of everything in flight, for the 5-minute velocity tick. Read only.
+# sweep.sh: one screen of everything in flight, for the 5-minute velocity tick; reopens completed issues that fail the close checks.
 unset GITHUB_TOKEN GH_TOKEN
 source "$(dirname "$0")/memory-guard.sh"
 read_memory_guard
@@ -33,3 +33,6 @@ cd ~/Work/life && gh pr list --state open --json number,title,mergeable,headRefO
     b=""; [ -f "$ST/blocked/$n" ] && [ "$(cat "$ST/blocked/$n")" = "$h" ] && b=" HELD(failed train)"
     printf '  #%s %-11s %-22s upd %s%s  %s\n' "$n" "$m" "${v#Verdict: }" "$u" "$b" "$t"
   done
+
+echo "== merge and close door sweep"
+bun "$HOME/Work/life/scripts/door-sweep.ts"

@@ -144,3 +144,87 @@ export function checkRetiring(
   }
   return errors;
 }
+
+export function readRetiringAt(ref: string, cwd = LIFE_CODE_DIR): string {
+  const shown = Bun.spawnSync(["git", "show", `${ref}:scripts/retiring.json`], {
+    ...PIPE,
+    cwd,
+  });
+  if (shown.exitCode !== 0) {
+    throw new Error(
+      `cannot read scripts/retiring.json at ${ref}: ${shown.stderr.toString().trim()}`
+    );
+  }
+  return shown.stdout.toString();
+}
+
+export function mergedTreeOf(
+  base: string,
+  head: string,
+  cwd = LIFE_CODE_DIR
+): string {
+  const merged = Bun.spawnSync(
+    ["git", "merge-tree", "--write-tree", base, head],
+    { ...PIPE, cwd }
+  );
+  if (merged.exitCode !== 0) {
+    throw new Error(
+      `base and head conflict or cannot be merged: ${merged.stdout.toString().trim()} ${merged.stderr.toString().trim()}`
+    );
+  }
+  return merged.stdout.toString().trim();
+}
+
+export function checkRetiringDrops(
+  base: RetiringEntry[],
+  head: RetiringEntry[],
+  search: (args: string[], side: "base" | "head") => GrepResult
+): string[] {
+  const errors: string[] = [];
+  for (const old of base) {
+    const next = head.find(
+      (e) =>
+        e.issue === old.issue &&
+        JSON.stringify(e.args) === JSON.stringify(old.args)
+    );
+    if (!next || next.max >= old.max) {
+      continue;
+    }
+    const i = old.args.findIndex((a) => !a.startsWith("-"));
+    const paths = old.args.slice(i + 1).filter((a) => !a.startsWith(":"));
+    if (
+      paths.length > 0 &&
+      !paths.some((path) =>
+        ["apps", "packages", "scripts"].some(
+          (root) => path === root || path.startsWith(`${root}/`)
+        )
+      )
+    ) {
+      continue; // A docs-only ratchet does not claim a decrease in code.
+    }
+    const args = [
+      ...old.args.slice(0, i + 1),
+      "apps",
+      "packages",
+      "scripts",
+      ...old.args
+        .slice(i + 1)
+        .filter((a) => a.startsWith(":!") || a.startsWith(":(exclude)")),
+    ];
+    const before = search(args, "base");
+    const after = search(args, "head");
+    if (before.error || after.error) {
+      errors.push(
+        `#${old.issue}: broad retirement search failed: ${before.error ?? after.error}`
+      );
+    } else if (
+      before.matches.length - after.matches.length <
+      old.max - next.max
+    ) {
+      errors.push(
+        `#${old.issue}: ${patternOf(old.args)} lowered max without the same decrease across apps, packages and scripts`
+      );
+    }
+  }
+  return errors;
+}

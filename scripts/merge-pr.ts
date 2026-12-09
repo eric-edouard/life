@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import process from "node:process";
 import { isDesignOnly } from "./check-scope";
 import {
@@ -7,7 +9,15 @@ import {
   runOrExit,
   unfencedLines,
 } from "./door-helpers";
-import { checkRetiringDiff, parseRetiringList } from "./retiring";
+import {
+  checkRetiring,
+  checkRetiringDiff,
+  checkRetiringDrops,
+  mergedTreeOf,
+  parseRetiringList,
+  readRetiringAt,
+  runGitGrep,
+} from "./retiring";
 
 export interface PrMergeInput {
   body: string;
@@ -25,11 +35,9 @@ export interface PrMergeInput {
   title?: string;
 }
 
+const PREFIX = String.raw`^\s*(?:(?:[-*+]|\d+\.)\s+)?(?:#{2,6}\s+)?(?:\*\*)?`;
 const field = (name: string, val: string) =>
-  new RegExp(
-    `^\\s*(?:[-*]\\s+)?(?:\\*\\*)?${name}(?:\\*\\*)?:(?:\\*\\*)?\\s*${val}`,
-    "im"
-  );
+  new RegExp(`${PREFIX}${name}(?:\\*\\*)?:(?:\\*\\*)?[ \\t]*${val}`, "im");
 
 const VERDICT_H2 = /^##\s+Debt verdict\b/i;
 const NEXT_H2 = /^##\s+(?!(?:Fix now|Track as debt issue)\b)/i;
@@ -43,37 +51,47 @@ const VERDICT_FIELDS: [RegExp, string][] = [
   [field("Reviewed-by", "(\\S+/\\S+)"), "`Reviewed-by: <provider>/<model>`"],
   [field("Plan", "\\S"), "`Plan:`"],
 ];
-const TRACK_H =
-  /^\s*(?:#{2,4}\s+|\*\*?)?Track as debt issue(?:\*\*)?:?\s*(.*)$/i;
-const TRACKED = /^\s*(?:[-*]\s+)?(?:\*\*)?Tracked issues(?:\*\*)?:/i;
-const TRACK_STOP =
-  /^\s*(?:#{2,6}\s|(?:[-*]\s+)?(?:\*\*)?(?:Reviewed-by|Head|Epic|Plan|Net lines|Debt reduced|Debt added|Compound|Verdict|Tracked issues)(?:\*\*)?:)/i;
-const BULLET = /^\s*(?:[-*+]|\d+\.)\s*/;
+const TRACK_H = new RegExp(
+  `${PREFIX}Track as debt issue(?:\\*\\*)?:?\\s*(.*)$`,
+  "i"
+);
+const TRACKED = field("Tracked (?:debt )?issues", "");
+const TRACK_STOP = new RegExp(
+  `^\\s*#{2,6}\\s|${PREFIX}(?:Reviewed-by|Head|Epic|Plan|Net lines|Debt reduced|Debt added|Compound|Verdict|Tracked (?:debt )?issues|Fixes after review)(?:\\*\\*)?:`,
+  "i"
+);
+const HEADING = /^\s*#{2,6}\s/;
+const BULLET = /^\s*(?:[-*+]|\d+\.)\s+/;
 const NONE = /^(?:none|n\/a|\(none\))\.?$/i;
 const INLINE_CODE = /`[^`]*`/g;
 const ISSUE_REF = /#(\d+)\b/g;
-const PARENT_EPIC = /\b(?:Part of|Refs|Epic):?\s+#(\d+)\b/gi;
+const PARENT_EPIC = /\b(?:Part of|Epic):?\s+#(\d+)\b/gi;
 const CLOSING_REF =
   /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:[\w.-]+\/[\w.-]+#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/|#)(\d+)\b/gi;
-const DEFERRAL_LABEL =
-  /^\s*(?:[-*]\s*)?(?:\*\*)?(Follow[- ]?ups?|Leftovers?|Not done|Deferred|Out[- ]of[- ]scope|Later|Next steps?)(?:\*\*)?\s*:/i;
+const DEFERRAL_LABEL = field(
+  "(?:Follow[- ]?ups?|Leftovers?|Not done|Deferred|Out[- ]of[- ]scope|Later|Next steps?)",
+  ""
+);
+const DEFERRAL_HEADING =
+  /^\s*#{2,6}\s+(?:Follow[- ]?ups?|Leftovers?|Not done|Deferred|Out[- ]of[- ]scope|Later|Next steps?)\s*:?(.*)$/i;
 
-function hasTrackItems(lines: { text: string }[]): boolean {
-  const start = lines.findIndex((l) => TRACK_H.test(l.text));
-  if (start < 0) {
-    return false;
-  }
-  const rest = (TRACK_H.exec(lines[start]?.text ?? "")?.[1] ?? "").trim();
-  if (rest && !NONE.test(rest)) {
-    return true;
-  }
-  for (const { text } of lines.slice(start + 1)) {
-    if (TRACK_STOP.test(text)) {
-      return false;
+function hasTrackItems(lines: { text: string }[], heading = TRACK_H): boolean {
+  for (const [start, line] of lines.entries()) {
+    if (!heading.test(line.text)) {
+      continue;
     }
-    const item = text.replace(BULLET, "").trim();
-    if (item && !NONE.test(item)) {
+    const rest = (heading.exec(line.text)?.[1] ?? "").trim();
+    if (rest && !NONE.test(rest)) {
       return true;
+    }
+    for (const { text } of lines.slice(start + 1)) {
+      if (TRACK_STOP.test(text)) {
+        break;
+      }
+      const item = text.replace(BULLET, "").trim();
+      if (item && !NONE.test(item)) {
+        return true;
+      }
     }
   }
   return false;
@@ -141,7 +159,22 @@ function checkVerdict(
   }
   const needsTracked =
     VERDICT_LINE.exec(section)?.[1]?.toLowerCase() === "debt added" ||
-    hasTrackItems(verdict);
+    hasTrackItems(unfencedLines(input.body));
+  if (
+    hasTrackItems(
+      verdict,
+      new RegExp(`${PREFIX}Fix now(?:\\*\\*)?:?\\s*(.*)$`, "i")
+    )
+  ) {
+    const answer = field("Fixes after review", "(.+)")
+      .exec(section)?.[1]
+      ?.trim();
+    if (!answer || NONE.test(answer)) {
+      errors.push(
+        "non-empty Fix now requires a substantive `Fixes after review:` answer"
+      );
+    }
+  }
   const tracked = verdict.filter((l) => TRACKED.test(l.text));
   if (needsTracked && tracked.length === 0) {
     errors.push("## Debt verdict must contain `Tracked issues: #N`");
@@ -182,6 +215,44 @@ function checkClosingRefs(refs: Set<string>, input: PrMergeInput): string[] {
   });
 }
 
+function checkDeferrals(
+  lines: { line: number; text: string }[],
+  outside: { line: number }[],
+  parents: Set<string>,
+  input: PrMergeInput
+): string[] {
+  const errors: string[] = [];
+  const outsideLines = new Set(outside.map((l) => l.line));
+  let deferralHeading = false;
+  for (const entry of lines) {
+    const heading = DEFERRAL_HEADING.exec(entry.text);
+    if (HEADING.test(entry.text)) {
+      deferralHeading = Boolean(heading);
+    }
+    if (heading && !heading[1]?.trim()) {
+      continue;
+    }
+    if (outsideLines.has(entry.line) && TRACKED.test(entry.text)) {
+      errors.push(...checkIssueRefs(entry, parents, input.isOpenIssue));
+    } else if (
+      DEFERRAL_LABEL.test(entry.text) ||
+      heading ||
+      (deferralHeading && BULLET.test(entry.text))
+    ) {
+      errors.push(
+        ...checkIssueRefs(
+          entry,
+          parents,
+          input.isOpenIssue,
+          true,
+          "defers work without a tracking issue (#N)"
+        )
+      );
+    }
+  }
+  return errors;
+}
+
 export function checkPrForMerge(input: PrMergeInput): string[] {
   const lines = unfencedLines(input.body);
   const flat = lines.map((l) => l.text.replace(INLINE_CODE, "")).join("\n");
@@ -212,21 +283,7 @@ export function checkPrForMerge(input: PrMergeInput): string[] {
       : checkVerdict(vStart >= 0, verdict, parents, input)),
     ...checkClosingRefs(closingRefs, input),
   ];
-  for (const entry of outside) {
-    if (TRACKED.test(entry.text)) {
-      errors.push(...checkIssueRefs(entry, parents, input.isOpenIssue));
-    } else if (DEFERRAL_LABEL.test(entry.text)) {
-      errors.push(
-        ...checkIssueRefs(
-          entry,
-          parents,
-          input.isOpenIssue,
-          true,
-          "defers work without a tracking issue (#N)"
-        )
-      );
-    }
-  }
+  errors.push(...checkDeferrals(lines, outside, parents, input));
   if (input.retiring) {
     errors.push(
       ...checkRetiringDiff(
@@ -262,28 +319,6 @@ export const isOpenIssueJson = (raw: string) => parseIssueJson(raw).isOpen;
 
 const gh = (...args: string[]) => runOrExit(["gh", ...args]);
 
-function fetchRetiringAt(ref: string): string | null {
-  const res = Bun.spawnSync(
-    [
-      "gh",
-      "api",
-      `repos/{owner}/{repo}/contents/scripts/retiring.json?ref=${ref}`,
-      "-H",
-      "Accept: application/vnd.github.raw+json",
-    ],
-    PIPE
-  );
-  if (res.exitCode === 0) {
-    return res.stdout.toString();
-  }
-  const err = res.stderr.toString().trim();
-  if (err.includes("HTTP 404")) {
-    return null;
-  }
-  console.error(err || `gh api retiring.json@${ref} failed`);
-  process.exit(res.exitCode || 1);
-}
-
 function retiringIssuesOf(raw: string | null): Set<number> {
   try {
     return new Set(raw ? parseRetiringList(raw).map((e) => e.issue) : []);
@@ -310,6 +345,43 @@ function issueReaderOf() {
     cache.set(id, entry);
     return entry;
   };
+}
+
+export function logMergeReview(
+  body: string,
+  pr: string,
+  logger = join(homedir(), ".agents/skills/golden-rule/log.ts")
+): string | undefined {
+  const lines = unfencedLines(body);
+  const start = lines.findIndex((l) => VERDICT_H2.test(l.text));
+  const end = lines.findIndex((l, i) => i > start && NEXT_H2.test(l.text));
+  const section = lines
+    .slice(start + 1, end < 0 ? undefined : end)
+    .map((l) => l.text)
+    .join("\n");
+  const reviewer =
+    field("Reviewed-by", "(\\S+/\\S+)").exec(section)?.[1] ?? "unknown";
+  const verdict = VERDICT_LINE.exec(section)?.[1] ?? "unknown";
+  const logged = Bun.spawnSync(
+    [
+      "bun",
+      logger,
+      "--event",
+      "pr",
+      "--pr",
+      pr,
+      "--reviewer",
+      reviewer,
+      "--verdict",
+      verdict,
+    ],
+    PIPE
+  );
+  if (logged.exitCode !== 0) {
+    const warning = `Merge succeeded; review telemetry was not written: ${logged.stderr.toString().trim()}`;
+    console.warn(warning);
+    return warning;
+  }
 }
 
 function main() {
@@ -356,11 +428,25 @@ function main() {
     .map((l) => l.trim())
     .filter(Boolean);
   const body = data.body ?? "";
-  // Always read main's list: a closing keyword in the title or body must see the epic's entries.
-  const baseRaw = fetchRetiringAt(data.baseRefName || "main");
-  const retiring = files.includes("scripts/retiring.json")
-    ? { base: baseRaw, head: fetchRetiringAt(data.headRefOid) }
-    : undefined;
+  runOrExit([
+    "git",
+    "fetch",
+    "-q",
+    "origin",
+    `${data.baseRefName || "main"}:refs/remotes/origin/${data.baseRefName || "main"}`,
+    `refs/pull/${data.number}/head`,
+  ]);
+  // FETCH_HEAD has one line per fetch: resolve the base explicitly, never depend on its order.
+  const baseOid = runOrExit([
+    "git",
+    "rev-parse",
+    `origin/${data.baseRefName || "main"}`,
+  ]).trim();
+  const tree = mergedTreeOf(baseOid, data.headRefOid);
+  const baseRaw = readRetiringAt(baseOid);
+  const mergedRaw = readRetiringAt(tree);
+  const retiring = { base: baseRaw, head: mergedRaw };
+  const mergedEntries = parseRetiringList(mergedRaw);
   const readIssue = issueReaderOf();
   const { headRefOid } = data;
   const errors = checkPrForMerge({
@@ -387,9 +473,22 @@ function main() {
     isOpenIssue: (id) => readIssue(id).isOpen,
     issueBody: (id) => readIssue(id).body,
     retiring,
-    retiringIssues: retiringIssuesOf(baseRaw ?? retiring?.head ?? null),
+    retiringIssues: retiringIssuesOf(baseRaw),
     title: data.title,
   });
+  errors.push(
+    ...checkRetiring(mergedEntries, (grepArgs) =>
+      runGitGrep(grepArgs, { ref: tree })
+    )
+  );
+  errors.push(
+    ...checkRetiringDrops(
+      parseRetiringList(baseRaw),
+      mergedEntries,
+      (grepArgs, side) =>
+        runGitGrep(grepArgs, { ref: side === "base" ? baseOid : tree })
+    )
+  );
   if (reportDoorResult("merge", data.url || pr, errors, checkOnly)) {
     return;
   }
@@ -409,6 +508,9 @@ function main() {
     ],
     { stdio: ["inherit", "inherit", "inherit"] }
   );
+  if (merge.exitCode === 0 && !isDesignOnly(files)) {
+    logMergeReview(body, data.url || pr);
+  }
   process.exit(merge.exitCode);
 }
 
