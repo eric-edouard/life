@@ -16,7 +16,7 @@ import {
   standingAgents,
 } from "../../desk-store/desk-read";
 import { holderOfMatter } from "../../desk-store/move-read";
-import { asksFor, ask as recordAsk } from "../../host/asks";
+import { asksFor } from "../../host/asks";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import {
   isAwaitingHisWord,
@@ -31,6 +31,7 @@ import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
   openAssignment,
   register,
+  tellAssignment,
   writeMatterWatch,
   writeSubject,
 } from "../assignments/assignment-writes";
@@ -119,16 +120,7 @@ export function startOnHisWords(
         brief &&
         brief !== open.said
       ) {
-        recordAsk(
-          {
-            at: clock().toISOString(),
-            quote: brief,
-            ref: `start-held:${askId}`,
-          },
-          { agent: DESK_AGENT, confidence: "high", to: open.id },
-          "connector",
-          "asked on a held matter"
-        );
+        tellAssignment(desk, open.id, brief, { ref: `start-held:${askId}` });
       }
       return { id: holder };
     }

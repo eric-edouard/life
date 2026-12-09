@@ -1,4 +1,3 @@
-import { clock } from "../../core/clock";
 import { DESK_AGENT } from "../../core/names";
 import {
   type AssignmentRow,
@@ -10,7 +9,6 @@ import {
 } from "../../desk-store/desk-read";
 import type { HandedKind } from "../../desk-store/desk-turn-reads";
 import { shortNameOf } from "../../desk-store/move-read";
-import { ask as recordAsk } from "../../host/asks";
 import { conversationAroundOf } from "../../host/life-thread";
 import { requestDecision } from "../../memory/decisions/agent-questions";
 import { readMatterNow } from "../../memory/matters/matter-folds";
@@ -19,9 +17,10 @@ import type {
   MainSessionAsk,
   MainSessionLine,
 } from "../../records/main-session-wire";
+import { tellAssignment } from "../assignments/assignment-writes";
 import { ownAssignmentOf } from "../assignments/role-agents";
 import { pendingDecisionsOf } from "../decisions/decision-asks";
-import { type Desk, recordToldWork } from "../store/desk-writes";
+import type { Desk } from "../store/desk-writes";
 import { askAssignment, QUESTION_WAIT } from "./main-questions";
 import { askMainSession, isAsking, storedAnswerOf } from "./main-session";
 import { askLifeRefOf, entryOfTurn, eyesOn } from "./main-session-turn-state";
@@ -96,21 +95,11 @@ async function handOn(
   kind: HandedKind,
   { entry, ref }: { entry: number | undefined; ref: string }
 ) {
-  const line = recordAsk(
-    { at: clock().toISOString(), quote: said, ref },
-    {
-      agent: DESK_AGENT,
-      to: place,
-      ...(entry !== undefined && { entry, kind }),
-    },
-    "connector",
-    "his words through Tell Life to one agent"
-  );
-  recordToldWork(desk.db, line);
+  const id = tellAssignment(desk, place, said, { entry, kind, ref });
   if (kind === "redraft") {
     await withdrawStaleDrafts(desk, place);
   }
-  return line.id;
+  return id;
 }
 
 /**
