@@ -41,6 +41,8 @@ function fakePiRow(script: string): PiRow {
   };
 }
 
+const SPAWN_ERROR = /pi exited as it started \(.*(ENOENT|no such file)/i;
+
 test("withinLaunch times out and kills a pi process that never answers get_commands", async () => {
   const row = fakePiRow("setInterval(() => {}, 10_000);");
   await expect(piRuntime(row, 150).start(agent, "Hi.")).rejects.toThrow(
@@ -56,6 +58,21 @@ test("a pi that exits as it starts says how it ended", async () => {
       "Hi."
     )
   ).rejects.toThrow("pi exited as it started (code 3, signal null)");
+});
+
+test("a pi that cannot even spawn says the spawn error", async () => {
+  const row = {
+    ...fakePiRow(""),
+    spawn: () =>
+      Promise.resolve({
+        command: [join(dir, "no-such-pi")],
+        env: {},
+        inForceFile: join(dir, "in-force.txt"),
+      }),
+  };
+  await expect(
+    piRuntime(row, TEST_LAUNCH_WITHIN_MS).start(agent, "Hi.")
+  ).rejects.toThrow(SPAWN_ERROR);
 });
 
 test("stop on an idle kept session sends no abort command", async () => {
