@@ -622,6 +622,7 @@ export function imessageMessaging({
 } = {}): MessagingReads {
   return {
     changed: (from) => readChanged(path, from),
+    changeStores: [path],
     chatList: (...args) => readChatList(path, ...args),
     chatOfMessage: (id) =>
       withReadOnlyDb(

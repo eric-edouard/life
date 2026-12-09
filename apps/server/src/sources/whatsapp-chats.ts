@@ -567,6 +567,7 @@ export function whatsappMessaging({
   const store = join(whatsapp, "ChatStorage.sqlite");
   return {
     changed: (from) => readChanged(ctx, from),
+    changeStores: [archiveDb("whatsapp", archive)],
     chatList: (...args) => readChatList(ctx, ...args),
     chatOfRoom: (room) => {
       const id = withBridgeDb(

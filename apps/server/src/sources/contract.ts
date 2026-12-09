@@ -198,6 +198,11 @@ export interface MessagingReads {
     to: ChangeCursor;
   };
   /**
+   * The SQLite stores `changed` reads: while none moved (`readStoreStamp`), `changed` past where it last ended finds
+   * nothing, so a reader may skip it. None: `changed` is always asked.
+   */
+  changeStores?: string[];
+  /**
    * Each chat's newest message, name, group flag and members, newest first: chats whose newest message is at or after
    * `since` and before `before`, plus every chat in `chats` whatever its age.
    */

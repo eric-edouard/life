@@ -711,6 +711,7 @@ export function bridgedMessaging(
   };
   return {
     changed: (from) => readChanged(ctx, from),
+    changeStores: [archiveDb(network.name, archive)],
     chatList: (...args) => readChatList(ctx, ...args),
     chatOfRoom: (room) => (isPortalRoom(ctx, room) ? room : undefined),
     end: () =>

@@ -47,9 +47,12 @@ export function readPictureIndex(): PictureIndex {
   return readIndexFile()?.people ?? {};
 }
 
-/** Each group chat's own picture, as last kept (glossary "chat picture"). */
+/** No chat picture kept: one object, so a read before the first keeping answers the same index each time. */
+const NO_CHAT_PICTURES: ChatPictureIndex = {};
+
+/** Each group chat's own picture, as last kept (glossary "chat picture"): the same object until the index file moves. */
 export function readChatPictureIndex(): ChatPictureIndex {
-  return readIndexFile()?.chats ?? {};
+  return readIndexFile()?.chats ?? NO_CHAT_PICTURES;
 }
 
 /** His picks in his directory (`pictureFrom`), by ref: the one place a pick can be written. */
