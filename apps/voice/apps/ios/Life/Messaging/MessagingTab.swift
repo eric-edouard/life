@@ -233,23 +233,23 @@ private struct ChatRowCell: View {
                 Button("For 1 week") { tap(.mute(.week)) }
                 Button("Always") { tap(.mute(.always)) }
             } label: {
-                Label { Text("Mute") } icon: { Glyph.menuIcon(.muted) }
+                Label { Text("Mute") } icon: { Glyph.image(.muted) }
             }
         case .mute:
             Button {} label: {
-                Label { Text("Mute") } icon: { Glyph.menuIcon(.muted) }
+                Label { Text("Mute") } icon: { Glyph.image(.muted) }
             }
         case .tap(let mark):
             let (title, image) = Self.words(of: mark, isInMenu: isInMenu)
             Button {
                 tap(mark)
             } label: {
-                Label { Text(title) } icon: { Glyph.menuIcon(image) }
+                Label { Text(title) } icon: { Glyph.image(image) }
             }
         }
     }
 
-    /// Its words and Life's mark (`Glyph`, drawn for a system menu or swipe by `menuIcon`), never a system symbol.
+    /// Its words and Life's mark (`Glyph`, drawn for a system menu or swipe by `Glyph.image`), never a system symbol.
     private static func words(of mark: ChatMarkTap, isInMenu: Bool) -> (String, Glyph.Mark) {
         switch mark {
         case .read: (isInMenu ? "Mark read" : "Read", .tick)
