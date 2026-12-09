@@ -39,6 +39,7 @@ import {
   isCompactable,
   isCompacting,
   isOutgrown,
+  keptNow,
 } from "./main-session-fresh";
 import { hearAnswer } from "./main-session-lines";
 import { answerOutside } from "./main-session-outside";
@@ -157,6 +158,7 @@ export async function keepMainSession(desk: Desk) {
   ) {
     return;
   }
+  keptNow(desk.db);
   try {
     await runtime.keep(mainAgentOf(a), a.session);
   } catch (error) {
