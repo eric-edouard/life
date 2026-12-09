@@ -393,6 +393,53 @@
                         ChatOpenLink(open: Self.chatOpen("Open LINE", "line://"))
                     }
                 },
+                Sample("CompactTabBar", route: ("messaging", 24)) {
+                    // Life chosen with a few unread chats; Messaging chosen past 99.
+                    CompactTabBar(selection: .constant(.life), unreadChats: 3)
+                    CompactTabBar(selection: .constant(.messaging), unreadChats: 120)
+                },
+                Sample("CompactTabs", route: ("messaging", 25)) {
+                    // The bar as the tab view draws it, on a door of its own so a tap never switches the app's tab.
+                    CompactTabs().environment(OutsideThreadDoor()).environment(\.areCompactTabsShown, true)
+                },
+                Sample("CompactTabsSlot", route: ("messaging", 26)) {
+                    // The room a tab keeps under its field, outlined: shown, then gone while the keyboard is up.
+                    ForEach([true, false], id: \.self) { isShown in
+                        CompactTabsSlot().environment(\.areCompactTabsShown, isShown)
+                            .border(Palette.muted)
+                    }
+                },
+                Sample("CountBadge", route: ("messaging", 27)) {
+                    HStack(spacing: Metrics.Spacing.l) {
+                        CountBadge(count: 3, color: Palette.unread)
+                        CountBadge(count: 42, color: Palette.unread)
+                        CountBadge(count: 120, color: Palette.unread)
+                    }
+                },
+                Sample("DeliveryTicks", route: ("messaging", 28)) {
+                    HStack(spacing: Metrics.Spacing.l) {
+                        DeliveryTicks(delivery: .sent)
+                        DeliveryTicks(delivery: .delivered)
+                        DeliveryTicks(delivery: .read)
+                    }
+                },
+                Sample("DraftBubbleRows", route: ("messaging", 29)) {
+                    // A hand edit of a two-message draft, then the same while another answer runs.
+                    DraftBubbleRows(rows: .constant(["Got it", "I'll sign tonight"]))
+                    DraftBubbleRows(rows: .constant(["Got it", "I'll sign tonight"]), isBusy: true)
+                },
+                Sample("ReadAlongWords", route: ("messaging", 30)) {
+                    // Timed words, not playing (dim); then words with no timings, current (whole and lit).
+                    ReadAlongWords(
+                        source: ReadAlongSource(
+                            audio: nil, text: "Call me when you land",
+                            words: [[0, 300, 4], [350, 600, 3], [650, 1000, 5], [1050, 1300, 4], [1350, 1800, 5]]),
+                        isCurrent: false
+                    ) { _ in }
+                    ReadAlongWords(
+                        source: ReadAlongSource(audio: nil, text: "Start without me", words: nil), isCurrent: true
+                    ) { _ in }
+                },
             ]
         }
 
