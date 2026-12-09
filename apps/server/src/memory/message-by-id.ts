@@ -4,11 +4,44 @@ import { idPartsOf } from "../sources/chat-reads";
 import type { Descriptor } from "../sources/contract";
 import { chatMessagesShownOf } from "./chat-deletions";
 import { deletionsNow } from "./memory-files";
-import { deletedReadOf } from "./sources";
-import { isLifeOutput } from "./units";
+import { parseRef } from "./refs";
+import { deletedReadOf, enabledSources } from "./sources";
+import { isLifeOutput, speakerOf } from "./units";
 
-// One message opened by its id from its source's store, as `fetch` opens it (`find-refs.ts`) and a forward copies it
-// (`resolveDraft`, `draft-send.ts`): what he deleted applied, never Life's own.
+// One message opened by its id from its source's store, as `fetch` opens it (`find-refs.ts`), a forward copies it
+// (`resolveDraft`, `draft-send.ts`) and a matter's ref names its sender (`messageSenderOf`): what he deleted applied,
+// never Life's own.
+
+/** The source a message is opened from: one he turned on, with a reader of chat or mail. */
+export const messageSourceOf = (source: string) =>
+  enabledSources().find(
+    (x) => x.name === source && (x.kind === "chat" || x.kind === "mail")
+  );
+
+export const noMessagesIn = (source: string) =>
+  `${source} is off or holds no messages`;
+
+/** A message by its ref: only from a source he turned on, one with a reader of chat or mail. */
+export function findMessage(ref: { message: string; source: string }) {
+  const d = messageSourceOf(ref.source);
+  return d
+    ? findMessageIn(d, ref.message)
+    : { found: false as const, why: noMessagesIn(ref.source) };
+}
+
+/**
+ * Who sent the message `ref` names (`msg:<source>|<id>`), as a matter's ref keeps it (`by`): his ref when he did, else
+ * its sender as written (`unknown:<sender>`, `speakerOf`), which every reader reads again as who it is today
+ * (`People.refOf`); none for any other ref or a message that can't be opened.
+ */
+export function messageSenderOf(ref: string) {
+  const r = parseRef(ref);
+  if ("error" in r || r.kind !== "message") {
+    return;
+  }
+  const found = findMessage(r);
+  return found.found ? speakerOf(r.source, found.event, () => null) : undefined;
+}
 
 /** Why a message of a source with no reader by id (`label`) can't be opened: its unit can. */
 export const cantOpenById = (label: string) =>

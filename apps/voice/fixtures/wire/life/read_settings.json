@@ -478,6 +478,34 @@
       "value": "owner@example.test"
     },
     {
+      "choices": [
+        {
+          "label": "Chat",
+          "value": "chat"
+        },
+        {
+          "label": "Person",
+          "value": "person"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "chat",
+      "info": {
+        "default": "Chat, so each app's conversation keeps its own row.",
+        "effect": "Pick Person to see someone's WhatsApp, Telegram and iMessage chats with you as one row and one page. Groups always keep their own row.",
+        "title": "Show chats by",
+        "what": "How Messaging lists your chats: one row per chat, or one row per person."
+      },
+      "isChanged": false,
+      "key": "phone.messagingRows",
+      "label": "Show chats by",
+      "rules": ["typed"],
+      "section": "messaging",
+      "value": "chat"
+    },
+    {
       "caption": "Let people see when you read their messages in Life",
       "control": {
         "kind": "page"

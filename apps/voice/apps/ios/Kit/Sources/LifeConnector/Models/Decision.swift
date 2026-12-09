@@ -186,6 +186,9 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
         public let recent: [Recent]?
         /// How many people the chat holds, when it is a group (the head says "N people"); absent for one person.
         public let people: Int?
+        /// Why Life couldn't send into the chat when the card was asked: a draft to copy, his to send himself, each
+        /// bubble with its copy mark. Absent on a draft Life sends.
+        public let sendBlocked: String?
 
         /// Its words, one per message it sends: `bubbles`, else `text` alone, else none (`bubblesOf`,
         /// `memory/draft.ts`). The only reader of a draft's words.

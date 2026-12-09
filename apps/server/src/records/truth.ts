@@ -27,37 +27,22 @@ export const PictureFrom = z.enum(["contacts", ...SourceName.options, "none"]);
 /** A language as a BCP 47 tag: `en`, `fr-CA`, `zh-Hant`. */
 export const Bcp47 = z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z\d]{2,8})*$/);
 
-/**
- * The parse-only fold of the old `language: x` into `languages: [x]`, until his 19 entries are written with `languages`
- * (spec §6.1, B step 15); nothing writes `language`. Debt (#2772): PR D deletes it once `bun life validate` shows no `language`.
- */
-const foldLanguage = (v: unknown) => {
-  if (!(v && typeof v === "object" && "language" in v)) {
-    return v;
-  }
-  const { language, ...rest } = v as Record<string, unknown>;
-  return "languages" in rest ? rest : { ...rest, languages: [language] };
-};
-
-export const Person = z.preprocess(
-  foldLanguage,
-  z
-    .object({
-      aliases: z.array(z.string()).default([]),
-      birthday: Birthday.optional(),
-      // The owner's only (read by `readOwnerName`): what Life calls them in prompts and what it writes, when not their name's first word.
-      called: z.string().trim().min(1).optional(),
-      handles: Handles.default({ email: [], phone: [], whatsapp: [] }),
-      id: slug,
-      /** The languages they read without help, in order (BCP 47). On his own entry: what is never translated for him. */
-      languages: z.array(Bcp47).min(1).max(8).optional(),
-      name: z.string().min(1),
-      pictureFrom: PictureFrom.optional(),
-      projects: z.array(slug).default([]),
-      relation: z.string().optional(),
-    })
-    .strict()
-);
+export const Person = z
+  .object({
+    aliases: z.array(z.string()).default([]),
+    birthday: Birthday.optional(),
+    // The owner's only (read by `readOwnerName`): what Life calls them in prompts and what it writes, when not their name's first word.
+    called: z.string().trim().min(1).optional(),
+    handles: Handles.default({ email: [], phone: [], whatsapp: [] }),
+    id: slug,
+    /** The languages they read without help, in order (BCP 47). On his own entry: what is never translated for him. */
+    languages: z.array(Bcp47).min(1).max(8).optional(),
+    name: z.string().min(1),
+    pictureFrom: PictureFrom.optional(),
+    projects: z.array(slug).default([]),
+    relation: z.string().optional(),
+  })
+  .strict();
 
 export type Person = z.infer<typeof Person>;
 

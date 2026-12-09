@@ -170,7 +170,16 @@ export const readPlaces = () =>
 
 type Step = Pick<
   MatterStepNow,
-  "at" | "channel" | "day" | "kind" | "quote" | "ref" | "text" | "when" | "with"
+  | "at"
+  | "by"
+  | "channel"
+  | "day"
+  | "kind"
+  | "quote"
+  | "ref"
+  | "text"
+  | "when"
+  | "with"
 >;
 
 /** What the cards are worked out from: a part of the checks' inputs (`DecisionInputs`). */

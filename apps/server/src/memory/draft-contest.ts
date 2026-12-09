@@ -115,7 +115,7 @@ export function ownIdsOf(
   sources: Descriptor[] = enabledSources()
 ) {
   const key = chatKeyOf(d, sources);
-  const from = new Date(secondOf(since.at)).toISOString();
+  const from = secondOf(since.at);
   const path = sources.find((s) => s.name === d.draft?.channel)?.send;
   return new Set(
     list.flatMap((x) => {
@@ -123,7 +123,7 @@ export function ownIdsOf(
       return key &&
         chat &&
         x.send &&
-        x.send.at >= from &&
+        Date.parse(x.send.at) >= from &&
         chatKeyOf(x, sources) === key
         ? eventIdsOf(x.send).map((id) => path?.messageIdOf?.(chat, id) ?? id)
         : [];

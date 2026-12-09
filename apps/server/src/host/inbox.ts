@@ -18,7 +18,7 @@ import {
   decisionsOnMatterOf,
 } from "../memory/decisions/decisions";
 import type { Decision, HeldRead } from "../memory/decisions/life-decisions";
-import { findMessage } from "../memory/find-refs";
+import { findMessage } from "../memory/message-by-id";
 import { readFiles, showFiles } from "../memory/message-files";
 import { inboxOf, isInboxDecision } from "../memory/opening-part";
 import { readObservationSource } from "../memory/read-appointments";

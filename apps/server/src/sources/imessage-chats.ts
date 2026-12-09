@@ -27,7 +27,8 @@ import {
   textVersionsOf,
   withReadOnlyDb,
 } from "./chat-reads";
-import type { MessagingReads } from "./contract";
+import { windowProblemOf } from "./chat-takes";
+import type { ChatTakes, MessagingReads } from "./contract";
 import {
   DB,
   fromAppleNs,
@@ -138,8 +139,11 @@ export function linkOf(payload: Uint8Array | null) {
   }
 }
 
-/** The earlier texts of an edited message (`message_summary_info`'s `ec`), oldest first, each with its edit's instant. */
-function earlierVersionsOf(summary: Uint8Array | null) {
+/**
+ * An edited message's text versions (`message_summary_info`'s `ec`), oldest first, each with its edit's instant:
+ * Apple keeps every version there, its first text through its current one.
+ */
+function summaryVersionsOf(summary: Uint8Array | null) {
   if (!summary) {
     return [];
   }
@@ -156,22 +160,42 @@ function earlierVersionsOf(summary: Uint8Array | null) {
   }
 }
 
-/** A message's text versions, oldest first: its `ec` parts, then its current text; none when it was never edited. */
+/** How many times a message was edited: its versions but the first. */
+export const imessageEditCountOf = (summary: Uint8Array | null) =>
+  Math.max(0, summaryVersionsOf(summary).length - 1);
+
+/** Throws `${no}: why` unless his sent message `guid` is still within Apple's edit window (`windowProblemOf`): its age and edits as chat.db holds them now. */
+export function imessageEditCheck(
+  db: Database,
+  guid: string,
+  takes: ChatTakes,
+  no: string
+) {
+  const row = db
+    .query<{ date: number; summary: Uint8Array | null }, [string]>(
+      "select date, message_summary_info as summary from message where guid = ? and is_from_me = 1"
+    )
+    .get(guid);
+  const problem = row
+    ? windowProblemOf(
+        takes,
+        "edit",
+        fromAppleNs(row.date).toISOString(),
+        clock(),
+        imessageEditCountOf(row.summary)
+      )
+    : "Messages holds no message of yours with that id";
+  if (problem) {
+    throw new Error(`${no}: ${problem}`);
+  }
+}
+
+/** A message's text versions, oldest first; none when it was never edited. */
 function versionsOf(r: Row) {
   if (!isSet(r.edited)) {
     return [];
   }
-  const texts = textVersionsOf([
-    ...earlierVersionsOf(r.summary),
-    ...(isSet(r.retracted)
-      ? []
-      : [
-          {
-            at: fromAppleNs(r.edited as number).toISOString(),
-            text: imessageTextOf(r),
-          },
-        ]),
-  ]);
+  const texts = textVersionsOf(summaryVersionsOf(r.summary));
   return texts.length < 2 ? [] : texts;
 }
 

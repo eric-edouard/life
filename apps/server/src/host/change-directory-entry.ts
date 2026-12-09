@@ -445,12 +445,6 @@ const organizationFieldsOf = (a: Change, was: Entry) => ({
   ...(a.projects && { projects: union(was.projects, a.projects) }),
 });
 
-/** An entry without the old `language`: his languages replace it, and `language` is never written. */
-const withoutOldLanguage = ({
-  language: _,
-  ...rest
-}: Entry & { language?: unknown }) => rest;
-
 /** A person's or an organization's own fields as they will read: handles and aliases added, his relation, picture and a person's languages. */
 function partyFieldsOf(a: Change, was: Entry) {
   const handles = handlesWith(was.handles ?? {}, a.handles ?? {});
@@ -480,7 +474,7 @@ function entryWrite(a: Change, read: Read) {
           : `${a.kind} ${id} is not in his directory.`
       ));
   const entry: Record<string, unknown> = {
-    ...(a.kind === "person" && a.languages ? withoutOldLanguage(was) : was),
+    ...was,
     name: a.name ?? need(was.name, "`name`"),
     ...((a.kind === "person" || a.kind === "organization") &&
       partyFieldsOf(a, was)),

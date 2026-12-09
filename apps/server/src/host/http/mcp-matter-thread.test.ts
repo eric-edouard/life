@@ -74,7 +74,7 @@ const events: Record<string, object> = {
 
 test("a matter's thread: the lines its facts cite, its moments with their payments, its events and to-do items, in time order", async () => {
   const appointments = await import("../../memory/appointments");
-  const refs = await import("../../memory/find-refs");
+  const refs = await import("../../memory/message-by-id");
   const matters = await import("../../memory/matters/matters");
   const payments = await import("../../memory/payments");
   const who = await import("../../memory/who");

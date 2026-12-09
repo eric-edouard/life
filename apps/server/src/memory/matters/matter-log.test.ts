@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -9,6 +9,8 @@ import { Matter } from "../../records/matter-version";
 import { action } from "../../test-data/record-fixtures";
 import { type HoldsDeleted, NO_DELETIONS } from "../deletions";
 import { LEDGER } from "../memory-files";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as messageById from "../message-by-id";
 import { appendMatterAsEvents } from "./matter-carry";
 import {
   endMatterSteps,
@@ -490,4 +492,52 @@ test("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, the f
     projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0]?.steps[0]
       ?.ending
   ).toBeUndefined();
+});
+
+test("matter-log-senders (#2532): each message a written event or a carried version cites takes its sender, once; carried again, nothing new, even when its message can't be opened then", () => {
+  const senders = spyOn(messageById, "messageSenderOf").mockImplementation(
+    (ref) => (ref.startsWith("msg:") ? "unknown:Ana" : undefined)
+  );
+  try {
+    const { opts } = openedLog();
+    const carry = (m: Matter) =>
+      appendMatterAsEvents(m, { by: "model", file: opts.file });
+    const legacy = Matter.parse({
+      areas: [],
+      at: "2026-12-01T09:00:00Z",
+      delivery: "offer",
+      evidence: "strong",
+      goal: "Give Ana her 20 euros back",
+      id: ID,
+      impact: "low",
+      matterKey: "pay-ana-back",
+      people: [],
+      policyHash: "abcdef0123456789",
+      primarySource: RAISED,
+      projects: [],
+      rev: 1,
+      schemaVersion: 1,
+      sources: [
+        { at: "2026-12-01T08:00:00Z", channel: "whatsapp", sourceRef: RAISED },
+      ],
+      state: "open",
+      steps: [{ kind: "promise", ref: RAISED }],
+      title: "Pay Ana back",
+    });
+    carry(legacy);
+    const [now] = projectMatterLog(NO_DELETIONS, instantOf, opts.file).matters;
+    expect(now?.primary.by).toBe("unknown:Ana");
+    expect(now?.steps[0]?.refs[0]?.by).toBe("unknown:Ana");
+    expect(matterOfNow(now as MatterNow).sources[0]?.by).toBe("unknown:Ana");
+    const lines = readFileSync(opts.file, "utf8");
+    carry({ ...legacy, rev: 2 });
+    carry(matterOfNow(now as MatterNow));
+    expect(readFileSync(opts.file, "utf8")).toBe(lines);
+    // Its message can't be opened on a later carry: the log's sender stands, nothing is revised.
+    senders.mockImplementation(() => undefined);
+    expect(carry({ ...legacy, rev: 3 }).outcome).toBe("unchanged");
+    expect(readFileSync(opts.file, "utf8")).toBe(lines);
+  } finally {
+    senders.mockRestore();
+  }
 });

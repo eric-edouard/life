@@ -3,7 +3,7 @@ import LifeUI
 import SwiftUI
 
 /// Where Settings opens (`life://open?screen=settings/<place>`): one of the phone's own pages, or a setting by its key
-/// (its section's page). Nil: the root.
+/// or a section by its id (the section's page). Nil: the root.
 enum SettingsPlace: Hashable {
     case phone(PhonePage)
     case setting(String)
@@ -66,7 +66,10 @@ struct SettingsScreen: View {
             switch initial {
             case .phone(let page): path = [.phone(page)]
             case .setting(let key):
-                if let section = life.settings.value?.setting(key)?.section { path = [.section(section)] }
+                let view = life.settings.value
+                if let section = view?.setting(key)?.section ?? view?.sections.first(where: { $0.id == key })?.id {
+                    path = [.section(section)]
+                }
             }
         }
     }
@@ -194,7 +197,8 @@ struct ReadWait<V: Sendable>: View {
     }
 }
 
-/// One section's settings, in the read's order.
+/// One section's settings, in the read's order; those only the phone's own page draws (`phone`, Messaging's networks)
+/// under them, out of reach headed by that page's notice.
 struct SettingsSectionPage: View {
     let id: String
     @Binding var path: [SettingsPath]
@@ -202,7 +206,9 @@ struct SettingsSectionPage: View {
 
     var body: some View {
         let view = life.settings.value
+        let isMessaging = id == MessagingSettings.section
         SettingsScroll(spacing: Metrics.Spacing.xl + Metrics.Spacing.xs) {
+            if isMessaging { MessagingOutOfReach() }
             // His defaults on Everything lead their section, written as his instructions.
             ForEach(life.instructions.value?.defaults?.filter { $0.section == id } ?? []) { row in
                 LiveSettingRow(
@@ -212,9 +218,10 @@ struct SettingsSectionPage: View {
                         return await life.recordInstruction(pick)
                     })
             }
-            ForEach(view?.settings(in: id) ?? []) { setting in
+            ForEach(view?.settings(in: id).filter { !$0.rules.contains(.phone) } ?? []) { setting in
                 LiveSettingRow(setting: setting) { path.append(.value(setting.key)) }
             }
+            if isMessaging { MessagingSettings() }
         }
         .navigationTitle(view?.sections.first { $0.id == id }?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)

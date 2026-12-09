@@ -604,3 +604,27 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     // A message no longer drawn counts nothing.
     #expect(page.shownCount(after: msg(4)) == 0)
 }
+
+/// Case `marks-changed-elsewhere-show-on-open-page`: a mark changed elsewhere after his tap here settled shows on the
+/// open page; one read while his tap runs keeps it.
+@Test @MainActor func marksReadAfterATapShow() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2, 3]) }  // no pin: unpinned elsewhere
+    let store = quietMessaging(life)
+    let page = store.page(.chat(ben))
+    await page.open()
+    #expect(await page.mark(.pin))
+    #expect(page.marks?.pinned == 1)
+
+    await store.apply(try fact(#""marks""#))
+    #expect(page.marks?.pinned == nil)
+
+    let held = Held<String>()
+    life.marksChanged = { _ in try await held.wait() }
+    let pin = Task { await page.mark(.pin) }
+    try await until { held.waiting == 1 }
+    await store.apply(try fact(#""marks""#))
+    #expect(page.marks?.pinned == 1)
+    held.give(.success(try wireText("life/change_chat_marks.json")))
+    #expect(await pin.value)
+}

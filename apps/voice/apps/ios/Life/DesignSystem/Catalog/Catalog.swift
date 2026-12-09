@@ -402,14 +402,8 @@ import Wire
                 },
                 Sample("SettingValueRow") {
                     SettingValueRow(
-                        title: "Show chats by", choices: ["Chat", "Person"], selection: "Chat", note: "One row per chat"
-                    )
-                },
-                Sample("PillRow") {
-                    PillRow {
-                        Button("Later") {}.buttonStyle(.pill(.quiet))
-                        Button("Yes") {}.buttonStyle(.pill(.filled))
-                    }
+                        title: "Draft notifications", choices: ["On", "Quiet", "Off"], selection: "Quiet",
+                        note: "Delivered quietly, with no sound")
                 },
                 Sample("DefaultLine") {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -443,6 +437,12 @@ import Wire
                         Array([DraftDelivery.notSent, .partlySent(sent: 1, of: 3)].enumerated()), id: \.offset
                     ) { _, phase in
                         DraftBlock(decision: bubbles, delivery: phase, openChat: {})
+                    }
+                    // Drafts to copy: Life can't send into the chat, so each bubble (a mail's words) has its copy mark.
+                    ForEach(["whatsapp", "mail"], id: \.self) { channel in
+                        DraftBlock(
+                            decision: Self.draft(
+                                channel, isMail: channel == "mail", hasBubbles: channel != "mail", isToCopy: true))
                     }
                 },
                 Sample("OfferBlock", route: ("asks", 3)) {
@@ -503,6 +503,7 @@ import Wire
                     CardBody(decision: decision)
                 },
                 Sample("AmountBox") { AmountBox(text: "180 €", copy: "180") },
+                Sample("CopyButton") { CopyButton(text: "180", label: "Copy the amount") },
                 Sample("SpendLine") { SpendLine(line: "About 1 € more · 1 € so far") },
                 Sample("QRImage") { QRImage(text: "catalog sample").frame(width: 168, height: 168) },
                 Sample("PayCodeBox") {
@@ -584,11 +585,14 @@ import Wire
         }
 
         /// A made-up card carrying a draft to Lena (or Helene, for mail), as the connector sends it.
-        private static func draft(_ channel: String, isMail: Bool = false, hasBubbles: Bool = false) -> Decision {
+        private static func draft(
+            _ channel: String, isMail: Bool = false, hasBubbles: Bool = false, isToCopy: Bool = false
+        ) -> Decision {
             // The JSON is this file's own; it decodes or the catalog is wrong.
             guard
                 let decision = try? JSONDecoder.wire.decode(
-                    Decision.self, from: Data(cardJSON(channel, isMail: isMail, hasBubbles: hasBubbles).utf8))
+                    Decision.self,
+                    from: Data(cardJSON(channel, isMail: isMail, hasBubbles: hasBubbles, isToCopy: isToCopy).utf8))
             else {
                 preconditionFailure("the catalog's own card does not decode")
             }
@@ -597,19 +601,21 @@ import Wire
 
         /// That card's JSON, also a component link's default card (`ComponentLinkView`).
         static func cardJSON(
-            _ channel: String, isMail: Bool = false, hasBubbles: Bool = false, group: String = "agent question"
+            _ channel: String, isMail: Bool = false, hasBubbles: Bool = false, isToCopy: Bool = false,
+            group: String = "agent question"
         ) -> String {
             let who = #""sender":{"kind":"person","name":"Lena Moreau","ref":"person:inf_lena"}"#
             let recent =
                 #"[{"at":"2026-11-25T09:00:00.000Z",\#(who),"text":"Are you still coming Sunday?"}]"#
             let bubbles =
                 #""bubbles":["Oui, j'y serai","Vers 10h15","Désolé !"],"translations":["Yes, I'll be there","By 10:15","Sorry!"]"#
+            let blocked = isToCopy ? #""sendBlocked":"its bridge isn't on this Mac","# : ""
             let draft =
                 hasBubbles
-                ? #"{"to":"Lena","channel":"\#(channel)",\#(bubbles),"recent":\#(recent)}"#
+                ? #"{\#(blocked)"to":"Lena","channel":"\#(channel)",\#(bubbles),"recent":\#(recent)}"#
                 : isMail
-                    ? #"{"to":"Helene","channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed, attached."}"#
-                    : #"{"to":"Lena","channel":"\#(channel)","text":"Yes, I'll be there by 10:15. Sorry!","recent":\#(recent)}"#
+                    ? #"{\#(blocked)"to":"Helene","channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed, attached."}"#
+                    : #"{\#(blocked)"to":"Lena","channel":"\#(channel)","text":"Yes, I'll be there by 10:15. Sorry!","recent":\#(recent)}"#
             return #"{"ref":"dec_catalog","group":"\#(group)","title":"Reply","question":"Send this?","asker":"desk","#
                 + #""options":[],"clips":[],"likelyPeople":[],"links":[],"draft":\#(draft)}"#
         }

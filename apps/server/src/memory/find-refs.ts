@@ -14,7 +14,12 @@ import { isDeleted } from "./deletions";
 import { matterOfSteps } from "./matters/matter-steps";
 import { readMatterBook } from "./matters/matters";
 import { deletionsNow, readIndex, readUnit } from "./memory-files";
-import { cantOpenById, findMessageIn } from "./message-by-id";
+import {
+  cantOpenById,
+  findMessage,
+  messageSourceOf,
+  noMessagesIn,
+} from "./message-by-id";
 import { readFiles } from "./message-files";
 import { type Need, needRefsOf } from "./needs";
 import { readEpisode } from "./person-episodes";
@@ -25,7 +30,7 @@ import {
 } from "./read-appointments";
 import { partErrorOf, type ReadPartRef } from "./read-part";
 import { lifeRefsOf, parseRef, type Ref } from "./refs";
-import { enabledSources, readySources, type Tables, tables } from "./sources";
+import { readySources, type Tables, tables } from "./sources";
 import { meant, type People, personFor, readPeople } from "./who";
 import { dayNow } from "./zones";
 
@@ -295,12 +300,6 @@ async function findThread(id: string, reads: SharedReads) {
   return matter ? hit({ kind: "matter", matter }) : miss(`no matter ${id}`);
 }
 
-/** The source a message is opened from: one he turned on, with a reader of chat or mail. */
-const messageSourceOf = (source: string) =>
-  enabledSources().find(
-    (x) => x.name === source && (x.kind === "chat" || x.kind === "mail")
-  );
-
 /** Why no message of `source` opens by its id: it is off or holds none, or can't find one by its id (`findMessageIn`). */
 function messageSourceProblemOf(source: string) {
   const d = messageSourceOf(source);
@@ -310,15 +309,6 @@ function messageSourceProblemOf(source: string) {
   return d.messageAt && "read" in d && d.read
     ? undefined
     : cantOpenById(d.label);
-}
-
-const noMessagesIn = (source: string) =>
-  `${source} is off or holds no messages`;
-
-/** A message by its ref: only from a source he turned on, one with a reader of chat or mail. */
-export function findMessage(ref: { message: string; source: string }) {
-  const d = messageSourceOf(ref.source);
-  return d ? findMessageIn(d, ref.message) : miss(noMessagesIn(ref.source));
 }
 
 /** An appointment as its event sheet shows it (`read_appointments`, `fetch`), its message opened by `findMessage`. */

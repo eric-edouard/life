@@ -32,6 +32,7 @@ import {
   migrateStepKinds,
   moveSeenDecisions,
   runReleaseMigrations,
+  senderLineOf,
   settingsOf,
   stepKindLineOf,
 } from "./migrate";
@@ -653,6 +654,26 @@ test("the icon picks step: matter-icons.jsonl moves to icon-picks.jsonl byte for
   expect(readFileSync(to, "utf8")).toBe(bytes);
   await migrateIconPicks(dir);
   expect(readFileSync(to, "utf8")).toBe(bytes);
+});
+
+test("the senders step (#2532): each message a matter event cites takes its sender, a given one kept, any other ref or line byte for byte", () => {
+  const senderOf = (ref: string) =>
+    ref === "msg:whatsapp|wamid-1" ? "unknown:+15550000001" : undefined;
+  const opened =
+    '{"at":"2026-12-07T09:00:00.000Z","by":"model","id":"mev_1","kind":"opened","matterId":"matter_000000000001","primary":{"at":"2026-12-07T09:00:00.000Z","ref":"msg:whatsapp|wamid-1"}}';
+  expect(JSON.parse(senderLineOf(opened, senderOf)).primary).toEqual({
+    at: "2026-12-07T09:00:00.000Z",
+    by: "unknown:+15550000001",
+    ref: "msg:whatsapp|wamid-1",
+  });
+  const kept =
+    '{"kind":"closing","refs":[{"at":"2026-12-07T09:00:00.000Z","by":"person:me","ref":"msg:whatsapp|wamid-1"}]}';
+  const gone =
+    '{"kind":"closing","refs":[{"at":"2026-12-07T09:00:00.000Z","ref":"msg:whatsapp|wamid-9"}]}';
+  const other = '{"kind":"pin","refs":[{"ref":"obs_000000000001"}]}';
+  for (const l of [kept, gone, other]) {
+    expect(senderLineOf(l, senderOf)).toBe(l);
+  }
 });
 
 // Regression cli-never-runs-memory-migrations (#2851): running any `bun life` CLI command from a checkout/worktree

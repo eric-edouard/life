@@ -40,7 +40,7 @@ whole transcripts or message bodies (but an ask's words, `ledger.jsonl`).
   their name's first word (`readOwnerName`); no one else's is read.
 - **Languages**: a person may carry `languages`, the BCP 47 codes of what they read, in order (`["en", "fr"]`),
   written only through `changeDirectoryEntry`. On the owner's entry, what is never translated for him; absent, nothing
-  is translated. An old `language: x` is read as `languages: [x]` until PR D deletes that fold.
+  is translated. An old `language:` key fails validation.
 
 ## units/YYYY-MM-DD.jsonl (layer L1)
 
@@ -367,8 +367,9 @@ sweep's private recheck, never a reason to tell him), each replacing the one bef
 (`refs`), `closed` (`ending` `done` | `dropped`, `refs`, `why` `junked` when code closed it because its mail moved to junk or trash; its proof is its `by`; `legacy` on a migrated close whose prover is unknown), `reopened` (`refs`), `control`
 (`action` `take` | `hand_back` | `snooze` (`until`; one at or before its own `at` lifts the snooze and any defer) | `defer`), `pin` (`pin`: `field` `goal` |
 `important` | `projects` | `icon` | `feedback` | `rejectedClosures` and its `value`), `merged_into` (`into`), `split` (`into`), `legacy` (`file`, `rev`:
-the `matter-versions.jsonl` version it came from). A raw ref is `{ref, at, channel?, quote?}`: a source ref, its
-instant, its channel and someone's own words from it; Life's `step`, `step_ended`, `closing`, `closed`, `reopened` and
+the `matter-versions.jsonl` version it came from). A raw ref is `{ref, at, by?, channel?, quote?}`: a source ref, its
+instant, a message's sender (`by`: his ref, else `unknown:<sender>`, read from the message when written by
+`withSendersOf`, never a model's; backfilled by `migrateMessageSenders`), its channel and someone's own words from it; Life's `step`, `step_ended`, `closing`, `closed`, `reopened` and
 `revised` cite at least one. Matters' one live store (#2443, E2b-2): every writer (`appendMatterEvent`; `appendMatter`
 and `appendMatters` for the observer, the sweep and an offer mark; his controls) and every reader (`readMattersNow`,
 `memory/matters/matter-store.ts`) use it alone; a log moved in before E2b-2 takes each matter's full reading and marks

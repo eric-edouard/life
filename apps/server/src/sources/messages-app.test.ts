@@ -330,6 +330,7 @@ function automated(f: ReturnType<typeof fixture>, inFront = false) {
     "date_edited integer default 0",
     "date_retracted integer default 0",
     "is_read integer default 1",
+    "message_summary_info blob",
   ]) {
     f.db.run(`alter table message add column ${c}`);
   }
@@ -525,6 +526,9 @@ test("every imessage-cli act while Messages is in front is refused before hand-o
       "t"
     )
   ).rejects.toThrow("not sent: Messages is in use on your Mac");
+  f.db.run("update message set date = ? where guid = 'old-im'", [
+    toAppleNs(clock()),
+  ]);
   await expect(p.edit?.("+15550100", "imessage:old-im", "x")).rejects.toThrow(
     "not sent: Messages is in use on your Mac"
   );
@@ -732,4 +736,43 @@ test("messages-app error prefixes match the send contract: missing chat on edit 
   await expect(p.unsend?.("+15550100", "imessage:old-im")).rejects.toThrow(
     "may not be deleted: Messages didn't show it unsent in time: read the chat"
   );
+});
+
+// Made up with `plutil -convert binary1`: `ec` holding every version of a message, first to current.
+const EDITED_5_TIMES = Buffer.from(
+  "YnBsaXN0MDDRAQJSZWPRAwRRMKYFCg0QExbSBgcICVFkUXQjQchwGoAAAABPEA9OU1N0cmluZwGUhAErAWHSBgcLDCNByHAangAAAE8QD05TU3RyaW5nAZSEASsBYtIGBw4PI0HIcBq8AAAATxAPTlNTdHJpbmcBlIQBKwFj0gYHERIjQchwGtoAAABPEA9OU1N0cmluZwGUhAErAWTSBgcUFSNByHAa+AAAAE8QD05TU3RyaW5nAZSEASsBZdIGBxcYI0HIcBsWAAAATxAPTlNTdHJpbmcBlIQBKwFmCAsOERMaHyEjLD5DTF5jbH6DjJ6jrL7DzAAAAAAAAAEBAAAAAAAAABkAAAAAAAAAAAAAAAAAAADe",
+  "base64"
+);
+const EDITED_4_TIMES = Buffer.from(
+  "YnBsaXN0MDDRAQJSZWPRAwRRMKUFCg0QE9IGBwgJUWRRdCNByHAagAAAAE8QD05TU3RyaW5nAZSEASsBYdIGBwsMI0HIcBqeAAAATxAPTlNTdHJpbmcBlIQBKwFi0gYHDg8jQchwGrwAAABPEA9OU1N0cmluZwGUhAErAWPSBgcREiNByHAa2gAAAE8QD05TU3RyaW5nAZSEASsBZNIGBxQVI0HIcBr4AAAATxAPTlNTdHJpbmcBlIQBKwFlCAsOERMZHiAiKz1CS11ia32Ci52iqwAAAAAAAAEBAAAAAAAAABYAAAAAAAAAAAAAAAAAAAC9",
+  "base64"
+);
+
+test("imessage-edit-window-at-send: an edit past Apple's 15 minutes or 5 edits, or of a message not his, is refused before imessage-cli runs; a fresh one goes", async () => {
+  const f = fixture();
+  const m = automated(f);
+  const p = automatedPath(f, m.run);
+  await expect(p.edit?.("+15550100", "imessage:old-im", "x")).rejects.toThrow(
+    "not sent: this chat allows editing for 15 minutes after it was sent"
+  );
+  await expect(p.edit?.("+15550100", "imessage:old-sms", "x")).rejects.toThrow(
+    "not sent: Messages holds no message of yours with that id"
+  );
+  expect(cliCalls(m.calls)).toEqual([]);
+  f.db.run(
+    "update message set date = ?, message_summary_info = ? where guid = 'old-im'",
+    [toAppleNs(clock()), EDITED_5_TIMES]
+  );
+  await expect(p.edit?.("+15550100", "imessage:old-im", "x")).rejects.toThrow(
+    "not sent: this chat allows 5 edits of a message"
+  );
+  expect(cliCalls(m.calls)).toEqual([]);
+  f.db.run(
+    "update message set message_summary_info = ? where guid = 'old-im'",
+    [EDITED_4_TIMES]
+  );
+  await p.edit?.("+15550100", "imessage:old-im", "fixed");
+  expect(cliCalls(m.calls)).toEqual([
+    ["edit", "iMessage;-;+15550100", "old-im", "fixed"],
+  ]);
 });

@@ -42,7 +42,7 @@ import {
   textFromAttributedBody,
   toAppleNs,
 } from "./imessage";
-import { imessageMessaging } from "./imessage-chats";
+import { imessageEditCheck, imessageMessaging } from "./imessage-chats";
 
 // The one iMessage send: Messages.app does it, told by osascript (the only place Life names that app,
 // `scripts/imports.test.ts`), and Life reads chat.db to see that it went. One macOS grant: Automation, Life →
@@ -482,8 +482,10 @@ function messagesApp({
   const takes = () => automationTakesOf(acts());
   const sendPath: SendPath = {
     block: () => Promise.resolve(unreadable(path, FULL_DISK)),
+    // Apple's window re-checked before hand-over (as at ask): his message's age and edits as chat.db holds them now.
     edit: async (chat, id, text) => {
       const { guid, target } = targetOf(chat, id, SENT.no);
+      read((db) => imessageEditCheck(db, target, takes(), SENT.no));
       await replaceText(guid, target, text, SENT);
     },
     holds: (chats) =>

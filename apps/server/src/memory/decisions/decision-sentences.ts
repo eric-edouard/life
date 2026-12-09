@@ -151,10 +151,13 @@ export const lineQuoteOf = (
 /**
  * The words a step stands on as its card quotes them: with its kept line, who said it, on which source, on which day
  * ("Nora, WhatsApp, 7 Sep") and the line's unit; else a message's source (its ref's, else the step's `channel`) and day
- * ("Mail, 7 Dec"), or the day alone, and the step's own ref. Pure.
+ * ("Mail, 7 Dec"), or the day alone, and the step's own ref; a message step names its sender first (`by`: "Kit, WhatsApp,
+ * 7 Dec"). Pure.
  */
 export function stepQuoteOf(
   step: {
+    /** A message step's sender, as its matter keeps it (`RawRef.by`). */
+    by?: string;
     channel?: string;
     day: string;
     /** Whether a matter holds the step (`Quote.isHeld`). */
@@ -177,7 +180,13 @@ export function stepQuoteOf(
     isHeld: step.isHeld,
     ref: step.ref,
     text: step.quote,
-    where: `${source ? `${sourceOf(source).label}, ` : ""}${plain(step.day)}`,
+    where: [
+      step.by && byOf(people, step.by),
+      source && sourceOf(source).label,
+      plain(step.day),
+    ]
+      .filter(Boolean)
+      .join(", "),
   };
 }
 

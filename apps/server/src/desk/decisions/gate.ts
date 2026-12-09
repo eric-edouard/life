@@ -20,7 +20,11 @@ import {
   recordDelivered,
 } from "../../memory/decisions/decision-delivery";
 import { decisionInstructionsOf } from "../../memory/decisions/decision-problems";
-import { draftWords, type StoredDraft } from "../../memory/draft";
+import {
+  draftWords,
+  type StoredDraft,
+  shownRecipientOf,
+} from "../../memory/draft";
 import { readExchangeCounts, replyHourOf } from "../../memory/exchange-counts";
 import {
   decidingOf,
@@ -353,7 +357,12 @@ const gateCardOf = (d: AgentQuestion): GateDecision => ({
   context: d.context,
   deadline: d.deadline,
   ...(d.draft
-    ? { draft: { text: draftWords(d.draft).join("\n"), to: d.draft.to } }
+    ? {
+        draft: {
+          text: draftWords(d.draft).join("\n"),
+          to: shownRecipientOf(d.draft),
+        },
+      }
     : {}),
   id: d.id,
   options: d.options,

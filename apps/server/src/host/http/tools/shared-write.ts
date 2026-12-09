@@ -126,6 +126,7 @@ async function askCardAtConnector(
     return await askTypedCard(isHisPhone === true, typed, {
       draft,
       keep,
+      why,
       withdraw,
       ...card,
     });

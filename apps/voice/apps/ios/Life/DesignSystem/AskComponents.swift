@@ -287,26 +287,15 @@ struct SettingSwitchRow: View {
     }
 }
 
-/// Pills filling one row side by side, stacked when large text does not fit them.
-struct PillRow<Pills: View>: View {
-    @ViewBuilder var pills: Pills
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Metrics.Spacing.s) { pills }
-            VStack(spacing: Metrics.Spacing.s) { pills }
-        }
-    }
-}
-
-/// A value pill row: the title and its choices as pills, the chosen one filled, what the choice does in one muted
-/// line under them when it isn't plain from its name, and why Life refused his newest pick, under that.
+/// A value pill row outside `read_settings` (a network's draft notifications, a chat mark): the title and its choices
+/// as Settings' pills (`ChoicePills`), what the choice does in one muted line under them when it isn't plain from its
+/// name, and why Life refused his newest pick, under that.
 struct SettingValueRow: View {
     let title: String
     let choices: [String]
     let selection: String
     var isTicked: Bool?
-    /// What the chosen value does ("One row per person, their chats merged").
+    /// What the chosen value does ("Delivered quietly, with no sound").
     var note: String?
     /// "Not saved: …", while his newest pick shows refused.
     var refusal: String?
@@ -315,7 +304,7 @@ struct SettingValueRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             SettingTitle(title: title, value: selection, confirmed: isTicked)
-            PillRow { pills }
+            ChoicePills(choices: choices, selection: Binding(get: { selection }, set: set))
             if let note {
                 // Swapped at once: an old note fading out under the new one would draw both.
                 Text(note).font(.line).foregroundStyle(Palette.muted).contentTransition(.identity)
@@ -323,15 +312,6 @@ struct SettingValueRow: View {
             if let refusal { TapLine(state: .refused(refusal)) }
         }
         .padding(.vertical, Metrics.Spacing.m)
-    }
-
-    private var pills: some View {
-        ForEach(choices, id: \.self) { choice in
-            Button(choice) { set(choice) }
-                .buttonStyle(.pill(choice == selection ? .filled : .quiet, size: .row))
-                .accessibilityAddTraits(choice == selection ? .isSelected : [])
-                .frame(maxWidth: .infinity)
-        }
     }
 }
 

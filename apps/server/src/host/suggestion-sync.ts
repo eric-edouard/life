@@ -31,7 +31,13 @@ import { readPeople } from "../memory/who";
 import type { ChatNotify } from "../records/chat-mark";
 import { idPartsOf } from "../sources/chat-reads";
 import { notifyPhone } from "../sources/voice-server/voice-server-push";
-import { chatOf, foldedRefOf, messagingNow, readOnceEach } from "./chat-marks";
+import {
+  chatOf,
+  foldedRefOf,
+  type MessagingOf,
+  messagingNow,
+  readOnceEach,
+} from "./chat-marks";
 import {
   isWatchedByMatter,
   MATTER_WOKE,
@@ -324,20 +330,28 @@ export const recordSuggestionPush = (
 
 /**
  * Whether a desk wake (`agentWakesSince`) was for chat `ref` (folded): a standing wait's message in it, or a matter's
- * wake by one of its messages; the wake's chat folded as its source names it now (`foldRef`), so a WhatsApp `@lid`
+ * wake by one of its messages; the wake's chat folded as its source names it now (`foldedRefOf`), so a WhatsApp `@lid`
  * meets its phone JID.
  */
 export function isWakeFor(
   ref: string,
   w: { name: string; payload: string },
-  foldRef: (ref: string) => string
+  messagingOf: MessagingOf
 ) {
-  const at = wakeChatOf(w);
-  return Boolean(at && foldRef(chatRefOf(at.source, at.chat)) === ref);
+  const at = wakeChatOf(w, messagingOf);
+  return Boolean(
+    at && foldedRefOf(chatRefOf(at.source, at.chat), messagingOf) === ref
+  );
 }
 
-/** The chat a desk wake was in: its payload's `{source, chat}`, or a matter wake's message `sourceRef`; none for another. */
-function wakeChatOf(w: { name: string; payload: string }) {
+/**
+ * The chat a desk wake was in: its payload's `{source, chat}`, or a matter wake's message `sourceRef` (its id's chat
+ * part, else its source's `chatOfMessage`, as iMessage ids carry none); none for another.
+ */
+function wakeChatOf(
+  w: { name: string; payload: string },
+  messagingOf: MessagingOf
+) {
   const p = JSON.parse(w.payload) as Partial<ArrivalFacts & MatterWake>;
   if (w.name !== MATTER_WOKE) {
     return typeof p.source === "string" && p.chat
@@ -348,7 +362,9 @@ function wakeChatOf(w: { name: string; payload: string }) {
   if (!r || "error" in r || r.kind !== "message") {
     return;
   }
-  const chat = idPartsOf(r.source, r.message)?.chat;
+  const chat =
+    idPartsOf(r.source, r.message)?.chat ??
+    messagingOf(r.source)?.chatOfMessage?.(r.message);
   return chat ? { chat, source: r.source } : undefined;
 }
 
@@ -387,11 +403,10 @@ export const suggestionSyncDepsNow = (): SuggestionSyncDeps => ({
   },
   wokenSince: (ref, since) => {
     const messagingOf = readOnceEach(messagingNow);
-    const foldRef = (r: string) => foldedRefOf(r, messagingOf);
-    const chat = foldRef(ref);
+    const chat = foldedRefOf(ref, messagingOf);
     return deskValueOf(
       readDesk((db) => agentWakesSince(db, since.toISOString()), []),
       []
-    ).some((w) => isWakeFor(chat, w, foldRef));
+    ).some((w) => isWakeFor(chat, w, messagingOf));
   },
 });

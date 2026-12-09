@@ -23,6 +23,8 @@ struct FileBubble: View {
     var thumb: Data?
     /// The thumb could not be read.
     var hasFailed = false
+    /// What a failed thumb says, when not its kind's own words (a GIF's).
+    var failedWords: String?
     /// False: the network never gave the Mac this file (`present: false`).
     var isPresent = true
     /// The app that holds the file, when the Mac doesn't.
@@ -72,7 +74,8 @@ struct FileBubble: View {
             } else if hasFailed || !isPresent {
                 let text =
                     !isPresent
-                    ? "Not on your computer" : kind == .video ? "Couldn’t load this video" : "Couldn’t load this photo"
+                    ? "Not on your computer"
+                    : failedWords ?? (kind == .video ? "Couldn’t load this video" : "Couldn’t load this photo")
                 if isCaptioned {
                     CouldntShow(text: text, open: open).padding(Metrics.Spacing.s)
                 } else {

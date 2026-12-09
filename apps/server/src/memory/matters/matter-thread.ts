@@ -7,7 +7,7 @@ import type { Observation } from "../../records/observation";
 import { eventKey, type SourceEvent } from "../../records/source";
 import { readAppointments } from "../appointments";
 import { callSpanOf } from "../call-line";
-import { findMessage } from "../find-refs";
+import { findMessage } from "../message-by-id";
 import { readFiles, showFiles } from "../message-files";
 import type { Party } from "../party";
 import { paymentWordsOf, placedOn } from "../payments";

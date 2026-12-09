@@ -23,7 +23,8 @@ import { MATTER_LOG } from "../../memory/memory-files";
 import { readPeople } from "../../memory/who";
 import type { Matter } from "../../records/matter-version";
 import type { SourceEvent } from "../../records/source";
-import { chatMessage } from "../../test-data/messaging-fake";
+import type { MessagingReads } from "../../sources/contract";
+import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
 import { seedMatters } from "../../test-data/test-matters";
 import { register, setWait } from "../assignments/assignment-writes";
 import { queue } from "../store/desk-writes";
@@ -185,11 +186,22 @@ test("suggestions-only-when-needed: an agent woken for the chat since its first 
   const id = await waiting();
   const since = clock();
   const LID = "900000000000001@lid";
-  // A WhatsApp `@lid` folds to its phone JID, as the source names the chat now.
-  const foldRef = (r: string) => r.replace(LID, CHAT);
-  const woken = () =>
+  const IM_CHAT = "+33600000010";
+  // A WhatsApp `@lid` folds to its phone JID, as the source names the chat now; an iMessage id names no chat, its
+  // source finds it.
+  const reads: Record<string, MessagingReads> = {
+    imessage: {
+      ...fakeMessaging([]).reads,
+      chatOfMessage: (m) => (m === "imessage:G1" ? IM_CHAT : undefined),
+    },
+    whatsapp: {
+      ...fakeMessaging([]).reads,
+      readChatKeyOf: () => (key) => (key === LID ? CHAT : key),
+    },
+  };
+  const woken = (ref = REF) =>
     agentWakesSince(desk.db, since.toISOString()).some((w) =>
-      isWakeFor(REF, w, foldRef)
+      isWakeFor(ref, w, (source) => reads[source])
     );
   const message = (eventId: string, chat: string, at = clock()) => {
     queue(desk.db, MESSAGE_RECEIVED, [
@@ -235,4 +247,29 @@ test("suggestions-only-when-needed: an agent woken for the chat since its first 
     },
   ]);
   expect(woken()).toBe(true);
+  desk.db.run("delete from event");
+
+  const imessageWake = (eventId: string, guid: string) =>
+    queue(desk.db, MATTER_WOKE, [
+      {
+        assignment: on(desk, id).id,
+        eventId,
+        payload: {
+          at: since.toISOString(),
+          eventId,
+          matter: "matter_222222222222",
+          source: {
+            at: since.toISOString(),
+            sourceRef: `msg:imessage|imessage:${guid}`,
+          },
+          why: "watch",
+        },
+      },
+    ]);
+  const IM_REF = `chat:imessage|${IM_CHAT}`;
+  imessageWake("w2", "MISSING");
+  expect(woken(IM_REF)).toBe(false);
+  imessageWake("w3", "G1");
+  expect(woken(IM_REF)).toBe(true);
+  expect(woken()).toBe(false);
 });

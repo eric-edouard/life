@@ -110,7 +110,9 @@ type StepEnding = { at: string } & (
 
 export interface MatterStepNow {
   at: string;
-  /** The channel its source was stored with (a matter source's), when it has one. */
+  /** A step made from a message, its sender as its source keeps it (`StoredMatterSource.by`); none otherwise. */
+  by?: string;
+  /** A step made from a matter's source: that source's channel. */
   channel?: string;
   day: string;
   /** How it ended; none while it is open (or for an episode or a list entry, which never end). */

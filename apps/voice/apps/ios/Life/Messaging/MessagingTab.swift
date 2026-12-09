@@ -194,8 +194,8 @@ private struct ChatRowCell: View {
             ForEach(acts.leadingSwipe, id: \.self) { act($0).tint(Palette.muted) }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            // Two calm fills told apart, never indigo (`ai` is Life's guess, never a mark of his).
-            ForEach(acts.trailingSwipe, id: \.self) { act($0).tint($0 == .mute ? Self.muteFill : Palette.muted) }
+            // One calm fill, never `ai` (Life's guess or a link, never a mark of his): each act's mark tells them apart.
+            ForEach(acts.trailingSwipe, id: \.self) { act($0).tint(Palette.muted) }
         }
         .contextMenu {
             // Read reaches no network either way; the rest are Life's alone, said once as their section's title.
@@ -223,9 +223,6 @@ private struct ChatRowCell: View {
         // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
         .environment(isOwnPicture ? life.messaging.chatPictures : life.parties.pictures)
     }
-
-    /// Mute's swipe: Life blue, apart from Archive's grey.
-    private static let muteFill = Palette.ai
 
     private static func isRead(_ act: ChatRowActs.Act) -> Bool { act == .tap(.read) || act == .tap(.unread) }
 

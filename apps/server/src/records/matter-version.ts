@@ -107,6 +107,12 @@ export const MatterSource = z
   .strict();
 export type MatterSource = z.infer<typeof MatterSource>;
 
+/** A source as a matter holds it: a message's also with its sender (`by`, `messageSenderOf`), never given by a model. */
+export const StoredMatterSource = MatterSource.extend({
+  by: z.string().min(1).max(400).optional(),
+});
+export type StoredMatterSource = z.infer<typeof StoredMatterSource>;
+
 export const MatterSources = z
   .array(MatterSource)
   .min(1)
@@ -203,7 +209,7 @@ export const Matter = z
     schemaVersion: z.literal(1),
     snoozedUntil: isoDateTime.nullable().default(null),
     /** Six a model gives (`MatterSources`); a fold keeps every matter's. */
-    sources: z.array(MatterSource).min(1),
+    sources: z.array(StoredMatterSource).min(1),
     state: StoredMatterState,
     steps: z.array(MatterStep),
     title: text(160),

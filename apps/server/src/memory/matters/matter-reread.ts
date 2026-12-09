@@ -11,13 +11,14 @@ import {
 import { ObservationId } from "../../records/observation";
 import { parseTurnRef } from "../../sources/voice-server/voice-turns";
 import { sourceRefOf } from "../deletions";
-import { findIndexedObservation, findMessage, findUnit } from "../find-refs";
+import { findIndexedObservation, findUnit } from "../find-refs";
 import {
   episodesNow,
   hiding,
   readCorrections,
   readEpisodeFiles,
 } from "../memory-files";
+import { findMessage } from "../message-by-id";
 import { parseRef } from "../refs";
 import { outdatedBy } from "../retirements";
 import { kindOf } from "../sources";

@@ -50,11 +50,14 @@ export const MatterOrigin = z.enum(["ask", "agent", "inferred"]);
 
 /**
  * A record cited with its instant: a message, a voice turn, a payment, a to-do key; on a step or a reading, also Life's
- * (an observation, an episode). With its channel, and someone's own words from it (`quote`, verified when written).
+ * (an observation, an episode). With its channel, someone's own words from it (`quote`, verified when written) and,
+ * for a message, its sender (`by`).
  */
 export const RawRef = z
   .object({
     at: isoDateTime,
+    /** A message's sender (`messageSenderOf`: his ref, else `unknown:<sender>`), read from it when written, never a model's. */
+    by: z.string().min(1).max(400).optional(),
     channel: z.string().min(1).optional(),
     quote: z.string().min(1).max(300).optional(),
     ref: z

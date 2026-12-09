@@ -184,6 +184,7 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
           matter: m.id,
           quote: stepQuoteOf(
             {
+              by: closingSource?.by,
               channel: closingSource?.channel,
               day: localDate(closingSource?.at ?? m.at),
               isHeld: true,

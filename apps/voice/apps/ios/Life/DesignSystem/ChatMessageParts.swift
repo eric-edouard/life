@@ -360,6 +360,7 @@ struct MessageFocus<Bar: View>: View {
                                 color: .black.opacity(isLifted ? 0.18 : 0), radius: Metrics.Spacing.l,
                                 y: Metrics.Spacing.xs
                             )
+                            .allowsHitTesting(false)  // a drawing of it: its links, swipe and press stay on the page's
                             .overlay(alignment: message.isMine ? .topTrailing : .topLeading) {
                                 bar.alignmentGuide(.top) { $0[.bottom] + gap }
                             }

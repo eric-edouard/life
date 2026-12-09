@@ -23,8 +23,6 @@ import { chatTakesLinesOf, resolveDraft, sendDraft } from "./draft-send";
 import { unsendDraft, unsendLineOf } from "./draft-unsend";
 import { readPeople } from "./who";
 
-/** A chat that takes everything besides text. */
-
 const KIT_JID = /^\d+@s\.whatsapp\.net$/;
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 const SINCE = cursorAt(NOW);
@@ -96,9 +94,13 @@ test("a draft names one chat its bridge holds: a chat key, or a person with one 
     line("!ana:life.local", "Test Ana"),
     line("ana-export-id", "Test Ana"),
     line("!crew:life.local", "Boat crew"),
+    { ...line("!kit:life.local", "Test Kit"), chatName: undefined },
+    { ...line("!crewless:life.local", "Test Kit"), chatName: undefined },
   ]);
   const read = (to: string) =>
     resolveDraft({ channel: "sendnet", text: hi, to }, NOW, [sendnet]);
+  expect((await read("!kit:life.local")).to).toBe("Test Kit"); // Regression case recipient-unnamed-chat: a 1:1 chat with no stored name reads as the one person writing there; a group's stays its key.
+  expect((await read("!crewless:life.local")).to).toBe("!crewless:life.local");
   expect(await read("!crew:life.local")).toMatchObject({
     channel: "sendnet",
     chat: "!crew:life.local",
@@ -650,13 +652,13 @@ test("a message in the chat since the card (theirs or his own) sends nothing; on
   }
   expect(sent).toEqual([]);
   expect(steps).toEqual([]);
-  // The refusal carries the message it found, for the card.
-  const refusal = await sendDraft(stored, "t3", opts, [
+  const old = { ...stored, to: "Test Ana (WA) (1@s.whatsapp.net)" }; // Regression case recipient-cleaned-everywhere: the refusal carries the message it found, by its chat's name even from a draft stored with a bridge tag and account id.
+  const refusal = await sendDraft(old, "t3", opts, [
     net([at("2026-11-18T09:05:00.000Z")]),
   ]).catch((e) => e);
-  expect(refusal.wrote).toMatchObject({
-    at: "2026-11-18T09:05:00.000Z",
-    by: "Test Ana",
+  expect(refusal).toMatchObject({
+    message: "not sent: someone wrote in Test Ana since this card was asked",
+    wrote: { at: "2026-11-18T09:05:00.000Z", by: "Test Ana" },
   });
   expect(
     await sendDraft(stored, "t2", opts, [net([at("2026-11-18T08:59:00.000Z")])])

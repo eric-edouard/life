@@ -33,8 +33,13 @@ const NO_ONE = {
   resolve: () => null,
 };
 const draft = { channel: "whatsapp", text: "Can you come Friday?", to: "Kit" };
+// Stored as a draft asked before 8 Dec 2026 was: its bridge's tag and account id, never what the result shows.
 const readChat = () =>
-  Promise.resolve({ ...draft, chat: "155@s.whatsapp.net", to: "Kit Moreau" });
+  Promise.resolve({
+    ...draft,
+    chat: "155@s.whatsapp.net",
+    to: "Kit Moreau (WA) (155@s.whatsapp.net)",
+  });
 const OPTIONS = [
   { id: "send", label: "Send it", outgoing: true as const },
   { id: "wait", label: "Wait" },
