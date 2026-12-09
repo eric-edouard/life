@@ -48,7 +48,8 @@ test("bun life settings set writes its pairs together (mail's two addresses), re
     expect(
       await settingsCommand(["set", '{"reposFolder":"~/Code"}', "--setup"])
     ).toBe(2);
-    expect({ ...readSettings(), mail: BEFORE.mail }).toEqual(BEFORE);
+    const { mail: _, ...rest } = BEFORE;
+    expect(readSettings()).toEqual(rest);
   } finally {
     for (const s of quiet) {
       s.mockRestore();

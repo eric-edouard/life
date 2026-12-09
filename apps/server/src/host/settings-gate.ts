@@ -18,6 +18,7 @@ import { localDate } from "../memory/zones";
 import {
   call,
   voiceServerMissing,
+  writeVoiceServer,
 } from "../sources/voice-server/voice-server-call";
 import { autoAddOffOf, setAutoAdd } from "./change-todo-item";
 
@@ -140,10 +141,10 @@ async function writeVoice(
   }
   try {
     if (Object.keys(switches).length > 0) {
-      await call("/switches", 10, switches, "PUT");
+      await writeVoiceServer("PUT", "/switches", switches);
     }
     if (terms !== undefined) {
-      await call("/vocabulary", 10, { terms }, "PUT");
+      await writeVoiceServer("PUT", "/vocabulary", { terms });
     }
   } catch (e) {
     throw new Error(

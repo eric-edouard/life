@@ -199,6 +199,7 @@ test("the auto-add permission is a setting kept in the ledger: off by default, o
   expect(lastChange()?.what).toBe("autoAdd reset to default false (was true)");
   await set("todoList", null);
   await expect(set("autoAdd", true)).rejects.toThrow("Not done");
+});
 
 test("voice's settings go to the voice server first, settings.json after; a voice server that refuses changes nothing", async () => {
   let switches: Record<string, unknown> = {

@@ -121,6 +121,10 @@ test("block keyterms are the vocabulary then the people, and a new person never 
     });
   }
   expect((await words(["<bad>"])).status).toBe(400);
+  // Life's settings read the list back.
+  expect(
+    await (await app.request("/vocabulary", { headers: auth })).json()
+  ).toEqual({ terms: ["Lifelog"] });
   expect(
     (await (await app.request("/changes", { headers: auth })).json()).vocabulary
   ).toEqual(["Lifelog"]);
