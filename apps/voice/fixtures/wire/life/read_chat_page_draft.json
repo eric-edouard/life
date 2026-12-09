@@ -1,9 +1,7 @@
 {
   "chat": {
     "isGroup": false,
-    "languages": [
-      "fr"
-    ],
+    "languages": ["fr"],
     "marks": {
       "archived": false,
       "markedUnread": false,
@@ -23,10 +21,7 @@
       "edit": false,
       "file": true,
       "mentions": false,
-      "reaction": [
-        "👍",
-        "❤️"
-      ],
+      "reaction": ["👍", "❤️"],
       "readReceipts": false,
       "reply": true,
       "typing": false,
@@ -34,9 +29,7 @@
     }
   },
   "draft": {
-    "bubbles": [
-      "Perfect, see you there"
-    ],
+    "bubbles": ["Perfect, see you there"],
     "by": "agent",
     "decision": "dec_000000000001",
     "notSent": null,

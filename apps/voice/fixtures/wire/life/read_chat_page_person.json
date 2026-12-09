@@ -1,9 +1,7 @@
 {
   "chat": {
     "isGroup": false,
-    "languages": [
-      "fr"
-    ],
+    "languages": ["fr"],
     "marks": {
       "archived": false,
       "markedUnread": false,

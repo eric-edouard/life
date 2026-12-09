@@ -562,7 +562,11 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   // His edit alone answers with the new card's ref, the shape his phone decodes.
   const hand = await import("../../memory/hand-edit");
   using _edit = spyOn(hand, "editDraftByHand").mockReturnValue("dec_new");
-  const edited = await call("answer_decision", { edit: "Hi", ref: id }, his);
+  const edited = await call(
+    "answer_decision",
+    { edit: { bubbles: [{ i: 0, text: "Hi" }] }, ref: id },
+    his
+  );
   expect(edited.content[0].text).toBe('{"kind":"edited","ref":"dec_new"}');
   expect(
     await call("answer_decision", { ...yes, note: "go" }, his)

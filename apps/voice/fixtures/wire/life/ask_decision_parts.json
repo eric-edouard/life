@@ -21,15 +21,10 @@
     "onMatters": [],
     "onSilence": null,
     "ask": "Pick one",
-    "changed": [
-      "edit:tap"
-    ],
+    "changed": ["edit:tap"],
     "doneSeen": null,
     "doneSeenBy": "tap",
-    "edits": [
-      "More concise",
-      "Warmer"
-    ],
+    "edits": ["More concise", "Warmer"],
     "gathered": null,
     "needs": [],
     "notSent": null,
@@ -79,15 +74,10 @@
     "onMatters": [],
     "onSilence": null,
     "ask": "Pick one",
-    "changed": [
-      "edit:words",
-      "message"
-    ],
+    "changed": ["edit:words", "message"],
     "doneSeen": null,
     "doneSeenBy": "tap",
-    "edits": [
-      "Warmer"
-    ],
+    "edits": ["Warmer"],
     "gathered": null,
     "needs": [],
     "notSent": null,
@@ -204,9 +194,7 @@
       {
         "end": "2036-12-01T12:00:00+07:00",
         "kind": "event",
-        "reminders": [
-          60
-        ],
+        "reminders": [60],
         "start": "2036-12-01T08:00:00+07:00",
         "title": "Dive course",
         "line": "Dive course, 2036-12-01 08:00"
@@ -319,9 +307,7 @@
     "onMatters": [],
     "onSilence": null,
     "ask": "Pick one",
-    "changed": [
-      "edit:hand"
-    ],
+    "changed": ["edit:hand"],
     "doneSeen": null,
     "doneSeenBy": "tap",
     "edits": null,
@@ -431,9 +417,7 @@
     "onMatters": [],
     "onSilence": null,
     "ask": "Pick one",
-    "changed": [
-      "edit:words"
-    ],
+    "changed": ["edit:words"],
     "doneSeen": null,
     "doneSeenBy": "tap",
     "edits": null,

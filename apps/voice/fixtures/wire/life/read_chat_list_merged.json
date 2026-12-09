@@ -98,10 +98,7 @@
         "pinned": null
       },
       "picture": {
-        "stack": [
-          "p_ben",
-          "p_cleo"
-        ]
+        "stack": ["p_ben", "p_cleo"]
       },
       "ref": "chat:whatsapp|120360000000000001@g.us",
       "source": "whatsapp",

@@ -17,10 +17,7 @@
   },
   {
     "block": {
-      "answers": [
-        "Yes",
-        "No"
-      ],
+      "answers": ["Yes", "No"],
       "recommended": "Yes"
     },
     "kind": "block",
@@ -138,9 +135,7 @@
       "entry": 1,
       "kind": "reply",
       "reaction": "👍",
-      "refs": [
-        "life:dec_000000000001"
-      ],
+      "refs": ["life:dec_000000000001"],
       "text": "Done."
     },
     "kind": "answer"

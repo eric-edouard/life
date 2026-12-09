@@ -203,7 +203,9 @@ test("the card parts beyond its question: quick edits, what changed, and each op
         } as StoredDraft)
     )
   ).id;
-  const edited = editDraftByHand(handled, "Can you come Saturday?");
+  const edited = editDraftByHand(handled, {
+    bubbles: [{ i: 0, text: "Can you come Saturday?" }],
+  });
   // His "Change something…": one card being redone, and one its revision took the place of.
   const toChat = (chat: string) => (asked: MessageDraft) =>
     Promise.resolve({ ...asked, chat, to: "Kit Moreau" } as StoredDraft);
