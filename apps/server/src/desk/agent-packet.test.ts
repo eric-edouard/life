@@ -200,3 +200,39 @@ test("a fresh session of an agent woken on a matter starts from that matter, its
   expect(start).toContain('"id":"mine"');
   expect(start).toContain("Project test-bakery (test-bakery, active)");
 });
+
+// Regression (solocal-parity-2026-12-09): when a start keeps the matter's existing goal intact, the worker's packet
+// must still surface the owner's starting words (`assignment.said`) so tactical instructions are never lost.
+test("solocal-parity-2026-12-09: readPacket includes assignment.said when it differs from the matter's goal", async () => {
+  const fake = fakeRuntime();
+  const d: Desk = {
+    db: openDesk(join(dir, "said.sqlite")),
+    runtimes: { fake: fake.runtime },
+  };
+  const id = register(d, { brief: "Test brief", runtime: "fake" });
+  writeWait(
+    d.db,
+    on(d, id).id,
+    { events: [], reason: "r", until: iso(clock().getTime() + DAY) },
+    false
+  );
+  openAssignment(d, id, {
+    matter: "obs_mine",
+    openedBy: "owner",
+    said: "Use the browser tool",
+  });
+  await withMatters(
+    [
+      {
+        ...matterView("mine", ["obs_mine"]),
+        goal: { by: "life", text: "Keep the test portal account active" },
+      },
+    ],
+    () => wakeDue(d)
+  );
+  const start = fake.said.at(-1)?.message ?? "";
+  expect(start).toContain(
+    'His words starting this work: "Use the browser tool"'
+  );
+  expect(start).toContain("Keep the test portal account active");
+});

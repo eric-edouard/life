@@ -585,7 +585,11 @@ async function readHealth(
       decisions: facts.decisions,
       facts: {
         ...facts,
-        agentFor: agentForMatterOf(standing, people.truth),
+        agentFor: agentForMatterOf(
+          standing,
+          people.truth,
+          (id) => holds.find((h) => h.matterId === id)?.agent
+        ),
         isHeld: isHeldOf(holds),
       },
       holds,

@@ -4,6 +4,7 @@ import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { type AgentRole, DESK_AGENT } from "../../core/names";
+import { agentRowsOnMatter } from "../../desk-store/agent-reads";
 import {
   agentChangeOf,
   agentOf,
@@ -266,6 +267,8 @@ async function readTakerOf(db: Desk["db"]) {
       return;
     }
     return select({
+      lastWorker: agentRowsOnMatter(db, v.id).find((a) => a.status === "active")
+        ?.id,
       needsCoding: Boolean(shown(v)?.repos.length),
       ownerPick,
     })?.id;

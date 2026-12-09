@@ -142,3 +142,42 @@ test("c1-reply-owed-default-agent: with no agent of a role, reply-owed matters r
     "agt_000000000002"
   );
 });
+
+// Regression (solocal-parity-2026-12-09): a matter whose previous worker closed stays with that worker on restart or
+// hand-out instead of falling back to the first worker in the list; ownerPick and coding capability still take priority.
+test("solocal-parity-2026-12-09: selectWorkerOf and agentForMatterOf prefer lastWorker within the matching capability pool", () => {
+  const standing = [
+    { canCode: true, id: "agt_000000000001", name: "First", role: null },
+    { canCode: false, id: "agt_000000000002", name: "Admin", role: null },
+    { canCode: true, id: "agt_000000000003", name: "SecondCoder", role: null },
+  ];
+  const select = selectWorkerOf(standing);
+  // Non-coding matter stays with lastWorker (Admin) instead of falling back to First.
+  expect(
+    select({ lastWorker: "agt_000000000002", needsCoding: false })?.id
+  ).toBe("agt_000000000002");
+  // Coding matter skips a non-coding lastWorker, and keeps a coding-capable lastWorker.
+  expect(
+    select({ lastWorker: "agt_000000000002", needsCoding: true })?.id
+  ).toBe("agt_000000000001");
+  expect(
+    select({ lastWorker: "agt_000000000003", needsCoding: true })?.id
+  ).toBe("agt_000000000003");
+  // Owner's explicit pick beats lastWorker.
+  expect(
+    select({
+      lastWorker: "agt_000000000002",
+      ownerPick: "agt_000000000003",
+    })?.id
+  ).toBe("agt_000000000003");
+  // Inactive/unknown lastWorker falls back to First.
+  expect(select({ lastWorker: "agt_999999999999" })?.id).toBe(
+    "agt_000000000001"
+  );
+  // agentForMatterOf threads lastWorker through the same rule.
+  const take = agentForMatterOf(standing, { projects: [] }, (id) =>
+    id === "matter_admin" ? "agt_000000000002" : undefined
+  );
+  expect(take({ id: "matter_admin", projects: [] })).toBe("agt_000000000002");
+  expect(take({ id: "matter_new", projects: [] })).toBe("agt_000000000001");
+});

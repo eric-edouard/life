@@ -142,7 +142,9 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   (`claude-query-options.ts`, `codex-app-runtime.ts`, `pi-runtime.ts`), never in his Claude or Codex app; a Codex one runs in Life's own Codex home.
   A frozen copy's agent (a question case's, `isSecondLifeReading`) also gets the connector's reads of that copy.
 - The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a decision. No plan
-  card: an agent asks only what is his, and may `finish` or `set_wait` with none (`desk/assignments/first-turns.ts`).
+  card: an agent asks only what is his, and may `set_wait` with none, or `finish` with none when nothing remains open
+  (when it completes the work on a matter that still has open steps, it asks a short closing card with `ends`;
+  `desk/assignments/first-turns.ts`).
 - A handed-out assignment that neither asked nor waits in two hours closes (`isDecisionOverdue`). A turn holding the main
   session's question ends only once it read his words (`main_question`).
 - The caretaker says nothing technical, fixes memory itself with `correct_memory` (`said` from the

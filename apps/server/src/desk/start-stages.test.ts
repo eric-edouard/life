@@ -186,6 +186,15 @@ test("a start whose words are already his goal writes no second one (the phone's
   expect(goalsSaved()).toHaveLength(before);
 });
 
+// Regression (solocal-parity-2026-12-09): a tactical follow-up start on a matter that already has a goal must not
+// overwrite the matter's existing goal with the short ask words.
+test("solocal-parity-2026-12-09: a start with different words on a matter that already has a goal leaves that goal untouched", async () => {
+  const before = goalsSaved().length;
+  const { result } = await start(5, "Use the browser tool");
+  expect(result).toMatchObject({ state: "started" });
+  expect(goalsSaved()).toHaveLength(before);
+});
+
 test("a matter start whose words cannot be a goal is refused before the desk is asked", async () => {
   const before = goalsSaved().length;
   await expect(
