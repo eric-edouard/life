@@ -337,11 +337,11 @@ export const CALL_MS = 10_000;
 export const REFUSED = /^4\d\d /;
 
 /** A call to the homeserver or a bridge as `auth`; throws `<status> <error>` when it refuses or answers nothing readable. */
-export async function matrixCall(
+export async function matrixCall<T = Record<string, unknown>>(
   url: string,
   auth: string,
   init: RequestInit = {}
-) {
+): Promise<T> {
   const res = await fetch(url, {
     signal: AbortSignal.timeout(CALL_MS),
     ...init,
@@ -354,7 +354,7 @@ export async function matrixCall(
   if (!(res.ok && body)) {
     throw new Error(`${res.status} ${body?.error ?? body?.errcode ?? url}`);
   }
-  return body as Record<string, unknown>;
+  return body;
 }
 
 /**
@@ -408,7 +408,7 @@ export const readSync = (
   since: string | undefined,
   { homeserver, token }: { homeserver: string; token: string }
 ) =>
-  matrixCall(
+  matrixCall<SyncAnswer>(
     `${homeserver}/_matrix/client/v3/sync?${new URLSearchParams({
       filter: SYNC_FILTER,
       timeout: String(SYNC_HOLD_MS),
@@ -416,7 +416,7 @@ export const readSync = (
     })}`,
     token,
     { signal: AbortSignal.timeout(SYNC_HOLD_MS + CALL_MS) }
-  ) as Promise<unknown> as Promise<SyncAnswer>;
+  );
 
 /** The names `users` show in `room` (their member event's `displayname`, else the id's localpart), in their order. */
 export function memberNamesOf(

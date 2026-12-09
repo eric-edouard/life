@@ -264,8 +264,7 @@ function wasJsonOf(zip: Buffer) {
 }
 
 /** A Lottie sticker's JSON: a `.tgs` gunzipped, a `.was` unzipped, each within its caps (the file itself too); none when it isn't a Lottie. */
-async function lottieOf(f: ChatFile) {
-  const path = f.path as string;
+async function lottieOf(f: ChatFile, path: string) {
   if (statSync(path).size > LOTTIE_MAX) {
     return;
   }
@@ -288,9 +287,9 @@ async function formOf(
   deps: ChatFilesDeps,
   named: ChatFileNamed,
   f: ChatFile,
+  path: string,
   form: string
 ): Promise<{ path: string; type: string } | undefined> {
-  const path = f.path as string;
   if (form === "full") {
     return { path, type: f.mime || "application/octet-stream" };
   }
@@ -305,7 +304,7 @@ async function formOf(
   }
   if (form === "lottie") {
     const made = await cachedOf(deps, named, "lottie", "json", async (out) => {
-      const json = await lottieOf(f);
+      const json = await lottieOf(f, path);
       return json !== undefined && (await Bun.write(out, json)) > 0;
     });
     return made ? { path: made, type: "application/json" } : undefined;
@@ -337,6 +336,7 @@ export function chatFileRoutes(
       deps,
       named,
       file,
+      file.path,
       c.req.query("form") ?? "full"
     );
     return served

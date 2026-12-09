@@ -194,7 +194,7 @@ export async function actInChatByHisWord(
       unsend: () => unsend(a, at),
     }[a.act]();
   } catch (e) {
-    answer = answerOf(e as Error);
+    answer = answerOf(e instanceof Error ? e : new Error(String(e)));
   }
   const outcome = Object.keys(answer).find((k) => k !== "done") ?? "done";
   log("chat.act", { act: a.act, outcome, source });

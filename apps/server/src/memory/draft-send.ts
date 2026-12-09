@@ -252,7 +252,9 @@ export async function sendDraft(
   } catch (e) {
     // Its class only (the error's words name the chat): anything but `not sent:` may have gone, as the app shows it.
     sent(
-      (e as Error).message.startsWith("not sent:")
+      (e instanceof Error ? e : new Error(String(e))).message.startsWith(
+        "not sent:"
+      )
         ? "not sent"
         : "may have gone"
     );

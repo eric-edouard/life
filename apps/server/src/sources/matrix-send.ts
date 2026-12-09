@@ -438,7 +438,12 @@ export function matrixSend(
             return who.name ?? handleOf(chat);
           } catch (e) {
             // The bridge's answer for a handle the network has no account for.
-            if ((e as Error).message.startsWith("404 ")) {
+            if (
+              (e instanceof Error
+                ? e
+                : new Error(String(e))
+              ).message.startsWith("404 ")
+            ) {
               return;
             }
             throw e;

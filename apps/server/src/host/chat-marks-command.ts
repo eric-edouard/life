@@ -30,7 +30,7 @@ export async function chatMarksCommand(args: string[]) {
     console.log(JSON.stringify(done, null, 2));
     return 0;
   } catch (e) {
-    console.error((e as Error).message);
+    console.error((e instanceof Error ? e : new Error(String(e))).message);
     return 2;
   }
 }

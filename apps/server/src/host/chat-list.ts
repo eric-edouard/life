@@ -113,10 +113,7 @@ export const personOfChat = (
   people: Pick<ChatPeople, "resolve">
 ) =>
   !e.summary.isGroup && e.summary.members.length === 1
-    ? people.resolve(
-        e.summary.members[0] as string,
-        e.source as Descriptor["name"]
-      )
+    ? people.resolve(e.summary.members[0] as string, e.source)
     : null;
 
 /**
@@ -154,7 +151,7 @@ export function chatPictureOf(
   const ids = [
     ...new Set(
       e.summary.members.flatMap((h) => {
-        const ref = fold.people.resolve(h, e.source as Descriptor["name"]);
+        const ref = fold.people.resolve(h, e.source);
         return ref ? (fold.people.partyOf(ref).picture?.id ?? []) : [];
       })
     ),
@@ -543,7 +540,7 @@ function listedReachesOf(fold: ChatFoldNow): ListedReach[] {
       label: s.label,
       notify: fold.notify.sources[s.name]?.notify ?? null,
       signals: readMessagingSignals(s.name),
-      source: s.name as string,
+      source: s.name,
       ...reach,
       takes: {
         readReceipts,
