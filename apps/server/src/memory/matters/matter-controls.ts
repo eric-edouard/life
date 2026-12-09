@@ -168,12 +168,12 @@ export function recordMatterControl(
 function acceptedEventsOf(id: string, file: string) {
   const d = deletionsNow();
   const fold = emptyMatterFold();
-  const instantOf = recordInstantsNow();
+  const instants = recordInstantsNow();
   return readMatterLog(file).filter((e) => {
     if (e.matterId !== id || isEventDeleted(e, d)) {
       return false;
     }
-    foldMatterEvents(fold, [e], instantOf);
+    foldMatterEvents(fold, [e], instants);
     return !fold.refused.includes(e.id);
   });
 }
