@@ -17,10 +17,20 @@ import type { StoredDraft } from "../memory/draft";
 import { effectOf } from "../memory/instructions";
 import { CORRECTIONS, MEMORY } from "../memory/memory-files";
 import { isLocked } from "../memory/memory-lock";
+import { chatRefOf } from "../memory/refs";
 import { decisionSubjectOf } from "../memory/voice-guesses";
+import { readPeople } from "../memory/who";
 import { dayNow } from "../memory/zones";
+import type { ChatNotify } from "../records/chat-mark";
 import { notifyPhone } from "../sources/voice-server/voice-server-push";
 import { WATCH } from "../sources/voice-server/voice-store";
+import { personOfChat } from "./chat-list";
+import {
+  chatNotifyOf,
+  messagingNow,
+  readChatMarks,
+  readOnceEach,
+} from "./chat-marks";
 import { inboxDecisionsNow } from "./inbox";
 
 // A push for each agent's card the gate delivers, once, the only push of cards (the v4 plan, bundle E; Life's own checks
@@ -86,11 +96,13 @@ function gateStatesOf(now: Date) {
 
 /**
  * A delivered card's push, the one rule: time-sensitive (iOS lets one through a Focus) within his `urgentWithinHours`
- * of its deadline (0: never by its deadline alone); else raised by an `interrupt` instruction on it, lowered by a
- * `quiet` one (the one precedence, `effectOf`), active otherwise.
+ * of its deadline (0: never by its deadline alone); else passive when its chat notifies `quiet` (`chatNotifyOf`: the
+ * mark is the narrowest, latest line, so it holds over any instruction, as `effectOf` would rank it); else raised by an
+ * `interrupt` instruction on it, lowered by a `quiet` one (the one precedence, `effectOf`), active otherwise. A chat that
+ * notifies `off` never reaches here: `pushNew` drops its card.
  */
 export function pushLevelOf(
-  c: { deadline: string | null },
+  c: { deadline: string | null; notify?: ChatNotify },
   instructions: Parameters<typeof effectOf>[0],
   now: Date,
   urgentWithinHours = PREFERENCE_DEFAULTS.urgentWithinHours
@@ -104,6 +116,9 @@ export function pushLevelOf(
   ) {
     return "time-sensitive";
   }
+  if (c.notify === "quiet") {
+    return "passive";
+  }
   const interrupt = effectOf(instructions, "interrupt", "quiet");
   if (interrupt === undefined) {
     return "active";
@@ -116,7 +131,12 @@ export function pushLevelOf(
  * state) pushes nothing. A `whole` look holds every open card, and what was open at the last one and is not now is
  * removed from his phone; without it `open` holds only some kinds, and nothing is removed.
  */
-async function pushNew(open: Open[], whole: boolean, now = clock()) {
+async function pushNew(
+  open: Open[],
+  whole: boolean,
+  now = clock(),
+  notifyOf = cardNotifyNow
+) {
   const { projects, silent } = gateStatesOf(now);
   const { urgentWithinHours } = readPreferences();
   const today = dayNow(now);
@@ -151,14 +171,22 @@ async function pushNew(open: Open[], whole: boolean, now = clock()) {
       removed: removed.slice(0, REMOVED_MAX),
     });
   }
-  const pushes: CardPush[] = open.flatMap((c) =>
-    c.group !== "agent question" || isSeen(c, before.seen) || silent.has(c.ref)
+  const fresh = open.filter(
+    (c) =>
+      c.group === "agent question" &&
+      !isSeen(c, before.seen) &&
+      !silent.has(c.ref)
+  );
+  const notify = fresh.length > 0 ? await notifyOf(now) : () => "on" as const;
+  const pushes: CardPush[] = fresh.flatMap((c) => {
+    const chat = notify(c.draft);
+    return chat === "off"
       ? []
       : [
           {
             kind: "decision.new" as const,
             level: pushLevelOf(
-              c,
+              { deadline: c.deadline, notify: chat },
               decisionInstructionsOf({
                 draft: c.draft,
                 matter: c.matter?.id,
@@ -169,9 +197,37 @@ async function pushNew(open: Open[], whole: boolean, now = clock()) {
             ),
             pushId: c.pushId,
           },
-        ]
-  );
+        ];
+  });
   await pushInOrder(pushes);
+}
+
+/**
+ * How a card's chat notifies now (`chatNotifyOf`, spec §8.2), the chat marks and people read once: its chat's own mark,
+ * its 1:1 person's (`personOfChat`), its network's, else `on`; `on` for a card with no chat draft. An `off` chat's card
+ * is never pushed (it stays in his inbox, delivered silent); a `quiet` one's is passive.
+ */
+export async function cardNotifyNow(now: Date) {
+  const marks = readChatMarks(now);
+  const people = await readPeople();
+  const messagingOf = readOnceEach(messagingNow);
+  return (draft: StoredDraft | null | undefined): ChatNotify => {
+    const source = draft?.channel;
+    const m = source ? messagingOf(source) : undefined;
+    if (!(source && m && draft?.chat)) {
+      return "on";
+    }
+    const key = m.readChatKeyOf()(draft.chat);
+    const summary = m
+      .chatList(now, undefined, { chats: [key] })
+      .find((c) => c.chat === key);
+    return chatNotifyOf(
+      marks,
+      chatRefOf(source, key),
+      summary ? personOfChat({ source, summary }, people) : null,
+      source
+    );
+  };
 }
 
 /**

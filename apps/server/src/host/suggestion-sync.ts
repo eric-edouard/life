@@ -5,13 +5,14 @@
 import { rmSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { z } from "zod";
-import { clock, DAY, HOUR, MIN } from "../core/clock";
+import { DAY, HOUR, MIN } from "../core/clock";
 import { fileAt, onFileChange } from "../core/file-trigger";
 import { isThere, writeJson } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../core/paths";
+import type { Push } from "../core/push";
 import { readPreferences } from "../core/settings";
 import {
   agentWakesSince,
@@ -24,15 +25,19 @@ import {
   DECISIONS,
   isTypedCard,
 } from "../memory/decisions/agent-question-lines";
+import { messageRefOf } from "../memory/deletions";
 import { chatRefOf, parseRef } from "../memory/refs";
 import { readPeople } from "../memory/who";
+import type { ChatNotify } from "../records/chat-mark";
 import { idPartsOf } from "../sources/chat-reads";
+import { notifyPhone } from "../sources/voice-server/voice-server-push";
 import { chatOf, foldedRefOf, messagingNow, readOnceEach } from "./chat-marks";
 import {
   isWatchedByMatter,
   MATTER_WOKE,
   type MatterWake,
 } from "./matter-waits";
+import { ownerMomentNow } from "./owner-state";
 import {
   probeOf,
   REDRAFT_MS,
@@ -49,15 +54,14 @@ import {
 
 /** What `chat-sync`'s suggestions read beside `SuggestionDeps`, each injectable for tests. */
 export interface SuggestionSyncDeps extends SuggestionDeps {
+  /** Whether now is a bad moment for him (`ownerMomentNow`'s `badUntil`): a suggestion's push is held until it ends. */
+  isBadMoment: () => Promise<boolean>;
   /** Runs `fn` in `ms`; returns its cancel. */
   later: (ms: number, fn: () => void) => () => void;
-  /** Records a suggestion made on arrival or after a block (`SUGGESTION_PUSHES`; pushed in PR B's push step). */
-  made: (
-    a: Extract<SuggestionsAnswer, { state: "ready" }>,
-    file: string
-  ) => Promise<void>;
   /** Runs `fn` on each change of the decisions file; returns its stop. */
   onDecisions: (fn: () => void) => () => void;
+  /** Sends one push to his phone (`notifyPhone`); whether the voice server took it. */
+  push: (p: Push) => Promise<boolean>;
   /** The suggestion pushes file (`SUGGESTION_PUSHES`). */
   pushes: string;
   /** How long an agent waits for a chat to settle before it wakes (`wakeSettleSeconds`), in ms. */
@@ -72,25 +76,102 @@ export interface SuggestionSyncDeps extends SuggestionDeps {
 export const arrivalDelayMsOf = (settleMs: number) =>
   Math.max(45_000, settleMs + 15_000);
 
+/** How often held suggestion pushes look whether the bad moment ended. */
+const HELD_LOOK_MS = 5 * MIN;
+
 /**
  * The suggestions of the `chat-sync` process: `arrived` with the chats that got messages, each debounced to
  * `arrivalDelayMsOf` after its last and skipped when an agent will wake for it or woke since the first; a block of a
  * card's send by a new message (`not sent: … wrote since`) makes one at once for his typed card, or `REDRAFT_MS` after it
- * for an agent's when no revision came (the pre-check tells). Each made one is recorded (`made`); one whose style is still
- * being made is tried again a minute later. Returns `arrived` and its stop.
+ * for an agent's when no revision came (the pre-check tells). Each made one is recorded and pushed
+ * (`chat.suggestions_ready`, passive for a `quiet` chat), or held in a bad moment and pushed once it ends if its chat has
+ * not moved; one whose style is still being made is tried again a minute later. A chat whose newest message moves past
+ * its suggestion (someone wrote, or he replied) takes its shown push back (`decisions.removed`). Returns `arrived` and its
+ * stop.
  */
 export function startQuickSuggestions(deps: SuggestionSyncDeps) {
   const timers = new Map<string, { cancel: () => void; firstAt: Date }>();
   const failed = (e: unknown) =>
     log("run.error", { ...errorOf(e), step: "chat-sync.suggestions" });
+  const pushSuggestion = (pushId: string, notify: ChatNotify) =>
+    deps.push({
+      kind: "chat.suggestions_ready",
+      level: notify === "quiet" ? "passive" : "active",
+      pushId,
+    });
   const suggest = async (ref: string) => {
     const a = await suggestionsFor(ref, deps);
-    if (a.state === "ready" && a.file) {
-      await deps.made(a, a.file);
+    if (a.state === "ready" && a.file && a.notify && a.notify !== "off") {
+      const held = await deps.isBadMoment();
+      await recordSuggestionPush(a, a.file, deps.now(), deps.pushes, held);
+      if (!held) {
+        await pushSuggestion(
+          suggestionPushIdOf(a.chat.ref, a.forMessage),
+          a.notify
+        );
+      }
     }
     if (a.state === "being made") {
       arm(ref, MIN, deps.now());
     }
+  };
+  // A suggestion whose chat moved on is stale: a shown one leaves his phone, a held one is dropped unshown.
+  const removeStale = async (chat: SuggestionChat) => {
+    const [m] = chat.messages;
+    const newest = m ? messageRefOf(chat.source, m.id) : undefined;
+    const removed: string[] = [];
+    await writingPushes(deps.pushes, (all) =>
+      Object.fromEntries(
+        Object.entries(all).filter(([id, p]) => {
+          const isStale = p.chat === chat.ref && p.forMessage !== newest;
+          if (isStale && !p.held) {
+            removed.push(id);
+          }
+          return !isStale;
+        })
+      )
+    );
+    if (removed.length > 0) {
+      await deps.push({
+        kind: "decisions.removed",
+        removed: removed.slice(0, 100),
+      });
+    }
+  };
+  // Held pushes go once the bad moment ends, each only while its chat's newest is still the one it answers.
+  let stopHeld: () => void = () => undefined;
+  const releaseHeld = async () => {
+    const held = Object.entries(readSuggestionPushes(deps.pushes)).filter(
+      ([, p]) => p.held
+    );
+    if (held.length === 0 || (await deps.isBadMoment())) {
+      return;
+    }
+    for (const [id, p] of held) {
+      // biome-ignore lint/performance/noAwaitInLoops: one chat read at a time, in the order they were made
+      const found = await deps.chat(p.chat);
+      const newest = found?.chat.messages[0];
+      const isLive =
+        newest !== undefined &&
+        found !== undefined &&
+        messageRefOf(found.chat.source, newest.id) === p.forMessage &&
+        found.chat.notify !== "off";
+      await writingPushes(deps.pushes, (all) => {
+        const { [id]: was, ...rest } = all;
+        if (!(isLive && was)) {
+          return rest;
+        }
+        const { held: _pushed, ...shown } = was;
+        return { ...rest, [id]: shown };
+      });
+      if (isLive) {
+        await pushSuggestion(id, found.chat.notify);
+      }
+    }
+  };
+  const lookHeld = () => {
+    releaseHeld().catch(failed);
+    stopHeld = deps.later(HELD_LOOK_MS, lookHeld);
   };
   const arm = (ref: string, ms: number, firstAt: Date) => {
     timers.get(ref)?.cancel();
@@ -104,6 +185,9 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
   };
   const arrive = async (ref: string) => {
     const found = await deps.chat(ref);
+    if (found) {
+      await removeStale(found.chat);
+    }
     if (
       !found ||
       found.chat.notify === "off" ||
@@ -148,6 +232,7 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
     stopSweep = deps.later(HOUR, sweep);
   };
   sweep();
+  lookHeld();
   return {
     arrived: (refs: readonly string[]) => {
       for (const ref of refs) {
@@ -157,6 +242,7 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
     stop: () => {
       stopDecisions();
       stopSweep();
+      stopHeld();
       for (const t of timers.values()) {
         t.cancel();
       }
@@ -211,7 +297,8 @@ export const recordSuggestionPush = (
   a: Extract<SuggestionsAnswer, { state: "ready" }>,
   file: string,
   now: Date,
-  pushes = SUGGESTION_PUSHES
+  pushes = SUGGESTION_PUSHES,
+  held = false
 ) =>
   writingPushes(pushes, (all) => ({
     ...all,
@@ -220,6 +307,7 @@ export const recordSuggestionPush = (
       chat: a.chat.ref,
       file: basename(file),
       forMessage: a.forMessage,
+      ...(held ? { held: true as const } : {}),
     },
   }));
 
@@ -259,11 +347,11 @@ const deskValueOf = <T>(read: DeskRead<T>, empty: T) =>
 /** `chat-sync`'s suggestions: timers, the decisions file, the desk's waits and wakes, the matters' watches. */
 export const suggestionSyncDepsNow = (): SuggestionSyncDeps => ({
   ...suggestionDepsNow,
+  isBadMoment: async () => (await ownerMomentNow()).badUntil !== undefined,
   later: (ms, fn) => {
     const t = setTimeout(fn, ms);
     return () => clearTimeout(t);
   },
-  made: (a, file) => recordSuggestionPush(a, file, clock()),
   onDecisions: (fn) =>
     onFileChange({
       ...fileAt(DECISIONS),
@@ -272,6 +360,7 @@ export const suggestionSyncDepsNow = (): SuggestionSyncDeps => ({
       job: "chat-sync.suggestions",
       run: fn,
     }),
+  push: notifyPhone,
   pushes: SUGGESTION_PUSHES,
   settleMs: () => readPreferences().wakeSettleSeconds * 1000,
   watched: async (c) => {

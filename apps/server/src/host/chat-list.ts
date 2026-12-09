@@ -102,7 +102,10 @@ const marksOf = (m: ChatMarks | undefined) => ({
 export type RowPicture = { id: string } | { more?: number; stack: string[] };
 
 /** The person a 1:1 chat is with, when its one handle resolves to one. */
-export const personOfChat = (e: ChatEntry, people: ChatPeople) =>
+export const personOfChat = (
+  e: Pick<ChatEntry, "source" | "summary">,
+  people: Pick<ChatPeople, "resolve">
+) =>
   !e.summary.isGroup && e.summary.members.length === 1
     ? people.resolve(
         e.summary.members[0] as string,

@@ -23,6 +23,7 @@ import * as memoryLock from "../memory/memory-lock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerPush from "../sources/voice-server/voice-server-push";
 import { seedMatters } from "../test-data/test-matters";
+import { CHAT_MARKS } from "./chat-marks";
 import {
   DECISIONS_TRIGGER,
   pushLevelOf,
@@ -493,4 +494,124 @@ test("his correction that settles a card removes it from his phone at once, thro
   } finally {
     stop();
   }
+});
+
+const chatCard = (chat: string) =>
+  requestDecision(
+    "desk",
+    {
+      agent: "agt_0123456789ab",
+      context: "A made-up reason to ask.",
+      deadline: later(2).toISOString(),
+      draft: {
+        channel: "whatsapp",
+        styleDigest: "none",
+        text: "Friday works",
+        to: "Kit",
+      },
+      onSilence: "wait",
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Send Kit the message?",
+      title: "Ask Kit",
+    },
+    undefined,
+    () =>
+      Promise.resolve({
+        channel: "whatsapp",
+        chat,
+        styleDigest: "none",
+        text: "Friday works",
+        to: "Kit",
+      })
+  );
+const marked = (
+  chats: Record<string, { notify?: "quiet" | "off"; mutedUntil?: string }>
+) =>
+  files.writeJson(CHAT_MARKS, {
+    changed: [],
+    chats,
+    people: {},
+    seq: 1,
+    sources: {},
+  });
+
+// draft-ready-off-for-muted-chat: an agent's draft into a chat he set to `off` (or muted in Life) stays in his inbox and
+// never pushes; a `quiet` chat's pushes passive. Both card paths: the whole look and, while a run holds the lock, the
+// decisions' own lines.
+for (const lock of ["free", "held"] as const) {
+  test(`draft-ready-off-for-muted-chat: off and muted chats push nothing, a quiet one passive (lock ${lock})`, async () => {
+    rmSync(CHAT_MARKS, { force: true });
+    open = cards(1);
+    await pushNewDecisions();
+    await forget();
+    marked({
+      "chat:whatsapp|155@s.whatsapp.net": { notify: "off" },
+      "chat:whatsapp|156@s.whatsapp.net": { mutedUntil: "always" },
+      "chat:whatsapp|157@s.whatsapp.net": { notify: "quiet" },
+    });
+    const asked: string[] = [];
+    for (const chat of ["155", "156", "157", "158"]) {
+      // biome-ignore lint/performance/noAwaitInLoops: one card per chat, in order
+      const { id } = await chatCard(`${chat}@s.whatsapp.net`);
+      recordDelivered(id, { verdict: "deliver" });
+      asked.push(id);
+    }
+    held.mockReturnValue(lock === "held");
+    open = [
+      ...cards(1),
+      ...asked.map(
+        (id, i) =>
+          ({
+            ...card(20 + i),
+            draft: {
+              channel: "whatsapp",
+              chat: `${155 + i}@s.whatsapp.net`,
+              text: "Friday works",
+              to: "Kit",
+            },
+            pushId: pushIdOf(id),
+            ref: id,
+          }) as checks.InboxDecision
+      ),
+    ];
+    try {
+      await pushNewDecisionsIfChanged();
+    } finally {
+      rmSync(CHAT_MARKS, { force: true });
+    }
+    expect(push.mock.calls.map(([p]) => p)).toEqual([
+      {
+        kind: "decision.new",
+        level: "passive",
+        pushId: pushIdOf(asked[2] ?? ""),
+      },
+      {
+        kind: "decision.new",
+        level: "active",
+        pushId: pushIdOf(asked[3] ?? ""),
+      },
+    ]);
+  });
+}
+
+test("pushLevelOf: a deadline within his hours beats a quiet chat, a quiet chat beats his interrupt", () => {
+  const now = clock();
+  const soon = { deadline: new Date(now.getTime() + 3_600_000).toISOString() };
+  const interrupt = {
+    at: now.toISOString(),
+    effect: "interrupt",
+    scope: "matter:visa",
+  } as const;
+  expect(pushLevelOf({ ...soon, notify: "quiet" }, [], now)).toBe(
+    "time-sensitive"
+  );
+  expect(
+    pushLevelOf({ deadline: null, notify: "quiet" }, [interrupt], now)
+  ).toBe("passive");
+  expect(pushLevelOf({ deadline: null, notify: "on" }, [interrupt], now)).toBe(
+    "time-sensitive"
+  );
 });
