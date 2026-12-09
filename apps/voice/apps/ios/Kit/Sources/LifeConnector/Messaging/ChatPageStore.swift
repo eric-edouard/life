@@ -160,6 +160,7 @@ public final class ChatPageStore {
         opening += 1
         let mine = opening
         (isOpen, showsHidden, isAround, isAtNewest, mineAtOpen) = (true, false, message != nil, false, [:])
+        advancedThrough = nil  // each open reads the chat again: he may have marked it unread since
         read.apply(.started)
         guard
             let (answer, asked) = await reads.answer(slot, { [api, target] in
@@ -285,7 +286,8 @@ public final class ChatPageStore {
         if reads { await readNewest() }
     }
 
-    /// The newest page again, folded into what is held: each message it holds replaced, the new ones added.
+    /// The newest page again, folded into what is held: each message it holds replaced, the new ones placed by time
+    /// (one stamped before the newest held, a group member's sent offline or a merged member's late source, included).
     private func readNewest() async {
         guard later == nil else { return }  // opened around an older message: the later pages bring it
         let mine = opening
@@ -303,9 +305,13 @@ public final class ChatPageStore {
         if page.earlier != nil, !page.messages.contains(where: { held.contains($0.id) }) {
             // More arrived than one page holds: nothing overlaps, so the fresh page starts again from its own cursor.
             pages = [(page.messages.reversed(), page.earlier)]
+            isStart = page.isStart
         } else {
-            let newest = messages.last?.at ?? .distantPast
-            pages[pages.count - 1].messages += page.messages.reversed().filter { fresh[$0.id] != nil && $0.at >= newest }
+            for m in page.messages.reversed() where fresh[m.id] != nil {
+                let p = pages.lastIndex { $0.messages.first.map { $0.at <= m.at } ?? false } ?? 0
+                let i = pages[p].messages.firstIndex { $0.at > m.at } ?? pages[p].messages.endIndex
+                pages[p].messages.insert(m, at: i)
+            }
         }
         receive(page.readThrough.theirs, page.readThrough.delivered, in: chats.first)
         await advanceIfDue()

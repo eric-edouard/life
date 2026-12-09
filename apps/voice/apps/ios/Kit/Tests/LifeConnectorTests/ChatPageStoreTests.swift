@@ -304,15 +304,16 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
 /// More arrived than one page holds: the fresh page replaces what was held, with its own cursor, so no hole is kept.
 @Test @MainActor func anArrivalBurstPastOnePageLeavesNoHole() async throws {
     let life = FakeLife()
-    let newest = Mutex(try pageText([1, 2], earlier: "c0"))
+    let newest = Mutex(try pageText([1, 2]))
     life.paged = { ask in ask.before == nil ? newest.withLock { $0 } : try pageText([0]) }
     let store = quietMessaging(life)
     let page = store.page(.chat(ben))
     await page.open()
+    #expect(page.holdsStart)
     newest.withLock { $0 = try! pageText(Array(53...102), earlier: "c1") }
     await store.apply(try fact(#""message""#))
     #expect(page.messages.map(\.id) == (53...102).map { msg($0) })
-    #expect(page.hasEarlier)
+    #expect(page.hasEarlier && !page.holdsStart)
     await page.readEarlier()
     #expect(life.pageAsks.withLock { $0.last?.before } == "c1")
 }
@@ -330,6 +331,47 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.messages.map(\.id) == [msg(0), msg(1), msg(2), msg(3)])
     await store.apply(try fact(#""message""#, chat: telegram))  // another chat's: nothing read
     #expect(life.pageAsks.withLock { $0.count } == 3)
+}
+
+/// A message stamped before the newest held (a group member's sent offline, a merged member's late source) arriving
+/// later is placed by its time, not dropped.
+@Test @MainActor func anOlderStampedArrivalIsPlacedByItsTime() async throws {
+    let life = FakeLife()
+    let newest = Mutex(try pageText([1, 2, 3], earlier: "c1"))
+    life.paged = { ask in ask.before == nil ? newest.withLock { $0 } : try pageText([0]) }
+    let store = quietMessaging(life)
+    let page = store.page(.chat(ben))
+    await page.open()
+    newest.withLock {
+        $0 = try! pageText([1, 2, 3, 4], earlier: "c1") { n, m in
+            if n == 4 { m["at"] = Date(timeIntervalSince1970: 1_800_000_000 + 90).formatted(.iso8601) }
+        }
+    }
+    await store.apply(try fact(#""message""#))
+    #expect(page.messages.map(\.id) == [msg(1), msg(4), msg(2), msg(3)])
+}
+
+/// After he marks a chat unread, opening it again at the same newest reads it again (D7).
+@Test @MainActor func reopeningAfterUnreadReadsItAgain() async throws {
+    let life = FakeLife()
+    life.listed = { _ in try wireText("life/read_chat_list.json") }
+    life.paged = { _ in try pageText([1, 2, 3]) }
+    life.marksChanged = { _ in try wireText("life/change_chat_marks.json") }
+    let store = quietMessaging(life)
+    store.follow(isActive: true, tab: .messaging)
+    await store.list.refresh()
+    let row = try #require(store.list.rows.first)
+    let page = store.page(.chat(ben))
+    await page.open()
+    await page.showsNewest(true)
+    page.close()
+    #expect(await store.list.mark(row, .unread))
+    await page.open()
+    await page.showsNewest(true)
+    let read3 = ChatMarksChange(.chats([.init(ben, readInLifeThrough: msg(3))]), markedUnread: false)
+    let changes = life.markChanges.withLock { $0 }
+    #expect(changes.count == 3 && changes.first == read3 && changes.last == read3)
+    #expect(store.list.marks(of: row).markedUnread != true)
 }
 
 /// Case `typing-dots-expire`.
