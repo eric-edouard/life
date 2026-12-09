@@ -2,7 +2,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import process from "node:process";
-import { hold } from "@life/server/src/core/lock";
 import { isPhoneFile, scopedSteps, testsOfAll } from "./check-scope";
 import {
   hasPassed,
@@ -15,12 +14,10 @@ import { inHeavyLane } from "./heavy-lane";
 import { startStep, TIMED_OUT } from "./run-step";
 
 // A landing (`HEAVY_LANE=land`) runs the whole check, Swift builds included, in the land lane; `--full` runs it whole
-// elsewhere. Any other run is scoped to the branch's diff (check-scope.ts).
+// elsewhere. Any other run is scoped to the branch's diff (check-scope.ts). An already-passed clean tree (`--unless-passed`)
+// takes the light lane before queuing, since it only runs the fast live steps.
 const landing = process.env.HEAVY_LANE === "land";
 const full = landing || process.argv.includes("--full");
-await inHeavyLane(landing ? "land" : "");
-// One check at a time on a machine: several worktrees' gates at once load it until time-limited tests fail.
-await hold("check", process.cwd(), 5000);
 
 const voice = "apps/voice";
 // What the matter eval measures: the observer, its filter and their prompts.
@@ -210,9 +207,6 @@ if (tests) {
     live: LIVE,
     testStep,
   });
-  console.log(
-    `- scoped to the diff: ${Object.keys(steps).join(", ")}; tests ${tests.join(" ") || "none"}`
-  );
 }
 // Each test file the push adds or changes runs 10 times, so a flaky one fails its own push (scripts/flaky-tests.ts).
 const changedTests = files.filter(
@@ -238,6 +232,18 @@ const passed =
   tree !== null &&
   process.argv.includes("--unless-passed") &&
   hasPassed(".", tree, run);
+let lane = "";
+if (passed) {
+  lane = "light";
+} else if (landing) {
+  lane = "land";
+}
+await inHeavyLane(lane);
+if (tests && !passed) {
+  console.log(
+    `- scoped to the diff: ${Object.keys(steps).join(", ")}; tests ${tests.join(" ") || "none"}`
+  );
+}
 if (passed) {
   console.log(`- tree ${tree.slice(0, 12)} passed: only ${LIVE.join(", ")}`);
   for (const name of Object.keys(steps)) {

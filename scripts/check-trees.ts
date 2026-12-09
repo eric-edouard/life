@@ -2,6 +2,7 @@
 // tree already passed runs only the steps that read data outside the tree (the pre-push hook).
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { withSyncLock } from "@life/server/src/core/lock";
 import { gitOut } from "@life/server/src/core/proc";
 
 const KEPT = 50;
@@ -169,30 +170,33 @@ export function hasPassed(cwd: string, tree: string, run: boolean | CheckRun) {
   });
 }
 
-/** Records a passed tree, keeping the last `KEPT`. The check's Mac-wide lock serializes writers. */
+/** Records a passed tree, keeping the last `KEPT`, serialized across concurrent checks. */
 export function recordPassed(
   cwd: string,
   tree: string,
   run: boolean | CheckRun
 ) {
-  const recorded = normalizeRun(run);
-  const before = readPassed(cwd)
-    .map(parseEntry)
-    .filter((e): e is PassedEntry => e !== null);
-  const existing = before.find((e) => e.tree === tree);
-  // One entry per tree; merge stronger flags when the platform matches, otherwise keep the new platform's record.
-  const entry: PassedEntry =
-    existing && existing.platform === recorded.platform
-      ? {
-          full: existing.full || recorded.full,
-          platform: recorded.platform,
-          swift: existing.swift || recorded.swift,
-          tree,
-        }
-      : { ...recorded, tree };
-  const kept = [
-    ...before.filter((e) => e.tree !== tree).map(formatEntry),
-    formatEntry(entry),
-  ];
-  writeFileSync(passedFile(cwd), `${kept.slice(-KEPT).join("\n")}\n`);
+  const file = passedFile(cwd);
+  withSyncLock(`${file}.lock`, () => {
+    const recorded = normalizeRun(run);
+    const before = readPassed(cwd)
+      .map(parseEntry)
+      .filter((e): e is PassedEntry => e !== null);
+    const existing = before.find((e) => e.tree === tree);
+    // One entry per tree; merge stronger flags when the platform matches, otherwise keep the new platform's record.
+    const entry: PassedEntry =
+      existing && existing.platform === recorded.platform
+        ? {
+            full: existing.full || recorded.full,
+            platform: recorded.platform,
+            swift: existing.swift || recorded.swift,
+            tree,
+          }
+        : { ...recorded, tree };
+    const kept = [
+      ...before.filter((e) => e.tree !== tree).map(formatEntry),
+      formatEntry(entry),
+    ];
+    writeFileSync(file, `${kept.slice(-KEPT).join("\n")}\n`);
+  });
 }
