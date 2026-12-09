@@ -2,73 +2,87 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { readGhJson, runGh } from "./gh-gate";
 import {
+  patternOf,
   type RetiringEntry,
   type RgResult,
   readRetiringList,
-  runRgLine,
+  runRg,
+  trackedFilesOf,
 } from "./retiring";
 
 export interface EpicCloseInput {
   body: string;
   issueNumber: number;
   retiringEntries: RetiringEntry[];
-  search: (rgLine: string) => RgResult;
+  search: (args: string[]) => RgResult;
 }
 
+const PIPE = { stderr: "pipe", stdout: "pipe" } as const;
 const CODE_FENCE_OPEN = /^\s*```/;
 const CODE_FENCE_CLOSE = /^\s*```\s*$/;
 const UNTICKED_BOX = /^\s*(?:[-*+]|\d+\.)\s+\[ \]\s*(.*)$/;
-const MUST_BE_EMPTY_BLOCK =
-  /^#{1,6}\s+[^\n]*\bmust be empty\b[^\n]*\n(?:[ \t]*\n)*```[^\n]*\n([\s\S]*?)^```[ \t]*$/gim;
-const NON_DIGIT = /^\d+$/;
+const DIGITS = /^\d+$/;
 const LEADING_HASH = /^#/;
 
-export function findUntickedCheckboxes(
-  body: string
-): { line: number; text: string }[] {
+export function findUntickedCheckboxes(body: string) {
   const unticked: { line: number; text: string }[] = [];
   let inFence = false;
-  for (const [index, line] of body
-    .replaceAll("\r\n", "\n")
-    .split("\n")
-    .entries()) {
+  for (const [i, line] of body.replaceAll("\r\n", "\n").split("\n").entries()) {
     if (inFence) {
       inFence = !CODE_FENCE_CLOSE.test(line);
-      continue;
-    }
-    if (CODE_FENCE_OPEN.test(line)) {
+    } else if (CODE_FENCE_OPEN.test(line)) {
       inFence = true;
-      continue;
-    }
-    const match = UNTICKED_BOX.exec(line);
-    if (match) {
-      unticked.push({ line: index + 1, text: (match[1] ?? "").trim() });
+    } else {
+      const match = UNTICKED_BOX.exec(line);
+      if (match) {
+        unticked.push({ line: i + 1, text: (match[1] ?? "").trim() });
+      }
     }
   }
   return unticked;
 }
 
-export function parseMustBeEmptyLines(body: string): string[] {
-  const normalized = body.replaceAll("\r\n", "\n");
-  const lines: string[] = [];
-  for (const match of normalized.matchAll(MUST_BE_EMPTY_BLOCK)) {
-    for (const raw of (match[1] ?? "").split("\n")) {
-      const trimmed = raw.trim();
-      if (trimmed && !trimmed.startsWith("#")) {
-        lines.push(trimmed);
-      }
+export function checkEpicForClose({
+  body,
+  issueNumber,
+  retiringEntries,
+  search,
+}: EpicCloseInput): string[] {
+  const errors = findUntickedCheckboxes(body).map(
+    (box) => `unticked checkbox at line ${box.line}: ${box.text}`
+  );
+  for (const entry of retiringEntries) {
+    if (entry.issue !== issueNumber) {
+      continue;
+    }
+    const pattern = patternOf(entry.args);
+    const { error, matches } = search(entry.args);
+    if (error) {
+      errors.push(`retiring search \`${pattern}\` errored: ${error}`);
+    } else if (matches.length > 0) {
+      errors.push(
+        `retiring search \`${pattern}\` still has ${matches.length} hit(s)`
+      );
     }
   }
-  return lines;
+  return errors;
 }
 
-export function withOriginMainWorktree<T>(fn: (dir: string) => T): T {
+function runOrExit(cmd: string[]): string {
+  const proc = Bun.spawnSync(cmd, PIPE);
+  if (proc.exitCode !== 0) {
+    console.error(proc.stderr.toString().trim() || `${cmd.join(" ")} failed`);
+    process.exit(proc.exitCode || 1);
+  }
+  return proc.stdout.toString();
+}
+
+function withOriginMainWorktree<T>(fn: (dir: string) => T): T {
   const tmp = mkdtempSync(join(tmpdir(), "life-close-epic-"));
   const add = Bun.spawnSync(
     ["git", "worktree", "add", "--detach", tmp, "origin/main"],
-    { stderr: "pipe", stdout: "pipe" }
+    PIPE
   );
   if (add.exitCode !== 0) {
     rmSync(tmp, { force: true, recursive: true });
@@ -79,131 +93,81 @@ export function withOriginMainWorktree<T>(fn: (dir: string) => T): T {
   try {
     return fn(tmp);
   } finally {
-    Bun.spawnSync(["git", "worktree", "remove", "--force", tmp], {
-      stderr: "pipe",
-      stdout: "pipe",
-    });
+    Bun.spawnSync(["git", "worktree", "remove", "--force", tmp], PIPE);
     rmSync(tmp, { force: true, recursive: true });
   }
 }
 
-export function checkEpicForClose({
-  body,
-  issueNumber,
-  retiringEntries,
-  search,
-}: EpicCloseInput): string[] {
-  const errors: string[] = [];
-  for (const box of findUntickedCheckboxes(body)) {
-    errors.push(`unticked checkbox at line ${box.line}: ${box.text}`);
+function readOriginRetiringList(): RetiringEntry[] {
+  const show = Bun.spawnSync(
+    ["git", "show", "origin/main:scripts/retiring.json"],
+    PIPE
+  );
+  if (show.exitCode === 0) {
+    return JSON.parse(show.stdout.toString()) as RetiringEntry[];
   }
-  for (const rgLine of parseMustBeEmptyLines(body)) {
-    const result = search(rgLine);
-    if (result.error) {
-      errors.push(
-        `must-be-empty search \`${rgLine}\` errored: ${result.error}`
-      );
-    } else if (result.matches.length > 0) {
-      errors.push(
-        `must-be-empty search \`${rgLine}\` still has ${result.matches.length} hit(s)`
-      );
-    }
+  const err = show.stderr.toString().trim();
+  if (
+    err.includes("not in 'origin/main'") ||
+    err.includes("does not exist in 'origin/main'")
+  ) {
+    return readRetiringList();
   }
-  for (const entry of retiringEntries) {
-    if (entry.issue === issueNumber && entry.max > 0) {
-      errors.push(
-        `retiring.json still has \`${entry.rg}\` at max ${entry.max} for #${issueNumber}`
-      );
-    }
-  }
-  return errors;
-}
-
-function parseCliArgs(argv: string[]) {
-  let issue = "";
-  let comment: string | undefined;
-  let checkOnly = false;
-  let noFetch = false;
-
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i] ?? "";
-    if (arg === "--check-only") {
-      checkOnly = true;
-    } else if (arg === "--no-fetch") {
-      noFetch = true;
-    } else if (arg === "--comment" && argv[i + 1]) {
-      comment = argv[i + 1];
-      i += 1;
-    } else if (!(arg.startsWith("-") || issue)) {
-      issue = arg.replace(LEADING_HASH, "");
-    }
-  }
-  return { checkOnly, comment, issue, noFetch };
-}
-
-function fetchOriginMain() {
-  const fetched = Bun.spawnSync(["git", "fetch", "-q", "origin", "main"], {
-    stderr: "pipe",
-    stdout: "pipe",
-  });
-  if (fetched.exitCode !== 0) {
-    console.error(
-      fetched.stderr.toString().trim() || "git fetch origin main failed"
-    );
-    process.exit(1);
-  }
+  throw new Error(err || "git show origin/main:scripts/retiring.json failed");
 }
 
 function main() {
-  const { checkOnly, comment, issue, noFetch } = parseCliArgs(
-    process.argv.slice(2)
+  const argv = process.argv.slice(2);
+  const checkOnly = argv.includes("--check-only");
+  const noFetch = argv.includes("--no-fetch");
+  const commentIdx = argv.indexOf("--comment");
+  const comment = commentIdx >= 0 ? argv[commentIdx + 1] : undefined;
+  const rawIssue = argv.find(
+    (a, i) => !a.startsWith("-") && (commentIdx < 0 || i !== commentIdx + 1)
   );
-  if (!(issue && NON_DIGIT.test(issue))) {
+  const issue = (rawIssue ?? "").replace(LEADING_HASH, "");
+  if (!(issue && DIGITS.test(issue))) {
     console.error(
       "Usage: tools/close-epic.sh <issue-number> [--comment <text>] [--check-only] [--no-fetch]"
     );
     process.exit(2);
   }
   if (!noFetch) {
-    fetchOriginMain();
+    runOrExit(["git", "fetch", "-q", "origin", "main"]);
   }
-  const data = readGhJson<{ body?: string; url?: string }>(
-    ["issue", "view", issue, "--json", "body,state,title,url"],
-    `issue view #${issue}`
-  );
-  const errors = withOriginMainWorktree((dir) =>
-    checkEpicForClose({
+  const data = JSON.parse(
+    runOrExit(["gh", "issue", "view", issue, "--json", "body,url"])
+  ) as { body?: string; url?: string };
+  const retiringEntries = readOriginRetiringList();
+  const errors = withOriginMainWorktree((dir) => {
+    const tracked = trackedFilesOf(dir);
+    return checkEpicForClose({
       body: data.body ?? "",
       issueNumber: Number(issue),
-      retiringEntries: readRetiringList(),
-      search: (line) => runRgLine(line, dir),
-    })
-  );
+      retiringEntries,
+      search: (args) => runRg(args, dir, tracked),
+    });
+  });
   const label = data.url || `#${issue}`;
   if (errors.length > 0) {
-    console.error(
-      [`Refusing to close ${label}:`, ...errors.map((e) => `  - ${e}`)].join(
-        "\n"
-      )
-    );
+    console.error(`Refusing to close ${label}:`);
+    for (const err of errors) {
+      console.error(`  - ${err}`);
+    }
     process.exit(1);
   }
   if (checkOnly) {
     console.log(`OK: ${label} passes close checks`);
     return;
   }
-  const closeArgs = ["issue", "close", issue];
-  if (comment) {
-    closeArgs.push("--comment", comment);
-  }
-  const closed = runGh(closeArgs);
-  if (closed.exitCode !== 0) {
-    console.error(
-      closed.stderr.toString().trim() || `gh issue close #${issue} failed`
-    );
-    process.exit(closed.exitCode || 1);
-  }
-  console.log(closed.stdout.toString().trim() || `Closed #${issue}`);
+  const closeArgs = [
+    "gh",
+    "issue",
+    "close",
+    issue,
+    ...(comment ? ["--comment", comment] : []),
+  ];
+  console.log(runOrExit(closeArgs).trim() || `Closed #${issue}`);
 }
 
 if (import.meta.main) {

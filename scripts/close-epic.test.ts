@@ -1,18 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  checkEpicForClose,
-  findUntickedCheckboxes,
-  parseMustBeEmptyLines,
-  withOriginMainWorktree,
-} from "./close-epic";
-import { runRgLine } from "./retiring";
-
-const REAL_2881_LINES = [
-  "rg -n 'shownKeyOf\\.matterVersion\\(' apps/server/src -g '!*.test.ts'",
-  "rg -n '\\.legacy\\b' apps/server/src -g '!**/memory/matters/matter-events.ts' -g '!*.test.ts'",
-  "rg -n 'kind: \"notified\"' apps/server/src -g '!*.test.ts'",
-  "rg -n '\\b(projectMatterLog|readMatterLog|foldMatterEvents|projectMatterEvents|emptyMatterFold)\\(' apps/server/src -g '!**/memory/matters/matter-index.ts' -g '!**/memory/matters/matter-events.ts' -g '!**/desk/store/store-step.ts' -g '!*.test.ts'",
-] as const;
+import { checkEpicForClose, findUntickedCheckboxes } from "./close-epic";
 
 // Regression case: epic-guards-close-epic
 test("findUntickedCheckboxes catches unticked items and ignores ticked ones and code fences", () => {
@@ -32,94 +19,36 @@ test("findUntickedCheckboxes catches unticked items and ignores ticked ones and 
   ]);
 });
 
-test("parseMustBeEmptyLines reads real #2881 rg lines only after a Must be empty heading", () => {
-  const body = `
-## Notes
-\`\`\`sh
-rg -n 'ignored_outside_section' apps/server/src
-\`\`\`
-
-## Must be empty on origin/main
-\`\`\`sh
-# comment line
-${REAL_2881_LINES.join("\n")}
-\`\`\`
-`;
-  expect(parseMustBeEmptyLines(body)).toEqual([...REAL_2881_LINES]);
-});
-
-test("checkEpicForClose refuses on real #2881 lines that hit on origin/main today", () => {
-  const body = `
-- [x] Done
-
-## Must be empty on origin/main
-\`\`\`sh
-${REAL_2881_LINES[0]}
-${REAL_2881_LINES[1]}
-\`\`\`
-`;
-  const errors = withOriginMainWorktree((dir) =>
-    checkEpicForClose({
-      body,
-      issueNumber: 2881,
-      retiringEntries: [],
-      search: (line) => runRgLine(line, dir),
-    })
-  );
-  expect(errors).toHaveLength(2);
-  expect(errors[0]).toContain("still has");
-  expect(errors[1]).toContain("still has");
-});
-
-test("checkEpicForClose refuses unticked checkboxes, rg errors, and remaining retiring.json entries", () => {
-  const body = `
-- [x] Done
-- [ ] Delete old store
-
-## Must be empty on origin/main
-\`\`\`sh
-grep -n foo apps/server/src
-\`\`\`
-`;
+test("checkEpicForClose refuses unticked checkboxes, retiring hits, and rg errors", () => {
   const errors = checkEpicForClose({
-    body,
+    body: "- [x] Done\n- [ ] Delete old store\n",
     issueNumber: 2881,
     retiringEntries: [
-      {
-        issue: 2881,
-        max: 4,
-        rg: REAL_2881_LINES[0],
-      },
+      { args: ["-n", "oldHelper", "apps/server/src"], issue: 2881, max: 2 },
+      { args: ["-n", "badPattern", "apps/server/src"], issue: 2881, max: 1 },
+      { args: ["-n", "otherEpic", "apps/server/src"], issue: 9999, max: 5 },
     ],
-    search: (line) => runRgLine(line),
+    search: (args) =>
+      args[1] === "oldHelper"
+        ? { matches: ["a.ts:1:oldHelper", "b.ts:2:oldHelper"] }
+        : { error: "rg failed (exit 2)", matches: [] },
   });
   expect(errors).toHaveLength(3);
   expect(errors[0]).toContain("unticked checkbox");
-  expect(errors[1]).toContain("errored: expected rg command");
-  expect(errors[2]).toContain("retiring.json still has");
+  expect(errors[1]).toContain("still has 2 hit(s)");
+  expect(errors[2]).toContain("errored: rg failed (exit 2)");
 });
 
-test("checkEpicForClose passes when all boxes are ticked, searches are empty, and no retiring entry remains", () => {
-  const body = `
-- [x] Done
-
-## Must be empty on origin/main
-\`\`\`sh
-rg -n 'definitely_nonexistent_epic_guard_symbol_987654' apps/server/src -g '!*.test.ts'
-\`\`\`
-`;
+test("checkEpicForClose passes when boxes are ticked and all issue entries are empty", () => {
   expect(
     checkEpicForClose({
-      body,
+      body: "- [x] Done\n",
       issueNumber: 2881,
       retiringEntries: [
-        {
-          issue: 9999,
-          max: 2,
-          rg: "rg -n 'other' apps/server/src",
-        },
+        { args: ["-n", "oldHelper", "apps/server/src"], issue: 2881, max: 1 },
+        { args: ["-n", "otherEpic", "apps/server/src"], issue: 9999, max: 5 },
       ],
-      search: (line) => runRgLine(line),
+      search: () => ({ matches: [] }),
     })
   ).toEqual([]);
 });
