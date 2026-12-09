@@ -9,7 +9,7 @@ import Testing
     let pushedCardID = UUID()
     let evidenceID = UUID()
     asks.registerOpenedAsk(id: pushedCardID)
-    asks.setOpenedAsk(id: pushedCardID, ref: "dec_original")
+    asks.changeOpenedAsk(id: pushedCardID, .open("dec_original"))
     #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
     #expect(asks.openRef(onTop: [pushedCardID]) == "dec_original")
 
@@ -21,7 +21,7 @@ import Testing
     #expect(asks.openRef(onTop: [pushedCardID, evidenceID]) == nil)
     #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
 
-    asks.setOpenedAsk(id: evidenceID, ref: "msg:chat#42")
+    asks.changeOpenedAsk(id: evidenceID, .open("msg:chat#42"))
     #expect(asks.openRef(onTop: [pushedCardID, evidenceID]) == "msg:chat#42")
     #expect(asks.openedAsk(for: pushedCardID) == "dec_original")
 
@@ -38,7 +38,7 @@ import Testing
     asks.registerOpenedAsk(id: loadingID)
     let lateResolve = Task {
         await waitRead()
-        asks.setOpenedAsk(id: loadingID, ref: "dec_dismissed")
+        asks.changeOpenedAsk(id: loadingID, .open("dec_dismissed"))
     }
     asks.closeOpenedAsk(id: loadingID)
     releaseRead()
@@ -88,7 +88,7 @@ import Testing
     #expect(fetchCount.withLock { $0 } == 0)
 
     // Uncached `dec_` links in chat route to the full-screen card resolver (not inline `LinkUnfold`).
-    #expect(LifeRefPage.opensFullScreenFromAnswer("dec_0123456789abcdef", hasHeldAsk: false))
+    #expect(LifeRefPage.opensFullScreenFromAnswer("dec_0123456789ab", hasHeldAsk: false))
     #expect(!LifeRefPage.opensFullScreenFromAnswer("msg:1", hasHeldAsk: false))
 
     // An offline phone (`MCPError.offline` from `URLError.notConnectedToInternet`) converts to `.unreachable` via
@@ -97,7 +97,7 @@ import Testing
     let offlineError = MCPError.of(URLError(.notConnectedToInternet))
     #expect(offlineError == .offline)
     let offlineCard = await LifeLinkRead.resolve(
-        ref: "dec_0123456789abcdef",
+        ref: "dec_0123456789ab",
         isEvidence: false,
         origin: nil,
         pairedOrigin: { sameOrigin },
@@ -113,7 +113,7 @@ import Testing
     #expect(fetchCount.withLock { $0 } == 0)
 
     let failedCard = await LifeLinkRead.resolve(
-        ref: "dec_0123456789abcdef",
+        ref: "dec_0123456789ab",
         isEvidence: false,
         origin: nil,
         pairedOrigin: { sameOrigin },
@@ -129,7 +129,7 @@ import Testing
     #expect(fetchCount.withLock { $0 } == 0)
 
     let missingCard = await LifeLinkRead.resolve(
-        ref: "dec_0123456789abcdef",
+        ref: "dec_0123456789ab",
         isEvidence: false,
         origin: nil,
         pairedOrigin: { sameOrigin },
@@ -187,7 +187,7 @@ import Testing
     while !foregroundEntered.withLock({ $0 }) { await Task.yield() }
     let queuedOfflineCard = Task {
         await LifeLinkRead.resolve(
-            ref: "dec_0123456789abcdef",
+            ref: "dec_0123456789ab",
             isEvidence: false,
             origin: nil,
             pairedOrigin: { sameOrigin },
@@ -228,7 +228,7 @@ import Testing
         Issue.record("Expected .failed(.notPaired), got \(String(describing: event))")
         return
     }
-    let profileRef = "\(LifeRefPage.profileRef(of: "org:acme/now"))/now"
+    let profileRef = "\(LifeRefPage.profileRef(of: "person:acme/now"))/now"
     await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.fetch(profileRef, at: originA) }
     await #expect(throws: MCPError.notPaired) { _ = try await mcpAPI.readMatter("matter_lease", at: originA) }
     #expect(!Stub.requested(hostB))
@@ -368,7 +368,7 @@ import Testing
                 == .failed("Couldn’t read this card."))
         #expect(
             LifeLinkRead.finalizeNotificationMiss(
-                targeted: undecodableCard, thread: .succeeded, threadRef: nil, cachedRef: nil)
+                targeted: undecodableCard, thread: .succeeded, threadRef: nil)
                 == .failed("Couldn’t read this card."))
     } else {
         Issue.record("Expected .unreadableCard for undecodable matching card, got \(undecodableCard)")
@@ -383,7 +383,7 @@ import Testing
     #expect(unreadableThread.asks.first?.openPushId == "push-future")
     #expect(
         LifeLinkRead.finalizeNotificationMiss(
-            targeted: .unreachable, thread: .succeeded, threadRef: nil, threadUnreadable: true, cachedRef: nil)
+            targeted: .unreachable, thread: .succeeded, threadRef: nil, threadUnreadable: true)
             == .failed("Couldn’t read this card."))
     let malformedInbox = await DecisionNotification.lookup(
         pushId: "push-future", kept: nil, life: nil, client: nil,
@@ -428,7 +428,7 @@ import Testing
         pushId: "live", kept: liveCard, origin: sharedOrigin.absoluteString, client: "client-b",
         pairedWith: sharedOrigin, clientID: "client-b", at: epoch)
     #expect(liveOpened?.ref == "dec_live")
-    liveAsks.setOpenedAsk(id: overlayID, ref: "dec_live")
+    liveAsks.changeOpenedAsk(id: overlayID, .open("dec_live"))
     let presentRead = try ThreadRead.parsed(
         #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"needs_you","isOpen":true,"decision":\#(liveCard)}]}"#
     )
@@ -442,21 +442,25 @@ import Testing
 
     // Confirmed targeted absence overrides stale cached thread state even when the parallel thread refresh fails.
     #expect(
-        LifeLinkRead.finalizeNotificationMiss(
-            targeted: .notFound, thread: .failed("Thread failed"), threadRef: "dec_stale", cachedRef: "dec_stale")
+        LifeLinkRead.finalizeNotificationMiss(targeted: .notFound, thread: .failed("Thread failed"), threadRef: "dec_stale")
             == .notFound)
     #expect(
-        LifeLinkRead.finalizeNotificationMiss(
-            targeted: .notFound, thread: .unreachable, threadRef: "dec_stale", cachedRef: "dec_stale")
+        LifeLinkRead.finalizeNotificationMiss(targeted: .notFound, thread: .unreachable, threadRef: "dec_stale")
             == .notFound)
     #expect(
-        LifeLinkRead.finalizeNotificationMiss(
-            targeted: .unreachable, thread: .succeeded, threadRef: "dec_live", cachedRef: nil)
+        LifeLinkRead.finalizeNotificationMiss(targeted: .unreachable, thread: .succeeded, threadRef: "dec_live")
             == .ask("dec_live"))
     #expect(
+        LifeLinkRead.finalizeNotificationMiss(targeted: .unreachable, thread: .succeeded, threadRef: nil) == .notFound)
+    // Regression notification-no-stale-cached-card: a failed refresh with nothing confirmed says why, never a cached
+    // card a newer read may have removed (the tap's `notifiedAsk` already showed it at once).
+    #expect(
+        LifeLinkRead.finalizeNotificationMiss(targeted: .unreachable, thread: .unreachable, threadRef: "dec_stale")
+            == .unreachable)
+    #expect(
         LifeLinkRead.finalizeNotificationMiss(
-            targeted: .unreachable, thread: .succeeded, threadRef: nil, cachedRef: "dec_stale")
-            == .notFound)
+            targeted: .failed("Card failed"), thread: .failed("Thread failed"), threadRef: "dec_stale")
+            == .failed("Card failed"))
 
     // Both completion orders for a withdrawn notification card: when the newer whole-thread read finishes FIRST and
     // confirms absence, a late targeted lookup started earlier (`at <= lastReconciled`) must NOT reopen the card.
@@ -485,16 +489,16 @@ import Testing
     liveAsks.registerOpenedAsk(id: settledOverlayID)
     liveAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(3)))
     liveAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(3), scroll: &scroll)
-    liveAsks.setOpenedAsk(id: settledOverlayID, ref: "dec_live")
+    liveAsks.changeOpenedAsk(id: settledOverlayID, .open("dec_live"))
     #expect(liveAsks.openedAsk(for: settledOverlayID) == "dec_live")
-    liveAsks.clearOpenedAsk(id: settledOverlayID)
+    liveAsks.changeOpenedAsk(id: settledOverlayID, .clear)
     #expect(liveAsks.openedAsk(for: settledOverlayID) == nil)
     #expect(liveAsks.openRef(onTop: [settledOverlayID]) == nil)
     #expect(liveAsks.isOpenedAskSettled(id: settledOverlayID))
 
     let evidenceOverlayID = UUID()
     liveAsks.registerOpenedAsk(id: evidenceOverlayID, isCard: false)
-    liveAsks.setOpenedAsk(id: evidenceOverlayID, ref: "msg:99")
+    liveAsks.changeOpenedAsk(id: evidenceOverlayID, .open("msg:99"))
     liveAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(4), scroll: &scroll)
     #expect(!liveAsks.isWithdrawn("msg:99"))
     #expect(liveAsks.openedAsk(for: evidenceOverlayID) == "msg:99")
@@ -528,7 +532,7 @@ import Testing
     editAsks.registerOpenedAsk(id: editOverlayID)
     editAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(5)))
     editAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(5), scroll: &scroll)
-    editAsks.setOpenedAsk(id: editOverlayID, ref: "dec_live")
+    editAsks.changeOpenedAsk(id: editOverlayID, .open("dec_live"))
     editAsks.beginDraftEdit(
         .init(ref: "dec_live", title: "Live card", matter: "m_edit", kind: .byHand(originalText: "Original")))
     #expect(editAsks.draftEdit()?.ref == "dec_live")
@@ -553,7 +557,7 @@ import Testing
     }
     closedAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(7)))
     closedAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(7), scroll: &scroll)
-    closedAsks.setOpenedAsk(id: closedOverlayID, ref: "dec_live")
+    closedAsks.changeOpenedAsk(id: closedOverlayID, .open("dec_live"))
     #expect(closedAsks.openedAsk(for: closedOverlayID) == "dec_live")
     closedAsks.beginDraftEdit(
         .init(ref: "dec_live", title: "Live card", matter: "m_closed", kind: .byHand(originalText: "Original")))
@@ -643,7 +647,7 @@ import Testing
         pushId: "live", kept: liveCard, origin: sharedOrigin.absoluteString, client: "client-b",
         pairedWith: sharedOrigin, clientID: "client-b", at: tapAt)
     #expect(tappedDraft?.ref == "dec_live")
-    olderReadAsks.setOpenedAsk(id: olderOverlayID, ref: "dec_live")
+    olderReadAsks.changeOpenedAsk(id: olderOverlayID, .open("dec_live"))
     olderReadAsks.beginDraftEdit(
         .init(ref: "dec_live", title: "Live card", matter: nil, kind: .byHand(originalText: "Original")))
     olderReadAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(5)))
@@ -672,7 +676,7 @@ import Testing
     namingAsks.registerOpenedAsk(id: namingOverlayID)
     namingAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(12)))
     namingAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(12), scroll: &scroll)
-    namingAsks.setOpenedAsk(id: namingOverlayID, ref: "dec_live")
+    namingAsks.changeOpenedAsk(id: namingOverlayID, .open("dec_live"))
     namingAsks.startNaming(lateDecision)
     namingAsks.namingWords = "Al"
     #expect(namingAsks.naming == "dec_live" && namingAsks.namingWords == "Al")
@@ -680,31 +684,16 @@ import Testing
     namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(13), scroll: &scroll)
     #expect(namingAsks.naming == nil && namingAsks.namingWords.isEmpty)
 
-    // Pure read-only fallback lookup (`cachedNotifiedAskRef`) does not mutate `pushedCards` with a fresh hold or clear
-    // another card's active naming session.
-    namingAsks.items.apply(.succeeded(presentRead, epoch.addingTimeInterval(14)))
-    namingAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(14), scroll: &scroll)
-    namingAsks.startNaming(lateDecision)
-    namingAsks.namingWords = "Bo"
-    let pureRef = namingAsks.cachedNotifiedAskRef(
-        pushId: "live", kept: liveCard, origin: sharedOrigin.absoluteString, client: "client-b",
-        pairedWith: sharedOrigin, clientID: "client-b")
-    #expect(pureRef == "dec_live")
-    #expect(namingAsks.naming == "dec_live" && namingAsks.namingWords == "Bo")
-    namingAsks.items.apply(.succeeded(emptyRead, epoch.addingTimeInterval(14)))
-    namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(14), scroll: &scroll)
-    #expect(namingAsks.ask("dec_live") == nil)
-
     // An untyped `obs_…` link opened as a card overlay, marked withdrawn by an inbox refresh, and then resolved via
     // `.fetched` retains its composer target only after a successful fetch; a failed fetch leaves it cleared.
     let obsOverlayID = UUID()
     namingAsks.registerOpenedAsk(id: obsOverlayID, isCard: true)
-    namingAsks.setOpenedAsk(id: obsOverlayID, ref: "obs_1")
+    namingAsks.changeOpenedAsk(id: obsOverlayID, .open("obs_1"))
     namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(15), scroll: &scroll)
     #expect(namingAsks.openedAsk(for: obsOverlayID) == nil && namingAsks.isOpenedAskSettled(id: obsOverlayID))
-    namingAsks.unresolveOpenedAsk(id: obsOverlayID)
+    namingAsks.changeOpenedAsk(id: obsOverlayID, .unresolve)
     #expect(namingAsks.openedAsk(for: obsOverlayID) == nil && !namingAsks.isOpenedAskSettled(id: obsOverlayID))
-    namingAsks.markOpenedAsEvidence(id: obsOverlayID, ref: "obs_1")
+    namingAsks.changeOpenedAsk(id: obsOverlayID, .evidence("obs_1"))
     #expect(namingAsks.openedAsk(for: obsOverlayID) == "obs_1" && !namingAsks.isOpenedAskSettled(id: obsOverlayID))
 
     // Server `openById` missing-message reply (`(no message with id ...)`) is detected as `isMissing`, whereas a real

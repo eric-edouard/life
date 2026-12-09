@@ -14,11 +14,12 @@ import { CHANGE_APPOINTMENT } from "../../host/http/tools/appointment-tools";
 import { REQUEST_DECISION } from "../../host/http/tools/decision-tools";
 import {
   CHANGE_DIRECTORY_ENTRY,
-  CHANGE_SETTING,
   CORRECT_MEMORY,
   DELETE_FROM_MEMORY,
   TELL_LIFE,
 } from "../../host/http/tools/his-word-tools";
+import { RECORD_INSTRUCTION } from "../../host/http/tools/instruction-tools";
+import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import {
   inputAt,
   type SharedWrite,
@@ -35,7 +36,7 @@ import { refuseAtDoor } from "./turn-refusal";
 import { workToolsOf } from "./work-tools";
 
 // The door's MCP tool surface (`desk-door.ts` serves it on `/mcp/<agt_…>`): an agent's own work (`work-tools.ts`), the
-// main session's (`main-session-tools.ts`), outside work (`outside-work-tools.ts`), and the nine writes the connector
+// main session's (`main-session-tools.ts`), outside work (`outside-work-tools.ts`), and the ten writes the connector
 // shares, each shown as its role line then its whole text (`sharedAtDoor`, `host/http/tools/shared-write.ts`). Each
 // agent's door lists only the tools of its role (`doorRoles`, `doorRoleOf`); each tool's run gets its caller
 // (`doorCallerOf`).
@@ -169,6 +170,7 @@ export function doorServer(desk: Desk, id: string) {
     TELL_LIFE,
     CHANGE_SETTING,
     CHANGE_DIRECTORY_ENTRY,
+    RECORD_INSTRUCTION,
   ]) {
     sharedAtDoor(w);
   }

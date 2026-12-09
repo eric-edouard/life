@@ -11,7 +11,6 @@ export const TABS: Tab[] = tabsOf(readme);
 export const ENTRIES = [
   ...TABS.flatMap((t) => t.entries),
   { about: "", path: "brand", title: "Brand" },
-  { about: "", path: "glow", title: "Glow" },
   { about: "", path: "components", title: "Components" },
 ];
 export const entriesOf = (tab: string) =>

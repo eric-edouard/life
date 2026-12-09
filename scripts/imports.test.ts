@@ -60,7 +60,7 @@ const READS_LITERAL = new RegExp(
 const MODEL_CALL_FILES = [
   "apps/server/src/desk/runtimes/claude/claude-sdk-runtime.ts",
   "apps/server/src/desk/runtimes/codex/codex-app-runtime.ts",
-  "apps/server/src/desk/runtimes/host-sessions.ts",
+  "apps/server/src/desk/runtimes/codex/codex-sessions.ts",
   "apps/server/src/desk/runtimes/pi/pi-runtime.ts",
   "apps/server/src/models/describer.ts",
   "apps/server/src/models/providers/claude.ts",
@@ -78,7 +78,6 @@ const CAPS: Record<string, number> = {
  * Kotlin, Python, the designs app, the edge and Windows' setup page too), each with its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
  */
 const TOTAL_LINE_CAPS: Record<string, number> = {
-  "apps/server/src/host/windows/setup/setup.js": 1038, // #2556
   "apps/server/src/memory/memory-files.ts": 823,
   "apps/server/src/memory/words.ts": 851,
 };
@@ -286,8 +285,19 @@ test("only the payments backend imports money, and only money.ts runs the money 
 // `recordHisCorrection`; `correct_memory`, the connector's and the door's one definition, through `correctByHisWord`;
 // both check a next step's context), his answer to a check (`answer-decision.ts`) and a start's goal
 // (`change-registered-agent.ts`) record one.
+// Every write to the voice server goes through writeVoiceServer (logged, refused in a copy, VOICE_SERVER_WRITES):
+// a new caller is a new write path and must be named here.
+test("writeVoiceServer has only its known importers", () => {
+  expect(importers(["writeVoiceServer"], "voice-server-call")).toEqual([
+    "apps/server/src/host/voice.ts",
+    "apps/server/src/sources/voice-server/voice-server-corrections.ts",
+    "apps/server/src/sources/voice-server/voice-server-push.ts",
+    "apps/server/src/sources/voice-server/voice-server-speakers.ts",
+  ]);
+});
+
 test("forward and recordCorrection have only their known importers", () => {
-  expect(importers(["forward"], "voice-corrections")).toEqual([
+  expect(importers(["forward"], "voice-server-corrections")).toEqual([
     "apps/server/src/host/http/tools/his-word-tools.ts",
   ]);
   expect(importers(["recordCorrection"], "memory-files")).toEqual([
@@ -301,6 +311,44 @@ test("forward and recordCorrection have only their known importers", () => {
   ]);
   expect(importers(["correctByHisWord"], "correct-matter")).toEqual([
     "apps/server/src/host/http/tools/his-word-tools.ts",
+  ]);
+});
+
+// His instructions come in one way (`applyInstruction`), so a mode or a `suppress` reaches the open matters from any
+// door: the connector's and the main session's `record_instruction` (one definition) and `bun life instructions`.
+test("case instruction-out-reaches-open-matters-from-every-door: recordInstruction has one importer, applyInstruction, which every door calls", () => {
+  expect(importers(["recordInstruction"], "instructions")).toEqual([
+    "apps/server/src/memory/apply-instruction.ts",
+  ]);
+  expect(importers(["applyInstruction"], "apply-instruction")).toEqual([
+    "apps/server/src/host/http/tools/instruction-tools.ts",
+    "apps/server/src/host/instructions-command.ts",
+  ]);
+});
+
+// His settings change one way (`changeSetting`, `host/settings-gate.ts`): it alone of his doors writes settings.json; the
+// rest that do are seeds, setup's whole-part write until setup calls the verbs, and Life's own state.
+test("his settings have one writer: setSettings is imported by the gate and the known seeds and state writers only", () => {
+  expect(
+    importers(["setSettings"], "settings")
+      .filter((f) => !f.includes("/test-"))
+      .toSorted()
+  ).toEqual([
+    "apps/server/src/host/backup.ts",
+    "apps/server/src/host/bridges.ts",
+    "apps/server/src/host/cli.ts",
+    "apps/server/src/host/connect-google.ts",
+    "apps/server/src/host/http/tailscale.ts",
+    "apps/server/src/host/http/web-address.ts",
+    "apps/server/src/host/settings-command.ts",
+    "apps/server/src/host/settings-gate.ts",
+    "apps/server/src/host/watch-jobs.ts",
+  ]);
+  expect(importers(["changeSetting"], "settings-gate").toSorted()).toEqual([
+    "apps/server/src/host/answer-result.ts",
+    "apps/server/src/host/command.ts",
+    "apps/server/src/host/http/tools/setting-tools.ts",
+    "apps/server/src/host/settings-command.ts",
   ]);
 });
 
@@ -341,6 +389,61 @@ test("now is read only through clock()", () => {
   expect(
     linesMatching(DIRECT_CLOCK, ["apps/server/src/core/clock.ts"], true)
   ).toEqual([]);
+});
+
+// The matter log's folds read the records' own instants from one source, `recordInstantsNow`: a writer folding with
+// other instants than its readers writes lines every read refuses (`instantOf` is for tests alone).
+// Each fold's instants argument, by position; `appendMatterEvent` takes them as `opts.instantOf`, for tests alone.
+const INSTANTS_AT: Record<string, number> = {
+  appendCarriedEvents: 2,
+  foldMatterEvents: 2,
+  projectMatterEvents: 1,
+  projectMatterLog: 1,
+};
+const MATTER_FOLD_CALL =
+  /(?<!function )\b(projectMatterLog|projectMatterEvents|foldMatterEvents|appendCarriedEvents|appendMatterEvent)\(/g;
+const INSTANT_OF = /\binstantOf\b/;
+// What an instants argument may be: left out, or the one source passed on.
+const RECORD_INSTANTS = new Set([
+  "",
+  "undefined",
+  "instants",
+  "recordInstantsNow()",
+]);
+/** The top-level arguments of the call whose `(` ends at `from`, to its matching `)`. */
+const argsAt = (text: string, from: number) => {
+  const args = [""];
+  let depth = 1;
+  for (const c of text.slice(from)) {
+    if ("([{".includes(c)) {
+      depth += 1;
+    } else if (")]}".includes(c)) {
+      depth -= 1;
+    }
+    if (depth === 0) {
+      break;
+    }
+    if (depth === 1 && c === ",") {
+      args.push("");
+    } else {
+      args[args.length - 1] += c;
+    }
+  }
+  return args.map((a) => a.trim());
+};
+test("every fold of the matter log in production reads its instants from recordInstantsNow", () => {
+  const overrides = [...texts()].flatMap(([f, t]) =>
+    [...t.matchAll(MATTER_FOLD_CALL)].flatMap((m) => {
+      const args = argsAt(t, m.index + m[0].length);
+      const at = INSTANTS_AT[m[1] as string];
+      const isOther =
+        at === undefined
+          ? args.some((a) => INSTANT_OF.test(a))
+          : !RECORD_INSTANTS.has(args[at] ?? "");
+      return isOther ? [`${f}: ${m[0]}${args.join(", ")})`] : [];
+    })
+  );
+  expect(overrides).toEqual([]);
 });
 
 // A calendar day is `localDate`, `dayNow` or `daysBefore`; a tripwire (`iso(…).slice` slips by).

@@ -620,9 +620,9 @@ test("now reads only the episode files the index names for them: an earlier line
     expect(now.episodes.flatMap((m) => m.titles)).toEqual([
       "Lunch, then a walk",
     ]);
-    // An index from before `episode_people`: the read says it is being rebuilt, never reads every day (2 Oct would throw), and the index is stale.
+    // An index from before `episode_days`: the read says it is being rebuilt, never reads every day (2 Oct would throw), and the index is stale.
     const db = new Database(INDEX);
-    db.run("drop table episode_people");
+    db.run("drop table episode_days");
     db.close();
     await expect(person("Test Ana")).rejects.toThrow("rebuilding its index");
     expect(readStaleness()).toBe("index");

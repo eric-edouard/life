@@ -83,7 +83,7 @@ is the watcher's `resource.sample` line (`sampleResources`, `host/resource-sampl
 | Field | What |
 |---|---|
 | `time` | when it was taken (UTC) |
-| `procs` | per group of Life's processes, `[cpu %, rss MB]`: `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agent.<id>` (a desk agent's runtime and every tool it runs under the desk, by `LIFE_DESK_AGENT`). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out |
+| `procs` | per group of Life's processes, `[cpu %, rss MB]`: `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agent.<id>` (a desk agent's runtime and every tool it runs under the desk, by `LIFE_DESK_AGENT`). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the desk's tree and the bridges (a second, targeted `ps -E`); one gone or reused between the two reads is never an agent's |
 | `load` | 1, 5 and 15 minute load |
 | `memFree`, `swapMb`, `diskFreeGb` | free memory (%), swap used, free disk |
 | `battery`, `power` | battery %, `ac` or `battery` |
@@ -118,7 +118,7 @@ network: its `requirements` in the order he meets them, each with `done` read no
 judgement the menu bar's dots show. A source also carries `holds` (what it holds, one line: "48,000
 messages since 2014") and `backfill` (the year it reads and its hours left, or "Import paused: ..."); the AI carries
 `howFarBack` (`choices`: three ranges, each its `from` day, `label`, `tokens`, `hours` and `usd` when billed, and `picked`,
-the day he chose, written with `change_setting {backfillFrom}`). A row setup never offers (Gmail, Apple Health, Payments,
+the day he chose, written with `change_setting`'s `backfillFrom`). A row setup never offers (Gmail, Apple Health, Payments,
 an export not imported) carries `isHiddenInSetup`, so no setup keeps its own list. Nothing stored; each read is cached (newest 3 s, bridges
 15 s, the engine check 1 minute, voice 15 s, holding and a source's lines 1 hour).
 
@@ -227,6 +227,8 @@ loopback `Host`, no `Origin`, and `local.key`), and act through the helper's com
 - **The menu.** One row per integration that is on, a dot each, broken first; Life's L carries a red dot while any is
   broken. A Voice submenu (export and import recordings), Open Life on your phone (setup's last step: the pairing QR
   and the code an assistant asks for), Quit Life.
-- **Setup.** Opens while Life is not started or no phone is paired; each step is skipped when its answer is known, and
-  the window closes when the phone pairs (`docs/design/2026-11-28-onboarding/`).
+- **Setup.** Opens while Life is not started or no phone is paired; each step is skipped when its answer is known
+  (`docs/design/2026-11-28-onboarding/`). Once the phone pairs, the last step shows the web address: the random name kept,
+  or his own checked by the relay, then each stage of its making (`docs/design/2026-12-09-web-address/`); its Done closes
+  the window, which closes at pairing when this Mac already has its address.
 - **Look.** Life's brand (`docs/brand.md`, DM Sans bundled from `assets/fonts`), dark only.

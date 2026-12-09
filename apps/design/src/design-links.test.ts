@@ -63,23 +63,12 @@ function checkLink(from: string, href: string) {
     if (headings.includes(fragment)) {
       return;
     }
-  } else {
-    if (
-      [...source.matchAll(/\bid=["']([^"']+)["']/g)].some(
-        (m) => m[1] === fragment
-      )
-    ) {
-      return;
-    }
-    // The edge preview selects its example from the address bar. Its accepted keys live in the dispatch.
-    if (
-      source.includes("location.hash") &&
-      [...source.matchAll(/(?:state === |const IN_TURN = \[)([^;\n]+)/g)].some(
-        (m) => m[1]?.includes(JSON.stringify(fragment))
-      )
-    ) {
-      return;
-    }
+  } else if (
+    [...source.matchAll(/\bid=["']([^"']+)["']/g)].some(
+      (m) => m[1] === fragment
+    )
+  ) {
+    return;
   }
   issues.push(`${from}: missing fragment ${href}`);
 }

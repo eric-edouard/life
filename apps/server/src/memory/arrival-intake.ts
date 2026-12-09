@@ -11,8 +11,7 @@ import { applyRules, type Built, turnsByDayOf } from "./units";
 import { dayStart } from "./zones";
 
 // Stage 0 deterministic arrival intake helpers shared by watch, archive, cli,
-// voice naming on arrival, and the matter observer — decoupled from legacy
-// `arrival-reader.ts` and macOS-only `life-foundation-model`.
+// voice naming on arrival, and the matter observer.
 
 /** Names as a group line may address the owner: full name, first word, called name, and aliases. */
 export const ownerNamesOf = (truth: Truth) => {
@@ -27,7 +26,7 @@ export const ownerNamesOf = (truth: Truth) => {
 
 /**
  * Closed voice units of yesterday and today that the owner spoke in (never dropped):
- * shared by `matter-arrival.ts` and legacy `arrival-reader.ts`.
+ * read by `matter-arrival.ts`.
  */
 export function readableVoiceOf(
   voice: { built: Built[]; closed: ReadonlySet<string> },

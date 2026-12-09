@@ -73,10 +73,11 @@ export async function readVoiceNoteWords(
     return VoiceNoteWords.parse(
       await call(
         `/voice-notes/transcript?${new URLSearchParams({ at, key })}`,
-        180,
-        ogg,
-        "POST",
-        "audio/ogg"
+        {
+          body: ogg,
+          timeoutS: 180,
+          type: "audio/ogg",
+        }
       )
     );
   } catch (error) {

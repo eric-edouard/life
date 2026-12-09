@@ -1,14 +1,16 @@
 import { clock, HOUR } from "../../core/clock";
 import { log } from "../../core/log";
 import { isOwnLife } from "../../core/platform";
+import { lastEndOnSession } from "../../desk-store/agent-reads";
 import {
   type AgentRow,
   type AssignmentRow,
   agentOf,
-  anchorsOf,
   assignmentOf,
+  CONTINUED_ON_MAC,
   type EventRow,
-  lastTurns,
+  isOwnAssignmentOf,
+  lastSweptEnd,
   modelOf,
   openAssignments,
   openTurn,
@@ -19,12 +21,15 @@ import { monthBudgetOf } from "../../host/spending";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
-import { sessionAgentFor } from "../agent-turns/settle-agent-turn";
+import {
+  recordSpendTurn,
+  sessionAgentFor,
+} from "../agent-turns/settle-agent-turn";
 import { readPacket } from "../assignments/agent-packet";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { spendingStopNow } from "../decisions/spending-stop";
-import { movedLinesOf } from "../moves/agent-moves";
-import { takeBackIfLeft } from "../moves/continue-on-mac";
+import { openSessions, takeBackIfLeft } from "../moves/continue-on-mac";
+import { movedLinesOf } from "../moves/moved-lines";
 import { PrePromptCancelled } from "../runtimes/contract";
 import { blockOf, runnableAgentOf } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
@@ -43,9 +48,6 @@ import {
 
 // The due wakes (the desk spec, section 6): which turns the wake rule (`assignmentWakeOf`) says are due now, and what
 // each one starts: a fresh session's packet, or the message that wakes a resumed one.
-
-/** The sessions a due wake found open outside the desk, by agent and session, logged once each until a wake finds them free. ponytail: per process, so a desk restart logs a hold once more. */
-const openSessions = new Set<string>();
 
 /** A deadline wake of an agent's own assignment: since when to sweep (`since`: when its last turn ended); none for another cause or a first turn. A matter's wake carries its record instead (`resumedRecordOf`). */
 const sinceLineOf = (since?: string) =>
@@ -95,6 +97,20 @@ function dueOf(
 }
 
 /**
+ * What his own run of `a`'s session on his Mac spent, once it let go (`readSpentSince`: pi in Terminal, on Life's key):
+ * a spend-only turn of what its file holds after the session's last row, a desk turn's or an earlier spend's, so nothing
+ * counts twice. ponytail: an opening and its end both while the helper was down are never seen, so never counted.
+ */
+function recordSpentOnMac(desk: Desk, a: AgentRow) {
+  const read = desk.runtimes[a.runtime]?.readSpentSince;
+  if (!(a.session && read)) {
+    return;
+  }
+  const since = lastEndOnSession(desk.db, a.id, a.session) ?? "";
+  recordSpendTurn(desk.db, a, CONTINUED_ON_MAC, read(a.session, since));
+}
+
+/**
  * Starts a turn of `a` on its assignment `s`, or leaves a session running a turn of his alone (false: the wake comes
  * after it). Claim, frozen event selection/revalidation, dispatch, fresh-session recording, and settlement all go
  * through `runAgentTurn`.
@@ -117,7 +133,9 @@ async function wake(desk: Desk, a: AgentRow, s: AssignmentRow) {
     await takeBackIfLeft(a);
     return false;
   }
-  openSessions.delete(`${a.id} ${a.session}`);
+  if (openSessions.delete(`${a.id} ${a.session}`)) {
+    recordSpentOnMac(desk, a);
+  }
   // Read again right before claiming: since the tick listed it, the agent may have finished, set a later wait or been
   // woken (a runtime's start can take 30 s); its session takes one turn at a time.
   const found = dueOf(db, a.id, s.id);
@@ -200,14 +218,9 @@ async function dispatchWake(
   if (!runtime) {
     throw new Error(`no runtime ${a.runtime}`);
   }
-  const isOwn = !s.matter_id && anchorsOf(db, s.id).length === 0;
+  const isOwn = isOwnAssignmentOf(db, s);
   const since =
-    isOwn && cause === "deadline"
-      ? (lastTurns(db, s.id).find(
-          // A turn cut by a restart swept nothing: the sweep starts at the turn before it.
-          (t) => t.id < turn && t.ended_at && t.outcome !== "cut"
-        )?.ended_at ?? undefined)
-      : undefined;
+    isOwn && cause === "deadline" ? lastSweptEnd(db, s.id, turn) : undefined;
   const { session } = a;
   const repoPath = await matterCodingRepoOf(s.matter_id);
   const workFolder = codingFolderOf(a, undefined, {

@@ -1,5 +1,5 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { clock, MIN } from "../../core/clock";
+import { clock, DAY, MIN } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import {
   agentOf,
@@ -9,14 +9,23 @@ import {
 } from "../../desk-store/desk-read";
 import { MAIN_SESSION_PATH } from "../../host/http/http";
 import { localKey } from "../../host/http/local-key";
+import { requestDecision } from "../../memory/decisions/agent-questions";
+import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { register } from "../assignments/assignment-writes";
 import { doorFetch } from "../door/desk-door";
 import {
   askMainSession,
   isAsking,
+  STOP_NEEDS_KEY,
+  STOPPED,
   stopMainSession,
 } from "../main-session/main-session";
-import { askEntryOf, openEntry } from "../main-session/thread-entries";
+import { messageOf } from "../main-session/main-session-prompt";
+import {
+  askEntryOf,
+  openEntry,
+  recordTold,
+} from "../main-session/thread-entries";
 import { sessionRuntime } from "../runtimes/session-runtime";
 import { openDesk } from "../store/desk-writes";
 import { advance, setup } from "../test-support/test-desk";
@@ -28,7 +37,7 @@ import {
 } from "./recover-agent-turns";
 import { claimAgentTurn, rollbackUnstartedTurn } from "./run-agent-turn";
 
-// Ask Life turn lifecycle tests: atomic claim+link, SessionLive rollback, post-dispatch restart, keyed & keyless Stop,
+// Ask Life turn lifecycle tests: atomic claim+link, SessionLive rollback, post-dispatch restart, keyed Stop (a keyless one refused),
 // sessionRuntime opening abort, and endUnbegunTurns ownership (Stage 2A, #1975). Made-up fixtures.
 
 afterEach(() => {
@@ -121,7 +130,7 @@ test("post-dispatch restart: cut main_ask turn leaves turn_id intact so retry re
   expect(turnOf(t2.desk.db, tid)?.outcome).toBe("failed");
 });
 
-test("keyed Stop: cancels queued ask immediately, cancels opening ask before prompt starts, leaves next ask alone on stale key, and preserves legacy keyless Stop", async () => {
+test("keyed Stop: cancels queued ask immediately, cancels opening ask before prompt starts, leaves next ask alone on stale key, and refuses a Stop without its key", async () => {
   const t = setup();
   t.desk.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
@@ -142,7 +151,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
   );
   expect(isAsking(t.desk, "k-2")).toBe(true);
   expect(await stopMainSession(t.desk, "k-2")).toBeUndefined();
-  expect(await ask2).toMatchObject({ kind: "error", what: "cancelled" });
+  expect(await ask2).toMatchObject({ kind: "error", what: STOPPED });
   t.fake.hear(ref, { kind: "words", text: "Done 1." });
   t.fake.exit(ref);
   expect(await ask1).toMatchObject({ kind: "reply", text: "Done 1." });
@@ -174,7 +183,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
   const saidBefore = t.fake.said.length;
   expect(await stopMainSession(t.desk, "k-4")).toBeUndefined();
   openingGate.resolve();
-  expect(await ask4).toMatchObject({ kind: "error", what: "cancelled" });
+  expect(await ask4).toMatchObject({ kind: "error", what: STOPPED });
   expect(t.fake.said.length).toBe(saidBefore);
   expect(askEntryOf(t.desk.db, "k-4")?.turn_id).toBeNull();
   t.fake.duringTalk = undefined;
@@ -196,12 +205,23 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
     })
   );
   expect(await res.json()).toEqual({ done: true });
-  expect(await ask5).toMatchObject({ kind: "error", what: "cancelled" });
+  expect(await ask5).toMatchObject({ kind: "error", what: STOPPED });
 
-  const ask6 = askMainSession(t.desk, { words: "Sixth" }, () => undefined);
-  await Bun.sleep(10);
-  expect(await stopMainSession(t.desk)).toBeUndefined();
-  expect(await ask6).toMatchObject({ kind: "error", what: "cancelled" });
+  // A Stop without its ask's key is refused: it never guesses which ask he meant.
+  const keyless = await doorFetch(t.desk)(
+    new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
+      body: JSON.stringify({ stop: true }),
+      headers: {
+        authorization: `Bearer ${localKey()}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+    })
+  );
+  expect(await keyless.json()).toEqual({
+    done: false,
+    why: STOP_NEEDS_KEY,
+  });
 });
 
 test("sessionRuntime.talk aborts during open when signal fires and never prompts", async () => {
@@ -279,4 +299,48 @@ test("endUnbegunTurns leaves watched MAIN_ASK turns to main-session's own limit 
   t.fake.exit(ref);
   expect(await pending).toMatchObject({ kind: "reply", text: "Here it is." });
   expect(askEntryOf(t.desk.db, "k-unbegun")?.answer).toBe("Here it is.");
+});
+
+test("desk-rollback-untells-cards: an ask whose turn is rolled back hides none of the cards its prompt was told from the next ask", async () => {
+  const { desk } = setup();
+  const mainId = register(desk, {
+    brief: "Main",
+    role: "main",
+    runtime: "fake",
+  });
+  const a = agentOf(desk.db, mainId);
+  const s = currentAssignmentOf(desk.db, mainId);
+  if (!(a && s)) {
+    throw new Error("Test: missing main agent");
+  }
+  openEntry(desk.db, { key: "ask-first", words: "First" });
+  advance(10 * MIN);
+  const { id: card } = await requestDecision("planner", {
+    context: "A made-up nudge.",
+    deadline: new Date(clock().getTime() + DAY).toISOString(),
+    onSilence: "wait",
+    options: [
+      { id: "ok", label: "Nudge them" },
+      { id: "wait", label: "Wait" },
+    ],
+    question: "Call the made-up garage?",
+    title: "Call the made-up garage",
+  });
+  recordDelivered(card, { rules: ["test"], verdict: "deliver" }, clock());
+  advance(10 * MIN);
+  const entryA = openEntry(desk.db, { key: "ask-a", words: "Ask A" });
+  const turn = claimAgentTurn(desk.db, {
+    agent: a,
+    assignmentId: s.id,
+    cause: MAIN_ASK,
+    threadEntryId: entryA,
+  });
+  const promptA = messageOf(desk.db, { words: "Ask A" }, entryA);
+  expect(promptA.told).toEqual([card]);
+  recordTold(desk.db, entryA, promptA.told);
+  expect(rollbackUnstartedTurn(desk.db, turn ?? 0)).toBe(true);
+
+  advance(10 * MIN);
+  const entryB = openEntry(desk.db, { key: "ask-b", words: "Ask B" });
+  expect(messageOf(desk.db, { words: "Ask B" }, entryB).told).toEqual([card]);
 });

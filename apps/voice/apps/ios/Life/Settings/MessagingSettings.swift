@@ -5,7 +5,7 @@ import SwiftUI
 /// Settings → Messaging (§8.3): how the chat list shows his chats ("Show chats by", `messaging_rows`, kept on the
 /// phone; both lists read again in the new shape, an open chat page stays), then each network Life reads (the chat
 /// list's `networkReach`): its draft notifications (On, Quiet, Off: `change_chat_marks {source, notify}`) and his two
-/// signals, "Send read receipts" and "Show when you’re typing" (`change_setting {messaging}`), each drawn only where
+/// signals, "Send read receipts" and "Show when you’re typing" (`change_setting` of `messaging.<signal>`), each drawn only where
 /// the network carries it. Every network row acts at once, its tick only once Life saved the value shown, and goes back
 /// with "Not saved" under it if Life refuses; out of reach the last read rows show off, their words faded, under
 /// Messaging's out-of-reach notice.

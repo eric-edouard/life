@@ -2,9 +2,7 @@
   "marks": [
     {
       "scope": "chat:whatsapp|33600000001@s.whatsapp.net",
-      "hidden": [
-        "whatsapp:33600000001@s.whatsapp.net/2"
-      ]
+      "hidden": ["whatsapp:33600000001@s.whatsapp.net/2"]
     }
   ]
 }

@@ -6,7 +6,6 @@ import {
   isChatWatchedByAgent,
 } from "../../desk-store/agent-reads";
 import {
-  ARRIVAL_CONFIRMED,
   MESSAGE_RECEIVED,
   messageMatchableOf,
   messagePayloadOf,
@@ -181,7 +180,7 @@ test("suggestions-only-when-needed: a chat an agent's wait or a matter watches i
   ]);
 });
 
-test("suggestions-only-when-needed: an agent woken for the chat since its first arrival (arrival, standing wait, matter) makes none; an earlier wake or another chat does", async () => {
+test("suggestions-only-when-needed: an agent woken for the chat since its first arrival (standing wait, matter) makes none; another chat's wake does", async () => {
   const { desk, waiting } = setup();
   const id = await waiting();
   const since = clock();
@@ -192,24 +191,20 @@ test("suggestions-only-when-needed: an agent woken for the chat since its first 
     agentWakesSince(desk.db, since.toISOString()).some((w) =>
       isWakeFor(REF, w, foldRef)
     );
-  const answerer = (eventId: string, payload: unknown, at = clock()) =>
-    desk.db.run("insert into answerer_event values (?, ?, ?, ?)", [
-      eventId,
-      ARRIVAL_CONFIRMED,
-      JSON.stringify(payload),
-      at.toISOString(),
-    ]);
-  answerer(
-    "a0",
-    { chat: CHAT, id: "x", people: [], source: "whatsapp" },
-    new Date(since.getTime() - MIN)
-  );
-  answerer("a1", { chat: "other", id: "y", people: [], source: "whatsapp" });
+  queue(desk.db, MESSAGE_RECEIVED, [
+    {
+      assignment: on(desk, id).id,
+      eventId: "whatsapp:other/3EB00",
+      payload: {
+        at: since.toISOString(),
+        chat: "other",
+        id: "y",
+        person: null,
+        source: "whatsapp",
+      },
+    },
+  ]);
   expect(woken()).toBe(false);
-
-  answerer("a2", { chat: LID, id: "z", people: [], source: "whatsapp" });
-  expect(woken()).toBe(true);
-  desk.db.run("delete from answerer_event");
 
   queue(desk.db, MESSAGE_RECEIVED, [
     {

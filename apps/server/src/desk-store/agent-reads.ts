@@ -6,6 +6,7 @@ import {
   type AgentRow,
   agentOf,
   agentWaitOf,
+  DESK_RUN,
   handedCountOf,
   openAssignments,
   type TurnRow,
@@ -39,7 +40,7 @@ export const droppedEventsSince = (db: Database, id: string, since: string) =>
 export const failedInARowOf = (db: Database, id: string) => {
   const outcomes = db
     .query<{ outcome: string | null }, [string]>(
-      "select outcome from turn where agent_id = ? and ended_at is not null order by id desc limit 3"
+      `select outcome from turn where agent_id = ? and ended_at is not null and ${DESK_RUN} order by id desc limit 3`
     )
     .all(id);
   const i = outcomes.findIndex((t) => t.outcome !== "failed");
@@ -54,11 +55,19 @@ export const waitingSinceOf = (db: Database, id: string) =>
     )
     .get(id)?.at ?? null;
 
+/** When the last turn row of agent `id` on session `session` ended, a spend-only turn's too; none before one. */
+export const lastEndOnSession = (db: Database, id: string, session: string) =>
+  db
+    .query<{ at: string | null }, [string, string]>(
+      "select max(ended_at) as at from turn where agent_id = ? and session = ?"
+    )
+    .get(id, session)?.at ?? undefined;
+
 /** Agent `id`'s last turn, open or not. */
 export const latestTurnOfAgent = (db: Database, id: string) =>
   db
     .query<TurnRow, [string]>(
-      "select * from turn where agent_id = ? order by id desc limit 1"
+      `select * from turn where agent_id = ? and ${DESK_RUN} order by id desc limit 1`
     )
     .get(id) ?? undefined;
 
@@ -103,16 +112,16 @@ export function actTurnsOf(
   const turnAt = db.query<ActTurn, [string, string]>(
     `select t.agent_id as agent, t.assignment_id as assignment, s.matter_id as matter, g.name, s.said
        from turn t join assignment s on s.id = t.assignment_id join agent g on g.id = t.agent_id
-       where t.session = ? and t.started_at <= ? order by t.id desc limit 1`
+       where t.session = ? and t.started_at <= ? and ${DESK_RUN} order by t.id desc limit 1`
   );
   return acts.map((a) => turnAt.get(a.session, a.at));
 }
 
-/** Whether the queued event `eventId` was handed to a turn. */
+/** Whether the queued event `eventId` was handed to a turn: settled (only a turn it was handed to settles it), or handed to one still open. */
 export const isEventHandedToTurn = (db: Database, eventId: string) =>
   (db
     .query<{ n: number }, [string]>(
-      `select count(*) as n from event where event_id = ? and ${handedCountOf("event")} > 0`
+      `select count(*) as n from event where event_id = ? and (consumed_at is not null or dropped_at is not null or ${handedCountOf("event")} > 0)`
     )
     .get(eventId)?.n ?? 0) > 0;
 

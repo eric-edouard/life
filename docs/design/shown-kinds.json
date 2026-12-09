@@ -657,75 +657,11 @@
     "capture condition: pendantStorageFull": {},
     "capture condition: recordingStopped": {},
     "capture condition: recordingControlFailed": {},
-    "edge state: rest": {
-      "component": "EdgeView",
-      "states": [
-        {
-          "name": "Idle",
-          "page": "2026-11-28-edge-states.html#rest"
-        },
-        {
-          "name": "Each in turn",
-          "page": "2026-11-28-edge-states.html#cycle"
-        }
-      ]
-    },
-    "edge state: speaking": {
-      "component": "EdgeView",
-      "states": [
-        {
-          "name": "You speak",
-          "page": "2026-11-28-edge-states.html#listen"
-        }
-      ]
-    },
-    "edge state: working": {
-      "component": "EdgeView",
-      "states": [
-        {
-          "name": "Life works",
-          "page": "2026-11-28-edge-states.html#work"
-        },
-        {
-          "name": "An answer lands",
-          "page": "2026-11-28-edge-states.html#landed"
-        }
-      ]
-    },
-    "edge state: still": {
-      "component": "EdgeView",
-      "states": [
-        {
-          "name": "Still: no Mac answers",
-          "page": "2026-11-28-edge-states.html#still"
-        },
-        {
-          "name": "No Mac",
-          "scene": [
-            "[data-k=\"mac\"]"
-          ],
-          "part": ".sys",
-          "planned": "next"
-        }
-      ]
-    },
     "phone change: location": {},
     "phone change: notifications": {},
     "phone change: microphone": {},
     "phone change: bluetooth": {},
     "phone change: apple_health": {},
-    "phone change: thread_layout": {
-      "states": [
-        {
-          "name": "More",
-          "scene": [
-            "[data-v4=\"openlong\"]"
-          ],
-          "part": ".more",
-          "planned": "next"
-        }
-      ]
-    },
     "phone change: appearance": {},
     "phone change: opened": {},
     "push kind: decision.new": {},
@@ -736,54 +672,8 @@
     "push kind: voice.waiting": {},
     "push kind: decisions.removed": {},
     "push kind: voice.ready": {},
-    "setting change: aura": {
-      "states": [
-        {
-          "name": "The knobs",
-          "scene": [
-            "[data-v4=\"auraknobs\"]"
-          ],
-          "part": ".bt.wide"
-        },
-        {
-          "name": "A colour",
-          "scene": [
-            "[data-v4=\"auraset\"]"
-          ],
-          "part": ".bt.wide"
-        },
-        {
-          "name": "One step at a time",
-          "scene": [
-            "[data-v4=\"aurared\"]"
-          ],
-          "part": ".bt.wide"
-        },
-        {
-          "name": "More active",
-          "scene": [
-            "[data-v4=\"auraactive\"]"
-          ],
-          "part": ".bt.wide"
-        },
-        {
-          "name": "Held at its limit",
-          "scene": [
-            "[data-v4=\"auracrazy\"]"
-          ],
-          "part": ".bt.wide"
-        },
-        {
-          "name": "The colours",
-          "scene": [
-            "[data-v4=\"aurapal\"]"
-          ],
-          "part": ".bt.wide"
-        }
-      ]
-    },
     "setting change: backfillFrom": {},
-    "setting change: monthlyUsd": {
+    "setting change: budget.monthlyUsd": {
       "states": [
         {
           "name": "What it may spend",
@@ -793,11 +683,9 @@
         }
       ]
     },
-    "setting change: payWith": {},
-    "main-session act: aura": {},
+    "setting change: payments.payWith": {},
     "main-session act: setting": {},
     "phone change: dictation": {},
-    "phone change: halo": {},
     "phone change: open_app_reminder": {},
     "phone change: pendant_battery_warning": {},
     "phone change: pendant_storage_warning": {},
@@ -900,9 +788,6 @@
     "[data-loc=\"home\"]": "Where you are: changes what Life offers, draws no component",
     "[data-loc=\"away\"]": "Where you are: changes what Life offers, draws no component",
     "[data-nact=\"ben\"]": "The notification: iOS draws it, outside the app",
-    "[data-nlater=\"ben\"]": "The notification: iOS draws it, outside the app",
-    "[data-s=\"rest\"]": "The edge states page draws it, not a state of the app",
-    "[data-s=\"listen\"]": "The edge states page draws it, not a state of the app",
-    "[data-s=\"work\"]": "The edge states page draws it, not a state of the app"
+    "[data-nlater=\"ben\"]": "The notification: iOS draws it, outside the app"
   }
 }

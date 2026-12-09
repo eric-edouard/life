@@ -7,7 +7,7 @@ import { clock, DAY } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { OWNER_CHANGES } from "../core/owner-changes";
 import { AGENT_ACTS, DESK_STORE } from "../core/paths";
-import { changeSetting, setSettings } from "../core/settings";
+import { setSettings } from "../core/settings";
 import { SCHEMA } from "../desk-store/desk-schema";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { requestDecision } from "../memory/decisions/agent-questions";
@@ -25,6 +25,7 @@ import { LedgerEntry } from "../records/ledger-entry";
 import { Correction } from "../records/observation";
 import { action } from "../test-data/record-fixtures";
 import { readActionLog } from "./action-log";
+import { changeSetting } from "./settings-gate";
 
 // The action log: each act with the owner's words that allowed it. Made-up people.
 
@@ -134,9 +135,13 @@ test("what he deleted or cut is no act: an instruction by its id, a ledger line 
   ]);
 });
 
-test("his settings, his agents, his corrections and deletions, and his calendar's appointments are acts too", () => {
+test("his settings, his agents, his corrections and deletions, and his calendar's appointments are acts too", async () => {
   mkdirSync(dirname(LEDGER), { recursive: true });
-  changeSetting({ monthlyUsd: 40 }, "his tap in his app");
+  await changeSetting(
+    [{ key: "budget.monthlyUsd", value: 40 }],
+    "his tap in his app",
+    "tap"
+  );
   appendJsonl(LEDGER, LedgerEntry, [
     action({
       after: {
@@ -203,8 +208,8 @@ test("his settings, his agents, his corrections and deletions, and his calendar'
   ]);
   expect(acts[0]).toMatchObject({
     allowedBy: "his tap in his app",
-    ref: "monthlyUsd",
-    what: "monthlyUsd set to 40",
+    ref: "budget.monthlyUsd",
+    what: "budget.monthlyUsd set to 40 (was not set)",
   });
   expect(acts.find((a) => a.act === "agent stop")).toMatchObject({
     allowedBy: "write that down in the to-dos",

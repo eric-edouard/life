@@ -7,7 +7,6 @@ import { gitOut } from "../core/proc";
 import { setSettings, settings } from "../core/settings";
 import {
   agentOf,
-  anchorsOf,
   assignmentOf,
   assignmentOfDecision,
   currentAssignmentOf,
@@ -48,7 +47,7 @@ import {
   withMatters,
 } from "./test-support/test-desk";
 import { pollMessages, readPeopleOnce } from "./wakes/desk-polls";
-import { agentWakesOf, routeOf, type WakeWhy } from "./wakes/event-queue";
+import { agentWakesOf, routeOf } from "./wakes/event-queue";
 import { steerRunningTurns } from "./wakes/steer-running-turns";
 import { wakeDue } from "./wakes/wake-due";
 
@@ -148,48 +147,23 @@ function onMatter(
   return s;
 }
 
-test("routeOf: one wake per event and agent; a matter's wait, the agent's own, a person, then meaning (the closer first), then the first opened; another agent keeps its own", () => {
+test("routeOf: one wake per event and agent; a matter's wait before the agent's own, then the first opened; another agent keeps its own", () => {
   const holders = new Map([
     ["own", { agent: "a", isOwn: true, openedAt: "1" }],
     ["m1", { agent: "a", isOwn: false, openedAt: "2" }],
     ["m2", { agent: "a", isOwn: false, openedAt: "3" }],
     ["b", { agent: "b", isOwn: true, openedAt: "1" }],
   ]);
-  const wake = (assignment: string, by: WakeWhy, eventId = "e") => ({
-    assignment,
-    by,
-    eventId,
-  });
+  const wake = (assignment: string, eventId = "e") => ({ assignment, eventId });
   const route = (...wakes: ReturnType<typeof wake>[]) =>
     routeOf(wakes, holders).map((w) => `${w.eventId}:${w.assignment}`);
-  const meaning = (similarity: number) =>
-    ({ similarity, why: "meaning" }) as const;
-  expect(
-    route(
-      wake("m2", meaning(0.9)),
-      wake("own", { why: "wait" }),
-      wake("m1", { why: "wait" })
-    )
-  ).toEqual(["e:m1"]);
-  expect(route(wake("m1", meaning(0.9)), wake("own", { why: "wait" }))).toEqual(
-    ["e:own"]
-  );
-  expect(
-    route(wake("m1", meaning(0.9)), wake("m2", { why: "person" }))
-  ).toEqual(["e:m2"]);
-  expect(route(wake("m1", meaning(0.6)), wake("m2", meaning(0.7)))).toEqual([
-    "e:m2",
+  expect(route(wake("own"), wake("m2"), wake("m1"))).toEqual(["e:m1"]);
+  expect(route(wake("own"))).toEqual(["e:own"]);
+  expect(route(wake("m1"), wake("b"), wake("m2", "f"))).toEqual([
+    "e:m1",
+    "e:b",
+    "f:m2",
   ]);
-  expect(
-    route(wake("m2", { why: "person" }), wake("m1", { why: "person" }))
-  ).toEqual(["e:m1"]);
-  expect(
-    route(
-      wake("m1", { why: "wait" }),
-      wake("b", { why: "wait" }),
-      wake("m2", { why: "wait" }, "f")
-    )
-  ).toEqual(["e:m1", "e:b", "f:m2"]);
 });
 
 // Regression: an event two waits of one agent want is one wake, for its matter; another agent listening is woken too.
@@ -531,7 +505,7 @@ test("a resumed wake shows the newest 8 of 12 new steps; the other 4 are listed 
 });
 
 // Regression: a turn ending after his re-point put back what it was shown of the old subject.
-test("a turn ending after a re-point keeps nothing of the old subject: its anchors and what it was shown are the new one's", async () => {
+test("a turn ending after a re-point keeps nothing of the old subject: its matter and what it was shown are the new one's", async () => {
   const t = await twoAssignments();
   await deadlineWake(t, MATTERS);
   writeSubject(t.desk, t.id, t.onA().id, "mat_b");
@@ -541,7 +515,7 @@ test("a turn ending after a re-point keeps nothing of the old subject: its ancho
     until: ahead(HOUR),
   });
   await t.end(t.id);
-  expect(anchorsOf(t.desk.db, t.onA().id)).toEqual(["mat_b"]);
+  expect(t.onA().matter_id).toBe("mat_b");
   expect([...handedSteps(t.desk.db, t.onA().id)]).toEqual([]);
   expect(await deadlineWake(t, MATTERS)).toContain("obs_b1 (to_do)");
 });

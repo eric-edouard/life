@@ -53,6 +53,8 @@ export function ownerTokens({
       };
       return {
         clientId: String(payload.client_id),
+        // When the token ends (s): a push stream (`events/stream`) ends with it, so an unpaired app hears nothing more.
+        ...(typeof payload.exp === "number" ? { expiresAt: payload.exp } : {}),
         scopes,
         ...(Object.keys(extra).length > 0 ? { extra } : {}),
       };

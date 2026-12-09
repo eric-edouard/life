@@ -338,12 +338,12 @@
             return String(decoding: (try? JSONSerialization.data(withJSONObject: whole)) ?? Data(), as: UTF8.self)
         }
 
-        /// A Settings → Messaging write (`change_setting {messaging}`, `change_chat_marks {source, notify}`): the step's
+        /// A Settings → Messaging write (`change_setting` of `messaging.<signal>`, `change_chat_marks {source, notify}`): the step's
         /// refusal, else kept, answered in its recorded fixture's shape with what Life now keeps. Nil: another call.
         private func settingWrite(
             _ tool: String, _ arguments: [String: Any], held: Held, steps: [E2EScenario.Step]
         ) -> (text: String, isError: Bool)? {
-            let messaging = tool == "change_setting" ? arguments["messaging"] as? [String: [String: Bool]] : nil
+            let messaging = tool == "change_setting" ? Self.signalChanges(arguments) : nil
             let source = tool == "change_chat_marks" && arguments.keys.contains("notify") ? arguments["source"] as? String : nil
             guard messaging != nil || source != nil else { return nil }
             if let refusal = steps.reversed().compactMap({ $0.refuses?[tool] }).first { return (refusal, true) }
@@ -353,14 +353,26 @@
                 if let source { now?.notify[source] = .some(level) }
                 return now?.signals ?? [:]
             }
-            let path = messaging != nil ? "wire/life/change_setting.json" : "wire/life/change_chat_marks_source.json"
-            var answer = Self.object(fixture(path, in: held)) ?? [:]
-            if messaging != nil {
-                answer["messaging"] = ["readReceipts": signals["readReceipts"] ?? [:], "typing": signals["typing"] ?? [:]]
-            } else if let source {
-                answer["marks"] = [["scope": source, "notify": level.map { $0 as Any } ?? NSNull()]]
+            let answer: Any
+            if let messaging {
+                answer = messaging.keys.map { ["default": [String: Bool](), "key": "messaging.\($0)", "value": signals[$0] ?? [:]] }
+            } else {
+                var marks = Self.object(fixture("wire/life/change_chat_marks_source.json", in: held)) ?? [:]
+                marks["marks"] = [["scope": source ?? "", "notify": level.map { $0 as Any } ?? NSNull()]]
+                answer = marks
             }
             return (String(decoding: (try? JSONSerialization.data(withJSONObject: answer)) ?? Data(), as: UTF8.self), false)
+        }
+
+        /// A `change_setting`'s `messaging.<signal>` changes, by signal then source; nil when it names none.
+        private static func signalChanges(_ arguments: [String: Any]) -> [String: [String: Bool]]? {
+            let changes = (arguments["changes"] as? [[String: Any]] ?? []).compactMap { change -> (String, [String: Bool])? in
+                guard let key = change["key"] as? String, key.hasPrefix("messaging."),
+                    let value = change["value"] as? [String: Bool]
+                else { return nil }
+                return (String(key.dropFirst("messaging.".count)), value)
+            }
+            return changes.isEmpty ? nil : Dictionary(changes) { $1 }
         }
 
         /// A chat list read with what Settings → Messaging wrote here over its networks' notify and signals.

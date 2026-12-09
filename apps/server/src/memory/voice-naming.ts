@@ -8,7 +8,7 @@ import {
   readVoices,
   type VoiceRow,
   voiceKey,
-} from "../sources/voice-server/voice-speakers";
+} from "../sources/voice-server/voice-server-speakers";
 import { openStore } from "../sources/voice-server/voice-store";
 import { parseTurnRef } from "../sources/voice-server/voice-turns";
 import type { ConversationSummaryWork } from "./conversation-summaries";

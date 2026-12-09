@@ -1,6 +1,8 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
+import { logEvents, logFileOf } from "../../core/log";
 import { setSettings } from "../../core/settings";
+import { isEventHandedToTurn } from "../../desk-store/agent-reads";
 import {
   agentOf,
   assignmentOf,
@@ -20,7 +22,7 @@ import {
   register,
   setWait,
 } from "../assignments/assignment-writes";
-import { SessionLive } from "../runtimes/contract";
+import { type Runtime, SessionLive } from "../runtimes/contract";
 import { openDesk, recordHandedWork } from "../store/desk-writes";
 import {
   advance,
@@ -118,6 +120,33 @@ test("a run that ends late never closes the turn after its own", async () => {
   expect(turnOf(desk.db, next)?.ended_at).toBeNull();
 });
 
+test("desk-turn-end-log-after-commit: a settle that throws and rolls back leaves its turn open and no ended line", async () => {
+  const { desk } = setup();
+  const { open } = withTurn(desk);
+  const turn = open();
+  const endedLines = () =>
+    logEvents<{ phase?: string; turn?: number }>(
+      logFileOf(clock().toISOString()),
+      "desk.turn"
+    ).filter((l) => l.turn === turn && l.phase === "ended");
+  await expect(
+    settleAgentTurn(
+      desk,
+      turn,
+      { ok: false, why: "Test: a failed run" },
+      {
+        settleInTx: () => {
+          throw new Error("Test: the entry write failed");
+        },
+      }
+    )
+  ).rejects.toThrow("the entry write failed");
+  expect(turnOf(desk.db, turn)?.ended_at).toBeNull();
+  expect(endedLines()).toEqual([]);
+  await settleAgentTurn(desk, turn, { ok: false, why: "Test: a failed run" });
+  expect(endedLines()).toHaveLength(1);
+});
+
 test("a run that begins after its turn was closed counts no event as handed", async () => {
   const { desk } = setup();
   const { open, s } = withTurn(desk);
@@ -133,7 +162,7 @@ test("a run that begins after its turn was closed counts no event as handed", as
   const { promise: begun, resolve: begin } = Promise.withResolvers<void>();
   watchTurnRun(desk, turn, { begun, ended: new Promise(() => undefined) });
   begin();
-  await Bun.sleep(0);
+  await begun; // the watcher's then, registered first, has run
   expect(
     desk.db
       .query<{ n: number }, []>("select count(*) as n from turn_input")
@@ -296,6 +325,71 @@ test("at the helper's start, the turns a restart cut are closed and their wake i
   expect(turnOf(restarted.db, set)?.ended_at).toBeNull();
 });
 
+/** The desk as the helper's next start opens it, its fake runtime reading a session's spend with `readSpentSince`. */
+const restartedWith = (
+  {
+    desk,
+    fake,
+    path,
+  }: Pick<ReturnType<typeof setup>, "desk" | "fake" | "path">,
+  readSpentSince: Required<Runtime>["readSpentSince"]
+) => ({
+  ...desk,
+  db: openDesk(path),
+  runtimes: { fake: { ...fake.runtime, readSpentSince } },
+});
+
+test("cut-turn-spend-lost: a turn a restart cut keeps what its session's file says it spent since it started, read once", () => {
+  const { desk, fake, path } = setup();
+  const { agent, open } = withTurn(desk);
+  desk.db.run("update agent set session = 'ses_test' where id = ?", [agent]);
+  const cut = open();
+  desk.db.run("update turn set session = 'ses_test' where id = ?", [cut]);
+  const asked: string[] = [];
+  const restarted = restartedWith({ desk, fake, path }, (ref, since) => {
+    asked.push(`${ref} ${since}`);
+    return { ...usageOf(200), billedUsd: 0.4 };
+  });
+  endTurnsCutByRestart(restarted);
+  expect(asked).toEqual([`ses_test ${turnOf(desk.db, cut)?.started_at}`]);
+  expect(
+    restarted.db
+      .query<
+        { cost_usd: number; outcome: string; tokens_out: number },
+        [number]
+      >("select cost_usd, outcome, tokens_out from turn where id = ?")
+      .get(cut)
+  ).toEqual({ cost_usd: 0.4, outcome: "cut", tokens_out: 200 });
+  // Already ended: a second start reads nothing again.
+  endTurnsCutByRestart(restarted);
+  expect(asked).toHaveLength(1);
+});
+
+test("a reminded turn a restart cut counts each run once: its first run was counted at the reminder", () => {
+  const { desk, fake, path } = setup();
+  const { agent, open } = withTurn(desk);
+  desk.db.run("update agent set session = 'ses_test' where id = ?", [agent]);
+  const cut = open();
+  const remindedAt = new Date(clock().getTime() + 60_000).toISOString();
+  desk.db.run(
+    "update turn set session = 'ses_test', reminded_at = ?, tokens_in = 0, tokens_cached = 0, tokens_out = 100 where id = ?",
+    [remindedAt, cut]
+  );
+  const startedAt = turnOf(desk.db, cut)?.started_at;
+  // The session's file holds both runs: 100 before the reminder, 50 after.
+  const restarted = restartedWith({ desk, fake, path }, (_ref, since) =>
+    usageOf(since === startedAt ? 150 : 50)
+  );
+  endTurnsCutByRestart(restarted);
+  expect(
+    restarted.db
+      .query<{ tokens_out: number }, [number]>(
+        "select tokens_out from turn where id = ?"
+      )
+      .get(cut)
+  ).toEqual({ tokens_out: 150 });
+});
+
 test("exact event selection & settlement: late same-instant events and replacement rows stay untouched, withdrawn rows stay out of dispatch", async () => {
   const { desk, end, eventRow, fake, queue, waiting } = setup();
   const id = await waiting(DAY);
@@ -361,6 +455,29 @@ test("exact event selection & settlement: late same-instant events and replaceme
   expect(eventRow(id, "evt_late_same_instant")?.handed).toBe(0);
   await settleAgentTurn(desk, turn ?? 0, { ok: true });
   expect(eventRow(id, "evt_late_same_instant")?.consumed_at).toBeNull();
+});
+
+test("a settled event keeps its state on its own row: the turn-input ledger forgets it, and it still reads as handed", async () => {
+  const { desk, end, eventRow, queue, waiting } = setup();
+  const id = await waiting(DAY);
+  queue(id, "evt_settled");
+  advance(10 * MIN);
+  await wakeDue(desk);
+  await Bun.sleep(0);
+  expect(eventRow(id, "evt_settled")?.handed).toBe(1);
+  await setWait(desk, on(desk, id), {
+    events: [],
+    reason: "next",
+    until: ahead(HOUR),
+  });
+  await end(id);
+  expect(eventRow(id, "evt_settled")?.consumed_at).not.toBeNull();
+  expect(
+    desk.db
+      .query("select count(*) as n from turn_input where source = 'event'")
+      .get()
+  ).toEqual({ n: 0 });
+  expect(isEventHandedToTurn(desk.db, "evt_settled")).toBe(true);
 });
 
 test("move fencing stops and settles an open turn and unbegun timeout settles once; quiet background turn stays running", async () => {

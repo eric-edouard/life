@@ -1,8 +1,19 @@
-import { expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { expect, spyOn, test } from "bun:test";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readOwnerOnly } from "./voice-server-call";
+import {
+  call,
+  readOwnerOnly,
+  VOICE_SERVER_WRITES,
+  writeVoiceServer,
+} from "./voice-server-call";
 
 test("a file others can read is refused on the Mac and read on Windows, whose mode bits are not permissions", () => {
   const dir = mkdtempSync(join(tmpdir(), "voice-secrets-"));
@@ -14,5 +25,31 @@ test("a file others can read is refused on the Mac and read on Windows, whose mo
     expect(readOwnerOnly(file, true)).toBe("{}");
   } finally {
     rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+// Voice 3 (architecture audit, 9 Dec 2026): a write passed as a read skipped the log and the measured copy's refusal.
+test("every write to the voice server is one of its contract's routes, and a write outside the list or passed as a read is refused before it is sent (case voice-writes-one-door)", async () => {
+  const contract = JSON.parse(
+    readFileSync(
+      join(import.meta.dir, "../../../../voice/apps/server/openapi.json"),
+      "utf8"
+    )
+  ) as { paths: Record<string, Record<string, unknown>> };
+  for (const write of VOICE_SERVER_WRITES) {
+    const [method = "", path = ""] = write.split(" ");
+    expect(contract.paths[path]?.[method.toLowerCase()], write).toBeDefined();
+  }
+  const fetched = spyOn(globalThis, "fetch");
+  try {
+    await expect(call("/notifications", { body: {} })).rejects.toThrow(
+      "not a read"
+    );
+    await expect(
+      writeVoiceServer({ method: "DELETE", path: "/people/x" })
+    ).rejects.toThrow("not in VOICE_SERVER_WRITES");
+    expect(fetched).not.toHaveBeenCalled();
+  } finally {
+    fetched.mockRestore();
   }
 });

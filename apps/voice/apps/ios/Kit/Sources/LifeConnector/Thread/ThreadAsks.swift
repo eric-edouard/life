@@ -15,16 +15,8 @@ public final class ThreadAsks {
     /// The key of a tap whose call may have run (its connection failed): the same tap repeats with it, so Life sends
     /// nothing twice.
     public var taps = AnswerTaps()
-    /// What the phone knows of one mounted Ask page (`id` = `AskPresentation.id`); the order of pages is the door's.
-    private struct OpenedAsk {
-        var ref: String?
-        var isCard: Bool
-        var isSettled = false
-    }
-
-    /// The Ask pages mounted now, each holding its resolved ref once known. Registering on appear and removing on
-    /// disappear guarantees a late read from a dismissed page can never re-open it.
-    private var openedAsks: [UUID: OpenedAsk] = [:]
+    /// The Ask pages mounted now and what the field may target on each.
+    private var openedAsks = OpenedAsks()
 
     /// The ref of the top Ask page: of `pages` (the door's Ask pages, oldest first), the newest one mounted. `nil`
     /// while it is still loading, or once it settled or its card closed, so the covered card underneath or a closed
@@ -34,65 +26,27 @@ public final class ThreadAsks {
     }
 
     /// Registers a newly mounted Ask page.
-    public func registerOpenedAsk(id: UUID, isCard: Bool = true) {
-        if openedAsks[id] == nil { openedAsks[id] = OpenedAsk(ref: nil, isCard: isCard) }
-    }
+    public func registerOpenedAsk(id: UUID, isCard: Bool = true) { openedAsks.register(id, isCard: isCard) }
 
-    /// Updates the resolved ref for a still-mounted overlay `id`; ignored once `id` has been dismissed.
-    public func setOpenedAsk(id: UUID, ref: String) {
-        openedAsks[id]?.ref = ref
-        openedAsks[id]?.isSettled = false
-    }
-
-    /// Promotes a mounted overlay `id` to an evidence page (`isCard = false`) once `fetch` succeeds, retaining its
-    /// `ref` for the composer even though it is absent from the inbox ask list.
-    public func markOpenedAsEvidence(id: UUID, ref: String) {
-        openedAsks[id]?.ref = ref
-        openedAsks[id]?.isCard = false
-        openedAsks[id]?.isSettled = false
-    }
-
-    /// Clears the composer target for a mounted overlay `id` while keeping it unresolved (not settled), e.g. when an
-    /// evidence fetch fails or is unreachable so Send stays blocked until retry succeeds or dismissal.
-    public func unresolveOpenedAsk(id: UUID) {
-        guard let entry = openedAsks[id] else { return }
-        if let ref = entry.ref {
-            if draftEdits[ref]?.chat == nil { endDraftEdit(ref) }
-            if naming == ref {
-                naming = nil
-                namingWords = ""
-            }
-        }
-        openedAsks[id] = OpenedAsk(ref: nil, isCard: entry.isCard, isSettled: false)
-    }
-
-    /// Clears the composer target for a mounted overlay `id` once it settles ("Already handled"), keeping its page
-    /// mounted so nothing underneath leaks through, and ends any draft edit or naming targeting that ref.
-    public func clearOpenedAsk(id: UUID) {
-        guard let entry = openedAsks[id] else { return }
-        if let ref = entry.ref {
-            endDraftEdit(ref)
-            if naming == ref {
-                naming = nil
-                namingWords = ""
-            }
-        }
-        openedAsks[id] = OpenedAsk(ref: nil, isCard: entry.isCard, isSettled: true)
+    /// The one door for what a mounted Ask page `id` targets once its resolution lands (ignored once dismissed). Clearing
+    /// it (settled, or not resolved yet) also ends any draft edit or naming of the ref it held.
+    public func changeOpenedAsk(id: UUID, _ change: AskViewResolution.OpenedAskChange) {
+        let before = openedAsks.change(id, change)
+        guard change == .clear || change == .unresolve, let ref = before else { return }
+        if change == .clear || draftEdits[ref]?.chat == nil { endDraftEdit(ref) }
+        if naming == ref { (naming, namingWords) = (nil, "") }
     }
 
     /// Removes `id` on dismissal so any card underneath regains focus.
     public func closeOpenedAsk(id: UUID) {
-        openedAsks[id] = nil
-        let activeRefs = Set(openedAsks.values.filter(\.isCard).compactMap(\.ref).map(latestRef(from:)))
-        pushedCards.pruneWithdrawn(keeping: activeRefs)
+        openedAsks.remove(id)
+        pushedCards.pruneWithdrawn(keeping: Set(openedAsks.cardRefs.map(latestRef(from:))))
     }
 
     /// The resolved ref for a specific mounted Ask presentation `id`, or `nil` once settled, withdrawn, or closed.
     public func openedAsk(for id: UUID) -> String? {
-        guard let entry = openedAsks[id], !entry.isSettled, let ref = entry.ref else {
-            return nil
-        }
-        if entry.isCard && isClosedCard(ref) { return nil }
+        guard let page = openedAsks[id], !page.isSettled, let ref = page.ref else { return nil }
+        if page.isCard && isClosedCard(ref) { return nil }
         return ref
     }
 
@@ -104,9 +58,9 @@ public final class ThreadAsks {
 
     /// Whether the mounted overlay `id` has settled ("Already handled") or its card was withdrawn or closed.
     public func isOpenedAskSettled(id: UUID) -> Bool {
-        guard let entry = openedAsks[id] else { return false }
-        if entry.isSettled { return true }
-        return entry.isCard && (entry.ref.map(isClosedCard) ?? false)
+        guard let page = openedAsks[id] else { return false }
+        if page.isSettled { return true }
+        return page.isCard && (page.ref.map(isClosedCard) ?? false)
     }
     /// The thread's ask rows on screen now (an ask's ref, the row's own id: one ask may show twice), the latest seen
     /// last: their refs go with his words so Life knows which card he means. Not observed: rows set it while he
@@ -167,15 +121,15 @@ public final class ThreadAsks {
     /// His words on what to change, on their way, until Life's card carries them as `revision`.
     public private(set) var sentChange: SentChange?
     /// Who moves next on a matter, he (`true`) or Life: whether Life wrote it (`LifeStore.holdMatter`).
-    @ObservationIgnored public var holdMatter: (String, Bool) async -> Bool = { _, _ in false }
+    public var holdMatter: (String, Bool) async -> Bool {
+        get { lease.hold }
+        set { lease.hold = newValue }
+    }
 
-    /// Each matter's hold for his open hand edits: taken by the first naming it, handed back when the last ends.
-    @ObservationIgnored private var pendingMatterTakes: [String: (token: UUID, pairing: Int, task: Task<Bool, Never>)] =
-        [:]
-    @ObservationIgnored private var pendingRelease: [String: (token: UUID, task: Task<Void, Never>)] = [:]
-    @ObservationIgnored private var inFlightHandBacks:
-        [String: (token: UUID, waiters: [CheckedContinuation<Void, Never>])] =
-            [:]
+    /// His hand edit's hold of its matter and its hand-back.
+    private let lease = MatterHoldLease()
+    /// Each matter's take for his open hand edits: by the first naming it, released when the last ends.
+    @ObservationIgnored private var matterTakes: [String: MatterHoldLease.Take] = [:]
     /// Edit sessions currently awaiting an in-flight hand-back in order to commit, so a waking reopen-hold never
     /// reacquires the matter right before commit runs.
     @ObservationIgnored private var committingDraftSessions: Set<UUID> = []
@@ -227,6 +181,7 @@ public final class ThreadAsks {
     /// `cache` keeps `queued` across launches.
     public init(cache: ReadCache?) {
         self.cache = cache
+        lease.pairing = { [weak self] in self?.pairing ?? -1 }
         if let kept = cache?.load(Self.queuedKey),
             let value = try? JSONDecoder().decode(QueuedAnswers.self, from: Data(kept.text.utf8))
         {
@@ -237,18 +192,14 @@ public final class ThreadAsks {
     /// Another Life, or none: nothing of the last one's asks or answers stays.
     public func startOver() {
         pairing += 1
-        pendingMatterTakes.values.forEach { $0.task.cancel() }
-        pendingMatterTakes.removeAll()
-        pendingRelease.values.forEach { $0.task.cancel() }
-        pendingRelease.removeAll()
-        let pendingWaiters = inFlightHandBacks.values.flatMap(\.waiters)
-        inFlightHandBacks.removeAll()
+        matterTakes.values.forEach { $0.task.cancel() }
+        matterTakes.removeAll()
         committingDraftSessions.removeAll()
-        for waiter in pendingWaiters { waiter.resume() }
+        lease.startOver()
         (items, queued, caughtUp, taps, pushedCards, answeredAsks) = (
             ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:]
         )
-        (openedAsks, naming, namingWords, namedVoice, draftEdits, sentChange) = ([:], nil, "", nil, [:], nil)
+        (openedAsks, naming, namingWords, namedVoice, draftEdits, sentChange) = (OpenedAsks(), nil, "", nil, [:], nil)
         shownRows = []
     }
 
@@ -297,32 +248,23 @@ public final class ThreadAsks {
     /// A whole read of Life's, asked at `asked`: the pushed cards it now holds leave, and an answered ask it lists
     /// closed is Life's again; one Life no longer lists stays as he left it.
     public func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
-        let watching = openedAsks.values.filter(\.isCard).compactMap(\.ref).map(latestRef(from:))
-        pushedCards.reconcile(read, asked: asked, scroll: &scroll, watching: watching)
-        for ref in draftEdits.keys {
-            let original = read.ask(ref)
-            let latest = read.ask(latestRef(from: ref))
-            let isClosed =
-                isWithdrawn(ref)
-                || (original != nil && original?.isAnswerable == false)
-                || (latest != nil && latest?.isAnswerable == false)
-            if isClosed { endDraftEdit(ref) }
-        }
-        if let naming {
-            let original = read.ask(naming)
-            let latest = read.ask(latestRef(from: naming))
-            let isClosed =
-                isWithdrawn(naming)
-                || (original != nil && original?.isAnswerable == false)
-                || (latest != nil && latest?.isAnswerable == false)
-                || (original == nil && latest == nil && ask(naming) == nil)
-            if isClosed {
-                self.naming = nil
-                self.namingWords = ""
-            }
+        pushedCards.reconcile(
+            read, asked: asked, scroll: &scroll, watching: openedAsks.cardRefs.map(latestRef(from:)))
+        for ref in draftEdits.keys where isClosed(ref, in: read) { endDraftEdit(ref) }
+        // A name he is typing also ends when nothing knows its ask any more.
+        if let naming,
+            isClosed(naming, in: read)
+                || (read.ask(naming) == nil && read.ask(latestRef(from: naming)) == nil && ask(naming) == nil)
+        {
+            (self.naming, namingWords) = (nil, "")
         }
         // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
         answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
+    }
+
+    /// Whether `ref` closed in `read`: withdrawn, or it or its newest card no longer answerable.
+    private func isClosed(_ ref: String, in read: ThreadRead) -> Bool {
+        isWithdrawn(ref) || [read.ask(ref), read.ask(latestRef(from: ref))].contains { $0?.isAnswerable == false }
     }
 
     /// A tapped push's card, held until a read has it. Returns `false` if a newer authoritative thread read already
@@ -336,23 +278,6 @@ public final class ThreadAsks {
     /// thread read.
     public func isWithdrawn(_ ref: String) -> Bool {
         pushedCards.withdrawn.contains(latestRef(from: ref)) || pushedCards.withdrawn.contains(ref)
-    }
-
-    /// Pure read-only lookup of a notification's cached, held, or kept card ref without mutating `pushedCards` or
-    /// `naming`. Used as a failure fallback when both targeted and whole-thread reads could not confirm absence.
-    public func cachedNotifiedAskRef(
-        pushId: String, kept: String?, origin: String?, client: String? = nil,
-        pairedWith: URL?, clientID: String? = nil
-    ) -> String? {
-        if DecisionNotification.isMismatchedStamp(
-            life: origin, client: client, pairedWith: pairedWith, clientID: clientID)
-        {
-            return nil
-        }
-        if let cached = items.value?.asks.first(where: { $0.decision?.pushId == pushId }) { return cached.ref }
-        if let held = pushedCards.asks.first(where: { $0.decision?.pushId == pushId }) { return held.ref }
-        return DecisionNotification.decision(
-            kept, pushId: pushId, life: origin, client: client, pairedWith: pairedWith, clientID: clientID)?.ref
     }
 
     /// A tapped notification's card at once, with no read: the newest read's, a held push's, or the one its
@@ -509,8 +434,8 @@ public final class ThreadAsks {
     /// Opens his change of a draft in a field (`chat`, nil for Life's), ending that field's other edit. Open already in
     /// the other field, the edit moves here with its words, session and hold. By hand, the first open edit naming a
     /// matter holds it for him (`holdMatter`), only if the pairing active when he opened the edit is still current when
-    /// the task runs; it reuses an in-flight hold for the same matter and waits for any in-flight hand-back on that
-    /// matter before reacquiring.
+    /// the take runs; it reuses an in-flight take of the same matter and waits for any in-flight hand-back on that
+    /// matter before taking it again.
     public func beginDraftEdit(_ edit: DraftEdit, in chat: ChatPageTarget? = nil) {
         if let open = draftEdits[edit.ref], open.chat != chat, open.edit.kind == edit.kind {
             if let other = draftEdit(in: chat) { endDraftEdit(other.ref) }
@@ -527,12 +452,7 @@ public final class ThreadAsks {
             }
         draftEdits[edit.ref] = OpenDraftEdit(edit: edit, chat: chat, session: UUID(), words: words)
         guard edit.isByHand, let matter = edit.matter, !isHeld else { return }
-        if let existing = pendingMatterTakes[matter], existing.pairing == pairing {
-            pendingRelease[matter]?.task.cancel()
-            pendingRelease[matter] = nil
-            return
-        }
-        acquireMatterHold(matter: matter, startPairing: pairing)
+        matterTakes[matter] = lease.reuse(matter, pairing: pairing) ?? takeMatter(matter, pairing: pairing)
     }
 
     /// Whether an open hand edit names `matter`: its hold is his.
@@ -540,33 +460,16 @@ public final class ThreadAsks {
         draftEdits.values.contains { $0.edit.isByHand && $0.edit.matter == matter }
     }
 
-    private func acquireMatterHold(matter: String, startPairing: Int) {
-        let hasInFlightHandBack = inFlightHandBacks[matter] != nil
-        let token = UUID()
-        let task = Task { [weak self] in
-            if hasInFlightHandBack {
-                await self?.waitForMatterHandBack(matter)
-                guard let self, startPairing == self.pairing, self.pendingMatterTakes[matter]?.token == token,
-                    self.isHolding(matter), !self.isCommitting(matter)
-                else {
-                    if let self, self.pendingMatterTakes[matter]?.token == token {
-                        self.pendingMatterTakes[matter] = nil
-                    }
-                    return false
+    /// Holds `matter` for the edits open now: after a hand-back in flight, only while they still want it (the same
+    /// pairing and take, an open hand edit naming it, none of them being sent).
+    private func takeMatter(_ matter: String, pairing startPairing: Int) -> MatterHoldLease.Take {
+        lease.take(matter, pairing: startPairing) { [weak self] token in
+            guard let self else { return false }
+            return startPairing == self.pairing && self.matterTakes[matter]?.token == token && self.isHolding(matter)
+                && !self.draftEdits.values.contains {
+                    $0.edit.matter == matter && self.committingDraftSessions.contains($0.session)
                 }
-            }
-            guard let self, startPairing == self.pairing else { return false }
-            let held = await self.holdMatter(matter, true)
-            if !held, self.pendingMatterTakes[matter]?.token == token {
-                self.pendingMatterTakes[matter] = nil
-            }
-            return held
         }
-        pendingMatterTakes[matter] = (token, startPairing, task)
-    }
-
-    private func isCommitting(_ matter: String) -> Bool {
-        draftEdits.values.contains { $0.edit.matter == matter && committingDraftSessions.contains($0.session) }
     }
 
     /// Leaves the edit open in a field (`chat`, nil for Life's).
@@ -578,30 +481,9 @@ public final class ThreadAsks {
     /// when the hold was acquired, the pairing that acquired it is still active, and no newer edit names the matter.
     private func endDraftEdit(_ ref: String) {
         guard let open = draftEdits.removeValue(forKey: ref), open.edit.isByHand, let matter = open.edit.matter,
-            !isHolding(matter), let take = pendingMatterTakes[matter]
+            !isHolding(matter), let take = matterTakes.removeValue(forKey: matter)
         else { return }
-        let releaseToken = UUID()
-        let release = Task { [weak self] in
-            guard let self else { return }
-            let acquired = await take.task.value
-            if self.pendingRelease[matter]?.token == releaseToken {
-                self.pendingRelease[matter] = nil
-            }
-            if !self.isHolding(matter), self.pendingMatterTakes[matter]?.token == take.token {
-                self.pendingMatterTakes[matter] = nil
-            }
-            guard acquired, !Task.isCancelled, take.pairing == self.pairing, !self.isHolding(matter) else { return }
-            let handBackToken = UUID()
-            self.inFlightHandBacks[matter] = (handBackToken, [])
-            defer {
-                if let entry = self.inFlightHandBacks[matter], entry.token == handBackToken {
-                    self.inFlightHandBacks[matter] = nil
-                    for waiter in entry.waiters { waiter.resume() }
-                }
-            }
-            _ = await self.holdMatter(matter, false)
-        }
-        pendingRelease[matter] = (releaseToken, release)
+        lease.release(take, of: matter) { [weak self] in self?.matterTakes[matter]?.token == take.token }
     }
 
     /// His text sent from a field (`chat`, nil for Life's): by hand, the answer replacing the card with it; by words,
@@ -630,9 +512,11 @@ public final class ThreadAsks {
                 endDraftEdit(ref)
                 return nil
             }
-            // Sent, his edit keeps the matter his: no hand-back, the hold forgotten once no open edit names it.
+            // Sent, his edit keeps the matter his: no hand-back, the take forgotten once no open edit names it.
             draftEdits[ref] = nil
-            if let matter = open.edit.matter, !isHolding(matter) { pendingMatterTakes[matter] = nil }
+            if let matter = open.edit.matter, !isHolding(matter), let take = matterTakes.removeValue(forKey: matter) {
+                lease.keep(matter, token: take.token)
+            }
             return .editing(ref, to: trimmed)
         case .byWords:
             draftEdits[ref] = nil
@@ -663,21 +547,16 @@ public final class ThreadAsks {
             return request
         }
         if submission.edit.isByHand, let matter = submission.edit.matter,
-            draftEdits[ref]?.session == submission.session, pendingMatterTakes[matter] == nil
+            draftEdits[ref]?.session == submission.session, !lease.isTaking(matter)
         {
-            acquireMatterHold(matter: matter, startPairing: startPairing)
+            matterTakes[matter] = takeMatter(matter, pairing: startPairing)
         }
         return nil
     }
 
-    /// Waits for any in-flight matter hand-back (`holdMatter(matter, false)`) to finish before submitting a committed
-    /// draft edit so the Mac never applies the hand-back after the edit.
-    public func waitForMatterHandBack(_ matter: String?) async {
-        guard let matter, inFlightHandBacks[matter] != nil else { return }
-        await withCheckedContinuation { continuation in
-            inFlightHandBacks[matter]?.waiters.append(continuation)
-        }
-    }
+    /// Waits for any in-flight matter hand-back to finish before a sent draft edit goes, so the Mac never applies the
+    /// hand-back after the edit.
+    public func waitForMatterHandBack(_ matter: String?) async { await lease.waitForHandBack(matter) }
 
     /// His words on what to change in the card `ref`, while on their way.
     public func sentChange(_ ref: String) -> String? { sentChange?.ref == ref ? sentChange?.words : nil }

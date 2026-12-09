@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DAY } from "../core/clock";
 import { DESK_STORE } from "../core/paths";
-import { setSettings } from "../core/settings";
+import { setSettings, settings } from "../core/settings";
 import { SCHEMA } from "../desk-store/desk-schema";
 import { decisionAnswerEventIdOf } from "../events/events";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
@@ -20,6 +20,7 @@ import { undoAnswer, undoOf } from "./answer-undo";
 
 // His Undo (`undoAnswer`): made-up cards and chats throughout.
 
+const inTwoDays = () => new Date(Date.now() + 2 * DAY).toISOString();
 const OPTIONS = [
   { id: "send", label: "Send it", outgoing: true as const },
   { id: "wait", label: "Wait" },
@@ -30,7 +31,7 @@ const card = () =>
     {
       agent: "agt_0123456789ab",
       context: "A made-up reason to ask.",
-      deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+      deadline: inTwoDays(),
       draft: {
         channel: "whatsapp",
         styleDigest: "none",
@@ -131,7 +132,7 @@ test("a half-sent draft keeps the ids that went when the next part was not sent,
   const unknown = await sendWith("may have gone: no answer");
   expect(read(unknown).send?.eventId).toBeUndefined();
   // Undo: deleting what went withdraws the half-sent answer; with nothing known to delete, it is refused.
-  withdrawAnswer(known, "whatsapp:155/1");
+  withdrawAnswer(known, { unsent: "whatsapp:155/1" });
   expect(read(known).state).toBe("open");
   expect(() => withdrawAnswer(unknown)).toThrow("only deleting");
 });
@@ -180,7 +181,7 @@ test("Send, Undo, Send again: the second answer goes under a send id of its own,
     via: "connector",
   });
   expect(read(id).send?.eventId).toBe("whatsapp:155/1");
-  withdrawAnswer(id, "whatsapp:155/1");
+  withdrawAnswer(id, { unsent: "whatsapp:155/1" });
   await answerAgentQuestion(id, ["send"], undefined, {
     deliver,
     via: "connector",
@@ -190,4 +191,76 @@ test("Send, Undo, Send again: the second answer goes under a send id of its own,
     kind: "sent",
   });
   expect([...events.keys()]).toEqual([id, `${id}.v1`]);
+});
+
+test("undo-added-calendar-event: Undo removes Life's event from the calendar it went to and opens the card; a new add writes again and is the one read", async () => {
+  const before = settings();
+  setSettings({
+    appointmentsCalendar: { account: "me@example.com", calendar: "Trips" },
+  });
+  const { id } = await requestDecision("planner", {
+    context: "Kit confirmed the course by mail.",
+    deadline: inTwoDays(),
+    needs: [
+      {
+        end: "2027-03-01T12:00:00+07:00",
+        kind: "event",
+        reminders: [60],
+        start: "2027-03-01T08:00:00+07:00",
+        title: "Dive course, day 1",
+      },
+    ],
+    onSilence: null,
+    options: [
+      { adds: true, id: "add", label: "Add to calendar" },
+      { id: "no", label: "No" },
+    ],
+    question: "Add this to your calendar?",
+    title: "Add the dive course",
+  });
+  const ids = ["gcal-1", "gcal-2"];
+  const add = () =>
+    Promise.resolve({
+      account: "me@example.com",
+      calendar: "Trips",
+      eventId: ids.shift() ?? "",
+    });
+  await answerAgentQuestion(id, ["add"], undefined, { add, via: "connector" });
+  // He moved his appointments to another calendar since: the event is removed from the one it went to.
+  setSettings({
+    appointmentsCalendar: { account: "me@example.com", calendar: "Life" },
+  });
+  expect(undoOf(read(id))).toEqual({ line: null });
+  const removed: unknown[] = [];
+  const remove = (a: object) => {
+    removed.push(a);
+    return Promise.resolve("gcal-1");
+  };
+  const r = await undoAnswer(id, remove);
+  expect(removed).toEqual([
+    expect.objectContaining({
+      account: "me@example.com",
+      calendar: "Trips",
+      eventId: "gcal-1",
+    }),
+  ]);
+  expect(r.changed).toMatchObject({ removed: true, state: "open" });
+  expect(read(id).state).toBe("open");
+  expect(read(id).added).toBeUndefined();
+  await answerAgentQuestion(id, ["add"], undefined, { add, via: "connector" });
+  expect(read(id).added?.eventId).toBe("gcal-2");
+  // An add that failed, or one written before the line named its calendar, offers no Undo.
+  expect(
+    undoOf({
+      ...read(id),
+      added: { ...read(id).added, error: "off" },
+    } as AgentQuestion)
+  ).toBeNull();
+  expect(
+    undoOf({
+      ...read(id),
+      added: { ...read(id).added, calendar: undefined },
+    } as AgentQuestion)
+  ).toBeNull();
+  setSettings(before);
 });

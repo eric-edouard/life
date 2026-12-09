@@ -128,6 +128,9 @@ public struct ChatSignals: Decodable, Sendable, Equatable {
 /// One of his chat signals, as `change_setting`'s `messaging` names it.
 public enum ChatSignal: String, Sendable, Hashable, CaseIterable {
     case readReceipts, typing
+
+    /// Its setting's key (`change_setting`, `read_settings`).
+    var settingKey: String { "messaging.\(rawValue)" }
 }
 
 /// Life-only chat marks as a row shows them (glossary "chat marks"): never the network's.
@@ -633,12 +636,22 @@ public struct ChatMarksResult: Decodable, Sendable, Equatable {
     public let marks: [Scope]
 }
 
-/// `change_setting {messaging}`'s answer as the phone reads it: his chat signals as Life now keeps them, by signal then
-/// source (absent: off). An answer without them (`{}`) says nothing was kept.
+/// `change_setting`'s answer as the phone reads it: each setting changed, as Life now keeps it. A signal's value is by
+/// source (absent: off); an answer without the signal's key (`{}` included) says nothing was kept.
 public struct ChatSignalsResult: Decodable, Sendable, Equatable {
-    public let messaging: [String: [String: Bool]]
+    struct Kept: Decodable, Sendable, Equatable {
+        let key: String
+        let value: [String: Bool]?
+    }
 
-    public func isOn(_ signal: ChatSignal, source: String) -> Bool { messaging[signal.rawValue]?[source] ?? false }
+    let settings: [Kept]
+
+    public init(from decoder: Decoder) throws { settings = try [Kept](from: decoder) }
+
+    /// Whether Life now keeps `signal` on in `source`'s chats; nil when the answer doesn't name the signal.
+    public func isOn(_ signal: ChatSignal, source: String) -> Bool? {
+        settings.first { $0.key == signal.settingKey }.map { $0.value?[source] ?? false }
+    }
 }
 
 /// One `chat.changed` fact of the held poll (`events/poll`): a chat moved. Facts only; the phone re-reads what it shows.

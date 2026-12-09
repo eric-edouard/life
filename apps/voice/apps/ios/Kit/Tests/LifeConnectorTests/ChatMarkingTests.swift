@@ -399,7 +399,7 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
 }
 
 /// Case `messaging-signal-switch-one-network`: "Send read receipts" and "Show when you're typing" each record one
-/// `change_setting {messaging}` naming that network alone, on or off alike (no Face ID: the owner removed it, 9 Dec);
+/// `change_setting` of that signal naming every listed network, only this one changed, on or off alike (no Face ID: the owner removed it, 9 Dec);
 /// shown at once, back if Life refuses, nothing called out of reach.
 @Test @MainActor func signalSwitchOneNetwork() async throws {
     let life = FakeLife()
@@ -416,11 +416,11 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
     #expect(await store.list.changeSignal(.typing, on: false, source: "whatsapp"))
     #expect(!store.list.isOn(.typing, in: read))
     #expect(
-        life.signalChanges.withLock { $0 }.map { "\($0.0) \($0.1) \($0.2)" } == [
-            "readReceipts true whatsapp", "typing true whatsapp", "typing false whatsapp",
+        life.signalChanges.withLock { $0 }.map { "\($0.0) \($0.1)" } == [
+            #"readReceipts ["whatsapp": true]"#, #"typing ["whatsapp": true]"#, #"typing ["whatsapp": false]"#,
         ])
 
-    life.signalChanged = { _, _, _ in throw MCPError.refused("No") }
+    life.signalChanged = { _, _ in throw MCPError.refused("No") }
     #expect(await store.list.changeSignal(.readReceipts, on: false, source: "whatsapp") == false)
     #expect(store.list.isOn(.readReceipts, in: read))
     guard case .failed(let failure, _) = store.list.markRuns[.signal("whatsapp", .readReceipts)] else {
@@ -474,7 +474,7 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
         return nil
     }
 
-    life.signalChanged = { _, _, _ in "{}" }
+    life.signalChanged = { _, _ in "{}" }
     #expect(await store.list.changeSignal(.readReceipts, on: true, source: "whatsapp") == false)
     #expect(!store.list.isSaved(receipts) && reason(receipts) == ChatListStore.unconfirmed)
     let network = try #require(store.list.read.value?.networkReach.first)

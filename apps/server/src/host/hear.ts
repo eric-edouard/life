@@ -13,7 +13,7 @@ import { ask } from "./asks";
 
 // Hears "hey Life" in his recorded speech: his turns that follow are a span. Every span is recorded in the store as a
 // mark (`writeMarks`): Life keeps what he says to it. Every span is also an ask of the desk (`ask`), which routes it to
-// one agent (`desk/main-session/spoken-ask-intake.ts`). No model call: the two words wake it, and the agent judges the rest.
+// one agent (`desk/main-session/spoken-and-told-ask-intake.ts`). No model call: the two words wake it, and the agent judges the rest.
 
 const SPACES = /\s+/;
 const NON_WORD = /\W+/g;
@@ -139,7 +139,7 @@ export async function hear(
   // His words as a deletion leaves them: what he deleted is never heard, never asked on.
   const words = await transcripts(
     all.filter((t) => t.at >= from),
-    true
+    { isMissingAnError: true }
   );
   const turns = all.map(
     (t): Turn => ({

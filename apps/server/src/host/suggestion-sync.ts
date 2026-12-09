@@ -68,7 +68,7 @@ export interface SuggestionSyncDeps extends SuggestionDeps {
   settleMs: () => number;
   /** Whether an agent will wake for chat `ref`'s newest message: a standing wait or an open matter's watch names it. */
   watched: (c: SuggestionChat) => Promise<boolean>;
-  /** Whether an agent was woken for chat `ref` since `since` (an arrival confirmed for the asks answerer, a matter's wake). */
+  /** Whether an agent was woken for chat `ref` since `since` (a standing wait's message, a matter's wake). */
   wokenSince: (ref: string, since: Date) => boolean;
 }
 
@@ -313,8 +313,8 @@ export const recordSuggestionPush = (
 
 /**
  * Whether a desk wake (`agentWakesSince`) was for chat `ref` (folded): a standing wait's message in it, or a matter's
- * wake by one of its messages; the wake's chat folded as its source names it now (`foldRef`), so a WhatsApp `@lid` meets
- * its phone JID.
+ * wake by one of its messages; the wake's chat folded as its source names it now (`foldRef`), so a WhatsApp `@lid`
+ * meets its phone JID.
  */
 export function isWakeFor(
   ref: string,

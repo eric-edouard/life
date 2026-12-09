@@ -4,13 +4,15 @@ import { DESK_AGENT } from "../../core/names";
 import {
   type AssignmentRow,
   agentOf,
-  anchorsOf,
   assignmentOf,
   assignmentOfDecision,
   siblingOn,
 } from "../../desk-store/desk-read";
 import { countsAsAskedOf } from "../../desk-store/move-read";
-import { askerStateOf } from "../../memory/decisions/agent-question-state";
+import {
+  askerStateOf,
+  isDroppedOf,
+} from "../../memory/decisions/agent-question-state";
 import {
   agentQuestionsNow,
   requestDecision,
@@ -82,10 +84,9 @@ export async function withdrawOpenDecisions(
  * per matter (cards on other matters, or on none, never wait on it), filed under the assignment holding its subject's matter (`decisionHomeOf`, the woken one or another of its
  * agent's) and never on a step another assignment of its agent is anchored on (`siblingOn`); or withdraws one of this
  * assignment's own cards. `requestDecision` checks the rest, then hands the card's write to the desk's claim, which
- * writes it in one transaction with the row saying it is that assignment's (`card`, read by `assignmentOfDecision`) and, on a
- * matter, the anchor on the subject Life stores (a matter's id is stored as one of its steps): all or, when any fails,
- * none, so no other ask's anchor is ever taken back. The line names its assignment and matter, so a stop between the
- * line and the commit leaves the card its owner; never an anchor alone.
+ * writes it in one transaction with the row saying it is that assignment's (`card`, read by `assignmentOfDecision`): all
+ * or, when any fails, none. The line names its assignment and matter, so a stop between the line and the commit leaves
+ * the card its owner.
  */
 export async function askDecision(
   desk: Desk,
@@ -120,16 +121,16 @@ export async function askDecision(
     return requestDecision(DESK_AGENT, { agent: id, keep, why });
   }
   const { home, matter, subject } = await decisionHomeOf(db, s, ask.subject);
-  const steps = anchorsOf(db, home.id);
   const link = agentOf(db, id)?.link;
-  // He never answered: any agent's card that lapsed, and this assignment's own it withdrew (one Life withdrew is not his silence).
+  // He never answered: any agent's card that lapsed, and this assignment's own it withdrew (one Life withdrew is not his
+  // silence); or he dropped it, whoever asked (`isDroppedOf`).
   const all = agentQuestionsNow();
   const own = new Set(assignmentDecisionsOf(db, home, all).map((d) => d.id));
   const { instructions, problem, sourceVersions } = agentDecisionOf(
     ask,
     all
       .map((d) => ({ ...d, state: askerStateOf(d, clock()) }))
-      .filter((d) => d.state === "lapsed" || own.has(d.id)),
+      .filter((d) => d.state === "lapsed" || own.has(d.id) || isDroppedOf(d)),
     { isAsked: home.opened_by === "owner", matter }
   );
   if (problem) {
@@ -179,12 +180,6 @@ export async function askDecision(
       );
       if ("options" in ask) {
         recordSpendingStopDecision(db, decision, home, ask);
-      }
-      if (!home.matter_id && steps.length > 0 && on) {
-        db.run(
-          "insert or ignore into anchor (assignment_id, step, added_at) values (?, ?, ?)",
-          [home.id, on, clock().toISOString()]
-        );
       }
       write({ assignment: home.id, sourceVersions });
     })();

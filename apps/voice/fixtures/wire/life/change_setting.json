@@ -1,18 +1,9 @@
-{
-  "backfillFrom": null,
-  "messaging": {
-    "readReceipts": {
+[
+  {
+    "default": {},
+    "key": "messaging.readReceipts",
+    "value": {
       "whatsapp": true
-    },
-    "typing": {}
-  },
-  "preferences": {
-    "askWithinDays": 3,
-    "autoAddDaily": 3,
-    "calendarReminderMinutes": 30,
-    "minInterruptImpact": "medium",
-    "ownPromiseWaitHours": 3,
-    "urgentWithinHours": 3,
-    "wakeSettleSeconds": 60
+    }
   }
-}
+]

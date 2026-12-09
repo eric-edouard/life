@@ -282,7 +282,9 @@ test("decisionShownOf mirrors phone hiding of put-off options, recommended order
     to: "Kit",
   };
   const shownFileOnly = decisionShownOf(baseAsk(), fileOnly, "tap");
-  expect(shownFileOnly).toContain("Push: Test card / lease.pdf");
+  expect(shownFileOnly).toContain(
+    "Push: Test card / To Kit on WhatsApp / File lease.pdf (2.5 MB)"
+  );
   expect(shownFileOnly).toContain("File: lease.pdf (2.5 MB)");
   expect(shownFileOnly).not.toContain("  > ");
 
@@ -334,4 +336,60 @@ test("requestDecision without previewed returns shown matching decisionShownOf",
   expect(asked.shown).toContain(
     "Hidden on phone: [Wait] (his phone shows its own Later button)"
   );
+});
+
+test("qr-other-amount-not-watched: the preview reads in the phone's order and words: title, question, context, needs as drawn, plan last", () => {
+  const shown = decisionShownOf(
+    baseAsk({
+      context: "Proceed?\n\nBlue Reef sent the code on Tuesday.",
+      needs: [
+        { copy: true, kind: "text", label: "Reference", text: "DEP-12" },
+        {
+          holder: "Blue Reef Co",
+          kind: "account",
+          number: "012-3-45678-9",
+          scheme: "th_account",
+        },
+        { currency: "THB", kind: "amount", value: 4500 },
+        {
+          kind: "qr",
+          payload:
+            "00020101021229370016A00000067701011101130066812345678530376454074800.505802TH",
+          source: "their WhatsApp of Tue",
+        },
+      ],
+      plan: [
+        { by: "agent", text: "Book the boat" },
+        { by: "owner", text: "Pay the deposit", when: "by Friday" },
+      ],
+    }),
+    undefined,
+    "tap"
+  );
+  expect(shown.split("\n").slice(0, 7)).toEqual([
+    "Push: Test card / Proceed?",
+    "Card: Test card",
+    "Proceed?",
+    "Blue Reef sent the code on Tuesday.",
+    "QR code from their WhatsApp of Tue, asking 4,800.50 THB, to Blue Reef Co; its invoice says 4,500 THB",
+    "Reference: DEP-12",
+    "Bank app: K PLUS (Pay here, then come back)",
+  ]);
+  expect(shown).toContain(
+    "Plan: I book the boat. Your part: pay the deposit, by Friday."
+  );
+  expect(shown).not.toContain("Why?");
+  // Without a code: links, events and paid runs, then amounts, then the rest.
+  const plain = decisionShownOf(
+    baseAsk({
+      needs: [
+        { copy: true, kind: "text", label: "Reference", text: "DEP-12" },
+        { currency: "THB", kind: "amount", value: 4500 },
+        { kind: "link", url: "https://pay.example.com/i/1" },
+      ],
+    }),
+    undefined,
+    "tap"
+  );
+  expect(plain).toContain("pay.example.com\n4,500 THB\nReference: DEP-12");
 });

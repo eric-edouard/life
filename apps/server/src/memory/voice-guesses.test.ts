@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setSettings, settings } from "../core/settings";
 import type { ReadReply } from "../records/read-reply";
-import { apply } from "../sources/voice-server/voice-feed";
-import type { NamingQueueItem } from "../sources/voice-server/voice-speakers";
+import { apply } from "../sources/voice-server/voice-server-feed";
+import type { NamingQueueItem } from "../sources/voice-server/voice-server-speakers";
 import { readConversations } from "../sources/voice-server/voice-turns";
 import { unit as makeUnit } from "../test-data/record-fixtures";
 import {

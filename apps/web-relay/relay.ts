@@ -24,6 +24,11 @@ const IROH_RELAY = "https://aps1-1.relay.n0.iroh.link./";
 const REQUEST_BYTES = 16 * 1024;
 const CHUNK = 64 * 1024;
 const HELLO_WAIT_MS = 10_000;
+/** A visitor's connection with nothing moving either way this long is closed (a connector's stream pings well within). */
+const IDLE_MS = 60 * 60_000;
+/** Macs connected for sign-up at once, and connections one Mac key may hold: past either, a new one is refused. */
+const MAX_MACS = 500;
+const PER_MAC = 4;
 const ACME_TOKEN = /^\/\.well-known\/acme-challenge\/([A-Za-z0-9_-]{16,128})$/;
 
 const need = (key: string) => {
@@ -76,6 +81,7 @@ export function serveTls(store: Store, dialer: Dialer) {
   return createServer((socket) => {
     let hello = Buffer.alloc(0);
     const timer = setTimeout(() => socket.destroy(), HELLO_WAIT_MS);
+    socket.setTimeout(IDLE_MS, () => socket.destroy());
     const onData = async (chunk: Buffer) => {
       hello = Buffer.concat([hello, chunk]);
       const length = helloLengthOf(hello);
@@ -206,21 +212,50 @@ type Desk = ReturnType<typeof signupDesk>;
 
 /** Macs' requests on `life/signup/1`: one JSON request per stream, one JSON answer, the Mac known by its key. */
 async function serveSignups(endpoint: Endpoint, desk: Desk) {
+  let open = 0;
   for (;;) {
     // biome-ignore lint/performance/noAwaitInLoops: one accept at a time; each connection runs on its own
     const incoming = await endpoint.acceptNext();
     if (!incoming) {
       return;
     }
-    serveMac(incoming, desk).catch(() => {
-      // The Mac left: nothing to do.
-    });
+    if (open >= MAX_MACS) {
+      incoming.refuse().catch(() => undefined);
+      continue;
+    }
+    open += 1;
+    serveMac(incoming, desk)
+      .catch(() => {
+        // The Mac left: nothing to do.
+      })
+      .finally(() => {
+        open -= 1;
+      });
   }
 }
+
+const perMac = new Map<string, number>();
 
 async function serveMac(incoming: Incoming, desk: Desk) {
   const connection = await (await incoming.accept()).connect();
   const macId = connection.remoteId().toString();
+  const held = perMac.get(macId) ?? 0;
+  if (held >= PER_MAC) {
+    connection.close(429n, [...Buffer.from("too many connections")]);
+    return;
+  }
+  perMac.set(macId, held + 1);
+  connection
+    .closed()
+    .catch(() => undefined)
+    .finally(() => {
+      const left = (perMac.get(macId) ?? 1) - 1;
+      if (left > 0) {
+        perMac.set(macId, left);
+      } else {
+        perMac.delete(macId);
+      }
+    });
   for (;;) {
     // biome-ignore lint/performance/noAwaitInLoops: streams arrive one by one; each is answered on its own
     answerStream(await connection.acceptBi(), desk, macId);
@@ -258,6 +293,7 @@ async function main() {
   const desk = signupDesk({
     appId: need("APP_ID"),
     dns: porkbunDns(need("PORKBUN_API_KEY"), need("PORKBUN_SECRET_API_KEY")),
+    secret: Buffer.from(need("RELAY_SECRET"), "hex"),
     store,
   });
   const builder = EndpointClass.builder();

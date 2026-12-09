@@ -3,25 +3,22 @@ import Testing
 
 @testable import LifeConnector
 
-/// Two integrations as Life sends them: a messaging network on his Mac, and the voice engine.
-private let wire = #"""
-    [{"id":"network:line","group":"messaging","name":"LINE","icon":"line","privacy":"Chats stay on your Mac.","state":"off",
-      "requirements":[{"kind":"sign_in","with":"network","done":false}],"value":{"answer":"a","ask":"b"}},
-     {"id":"voice","group":"voice","name":"Voice","icon":"voice","privacy":"Speech becomes text here.","state":"working",
-      "requirements":[],"value":{"answer":"a","ask":"b"},"aFieldThisBuildDoesNotKnow":true}]
-    """#
-
+/// Every integration as Life sends it (`status_integrations.json`, written by the server's tests and read by Life.app
+/// too), with fields this build doesn't read (`howFarBack`, `holds`, `backfill`): every group of the server's union.
 @Test func whatHeCanTurnOnDecodesAsLifeSendsIt() throws {
-    let list = try IntegrationList.parsed(wire)
-    #expect(list.all.map(\.id) == ["network:line", "voice"])
-    let line = list.all[0]
-    #expect(line.network == "line" && !line.isOn)
-    #expect(line.requirements.map(\.kind) == ["sign_in"] && line.requirements[0].done == false)
-    let voice = list.all[1]
-    #expect(voice.network == nil && voice.isOn)
-    #expect(voice.state == .working && voice.group == .voice)
-    #expect(list.messaging == [line])
-    #expect(list.integration("voice") == voice && list.integration("network:line") == line)
+    let list = try IntegrationList.parsed(wireText("life/status_integrations.json"))
+    #expect(
+        list.all.map(\.id) == [
+            "ai", "source:notes", "source:gmail", "network:telegram", "pendant", "source:apple-health",
+        ])
+    #expect(list.all.map(\.group) == [.ai, .sources, .sources, .messaging, .voice, .sources])
+    let telegram = list.all[3]
+    #expect(telegram.network == "telegram" && !telegram.isOn && telegram.state == .waitingOnUser)
+    #expect(telegram.requirements.map(\.kind) == ["key", "sign_in"])
+    let ai = list.all[0]
+    #expect(ai.network == nil && ai.isOn && ai.state == .working)
+    #expect(list.messaging == [telegram])
+    #expect(list.integration("ai") == ai && list.integration("network:telegram") == telegram)
     #expect(list.integration("nothing") == nil)
     #expect(list.parties.isEmpty)
 }

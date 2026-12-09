@@ -20,17 +20,12 @@ test("phone changes and when he wrote go only with his words, from closed lists,
       phoneChanges: [
         { at, key: "location", value: "off" },
         { at, key: "opened", value: "diagnostics" },
-        { at, key: "thread_layout", value: "pager" },
+        { at, key: "appearance", value: "dark" },
       ],
       words,
       wroteAt: at,
     })
   ).toBe(true);
-  for (const value of ["threaded", "mix"]) {
-    expect(
-      ok({ phoneChanges: [{ at, key: "thread_layout", value }], words })
-    ).toBe(true);
-  }
   // Never without words: no turn of their own, no presence, no stop or reaction carries them.
   expect(ok({ phoneChanges: [{ at, key: "location", value: "off" }] })).toBe(
     false
@@ -84,15 +79,15 @@ test("phone changes and when he wrote go only with his words, from closed lists,
 
 test("a phone setting takes only its own values, from one closed list that `phoneChanges` shares", () => {
   const ok = (s: unknown) => PhoneSetting.safeParse(s).success;
-  expect(ok({ key: "thread_layout", value: "pager" })).toBe(false);
-  expect(ok({ key: "halo", value: "off" })).toBe(true);
+  expect(ok({ key: "appearance", value: "dark" })).toBe(true);
   expect(ok({ key: "open_app_reminder", value: "15 min" })).toBe(true);
   // A value of another setting, an unknown key or value, a field more: refused.
-  expect(ok({ key: "thread_layout", value: "dark" })).toBe(false);
+  expect(ok({ key: "transcription", value: "dark" })).toBe(false);
   expect(ok({ key: "open_app_reminder", value: "70%" })).toBe(false);
   expect(ok({ key: "location", value: "off" })).toBe(false);
-  expect(ok({ key: "thread_layout", value: "sideways" })).toBe(false);
-  expect(ok({ key: "halo", value: "on", x: 1 })).toBe(false);
+  expect(ok({ key: "appearance", value: "sideways" })).toBe(false);
+  expect(ok({ key: "halo", value: "off" })).toBe(false);
+  expect(ok({ key: "appearance", value: "dark", x: 1 })).toBe(false);
   for (const [key, values] of Object.entries(PHONE_SETTINGS)) {
     expect(PHONE_CHANGE_KEYS).toContain(key as never);
     for (const value of values) {

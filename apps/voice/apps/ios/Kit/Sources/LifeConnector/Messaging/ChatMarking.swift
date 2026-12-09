@@ -271,18 +271,21 @@ extension ChatListStore {
         signalled[.signal(network.source, signal)] ?? network.signals[signal]
     }
 
-    /// His "Send read receipts" or "Show when you’re typing" switch for one network: one `change_setting {messaging}`
-    /// naming that network alone, shown at once and put back if Life refuses or answers without it (`{}` included).
-    /// True once Life recorded it.
+    /// His "Send read receipts" or "Show when you’re typing" switch for one network: one `change_setting` of that
+    /// signal, every listed network as he sees it with this one changed, shown at once and put back if Life refuses or
+    /// answers without it (`{}` included). True once Life recorded it.
     @discardableResult
     public func changeSignal(_ signal: ChatSignal, on isOn: Bool, source: String) async -> Bool {
         let key = ChatMarkKey.signal(source, signal)
-        let call: @Sendable () async throws -> String = { [api] in
-            let text = try await api.changeSetting(signal, isOn: isOn, source: source)
-            guard let kept = try? JSONDecoder.wire.decode(ChatSignalsResult.self, from: Data(text.utf8)) else {
-                throw MCPError.failed(Self.unconfirmed)
-            }
-            guard kept.isOn(signal, source: source) == isOn else { throw MCPError.failed(Self.notKept) }
+        var sources = Dictionary(
+            (read.value?.networkReach ?? []).map { ($0.source, self.isOn(signal, in: $0)) }, uniquingKeysWith: { $1 })
+        sources[source] = isOn
+        let call: @Sendable () async throws -> String = { [api, sources] in
+            let text = try await api.changeSetting(signal, sources: sources)
+            guard let kept = (try? JSONDecoder.wire.decode(ChatSignalsResult.self, from: Data(text.utf8)))?
+                .isOn(signal, source: source)
+            else { throw MCPError.failed(Self.unconfirmed) }
+            guard kept == isOn else { throw MCPError.failed(Self.notKept) }
             return text
         }
         return await write(key, call) {

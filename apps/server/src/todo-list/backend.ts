@@ -5,14 +5,14 @@ import type { Can, Change, TodoItem, TodoListBackend } from "./contract";
 import { google } from "./google";
 import { reminders } from "./remctl";
 
-// The actions output: one contract, two backends, one per install (the `actions` setting): Apple Reminders through
+// The to-do list: one contract, two backends, one per install (the `todoList` setting): Apple Reminders through
 // remctl (`remctl.ts`), Google Tasks through gog (`google.ts`). Nothing else touches either. A backend is how a change
 // is written and read back, never the truth: `changeTodoItem` decides each change and `write` (here) makes it,
 // `inbound.ts` reads his changes back as state. Without a backend Life still knows every
 // task and action from the ledger (memory/ledger.jsonl). What one backend lacks is a capability (`can`), never a
 // branch on its name.
 let built: { b: TodoListBackend; of: unknown } | undefined;
-/** This install's backend, made once per settings read. The one gate: it throws while the actions output is off. */
+/** This install's backend, made once per settings read. The one gate: it throws while the to-do list is off. */
 export function backend(): TodoListBackend {
   const a = settings().todoList;
   if (!a) {
@@ -27,7 +27,7 @@ export function backend(): TodoListBackend {
   return built.b;
 }
 
-/** This install's list app's prefix (`backend`), or nothing while the actions output is off. */
+/** This install's list app's prefix (`backend`), or nothing while the to-do list is off. */
 export const backendPrefix = () =>
   isOn("todoList") ? backend().prefix : undefined;
 

@@ -9,9 +9,9 @@ import { settings } from "../core/settings";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
 import { gather } from "../memory/gather";
+import { askItemsOf, pickIconsOnArrival } from "../memory/icon-picks";
 import { readStaleness, reindex, reindexUnits } from "../memory/index-writer";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
-import { pickIconsOnArrival } from "../memory/matters/matter-icons";
 import { markOfferedForInbox } from "../memory/matters/matter-store";
 import { isLocked, locked } from "../memory/memory-lock";
 import { describeFilesOnArrival } from "../memory/message-files";
@@ -24,11 +24,12 @@ import { dayNow } from "../memory/zones";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { MESSAGES_ARRIVED } from "../sources/archived";
-import { lastSeen, poll } from "../sources/voice-server/voice-feed";
+import { lastSeen, poll } from "../sources/voice-server/voice-server-feed";
 import { openStore, type Store } from "../sources/voice-server/voice-store";
 import { DECISIONS_TRIGGER, pushNewDecisionsIfChanged } from "./decision-push";
 import { HEALTH, type Health, polling, readHealth } from "./health";
 import { hear, speechIn } from "./hear";
+import { openDecisionsNow } from "./inbox";
 import { startTodoListRead } from "./todo-list-read";
 import { appointmentsEvery, embedEvery, WATCH_JOBS } from "./watch-jobs";
 
@@ -204,7 +205,8 @@ async function settle(
 let isIndexOwed = true;
 /**
  * The index after a sync (under the lock): whole when owed (`isIndexOwed`) or when a unit went or a code rule dropped
- * or took one back, else only the units written (`reindexUnits`). Whether it wrote any (`indexLocked` then embeds).
+ * or took one back, else only the units written (`reindexUnits`). What it wrote, `whole` or those units, for
+ * `indexLocked` to embed; null when nothing.
  */
 async function reindexFor(
   built: { hasGoneOrBack: boolean; written: Unit[] } | null
@@ -217,7 +219,10 @@ async function reindexFor(
     await reindexUnits(built.written);
   }
   isIndexOwed = false;
-  return isWhole || Boolean(built?.written.length);
+  if (isWhole) {
+    return "whole" as const;
+  }
+  return built?.written.length ? built.written : null;
 }
 
 /**
@@ -230,10 +235,11 @@ async function indexLocked<T extends Parameters<typeof reindexFor>[0]>(
 ) {
   const done = await locked(async () => {
     const built = await write();
-    return { built, isWritten: await reindexFor(built) };
+    return { built, indexed: await reindexFor(built) };
   });
-  if (done?.isWritten) {
-    embedEvery();
+  const indexed = done?.indexed;
+  if (indexed) {
+    embedEvery(indexed === "whole" ? undefined : indexed.map((u) => u.id));
   }
   return done;
 }
@@ -412,9 +418,10 @@ function startIconPicks(people: Awaited<ReturnType<typeof readPeople>>) {
     return;
   }
   pickingIcons = true;
-  pickIconsOnArrival(people)
+  openDecisionsNow()
+    .then((checks) => pickIconsOnArrival(people, askItemsOf(checks)))
     .catch((e: Error) =>
-      log("run.error", { ...errorOf(e), step: "watch.matter-icons" })
+      log("run.error", { ...errorOf(e), step: "watch.icons" })
     )
     .finally(() => {
       pickingIcons = false;

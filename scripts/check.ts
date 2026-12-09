@@ -1,9 +1,10 @@
 // `bun run check`: the single quality gate. Runs every step concurrently and fails fast.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import process from "node:process";
-import { hold } from "@life/server/src/core/lock";
-import { isPhoneFile, scopedSteps, testsOfAll } from "./check-scope";
+import { isPhoneFile, isSwiftFile, scopedSteps, scopeOf } from "./check-scope";
 import {
   hasPassed,
   readCleanTree,
@@ -14,13 +15,14 @@ import { excuseFlaky } from "./flaky-tests";
 import { inHeavyLane } from "./heavy-lane";
 import { startStep, TIMED_OUT } from "./run-step";
 
-// A landing (`HEAVY_LANE=land`) runs the whole check, Swift builds included, in the land lane; `--full` runs it whole
-// elsewhere. Any other run is scoped to the branch's diff (check-scope.ts).
+// A landing (`HEAVY_LANE=land`) runs the whole TS/Python check and runs Swift when the diff touches Swift or what it
+// reads (`isSwiftRead`); `--full` runs everything unconditionally, Swift included. Any other run is scoped to the
+// branch's diff (check-scope.ts). An already-passed clean tree (`--unless-passed`) takes the light lane before queuing,
+// since it only runs the fast live steps.
 const landing = process.env.HEAVY_LANE === "land";
-const full = landing || process.argv.includes("--full");
-await inHeavyLane(landing ? "land" : "");
-// One check at a time on a machine: several worktrees' gates at once load it until time-limited tests fail.
-await hold("check", process.cwd(), 5000);
+const fullFlag = process.argv.includes("--full");
+const full = landing || fullFlag;
+const spmCache = join(homedir(), "Library/Caches/life-spm");
 
 const voice = "apps/voice";
 // What the matter eval measures: the observer, its filter and their prompts.
@@ -60,6 +62,27 @@ const testStep = (paths: string[]) => [
   ...paths,
 ];
 
+const TEST_ROOTS = [
+  "./apps/server/src/",
+  "./scripts/",
+  "./apps/edge/",
+  "./apps/web-relay/",
+  "./apps/design/",
+];
+const voiceTestStep = (extraArgs: string[] = []) => [
+  "bun",
+  "test",
+  // A fresh global per file, so the preload runs for each (`--parallel` below implies it).
+  "--isolate",
+  "--timeout",
+  "60000",
+  ...extraArgs,
+  ...noteTestFile,
+  `./${voice}/apps/server/`,
+  `./${voice}/apps/stt-bench/`,
+  `./${voice}/packages/`,
+];
+
 const BIOME = ["bun", "x", "--bun", "ultracite", "check"];
 let steps: Record<string, string[]> = {
   biome: BIOME,
@@ -86,13 +109,7 @@ let steps: Record<string, string[]> = {
   ],
   // Vendored skills are upstream text.
   scrub: ["bun", "scripts/scrub-check.ts", ":!.claude/skills"],
-  test: testStep([
-    "./apps/server/src/",
-    "./scripts/",
-    "./apps/edge/",
-    "./apps/web-relay/",
-    "./apps/design/",
-  ]),
+  test: testStep(TEST_ROOTS),
   types: ["bun", "x", "--bun", "tsc", "--noEmit"],
   // Replays his answered voices (on his Mac only) against the committed counts.
   "voice eval": [
@@ -100,18 +117,7 @@ let steps: Record<string, string[]> = {
     `${voice}/apps/server/scripts/eval-voices.ts`,
     "--check",
   ],
-  "voice test": [
-    "bun",
-    "test",
-    // A fresh global per file, so the preload runs for each (`--parallel` below implies it).
-    "--isolate",
-    "--timeout",
-    "60000",
-    ...noteTestFile,
-    `./${voice}/apps/server/`,
-    `./${voice}/apps/stt-bench/`,
-    `./${voice}/packages/`,
-  ],
+  "voice test": voiceTestStep(),
 };
 
 const xcodebuild = [
@@ -131,7 +137,7 @@ const macSteps: Record<string, string[]> = {
   "swift build life": [
     "sh",
     "-c",
-    `bun scripts/app.ts --sparkle && swift build --package-path ${lifeMac} --scratch-path .build/life-mac --quiet`,
+    `bun scripts/app.ts --sparkle && swift build --package-path ${lifeMac} --scratch-path .build/life-mac --cache-path '${spmCache}' --quiet`,
   ],
   "swift format": [
     "swift",
@@ -151,9 +157,12 @@ const macSteps: Record<string, string[]> = {
     `${ios}/Kit`,
     "--scratch-path",
     ".build/kit",
+    "--cache-path",
+    spmCache,
     "--quiet",
   ],
-  // What Life.app decodes (`LifeAppWire`), against the fixtures the server's tests write; after the build, so Sparkle is there.
+  // Every test target of Life.app: what it decodes (`LifeAppWire`, against the fixtures the server's tests write) and its
+  // rules (`LifeAppCore`); after the build, so Sparkle is there.
   "swift test life": [
     "swift",
     "test",
@@ -161,6 +170,8 @@ const macSteps: Record<string, string[]> = {
     lifeMac,
     "--scratch-path",
     ".build/life-mac",
+    "--cache-path",
+    spmCache,
     "--quiet",
   ],
   "swift test mac": [
@@ -170,13 +181,12 @@ const macSteps: Record<string, string[]> = {
     mac,
     "--scratch-path",
     ".build/mac-quiet",
+    "--cache-path",
+    spmCache,
     "--quiet",
   ],
   xcodebuild,
 };
-// The phone's, the helper's and Life.app's Swift, and what they read from the server (its wire fixtures and openapi.json).
-const SWIFT =
-  /^apps\/(mac\/|voice\/(apps\/ios|apps\/mac-quiet|fixtures|apps\/server\/openapi\.json))/;
 // And every server file the phone's tests read by path (ContractTests' mirrored enums): a change there can break them.
 const testReads = new Set(
   Array.from(new Bun.Glob(`${ios}/Kit/Tests/**/*.swift`).scanSync())
@@ -188,40 +198,51 @@ const testReads = new Set(
     .map((m) => m[1])
 );
 const isSwiftRead = (f: string) =>
-  SWIFT.test(f) || [...testReads].some((r) => f.endsWith(`/${r}`));
+  isSwiftFile(f) || [...testReads].some((r) => f.endsWith(`/${r}`));
 // The steps that read his data outside the tree: a clean tree that passed (as fully as this run would) runs only these
 // again (`--unless-passed`, below).
 const LIVE = ["cases", "scrub", "voice eval"];
 // Without main to compare with (a clone with no origin), every step runs.
 const base = await Bun.$`git merge-base origin/main HEAD`.nothrow().quiet();
-const changed =
-  base.exitCode === 0
-    ? (
-        await Bun.$`git diff --name-only ${base.text().trim()}; git ls-files --others --exclude-standard`.text()
-      ).split("\n")
-    : null;
-// A scoped run: the tests of the areas the diff touches, lint and types on what changed, the live steps (check-scope.ts).
+const baseRef = base.exitCode === 0 ? base.text().trim() : "";
+const changed = baseRef
+  ? (
+      await Bun.$`git diff --name-only ${baseRef}; git ls-files --others --exclude-standard`.text()
+    ).split("\n")
+  : null;
+// A scoped run: affected TS tests via `bun test --changed`, non-import edge tests, lint and types on what changed, and live steps (check-scope.ts).
 const files = (changed ?? []).filter(Boolean);
-const tests = full || !changed ? null : testsOfAll(files);
-if (tests) {
-  steps = scopedSteps(steps, files, tests, {
+const scope = full || !changed ? null : scopeOf(files);
+if (scope) {
+  steps = scopedSteps(steps, files, scope, {
+    baseRef,
     isPresent: existsSync,
     live: LIVE,
+    testRoots: TEST_ROOTS,
     testStep,
+    voiceTestStep,
   });
-  console.log(
-    `- scoped to the diff: ${Object.keys(steps).join(", ")}; tests ${tests.join(" ") || "none"}`
-  );
 }
-// Each test file the push adds or changes runs 10 times, so a flaky one fails its own push (scripts/flaky-tests.ts).
-const changedTests = files.filter(
-  (f) => (f.endsWith(".test.ts") || f.endsWith(".test.tsx")) && existsSync(f)
+// Each test file the push adds runs 10 times and each it edits 3, so a flaky one fails its own push (scripts/flaky-tests.ts).
+const isTestFile = (f: string) =>
+  (f.endsWith(".test.ts") || f.endsWith(".test.tsx")) && existsSync(f);
+const changedTests = files.filter(isTestFile);
+const addedTests = new Set(
+  base.exitCode === 0
+    ? (
+        await Bun.$`git diff --name-only --diff-filter=A ${base.text().trim()}; git ls-files --others --exclude-standard`.text()
+      )
+        .split("\n")
+        .filter(isTestFile)
+    : []
 );
 if (changedTests.length > 0) {
-  steps["changed tests 10x"] = [
+  steps["changed tests repeated"] = [
     "bun",
     "scripts/flaky-tests.ts",
-    ...changedTests,
+    ...changedTests.filter((f) => !addedTests.has(f)),
+    "--new",
+    ...changedTests.filter((f) => addedTests.has(f)),
   ];
 }
 // the matter eval spends model calls (about a minute): only for a diff touching the observer, its filter or their
@@ -229,7 +250,12 @@ if (changedTests.length > 0) {
 if (files.some((f) => MATTER_EVAL_READS.test(f))) {
   steps["attention eval"] = ["bun", "scripts/eval-matters.ts", "--check"];
 }
-const why = swiftSkipReason({ changed, full, isSwiftRead });
+const why = swiftSkipReason({
+  changed,
+  full: fullFlag,
+  isSwiftRead,
+  landing,
+});
 const tree = readCleanTree(".");
 const swift = why === null;
 const run = { full, platform: process.platform, swift };
@@ -237,6 +263,18 @@ const passed =
   tree !== null &&
   process.argv.includes("--unless-passed") &&
   hasPassed(".", tree, run);
+let lane = "";
+if (passed) {
+  lane = "light";
+} else if (landing) {
+  lane = "land";
+}
+await inHeavyLane(lane);
+if (scope && !passed) {
+  console.log(
+    `- scoped to the diff: ${Object.keys(steps).join(", ")}${scope.changed ? ` (changed vs ${baseRef.slice(0, 8)})` : ""}`
+  );
+}
 if (passed) {
   console.log(`- tree ${tree.slice(0, 12)} passed: only ${LIVE.join(", ")}`);
   for (const name of Object.keys(steps)) {
@@ -290,18 +328,26 @@ await Promise.all(
 );
 
 // Wall-clock limits, so no step holds the machine-wide lock for good: about four times the slowest run seen on the
-// loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov).
+// loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov). The repeated runs of the changed test files grow with the
+// diff: a landing of many batches changed 128 files and outlived 10 minutes (9 Dec).
 const limitMinutes = (name: string) =>
-  ["swift builds", "xcodebuild"].includes(name) ? 30 : 10;
+  ["swift builds", "xcodebuild", "changed tests repeated"].includes(name)
+    ? 30
+    : 10;
 const started = performance.now();
-const procs = Object.entries(steps).map(([name, cmd]) => ({
+const start = ([name, cmd]: [string, string[]]) => ({
   name,
   ...startStep(
     cmd,
     limitMinutes(name) * 60_000,
     `${process.cwd()}/derived/check/running/${name}`
   ),
-}));
+});
+// The attention eval starts once the rest passed: beside the test suite its model calls all timed out (9 Dec).
+const LAST = "attention eval";
+const procs = Object.entries(steps)
+  .filter(([name]) => name !== LAST)
+  .map(start);
 
 // The test step's reruns of its failing files (flaky-tests.ts), stopped with the steps.
 const reruns: (() => unknown)[] = [];
@@ -314,20 +360,33 @@ function killAll() {
   }
 }
 
-const results = procs.map(async ({ name, result }) => {
+const judge = async ({ name, result }: (typeof procs)[number]) => {
   const { code, output } = await result;
   if (code === 0) {
     console.log(
       `✓ ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`
     );
+    // A passed attention eval's skips, which its PR must report (docs/operations.md, "Attention eval").
+    for (const line of output.split("\n")) {
+      if (line.startsWith("matter eval skipped")) {
+        console.log(`  ${line}`);
+      }
+    }
     return;
   }
   // A test step failing only on files that pass alone twice, none of them the push's, is a flake: reported, let through.
+  // The reruns wait for every other step (#2709), so a real failure in a file the push left alone fails the check
+  // only once the rest (Swift included) is done; another step failing meanwhile still stops it at once.
   if (
     name === "test" &&
     code !== TIMED_OUT &&
-    (await excuseFlaky(output, new Set(changedTests), (kill) =>
-      reruns.push(kill)
+    (await excuseFlaky(
+      output,
+      new Set(changedTests),
+      (kill) => reruns.push(kill),
+      Promise.allSettled(
+        procs.filter((p) => p.name !== "test").map((p) => p.result)
+      )
     ))
   ) {
     console.log(`✓ ${name}, its failures only flaky (filed as debt)`);
@@ -340,7 +399,7 @@ const results = procs.map(async ({ name, result }) => {
   );
   killAll();
   process.exit(1);
-});
+};
 
 // Detached steps no longer get the terminal's Ctrl-C, so pass it on.
 process.on("SIGINT", () => {
@@ -348,7 +407,13 @@ process.on("SIGINT", () => {
   process.exit(130);
 });
 
-await Promise.all(results);
+await Promise.all(procs.map(judge));
+const last = steps[LAST];
+if (last) {
+  const proc = start([LAST, last]);
+  procs.push(proc);
+  await judge(proc);
+}
 
 // Recorded only when nothing changed while it ran.
 if (!passed && tree && tree === readCleanTree(".")) {

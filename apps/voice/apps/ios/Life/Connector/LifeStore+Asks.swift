@@ -128,19 +128,9 @@ extension LifeStore {
         let matchedAsk = asks.items.value?.asks.first { $0.openPushId == pushId || $0.decision?.pushId == pushId }
         let threadRef = matchedAsk?.decision != nil ? matchedAsk?.ref : nil
         let threadUnreadable = matchedAsk != nil && matchedAsk?.decision == nil
-        let cachedRef: String? =
-            if case .notFound = targeted {
-                nil
-            } else if case .succeeded = outcome {
-                nil
-            } else {
-                asks.cachedNotifiedAskRef(
-                    pushId: pushId, kept: kept, origin: origin, client: client,
-                    pairedWith: pairedOrigin, clientID: pairedClientID)
-            }
         return LifeLinkRead.finalizeNotificationMiss(
             targeted: targeted, thread: outcome, threadRef: threadRef,
-            threadUnreadable: threadUnreadable, cachedRef: cachedRef)
+            threadUnreadable: threadUnreadable)
     }
 
     // MARK: Notifications

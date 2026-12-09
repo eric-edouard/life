@@ -1,8 +1,11 @@
 import {
   type AssignmentRow,
-  anchorsOf,
-  filtersOf,
+  isOwnAssignmentOf,
 } from "../../desk-store/desk-read";
+import {
+  type MatterWakeFilters,
+  wakeFiltersOf,
+} from "../../desk-store/matter-wake-reads";
 import { isOnOrAfter } from "../../events/event-channels";
 import { type Matchable, matcherOf } from "../../events/event-match";
 import type { People } from "../../memory/who";
@@ -18,13 +21,7 @@ import type { Desk } from "../store/desk-writes";
 /** Who his people are, read when a poll first needs them: once per poll (`readPeopleOnce`). */
 export type ReadPeople = () => Promise<People>;
 
-/** Why an event wakes an assignment: its wait matches, or (for legacy ranking tests) by person or meaning. */
-export type WakeWhy =
-  | { why: "wait" }
-  | { why: "person" }
-  | { similarity: number; why: "meaning" };
-
-/** An assignment an event may wake, as `routeOf` ranks it: its agent, whether it is the agent's own (no anchors), when it was opened. */
+/** An assignment an event may wake, as `routeOf` ranks it: its agent, whether it is the agent's own (`isOwnAssignmentOf`), when it was opened. */
 export interface Holder {
   agent: string;
   isOwn: boolean;
@@ -38,36 +35,30 @@ export const holdersOf = (db: Desk["db"], assignments: AssignmentRow[]) =>
       s.id,
       {
         agent: s.agent_id,
-        isOwn: anchorsOf(db, s.id).length === 0,
+        isOwn: isOwnAssignmentOf(db, s),
         openedAt: s.opened_at,
       },
     ])
   );
 
-/** A wake's rank: a matter's wait, the agent's own wait, then the net by a person, then by meaning. */
-const rankOf = (w: WakeWhy, h: Holder | undefined) => {
-  if (w.why === "wait") {
-    return h?.isOwn ? 1 : 0;
-  }
-  return w.why === "person" ? 2 : 3;
-};
-const similarityOf = (w: WakeWhy) => (w.why === "meaning" ? w.similarity : 0);
+/** A wake's rank: a matter's wait before the agent's own. */
+const rankOf = (h: Holder | undefined) => (h?.isOwn ? 1 : 0);
 
 /**
- * Of `wakes`, one per event and agent, in their order (pure): a wait beats the wide net; among waits a matter's beats the
- * agent's own listening; among nets a person beats meaning, then the closer meaning; a tie left goes to the assignment
- * opened first. Two agents an event wakes are both woken (his ruling: overlapping listening is fine).
+ * Of `wakes`, one per event and agent, in their order (pure): a matter's wait beats the agent's own listening; a tie
+ * left goes to the assignment opened first. Two agents an event wakes are both woken (his ruling: overlapping
+ * listening is fine).
  */
-export function routeOf<
-  T extends { assignment: string; by: WakeWhy; eventId: string },
->(wakes: T[], holders: Map<string, Holder>): T[] {
+export function routeOf<T extends { assignment: string; eventId: string }>(
+  wakes: T[],
+  holders: Map<string, Holder>
+): T[] {
   const of = (w: T) => holders.get(w.assignment);
   const picked = new Set<T>();
   const seen = new Set<string>();
   for (const w of wakes.toSorted(
     (x, y) =>
-      rankOf(x.by, of(x)) - rankOf(y.by, of(y)) ||
-      similarityOf(y.by) - similarityOf(x.by) ||
+      rankOf(of(x)) - rankOf(of(y)) ||
       (of(x)?.openedAt ?? "").localeCompare(of(y)?.openedAt ?? "")
   )) {
     const key = JSON.stringify([w.eventId, of(w)?.agent ?? w.assignment]);
@@ -80,7 +71,7 @@ export function routeOf<
 }
 
 /**
- * Each open assignment's wakes by `events`: those its wait wants (`matcherOf`), from after it was opened (by the event's
+ * Each open assignment's wakes by `events`: those its wait or its matter wants (`wakeFiltersOf`, `matcherOf`), from after it was opened (by the event's
  * instant, else by its day against the local day it was opened), each filter read through `filterOf` (a call's,
  * `callFilterOf`): nothing before is new to it; one assignment per agent
  * (`routeOf`). One already queued for the agent is refused by `queue`.
@@ -96,10 +87,11 @@ export function agentWakesOf<T>(
     matchable: Matchable;
     payload: T;
   }[],
-  filterOf: (f: EventFilter) => EventFilter | null = (f) => f
+  filterOf: (f: EventFilter) => EventFilter | null = (f) => f,
+  extra: MatterWakeFilters = new Map()
 ) {
   const wakes = assignments.flatMap((s) => {
-    const matchers = filtersOf(s).flatMap((w) => {
+    const matchers = wakeFiltersOf(s, extra).flatMap((w) => {
       const f = filterOf(eventFilterOf(w));
       return (f && matcherOf(f, people)) ?? [];
     });
@@ -109,7 +101,6 @@ export function agentWakesOf<T>(
         ? [
             {
               assignment: s.id,
-              by: { why: "wait" } as WakeWhy,
               eventId: e.eventId,
               payload: e.payload,
             },
@@ -117,5 +108,5 @@ export function agentWakesOf<T>(
         : []
     );
   });
-  return routeOf(wakes, holdersOf(db, assignments)).map(({ by, ...w }) => w);
+  return routeOf(wakes, holdersOf(db, assignments));
 }

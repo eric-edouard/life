@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { writeWhole } from "./files";
+import { withSyncLock } from "./lock";
 import {
   AgentRole,
   Engine,
@@ -9,89 +10,15 @@ import {
   SourceName,
   WebSearchProviderName,
 } from "./names";
-import { recordOwnerChange } from "./owner-changes";
 import { LIFE_STATE_DIR } from "./paths";
 import { CLAUDE_HOME, HOME } from "./platform";
-import {
-  PREFERENCE_DEFAULTS,
-  PreferenceChange,
-  Preferences,
-  preferenceChangeLineOf,
-  preferencesAfter,
-} from "./preferences";
+import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
 
 // What makes one install differ from another, in one file: who it serves, where its parts are, what is turned on.
 // Secrets are not here: they stay in the environment (`.env` for a checkout, the app passes them to the helper). A
 // part left out is off. A test run reads its own (apps/server/src/test-data/state/settings.json), never his.
 
 export const SETTINGS = join(LIFE_STATE_DIR, "settings.json");
-
-/** A turning light of the edge: how strong, how fast and which way it turns, and where its bright part peaks and ends (0–1 of a turn). */
-const AuraLight = z
-  .object({
-    clockwise: z.boolean(),
-    end: z.number().min(0.02).max(1),
-    /** How much brighter than the state's brightness its bright part is. */
-    gain: z.number().min(0).max(5),
-    opacity: z.number().min(0).max(1),
-    peak: z.number().min(0.01).max(0.99),
-    /** One turn at speed 1. */
-    seconds: z.number().min(1).max(120),
-  })
-  .strict()
-  .refine((l) => l.peak < l.end, { message: "`peak` comes before `end`" });
-
-/** The edge in one state: how fast its lights turn, how bright it is, its glow's width and blur, how far cream moves toward the colour, how much of the lights and of the pool show. */
-const AuraState = z
-  .object({
-    blur: z.number().min(0).max(40),
-    brightness: z.number().min(0).max(1),
-    colour: z.number().min(0).max(1),
-    glow: z.number().min(0).max(40),
-    lights: z.number().min(0).max(1),
-    pool: z.number().min(0).max(1),
-    speed: z.number().min(0).max(4),
-  })
-  .strict();
-
-/**
- * The edge's look as he tuned it (the halo settings, his ask of 26 Nov 2026): every value the phone's edge uses
- * (`EdgeView.swift`, whose `AuraSetting.standard` is the look when absent). Kept so a developer can make it the
- * default. Its ranges only keep the phone safe (no blur or width it cannot draw, no turn faster than a second).
- */
-export const Aura = z
-  .object({
-    arc: AuraLight,
-    /** One of the aura's ten colours, by its place (`AuraSetting.choices`). */
-    colour: z.number().int().min(0).max(9),
-    glowOpacity: z.number().min(0).max(1),
-    lights: z.tuple([AuraLight, AuraLight]),
-    /** The fine border; width 0 is none. */
-    line: z
-      .object({
-        opacity: z.number().min(0).max(1),
-        width: z.number().min(0).max(4),
-      })
-      .strict(),
-    /** The pool of light by the field: its radius in points. */
-    poolRadius: z.number().min(40).max(600),
-    /** The still rings' strength: the calm one, and the working one. */
-    rings: z
-      .object({
-        calm: z.number().min(0).max(1),
-        work: z.number().min(0).max(1),
-      })
-      .strict(),
-    states: z
-      .object({
-        rest: AuraState,
-        speaking: AuraState,
-        still: AuraState,
-        working: AuraState,
-      })
-      .strict(),
-  })
-  .strict();
 
 /** A currency's ISO code: THB, EUR. */
 export const Currency = z.string().regex(/^[A-Z]{3}$/, "an ISO code: THB, EUR");
@@ -126,8 +53,8 @@ export type PayWith = z.infer<typeof PayWith>;
 
 /**
  * His chat signals per network (a source's name): whether his read receipts (`readReceipts`) and his typing (`typing`)
- * go out from Messaging (chat acts, `host/chat-acts.ts`). Set from his phone alone (`change_setting`'s `messaging`,
- * Settings → Messaging); a network left out is off.
+ * go out from Messaging (chat acts, `host/chat-acts.ts`). Set from his phone alone
+ * (`change_setting`'s `messaging.readReceipts` and `messaging.typing`, Settings → Messaging); a network left out is off.
  */
 export const MessagingSignals = z
   .object({
@@ -146,8 +73,6 @@ export const Settings = z
       .object({ account: z.string(), calendar: z.string() })
       .strict()
       .optional(),
-    /** The edge's look he saved from the halo settings (`change_setting`); absent, the phone's default. */
-    aura: Aura.optional(),
     /** The model runner for imports and historical model backfills; absent, his `engine` (`readBackfillEngine`). */
     backfillEngine: Engine.optional(),
     /**
@@ -170,7 +95,10 @@ export const Settings = z
      * slows, recording and answering never stop; one piece of work stops at 2% of it (`spendingStopOf`, `host/spending.ts`).
      * Absent means no amount: no stop.
      */
-    budget: z.object({ monthlyUsd: z.number().positive() }).strict().optional(),
+    budget: z
+      .object({ monthlyUsd: z.number().positive().max(100_000) })
+      .strict()
+      .optional(),
     /**
      * The connector (/mcp), its sign-in (Life's own issuer, `oauth.ts`) and the Mac link: on unless `false`. Absent, its
      * origin is this Mac's loopback (`connector`, `host/http/http.ts`).
@@ -209,7 +137,8 @@ export const Settings = z
      * `/Applications/Claude.app`. Two Claude apps share one bundle id, so it is named by path (22 Nov 2026).
      * `claudeLogin`: the Claude Code login his own agents' Claude sessions run on (`CLAUDE_CONFIG_DIR`, as T3's provider
      * instances point theirs), and the account it must be signed in as: on another, or signed out, no Claude session
-     * starts (`readClaudeBlock`). Left out, Claude Code's default login (`~/.claude`).
+     * starts (`readClaudeBlock`); his Claude app then neither lists nor opens them (`isDeskInHisClaudeApp`). Left out,
+     * Claude Code's default login (`~/.claude`).
      * `webSearch`: the providers `web_search` asks, in order, for an agent of his own Life on pi (`web-search/`); one
      * whose key his environment lacks is skipped. Left out, Life's chain (`WEB_SEARCH_CHAIN`, the owner's word of 22 Nov
      * 2026).
@@ -347,18 +276,18 @@ export const Settings = z
       ])
       .optional(),
     /**
-     * Life's update check (`host/windows/update.ts` on Windows, Sparkle in Life.app): on unless `false`. A Windows install
-     * Velopack made reads the release's feed at start and every six hours and applies what it finds once no nightly runs.
+     * Life's update check (`host/windows/update.ts` on Windows, Sparkle in Life.app through `appAnswer`): on unless
+     * `false`. A Windows install Velopack made reads the release's feed at start and every six hours and applies what it
+     * finds once no nightly runs; Life.app reads it at launch, so a change takes effect at its next launch.
      */
     updateChecks: z.boolean().optional(),
     /**
-     * Voice's processes on this Mac (`host/voice.ts`): `speakers`, speaker recognition, on unless false; `backups`, the
-     * server's daily restic snapshot into Life's backup repository (the `backup` setting), off unless true; `url`,
-     * optional override for the voice server's loopback address (absent: `VOICE_URL`).
+     * Voice's processes on this Mac (`host/voice.ts`): `speakers`, speaker recognition, on unless false; `url`,
+     * optional override for the voice server's loopback address (absent: `VOICE_URL`). The voice server snapshots into
+     * Life's backup repository whenever `backup` is set.
      */
     voice: z
       .object({
-        backups: z.boolean().optional(),
         speakers: z.boolean().optional(),
         url: z.url().optional(),
       })
@@ -382,8 +311,9 @@ export type Settings = z.infer<typeof Settings>;
 /**
  * The keys Life no longer reads, dropped at the read so an older file still parses and its next write loses them: the
  * hand-out's pace, `desk.handOut` (4 Dec 2026: the desk on is the hand-out on), the outside asks answerer,
- * `desk.asksAnsweredBy` (9 Dec 2026: the main session answers his asks), and the connection and conflict reads' add-on,
- * `personal.relationshipReads` (6 Dec 2026: both reads deleted).
+ * `desk.asksAnsweredBy` (9 Dec 2026: the main session answers his asks), the connection and conflict reads' add-on,
+ * `personal.relationshipReads` (6 Dec 2026: both reads deleted), and voice's own backup switch, `voice.backups` (9 Dec
+ * 2026: voice backs up whenever `backup` is set, his yes).
  */
 /** A JSON object: not null, not an array. */
 export const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -403,6 +333,7 @@ const withoutRetiredOf = (raw: unknown) =>
         ...("personal" in raw && {
           personal: withoutKeysOf(raw.personal, "relationshipReads"),
         }),
+        ...("voice" in raw && { voice: withoutKeysOf(raw.voice, "backups") }),
       }
     : raw;
 
@@ -428,26 +359,38 @@ export const settings = () => {
 export const deskClaudeHome = () =>
   settings().desk?.claudeLogin?.configDir ?? CLAUDE_HOME;
 
+/** Whether his Claude app sees the desk's Claude sessions: only on Claude Code's default login (no `desk.claudeLogin`), the one it reads. */
+export const isDeskInHisClaudeApp = () => !settings().desk?.claudeLogin;
+
 /** For a process that outlives settings changes made by other processes (the Windows host): the next `settings()` reads the file again. */
 export const rereadSettings = () => {
   read = undefined;
 };
 
-/** Writes some parts, keeping the rest (a part set to null is removed: off): the whole is checked before anything is written. */
+type SettingsParts = { [K in keyof Settings]?: Settings[K] | null };
+
+/**
+ * Writes some parts, keeping the rest (a part set to null is removed: off): the whole is checked before anything is
+ * written. One at a time across processes, the file read again under its lock; `parts` may be made from what it holds
+ * then. His own changes go through `changeSetting` (`host/settings-gate.ts`); this is for it, seeds and Life's own
+ * state (`scripts/imports.test.ts` pins who calls it).
+ */
 export function setSettings(
-  parts: {
-    [K in keyof Settings]?: Settings[K] | null;
-  }
+  parts: SettingsParts | ((now: Settings) => SettingsParts)
 ) {
-  const next = Settings.parse(
-    Object.fromEntries(
-      Object.entries({ ...readSettings(), ...parts }).filter(
-        ([, v]) => v !== null
+  withSyncLock(join(LIFE_STATE_DIR, "settings.lock"), () => {
+    const now = readSettings();
+    const next = Settings.parse(
+      Object.fromEntries(
+        Object.entries({
+          ...now,
+          ...(typeof parts === "function" ? parts(now) : parts),
+        }).filter(([, v]) => v !== null)
       )
-    )
-  );
-  writeSettings(SETTINGS, next);
-  read = next;
+    );
+    writeSettings(SETTINGS, next);
+    read = next;
+  });
 }
 
 /** His preferences as the file holds them now, defaults filled in, read afresh: his `change_setting` applies without a restart. */
@@ -473,106 +416,6 @@ export const readMessagingSignals = (source: string) => {
 export const readBackfillEngine = (
   { backfillEngine, engine }: Settings = readSettings()
 ): Engine | undefined => backfillEngine ?? engine;
-
-/** What his word may change through `change_setting`: the monthly amount (question 22), in billed dollars, the edge's look (`Aura`), the apps he pays with (`PayWith`, the whole list), the day the backfill reads from (his pick, its approval; `null` stops it), his preferences (`PreferenceChange`, a key at a time; `null` its default), and his chat signals (`MessagingSignals`, the networks named; his phone's alone). Never a safety rule. */
-export const SettingChange = z
-  .object({
-    aura: Aura.optional(),
-    backfillFrom: z.iso.date().nullable().optional(),
-    messaging: MessagingSignals.optional(),
-    monthlyUsd: z.number().positive().max(100_000).optional(),
-    payWith: PayWith.optional(),
-    preferences: PreferenceChange.optional(),
-  })
-  .strict();
-
-/** His chat signals after `change`: the networks it names changed, the rest kept. */
-const signalsAfter = (
-  before: MessagingSignals | undefined,
-  change: MessagingSignals
-): MessagingSignals => ({
-  readReceipts: { ...before?.readReceipts, ...change.readReceipts },
-  typing: { ...before?.typing, ...change.typing },
-});
-
-/** One owner change per network a chat signals change names. */
-function recordSignalChanges(
-  change: MessagingSignals | undefined,
-  allowedBy: string
-) {
-  for (const [signal, by] of Object.entries(change ?? {})) {
-    for (const [source, isOn] of Object.entries(by ?? {})) {
-      recordOwnerChange({
-        act: "setting",
-        allowedBy,
-        ref: `messaging.${signal}.${source}`,
-        what: `${signal === "typing" ? "typing" : "read receipts"} ${isOn ? "on" : "off"} for ${source}`,
-      });
-    }
-  }
-}
-
-/**
- * His `change_setting`: writes what it names, and keeps each change with what allowed it (`allowedBy`: his words, his
- * app's tap or his answer to a card; the owner changes); the settings it changes as they now stand.
- */
-export function changeSetting(
-  change: z.infer<typeof SettingChange>,
-  allowedBy: string
-) {
-  const { aura, backfillFrom, messaging, monthlyUsd, payWith, preferences } =
-    change;
-  if (Object.values(change).every((v) => v === undefined)) {
-    throw new Error(
-      "Not done: name `monthlyUsd`, `aura`, `payWith`, `backfillFrom`, `preferences` or `messaging`."
-    );
-  }
-  const before = readSettings().preferences;
-  const signals = readSettings().messaging;
-  setSettings({
-    ...(aura !== undefined && { aura }),
-    ...(backfillFrom !== undefined && { backfillFrom }),
-    ...(messaging !== undefined && {
-      messaging: signalsAfter(signals, messaging),
-    }),
-    ...(monthlyUsd !== undefined && { budget: { monthlyUsd } }),
-    ...(payWith !== undefined && {
-      payments: { ...readSettings().payments, payWith },
-    }),
-    ...(preferences !== undefined && {
-      preferences: preferencesAfter(before, preferences),
-    }),
-  });
-  for (const [key, value] of Object.entries(preferences ?? {})) {
-    if (value !== undefined) {
-      recordOwnerChange({
-        act: "setting",
-        allowedBy,
-        ref: `preferences.${key}`,
-        what: preferenceChangeLineOf(key as keyof Preferences, value, before),
-      });
-    }
-  }
-  recordSignalChanges(messaging, allowedBy);
-  for (const [ref, value] of Object.entries(change)) {
-    if (value !== undefined && ref !== "preferences" && ref !== "messaging") {
-      recordOwnerChange({
-        act: "setting",
-        allowedBy,
-        ref,
-        what: `${ref} set to ${JSON.stringify(value)}`,
-      });
-    }
-  }
-  return {
-    aura: settings().aura,
-    backfillFrom: settings().backfillFrom ?? null,
-    budget: settings().budget,
-    messaging: settings().messaging ?? {},
-    payWith: settings().payments?.payWith,
-    preferences: { ...PREFERENCE_DEFAULTS, ...settings().preferences },
-  };
-}
 
 const TILDE = /^~(?=\/|$)/;
 /** A path from settings, `~/` expanded. */

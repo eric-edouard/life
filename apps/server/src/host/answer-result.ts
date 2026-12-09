@@ -17,6 +17,7 @@ import {
   isTypedCard,
   type SendFailed,
   sentIdsOf,
+  shownOutcomeOf,
 } from "../memory/decisions/agent-question-lines";
 import {
   actDueOf,
@@ -70,6 +71,7 @@ import { lookForDone } from "./done-seen";
 import type { Caller, ToolCall } from "./http/mcp-tool";
 import { openDecisionOf } from "./inbox";
 import { checkMessagesAutomation } from "./mac-access";
+import { changeSetting } from "./settings-gate";
 
 /** An answer's call: `isHisPhone`, his phone's own app, alone runs what only his tap may (the Messages check). */
 type AnswerCall = ToolCall & Pick<Caller, "isHisPhone">;
@@ -201,17 +203,6 @@ function draftSentOf(draft: StoredDraft, line?: AgentQuestion["send"]) {
     state: "may_have_gone",
   };
 }
-
-/** An act's outcome line as the proof shows it: when, and its error or what it made, without its line's bookkeeping. */
-const shownOutcomeOf = <L extends { at: string; error?: string }>(
-  line: L | undefined,
-  made: "eventId" | "runId" | null
-) =>
-  line && {
-    at: line.at,
-    ...(line.error ? { error: line.error } : {}),
-    ...(made && made in line ? { [made]: line[made as keyof L] } : {}),
-  };
 
 /** The answer's proof for a decision, composed from what is stored. */
 async function decisionResult(ref: string, key?: string) {
@@ -612,6 +603,8 @@ async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
         `"Yes" to "${open.question}" (${open.ref})`
       ),
     answerKey,
+    changeSetting: (changes, allowedBy) =>
+      changeSetting(changes, allowedBy, "card", { by: "card" }),
     // His tap alone runs the live test: never a model on his token (claude.ai, ChatGPT).
     checkMessagesAutomation: call.isHisPhone
       ? checkMessagesAutomation

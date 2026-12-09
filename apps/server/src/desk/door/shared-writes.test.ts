@@ -14,11 +14,12 @@ import { CHANGE_APPOINTMENT } from "../../host/http/tools/appointment-tools";
 import { REQUEST_DECISION } from "../../host/http/tools/decision-tools";
 import {
   CHANGE_DIRECTORY_ENTRY,
-  CHANGE_SETTING,
   CORRECT_MEMORY,
   DELETE_FROM_MEMORY,
   TELL_LIFE,
 } from "../../host/http/tools/his-word-tools";
+import { RECORD_INSTRUCTION } from "../../host/http/tools/instruction-tools";
+import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import { wholeTextOf } from "../../host/http/tools/shared-write";
 import { CHANGE_TODO_ITEM } from "../../host/http/tools/todo-list-tools";
 import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
@@ -30,7 +31,7 @@ import { fakeRuntime } from "../test-support/fake-runtime";
 import { doorToolsOf } from "../test-support/test-desk";
 import { doorCallerOf } from "./door-caller";
 
-// The nine writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
+// The ten writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
 // surface lists for them, name, description, schema and annotations, pinned as a digest of its `tools/list` entry. A
 // digest changes only with a deliberate change of what a client reads: update it in that change's PR. Each has one text
 // (`says`): the connector's line, and at the door its role line then its whole text.
@@ -41,21 +42,25 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     door: "595b3d331838b52f",
   },
   change_directory_entry: {
-    connector: "e74e1e7beb6589f3",
-    door: "5a9879b99b277958",
+    connector: "80c6a53f639f888a",
+    door: "986b544310764be9",
   },
   change_registered_agent: {
     connector: "4ce9586a5ce4d30b",
     door: "7ac50ea50cc7c559",
   },
-  change_setting: { connector: "47f262511cdd5fb2", door: "f47866215af9dff9" },
+  change_setting: { connector: "132d9ff282b83933", door: "6c451ebda2cdf3f6" },
   change_todo_item: { connector: "2288cfbbbba46acf", door: "268cecdd2a8f186a" },
   correct_memory: { connector: "5b3d70c7bc2fa59b", door: "e5a11272f086b93a" },
   delete_from_memory: {
-    connector: "707b5e36b924e1dc",
-    door: "2f9c6180c8e8ad48",
+    connector: "29b2af3700d38aa7",
+    door: "62eea15d35112484",
   },
-  request_decision: { connector: "e193808d8c096a8f", door: "9504b1f7c5925020" },
+  record_instruction: {
+    connector: "bc70ce9a6889a959",
+    door: "2435cee1394211ab",
+  },
+  request_decision: { connector: "defc613755cdc866", door: "22246d0ae5078a80" },
   tell_life: { connector: "8c1d8aa5ce2f9953", door: "3c34af3fbe1b025e" },
 };
 
@@ -67,7 +72,7 @@ const desk: Desk = {
 
 type Listed = { description: string; name: string }[];
 
-/** The main session's door, which lists all nine (one main session per desk: made once). */
+/** The main session's door, which lists all ten (one main session per desk: made once). */
 const main = register(desk, {
   brief: "Test brief",
   folder: dir,
@@ -117,6 +122,7 @@ test("each shared write has one text: the connector shows its line, the door its
     TELL_LIFE,
     CHANGE_SETTING,
     CHANGE_DIRECTORY_ENTRY,
+    RECORD_INSTRUCTION,
   ]) {
     const line = typeof w.says === "string" ? w.says : w.says[0];
     const role = { "caretaker,main": mainOrCaretaker, main: mainOnly }[
@@ -159,8 +165,10 @@ const settingCaller = (isHisPhone: boolean) =>
     isSpoken: () => false,
   }) as never;
 
-test("messaging-switches-off-the-door: change_setting's `messaging` is refused at the door and to any app but his phone; his phone's is taken", async () => {
-  const on = { messaging: { readReceipts: { whatsapp: true } } };
+test("messaging-switches-off-the-door: change_setting's `messaging` keys are refused at the door and to any app but his phone; his phone's are taken", async () => {
+  const on = {
+    changes: [{ key: "messaging.readReceipts", value: { whatsapp: true } }],
+  };
   const door = doorCallerOf(
     desk,
     { role: "main" } as never,
@@ -168,20 +176,26 @@ test("messaging-switches-off-the-door: change_setting's `messaging` is refused a
     undefined,
     {} as Caller
   );
-  for (const caller of [door, settingCaller(false)]) {
-    expect(() =>
-      CHANGE_SETTING.run({ ...on, said: "Turn on read receipts" }, caller)
-    ).toThrow("Not done: turn this on in Settings → Messaging.");
-  }
+  // The door is refused before the gate (his words of no ask); any app but his phone, by the gate's `phone` rule.
+  await expect(
+    CHANGE_SETTING.run({ ...on, said: "Turn on read receipts" }, door)
+  ).rejects.toThrow("Not done");
+  await expect(
+    CHANGE_SETTING.run(
+      { ...on, said: "Turn on read receipts" },
+      settingCaller(false)
+    )
+  ).rejects.toThrow("changes only on his phone");
   expect(readSettings().messaging).toBeUndefined();
   try {
-    const now = (await CHANGE_SETTING.run(on, settingCaller(true))) as {
-      messaging: unknown;
-    };
-    expect(now.messaging).toEqual({
-      readReceipts: { whatsapp: true },
-      typing: {},
-    });
+    const now = await CHANGE_SETTING.run(on, settingCaller(true));
+    expect(now).toEqual([
+      {
+        default: {},
+        key: "messaging.readReceipts",
+        value: { whatsapp: true },
+      },
+    ]);
     // The phone reads its switch's proof from this answer (`ChatSignalsResult`).
     expectWire("change_setting", now);
     expect(readMessagingSignals("whatsapp")).toEqual({

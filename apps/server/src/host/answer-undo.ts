@@ -25,6 +25,7 @@ import {
 } from "../memory/draft-unsend";
 import { forgetTaps, oneAnswerAtATime } from "./answer-result";
 import { undoMoveEnd } from "./correct-matter";
+import { removeEventByHisWord } from "./decision-event-calendar";
 
 // After his answer to a card (`answer_decision`'s `undo` and `rate`): his Undo, which takes the answer back while it did
 // nothing outside Life, and his mark on how Life did. One answer or Undo on a card at a time (`oneAnswerAtATime`).
@@ -38,10 +39,14 @@ const isTakenOf = (d: AgentQuestion) => {
   return r.state === "ok" && r.value;
 };
 
+/** Whether `d`'s answer added an event Life can remove: written, in a calendar its `added` line names. */
+const isRemovableOf = ({ added }: AgentQuestion) =>
+  Boolean(added?.eventId && added.calendar && added.account && !added.error);
+
 /**
  * What his Undo of his answer to `d` would do now, or null when there is none: an answered card whose answer did nothing
- * outside Life yet (no end, event, run or look), or whose send its chat lets Life delete for everyone now (`line`, what
- * the other side will see), while the asker's turn has not taken it.
+ * outside Life yet (no end, run or look; an event only where Life can remove it), or whose send its chat lets Life
+ * delete for everyone now (`line`, what the other side will see), while the asker's turn has not taken it.
  */
 export function undoOf(d: AgentQuestion, now = clock()) {
   const act = actDueOf(d);
@@ -51,7 +56,7 @@ export function undoOf(d: AgentQuestion, now = clock()) {
     d.state !== "answered" ||
     isRunning ||
     d.end ||
-    d.added ||
+    (d.added && !isRemovableOf(d)) ||
     d.ran ||
     d.doneSeen
   ) {
@@ -104,15 +109,15 @@ export function afterAnswer(
 }
 
 /**
- * His Undo of his answer to card `ref` (`answer_decision` with `undo`): a sent draft deleted for everyone first, where its
+ * His Undo of his answer to card `ref` (`answer_decision` with `undo`): its calendar event removed, or a sent draft deleted for everyone first, where its
  * chat allows it (reported only once its network confirmed), then the answer withdrawn and the card open again. Refused,
  * with what was done, once the asker's turn took it or the answer did something outside Life; the desk's tick stops a
  * turn queued on it (`stopWithdrawn`).
  */
-export const undoAnswer = (ref: string) =>
-  oneAnswerAtATime(ref, "undo", () => undo(ref));
+export const undoAnswer = (ref: string, remove = removeEventByHisWord) =>
+  oneAnswerAtATime(ref, "undo", () => undo(ref, remove));
 
-async function undo(ref: string) {
+async function undo(ref: string, remove: typeof removeEventByHisWord) {
   const d = agentQuestionsNow(clock(), { withTyped: true }).find(
     (x) => x.id === ref
   );
@@ -131,7 +136,7 @@ async function undo(ref: string) {
       };
     }
     // His Later is the one answer to a check that isn't a decision Undo takes back.
-    const lifted = await liftLaterOf(ref, d?.matter ?? undefined);
+    const lifted = await liftLaterOf(ref);
     if (lifted) {
       forgetTaps(ref);
       return {
@@ -155,14 +160,21 @@ async function undo(ref: string) {
     );
   }
   let unsent: string | undefined;
-  const { draft, send } = d;
+  const { added, draft, send } = d;
   if (send?.eventId && draft) {
     await unsendDraft(draft, eventIdsOf(send), send.at);
     unsent = send.eventId;
   }
-  const line = withdrawAnswer(ref, unsent);
+  // Its calendar event removed first: the card opens only once it is gone.
+  const removed = added ? await remove(added) : undefined;
+  const line = withdrawAnswer(ref, { removed, unsent });
   return {
-    changed: { decision: ref, deleted: Boolean(unsent), state: "open" },
+    changed: {
+      decision: ref,
+      deleted: Boolean(unsent),
+      state: "open",
+      ...(removed ? { removed: true } : {}),
+    },
     done: [line],
     kind: "agent question",
     ref,

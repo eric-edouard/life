@@ -3,7 +3,9 @@ import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, MIN } from "../../core/clock";
+import { appendJsonl } from "../../core/files";
 import { type AssignmentRow, queuedEvents } from "../../desk-store/desk-read";
+import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import { MATTER_WOKE, type MatterWake } from "../../host/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/deletions";
@@ -11,10 +13,12 @@ import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
+import { readMatterHolds } from "../../memory/matters/matter-list";
 import { readMattersNow } from "../../memory/matters/matter-store";
-import { MATTER_LOG } from "../../memory/memory-files";
+import { MATTER_LOG, UNITS } from "../../memory/memory-files";
+import { localDate } from "../../memory/zones";
 import type { Matter } from "../../records/matter-version";
-import type { Unit } from "../../records/unit";
+import { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";
 import { seedMatters } from "../../test-data/test-matters";
 import { insertAgent, openAssignment } from "../assignments/assignment-writes";
@@ -24,7 +28,6 @@ import { advance, asgOf, setup } from "../test-support/test-desk";
 import {
   hasAnsweredOf,
   isOwnPromiseWaitingOf,
-  leasedAssignmentOf,
   matterArrivalFactsOf,
   pollMatterWakes,
   routeMatterWakes,
@@ -160,7 +163,7 @@ test("an arrival of two people resolves each by its ref alone (regression: map's
 });
 
 // Regression case: one-watch-facts-only-wake
-test("one-watch-facts-only-wake: non-ending watch and until wakes route facts-only matter.woke to the leased worker; unleased or parked matters spawn no agent", async () => {
+test("one-watch-facts-only-wake: a leased matter's until routes facts-only matter.woke to its worker, its watch match is the desk poll's; unleased or parked matters spawn no agent", async () => {
   const s = setup();
   const worker = await s.waiting();
   const leasedId = "matter_00000000a101";
@@ -217,49 +220,21 @@ test("one-watch-facts-only-wake: non-ending watch and until wakes route facts-on
     isOwnerHolding: () => false,
     matterNow: (id) => id,
   });
-  expect(res.queued.map((w) => w.eventId)).toEqual([
-    `${leasedId}:watch:msg:whatsapp|m1`,
-    `${leasedId}:until:${at}`,
-  ]);
+  // A watch's match on a leased matter is the desk's own poll's (`readMatterWakeFilters`): dropped here, never twice.
+  expect(res.queued.map((w) => w.eventId)).toEqual([`${leasedId}:until:${at}`]);
   expect(res.unleased.map((w) => w.matter)).toEqual([unleasedId, parkedId]);
   expect(agentIdsOf(s.desk)).toEqual([worker, parkedWorker]);
 
   const queued = queuedEvents(s.desk.db, leasedAsg);
   expect(queued.map((e) => [e.name, e.event_id])).toEqual([
-    [MATTER_WOKE, `${leasedId}:watch:msg:whatsapp|m1`],
     [MATTER_WOKE, `${leasedId}:until:${at}`],
   ]);
   expect(Object.keys(JSON.parse(queued[0]?.payload ?? "")).sort()).toEqual([
     "at",
     "matter",
-    "source",
-    "why",
-  ]);
-  expect(Object.keys(JSON.parse(queued[1]?.payload ?? "")).sort()).toEqual([
-    "at",
-    "matter",
     "until",
     "why",
   ]);
-
-  // Deduplication: if `message.received` already queued raw id `m4` for this worker, `matter.woke` skips it.
-  queue(s.desk.db, "message.received", [
-    { assignment: leasedAsg, eventId: "m4", payload: {} },
-  ]);
-  const dup = routeMatterWakes(
-    s.desk,
-    [
-      {
-        at,
-        eventId: `${leasedId}:watch:msg:whatsapp|m4`,
-        matter: leasedId,
-        source: { at, channel: "whatsapp", sourceRef: "msg:whatsapp|m4" },
-        why: "watch",
-      },
-    ],
-    { isOwnerHolding: () => false, matterNow: (id) => id }
-  );
-  expect(dup.queued).toEqual([]);
 });
 
 // Regression case: one-watch-owner-hold-until-hand-back
@@ -416,6 +391,104 @@ test("an arrival about someone under his out mode wakes no worker and is marked 
   expect(
     readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state)
   ).toEqual(["offered"]);
+});
+
+// Regression case: out-mode-arrival-chat-key (#2303): his out mode on a chat (`channel:<chat key>`, as `matter-catch.ts`
+// scopes one) was checked without the arrival's chat key, so a matter arriving in that chat still woke its worker.
+test("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes no worker and is marked offered", async () => {
+  const s = setup();
+  const worker = await s.waiting();
+  const id = "matter_00000000c402";
+  const asg = openAssignment(s.desk, worker, { matter: id, openedBy: "desk" });
+  advance(5 * MIN);
+  recordInstruction({
+    effect: "out",
+    said: "Leave the chat with Ana to my other assistant",
+    scope: "channel:ana-chat",
+    text: "Life does nothing unasked in the chat with Ana.",
+  });
+  const arrivals = arrivalsOf(
+    [["whatsapp|whatsapp:12", ["person:ana"], clock().toISOString(), id]],
+    [{ ...unitOf(), key: "ana-chat" }]
+  );
+  await pollMatterWakes(s.desk, readPeopleOnce(), {
+    ...arrivals,
+    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE),
+  });
+  expect(queuedEvents(s.desk.db, asg)).toEqual([]);
+  expect(
+    readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state)
+  ).toEqual(["offered"]);
+});
+
+// Regression case: arrival-out-on-his-project-pin (#2303): his project pin (`matter-project`, written to the log as a
+// `pin`) must reach the arrival's out check, so a matter he put under a project he left to another assistant wakes no one.
+test("arrival-out-on-his-project-pin: an arrival on a matter he pinned to a project under his out mode wakes no worker", async () => {
+  const s = setup();
+  const worker = await s.waiting();
+  const id = "matter_00000000c403";
+  const asg = openAssignment(s.desk, worker, { matter: id, openedBy: "desk" });
+  advance(5 * MIN);
+  recordInstruction({
+    effect: "out",
+    said: "Leave the boat project to my other assistant",
+    scope: "project:test-boat",
+    text: "Life does nothing unasked on the boat project.",
+  });
+  const arrivals = arrivalsOf(
+    [["whatsapp|whatsapp:13", ["person:ana"], clock().toISOString(), id]],
+    [unitOf()]
+  );
+  seedMatters(arrivals.storedMatters, ARRIVAL_FILE);
+  appendMatterEvent(
+    {
+      at: clock().toISOString(),
+      by: "owner",
+      kind: "pin",
+      matterId: id,
+      pin: { field: "projects", value: ["test-boat"] },
+    },
+    { file: ARRIVAL_FILE }
+  );
+  await pollMatterWakes(s.desk, readPeopleOnce(), {
+    ...arrivals,
+    storedMatters: undefined,
+  });
+  expect(queuedEvents(s.desk.db, asg)).toEqual([]);
+  expect(
+    readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state)
+  ).toEqual(["offered"]);
+});
+
+// Regression case: out-mode-holds-chat-key (#2752): the hand-out and `readMatterHolds` checked his out mode without the
+// matter's chat key, so `channel:<chat key>` held on arrival wakes only.
+test("out-mode-holds-chat-key: his out mode on a chat holds a matter from that chat in readMatterHolds", () => {
+  const id = "matter_00000000c403";
+  const [m] = seedMatters(
+    arrivalsOf([
+      ["whatsapp|whatsapp:13", ["person:ana"], clock().toISOString(), id],
+    ]).storedMatters,
+    ARRIVAL_FILE
+  ) as [Matter];
+  const index = `${ARRIVAL_FILE}.index`;
+  const unitFile = join(UNITS, `${localDate(clock().toISOString())}.jsonl`);
+  appendJsonl(unitFile, Unit, [
+    { ...unitOf(), key: "ana-chat", refs: ["whatsapp:13"] },
+  ]);
+  try {
+    recordInstruction({
+      effect: "out",
+      said: "Leave the chat with Ana to my other assistant",
+      scope: "channel:ana-chat",
+      text: "Life does nothing unasked in the chat with Ana.",
+    });
+    expect(readMatterHolds(ARRIVAL_FILE, index).isOut(m.id)).toBe(true);
+    rmSync(unitFile);
+    expect(readMatterHolds(ARRIVAL_FILE, index).isOut(m.id)).toBe(false);
+  } finally {
+    rmSync(unitFile, { force: true });
+    rmSync(index, { force: true });
+  }
 });
 
 // Regression case: out-mode-pauses-handed-out-wakes

@@ -10,7 +10,7 @@ import { rmSync } from "node:fs";
 import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
 import { agentOf, assignmentOf } from "../../desk-store/desk-read";
-import { ASK_SPOKEN, DECISION_ANSWERED } from "../../events/events";
+import { ASK_TOLD, DECISION_ANSWERED } from "../../events/events";
 import { answerWithResult } from "../../host/answer-result";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
@@ -636,7 +636,7 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
   const [id = ""] = await handOutNext(desk, book().read);
   await begin(desk, id);
   // His words told this worker (`tell_agent`): queued, then handed to its open turn.
-  queue(desk.db, ASK_SPOKEN, [
+  queue(desk.db, ASK_TOLD, [
     { assignment: id, eventId: "ask_1", payload: { ask: "ask_1" } },
   ]);
   markAllHanded(desk, id);
@@ -670,7 +670,7 @@ test("a worker whose retries are spent holds no close for his words: the close g
   const desk = deskOf();
   const [id = ""] = await handOutNext(desk, book().read);
   await begin(desk, id);
-  queue(desk.db, ASK_SPOKEN, [
+  queue(desk.db, ASK_TOLD, [
     { assignment: id, eventId: "ask_2", payload: { ask: "ask_2" } },
   ]);
   setSystemTime(new Date(clock().getTime() + 3 * HOUR));

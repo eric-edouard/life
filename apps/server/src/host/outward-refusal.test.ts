@@ -28,5 +28,7 @@ test("an outward act is refused in a measured copy, before it reads anything", a
     refused
   );
   await expect(startRun("a~b", {}, 1)).rejects.toThrow(refused);
-  await expect(writeVoiceServer("POST", "/x", {})).rejects.toThrow(refused);
+  await expect(
+    writeVoiceServer({ body: {}, method: "POST", path: "/notifications" })
+  ).rejects.toThrow(refused);
 });

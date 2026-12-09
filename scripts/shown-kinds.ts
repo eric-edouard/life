@@ -2,7 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DecisionGroup } from "@life/server/src/core/names";
 import { Push } from "@life/server/src/core/push";
-import { SettingChange } from "@life/server/src/core/settings";
+import {
+  SETTING_DEFINITIONS,
+  settingDefinitionOf,
+} from "@life/server/src/core/setting-definitions";
 import { ITEM_STATES } from "@life/server/src/host/life-thread";
 import {
   LINE_KINDS,
@@ -64,10 +67,9 @@ export const SHOWN_KINDS: Record<string, readonly string[]> = {
     "Kit/Sources/Incidents/CaptureCondition.swift",
     "CaptureCondition"
   ),
-  "edge state": swiftCasesOf("Life/Edge/EdgeView.swift", "EdgeState"),
   "phone change": PHONE_CHANGE_KEYS,
   "push kind": Push.options.map((p) => p.shape.kind.value),
-  "setting change": Object.keys(SettingChange.shape),
+  "setting change": SETTING_DEFINITIONS.map((d) => d.key),
 };
 
 /** A shown kind's name: its list, then the kind in it. */
@@ -91,7 +93,7 @@ export const drawnAs: Record<string, RegExp> = {
   "decision group: agent question": /\bAskFullScreenView\(/,
   "decision group: at organization": /\.atOrganization\b/,
   "decision group: contacts card": /case \.contactsCard\b/,
-  "decision group: ending": /case \.ending:/,
+  "decision group: ending": /case [^:\n]*\.ending[,:]/,
   "decision group: name": /\.personOrName\b/,
   "decision group: new matter": /case \.newMatter:/,
   "decision group: same person": /\.samePerson\b/,
@@ -110,7 +112,6 @@ export const drawnAs: Record<string, RegExp> = {
   "item state: settled": /case \.settled:/,
   "item state: under_way": /case \.underWay:/,
   "item state: waiting_on_someone": /case \.waitingOnSomeone:/,
-  "main-session act: aura": /\bPhoneSettings\.apply\(/,
   "main-session act: setting": /\bPhoneSettings\.apply\(/,
   "main-session line: block": /\bAnswerView\(/,
   "main-session line: reaction": /\blifeReaction\b/,
@@ -156,7 +157,7 @@ export const readAppViews = () =>
     .join("\n");
 
 /** The lists read from Swift: the app draws each of their kinds by definition. */
-const SWIFT_ONLY = new Set(["capture condition", "edge state"]);
+const SWIFT_ONLY = new Set(["capture condition"]);
 
 /** Each list's group in the designs app's In code section, in the section's order. */
 export const GROUP_OF: Record<string, string> = {
@@ -166,7 +167,6 @@ export const GROUP_OF: Record<string, string> = {
   "decision group": "Asks & cards",
   "decision line": "The thread",
   "draft field": "Asks & cards",
-  "edge state": "The edge",
   "item state": "Items",
   "main-session act": "The thread",
   "main-session line": "The thread",
@@ -183,7 +183,6 @@ const kindOf = (o: z.ZodObject) => (o.shape.kind as z.ZodLiteral).value;
 const PARENT: Record<string, z.ZodObject> = {
   "draft field": MessageDraft,
   "option flag": Option,
-  "setting change": SettingChange,
 };
 /** A kind's real zod schema, where the server has one: its value's, never a copy. */
 const SCHEMA_OF: Record<string, (kind: string) => z.ZodType | undefined> = {
@@ -197,6 +196,7 @@ const SCHEMA_OF: Record<string, (kind: string) => z.ZodType | undefined> = {
   "decision line": (k) => Line.options.find((o) => kindOf(o) === k),
   "need kind": (k) => Need.options.find((o) => kindOf(o) === k),
   "push kind": (k) => Push.options.find((o) => kindOf(o) === k),
+  "setting change": (k) => settingDefinitionOf(k)?.value,
 };
 /** The field of a fixture's object that names its kind, by list (else `kind`). */
 const KEY_OF: Record<string, string> = {
@@ -236,9 +236,6 @@ const exampleOf = (list: string, k: string, objects: Json[]) => {
   if (parent) {
     const fit = (o: Json) => (k in o ? (fitOf(parent, o) as Json) : undefined);
     return objects.map(fit).find(Boolean)?.[k];
-  }
-  if (list === "edge state") {
-    return { state: k };
   }
   if (SWIFT_ONLY.has(list)) {
     return;

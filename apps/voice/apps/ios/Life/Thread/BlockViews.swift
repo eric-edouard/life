@@ -8,8 +8,8 @@ struct BlockActions {
     var say: ((String) -> Bool)?
 }
 
-/// One of Life's components (`LifeBlock`). Items and pictures are Life's own things by ref, drawn live (`Items/`); the
-/// rest are the design system's blocks.
+/// One of Life's answer blocks (`LifeBlock`), switched to its view: each is `DesignSystem/<Kind>Block.swift`; items and
+/// pictures are Life's own things by ref, drawn live (`Items/`).
 struct BlockView: View {
     let block: LifeBlock
     let actions: BlockActions
@@ -17,7 +17,7 @@ struct BlockView: View {
 
     var body: some View {
         switch block {
-        case .items(let refs): AskList(rows: AskRow.rows(of: refs, ask: life.asks.ask))
+        case .items(let refs): AskList(rows: AskRow.itemsRows(of: refs, ask: life.asks.ask))
         case .pictures(let refs): PicturesBlock(refs: refs)
         case .table(let table):
             TableBlock(columns: table.columns, rows: table.rows, total: table.total)

@@ -8,6 +8,7 @@ import {
   agentQuestionsNow,
   requestDecision,
 } from "../../memory/decisions/agent-questions";
+import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
 import {
   closeAssignment,
@@ -372,7 +373,8 @@ test("his `no-drafts` refuses a draft to that person; the same subject unanswere
   setSystemTime();
 });
 
-test("a matter whose card lapsed unanswered is asked again, by any agent, only once one of its sources changed: `changed` alone is not enough", async () => {
+/** Two agents' assignments on one made-up matter, its sources (a test adds one), and a card on it. */
+async function depositMatter() {
   const { desk } = setup();
   const onKit = (brief: string) => {
     const agent = register(desk, { brief, runtime: "fake" });
@@ -388,13 +390,12 @@ test("a matter whose card lapsed unanswered is asked again, by any agent, only o
     }
     return s;
   };
-  const first = onKit("Test brief: the watch");
-  const second = onKit("Test brief: the deposit");
+  type On = ReturnType<typeof onKit>;
   const views = [matterView("mat_test_deposit", ["obs_test_deposit"])];
   const sources = [
     { at: "2026-11-18T08:00:00.000Z", sourceRef: "msg:whatsapp|m1" },
   ];
-  using found = spyOn(
+  const found = spyOn(
     await import("../../memory/matters/matter-store"),
     "findMatter"
   ).mockImplementation(() => ({ sources }) as never);
@@ -412,31 +413,55 @@ test("a matter whose card lapsed unanswered is asked again, by any agent, only o
     title: "Mend the watch",
     ...over,
   });
-  const asked = await withMatters(views, () =>
-    askDecision(desk, first, card())
-  );
+  return {
+    ask: (s: On, over?: Record<string, unknown>) =>
+      withMatters(views, () => askDecision(desk, s, card(over))),
+    first: onKit("Test brief: the watch"),
+    found,
+    newSource: () =>
+      sources.push({
+        at: "2026-11-19T08:00:00.000Z",
+        sourceRef: "msg:whatsapp|m2",
+      }),
+    second: onKit("Test brief: the deposit"),
+    withdraw: (s: On, id: string) =>
+      askDecision(desk, s, { why: "made-up", withdraw: id }),
+  };
+}
+
+test("a matter whose card lapsed unanswered is asked again, by any agent, only once one of its sources changed: `changed` alone is not enough", async () => {
+  const { ask, first, found, newSource, second, withdraw } =
+    await depositMatter();
+  using _found = found;
+  const asked = await ask(first);
   expect(
     agentQuestionsNow().find((d) => d.id === asked.id)?.sourceVersions
   ).toEqual(expect.any(String));
   advance(2 * DAY); // It lapses unanswered.
-  await expect(
-    withMatters(views, () =>
-      askDecision(desk, second, card({ changed: ["deadline"] }))
-    )
-  ).rejects.toThrow("none of its sources changed since");
-  // A redraft on his edit is his word, not a repeat.
-  const redraft = await withMatters(views, () =>
-    askDecision(desk, second, card({ changed: ["edit:words"] }))
+  await expect(ask(second, { changed: ["deadline"] })).rejects.toThrow(
+    "none of its sources changed since"
   );
-  await askDecision(desk, second, { why: "made-up", withdraw: redraft.id });
-  sources.push({
-    at: "2026-11-19T08:00:00.000Z",
-    sourceRef: "msg:whatsapp|m2",
-  });
-  await expect(
-    withMatters(views, () => askDecision(desk, second, card()))
-  ).resolves.toMatchObject({ id: expect.any(String) });
+  // A redraft on his edit is his word, not a repeat.
+  const redraft = await ask(second, { changed: ["edit:words"] });
+  await withdraw(second, redraft.id);
+  newSource();
+  await expect(ask(second)).resolves.toMatchObject({ id: expect.any(String) });
   expect(found).toHaveBeenCalled();
+  setSystemTime();
+});
+
+test("a matter whose card he dropped is asked again, by another agent, only once one of its sources changed: neither his edit nor `changed` is enough", async () => {
+  const { ask, first, found, newSource, second } = await depositMatter();
+  using _found = found;
+  await answerAgentQuestion((await ask(first)).id, ["no"]);
+  for (const changed of [undefined, ["edit:words"], ["deadline"]]) {
+    // biome-ignore lint/performance/noAwaitInLoops: `withMatters` holds one view at a time
+    await expect(ask(second, { changed })).rejects.toThrow(
+      "he dropped a card on this matter"
+    );
+  }
+  newSource();
+  await expect(ask(second)).resolves.toMatchObject({ id: expect.any(String) });
   setSystemTime();
 });
 

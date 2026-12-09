@@ -59,6 +59,7 @@ import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 import { openDecisionOf, openDecisionsNow } from "./inbox";
 import { readPeopleAndOrganizations } from "./matter-rows";
 import { nightly } from "./nightly";
+import { changeSetting } from "./settings-gate";
 import { lifeStatus } from "./status/life";
 
 // The memory command line: parses the arguments and calls the steps.
@@ -190,7 +191,11 @@ const HANDLERS: Record<string, Handler> = {
                   options: [option],
                   person: values.person,
                 },
-                "session"
+                "session",
+                {
+                  changeSetting: (changes, allowedBy) =>
+                    changeSetting(changes, allowedBy, "card", { by: "card" }),
+                }
               )
             )
             .then(({ done, ref: answered }) => ({ done, ref: answered }))
