@@ -83,7 +83,7 @@ let buffer = "";
 process.stdin.setEncoding("utf8");
 const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
 // Its input's end is Life closing it: a test waits on this line, never on a clock.
-process.stdin.on("end", () => appendFileSync(log, JSON.stringify({ agent: process.env.LIFE_DESK_AGENT, msg: { method: "<end>" } }) + "\\n"));
+process.stdin.on("end", () => existsSync(log) && appendFileSync(log, JSON.stringify({ agent: process.env.LIFE_DESK_AGENT, msg: { method: "<end>" } }) + "\\n"));
 process.stdin.on("data", (chunk) => {
   buffer += chunk;
   const lines = buffer.split("\\n");
