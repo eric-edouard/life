@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { createServer } from "node:http2";
+import { createServer, type ServerHttp2Stream } from "node:http2";
 import type { AddressInfo } from "node:net";
 import type { Push } from "@life/server/src/core/push";
 import {
@@ -527,7 +527,7 @@ test("http2Post reuses one HTTP/2 session across pushes and reconnects after ses
     sessionsOpened += 1;
     lastSession = s;
   });
-  server.on("stream", (stream) => {
+  server.on("stream", (stream: ServerHttp2Stream) => {
     stream.respond({ ":status": 200, "apns-id": `id-${sessionsOpened}` });
     stream.end("");
   });
