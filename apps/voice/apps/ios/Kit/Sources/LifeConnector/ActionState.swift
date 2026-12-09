@@ -1,4 +1,5 @@
 import Foundation
+import Wire
 
 /// One named step of an action, as it passes (`report` on Life's side): its id, when it passed, and what it said.
 public struct ActionStep: Sendable, Equatable, Identifiable {
@@ -180,9 +181,7 @@ public enum ActionProgress: Sendable, Equatable {
         if let plan = object["plan"] as? [String] {
             self = .plan(plan, limitSeconds: (object["limitSeconds"] as? NSNumber)?.doubleValue)
         } else if let id = object["step"] as? String {
-            let at = (object["at"] as? String).flatMap {
-                try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse($0)
-            }
+            let at = (object["at"] as? String).flatMap { Date(wire: $0) }
             let detail = object.filter { $0.key != "step" && $0.key != "at" }.mapValues { "\($0)" }
             self = .step(id, at: at, detail: detail)
         } else {
