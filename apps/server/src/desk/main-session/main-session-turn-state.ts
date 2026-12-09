@@ -65,7 +65,13 @@ export function hisWordsEntryOf(
     : askEntryOf(desk.db, ask.slice("ask:".length))?.id;
 }
 
-/** `hisWordsIn`'s find: his words holding `said`, as he said them, and whether any of them were spoken. */
+/** A message's words as `said` is matched against them whole: no accents, case or outer spaces. */
+const foldedOf = (text: string) => folded(text).out.trim();
+
+/**
+ * `hisWordsIn`'s find, the one matcher: his words holding `said`, as he said them, whether any of them were spoken, and
+ * every message holding it (`holding`): those that are all of it when any is, else those holding a part.
+ */
 function hisWordOf(desk: Desk, turn: number | undefined, said: string) {
   const words =
     turn === undefined ? undefined : turnsIn(desk.db).get(turn)?.words;
@@ -73,22 +79,25 @@ function hisWordOf(desk: Desk, turn: number | undefined, said: string) {
     throw new Error(NOT_HIS);
   }
   // His whole words of one message (an ask, or one steered into its turn), however short.
-  const wanted = folded(said).out.trim();
-  const whole = wanted
-    ? words.find((w) => folded(w.text).out.trim() === wanted)
-    : undefined;
-  if (whole !== undefined) {
-    return { ask: whole.ask, isSpoken: whole.isSpoken, verbatim: whole.text };
+  const wanted = foldedOf(said);
+  const whole = wanted ? words.filter((w) => foldedOf(w.text) === wanted) : [];
+  const [first] = whole;
+  if (first) {
+    return {
+      ask: first.ask,
+      holding: whole,
+      isSpoken: first.isSpoken,
+      verbatim: first.text,
+    };
   }
-  const found = locate(
-    said,
-    words.map((w) => w.text)
-  );
+  const texts = words.map((w) => w.text);
+  const found = locate(said, texts);
   if (!found) {
     throw new Error(NOT_HIS);
   }
   return {
     ask: words[found.line]?.ask ?? "",
+    holding: words.filter((_, n) => locate(said, texts, n)?.line === n),
     isSpoken: words
       .slice(found.line, found.lastLine + 1)
       .some((w) => w.isSpoken),
@@ -165,28 +174,18 @@ export function hisAskRefOf(
   said: string,
   act: string
 ) {
-  const first = hisWordOf(desk, turn, said).ask;
-  const words =
-    turn === undefined ? [] : (turnsIn(desk.db).get(turn)?.words ?? []);
-  const textOf = (w: { text: string }) => folded(w.text).out.trim();
-  const wanted = folded(said).out.trim();
-  const texts = words.map((w) => w.text);
-  const holding = words.filter(
-    (w, n) => textOf(w) === wanted || locate(said, texts, n)?.line === n
-  );
-  const whole = holding.filter((w) => textOf(w) === wanted);
-  const from = whole.length > 0 ? whole : holding;
-  if (new Set(from.map(textOf)).size > 1) {
+  const { ask, holding } = hisWordOf(desk, turn, said);
+  if (new Set(holding.map((w) => foldedOf(w.text))).size > 1) {
     throw new Error(
       "Not done: `said` is in more than one of his asks of this turn: quote more of the one this act is for."
     );
   }
-  if (new Set(from.map((w) => w.screen)).size > 1) {
+  if (new Set(holding.map((w) => w.screen)).size > 1) {
     throw new Error(
       "Not done: he asked this in the same words about different things on his screen: tell him, and ask him to send each again on its own."
     );
   }
-  return `tell-life:${from[0]?.ask ?? first}:${act}`;
+  return `tell-life:${holding[0]?.ask ?? ask}:${act}`;
 }
 
 /**
@@ -216,7 +215,9 @@ function askScopeOf(desk: Desk, turn: number | undefined) {
  * The ref of an ask of the desk one of the main session's acts records on its turn `turn`: keyed by the durable ask
  * key (or thread entry id when keyless), act and its arguments, so retrying the same ask across dispatch or restart
  * never duplicates handoffs or outgoing acts, and two distinct acts never share a ref. Its `tell-life:` prefix is Ask
- * Life's old name, kept: the ledger stores it.
+ * Life's old name, kept: the ledger stores it. Scoped by the turn's ask, not each steered one (`hisAskRefOf`): these
+ * acts' arguments (his words, the change) already tell two asks' acts apart; `hand_life_work`'s brief is the model's
+ * own, worded anew on a retry, so only the ask its quote is from keeps it once per ask.
  */
 export const askLifeRefOf = (
   desk: Desk,
