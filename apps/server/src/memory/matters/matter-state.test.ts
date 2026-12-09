@@ -7,7 +7,10 @@ import { ledger, unit, verdict } from "../../test-data/record-fixtures";
 import { afterHisControl } from "../../test-data/test-matters";
 import { matterConfirmedUnitIds, toExtract } from "../extract";
 import type { Built } from "../units";
-import { markOffered, shouldInterrupt } from "./matter-delivery";
+import {
+  markOffered,
+  snapshotShouldInterrupt as shouldInterrupt,
+} from "./matter-snapshot-attention";
 import {
   applyResolve,
   applyUpsert,

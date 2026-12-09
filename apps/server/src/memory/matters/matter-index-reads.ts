@@ -5,7 +5,10 @@ import {
   type AcceptedMatterEvent,
   isClosingMatter,
   isOpenMatter,
+  readMatterLog,
+  recordInstantsNow,
 } from "./matter-events";
+import { type HiddenClosure, hiddenClosuresOf } from "./matter-hidden-closures";
 import {
   DEFAULT_BUSY_MS,
   indexFileOf,
@@ -245,3 +248,26 @@ export const readMatterWithEventsIndexed = (
       return now ? { events: fold.accepted.get(id) ?? [], now } : undefined;
     }
   );
+
+/** Compact hidden closures through the index; busy/newer-schema reads share the rebuild calculation. */
+export const readHiddenClosuresIndexed = (
+  d: Deletions = deletionsNow(),
+  file = MATTER_LOG,
+  index = indexFileOf(file),
+  busyMs = DEFAULT_BUSY_MS
+): HiddenClosure[] =>
+  syncAndRead(
+    d,
+    file,
+    index,
+    (db) =>
+      db
+        .query<{ closure_json: string }, []>(
+          "select closure_json from hidden_closures"
+        )
+        .all()
+        .map((r) => JSON.parse(r.closure_json) as HiddenClosure),
+    (fold) =>
+      hiddenClosuresOf(readMatterLog(file), d, recordInstantsNow(), fold),
+    busyMs
+  ) ?? [];

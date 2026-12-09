@@ -38,37 +38,8 @@ import {
 export const MATTER_INDEX = join(OUT, "matter-index.sqlite");
 export const indexFileOf = (file: string) =>
   file === MATTER_LOG ? MATTER_INDEX : `${file}.sqlite`;
-/** Bump on any change to the index schema or to the fold it caches (`foldMatterEvents`, `isEventDeleted`). */
-// 7: retired owner `pin` events ignored at fold (#2905). 8: deletions match channel-qualified refs. 9: accepted events
-// carry who wrote them, their kind, step and Undo citation (`undoes`).
-const INDEX_VERSION = 9;
-
-const SCHEMA = `
-create table if not exists meta (
-  singleton integer primary key check (singleton = 1),
-  end_offset integer not null,
-  log_ino integer not null,
-  log_birthtime_ms real not null,
-  deletions text not null
-);
-create table if not exists matters (
-  id text primary key,
-  position integer not null,
-  status text not null,
-  merged_into text,
-  primary_ref text not null,
-  latest_ref_at integer,
-  matter_json text not null,
-  holds_json text not null,
-  accepted_json text not null
-);
-create index if not exists matters_by_status on matters (status, position);
-create index if not exists matters_by_primary_ref on matters (primary_ref, status);
-create index if not exists matters_by_latest_ref on matters (latest_ref_at) where latest_ref_at is not null;
-create table if not exists log_refs (
-  ref text primary key
-) without rowid;
-`;
+import { INDEX_VERSION, SCHEMA } from "./matter-index-schema";
+import { hiddenClosuresOf } from "./matter-hidden-closures";
 const EMPTY_DELETIONS_STAMP = digest("sha256", "[[],[]]", 16);
 const CORRUPT_SQLITE = /SQLITE_NOTADB|SQLITE_CORRUPT|not a database|malformed/i;
 const SCHEMA_SQLITE = /no such (table|column)|has no column named/i;
@@ -132,7 +103,7 @@ function ensureSchema(db: Database, force = false): boolean {
       }
       if (force || cur !== INDEX_VERSION) {
         db.run(
-          "drop table if exists matters; drop table if exists log_refs; drop table if exists meta"
+          "drop table if exists matters; drop table if exists log_refs; drop table if exists meta; drop table if exists hidden_closures"
         );
         db.run(SCHEMA);
         db.run(`pragma user_version = ${INDEX_VERSION}`);
@@ -314,16 +285,21 @@ function writeMeta(
 
 /** Deletes all rows and rebuilds the entire index from `file` inside the caller's `BEGIN IMMEDIATE` transaction. */
 function rebuildInTx(db: Database, file: string, log: LogStamp, d: Deletions) {
-  db.run("delete from matters; delete from log_refs; delete from meta");
+  db.run("delete from matters; delete from log_refs; delete from meta; delete from hidden_closures");
   const { end, events, offsets } = readNewEvents(file, 0, log.size);
   recordLogRefs(db, events);
+  const instants = recordInstantsNow();
   const fold = foldMatterEvents(
     emptyMatterFold(),
     events.filter((e) => !isEventDeleted(e, d)),
-    recordInstantsNow(),
+    instants,
     d
   );
   upsertFoldMatters(db, fold, new Map(), offsets);
+  const insertClosure = db.query("insert into hidden_closures (id, closure_json) values (?, ?)");
+  for (const c of hiddenClosuresOf(events, d, instants, fold)) {
+    insertClosure.run(c.id, JSON.stringify(c));
+  }
   writeMeta(db, log, end, deletionsStampFor(db, d));
 }
 
@@ -344,6 +320,9 @@ function growInTx(
     return true;
   }
   recordLogRefs(db, events);
+  if (events.some((e) => isEventDeleted(e, d) && !db.query("select 1 from matters where id = ?").get(e.matterId))) {
+    return false;
+  }
   const kept = events.filter((e) => !isEventDeleted(e, d));
   const newEventIds = new Set(kept.map((e) => e.id));
   const fold = emptyMatterFold();

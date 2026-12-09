@@ -4,13 +4,13 @@ import { clock, DAY, HOUR } from "../../core/clock";
 import { isOn } from "../../core/outputs";
 import { permissionsHelperPath } from "../../core/platform";
 import { isLifeActIcon } from "../../records/answer-icon";
-import type { MatterSource } from "../../records/matter-version";
+import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
 import type { StoredDraft } from "../draft";
 import { effectOf, instructionsFor, modeOf } from "../instructions";
-import { subjectOfMatter } from "../matters/matter-filter";
-import { sourceVersionsOf } from "../matters/matter-state";
+import { matterSubjectOf } from "../matters/matter-filter";
+import { readMatterByIdIndexed, readMergedInto } from "../matters/matter-index";
+import { sourceVersionsOfMatter } from "../matters/matter-state";
 import { type MatterStepNow, openStepsOf } from "../matters/matter-steps";
-import { findMatter } from "../matters/matter-store";
 import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "../needs";
 import { lifeRefsOf } from "../refs";
 import type { AgentQuestion } from "./agent-question-lines";
@@ -395,13 +395,14 @@ function repeatProblemOf(
     | "withdrawn"
   >[],
   matter?: string,
-  sources?: readonly MatterSource[]
+  matterNow?: MatterNow
 ) {
   const isSame = (d: Pick<AgentQuestion, "matter" | "subject">) =>
     (ask.subject !== undefined &&
       (d.subject === ask.subject || d.matter === ask.subject)) ||
     (matter !== undefined && d.matter === matter);
-  const versions = sources && sourceVersionsOf(sources);
+  const sources = matterNow && sourcesOfMatter(matterNow);
+  const versions = matterNow && sourceVersionsOfMatter(matterNow);
   // After his Drop, his edit is no change: only what the agent says changed besides it.
   const isUnchanged = (
     d: Pick<AgentQuestion, "at" | "sourceVersions">,
@@ -533,8 +534,10 @@ export function decisionInstructionsOf(
   },
   now = clock()
 ) {
-  const m = c.matter ? findMatter(c.matter) : undefined;
-  const of = m ? subjectOfMatter(m) : { matter: c.matter ?? undefined };
+  const m = c.matter
+    ? readMatterByIdIndexed(readMergedInto()(c.matter))
+    : undefined;
+  const of = m ? matterSubjectOf(m) : { matter: c.matter ?? undefined };
   return instructionsFor(
     {
       ...of,
@@ -566,8 +569,9 @@ export function agentDecisionOf(
   earlier: Parameters<typeof repeatProblemOf>[1],
   on: { isAsked?: boolean; matter?: string }
 ) {
-  const matter = on.matter ? findMatter(on.matter) : undefined;
-  const sources = matter?.sources;
+  const matter = on.matter
+    ? readMatterByIdIndexed(readMergedInto()(on.matter))
+    : undefined;
   const inForce = decisionInstructionsOf({
     draft: ask.draft,
     matter: on.matter,
@@ -578,7 +582,7 @@ export function agentDecisionOf(
       askFieldsProblemOf(ask) ||
       draftsProblemOf(ask, inForce) ||
       modeProblemOf(ask, inForce, Boolean(on.isAsked)) ||
-      repeatProblemOf(ask, earlier, on.matter, sources),
-    sourceVersions: sources && sourceVersionsOf(sources),
+      repeatProblemOf(ask, earlier, on.matter, matter ?? undefined),
+    sourceVersions: matter ? sourceVersionsOfMatter(matter) : undefined,
   };
 }

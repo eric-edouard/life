@@ -28,16 +28,16 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvent` (`memory/matters/matter-events.ts`), his
   controls (`recordMatterControl`), the step endings of ended records (`endStepsOnRecords`, from the to-do ledger's
   writers and `recordHisCorrection`; never a close: that is the night's `closeRetiredMatters`), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
-  sweep, an offer mark), which write a version as the narrow events that bring the log's matter to it
+  sweep), which write a version as the narrow events that bring the log's matter to it
   (`appendMatterAsEvents`, `matter-carry.ts`) and drop a stale one (its `rev`, the log's revision, moved since it was
-  read) so his controls always win; single-line synchronous appends of narrow `MatterEvent`s, read by
+  read) so his controls always win; arrival/inbox delivery uses `appendMatterNotified`, a narrow `notified` event guarded by the indexed revision; single-line synchronous appends of narrow `MatterEvent`s, read by
   `projectMatterLog` (folded by `projectMatterEvents`: his event on a field beats Life's later ones on it; Life never
   closes on the raising line alone; after his reopen, a close of Life's needs a raw ref newer than it), which both
   writers check against too, so a race settles at read. A model's event rests on its run's reads (`evidence`: a raw
-  read, no made-up long number). The legacy startup migrations are gone; every reader reads the log
-  (`readMattersNow`). Only the gate's read (`readMattersForGateNow`: the push, the inbox mark, decisions, matter reads)
+  read, no made-up long number). The legacy startup migrations are gone. The gate reads indexed `MatterNow`
+  (`readGateMatters`: arrivals, inbox marks, decisions and hand-out); legacy model/book readers still use `readMattersNow`. The gate
   adds the hidden closure's mark, never written back: a matter he closed himself or marked not useful that a deletion
-  took whole leaves ids only (`HiddenClosure`: its channels and people, never `matterKey`), so a new matter on those
+  took whole leaves compact derived index rows (`HiddenClosure`: channels, people and close instant, never words). `hiddenClosuresOf` supplies rebuild and busy fallback; merely merged is not hidden, but merged and deleted whole is, so a new matter on those
   with those people within 30 days reads `private`, unless strong, high impact and with a deadline. Life's reading (title, evidence, impact,
   delivery, deadline, areas, next step, unknowns, sources with quotes, key, policy, next look) is the `opened` and
   `revised` events'; delivery marks are `notified` events, and his feedback, rejected closures and new-matter

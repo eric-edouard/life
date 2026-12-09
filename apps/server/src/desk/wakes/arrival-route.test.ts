@@ -20,7 +20,7 @@ import { localDate } from "../../memory/zones";
 import type { Matter } from "../../records/matter-version";
 import { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";
-import { seedMatters } from "../../test-data/test-matters";
+import { matterNowOfFixture, seedMatters } from "../../test-data/test-matters";
 import { insertAgent, openAssignment } from "../assignments/assignment-writes";
 import { readWorkerBrief } from "../assignments/role-agents";
 import { type Desk, parkAgentMatterWork, queue } from "../store/desk-writes";
@@ -55,7 +55,7 @@ afterEach(() => {
   rmSync(MATTER_LOG, { force: true });
 });
 
-const ARRIVAL_BASE: Matter = {
+const LEGACY_ARRIVAL_BASE: Matter = {
   areas: [],
   at: "2026-12-02T10:00:00.000Z",
   deadline: null,
@@ -98,7 +98,7 @@ const arrivalMatterOf = (
   n: number,
   id?: string
 ): Matter => ({
-  ...ARRIVAL_BASE,
+  ...LEGACY_ARRIVAL_BASE,
   at,
   id: id ?? `matter_${n.toString(16).padStart(12, "0")}`,
   people,
@@ -155,7 +155,7 @@ test("an arrival of two people resolves each by its ref alone (regression: map's
     return `person:${ref}`;
   };
   const got = matterArrivalFactsOf(
-    { ...ARRIVAL_BASE, people: ["ana", "bo"] },
+    matterNowOfFixture({ ...LEGACY_ARRIVAL_BASE, people: ["ana", "bo"] }),
     [],
     refOf
   );
@@ -319,7 +319,9 @@ test("observer news wakes the leased worker with facts-only matter.woke; unlease
   );
   await pollMatterWakes(s.desk, readPeopleOnce(), {
     ...arrivals,
-    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE),
+    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE).map(
+      matterNowOfFixture
+    ),
   });
   const woken = queuedEvents(s.desk.db, leasedAsg);
   expect(woken.map((e) => [e.name, e.event_id])).toEqual([
@@ -350,7 +352,7 @@ test("a mark of a matter he moved since the poll read it is dropped: his Dismiss
     [unitOf()]
   );
   const [m] = seedMatters(arrivals.storedMatters, ARRIVAL_FILE) as [Matter];
-  const seeded = { ...arrivals, storedMatters: [m] };
+  const seeded = { ...arrivals, storedMatters: [matterNowOfFixture(m)] };
   queue(s.desk.db, "message.received", [
     { assignment: asgOf(s.desk, agent), eventId: "whatsapp:9", payload: {} },
   ]);
@@ -385,7 +387,9 @@ test("an arrival about someone under his out mode wakes no worker and is marked 
   );
   await pollMatterWakes(s.desk, readPeopleOnce(), {
     ...arrivals,
-    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE),
+    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE).map(
+      matterNowOfFixture
+    ),
   });
   expect(queuedEvents(s.desk.db, kitAsg)).toEqual([]);
   expect(
@@ -413,7 +417,9 @@ test("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes n
   );
   await pollMatterWakes(s.desk, readPeopleOnce(), {
     ...arrivals,
-    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE),
+    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE).map(
+      matterNowOfFixture
+    ),
   });
   expect(queuedEvents(s.desk.db, asg)).toEqual([]);
   expect(
@@ -573,17 +579,20 @@ test("he answered after an arrival's newest line: no worker wakes; a line of his
     silentAfter: 1,
   } as unknown as Descriptor;
   await pollMatterWakes(s.desk, readPeopleOnce(), {
-    ...arrivalsOf(
-      [["whatsapp|whatsapp:1", ["person:ana"], now.toISOString(), matterId]],
-      [unitOf()]
-    ),
+    ...(() => {
+      const a = arrivalsOf(
+        [["whatsapp|whatsapp:1", ["person:ana"], now.toISOString(), matterId]],
+        [unitOf()]
+      );
+      return { ...a, storedMatters: a.storedMatters.map(matterNowOfFixture) };
+    })(),
     sources: [chat],
   });
   expect(queuedEvents(s.desk.db, asg)).toEqual([]);
 });
 
 test("matterArrivalFactsOf resolves unit people via refOf and leaves non-chat sources with empty chat", () => {
-  const base = ARRIVAL_BASE;
+  const base = matterNowOfFixture(LEGACY_ARRIVAL_BASE);
   const resolvedFacts = matterArrivalFactsOf(base, [unitOf()], (r) =>
     r === "unknown:Ana" ? "person:p-one" : r
   );
@@ -602,7 +611,7 @@ test("matterArrivalFactsOf resolves unit people via refOf and leaves non-chat so
         {
           at: "2026-12-02T09:55:00.000Z",
           channel: "payments",
-          sourceRef: "pay_1",
+          ref: "pay_1",
         },
       ],
     },
@@ -619,9 +628,9 @@ test("matterArrivalFactsOf resolves unit people via refOf and leaves non-chat so
         {
           at: "2026-12-02T09:58:00.000Z",
           channel: "whatsapp",
-          sourceRef: "msg:whatsapp|whatsapp:12",
+          ref: "msg:whatsapp|whatsapp:12",
         },
-        ...base.sources,
+        ...(base.sources ?? []),
       ],
     },
     [unitOf()],
@@ -634,12 +643,12 @@ test("an arrival's id is the message's own SourceEvent id, the one `message.rece
   for (const id of ["whatsapp:3EB0AA", "gmail:thread-1|msg-2"]) {
     const got = matterArrivalFactsOf(
       {
-        ...ARRIVAL_BASE,
+        ...matterNowOfFixture(LEGACY_ARRIVAL_BASE),
         sources: [
           {
             at: "2026-12-02T10:00:00.000Z",
             channel: "whatsapp",
-            sourceRef: sourceRefOf("whatsapp", id),
+            ref: sourceRefOf("whatsapp", id),
           },
         ],
       },
@@ -667,7 +676,9 @@ test("a stopped agent holds no news: unleased news queues nothing, its matter of
   rmSync(ARRIVAL_FILE, { force: true });
   const seeded = {
     ...arrivals,
-    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE),
+    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE).map(
+      matterNowOfFixture
+    ),
   };
   await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
   await pollMatterWakes(s.desk, readPeopleOnce(), seeded);

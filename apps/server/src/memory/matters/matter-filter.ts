@@ -166,6 +166,13 @@ export function readMatterChatsOf(
   );
 }
 
+/** Current matter's newest source placed among an arrival's already-read units. */
+export const matterChatOfNow = (
+  m: Pick<MatterNow, "people" | "primary" | "sources">,
+  units: readonly Unit[],
+  refOf: (ref: string) => string
+) => chatOfSources(m.people, sourcesOfMatter(m), units, refOf);
+
 /** Each of `matters`' chat keys for `MatterNow` rows, from the units of each matter's newest source's day. */
 export function readChatsOfMatters(
   matters: readonly Pick<MatterNow, "id" | "people" | "primary" | "sources">[],

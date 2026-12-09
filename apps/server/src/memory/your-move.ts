@@ -3,7 +3,7 @@ import { LIFE_ASKER } from "../core/names";
 import { parseIban } from "../core/redact";
 import { type PayWith, readPreferences } from "../core/settings";
 import { isoDate } from "../records/fields";
-import type { Matter } from "../records/matter-version";
+import type { MatterNow } from "../records/matter-event";
 import { readAppointments } from "./appointments";
 import { locationOf, mapUrlsOf } from "./calendar-events";
 import { literalOf } from "./decisions/decision-quotes";
@@ -50,7 +50,7 @@ export interface MoveGate {
 
 /** His move gate today over the stored matters: each one's matter gate now, by his preferences read afresh. */
 export function moveGateNow(
-  stored: readonly Matter[],
+  stored: readonly MatterNow[],
   today: string
 ): MoveGate {
   const { askWithinDays, minInterruptImpact } = readPreferences();

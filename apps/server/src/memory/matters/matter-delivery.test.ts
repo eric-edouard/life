@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { appendJsonl } from "../../core/files";
-import type { Matter } from "../../records/matter-version";
+import type { MatterNow } from "../../records/matter-event";
 import { Correction } from "../../records/observation";
 import {
   INSTRUCTIONS,
@@ -15,7 +15,8 @@ import {
   matterGateOf,
   shouldInterrupt,
 } from "./matter-delivery";
-import { isOutOf } from "./matter-list";
+import { matterSubjectOf } from "./matter-filter";
+import { isOutWith } from "./matter-list";
 
 const NOW = new Date("2026-12-07T10:00:00.000Z");
 const matter = (impact: "high" | "low" | "medium", evidence = "strong") =>
@@ -25,9 +26,10 @@ const matter = (impact: "high" | "low" | "medium", evidence = "strong") =>
     evidence,
     impact,
     materialChange: "none",
-    notifiedDeadline: null,
-    notifiedVersions: null,
-    snoozedUntil: null,
+    notified: undefined,
+    origin: "ask",
+    primary: { at: "2026-12-01T09:00:00Z", ref: "msg:gmail|test" },
+    snoozedUntil: undefined,
     sources: [],
   }) as unknown as Parameters<typeof matterGateOf>[0];
 
@@ -57,14 +59,14 @@ const quietOne = {
   people: ["person:kit"],
   projects: [],
 } as Parameters<typeof matterGateOf>[0];
-const live = (): Matter =>
+const live = (): MatterNow =>
   ({
     ...(quietOne as object),
+    control: "life",
     deferredAt: undefined,
-    notifiedAt: null,
-    ownerHoldsSince: undefined,
-    state: "open",
-  }) as unknown as Matter;
+    lifecycle: "open",
+    notified: undefined,
+  }) as unknown as MatterNow;
 
 afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 
@@ -126,7 +128,7 @@ test("matter-override-uncertain-stays-quiet: offer and high-impact never lift un
 test("matter-override-out-wins: his out mode and his hold still block a matter he asked offered", () => {
   const lift = [rule(1, "offer", "all"), rule(2, "high-impact", "all")];
   expect(
-    shouldInterrupt({ ...live(), ownerHoldsSince: at(1) }, NOW, undefined, lift)
+    shouldInterrupt({ ...live(), control: "owner" }, NOW, undefined, lift)
   ).toBe(false);
   recordInstruction({ effect: "offer", said: SAID, scope: "all", text: "x" });
   recordInstruction({
@@ -136,7 +138,11 @@ test("matter-override-out-wins: his out mode and his hold still block a matter h
     text: "Nothing on Kit",
   });
   const m = live();
-  const isOut = isOutOf(instructionsNow(), new Map([[m.id, m]]));
+  const isOut = isOutWith(
+    instructionsNow(),
+    new Map([[m.id, m]]),
+    matterSubjectOf
+  );
   expect(
     isOut({ id: m.id, owedTo: [], projects: [], waitingOn: [], with: [] })
   ).toBe(true);

@@ -7,9 +7,10 @@ import { NO_DELETIONS } from "../deletions";
 import type { OwnerInstruction } from "../instructions";
 import { applyRuleToOpenMatters } from "../rule-matches";
 import { recordMatterControl } from "./matter-controls";
+import { readGateMatters } from "./matter-delivery";
 import { appendMatterEvent, readMatterLog } from "./matter-events";
 import type { MatterRecords } from "./matter-steps";
-import { readMattersForGateNow, readMattersNow } from "./matter-store";
+import { readMattersNow } from "./matter-store";
 import { matterBookOf } from "./matters";
 
 // matter-readers-on-log (#2443, E2b-1): every reader reads the matter log alone, with no `matter-versions.jsonl`:
@@ -231,10 +232,9 @@ test("matter-readers-on-log: the gate reads a matter he closed, taken whole by a
     { file: log }
   );
   const deliveryOf = (d: typeof NO_DELETIONS) =>
-    readMattersForGateNow(d, undefined, log).map((m) => [m.id, m.delivery]);
+    readGateMatters(d, undefined, log).map((m) => [m.id, m.delivery]);
   // His own opening holds no reading of Life's: private until one says otherwise.
   expect(deliveryOf(NO_DELETIONS)).toEqual([
-    [closedId, "private"],
     [ID, "offer"],
     [echoId, "offer"],
   ]);

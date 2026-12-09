@@ -1,6 +1,6 @@
 import type { DecisionGroup } from "../../core/names";
 import { LIFE_ASKER } from "../../core/names";
-import type { Matter } from "../../records/matter-version";
+import type { MatterNow } from "../../records/matter-event";
 import type { InferredPerson } from "../../records/observation";
 import type { AtOrganization } from "../at-organization";
 import type { AgentHold } from "../matters/held-matters";
@@ -68,8 +68,8 @@ export interface DecisionInputs {
   fixing?: ReadonlyMap<string, BeingFixed>;
   /** Every registered agent's anchors as facts (host's `heldByAgents`), for the hold rule (`isHeldOf`); null while the desk is off or unreadable: then no new matter is offered. */
   heldByAgents: readonly AgentHold[] | null;
-  /** Held (`probably_done`) matters: those the observer asks him about (`endingAskedAt`) surface as `"ending"` checks until confirmed or rejected. */
-  heldMatter?: readonly Matter[];
+  /** Closing matters with a closing ref surface as ending checks until confirmed or rejected. */
+  heldMatter?: readonly MatterNow[];
   /** Whether the hand-out takes a matter (by its id): the desk is on and it is one of his (`isOneOfHis`); it then gets no Start. */
   isForHandOut: (matter: string) => boolean;
   /** Whether he holds a matter (by its id, `ownerHeldIdsOf`): not offered until his hand-back, as the hand-out. */
