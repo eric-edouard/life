@@ -358,3 +358,21 @@ private func header(_ seen: Seen, _ name: String) -> String? {
             as? [String: String])
     #expect(notify == ["source": "line", "notify": "quiet"])
 }
+
+/// Regression case `messaging-phone-speed`: invalidating chat files actually evicts a stored response.
+@Test func clearingChatFilesEvictsCachedResponses() throws {
+    let host = newHost()
+    let mcp = client(host: host) { _ in .json("{}") }
+    let url = try #require(URL(string: "https://\(host)/chat-files/token?form=full"))
+    let request = URLRequest(url: url)
+    let response = try #require(
+        HTTPURLResponse(
+            url: url, statusCode: 200, httpVersion: nil, headerFields: ["Cache-Control": "private, max-age=600"]))
+    mcp.fileCache.storeCachedResponse(
+        CachedURLResponse(response: response, data: Data("photo".utf8), storagePolicy: .allowedInMemoryOnly),
+        for: request)
+    #expect(mcp.fileCache.cachedResponse(for: request) != nil)
+    mcp.clearChatFileCache()
+    #expect(mcp.fileCache.cachedResponse(for: request) == nil)
+    #expect(mcp.fileCache.diskCapacity == 0)
+}

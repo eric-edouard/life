@@ -61,6 +61,7 @@ public final class ChatPageStore {
     public private(set) var isOpen = false
     /// Each open's number: an answer to an earlier open applies nothing.
     private var opening = 0
+    private var seeded: ChatPage?
     /// What this open was asked around (nil: the newest): the "Unread" divider waits for the newest, and an open that
     /// found Life out of reach is asked again around it.
     private var around: MessageRef?
@@ -191,6 +192,35 @@ public final class ChatPageStore {
         let mine = opening
         (isOpen, showsHidden, around, onScreen, mineAtOpen, marked) = (true, false, message, [], [:], nil)
         advancedThrough = nil  // each open reads the chat again: he may have marked it unread since
+        if let row = list.rows.first(where: { $0.target == target }), seeded?.messages.first?.id != row.last.id {
+            seeded = nil
+        }
+        async let suggestionsRead: Void = readSuggestions(for: mine)
+        await openPage(around: message, opening: mine)
+        await suggestionsRead
+    }
+
+    /// A prefetched newest page stays in memory only, and never marks a chat read.
+    func seed(_ page: ChatPage) {
+        guard !isOpen else { return }
+        seeded = page
+        read.apply(.succeeded(page, reads.now()))
+        pages = [(page.messages.reversed(), page.earlier)]
+    }
+
+    func needsPrefetch(newest: MessageRef) -> Bool {
+        guard !isOpen else { return false }
+        if seeded?.messages.first?.id == newest { return false }
+        seeded = nil
+        return true
+    }
+
+    private func openPage(around message: MessageRef?, opening mine: Int) async {
+        if message == nil, let seeded {
+            self.seeded = nil
+            await showOpened(seeded, asked: reads.now())
+            return
+        }
         read.apply(.started)
         guard
             let (answer, asked) = await reads.answer(
@@ -200,6 +230,10 @@ public final class ChatPageStore {
                 }), mine == opening
         else { return }
         guard let page = parsed(answer) else { return }
+        await showOpened(page, asked: asked)
+    }
+
+    private func showOpened(_ page: ChatPage, asked: Date) async {
         read.apply(.succeeded(page, asked))
         if let person = page.chat.personNotify { await list.settlePick(.person(person.person), read: person.notify) }
         pages = [(page.messages.reversed(), page.earlier)]
@@ -211,12 +245,11 @@ public final class ChatPageStore {
             mineAtOpen[chat] = mine
         }
         await advanceIfDue()
-        await readSuggestions()
     }
 
-    private func readSuggestions() async {
+    private func readSuggestions(for askedOpening: Int? = nil) async {
         guard case .chat(let chat) = target else { return }
-        let mine = opening
+        let mine = askedOpening ?? opening
         let read = try? await api.readQuickSuggestions(chat: chat)
         guard mine == opening, isOpen else { return }
         suggestions = read.flatMap { try? JSONDecoder.wire.decode(QuickSuggestions.self, from: Data($0.utf8)) }
@@ -300,13 +333,12 @@ public final class ChatPageStore {
         }
         let was = advancedThrough
         advancedThrough = newest.id
-        guard await list.readOnOpen(target, through: readThrough()) else {
+        guard await list.readOnOpen(target, through: readThrough(), receipts: receipts()) else {
             if advancedThrough == newest.id { advancedThrough = was }
             window?.cancel()
             window = nil
             return
         }
-        await list.sendReceipts(receipts())
     }
 
     /// Each chat's read receipt per advance (§10.4): a merged page's members' on their own newest from someone else,
@@ -343,8 +375,14 @@ public final class ChatPageStore {
     /// any other fact but typing (drawn from the list's) reads what came after the newest held, and the newest page
     /// again so edits, deletions and reactions show. Nothing while closed.
     func apply(_ facts: [ChatChanged]) async {
-        guard isOpen else { return }
         let chats = Set(chats)
+        if facts.contains(where: { fact in
+            (fact.changes.contains(.reread) || fact.chat.map(chats.contains) == true)
+                && fact.changes.contains { ![.typing, .receipt, .networkReach].contains($0) }
+        }) {
+            seeded = nil
+        }
+        guard isOpen else { return }
         var reads = false
         var drafts = false
         for fact in facts where fact.changes.contains(.reread) || fact.chat.map(chats.contains) == true {
@@ -419,7 +457,7 @@ public final class ChatPageStore {
     /// How his newest mark tap here went, under Messaging's list's `markRuns`.
     public var markRun: ActionState<ActionProof>? { list.markRuns[.row(target)] }
 
-    /// His tap of `mark` on this chat (its info sheet): one `change_chat_marks` naming every chat of the page, through
+    /// His tap of `mark` on this chat (its info sheet): each chat marked once, by its read act or the marks writer, through
     /// Messaging's list whether or not either list has loaded a row of it. The page and both lists' rows show it at
     /// once (archived, it leaves Messaging's list for the archived one) and go back if Life refuses. True once Life
     /// recorded it.
@@ -428,7 +466,7 @@ public final class ChatPageStore {
         guard let was = marks else { return false }
         let through = readThrough()
         let chats = through.isEmpty ? self.chats.map { ChatMarksChange.Chat($0) } : through
-        return await list.mark(target, chats: chats, shown: was, mark) { shown in
+        return await list.mark(target, chats: chats, shown: was, mark, receipts: receipts()) { shown in
             let before = (marked, archived.marked[target])
             (marked, archived.marked[target]) = (shown, shown)
             archived.settle()
@@ -442,6 +480,7 @@ public final class ChatPageStore {
     /// Nothing of this page stays (a pairing change).
     func empty() {
         close()
+        seeded = nil
         (pages, later, read, mineAtOpen, advancedThrough, theirs, delivered, marked, suggestions) = (
             [], nil, ReadState(), [:], nil, [:], [:], nil, nil
         )

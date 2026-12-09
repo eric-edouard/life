@@ -1,7 +1,7 @@
 import Foundation
 
-/// A chat mark tap (glossary): what he taps on a chat row (§10.2), one `change_chat_marks`. Life-only, never the
-/// network's, so a network down or signed out still takes it.
+/// A chat mark tap (glossary): what he taps on a chat row (§10.2). Marks are Life-only; Read uses its receipt act
+/// where allowed, which also records the read in Life, else the same mark writer.
 public enum ChatMarkTap: Sendable, Hashable {
     case pin, unpin
     case mute(Mute), unmute
@@ -111,9 +111,9 @@ extension ChatRow.Member {
     }
 }
 
-/// His marks, one write path: every tap is one `change_chat_marks` naming every chat of its row (a merged row's members
-/// in one call, never its person, never a call per member), run in `LifeActions` under `markRuns` with its
-/// `ActionState`. The row shows the mark at once and goes back if Life refuses; out of reach, nothing is called.
+/// His marks use one `change_chat_marks` for the row's chats; Read uses each enabled receipt act instead of marking
+/// that chat twice. `LifeActions` under `markRuns` records the tap. The row shows it at once and goes back if Life
+/// refuses; out of reach, nothing is called.
 extension ChatListStore {
     /// A row's Life-only marks as shown: his newest tap's until Life's next read lands.
     public func marks(of row: ChatRow) -> ChatMarks { marked[row.target] ?? row.marks }
@@ -129,18 +129,27 @@ extension ChatListStore {
             isActable: !isOutOfReach())
     }
 
-    /// His tap of `mark` on `row`: true once Life recorded it. A Read (the swipe, "Mark read") then sends the row's
-    /// read receipts (§10.4).
+    /// His tap of `mark` on `row`: true once Life recorded it, including its Read receipts where enabled (§10.4).
     @discardableResult
     public func mark(_ row: ChatRow, _ mark: ChatMarkTap) async -> Bool {
-        let isDone = await self.mark(row.target, chats: row.chats, shown: marks(of: row), mark)
-        if isDone, mark == .read { await sendReceipts(row.receipts) }
-        return isDone
+        await self.mark(row.target, chats: row.chats, shown: marks(of: row), mark, receipts: row.receipts)
     }
 
-    /// His read receipts, each one quiet `act_in_chat`: a failure silent, never undoing the read in Life (§10.4).
-    func sendReceipts(_ acts: [ChatAct]) async {
-        for act in acts { _ = try? await api.actInChat(act) }
+    /// Each chat is marked once: its read act already records Life's read point; only the others need a mark write.
+    private func recordRead(through chats: [ChatMarksChange.Chat], receipts: [ChatAct]) async throws -> String {
+        let receipted = Set(receipts.map(\.chat))
+        let remaining = chats.filter { !receipted.contains($0.chat) }
+        return try await withThrowingTaskGroup(of: String.self) { group in
+            for act in receipts { group.addTask { [api] in try await api.actInChat(act) } }
+            if !remaining.isEmpty {
+                group.addTask { [api] in
+                    try await api.changeChatMarks(ChatMarksChange(.chats(remaining), markedUnread: false))
+                }
+            }
+            var text = "{}"
+            for try await answer in group { text = answer }
+            return text
+        }
     }
 
     /// His tap of `mark` on `target`'s `chats` (newest first, each through its newest), whose marks he sees as `was`:
@@ -148,6 +157,7 @@ extension ChatListStore {
     /// once Life recorded it.
     func mark(
         _ target: ChatPageTarget, chats: [ChatMarksChange.Chat], shown was: ChatMarks, _ mark: ChatMarkTap,
+        receipts: [ChatAct] = [],
         alsoShow: (ChatMarks) -> (() -> Void) = { _ in {} }
     ) async -> Bool {
         guard !chats.isEmpty else { return false }
@@ -169,14 +179,14 @@ extension ChatListStore {
         case .unread:
             (change.markedUnread, shown.markedUnread) = (true, true)
         case .read:
-            change.scope = .chats(chats)
-            (change.markedUnread, shown.markedUnread) = (false, false)
+            shown.markedUnread = false
             readNow = Set(chats.map(\.chat)).filter { !isReadHere($0) }
         case .notify(let notify):
             (change.notify, shown.notify) = (notify.map { .set($0) } ?? .clear, notify)
         }
         let picked: ChatNotify?? = if case .notify(let notify) = mark { .some(notify) } else { nil }
-        let call: @Sendable () async throws -> String = { [api, change] in
+        let call: @Sendable () async throws -> String = { [self, api, change] in
+            if mark == .read { return try await recordRead(through: chats, receipts: receipts) }
             let text = try await api.changeChatMarks(change)
             if let picked { try Self.confirm(text, notify: picked) }
             return text
@@ -201,7 +211,11 @@ extension ChatListStore {
     @discardableResult
     public func hide(_ message: ChatMessage, isHidden: Bool = true) async -> Bool {
         var change = ChatMarksChange(.chats([ChatMarksChange.Chat(message.chat)]))
-        if isHidden { change.hide = [message.id] } else { change.unhide = [message.id] }
+        if isHidden {
+            cache?.clear(); api.clearChatFileCache(); change.hide = [message.id]
+        } else {
+            change.unhide = [message.id]
+        }
         return await write(.message(message.id), change) { {} }
     }
 
@@ -210,7 +224,9 @@ extension ChatListStore {
     /// so the row goes back as it was. Out of reach nothing is called and false is returned: the page asks again once reach returns,
     /// if its newest is still on screen.
     @discardableResult
-    public func readOnOpen(_ target: ChatPageTarget, through chats: [ChatMarksChange.Chat]) async -> Bool {
+    public func readOnOpen(_ target: ChatPageTarget, through chats: [ChatMarksChange.Chat], receipts: [ChatAct] = [])
+        async -> Bool
+    {
         guard !chats.isEmpty, !isOutOfReach() else { return false }
         let readNow = Set(chats.map(\.chat)).filter { !isReadHere($0) }
         let was = marked[target]
@@ -220,12 +236,12 @@ extension ChatListStore {
             shown.markedUnread = false
             marked[target] = shown
         }
-        guard (try? await api.changeChatMarks(ChatMarksChange(.chats(chats), markedUnread: false))) != nil else {
+        guard (try? await recordRead(through: chats, receipts: receipts)) != nil else {
             marked[target] = was
             unreadHere(readNow)
             return false
         }
-        await refresh()
+        if !isPolling() { await refresh(isAfterChange: true) }
         return true
     }
 
@@ -364,7 +380,7 @@ extension ChatListStore {
             undo()
             return false
         }
-        await refresh()
+        await refresh(isAfterChange: true)
         return true
     }
 }

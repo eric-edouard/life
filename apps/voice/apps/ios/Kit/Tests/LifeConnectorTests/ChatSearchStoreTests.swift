@@ -127,3 +127,38 @@ import Testing
     try await until { !search.hits.isEmpty }
     #expect(life.searches.withLock { $0.map(\.q) } == ["dinner", "dinner"])
 }
+
+/// Regression case `messaging-phone-speed`: names are available before the 150 ms server debounce.
+@Test @MainActor func localNamesShowBeforeTheSearchIsSent() async throws {
+    let life = FakeLife()
+    let clock = FakeClock()
+    life.listed = { _ in try listText(["orchard"]) }
+    let store = messaging(life, clock: clock)
+    await store.list.refresh()
+    store.search.type("orch")
+    #expect(store.search.chats.map(\.name) == ["Chat orchard"])
+    #expect(store.search.read.value == nil)
+    #expect(life.searches.withLock { $0.isEmpty })
+    for q in ["a", "ab", "abc"] { store.search.type(q) }
+    try await until { clock.held.waiting == 1 }
+    #expect(clock.slept.withLock { $0.last } == .milliseconds(150))
+    clock.advance()
+    try await until { !store.search.hits.isEmpty }
+    #expect(life.searches.withLock { $0.map(\.q) } == ["abc"])
+}
+
+/// Regression case `messaging-phone-speed`: a superseded request is cancelled, not merely hidden when it finishes.
+@Test @MainActor func typingCancelsThePreviousSearchRequest() async throws {
+    let life = FakeLife()
+    let clock = FakeClock()
+    let held = Held<String>()
+    life.searched = { _, _ in try await held.wait() }
+    let search = messaging(life, clock: clock).search
+    search.type("a")
+    try await until { clock.held.waiting == 1 }
+    clock.advance()
+    try await until { held.waiting == 1 }
+    search.type("ab")
+    try await until { held.waiting == 0 }
+    search.type("")
+}

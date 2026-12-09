@@ -370,11 +370,13 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     await chatPage.open()
     await showsNewest(chatPage)
     try await until { life.chatActs.withLock { $0.count } == 1 }
+    #expect(life.markChanges.withLock { $0.isEmpty })
     #expect(life.chatActs.withLock { $0 } == [ChatAct(chat: ben, act: .read, message: msg(2))])
 
     await store.list.refresh()
     let row = try #require(store.list.rows.first)
     #expect(await store.list.mark(row, .read))
+    #expect(life.markChanges.withLock { $0.isEmpty })
     #expect(
         life.chatActs.withLock { $0.last }
             == ChatAct(chat: ben, act: .read, message: try #require(row.lastIncoming?.id)))
@@ -395,6 +397,25 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     await showsNewest(merged)
     try await until { life.chatActs.withLock { $0.count } == 1 }
     #expect(life.chatActs.withLock { $0 } == [ChatAct(chat: ben, act: .read, message: msg(3))])
+    let member = try #require(merged.read.value?.chat.merged?.first { $0.ref == telegram })
+    #expect(
+        life.markChanges.withLock { $0 } == [
+            ChatMarksChange(.chats([.init(telegram, readInLifeThrough: member.last.id)]), markedUnread: false)
+        ])
+}
+
+/// Regression case `messaging-phone-speed`: opening with receipts uses only the server's read act.
+@Test @MainActor func openingWithReceiptsSendsOneReadRequest() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try pageText([1, 2], receipts: true) }
+    let store = quietMessaging(life)
+    store.follow(isActive: true, tab: .messaging)
+    defer { store.follow(isActive: false, tab: .messaging) }
+    let page = store.page(.chat(ben))
+    await page.open()
+    await showsNewest(page)
+    #expect(life.chatActs.withLock { $0 } == [ChatAct(chat: ben, act: .read, message: msg(2))])
+    #expect(life.markChanges.withLock { $0.isEmpty })
 }
 
 // MARK: The held poll's facts
@@ -627,4 +648,69 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.marks?.pinned == 1)
     held.give(.success(try wireText("life/change_chat_marks.json")))
     #expect(await pin.value)
+}
+
+/// Regression case `messaging-phone-speed`: prefetch is memory only and sends no marks or receipts.
+@Test @MainActor func prefetchSeedsNewestWithoutReadingIt() async throws {
+    let life = FakeLife()
+    let text = try pageText([1, 2, 3], readMine: 1)
+    let newest = msg(3).description
+    life.listed = { _ in
+        try edited("read_chat_list") { list in
+            var rows = try #require(list["chats"] as? [[String: Any]])
+            var last = try #require(rows[0]["last"] as? [String: Any])
+            last["id"] = newest
+            rows[0]["last"] = last
+            list["chats"] = [rows[0]]
+        }
+    }
+    life.paged = { _ in text }
+    let store = MessagingStore(api: life, generation: PairingGeneration())
+    await store.list.refresh()
+    let page = store.page(.chat(ben))
+    try await until { page.messages.count == 3 }
+    #expect(!page.isOpen)
+    #expect(life.markChanges.withLock { $0.isEmpty })
+    let count = life.pageAsks.withLock { $0.count }
+    #expect(life.pageAsks.withLock { $0.first?.limit } == 20)
+    #expect(life.chatActs.withLock { $0.isEmpty })
+    await page.open()
+    #expect(life.pageAsks.withLock { $0.count } == count)
+    #expect(page.unreadDividers == [msg(2)])
+    #expect(life.markChanges.withLock { $0.isEmpty })
+}
+
+/// Regression case `messaging-phone-speed`: suggestions begin while the page request is still held.
+@Test @MainActor func openingReadsSuggestionsBesideThePage() async throws {
+    let life = FakeLife()
+    let held = Held<String>()
+    life.paged = { _ in try await held.wait() }
+    let page = messaging(life).page(.chat(ben))
+    let opened = Task { await page.open() }
+    try await until { held.waiting == 1 && page.suggestions != nil }
+    held.give(.success(try pageText([1])))
+    await opened.value
+}
+
+/// Regression case `messaging-phone-speed`: an edit to a closed prefetched page forces a fresh open read.
+@Test @MainActor func anEditInvalidatesAPrefetchedPage() async throws {
+    let life = FakeLife()
+    let page = messaging(life).page(.chat(ben))
+    page.seed(try ChatPage.parsed(pageText([1, 2])))
+    await page.apply(try fact(#""edit""#))
+    await page.open()
+    #expect(life.pageAsks.withLock { $0.count } == 1)
+}
+
+/// Regression case `messaging-phone-speed`: deletion facts and local hides flush every cached chat file response.
+@Test @MainActor func hidingAndEditingClearTheChatFileCache() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.apply(try fact(#""edit""#))
+    #expect(life.chatFileCacheClears.withLock { $0 } == 1)
+    await store.apply(try fact(#""marks""#))
+    #expect(life.chatFileCacheClears.withLock { $0 } == 2)
+    let message = try #require(try ChatPage.parsed(pageText([1])).messages.first)
+    #expect(await store.list.hide(message))
+    #expect(life.chatFileCacheClears.withLock { $0 } == 3)
 }

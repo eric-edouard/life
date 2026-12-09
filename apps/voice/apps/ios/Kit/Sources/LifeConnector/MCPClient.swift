@@ -14,6 +14,8 @@ public struct MCPClient: Sendable {
 
     private let session: LifeSession
     private let http: LifeHTTP
+    private let fileHTTP: LifeHTTP
+    let fileCache: URLCache
     /// Where this client's calls record what only it sees (`life.call.failed`): the app's `appEvent` in the app.
     private let events: @Sendable (String, [String: String]) -> Void
 
@@ -24,6 +26,9 @@ public struct MCPClient: Sendable {
         self.session = session
         self.events = events
         http = LifeHTTP(session: urlSession ?? MacLinkURLProtocol.makeURLSession())
+        let cache = URLCache(memoryCapacity: 64 * 1024 * 1024, diskCapacity: 0, directory: nil)
+        fileCache = cache
+        fileHTTP = LifeHTTP(session: urlSession ?? MacLinkURLProtocol.makeURLSession(cache: cache))
     }
 
     /// The tool's answer text (JSON, as the tool wrote it). `onProgress` gets each progress message of the stream. `answerKey`
@@ -138,6 +143,8 @@ public struct MCPClient: Sendable {
             body: nil, type: nil, timeout: 60)
     }
 
+    public func clearChatFileCache() { fileCache.removeAllCachedResponses() }
+
     /// One `POST /web-address/proof` (`WebAddressProof`): this install's proof, or nil to ask what to prove.
     func webAddressProof(_ proof: WebAddressProof.Proof?, at origin: URL? = nil, clientID: String? = nil)
         async throws -> WebAddressProof.Answer
@@ -167,7 +174,8 @@ public struct MCPClient: Sendable {
             request.timeoutInterval = timeout
             request.setValue("Bearer \(bearer)", forHTTPHeaderField: "authorization")
             if let type { request.setValue(type, forHTTPHeaderField: "content-type") }
-            let (data, answer) = try await http.data(for: request)
+            let transport = path.hasPrefix("chat-files/") ? fileHTTP : http
+            let (data, answer) = try await transport.data(for: request)
             switch answer.statusCode {
             case 401:
                 guard attempt == 0 else { throw MCPError.notPaired }

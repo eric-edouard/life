@@ -23,6 +23,7 @@ public final class LatestRead {
     func answer(
         _ slot: String, _ fetch: () async throws -> String
     ) async -> (Result<String, MCPError>, asked: Date)? {
+        guard !Task.isCancelled else { return nil }
         count += 1
         let mine = count
         asked[slot] = mine
@@ -30,7 +31,7 @@ public final class LatestRead {
         guard let answer = await generation.answer(fetch) else { return nil }
         let result = answer.mapError(MCPError.of)
         noteRead(result.map { _ in () }, began)
-        guard asked[slot] == mine else { return nil }
+        guard !Task.isCancelled, asked[slot] == mine else { return nil }
         return (result, began)
     }
 }

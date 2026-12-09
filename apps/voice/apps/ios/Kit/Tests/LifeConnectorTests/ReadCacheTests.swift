@@ -103,3 +103,68 @@ private struct BlockingRead: ParsedRead, Equatable {
     gate.signal()
     #expect(try await decoding.value == nil)
 }
+
+/// Regression case `messaging-phone-speed`: page one is encrypted, authenticated and bound to its pairing.
+@Test func encryptedChatListCacheRejectsOtherKeysAndTampering() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "chat-cache-\(UUID())")
+    let pairing = credentials(host: newHost()).endpoint
+    let secret = Data(repeating: 7, count: 32)
+    let cache = ReadCache(directory: directory, secret: secret, pairing: pairing)
+    defer { cache.clear() }
+    cache.store("private list text", key: "page-one", asked: epoch)
+    #expect(cache.load("page-one")?.text == "private list text")
+    let file = directory.appending(path: "page-one.json")
+    let bytes = try Data(contentsOf: file)
+    #expect(!String(decoding: bytes, as: UTF8.self).contains("private list text"))
+    #expect(try file.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    #expect(
+        ReadCache(directory: directory, secret: Data(repeating: 8, count: 32), pairing: pairing).load("page-one") == nil
+    )
+    var damaged = bytes
+    damaged[damaged.count - 1] ^= 1
+    try damaged.write(to: file)
+    #expect(cache.load("page-one") == nil)
+}
+
+/// Regression case `messaging-phone-speed`: a cold launch draws page one and validates its held version.
+@Test @MainActor func chatListLoadsEncryptedPageOneThenReadsIfNot() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "chat-cache-\(UUID())")
+    let cache = ReadCache(
+        directory: directory, secret: Data(repeating: 7, count: 32), pairing: credentials(host: newHost()).endpoint)
+    defer { cache.clear() }
+    let life = FakeLife()
+    life.listed = { _ in try listText(["orchard"], version: "cached-version") }
+    let first = MessagingStore(api: life, generation: PairingGeneration(), cache: cache)
+    first.list.didRead = {}
+    await first.list.refresh()
+    let second = MessagingStore(api: life, generation: PairingGeneration(), cache: cache)
+    second.list.didRead = {}
+    #expect(second.list.rows.map(\.name) == ["Chat orchard"])
+    #expect(second.list.read.phase == .unreachable)
+    await second.list.refresh()
+    #expect(life.listAsks.withLock { $0.last?.ifNot } == "cached-version")
+    second.startOver()
+    #expect(cache.load("chat-list-false-chat-") == nil)
+}
+
+/// Regression case `messaging-phone-speed`: invalidations and a local hide discard encrypted page one on disk.
+@Test @MainActor func deletionsAndHidesClearTheEncryptedListCache() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "invalidated-list-\(UUID())")
+    let cache = ReadCache(
+        directory: directory, secret: Data(repeating: 7, count: 32), pairing: credentials(host: newHost()).endpoint)
+    defer { cache.clear() }
+    let life = FakeLife()
+    life.listed = { _ in throw MCPError.unreachable }  // A failed reread must not resurrect the deleted preview.
+    let store = MessagingStore(api: life, generation: PairingGeneration(), cache: cache)
+    store.list.didRead = {}
+    for change in ["edit", "marks", "reread"] {
+        cache.store("private list text", key: "page-one")
+        #expect(cache.load("page-one") != nil)
+        await store.apply(try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":["\#(change)"],"chat":null}]"#))
+        #expect(cache.load("page-one") == nil)
+    }
+    cache.store("private list text", key: "page-one")
+    let page = try ChatPage.parsed(wireText("life/read_chat_page.json"))
+    #expect(await store.list.hide(try #require(page.messages.first)))
+    #expect(cache.load("page-one") == nil)
+}

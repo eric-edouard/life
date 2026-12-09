@@ -43,6 +43,7 @@ public final class MessagingStore {
     @ObservationIgnored private var pages: [ChatPageTarget: ChatPageStore] = [:]
     @ObservationIgnored private var chatSends: [ChatPageTarget: ChatSends] = [:]
     @ObservationIgnored private var poll: Task<Void, Never>?
+    @ObservationIgnored private var prefetch: Task<Void, Never>?
     @ObservationIgnored private var badge: Task<Void, Never>?
     /// Where the held poll goes on from; nil: from now.
     @ObservationIgnored private var cursor: String?
@@ -57,16 +58,42 @@ public final class MessagingStore {
     static let badgeEvery: Duration = .seconds(60)
 
     public init(
-        api: any LifeAPI, generation: PairingGeneration, rows: MessagingRows = .chat,
+        api: any LifeAPI, generation: PairingGeneration, rows: MessagingRows = .chat, cache: ReadCache? = nil,
         now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .autoupdatingCurrent,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         let reads = LatestRead(generation: generation, now: now)
         (self.api, self.reads, self.sleep, self.calendar, self.now) = (api, reads, sleep, calendar, now)
-        list = ChatListStore(isArchived: false, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep)
+        list = ChatListStore(
+            isArchived: false, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep, cache: cache)
         archived = ChatListStore(isArchived: true, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep)
         chatPictures = PictureCache(directory: nil, api: api)
         search = ChatSearchStore(list: list, api: api, reads: reads, sleep: sleep)
+        list.isPolling = { [weak self] in self?.poll != nil }
+        list.didRead = { [weak self] in self?.prefetchPages() }
+    }
+
+    /// The top six newest pages, read one at a time off the tap path; no read marks or receipts.
+    private func prefetchPages() {
+        prefetch?.cancel()
+        let rows = Array(list.rows.prefix(6)).filter { page($0.target).needsPrefetch(newest: $0.last.id) }
+        let pairing = reads.generation.current
+        prefetch = Task { [weak self] in
+            guard let self else { return }
+            for row in rows {
+                guard !Task.isCancelled, reads.generation.current == pairing else { return }
+                let page = page(row.target)
+                guard
+                    let (answer, _) = await reads.answer(
+                        "prefetch \(row.target)",
+                        { [api] in
+                            try await api.readChatPage(row.target, before: nil, after: nil, around: nil, limit: 20)
+                        }), !Task.isCancelled, reads.generation.current == pairing,
+                    case .success(let text) = answer, let value = try? ChatPage.parsed(text)
+                else { continue }
+                page.seed(value)
+            }
+        }
     }
 
     /// The chat page of `target`, the same one each time: open it with `open`, and `close` it when he leaves.
@@ -255,6 +282,13 @@ public final class MessagingStore {
         }
     }
 
+    /// Coming forward on Messaging with no live list held (a launch, including its stale cache): page one before the app's other reads (the
+    /// thread, the matters), which Life would otherwise answer first. It joins the tab's own read of it.
+    public func readListFirst(on tab: AppTab) async {
+        guard tab == .messaging, list.read.phase != .loaded else { return }
+        await list.refresh()
+    }
+
     /// His "Show chats by": both lists read again in that shape; an open chat page stays.
     public func show(by rows: MessagingRows) async {
         await list.show(by: rows)
@@ -264,7 +298,7 @@ public final class MessagingStore {
     /// A card's push came: the badge read again (Messaging, in front, is already live).
     public func cardPushed() async {
         guard front == (true, .life) else { return }
-        await list.refresh()
+        await list.refresh(isAfterChange: true)
     }
 
     /// A chat file's bytes in one form. Never noted in `LifeConnection`: a slow `playable` is not a sleeping Mac.
@@ -285,9 +319,14 @@ public final class MessagingStore {
     }
 
     /// Another pairing, or none: every list empties, and the loops start again under the new one.
-    public func startOver() {
+    public func startOver(cache: ReadCache? = nil) {
+        list.cache?.clear()
+        list.cache = cache
+        api.clearChatFileCache()
         poll?.cancel()
         badge?.cancel()
+        prefetch?.cancel()
+        prefetch = nil
         (poll, badge, cursor) = (nil, nil, nil)
         for store in [list, archived] {
             store.empty()
@@ -352,8 +391,15 @@ public final class MessagingStore {
     /// the list whole; any other fact (a receipt included: it carries his unread count) reads page one `ifNot`, once per
     /// batch.
     func apply(_ facts: [ChatChanged]) async {
+        if facts.contains(where: { $0.changes.contains { ![.typing, .receipt, .networkReach].contains($0) } }) {
+            prefetch?.cancel()
+        }
         var (readsList, isWhole) = (false, false)
         for fact in facts {
+            if !Set(fact.changes).isDisjoint(with: [.edit, .marks, .reread]) {
+                list.cache?.clear()
+                api.clearChatFileCache()
+            }
             if let chat = fact.chat, fact.changes.contains(.typing) {
                 list.noteTyping(fact.typing ?? [], in: chat)
             }
@@ -361,7 +407,7 @@ public final class MessagingStore {
             readsList = readsList || fact.changes.contains { $0 != .typing }
         }
         for page in pages.values { await page.apply(facts) }
-        if readsList { await list.refresh(isWhole: isWhole) }
+        if readsList { await list.refresh(isWhole: isWhole, isAfterChange: true) }
     }
 }
 

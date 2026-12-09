@@ -46,6 +46,12 @@ public struct LifeCredentials: Equatable, Sendable {
 /// Where the credentials are kept. The app's is the defaults and the Keychain (`LifeToken`); a test's is memory.
 public protocol TokenStore: Sendable {
     func load() -> LifeCredentials?
+    /// Drops a process-local copy after a 401 or another process refreshing the tokens.
+    func reload() -> LifeCredentials?
     func save(_ credentials: LifeCredentials)
     func clear()
+}
+
+extension TokenStore {
+    public func reload() -> LifeCredentials? { load() }
 }

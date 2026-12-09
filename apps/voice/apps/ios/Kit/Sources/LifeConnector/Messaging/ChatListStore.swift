@@ -45,9 +45,12 @@ public final class ChatListStore {
     public var rowsBy: MessagingRows { shape.rows }
     public var sources: [String]? { shape.sources }
 
+    @ObservationIgnored var cache: ReadCache?
     private var shape: Shape
     private var pages: [(rows: [ChatRow], earlier: String?)] = []
     private var cursorsAsked: Set<String> = []
+    /// Page one's read in flight, and the shape it reads.
+    @ObservationIgnored private var reading: (shape: Shape, task: Task<Void, Never>)?
     /// Chats read here since the last list read, their unread 0 until it lands.
     private var chatsReadHere: Set<ChatRef> = []
     private var typing: [ChatRef: (names: [String], stamp: Int)] = [:]
@@ -65,6 +68,8 @@ public final class ChatListStore {
     var signalled: [ChatMarkKey: Bool] = [:]
     /// Whether Life is out of reach now (`MessagingStore.isOutOfReach`): every mark asks it before any call.
     @ObservationIgnored var isOutOfReach: () -> Bool = { false }
+    @ObservationIgnored var isPolling: () -> Bool = { false }
+    @ObservationIgnored var didRead: () -> Void = {}
     @ObservationIgnored let api: any LifeAPI
     @ObservationIgnored let actions: LifeActions
     /// His calendar, in his zone: a week's mute ends at this hour 7 days on.
@@ -79,12 +84,19 @@ public final class ChatListStore {
 
     init(
         isArchived: Bool, rows: MessagingRows, api: any LifeAPI, reads: LatestRead, calendar: Calendar,
-        sleep: @escaping @Sendable (Duration) async throws -> Void
+        sleep: @escaping @Sendable (Duration) async throws -> Void, cache: ReadCache? = nil
     ) {
+        self.cache = cache
         shape = Shape(rows: rows)
         (self.isArchived, self.api, self.reads, self.calendar, self.sleep) = (isArchived, api, reads, calendar, sleep)
         actions = LifeActions(api: api, now: reads.now)
         markRuns = ActionRuns(now: reads.now)
+        if let held = cache?.load(cacheKey), let list = try? ChatList.parsed(held.text) {
+            read.apply(.succeeded(list, held.at))
+            read.apply(.failed(.unreachable))
+            pages = [(list.chats, list.earlier)]
+            settle()
+        }
     }
 
     /// The stores' clock: what a row's time and a mute's end are read against.
@@ -123,8 +135,23 @@ public final class ChatListStore {
 
     /// Page one, asked `ifNot` the version held: while nothing changed, the list stays as it is. `isWhole` (a `reread`
     /// fact): asked without it. Every later page is dropped when it lands, unless page one ends where it did.
-    public func refresh(isWhole: Bool = false) async {
-        let shape = shape
+    /// One read of a shape at a time: a refresh joins the one in flight, unless it follows a change (`isAfterChange`:
+    /// news, his mark, a card's push), which a read asked before it may miss, or is whole. The read runs in its own task,
+    /// so a caller going away (the badge loop on a tab switch) never cancels it.
+    public func refresh(isWhole: Bool = false, isAfterChange: Bool = false) async {
+        if !isWhole, !isAfterChange, let reading, reading.shape == shape { return await reading.task.value }
+        let (shape, pairing) = (shape, reads.generation.current)
+        let task = Task {
+            guard reads.generation.current == pairing else { return }
+            await readPageOne(shape: shape, isWhole: isWhole)
+        }
+        reading = (shape, task)
+        await task.value
+        if reading?.task == task { reading = nil }
+    }
+
+    private func readPageOne(shape: Shape, isWhole: Bool) async {
+        guard shape == self.shape else { return }
         let ifNot = isWhole ? nil : read.value?.version
         read.apply(.started)
         guard
@@ -141,12 +168,14 @@ public final class ChatListStore {
         case .success(let text):
             if let held = read.value, ifNot != nil, held.isUnchanged(by: text) {
                 read.apply(.succeeded(held, asked))
+                didRead()
                 return
             }
             guard let list = try? ChatList.parsed(text) else {
                 read.apply(.failed(.unreadable))
                 return
             }
+            cache?.store(text, key: cacheKey, asked: asked)
             read.apply(.succeeded(list, asked))
             // A later page holds the rows after its previous page's `earlier`: it stays only while page one ends
             // where it did. Else they and their cursors go, so the next page is asked again from the new end.
@@ -160,6 +189,7 @@ public final class ChatListStore {
             marked = marked.filter { markRuns[.row($0.key)]?.isRunning == true }
             await settleSettings(list)
             settle()
+            didRead()
         }
     }
 
@@ -235,7 +265,11 @@ public final class ChatListStore {
         (read, rows, pages, cursorsAsked, chatsReadHere, typing, isReadingEarlier, marked) = (
             ReadState(), [], [], [], [], [:], false, [:]
         )
-        (notified, signalled) = ([:], [:])
+        (notified, signalled, reading) = ([:], [:], nil)
+    }
+
+    private var cacheKey: String {
+        "chat-list-\(isArchived)-\(shape.rows.rawValue)-\((shape.sources ?? []).sorted().joined(separator: ","))"
     }
 
     private var slot: String { isArchived ? "archived chats" : "chats" }

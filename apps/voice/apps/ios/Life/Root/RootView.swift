@@ -194,6 +194,7 @@ struct RootView: View {
             guard scenePhase == .active else { return }
             dismissKeyboard()
             sync.becameActive()
+            if life.isPaired { await life.messaging.readListFirst(on: door.selectedTab) }
             await life.refreshOnForeground()
             await flushOnReconnect()
             await thread.keepWarm()
