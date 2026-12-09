@@ -65,8 +65,7 @@
     },
     {
       "includes": [
-        "apps/server/src/memory/units.test.ts",
-        "apps/voice/apps/server/src/speakers/recognize.test.ts"
+        "apps/server/src/memory/units.test.ts"
       ],
       "linter": {
         "rules": {
