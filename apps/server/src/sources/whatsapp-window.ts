@@ -22,15 +22,25 @@ export const hasPhoneCallsTable = (db: Database) =>
 // version there. Of a pair's versions, the latest with a text or a file, else the latest, ranked in one window (a
 // correlated subquery per row took 51 s over a row copied 13,059 times). A message is deleted when a placeholder shares
 // its chat, time and author (the archive's `deleted` view), joined here once from the placeholders of the chats touched.
-function windowSqlOf(db: Database, touched: string, chosen: string) {
+function windowSqlOf(
+  db: Database,
+  touched: string,
+  chosen: string,
+  touchedSql?: string
+) {
   const hasCalls = hasPhoneCallsTable(db);
-  return `with touched as materialized (select distinct chat, id from messages
-    where type not in (6, 14) and chat not like '%@newsletter' and chat not like '%@broadcast' and ${touched}),
-  gone as materialized (select distinct chat, at, fromMe from messages
-    where type = 14 and chat in (select chat from touched) and ${touched}),
+  return `with touched as materialized (${
+    touchedSql ??
+    `select distinct chat, id from messages
+    where type not in (6, 14) and chat not like '%@newsletter' and chat not like '%@broadcast' and ${touched}`
+  }),
+  gone as materialized (select distinct g.chat, g.at, g.fromMe
+    from touched t cross join messages m on m.chat = t.chat and m.id = t.id
+      cross join messages g on g.chat = m.chat and g.at = m.at and g.fromMe = m.fromMe
+    where g.type = 14),
   ranked as (select m.*, row_number() over (
       partition by m.chat, m.id order by (m.text <> '' or m.media <> '') desc, m.rowid desc) as n
-    from touched t join messages m on m.chat = t.chat and m.id = t.id
+    from touched t cross join messages m on m.chat = t.chat and m.id = t.id
     where m.type not in (6, 14))${
       hasCalls
         ? `,
@@ -53,6 +63,17 @@ function windowSqlOf(db: Database, touched: string, chosen: string) {
 /** The messages whose chosen version is at or after `?1`: the source's read, which `readArchived` bounds by `before`. */
 export const whatsappReadSqlOf = (db: Database) =>
   windowSqlOf(db, "at >= ?1", "m.at >= ?1");
+
+/** Exact stored chat/id pairs in `?1`, chosen with the same version and deletion rules as a page. */
+export const whatsappMessagesSqlOf = (db: Database) =>
+  windowSqlOf(
+    db,
+    "1",
+    "1",
+    `select distinct m.chat, m.id from json_each(?1) wanted cross join messages m
+    on m.chat = json_extract(wanted.value, '$.chat') and m.id = json_extract(wanted.value, '$.id')
+    where m.type not in (6, 14) and m.chat not like '%@newsletter' and m.chat not like '%@broadcast'`
+  );
 
 /** A page's cursor: a message's instant and id. */
 interface PageCursor {
@@ -104,11 +125,12 @@ export function readWhatsappPage(
   const page = db.query<WhatsappRow, (string | number | null)[]>(
     whatsappPageSqlOf(db, side)
   );
+  const farDefault = side.direction === "before" ? "" : "\uffff";
   const combined = keys.flatMap((key) => {
     for (let reach = 3 * limit; ; reach *= 2) {
       const far = probe.get(key, side.cursor?.at ?? null, reach - 1)?.at;
       const rows = page.all(
-        far ?? (isBefore ? "" : "\uffff"),
+        far ?? farDefault,
         key,
         side.cursor?.at ?? null,
         side.cursor?.id ?? null,
@@ -121,7 +143,8 @@ export function readWhatsappPage(
   });
   return combined
     .sort((a, b) => {
-      const order = a.at.localeCompare(b.at) || a.id.localeCompare(b.id);
+      const order =
+        a.at.localeCompare(b.at) || String(a.id).localeCompare(String(b.id));
       return isBefore ? -order : order;
     })
     .slice(0, limit);

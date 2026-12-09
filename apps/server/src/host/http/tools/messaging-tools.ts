@@ -11,13 +11,14 @@ import {
   isChatMessageCut,
 } from "../../../memory/chat-deletions";
 import {
+  ChatSearchCursor,
   chatsNamedOf,
   searchChatIndex,
 } from "../../../memory/chat-search-index";
 import { messageRefOf } from "../../../memory/deletions";
 import { chatRefOf, parseRef } from "../../../memory/refs";
 import { ChatMarksChange } from "../../../records/chat-mark";
-import { ChatCursor, voiceNoteOf } from "../../../records/chat-message";
+import { voiceNoteOf } from "../../../records/chat-message";
 import { idPartsOf } from "../../../sources/chat-reads";
 import { readChatVoiceNoteWords } from "../../../sources/chat-voice-notes";
 import { actInChatByHisWord, ChatAct } from "../../chat-acts";
@@ -27,7 +28,11 @@ import {
   chatReadDepsNow,
 } from "../../chat-fold";
 import { takeChatLease } from "../../chat-leases";
-import { chatListReader, chatRowsOf } from "../../chat-list";
+import {
+  chatListReader,
+  chatPictureOf,
+  chatSearchHeadsOf,
+} from "../../chat-list";
 import {
   changeChatMarks,
   chatOf,
@@ -174,6 +179,9 @@ export function messagingToolsOf(
   )
 ) {
   const readPage = chatPageReader(readFold);
+  let searchHeads:
+    | { stamp: string; rows: ReturnType<typeof chatSearchHeadsOf> }
+    | undefined;
   const isOffered = () => deps.sources().length > 0;
   const messagingOf = (source: string) =>
     deps.sources().find((s) => s.name === source)?.messaging;
@@ -381,16 +389,20 @@ export function messagingToolsOf(
       run: async ({ before, chat, limit, q, sources }) => {
         const fold = await readFold();
         const isAsked = (s: string) => !sources || sources.includes(s);
+        if (searchHeads?.stamp !== fold.stamp) {
+          searchHeads = { rows: chatSearchHeadsOf(fold), stamp: fold.stamp };
+        }
         const rows = new Map(
-          chatRowsOf(fold, false).flatMap((r) =>
+          searchHeads.rows.flatMap((r) =>
             r.ref && isAsked(r.source) ? [[r.ref, r] as const] : []
           )
         );
         const headOf = (ref: string, source: string, name: string) => {
           const row = rows.get(ref);
+          const entry = fold.entries.get(ref);
           return {
             name: row?.name ?? name,
-            picture: row?.picture ?? null,
+            picture: entry ? chatPictureOf(entry, fold) : null,
             ref,
             source,
           };
@@ -400,7 +412,7 @@ export function messagingToolsOf(
           fold.sources.filter((s) => isAsked(s.name)),
           fold.deletions,
           {
-            ...(before ? { before: decode(before, ChatCursor) } : {}),
+            ...(before ? { before: decode(before, ChatSearchCursor) } : {}),
             ...(chat ? { chat: chatOf(chat) } : {}),
           },
           limit ?? SEARCH_MAX

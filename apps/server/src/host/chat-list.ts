@@ -389,6 +389,15 @@ export function chatRowsOf(fold: ChatFoldNow, merged: boolean) {
   return rows;
 }
 
+/** Search's chat names, kept rows reused but pictures read only for the hits it shows. */
+export const chatSearchHeadsOf = (fold: ChatFoldNow) =>
+  [...fold.entries.values()].flatMap((entry) => {
+    const row = rowOfEntry(fold, entry);
+    return row
+      ? [{ name: row.name, ref: entry.ref, source: entry.source }]
+      : [];
+  });
+
 /** A row's place in the list: pinned first in pin order, then newest first, then by ref. */
 type RowKey = [number, number, string];
 const keyOf = (r: ChatRow): RowKey => [

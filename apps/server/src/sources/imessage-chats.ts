@@ -433,7 +433,7 @@ function readChatList(
   path: string,
   since: Date,
   before: Date | undefined,
-  { chats: named = [], only = false }: { chats?: string[]; only?: true } = {}
+  { chats: named = [], only }: { chats?: string[]; only?: true } = {}
 ) {
   return withReadOnlyDb(
     path,
@@ -697,6 +697,34 @@ export function imessageMessaging({
       ),
     inPlace: () => readInPlace(path, now()),
     inPlaceFiles: [path, `${path}-wal`],
+    messagesById: (wanted) =>
+      withReadOnlyDb(
+        path,
+        (db) => {
+          const rows = db
+            .query<Row & { chat: string }, [string]>(
+              `select ${COLUMNS}, c.chat_identifier as chat from json_each(?) wanted
+          cross join message m on m.guid = json_extract(wanted.value, '$.id')
+          join chat_message_join j on j.message_id = m.ROWID join chat c on c.ROWID = j.chat_id
+          left join handle h on h.ROWID = m.handle_id
+          where c.chat_identifier = json_extract(wanted.value, '$.chat')
+            and m.item_type = 0 and m.associated_message_type = 0`
+            )
+            .all(
+              JSON.stringify(
+                wanted.map((r) => ({ chat: r.chat, id: guidOf(r.id) }))
+              )
+            );
+          const reactions = reactionsOf(
+            db,
+            rows.map((r) => r.guid)
+          );
+          return rows.map((r) =>
+            messageOf(r.chat, r, reactions.get(r.guid) ?? [])
+          );
+        },
+        []
+      ),
     page: (chat, at, limit) => readPage(path, chat, at, limit),
     readChatKeyOf: () => (key) => key,
     readThrough: (chats) => readThroughOf(path, chats),

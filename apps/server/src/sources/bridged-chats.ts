@@ -483,7 +483,7 @@ function readChatList(
   ctx: Ctx,
   since: Date,
   before: Date | undefined,
-  { chats: named = [], only = false }: { chats?: string[]; only?: true } = {}
+  { chats: named = [], only }: { chats?: string[]; only?: true } = {}
 ) {
   return withArchive(
     ctx,
@@ -727,6 +727,25 @@ export function bridgedMessaging(
         {}
       ),
     fileOf: (chat, id, part) => readFile(ctx, chat, id, part),
+    messagesById: (wanted) =>
+      withArchive(
+        ctx,
+        (db) => {
+          const history = asReadOf(readHomeserverRooms(synapse));
+          const pairs = JSON.stringify(
+            wanted.map((r) => ({ chat: r.chat, id: streamOf(ctx, r.id) }))
+          );
+          const rows = db
+            .query<MessageRow, [string]>(
+              `${VISIBLE} and (m.chat, m.id) in (select json_extract(value, '$.chat'), json_extract(value, '$.id') from json_each(?1)) and ${history}`
+            )
+            .all(pairs);
+          return [...Map.groupBy(rows, (r) => r.chat)].flatMap(
+            ([chat, group]) => messagesOf(ctx, db, history, chat, group)
+          );
+        },
+        []
+      ),
     page: (chat, at, limit) =>
       withArchive(
         ctx,

@@ -811,6 +811,8 @@ person's read, and an episode's fetch, open only those day files (`readEpisodesW
 `memory/person-episodes.ts`). Delete it (with its
 `-wal` and `-shm` files) any time. Agents read it, and the pages, through `bun life memory search|fetch|day|person|area|topics|decisions|chats|places` (read-only).
 
+Messaging search (`derived/chat-search.sqlite`, user_version 2) holds each message's source, chat, id, instant, from_me and sender_name, with Unicode prefix and Thai trigram FTS tables. Time-ordered rowids use millisecond buckets with ties. It is rebuildable: an old schema answers no hits until chat-sync rebuilds it. Every shown hit is checked against its source in a batched read, and deletions apply before it is returned.
+
 ## The archive's chat rows (not in memory/)
 
 Beside each chat archive's `messages` (`archive/<source>.sqlite`), appended by the archive process only, read only by

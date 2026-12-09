@@ -232,6 +232,8 @@ export interface MessagingReads {
   inPlace?: () => Map<string, string>;
   /** The store files whose change means `inPlace` may have moved, read by stat (the apps hold them open). */
   inPlaceFiles?: string[];
+  /** Exact messages read together for search's source re-check, under their canonical chat keys. */
+  messagesById?: (messages: { chat: string; id: string }[]) => ChatMessage[];
   /**
    * One chat's messages newest first: strictly before or after an `(at, id)` cursor, the newest without one, or centred
    * on the message `around` (a read id).

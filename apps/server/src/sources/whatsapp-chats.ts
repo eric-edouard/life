@@ -50,6 +50,7 @@ import {
   hasPhoneCallsTable,
   readWhatsappPage,
   type WhatsappRow,
+  whatsappMessagesSqlOf,
 } from "./whatsapp-window";
 
 // WhatsApp's chats as Messaging reads them (glossary "messaging reads"): pages from the archive's copy through the
@@ -276,7 +277,7 @@ function readChatList(
   ctx: Ctx,
   since: Date,
   before: Date | undefined,
-  { chats: named = [], only = false }: { chats?: string[]; only?: true } = {}
+  { chats: named = [], only }: { chats?: string[]; only?: true } = {}
 ) {
   return withArchive(
     ctx,
@@ -600,6 +601,34 @@ export function whatsappMessaging({
     fileOf: (_chat, id, part) => readFile(ctx, id, part),
     inPlace: () => readInPlace(ctx, now()),
     inPlaceFiles: [store, `${store}-wal`],
+    messagesById: (wanted) =>
+      withArchive(
+        ctx,
+        (db) => {
+          const sender = senderOf(
+            readWhatsappLidPhones(ctx.bridges, ctx.whatsapp)
+          );
+          const canonical = new Map(wanted.map((r) => [r.id, r.chat]));
+          const pairs = wanted.flatMap((r) => {
+            const parts = idPartsOf("whatsapp", r.id);
+            return parts ? [{ chat: parts.chat, id: parts.key }] : [];
+          });
+          return db
+            .query<WhatsappRow, [string]>(whatsappMessagesSqlOf(db))
+            .all(JSON.stringify(pairs))
+            .map((r) =>
+              messageOf(
+                ctx,
+                db,
+                canonical.get(archivedMessageId("whatsapp", r.chat, r.id)) ??
+                  r.chat,
+                sender,
+                r
+              )
+            );
+        },
+        []
+      ),
     page: (chat, at, limit) => readPage(ctx, chat, at, limit),
     readChatKeyOf: () => {
       const lids = readWhatsappLidPhones(ctx.bridges, ctx.whatsapp);
