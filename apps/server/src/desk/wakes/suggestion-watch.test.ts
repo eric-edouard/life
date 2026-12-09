@@ -18,7 +18,7 @@ import {
 import { probeOf, type SuggestionChat } from "../../host/quick-suggestions";
 import { isWakeFor } from "../../host/suggestion-sync";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
-import { MATTER_INDEX } from "../../memory/matters/matter-index";
+import { MATTER_INDEX } from "../../memory/matters/matter-index-store";
 import { MATTER_LOG } from "../../memory/memory-files";
 import { readPeople } from "../../memory/who";
 import type { Matter } from "../../records/matter-version";

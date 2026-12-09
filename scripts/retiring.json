@@ -20,7 +20,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 226
+    "max": 225
   },
   {
     "args": ["\\b(isOpen|isWatched)\\(", "apps/server/src", "scripts"],
@@ -34,7 +34,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 147
+    "max": 132
   },
   {
     "args": ["\\b(type|interface) Matter\\b", "apps/server/src", "scripts"],
@@ -100,19 +100,19 @@
       "apps/server/src"
     ],
     "issue": 2881,
-    "max": 239
+    "max": 234
   },
   {
     "args": [
       "\\b(projectMatterLog|readMatterLog|foldMatterEvents|projectMatterEvents|emptyMatterFold)\\(",
       "apps/server/src",
-      ":!**/memory/matters/matter-index.ts",
+      ":!**/memory/matters/matter-index-store.ts",
       ":!**/memory/matters/matter-events.ts",
       ":!**/desk/store/store-step.ts",
       ":!*.test.ts"
     ],
     "issue": 2881,
-    "max": 9
+    "max": 6
   },
   {
     "args": [

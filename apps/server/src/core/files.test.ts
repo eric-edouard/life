@@ -411,4 +411,3 @@ test("a value kept over a store is read again after a commit that reaches its wr
   expect(reads).toBe(2);
   w.close();
 });
-

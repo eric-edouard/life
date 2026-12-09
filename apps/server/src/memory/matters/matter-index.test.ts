@@ -30,7 +30,6 @@ afterEach(() => {
     rmSync(d, { force: true, recursive: true });
   }
 });
-
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), "life-matter-index-"));
   dirs.push(dir);
@@ -124,11 +123,9 @@ function setup() {
     storedRow,
   };
 }
-
 const A = "matter_00000000001a";
 const B = "matter_00000000001b";
 const C = "matter_00000000001c";
-
 test("matter-index-incremental: a read folds only the lines appended since, and reads as the whole log does", () => {
   const s = setup();
   s.open(A);
@@ -148,7 +145,6 @@ test("matter-index-incremental: a read folds only the lines appended since, and 
   ]);
   expect(s.storedMeta().end_offset).toBeGreaterThan(firstEnd);
 });
-
 test("matter-index-open-only: closed matters stay indexed by status; a reopen folds incrementally", () => {
   const s = setup();
   s.open(A);
@@ -173,11 +169,9 @@ test("matter-index-open-only: closed matters stay indexed by status; a reopen fo
     JSON.parse(s.storedRow(A)?.accepted_json ?? "[]") as string[]
   ).toHaveLength(2);
   expect(JSON.parse(s.storedRow(A)?.matter_json ?? "{}").revision).toBe(2);
-
   s.owner({ ending: "done", kind: "closed", matterId: C, refs: [] });
   expect(s.read().map((m) => m.id)).toEqual([B]);
   expect(s.storedRow(C)?.status).toBe("closed");
-
   // Append a reopen line for A and garble byte 1 before `end_offset` in place: incremental fold must succeed without
   // re-reading earlier bytes, moving A back to status='open' while keeping C closed.
   s.owner({ kind: "reopened", matterId: A, refs: [] });
@@ -196,7 +190,6 @@ test("matter-index-open-only: closed matters stay indexed by status; a reopen fo
     { lifecycle: "open" }
   );
 });
-
 test("matter-by-id-never-folds: readMatterByIdIndexed answers closed and missing matters from SQLite without folding the log", () => {
   const s = setup();
   s.open(A);
@@ -215,7 +208,6 @@ test("matter-by-id-never-folds: readMatterByIdIndexed answers closed and missing
     readMatterByIdIndexed(C, NO_DELETIONS, s.file, s.index)
   ).toBeUndefined();
 });
-
 test("matter-index-unavailable-log: absent, empty and truncated logs differ from a missing matter", () => {
   const s = setup();
   const read = (id = A) =>
@@ -232,7 +224,6 @@ test("matter-index-unavailable-log: absent, empty and truncated logs differ from
   rmSync(s.file);
   expect(read()).toBeNull();
 });
-
 test("matter-index-merge-map: readMergedInto follows merge chains from indexed merged rows", () => {
   const s = setup();
   s.open(A);
@@ -252,7 +243,6 @@ test("matter-index-merge-map: readMergedInto follows merge chains from indexed m
   expect(merged("matter_000000000099")).toBe("matter_000000000099");
   expect(merged(undefined)).toBeUndefined();
 });
-
 test("matter-index-by-key: readMatterByKeyIndexed matches primary.ref only on open/closing matters in deterministic order", () => {
   const s = setup();
   s.open(A, "2026-12-01T09:00:00Z", "deposit-refund", "msg:whatsapp|shared");
@@ -270,7 +260,6 @@ test("matter-index-by-key: readMatterByKeyIndexed matches primary.ref only on op
     readMatterByKeyIndexed(`msg:whatsapp|${B}`, NO_DELETIONS, s.file, s.index)
   ).toBeUndefined();
 });
-
 test("matter-index-accepted-events: incremental folding retains accepted event ids and revision, excluding refused", () => {
   const s = setup();
   const opened = s.open(A);
@@ -329,7 +318,6 @@ test("matter-index-accepted-events: incremental folding retains accepted event i
     readMatterByIdIndexed(C, NO_DELETIONS, s.file, s.index)
   ).toBeUndefined();
 });
-
 test("matter-index-deletions: a matter-touching deletion rebuilds; an unrelated deletion does not", () => {
   const s = setup();
   s.open(A);
@@ -348,7 +336,6 @@ test("matter-index-deletions: a matter-touching deletion rebuilds; an unrelated 
   expect(s.read(d).map((m) => m.id)).toEqual([B]);
   expect(s.read(d)).toEqual(projectMatterLog(d, undefined, s.file).matters);
 });
-
 test("matter-index-recovers: a missing, corrupt or other-version index, or replaced/shrunk log folds whole again", () => {
   const s = setup();
   s.open(A);
@@ -377,7 +364,6 @@ test("matter-index-recovers: a missing, corrupt or other-version index, or repla
   // A torn last line waits for its newline.
   appendFileSync(s.file, '{"half');
   expect(s.read().map((m) => m.id)).toEqual([B]);
-
   // Corrupt page after init (valid page-1 header and user_version, garbled table pages past page 1): rebuilds.
   const checkpoint = new Database(s.index);
   checkpoint.run("pragma wal_checkpoint(truncate)");
@@ -389,7 +375,6 @@ test("matter-index-recovers: a missing, corrupt or other-version index, or repla
   expect(readMatterByIdIndexed(B, NO_DELETIONS, s.file, s.index)).toMatchObject(
     { id: B, lifecycle: "open" }
   );
-
   // Version bump with a new column (older schema missing `latest_ref_at` and lower user_version): drops, recreates, rebuilds.
   const oldSchema = new Database(s.index);
   oldSchema.run("drop table matters");
@@ -399,7 +384,6 @@ test("matter-index-recovers: a missing, corrupt or other-version index, or repla
   expect(
     readMatterByIdIndexed(B, NO_DELETIONS, s.file, s.index)?.revision
   ).toBe(1);
-
   // Schema error even when user_version matches (e.g. missing table): rebuilds in place under BEGIN IMMEDIATE.
   const missingTable = new Database(s.index);
   missingTable.run("drop table matters");
@@ -407,7 +391,6 @@ test("matter-index-recovers: a missing, corrupt or other-version index, or repla
   expect(
     readMatterByIdIndexed(B, NO_DELETIONS, s.file, s.index)?.revision
   ).toBe(1);
-
   // Newer build's user_version (> INDEX_VERSION): leaves tables untouched and answers from a full fold.
   const newer = new Database(s.index);
   newer.run("pragma user_version = 99");
@@ -425,7 +408,6 @@ test("matter-index-recovers: a missing, corrupt or other-version index, or repla
   const restoreVersion = new Database(s.index);
   restoreVersion.run("pragma user_version = 6");
   restoreVersion.close();
-
   // SQLITE_BUSY past timeout on grow: falls back to a full fold without throwing.
   writeWhole(s.file, `${lines[2]}\n`);
   expect(s.read().map((m) => m.id)).toEqual([B]);
@@ -443,13 +425,11 @@ test("matter-index-recovers: a missing, corrupt or other-version index, or repla
     blocker.close();
   }
 });
-
 test("matter-index-concurrent-grow: a missing matter during grow forces a full rebuild, and concurrent writers never drop a matter", async () => {
   const s = setup();
   s.open(A);
   s.owner({ ending: "done", kind: "closed", matterId: A, refs: [] });
   expect(s.read()).toEqual([]);
-
   // Simulate A missing from the index when a non-`opened` event (`reopened`) arrives: grow must force a full rebuild
   // inside its transaction instead of silently skipping A.
   const db = new Database(s.index);
@@ -460,7 +440,6 @@ test("matter-index-concurrent-grow: a missing matter during grow forces a full r
   expect(readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)).toMatchObject(
     { lifecycle: "open" }
   );
-
   // Two separate processes growing and rebuilding concurrently on the same SQLite index: both succeed and agree with
   // a full log fold.
   s.open(B);
@@ -492,7 +471,6 @@ test("matter-index-concurrent-grow: a missing matter during grow forces a full r
   expect(JSON.parse(o1)).toEqual({ byId: "open", open: [A, B] });
   expect(JSON.parse(o2)).toEqual({ byId: "open", open: [A, B] });
 });
-
 test("matter-index-keeps-log-order: touching an older matter keeps open matters and due watches in log order, matching the full fold", () => {
   const s = setup();
   s.open(A);
@@ -511,7 +489,6 @@ test("matter-index-keeps-log-order: touching an older matter keeps open matters 
   expect(indexed).toEqual(full);
   expect(s.storedRow(A)?.position).toBeLessThan(s.storedRow(B)?.position ?? 0);
   expect(s.storedRow(B)?.position).toBeLessThan(s.storedRow(C)?.position ?? 0);
-
   // Busy fallback returns the exact same log order too.
   s.owner({
     kind: "pin",
@@ -529,7 +506,6 @@ test("matter-index-keeps-log-order: touching an older matter keeps open matters 
     blocker.close();
   }
 });
-
 test("matter-index-due-watches: an open matter whose watch's until passed", () => {
   const s = setup();
   s.open(A);
@@ -556,7 +532,6 @@ test("matter-index-due-watches: an open matter whose watch's until passed", () =
     ).map((m) => m.id)
   ).toEqual([A]);
 });
-
 test("matter-index-corrupt-recovery-lock: a competing process protects corrupt db files until recovery owns the lock", async () => {
   const s = setup();
   s.open(A);
@@ -599,7 +574,6 @@ test("matter-index-corrupt-recovery-lock: a competing process protects corrupt d
   expect(await new Response(holder.stderr).text()).toBe("");
   expect(s.read().map((m) => m.id)).toEqual([A]);
   expect(existsSync(`${s.index}.lock`)).toBe(false);
-
   // An unexpected read failure also releases the lock for the next caller.
   const db = new Database(s.index);
   db.run("update matters set matter_json = 'bad json'");
@@ -607,7 +581,6 @@ test("matter-index-corrupt-recovery-lock: a competing process protects corrupt d
   expect(() => s.read()).toThrow();
   expect(existsSync(`${s.index}.lock`)).toBe(false);
 });
-
 test("matter-index-custom-log-default: custom logs own distinct caches, including fresh parent folders and explicit overrides", () => {
   const a = setup();
   const b = setup();
@@ -639,7 +612,6 @@ test("matter-index-custom-log-default: custom logs own distinct caches, includin
   ).toEqual([A]);
   expect(existsSync(nested)).toBe(true);
 });
-
 test("matter-index-extract-window: numeric source bounds exclude old, dropped and merged rows before decoding, on grow, rebuild and fallback", () => {
   const s = setup();
   const at = "2026-12-01T09:00:00Z";
@@ -688,7 +660,6 @@ test("matter-index-extract-window: numeric source bounds exclude old, dropped an
       row.detail.includes("SEARCH matters USING INDEX matters_by_latest_ref")
     )
   ).toBe(true);
-
   const db = new Database(s.index);
   // Ten years of synthetic closed history: no unrelated JSON may be decoded.
   db.run(`with recursive history(n) as (
@@ -707,7 +678,6 @@ test("matter-index-extract-window: numeric source bounds exclude old, dropped an
     readMattersSinceIndexed(Date.parse(at), deleted, s.file, s.index)
   ).toEqual([]);
   expect(read().map((m) => m.id)).toEqual([B]);
-
   const owner = takeOwned(`${s.index}.lock`);
   expect(owner).not.toBeNull();
   try {
@@ -724,7 +694,6 @@ test("matter-index-extract-window: numeric source bounds exclude old, dropped an
     releasePath(`${s.index}.lock`, owner ?? undefined);
   }
 });
-
 test("matter-index-log-vanished-under-lock: a log lost while acquiring the lock never permits a stale indexed lookup", async () => {
   const fileLocks = await import("../../core/lock");
   const s = setup();
@@ -752,7 +721,6 @@ test("matter-index-log-vanished-under-lock: a log lost while acquiring the lock 
     lock.mockRestore();
   }
 });
-
 test("matter-index-typed-lock-timeout: fallback depends on the error type, never its message", async () => {
   const s = setup();
   s.open(A);
@@ -773,7 +741,6 @@ test("matter-index-typed-lock-timeout: fallback depends on the error type, never
     lock.mockRestore();
   }
 });
-
 test("matter-index-qualified-deletion: qualified refs and rejected closures invalidate a warm index and rebuild an older index", () => {
   const s = setup();
   s.owner({
@@ -818,7 +785,6 @@ test("matter-index-qualified-deletion: qualified refs and rejected closures inva
     )
   ).toBeNull();
 });
-
 test("undo-reads-log-event-ids: indexed citations survive warm reads and rebuilds; deleted anchors disappear", () => {
   const s = setup();
   s.open(A);
