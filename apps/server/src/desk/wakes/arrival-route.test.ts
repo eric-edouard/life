@@ -421,6 +421,45 @@ test("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes n
   ).toEqual(["offered"]);
 });
 
+// Regression case: arrival-out-on-his-project-pin (#2303): his project pin (`matter-project`, written to the log as a
+// `pin`) must reach the arrival's out check, so a matter he put under a project he left to another assistant wakes no one.
+test("arrival-out-on-his-project-pin: an arrival on a matter he pinned to a project under his out mode wakes no worker", async () => {
+  const s = setup();
+  const worker = await s.waiting();
+  const id = "matter_00000000c403";
+  const asg = openAssignment(s.desk, worker, { matter: id, openedBy: "desk" });
+  advance(5 * MIN);
+  recordInstruction({
+    effect: "out",
+    said: "Leave the boat project to my other assistant",
+    scope: "project:test-boat",
+    text: "Life does nothing unasked on the boat project.",
+  });
+  const arrivals = arrivalsOf(
+    [["whatsapp|whatsapp:13", ["person:ana"], clock().toISOString(), id]],
+    [unitOf()]
+  );
+  seedMatters(arrivals.storedMatters, ARRIVAL_FILE);
+  appendMatterEvent(
+    {
+      at: clock().toISOString(),
+      by: "owner",
+      kind: "pin",
+      matterId: id,
+      pin: { field: "projects", value: ["test-boat"] },
+    },
+    { file: ARRIVAL_FILE }
+  );
+  await pollMatterWakes(s.desk, readPeopleOnce(), {
+    ...arrivals,
+    storedMatters: undefined,
+  });
+  expect(queuedEvents(s.desk.db, asg)).toEqual([]);
+  expect(
+    readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state)
+  ).toEqual(["offered"]);
+});
+
 // Regression case: out-mode-holds-chat-key (#2752): the hand-out and `readMatterHolds` checked his out mode without the
 // matter's chat key, so `channel:<chat key>` held on arrival wakes only.
 test("out-mode-holds-chat-key: his out mode on a chat holds a matter from that chat in readMatterHolds", () => {
