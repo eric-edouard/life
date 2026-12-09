@@ -75,7 +75,6 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     door: "2435cee1394211ab",
   },
   request_decision: { connector: "5704d048d0276928", door: "22246d0ae5078a80" },
-  request_decision: { connector: "973adf4a25b0338a", door: "026ffd69b44b06a8" },
   revoke_paired_app: {
     connector: "3f7f5cfe043806e6",
     door: "4d1c98db381f2333",

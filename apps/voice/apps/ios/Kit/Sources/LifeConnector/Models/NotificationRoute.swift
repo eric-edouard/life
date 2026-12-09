@@ -30,7 +30,7 @@ public enum NotificationRoute: Sendable, Equatable {
     public var pushId: String? {
         switch self {
         case .decision(let id, _, _, _), .suggestion(let id, _, _, _): id
-        case .appointment, .pendant, .inbox, .removed: nil
+        case .appointment, .pendant, .thread, .removed: nil
         }
     }
 
