@@ -65,8 +65,8 @@ export type Answer =
 
 /**
  * Counts of recent events per key within `windowMs`, in memory only (a restart forgets them): `take` is whether one more
- * is allowed now, counting it if so. Keys are client-chosen (a Mac id is a free key), so past `LIMIT_KEYS` the keys with
- * nothing left in their window are dropped.
+ * is allowed now, counting it if so. Keys are client-chosen (a Mac id is a free key), so at `LIMIT_KEYS` the keys with
+ * nothing left in their window are dropped, then the oldest: it never holds more.
  */
 export function limitOf(max: number, windowMs: number, maxKeys = LIMIT_KEYS) {
   const times = new Map<string, number[]>();
@@ -77,6 +77,13 @@ export function limitOf(max: number, windowMs: number, maxKeys = LIMIT_KEYS) {
           if (list.every((t) => now - t >= windowMs)) {
             times.delete(k);
           }
+        }
+        // ponytail: an evicted busy key starts afresh; a cap per key class if floods ever push out real Macs.
+        for (const k of times.keys()) {
+          if (times.size < maxKeys) {
+            break;
+          }
+          times.delete(k);
         }
       }
       const recent = (times.get(key) ?? []).filter((t) => now - t < windowMs);

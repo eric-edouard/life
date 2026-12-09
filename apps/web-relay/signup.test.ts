@@ -205,6 +205,12 @@ test("a limit drops keys with nothing left in their window once it holds too man
   expect(limit.take("c", 2000)).toBe(true);
   expect(limit.take("a", 2000)).toBe(true);
   expect(limit.take("a", 2001)).toBe(false);
+  // Every key still in its window: the oldest goes, so it never holds more than its cap.
+  const full = limitOf(1, 1000, 2);
+  full.take("x", 0);
+  full.take("y", 0);
+  expect(full.take("z", 1)).toBe(true);
+  expect(full.take("x", 2)).toBe(true);
 });
 
 test("an own domain is routed once its TXT record names the Mac; a newer proof moves it", async () => {

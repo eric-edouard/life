@@ -109,10 +109,24 @@ type BiStream = Awaited<ReturnType<Dialer["stream"]>>;
 
 /** The visitor's socket and the Mac's stream, each side read only as fast as the other takes it. */
 async function pipe(socket: Socket, first: Buffer, { recv, send }: BiStream) {
+  let ended = false;
+  let gone = socket.destroyed;
+  socket.on("end", () => {
+    ended = true;
+    send.finish().catch(() => undefined);
+  });
+  // The visitor gone: the Mac's side is stopped, so the read below ends instead of waiting on a socket that is no more.
+  const stop = () => {
+    gone = true;
+    if (!ended) {
+      send.reset(0n).catch(() => undefined);
+    }
+    recv.stop(0n).catch(() => undefined);
+  };
+  socket.on("close", stop);
   // The visitor left while the Mac was dialed: nothing to carry.
-  if (socket.destroyed) {
-    await send.reset(0n).catch(() => undefined);
-    await recv.stop(0n).catch(() => undefined);
+  if (gone) {
+    stop();
     return;
   }
   await send.writeAll([...first]);
@@ -123,18 +137,6 @@ async function pipe(socket: Socket, first: Buffer, { recv, send }: BiStream) {
       () => socket.destroy()
     );
   });
-  let ended = false;
-  socket.on("end", () => {
-    ended = true;
-    send.finish().catch(() => undefined);
-  });
-  // The visitor gone: the Mac's side is stopped, so the read below ends instead of waiting on a socket that is no more.
-  socket.on("close", () => {
-    if (!ended) {
-      send.reset(0n).catch(() => undefined);
-    }
-    recv.stop(0n).catch(() => undefined);
-  });
   socket.resume();
   try {
     for (;;) {
@@ -143,17 +145,27 @@ async function pipe(socket: Socket, first: Buffer, { recv, send }: BiStream) {
       if (chunk.length === 0) {
         break;
       }
-      if (!socket.write(Uint8Array.from(chunk))) {
-        await new Promise((resolve) => {
-          socket.once("drain", resolve);
-          socket.once("close", resolve);
-        });
+      if (!(socket.write(Uint8Array.from(chunk)) || gone)) {
+        await drainedOrGone(socket);
       }
     }
     socket.end();
   } catch {
     socket.destroy();
   }
+}
+
+/** The socket's drain or its close, whichever comes first, with the other's listener taken off again. */
+function drainedOrGone(socket: Socket) {
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      socket.off("drain", done);
+      socket.off("close", done);
+      resolve();
+    };
+    socket.once("drain", done);
+    socket.once("close", done);
+  });
 }
 
 /** Port 80: Let's Encrypt's HTTP-01 challenge for a known host, asked of its Mac; anything else to HTTPS. */
