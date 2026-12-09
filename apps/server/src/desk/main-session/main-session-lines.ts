@@ -1,6 +1,6 @@
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { openDecisionsNow } from "../../host/inbox";
+import { readThread } from "../../host/life-thread";
 import { readPeopleAndOrganizations } from "../../host/matter-rows";
 import {
   readsOnce,
@@ -25,8 +25,19 @@ import type { Desk } from "../store/desk-writes";
 // What a main session's turn shows his phone beside its words (`main-session.ts`): a step for each tool call, written by
 // code from the tool and its arguments, and each block once it passed its checks.
 
-/** The kinds a block's `items` may name that a read opens: matters and their steps. A card opens only as one of his inbox's asks. */
-const ITEM_KINDS = new Set(["matter", "observation"]);
+/**
+ * The asks an `items` block may name: those his phone draws, the open asks `readThread` holds (its items and its
+ * opening's), but one his Later holds. Any other ref must be a matter (philosophy.md "Items and asks").
+ */
+async function readDrawnAsks() {
+  const t = await readThread();
+  const held = "items" in t ? [...t.items, ...(t.opening?.asks ?? [])] : [];
+  return new Set(
+    held.flatMap((i) =>
+      i.kind === "ask" && i.isOpen && !i.later ? [i.ref] : []
+    )
+  );
+}
 
 const SETTINGS_FENCE = /```life:settings\n(.*?)\n```/gs;
 /** The settings offered in the answers so far, per store: read once from them, then kept as each offer is drawn. */
@@ -116,15 +127,15 @@ async function checkOf(
     keys.add(offer.key);
   }
   const all = blockRefsOf(b);
-  // An `items` ref may be any ask his inbox holds (a card, a fix, a your move, a voice…), by the ref `read_inbox` gives
-  // it and his phone draws it by: open now, so nothing more to find. Read only when a ref is of no kind a read opens.
+  // An `items` ref is an ask his phone draws (`readDrawnAsks`), by the ref `read_inbox` gives it, or a matter. The
+  // thread is read only when a ref is no matter.
   const isOther = (r: string) => {
     const ref = parseRef(r);
-    return "error" in ref || !ITEM_KINDS.has(ref.kind);
+    return "error" in ref || ref.kind !== "matter";
   };
   const asks =
     b.kind === "items" && all.some(isOther)
-      ? new Set((await openDecisionsNow()).map((c) => c.ref))
+      ? await readDrawnAsks()
       : new Set<string>();
   const isBad = async (r: string) => {
     if (asks.has(r)) {
