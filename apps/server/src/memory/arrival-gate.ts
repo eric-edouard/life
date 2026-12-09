@@ -1,6 +1,7 @@
 import { MIN } from "../core/clock";
 import { eventKey } from "../records/source";
 import type { Unit } from "../records/unit";
+import { isClosingLine } from "./draft";
 import type { Evidence } from "./gather";
 import { isDirect, kindOf, sourceOf } from "./sources";
 import { type Built, holdsName, isAgentReport, isAutomatedOf } from "./units";
@@ -105,7 +106,8 @@ export function arrivalsDue(
 
 /**
  * Whether a too-short unit is a nudge he owes an answer to: a direct chat whose fresh lines hold another person's (his
- * yes of 6 Dec 2026: "Hey?", a name, "??" after an unanswered question). The drop still stands for extraction.
+ * yes of 6 Dec 2026: "Hey?", a name, "??" after an unanswered question), one that is not only an emoji or a closing
+ * word ("ok", "thanks": `isClosingLine`). The drop still stands for extraction.
  */
 const isNudge = ({ b, fresh }: Seen) =>
   b.unit.drop === "too-short" &&
@@ -115,7 +117,7 @@ const isNudge = ({ b, fresh }: Seen) =>
     b.unit.key,
     new Set(b.messages.filter((m) => !m.fromMe).map((m) => m.sender)).size
   ) &&
-  fresh.some((m) => !m.fromMe);
+  fresh.some((m) => !(m.fromMe || isClosingLine(m.text)));
 
 /** The rule that holds a unit for the night, or nothing when it is due. */
 function waitOf(seen: Seen, night: boolean) {

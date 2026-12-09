@@ -12,6 +12,18 @@ export const MAX_FILES = 10;
 const EMOJI = /^\p{RGI_Emoji}$/v;
 /** Whether a reaction is one emoji (a joined one counts as one): the rule for a new draft, and for any send. */
 export const isOneEmoji = (s: string) => EMOJI.test(s);
+const EMOJI_ONLY = /^[\p{RGI_Emoji}\s]+$/v;
+const TRAILING_STOPS = /[.!]+$/;
+const LAUGH = /^(?:(?:ha){2,}h?|l+o+l+|5{3,})$/;
+/** Words that close or only acknowledge a chat (case and trailing `.`/`!` folded); a laugh is matched below. */
+const CLOSING_WORDS = new Set(
+  "ok okay k kk thanks thx ty merci cool nice np ครับ ค่ะ โอเค".split(" ")
+);
+/** Whether a chat line asks nothing back: emoji only, or a closing word ("ok", "thanks", "haha", "555"). "Hey?" does. */
+export const isClosingLine = (text: string) => {
+  const t = text.trim().toLowerCase().replace(TRAILING_STOPS, "");
+  return EMOJI_ONLY.test(t) || CLOSING_WORDS.has(t) || LAUGH.test(t);
+};
 /** One line of at most `max` characters, shown whole on his card. */
 export const oneLine = (max: number) =>
   z.string().min(1).max(max).regex(ONE_LINE, "one line");
