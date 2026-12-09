@@ -17,7 +17,6 @@ import {
   type AssignmentRow,
   activeAgents,
   agentWaitOf,
-  anchorsOf,
   assignmentOf,
   currentAssignmentOf,
   filtersOf,
@@ -100,7 +99,7 @@ export interface AgentNow {
     startedAt: string;
   } | null;
   link: string | null;
-  /** The matter he chose for its current assignment (`matter_id`), which the finder takes on a tie among its steps' matters; null: none chosen. */
+  /** The matter he chose for its current assignment (`matter_id`), its whole subject when it has one; null: none. */
   matterId: string | null;
   model: string | null;
   /** The first line of its notes: what it took its subject to be; none for the caretaker (its notes are about his complaints). */
@@ -119,8 +118,6 @@ export interface AgentNow {
   status: Exclude<AgentStatus, "active"> | "running" | "waiting";
   /** When its current status began: its open turn's start (running), its last turn's end (waiting), its end (ended, handed over), its stop (stopped); null for a stopped agent stopped before its stop time was stored, or one with no turn yet. */
   statusSince: string | null;
-  /** The matter steps it was handed (its anchors), when its subject is a matter. */
-  steps: string[];
   /** The first line of his brief. */
   title: string;
   wait: { isDefault: boolean; reason: string; until: string } | null;
@@ -232,7 +229,6 @@ function subjectPartOf(
       matterId: null,
       notes: "",
       notStarted: null,
-      steps: [],
       wait: null,
     };
   }
@@ -254,7 +250,6 @@ function subjectPartOf(
     // The caretaker's notes are about his complaints: they stay with it, never in a read or the nightly.
     notes: a.role === "caretaker" ? "" : headOf(readNotes(s)),
     notStarted: s.why_not_started,
-    steps: anchorsOf(db, s.id),
     wait: waitOf(a, s),
   };
 }

@@ -107,8 +107,8 @@ create table if not exists turn_input (
 );
 create index if not exists turn_input_by_ref on turn_input (source, ref);
 create table if not exists cursor (name text primary key, value text not null);
--- An assignment's anchors: the standing intention it was opened on (\`ins_…\`) and the steps its cards asked on. A matter's
--- assignment is bound by \`matter_id\` alone, never by anchors.
+-- An intention's assignment's anchor: the standing intention it was opened on (\`ins_…\`), nothing else. A matter's
+-- assignment is bound by \`matter_id\` alone, an agent's own by neither.
 create table if not exists anchor (
   assignment_id text not null,
   step text not null,

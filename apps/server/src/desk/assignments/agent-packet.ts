@@ -6,8 +6,8 @@ import {
   type AssignmentRow,
   agentOf,
   agentWaitOf,
-  anchorsOf,
   type EventRow,
+  intentionOf,
   queuedEvents,
   readNotes,
 } from "../../desk-store/desk-read";
@@ -97,14 +97,15 @@ function projectContextOf(
 function subjectLineOf(
   a: Pick<AgentRow, "role">,
   matter: { id: string } | undefined,
-  steps: readonly string[]
+  steps: readonly string[],
+  intention: string | undefined
 ) {
   if (a.role === "caretaker") {
     return "Your subject: Life's data. Your work is his complaints, each a `complaint.received` event naming one (`read_complaint`); you hold no matter.";
   }
-  const intention = intentionLineOf(steps);
-  if (intention) {
-    return intention;
+  const intentionLine = intentionLineOf(intention);
+  if (intentionLine) {
+    return intentionLine;
   }
   return `Your subject, the matter as read now (\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it again):\n${JSON.stringify(matter ?? `No matter holds ${steps.join(", ")} now.`)}`;
 }
@@ -129,7 +130,9 @@ export async function readPacket(
   }
   const held = agentWaitOf(a, s);
   const events = (selectedEvents ?? queuedEvents(db, s.id)).map(eventLineOf);
-  const steps = s.matter_id ? [s.matter_id] : anchorsOf(db, s.id);
+  const intention = s.matter_id ? undefined : intentionOf(db, s.id);
+  const subject = s.matter_id ?? intention;
+  const steps = subject ? [subject] : [];
   const truth = await loadTruth();
   const { book, ids, matter, situations } = await readPacketMatter(
     steps,
@@ -148,7 +151,7 @@ export async function readPacket(
   );
   const others = othersOnProjectsOf(db, s, ids, book);
   return [
-    subjectLineOf(a, matter, steps),
+    subjectLineOf(a, matter, steps, intention),
     ...projects.flat(),
     ...(others.length > 0
       ? [

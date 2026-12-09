@@ -5,9 +5,9 @@ import {
   type AgentRow,
   type AssignmentRow,
   agentOf,
-  anchorsOf,
   assignmentOf,
   type EventRow,
+  isOwnAssignmentOf,
   lastSweptEnd,
   modelOf,
   openAssignments,
@@ -200,7 +200,7 @@ async function dispatchWake(
   if (!runtime) {
     throw new Error(`no runtime ${a.runtime}`);
   }
-  const isOwn = !s.matter_id && anchorsOf(db, s.id).length === 0;
+  const isOwn = isOwnAssignmentOf(db, s);
   const since =
     isOwn && cause === "deadline" ? lastSweptEnd(db, s.id, turn) : undefined;
   const { session } = a;

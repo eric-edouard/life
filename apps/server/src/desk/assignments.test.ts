@@ -7,7 +7,6 @@ import { gitOut } from "../core/proc";
 import { setSettings, settings } from "../core/settings";
 import {
   agentOf,
-  anchorsOf,
   assignmentOf,
   assignmentOfDecision,
   currentAssignmentOf,
@@ -508,7 +507,7 @@ test("a resumed wake shows the newest 8 of 12 new steps; the other 4 are listed 
 });
 
 // Regression: a turn ending after his re-point put back what it was shown of the old subject.
-test("a turn ending after a re-point keeps nothing of the old subject: its anchors and what it was shown are the new one's", async () => {
+test("a turn ending after a re-point keeps nothing of the old subject: its matter and what it was shown are the new one's", async () => {
   const t = await twoAssignments();
   await deadlineWake(t, MATTERS);
   writeSubject(t.desk, t.id, t.onA().id, "mat_b");
@@ -518,7 +517,7 @@ test("a turn ending after a re-point keeps nothing of the old subject: its ancho
     until: ahead(HOUR),
   });
   await t.end(t.id);
-  expect(anchorsOf(t.desk.db, t.onA().id)).toEqual(["mat_b"]);
+  expect(t.onA().matter_id).toBe("mat_b");
   expect([...handedSteps(t.desk.db, t.onA().id)]).toEqual([]);
   expect(await deadlineWake(t, MATTERS)).toContain("obs_b1 (to_do)");
 });

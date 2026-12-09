@@ -226,7 +226,9 @@ test("what his agents are doing: each with its matter, status, wait, link and am
     const r = await readRegisteredAgents();
     expect(r.desk).toBe("ok");
     expect(r.helper).toBe("not running");
-    const onMatter = r.agents.find((a) => a.steps[0] === "matter_00000000a001");
+    const onMatter = r.agents.find(
+      (a) => a.matter?.id === "matter_00000000a001"
+    );
     expect(onMatter).toMatchObject({
       matter: { id: "matter_00000000a001", name: "Test bakery order" },
       model: "other",

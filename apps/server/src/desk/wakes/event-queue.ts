@@ -1,7 +1,7 @@
 import {
   type AssignmentRow,
-  anchorsOf,
   filtersOf,
+  isOwnAssignmentOf,
 } from "../../desk-store/desk-read";
 import { isOnOrAfter } from "../../events/event-channels";
 import { type Matchable, matcherOf } from "../../events/event-match";
@@ -18,7 +18,7 @@ import type { Desk } from "../store/desk-writes";
 /** Who his people are, read when a poll first needs them: once per poll (`readPeopleOnce`). */
 export type ReadPeople = () => Promise<People>;
 
-/** An assignment an event may wake, as `routeOf` ranks it: its agent, whether it is the agent's own (no anchors), when it was opened. */
+/** An assignment an event may wake, as `routeOf` ranks it: its agent, whether it is the agent's own (`isOwnAssignmentOf`), when it was opened. */
 export interface Holder {
   agent: string;
   isOwn: boolean;
@@ -32,7 +32,7 @@ export const holdersOf = (db: Desk["db"], assignments: AssignmentRow[]) =>
       s.id,
       {
         agent: s.agent_id,
-        isOwn: anchorsOf(db, s.id).length === 0,
+        isOwn: isOwnAssignmentOf(db, s),
         openedAt: s.opened_at,
       },
     ])

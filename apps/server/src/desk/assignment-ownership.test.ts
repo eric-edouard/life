@@ -258,7 +258,7 @@ test("moving an assignment shows its card as asked by the new holder, and the ag
       });
       expect(
         agentsNow(desk.db, clock().getTime()).find((a) => a.id === old)
-      ).toMatchObject({ status: "ended", steps: [] });
+      ).toMatchObject({ matterId: null, status: "ended" });
       await withdrawOpenDecisions(desk.db, { agent_id: worker }, "test over");
     }
   );
