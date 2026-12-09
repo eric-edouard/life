@@ -3,8 +3,8 @@ import { isGone } from "./deletions";
 import {
   decidingOf,
   EFFECT_LABELS,
-  effectOf,
   type Effect,
+  effectOf,
   type InstructionSubject,
   instructionsNow,
   instructionsOn,

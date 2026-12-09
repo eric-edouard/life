@@ -1,8 +1,8 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { applyInstruction } from "../../../memory/apply-instruction";
 import { isGone } from "../../../memory/deletions";
 import { INSTRUCTIONS, instructionsNow } from "../../../memory/instructions";
-import { applyInstruction } from "../../../memory/apply-instruction";
 import { applyUpsert } from "../../../memory/matters/matter-state";
 import { readMattersNow } from "../../../memory/matters/matter-store";
 import {
@@ -12,8 +12,8 @@ import {
   readCorrections,
 } from "../../../memory/memory-files";
 import { MatterUpsert } from "../../../records/matter-version";
-import { seedMatters } from "../../../test-data/test-matters";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
+import { seedMatters } from "../../../test-data/test-matters";
 import { isOwnerWriteOf } from "../../cli";
 import { instructionsCommand } from "../../instructions-command";
 
