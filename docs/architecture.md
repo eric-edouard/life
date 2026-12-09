@@ -18,9 +18,10 @@ memory, across voice and every other source, is Life's.
   demand.
 - Life builds its voice units from the voice server's conversations and their turns, by code; the voice server's summaries are never
   read. The chapter units already stored stay as they are: facts, his ratings and corrections cite them.
-- Life writes to the voice server through one logged helper, `writeVoiceServer`, in three ways only: `forward`, the owner's explicit
-  corrections (speaker, title, rename, merge); his answer to a voice card (`answerNamingQueue`, the voice server's
-  `/naming-queue/answer`); and `notifyPhone`, a push with no words of his.
+- Life writes to the voice server through one logged door, `writeVoiceServer`, refused in a measured copy, and only to the
+  routes of its closed list `VOICE_SERVER_WRITES`: `forward`, the owner's explicit corrections (speaker, title, rename, merge);
+  his answer to a voice card (`answerNamingQueue`); `notifyPhone`, a push with no words of his; and setup's language mode.
+  Reads go through `call`: GET, or a body only to `/search` and `/voice-notes/transcript`.
 - Memory does not move into the voice server: memory about one person comes from voice, chats and mail together, and chats must
   not leave the Mac, nor their text go to a third party for embeddings. Life embeds its own texts with the embedder
   the voice server's `embedder` job runs, on loopback (`memory/vectors.ts`): the one call to the voice server's side
