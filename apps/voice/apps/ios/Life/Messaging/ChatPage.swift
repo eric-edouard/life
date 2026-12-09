@@ -122,14 +122,14 @@ struct ChatPage: View {
                         ForEach(day.items) { item in
                             if dividers.contains(item.id) { UnreadDivider() }
                             MessageRow(
-                                page: page, item: item, chat: chat, isGroup: chat.isGroup, jump: jump(to:),
+                                page: page, item: item, chat: chat, isGroup: chat.isGroup, jump: jump(to:in:),
                                 openFile: openFile, focus: { lift($0) }, isFocused: focus?.id == item.id
                             )
                             .id(item.id)
                             .onAppear { if item.index <= Self.earlierAt { Task { await page.readEarlier() } } }
-                            // Read on open: the newest bubble on screen, or no longer.
+                            // Read on open: every bubble reports, so an arrival off screen is never taken as seen.
                             .onScrollVisibilityChange(threshold: 0.5) { isShown in
-                                if item.id == newest { Task { await page.showsNewest(isShown) } }
+                                Task { await page.shows(item.id, isShown) }
                             }
                         }
                     } header: {
@@ -201,10 +201,12 @@ struct ChatPage: View {
 
     // MARK: Acts
 
-    /// A reply's quote: to its message, held or read around it.
-    private func jump(to message: MessageRef) {
+    /// A reply's quote: to its message, held or read around it; on a merged page, in its own chat's page.
+    private func jump(to message: MessageRef, in chat: ChatRef) {
         if page.messages.contains(where: { $0.id == message }) {
             Motion.animate(Motion.standard) { position.scrollTo(id: message, anchor: .center) }
+        } else if let there = page.target.pageAround(in: chat) {
+            door.open(.chatPage(ChatPagePresentation(target: there, around: message)))
         } else {
             Task {
                 await page.open(around: message)
@@ -289,7 +291,7 @@ private struct MessageRow: View {
     let item: ChatPage.Item
     let chat: ChatPageChat
     let isGroup: Bool
-    let jump: (MessageRef) -> Void
+    let jump: (MessageRef, ChatRef) -> Void
     let openFile: (ChatFile) -> Void
     /// Lifts this message into the page's `MessageFocus`.
     let focus: (FocusedMessage) -> Void
@@ -419,7 +421,7 @@ private struct MessageRow: View {
                 kind: .audio, name: file.name ?? "Voice message", look: look, isMine: isMine, isPresent: file.present,
                 voice: ("Voice message", nil, files[file.token], 0)
             )
-            .task(id: file.token) { await keep(file, form: .full, named: file.name ?? "voice") }
+            .task(id: file.token) { await keep(file, form: .playable, named: "voice.m4a") }
         } else {
             let thumb = thumbs[file.token]
             Button {
@@ -440,7 +442,7 @@ private struct MessageRow: View {
         guard let reply = message.replyTo else { return nil }
         let preview =
             reply.gone ? "Deleted" : reply.preview ?? reply.kind.map { ChatPage.word(of: Self.fileKind(of: $0)) } ?? ""
-        return MessageQuote(sender: reply.senderName, preview: preview) { jump(reply.id) }
+        return MessageQuote(sender: reply.senderName, preview: preview) { jump(reply.id, message.chat) }
     }
 
     // MARK: Reads
@@ -469,13 +471,13 @@ private struct MessageRow: View {
     /// shown, Unhide, off out of reach; then what Messaging's sends bring (D), shown off with when it comes. The reaction
     /// bar's slot stays empty until D.
     private var focused: FocusedMessage {
-        let image = message.files.first { $0.kind == .photo }.flatMap { thumbs[$0.token] }.flatMap(UIImage.init(data:))
+        let photos = message.files.filter { $0.kind == .photo && $0.present }.map(\.token)
         var acts: [MessageFocusAct] = []
         if !message.text.isEmpty {
             acts.append(.init(title: "Copy", mark: .copy) { UIPasteboard.general.string = message.text })
         }
-        if let image {
-            acts.append(.init(title: "Copy image", mark: .photo) { UIPasteboard.general.image = image })
+        if !photos.isEmpty {
+            acts.append(.init(title: photos.count > 1 ? "Copy images" : "Copy image", mark: .photo) { copy(photos) })
         }
         let isHidden = item.look.body == .hidden
         acts.append(
@@ -500,6 +502,19 @@ private struct MessageRow: View {
             id: message.id, frame: frame, isMine: isMine,
             time: "\(day) \(chatTimeOf(message.at, calendar: .autoupdatingCurrent))", acts: acts, later: later,
             laterReason: "Comes when Messaging sends (next update)", bubble: AnyView(drawn))
+    }
+
+    /// The photos themselves (`form=full`), not their 512 px thumbs.
+    private func copy(_ photos: [String]) {
+        Task {
+            var images: [UIImage] = []
+            for token in photos {
+                if let data = try? await life.messaging.readChatFile(token: token, form: .full),
+                    let image = UIImage(data: data)
+                { images.append(image) }
+            }
+            if !images.isEmpty { UIPasteboard.general.images = images }
+        }
     }
 
     private func hide(_ isHidden: Bool) { Task { await page.hide(message, isHidden: isHidden) } }

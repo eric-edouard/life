@@ -49,6 +49,11 @@ private func pageText(
     }
 }
 
+/// The view has the newest drawn bubble on screen.
+@MainActor private func showsNewest(_ page: ChatPageStore) async {
+    if let newest = page.shown.last?.message.id { await page.shows(newest, true) }
+}
+
 private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") throws -> [ChatChanged] {
     try facts(#"[{"at":"2026-12-09T10:00:00Z","changes":[\#(changes)],"chat":"\#(chat)"\#(extra)}]"#)
 }
@@ -129,7 +134,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let page = store.page(.chat(ben))
     await page.open()
     #expect(life.markChanges.withLock { $0 }.isEmpty)  // not on screen yet
-    let shows = Task { await page.showsNewest(true) }
+    let shows = Task { await showsNewest(page) }
     try await until { held.waiting == 1 }
     #expect(store.list.unread(of: row) == 0)  // before any re-read
     #expect(store.list.markRuns[.row(.chat(ben))] == nil)  // no ActionState
@@ -145,6 +150,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     for n in 4...6 {
         newest.withLock { $0 = try! pageText(Array(1...n), fromMe: [1]) }
         await store.apply(try fact(#""message""#))
+        await showsNewest(page)  // at the bottom, each arrival lands on screen
     }
     #expect(page.messages.last?.id == msg(6))
     #expect(life.markChanges.withLock { $0.count } == 1)
@@ -161,6 +167,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     store.follow(isActive: true, tab: .life)
     newest.withLock { $0 = try! pageText(Array(1...7), fromMe: [1]) }
     await store.apply(try fact(#""message""#))
+    await showsNewest(page)
     #expect(page.messages.last?.id == msg(7))
     await settle()
     #expect(life.markChanges.withLock { $0.count } == 2)
@@ -171,9 +178,45 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     // Opened around an older message: no call until the newest is on screen.
     page.close()
     await page.open(around: msg(3))
-    await page.showsNewest(true)
+    await showsNewest(page)
     #expect(life.markChanges.withLock { $0.count } == 3)
     #expect(page.unreadDividers == [msg(3)])  // after the point read through, held around it
+}
+
+/// Scrolled up with the newest still half on screen, an arrival lands off screen: nothing advances, then or on any
+/// later arrival, until the new newest itself comes on screen (§10.4).
+@Test @MainActor func anArrivalOffScreenIsNotRead() async throws {
+    let life = FakeLife()
+    let newest = Mutex(try pageText([1, 2, 3]))
+    life.paged = { _ in newest.withLock { $0 } }
+    life.marksChanged = { _ in try wireText("life/change_chat_marks.json") }
+    let clock = FakeClock()
+    let store = quietMessaging(life, clock: clock)
+    store.follow(isActive: true, tab: .messaging)
+    let page = store.page(.chat(ben))
+    await page.open()
+    await page.shows(msg(3), true)
+    #expect(life.markChanges.withLock { $0.count } == 1)
+
+    for n in 4...5 {
+        newest.withLock { $0 = try! pageText(Array(1...n)) }
+        await store.apply(try fact(#""message""#))
+    }
+    await page.shows(msg(3), false)  // he reads further up
+    try await until { clock.held.waiting == 1 }
+    clock.advance()  // the window ends with the newest off screen
+    await settle()
+    #expect(life.markChanges.withLock { $0.count } == 1)
+
+    await page.shows(msg(5), true)  // back down to it
+    try await until { life.markChanges.withLock { $0.count } == 2 }
+    #expect(life.markChanges.withLock { $0.last?.scope } == .chats([.init(ben, readInLifeThrough: msg(5))]))
+}
+
+/// A merged page reads around one chat only: a quote or hit of a member's message opens that chat's own page.
+@Test func aMergedPageOpensAroundInTheMembersPage() {
+    #expect(ChatPageTarget.person("person:ben").pageAround(in: telegram) == .chat(telegram))
+    #expect(ChatPageTarget.chat(ben).pageAround(in: ben) == nil)
 }
 
 /// A call from the phone's call log is shown in the chat but is not its message: read on open goes through the
@@ -190,7 +233,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     store.follow(isActive: true, tab: .messaging)
     let page = store.page(.chat(ben))
     await page.open()
-    await page.showsNewest(true)
+    await showsNewest(page)
     #expect(life.markChanges.withLock { $0.map(\.scope) } == [.chats([.init(ben, readInLifeThrough: msg(2))])])
 }
 
@@ -215,7 +258,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     store.follow(isActive: true, tab: .messaging)
     let page = store.page(.chat(ben))
     await page.open()
-    await page.showsNewest(true)
+    await showsNewest(page)
     #expect(life.markChanges.withLock { $0 }.isEmpty)
     isOut = false
     try await until { polls.waiting == 1 }
@@ -233,7 +276,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     await page.open()
     #expect(page.chats == [telegram, ben])
     #expect(page.unreadDividers == [msg(3)])  // Telegram read through its newest; WhatsApp through 2
-    await page.showsNewest(true)
+    await showsNewest(page)
     #expect(
         life.markChanges.withLock { $0 } == [
             ChatMarksChange(
@@ -258,7 +301,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let row = try #require(store.list.rows.first)
     let chatPage = store.page(.chat(ben))
     await chatPage.open()
-    await chatPage.showsNewest(true)
+    await showsNewest(chatPage)
     #expect(await store.list.mark(row, .read))  // the Read swipe and "Mark read" are this one tap
     #expect(life.markChanges.withLock { $0.count } == 2)
     #expect(life.markChanges.withLock { $0.allSatisfy { $0.markedUnread == false } })
@@ -363,11 +406,11 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let row = try #require(store.list.rows.first)
     let page = store.page(.chat(ben))
     await page.open()
-    await page.showsNewest(true)
+    await showsNewest(page)
     page.close()
     #expect(await store.list.mark(row, .unread))
     await page.open()
-    await page.showsNewest(true)
+    await showsNewest(page)
     let read3 = ChatMarksChange(.chats([.init(ben, readInLifeThrough: msg(3))]), markedUnread: false)
     let changes = life.markChanges.withLock { $0 }
     #expect(changes.count == 3 && changes.first == read3 && changes.last == read3)

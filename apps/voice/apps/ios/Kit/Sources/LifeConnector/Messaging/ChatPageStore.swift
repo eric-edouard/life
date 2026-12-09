@@ -60,8 +60,8 @@ public final class ChatPageStore {
     private var isAround = false
     /// Each chat's `readThrough.mine` when this open read its first page, before read on open moved it.
     private var mineAtOpen: [ChatRef: MessageRef] = [:]
-    /// The view shows the newest message held.
-    private var isAtNewest = false
+    /// The messages the view has on screen, as each bubble reports it: read on open waits for the newest drawn among them.
+    @ObservationIgnored private var onScreen: Set<MessageRef> = []
     /// What read on open last wrote through (or is writing).
     private var advancedThrough: MessageRef?
     @ObservationIgnored private var window: Task<Void, Never>?
@@ -166,7 +166,7 @@ public final class ChatPageStore {
     public func open(around message: MessageRef? = nil) async {
         opening += 1
         let mine = opening
-        (isOpen, showsHidden, isAround, isAtNewest, mineAtOpen) = (true, false, message != nil, false, [:])
+        (isOpen, showsHidden, isAround, onScreen, mineAtOpen) = (true, false, message != nil, [], [:])
         advancedThrough = nil  // each open reads the chat again: he may have marked it unread since
         read.apply(.started)
         guard
@@ -223,7 +223,7 @@ public final class ChatPageStore {
     /// He left the page: the newest page stays for the next open, and only when it holds the chat's newest.
     public func close() {
         opening += 1
-        (isOpen, isAtNewest, isReadingEarlier, isReadingLater) = (false, false, false, false)
+        (isOpen, onScreen, isReadingEarlier, isReadingLater) = (false, [], false, false)
         window?.cancel()
         window = nil
         pages = later == nil ? Array(pages.suffix(1)) : []
@@ -232,9 +232,10 @@ public final class ChatPageStore {
 
     // MARK: Read on open
 
-    /// The view shows the newest message held (opened at it, or scrolled back down to it), or no longer does.
-    public func showsNewest(_ isShown: Bool) async {
-        isAtNewest = isShown
+    /// A bubble came on screen or left it. Each arrival is its own: one landing off screen while he reads above leaves
+    /// the newest off screen, so nothing advances until it comes on screen itself (§10.4).
+    public func shows(_ message: MessageRef, _ isShown: Bool) async {
+        if isShown { onScreen.insert(message) } else { onScreen.remove(message) }
         await advanceIfDue()
     }
 
@@ -242,7 +243,8 @@ public final class ChatPageStore {
     /// through its newest, at most once per `advanceEvery`. The quiet write of `ChatListStore.readOnOpen`: no
     /// `ActionState`, a failure silent, and out of reach no call; the next poll that returns asks again.
     func advanceIfDue() async {
-        guard isOpen, isAtNewest, later == nil, isInFront(), let newest = messages.last,
+        guard isOpen, let drawn = shown.last?.message.id, onScreen.contains(drawn), later == nil, isInFront(),
+            let newest = messages.last,
             newest.id != advancedThrough, window == nil
         else { return }
         window = Task { [weak self, sleep] in

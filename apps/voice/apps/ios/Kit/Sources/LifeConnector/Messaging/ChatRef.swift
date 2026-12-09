@@ -79,6 +79,10 @@ public enum ChatPageTarget: Hashable, Sendable {
             return nil
         }
     }
+
+    /// Where a message of `chat` opens around (a reply's quote, a search hit): nil, this page, when it is that chat;
+    /// else the chat's own page, since `read_chat_page` reads around one chat only and a merged page is several.
+    public func pageAround(in chat: ChatRef) -> ChatPageTarget? { self == .chat(chat) ? nil : .chat(chat) }
 }
 
 /// `<prefix><source>|<rest>` split at the first `|`; nil when either side is empty.
