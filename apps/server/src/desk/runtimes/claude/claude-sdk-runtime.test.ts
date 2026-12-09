@@ -22,6 +22,10 @@ import {
 } from "../../../core/settings";
 import { readOpenSessionRecords } from "../../../host/open-session-records";
 import { fakeQueryFactory } from "../../test-support/claude-fake-query";
+import {
+  TEST_LAUNCH_WITHIN_MS,
+  TEST_RUNTIME_TIMEOUT_MS,
+} from "../../test-support/test-launch";
 import { connectorReadsOf } from "../connector-reads";
 import {
   type Agent,
@@ -78,174 +82,185 @@ test("Claude Code older than 2.1.261 is refused, by its block and at open: its d
   await expect(runtime.start(agent, "brief")).rejects.toThrow("too old");
 });
 
-test("the desk's Claude login (desk.claudeLogin) runs every session under its folder and refuses the wrong account or none", async () => {
-  // 26 Nov 2026: agents ran for hours on the wrong account ("monthly spend limit").
-  const dir = mkdtempSync(join(tmpdir(), "life-login-claude-"));
-  const program = join(dir, "claude");
-  writeFileSync(
-    program,
-    `#!/bin/sh
+test(
+  "the desk's Claude login (desk.claudeLogin) runs every session under its folder and refuses the wrong account or none",
+  async () => {
+    // 26 Nov 2026: agents ran for hours on the wrong account ("monthly spend limit").
+    const dir = mkdtempSync(join(tmpdir(), "life-login-claude-"));
+    const program = join(dir, "claude");
+    writeFileSync(
+      program,
+      `#!/bin/sh
 [ "$1" = --version ] && { echo '2.1.300 (Claude Code)'; exit 0; }
 cat "$CLAUDE_CONFIG_DIR/status.json"
 `,
-    { mode: 0o755 }
-  );
-  const configDir = join(dir, "overflow");
-  mkdirSync(join(configDir, "projects", "-tmp"), { recursive: true });
-  writeFileSync(join(configDir, "projects", "-tmp", "sess-9.jsonl"), "");
-  const { desk } = readSettings();
-  setSettings({
-    desk: {
-      ...desk,
-      claudeLogin: { configDir, email: "sam@example.com" },
-      runtimes: desk?.runtimes ?? {},
-    },
-  });
-  rereadSettings();
-  try {
-    const statusAs = (status: object) =>
-      writeFileSync(join(configDir, "status.json"), JSON.stringify(status));
-    statusAs({ loggedIn: false });
-    expect(await readClaudeBlock(program)).toContain("not signed in");
-    statusAs({ email: "kim@example.com", loggedIn: true });
-    expect(await readClaudeBlock(program)).toContain(
-      "signed in as kim@example.com, not sam@example.com"
+      { mode: 0o755 }
     );
-    await expect(
-      claudeSdkRuntime(true, 1000, undefined, {
-        readBlock: readClaudeBlock,
-        readProgram: () => program,
-      }).start(agent, "brief")
-    ).rejects.toThrow("not sam@example.com");
-    statusAs({ loggedIn: true });
-    expect(await readClaudeBlock(program)).toContain(
-      "signed in as an account with no email"
-    );
-    statusAs({ email: "Sam@Example.com", loggedIn: true });
-    expect(await readClaudeBlock(program)).toBeUndefined();
-    // A live record of the desk's login is read beside his default login's.
-    mkdirSync(join(configDir, "sessions"));
-    writeFileSync(
-      join(configDir, "sessions", `${process.pid}.json`),
-      JSON.stringify({ pid: process.pid, sessionId: "sess-9" })
-    );
-    expect(readOpenSessionRecords().get("sess-9")?.pid).toBe(process.pid);
-    // His Claude app reads only the default login's sessions.
-    await expect(continueInClaudeApp(agent, "sess-9")).rejects.toThrow(
-      "another Claude account"
-    );
-    const opts = await claudeQueryOptionsOf(agent, {
-      isOwn: true,
-      program,
-      ref: "sess-9",
+    const configDir = join(dir, "overflow");
+    mkdirSync(join(configDir, "projects", "-tmp"), { recursive: true });
+    writeFileSync(join(configDir, "projects", "-tmp", "sess-9.jsonl"), "");
+    const { desk } = readSettings();
+    setSettings({
+      desk: {
+        ...desk,
+        claudeLogin: { configDir, email: "sam@example.com" },
+        runtimes: desk?.runtimes ?? {},
+      },
     });
-    expect(opts.env?.CLAUDE_CONFIG_DIR).toBe(configDir);
-    expect(transcriptOf("sess-9")).toBe(
-      join(configDir, "projects", "-tmp", "sess-9.jsonl")
-    );
-  } finally {
-    setSettings({ desk: desk ?? null });
     rereadSettings();
-  }
-});
+    try {
+      const statusAs = (status: object) =>
+        writeFileSync(join(configDir, "status.json"), JSON.stringify(status));
+      statusAs({ loggedIn: false });
+      expect(await readClaudeBlock(program)).toContain("not signed in");
+      statusAs({ email: "kim@example.com", loggedIn: true });
+      expect(await readClaudeBlock(program)).toContain(
+        "signed in as kim@example.com, not sam@example.com"
+      );
+      await expect(
+        claudeSdkRuntime(true, 1000, undefined, {
+          readBlock: readClaudeBlock,
+          readProgram: () => program,
+        }).start(agent, "brief")
+      ).rejects.toThrow("not sam@example.com");
+      statusAs({ loggedIn: true });
+      expect(await readClaudeBlock(program)).toContain(
+        "signed in as an account with no email"
+      );
+      statusAs({ email: "Sam@Example.com", loggedIn: true });
+      expect(await readClaudeBlock(program)).toBeUndefined();
+      // A live record of the desk's login is read beside his default login's.
+      mkdirSync(join(configDir, "sessions"));
+      writeFileSync(
+        join(configDir, "sessions", `${process.pid}.json`),
+        JSON.stringify({ pid: process.pid, sessionId: "sess-9" })
+      );
+      expect(readOpenSessionRecords().get("sess-9")?.pid).toBe(process.pid);
+      // His Claude app reads only the default login's sessions.
+      await expect(continueInClaudeApp(agent, "sess-9")).rejects.toThrow(
+        "another Claude account"
+      );
+      const opts = await claudeQueryOptionsOf(agent, {
+        isOwn: true,
+        program,
+        ref: "sess-9",
+      });
+      expect(opts.env?.CLAUDE_CONFIG_DIR).toBe(configDir);
+      expect(transcriptOf("sess-9")).toBe(
+        join(configDir, "projects", "-tmp", "sess-9.jsonl")
+      );
+    } finally {
+      setSettings({ desk: desk ?? null });
+      rereadSettings();
+    }
+  },
+  TEST_RUNTIME_TIMEOUT_MS
+);
 
 test("a failed claude --version is asked again, never kept (a timeout after wake must not block agents until restart)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-flaky-claude-"));
   const flaky = join(dir, "claude");
   writeFileSync(flaky, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
   utimesSync(flaky, 1, 1); // the same mtime both times, so only the failure decides whether it is asked again
-  expect(await readClaudeBlock(flaky)).toContain("claude --version failed");
+  expect(await readClaudeBlock(flaky, TEST_LAUNCH_WITHIN_MS)).toContain(
+    "claude --version failed"
+  );
   writeFileSync(flaky, "#!/bin/sh\necho '2.1.300 (Claude Code)'\n", {
     mode: 0o755,
   });
   utimesSync(flaky, 1, 1);
-  expect(await readClaudeBlock(flaky)).toBeUndefined();
+  expect(await readClaudeBlock(flaky, TEST_LAUNCH_WITHIN_MS)).toBeUndefined();
 });
 
 // Regression case desk-claude-version-ignores-timeout (#2726's sibling): a `claude --version` slower than its probe read as blocked.
 test("a claude --version that times out is no block", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-slow-claude-"));
   const slow = join(dir, "claude");
-  writeFileSync(slow, "#!/bin/sh\nexec sleep 1\n", { mode: 0o755 });
-  expect(await readClaudeBlock(slow, 100)).toBeUndefined();
+  // It never answers within its bound, however late a loaded Mac fires the timer.
+  writeFileSync(slow, "#!/bin/sh\nexec sleep 60\n", { mode: 0o755 });
+  expect(await readClaudeBlock(slow, 200)).toBeUndefined();
 });
 
-test("claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpServersDelivery, snapshot: false only on isAsk, and LIFE_DESK_AGENT", async () => {
-  const bg = await claudeQueryOptionsOf(agent, {
-    isAsk: false,
-    isOwn: true,
-    program: "/usr/local/bin/claude",
-    ref: "sess-1",
-  });
-  expect(bg.permissionMode).toBe("bypassPermissions");
-  expect(bg.allowDangerouslySkipPermissions).toBe(true);
-  expect(bg.canUseTool).toBeUndefined();
-  expect(bg.hooks?.PreToolUse).toHaveLength(1);
-  expect(bg.hooks?.PostToolUse?.map((h) => h.matcher)).toEqual([
-    "Bash|WebFetch|WebSearch|Read|mcp__.*",
-    ".*",
-  ]);
-  expect(bg.hooks?.PostToolUse?.[1]?.hooks).toEqual([agentActHook]);
-  expect(bg.env?.LIFE_DESK_AGENT).toBe(agent.id);
-  // A model silent on a request past `SILENT_MODEL_MS` is asked again by Claude itself, as pi does.
-  expect(bg.env?.CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS).toBe("30000");
-  // An agent's session compacts past 300k, in a turn and idle (`AGENT_CONTEXT_TOKENS`).
-  expect(bg.env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("300000");
-  expect(bg.env?.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS).toBe("300000");
-  // The door key goes at `initialize`, never in Claude's arguments or environment.
-  expect(bg.mcpServersDelivery).toBe("initialize");
-  expect(bg.env?.[DOOR_KEY_ENV]).toBeUndefined();
-  expect(bg.mcpServers?.desk).toEqual({
-    headers: { Authorization: `Bearer ${agent.door.key}` },
-    type: "http",
-    url: agent.door.url,
-  });
-  // Background turn keeps prompt caching (no snapshot: false) and preserves RULES_HEADING.
-  expect(bg.systemPrompt).toEqual({
-    append: `${RULES_HEADING}\n\n${agent.rules}`,
-    preset: "claude_code",
-    type: "preset",
-  });
-  expect(bg.sessionId).toBe("sess-1");
-  expect(bg.extraArgs?.name).toBe(agent.title);
-
-  // Ask turn sets snapshot: false.
-  const ask = await claudeQueryOptionsOf(
-    { ...agent, isMainSession: true },
-    {
-      isAsk: true,
+test(
+  "claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpServersDelivery, snapshot: false only on isAsk, and LIFE_DESK_AGENT",
+  async () => {
+    const bg = await claudeQueryOptionsOf(agent, {
+      isAsk: false,
       isOwn: true,
       program: "/usr/local/bin/claude",
       ref: "sess-1",
-      resume: "sess-1",
-    }
-  );
-  expect(ask.systemPrompt).toEqual({
-    append: `${RULES_HEADING}\n\n${agent.rules}`,
-    preset: "claude_code",
-    snapshot: false,
-    type: "preset",
-  });
-  expect(ask.env?.[DOOR_KEY_ENV]).toBeUndefined();
-  // Main session isolation: strictMcpConfig, MAIN_SESSION_TOOLS, disable-slash-commands, no CLAUDE.md, the reads at the door.
-  expect(ask.strictMcpConfig).toBe(true);
-  expect(ask.tools).toEqual(MAIN_SESSION_TOOLS);
-  // Regression main-session-direct-answer: a public fact he asks (a hotel's checkout) is looked up on the web.
-  expect(ask.tools).toEqual(["Bash", "Read", "WebSearch", "WebFetch"]);
-  expect(ask.extraArgs?.["disable-slash-commands"]).toBeNull();
-  expect(ask.env?.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1");
-  // None of his own Claude settings (regression case main-session-runs-his-hooks): his plugins' hooks cost ~18 s a
-  // fresh session and rewrote Life's results (6 Dec 2026). His own agents keep his settings.
-  expect(ask.settingSources).toEqual([]);
-  expect(bg.settingSources).toBeUndefined();
-  expect(ask.mcpServers?.[READS_SERVER]).toEqual({
-    headers: { Authorization: `Bearer ${agent.door.key}` },
-    type: "http",
-    url: connectorReadsOf(agent).url,
-  });
-  expect(ask.resume).toBe("sess-1");
-  expect(ask.sessionId).toBeUndefined();
-});
+    });
+    expect(bg.permissionMode).toBe("bypassPermissions");
+    expect(bg.allowDangerouslySkipPermissions).toBe(true);
+    expect(bg.canUseTool).toBeUndefined();
+    expect(bg.hooks?.PreToolUse).toHaveLength(1);
+    expect(bg.hooks?.PostToolUse?.map((h) => h.matcher)).toEqual([
+      "Bash|WebFetch|WebSearch|Read|mcp__.*",
+      ".*",
+    ]);
+    expect(bg.hooks?.PostToolUse?.[1]?.hooks).toEqual([agentActHook]);
+    expect(bg.env?.LIFE_DESK_AGENT).toBe(agent.id);
+    // A model silent on a request past `SILENT_MODEL_MS` is asked again by Claude itself, as pi does.
+    expect(bg.env?.CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS).toBe("30000");
+    // An agent's session compacts past 300k, in a turn and idle (`AGENT_CONTEXT_TOKENS`).
+    expect(bg.env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("300000");
+    expect(bg.env?.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS).toBe("300000");
+    // The door key goes at `initialize`, never in Claude's arguments or environment.
+    expect(bg.mcpServersDelivery).toBe("initialize");
+    expect(bg.env?.[DOOR_KEY_ENV]).toBeUndefined();
+    expect(bg.mcpServers?.desk).toEqual({
+      headers: { Authorization: `Bearer ${agent.door.key}` },
+      type: "http",
+      url: agent.door.url,
+    });
+    // Background turn keeps prompt caching (no snapshot: false) and preserves RULES_HEADING.
+    expect(bg.systemPrompt).toEqual({
+      append: `${RULES_HEADING}\n\n${agent.rules}`,
+      preset: "claude_code",
+      type: "preset",
+    });
+    expect(bg.sessionId).toBe("sess-1");
+    expect(bg.extraArgs?.name).toBe(agent.title);
+
+    // Ask turn sets snapshot: false.
+    const ask = await claudeQueryOptionsOf(
+      { ...agent, isMainSession: true },
+      {
+        isAsk: true,
+        isOwn: true,
+        program: "/usr/local/bin/claude",
+        ref: "sess-1",
+        resume: "sess-1",
+      }
+    );
+    expect(ask.systemPrompt).toEqual({
+      append: `${RULES_HEADING}\n\n${agent.rules}`,
+      preset: "claude_code",
+      snapshot: false,
+      type: "preset",
+    });
+    expect(ask.env?.[DOOR_KEY_ENV]).toBeUndefined();
+    // Main session isolation: strictMcpConfig, MAIN_SESSION_TOOLS, disable-slash-commands, no CLAUDE.md, the reads at the door.
+    expect(ask.strictMcpConfig).toBe(true);
+    expect(ask.tools).toEqual(MAIN_SESSION_TOOLS);
+    // Regression main-session-direct-answer: a public fact he asks (a hotel's checkout) is looked up on the web.
+    expect(ask.tools).toEqual(["Bash", "Read", "WebSearch", "WebFetch"]);
+    expect(ask.extraArgs?.["disable-slash-commands"]).toBeNull();
+    expect(ask.env?.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1");
+    // None of his own Claude settings (regression case main-session-runs-his-hooks): his plugins' hooks cost ~18 s a
+    // fresh session and rewrote Life's results (6 Dec 2026). His own agents keep his settings.
+    expect(ask.settingSources).toEqual([]);
+    expect(bg.settingSources).toBeUndefined();
+    expect(ask.mcpServers?.[READS_SERVER]).toEqual({
+      headers: { Authorization: `Bearer ${agent.door.key}` },
+      type: "http",
+      url: connectorReadsOf(agent).url,
+    });
+    expect(ask.resume).toBe("sess-1");
+    expect(ask.sessionId).toBeUndefined();
+  },
+  TEST_RUNTIME_TIMEOUT_MS
+);
 
 test("Life's own compaction of the main session is the one process that may run a slash command: its options are an ask's otherwise", async () => {
   const opts = {
